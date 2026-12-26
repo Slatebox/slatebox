@@ -75,6 +75,8 @@ export default function TogetherCardDock() {
     asked.current.at = Date.now()
     asked.current.heldWith = false
     const forSlate = shareId
+    // (an answer that shows nothing draws nothing: drawn once here, so the effect sets its own timer for the next minute)
+    const nextMinute = () => { if (asked.current.shareId === forSlate) tick((n) => n + 1) }
     Meteor.callAsync(CONSTANTS.methods.team.togetherCard, { shareId, step: 'check' }).then((answer) => {
       if (asked.current.shareId !== forSlate) return
       if (answer?.view === 'owner' || answer?.view === 'guest') {
@@ -85,7 +87,8 @@ export default function TogetherCardDock() {
         // done, seen, not this person's card: no need to ask again on this slate this visit
         asked.current.done = true
       }
-    }).catch(() => { /* rate-limited or offline: the next minute asks again */ })
+      nextMinute()
+    }).catch(nextMinute) // (rate-limited or offline)
     return undefined
   })
 

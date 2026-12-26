@@ -46,3 +46,12 @@ export function presentPeople(users, selfKey) {
   }
   return [...people.values()]
 }
+
+/**
+ * The list to keep: `was` itself while the same people are here in the same way, else `now`. The relay speaks at every
+ * move of anybody's pointer, one's own too, and a new list draws the whole page around the canvas again.
+ */
+export const samePeople = (was, now) => (JSON.stringify(was) === JSON.stringify(now) ? was : now)
+
+/** Tells the page who is here (`set`, a state's own setter), and nothing at all while that has not changed. */
+export const showPeople = (set, users, selfKey) => set((was) => samePeople(was, presentPeople(users, selfKey)))

@@ -260,6 +260,35 @@ test('the canvas dock: never asks during a call (the first answer marks the card
   }
 })
 
+test('the canvas dock: an answer that shows nothing yet, or none, is asked again the next minute though nothing on the page changes', { timeout: 20000 }, async () => {
+  for (const [what, first] of Object.entries({
+    'a guest not invited yet': { view: 'none' },
+    'the owner, the server counts nobody yet': { view: 'none', reason: 'alone' },
+    'no answer': () => Promise.reject(new Error('offline')),
+  })) {
+    calls.length = 0
+    answers = { 'team.togetherCard': first }
+    const store = createStore()
+    store.set(collaborationUsers, [{ id: 'bo' }])
+    // (the page's minute, made short: its clock runs 200 times as fast for the timers it sets)
+    const wait = globalThis.setTimeout, clock = Date.now, began = clock()
+    globalThis.setTimeout = (run, ms, ...more) => wait(run, ms >= 1000 ? ms / 200 : ms, ...more)
+    Date.now = () => began + (clock() - began) * 200
+    const done = await mountDock(store)
+    try {
+      assert.equal(asks(), 1, what)
+      answers = { 'team.togetherCard': { view: 'owner', count: 2, people: [{ kind: 'member', name: 'Bo Lee' }] } }
+      await act(async () => { await new Promise((resolve) => wait(resolve, 900)) })
+      assert.equal(asks(), 2, `${what}: asked once more, and no more once the card is here`)
+      assert.equal(Boolean(document.querySelector('[data-together-card="owner"]')), true, what)
+    } finally {
+      globalThis.setTimeout = wait
+      Date.now = clock
+      await done()
+    }
+  }
+})
+
 test('the canvas dock: Live already listening when someone arrives: no ask, no flash; asked when it stops', { timeout: 20000 }, async () => {
   calls.length = 0
   answers = { 'team.togetherCard': { view: 'owner', count: 2, people: [{ kind: 'member', name: 'Bo Lee' }] } }

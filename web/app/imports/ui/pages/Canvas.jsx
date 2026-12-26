@@ -235,7 +235,7 @@ AskAfterSignIn.what = 'Ask Slatebox'
 import { designsOnScreen } from '../common/designsOnScreen.mjs'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import { CreativeStates, livePresentationTicket, NativePresentationStates } from '../../api/client/creativeSlateStates'
-import { nameTeammates, presentPeople } from '../../api/common/presence.mjs'
+import { nameTeammates, showPeople } from '../../api/common/presence.mjs'
 import { solidsHere } from '../../api/common/solids/flag.mjs'
 import { sidePanels } from '../../api/common/side-panels.mjs'
 import SlateOutputDialog from '../components/slate/SlateOutputDialog'
@@ -818,6 +818,7 @@ export default function Canvas() {
     // (the line on arrival said they may comment)
     if (!rights.canComment) setArrival(null)
     setCommentDrawer((was) => (was.open ? { ...was, ...rights } : was))
+    setBarTick((t) => t + 1) // (rights are no state of the page: it is drawn with them now)
   }
   // node: the bubble whose comments open; draft: the place of a comment being started ({ x, y }), whose bubble the server
   // puts on the slate once it is posted. (A press asks commentsHidden first; a thread's own address opens, and says why it is empty.)
@@ -1112,12 +1113,12 @@ export default function Canvas() {
       onCollaborationUsersChanged: (users) => {
         const named = nameTeammates(users, collaborator.current?.teamNames)
         solidFeed.current?.users(named)
-        setCurrentCollaborators(presentPeople(named, collaborator.current?.personKey))
+        showPeople(setCurrentCollaborators, named, collaborator.current?.personKey)
       },
       onCollaborationUsersRemoved: (users) => {
         const named = nameTeammates(users, collaborator.current?.teamNames)
         solidFeed.current?.users(named)
-        setCurrentCollaborators(presentPeople(named, collaborator.current?.personKey))
+        showPeople(setCurrentCollaborators, named, collaborator.current?.personKey)
       },
       onCollaboration: async (pkg) => {
         if (!asEmbed && !viewEvents.has(pkg?.type)) editsOf(id).theirs(pkg)
@@ -1209,6 +1210,7 @@ export default function Canvas() {
           personKey: collaboratorDetails.personKey,
           teamNames: collaboratorDetails.teamNames,
         }
+        setBarTick((t) => t + 1) // (their own color and name in Who's here, and what an agent hears: read from there as the page is drawn)
 
         // if user doesn't exist here, we should log them as a guest -- they're viewing
         // the canvas of an unlisted slate
@@ -1801,6 +1803,7 @@ export default function Canvas() {
       setCommentDrawer((was) => (was.open ? { ...was, ...commentRights(now) } : was))
       setArrival((was) => was && { ...was, line: sharedWelcomeLine({ verb: isEditable ? 'full' : isCommentOnly ? 'comment-only' : 'read-only', owner: was.owner }) })
       setNativeBoard((board) => board && { ...board, canConverse: mayConverse(board) })
+      setBarTick((t) => t + 1)
     }
 
     // What the live room holds from before an agent's edit is not what this page goes on with (roomCheck.mjs).
@@ -2255,6 +2258,13 @@ export default function Canvas() {
   // "+ Add" waits while that new token is on its way: from the render the board turns editable (the effect above has
   // not run yet) until the engine holds write. A phone's Add sheet made a note in that gap that never went live.
   const holdAdd = awaitingWrite || Boolean(boardEditable && slate.current?.v2?.collab?.isReadOnlyRole?.())
+  // Asked again each second while it waits for that alone: a later try that brings the token tells the page nothing.
+  const holdsForToken = holdAdd && !awaitingWrite
+  React.useEffect(() => {
+    if (!holdsForToken) return undefined
+    const timer = setInterval(() => setBarTick((t) => t + 1), 1000)
+    return () => clearInterval(timer)
+  }, [holdsForToken])
   const workshopRef = React.useRef(workshop)
   workshopRef.current = workshop
   React.useEffect(() => () => clearTimeout(renameTimer.current), [id])
