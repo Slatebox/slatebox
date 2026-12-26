@@ -887,14 +887,27 @@ const recordOf = (kept) => ({ ...(kept?.id && { original: kept.id }), ...(kept?.
  * whole slate). → { deck, direction, style } for presentations.update { revert }.
  */
 export function revertedPresentation(back, kept = null, ...fallbackSteps) {
-  if (isBakedDeck(kept?.deck)) return { deck: kept.deck, direction: kept.direction ?? null, style: kept.style ?? kept.deck.style ?? null, ...recordOf(kept) }
+  if (isBakedDeck(kept?.deck)) return { deck: kept.deck, direction: kept.direction ?? null, style: kept.deck.style ?? kept.style ?? null, ...recordOf(kept) }
   const steps = [kept?.deck?.steps, ...fallbackSteps].find((list) => Array.isArray(list) && list.length) || []
   const deck = cameraDeck(back, steps)
-  return { deck, direction: kept ? kept.direction ?? null : null, style: kept ? kept.style ?? null : wornStyle(back), ...recordOf(kept) }
+  // (a camera deck is a style only when the slate is back in one: the style the deck had before was perhaps Slatebox's
+  // suggestion, and kept beside this deck it would read as worn)
+  return { deck, direction: kept ? kept.direction ?? null : null, style: wornStyle(back), ...recordOf(kept) }
 }
 
-/** Whether a saved presentation row plays a worn style's deck (so a revert of its slate must put it back). */
-export const playsWornStyle = (row) => isBakedDeck(row?.deck) && Boolean(row.deck.style || row.style)
+/** The style a saved deck was worn in: a baked deck's own style, or null (the camera deck a revert leaves has none). */
+export const deckWornStyle = (row) => (isBakedDeck(row?.deck) && typeof row.deck.style?.id === 'string' ? row.deck.style : null)
+
+/**
+ * Whether a saved presentation plays the style its slate wears now: a baked deck whose own style is the one on the slate
+ * (`slateJSON`, the slate as it is). The style a row names, Slatebox's suggestion, is never asked: it may be one nobody
+ * chose, and a slate is never dressed in it by itself (a revert of the slate, a style taken off or undone, a plan made
+ * again leave rows whose deck no longer matches the slate: those play as plain decks).
+ */
+export const playsWornStyle = (row, slateJSON) => {
+  const style = deckWornStyle(row)
+  return Boolean(style) && wornStyle(slateJSON)?.id === style.id
+}
 
 /**
  * Whether the picture of a presentation's step already shows its caption, so an export need not write it as text. Only

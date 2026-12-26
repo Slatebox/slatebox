@@ -15,6 +15,7 @@ import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
 import { LIFT_MOVES } from '../../imports/api/common/presentation-lift.mjs'
 import { codePromptText, promptRef, promptText } from '../ai-control/prompts/index.mjs'
 import { DETAIL_WORDS } from '../../imports/ui/components/presentations/presentationPushIns.mjs'
+import { deckWornStyle } from '../../imports/ui/components/presentations/presentationBake.mjs'
 
 /** The most notes a slate may have for the AI to plan it. A larger slate gets the automatic plan. */
 export const MAX_PLAN_NOTES = 300
@@ -442,10 +443,12 @@ const changedByHand = (deck) => Boolean(deck?.viewpointsManuallyChanged?.updated
 
 /**
  * The deck a new automatic plan replaces in place (the person's latest, when it is an automatic
- * one nobody published or edited), so presses while the AI is unavailable do not add versions.
+ * one nobody published, edited or dressed), so presses while the AI is unavailable do not add versions.
+ * A deck worn in a style somebody chose (its own baked style) is theirs: a new plan is a new version
+ * beside it, so the style they wore is never swapped for one Slatebox only suggests.
  */
 export function reusableDeck(deck) {
-  if (!deck?.automatic || deck.isPublished || changedByHand(deck)) return null
+  if (!deck?.automatic || deck.isPublished || changedByHand(deck) || deckWornStyle(deck)) return null
   return deck
 }
 

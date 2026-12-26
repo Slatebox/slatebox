@@ -15,7 +15,7 @@ import { shownBackground } from '../presentations/presentationBackground.mjs'
 import { GradientPicker, PicturePicker } from './StyleBackground'
 import { tryBackground } from '../../../api/client/tryOn.mjs'
 import { replaceInOwnStep } from '../../../api/client/replaceSlate.mjs'
-import { hasStyleOriginal, playsWornStyle, revertToOriginal, revertedPresentation, setSlateBackground, takeOffStyle, wearStyle, wornStyle } from '../presentations/presentationBake.mjs'
+import { deckWornStyle, hasStyleOriginal, revertToOriginal, revertedPresentation, setSlateBackground, takeOffStyle, wearStyle, wornStyle } from '../presentations/presentationBake.mjs'
 import { plainColor } from '../../../api/common/svg-values.mjs'
 
 /**
@@ -52,7 +52,8 @@ export async function revertSlateAndPresentations(slate, { call = (...args) => M
   const saved = await call(CONSTANTS.methods.presentations.forPlayer, { slateShareId, asPublished: false })
   let missing = false
   for (const row of saved?.presentations || []) {
-    if (!playsWornStyle(row)) continue
+    // (every deck a style was worn in, also an older style: none may point at art the revert took away; a camera deck has none)
+    if (!deckWornStyle(row)) continue
     const revert = revertedPresentation(back, presentation, row.viewpoints)
     const done = await call(CONSTANTS.methods.presentations.update, { presentationId: row._id, revert })
     missing ||= done?.linesMissing === true

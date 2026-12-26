@@ -134,8 +134,11 @@ test('a style reverted: the captions are text again, also for a deck that named 
   const { slate, deck } = wearStyle(bees(), { id: 'neon' }, { name: 'Bees', presentation: before })
   const { slate: back, presentation } = revertToOriginal(slate)
   const now = revertedPresentation(back, presentation, deck.steps)
-  assert.deepEqual([now.style.id, now.deck.version], ['sketch', 5], 'a deck of today\'s kind that names a style it does not wear')
-  const row = { ...plain(now.style), deck: now.deck, viewpoints: deck.steps }
+  // (the camera over the slate back at its original names no style: the one named before is not kept beside it as if worn)
+  assert.deepEqual([now.style, now.deck.version], [null, 5])
+  // a row stored before that, a deck of today's kind that names a style it does not wear
+  const row = { ...plain(presentation.style), deck: now.deck, viewpoints: deck.steps }
+  assert.equal(row.style.id, 'sketch')
   assert.deepEqual(await asText(row, { ...back, _id: 's1', shareId: 'abc' }), spoken(row))
 })
 

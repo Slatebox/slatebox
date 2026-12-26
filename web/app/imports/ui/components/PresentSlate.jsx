@@ -67,7 +67,7 @@ import { planArrival } from './presentations/presentationSteps.mjs'
 import { carryImages, composeDeck, pictureSlots, remixDirection } from './presentations/presentationCompose.mjs'
 import { pushInDeckRecord } from './presentations/presentationPushIns.mjs'
 import { replaceInOwnStep } from '../../api/client/replaceSlate.mjs'
-import { hasStyleOriginal, isBakedDeck, ownLayout, ownNotesOf, playableDeck, playsLook, revertToOriginal, revertedPresentation, wearStyle } from './presentations/presentationBake.mjs'
+import { hasStyleOriginal, isBakedDeck, ownLayout, ownNotesOf, playableDeck, playsLook, playsWornStyle, revertToOriginal, revertedPresentation, wearStyle } from './presentations/presentationBake.mjs'
 import { layoutOfNodes, wordless } from '../../api/common/slate-layout-core.mjs'
 import { carried, isHiddenLine, withoutMarks } from '../../api/common/hidden-lines.mjs'
 import { keptByHand } from '../../api/common/refinement-words.mjs'
@@ -1047,10 +1047,12 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     try {
       const result = await Meteor.callAsync(CONSTANTS.methods.presentations.update, { presentationId, marks: marked.current, picture: { slot, action } })
       const look = curPresentation.deckLook
-      if (result?.direction && look?.deck) {
-        // A worn style takes the new picture onto the slate (one undo step).
-        const worn = await wearOnSlate(result.direction, look.style)
-        if (worn) await Meteor.callAsync(CONSTANTS.methods.presentations.update, { presentationId, marks: marked.current, style: look.style, deck: worn.deck, direction: worn.direction, original: worn.original })
+      // Only a style the slate wears takes the picture onto the slate (one undo step), and in the deck's own style: never
+      // one the presentation only names (Slatebox's suggestion). Else the picture changes the presentation alone.
+      const dressed = playsWornStyle({ deck: look?.deck }, slateCopy(slate)) ? look.deck.style : null
+      if (result?.direction && dressed) {
+        const worn = await wearOnSlate(result.direction, dressed)
+        if (worn) await Meteor.callAsync(CONSTANTS.methods.presentations.update, { presentationId, marks: marked.current, style: dressed, deck: worn.deck, direction: worn.direction, original: worn.original })
       } else if (result?.direction && look) {
         const deck = composeDeck(curPresentation.presentationData, result.direction, { style: look.style })
         setCurPresentation((prev) => ({ ...prev, deckLook: { direction: result.direction, style: deck.style }, viewpoints: deck.steps }))

@@ -268,7 +268,7 @@ test('both style pickers offer Revert to original (enabled while the slate keeps
   // The panel's Revert puts the saved presentations' decks back too (as Present's does), with the same routine.
   assert.match(panel, /onClick=\{\(\) => act\(\(\) => revertSlateAndPresentations\(slate, \{ onMissing: /)
   assert.match(panel, /replaceSlateAsOwnStep\(slate, back, 'style-revert'\)/)
-  assert.match(panel, /if \(!playsWornStyle\(row\)\) continue\s+const revert = revertedPresentation\(back, presentation, row\.viewpoints\)\s+const done = await call\(CONSTANTS\.methods\.presentations\.update, \{ presentationId: row\._id, revert \}\)/)
+  assert.match(panel, /if \(!deckWornStyle\(row\)\) continue\s+const revert = revertedPresentation\(back, presentation, row\.viewpoints\)\s+const done = await call\(CONSTANTS\.methods\.presentations\.update, \{ presentationId: row\._id, revert \}\)/)
   assert.match(panel, />\s*Revert to original\s*</)
   assert.match(panel, />\s*Remove style\s*</)
   assert.doesNotMatch(panel, /Take off style/)
@@ -523,7 +523,8 @@ test('a saved presentation goes back with its slate: the deck kept with the orig
   const row = showcaseContent(entry).deck
   const worn = wearDeckOnSlate(copy, row, { id: STYLE_IDS.find((id) => id !== entry.look.style) })
   const { slate: back, presentation } = revertToOriginal(worn.slate)
-  assert.ok(playsWornStyle({ deck: worn.deck }))
+  assert.ok(playsWornStyle({ deck: worn.deck }, worn.slate))
+  assert.equal(playsWornStyle({ deck: worn.deck }, back), false, 'not on the slate back at its original')
   same(revertedPresentation(back, presentation, worn.deck.steps).deck, row.deck)
   // No deck kept (styled from Slate settings first): the steps played before, then the row's, framed on the slate as it is.
   const plain = ownSlate()

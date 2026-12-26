@@ -424,7 +424,9 @@ test('Revert without the server\'s own copy is done all the same, and says that 
   assert.match(worn.original, /^[0-9a-f]{24}$/)
   await page('update', { presentationId: deck.presentationId, style: { id: 'neon' }, deck: worn.deck, direction: worn.direction }) // (no id: no copy)
   const { slate: back, presentation } = revertToOriginal(worn.slate), revert = revertedPresentation(back, presentation, deck.viewpoints); assert.equal(revert.original, worn.original); assert.equal(revert.blanks, true)
-  assert.equal((await page('update', { presentationId: deck.presentationId, revert })).linesMissing, true); assert.equal((await stored()).style.id, 'editorial')
+  // (the camera over the slate back at its original names no style: a style it named before, maybe only Slatebox's
+  // suggestion, is not kept beside it as if it were worn: style-only-when-chosen.test.mjs)
+  assert.equal((await page('update', { presentationId: deck.presentationId, revert })).linesMissing, true); assert.equal((await stored()).style, null)
   // worn again, a second record: another id
   assert.notEqual(wearDeckOnSlate(slate, { ...deck, deck: null, _id: undefined }, { id: 'neon' }).original, worn.original)
 })

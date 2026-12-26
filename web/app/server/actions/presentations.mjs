@@ -26,7 +26,7 @@ import { applyCoaching, checklistOf, presentationQuality, stampQuality, storedQu
 import { composeDeck, deckQuality } from '../../imports/ui/components/presentations/presentationCompose.mjs'
 import { pushInDeckRecord } from '../../imports/ui/components/presentations/presentationPushIns.mjs'
 import { planQuality, workshopDeck } from '../../imports/ui/components/presentations/presentationPlan.mjs'
-import { playsWornStyle } from '../../imports/ui/components/presentations/presentationBake.mjs'
+import { deckWornStyle, isBakedDeck, playsWornStyle } from '../../imports/ui/components/presentations/presentationBake.mjs'
 import { BEFORE_STYLE } from '../../imports/api/common/presentation-private.mjs'
 import { lookBeforeStyle } from '../methods/hidden-decks.mjs'
 import { applyAll as applyImportPlans, createImportedSlate } from './slate-import-core.mjs'
@@ -85,14 +85,16 @@ export function qualityOf(row, slate = null) {
   if (!row) return null
   const stored = storedQuality(row)
   if (stored) return stored
-  if (row.direction?.steps && !playsWornStyle(row)) {
+  // (a deck plays its worn style only on a slate that wears it: else its plan is checked as a plain deck's)
+  const worn = playsWornStyle(row, slate)
+  if (row.direction?.steps && !worn) {
     const layout = parsedLayout(row.presentationData)
     if (layout?.nodes) {
       try { return deckQuality(composeDeck(layout, row.direction, { style: row.style || row.direction.style }), row.style || row.direction.style) } catch { /* the steps as saved, below */ }
     }
   }
-  if (!row.direction?.steps && !playsWornStyle(row)) return planQuality(row.viewpoints || [], parsedLayout(row.presentationData), { style: row.style ?? null, workshop: slate?.creative?.model?.kind === 'workshop' })
-  return presentationQuality({ steps: playsWornStyle(row) ? row.deck.steps : row.viewpoints || [], style: row.style ?? row.deck?.style ?? null, slateStyle: slate?.options?.style ?? null })
+  if (!row.direction?.steps && !worn) return planQuality(row.viewpoints || [], parsedLayout(row.presentationData), { style: row.style ?? null, workshop: slate?.creative?.model?.kind === 'workshop' })
+  return presentationQuality({ steps: worn ? row.deck.steps : row.viewpoints || [], style: (worn ? row.deck.style : row.style) ?? null, slateStyle: slate?.options?.style ?? null })
 }
 
 const deckOutput = {
@@ -605,7 +607,7 @@ async function wearOnSlate(principal, ctx, row, directionOf, styleRef, { message
     const { value, lost } = back(change)
     if (lost) continue
     const was = lookBeforeStyle(stored)
-    const set = { ...value, ...(worn.original && !playsWornStyle(stored) && JSON.stringify(shown(was)) !== JSON.stringify(was) && { [BEFORE_STYLE]: lookBeforeStyle(stored, worn.original) }) }
+    const set = { ...value, ...(worn.original && !deckWornStyle(stored) && JSON.stringify(shown(was)) !== JSON.stringify(was) && { [BEFORE_STYLE]: lookBeforeStyle(stored, worn.original) }) }
     if (await deps.savePresentation(row._id, set, since) !== null) return deckSummary({ ...row, ...change }, worn.slate, { withNotes: true })
   }
   throw problem(409, 'conflict', 'The slate wears the style, but its presentation was changed at the same time and kept its own look. Read it again and set the style once more.')
@@ -645,7 +647,8 @@ export const presentationsCoach = defineAction({
     const suggestion = open.find((entry) => entry.id === input.coachId)
     if (!suggestion) throw problem(409, 'conflict', 'That suggestion is not open any more. Read the checklist again (presentations.get) and keep one it lists.', { details: { reason: 'stale_suggestion', open: open.map((entry) => entry.id) } })
     const change = suggestion.change || {}
-    const worn = playsWornStyle(row)
+    // (only a deck the slate wears is worn again; a style the row only names, perhaps Slatebox's suggestion, never is)
+    const worn = playsWornStyle(row, ctx.resource)
     const { row: stored, shown, since } = await storedOf(deps, row)
     const layout = parsedLayout(stored.presentationData)
     // what is saved is made from the deck as it is stored; what is answered goes without what a board hides
@@ -666,7 +669,7 @@ export const presentationsCoach = defineAction({
     if (change.kind === 'compose' || (change.kind === 'style' && !row.direction?.steps)) {
       if (!layout?.nodes) throw problem(409, 'conflict', 'This presentation was made before decks were composed. Open the slate and press Present to plan it again.')
       const record = pushInDeckRecord({ layout, name: row.name || '', ...(change.style && { style: change.style }), recompose: true })
-      return saved({ direction: record.direction, style: record.style, viewpoints: record.viewpoints, quality: record.quality })
+      return saved({ direction: record.direction, style: record.style, viewpoints: record.viewpoints, quality: record.quality, ...(!worn && isBakedDeck(stored.deck) && { deck: null }) })
     }
     if (!row.direction?.steps) throw problem(409, 'conflict', 'This presentation has no art direction to change. Open the slate and press Present to plan it again.')
     if (change.kind === 'style') {
@@ -675,12 +678,14 @@ export const presentationsCoach = defineAction({
     const direction = applyCoaching(row.direction, suggestion)
     if (direction === row.direction) throw problem(409, 'conflict', 'That suggestion no longer fits this presentation. Read the checklist again (presentations.get).', { details: { reason: 'stale_suggestion' } })
     const ask = suggestion.ask.replace(/\?$/, '')
-    if (worn) return wearOnSlate(principal, ctx, row, (deck) => applyCoaching(deck.direction, suggestion), row.style || row.direction.style, { remix: false, message: `Kept a suggestion for the presentation: ${ask.charAt(0).toLowerCase()}${ask.slice(1)}.` })
+    if (worn) return wearOnSlate(principal, ctx, row, (deck) => applyCoaching(deck.direction, suggestion), deckWornStyle(row), { remix: false, message: `Kept a suggestion for the presentation: ${ask.charAt(0).toLowerCase()}${ask.slice(1)}.` })
     if (!layout?.nodes) throw problem(409, 'conflict', 'This presentation was made before decks were composed. Open the slate and press Present to plan it again.')
     const style = row.style || row.direction.style
     const kept = applyCoaching(stored.direction, suggestion)
     const deck = composeDeck(layout, kept, { style })
-    return saved(stampQuality({ direction: kept, style, viewpoints: deck.steps, quality: deckQuality(deck, style) }))
+    // On the presentation alone: a deck of a style the slate no longer wears (or the camera a revert left) stops playing,
+    // the steps just composed play instead. The slate is not touched.
+    return saved(stampQuality({ direction: kept, style, viewpoints: deck.steps, quality: deckQuality(deck, style), ...(isBakedDeck(stored.deck) && { deck: null }) }))
   },
 })
 

@@ -55,7 +55,7 @@ import { wordless } from '../../imports/api/common/slate-layout-core.mjs'
 import { promptsKey } from '../ai-control/prompts/index.mjs'
 import { audit } from '../audit/recorder.mjs'
 import { TOO_MUCH, plainDeckDrawingInTurns, plainSetInTurns } from '../common/plain-stored.mjs'
-import { playsWornStyle } from '../../imports/ui/components/presentations/presentationBake.mjs'
+import { deckWornStyle, playsWornStyle } from '../../imports/ui/components/presentations/presentationBake.mjs'
 import { quotingArt, waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { drawnWithout } from '../../imports/ui/components/presentations/untold.mjs'
 import {
@@ -973,7 +973,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   // automatic deck, see reusableDeck).
   let latestDeck = await SlatePresentations.findOneAsync(
     { slateShareId: slate.shareId, userId: user._id, ...deck },
-    { sort: { version: -1 }, fields: { version: 1, automatic: 1, isPublished: 1, viewpointsManuallyChanged: 1, direction: 1, imagesDay: 1, imagesFound: 1, presentationData: 1, viewpoints: 1, 'deck.steps.nodeIds': 1, 'deck.steps.lift': 1, layoutKey: 1 } }
+    { sort: { version: -1 }, fields: { version: 1, automatic: 1, isPublished: 1, viewpointsManuallyChanged: 1, direction: 1, imagesDay: 1, imagesFound: 1, presentationData: 1, viewpoints: 1, 'deck.steps.nodeIds': 1, 'deck.steps.lift': 1, 'deck.version': 1, 'deck.style.id': 1, layoutKey: 1 } }
   )
   // A person's conversation with the model about their plan: a new plan starts a new one, a
   // refinement continues it. Another editor's conversation is theirs.
@@ -1165,7 +1165,9 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     version = replace.version
     await SlatePresentations.updateAsync({ _id: replace._id }, {
       $set: { [SAVE_MARK]: Random.id(), timestamp: Date.now(), presentationData, name, description, viewpoints, direction, style, quality, automatic: true, planVersion: PLAN_VERSION, layoutKey, promptsKey: promptsKeyNow, updated: now, imagesDay: today(), imagesFound },
-      $unset: { [HELD_WORDS]: '' },
+      // (a deck it kept is the camera a revert left, never a style somebody wore: reusableDeck keeps those. Nothing of the
+      // person's is in it: their notes move with the steps below, their 3D settings came over in setByHand above)
+      $unset: { [HELD_WORDS]: '', deck: '' },
     })
     // (what the presenter wrote for the steps before stays with its steps, before an infographic's drafted notes)
     await moveNotes(presentationId, replace.viewpoints, viewpoints, speakerNotes)
@@ -1597,7 +1599,7 @@ async function updateOnce({
       ...(shaped ? { direction: { ...shaped, style: cleanStyleRef(style) } } : {}),
       viewpoints: worn.steps.map(({ nodeIds, narrative, duration, lift }) => ({ nodeIds, narrative, duration, ...liftField({ lift }) })),
       // The slate keeps the look the deck has now, for "Revert to original", as the page sees it: its hidden lines are blank there.
-      ...(heldNow && typeof original === 'string' && original && !playsWornStyle(existingPresentation) ? { [BEFORE_STYLE]: lookBeforeStyle(existingPresentation, original.slice(0, 64)) } : {}),
+      ...(heldNow && typeof original === 'string' && original && !deckWornStyle(existingPresentation) ? { [BEFORE_STYLE]: lookBeforeStyle(existingPresentation, original.slice(0, 64)) } : {}),
     })
   } else if (revert) {
     // "Revert to original": the slate went back to the original it kept when it first wore a style
@@ -1616,7 +1618,9 @@ async function updateOnce({
     linesMissing = (!whole && (revert.blanks === true || lines.lost() > 0))
       || stillBlank(sentBack.deck.steps.filter((step) => step?.box), back.steps) || (!whole?.direction && stillBlank(sentBack.direction, revert.direction))
     const fieldsOf = stepFields(back.steps)
-    const was = revert.style && typeof revert.style === 'object' && typeof revert.style.id === 'string' ? cleanStyleRef(revert.style) : null
+    // (a style only beside a deck worn in it: the camera over a slate back to wearing none has none, whatever the page sends,
+    // so no suggestion of Slatebox's is kept as if it were worn)
+    const was = back.style && revert.style && typeof revert.style === 'object' && typeof revert.style.id === 'string' ? cleanStyleRef(revert.style) : null
     Object.assign(updateFields, {
       style: was,
       deck: back,
@@ -1645,6 +1649,12 @@ async function updateOnce({
     if (!pictured) throw new Meteor.Error('picture-unavailable', picture.action === 'next' ? 'No other picture was found for this step. Try drawn art instead.' : 'That picture is no longer in this presentation.')
     found.counted = true
     Object.assign(updateFields, pictured)
+    // On the presentation alone: a deck of a style its slate no longer wears (or the camera a revert left) stops playing, the
+    // steps just composed with the picture play instead. A deck the slate wears stays: the page wears the picture on it.
+    if (isBakedDeck(existingPresentation.deck)) {
+      const on = await Slates.findOneAsync({ shareId: existingPresentation.slateShareId }, { fields: { 'options.style': 1 } })
+      if (!playsWornStyle(existingPresentation, on)) updateFields.deck = null
+    }
   }
   if (viewpoints) {
     updateFields.viewpoints = Array.isArray(viewpoints) ? heldSteps(existingPresentation, viewpoints, deletedViewpoint) : viewpoints
