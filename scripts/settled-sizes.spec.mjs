@@ -126,6 +126,10 @@ test('notes grown to fit their words are stored at the canvas\'s size, once, by 
   await visitor.close()
 
   // Its owner opens it, pans and closes the page: nothing is stored (not the pan's save, not the save as it closes).
+  // Their first window stays signed in meanwhile, on a page without a canvas: the clean-up (spec-cleanup.mjs) deletes a
+  // guest, slates and all, as their last signed-in window closes.
+  await page.goto(`${ORIGIN}/login?probe=1`)
+  await page.waitForFunction(() => Boolean(window.Meteor?.userId()), null, { timeout: 60000 })
   const glance = await owner.newPage()
   const glanced = countSaves(glance)
   await glance.goto(`${ORIGIN}/canvas/${shareId}?probe=1`)
@@ -141,6 +145,7 @@ test('notes grown to fit their words are stored at the canvas\'s size, once, by 
   await glance.close({ runBeforeUnload: true })
   await page.waitForTimeout(3000)
   expect(glanced.saves, `opened, panned, zoomed and closed: ${glanced.sent.join(' | ')}`).toBe(0)
+  expect(mongo(`print(db.slates.countDocuments({ shareId: '${shareId}' }))`), 'the slate is still there').toBe('1')
   expect(storedSizes(shareId)).toEqual(fixtureSizes)
 
   // Its owner opens it: the canvas grows the notes; an open alone saves nothing.
