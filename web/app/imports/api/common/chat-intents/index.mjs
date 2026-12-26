@@ -58,12 +58,13 @@ export const INTENT_ROWS = [...CONNECT_ROWS, ...IMPORT_ROWS, ...EXPORT_ROWS, ...
 // design: the changes to a page of a design (design.mjs), read only where the page hands its reading in
 export const ROUTED_ROWS = [...TEAM_ROWS, ...CONNECT_ROWS, ...EXPORT_ROWS, ...COURSE_ROWS, ...COURSES_ROWS, ...EDUCATION_ROWS, ...CLASSES_ROWS]
 
-/** The studio's rows (studio-rows.mjs hands them in, once): a page's changes are read before export, pictures and photos last. */
-export function joinStudioRows({ design, pictures, photos }) {
-  if (INTENT_ROWS.includes(design[0])) return
-  INTENT_ROWS.push(...design, ...pictures, ...photos)
-  ROUTED_ROWS.splice(ROUTED_ROWS.indexOf(EXPORT_ROWS[0]), 0, ...design)
-  ROUTED_ROWS.push(...pictures, ...photos)
+/** The studio's rows (studio-rows.mjs hands them in), or the pictures' alone (picture-rows.mjs), each once: a page's changes are read before
+ *  export, pictures and photos last. */
+export function joinStudioRows({ design = [], pictures = [], photos = [] }) {
+  const [first, last] = [design, [...pictures, ...photos]].map((rows) => rows.filter((row) => !INTENT_ROWS.includes(row)))
+  INTENT_ROWS.push(...first, ...last)
+  ROUTED_ROWS.splice(ROUTED_ROWS.indexOf(EXPORT_ROWS[0]), 0, ...first)
+  ROUTED_ROWS.push(...last)
 }
 
 /** A matched intent, or null where this person's request goes to the agent instead: a student gets no picture card. */
