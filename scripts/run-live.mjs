@@ -3,7 +3,8 @@
 //   npm run test:server-access:live -- <the folder of the built app: the one holding main.js>
 //
 // With SLATEBOX_APP_URL (a local app that is already running) and no folder, the tests use that app; any address but this
-// machine's own is refused. With neither, nothing can be proved: this says NOT RUN and fails.
+// machine's own is refused. With neither, nothing can be proved: this says NOT RUN and fails. So does a named file that ran no
+// test or skipped all of them; where only some were skipped, they are named (live-counts.mjs).
 import { spawn } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -12,6 +13,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { appUrl, onThisMachine } from './ddp-client.mjs'
+import { nothingTested } from './live-counts.mjs'
 import { openReplicaSet } from './mongo-replset.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -20,9 +22,18 @@ const tests = given.filter((arg) => arg.endsWith('.test.mjs'))
 const folder = given.find((arg) => !tests.includes(arg))
 
 const ended = (child) => new Promise((done) => { child.once('error', () => done(1)); child.once('exit', (code) => done(code ?? 1)) })
-const runTests = (env) => ended(spawn(process.execPath,
-  ['--import', './scripts/one-engine.mjs', '--import', './scripts/enterprise-resolve.mjs', '--test', '--test-concurrency=1', ...tests],
-  { cwd: root, stdio: 'inherit', env: { ...process.env, ...env } }))
+async function runTests(env) {
+  const dir = mkdtempSync(join(tmpdir(), 'slatebox-live-counts-')), counted = join(dir, 'tests')
+  try {
+    const code = await ended(spawn(process.execPath,
+      ['--import', './scripts/one-engine.mjs', '--import', './scripts/enterprise-resolve.mjs', '--test', '--test-concurrency=1',
+        '--test-reporter=spec', '--test-reporter-destination=stdout', '--test-reporter=./scripts/live-counts.mjs', `--test-reporter-destination=${counted}`, ...tests],
+      { cwd: root, stdio: 'inherit', env: { ...process.env, ...env } }))
+    const { problems, notes } = nothingTested(tests.map((file) => resolve(root, file)), existsSync(counted) ? readFileSync(counted, 'utf8') : '')
+    for (const line of [...notes, ...problems]) console.error(line)
+    return code || (problems.length ? 1 : 0)
+  } finally { rmSync(dir, { recursive: true, force: true }) }
+}
 
 const freePort = () => new Promise((ok, fail) => {
   const server = createServer().once('error', fail)
