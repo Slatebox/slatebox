@@ -155,7 +155,7 @@ Meteor.methods({
       { $set: { joinedUserId: guest._id } }
     )
     if (!linked) {
-      await Meteor.users.removeAsync({ _id: guest._id })
+      await Meteor.users.removeAsync({ _id: guest._id, isAnonymous: true })
       throw unavailable()
     }
     // Admission already succeeded. A history write must never strand the new account.

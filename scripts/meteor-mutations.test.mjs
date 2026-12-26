@@ -22,6 +22,7 @@ const MUTATIONS = [
   // guest-id: a guest's id counts only with its secret, at every door, and the secret goes no further
   ['guest-id', 'server/methods/slates.js', 'guestIdOf(rest.guestCollaboratorId, guestSecret) ?? undefined', 'rest.guestCollaboratorId'],
   ['guest-id', 'imports/api/client/letInAgain.js', "could && fresh?.relayRole !== 'write' && await again()", 'false'],
+  ['guest-id', 'server/methods/creative-slates.js', 'removeAsync({ _id: guest._id, isAnonymous: true })', 'removeAsync({ _id: guest._id })'],
   // a sign-off: what its answer names, and a record from before a slate's place stood beside its content
   ['attestations-mongo', 'server/attestations/store.mjs', 'sealedWithPlace: async (id) => Boolean(', 'sealedWithPlace: async (id) => false && Boolean('],
   ['attestations-mongo', 'server/attestations/core.mjs', 'previous.contentHash === canonicalSlate(slate, { makersWords: true }).hash', 'previous.contentHash === canonicalSlate(slate).hash'],

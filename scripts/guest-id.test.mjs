@@ -168,6 +168,26 @@ test('the guest\'s Join is theirs: a stranger cannot use it up', async () => {
   assert.equal(typeof joined.token, 'string')
 })
 
+test('a second Join takes back the guest it made', async () => {
+  const joins = async (meanwhile) => {
+    const at = browser()
+    await admit(at, GUEST, 'board')
+    const { updateOne } = db.guestViews
+    let made
+    db.guestViews.updateOne = async (selector, change, ...more) => {
+      if (!change?.$set?.joinedUserId) return updateOne.call(db.guestViews, selector, change, ...more)
+      made = change.$set.joinedUserId
+      await db.users.updateOne({ _id: made }, { $set: meanwhile })
+      return { matchedCount: 0, modifiedCount: 0 }
+    }
+    try { assert.equal(await why(meteor.call('creativeSlates.createGuest', at, 'boardkey')), 'unavailable') } finally { db.guestViews.updateOne = updateOne }
+    assert.ok(made)
+    return db.users.findOne({ _id: made })
+  }
+  assert.equal(await joins({ isAnonymous: true }), null)
+  assert.ok(await joins({ isAnonymous: false }))
+})
+
 test('the offer to keep their edits stays the guest\'s, whatever strangers save', async () => {
   const at = browser()
   await admit(at, GUEST)
