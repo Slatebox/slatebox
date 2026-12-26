@@ -17,6 +17,7 @@ const RAN = file('ran', "test('one that runs', () => {})")
 const SKIPPED = file('skipped', "test('first', { skip: 'needs a built app' }, () => {})\ntest('second', { skip: 'needs a built app' }, () => {})")
 const EMPTY = file('empty', '')
 const SOME = file('some', "test('one that runs', () => {})\ntest('one that waits', { skip: 'needs a provider' }, () => {})")
+const INSIDE = file('inside', "test('holds two', async (t) => { await t.test('a', { skip: 'needs a built app' }, () => {}); await t.test('b', { skip: 'needs a built app' }, () => {}) })")
 const RED = file('red', "test('one that fails', () => { throw new Error('red') })")
 
 function live(files, options = '') {
@@ -33,10 +34,10 @@ test('a file that ran its tests is green, and nothing more is said', () => {
 })
 
 test('a file whose tests were all skipped is red, with how many and why, also beside a green one', () => {
-  for (const files of [[SKIPPED], [RAN, SKIPPED]]) {
+  for (const files of [[SKIPPED], [RAN, SKIPPED], [RAN, INSIDE]]) {
     const { status, stderr } = live(files)
     assert.equal(status, 1, stderr)
-    assert.match(stderr, /skipped\.test\.mjs: nothing was tested: 2 skipped, reason: needs a built app/)
+    assert.match(stderr, /(skipped|inside)\.test\.mjs: nothing was tested: 2 skipped, reason: needs a built app/)
     assert.doesNotMatch(stderr, /ran\.test\.mjs: nothing/)
   }
 })

@@ -4,12 +4,22 @@ import { resolve } from 'node:path'
 
 const real = (path) => { try { return realpathSync(path) } catch { return resolve(path) } }
 
-/** A node:test reporter: a JSON line for each test that ended. A file without tests is reported by its own name: not a test. */
+/**
+ * A node:test reporter: a JSON line for each test that ended. A file without tests is reported by its own name: not a test.
+ * A test that passed with tests inside it counts by those (they are reported before it).
+ */
 export default async function* counts(source) {
+  const inside = new Map() // file -> how many ended at each depth since the last one above them
   for await (const { type, data } of source) {
     if (type !== 'test:pass' && type !== 'test:fail') continue
-    if (!data.file || data.details?.type === 'suite' || real(data.name) === real(data.file)) continue
+    if (!data.file || real(data.name) === real(data.file)) continue
+    const depth = data.nesting ?? 0, ended = inside.get(data.file) ?? []
+    const holdsTests = ended[depth + 1] > 0
+    ended[depth + 1] = 0
+    ended[depth] = (ended[depth] ?? 0) + 1
+    inside.set(data.file, ended)
     const skipped = data.skip !== undefined && data.skip !== false
+    if (data.details?.type === 'suite' || (holdsTests && type === 'test:pass' && !skipped)) continue
     yield `${JSON.stringify({ file: real(data.file), name: data.name, skipped, why: typeof data.skip === 'string' ? data.skip : '' })}\n`
   }
 }
