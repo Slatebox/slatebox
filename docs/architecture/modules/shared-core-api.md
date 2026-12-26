@@ -27,10 +27,8 @@ flowchart LR
     ga_zh52536vlupn("Library decks<br>Presentation deck templates library")
   end
   ga_3b3c352hunsm -->|"calls"| ga_eni2ufey5367
-  ga_3b3c352hunsm -->|"uses"| ga_v5gfdhxb2536
   ga_3fwwhmsioep6 -->|"calls"| ga_eni2ufey5367
   ga_3fwwhmsioep6 <-->|"uses"| ga_v5gfdhxb2536
-  ga_3fwwhmsioep6 -->|"uses"| ga_ynldwzq756nw
   ga_7h4fjqhj3iar -->|"reads and writes"| ga_3fwwhmsioep6
   ga_7h4fjqhj3iar -->|"uses"| ga_jkze4jqa2tpw
   ga_aqk2cblek6h7 -->|"calls"| ga_eni2ufey5367
