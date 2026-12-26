@@ -20,9 +20,41 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Security
+## [2.76.1] - 2026-12-26
+
+### Highlights
+
+#### Security
 
 - Security fixes: update as soon as you can.
+
+### Added
+
+- **lti:** an administrator can say who a launch belongs to ([b3950b3e](https://github.com/Slatebox/slatebox/commit/b3950b3ed05913e37088a93e30badd710d59d73e))
+- **classes:** a student's page asks who is here while their school says whose the account is ([a54e7fd9](https://github.com/Slatebox/slatebox/commit/a54e7fd97bd9be1acd648655626349baac739f54))
+- **classes:** the same student after all ([dc87ac06](https://github.com/Slatebox/slatebox/commit/dc87ac0670ba4a598698920bc7fbc0429ad4cc45))
+- **classes:** a comment not posted yet comes along when two accounts become one ([15274d7b](https://github.com/Slatebox/slatebox/commit/15274d7bf76af7303f236fc1829e4dbe7c97462f))
+- **classes:** deleting a student includes every account of theirs ([c6bc8348](https://github.com/Slatebox/slatebox/commit/c6bc8348a31497c5edfd38a4cba317d253693383))
+- **classes:** a student with two accounts is listed once ([8b80ed78](https://github.com/Slatebox/slatebox/commit/8b80ed78ed16aca0f2ae8d42b8b6122aef2e2be1))
+- **classes:** roster work has a time limit and asks before each write whether it is its turn ([b408a3c0](https://github.com/Slatebox/slatebox/commit/b408a3c0954cf4ba249fc96245e539e5388c0cb0))
+- **classes:** the hourly roster job keeps a list of deleted accounts ([4bb9f6c1](https://github.com/Slatebox/slatebox/commit/4bb9f6c130ba7a573c93914c4d074de8f79391d2))
+- **classes:** the hourly roster job logs a number ([cbf2cf14](https://github.com/Slatebox/slatebox/commit/cbf2cf14103923fbf521b6f356c9212b0314b2a6))
+
+### Changed
+
+- **lti:** starting with an account of one's own uses the same way in ([a737bc08](https://github.com/Slatebox/slatebox/commit/a737bc082ce4ff06a76b46b8413547d5f4d22206))
+- **lti:** the launch pages share one way in ([ca65b26f](https://github.com/Slatebox/slatebox/commit/ca65b26fccee2b5912b4c6f249721c43da54f3e6))
+- **library:** copies from the library follow one rule ([1c51e626](https://github.com/Slatebox/slatebox/commit/1c51e6261a53a4bf03a6598edea0dda526370c37))
+- **classes:** the sign-in words and checks stay in the shape the older ones have ([d24124a5](https://github.com/Slatebox/slatebox/commit/d24124a5c6c3c07c43c513a3c5990c604083c2e8))
+- **classes:** the list's index is declared with the others ([d0a24227](https://github.com/Slatebox/slatebox/commit/d0a24227fa676fe1e8506e83ccd72dd4c67f236c))
+- **classes:** which fields the hourly roster job writes ([753d3e2c](https://github.com/Slatebox/slatebox/commit/753d3e2c3a83138c4f25721c3ce630e6e6aab437))
+- **first load:** what only a student's page needs comes on its own chunk ([575e9474](https://github.com/Slatebox/slatebox/commit/575e94743f89647859a8d1c8d56bec42962b5b5d))
+
+### Fixed
+
+- **slatebox:** install the signed 2.76.0 image ([2664ff67](https://github.com/Slatebox/slatebox/commit/2664ff67ec60bc14f8f8477b6cbb4d1dd70bd755))
+- **classes:** the question on an open page is answered at once, and an ended session says why ([6f82f16d](https://github.com/Slatebox/slatebox/commit/6f82f16dda410f71ae8642cd6747b77574edb8c2))
+- **classes:** a slate's page names it once the app has drawn it, for a class account ([887416db](https://github.com/Slatebox/slatebox/commit/887416dbdeae9383404086011b7ae8d33f505d22))
 
 ## [2.76.0] - 2026-12-25
 
@@ -6495,7 +6527,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.76.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.76.1...HEAD
+[2.76.1]: https://github.com/Slatebox/slatebox/compare/v2.76.0...v2.76.1
 [2.76.0]: https://github.com/Slatebox/slatebox/compare/v2.75.0...v2.76.0
 [2.75.0]: https://github.com/Slatebox/slatebox/compare/v2.74.1...v2.75.0
 [2.74.1]: https://github.com/Slatebox/slatebox/compare/v2.74.0...v2.74.1
