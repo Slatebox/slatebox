@@ -113,6 +113,8 @@ async function signedInWithToken(page, client) {
   await page.waitForFunction(() => Boolean(window.Meteor?.userId?.()), null, { timeout: 60000 })
 }
 
+/** These words in the app's message at the top. One that stays has its Close beside them, so they are not all of its text. */
+const messageSays = (page, words) => page.locator('#sbGlobalMessage').getByText(words)
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 /** The sentence the server's rules give for this owner afterwards (imports/api/common/sign-in-after.mjs), from what they have. */
 async function waysOf(owner) {
@@ -368,7 +370,7 @@ test('signed in with a password, the connection drops and the server is slow: ne
     expect(await held.saysDeleting(), 'and says so').toBe(true)
     expect(await page.evaluate(() => sessionStorage.getItem('walk.sawNotDeleted'))).toBeNull()
     // and says that it is being deleted, never that it was
-    await expect(page.getByText(`Deleting ${owner.teamName}…`, { exact: true })).toBeVisible()
+    await expect(messageSays(page, `Deleting ${owner.teamName}…`)).toBeVisible()
     await expect(page.getByText(`${owner.teamName} was deleted.`, { exact: true })).toHaveCount(0)
     await shot(page, 'dropped-slow-deleting-1440')
   } finally {
@@ -394,7 +396,7 @@ for (const [viewport, name] of [[WIDE, '1440'], [PHONE, '390']]) {
     await page.evaluate(([email, password]) => new Promise((done, fail) => window.Meteor.loginWithPassword(email, password, (error) => (error ? fail(error) : done()))), [owner.email, owner.person.password])
     const dialog = await openDeleteWindow(page)
     await dialog.locator('[data-testid="delete-team-typed"]').fill(owner.teamName)
-    const deleting = page.getByText(`Deleting ${owner.teamName}…`, { exact: true })
+    const deleting = messageSays(page, `Deleting ${owner.teamName}…`)
     const deleted = page.getByText(`${owner.teamName} was deleted.`, { exact: true })
     const teams = () => db.collection('organizations').countDocuments({ _id: owner.orgId })
     const held = await holdDeletion(owner.orgId)
