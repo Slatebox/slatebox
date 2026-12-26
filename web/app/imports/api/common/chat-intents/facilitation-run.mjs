@@ -773,10 +773,17 @@ export async function pressCard(card, press, ctx) {
       case 'linear-bind': {
         if (button !== 'bind') return { reply: 'Not bound.', card: null, closed: true }
         const input = { shareId: ctx.shareId, card: values.card || card.card, vendor: 'linear',
-          ...(values.create ?? card.create ? { create: true, ...((values.team || card.team) && { team: values.team || card.team }) } : { issue: values.issue || card.issue }) }
+          ...(values.create ?? card.create ? { create: true, title: values.card || card.card, ...((values.team || card.team) && { team: values.team || card.team }) } : { issue: values.issue || card.issue }) }
         if (!input.card) return { reply: 'Name the card first.', card }
         if (!input.create && !input.issue) return { reply: 'Name the Linear issue (ENG-212 or its link), or make a new one.', card }
-        const out = await ctx.call('cards.bind', input)
+        let out
+        try {
+          out = await ctx.call('cards.bind', input)
+        } catch (error) {
+          const words = codeOf(error) === 'card_changed' && (error.details?.details?.words ?? error.details?.words)
+          if (!words) throw error
+          return { ...failure(error), card: { ...card, ...values, card: words } }
+        }
         const issue = out?.card?.identifier || input.issue
         return { reply: out?.card?.draft ? 'The new issue waits as a draft for a person to make it.' : `Bound the card to ${issue || 'a new Linear issue'}. Moving the card now moves the issue.`, card: null, closed: true }
       }

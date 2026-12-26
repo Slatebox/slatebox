@@ -66,9 +66,11 @@ The sync's own saves are made by "Linear sync · runs for Ana" (the person who b
 Both are writes with an optional `Idempotency-Key`, and both need `slates:write`.
 
 - `bind_card { shareId, issue: "ENG-212", card? }` binds an issue to a card, or to a new card.
-- `bind_card { shareId, card, create: true, team? }` makes a new issue from a card. When a person
+- `bind_card { shareId, card, create: true, title?, team? }` makes a new issue from a card. When a person
   does this, the issue is made at once. When an agent does it, the card waits as a draft
   ("Draft: …") until a person makes it the same way. The agent proposes; the person decides.
+  `title` is the card's words as the person saw them. If the card says something else by then,
+  nothing is made (`card_changed`, with the words it has now).
 - `bind_card { shareId, card, unbind: true }` ends a binding.
 - `sync_cards { shareId, dryRun: true }` lists every bound card and what a sync would do (`push`,
   `pull`, `refused`, `held`, `unchanged`, `draft`, `gone`, `missing`, `needs_sign_in`).

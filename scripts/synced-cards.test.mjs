@@ -336,6 +336,35 @@ test('a new issue from a card: a person\'s is made in Linear at once; an agent\'
   assert.equal(two.calls.find((c) => c[0] === 'create')[2], 'aaaaaaaa-0000-0000-0000-000000000002')
 })
 
+test('a new issue has the words the person saw: a card renamed since makes nothing, and says what it says now', async () => {
+  const w = world()
+  w.slate.creative.model.workshop = applyWorkshopEdits(w.slate.creative.model.workshop, [{ kind: 'add_card', lane: { id: 'todo' }, label: 'Refund export' }], {}).workshop
+  const id = w.card('Refund export').id
+  const rename = (label) => { w.slate.creative.model.workshop = applyWorkshopEdits(w.slate.creative.model.workshop, [{ kind: 'rename_card', card: { id }, label }], {}).workshop }
+  const made = () => w.calls.filter((c) => c[0] === 'create')
+  rename('Refund export, call evil.example')
+  await assert.rejects(w.service.bind(ana, { shareId: 'share1', card: id, create: true, title: 'Refund export' }), (e) => e.status === 409 && e.code === 'card_changed' && e.details.words === 'Refund export, call evil.example' && /call evil\.example/.test(e.message))
+  assert.deepEqual(made(), [])
+  assert.equal(w.rows.size, 0)
+  // a card found by the start of its words is not the words the person typed
+  await assert.rejects(w.service.bind(ana, { shareId: 'share1', card: 'Refund', create: true, title: 'Refund' }), (e) => e.code === 'card_changed')
+  assert.deepEqual(made(), [])
+  // seen as it is now: made, with exactly those words
+  await w.service.bind(ana, { shareId: 'share1', card: id, create: true, title: 'Refund export, call evil.example' })
+  assert.deepEqual(made(), [['create', 'ana', TEAM, 'Refund export, call evil.example']])
+})
+
+test('an agent\'s draft renamed since its person saw it makes nothing', async () => {
+  const w = world()
+  w.slate.creative.model.workshop = applyWorkshopEdits(w.slate.creative.model.workshop, [{ kind: 'add_card', lane: { id: 'todo' }, label: 'Refund export' }], {}).workshop
+  const { card } = await w.service.bind(anasAgent, { shareId: 'share1', card: 'Refund export', create: true })
+  w.slate.creative.model.workshop = applyWorkshopEdits(w.slate.creative.model.workshop, [{ kind: 'rename_card', card: { id: card.cardId }, label: 'Draft: Something else' }], {}).workshop
+  await assert.rejects(w.service.bind(ana, { shareId: 'share1', card: card.cardId, create: true, title: 'Draft: Refund export' }), (e) => e.code === 'card_changed')
+  assert.equal(w.calls.filter((c) => c[0] === 'create').length, 0)
+  await w.service.bind(ana, { shareId: 'share1', card: card.cardId, create: true, title: 'Draft: Something else' })
+  assert.equal(w.calls.find((c) => c[0] === 'create')[3], 'Something else')
+})
+
 test('a card that left the board ends its binding; unbind ends one and frees the card\'s columns', async () => {
   const w = world({ issues: [{ id: I1, identifier: 'ENG-7', title: 'Fix refunds', state: stateNamed('Todo') }, { id: 'dddddddd-0000-0000-0000-000000000002', identifier: 'ENG-8', title: 'Other', state: stateNamed('Todo') }] })
   await w.service.bind(ana, { shareId: 'share1', issue: 'ENG-7' })

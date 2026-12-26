@@ -9,7 +9,8 @@
 //   bind     a card and an issue: an issue named ("ENG-212" or its link) onto a card named, or onto a
 //            new card in the lane of the issue's status; or a new issue made from a card's words
 //            (create). A person's create makes the issue at once. An agent's waits as a draft (the
-//            card says so) until a person makes it: bind_card with create on that card.
+//            card says so) until a person makes it: bind_card with create on that card. title: the
+//            words the person saw. A card that says something else by now makes nothing.
 //            The card may go only to lanes with a Linear status from then on (the board's own rule).
 //   sync     every bound card of a slate (or one board) against its issue, both ways (core.mjs
 //            decide). Each binding's Linear grant is the person's who bound it, so a teammate's move
@@ -41,6 +42,7 @@ const refuse = (status, code, message, details) => {
 }
 
 const hash = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 16)
+const oneLine = (text) => String(text ?? '').replace(/\s+/g, ' ').trim()
 const squash = (text) => String(text ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
 export const bindingId = (slateId, boardId, cardId) => `${slateId}:${boardId}:${cardId}`
 
@@ -158,6 +160,7 @@ export function createSyncedCards({ store, slates, linear, principalFor, audit =
       if (mine) refuse(409, 'already_bound', `This card is already ${mine.identifier} in Linear.`, { cardId: named.id, identifier: mine.identifier })
       const title = named.label.startsWith(DRAFT_PREFIX) ? named.label.slice(DRAFT_PREFIX.length) : named.label
       if (!title.trim()) refuse(400, 'card_empty', 'That card has no words to name an issue with.')
+      if (input.title !== undefined && oneLine(input.title) !== oneLine(named.label)) refuse(409, 'card_changed', `This card says “${named.label}” now. Look at it, then make the issue.`, { cardId: named.id, words: named.label })
       await connected(principal.userId)
       const session = await linear.session(principal.userId, { writable: principal.kind !== 'agent' })
       const teams = await session.teams()

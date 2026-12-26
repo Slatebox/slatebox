@@ -173,6 +173,19 @@ test("9. sync with Linear: what it would change first (dryRun), synced only on C
   assert.equal(b.card.kind, "linear-bind");
   await bind.press("bind");
   assert.deepEqual(bind.calls.at(-1), { actionId: "cards.bind", input: { shareId: SHARE, card: "Fix login", vendor: "linear", issue: "ENG-212" } });
+  // a new issue has the words the person saw: a card that says something else is shown first
+  let now = "Fix login and more";
+  const make = makeChat({ actions: { "linear.status": { connected: true }, "cards.bind": (input) => {
+    if (input.title !== now) throw Object.assign(new Error(`This card says “${now}” now.`), { error: "card_changed", details: { details: { words: now } } });
+    return { card: { identifier: "ENG-300" } };
+  } } });
+  await make.say("bind the cards to linear");
+  const other = await make.press("bind", { card: "Fix login", create: true, team: "ENG", issue: "" });
+  assert.equal(other.failed, true);
+  assert.deepEqual([other.card.kind, other.card.card, other.card.create, other.card.team], ["linear-bind", now, true, "ENG"]);
+  const done = await make.press("bind", { card: other.card.card, create: true, team: "ENG", issue: "" });
+  assert.match(done.reply, /ENG-300/);
+  assert.deepEqual(make.calls.at(-1).input, { shareId: SHARE, card: now, vendor: "linear", create: true, title: now, team: "ENG" });
 });
 
 test("10. sign off: the SignOffCard; only its click calls slates.attest", async () => {

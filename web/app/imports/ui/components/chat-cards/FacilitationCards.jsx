@@ -2,7 +2,7 @@
 // Each card only draws its state and says which button was pressed, with what was filled in: what a press
 // does (the registry action it calls, a confirm first, the person's own click for a sign-off or a send)
 // is decided in chat-intents/facilitation-run.mjs pressCard, the same code the transcript tests drive.
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
@@ -124,6 +124,8 @@ export function ProjectPickerCard({ card, busy, onPress }) {
 
 export function LinearBindCard({ card, busy, onPress }) {
   const [values, setValues] = useState({ card: card.card || '', issue: card.issue || '', team: card.team || '', create: Boolean(card.create) })
+  // the card said something else by now: its words, to look at before the next press
+  useEffect(() => { if (card.card) setValues((v) => ({ ...v, card: card.card })) }, [card.card])
   const set = (key) => (e) => setValues((v) => ({ ...v, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }))
   return <Shell kind="linear-bind" title="Bind a card to Linear">
     <TextField size="small" label="Card (its words)" value={values.card} onChange={set('card')} />

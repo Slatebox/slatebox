@@ -139,7 +139,7 @@ export default function SyncedCardsDialog({ shareId, boards = [], onClose }) {
                     {teams.map((t) => <MenuItem key={t.id} value={t.id}>{t.name}</MenuItem>)}
                   </TextField>
                 )}
-                <Button variant="outlined" disabled={busy || !fromCard || (teams && !team)} onClick={() => run('cards.bind', { card: fromCard, create: true, ...(team && { team }) }, 'Made in Linear. The card follows the issue now.')}>Make issue</Button>
+                <Button variant="outlined" disabled={busy || !fromCard || (teams && !team)} onClick={() => run('cards.bind', { card: fromCard, create: true, title: unbound.find((c) => c.id === fromCard)?.label, ...(team && { team }) }, 'Made in Linear. The card follows the issue now.')}>Make issue</Button>
               </Box>
             )}
           </>
