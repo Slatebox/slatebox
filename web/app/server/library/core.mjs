@@ -990,9 +990,10 @@ export function createLibraryCore(deps) {
    * none: library.submit sends the saved draft). `madeFor` says where it came from: an idea's id (For you), or
    * { kind: 'tile', tileId } (a tile, whose kept drafts "Make another" opens again). A guest keeps a tile's drafts on
    * their guest account (they stay theirs when the account is saved); nothing else of a guest's is saved here.
+   * `source`: where its cards come from (tool-boards.mjs), which the slate it is added to says beside it.
    * → { itemId, slug, status: 'draft' }
    */
-  async function saveMade(principal, { workshop, title, summary, madeFor = null }) {
+  async function saveMade(principal, { workshop, title, summary, madeFor = null, source = null }) {
     const tile = madeFor && typeof madeFor === 'object' && madeFor.kind === 'tile' && typeof madeFor.tileId === 'string'
     if (!principal?.userId || (principal.kind === 'guest' && !tile)) throw fail(403, 'sign_in_to_publish', 'Sign up to keep your own smart components.')
     const meta = readMeta({ title, summary }, { kind: 'component' })
@@ -1004,7 +1005,10 @@ export function createLibraryCore(deps) {
     const item = {
       _id: id, kind: 'component', origin: 'user', status: 'draft', reviewStatus: null, slug: slugify(meta.title, id),
       title: meta.title, summary: meta.summary, categoryLocked: false, synonyms: [], authorId: principal.userId, authorName: actor.name,
-      provenance: tile ? { madeFor: { kind: 'tile', tileId: madeFor.tileId.slice(0, 64) } } : madeFor ? { madeFor: { kind: 'for-you', ideaId: String(madeFor).slice(0, 64) } } : {},
+      provenance: {
+        ...(tile ? { madeFor: { kind: 'tile', tileId: madeFor.tileId.slice(0, 64) } } : madeFor && { madeFor: { kind: 'for-you', ideaId: String(madeFor).slice(0, 64) } }),
+        ...(source && { source: { from: source.from, ...(source.from === 'tool' && { ref: source.ref, name: source.name, subject: source.subject }) } }),
+      },
       draft, versionCount: 0, counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0,
       license: LIBRARY_LICENSE, preview: previewOf(draft), createdAt: at(), updatedAt: at(),
     }

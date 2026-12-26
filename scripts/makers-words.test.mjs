@@ -28,6 +28,7 @@ const words = () => ({
   startTalk: { v: 1, state: 'built', brief: MARK, plan: { boards: [MARK] }, drawBrief: MARK },
   creationBrief: MARK, briefSource: MARK, templatePrompt: MARK, welcomeAid: MARK,
   uploadedFiles: [{ name: `${MARK}.pdf`, text: MARK }],
+  boardSource: { main: { from: 'tool', name: 'GitHub', scopes: [{ key: MARK, label: MARK }] } },
   ai: { aid: 'a1', functions: [MARK], isConversation: { id: 'c1', active: true, dormant: false, uploadedDocs: [{ text: MARK }], intentionInitialData: { topic: MARK } } },
 })
 const made = (extra = {}) => ({
@@ -72,6 +73,7 @@ test('opening a slate: the words are for its owner and its editors, the talk its
   }
   const { slateBase: editors } = await open('editor')
   assert.deepEqual(editors.options.startTalk, { v: 1, state: 'built' }, 'what the page reads of someone else’s talk')
+  assert.equal(editors.options.boardSource, undefined, 'whose organizations a tool was read for is the owner’s alone')
   assert.equal(editors.options.creationBrief, MARK)
   const { slateBase: viewers } = await open('viewer')
   assert.deepEqual(viewers.options.ai, { aid: 'a1', isConversation: { id: 'c1', active: true, dormant: false } })

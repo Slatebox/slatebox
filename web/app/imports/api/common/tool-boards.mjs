@@ -1,0 +1,171 @@
+// A board that names a tool the person connected (GitHub, Linear, Jira) holds that tool's real items, each with its link,
+// or it is empty and says plainly why: never items made up for it (owner, 2026-12-26). Pure rules, shared by the server
+// (server/tool-boards) and the pages: which tool and subject some words are about, the board's lanes, its cards from what
+// was read, and the sentences beside it.
+//
+// What each tool can be read for today is WORK_TOOLS. A board about anything else a connected tool holds opens with its
+// lanes, no cards, and the sentence that says so.
+//
+// Where a board's cards came from is kept on its slate as options.boardSource[boardId], server-written and its owner's
+// alone (makers-words.mjs, protected-options.mjs):
+//   { from: 'tool', ref, name, subject, state, readAt, count, more, partial, scope, scopes, scopeKind }
+//   { from: 'examples', cards: { <card id>: <its label> } }    cards the agent wrote as examples on a general subject
+import { tidyText } from './personal-facts.mjs'
+
+/** The most cards one read puts on a board: a board of lanes holds 24, and the person's own keep their place. */
+export const READ_CARDS = 24
+const LABEL = 80
+const DAYS = 14
+
+const lane = (id, label) => Object.freeze({ id, label })
+const subject = (value) => Object.freeze({ ...value, lanes: Object.freeze(value.lanes) })
+const TICKETS = /\b(issues?|tickets?|bugs?|sprints?|cycles?|backlogs?|triage|stand-?ups?|tasks?|stories|assigned)\b/i
+
+/**
+ * ref: the tool's gallery card (enterprise/common/gallery.mjs). is: its own name; say: how people name it among other words. subjects: what it can be read
+ * for: `is`, the words that mean it; `what`, one and many; `lanes`, by each item's real state.
+ */
+export const WORK_TOOLS = Object.freeze({
+  github: Object.freeze({
+    name: 'GitHub', is: /^git ?hub\b/i, say: /\bgit ?hub\b/i, scopeWord: 'repositories',
+    subjects: Object.freeze({
+      prs: subject({
+        is: /\b(prs?|pull[- ]requests?|code reviews?|ready to (?:merge|ship)|merge queue|review queue)\b/i, what: ['pull request', 'pull requests'],
+        reads: 'Reads your open pull requests from GitHub',
+        none: 'You have no open pull requests on GitHub, and none wait for your review.',
+        lanes: [lane('draft', 'Draft'), lane('review', 'In review'), lane('checks', 'Checks passing'), lane('approved', 'Approved'), lane('merged', 'Merged lately')],
+      }),
+      issues: subject({
+        is: TICKETS, what: ['issue', 'issues'],
+        reads: 'Reads your open issues from GitHub',
+        none: 'You have no open issues on GitHub: none assigned to you, and none you opened.',
+        lanes: [lane('assigned', 'Assigned to me'), lane('opened', 'Opened by me'), lane('closed', 'Closed lately')],
+      }),
+    }),
+  }),
+  linear: Object.freeze({
+    name: 'Linear', is: /^linear\b/i,
+    // "linear" is an ordinary word too: the name is Linear, or linear beside what Linear holds
+    say: /\bLinear\b|\blinear (?:issues?|tickets?|cycles?|sprints?|backlog|projects?|board|triage)\b|\b(?:in|from|on) linear\b/,
+    subjects: Object.freeze({
+      issues: subject({
+        is: TICKETS, what: ['issue', 'issues'],
+        reads: 'Reads the issues assigned to you in Linear',
+        none: 'No open issues are assigned to you in Linear.',
+        lanes: [lane('backlog', 'Backlog'), lane('todo', 'To do'), lane('doing', 'In progress'), lane('done', 'Done lately')],
+      }),
+    }),
+  }),
+  atlassian: Object.freeze({
+    // its card is Jira, Confluence and Loom: a board about the other two is not one of issues
+    name: 'Jira', not: /\b(confluence|loom)\b/i, is: /^(?:jira|atlassian)\b/i, say: /\bjira\b/i,
+    subjects: Object.freeze({
+      issues: subject({
+        is: TICKETS, what: ['issue', 'issues'],
+        reads: 'Reads the issues assigned to you in Jira',
+        none: 'No open issues are assigned to you in Jira.',
+        lanes: [lane('todo', 'To do'), lane('doing', 'In progress'), lane('done', 'Done lately')],
+      }),
+    }),
+  }),
+})
+/** How far back "lately" goes, in days. */
+export const LATELY_DAYS = DAYS
+
+/** A board's lanes where nothing says better. */
+export const PLAIN_LANES = Object.freeze([lane('todo', 'To do'), lane('doing', 'In progress'), lane('done', 'Done')])
+const own = (object, key) => (typeof key === 'string' && Object.hasOwn(object, key) ? object[key] : null)
+export const workTool = (ref) => own(WORK_TOOLS, ref)
+export const workSubject = (ref, name) => own(workTool(ref)?.subjects ?? {}, name)
+
+const escaped = (words) => words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const named = (words, name) => Boolean(name) && new RegExp(`(^|[^\\p{L}\\p{N}])${escaped(name)}(?![\\p{L}\\p{N}])`, 'u').test(words)
+
+/**
+ * The connected tool some words for a board are about, or null for a general subject.
+ *   tools     the person's connected tools: [{ name, cardId }]
+ *   uses      the names of those the idea or plan says it uses
+ *   words     its title, why and brief, the most telling first
+ *   asked     true where the words are the person's own request: "a board of my open PRs" then means GitHub's even where
+ *             GitHub is not named, or not connected yet (the board opens empty, with Connect)
+ * → { ref, name, subject | null, connected }
+ */
+export function toolOfBoard({ tools = [], uses = [], words = [], asked = false } = {}) {
+  const lines = words.map((line) => String(line || '')).filter(Boolean)
+  const text = lines.join('\n')
+  const used = new Set(uses.map((name) => String(name).toLowerCase()))
+  const about = (ref) => {
+    const known = workTool(ref)
+    if (!known || (known.not?.test(text) && !known.say.test(text))) return null
+    const subjects = Object.entries(known.subjects)
+    for (const line of lines) for (const [key, value] of subjects) if (value.is.test(line)) return key
+    return null
+  }
+  const found = []
+  for (const tool of Array.isArray(tools) ? tools : []) {
+    const name = tidyText(tool?.name, 60)
+    const known = workTool(tool?.cardId)
+    if (!name || !(used.has(name.toLowerCase()) || named(text, name) || known?.say.test(text))) continue
+    found.push({ ref: tool.cardId ?? null, name: known?.name ?? name, subject: about(tool.cardId), connected: true })
+  }
+  const first = found.find((tool) => tool.subject) ?? found[0]
+  if (first) return first
+  if (!asked) return null
+  const mine = /\b(my|mine|our|me)\b/i.test(text)
+  for (const [ref, tool] of Object.entries(WORK_TOOLS)) {
+    if (!mine) break
+    const key = about(ref)
+    // pull requests are GitHub's; issues belong to a tool only where it is named
+    if (key && (tool.say.test(text) || (ref === 'github' && key === 'prs'))) {
+      return { ref, name: tool.name, subject: key, connected: tools.some((item) => item?.cardId === ref) }
+    }
+  }
+  return null
+}
+
+/** Its board before anything is read: the lanes, no cards. */
+export const lanesBoard = ({ ref, subject: key }, title) => ({
+  version: 1, title: tidyText(title, 120) || workTool(ref)?.name || 'Board',
+  lanes: (workSubject(ref, key)?.lanes ?? PLAIN_LANES).map(({ id, label }) => ({ id, label })), cards: [],
+})
+
+/** What a board from a tool says it is, before it is read. */
+export const toolSource = ({ ref, name, subject: key }) => ({ from: 'tool', ref: ref ?? null, name, subject: key ?? null, state: key ? 'unread' : 'unsupported' })
+/** The cards the agent wrote on a general subject: examples, told by their id and what they said. */
+export function exampleSource(workshop) {
+  const cards = Object.fromEntries((workshop?.cards ?? []).filter((card) => card.label).map((card) => [card.id, card.label]))
+  return Object.keys(cards).length ? { from: 'examples', cards } : null
+}
+/** What the idea's card says Build it will do, before the press; null for a general subject. */
+export function readsLine({ title, why, brief, tools: uses = [] } = {}) {
+  const connected = uses.map((name) => ({ name, cardId: Object.keys(WORK_TOOLS).find((ref) => WORK_TOOLS[ref].is.test(name)) ?? null }))
+  const tool = toolOfBoard({ tools: connected, uses, words: [title, brief, why] })
+  if (!tool) return null
+  return workSubject(tool.ref, tool.subject)?.reads ?? `Opens with its lanes and no cards: Slatebox cannot fill a board from ${tool.name} yet`
+}
+
+/** The sentence beside a tool's board, and the one button that helps: { text, act: 'read'|'connect'|'integrations'|null }. */
+export function sourceWords(source) {
+  const name = source?.name || 'that tool'
+  const [one, many] = workSubject(source?.ref, source?.subject)?.what ?? ['item', 'items']
+  const none = workSubject(source?.ref, source?.subject)?.none
+  switch (source?.state) {
+    case 'filled': {
+      const count = source.count ?? 0
+      const more = source.more > 0 ? `, and ${source.more} more on ${name}` : ''
+      return { text: `${count} ${count === 1 ? one : many} from your ${name}${more}.`, act: 'read' }
+    }
+    case 'none': return { text: none ?? `${name} has nothing for this board.`, act: 'read' }
+    case 'failed': return { text: `Slatebox could not read your ${name} just now, so this board is empty.`, act: 'read' }
+    case 'connect': return { text: `${name} is not connected, so this board is empty.`, act: 'connect' }
+    case 'sign_in': return { text: `${name} needs you to sign in again, so this board is empty.`, act: 'connect' }
+    case 'not_allowed': return { text: `Slatebox may not look up ${many} in your ${name}, so this board is empty. You can allow it under Integrations.`, act: 'integrations' }
+    case 'unsupported': return { text: `Slatebox cannot fill a board from ${name} yet, so this one has its lanes and no cards. Nothing was made up.`, act: null }
+    default: return { text: `This board holds no ${many} yet: Slatebox has not read your ${name}. Nothing was made up.`, act: null }
+  }
+}
+export const EXAMPLE_WORDS = Object.freeze({
+  text: 'These cards are examples, written by the agent. Clear them and add your own.',
+  clear: 'Clear the examples', keep: 'Keep them',
+})
+export { LABEL as CARD_LABEL }

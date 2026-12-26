@@ -4,12 +4,13 @@
 //   creationBrief   the words the slate was made from; briefSource, the source text pasted with them
 //   templatePrompt  the prompt a template was run with
 //   welcomeAid      the older agent conversation; uploadedFiles, the files given to it
+//   boardSource     where a board's cards came from: the tool read for it, its owner's organizations (tool-boards.mjs)
 //   ai              its settings: the documents attached and the answers given (state flags stay: agentState)
 // Who gets what (slateForReader): the owner all of it; someone who may edit all but the talk, which is its owner's
-// (they get its state, which the page reads); anyone else none of it. A copy and a library version hold none.
+// (they get its state, which the page reads) and boardSource; anyone else none of it. A copy and a library version hold none.
 import { isUserSelectableTemplate } from './template-policy.mjs'
 
-export const MAKERS_WORDS = Object.freeze(['startTalk', 'creationBrief', 'briefSource', 'templatePrompt', 'welcomeAid', 'uploadedFiles', 'ai'])
+export const MAKERS_WORDS = Object.freeze(['startTalk', 'creationBrief', 'briefSource', 'templatePrompt', 'welcomeAid', 'uploadedFiles', 'boardSource', 'ai'])
 
 const record = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 
@@ -70,7 +71,7 @@ export function slateForReader(slate, { isOwner = false, canEdit = false } = {})
   if (isOwner === true || !record(slate) || !record(slate.options)) return slate
   const { startTalk, ai } = slate.options
   if (canEdit === true) {
-    const { startTalk: _talk, up: _up, ...options } = slate.options
+    const { startTalk: _talk, up: _up, boardSource: _source, ...options } = slate.options
     if (record(startTalk)) options.startTalk = { v: startTalk.v, state: startTalk.state }
     return { ...slate, options }
   }

@@ -10,6 +10,7 @@ import { rulebook } from 'slateboxjs/workshops/model'
 import 'slateboxjs/workshops/behaviour'
 import { catalogSamples as samples } from 'slateboxjs/workshops/samples'
 import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
+import { exampleSource, toolSource } from '../../imports/api/common/tool-boards.mjs'
 
 
 export const isAddComponentPlan = (plan) => Array.isArray(plan?.operations) && plan.operations.some((op) => op?.kind === 'add_component')
@@ -26,6 +27,13 @@ function readPlan(plan) {
   let request
   try { request = readComponentRequest(op) } catch (error) { throw problem(400, error.code || 'invalid_component', error.message) }
   return { ...request, expectedRevision: op.expectedRevision }
+}
+
+// A board Slatebox made for this person, on a slate of theirs: where its cards come from, said beside it (tool-boards.mjs).
+function sourceOf({ item }, workshop, { slate, principal }) {
+  const source = item?.provenance?.source
+  if (!source || item.authorId !== principal.userId || slate.userId !== principal.userId || workshop.kind) return null
+  return source.from === 'tool' ? toolSource(source) : exampleSource(workshop)
 }
 
 const lines = (workshop) => (workshop.behaviour ? rulebook().lines(workshop) : [])
@@ -109,7 +117,8 @@ export async function applyAddComponent(principal, input, { deps, mode, now, ide
         if (again.refused) throw Object.assign(new Error(again.refused), { code: 'board_cap' })
         made = { workshop: first.workshop, ...componentPlacing(current, first.workshop) }
         // An untitled slate takes the board's title as its name, as the chat's Keep names it.
-        return { set: { ...made.set, ...boardNamesSlate(current, first.workshop) }, inc: { nativeConversationRevision: 1 } }
+        const source = fromLibrary && sourceOf(fromLibrary, first.workshop, { slate, principal })
+        return { set: { ...made.set, ...boardNamesSlate(current, first.workshop), ...(source && { ['options.boardSource.' + made.boardId]: source }) }, inc: { nativeConversationRevision: 1 } }
       },
     })
   } catch (error) {

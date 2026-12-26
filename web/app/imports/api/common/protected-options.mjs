@@ -14,6 +14,8 @@ export const protectedOptions = new Set([
   'allowCopy',
   // the start conversation's state and plan (server/start): the server keeps them, never a page's save
   'startTalk',
+  // where a board's cards came from (server/tool-boards): written by the server when it reads the tool, never by a page's save
+  'boardSource',
   // the slate above this one and its level (nested-slate navigation): set by trail.setParent and
   // Living architecture, never by a page's save
   'up', 'level',

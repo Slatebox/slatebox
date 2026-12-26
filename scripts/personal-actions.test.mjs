@@ -20,7 +20,9 @@ import { API_TOKEN_SCOPES } from "../web/app/server/api-token-core.mjs";
 import { PERSONAL_RATE_LIMITS } from "../web/app/server/actions/personal.mjs";
 import { createPersonalIdeas, factsKeyOf } from "../web/app/server/personal/core.mjs";
 import { openOnNewSlate } from "../web/app/server/personal/open-slate.mjs";
+import { createToolBoards } from "../web/app/server/tool-boards/core.mjs";
 import { parseComponentDraft } from "../web/app/server/methods/workshop-component-draft.mjs";
+import { sourceWords } from "../web/app/imports/api/common/tool-boards.mjs";
 import { IDEA_LIMITS, IDEA_WORDS } from "../web/app/imports/api/common/personal-ideas.mjs";
 import { METER_RATE_LIMITS } from "../web/app/server/metering/limits.mjs";
 import { createAppRegistry } from "../web/app/server/actions/index.mjs";
@@ -63,6 +65,7 @@ async function makeWorld(t, { tools = { owner: [{ name: "Linear", cardId: "linea
     generateShareId: async () => "fy" + (++share),
     newId: () => "slate-fy" + (++id),
   });
+  world.deps.toolBoards = createToolBoards({ saveCore: world.deps.saveCore, resolveSlateForUser: async (shareId, userId) => ({ slate: world.slate(shareId), canEdit: world.slate(shareId)?.userId === userId }) });
   world.deps.personal = createPersonalIdeas({
     ideas,
     loadUser: world.deps.loadUser,
@@ -231,16 +234,16 @@ test("Build it: drafted from the person's words, held to the quality gate, a pri
   const owner = w.as("owner");
   w.answers.push(answer(IDEAS));
   const { ideas } = await owner("personal.ideas.refresh");
-  const idea = ideas[0];
+  const idea = ideas[1];
   const built = await owner("personal.ideas.build", { ideaId: idea.id });
   assert.deepEqual({ ...built, itemId: "x", shareId: "x" }, { ideaId: idea.id, kind: "component", title: idea.title, itemId: "x", shareId: "x", built: true, mode: "save" });
-  // the draft: workshops.draft's path with the idea's brief, and the facts, the why and the connected tools it uses, as data
-  assert.deepEqual(w.drafted, [{ userId: "owner", brief: idea.brief, format: "component", personal: { facts: await w.profile.store.forPrompt("owner"), why: idea.why, tools: "- Linear" } }]);
+  // the draft: workshops.draft's path with the idea's brief, and the facts and the why, as data
+  assert.deepEqual(w.drafted, [{ userId: "owner", brief: idea.brief, format: "component", personal: { facts: await w.profile.store.forPrompt("owner"), why: idea.why, tools: "" } }]);
   // the person's own private draft in the library, from For you
   const item = await w.world.library.items.findOne({ _id: built.itemId });
   assert.deepEqual({ kind: item.kind, status: item.status, authorId: item.authorId, title: item.title, origin: item.origin }, { kind: "component", status: "draft", authorId: "owner", title: idea.title, origin: "user" });
-  assert.equal(item.summary, "A backlog lane of Linear issues, a This sprint lane that holds eight, and Shipped.");
-  assert.deepEqual(item.provenance, { madeFor: { kind: "for-you", ideaId: idea.id } });
+  assert.equal(item.summary, IDEAS[1].brief);
+  assert.deepEqual(item.provenance, { madeFor: { kind: "for-you", ideaId: idea.id }, source: { from: "examples" } });
   assert.equal(item.draft.workshop.title, idea.title);
   assert.equal(item.sourceShareId, undefined, "no builder slate: library.submit sends the saved draft");
   // opened on a new private slate of theirs, as its first board, through add_component with the library item
@@ -253,7 +256,7 @@ test("Build it: drafted from the person's words, held to the quality gate, a pri
   const run = w.world.runs.find((row) => row.slateShareId === built.shareId);
   assert.deepEqual(run.plan.operations, [{ kind: "add_component", library: { itemId: built.itemId }, expectedRevision: 1 }]);
   // the idea says it was built; building it again opens the same slate, with no second draft
-  assert.deepEqual((await owner("personal.ideas.list")).ideas[0].built, { shareId: built.shareId, itemId: built.itemId });
+  assert.deepEqual((await owner("personal.ideas.list")).ideas[1].built, { shareId: built.shareId, itemId: built.itemId });
   const again = await owner("personal.ideas.build", { ideaId: idea.id });
   assert.deepEqual([again.built, again.shareId, again.itemId], [false, built.shareId, built.itemId]);
   assert.equal(w.drafted.length, 1);
@@ -385,10 +388,10 @@ test("Build it once: a slate that failed to open reuses the saved draft; ideas s
   const count = async () => (await w.world.library.items.find({ authorId: "owner" }).toArray()).length;
   const before = await count();
   w.stand.openFails = 1;
-  await assert.rejects(owner("personal.ideas.build", { ideaId: ideas[0].id }));
+  await assert.rejects(owner("personal.ideas.build", { ideaId: ideas[1].id }));
   assert.equal(await count(), before + 1, "the draft was saved");
   assert.equal(w.drafted.length, 1);
-  const built = await owner("personal.ideas.build", { ideaId: ideas[0].id });
+  const built = await owner("personal.ideas.build", { ideaId: ideas[1].id });
   assert.equal(built.built, true);
   assert.equal(w.drafted.length, 1, "no second draft (and no second charge)");
   assert.equal(await count(), before + 1, "no second library draft");
@@ -396,8 +399,8 @@ test("Build it once: a slate that failed to open reuses the saved draft; ideas s
   // the same idea suggested again keeps its slate: building it opens that one, with no draft
   w.answers.push(answer(IDEAS));
   const again = await owner("personal.ideas.refresh");
-  assert.deepEqual(again.ideas.find((idea) => idea.id === ideas[0].id).built, { shareId: built.shareId, itemId: built.itemId });
-  const reopened = await owner("personal.ideas.build", { ideaId: ideas[0].id });
+  assert.deepEqual(again.ideas.find((idea) => idea.id === ideas[1].id).built, { shareId: built.shareId, itemId: built.itemId });
+  const reopened = await owner("personal.ideas.build", { ideaId: ideas[1].id });
   assert.deepEqual([reopened.built, reopened.shareId], [false, built.shareId]);
   assert.equal(w.drafted.length, 1);
   assert.equal(w.locks.size, 0);
@@ -410,7 +413,88 @@ test("a sensitive line in About you reaches no request and no draft", async (t) 
   w.answers.push(answer(IDEAS));
   const { ideas } = await owner("personal.ideas.refresh");
   assert.doesNotMatch(w.sent[0].system, /salary|52,000/);
-  await owner("personal.ideas.build", { ideaId: ideas[0].id });
+  await owner("personal.ideas.build", { ideaId: ideas[1].id });
   assert.doesNotMatch(w.drafted[0].personal.facts, /salary|52,000/);
   assert.match(w.drafted[0].personal.facts, /Product manager/);
+});
+
+// ---- a board about a connected tool never holds made-up items (owner, 2026-12-26) ----
+const PRS = { title: "GitHub PRs ready to ship", kind: "component", why: "You ship from GitHub and plan sprints in Linear every Monday.",
+  brief: "Lanes for Draft, In Review, Checks Passing, Ready to Merge and Merged, so the team sees which GitHub pull requests can ship in the sprint.", tools: ["GitHub"] };
+const GITHUB = { name: "GitHub", cardId: "github", kind: "mcp" };
+const INVENTED = parseComponentDraft({
+  version: 1, title: "PRs",
+  lanes: [{ id: "draft", label: "Draft" }, { id: "review", label: "In Review", capacity: 3 }, { id: "ready", label: "Ready to Merge" }],
+  cards: ["Fix login redirect loop", "Add dark mode toggle", "Bump the image library", "Cache the team list", "Split the save path", "Rate limit the search"].map((label, i) => ({ id: `c${i}`, label, laneId: "draft" })),
+  rules: [{ kind: "one-step" }],
+});
+
+async function ideasOf(w, ideas) {
+  await w.facts("owner", PM);
+  w.answers.push(answer(ideas));
+  return (await w.as("owner")("personal.ideas.refresh")).ideas;
+}
+
+test("an idea about a connected tool opens with its lanes and no made-up cards, asks no model, and says so beside the board", async (t) => {
+  const w = await makeWorld(t, { tools: { owner: [GITHUB, { name: "Linear", cardId: "linear", kind: "mcp" }] } });
+  w.stand.board = INVENTED;
+  const ideas = await ideasOf(w, [PRS, IDEAS[0], IDEAS[1]]);
+  const built = await w.as("owner")("personal.ideas.build", { ideaId: ideas[0].id });
+  const slate = w.world.slate(built.shareId);
+  assert.deepEqual(slate.creative.model.workshop.cards, [], "no card somebody made up");
+  assert.deepEqual(slate.creative.model.workshop.lanes.map((lane) => lane.label), ["Draft", "In review", "Checks passing", "Approved", "Merged lately"]);
+  assert.equal(slate.options.name, PRS.title);
+  assert.equal(w.drafted.length, 0, "nothing was asked of a model, so nothing is charged");
+  const source = slate.options.boardSource.main;
+  assert.deepEqual([source.from, source.ref, source.subject], ["tool", "github", "prs"]);
+  assert.match(sourceWords(source).text, /GitHub/);
+  const linear = await w.as("owner")("personal.ideas.build", { ideaId: ideas[1].id });
+  assert.deepEqual(w.world.slate(linear.shareId).creative.model.workshop.cards, []);
+  assert.equal(w.drafted.length, 0);
+});
+
+test("a printable page about a tool is a board of its items too; a tool that cannot be read keeps drafted lanes without the cards", async (t) => {
+  const w = await makeWorld(t, { tools: { owner: [GITHUB, { name: "Slack", cardId: "slack", kind: "slack" }] } });
+  w.stand.board = INVENTED;
+  const ideas = await ideasOf(w, [{ ...PRS, kind: "grid" }, IDEAS[1], { title: "Monday questions from Slack", kind: "component", why: "You plan sprints every Monday.",
+    brief: "Lanes for asked, answering and answered, for the questions the designers raise in Slack during the sprint.", tools: ["Slack"] }]);
+  assert.equal(ideas[0].kind, "component");
+  const page = await w.as("owner")("personal.ideas.build", { ideaId: ideas[0].id });
+  assert.deepEqual(w.world.slate(page.shareId).creative.model.workshop.cards, []);
+  const slack = await w.as("owner")("personal.ideas.build", { ideaId: ideas[2].id });
+  const slate = w.world.slate(slack.shareId);
+  assert.deepEqual([slate.creative.model.workshop.cards.length, slate.creative.model.workshop.lanes.map((lane) => lane.label)], [0, ["Draft", "In Review", "Ready to Merge"]]);
+  assert.match(sourceWords(slate.options.boardSource.main).text, /cannot fill a board from Slack yet.*Nothing was made up/);
+});
+
+test("an idea about a tool that was built with made-up cards can be built again; one built since opens the slate it has", async (t) => {
+  const w = await makeWorld(t, { tools: { owner: [GITHUB] } });
+  const [idea] = await ideasOf(w, [PRS, IDEAS[1], IDEAS[2]]);
+  const row = await w.ideas.findOne({ _id: "owner" });
+  await w.ideas.updateOne({ _id: "owner" }, { $set: { ideas: row.ideas.map((item) => (item.id === idea.id ? { ...item, saved: { itemId: "old" }, built: { shareId: "oldslate", itemId: "old" } } : item)) } });
+  assert.equal((await w.as("owner")("personal.ideas.list")).ideas[0].built, undefined);
+  const built = await w.as("owner")("personal.ideas.build", { ideaId: idea.id });
+  assert.notEqual(built.shareId, "oldslate");
+  const again = await w.as("owner")("personal.ideas.build", { ideaId: idea.id });
+  assert.deepEqual([again.built, again.shareId], [false, built.shareId]);
+});
+
+test("cards on a general subject are called examples: one press clears them, a renamed one stays, and nobody else may press it", async (t) => {
+  const w = await makeWorld(t);
+  const ideas = await ideasOf(w, IDEAS);
+  const built = await w.as("owner")("personal.ideas.build", { ideaId: ideas[1].id });
+  const slate = w.world.slate(built.shareId);
+  assert.equal(slate.options.boardSource.main.from, "examples");
+  assert.equal(Object.keys(slate.options.boardSource.main.cards).length, BOARD.cards.length);
+  const owner = w.person("owner");
+  slate.creative.model.workshop.cards[0].label = "The bug I care about";
+  await assert.rejects(w.world.deps.toolBoards.examples(w.person("other"), { shareId: built.shareId }), (error) => error.code === "not_found");
+  assert.equal(w.world.slate(built.shareId).creative.model.workshop.cards.length, BOARD.cards.length);
+  assert.deepEqual(await w.world.deps.toolBoards.examples(owner, { shareId: built.shareId }), { cleared: true });
+  const after = w.world.slate(built.shareId);
+  assert.deepEqual(after.creative.model.workshop.cards.map((card) => card.label), ["The bug I care about"]);
+  assert.equal(after.options.boardSource.main, null);
+  // kept: the cards stay and are not spoken of again
+  const second = await w.as("owner")("personal.ideas.build", { ideaId: ideas[1].id });
+  assert.equal(second.shareId, built.shareId);
 });

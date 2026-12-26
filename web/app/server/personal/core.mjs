@@ -7,7 +7,9 @@
 //   dismiss(principal, ideaId)   "Not for me": gone, and never suggested again
 //   build(principal, ideaId)     the idea drafted through workshops.draft's path (draftForYou), held
 //                                to the quality gate, saved as their private library draft and opened
-//                                on a new private slate (add_component with op.library)
+//                                on a new private slate (add_component with op.library). An idea about a tool they
+//                                connected opens with that tool's own items, or empty and saying why, never with
+//                                items made up for it (server/tool-boards)
 //
 // Before any model is asked, in this order: personalization on (off: the empty state, no call),
 // something known (no visible facts and no connected tool: the empty state, no call), the
@@ -24,6 +26,8 @@ import {
 import { componentQuality, repairComponent } from '../../imports/api/common/builder-freeform.mjs'
 import { gridQuality } from '../../imports/api/common/builder-grid.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
+import { toolOfBoard } from '../../imports/api/common/tool-boards.mjs'
+import { boardFor } from '../tool-boards/draft.mjs'
 
 export const SUGGEST_TOOL_NAME = 'suggest_ideas'
 
@@ -99,6 +103,19 @@ export const factsKeyOf = (facts, tools) => sha(JSON.stringify([String(facts || 
 export const ideaIdOf = (userId, idea) => 'i' + sha(`${userId}\u0000${ideaKey(idea)}`).slice(0, 15)
 const hourOf = (ms) => Math.floor(ms / 3_600_000)
 
+const ideaWords = (idea) => [idea.title, idea.brief, idea.why]
+const ideaTool = (idea, tools) => toolOfBoard({ tools, uses: idea.tools || [], words: ideaWords(idea) })
+/**
+ * An idea as it stands with the tools connected now. One about a tool is a board of its items, whatever kind was
+ * suggested; one built before its items were read (no built.source) can be built again.
+ */
+function ideaNow(idea, tools) {
+  if (!ideaTool(idea, tools)) return idea
+  const { built, saved, ...rest } = idea
+  const real = saved?.source === 'tool'
+  return { ...rest, kind: 'component', ...(real && { saved, ...(built && { built }) }) }
+}
+
 /** An idea as people and agents read it. */
 export const publicIdea = (idea) => ({
   id: idea.id, title: idea.title, kind: idea.kind, why: idea.why, brief: idea.brief, tools: [...(idea.tools || [])],
@@ -134,7 +151,7 @@ export const offWords = (message) => (message && message !== IDEA_WORDS.turnedOf
  *   run(userId, fn)               runAIAction({ feature: 'personal.suggest', userId }, fn)
  *   request(opts)                 → req()'s answer
  *   draft({ userId, brief, format, personal }) → the drafted board (workshops.js draftForYou)
- *   library                       saveMade(principal, { workshop, title, summary, madeFor }) → { itemId }
+ *   library                       saveMade(principal, { workshop, title, summary, madeFor, source }) → { itemId }
  *   open({ principal, itemId, key }) → { shareId }      open-slate.mjs openOnNewSlate
  *   now?(), text?
  * }
@@ -159,7 +176,7 @@ export function createPersonalIdeas(deps) {
   const answer = (row, { settings, facts, tools }) => {
     const empty = emptyState({ settings, facts, tools: toolNames(tools).join('\n') })
     if (empty) return { on: empty.code !== 'personalization-off', ideas: [], empty, stale: false, createdAt: null, canRefresh: false }
-    const list = (row?.ideas || []).map(publicIdea)
+    const list = (row?.ideas || []).map((idea) => publicIdea(ideaNow(idea, tools)))
     return {
       on: true,
       ideas: list,
@@ -250,8 +267,9 @@ export function createPersonalIdeas(deps) {
     const refusal = ideasRefusal(state.settings)
     if (refusal) throw fail(403, 'personalization_off', refusal.message)
     const row = await rows.findOne({ _id: userId })
-    const idea = row?.ideas?.find((item) => item.id === ideaId)
-    if (!idea) throw fail(404, 'not_found', IDEA_WORDS.notFound)
+    const stored = row?.ideas?.find((item) => item.id === ideaId)
+    if (!stored) throw fail(404, 'not_found', IDEA_WORDS.notFound)
+    const idea = ideaNow(stored, state.tools)
     // Built already: the slate it opened on, not a second draft (and a second charge).
     if (idea.built) return { ideaId, kind: idea.kind, title: idea.title, itemId: idea.built.itemId, shareId: idea.built.shareId, built: false }
     // An idea from what About you said before: a fact since hidden or removed would still reach the draft through it.
@@ -270,14 +288,19 @@ export function createPersonalIdeas(deps) {
         if (!IDEA_KINDS.includes(idea.kind)) throw fail(409, 'not_buildable', 'That kind of idea cannot be built yet.')
         const connected = new Set(toolNames(state.tools).map((name) => name.toLowerCase()))
         const tools = (idea.tools || []).filter((name) => connected.has(String(name).toLowerCase())).map((name) => `- ${name}`).join('\n')
-        const workshop = await deps.draft({ userId, brief: idea.brief, format: idea.kind, personal: { facts: state.facts, why: idea.why, tools } })
-        const problems = buildProblems(workshop, idea.kind, idea.brief)
-        // the gate's words are written for the agent: the person reads plain ones, the detail stays in details
-        if (problems.length) throw fail(422, 'weak_draft', IDEA_WORDS.weakDraft, { problems })
-        const board = idea.kind === 'grid' ? workshop : repairComponent(workshop, { message: idea.brief }).workshop
-        const saved = await deps.library.saveMade(principal, { workshop: { ...board, title: idea.title }, title: idea.title, summary: ideaSummary(idea), madeFor: idea.id })
+        const { board, source } = await boardFor({
+          tools: state.tools, uses: idea.tools, words: ideaWords(idea), title: idea.title,
+          async draft() {
+            const workshop = await deps.draft({ userId, brief: idea.brief, format: idea.kind, personal: { facts: state.facts, why: idea.why, tools } })
+            const problems = buildProblems(workshop, idea.kind, idea.brief)
+            // the gate's words are written for the agent: the person reads plain ones, the detail stays in details
+            if (problems.length) throw fail(422, 'weak_draft', IDEA_WORDS.weakDraft, { problems })
+            return idea.kind === 'grid' ? workshop : repairComponent(workshop, { message: idea.brief }).workshop
+          },
+        })
+        const saved = await deps.library.saveMade(principal, { workshop: { ...board, title: idea.title }, title: idea.title, summary: ideaSummary(idea), madeFor: idea.id, source })
         itemId = saved.itemId
-        await markIdea({ saved: { itemId } })
+        await markIdea({ saved: { itemId, source: source.from } })
       }
       const opened = await deps.open({ principal, itemId, key: `for-you-${idea.id}-${itemId}` })
       const built = { shareId: opened.shareId, itemId, at: new Date(now()) }

@@ -89,6 +89,7 @@ import { createImportPlaces } from '../diagram-import/places.mjs'
 import { signedInUser } from '../sbImages'
 import { profileStore } from '../profile/meteor'
 import { createAppPersonal } from '../personal/meteor'
+import { createAppToolBoards } from '../tool-boards/meteor'
 import { createAppComponentDrafts } from '../library/component-draft-meteor'
 import { createAppStartTiles } from '../start/meteor'
 import { audit } from '../audit/recorder.mjs'
@@ -457,6 +458,8 @@ deps.auditDownloads = {
 deps.library = createAppLibrary(deps)
 // library.setSync: Admin › Library's "Get more from the Slatebox library" (server/library/package-meteor.js)
 deps.librarySync = librarySync
+// the card beside a board made for a person: where its cards come from (server/tool-boards)
+deps.toolBoards = createAppToolBoards(deps)
 // personal.ideas.* (server/personal): For you, which saves to the library and opens slates through the same doors.
 deps.personal = createAppPersonal(deps)
 // smartComponents.draft (server/library/component-draft.mjs): a smart component from an agent's words, on a builder slate.

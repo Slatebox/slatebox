@@ -138,6 +138,9 @@ const LearnBar = lazy(() => import('../components/learn/LearnBar'))
 LearnBar.what = 'The course bar'
 const CheckBar = lazy(() => import('../components/learn/CheckBar'))
 CheckBar.what = 'The check'
+// Where the cards of a board Slatebox made come from: only on a slate that has one, and only for its owner.
+const BoardSourceCard = lazy(() => import('../components/source/BoardSourceCard'))
+BoardSourceCard.what = 'Where these cards come from'
 import useComponentTaking from '../components/learn/useComponentTaking'
 import { SHEET_SETTLE_MS, drillHint, linkOrigins, slateLinkOf, stackFor, trailFocusAllows, trailKey, trailLabel } from '../../api/common/slate-links.mjs'
 import { followWebLink } from '../../api/common/web-link.mjs'
@@ -3244,6 +3247,9 @@ export default function Canvas() {
       <Beside again={id}>
       {slate.current && !asEmbed && <CanvasCornerDock hidden={narrow && Boolean(conversationVisible)} designs={designHere() ? () => designsOnScreen(slate.current?.v2) : null} />}
       </Beside>
+      {nativeBoard?.routeKey === id && nativeBoard.options?.boardSource && !asEmbed && (
+        <React.Suspense fallback={null}><BoardSourceCard key={`source-${id}`} again={id} shareId={nativeBoard.shareId} sources={nativeBoard.options.boardSource} /></React.Suspense>
+      )}
       {/* Outside agents invited onto this slate (enterprise code: Slatebox Cloud and every self-hosted install whose build carries it): they join the corner's agents, and "+ Invite agent" there opens its panel. Empty where the build has no enterprise code. */}
       <Guarded what="Your invited agents" again={id}>
       {slate.current && !asEmbed && (

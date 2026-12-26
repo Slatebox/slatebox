@@ -16,8 +16,8 @@ const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf
 test('the dock\'s order: the guest card nearest Undo/Redo, then the viewer card, then the worked-together card, then Bring a teammate, then Listen, then the recipe row (Synced chip + Kept up to date), then a board\'s status', () => {
   // Restated (activation P5, 2026-12-14): Make your own slate on an untouched ready-made board, after the worked-together card.
   // Restated (owner's picture, 2026-12-24): a board's status joined the stack, at its top.
-  assert.deepEqual(Object.entries(DOCK_ORDER).sort((a, b) => a[1] - b[1]).map(([name]) => name), ['joinerKeep', 'guestSave', 'viewerCopy', 'together', 'ownSlate', 'teammate', 'live', 'recipes', 'board'])
-  assert.equal(new Set(Object.values(DOCK_ORDER)).size, 9)
+  assert.deepEqual(Object.entries(DOCK_ORDER).sort((a, b) => a[1] - b[1]).map(([name]) => name), ['joinerKeep', 'guestSave', 'viewerCopy', 'together', 'ownSlate', 'teammate', 'live', 'recipes', 'source', 'board'])
+  assert.equal(new Set(Object.values(DOCK_ORDER)).size, 10)
 })
 
 test('dockReserve: from the canvas\'s foot to the dock\'s top, never under the Undo/Redo row', () => {
