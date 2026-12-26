@@ -1,13 +1,12 @@
 // The start-up migrations run once per build on one server, and a finished one is never read again (speed P1-1,
 // 2026-12-14). They ran beside the start on every server at every start with no lease and no done flag:
-// normalizeSlateCreated and migrateInfographicSlates scanned all of slates, wearStyledDecks all of slatePresentations,
+// normalizeSlateCreated and migrateInfographicSlates scanned all of slates, a third all of slatePresentations,
 // about 72 full scans of the largest collection per 24-server rollout. Covered here:
 //   - server/startup.js calls every migrations/* export, and migrateCommunitySlates, only as a step of the one
 //     runStartupMigrations run under seedOnce('startup-migrations'); a call anywhere else fails this test;
 //   - runStartupMigrations: a flagged step that is done costs one findOne; a step that failed or did not finish is
 //     not flagged (the next build runs it again); a step with no flag runs each build;
-//   - a 24-server rollout runs each migration once; the next build runs only the unflagged step, by its index;
-//   - the step that looks every build reads by a declared index that covers its selector.
+//   - a 24-server rollout runs each migration once; the next build runs only a step without a flag.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -52,15 +51,15 @@ export function callsOutsideTheLease(source) {
 test('startup.js runs every migration only as a step of the one leased run, never beside the start on every server', () => {
   const startup = read('web/app/server/startup.js')
   const names = migrationNames(startup)
-  assert.deepEqual(names.sort(), ['backfillFileKeys', 'migrateCommunitySlates', 'migrateInfographicSlates', 'normalizeSlateCreated', 'wearStyledDecks'])
+  assert.deepEqual(names.sort(), ['backfillFileKeys', 'migrateCommunitySlates', 'migrateInfographicSlates', 'normalizeSlateCreated'])
   for (const name of names) assert.match(startup, new RegExp(`\\b${name}\\(`), `${name} is still run`)
   assert.deepEqual(callsOutsideTheLease(startup), [])
-  // the finished-once migrations have their done flags; the one that looks every build has none
+  // each is finished once and has its done flag
   const steps = startup.slice(startup.indexOf('const migrationSteps = ['), startup.indexOf("name: 'startup-migrations'"))
   for (const flag of ['LIBRARY_MIGRATION', 'SLATE_CREATED_001', 'INFOGRAPHIC_NATIVE', 'FILE_KEYS_001']) assert.match(steps, new RegExp(`flag: ${flag},`))
-  assert.doesNotMatch(steps.slice(steps.indexOf("id: 'slate-style-001'"), steps.indexOf("id: 'slate-created-001'")), /flag:/)
+  assert.equal((steps.match(/^ {6}flag:/gm) || []).length, (steps.match(/^ {6}id:/gm) || []).length, 'no step looks for work again at every build')
   // a failed slate or version leaves the migration unflagged
-  assert.equal((steps.match(/finished: \(report\) => !report\.failed\.length/g) || []).length, 3)
+  assert.equal((steps.match(/finished: \(report\) => !report\.failed\.length/g) || []).length, 2)
   assert.match(startup, /done: \(flag\) => SystemSettings\.findOneAsync\(\{ _id: flag \}, \{ fields: \{ _id: 1 \} \}\)/)
   assert.doesNotMatch(startup, /runLibraryMigration/)
 })
@@ -74,7 +73,7 @@ test('the check catches a migration moved back beside the start', () => {
   assert.deepEqual(callsOutsideTheLease(moved).map(([name]) => name), ['normalizeSlateCreated'])
   // and the steps run outside a seedOnce lease count as outside too
   const unleased = startup.replace("name: 'startup-migrations'", "name: 'something-else'")
-  assert.equal(callsOutsideTheLease(unleased).length, 5)
+  assert.equal(callsOutsideTheLease(unleased).length, 4)
 })
 
 // ---- runStartupMigrations ----------------------------------------------------------------------------------------
@@ -136,7 +135,7 @@ test('of 24 servers starting at once, one runs the migrations; the next build re
   const presentations = recordingSlates()
   const steps = [
     { id: 'library', flag: LIBRARY_MIGRATION, run: async () => ({ created: {}, skipped: [], failed: [] }) },
-    { id: 'slate-style-001', run: async () => { await presentations.find({ 'style.id': { $exists: true } }).toArray(); return { worn: [], skipped: [], failed: [] } }, finished: (report) => !report.failed.length },
+    { id: 'looks-every-build', run: async () => { await presentations.find({ 'style.id': { $exists: true } }).toArray(); return { worn: [], skipped: [], failed: [] } }, finished: (report) => !report.failed.length },
     { id: 'slate-created-001', flag: 'migration:slate-created-001', run: async () => { await slates.find({ created: { $type: 'date' } }).toArray(); await slates.find({ created: { $exists: false } }).toArray(); return { converted: 0 } } },
     { id: 'infographic-native', flag: 'migration:infographic-native-001', run: async () => { await slates.find({ 'options.infographic.v': 1 }).toArray(); return { failed: [] } }, finished: (report) => !report.failed.length },
   ]
@@ -186,18 +185,6 @@ test('the infographic look a failed run repeats reads slates by a sparse index o
   assert.equal(spec.options.sparse, true)
   const source = read('web/app/server/migrations/infographic-native.mjs')
   assert.match(source, /slates\.find\(\{ 'options\.infographic\.v': 1 \}/)
-})
-
-test('the step that looks every build reads styled decks by a declared index covering its selector', async () => {
-  const { STYLED_DECKS } = await import('../web/app/server/migrations/slate-style-001.mjs')
-  const spec = ALL_INDEXES.map(toSpec).find((row) => row.name === 'styled_decks_unworn')
-  assert.ok(spec, 'declared in server/indexes')
-  assert.equal(spec.collection, 'slatePresentations')
-  assert.deepEqual(spec.key, { 'deck.version': 1 })
-  // a partial index is used only when the query implies its filter: STYLED_DECKS asks for style.id to exist
-  assert.deepEqual(spec.options.partialFilterExpression, { 'style.id': { $exists: true } })
-  assert.deepEqual(STYLED_DECKS['style.id'], spec.options.partialFilterExpression['style.id'])
-  assert.ok('deck.version' in STYLED_DECKS)
 })
 
 test('infographic-native reports a slate that failed, so its flag is not written', async () => {

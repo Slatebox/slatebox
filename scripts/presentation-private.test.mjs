@@ -41,7 +41,6 @@ test('a new presentation records its slate\'s owner; a copy records the slate it
 // Raw reads of presentations (they skip the collection's guard). Each either names its fields, leaves the source owner
 // out by name, or is listed here with why its rows never reach anyone.
 const RAW_KEPT = new Map([
-  ['server/migrations/slate-style-001.mjs', 'restyles stored decks in place; sends nothing on'],
   ['server/team-export/import-core.mjs', 'reads ids and visibility of imported decks'],
 ])
 const files = (dir) => readdirSync(dir).flatMap((name) => {

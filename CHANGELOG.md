@@ -22,6 +22,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Fixed
 
+- **A slate keeps its look when Slatebox is updated.** After an update, a slate you had presented could take on a
+  presentation style nobody chose: another background, other notes, added title cards. Updates now leave slates alone.
+  If one of yours changed, open its Style and press Revert to original.
 - **A slate opens without a pause.** With the design studio on, a phone stood still for about half a second as a slate
   opened. The studio's part now loads a little at a time, as the rest of the page does.
 - **app.slatebox.com/presentations opens the library.** The address answered "page not found". It now opens the library

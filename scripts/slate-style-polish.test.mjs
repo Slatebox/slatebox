@@ -1,14 +1,14 @@
 // The slate IS the presentation, polished (owner review of the six side-by-sides, 2026-11-25): what the canvas and
 // the player draw agree, captions sit like the posters' captions, a dark slate's minimap is not a white card, the
 // add dock stays shut on a copy, the Custom picker shows the worn background, an agent's style_presentation wears
-// the style on the stored slate, and presentations saved with a style before slates wore styles are worn by their
-// slates (slate-style-001).
+// the style on the stored slate, and a style Slatebox only suggested stays off the slate.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { wearStyle } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
+import { pushInDeckRecord } from '../web/app/imports/ui/components/presentations/presentationPushIns.mjs'
 import { engineTextHeight, fitFont } from '../web/app/imports/ui/components/presentations/presentationCompose.mjs'
 import { slateFaces, loadSlateFaces } from '../web/app/imports/ui/components/presentations/slateFaces.mjs'
 import { minimapTokens } from '../web/app/imports/ui/common/canvasTheme.mjs'
@@ -17,7 +17,6 @@ import { deckRecord, wearDeckOnSlate } from '../web/app/server/methods/presentat
 import { storedSlateLayout } from '../web/app/server/methods/presentationLayout.mjs'
 import { sanitizeLayout } from '../web/app/server/methods/presentationRequest.mjs'
 import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
-import { wearStyledDecks } from '../web/app/server/migrations/slate-style-001.mjs'
 import { memoryMongo } from './memory-mongo.mjs'
 
 const app = fileURLToPath(new URL('../web/app/', import.meta.url))
@@ -159,42 +158,19 @@ test('wearing a deck on a stored slate keeps every note and its words, and gives
   assert.equal(wearDeckOnSlate({ nodes: [] }, { direction: { steps: [] } }, { id: 'neon' }), null)
 })
 
-test('slate-style-001: each slate whose latest deck was saved with a style wears it natively, once; nothing is deleted', async () => {
-  const slates = memoryMongo()
-  const events = memoryMongo()
-  const presentations = memoryMongo()
-  let clock = 1000
-  const saveCore = createSlateSaveCore({ slates, events, now: () => clock++ })
-  const plain = tree()
-  await saveCore.create({ row: { _id: 's1', shareId: 'share1', userId: 'u1', ...plain }, actor: { kind: 'person', userId: 'u1' }, source: 'create' })
-  await saveCore.create({ row: { _id: 's2', shareId: 'share2', userId: 'u2', ...tree(), options: { ...plain.options, id: 's2' } }, actor: { kind: 'person', userId: 'u2' }, source: 'create' })
-  await saveCore.create({ row: { _id: 's3', shareId: 'share3', userId: 'u3', ...tree(), options: { ...plain.options, id: 's3' } }, actor: { kind: 'person', userId: 'u3' }, source: 'create' })
-  // A published voyage deck; a library copy in neon; a slate presented again since without a style; an unstyled deck.
-  await presentations.insertOne({ _id: 'p1', slateShareId: 'share1', version: 1, name: 'Plan', style: { id: 'voyage' }, direction: directionFor(plain, 'voyage'), isPublished: true, slateJSON: '{"nodes":[]}' })
-  await presentations.insertOne({ _id: 'p2', slateShareId: 'share2', version: 1, name: 'Plan', style: { id: 'neon' }, direction: directionFor(plain, 'neon'), libraryCopy: true })
-  await presentations.insertOne({ _id: 'p3', slateShareId: 'share3', version: 1, name: 'Plan', style: { id: 'neon' }, direction: directionFor(plain, 'neon') })
-  await presentations.insertOne({ _id: 'p4', slateShareId: 'share3', version: 2, name: 'Plan', viewpoints: [] })
-  const quiet = { info: () => {}, error: () => {} }
-  const report = await wearStyledDecks({ presentations, slates, saveCore, log: quiet })
-  assert.deepEqual(report.worn.sort(), ['p1', 'p2'])
-  assert.deepEqual(report.skipped, ['p3'])
-  assert.deepEqual(report.failed, [])
-  const s1 = await slates.findOne({ _id: 's1' })
-  assert.equal(s1.options.style.id, 'voyage')
-  assert.equal(s1.options.containerStyle.backgroundColor, wearStyle(plain, { id: 'voyage' }).slate.options.containerStyle.backgroundColor)
-  for (const node of plain.nodes) assert.equal(s1.nodes.find((n) => n.options.id === node.options.id)?.options.text, node.options.text, 'every note kept')
-  assert.ok(s1.nodes.some((n) => n.options.styleRole === 'caption'), 'captions are real notes')
-  const p1 = await presentations.findOne({ _id: 'p1' })
-  assert.equal(p1.deck.version, 5)
-  assert.ok(JSON.parse(p1.slateJSON).nodes.length > plain.nodes.length, 'the published snapshot is the styled slate')
-  assert.equal((await slates.findOne({ _id: 's2' })).options.style.id, 'neon')
-  assert.equal((await slates.findOne({ _id: 's3' })).options.style, undefined, 'a slate presented again since keeps its look')
-  // Again: nothing to do, nothing saved.
-  const revisions = [(await slates.findOne({ _id: 's1' })).revision, (await slates.findOne({ _id: 's2' })).revision]
-  const again = await wearStyledDecks({ presentations, slates, saveCore, log: quiet })
-  assert.deepEqual(again.worn, [])
-  assert.deepEqual([(await slates.findOne({ _id: 's1' })).revision, (await slates.findOne({ _id: 's2' })).revision], revisions)
-  assert.match(read('server/startup.js'), /wearStyledDecks\(\{ presentations: SlatePresentations\.rawCollection\(\), slates: Slates\.rawCollection\(\), saveCore: slateSaveCore \}\)/)
+test('a slate wears a style only when somebody asks: presenting stores a suggested style, and no start of the server puts it on the slate', () => {
+  // What Present stores for a plain slate: a style and a direction nobody chose, and no worn deck.
+  const slate = tree()
+  const record = pushInDeckRecord({ layout: sanitizeLayout(storedSlateLayout(slate)).layout, name: 'Plan', recompose: true })
+  assert.ok(record.style?.id && record.direction?.steps?.length, 'a suggested style is stored')
+  assert.equal(record.deck, undefined)
+  assert.equal(slate.options.style, undefined)
+  // So nothing that runs at a start may read a stored style as a wish.
+  const migrations = new URL('../web/app/server/migrations/', import.meta.url)
+  const started = readdirSync(migrations).map((name) => [name, readFileSync(new URL(name, migrations), 'utf8')])
+  assert.ok(started.length > 2)
+  for (const [name, source] of [...started, ['startup.js', read('server/startup.js')]])
+    assert.doesNotMatch(source, /wearStyle|wearDeckOnSlate|wearStyledDecks|wornSlateSet/, `${name} puts no style on a slate`)
 })
 
 test('an agent\'s style_presentation wears the style on the stored slate, as its own undoable edit', async (t) => {

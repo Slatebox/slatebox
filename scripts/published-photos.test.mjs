@@ -61,7 +61,7 @@ test('only Publish asks for them: a copy made anew for any other reason stays wi
   assert.equal(methods.match(/playerSlate\(/g).length, 1)
   assert.match(methods, /playerSlate\(\{[^\n]*\}, \{ ownPhotos \}\)/)
   assert.deepEqual(methods.match(/ownPhotosShown\([^)]*\)/g), ['ownPhotosShown(account)'], 'whoever publishes')
-  for (const file of ['methods/presentationStepSlateRead.mjs', 'migrations/slate-style-001.mjs', 'library/catalog-decks.mjs', 'library/showcase.mjs', 'library/infographic-showcase.mjs']) {
+  for (const file of ['methods/presentationStepSlateRead.mjs', 'library/catalog-decks.mjs', 'library/showcase.mjs', 'library/infographic-showcase.mjs']) {
     assert.doesNotMatch(readFileSync(new URL(`../web/app/server/${file}`, import.meta.url), 'utf8'), /ownPhotos/, file)
   }
 })

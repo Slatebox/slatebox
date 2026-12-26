@@ -51,7 +51,6 @@ import { onCreateUser } from './common/accounts'
 import { ensureLibraryIndexes, migrateCommunitySlates, retireLibraryReplaced, seedLibraryBuiltins, seedLibraryCatalogDecks, seedLibraryInfographics, seedLibrarySecurity, seedLibraryShowcase, seedLibrarySlatePack, startBriefPublisher } from './library/meteor'
 import { SlateEvents, slateSaveCore } from './slate-save'
 import { projectAccess } from './projects/access-meteor'
-import { wearStyledDecks } from './migrations/slate-style-001.mjs'
 import { SLATE_CREATED_001, normalizeSlateCreated } from './migrations/slate-created-001.mjs'
 import { INFOGRAPHIC_NATIVE, migrateInfographicSlates } from './migrations/infographic-native.mjs'
 import { LIBRARY_MIGRATION, reportCounts, runStartupMigrations } from './startup-migrations.mjs'
@@ -891,6 +890,8 @@ Meteor.startup(async () => {
     done: (flag) => SystemSettings.findOneAsync({ _id: flag }, { fields: { _id: 1 } }),
     mark: (flag, report) => SystemSettings.upsertAsync({ _id: flag }, { $set: { finishedAt: new Date(), report: reportCounts(report) } }),
   }
+  // No step here puts a look on a slate. A presentation keeps the style Slatebox suggests for it even when nobody
+  // chose one, so a stored style never means that its slate should wear it: only the person's own press does that.
   const migrationSteps = [
     // Community slates, approved templates and featured presentations become library items once (keyed by
     // migratedFrom, so a second run adds nothing). Community slates wait in the review queue.
@@ -902,14 +903,6 @@ Meteor.startup(async () => {
         console.log('[library] moved', JSON.stringify({ ...report.created, skipped: report.skipped, failed: report.failed }))
         return report
       },
-    },
-    // slate-style-001: presentations saved with a style before slates wore styles: their slates wear it now (the
-    // slate IS the presentation). No flag: an older client can still publish a styled deck not worn yet, so it looks
-    // again each build, by the styled_decks_unworn index (server/indexes/startup.mjs). Idempotent.
-    {
-      id: 'slate-style-001',
-      run: () => wearStyledDecks({ presentations: SlatePresentations.rawCollection(), slates: Slates.rawCollection(), saveCore: slateSaveCore }),
-      finished: (report) => !report.failed.length,
     },
     // slate-created-001: every slate's creation time as a number, so slates.list sorts the newest slate first (sort
     // "created"). New slates get a number from the save core, so once is enough.

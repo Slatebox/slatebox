@@ -10,8 +10,8 @@
 //   - a migration with a done flag (SystemSettings { _id: flag }) is skipped once the flag is there: a finished
 //     migration costs one findOne. The flag is written only when the run finished with nothing failed, so a failure
 //     is run again by the next build;
-//   - a migration with no flag keeps looking for work at each build, by an index (server/indexes): slate-style-001
-//     reads styled decks not worn yet, and new ones still come from older clients publishing.
+//   - a migration with no flag would look for work at each build, by an index (server/indexes). None does today: one
+//     that wore a presentation's stored style on its slate took suggested styles for chosen ones, and is gone.
 //   - a step that reads or writes a whole collection paces itself (common/paced.mjs: a pause after every batch and a
 //     progress line), so a backfill never holds the one mongod in a tight loop while the app serves people.
 
