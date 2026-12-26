@@ -13,10 +13,14 @@ release's highlights.
 
 ## [Unreleased]
 
+## [0.9.21] - 2026-12-26
+
+### Highlights
+
 - New installs get Slatebox 2.76.3 (`ghcr.io/slatebox/slatebox@sha256:0a7369af…`, built and signed by GitHub from the
   v2.76.3 tag), in place of 2.76.1. Its settings and commands are the same.
 
-### Highlights
+#### Highlights
 
 - Slatebox needs 2 GB of memory. The plan says so in one sentence when this computer's Docker, or the server, has less;
   nothing is refused.
@@ -24,6 +28,17 @@ release's highlights.
   install that runs gets this at its next upgrade or change, if the namespace has room for it; if not, it stays as it is
   and the plan says what to raise. A size of your own is not changed. In the Helm chart, `resources.memoryLimit` sets
   another limit.
+
+### Added
+
+- **slatebox:** the plan says when a machine has too little memory ([e1e41e2a](https://github.com/Slatebox/slatebox/commit/e1e41e2a610048dd9096ef294cad4ec597140af9))
+
+### Fixed
+
+- **slatebox:** on Kubernetes the small size may use 2 GB, so its first start isn't stopped ([20e32269](https://github.com/Slatebox/slatebox/commit/20e3226908992dfbd93705626fc9d707fe7f7806))
+- **slatebox:** on Kubernetes the higher limit is only taken where the namespace has room for it ([847320ff](https://github.com/Slatebox/slatebox/commit/847320ff10a879baaf645472bda9c0d7941af823))
+- **slatebox:** on Kubernetes the plan says so when the namespace's memory rules can't be read ([a007f04b](https://github.com/Slatebox/slatebox/commit/a007f04bfc1ce3a6cdc61d442d29f5e8aafad932))
+- **slatebox:** install the signed 2.76.3 image ([b7a96d76](https://github.com/Slatebox/slatebox/commit/b7a96d761a738db715f676d1e5dc9d609aabc67a))
 
 ## [0.9.20] - 2026-12-26
 
@@ -1053,7 +1068,8 @@ First release of `npx slatebox`. Installs the self-host image 0.1.0, pinned by d
 
 _Not tagged:_ `0.0.0-stage` (2026-11-24) only reserved the package name on npm.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.20...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.21...HEAD
+[0.9.21]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.20...slatebox%400.9.21
 [0.9.20]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.19...slatebox%400.9.20
 [0.9.19]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.18...slatebox%400.9.19
 [0.9.18]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.17...slatebox%400.9.18
