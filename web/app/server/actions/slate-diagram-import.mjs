@@ -25,6 +25,8 @@ import { refuseWhilePaused } from './slate-operations.mjs'
 import { isLarge } from '../apart/diagrams.mjs'
 import { ReadingError } from '../apart/readings.mjs'
 import { diagramPlans } from '../../imports/api/common/mermaid/plan.mjs'
+import { pictureHeader } from '../common/picture-header.mjs'
+import { IMPORT_MAX_BYTES, fileTooLarge, pictureTooLong } from '../../imports/api/common/diagram-formats.mjs'
 
 const USER_MESSAGE = 'Import a diagram'
 // Where an imported slate's original lives (a connection's own source, never a file): https only.
@@ -224,14 +226,19 @@ async function suggestOnto(principal, input, slate, model, source, ctx, said = n
 
 /** What the agent reads of a file: a picture cleaned first (upright, at most 2560 pixels, no metadata), as every photo is. */
 async function sourceFor(principal, format, bytes, deps) {
-  if (format !== 'picture' || !deps.pictureReader?.clean) return sourceOf(format, bytes)
+  // (how large the file may be is settled before this)
+  const maxBytes = IMPORT_MAX_BYTES
+  const header = format === 'picture' ? pictureHeader(bytes) : null
+  const tooLong = header && pictureTooLong(header.width, header.height)
+  if (tooLong) throw problem(413, 'diagram_too_large', tooLong)
+  if (format !== 'picture' || !deps.pictureReader?.clean) return sourceOf(format, bytes, { maxBytes })
   let cleaned
   try {
     cleaned = await deps.pictureReader.clean(bytes, { who: principal.userId })
   } catch (error) {
     throw problem(Number.isInteger(error?.status) ? error.status : 415, error?.code || 'diagram_unsupported', error?.message || 'That picture could not be read.')
   }
-  return sourceOf(format, cleaned.bytes)
+  return sourceOf(format, cleaned.bytes, { maxBytes })
 }
 
 /** A picture or document read by the agent: its plan (planOnly), or drawn on a new slate or as suggestions on one. */
@@ -358,7 +365,8 @@ export default defineAction({
   async handler(principal, input, ctx) {
     if (input.shareId !== undefined && input.projectId !== undefined)
       throw problem(400, 'invalid_request', 'projectId is for a new slate: leave out shareId, or move the slate with projects.moveSlate.')
-    const given = ['data', 'text', 'url', 'draft'].filter((field) => input[field] !== undefined)
+    // (ctx.file: the file as bytes, from the person's own page, diagram-import/road.mjs)
+    const given = [...['data', 'text', 'url', 'draft'].filter((field) => input[field] !== undefined), ...(ctx.file ? ['file'] : [])]
     if (given.length !== 1) throw problem(400, 'invalid_request', 'Give the file as data (base64), text or url, or a plan\'s draft: one of them.')
     if (input.data !== undefined && !/^[A-Za-z0-9+/=\s]+$/.test(input.data)) throw problem(400, 'invalid_request', 'data is the file as base64.', { details: { field: 'data' } })
     if (input.draft !== undefined && input.planOnly && !input.instructions) throw problem(400, 'invalid_request', 'A draft is already a plan: send it without planOnly to draw it, or with instructions to change it.')
@@ -375,36 +383,66 @@ export default defineAction({
       checked.user = await ctx.deps.loadUser(principal.userId)
       if (!checked.user || checked.user.isAnonymous) throw problem(403, 'registration_required', 'Create an account to do this.')
     }
-    let bytes = null
-    // A link to Markdown (served as text/markdown, or a .md/.markdown path) is a document the agent reads.
-    let linkedMarkdown = false
-    if (input.url !== undefined) {
-      try {
-        const fetched = await readerOf(ctx.deps).fetch(input.url)
-        bytes = fetched.bytes
-        linkedMarkdown = fetched.contentType === 'text/markdown' || /\.(md|markdown)$/i.test(new URL(input.url).pathname)
-      } catch (error) {
-        if (error?.status) throw error
-        throw problem(422, 'url_unreadable', `That address could not be read: ${String(error?.message || 'no answer').slice(0, 200)}`)
-      }
-    } else if (input.data !== undefined) bytes = Buffer.from(input.data, 'base64')
-    else if (input.text !== undefined) bytes = Buffer.from(input.text, 'utf8')
-    if (bytes && bytes.length > IMPORT_LIMITS.bytes) throw problem(413, 'diagram_too_large', 'The file is larger than 5 MB.')
-    let format
-    let model
-    try {
-      // A picture or a document the agent reads (a draft is one already read); any other file a reader takes as it is.
-      const agentFormat = bytes ? agentFormatOf(bytes, input.format ?? (linkedMarkdown ? 'document' : undefined)) : Object.hasOwn(AGENT_FORMATS, input.format) ? input.format : 'picture'
-      if (agentFormat) return await readByAgent(principal, input, { format: agentFormat, bytes, fileName: input.fileName }, ctx, checked)
-      if (input.url !== undefined) throw problem(415, 'diagram_unsupported', 'A url is for a picture or a document. Send a diagram file as data or text.')
-      if (input.planOnly || input.instructions !== undefined) throw problem(400, 'invalid_request', PICTURE_INPUT_RULE)
-      format = formatOf(input.fileName ?? '', bytes, input.format)
-      if (!format) throw problem(415, 'diagram_unsupported', UNSUPPORTED)
-      model = readDiagram(format, bytes, { name: input.name })
-    } catch (error) {
-      throw importProblem(error)
-    }
-    const sha256 = createHash('sha256').update(bytes).digest('hex')
-    return drawImport(principal, input, model, { format, label: IMPORT_FORMATS[format].label, fileName: input.fileName, sha256 }, ctx, checked)
+    const draw = (bytes, linkedMarkdown = false) => drawFrom(principal, input, { bytes, linkedMarkdown }, ctx, checked)
+    if (input.url !== undefined) return fromLink(principal, input.url, ctx.deps, draw)
+    const bytes = ctx.file ?? (input.data !== undefined ? Buffer.from(input.data, 'base64') : input.text !== undefined ? Buffer.from(input.text, 'utf8') : null)
+    // What came as text in a message is at most 5 MB, as its schema says; a file from the page may be larger (the page's road,
+    // diagram-import/road.mjs, had a place for it before it was read).
+    if (ctx.file && bytes.length > IMPORT_MAX_BYTES) throw problem(413, 'diagram_too_large', fileTooLarge(bytes.length))
+    if (!ctx.file && bytes?.length > IMPORT_LIMITS.bytes) throw problem(413, 'diagram_too_large', `${fileTooLarge(bytes.length, IMPORT_LIMITS.bytes)} In Slatebox, Import a diagram takes a file up to ${IMPORT_MAX_BYTES / 1024 / 1024} MB.`)
+    return draw(bytes)
   },
 })
+
+/**
+ * What a link leads to, read and drawn. Nothing is fetched before there is a place for it (diagram-import/places.mjs): one up to
+ * 5 MB has a light one. A larger one is let go of as soon as that is known, and fetched when this server has the memory to read it.
+ */
+async function fromLink(principal, url, deps, draw) {
+  const who = principal.userId
+  const reader = readerOf(deps)
+  const place = deps.importPlace
+  const link = place?.link ?? (async (_who, fetch, work) => work(await fetch()))
+  const tooLarge = (size) => problem(413, 'diagram_too_large', fileTooLarge(size, place ? IMPORT_MAX_BYTES : IMPORT_LIMITS.bytes))
+  const upTo = (maxBytes) => async () => {
+    try {
+      const got = await reader.fetch(url, { maxBytes })
+      return got.bytes.length > maxBytes ? { size: got.bytes.length } : got
+    } catch (error) {
+      if (error?.tooLarge) return { size: error.size ?? null }
+      if (error?.status && error?.code) throw error
+      throw problem(422, 'url_unreadable', `That address could not be read: ${String(error?.message || 'no answer').slice(0, 200)}`)
+    }
+  }
+  // A link to Markdown (served as text/markdown, or a .md/.markdown path) is a document the agent reads.
+  const drawn = ({ bytes, contentType }) => draw(bytes, contentType === 'text/markdown' || /\.(md|markdown)$/i.test(new URL(url).pathname))
+  const first = await link({ who }, upTo(IMPORT_LIMITS.bytes), async (got) => (got.bytes ? { answer: await drawn(got) } : got))
+  if (first.answer) return first.answer
+  if (!place || first.size > IMPORT_MAX_BYTES) throw tooLarge(first.size)
+  const size = first.size ?? IMPORT_MAX_BYTES
+  return place({ who, size, waitMs: 60_000 }, async () => {
+    const got = await upTo(size)()
+    if (!got.bytes) throw tooLarge(got.size)
+    return drawn(got)
+  })
+}
+
+/** The file (or a plan's draft) read and drawn: who may, and how large it may be, is settled. */
+async function drawFrom(principal, input, { bytes, linkedMarkdown }, ctx, checked) {
+  let format
+  let model
+  try {
+    // A picture or a document the agent reads (a draft is one already read); any other file a reader takes as it is.
+    const agentFormat = bytes ? agentFormatOf(bytes, input.format ?? (linkedMarkdown ? 'document' : undefined)) : Object.hasOwn(AGENT_FORMATS, input.format) ? input.format : 'picture'
+    if (agentFormat) return await readByAgent(principal, input, { format: agentFormat, bytes, fileName: input.fileName }, ctx, checked)
+    if (input.url !== undefined) throw problem(415, 'diagram_unsupported', 'A url is for a picture or a document. Send a diagram file as data or text.')
+    if (input.planOnly || input.instructions !== undefined) throw problem(400, 'invalid_request', PICTURE_INPUT_RULE)
+    format = formatOf(input.fileName ?? '', bytes, input.format)
+    if (!format) throw problem(415, 'diagram_unsupported', UNSUPPORTED)
+    model = readDiagram(format, bytes, { name: input.name, maxBytes: IMPORT_MAX_BYTES })
+  } catch (error) {
+    throw importProblem(error)
+  }
+  const sha256 = createHash('sha256').update(bytes).digest('hex')
+  return drawImport(principal, input, model, { format, label: IMPORT_FORMATS[format].label, fileName: input.fileName, sha256 }, ctx, checked)
+}

@@ -34,20 +34,12 @@ import Close from '@mui/icons-material/Close'
 import UploadFile from '@mui/icons-material/UploadFile'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
 import { expectOwnRuns } from '../../../api/client/ownRuns.mjs'
-import { AGENT_READ_EXTENSIONS, AGENT_TEXT_EXTENSIONS, IMPORT_ACCEPT, IMPORT_MAX_BYTES, IMPORT_TOOLS, agentReads, agentReadsAsText, isExcalidrawLink, pastedFileName } from '../../../api/common/diagram-formats.mjs'
+import { AGENT_READ_EXTENSIONS, AGENT_TEXT_EXTENSIONS, IMPORT_ACCEPT, IMPORT_PHOTO_EXTENSIONS, IMPORT_TAKES, IMPORT_TOOLS, agentReads, agentReadsAsText, isExcalidrawLink, pastedFileName } from '../../../api/common/diagram-formats.mjs'
 import { vendorMark } from '../../../api/common/vendor-logos.mjs'
 import VendorLogo from '../VendorLogo.jsx'
 
-function base64(buffer) {
-  const bytes = new Uint8Array(buffer)
-  let text = ''
-  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-  return btoa(text)
-}
-
 // An excalidraw.com share link: fetched by its id and decrypted here with the key in the link,
-// which never leaves this page. The scene goes on as the file (base64, so a large drawing goes as
-// far as a 5 MB file does).
+// which never leaves this page. The scene goes on as the file, as one that was dropped does.
 async function excalidrawScene(link) {
   const { decryptShare, inflateCapped, shareLinkParts } = await import('../../../api/common/excalidraw-scene.mjs')
   const parts = shareLinkParts(link)
@@ -55,7 +47,8 @@ async function excalidrawScene(link) {
   const bytes = await Meteor.callAsync('excalidraw.fetchShare', parts.id)
   try {
     const { elements } = await decryptShare(bytes, parts.key, { subtle: window.crypto.subtle, inflate: (b) => inflateCapped(b) })
-    return base64(new TextEncoder().encode(JSON.stringify({ type: 'excalidraw', elements })).buffer)
+    const { prepareImportFile } = await import('../../../api/client/importUpload.js')
+    return await prepareImportFile(new File([JSON.stringify({ type: 'excalidraw', elements })], 'excalidraw.com.excalidraw'))
   } catch (error) {
     throw new Error(error?.name === 'OperationError' ? 'That link could not be opened: check it is the whole link, with the part after the comma.' : error?.message || 'That drawing could not be read.')
   }
@@ -77,6 +70,12 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
   const navigate = useNavigate()
   const picker = useRef(null)
   const [file, setFile] = useState(null)
+  // The chosen file made ready to send (a large photo made smaller here, imports/api/client/importUpload.js): { name, body, shrunk, diagram }.
+  const [ready, setReady] = useState(null)
+  // How far it is on its way (howFar), and what stops it: Cancel.
+  const [far, setFar] = useState(null)
+  const job = useRef(null)
+  const choice = useRef(0)
   const [pasted, setPasted] = useState('')
   const [where, setWhere] = useState(canAddHere && shareId ? 'here' : 'new')
   const [busy, setBusy] = useState(false)
@@ -96,10 +95,20 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
   const here = where === 'here' && canAddHere && Boolean(shareId)
   // From a picture or document, a Markdown or text file is a document the agent reads.
   const asText = Boolean(picture && file && agentReadsAsText(file.name))
-  const byAgent = Boolean(file && (agentReads(file.name) || asText))
+  const byAgent = Boolean(file && !ready?.diagram && (agentReads(file.name) || asText))
+
+  const forget = () => {
+    choice.current += 1
+    setFile(null)
+    setReady(null)
+  }
 
   const close = (result) => {
-    setFile(null)
+    job.current?.abort()
+    job.current = null
+    setBusy(false)
+    setFar(null)
+    forget()
     setPasted('')
     setError('')
     setDone(null)
@@ -118,27 +127,42 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
     if (!drawnHere) navigate(`/canvas/${made.shareId}`)
   }
 
-  const choose = (chosen) => {
+  const choose = async (chosen) => {
+    if (!chosen || busy) return
     setError('')
-    if (!chosen) return
-    if (chosen.size > IMPORT_MAX_BYTES) {
-      setError('The file is larger than 5 MB.')
-      return
-    }
+    forget()
+    const mine = choice.current
     setFile(chosen)
     setPasted('')
     setPlan(null)
     setAnswers({})
+    try {
+      const { prepareImportFile } = await import('../../../api/client/importUpload.js')
+      const made = await prepareImportFile(chosen)
+      if (mine === choice.current) setReady(made)
+    } catch (e) {
+      // (another file was chosen meanwhile: its own words follow)
+      if (mine !== choice.current) return
+      forget()
+      setError(e.message || 'The file could not be read.')
+    }
   }
 
-  // One import, whichever source: slates.importDiagram for a file or text, miro.importBoard from the Miro row.
-  async function run(method, input) {
+  // One import, whichever source: slates.importDiagram for a file (sent as itself) or text, miro.importBoard from the Miro row.
+  async function run(method, input, sent = null) {
+    const mine = new AbortController()
+    job.current = mine
     setBusy(true)
     setError('')
     try {
-      const asked = Meteor.callAsync(method, { ...input, ...(here ? { shareId } : {}) })
+      const given = { ...input, ...(here ? { shareId } : {}) }
+      const asked = sent
+        ? import('../../../api/client/importUpload.js').then(({ sendImport }) => sendImport(sent, given, { call: (...call) => Meteor.callAsync(...call), signal: mine.signal, onProgress: (now) => { if (!mine.signal.aborted) setFar(now) } }))
+        : Meteor.callAsync(method, given)
       // Drawn into the open slate, the import is one step its person can undo (suggestions save nothing yet).
       const made = await (here && slate ? expectOwnRuns(slate, asked, (answer) => (answer?.outcome === 'suggested' ? null : answer?.revision)) : asked)
+      // (canceled meanwhile: what comes back is not shown, and leads nowhere)
+      if (mine.signal.aborted) return
       // The agent's plan: shown, nothing drawn yet.
       if (input.planOnly && made?.plan) {
         setPlan(made)
@@ -166,9 +190,13 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
       close()
       navigate(`/canvas/${made.shareId}`)
     } catch (e) {
-      setError(e.reason || e.message || 'The diagram could not be imported.')
+      if (!mine.signal.aborted) setError(e.reason || e.message || 'The diagram could not be imported.')
     } finally {
-      setBusy(false)
+      if (job.current === mine) {
+        job.current = null
+        setBusy(false)
+        setFar(null)
+      }
     }
   }
 
@@ -178,16 +206,19 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
   async function submit() {
     // The plan kept: drawn from its draft (no request), or changed first by the agent with the person's answers.
     if (plan) return run('slates.importDiagram', { draft: plan.draft, ...(said() && { instructions: said() }) })
-    if (file && byAgent) return run('slates.importDiagram', { fileName: file.name, data: base64(await file.arrayBuffer()), ...(asText && { format: 'document' }), ...(planFirst && { planOnly: true }), ...(wish.trim() && { instructions: wish.trim().slice(0, 1000) }) })
-    if (file) return run('slates.importDiagram', { fileName: file.name, data: base64(await file.arrayBuffer()) })
+    if (file && byAgent) return run('slates.importDiagram', { fileName: file.name, ...(asText && { format: 'document' }), ...(planFirst && { planOnly: true }), ...(wish.trim() && { instructions: wish.trim().slice(0, 1000) }) }, ready)
+    if (file) return run('slates.importDiagram', { fileName: file.name }, ready)
     const text = pasted.trim()
     if (!text) return undefined
     if (isExcalidrawLink(text)) {
       setBusy(true)
+      const mine = choice.current
       try {
         const scene = await excalidrawScene(text)
-        return run('slates.importDiagram', { fileName: 'excalidraw.com.excalidraw', data: scene })
+        if (mine !== choice.current) return undefined
+        return run('slates.importDiagram', { fileName: 'excalidraw.com.excalidraw' }, scene)
       } catch (e) {
+        if (mine !== choice.current) return undefined
         setError(e.reason || e.message)
         setBusy(false)
         return undefined
@@ -196,7 +227,7 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
     return run('slates.importDiagram', { fileName: pastedFileName(text), text })
   }
 
-  const ready = Boolean(file || pasted.trim())
+  const chosen = Boolean((file && ready) || pasted.trim())
   const goLabel = byAgent
     ? planFirst ? (busy ? 'Reading…' : 'Show the plan') : here ? 'Suggest on this slate' : 'Make the slate'
     : !here && review ? 'Import and sign off' : 'Import'
@@ -269,9 +300,10 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
               </Box>}
               <Box
                 role="button"
-                tabIndex={0}
+                tabIndex={busy ? -1 : 0}
+                aria-disabled={busy || undefined}
                 data-import-drop=""
-                onClick={() => picker.current?.click()}
+                onClick={() => { if (!busy) picker.current?.click() }}
                 onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); picker.current?.click() } }}
                 onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
                 onDragLeave={() => setDragging(false)}
@@ -280,7 +312,8 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
               >
                 <UploadFile color="action" />
                 <Typography variant="body2" sx={{ mt: 0.5 }}>{file ? file.name : picture ? 'Drop a picture or document here, or choose one' : 'Drop a file here, or choose one'}</Typography>
-                <input ref={picker} hidden type="file" accept={(picture ? [...AGENT_READ_EXTENSIONS, ...AGENT_TEXT_EXTENSIONS] : IMPORT_ACCEPT).join(',')} data-import-file="" onChange={(e) => { choose(e.target.files?.[0]); e.target.value = '' }} />
+                <Typography variant="caption" color="text.secondary" component="p" data-import-takes="" sx={{ m: 0 }}>{ready?.shrunk ? 'Made smaller here before it is sent.' : IMPORT_TAKES}</Typography>
+                <input ref={picker} hidden type="file" accept={[...(picture ? [...AGENT_READ_EXTENSIONS, ...AGENT_TEXT_EXTENSIONS] : IMPORT_ACCEPT), ...IMPORT_PHOTO_EXTENSIONS].join(',')} data-import-file="" onChange={(e) => { choose(e.target.files?.[0]); e.target.value = '' }} />
               </Box>
               {byAgent && (
                 <Stack spacing={1} data-import-agent="">
@@ -295,7 +328,7 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
                 minRows={2}
                 maxRows={8}
                 value={pasted}
-                onChange={(e) => { setPasted(e.target.value); setFile(null); setError('') }}
+                onChange={(e) => { setPasted(e.target.value); forget(); setError('') }}
                 inputProps={{ 'data-import-paste': '' }}
                 helperText="Mermaid, Graphviz, PlantUML, draw.io XML, or an outline (one item per line)."
               />}
@@ -314,13 +347,24 @@ export default function ImportDiagramDialog({ open, onClose, shareId = null, can
               {!here && review && (
                 <TextField label="Review note" required multiline minRows={2} value={reviewNote} onChange={(e) => setReviewNote(e.target.value)} helperText="What you checked, and why this diagram is right." inputProps={{ maxLength: 4000 }} />
               )}
+              {!here && review && ready?.shrunk && (
+                <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0 }}>The record names the picture as it is sent, made smaller here, so its hash is not the original photo's.</Typography>
+              )}
+              {far && (
+                <Box data-import-far="">
+                  <Box role="progressbar" aria-label="Sending the file" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.floor(far.share * 100)} sx={{ height: 6, borderRadius: 3, bgcolor: 'action.hover', overflow: 'hidden' }}>
+                    <Box sx={{ height: 1, bgcolor: 'primary.main' }} style={{ width: `${far.share * 100}%` }} />
+                  </Box>
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{far.words}</Typography>
+                </Box>
+              )}
               {error && <Alert severity="error">{error}</Alert>}
               {!picture && <EnterpriseSlot name="diagramimport.sources" busy={busy} shareId={shareId} source={source} onImport={(method, input) => run(method, input)} />}
             </Stack>
           </DialogContent>
           <DialogActions>
             <Button onClick={() => close()}>Cancel</Button>
-            <Button variant="contained" data-import-go="" disabled={busy || !ready || (!here && review && reviewNote.trim().length < 3)} onClick={submit}>{busy ? 'Importing…' : goLabel}</Button>
+            <Button variant="contained" data-import-go="" disabled={busy || !chosen || (!here && review && reviewNote.trim().length < 3)} onClick={submit}>{busy ? 'Importing…' : file && !ready ? 'Getting it ready…' : goLabel}</Button>
           </DialogActions>
         </>
       )}

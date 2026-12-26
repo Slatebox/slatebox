@@ -1,6 +1,7 @@
 const { createRequire } = require('node:module')
 const { join } = require('node:path')
 const { flattenDeepInfraContent } = require('./deepinfra.mjs')
+const { heldFile } = require('./held-file.mjs')
 
 // The Meteor module loader does not resolve ESM-only package export subpaths.
 // Load the pinned server dependencies through Node's native package resolver.
@@ -35,10 +36,10 @@ function sdkMessages(prompts) {
         result.push({ role: 'tool', content: [{ type: 'tool-result', toolCallId: part.tool_use_id,
           toolName: toolNames.get(part.tool_use_id), output: { type: 'text', value: flattenDeepInfraContent(part.content) } }] })
       } else if (part.type === 'image' && part.source?.type === 'base64') {
-        parts.push({ type: 'file', data: part.source.data, mediaType: part.source.media_type })
+        parts.push({ type: 'file', data: heldFile(part.source.data), mediaType: part.source.media_type })
       } else if (part.type === 'document' && part.source?.type === 'base64') {
         // a PDF read whole (picture or document to diagram): a file part, never its base64 as text
-        parts.push({ type: 'file', data: part.source.data, mediaType: part.source.media_type })
+        parts.push({ type: 'file', data: heldFile(part.source.data), mediaType: part.source.media_type })
       } else if (part.type === 'image_url') {
         parts.push({ type: 'file', data: new URL(part.image_url.url), mediaType: 'image' })
       } else {

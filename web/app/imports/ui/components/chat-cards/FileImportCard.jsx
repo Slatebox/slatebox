@@ -6,21 +6,18 @@ import React, { useEffect, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
-import { IMPORT_ACCEPT, IMPORT_MAX_BYTES } from '../../../api/common/diagram-formats.mjs'
+import { IMPORT_ACCEPT, IMPORT_PHOTO_EXTENSIONS, IMPORT_TAKES } from '../../../api/common/diagram-formats.mjs'
 import { importFile } from '../../../api/common/chat-intents/import-flow.mjs'
 
-function base64(buffer) {
-  const bytes = new Uint8Array(buffer)
-  let text = ''
-  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-  return btoa(text)
-}
-
-/** A browser File as the import takes it: { name, data } (base64), or an error sentence. */
-export async function readChosenFile(file) {
-  if (!file) return null
-  if (file.size > IMPORT_MAX_BYTES) return { error: 'The file is larger than 5 MB.' }
-  return { name: file.name, data: base64(await file.arrayBuffer()) }
+/** A chosen File as the import takes it: { name, send(input) }, made smaller where that is needed, or an error sentence. */
+async function readChosenFile(file, call, onProgress) {
+  try {
+    const { prepareImportFile, sendImport } = await import('../../../api/client/importUpload.js')
+    const ready = await prepareImportFile(file)
+    return { name: file.name, send: (input) => sendImport(ready, input, { call, onProgress }) }
+  } catch (error) {
+    return { error: error?.message || 'The file could not be read.' }
+  }
 }
 
 /**
@@ -41,17 +38,21 @@ export default function FileImportCard({ attachment = null, call, shareId = null
   }
   useEffect(() => { if (attachment) run(attachment) }, [])
   const choose = async (chosen) => {
-    const file = await readChosenFile(chosen)
-    if (file?.error) setNote(file.error)
-    else if (file) await run(file)
+    if (!chosen) return
+    setBusy(true)
+    setNote(`Getting ${chosen.name} ready…`)
+    const file = await readChosenFile(chosen, call, ({ words }) => setNote(`${chosen.name}: ${words}`))
+    setBusy(false)
+    if (file.error) setNote(file.error)
+    else await run(file)
   }
   return (
     <Box data-file-import-card={attachment ? 'attachment' : 'choose'} sx={{ mt: 0.5 }}>
       {!attachment && (
         <>
-          <input ref={picker} type="file" hidden accept={IMPORT_ACCEPT.join(',')} data-file-import-input="" onChange={(e) => { choose(e.target.files?.[0]); e.target.value = '' }} />
+          <input ref={picker} type="file" hidden accept={[...IMPORT_ACCEPT, ...IMPORT_PHOTO_EXTENSIONS].join(',')} data-file-import-input="" onChange={(e) => { choose(e.target.files?.[0]); e.target.value = '' }} />
           <Button size="small" variant="contained" disabled={busy} data-file-import-choose="" onClick={() => picker.current?.click()}>Choose a file</Button>
-          <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }}>draw.io, Visio, Lucidchart, PowerPoint, Excalidraw, Mermaid, a whiteboard photo or a PDF, up to 5 MB. It comes in as notes to keep or discard.</Typography>
+          <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }}>draw.io, Visio, Lucidchart, PowerPoint, Excalidraw, Mermaid, a whiteboard photo or a PDF. {IMPORT_TAKES} It comes in as notes to keep or discard.</Typography>
         </>
       )}
       {note && <Typography role="status" variant="body2" data-file-import-note="">{note}</Typography>}

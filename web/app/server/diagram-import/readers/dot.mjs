@@ -29,6 +29,9 @@ export function sniffDot(text) {
   return /^(strict\s+)?(di)?graph(?:\s+(?:"[^"\n]{0,200}"|[\w.\u0080-\uffff]{1,200}))?\s*\{/i.test(afterComments(text))
 }
 
+// More than any graph's longest name or label (one is put together letter by letter).
+const MAX_NAME = 1_000_000
+
 function tokenize(text) {
   const tokens = []
   let i = 0
@@ -76,6 +79,7 @@ function tokenize(text) {
       let value = ''
       i += 1
       while (i < n && text[i] !== '"') {
+        if (value.length > MAX_NAME) fail('A quoted name is too long.')
         if (text[i] === '\\' && text[i + 1] === '"') {
           value += '"'
           i += 2

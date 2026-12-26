@@ -138,12 +138,15 @@ export async function runPick(source, item, call, { shareId = null } = {}) {
   }
 }
 
-/** A file (from the chat's attachment or Choose a file): slates.importDiagram on this slate, as suggestions. */
+/**
+ * A file: slates.importDiagram on this slate, as suggestions. The chat's attachment carries its own data or text; one the
+ * person chose is sent as itself (send(input), imports/api/client/importUpload.js).
+ */
 export async function importFile(file, call, { shareId = null } = {}) {
-  if (!file?.name || !(file.data || file.text)) return { kind: 'error', reply: 'Choose a file to import.' }
-  const input = { fileName: text(file.name, 200), ...(file.data ? { data: file.data } : { text: file.text }), ...(shareId && { shareId, suggest: true }) }
+  if (!file?.name || !(file.data || file.text || file.send)) return { kind: 'error', reply: 'Choose a file to import.' }
+  const input = { fileName: text(file.name, 200), ...(file.send ? {} : file.data ? { data: file.data } : { text: file.text }), ...(shareId && { shareId, suggest: true }) }
   try {
-    return importOutcome(await call('slates.importDiagram', input), { shareId, title: file.name })
+    return importOutcome(await (file.send ? file.send(input) : call('slates.importDiagram', input)), { shareId, title: file.name })
   } catch (error) {
     const refused = readRefusal(error)
     return { kind: 'error', reply: refused.message }

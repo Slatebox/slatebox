@@ -64,12 +64,12 @@ export function turns({ running = 1, atOnce = Infinity, each = {}, all = {}, wai
       const first = late && ready(late.entry) ? late.entry : null
       const [who, line] = [...lines].find(([, { waiting }]) => (first ? waiting.includes(first) : waiting.some(ready))) ?? []
       if (!line) {
-        // what runs will leave room; when nothing does, those that came last have to go
-        if (!lines.size || free < running) return
-        const held = [...lines.values()].flatMap(({ waiting }) => waiting.filter(fits))
+        if (!lines.size) return
+        // (where several run at once, one that fits beside them is looked at again too, not only when they end)
+        const held = [...lines.values()].flatMap(({ waiting }) => waiting.filter((entry) => fits(entry) && (now.get(entry.who) || 0) < atOnce))
         if (held.length) {
           if (!check) {
-            if (held.some((entry) => !entry.fresh)) giveBack({ idle: true })
+            if (free === running && held.some((entry) => !entry.fresh)) giveBack({ idle: true })
             check = setTimeout(() => {
               check = null
               for (const { waiting } of lines.values()) for (const one of waiting) one.fresh = false
@@ -78,6 +78,8 @@ export function turns({ running = 1, atOnce = Infinity, each = {}, all = {}, wai
           }
           return
         }
+        // what runs will leave room; when nothing does, those that came last have to go
+        if (free < running) return
         const [last, { waiting }] = [...lines].reduce((a, b) => (b[1].waiting.at(-1).at > a[1].waiting.at(-1).at ? b : a))
         leave(last, waiting.at(-1))
         continue

@@ -6,14 +6,14 @@
 // runs between another's steps. Outside withBudget (a reader's own tests) nothing is counted.
 import { refuse } from './common.mjs'
 
-export const IMPORT_BUDGET = Object.freeze({ unpackedBytes: 16 * 1024 * 1024, xmlElements: 250000, ms: 10000, pages: 100 })
+export const IMPORT_BUDGET = Object.freeze({ unpackedBytes: 16 * 1024 * 1024, xmlElements: 250000, xmlAttributes: 800_000, ms: 10000, pages: 100 })
 
 let current = null
 
 /** fn() with a fresh budget (nested calls share the outer one). */
 export function withBudget(fn, limits = IMPORT_BUDGET) {
   if (current) return fn()
-  current = { limits, unpacked: 0, elements: 0, deadline: Date.now() + limits.ms }
+  current = { limits, unpacked: 0, elements: 0, attributes: 0, deadline: Date.now() + limits.ms }
   try {
     return fn()
   } finally {
@@ -53,6 +53,13 @@ export function spendElements(count) {
   if (!current) return
   current.elements += count
   if (current.elements > current.limits.xmlElements) tooLarge()
+}
+
+/** Counts one element's attribute: a name of its own each, they take more memory than the elements. */
+export function spendAttribute() {
+  if (!current) return
+  current.attributes += 1
+  if (current.attributes > current.limits.xmlAttributes) refuse('The file holds far more than a diagram does. Split it into smaller diagrams.', 'diagram_too_large')
 }
 
 /** Refused once the import has taken longer than a diagram ever needs. */

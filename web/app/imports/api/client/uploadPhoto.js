@@ -42,23 +42,37 @@ function draw(image, side) {
   return canvas
 }
 
+// A JPEG has no see-through parts: they would come out black, and black ink on them with them.
+function onWhite(canvas) {
+  const pen = canvas.getContext('2d')
+  pen.globalCompositeOperation = 'destination-over'
+  pen.fillStyle = '#ffffff'
+  pen.fillRect(0, 0, canvas.width, canvas.height)
+  return canvas
+}
+
 function seeThrough(canvas) {
   const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height)
   for (let i = 3; i < data.length; i += 4) if (data[i] < 250) return true
   return false
 }
 
-/** The photo as it is sent: a Blob of at most 8 MB. Throws a PhotoProblem in plain words. */
-export async function readyPhoto(file) {
+// Small and already of a kind the server takes: sent as it is.
+const smallAlready = (kind, file, image) => ['jpeg', 'png', 'webp'].includes(kind) && file.size <= 2 * 1024 * 1024 && Math.max(image.naturalWidth, image.naturalHeight) <= PHOTO_RULES.maxSide
+
+/**
+ * The photo as it is sent: a Blob of at most 8 MB. Throws a PhotoProblem in plain words. sides: the longest side tried, in
+ * turn, until it fits; asIs(kind, file, image): whether it goes untouched.
+ */
+export async function readyPhoto(file, { sides = [PHOTO_RULES.maxSide, 1800, 1200], asIs = smallAlready } = {}) {
   const kind = photoFileKind(file)
   if (!kind) throw new PhotoProblem(PHOTO_WORDS.notPhoto(file?.name))
   const { image, done } = await open(file)
   try {
-    // Small and already of a kind the server takes: sent as it is.
-    if (['jpeg', 'png', 'webp'].includes(kind) && file.size <= 2 * 1024 * 1024 && Math.max(image.naturalWidth, image.naturalHeight) <= PHOTO_RULES.maxSide) return file
-    for (const side of [PHOTO_RULES.maxSide, 1800, 1200]) {
+    if (asIs(kind, file, image)) return file
+    for (const side of sides) {
       const canvas = draw(image, side)
-      const blob = kind !== 'jpeg' && kind !== 'heic' && seeThrough(canvas) ? await toBlob(canvas, 'image/png') : await toBlob(canvas, 'image/jpeg', 0.92)
+      const blob = kind !== 'jpeg' && kind !== 'heic' && seeThrough(canvas) ? await toBlob(canvas, 'image/png') : await toBlob(onWhite(canvas), 'image/jpeg', 0.92)
       if (!blob) throw new PhotoProblem(PHOTO_WORDS.unreadable(file.name))
       if (blob.size <= PHOTO_RULES.maxBytes) return blob
     }

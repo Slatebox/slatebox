@@ -21,7 +21,8 @@ export const refuse = (message, code = 'diagram_invalid') => {
   throw new DiagramImportError(code, message)
 }
 
-// A file at most 5 MB; what one import may draw: a slate's own limits (mermaid/parse.mjs MERMAID_LIMITS).
+// What comes as text in a message (an agent's data) or through a connection is at most 5 MB; a file from the window goes by a
+// road of its own and may be larger (road.mjs, diagram-formats.mjs IMPORT_MAX_BYTES). What one import may draw: a slate's own limits (mermaid/parse.mjs MERMAID_LIMITS).
 export const IMPORT_LIMITS = Object.freeze({ bytes: 5 * 1024 * 1024, notes: 1000, lines: 5000, depth: 50, textChars: 10000 })
 
 const amount = (n) => n.toLocaleString('en-US')
@@ -34,8 +35,32 @@ export function checkCounts(notes, lines) {
     refuse(`The diagram holds ${amount(lines)} lines; a slate holds up to ${amount(IMPORT_LIMITS.lines)}. Split it into smaller diagrams.`, 'diagram_too_large')
 }
 
-/** JSON from a file, refused in plain words when it is not JSON. */
+// How much JSON is parsed. Its size alone doesn't say what it holds: a drawing of 20 MB is mostly its pictures, one long word
+// each. So its marks outside words are weighed first, each at about what it takes once read (scripts/import-file-cost.child.mjs).
+export const JSON_LIMITS = Object.freeze({ depth: 1000, bytes: 180 * 1024 * 1024 })
+const WEIGHTS = new Map([['[', 64], ['{', 90], [':', 200], [',', 12]].map(([mark, bytes]) => [mark.charCodeAt(0), bytes]))
+
+function weighJson(text) {
+  let depth = 0
+  let bytes = 0
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text.charCodeAt(i)
+    if (c === 34) {
+      for (i += 1; i < text.length && text.charCodeAt(i) !== 34; i += 1) if (text.charCodeAt(i) === 92) i += 1
+      continue
+    }
+    if (c === 91 || c === 123) depth += 1
+    else if (c === 93 || c === 125) depth -= 1
+    else if (c !== 58 && c !== 44) continue
+    if (depth > JSON_LIMITS.depth) refuse('The file nests too deeply to be a drawing.', 'diagram_too_large')
+    bytes += WEIGHTS.get(c) ?? 0
+    if (bytes > JSON_LIMITS.bytes) refuse('The file holds far more than a diagram does. Split it into smaller diagrams.', 'diagram_too_large')
+  }
+}
+
+/** JSON from a file, refused in plain words when it is not JSON, or holds more than a diagram does. */
 export function readJson(text, what) {
+  weighJson(text)
   try {
     return JSON.parse(String(text).replace(/^﻿/, ''))
   } catch {

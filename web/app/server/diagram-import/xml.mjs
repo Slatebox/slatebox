@@ -2,7 +2,7 @@
 // else: no DTD, no external entities, no namespaces resolved (a prefix stays in the name). A file
 // with a DOCTYPE is refused, so no entity can expand. Bounded by its input's length, its depth and
 // its number of elements (an import's budget.mjs counts every part it parses).
-import { checkTime, elementRoom, spendElements } from './budget.mjs'
+import { checkTime, elementRoom, spendAttribute, spendElements } from './budget.mjs'
 
 export class XmlError extends Error {
   constructor(message, { tooLarge = false } = {}) {
@@ -14,7 +14,22 @@ export class XmlError extends Error {
 
 const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 
+// A block at a time, so a long text's matches are not all held at once.
+const BLOCK = 65536
 export function decodeEntities(text) {
+  if (text.length <= BLOCK) return decodeBlock(text)
+  let out = ''
+  for (let at = 0, end; at < text.length; at = end) {
+    end = Math.min(text.length, at + BLOCK)
+    // (one that reaches over the end goes into the next block: none is longer than ten characters)
+    const last = end < text.length ? text.slice(end - 9, end).lastIndexOf('&') : -1
+    if (last >= 0) end += last - 9
+    out += decodeBlock(text.slice(at, end))
+  }
+  return out
+}
+
+function decodeBlock(text) {
   return text.replace(/&(#x[0-9a-fA-F]{1,6}|#[0-9]{1,7}|[a-zA-Z]{2,6});/g, (whole, body) => {
     if (body[0] === '#') {
       const code = body[1] === 'x' || body[1] === 'X' ? Number.parseInt(body.slice(2), 16) : Number.parseInt(body.slice(1), 10)
@@ -101,6 +116,7 @@ export function parseXml(text, { maxLength = 32 * 1024 * 1024, maxElements = MAX
       const start = j
       while (j < n && !/[\s=/>]/.test(text[j])) j += 1
       const key = text.slice(start, j)
+      spendAttribute()
       while (j < n && /\s/.test(text[j])) j += 1
       if (text[j] !== '=') {
         if (!key) throw new XmlError('A tag is not well formed.')

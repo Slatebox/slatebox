@@ -19,6 +19,10 @@ import { textOf, toolCallOf } from '../ai-control/fixtures/answer.mjs'
 import { PICTURE_SOURCES, SHAPE_ROLES, STICKY_COLOR_NAMES, STICKY_SHAPE, STICKY_SIZE, boardFrameStyle, headingSize, labelBox, labelStyle, lookOf, stickyColorOf, stickyFontFor, stickyNoteStyle, stickySideFor, titleSize } from './sticky.mjs'
 import { noteSize } from '../../imports/api/common/mermaid/layout.mjs'
 import { upTo } from '../../imports/api/common/mermaid/text-scan.mjs'
+import { fileTooLarge, pngHoldsDrawio } from '../../imports/api/common/diagram-formats.mjs'
+import { PDF_PAGES_MOST, pdfPages } from './pdf-pages.mjs'
+
+export { pngHoldsDrawio }
 
 export const PICTURE_FEATURE = 'picture-diagram'
 export const AGENT_FORMATS = Object.freeze({ picture: 'a picture', document: 'a document' })
@@ -112,23 +116,6 @@ export function pictureType(bytes) {
   return null
 }
 
-/** Whether a PNG carries a draw.io diagram (its mxfile text chunk): then the draw.io reader takes it, for free. */
-export function pngHoldsDrawio(bytes) {
-  if (!isPngBytes(bytes)) return false
-  let at = 8
-  while (at + 12 <= bytes.length) {
-    const size = bytes.readUInt32BE(at)
-    const type = bytes.toString('latin1', at + 4, at + 8)
-    if (type === 'tEXt' || type === 'zTXt' || type === 'iTXt') {
-      const keyword = bytes.toString('latin1', at + 8, Math.min(at + 8 + 80, at + 8 + size)).split('\0')[0]
-      if (keyword === 'mxfile' || keyword === 'mxGraphModel') return true
-    }
-    if (type === 'IEND') break
-    at += 12 + size
-  }
-  return false
-}
-
 function isDocx(bytes) {
   if (!isZip(bytes)) return false
   try {
@@ -183,7 +170,11 @@ export function docxText(bytes) {
     const paragraph = /<w:p[\s>][\s\S]*?<\/w:p>/g
     for (let match = paragraph.exec(xml); match && length < VISION_LIMITS.documentChars; match = paragraph.exec(xml)) {
       const p = match[0]
-      const words = [...p.matchAll(/<w:t(?:\s[^<>]*)?>([^<]*)<\/w:t>/g)].map((m) => decodeEntities(m[1])).join('')
+      let words = ''
+      for (const [, piece] of p.matchAll(/<w:t(?:\s[^<>]*)?>([^<]*)<\/w:t>/g)) {
+        words += decodeEntities(piece)
+        if (words.length > VISION_LIMITS.documentChars) break
+      }
       if (!words.trim()) continue
       const heading = /<w:pStyle\s+w:val="(?:Heading|Title)(\d?)"/i.exec(p)
       const listed = /<w:numPr[\s>/]/.test(p)
@@ -197,13 +188,18 @@ export function docxText(bytes) {
 
 /**
  * What the agent reads: { kind: 'image', mediaType, base64 } for a picture, { kind: 'pdf', base64 }
- * for a PDF, { kind: 'text', text } for a Word document or a text file. Refuses an empty one.
+ * for a PDF, { kind: 'text', text } for a Word document or a text file. Refuses an empty one, one larger than
+ * maxBytes, and a PDF with more pages than the agent reads.
  */
-export function sourceOf(format, bytes) {
+export function sourceOf(format, bytes, { maxBytes = VISION_LIMITS.bytes } = {}) {
   if (!Buffer.isBuffer(bytes) || !bytes.length) refuse('The file is empty.', 'diagram_empty')
-  if (bytes.length > VISION_LIMITS.bytes) refuse('The file is larger than 5 MB.', 'diagram_too_large')
+  if (bytes.length > maxBytes) refuse(fileTooLarge(bytes.length, maxBytes), 'diagram_too_large')
   if (format === 'picture') return { kind: 'image', mediaType: pictureType(bytes), base64: bytes.toString('base64') }
-  if (isPdf(bytes)) return { kind: 'pdf', base64: bytes.toString('base64') }
+  if (isPdf(bytes)) {
+    const pages = pdfPages(bytes)
+    if (pages > PDF_PAGES_MOST) refuse(`This PDF has ${pages.toLocaleString('en-US')} pages. The agent reads up to ${PDF_PAGES_MOST} pages at a time: save the pages that matter as a PDF of their own and import that.`, 'diagram_too_large')
+    return { kind: 'pdf', base64: bytes.toString('base64') }
+  }
   const text = isDocx(bytes) ? docxText(bytes) : cleanText(bytes.toString('utf8').replace(/^\uFEFF/, '')).slice(0, VISION_LIMITS.documentChars)
   if (!text.trim()) refuse('The document has no words to draw.', 'diagram_empty')
   return { kind: 'text', text }

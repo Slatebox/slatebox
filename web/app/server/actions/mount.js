@@ -84,6 +84,9 @@ import { deleteStoredFile, storedFileKey } from '../common/fileStore'
 import { uploadKeyFor } from '../common/upload-keys.mjs'
 import { createAppLibrary, librarySync } from '../library/meteor'
 import { countApiCall, noticingFirstAction } from '../agent-reach/usage-meteor'
+import { importRoad } from '../diagram-import/road.mjs'
+import { createImportPlaces } from '../diagram-import/places.mjs'
+import { signedInUser } from '../sbImages'
 import { profileStore } from '../profile/meteor'
 import { createAppPersonal } from '../personal/meteor'
 import { createAppComponentDrafts } from '../library/component-draft-meteor'
@@ -475,6 +478,8 @@ deps.teamFromSlate = teamFromSlate
 deps.projectOrganizer = projectOrganizer
 // slates.importDiagram on a picture or document (server/diagram-import/vision.mjs): the agent reads it, metered
 deps.pictureReader = pictureReader
+// how many files are read at once: as many as this server has memory for (server/diagram-import/places.mjs)
+deps.importPlace = createImportPlaces()
 // security.draw on a repository's files (server/apart): they are read in a process of their own
 deps.readComponents = createComponentReader({ program: () => Assets.getTextAsync('apart/components.cjs'), log: (error) => console.warn('[security.draw] reading', error.code, error.cause?.message || '') }) // eslint-disable-line no-console
 // slates.importMermaid, slates.importDiagram: a large diagram is laid out in a process of its own too
@@ -595,7 +600,13 @@ export function mountActions(app) {
     loadUser: (userId) => Meteor.users.findOneAsync(userId, { fields: { _id: 1, isAnonymous: 1 } }),
     scopes: API_TOKEN_SCOPES,
   }
-  mountDdp(noticingFirstAction(registry), { ...ddp })
+  const inApp = noticingFirstAction(registry)
+  mountDdp(inApp, { ...ddp })
+  // Import a diagram's file, as itself beside the method's own input (server/diagram-import/road.mjs).
+  app.post('/sbupload/import', importRoad({
+    signedInUser, registry: inApp, scopes: API_TOKEN_SCOPES, place: deps.importPlace,
+    loadUser: (userId) => Meteor.users.findOneAsync({ _id: userId, isDisabled: { $ne: true } }, { fields: { _id: 1, isAnonymous: 1 } }),
+  }))
 }
 
 Meteor.startup(async () => {

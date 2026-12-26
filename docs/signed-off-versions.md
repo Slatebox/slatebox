@@ -140,10 +140,22 @@ too.
 **Import a diagram** (slate menu › **Import and export**, the **+** menu or the start page) turns a diagram from another
 tool into native notes, lines and frames: draw.io, Visio (`.vsdx`), Lucidchart (`.vsdx` or CSV),
 Excalidraw, tldraw, Graphviz, PlantUML, Mermaid, XMind, FreeMind, OPML and Markdown outlines. Agents
-call `slates.importDiagram` (the `import_diagram` tool). Files can be up to 5 MB and 1,000 shapes.
+call `slates.importDiagram` (the `import_diagram` tool). Files can be up to 20 MB and 1,000 shapes;
+an agent sends up to 5 MB as `data`, or a link to a picture or document of up to 20 MB as `url`.
+
+A photo can be up to 80 MB: the browser makes one over 5 MB smaller (2,560 pixels on its longer side,
+the most the agent is shown of any picture) before it is sent. A PNG that holds a draw.io diagram is
+always sent as it is. A PDF the agent reads can have up to 100 pages, and a picture more than ten times
+as long as it is wide has to be cropped into parts. Either is refused before the agent is asked, so it
+costs nothing. Large files are read a few at a time: yours may wait a few minutes for its turn, while
+files up to 5 MB go ahead.
+
+On a server of your own, the proxy in front of Slatebox has to let 20 MB through: in nginx,
+`client_max_body_size 20m;`. Where it takes less, files up to 5 MB still arrive another way.
 
 A new slate made this way remembers the file's name and SHA-256 hash. Choose **Mark as reviewed
-after the import** to sign it off at once; its record names the file and its hash.
+after the import** to sign it off at once; its record names the file and its hash. For a photo that was
+made smaller, that is the hash of the picture as it was sent, not of the original photo.
 
 ## How long records are kept
 

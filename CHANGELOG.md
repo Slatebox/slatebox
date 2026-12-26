@@ -30,6 +30,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **"Presentation", not "talk".** Where the app spoke of a slide presentation as a "talk" (a notice when 3D can't be
   shown, the published presentation, two library presentations, the agent's words), it now says "presentation". A talk
   with the agent stays a talk.
+- **Import larger files.** Import a diagram takes photos up to 80 MB and other files up to 20 MB, where it stopped at 5 MB. A large
+  photo of a whiteboard is made smaller in your browser before it is sent, and small handwriting stays readable. HEIC photos can be
+  chosen where the browser opens them. The window shows how much has been sent, and Cancel stops it. A file that is still too large,
+  a PDF with more than 100 pages, or a screenshot too long to read in one piece is refused with its size and what to do, before the
+  agent is asked. If you host Slatebox yourself, let your proxy pass 20 MB.
 
 ## [2.77.0] - 2026-12-26
 

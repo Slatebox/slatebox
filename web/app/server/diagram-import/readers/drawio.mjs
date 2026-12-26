@@ -17,9 +17,11 @@ const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 export const isPng = (bytes) => Buffer.isBuffer(bytes) && bytes.length > 8 && bytes.subarray(0, 8).equals(PNG)
 
 
+// A style has some dozens of parts; what follows the first thousand is not read.
+const STYLE_PARTS = 1000
 function styleMap(style) {
   const map = {}
-  for (const part of String(style || '').split(';')) {
+  for (const part of String(style || '').split(';', STYLE_PARTS)) {
     if (!part) continue
     const at = part.indexOf('=')
     if (at < 0) map[part.trim()] = true

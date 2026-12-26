@@ -39,6 +39,8 @@ const ARROW = String.raw`(<\|?|[*o#x}+^])?([-.=]+(?:(?:\[[^\]\n]*\]|left|right|u
 const MAX_LINE = 2000
 // With more than this many characters in lines it does not read, a file is not one of these diagrams.
 const MAX_UNREAD = 500000
+// Nor one with more lines than this, empty ones and comments among them.
+const MAX_LINES = 200000
 const RELATION = new RegExp(String.raw`^(${ID})\s*(?:"[^"]*"\s*)?${ARROW}\s*(?:"[^"]*"\s*)?(${ID})\s*(?::\s*(.*))?$`, 'u')
 // (these two read a line without spaces at its ends)
 const DECLARE = new RegExp(String.raw`^(${Object.keys(SHAPES).join('|')})\s+(${ID})(?:\s+as\s+(${ID}))?(?:\s+(#[\w]+))?(?:\s*(\{))?$`, 'iu')
@@ -124,7 +126,8 @@ export function readPlantUml(text) {
   const source = String(text).replace(/^﻿/, '').replace(/\r\n?/g, '\n')
   // Block comments /' ... '/ removed, keeping the line count.
   const stripped = withoutBlockComments(source)
-  const all = stripped.split('\n')
+  const all = stripped.split('\n', MAX_LINES + 1)
+  if (all.length > MAX_LINES) refuse(`This PlantUML file has more than ${MAX_LINES.toLocaleString('en-US')} lines. Split it into smaller diagrams.`, 'diagram_too_large')
   const start = all.findIndex((line) => /^\s*@start\w+/i.test(line))
   if (start < 0) refuse('This is not PlantUML: it has no @startuml.')
   const head = all[start].trim()

@@ -72,13 +72,15 @@ export function isPublicAddress(address) {
   return false
 }
 
-// status: the HTTP status the address answered, when it answered one (a non-2xx answer, or a 2xx whose body was too large).
+// status: the HTTP status the address answered, when it answered one (a non-2xx answer).
+// tooLarge: the file is larger than maxBytes; size: how large it said it is, if it did.
 export class FetchRefused extends Error {
   constructor(message, status) {
     super(message)
     if (status) this.status = status
   }
 }
+const tooLarge = (size) => Object.assign(new FetchRefused('The file is too large.'), { tooLarge: true, ...(size && { size }) })
 
 // allowHosts: when set, the only host names this fetch may reach, on the first request and on
 // every redirect (an outside service's fixed endpoints, such as a video host's oEmbed): a list of
@@ -144,7 +146,7 @@ function requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent, heade
       const declared = Number(res.headers['content-length'])
       if (declared > maxBytes) {
         res.destroy()
-        return reject(new FetchRefused('The file is too large.'))
+        return reject(tooLarge(declared))
       }
       const chunks = []
       let size = 0
@@ -152,7 +154,7 @@ function requestOnce(url, { maxBytes, deadline, lookup, accept, userAgent, heade
         size += chunk.length
         if (size > maxBytes) {
           res.destroy()
-          reject(new FetchRefused('The file is too large.'))
+          reject(tooLarge())
           return
         }
         chunks.push(chunk)

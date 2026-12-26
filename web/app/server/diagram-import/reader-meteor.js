@@ -5,14 +5,17 @@
 // HTTP calls run outside any method.
 import { Meteor } from 'meteor/meteor'
 import req from '../methods/ai/req'
+import { withHeldFiles } from '../methods/ai/held-file.mjs'
 import { runAIAction } from '../metering/context.mjs'
 import { actionEstimateMicros } from '../metering/prices.mjs'
 import { refusalDetails } from '../metering/refusal-pay.mjs'
 import { problem } from '../actions/errors.mjs'
 import { safeFetch } from '../common/safe-fetch.mjs'
-import { cleanPhoto } from '../common/photo-clean.mjs'
+import { PHOTO_CLEAN_LIMITS, cleanPhoto } from '../common/photo-clean.mjs'
+import { IMPORT_LIMITS } from './common.mjs'
 import { PICTURE_KINDS } from './pictures.mjs'
-import { PICTURE_FEATURE, VISION_LIMITS } from './vision.mjs'
+import { PICTURE_FEATURE } from './vision.mjs'
+import { IMPORT_MAX_BYTES } from '../../imports/api/common/diagram-formats.mjs'
 
 // What a link may answer with: a picture, a PDF, a Word document or text.
 const LINK_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf',
@@ -23,7 +26,7 @@ export const pictureReader = {
   async read(principal, request) {
     try {
       return await runAIAction({ feature: PICTURE_FEATURE, kind: 'ai', estimateMicros: actionEstimateMicros(PICTURE_FEATURE), userId: principal.userId }, async (action) => {
-        const response = await req({ feature: PICTURE_FEATURE, ...request, userId: principal.userId })
+        const response = await withHeldFiles(request, (light) => req({ feature: PICTURE_FEATURE, ...light, userId: principal.userId }))
         return { response, cost: { route: action?.route || 'unmetered', micros: Math.round(action?.spentMicros || 0) } }
       })
     } catch (error) {
@@ -33,8 +36,9 @@ export const pictureReader = {
       throw error
     }
   },
-  /** A picture as the agent sees it: upright, at most 2560 pixels, written again from its pixels (no location, no metadata). */
-  clean: (bytes, { who } = {}) => cleanPhoto(bytes, { kinds: PICTURE_KINDS, who }),
+  /** A picture as the agent sees it: upright, at most 2560 pixels, written again from its pixels (no location, no metadata). As large as
+   *  any file here may be: what it takes to open is bounded by its pixels. */
+  clean: (bytes, { who } = {}) => cleanPhoto(bytes, { kinds: PICTURE_KINDS, who, limits: { ...PHOTO_CLEAN_LIMITS, maxBytes: IMPORT_MAX_BYTES } }),
   /** A picture or document at a public https address (the SSRF-safe fetcher). → { bytes, contentType } */
-  fetch: (url) => safeFetch(url, { contentTypes: LINK_TYPES, maxBytes: VISION_LIMITS.bytes, timeoutMs: 10000 }),
+  fetch: (url, { maxBytes = IMPORT_LIMITS.bytes } = {}) => safeFetch(url, { contentTypes: LINK_TYPES, maxBytes: Math.min(maxBytes, IMPORT_MAX_BYTES), timeoutMs: 20000 }),
 }

@@ -61,7 +61,7 @@ export const PHOTO_KINDS = Object.freeze(['jpeg', 'png', 'webp'])
  */
 export async function cleanPhoto(bytes, { limits = PHOTO_CLEAN_LIMITS, kinds = PHOTO_KINDS, who } = {}) {
   if (!Buffer.isBuffer(bytes) || !bytes.length) throw new PhotoRefused(400, 'invalid_request', 'No photo was sent.')
-  if (bytes.length > limits.maxBytes) throw new PhotoRefused(413, 'photo_too_large', 'Photos must be under 8 MB.')
+  if (bytes.length > limits.maxBytes) throw new PhotoRefused(413, 'photo_too_large', `Photos must be under ${limits.maxBytes / 1024 / 1024} MB.`)
   // A raster image by its first bytes (the rule every sharp caller keeps), and of the three kinds a photo may be.
   if (!isRasterImage(bytes) || !kinds.includes(kindOf(bytes))) throw new PhotoRefused(415, 'unsupported_photo', PHOTO_TYPE_TEXT)
   try {

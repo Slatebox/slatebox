@@ -7,6 +7,9 @@ import { checkCounts, cleanText, refuse } from '../common.mjs'
 export const sniffLucidCsv = (text) => /^﻿?"?Id"?,/i.test(text) && /line source/i.test(String(text).slice(0, 4000))
 
 const MAX_ROWS = 20000
+// More than any export holds in one cell, or in one row. (A cell is put together from pieces.)
+const MAX_CELL = 1_000_000
+const MAX_CELLS = 10_000
 
 /** RFC 4180 rows, the empty ones left out; no more than one past `most`. */
 export function parseCsv(text, most = Infinity) {
@@ -19,6 +22,7 @@ export function parseCsv(text, most = Infinity) {
   let quoted = false
   for (let i = 0; i < text.length; i += 1) {
     const c = text[i]
+    if (field.length > MAX_CELL || row.length > MAX_CELLS) refuse('This CSV holds a cell or a row too long for a Lucid export.', 'diagram_too_large')
     if (quoted) {
       if (c === '"') {
         if (text[i + 1] === '"') {

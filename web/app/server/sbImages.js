@@ -18,7 +18,7 @@ export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 
 // The browser sends its Meteor login token in a header (never a cookie, so another site cannot
 // make the browser upload).
-async function signedInUser(req) {
+export async function signedInUser(req) {
   const token = req.get('x-slatebox-login-token')
   if (typeof token !== 'string' || token.length < 20 || token.length > 200) return null
   return Meteor.users.findOneAsync(

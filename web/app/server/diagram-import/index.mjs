@@ -19,6 +19,7 @@ import { readMermaid, readOutline, sniffMermaid } from './readers/mermaid.mjs'
 import { parsePptx, sniffPptx } from './readers/pptx.mjs'
 import { XmlError } from './xml.mjs'
 import { readZip } from './zip.mjs'
+import { fileTooLarge } from '../../imports/api/common/diagram-formats.mjs'
 
 export { DiagramImportError, IMPORT_LIMITS, IMPORT_ORIGIN }
 
@@ -136,7 +137,7 @@ export function formatOf(fileName = '', bytes = null, given = undefined) {
 // than one uploaded; what it unpacks to is still bounded by the import's budget (budget.mjs).
 export function readDiagram(format, bytes, { name, maxBytes = IMPORT_LIMITS.bytes } = {}) {
   if (!Buffer.isBuffer(bytes) || !bytes.length) refuse('The file is empty.', 'diagram_empty')
-  if (bytes.length > maxBytes) refuse(`The file is larger than ${Math.round(maxBytes / 1024 / 1024)} MB.`, 'diagram_too_large')
+  if (bytes.length > maxBytes) refuse(fileTooLarge(bytes.length, maxBytes), 'diagram_too_large')
   const spec = IMPORT_FORMATS[format]
   if (!spec) refuse(UNSUPPORTED, 'diagram_unsupported')
   try {
