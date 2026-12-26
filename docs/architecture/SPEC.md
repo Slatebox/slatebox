@@ -41,7 +41,7 @@ The parts that run or ship, each on its own.
 
 The application that people interact with inside their web browser. 9 components.
 
-- **Shared client API**: Manages core application routing, state stores, fundamental client APIs, and main layouts. Folders: `web/app/client`, `web/app/imports/api/client`, `web/app/imports/ui/common` and `web/app/imports/ui/jotai`.
+- **Shared client API**: Manages core application routing, state stores, fundamental client APIs, and main layouts. Folders: `web/app/client`, `web/app/imports/api/client`, `web/app/imports/api/common/photos` and `web/app/imports/ui/common` and 1 more.
 - **Profiles and authentication**: Handles user profiles, sign-in providers, passkeys, SSO integration, and core security policies. Folders: `web/app/imports/ui/classes`, `web/app/imports/ui/components/personal`, `web/app/imports/ui/components/profile` and `web/app/imports/ui/passkeys` and 2 more.
 - **Core canvas components**: Powers the interactive whiteboard canvas, diagramming tools, node interactions, and presenter voice controls. Folders: `web/app/imports/ui/components/cards`, `web/app/imports/ui/components/design`, `web/app/imports/ui/components/ideas` and `web/app/imports/ui/components/ink` and 14 more.
 - **Enterprise and integrations**: Coordinates multi-user collaboration huddles, shared places, team branding, and enterprise-grade cloud environments. Folders: `enterprise/client/live`, `enterprise/client/places`, `web/app/imports/ui/components/brand` and `web/app/imports/ui/components/huddle` and 2 more.

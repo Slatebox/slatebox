@@ -97,8 +97,9 @@ flowchart LR
     ga_xkbjtqvhqorl["GET /Groups/:id"]
     ga_xsy3p6xbelut["DELETE /Groups/:id"]
   end
-  ga_ulpbpej455ap["Slatebox/slatebox API · 73 routes"]
+  ga_ulpbpej455ap["Slatebox/slatebox API · 74 routes"]
   subgraph ga_vdjax42mu74i["sbupload"]
+    ga_5z5mnqggy65y["POST /sbupload/import"]
     ga_ff5qxlcarddd["POST /sbupload/image"]
     ga_sf5b4dic5lz4["POST /sbupload/photo"]
   end
@@ -140,7 +141,7 @@ flowchart LR
 
 ## In words
 
-- `Slatebox/slatebox API · 73 routes`
+- `Slatebox/slatebox API · 74 routes`
 - **\_\_vendor**: `POST /__vendor/revoke`, `POST /__vendor/token`
 - **credentials**: `GET /credentials/:id`, `GET /credentials/:id/check.json`, `GET /credentials/:id/ob2`, `GET /credentials/:id/ob2/badge`, `GET /credentials/:id/ob2/issuer`, `GET /credentials/issuer/did.json`, `GET /credentials/issuer/ob2`, `GET /credentials/status/:listId`
 - **device**: `GET /device`, `POST /device/decide`
@@ -151,7 +152,7 @@ flowchart LR
 - **rooms**: `GET /rooms/:id/feed`, `GET /rooms/:id/me`, `GET /rooms/:id/view`, `POST /rooms/:id/ask`, `POST /rooms/:id/nickname`, `POST /rooms/:id/questions/:qid/upvote`, `POST /rooms/:id/react`, `POST /rooms/:id/respond`
 - **root**: `GET /`, `GET /:token`
 - **sbimages**: `GET /sbimages/:url`, `GET /sbimages/icons/:pack/:file`
-- **sbupload**: `POST /sbupload/image`, `POST /sbupload/photo`
+- **sbupload**: `POST /sbupload/image`, `POST /sbupload/import`, `POST /sbupload/photo`
 - **Schemas**: `GET /Schemas`, `GET /Schemas/:id`
 - **slates**: `GET /slates/:file`, `GET /slates/createOrDisplay`
 - **Users**: `DELETE /Users/:id`, `GET /Users`, `GET /Users/:id`, `PATCH /Users/:id`, `POST /Users`, `PUT /Users/:id`
