@@ -1628,3 +1628,78 @@ test("a line that an earlier version's Keep took away comes back with Undo", asy
   await decide(w, person(), { decision: "undo", actionId: suggestion.actionId });
   assert.deepEqual(linesHere(w), [["l0", "#64748b", "1 issue"]]);
 });
+
+// A board's cards go by the board's own rules (workshop_edits), not by Keep: an agent's move is saved at once, whole or
+// not at all, and undone by its receipt. What the same agent draws beside the board waits as ever.
+const { createInterviewWorkshop } = appRequire("slateboxjs/workshops/model");
+const NOW_NEXT_LATER = () => ({
+  version: 1, title: "Launch week",
+  lanes: [{ id: "now", label: "Now", capacity: 2 }, { id: "next", label: "Next" }, { id: "later", label: "Later" }],
+  cards: [{ id: "a", label: "Alpha", laneId: "now" }, { id: "b", label: "Beta", laneId: "now" }, { id: "c", label: "Gamma", laneId: "next" }],
+});
+async function withBoard(t, workshop = NOW_NEXT_LATER()) {
+  const set = await withLines(t);
+  const { w } = set;
+  w.slate("demo").creative = { revision: 1, model: { version: 1, kind: "workshop", workshop } };
+  let key = 0;
+  const board = () => w.slate("demo").creative;
+  const onBoard = (who, operation, revision = board().revision) =>
+    w.registry.run(who, "slates.applyOperations", { shareId: "demo", plan: { message: "Move cards", operations: [{ ...operation, expectedRevision: revision }] } }, { idempotencyKey: `board-key-${++key}` });
+  return { ...set, onBoard, board, edits: (who, list, revision) => onBoard(who, { kind: "workshop_edits", edits: list }, revision),
+    // a person's own edit: the same board core, behind the canvas's own call
+    byPerson: (list, revision = board().revision) => w.deps.applyWorkshopOperations({ slate: w.slate("demo"), token: { _id: "canvas", userId: "owner" }, plan: { message: "Mine", operations: [{ kind: "workshop_edits", edits: list, expectedRevision: revision }] }, key: `person-key-${++key}` }),
+    cards: () => Object.fromEntries(board().model.workshop.cards.map((card) => [card.id, card.laneId])) };
+}
+const START = { a: "now", b: "now", c: "next" };
+const refusedWith = (code) => (error) => { assert.deepEqual([error.status, error.code], [409, code], error.message); return true; };
+
+test("an agent's move of a board's card is saved at once and undone by its receipt; its line beside the board waits for Keep", async (t) => {
+  for (const decision of ["keep one", "keep all", "discard"]) {
+    const { w, agent, recolor, edits, onBoard, cards } = await withBoard(t);
+    const { suggestion, outcome } = (await edit(w, agent, [recolor(["l0"]), add("Beside", { ids: ["n-beside"] })])).body;
+    assert.equal(outcome, "suggested", "control: this agent's canvas edits do wait");
+    const { body } = await edits(agent, [{ kind: "move_card", card: { id: "c" }, lane: "Later" }]);
+    assert.deepEqual([cards(), body.outcome, body.suggestion, await waitingHere(w)], [{ ...START, c: "later" }, undefined, undefined, 3], decision);
+    const itemIds = decision === "keep one" ? [suggestion.items.find((item) => item.kind === "link").id] : undefined;
+    await decide(w, person(), { decision: decision.split(" ")[0], actionId: suggestion.actionId, ...(itemIds && { itemIds }) });
+    const color = decision === "discard" ? "#64748b" : "#b3261e";
+    assert.deepEqual([cards(), linesHere(w)], [{ ...START, c: "later" }, [["l0", color, "1 issue"]]], decision);
+    if (decision !== "discard") await decide(w, person(), { decision: "undo", actionId: suggestion.actionId });
+    assert.deepEqual([cards(), linesHere(w)], [{ ...START, c: "later" }, [["l0", "#64748b", "1 issue"]]], decision);
+    await onBoard(agent, { kind: "undo_workshop_edit", receiptId: body.receiptId });
+    assert.deepEqual([cards(), linesHere(w)], [START, [["l0", "#64748b", "1 issue"]]], decision);
+  }
+});
+
+test("an agent's move to a full column lands not at all, nor does what came with it; every card stays", async (t) => {
+  const { agent, edits, cards, board } = await withBoard(t);
+  await assert.rejects(edits(agent, [{ kind: "move_card", card: "Gamma", lane: "Now" }]), refusedWith("edit_refused"));
+  await assert.rejects(edits(agent, [{ kind: "move_card", card: "Alpha", lane: "Later" }, { kind: "move_card", card: "Gamma", lane: "Now" }, { kind: "move_card", card: "Alpha", lane: "Now" }]), refusedWith("edit_refused"));
+  assert.deepEqual([cards(), board().revision], [START, 1]);
+  // room made first, in the same edit: it lands
+  await edits(agent, [{ kind: "move_card", card: "Alpha", lane: "Later" }, { kind: "move_card", card: "Gamma", lane: "Now" }]);
+  assert.deepEqual(cards(), { a: "later", b: "now", c: "now" });
+});
+
+test("two cards that trade places on an agent's move: both are there after it, and after its undo", async (t) => {
+  const { agent, edits, onBoard, cards } = await withBoard(t, createInterviewWorkshop());
+  const was = cards();
+  const { body } = await edits(agent, [{ kind: "move_card", card: { id: "duplicate" }, lane: { id: "prototype" } }]);
+  assert.deepEqual(cards(), { ...was, duplicate: "prototype", preview: "interviews" });
+  await onBoard(agent, { kind: "undo_workshop_edit", receiptId: body.receiptId });
+  assert.deepEqual(cards(), was);
+});
+
+test("a person moves or removes the card meanwhile: the agent's move and its undo are refused, and theirs stands", async (t) => {
+  for (const [mine, after] of [[{ kind: "move_card", card: "Gamma", lane: "Later" }, { ...START, c: "later" }], [{ kind: "remove_card", card: "Gamma" }, { a: "now", b: "now" }]]) {
+    const before = await withBoard(t);
+    await before.byPerson([mine]);
+    await assert.rejects(before.edits(before.agent, [{ kind: "rename_card", card: "Gamma", label: "Gamma two" }], 1), refusedWith("slate_changed"));
+    assert.deepEqual(before.cards(), after);
+    const since = await withBoard(t);
+    const { body } = await since.edits(since.agent, [{ kind: "move_card", card: "Alpha", lane: "Later" }]);
+    await since.byPerson([mine]);
+    await assert.rejects(since.onBoard(since.agent, { kind: "undo_workshop_edit", receiptId: body.receiptId }), refusedWith("slate_changed"));
+    assert.deepEqual(since.cards(), { ...after, a: "later" });
+  }
+});
