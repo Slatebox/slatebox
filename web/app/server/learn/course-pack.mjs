@@ -327,7 +327,9 @@ export async function seedCoursePack({ items, versions, events, secrets, newId, 
       }
       const n = current?.contentHash === hash ? existing.publishedVersion : await versionToWrite({ items, versions, existing: existing ?? { _id }, current, hash })
       let wrote = false
-      if (n !== existing?.publishedVersion) {
+      // a new version, or a published one that was never written (current is null)
+      const write = !current || n !== existing.publishedVersion
+      if (write) {
         // the answers first: a version is never published before its answers are kept (its slates' answers go to the key
         // store with the slates; what a learner is given once they answer stays here)
         await secrets.updateOne({ _id: `${_id}:${n}` }, { $set: { itemId: _id, n, ...structuredClone(hidden), ...(compiled && { releases: structuredClone(compiled.releases) }), updatedAt: at() } }, { upsert: true })
@@ -349,7 +351,7 @@ export async function seedCoursePack({ items, versions, events, secrets, newId, 
         continue
       }
       const set = { ...fields, ...catalogSet, updatedAt: at() }
-      if (n !== existing.publishedVersion) {
+      if (write) {
         Object.assign(set, { versionCount: n, publishedVersion: n, publishedAt: existing.publishedAt ?? at() })
         if (wrote) await events.insertOne({ _id: newId(), itemId: _id, at: at(), actor: SYSTEM, type: 'approved', version: n, message: 'Updated with Slatebox.' })
       }
