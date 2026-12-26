@@ -45,6 +45,16 @@ test('"fits" picks by what the slate says, turns the sound on, and says what the
   assert.deepEqual((await store.set(RIVERS, ANA, { piece: 'fits' })).piece, 'water', 'pressed again it is the same one')
   assert.equal(sounds.all[0].setBy, 'pick')
 })
+test('with our own four alone, "another" is always another piece, and calm is the calm one', async () => {
+  for (const about of ['calm', 'warm', 'happy', 'clear', 'wide', null]) {
+    const { store } = world({ loaded: [] }), slate = slateOf('own', 'Orders', 'Gateway', 'Queue'), heard = [(await store.set(slate, ANA, about ? { on: true, piece: 'fits', about } : { on: true, music: 'own' })).piece ?? 'first-light']
+    if (about === 'calm') assert.equal(heard[0], 'low-tide')
+    for (let k = 0; k < 8; k += 1) { const { piece } = await store.set(slate, ANA, { piece: 'another' }); assert.notEqual(piece, heard.at(-1), `${about}: ${heard}`); heard.push(piece) }
+    assert.equal(new Set(heard).size, 4, `${about}: all of them come round: ${heard}`)
+  }
+  const { store } = world({ loaded: [] }), sad = slateOf('sad', 'In memory of the victims', 'They died in the war')
+  assert.equal((await store.set(sad, ANA, { piece: 'fits' })).piece, 'low-tide'); assert.equal((await store.set(sad, ANA, { piece: 'another' })).piece, 'low-tide', 'beside a death nothing livelier')
+})
 test('"another" goes on in the row and round, and leaves the transition sounds', async () => {
   const { store } = world(), heard = []
   await store.set(RIVERS, ANA, { piece: 'fits' })

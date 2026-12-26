@@ -163,6 +163,8 @@ export function rowOfPieces({ subject = null, group = null, seed = '', made: may
   const [best, ...rest] = music.filter(has), fits = [...turn([...(best ? [best] : []), ...more, ...rest]), ...turn(own)]
   const all = group ? [...new Set([...fits, ...[...of.values()].filter((one) => one.by === 'ours' || has(one.id)).sort((a, b) => (a.by === 'ours') - (b.by === 'ours')).map((one) => one.id)])].filter((one) => of.get(one).group === group) : fits
   const good = all.filter(goes)
+  // none of ours is only quiet: the wide one is the calmest there is
+  if (!good.length && group === 'quiet') return rowOfPieces({ subject, group: 'wide', seed, made: may, effects })
   return good.length ? good : [...turn(own)].filter(goes)
 }
 /**

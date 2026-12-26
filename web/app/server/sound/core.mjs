@@ -119,7 +119,14 @@ export function createSlateSound({ sounds, tracks, parts, uses, newId, now = () 
       const said = words ? aimOf(words) : null, more = asked === 'another' && had.length > 0 && !said
       aim = said?.subject || said?.group ? { subject: said.subject, group: said.group } : more ? row?.aim ?? null : null
       free = !chosen && !more && untouched
-      ;({ piece, set } = pickSound({ subject: aim?.subject ?? subjectOf(wordsOf(slate)), group: aim?.group ?? null, seed: slate._id, before: more ? had : await heardBefore(slate, user), made, effects: free ? null : set, last: more ? had.length : 3 }))
+      const subject = aim?.subject ?? subjectOf(wordsOf(slate)), plays = was.on && was.music === 'own' ? was.piece ?? FIRST_PIECE : was.piece, before = more ? had : await heardBefore(slate, user)
+      // the first of ours plays by no name, and was heard all the same
+      const known = asked === 'another' && plays && before.at(-1)?.piece !== plays ? [...before, { piece: plays }] : before
+      const pick = (wider) => pickSound({ subject, group: aim?.group ?? null, seed: slate._id, before: known, made, effects: free ? null : set, last: more ? known.length : 3, ...wider })
+      let got = pick()
+      // "another" is another one: where all that was asked for is this one piece, from all that fits, and then from all there is. Beside a death nothing else is
+      for (const wider of subject === 'grief' ? [{ group: null }] : [{ group: null }, { group: null, subject: null }]) if (asked === 'another' && got.piece === plays) { got = pick({ ...wider, last: known.length }); aim = null }
+      ;({ piece, set } = got)
     } else if (!all.some(({ id }) => id === asked)) {
       const known = PIECES.some(({ id }) => id === asked)
       if (!hears && (known || (await tracks.findOne({ _id: bankId(asked), bank: true })))) refuse(403, MUSIC_REFUSALS.school.code, `That piece is not for classrooms, students and guests. ${OWN_PLAYS}`)
