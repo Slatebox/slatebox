@@ -5,9 +5,10 @@
 // Nothing is left out, no words (a coupon's line, a refrain and a price stand there more than once on purpose) and no drawing
 // (an arrow, a house, a pot): one too many is a blemish, one that was asked for and is missing is a fault.
 //
-//   tidyPage({ page, ids, at, now, inked })  moves the boxes in `at`; → { borders: Map of id → style }
+//   tidyPage({ page, ids, at, now, inked, reads })  moves the boxes in `at`; → { borders: Map of id → style }
 //     page: its id; ids: the notes on it; at: Map id → { x, y, width, height, fontSize }; now: Map id → { o: options };
-//     inked(id): the box of a note's letters { x, y, w, h }, in the middle of the note
+//     inked(id): the box of a note's letters { x, y, w, h }, in the middle of the note; reads(id, color): whether its words can be read on
+//     this color
 //
 // No Meteor, no model.
 const nameOf = (o) => String(o.shape?.name ?? o.shape ?? o.shapeHint ?? 'rectangle').toLowerCase()
@@ -22,7 +23,7 @@ const inOrder = (ids, inked) => ids.map((id) => ({ id, ink: inked(id) })).sort((
 const beside = (a, b) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0
 const over = (a, b, pad = 0) => beside(a, b) && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > -pad
 
-export function tidyPage({ page, ids, at, now, inked: middled }) {
+export function tidyPage({ page, ids, at, now, inked: middled, reads }) {
   const borders = new Map(), sheet = at.get(page)
   const words = ids.filter((id) => said(now.get(id).o)), shapes = ids.filter((id) => !said(now.get(id).o) && filled(now.get(id).o))
   const centered = (id) => !/^(?:left|right|start|end)$/.test(String(now.get(id).o.textXAlign ?? 'middle'))
@@ -32,6 +33,25 @@ export function tidyPage({ page, ids, at, now, inked: middled }) {
     return { ...ink, x: side(textXAlign, /^(?:left|start)$/, /^(?:right|end)$/, b.x, b.width, ink.w, ink.x), y: side(textYAlign, /^(?:top|start)$/, /^(?:bottom|end)$/, b.y, b.height, ink.h, ink.y) }
   }
   const shift = (id, dx, dy) => at.set(id, { ...at.get(id), x: at.get(id).x + dx, y: at.get(id).y + dy })
+  // which of nine places in a line's letters can be read, the middle one first: under each is the last filled note there
+  const order = [...now.keys()], PLACES = [[0.5, 0.5], ...[0.03, 0.5, 0.97].flatMap((i) => [0.15, 0.5, 0.85].map((j) => [i, j])).filter(([i, j]) => i !== 0.5 || j !== 0.5)]
+  const covers = (one, x, y) => {
+    const b = at.get(one), u = (x - b.x) / b.width, v = (y - b.y) / b.height
+    return round(now.get(one).o) ? (u - 0.5) ** 2 + (v - 0.5) ** 2 <= 0.25 : u >= 0 && u <= 1 && v >= 0 && v <= 1
+  }
+  const seen = (id) => {
+    if (filled(now.get(id).o)) return PLACES.map(() => true)
+    const ink = inked(id), under = order.slice(0, order.indexOf(id)).filter((one) => filled(now.get(one).o) && Number(now.get(one).o.opacity ?? 1) >= 0.6).reverse()
+    return PLACES.map(([i, j]) => { const one = under.find((each) => covers(each, ink.x + ink.w * i, ink.y + ink.h * j)); return reads(id, one ? now.get(one).o.backgroundColor : '#ffffff') })
+  }
+  // makes a change unless less of a line can be read after it, as its color is that of what it comes to stand on: then all stays as it was
+  const unlessLost = (lines, change) => {
+    const was = new Map(at), count = (places) => places.filter(Boolean).length, before = lines.map(seen)
+    change()
+    if (lines.map(seen).every((after, i) => (after[0] || !before[i][0]) && count(after) >= count(before[i]))) return true
+    for (const [id, box] of was) at.set(id, box)
+    return false
+  }
   const others = (id) => words.filter((other) => other !== id)
   const onPage = (ink) => ink.x >= sheet.x && ink.x + ink.w <= sheet.x + sheet.width && ink.y >= sheet.y + sheet.height * 0.03 && ink.y + ink.h <= sheet.y + sheet.height * 0.97
 
@@ -40,7 +60,7 @@ export function tidyPage({ page, ids, at, now, inked: middled }) {
     // words that stand in it: on its middle, across
     for (const id of words.filter(centered)) {
       const ink = inked(id), off = cx - ink.x - ink.w / 2
-      if (ink.x >= b.x && ink.x + ink.w <= b.x + b.width && ink.y >= b.y && ink.y + ink.h <= b.y + b.height && Math.abs(off) > b.width * 0.008 && Math.abs(off) < b.width * 0.12) shift(id, off, 0)
+      if (ink.x >= b.x && ink.x + ink.w <= b.x + b.width && ink.y >= b.y && ink.y + ink.h <= b.y + b.height && Math.abs(off) > b.width * 0.008 && Math.abs(off) < b.width * 0.12) unlessLost([id], () => shift(id, off, 0))
     }
     // a line on its rim goes off it: out when there is room, else in
     for (const id of words) {
@@ -52,12 +72,11 @@ export function tidyPage({ page, ids, at, now, inked: middled }) {
       if (inside) continue
       const out = above ? rim - gap - ink.y - ink.h : rim + gap - ink.y, back = above ? rim + gap - ink.y : rim - gap - ink.y - ink.h
       const free = (dy) => { const next = { ...ink, y: ink.y + dy }; return onPage(next) && !others(id).some((other) => over(next, inked(other), at.get(id).fontSize * 0.3)) && !shapes.some((other) => { const s = at.get(other); return other !== shape && over(next, { x: s.x, y: s.y, w: s.width, h: s.height }) && !over(ink, { x: s.x, y: s.y, w: s.width, h: s.height }) }) }
-      const move = [out, back].find(free)
-      if (move !== undefined) { shift(id, 0, move); continue }
+      if ([out, back].some((dy) => free(dy) && unlessLost([id], () => shift(id, 0, dy)))) continue
       // no room for the line: the shape ends before it, as long as what stands on it stays on it
       const height = above ? b.y + b.height - (ink.y + ink.h + gap) : ink.y - gap - b.y, y = above ? ink.y + ink.h + gap : b.y
       const holds = others(id).filter((other) => { const i = inked(other); return i.y + i.h / 2 > b.y && i.y + i.h / 2 < b.y + b.height && beside(i, { x: b.x, w: b.width }) }).every((other) => { const i = inked(other); return i.y >= y + gap && i.y + i.h <= y + height - gap })
-      if (height > b.height * 0.7 && holds) at.set(shape, { ...at.get(shape), y, height })
+      if (height > b.height * 0.7 && holds) unlessLost(words, () => at.set(shape, { ...at.get(shape), y, height }))
     }
   }
 
@@ -78,8 +97,7 @@ export function tidyPage({ page, ids, at, now, inked: middled }) {
     const was = column.map((line) => inked(line.id)), gaps = was.slice(1).map((one, k) => one.y - was[k].y - was[k].h), least = column.slice(1).map((line, k) => Math.min(at.get(line.id).fontSize, at.get(column[k].id).fontSize) * 0.45)
     const spare = gaps.map((gap, k) => Math.max(0, gap - least[k])), sum = spare.reduce((a, b) => a + b, 0), take = Math.min(need, sum * 0.6)
     if (!first || take < size * 0.15) continue
-    let up = 0
-    column.slice(1).forEach((line, k) => { up += (spare[k] / sum) * take; shift(line.id, 0, -up) })
+    unlessLost(column.map((line) => line.id), () => { let up = 0; column.slice(1).forEach((line, k) => { up += (spare[k] / sum) * take; shift(line.id, 0, -up) }) })
   }
 
   // The canvas draws a rectangle's border in the measures of a small one (100 x 60) and stretches it with the note: 3 round a page's

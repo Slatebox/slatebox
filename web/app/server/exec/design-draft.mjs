@@ -342,7 +342,9 @@ export function fitDesignPlan(operations, created, nodes, design) {
   }
 
   // what stands beside its place, on a rim or on the foot (design-tidy.mjs)
-  for (const [page, ids] of held) for (const [id, patch] of tidyPage({ page, ids, at, now, inked }).borders) set(id, patch)
+  // (whether a line can be read on this color, in the one it has by now)
+  const reads = (id, color) => { const o = now.get(id).o, paint = changes.get(id)?.foregroundColor ?? o.foregroundColor ?? o.fontColor ?? '#000000'; return !rgb(paint) || !rgb(color) || contrast(paint, color) >= LEAST_CONTRAST }
+  for (const [page, ids] of held) for (const [id, patch] of tidyPage({ page, ids, at, now, inked, reads }).borders) set(id, patch)
 
   for (const [id, { box, o }] of now) {
     const b = at.get(id)

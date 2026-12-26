@@ -103,6 +103,32 @@ test('a line on the rim of a circle goes off it; a name across the whole of it s
   assert.deepEqual([across.t.y, across.sun.height], [80, 200])
 })
 
+/** The contrast of a line with what is behind the middle of its letters. */
+function contrastOf(nodes, id) {
+  const lum = (hex) => { const [r, g, b] = [1, 3, 5].map((k) => parseInt(hex.slice(k, k + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+  const line = nodes[id], { top, foot, middle } = ink(line), y = (top + foot) / 2; let ground = '#ffffff'
+  for (const o of Object.values(nodes)) {
+    if (o.id === id) break
+    const u = (middle - o.x) / o.width - 0.5, v = (y - o.y) / o.height - 0.5
+    if (/^#/.test(o.backgroundColor) && (/circle|ellipse/.test(o.shapeHint ?? o.shape?.name ?? o.shape) ? u * u + v * v <= 0.25 : Math.max(Math.abs(u), Math.abs(v)) <= 0.5)) ground = o.backgroundColor
+  }
+  const [x, z] = [lum(line.foregroundColor), lum(ground)].sort((a, b) => b - a)
+  return (x + 0.05) / (z + 0.05)
+}
+
+test('a line on a rim goes nowhere it can\'t be read: white words on a dark oval stay on it, on a white page', () => {
+  const white = { foregroundColor: '#ffffff' }
+  const cut = kept('poster', [page(816, 1056, '#ffffff'), add('s', '', 154, 289, 326, 440, { backgroundColor: '#1b3a5c' }, 'ellipse'), add('t', 'Open late', 182, 666, 420, 91, { fontSize: 57, ...white })])
+  assert.ok(contrastOf(cut, 't') >= 2.6, `${contrastOf(cut, 't')} at ${cut.t.y}`)
+  // at every height over the oval, on a light and on a white page: what could be read where it was drawn can be read where it stands
+  for (const ground of ['#ffffff', '#fff9f0']) for (const dark of ['#1b3a5c', '#c1121f']) for (const size of [28, 44]) for (let y = 120; y <= 620; y += 10) {
+    const drawn = [page(816, 1056, ground), add('s', '', 158, 160, 500, 460, { backgroundColor: dark }, 'ellipse'), add('n', 'Night Market', 208, 350, 400, 80, { fontSize: 50, ...white }), add('t', '$5', 308, y, 200, 60, { fontSize: size, ...white })]
+    const nodes = kept('poster', drawn)
+    assert.ok(contrastOf(nodes, 't') >= 2.6, `${ground} ${dark} ${size} from ${y} to ${nodes.t.y}: ${contrastOf(nodes, 't')}`)
+    assert.ok(contrastOf(nodes, 'n') >= 2.6, `the name, ${ground} ${dark} ${size} ${y}`)
+  }
+})
+
 test('the last line does not stand on the foot: the lines over it share what it needs, in their order', () => {
   const lines = ['Dee + Marcus finally own a couch.', 'Friday Jan 22, 7ish', '2210 Corliss Ave N, unit B', 'Bring a plant or nothing']
   const nodes = kept('invitation', [page(480, 672), add('top', '', 0, 0, 480, 90, { backgroundColor: '#e07a5f' }), add('foot', '', 0, 600, 480, 72, { backgroundColor: '#e07a5f' }), add('t', 'Housewarming!!', 30, 140, 420, 90, { fontSize: 46 }), ...lines.map((text, i) => add(`l${i}`, text, 40, 280 + i * 91, 400, 44, { fontSize: 20 }))])
