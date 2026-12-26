@@ -17,6 +17,7 @@ import { loadBoardsRows } from '../library/libraryBus'
 import { PHONE_MORE_TOOLS } from '../../common/phoneView.mjs'
 import { lazyInside as lazy } from '../../common/guarded'
 import { designHere } from '../../../api/common/photos/flag.mjs'
+import { iconPaint, newIconLook, shapedLook } from '../../../api/common/note-style.mjs'
 import { askForPhotos } from '../photos/photoBus'
 
 // The sheet's Boards and starters row: its own chunk, fetched when the sheet opens.
@@ -80,10 +81,10 @@ export default function AddTools({ slate, onAdded, commentOnly = false, canComme
       ...(canComment ? [{ key: 'comment', name: 'Comment', icon: <ChatBubbleOutlineIcon />, shape: { key: 'comment' } }] : []),
       ...(simple ? [] : [{ key: 'custom', name: 'Custom shape', icon: <AutoAwesomeIcon />, maker: true }]),
     ]
-  const base = noteBase(ownNotes)
+  const base = noteBase(ownNotes, slate?.noteStyle)
   return (
     <>
-      <ShapeMaker slate={slate} open={maker} onClose={() => setMaker(false)} target={targets.length || 'new'} fill={base.backgroundColor} stroke={base.borderColor || '#333'}
+      <ShapeMaker slate={slate} open={maker} onClose={() => setMaker(false)} target={targets.length || 'new'} {...iconPaint(targets.length ? shapedLook(targets[0].options) : newIconLook(base))}
         onApply={(s) => (targets.length && onShapeNotes ? onShapeNotes(targets, s) : add({ key: 'customShape', path: s.d, ...s }))} />
       <button ref={button} type="button" className="sb-add" aria-expanded={open} aria-controls="sb-add-sheet" disabled={holding && !open}
         aria-busy={holding || Boolean(waiting)} title={holding ? 'Joining… one moment' : undefined} onClick={() => setOpen((o) => !o)}>

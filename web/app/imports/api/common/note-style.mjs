@@ -379,6 +379,47 @@ export function stickyShapePackages(options = {}) {
   return out
 }
 
+// ── A new icon ───────────────────────────────────────────────────────────────────────────────
+// An icon or a custom shape is often made of thin lines: without an outline there is little of it to see, and the
+// default note's look has none (a sticky note: border None, its shadow). So a new one is given the outline its list
+// shows, unless a border was chosen. The list paints itself from the same look (iconPaint), so the two cannot differ.
+const ICON_BORDER = 2
+const ICON_DARK = '#333'
+const ICON_LIGHT = '#fff'
+const STICKY_SHADOW = 'postItNote'
+
+/** Dark on a light fill, light on a dark one: whatever the slate's color, the fill or the outline stands off it. */
+const iconBorder = (fill) => {
+  const c = toHex(fill)
+  return c && contrast(ICON_LIGHT, c) > contrast(ICON_DARK, c) ? ICON_LIGHT : ICON_DARK
+}
+const withoutShadow = (options) => (options.filters?.vect === STICKY_SHADOW ? { ...options, filters: { ...options.filters, vect: null } } : options)
+const outlined = (options) => ({ ...withoutShadow(options), borderWidth: ICON_BORDER, borderColor: iconBorder(options.backgroundColor), borderOpacity: 1 })
+/** Whether an icon's outline is the one it was given here (nobody has changed it): it says nothing about other notes. */
+export const hasIconOutline = (options) => options?.shape === 'custom' && options.borderWidth === ICON_BORDER
+  && (options.borderColor === ICON_DARK || options.borderColor === ICON_LIGHT)
+
+/**
+ * The look of a new icon, from the look a new note takes here (addNote.js noteBase). A border somebody gave the notes is
+ * kept, and None on an icon; any other effect than the sticky note's own shadow too.
+ */
+export function newIconLook(base = {}) {
+  if (hasIconOutline(base)) return outlined(base) // (its fill may have changed since)
+  const icon = base.shape === 'custom'
+  if (Number(base.borderWidth) > 0) return icon ? base : withoutShadow(base)
+  const none = icon && base.borderWidth !== undefined && base.filters?.vect !== STICKY_SHADOW
+  return none ? base : outlined(base)
+}
+
+/** A note's look once it is given a custom shape: an untouched sticky note gets the outline, any other keeps its own. */
+export function shapedLook(options = {}) {
+  const untouched = options.shape !== 'custom' && options.filters?.vect === STICKY_SHADOW && options.borderWidth !== undefined && !(Number(options.borderWidth) > 0)
+  return untouched ? outlined(options) : options
+}
+
+/** The fill and the outline the lists of icons and shapes are painted with. */
+export const iconPaint = (look = {}) => ({ fill: look.backgroundColor, stroke: Number(look.borderWidth ?? 1) > 0 && look.borderOpacity !== 0 ? look.borderColor || ICON_DARK : 'none' })
+
 /**
  * A custom shape (one path from slateboxjs/shapes: { name, d, fillRule, aspect, textBox, id? }) on
  * one note. keepProportions sizes the note from its own width and the shape's proportions, so a
@@ -403,6 +444,10 @@ export function customShapePackage(shape, options = {}, { keepProportions = true
       height,
     },
   })
+  const look = shapedLook(options)
+  if (look !== options) {
+    out.push(...borderPackages({ colour: look.borderColor, opacity: look.borderOpacity, width: look.borderWidth }), effectPackage('vect', 'none'))
+  }
   return out
 }
 

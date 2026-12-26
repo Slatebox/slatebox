@@ -95,6 +95,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **The app's first visit downloads less.** Parts that only some pages use now come with those pages.
 
+#### Fixed
+
+- **An icon you pick looks on the slate as it does in the list.** Icons already on a slate, and any border you chose,
+  stay as they are.
+
 #### Security
 
 - Security fixes: update as soon as you can.

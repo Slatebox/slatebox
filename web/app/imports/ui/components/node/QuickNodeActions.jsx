@@ -25,6 +25,7 @@ import { loadBoardsRows } from '../library/libraryBus'
 import ShapeMaker from '../shapes/ShapeMaker'
 import { lazyInside as lazy } from '../../common/guarded'
 import { plainColor } from '../../../api/common/svg-values.mjs'
+import { iconPaint, newIconLook, shapedLook } from '../../../api/common/note-style.mjs'
 import { designHere } from '../../../api/common/photos/flag.mjs'
 import { askForPhotos } from '../photos/photoBus'
 
@@ -81,7 +82,7 @@ export default function QuickNodeActions({
     (n) => !slate.v2?.governanceOf?.(n.v2)
   )
 
-  const baseOpts = noteBase(ownNotes)
+  const baseOpts = noteBase(ownNotes, slate?.noteStyle)
 
   // A press somewhere else (Got it on the cookie notice, a canvas click) a moment ago: the dock does
   // not open because that notice went away from over it with the pointer still resting there.
@@ -255,8 +256,7 @@ export default function QuickNodeActions({
         onClose={() => setShapeMakerOpen(false)}
         onApply={addCustomShape}
         target={shapeTargets.length || 'new'}
-        fill={shapeTargets[0]?.options?.backgroundColor ?? baseOpts.backgroundColor}
-        stroke={baseOpts.borderColor || '#333'}
+        {...iconPaint(shapeTargets.length ? shapedLook(shapeTargets[0].options) : newIconLook(baseOpts))}
       />
       <SpeedDial
         className="sb-add-dock"

@@ -4,7 +4,7 @@ import cloneDeep from 'lodash.clonedeep'
 import { Slatebox } from 'slateboxjs'
 import defaultShapes from './defaultShapes'
 import { dockNoteStyle, stickyNoteLook } from '../../common/noteStyle.mjs'
-import { isLineShape, lineLook } from '../../../api/common/note-style.mjs'
+import { hasIconOutline, isLineShape, lineLook, newIconLook } from '../../../api/common/note-style.mjs'
 import pathAtOrigin from './pathAtOrigin'
 import { BUBBLE_SIZE, bubbleOptions } from '../../../api/common/comment-bubble.mjs'
 import { withoutSolid } from '../../../api/common/solids/note-options.mjs'
@@ -21,6 +21,21 @@ export function noteBase(notes, noteStyle) {
   // nor does it take after a page of a design or what lies on one: a note added after a poster is a note, not a poster
   const ownNotes = notes.filter(({ options }) => !options?.page && !options?.design)
   return withoutSolid(cloneDeep([...ownNotes].reverse().find((n) => !isLineShape(n.options))?.options)) || dockNoteStyle(noteStyle)
+}
+
+/**
+ * What the new note itself starts from. An icon looks as its list shows it (note-style.mjs newIconLook). The outline an
+ * icon was given that way is the icon's own: any other note after it takes the border and effect of the notes before it.
+ */
+function newNoteBase(shape, base, notesBefore) {
+  if (shape.key === 'customShape') return newIconLook(base)
+  if (!hasIconOutline(base)) return base
+  const before = notesBefore()
+  for (const key of ['borderWidth', 'borderColor', 'borderOpacity', 'borderStyle', 'filters']) {
+    if (before[key] === undefined) delete base[key]
+    else base[key] = before[key]
+  }
+  return base
 }
 
 /**
@@ -80,7 +95,8 @@ export default function addNote(slate, shape) {
   const ownNotes = (slate?.nodes?.allNodes ?? []).filter(
     (n) => !slate.v2?.governanceOf?.(n.v2)
   )
-  const baseOpts = noteBase(ownNotes, slate?.noteStyle)
+  const baseOpts = newNoteBase(shape, noteBase(ownNotes, slate?.noteStyle),
+    () => noteBase(ownNotes.filter((n) => !hasIconOutline(n.options)), slate?.noteStyle))
 
   let { path } = shape
   if (shape.key === 'addText') {

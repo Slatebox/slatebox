@@ -42,7 +42,7 @@ import defaultShapes from '../node/defaultShapes'
 import noteOutline from '../node/noteOutline.mjs'
 import {
   SIZES, sizeChoice, sizePackage, selectionStyle, barControls, moreRows, panelsStillShown, fillPackages,
-  borderChange, borderWidthsFor, textColourPackage, alignPackage, shapePackage, stickyShapePackages, customShapePackage, fontPackage, boldPackage, effectPackage, animationPackage,
+  borderChange, borderWidthsFor, textColourPackage, alignPackage, shapePackage, stickyShapePackages, customShapePackage, iconPaint, shapedLook, fontPackage, boldPackage, effectPackage, animationPackage,
   picturePackages, linkPackage, lockPackage, orderPackage, copyStyleOf, pasteStylePackages, recentColoursAfter,
   MIN_SIZE, MAX_SIZE, DEFAULT_SWATCHES,
 } from '../../../api/common/note-style.mjs'
@@ -525,7 +525,7 @@ export default function NoteBar({
   const heldDrawing = drawingsHere() && !several && !locked && Boolean(offer || (options[0]?.svgContent && options[0]?.artwork && !Object.keys(options[0].artwork.tokens ?? {}).length))
   const shapeMaker = (
     <ShapeMaker slate={slate} drawingNote={heldDrawing ? nodes[0] : null} open={makerOpen} onClose={() => setMakerOpen(false)} target={nodes.length}
-      fill={options[0]?.backgroundColor} stroke={options[0]?.borderColor || '#333'} onApply={customShape} />
+      {...iconPaint(shapedLook(options[0]))} onApply={customShape} />
   )
 
   // `simple`: a touch phone (phoneView.mjs, 2026-12-03). Its bar is Text, Color, Style, Ask, Connect and Delete: the words
