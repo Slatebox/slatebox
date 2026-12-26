@@ -41,7 +41,7 @@ flowchart LR
   ga_qma47lng3abc -->|"uses"| ga_jmocdulk6bsu
 ```
 
-As of Slatebox/slatebox @ 48be5a8.
+As of Slatebox/slatebox @ 5e23c78.
 
 Enterprise integrations: Core server capabilities, compliance evidence connectors, live data synchronization, and enterprise integrations. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 
