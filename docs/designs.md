@@ -32,6 +32,8 @@ want, then **Use this one**; the others can be brought back. **Three more** draw
 - **Words:** double-click them and type. A longer line gets smaller to fit its place.
 - **Size:** press the page, then its size on the bar under it. **Also as** adds the same design at other sizes.
 - **Colors and fonts:** press the page, then **Look**. It changes that page only.
+- **A drawing:** press it, then **Swap**. The one you have stands beside what it could be: ours, a photo of yours, or three the agent
+  draws for what you say. A choice shows on the page at once, and nothing is kept until **Use this one**.
 - **Anything on it:** press it, then drag it, resize it or delete it. Press the page and drag to move all of it.
 - **Undo** takes back your last change, one at a time.
 
@@ -46,6 +48,7 @@ Press the page or a part of it, then say what you want in **Ask Slatebox**:
 | "change it to Ana & Bo", "bigger", "put it on dark green" | It is done at once, with **Undo** under the reply |
 | "make it warmer", "another look" | A few to choose from, beside the page. Yours stays as it is until you take one |
 | "a post and a story of this", "add a back" | "Also as" sizes wait for **Keep**; a new empty page is added at once |
+| "draw it again", "swap it for a double scoop cone", with a drawing pressed | **Swap** opens on it and draws three |
 | "find a picture of an orchard" | Museum pictures to choose from. Press one to put it on the page |
 | "is it ready to print?" | What is wrong with the page, and **Fix** where there is one |
 | "download it" | The page's file |
