@@ -419,7 +419,9 @@ test('the glue: /api/v1 counts token calls by action and User-Agent, the app\'s 
   assert.match(http, /if \(onAgentCall && principal\.kind === 'agent'\) await Promise\.resolve\(onAgentCall\(principal, action, req\)\)\.catch\(\(\) => \{\}\)/)
   const mount = read('server/actions/mount.js')
   assert.match(mount, /onAgentCall: countApiCall/)
-  assert.match(mount, /mountDdp\(noticingFirstAction\(registry\), \{/)
+  assert.match(mount, /const inApp = noticingFirstAction\(registry\)\n\s*mountDdp\(inApp, \{/)
+  // the road a diagram's file takes counts as the app too
+  assert.match(mount, /importRoad\(\{[\s\S]{0,200}registry: inApp,/)
   const glue = read('server/agent-reach/usage-meteor.js')
   assert.match(glue, /clientFromUserAgent\(req\.get\('user-agent'\)\)/)
   assert.match(glue, /principal\?\.kind === 'person'/)
