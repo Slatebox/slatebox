@@ -127,6 +127,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **The 3D button answers on every step.** While presenting, pressing 3D on the last step did nothing once other
   steps were in 3D. Now the step on screen rises, the first and the last too, and another press settles it.
+- **An embedded slate shows only the slate.** An embed drew a small map that marked the wrong part and a zoom control
+  that did nothing. Both are gone from embeds.
 
 ### Fixed
 

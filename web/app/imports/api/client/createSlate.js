@@ -76,7 +76,8 @@ async function createSlate(
   // offline: drawn from the copy kept on this device with no connection (offlineCanvas.js). The
   // account and its team are not loaded then, so the team's style is not read: the slate's own is used.
   // reads: this person can't edit it, so an empty place for a photo doesn't ask them for one (quietPlaces.mjs).
-  { offline = false, reads = false } = {}
+  // embed: drawn whole in another site's frame, where nothing moves it: no small map and no zoom control.
+  { offline = false, reads = false, embed = false } = {}
 ) {
   let publicDefault = false
   let newSlate = slateBase
@@ -178,12 +179,8 @@ async function createSlate(
       newSlate.options?.showUndoRedo != null
         ? newSlate.options?.showUndoRedo
         : true,
-    showbirdsEye:
-      newSlate.options?.showbirdsEye != null
-        ? newSlate.options?.showbirdsEye
-        : true,
-    showZoom:
-      newSlate.options?.showZoom != null ? newSlate.options?.showZoom : true,
+    showbirdsEye: !embed && (newSlate.options?.showbirdsEye ?? true),
+    showZoom: !embed && (newSlate.options?.showZoom ?? true),
     isSharing: true,
     imageFolder: '/images/',
     container: 'slateCanvas',

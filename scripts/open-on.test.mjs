@@ -53,7 +53,7 @@ registerHooks({
 })
 
 /** Open a stored slate as the canvas page does, on a canvas `width` px wide: { slate, did: every camera move and load, in order }. */
-async function opened(stored, width) {
+async function opened(stored, width, how = {}) {
   const { default: createSlate } = await import('../web/app/imports/api/client/createSlate.js')
   const did = []
   const v2 = {
@@ -62,7 +62,7 @@ async function opened(stored, width) {
     loadJSON: async (json, preserve, skipZoom) => { did.push(['load', JSON.parse(json).nodes.length, skipZoom ? 'camera left' : 'fitted whole']) },
   }
   globalThis.openOnTestCanvas = class { constructor(options) { this.options = options } async init() { return Object.assign(this, { v2, loadJSON: v2.loadJSON }) } }
-  try { return { slate: await createSlate(stored, {}, false, true, null, { offline: true }), did } } finally { delete globalThis.openOnTestCanvas }
+  try { return { slate: await createSlate(stored, {}, false, true, null, { offline: true, ...how }), did } } finally { delete globalThis.openOnTestCanvas }
 }
 
 test('on a phone the canvas page frames the first page before a note is drawn and after, and keeps that framing for the phone editor', async () => {
@@ -85,6 +85,15 @@ test('on a wider window, and for a slate that names no page, the canvas page fit
     assert.ok(did.every(([what, region]) => what !== 'frame' || region.width > 1080), 'never one page')
     assert.equal(slate.phoneFrame, undefined)
   }
+})
+
+test('an embed has no small map and no zoom control, as nothing moves it; every other page keeps what its slate says', async () => {
+  const asks = async (options, how) => { const { slate } = await opened({ options, nodes: drawn[0].nodes }, 1440, how); return [slate.options.showbirdsEye, slate.options.showZoom] }
+  assert.deepEqual(await asks({}, { embed: true }), [false, false])
+  assert.deepEqual(await asks({ showbirdsEye: true, showZoom: true }, { embed: true }), [false, false])
+  assert.deepEqual(await asks({}), [true, true])
+  assert.deepEqual(await asks({ showbirdsEye: false, showZoom: false }), [false, false])
+  assert.match(readFileSync(new URL('../web/app/imports/ui/pages/Canvas.jsx', import.meta.url), 'utf8'), /\{ offline, embed: Boolean\(asEmbed\) \}/)
 })
 
 test('a slate that names no page, or one that is gone, is framed whole as before', () => {

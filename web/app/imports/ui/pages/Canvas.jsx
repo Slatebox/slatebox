@@ -1438,7 +1438,7 @@ export default function Canvas() {
       isNew,
       isGuest,
       currentAIContext,
-      { offline, reads: Boolean(asEmbed || accessLevel.current.isReadOnly || accessLevel.current.isCommentOnly) }
+      { offline, reads: Boolean(asEmbed || accessLevel.current.isReadOnly || accessLevel.current.isCommentOnly), embed: Boolean(asEmbed) }
     )
     // Drawing that never ends is said too, with Try again (a slate just made here has its own, shorter limit: prep).
     slate.current = wasMadeHere(id) ? await draw()
