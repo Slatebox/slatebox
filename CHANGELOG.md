@@ -41,7 +41,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **Move around a big slate smoothly, also on an old computer.** Panning and zooming a slate you edit now moves the
   picture you see and draws it sharp again when you stop, as a slate you only look at already did. On a slate of 500
-  notes with an old computer's speed, zooming the whole slate went from 6 to 53 pictures a second.
+  notes and a computer slowed to a quarter of its speed, zooming went from about 10 to 30 pictures a second.
 
 ## [2.78.0] - 2026-12-26
 
