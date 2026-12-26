@@ -82,12 +82,17 @@ function kept(one) {
 /** The tab's sessionStorage: it works, is full, takes nothing without a word, or may not be used at all. */
 const tabOf = (how = 'works', held = new Map()) => {
   if (how === 'blocked') return () => { throw new Error('SecurityError') }
-  const tab = { getItem: (name) => held.get(name) ?? null, setItem(name, value) { if (how === 'full') throw new Error('QuotaExceededError'); if (how === 'works') held.set(name, value) } }
+  const tab = { getItem: (name) => held.get(name) ?? null, setItem(name, value) { if (how === 'full') throw new Error('QuotaExceededError'); if (how === 'works') held.set(name, String(value)) } }
   return () => tab
 }
 
+const clockOf = (now = 1_800_000_000_000) => {
+  const waiting = []
+  return { now, later(ms, fn) { waiting.push([this.now + ms, fn]) }, pass(ms) { this.now += ms; for (const one of waiting.splice(0)) { if (one[0] <= this.now) one[1](); else waiting.push(one) } } }
+}
 /** A page of `own`'s build. `servers`: who answers its requests, in turn (the last one from then on). */
-function page(own, servers, { store = new Map(), tab = tabOf(), key = own.key, production = true, legacy = false } = {}) {
+// `clock.now`: the time of day; `clock.pass(ms)` lets it go on, for this page's long waits too.
+function page(own, servers, { store = new Map(), tab = tabOf(), key = own.key, production = true, legacy = false, clock = clockOf(), busy = false } = {}) {
   const asked = [], stored = [], reloads = [], waits = []
   const answers = (list) => (list.length > 1 ? list.shift() : list[0])
   const fetch = async (url, options) => {
@@ -96,10 +101,15 @@ function page(own, servers, { store = new Map(), tab = tabOf(), key = own.key, p
     asked.push(from.name)
     return from.post(url, options.body, { arch: legacy ? 'web.browser.legacy' : 'web.browser' })
   }
-  const Reload = { _reload: () => { reloads.push('Meteor') } }
+  // Meteor's reload: whoever has something to finish first may hold it, and asks again (reload 1.3.3; `busy`: a save on its way)
+  const holds = [() => [!p.busy]]
+  let asks = false
+  const again = () => { if (holds.map((one) => one(again, {})).every(([ready]) => ready)) reloads.push('Meteor') }
+  const Reload = { _onMigrate: (hold) => { holds.push(hold) }, _reload: () => { if (!asks) { asks = true; again() } } }
   function Module() {}
-  const Meteor = { isClient: true, isProduction: production, settings: { public: {} }, absoluteUrl: (path) => `https://app.example${path}` }
-  const context = vm.createContext({ Meteor, Module, Package: { reload: { Reload } }, __meteor_runtime_config__: { dynamicImportVersions: key }, fetch, AbortController, clearTimeout, console, setTimeout: (fn, ms) => { waits.push(ms); return setTimeout(fn, ms > 1000 && ms !== 15000 ? ms : 0) } })
+  const Meteor = { isClient: true, isProduction: production, settings: { public: {} }, absoluteUrl: (path) => `https://app.example${path}`, startup: (begin) => { starts.push(begin) } }
+  const starts = []
+  const context = vm.createContext({ Date: { now: () => clock.now }, Meteor, Module, Package: { reload: { Reload } }, __meteor_runtime_config__: { dynamicImportVersions: key }, fetch, AbortController, clearTimeout, console, setTimeout: (fn, ms) => { waits.push(ms); if (ms > 20000) { clock.later(ms, fn); return 0 } return setTimeout(fn, ms > 1000 && ms !== 15000 ? ms : 0) } })
   context.global = context
   Object.defineProperty(context, 'sessionStorage', { get: tab })
   Object.assign(context, { Event, dispatchEvent: ({ type }) => { reloads.push(type) } })
@@ -118,7 +128,10 @@ function page(own, servers, { store = new Map(), tab = tabOf(), key = own.key, p
   context.eval = (text) => { sources = text; return { apply() {} } }
   const ask = (id) => meteorInstall.fetch({ [id]: { options: { eval: context.eval } } })
   const get = async (id) => { const tree = await meteorInstall.fetch({ [id]: { options: { eval: context.eval } } }); id.split('/').filter(Boolean).reduce((at, part) => at[part], tree)(); return /of (\w+), (\S+) \*/.exec(sources).slice(1).join(' ') }
-  return { get, ask, asked, stored, reloads, waits, store }
+  starts.forEach((begin) => begin())
+  // (what Meteor does when its live connection reaches a server of another build)
+  const p = { get, ask, asked, stored, reloads, waits, store, busy, again, otherServer: Reload._reload }
+  return p
 }
 const refused = (answer) => answer.status === 409
 
@@ -155,7 +168,7 @@ for (const [what, old] of [['refuses it', server('old')], ['is of before pages n
     await assert.rejects(next.get(CANVAS))
     assert.deepEqual([next.reloads, next.stored], [[], []], 'told instead, never a loop')
     // the next release, on a tab that stays open
-    const later = page(server('newer'), [now], { tab })
+    const later = page(server('newer'), [now], { tab, clock: clockOf(1_800_003_600_000) })
     await assert.rejects(later.get(CANVAS))
     assert.equal(later.reloads.length, 2)
   })
@@ -170,7 +183,7 @@ test('several parts refused at once: the page is loaded again once, and none of 
   assert.equal(p.waits.at(-1), 0, 'and where it never came, the person is told from then on')
 })
 
-test('pages of two builds in turn, each refused by the other\'s server: each build loads itself again once, not in a circle', async () => {
+test('pages of two builds in turn, each refused by the other\'s server: the tab loads itself again once, not in a circle', async () => {
   const tab = tabOf()
   const reloads = []
   for (const [own, other] of [['new', 'old'], ['old', 'new'], ['new', 'old'], ['old', 'new'], ['new', 'old']]) {
@@ -178,7 +191,63 @@ test('pages of two builds in turn, each refused by the other\'s server: each bui
     await assert.rejects(p.get(CANVAS))
     reloads.push(p.reloads.length)
   }
-  assert.deepEqual(reloads, [2, 2, 0, 0, 0], 'the words are kept and the page loads again: once for either build')
+  assert.deepEqual(reloads, [2, 0, 0, 0, 0], 'the words are kept and the page loads again: once in all')
+})
+
+// Without a sticky cookie every request goes to the next server, the page's live connection too: Meteor loads the page again as soon as
+// that reaches a server of another build. Two builds in turn did so 414 times in 45 s.
+test("Meteor's own reload after a release: once in ten minutes for a tab, then the page stays as it is until the ten minutes are over", () => {
+  const [tab, clock] = [tabOf(), clockOf()]
+  const loads = []
+  for (const own of ['old', 'new', 'old', 'new']) {
+    const p = page(server(own), [server(own)], { tab, clock })
+    p.otherServer()
+    loads.push(p.reloads.length)
+  }
+  assert.deepEqual(loads, [2, 0, 0, 0], 'the first with the words typed before the app, then none')
+  const held = page(server('new'), [server('new')], { tab, clock })
+  held.otherServer()
+  clock.pass(599_000)
+  assert.deepEqual(held.reloads, [])
+  clock.pass(2000)
+  assert.deepEqual(held.reloads, ['sb:reload', 'Meteor'], 'nobody stays on an old page for good')
+  const next = page(server('newer'), [server('newer')], { tab, clock })
+  clock.pass(3_600_000)
+  next.otherServer()
+  assert.deepEqual(next.reloads, ['sb:reload', 'Meteor'], 'a page that was open for a while goes at once, as ever')
+})
+
+test("Meteor's own reload where the browser keeps nothing for the tab: a page just opened waits, one open for ten minutes goes at once", () => {
+  for (const how of ['blocked', 'full', 'takes nothing']) {
+    const [tab, clock] = [tabOf(how), clockOf()]
+    const p = page(server('old'), [server('old')], { tab, clock })
+    p.otherServer()
+    assert.deepEqual(p.reloads, [], how)
+    clock.pass(600_001)
+    assert.deepEqual(p.reloads, ['sb:reload', 'Meteor'], how)
+    const open = page(server('new'), [server('new')], { tab, clock })
+    clock.pass(600_001)
+    open.otherServer()
+    assert.deepEqual(open.reloads, ['sb:reload', 'Meteor'], how)
+  }
+})
+
+test('a reload that waits for a save goes when the save is through, however long that took, and is still the only one', () => {
+  const [tab, clock] = [tabOf(), clockOf()]
+  const p = page(server('old'), [server('old')], { tab, clock, busy: true })
+  p.otherServer()
+  clock.pass(700_000)
+  p.busy = false
+  p.again()
+  assert.equal(p.reloads.at(-1), 'Meteor')
+  const next = page(server('new'), [server('new')], { tab, clock })
+  next.otherServer()
+  assert.deepEqual(next.reloads, [])
+})
+
+test('in development every change of the code still loads the page again', () => {
+  const tab = tabOf()
+  for (let i = 0; i < 3; i += 1) { const p = page(server('new'), [server('new')], { tab, production: false }); p.otherServer(); assert.equal(p.reloads.at(-1), 'Meteor') }
 })
 
 test('where the browser keeps nothing for the tab, the page never loads itself again: once could not be told from always', async () => {

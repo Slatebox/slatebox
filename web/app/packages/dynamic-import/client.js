@@ -77,11 +77,44 @@ function post(url, body) {
 // wrong text broke the page, and was kept in the browser's store under this build's versions, so it broke after every
 // reload too. A server of another build refuses (409, server.js); one from before this names no build in its answer.
 // Asked again (5 times), another server may answer. If none of this build does, the page is loaded again, whole, with
-// Meteor's own reload, as after every release, so what waits to be saved is saved first ("sb:reload": words typed on /new
-// before the app has drawn are kept, new-shell.mjs). Once per build and tab: the tab's storage says so, and where it does
-// not hold that (blocked in a frame on another site, or full) the person is told instead.
+// Meteor's own reload, as after every release, so what waits to be saved is saved first.
 // While it goes, all that waits for code waits with it: nothing says that the page stopped.
-var leaving = 0;
+var leaving;
+
+// A tab loads its page again by itself at most once in ten minutes, longer than a release takes, whoever asks: this, or
+// Meteor as its live connection reaches a server of another build. Without a sticky cookie (a frame on another site) every
+// request may reach the other build, and each page would send the next one off, on and on. The tab's storage holds when:
+// where it is full, blocked or takes nothing without a word, once could not be told from always.
+var ONCE_MS = 600000;
+var born = Date.now();
+var goes;
+function mayGo() {
+  try {
+    var tab = sessionStorage, mark = "sb.whole", now = Date.now();
+    if (goes || Math.abs(now - tab.getItem(mark)) >= ONCE_MS) {
+      tab.setItem(mark, now);
+      goes = goes || tab.getItem(mark) == now;
+    }
+  } catch (error) { /* no */ }
+  return goes;
+}
+
+// Meteor asks everyone before it loads the page again. Where that has to wait, the page stays as it is until it has been
+// open for ten minutes. "sb:reload": words typed on /new are kept (new-shell.mjs, startWait.js). In development
+// every change of the code loads the page again.
+Meteor.startup(function () {
+  if (! Meteor.isProduction || ! Package.reload) return;
+  Package.reload.Reload._onMigrate(function (retry) {
+    var left = born + ONCE_MS - Date.now();
+    if (! mayGo() && left > 0) {
+      setTimeout(retry, left);
+      return [false];
+    }
+    dispatchEvent(new Event("sb:reload"));
+    return [true];
+  });
+});
+
 function later(ms) {
   return new Promise(function (resolve) { setTimeout(resolve, ms); });
 }
@@ -99,19 +132,11 @@ function ask(url, body, build, again) {
       if (again) {
         return later(300).then(function () { return ask(url, body, build, again - 1); });
       }
-      try {
-        // (every build that had its reload, not the last one only: two in turn would go in a circle)
-        var tab = sessionStorage, mark = "sb.whole", had = tab.getItem(mark) || "";
-        if (had.indexOf(build) < 0) {
-          tab.setItem(mark, had += build);
-          if (tab.getItem(mark) === had) {
-            dispatchEvent(new Event("sb:reload"));
-            Package.reload.Reload._reload();
-            // (it waits for what is being saved; should it never come, the import fails as it did)
-            leaving = 15000;
-          }
-        }
-      } catch (error) { /* told */ }
+      if (leaving === undefined && Package.reload && mayGo()) {
+        // (it waits for what is being saved; should it never come, the import fails as it did)
+        leaving = 15000;
+        Package.reload.Reload._reload();
+      }
       return later(leaving).then(function () { leaving = 0; throw res; });
     });
   });

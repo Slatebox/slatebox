@@ -137,7 +137,7 @@ function page({ key, running = manifestB, isProduction = true, isCordova = false
     if (hold) return new Promise(resolve => { release = () => resolve(answer) })
     return Promise.resolve(answer)
   }
-  const Meteor = { isClient: true, isServer: false, isProduction, isCordova, settings: { public: {} }, absoluteUrl: p => `http://localhost:3000/${String(p).replace(/^\//, '')}` }
+  const Meteor = { isClient: true, isServer: false, isProduction, isCordova, settings: { public: {} }, startup: begin => begin(), absoluteUrl: p => `http://localhost:3000/${String(p).replace(/^\//, '')}` }
   const runtime = key === undefined ? {} : { dynamicImportVersions: key }
   const cache = {
     checkMany: (versions) => { calls.checked.push({ ...versions }); return storeSilent ? new Promise(() => {}) : Promise.resolve(Object.fromEntries(Object.keys(versions).map(id => [id, null]))) },
