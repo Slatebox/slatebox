@@ -1,5 +1,5 @@
 // What agents suggest, as 3D shows and says it. Apart from page.mjs, which comes with every slate: this comes with 3D.
-import { keptSlate, pendingOf, planKeep } from '../suggestion-keep.mjs'
+import { changedLines, keptSlate, pendingOf, planKeep } from '../suggestion-keep.mjs'
 import { plain } from './page.mjs'
 
 /** The answers with something waiting that a person keeps or discards on the slate: an action card (a change outside Slatebox) stays in its own card. */
@@ -19,11 +19,12 @@ export function suggestionOf(slate, actions = []) {
   }
   return null
 }
-const SUGGESTS = [['add', 'a new note', 'new notes'], ['update', 'a change to one note', 'notes', 'changes to'], ['remove', 'removing one note', 'notes', 'removing'], ['link', 'a line', 'lines'], ['unlink', 'removing a line', 'lines', 'removing']]
+const SUGGESTS = [['add', 'a new note', 'new notes'], ['update', 'a change to one note', 'notes', 'changes to'], ['remove', 'removing one note', 'notes', 'removing'], ['link', 'a line', 'lines'], ['line', 'a change to one line', 'lines', 'changes to'], ['unlink', 'removing a line', 'lines', 'removing']]
 /** "Codex suggests changes to 2 notes": what keeping it does, counted. landing: keptSlate's. */
 export function suggestsWords(label, landing) {
+  const changed = changedLines(landing.map(({ item }) => item)).length
   const said = SUGGESTS.flatMap(([kind, one, many, does]) => {
-    const count = landing.filter(({ item }) => item.kind === kind).length
+    const count = kind === 'line' ? changed : landing.filter(({ item }) => item.kind === kind).length - (kind === 'link' || kind === 'unlink' ? changed : 0)
     return count ? [count === 1 ? one : `${does ? `${does} ` : ''}${count} ${many}`] : []
   })
   return `${plain(label) || 'Your agent'} suggests ${said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said.at(-1)}` : said[0]}`

@@ -20,7 +20,7 @@ import { memoryMongo } from "./memory-mongo.mjs";
 import { createOutsideSuggestions } from "../web/app/server/common/outside-names.mjs";
 
 const appRequire = createRequire(new URL("../web/app/package.json", import.meta.url));
-const { readNote, applyPlanToJSON } = await import(appRequire.resolve("slateboxjs/operations"));
+const { readConnector, readNote, applyPlanToJSON } = await import(appRequire.resolve("slateboxjs/operations"));
 
 const ALL = ["slates:read", "slates:write", "slates:delete"];
 const person = (userId = "owner", kind = "person") => ({ kind, userId, tokenId: null, tokenName: null, scopes: ALL });
@@ -1345,4 +1345,115 @@ test("a suggestion made on an older revision is suggested on the slate as it is 
     assert.match(error.message, /deleted note second/);
     return true;
   });
+});
+
+// A line an agent changes waits as the line as it was, taken away, and the line as it becomes, under the same id. Kept
+// apart they lost the line: the new one was refused as already there, and the old one went.
+const linesHere = (w) => w.slate("demo").nodes.flatMap((node) => (node.relationships?.associations ?? []).filter((line) => /^l\d/.test(line.id)).map((line) => [line.id, line.lineColor, line.label ?? ""]));
+// (a person's own change, through the same save)
+const byHand = (w, operations) => applyToCanvas(person(), { plan: { message: "Mine", operations }, expectedRevision: w.slate("demo").revision ?? 0 }, { deps: w.deps, mode: "save", now: () => 9000, resource: w.slate("demo") });
+async function withLines(t, n = 1) {
+  const w = world();
+  t.after(() => w.close());
+  const names = Array.from({ length: n }, (_, i) => `l${i}`);
+  if (n > 1) await byHand(w, names.slice(1).map((id) => add(id, { ids: [`n-${id}`] })));
+  await byHand(w, [...names.map((id, i) => ({ kind: "connect_nodes", from: { ids: ["second"] }, to: { ids: [i ? `n-${id}` : "welcome"] }, ids: [id], style: { lineColor: "#64748b", label: "1 issue" } }))]);
+  return { w, names, agent: await w.principalFor(["slates:read", "slates:write"]), recolor: (ids, lineColor = "#b3261e") => ({ kind: "update_connections", connectionIds: ids, changes: { lineColor } }) };
+}
+
+test("a line an agent changes is kept as it changed, and Undo gives it back as it was", async (t) => {
+  const { w, agent, recolor } = await withLines(t);
+  const { body } = await edit(w, agent, [recolor(["l0"])]);
+  assert.match(body.message, /^Suggested on the slate: 1 line changed/);
+  const { body: kept } = await decide(w, person(), { decision: "keep", actionId: body.suggestion.actionId });
+  assert.deepEqual([kept.refused, linesHere(w)], [[], [["l0", "#b3261e", "1 issue"]]]);
+  await decide(w, person(), { decision: "undo", actionId: body.suggestion.actionId });
+  assert.deepEqual(linesHere(w), [["l0", "#64748b", "1 issue"]]);
+});
+
+test("either half of a changed line keeps or discards both", async (t) => {
+  for (const kind of ["link", "unlink"]) {
+    const { w, agent, recolor } = await withLines(t);
+    const half = async (color) => { const { suggestion } = (await edit(w, agent, [recolor(["l0"], color)])).body; return { actionId: suggestion.actionId, itemIds: [suggestion.items.find((item) => item.kind === kind).id] }; };
+    await decide(w, person(), { decision: "discard", ...(await half("#111111")) });
+    assert.deepEqual((await list(w)).actions.flatMap((action) => action.items).filter((item) => item.state === "pending"), [], kind);
+    assert.deepEqual(linesHere(w), [["l0", "#64748b", "1 issue"]], kind);
+    await decide(w, person(), { decision: "keep", ...(await half("#b3261e")) });
+    assert.deepEqual(linesHere(w), [["l0", "#b3261e", "1 issue"]], kind);
+  }
+});
+
+test("a line somebody took away is not drawn again by a kept change to it, nor by its Undo", async (t) => {
+  const { w, agent, recolor } = await withLines(t);
+  const cut = () => byHand(w, [{ kind: "disconnect_nodes", connectionIds: ["l0"] }]);
+  const first = (await edit(w, agent, [recolor(["l0"])])).body.suggestion;
+  await cut();
+  const { body } = await decide(w, person(), { decision: "keep", actionId: first.actionId });
+  assert.deepEqual([body.kept, body.refused.map((item) => item.reason), linesHere(w)], [[], ["The line is no longer on the slate.", "The line is no longer on the slate."], []]);
+  const again = await withLines(t);
+  const second = (await edit(again.w, again.agent, [again.recolor(["l0"])])).body.suggestion;
+  await decide(again.w, person(), { decision: "keep", actionId: second.actionId });
+  await byHand(again.w, [{ kind: "disconnect_nodes", connectionIds: ["l0"] }]);
+  await decide(again.w, person(), { decision: "undo", actionId: second.actionId }).catch((error) => assert.equal(error.status, 409));
+  assert.deepEqual(linesHere(again.w), []);
+});
+
+test("many changed lines at once: every one is there after Keep all, in saves the engine takes", async (t) => {
+  const { w, names, agent, recolor } = await withLines(t, 40);
+  await edit(w, agent, [recolor(names)]);
+  const { suggestion } = { suggestion: (await list(w)).actions.at(-1) };
+  const { body } = await decide(w, person(), { decision: "keep", actionId: suggestion.actionId });
+  assert.deepEqual([body.refused, linesHere(w).map(([id, color]) => `${id} ${color}`).sort()], [[], names.map((id) => `${id} #b3261e`).sort()]);
+});
+
+test("a line an agent changed directly goes back as it was on Undo", async (t) => {
+  const { w, agent, recolor } = await withLines(t);
+  w.flags.editDirectly = true;
+  const first = (await edit(w, agent, [add("so it is known")])).body;
+  await w.registry.run(person(), "agents.control", { shareId: "demo", agentId: first.suggestion.agentId, editing: "direct" });
+  await edit(w, agent, [recolor(["l0"])]);
+  assert.deepEqual(linesHere(w), [["l0", "#b3261e", "1 issue"]]);
+  const done = (await list(w)).actions.find((action) => action.items.some((item) => item.kind === "link" && item.state === "applied"));
+  await decide(w, person(), { decision: "undo", actionId: done.actionId });
+  assert.deepEqual(linesHere(w), [["l0", "#64748b", "1 issue"]]);
+});
+
+test("a kept change to a line leaves what somebody else changed on it, and so does its Undo", async (t) => {
+  const { w, agent, recolor } = await withLines(t);
+  const { suggestion } = (await edit(w, agent, [recolor(["l0"])])).body;
+  await byHand(w, [{ kind: "update_connections", connectionIds: ["l0"], changes: { label: "Ada's words" } }]);
+  await decide(w, person(), { decision: "keep", actionId: suggestion.actionId });
+  assert.deepEqual(linesHere(w), [["l0", "#b3261e", "Ada's words"]]);
+  await decide(w, person(), { decision: "undo", actionId: suggestion.actionId });
+  assert.deepEqual(linesHere(w), [["l0", "#64748b", "Ada's words"]]);
+  // the color itself changed by hand since: the Undo has nothing left to put back, and says why
+  const next = (await edit(w, agent, [recolor(["l0"])])).body.suggestion;
+  await decide(w, person(), { decision: "keep", actionId: next.actionId });
+  await byHand(w, [recolor(["l0"], "#123456")]);
+  const { body } = await decide(w, person(), { decision: "undo", actionId: next.actionId });
+  assert.deepEqual([body.undone, [...new Set(body.left.map((item) => item.reason))], linesHere(w)], [[], ["Someone changed the line since."], [["l0", "#123456", "Ada's words"]]]);
+});
+
+test("a line an agent moves to another note, or gives a dash it had none of, is kept so and goes back on Undo", async (t) => {
+  for (const changes of [{ toNote: "n-l1" }, { lineDash: "dashed" }, { fromEnd: "right", lineWidth: 6 }]) {
+    const { w, agent } = await withLines(t, 2);
+    const read = () => readConnector(w.slate("demo").nodes.flatMap((node) => (node.relationships?.associations ?? []).map((line) => ({ parentId: node.options.id, ...line }))).find((line) => line.id === "l0"));
+    const was = read();
+    const { suggestion } = (await edit(w, agent, [{ kind: "disconnect_nodes", connectionIds: ["l1"] }, { kind: "update_connections", connectionIds: ["l0"], changes }])).body;
+    assert.match(suggestion.summary, /^1 line changed and 1 line removed$/);
+    const expected = structuredClone(suggestion.items.find((item) => item.kind === "link").association);
+    const { body } = await decide(w, person(), { decision: "keep", actionId: suggestion.actionId });
+    assert.deepEqual([body.refused, read()], [[], readConnector(expected)], JSON.stringify(changes));
+    await decide(w, person(), { decision: "undo", actionId: suggestion.actionId });
+    assert.deepEqual([read(), linesHere(w).length], [was, 2], JSON.stringify(changes));
+  }
+});
+
+test("a line drawn in place of another between the same notes is kept, and Undo brings the first one back", async (t) => {
+  const { w, agent } = await withLines(t);
+  const { suggestion } = (await edit(w, agent, [{ kind: "disconnect_nodes", connectionIds: ["l0"] }, { kind: "connect_nodes", from: { ids: ["second"] }, to: { ids: ["welcome"] }, ids: ["l9"], style: { lineColor: "#b3261e" } }])).body;
+  const { body } = await decide(w, person(), { decision: "keep", actionId: suggestion.actionId });
+  assert.deepEqual([body.refused, linesHere(w)], [[], [["l9", "#b3261e", ""]]]);
+  await decide(w, person(), { decision: "undo", actionId: suggestion.actionId });
+  assert.deepEqual(linesHere(w), [["l0", "#64748b", "1 issue"]]);
 });

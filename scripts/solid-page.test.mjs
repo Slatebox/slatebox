@@ -177,6 +177,9 @@ test('a suggestion is called what it is', () => {
   assert.equal(says('add', 'update', 'update', 'remove'), 'Codex suggests a new note, changes to 2 notes and removing one note')
   assert.equal(says('remove', 'remove', 'unlink', 'unlink'), 'Codex suggests removing 2 notes and removing 2 lines')
   assert.equal(suggestsWords('', landing(['add'])), 'Your agent suggests a new note')
+  // a line that changes is its two halves, under one id: said once, as a change
+  const half = (kind, id) => ({ item: { kind, association: { id } } })
+  assert.equal(suggestsWords('Codex', [half('unlink', 'a'), half('link', 'a'), half('link', 'b')]), 'Codex suggests a line and a change to one line')
 })
 
 test('Make one part is offered where the engine then makes one part, and the card says why where it does not', async () => {

@@ -94,13 +94,63 @@ export function lineOps(line) {
   return [{ kind: 'connect_nodes', from: { ids: [line.parentId] }, to: { ids: [line.childId] }, ids: [line.id], ...(Object.keys(style).length && { style }) }]
 }
 export const unlinkOps = (lineId) => [{ kind: 'disconnect_nodes', connectionIds: [lineId] }]
+
+// A line an agent changes waits as two items under the line's one id: the line as it was (unlink) and, right after it, as
+// it becomes (link). They are one choice and one change of the line, never a removal and a new line.
+
+/** The changed lines among these items: [{ was: the unlink item, now: the link item }]. */
+export const changedLines = (items) => items.flatMap((was, i) => {
+  const now = items[i + 1]
+  return was.kind === 'unlink' && now?.kind === 'link' && was.association?.id && was.association.id === now.association?.id ? [{ was, now }] : []
+})
+
+/** What was picked, with the other half of each changed line that waits. picked: [{ action, item }] */
+export function withWholeLines(picked) {
+  const ids = new Set(picked.map(({ item }) => item.id)), more = []
+  for (const action of new Set(picked.map((entry) => entry.action)))
+    for (const { was, now } of changedLines(action.items)) {
+      if (was.state !== 'pending' || now.state !== 'pending' || ids.has(was.id) === ids.has(now.id)) continue
+      more.push({ action, item: ids.has(was.id) ? now : was })
+    }
+  return [...picked, ...more]
+}
+
+/**
+ * The operations that take a line from one reading of it to another: only what differs, so what somebody else changed on
+ * the line stays. current: the line as it is on the slate; with it, only what is still as `from` has it goes.
+ */
+export function lineStepOps(from, to, current = null) {
+  const a = readConnector(from), b = readConnector(to), c = current && readConnector(current)
+  const same = (x, y) => JSON.stringify(x ?? null) === JSON.stringify(y ?? null)
+  const steps = (key) => !same(a[key], b[key]) && (!c || same(c[key], a[key]))
+  const changes = {}
+  for (const key of CONNECTOR_STYLE_KEYS) if (steps(key)) changes[key] = b[key]
+  if (steps('from') && b.from) changes.fromNote = b.from
+  if (steps('to') && b.to) changes.toNote = b.to
+  if (steps('toPoint') && b.toPoint) changes.toPoint = b.toPoint
+  // (an end left at a point is neither pinned nor following)
+  const follows = (read, end) => read[end] ?? 'follow'
+  for (const end of ['fromEnd', 'toEnd']) {
+    if (same(follows(a, end), follows(b, end)) || (c && !same(follows(c, end), follows(a, end))) || (end === 'toEnd' && changes.toPoint)) continue
+    changes[end] = follows(b, end)
+  }
+  if (!Object.keys(changes).length) return []
+  // No edit gives a line back "none of its own" (a color, a dash): it is drawn again as it was, under its own id.
+  if (Object.values(changes).includes(null)) {
+    const line = { ...(current ?? from), ...Object.fromEntries(CONNECTOR_STYLE_KEYS.filter((key) => key in changes).map((key) => [key, changes[key]])), parentId: changes.fromNote ?? (current ?? from).parentId, childId: changes.toNote ?? (current ?? from).childId }
+    if (readConnector(line).to) return [...unlinkOps(line.id), ...lineOps(line)]
+    for (const key of Object.keys(changes)) if (changes[key] === null) delete changes[key]
+    if (!Object.keys(changes).length) return []
+  }
+  return [{ kind: 'update_connections', connectionIds: [from.id], changes }]
+}
 export const removeOps = (nodeId) => [{ kind: 'delete_nodes', target: { ids: [nodeId] } }]
 
 /** Whether a note (its stored options) is part of this page of a design. */
 export const isOnPage = (options, pageId) => !options?.page && options?.pageId === pageId
 
 // Whether an item can still land on the slate as it is now, and why not.
-function refusal(item, nodes, adding, pagesGoing) {
+function refusal(item, nodes, adding, pagesGoing, changes) {
   const notes = nodesById(nodes)
   const locked = (id) => notes.get(id)?.options?.isLocked === true
   const has = (id) => notes.has(id) || adding.has(id)
@@ -120,7 +170,8 @@ function refusal(item, nodes, adding, pagesGoing) {
       return note.options.page ? 'The page is locked. Unlock it first.' : 'The note is locked. Unlock it first.'
     }
     case 'link':
-      if (linesById(nodes).has(item.association.id)) return 'The line is already on the slate.'
+      if (changes) { if (!linesById(nodes).has(item.association.id)) return 'The line is no longer on the slate.' }
+      else if (linesById(nodes).has(item.association.id)) return 'The line is already on the slate.'
       return has(item.association.parentId ?? item.parentId) && has(item.association.childId) ? null : 'A note at one end of the line is no longer on the slate.'
     case 'unlink':
       return linesById(nodes).has(item.association.id) ? null : 'The line is no longer on the slate.'
@@ -129,7 +180,8 @@ function refusal(item, nodes, adding, pagesGoing) {
   }
 }
 
-const ORDER = { add: 0, update: 1, link: 2, unlink: 3, remove: 4 }
+// A line goes before one that takes its place: the engine joins the same two notes once.
+const ORDER = { add: 0, update: 1, unlink: 2, changed: 3, link: 4, remove: 5 }
 function forwardOps(item) {
   switch (item.kind) {
     case 'add': return addNoteOps(item.node)
@@ -161,7 +213,7 @@ const around = (outer, inner) => outer && inner && outer.width * outer.height > 
  *   pagesGoing: the ids of the pages of a design that are taken away }
  */
 export function planKeep(nodes, actions, picked) {
-  picked = [...picked]
+  picked = withWholeLines(picked)
   // A kept line brings the waiting new notes at its ends (of any action of the same agent).
   const pendingAdds = new Map(pendingOf(actions).filter(({ item }) => item.kind === 'add').map((entry) => [entry.item.nodeId, entry]))
   const ids = new Set(picked.map(({ item }) => item.id))
@@ -213,14 +265,22 @@ export function planKeep(nodes, actions, picked) {
   // (and a page moves before the notes on it: each save puts a note where it was suggested, and a page after it would carry it on)
   const pagesOnSlate = new Set(nodes.filter((node) => node?.options?.page).map(nodeIdOf))
   const pageFirst = ({ item }) => (['update', 'remove'].includes(item.kind) && pagesOnSlate.has(item.nodeId) ? 0 : 1)
-  picked.sort((a, b) => ORDER[a.item.kind] - ORDER[b.item.kind] || pageFirst(a) - pageFirst(b) || area(b) - area(a))
+  // (a changed line lands, or is refused, as one: its two halves side by side)
+  const waits = new Map(picked.map((entry) => [entry.item.id, entry])), wasOf = new Map(), halves = new Set()
+  for (const action of new Set(picked.map((entry) => entry.action)))
+    for (const { was, now } of changedLines(action.items)) if (waits.has(was.id) && waits.has(now.id)) { wasOf.set(now.id, waits.get(was.id)); halves.add(was.id) }
+  const order = ({ item }) => ORDER[wasOf.has(item.id) ? 'changed' : item.kind]
+  picked.sort((a, b) => order(a) - order(b) || pageFirst(a) - pageFirst(b) || area(b) - area(a))
   const adding = new Set(picked.filter(({ item }) => item.kind === 'add').map(({ item }) => item.nodeId))
   const pagesOf = (entries) => new Set(entries.filter(({ item }) => item.kind === 'remove' && pagesOnSlate.has(item.nodeId)).map(({ item }) => item.nodeId))
   const removing = pagesOf(picked)
   const refused = []
   const landing = []
   for (const entry of picked) {
-    const why = refusal(entry.item, nodes, adding, removing)
+    if (halves.has(entry.item.id)) continue
+    const was = wasOf.get(entry.item.id)
+    const why = refusal(entry.item, nodes, adding, removing, Boolean(was))
+    if (was) (why ? refused : landing).push({ ...was, ...(why && { why }) })
     if (why) {
       refused.push({ ...entry, why })
       if (entry.item.kind === 'add') adding.delete(entry.item.nodeId)
@@ -251,12 +311,16 @@ export function planKeep(nodes, actions, picked) {
   let batch = []
   let size = 0
   for (const entry of landing) {
-    const operations = goesAlong(entry.item) ? [] : forwardOps(entry.item)
+    // (a changed line is saved with its second half: the first has nothing of its own, and waits for it in one save)
+    const was = wasOf.get(entry.item.id)?.item
+    const operations = goesAlong(entry.item) || halves.has(entry.item.id) ? [] : was ? lineStepOps(was.association, entry.item.association) : forwardOps(entry.item)
+    if (was) batch.pop()
     if (batch.length && size + operations.length > KEEP_OPS_PER_SAVE) {
       batches.push(batch)
       batch = []
       size = 0
     }
+    if (was) batch.push({ entry: wasOf.get(entry.item.id), operations: [] })
     batch.push({ entry, operations })
     size += operations.length
   }

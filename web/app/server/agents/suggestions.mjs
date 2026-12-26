@@ -31,7 +31,7 @@ import { NULLABLE_NOTE_KEYS, STEP_KEYS } from '../actions/note-write.mjs'
 import { fieldsDiff, isMerged, mergeFields, realSizeSentence, space3dOf, stepFields } from '../common/solid-fields.mjs'
 import { withWholeLook } from '../../imports/api/common/design-art/look.mjs'
 import { cleanStepText } from '../../imports/api/common/agent-label.mjs'
-import { KEEP_OPS_PER_SAVE, addNoteOps, isOnPage, lineOps, linesById, nodesById, pendingOf, planKeep, removeOps, unlinkOps, updateOps, writableNote } from '../../imports/api/common/suggestion-keep.mjs'
+import { KEEP_OPS_PER_SAVE, addNoteOps, changedLines, isOnPage, lineOps, lineStepOps, linesById, nodesById, pendingOf, planKeep, removeOps, unlinkOps, updateOps, withWholeLines, writableNote } from '../../imports/api/common/suggestion-keep.mjs'
 import { EXPIRY_SLACK_MS, uploadKeysIn } from '../common/upload-removal.mjs'
 
 export { KEEP_OPS_PER_SAVE, addNoteOps, lineOps, writableNote }
@@ -145,12 +145,14 @@ export function diffItems(before, after, newId) {
 
 /** "3 notes, 1 change and 2 lines": what an action suggests, in plain words. */
 export function summarize(items) {
-  const count = (kind) => items.filter((item) => item.kind === kind).length
+  const changed = changedLines(items).length
+  const count = (kind) => items.filter((item) => item.kind === kind).length - (kind === 'link' || kind === 'unlink' ? changed : 0)
   const parts = []
   if (count('add')) parts.push(plural(count('add'), 'new note'))
   if (count('update')) parts.push(plural(count('update'), 'change'))
   if (count('remove')) parts.push(plural(count('remove'), 'removal'))
   if (count('link')) parts.push(plural(count('link'), 'line'))
+  if (changed) parts.push(plural(changed, 'line changed', 'lines changed'))
   if (count('unlink')) parts.push(plural(count('unlink'), 'line removed', 'lines removed'))
   if (!parts.length) return 'nothing'
   return parts.length === 1 ? parts[0] : parts.slice(0, -1).join(', ') + ' and ' + parts.at(-1)
@@ -771,7 +773,7 @@ export function createSuggestionStore({
   async function discard(principal, slate, choice, { withdraw = false } = {}) {
     const all = await forSlate(slate._id)
     const actions = withdraw && choice?.agentId ? all : shownTo(all, principal.userId)
-    const picked = withItsDesign(chosen(actions, choice), slate.nodes)
+    const picked = withWholeLines(withItsDesign(chosen(actions, choice), slate.nodes))
     const gone = new Set(picked.filter(({ item }) => item.kind === 'add').map(({ item }) => item.nodeId))
     const ids = new Set(picked.map(({ item }) => item.id))
     for (const entry of pendingOf(actions))
@@ -833,12 +835,26 @@ export function createSuggestionStore({
     // along what is still on it. A removed note's line waits for the note at its other end.
     const pageLast = ({ node }) => (node?.options?.page ? 1 : 0)
     const removed = items.filter(({ kind }) => kind === 'remove').sort((a, b) => pageLast(b) - pageLast(a))
-    const rest = items.filter(({ kind }) => kind !== 'remove').reverse().sort((a, b) => (a.kind === 'add' ? pageLast(a) : 0) - (b.kind === 'add' ? pageLast(b) : 0))
+    // A changed line goes back as one (its first half stands for both), as far as nobody changed it since.
+    const changed = new Map(changedLines(items).flatMap((pair) => [[pair.was.id, pair], [pair.now.id, pair]]))
+    // An added line goes first, then a changed one goes back, then a removed one comes back: the engine joins the same two
+    // notes once, so a line whose place another took waits until that one is gone.
+    const lineTurn = ({ id, kind }) => (changed.has(id) ? 1 : kind === 'link' ? 0 : kind === 'unlink' ? 2 : 3)
+    const rest = items.filter(({ kind }) => kind !== 'remove').reverse().sort((a, b) => lineTurn(a) - lineTurn(b) || (a.kind === 'add' ? pageLast(a) : 0) - (b.kind === 'add' ? pageLast(b) : 0))
     const linesBack = new Map()
     const there = new Set(notes.keys())
     for (const item of [...removed, ...rest]) {
       let ops = item.undo
       let why = null
+      const line = changed.get(item.id)
+      if (line) {
+        if (item === line.was) continue
+        const current = lines.get(item.association.id)
+        const back = current ? lineStepOps(line.now.association, line.was.association, current) : []
+        if (back.length) steps.push({ item: line.was, ops: back }, { item, ops: [] })
+        else for (const half of [line.now, line.was]) left.push({ itemId: half.id, reason: current ? 'Someone changed the line since.' : 'The line is no longer on the slate.' })
+        continue
+      }
       if (item.kind === 'add' && !notes.has(item.nodeId)) why = 'The note is no longer on the slate.'
       else if (item.kind === 'add' && keepChanged && changedSince(item, notes.get(item.nodeId), lines, new Set(steps.map((done) => done.item?.association?.id))))
         why = 'Someone changed the note since.'
@@ -904,7 +920,7 @@ export function createSuggestionStore({
       for (const { item, ops } of steps) {
         const last = parts.at(-1)
         if (last.length && sizeOf(last) + ops.length > KEEP_OPS_PER_SAVE) parts.push([])
-        for (let from = 0; from < ops.length; from += KEEP_OPS_PER_SAVE) {
+        for (let from = 0; from === 0 || from < ops.length; from += KEEP_OPS_PER_SAVE) {
           if (from) parts.push([])
           const rest = from + KEEP_OPS_PER_SAVE < ops.length
           parts.at(-1).push({ item: rest ? null : item, ops: ops.slice(from, from + KEEP_OPS_PER_SAVE) })
