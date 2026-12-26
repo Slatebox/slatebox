@@ -1,7 +1,7 @@
 // How a published design plays to a visitor, pure so node tests read it. A flyer, a poster or an invitation of one page is
 // looked at: no steps, no counter, no presenter's words. A design of several pages goes page by page and counts pages. What
 // somebody made of it by hand (steps they changed, a step they put in 3D, a stop on another slate) plays as they made it.
-import { isDecoration } from './presentationBake.mjs'
+import { isDecoration, playableDeck } from './presentationBake.mjs'
 import { changedByHand } from './presentationPlan.mjs'
 
 const pageOf = (options) => Boolean(options?.page && typeof options.page === 'object')
@@ -29,4 +29,13 @@ export function pageSteps(row) {
   if (steps.some((step) => step?.lift || step?.slate)) return null
   const pages = pagesInCopy(row.slateJSON)
   return pages.length ? pages.map(({ nodeIds }) => ({ nodeIds, narrative: '', duration: 3500, camera: { fitFrame: true } })) : null
+}
+
+/** What a visitor plays of a published design: a step for each page, the other pages out of sight; null as pageSteps. */
+export function pageDeck(row) {
+  const viewpoints = pageSteps(row)
+  if (!viewpoints) return null
+  const deck = playableDeck({ viewpoints, slateJSON: row.slateJSON })
+  const all = deck.steps.flatMap(({ lit }) => lit)
+  return { ...deck, pages: true, steps: deck.steps.map((step) => ({ ...step, hide: all.filter((id) => !step.lit.includes(id)) })) }
 }

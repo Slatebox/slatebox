@@ -23,8 +23,7 @@ import CONSTANTS from '../../api/common/constants'
 import { currentPresentation, isMobileOrTouchDevice } from '../jotai/atoms'
 import { playerCanPlay, publishedLook } from './presentations/libraryPlay.mjs'
 import { publishedBoardStyle } from './presentations/presentationPlan.mjs'
-import { playableDeck } from './presentations/presentationBake.mjs'
-import { pageSteps } from './presentations/designPlay.mjs'
+import { pageDeck } from './presentations/designPlay.mjs'
 import { stepOf } from './presentations/presentationSteps.mjs'
 import { PHONE_QUERY, phoneAskShown } from './presentations/presenterBar.mjs'
 import { PlayLoading } from './SlateLoading'
@@ -79,8 +78,8 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
       // Only a deck (its viewpoints and the drawing or the slate they frame) can be played.
       const styled = publishedLook(pinnedPrezi)
       // A design is looked at page by page: one page has no steps at all (not where a library item's next step ends it).
-      const paged = styled && !ending ? pageSteps(pinnedPrezi) : null
-      if (paged) styled.deck = { ...playableDeck({ viewpoints: paged, slateJSON: pinnedPrezi.slateJSON }), pages: true }
+      const paged = styled && !ending ? pageDeck(pinnedPrezi) : null
+      if (paged) styled.deck = paged
       if (!playerCanPlay(pinnedPrezi)) { setUnavailable(true); return }
       // set the background color of the Container to match the background color of the slate
       let bg = plainBackground(pinnedPrezi.background) || '#19241e'
@@ -96,7 +95,7 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
       }
       // A deck on a live canvas sits on its slate's own background (read from the slate).
       document.getElementById(surfaceId).style.background = styled ? styled.background || bg : bg
-      setPublished({ background: pinnedPrezi.background, styled: Boolean(styled), pages: paged?.length ?? 0 })
+      setPublished({ background: pinnedPrezi.background, styled: Boolean(styled), pages: paged?.steps.length ?? 0 })
 
       console.log(
         'got control controls',
@@ -116,7 +115,7 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
         // A board's deck plays dressed in the presenter's style, as published (presentationPlan publishedBoardStyle).
         boardStyle: styled ? null : publishedBoardStyle(pinnedPrezi.boardStyle),
         viewpoints: styled ? styled.deck.steps : pinnedPrezi.viewpoints,
-        autoplayOnPublish: (paged?.length !== 1 && pinnedPrezi.autoplayOnPublish) ?? false,
+        autoplayOnPublish: (paged?.steps.length !== 1 && pinnedPrezi.autoplayOnPublish) ?? false,
         isEmbedded: pinnedPrezi.isEmbedded ?? false,
         showControls: !pinnedPrezi.isEmbedded,
         playOnHover: pinnedPrezi.playOnHover ?? false,

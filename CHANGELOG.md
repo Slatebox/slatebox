@@ -57,7 +57,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   too, and its words break where yours do. The page's name and size are not shown while you present. Publish a design again to give an
   older one its page.
 - **A flyer opens as a flyer.** A published design of one page is the page alone: no steps, no counter and no Play. One of several
-  pages counts its pages. Publish it again to give an older one this.
+  pages shows one page at a time and counts them. Publish it again to give an older one this.
 - **Round drawings stay round.** A drawing in a design is no longer cut flat at the top of a curve.
 - **Publish tells you which photos stay with you.** Where a presentation goes out without the photos on its slate, Publish says how many
   before you press it. A place in a design that still waits for a photo is a plain area for visitors, without its words.

@@ -52,6 +52,12 @@ test("with it, a flight changes the step's dims once the camera lands; the step'
   assert.match(src, /if \(el\.style\.transitionDuration && text !== '0'\) el\.style\.transitionDuration = ''/)
 })
 
+test("with it, the next page of a design stands there as the camera sets out: the one before goes once it has landed", () => {
+  const src = read('imports/ui/components/presentations/livePresenter.mjs')
+  assert.match(src, /if \(gpu && deck\.pages\) showPage\(index\)\n\s+const own = gpu \?/)
+  assert.match(src, /function showPage\(index\) \{\n[^\n]*level > 0 && nodeEl\(id\)/)
+})
+
 test("the library's live slate (and its full view) attaches it before the slate loads; a view-only canvas only while view-only", () => {
   const lib = read('imports/ui/components/library/LibraryLiveSlate.jsx')
   assert.ok(lib.indexOf('gpu = await composeCamera(slate') > 0)

@@ -38,6 +38,7 @@ const { default: CONSTANTS } = await import('../web/app/imports/api/common/const
 const { MemoryRouter, Route, Routes } = await import('../web/app/imports/ui/router.js')
 const { default: Present } = await import('../web/app/imports/ui/pages/Present.jsx')
 const { STYLES } = await import('../web/app/imports/ui/components/presentations/presentationStyles.mjs')
+const { emphasis } = await import('../web/app/imports/ui/components/presentations/livePresenter.mjs')
 const { isMobileOrTouchDevice } = await import('../web/app/imports/ui/jotai/atoms.js')
 const { Provider, createStore } = appRequire('jotai')
 const { createRoot } = appRequire('react-dom/client')
@@ -186,6 +187,10 @@ test('a published design of several pages goes page by page and counts pages', a
     none(got.host.querySelector('[aria-label="Next"]'), 'Next on the last page')
     assert.doesNotMatch(shown(got.host), /automatic|Words of the presenter/)
     assert.deepEqual(globalThis.playedDeck.steps.map((step) => step.nodeIds[0]), ['p1', 'back', 'map'])
+    // the page beside it is no part of what is looked at: on a wide screen it stood there, cut off and dimmed in parts
+    const ids = ['p1', 'head', 'call', 'name', 'back', 'b', 'map', 'm'], floors = new Map(ids.map((id) => [id, 0.6]))
+    const seen = globalThis.playedDeck.steps.map((_, k) => [...emphasis(globalThis.playedDeck, k, ids, { floors })].filter(([, level]) => level > 0).map(([id, level]) => `${id} ${level}`))
+    assert.deepEqual(seen, [['p1 1', 'head 1', 'call 1', 'name 1'], ['back 1', 'b 1'], ['map 1', 'm 1']])
   } finally { await got.close() }
 })
 

@@ -519,7 +519,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     const litList = override ? override.lit : (!step || step.lit === 'all' ? null : step.lit)
     const set = litList ? new Set(litList) : null
     const { dim } = motionOf(deck)
-    const away = new Set(override || !lift ? [] : linesAway(deck, step))
+    const away = new Set(override ? [] : deck.pages ? step?.hide : lift ? linesAway(deck, step) : [])
     if (!lines) {
       lines = [...canvas.querySelectorAll('[data-source-node-id]')]
       // What a pointer hits beside a line is a faint broad band: where a step hides the line, it would stay as a ghost.
@@ -545,6 +545,11 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
       setOpacity(el, id, 0)
     })
     return own
+  }
+
+  // The next page of a design stands there as the camera sets out; the one before it goes once the camera has landed.
+  function showPage(index) {
+    emphasis(deckOnScreen(index), index, ids, notes).forEach((level, id) => { const el = level > 0 && nodeEl(id); if (el) setOpacity(el, id, level) })
   }
 
   // The step's own notes (a worn style's cards and captions) come in once the camera lands.
@@ -641,6 +646,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     // With the composited camera the step's dims change once the camera lands: every note fading its opacity is a style
     // pass over the SVG on the main thread each frame (course-perf 2026-12-07: about 4 s of style in 4 flights at 4x CPU,
     // 13-19 fps), which a flight on the GPU no longer pays for anything else. The step's own notes leave at once.
+    if (gpu && deck.pages) showPage(index)
     const own = gpu ? hideOwn(index, override) : paint(index, { hideOwn: true, override })
     const controller = new AbortController()
     flight?.abort()
