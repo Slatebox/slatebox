@@ -973,7 +973,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   // automatic deck, see reusableDeck).
   let latestDeck = await SlatePresentations.findOneAsync(
     { slateShareId: slate.shareId, userId: user._id, ...deck },
-    { sort: { version: -1 }, fields: { version: 1, automatic: 1, isPublished: 1, viewpointsManuallyChanged: 1, direction: 1, imagesDay: 1, imagesFound: 1, presentationData: 1, viewpoints: 1, 'deck.steps.nodeIds': 1, 'deck.steps.lift': 1, 'deck.version': 1, 'deck.style.id': 1, layoutKey: 1 } }
+    { sort: { version: -1 }, fields: { version: 1, automatic: 1, isPublished: 1, viewpointsManuallyChanged: 1, direction: 1, imagesDay: 1, imagesFound: 1, presentationData: 1, viewpoints: 1, 'deck.steps.nodeIds': 1, 'deck.steps.lift': 1, 'deck.version': 1, 'deck.style.id': 1, showNarrative: 1, hideMenuOnPublish: 1, autoplayOnPublish: 1, layoutKey: 1 } }
   )
   // A person's conversation with the model about their plan: a new plan starts a new one, a
   // refinement continues it. Another editor's conversation is theirs.
@@ -1134,9 +1134,12 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   const imagesFound = foundImages + (latestDeck?.imagesDay === today() ? Number(latestDeck.imagesFound) || 0 : 0)
   const name = String(plan?.name || '').trim() || `${slate.name || 'Slate'} presentation`
   const description = String(plan?.description || '').trim()
-  const saveShowNarrative = showNarrative ?? intention.showNarrative ?? true
-  const saveHideMenuOnPublish = hideMenuOnPublish ?? intention.hideMenuOnPublish ?? false
-  const saveAutoplayOnPublish = autoplayOnPublish ?? intention.autoplayOnPublish ?? false
+  // A new version made only because the one before wears a style somebody chose (else it would be planned over in place, its
+  // settings kept with it): the presenter's settings of the version before come along.
+  const dressedBefore = automatic && latestDeck && !reusableDeck(latestDeck) && reusableDeck({ ...latestDeck, deck: null }) ? latestDeck : {}
+  const saveShowNarrative = showNarrative ?? intention.showNarrative ?? dressedBefore.showNarrative ?? true
+  const saveHideMenuOnPublish = hideMenuOnPublish ?? intention.hideMenuOnPublish ?? dressedBefore.hideMenuOnPublish ?? false
+  const saveAutoplayOnPublish = autoplayOnPublish ?? intention.autoplayOnPublish ?? dressedBefore.autoplayOnPublish ?? false
   const presentationData = JSON.stringify(layout)
   const now = new Date()
   const layoutKey = keyed ? planKey(layout) : null

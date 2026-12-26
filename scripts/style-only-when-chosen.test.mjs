@@ -16,6 +16,7 @@ import { meteor } from './meteor-stubs.mjs'
 import * as bake from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
 import { wearDeckOnSlate, wornSlateSet } from '../web/app/server/methods/presentationDeck.mjs'
 import { reusableDeck } from '../web/app/server/methods/presentationRequest.mjs'
+import { STYLE_IDS } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
 
 const { playsWornStyle, revertToOriginal, revertedPresentation, takeOffStyle, wornStyle } = bake
 // (read so on an older build too, where the plays below show what went wrong)
@@ -132,6 +133,17 @@ test('B: a style worn, then Present again without the agent; keeping a suggestio
   assert.equal(JSON.stringify(kept.style), JSON.stringify(dressed.style))
 })
 
+test('B, the new version beside a dressed one keeps the presenter\'s settings of the version before', async () => {
+  const suggested = (await presented()).style.id
+  await wear(suggested === 'neon' ? 'calm' : 'neon')
+  const dressed = await latest()
+  await db.slatePresentations.updateOne({ _id: dressed._id }, { $set: { showNarrative: false, hideMenuOnPublish: true, autoplayOnPublish: true } })
+  await createPresentationFor({ userId: 'own', shareId: 'planShare' })
+  const now = await latest()
+  assert.equal(now.version, dressed.version + 1)
+  assert.deepEqual([now.showNarrative, now.hideMenuOnPublish, now.autoplayOnPublish], [false, true, true])
+})
+
 test('B, the deck a revert left is planned over in place, and goes', async () => {
   const suggested = (await presented()).style.id
   await wear(suggested === 'neon' ? 'calm' : 'neon')
@@ -204,15 +216,37 @@ for (const id of ['calm', 'neon', 'editorial', 'journey']) test(`${id} worn, cha
   }
   assert.equal(wornStyle(await slate()).id, id)
 })
-test('the page\'s road (a picture kept, the same chip): the style worn again by its id keeps every hand change', async () => {
+test('the page\'s road (a picture changed): the style worn again by its id, keeping what is by hand, keeps every hand change', async () => {
   await presented(); await wear('calm')
   await put(byHand(await slate(), '#113355'))
   const doc = await slate(), before = handMade(doc)
-  const again = bake.wearStyle(JSON.stringify(doc), { id: 'calm' }, { direction: (await latest()).direction })
+  const again = bake.wearStyle(JSON.stringify(doc), { id: 'calm' }, { direction: (await latest()).direction, keepHand: true })
   assert.equal(handMade(again.slate), before)
   assert.ok(again.deck.steps.length, 'and the deck is made again')
   // (a palette asked anew is a new choice: worn in full)
-  assert.notEqual(handMade(bake.wearStyle(JSON.stringify(doc), { id: 'calm', overrides: { bg: '#000000' } }).slate), before)
+  assert.notEqual(handMade(bake.wearStyle(JSON.stringify(doc), { id: 'calm', overrides: { bg: '#000000' } }, { keepHand: true }).slate), before)
+})
+
+// A note added since the style was worn: choosing the same style again dresses it, as a style chosen always did; keeping a
+// suggestion (nobody chose a style) leaves it as it was made.
+const ADDED = (doc) => doc.nodes.find((node) => node.options.id === 'c')
+for (const id of STYLE_IDS) test(`${id}: a note added since, the same style chosen again, the note is dressed; a suggestion kept, it stays as made`, async () => {
+  await presented(); await wear(id)
+  const plain = note('c', 'Hire a designer', 400, 800)
+  await db.slates.updateOne({ _id: 'plan' }, { $push: { nodes: plain }, $inc: { revision: 1 } })
+  const doc = await slate(), made = JSON.stringify(ADDED(doc).options)
+  // chosen again: the Style menu (no presentation), Wear this style (with the presentation's direction), an agent's style
+  const menu = bake.wearStyle(JSON.stringify(doc), { id }, { ambient: true }).slate
+  assert.notEqual(JSON.stringify(ADDED(menu).options), made, 'the Style menu dresses it')
+  const present = bake.wearStyle(JSON.stringify(doc), { id }, { direction: (await latest()).direction }).slate
+  assert.notEqual(JSON.stringify(ADDED(present).options), made, 'Wear this style dresses it')
+  const agent = wearDeckOnSlate(doc, await latest(), { id })
+  assert.notEqual(JSON.stringify(ADDED(agent.slate).options), made, 'an agent\'s style dresses it')
+  // a suggestion kept: nobody chose a style
+  const was = await latest()
+  await db.slatePresentations.updateOne({ _id: was._id }, { $set: { 'deck.steps': was.deck.steps, direction: was.direction }, $unset: { quality: '' } })
+  await keepNonStyle()
+  assert.equal(JSON.stringify(ADDED(await slate()).options), made, 'a suggestion kept leaves it as it was made')
 })
 
 // ---- controls: a style somebody chose plays and is kept as before ----
@@ -277,7 +311,7 @@ test('control, published: a visitor plays the worn style', async () => {
 test('the page wears a picture only on a slate that wears the deck\'s own style, in that style', () => {
   const src = readFileSync(new URL('../web/app/imports/ui/components/PresentSlate.jsx', import.meta.url), 'utf8')
   assert.match(src, /const dressed = playsWornStyle\(\{ deck: look\?\.deck \}, slateCopy\(slate\)\) \? \{ id: look\.deck\.style\.id \} : null/)
-  assert.match(src, /if \(result\?\.direction && dressed\) \{\n\s+const worn = await wearOnSlate\(result\.direction, dressed\)/)
+  assert.match(src, /if \(result\?\.direction && dressed\) \{\n\s+const worn = await wearOnSlate\(result\.direction, dressed, \{ keepHand: true \}\)/)
   assert.doesNotMatch(src, /wearOnSlate\(result\.direction, look\.style\)/)
   const actions = readFileSync(new URL('../web/app/server/actions/presentations.mjs', import.meta.url), 'utf8')
   assert.doesNotMatch(actions, /wearOnSlate\([^\n]*row\.style/, 'no road wears the style a row only names')

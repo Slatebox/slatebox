@@ -849,7 +849,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   // Wear a style: the slate itself takes it (its background, its notes' look, the style's title
   // cards, captions and art as real notes), as one step of this person's undo; the deck is the
   // camera over it. Present never draws a look the slate does not have. → the worn { slate, deck }.
-  const wearOnSlate = async (direction, styleRef) => {
+  // (keepHand: worn again where nobody chose a style, a picture changed: presentationBake.mjs wearStyle)
+  const wearOnSlate = async (direction, styleRef, { keepHand = false } = {}) => {
     const engine = slate?.v2 ?? slate
     const current = slateCopy(slate)
     if (!current || !engine?.ownStep) return null
@@ -857,7 +858,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     const look = curPresentation.deckLook
     const presentation = look ? { style: look.style ?? null, direction: look.direction ?? null, deck: look.deck ?? null } : null
     const hidden = hiddenNotes(slate)
-    const worn = wearStyle(current, styleRef, { direction, name: slate.options.name, presentation, hidden })
+    const worn = wearStyle(current, styleRef, { direction, name: slate.options.name, presentation, hidden, keepHand })
     // The room and the save path take the styled slate (as an undo's replacement is sent).
     const snapshot = await replaceInOwnStep(engine, worn.slate, 'style')
     setCurPresentation((prev) => ({ ...prev, slateJSON: hidden.size ? stageCopy(slate) : snapshot, deckLook: { deck: worn.deck, direction: worn.direction, style: worn.deck.style }, viewpoints: worn.deck.steps }))
@@ -1052,7 +1053,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       // (only its id: the palette and background it wears now are the slate's own, set by hand perhaps, never the deck's older ones)
       const dressed = playsWornStyle({ deck: look?.deck }, slateCopy(slate)) ? { id: look.deck.style.id } : null
       if (result?.direction && dressed) {
-        const worn = await wearOnSlate(result.direction, dressed)
+        const worn = await wearOnSlate(result.direction, dressed, { keepHand: true })
         if (worn) await Meteor.callAsync(CONSTANTS.methods.presentations.update, { presentationId, marks: marked.current, style: worn.deck.style, deck: worn.deck, direction: worn.direction, original: worn.original })
       } else if (result?.direction && look) {
         const deck = composeDeck(curPresentation.presentationData, result.direction, { style: look.style })

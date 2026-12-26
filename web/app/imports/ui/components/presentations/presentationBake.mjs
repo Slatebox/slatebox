@@ -670,7 +670,7 @@ function restyledArt(node, old) {
  * → { slate, deck } where deck is { version: 5, style, steps: [{ layout, box, lit, own, hide,
  *   decor, dim, deep, camera, reveal, duration, kicker, narrative }] }.
  */
-export function wearStyle(slateJSON, styleRef, { direction = null, name = '', ambient = false, presentation = null, hidden = new Set() } = {}) {
+export function wearStyle(slateJSON, styleRef, { direction = null, name = '', ambient = false, presentation = null, hidden = new Set(), keepHand = false } = {}) {
   const before = parse(slateJSON), first = !hasStyleOriginal(before), doc = keepOriginal(before, { presentation })
   const title = name || doc.options.name || ''
   // What the slate holds now: its own notes and the art an earlier style added.
@@ -684,10 +684,11 @@ export function wearStyle(slateJSON, styleRef, { direction = null, name = '', am
   const worn = wornStyle(doc)
   const asked = cleanStyleRef(styleRef || direction?.style)
   const ref = !asked.overrides && worn?.id === asked.id && worn.overrides ? cleanStyleRef({ id: asked.id, overrides: worn.overrides }) : asked
-  // Worn again as it is (a suggestion or a picture kept, the same chip): what a person changed by hand on the slate since stays
-  // exactly as it stands, every field of its notes, lines and background; only the style's art and the deck are made again.
-  // A palette asked anew (overrides) is a new choice, worn in full.
-  const again = Boolean(worn) && worn.id === asked.id && !asked.overrides
+  // `keepHand`: the caller wears the style the slate wears already where nobody chose a style (a suggestion of the presentation
+  // kept, a picture changed): what a person changed by hand on the slate since stays exactly as it stands, every field of its
+  // notes, lines and background, and a note added since stays as it was made; only the style's art and the deck are made again.
+  // A style chosen (the Style menu, Wear this style, an agent's style, the same one too) is worn in full, as always.
+  const again = keepHand && Boolean(worn) && worn.id === asked.id && !asked.overrides
   const dir = direction?.steps ? normalizeDirection({ ...direction, style: ref }, layout, { name: title }) : localDirection(layout, { name: title, style: ref.id })
   const composed = composeDeck(layout, { ...dir, style: ref }, { style: ref, bake: true })
   const style = resolveStyle(ref)

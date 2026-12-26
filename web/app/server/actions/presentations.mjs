@@ -552,7 +552,7 @@ export const presentationsSetStyle = defineAction({
 // lands first is built on, and the deck is the camera over it. One edit of the caller's own: slates.undo takes the
 // whole style back. directionOf(the deck, its hidden lines marked): the direction to wear. `remix: false` wears the direction as given (a kept suggestion), not remixed for the style.
 const WEAR_TRIES = 4
-async function wearOnSlate(principal, ctx, row, directionOf, styleRef, { message, remix = true } = {}) {
+async function wearOnSlate(principal, ctx, row, directionOf, styleRef, { message, remix = true, keepHand = false } = {}) {
   const { deps } = ctx
   const slate = ctx.resource
   const extra = await asAgentWearing(principal, slate, ctx)
@@ -572,7 +572,7 @@ async function wearOnSlate(principal, ctx, row, directionOf, styleRef, { message
       conditions: { userId: slate.userId, orgId: slate.orgId ?? null, ...sharedSaveConditions(slate, principal.userId) },
       build(current) {
         before = current
-        worn = wearDeckOnSlate(current, deck, styleRef, { remix })
+        worn = wearDeckOnSlate(current, deck, styleRef, { remix, keepHand })
         if (!worn) throw problem(409, 'conflict', 'There is nothing on this slate to wear a style on.')
         // Each line is kept on its own (defaultLineColor, put back, would recolor every line).
         undoable = undoRecord(current, worn.slate, ['background', 'style'])
@@ -601,7 +601,7 @@ async function wearOnSlate(principal, ctx, row, directionOf, styleRef, { message
   for (let tries = 0, { change } = worn; tries < WEAR_TRIES; tries += 1) {
     if (tries) {
       ({ kept, deck } = await wearing())
-      change = wearDeckOnSlate(before, deck, styleRef, { remix })?.change ?? change
+      change = wearDeckOnSlate(before, deck, styleRef, { remix, keepHand })?.change ?? change
     }
     const { row: stored, shown, back, since } = kept
     const { value, lost } = back(change)
@@ -678,7 +678,7 @@ export const presentationsCoach = defineAction({
     const direction = applyCoaching(row.direction, suggestion)
     if (direction === row.direction) throw problem(409, 'conflict', 'That suggestion no longer fits this presentation. Read the checklist again (presentations.get).', { details: { reason: 'stale_suggestion' } })
     const ask = suggestion.ask.replace(/\?$/, '')
-    if (worn) return wearOnSlate(principal, ctx, row, (deck) => applyCoaching(deck.direction, suggestion), { id: deckWornStyle(row).id }, { remix: false, message: `Kept a suggestion for the presentation: ${ask.charAt(0).toLowerCase()}${ask.slice(1)}.` })
+    if (worn) return wearOnSlate(principal, ctx, row, (deck) => applyCoaching(deck.direction, suggestion), { id: deckWornStyle(row).id }, { remix: false, keepHand: true, message: `Kept a suggestion for the presentation: ${ask.charAt(0).toLowerCase()}${ask.slice(1)}.` })
     if (!layout?.nodes) throw problem(409, 'conflict', 'This presentation was made before decks were composed. Open the slate and press Present to plan it again.')
     const style = row.style || row.direction.style
     const kept = applyCoaching(stored.direction, suggestion)

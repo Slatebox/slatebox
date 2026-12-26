@@ -530,7 +530,7 @@ export function styleChange(row, styleRef) {
  * (it was written for this style already). → { slate, deck, direction, change } where change is
  * what the deck row saves, or null when the deck has no direction to wear.
  */
-export function wearDeckOnSlate(slateDoc, row, styleRef, { remix = true } = {}) {
+export function wearDeckOnSlate(slateDoc, row, styleRef, { remix = true, keepHand = false } = {}) {
   if (!row?.direction?.steps || !Array.isArray(slateDoc?.nodes) || !slateDoc.nodes.length) return null
   const style = cleanStyleRef(styleRef)
   const name = slateDoc.options?.name || row.name || ''
@@ -539,7 +539,7 @@ export function wearDeckOnSlate(slateDoc, row, styleRef, { remix = true } = {}) 
   if (!layout.nodes.length) return null
   const direction = remix ? remixDirection(row.direction, layout, style, { name }) : { ...row.direction, style }
   // The deck the slate played before, kept with the slate's original the first time it wears a style.
-  const worn = wearStyle(slateDoc, style, { direction, name, hidden, presentation: { style: row.style ?? null, direction: row.direction ?? null, deck: row.deck ?? null } })
+  const worn = wearStyle(slateDoc, style, { direction, name, hidden, keepHand, presentation: { style: row.style ?? null, direction: row.direction ?? null, deck: row.deck ?? null } })
   return {
     slate: worn.slate,
     deck: worn.deck,
