@@ -13,18 +13,18 @@ Meteor server boot routines, core business logic methods, and primary server act
 ```mermaid
 flowchart LR
   subgraph ga_wbw7k6mtdy5v["Core server and methods"]
-    ga_2fj2smmqri6b["Tips<br>Personalized tips, campaigns, and signup…"]
-    ga_5wsmkd5fkuwi["Design<br>Design runs and design configuration logic"]
-    ga_65yqnd6r36cv["Core server files<br>Core server setup, tokens, billing, routes"]
-    ga_djsavcbrnuw3["+49 more folders"]
-    ga_ftfk23lupnrw("First load<br>Initial page shells and load performance")
-    ga_hd7f5svoyckn["Growth<br>Growth tracking, funnels, and adoption…"]
-    ga_mukiwp2qtj4t["Shared code<br>Shared utilities, signatures, and AWS…"]
-    ga_ohcxs42cvpdi("Indexes<br>Database indexes creation and maintenance")
-    ga_rtczbdlyzdxx["Repo map<br>Repository maps generated from GitHub"]
-    ga_xezkghfutgyk["Teams<br>Team classes, roles, and work handover"]
-    ga_yciwpmsgod5l[/"Core methods<br>Core business logic methods and integrations"/]
-    ga_yzzmkkfehe3i["Primary actions<br>Primary server actions and API endpoints"]
+    ga_2fj2smmqri6b["Tips<br>Personalized tips and engagement"]
+    ga_5wsmkd5fkuwi["Design<br>Design runs and generation logic"]
+    ga_65yqnd6r36cv["Core server<br>Boot routines and primary actions"]
+    ga_djsavcbrnuw3["+50 more folders"]
+    ga_ftfk23lupnrw("First load<br>Initial page loading shells")
+    ga_hd7f5svoyckn["Growth<br>Growth tracking and adoption"]
+    ga_mukiwp2qtj4t["Shared utilities<br>Shared helpers and common logic"]
+    ga_ohcxs42cvpdi("Indexes<br>Database indexes setup")
+    ga_xezkghfutgyk["Teams<br>Teams and collaboration features"]
+    ga_xyfvrpjttnm6["Sound<br>Slate sound tracks management"]
+    ga_yciwpmsgod5l[/"Business methods<br>Core business logic methods"/]
+    ga_yzzmkkfehe3i["Server actions<br>Primary server actions and routes"]
   end
   ga_65yqnd6r36cv -->|"uses"| ga_ftfk23lupnrw
   ga_65yqnd6r36cv -->|"uses"| ga_mukiwp2qtj4t
@@ -42,11 +42,11 @@ flowchart LR
   ga_hd7f5svoyckn ~~~ ga_ohcxs42cvpdi
 ```
 
-As of Slatebox/slatebox @ 5e23c78.
+As of Slatebox/slatebox @ 858f78e.
 
 Core server and methods: Meteor server boot routines, core business logic methods, and primary server actions. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 
-49 smaller folders are shown together as one box.
+50 smaller folders are shown together as one box.
 
 Not drawn: more imports between these folders.
 

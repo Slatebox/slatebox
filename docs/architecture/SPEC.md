@@ -2,7 +2,7 @@
 
 The central system built and managed by the Slatebox software.
 
-This file is kept by the Living architecture recipe from Slatebox/slatebox as of 5e23c78. Edits people make on the architecture slates are kept on the next update.
+This file is kept by the Living architecture recipe from Slatebox/slatebox as of 858f78e. Edits people make on the architecture slates are kept on the next update.
 
 ## System context
 
@@ -49,7 +49,7 @@ The application that people interact with inside their web browser. 9 components
 - **Recipes and installs**: Orchestrates workflow automation recipes, agent content creators, and recipe installation wizards. Folders: `enterprise/client/recipes`, `web/app/imports/ui/components/ai` and `web/app/imports/ui/components/recipes`.
 - **Learning and courses**: Supports classroom activities, course curation, lesson plan builders, and academic integrations. Folders: `web/app/imports/ui/classroom`, `web/app/imports/ui/components/education`, `web/app/imports/ui/components/learn` and `web/app/imports/ui/lti`.
 - **Administration and audit**: Provides management consoles for system updates, agent usage monitoring, audit logging, and developer tools. Folders: `web/app/imports/ui/components/audit`, `web/app/imports/ui/components/feedback` and `web/app/imports/ui/pages/admin`.
-- **Library and presentation media**: Manages templates, media packages, slide decks, infographics, and content imports or exports. Folders: `web/app/imports/ui/components/chat-cards`, `web/app/imports/ui/components/library` and `web/app/imports/ui/components/projects`.
+- **Library and presentation media**: Manages templates, media packages, slide decks, infographics, and content imports or exports. Folders: `web/app/imports/ui/components/chat-cards`, `web/app/imports/ui/components/library`, `web/app/imports/ui/components/presentations/sound` and `web/app/imports/ui/components/projects`.
 
 ### Application server
 
@@ -61,7 +61,7 @@ Serves the main application, handles its backend methods, and provides its API. 
 - **Learning and classrooms**: LMS features including educational classrooms, course curriculums, assignment trackers, and certification badges. Folders: `web/app/imports/api/common/learn/library-courses`, `web/app/server/attestations`, `web/app/server/classroom` and `web/app/server/learn` and 1 more.
 - **Infographics and diagrams**: Imports and compiles visual assets from sources like Mermaid, Excalidraw, and PowerPoint. Folders: `web/app/imports/api/common/infographics/kit`, `web/app/imports/api/common/mermaid`, `web/app/server/actions/infographics` and `web/app/server/diagram-import` and 1 more.
 - **Shared core API**: Common data structures for element styling, visual templates, canvas slates, and presentation view layers. Folders: `web/app/imports/api/common/architecture`, `web/app/imports/api/common/diagram-export`, `web/app/imports/api/common/draw-link` and `web/app/imports/api/common/library-decks` and 7 more.
-- **Core server and methods**: Meteor server boot routines, core business logic methods, and primary server actions. Folders: `web/app/api`, `web/app/packages`, `web/app/server/account-data` and `web/app/server/account-review` and 54 more.
+- **Core server and methods**: Meteor server boot routines, core business logic methods, and primary server actions. Folders: `web/app/api`, `web/app/packages`, `web/app/server/account-data` and `web/app/server/account-review` and 55 more.
 - **Authentication and identity**: Manages user credential verification, single sign-on federation, SCIM provisioning, and secure route gateways. Folders: `web/app/server/credentials`, `web/app/server/link-protection`, `web/app/server/lti` and `web/app/server/oauth` and 3 more.
 - **Collaboration and projects**: Manages user projects, collaborative rooms, voice communication relays, and workspace export packages. Folders: `web/app/server/library`, `web/app/server/profile`, `web/app/server/projects` and `web/app/server/rooms` and 2 more.
 - **Operations and metrics**: Handles telemetry dashboards, user action auditing, runtime usage limits, local installation updates, and database migrations. Folders: `web/app/server/audit`, `web/app/server/installs`, `web/app/server/instance` and `web/app/server/metering` and 3 more.
