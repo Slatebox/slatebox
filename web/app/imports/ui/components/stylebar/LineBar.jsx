@@ -132,7 +132,8 @@ export default function LineBar({ slate, line, mode, sendLine, layer, barRef, no
         </div>
       </Pop>
       <Pop id="sb-pop-line-custom" open={open === 'colour' && custom} onClose={() => setCustom(false)} anchor={anchors.current.colour} layer={layer} note={noteRect} label="Custom color" side>
-        <CustomColour colour={v.colour} opacity={v.opacity} onCancel={() => setCustom(false)} onUse={(hex, opacity) => { colour(hex, opacity); setCustom(false) }} />
+        <CustomColour colour={v.colour} opacity={v.opacity} slate={slate} onCancel={() => setCustom(false)} onUse={colour}
+          packages={(hex, opacity) => [linePackage('lineColor', hex, line.association), linePackage('lineOpacity', opacity, line.association)].map((pkg) => ({ ...pkg, data: { ...pkg.data, id: line.node.options.id } }))} />
       </Pop>
       <Pop id="sb-pop-line-width" open={open === 'width'} onClose={close} anchor={anchors.current.width} layer={layer} note={noteRect} label="Thickness">
         <Choices label="Thickness" value={width} options={LINE_WIDTHS.map((w) => ({ key: w.key, name: w.name, text: w.name }))}

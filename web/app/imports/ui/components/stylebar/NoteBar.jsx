@@ -462,7 +462,9 @@ export default function NoteBar({
       onFill={fill} onBorder={border} onText={text} onEffect={show.effect ? effect : null} onCustom={() => setCustom(colourTab)} />
   )
   const customPanel = custom && (
-    <CustomColour
+    <CustomColour slate={slate}
+      packages={(hex, opacity) => nodes.filter((n) => !n.options.isLocked).flatMap(({ id, options: o }) => [].concat(custom === 'fill' ? fillPackages(o, hex, opacity) : custom === 'border' ? borderChange(o, { colour: hex, opacity }) : textColourPackage(hex, o, opacity))
+        .map((pkg) => ({ ...pkg, data: { ...pkg.data, id: o.id ?? id } })))}
       colour={custom === 'fill' ? style.fill.value : custom === 'border' ? style.border.value ?? '#1b1f1d' : style.textColour.value === 'auto' ? '#1b1f1d' : style.textColour.value}
       opacity={custom === 'fill' ? options[0].opacity ?? 1 : custom === 'border' ? options[0].borderOpacity || 1 : options[0].textOpacity ?? 1}
       onCancel={() => setCustom(null)}
@@ -470,7 +472,6 @@ export default function NoteBar({
         if (custom === 'fill') fill(hex, opacity)
         else if (custom === 'border') border({ colour: hex, opacity })
         else text(hex, opacity)
-        setCustom(null)
       }} />
   )
   const choice = sizeChoice(style.size.mixed ? undefined : style.size.value)

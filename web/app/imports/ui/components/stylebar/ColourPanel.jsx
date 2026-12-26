@@ -8,10 +8,9 @@ import { Choices } from './parts'
 import { lazyInside as lazy } from '../../common/guarded'
 import { plainColor } from '../../../api/common/svg-values.mjs'
 
-// The picker loads when someone opens Custom color, not with the app: the canvas route is eager,
-// and react-colorful 5.9 doubled in size (Oklab pickers we do not use).
-const RgbaColorPicker = lazy(() => import('react-colorful').then((m) => ({ default: m.RgbaColorPicker })))
-RgbaColorPicker.what = 'Custom color'
+// The picker loads when someone opens Custom color, not with the app.
+const LivePicker = lazy(() => import('./LivePicker'))
+LivePicker.what = 'Custom color'
 
 function Swatch({ colour, name, checked, onPick }) {
   return (
@@ -20,15 +19,20 @@ function Swatch({ colour, name, checked, onPick }) {
   )
 }
 
-/** The full colour picker, beside the panel: hex, opacity, Cancel and Use colour. */
-export function CustomColour({ colour, opacity = 1, onUse, onCancel }) {
+/**
+ * The full colour picker, beside the panel: hex, opacity, Cancel and Use colour. The notes or the line take the colour while
+ * it is picked (packages(hex, opacity): what an edit would send); onUse writes it, once.
+ */
+export function CustomColour({ colour, opacity = 1, slate, packages, onUse, onCancel }) {
   const start = React.useMemo(() => {
     try {
       const c = hexToRGB(toHex(colour) ?? '#ffffff')
       return { r: c.red, g: c.green, b: c.blue, a: opacity ?? 1 }
     } catch { return { r: 255, g: 255, b: 255, a: 1 } }
   }, [colour, opacity])
+  const [first] = React.useState(start)
   const [value, setValue] = React.useState(start)
+  const picker = React.useRef(null)
   const hex = `#${rgbToHex(value.r, value.g, value.b)}`
   const [typed, setTyped] = React.useState(hex)
   React.useEffect(() => { setTyped(hex) }, [hex])
@@ -36,7 +40,7 @@ export function CustomColour({ colour, opacity = 1, onUse, onCancel }) {
     <div className="sb-custom">
       <div className="sb-label">Custom color</div>
       <React.Suspense fallback={<div className="react-colorful" aria-hidden="true" />}>
-        <RgbaColorPicker color={value} onChange={setValue} aria-label="Custom color" />
+        <LivePicker value={value} start={first} onChange={setValue} slate={slate} packages={packages} onUse={onUse} hold={picker} />
       </React.Suspense>
       <label className="sb-field" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
         <span className="sb-label" style={{ margin: 0 }}>Hex</span>
@@ -52,8 +56,8 @@ export function CustomColour({ colour, opacity = 1, onUse, onCancel }) {
         <span aria-label="Opacity">{Math.round(value.a * 100)}%</span>
       </label>
       <div className="sb-actions">
-        <button type="button" className="sb-quiet" onClick={onCancel}>Cancel</button>
-        <button type="button" className="sb-primary" onClick={() => onUse(hex, Math.round(value.a * 100) / 100)}>Use color</button>
+        <button type="button" className="sb-quiet" onClick={() => { picker.current?.cancel(); onCancel() }}>Cancel</button>
+        <button type="button" className="sb-primary" onClick={() => { if (picker.current) picker.current.use(); else onUse(hex, Math.round(value.a * 100) / 100); onCancel() }}>Use color</button>
       </div>
     </div>
   )

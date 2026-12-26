@@ -11,6 +11,8 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import AddIcon from '@mui/icons-material/Add'
 import CloseIcon from '@mui/icons-material/Close'
+import { plainColor } from '../../../api/common/svg-values.mjs'
+import ColorInput from '../../common/ColorInput'
 import { ROLES, colorName, normalHex } from './brandKit.mjs'
 
 function ColorRow({ color, onChange, onRemove, disabled }) {
@@ -22,9 +24,9 @@ function ColorRow({ color, onChange, onRemove, disabled }) {
   const commitHex = (raw) => { const v = normalHex(raw); if (v && v !== color.value) onChange({ value: v }); else if (!v) setHex(color.value) }
   return (
     <Box data-brand-color={color.value} sx={{ display: 'grid', gridTemplateColumns: { xs: '44px 1fr 34px', sm: '44px minmax(0,1.3fr) 110px 128px 34px' }, gap: 1, alignItems: 'center' }}>
-      <Box component="label" sx={{ position: 'relative', width: 44, height: 44, borderRadius: '10px', bgcolor: color.value, border: '1px solid rgba(0,0,0,.15)', cursor: disabled ? 'default' : 'pointer', overflow: 'hidden' }}>
-        <input type="color" value={color.value} disabled={disabled} aria-label={`Pick ${color.name}`}
-          onChange={(e) => setHex(e.target.value)} onBlur={(e) => commitHex(e.target.value)}
+      <Box component="label" sx={{ position: 'relative', width: 44, height: 44, borderRadius: '10px', bgcolor: plainColor(normalHex(hex) || color.value), border: '1px solid rgba(0,0,0,.15)', cursor: disabled ? 'default' : 'pointer', overflow: 'hidden' }}>
+        <ColorInput value={color.value} disabled={disabled} aria-label={`Pick ${color.name}`}
+          begin={() => ({ show: setHex, back: () => setHex(color.value), keep: (value) => { setHex(value); commitHex(value) } })}
           style={{ position: 'absolute', inset: 0, opacity: 0, width: '100%', height: '100%', cursor: 'inherit', border: 0, padding: 0 }} />
       </Box>
       <TextField size="small" value={name} disabled={disabled} inputProps={{ 'aria-label': 'Color name', maxLength: 40 }}

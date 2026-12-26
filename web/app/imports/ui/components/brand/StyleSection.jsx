@@ -21,10 +21,14 @@ import {
   BAR_TEXT_PX, BRAND_FONTS, SIZE_CHOICES, MIN_FONT_SIZE, MAX_FONT_SIZE, SLATEBOX_DEFAULTS,
   backgroundKind, backgroundOf, backgroundValue, colorName, fontInfo, fontSize, inkOn, normalHex,
 } from './brandKit.mjs'
+import ColorInput from '../../common/ColorInput'
 import { ContrastBadge, Dot, Label } from './ui'
 import { plainColor, plainFont } from '../../../api/common/svg-values.mjs'
 
-/** A button showing a color; opens the kit's swatches, black and white, and any color. */
+/**
+ * A button showing a color; opens the kit's swatches, black and white, and any color. onChange(color, how): how is 'show'
+ * while a color is being picked and 'back' when it is not kept after all; without it, the color is chosen.
+ */
 export function ColorChoice({ value = null, palette, onChange, label, allowAuto = false, disabled = false, testId }) {
   const [anchor, setAnchor] = useState(null)
   const plain = { '#ffffff': 'White', '#111111': 'Black', '#000000': 'Black' }
@@ -49,7 +53,7 @@ export function ColorChoice({ value = null, palette, onChange, label, allowAuto 
             ))}
           </Box>
           <Box component="label" sx={{ display: 'flex', alignItems: 'center', gap: 1, cursor: 'pointer' }}>
-            <input type="color" defaultValue={value || '#40709a'} onChange={(e) => onChange(e.target.value)} aria-label="Any color" style={{ width: 30, height: 30, border: 0, padding: 0, background: 'none' }} />
+            <ColorInput value={value || '#40709a'} begin={() => ({ show: (color) => onChange(color, 'show'), back: () => onChange(value, 'back'), keep: (color) => onChange(color) })} aria-label="Any color" style={{ width: 30, height: 30, border: 0, padding: 0, background: 'none' }} />
             <Typography variant="body2">Any color</Typography>
           </Box>
           {allowAuto && <Button size="small" onClick={() => pick(null)}>Automatic (black or white)</Button>}
@@ -109,7 +113,7 @@ function Group({ title, children, id }) {
 }
 
 function PairList({ title, hint, pairs, isSet, font, size, palette, onChange, disabled, id }) {
-  const set = (i, patch) => onChange(pairs.map((p, j) => (j === i ? { ...p, ...patch } : p)))
+  const set = (i, patch, how) => onChange(pairs.map((p, j) => (j === i ? { ...p, ...patch } : p)), how)
   return (
     <Box data-pair-list={id} sx={{ display: 'grid', gap: 1 }}>
       <Label hint={isSet ? hint : `${hint} Not set: slates use the one below.`}>{title}</Label>
@@ -118,13 +122,13 @@ function PairList({ title, hint, pairs, isSet, font, size, palette, onChange, di
         <Box key={i} data-pair={`${id}-${i}`} sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
           <Box sx={{ px: 1.5, py: 0.75, borderRadius: '8px', bgcolor: plainColor(p.backgroundColor), color: plainColor(p.foregroundColor), fontFamily: `"${plainFont(font)}"`, fontWeight: 600, border: '1px solid rgba(0,0,0,.08)', minWidth: 52, textAlign: 'center' }} aria-hidden>Aa</Box>
           <ColorChoice label="Fill" value={p.backgroundColor} palette={palette} disabled={disabled} testId={`${id}-${i}-fill`}
-            onChange={(v) => {
+            onChange={(v, how) => {
               const fill = normalHex(v)
               // Text left automatic (black or white) stays automatic on the new fill.
-              set(i, { backgroundColor: fill, foregroundColor: p.foregroundColor === inkOn(p.backgroundColor) ? inkOn(fill) : p.foregroundColor })
+              set(i, { backgroundColor: fill, foregroundColor: p.foregroundColor === inkOn(p.backgroundColor) ? inkOn(fill) : p.foregroundColor }, how)
             }} />
           <ColorChoice label="Text" value={p.foregroundColor} palette={palette} disabled={disabled} allowAuto testId={`${id}-${i}-text`}
-            onChange={(v) => set(i, { foregroundColor: v ? normalHex(v) : inkOn(p.backgroundColor) })} />
+            onChange={(v, how) => set(i, { foregroundColor: v ? normalHex(v) : inkOn(p.backgroundColor) }, how)} />
           <ContrastBadge ink={p.foregroundColor} fill={p.backgroundColor} size={size} />
           {isSet && !disabled && (
             <IconButton size="small" aria-label={`Remove ${title.toLowerCase()} ${i + 1}`} onClick={() => onChange(pairs.filter((_, j) => j !== i))}><CloseIcon fontSize="small" /></IconButton>
@@ -147,13 +151,15 @@ function PairList({ title, hint, pairs, isSet, font, size, palette, onChange, di
 export default function StyleSection({ preset, style, palette, onChange, disabled }) {
   const [shading, setShading] = useState(false)
   const [aiNotesOpen, setAiNotesOpen] = useState(false)
-  const set = (patch, label) => onChange({ ...preset, ...patch }, label)
+  const set = (patch, label, how) => onChange({ ...preset, ...patch }, label, how)
   const kind = backgroundKind(preset)
   const bgHex = backgroundOf(preset)
-  const setBackground = async (nextKind, hex) => {
+  const setBackground = async (nextKind, hex, how) => {
     const value = normalHex(hex) || bgHex || palette.find((c) => c.role === 'neutral')?.value || '#f4f6f2'
     if (nextKind === 'none') { const { background, ...rest } = preset; onChange(rest, 'Background'); return }
-    if (nextKind === 'color') { set({ background: backgroundValue('color', value) }, 'Background'); return }
+    if (nextKind === 'color') { set({ background: backgroundValue('color', value) }, 'Background', how); return }
+    // (the shades come from the server, once the color is chosen: until then the color alone)
+    if (how) { set({ background: backgroundValue('gradient', value, [value]) }, 'Background', how); return }
     setShading(true)
     try {
       const shades = await Meteor.callAsync(CONSTANTS.methods.colors.buildColorPalette, { type: 'shades', base: value })
@@ -174,7 +180,7 @@ export default function StyleSection({ preset, style, palette, onChange, disable
           onFamily={(f) => set({ categoryFont: f }, 'Heading font')} onSize={(n) => set({ categoryFontSize: n }, 'Heading size')} />
         <PairList id="headings" title="Colors" hint="New notes take the first pair. Ask Slatebox uses all of them for headings."
           pairs={style.headings} isSet={style.custom.headings} font={style.headingFont} size={style.headingSize} palette={palette} disabled={disabled}
-          onChange={(next) => set({ categoryStyles: next }, 'Heading colors')} />
+          onChange={(next, how) => set({ categoryStyles: next }, 'Heading colors', how)} />
       </Group>
       <Group id="ai-notes" title="Notes under headings (Ask Slatebox only)">
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
@@ -191,7 +197,7 @@ export default function StyleSection({ preset, style, palette, onChange, disable
               onFamily={(f) => set({ noteFont: f }, 'Note font')} onSize={(n) => set({ noteFontSize: n }, 'Note size')} />
             <PairList id="notes" title="Colors" hint="The AI uses these for the notes under headings."
               pairs={style.notes} isSet={style.custom.notes} font={style.noteFont} size={style.noteSize} palette={palette} disabled={disabled}
-              onChange={(next) => set({ noteStyles: next }, 'Note colors')} />
+              onChange={(next, how) => set({ noteStyles: next }, 'Note colors', how)} />
           </Box>
         </Collapse>
       </Group>
@@ -204,7 +210,7 @@ export default function StyleSection({ preset, style, palette, onChange, disable
               <ToggleButton value="color">One color</ToggleButton>
               <ToggleButton value="gradient">Soft gradient</ToggleButton>
             </ToggleButtonGroup>
-            {kind !== 'none' && <ColorChoice label="Background color" value={bgHex} palette={palette} disabled={disabled || shading} onChange={(v) => setBackground(kind, v)} testId="background" />}
+            {kind !== 'none' && <ColorChoice label="Background color" value={bgHex} palette={palette} disabled={disabled || shading} onChange={(v, how) => setBackground(kind, v, how)} testId="background" />}
             {shading && <Typography variant="caption" color="text.secondary">Making the gradient…</Typography>}
           </Box>
         </Box>
@@ -212,9 +218,9 @@ export default function StyleSection({ preset, style, palette, onChange, disable
           <Label hint="The bar under a published presentation, with its buttons and words.">Presentation bar</Label>
           <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
             <ColorChoice label="Bar color" value={style.barColor} palette={palette} disabled={disabled} testId="bar"
-              onChange={(v) => set({ presentationMenuBgColorKey: normalHex(v), ...(style.custom.controls ? {} : { presentationControlsColorKey: inkOn(normalHex(v)) }) }, 'Presentation bar')} />
+              onChange={(v, how) => set({ presentationMenuBgColorKey: normalHex(v), ...(style.custom.controls ? {} : { presentationControlsColorKey: inkOn(normalHex(v)) }) }, 'Presentation bar', how)} />
             <ColorChoice label="Buttons and words" value={style.controlsColor} palette={palette} disabled={disabled} allowAuto testId="controls"
-              onChange={(v) => set({ presentationControlsColorKey: v ? normalHex(v) : inkOn(style.barColor) }, 'Presentation controls')} />
+              onChange={(v, how) => set({ presentationControlsColorKey: v ? normalHex(v) : inkOn(style.barColor) }, 'Presentation controls', how)} />
             <ContrastBadge ink={style.controlsColor} fill={style.barColor} size={BAR_TEXT_PX} />
           </Box>
         </Box>

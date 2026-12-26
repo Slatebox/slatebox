@@ -20,6 +20,8 @@ import { missingPicturesWords } from '../../common/slatePicture.mjs'
 import { inSight, showPage } from '../../common/showPage.mjs'
 import { selectPage } from '../../common/addPage.mjs'
 import executeSlateOperations from '../../../api/client/executeSlateOperations'
+import { notesNow, tryOn } from '../../../api/client/tryOn.mjs'
+import ColorInput from '../../common/ColorInput'
 import { SEND_LABEL, canSendFile, sendFiles } from '../../../api/client/send-link.mjs'
 import { takeSizes } from './pageSizes.mjs'
 import FontShelf from './fonts/FontShelf'
@@ -76,7 +78,7 @@ function SizePanel({ page, onSize, onSay }) {
   </div>
 }
 
-function LookPanel({ page, run, onOps, onSay }) {
+function LookPanel({ page, run, pickPaper, onOps, onSay }) {
   const [tab, setTab] = React.useState('colors')
   const colors = colorsOf(page)
   const words = page.parts.filter((o) => kindOf(o) === 'words' && !o.isLocked)
@@ -95,8 +97,7 @@ function LookPanel({ page, run, onOps, onSay }) {
           <span className="sb-page-chips" aria-hidden style={{ background: one.paper }}>{[one.ink, one.accent, one.accent2, one.soft].map((hex, i) => <i key={i} style={{ background: hex }} />)}</span>
           <span>{one.name}</span>
         </button>)}
-        <label className="sb-page-palette sb-page-any"><span className="sb-page-chips" aria-hidden style={{ background: plainColor(colors.paper) }} /><span>Page color</span><input type="color" defaultValue={colors.paper} key={colors.paper} onChange={() => {}} onBlur={(event) => { if (event.target.value !== colors.paper) run('background', { color: event.target.value }) }}
-        ref={(el) => { if (el) el.onchange = () => { if (el.value !== colors.paper) run('background', { color: el.value }) } }} data-page-color="" /></label>
+        <label className="sb-page-palette sb-page-any"><span className="sb-page-chips" aria-hidden style={{ background: plainColor(colors.paper) }} /><span>Page color</span><ColorInput key={page.id} value={colors.paper} begin={pickPaper} data-page-color="" /></label>
       </div>
     {onSay && <div className="sb-page-say">
         <button type="button" className="sb-choice-row" onClick={() => onSay('another look')} data-page-look="">Another look</button>
@@ -182,11 +183,11 @@ export default function PageBar({ slate, nodes, mode, layer, barRef, noteRect, p
   if (!page) return fallback
   const mates = setOf(pages, page)
 
-  async function onOps(operations, message = 'Changed the page') {
-    if (!operations?.length) return
+  async function onOps(operations, message = 'Changed the page', before) {
+    if (!operations?.length) { before?.(); return }
     setProblem('')
     try {
-      await executeSlateOperations({ slate, plan: { message, operations }, userMessage: message })
+      await executeSlateOperations({ slate, plan: { message, operations }, userMessage: message, before })
       redraw((n) => n + 1)
       onReady?.()
     } catch (error) { setProblem(reason(error)) }
@@ -195,6 +196,19 @@ export default function PageBar({ slate, nodes, mode, layer, barRef, noteRect, p
     const out = act(id, input, { slate: { nodes: stored }, target: { page: page.id, ids: [page.id] }, pages })
     setSaid(out?.say ?? '')
     return onOps(out?.ops, out?.say)
+  }
+  // The page's color, shown on the page while it is picked, with the words that change so they can be read. Worked out from the
+  // page as it was: a color passed on the way would leave the words in the ink it needed.
+  const pickPaper = () => {
+    const held = notesNow(slate), sheets = readPages(held), look = tryOn(slate)
+    const make = (color) => act('background', { color }, { slate: { nodes: held }, target: { page: page.id, ids: [page.id] }, pages: sheets })
+    const seen = (draw) => (...args) => { draw(...args); redraw((n) => n + 1) } // (the dot in the panel follows)
+    return { show: seen((color) => look.plan(make(color)?.ops, held)), back: seen(look.back), leave: seen(look.leave), keep: (color) => {
+      if (!look.open([page.id])) { look.leave(); return }
+      const out = make(color)
+      setSaid(out?.say ?? '')
+      onOps(look.still(out?.ops ?? []), out?.say, look.back)
+    } }
   }
   // a page added or copied lands beside the last one, mostly out of sight, where nothing seemed to have happened: it is shown, and chosen
   const another = async (id) => {
@@ -223,7 +237,7 @@ export default function PageBar({ slate, nodes, mode, layer, barRef, noteRect, p
   const panel = {
     // a new size, seen whole: a page grown past the canvas's edge is brought back into it
     size: () => <SizePanel page={page} onSize={(input) => run('size', input).then(() => { const now = v2.getNode?.(page.id)?.options; if (now && !inSight(v2, boxOf(now))) showPage(v2, boxOf(now)) })} onSay={onSay} />,
-    look: () => <LookPanel page={page} run={run} onOps={onOps} onSay={onSay} />,
+    look: () => <LookPanel page={page} run={run} pickPaper={pickPaper} onOps={onOps} onSay={onSay} />,
     download: () => <DownloadPanel slate={slate} page={page} mates={mates} phone={phone} />,
     name: () => <NamePanel page={page} onName={(name) => { onOps([...stampPage(page), { kind: 'update_nodes', target: { ids: [page.id] }, changes: { page: { name } } }], 'Renamed the page'); shut() }} />,
     more: () => <div className="sb-menu" role="group" aria-label="More">{rows.map(([key, label]) => <button key={key} type="button" className={`sb-row${key === 'delete' ? ' sb-danger' : ''}`} data-page-row={key} onClick={() => onRow(key)}><span /><span>{label}</span></button>)}</div>,

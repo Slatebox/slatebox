@@ -138,7 +138,9 @@ export default function BrandKitEditor() {
     try { await latest.current.savePreset(p.value) } catch { /* said in the save state */ }
   }, [])
 
-  const editPreset = (next, label) => {
+  const editPreset = (next, label, how) => {
+    // A color being picked: the preview beside the kit follows, and only what is chosen in the end is saved.
+    if (how) { setDraft(how === 'back' ? draft : next); return }
     // One undo step per burst of edits to one field: the value before the burst.
     if (!pending.current || pending.current.label !== label) {
       const before = draft

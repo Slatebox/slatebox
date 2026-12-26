@@ -23,6 +23,7 @@ import { placeArt, recolorArt } from '../../../api/common/design-art/plan.mjs'
 import { plainColor } from '../../../api/common/svg-values.mjs'
 import { visibleCenter } from '../node/addNote'
 import { freeSpot, noteBoxes } from '../node/freeSpot.mjs'
+import ColorInput from '../../common/ColorInput'
 import DrawingImage, { drawingTileSx } from './DrawingImage'
 import DrawingWait from './DrawingWait'
 
@@ -127,8 +128,12 @@ export default function DesignDrawingPane({ slate, note = null, signedIn, hasTea
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const colors = Object.entries(picked?.tokens ?? {}).filter(([name]) => !name.includes('-'))
-  const recolor = (name, hex) => setTakes((rows) => rows.map((take) => (take.candidateId === picked.candidateId
-    ? { ...take, tokens: recolorTokens(take.tokens, [{ name, hex }]), ...(take.parts && { parts: take.parts.map((part) => ({ ...part, tokens: recolorTokens(part.tokens, [{ name, hex }]) })) }) } : take)))
+  // One color picked, shown on the drawing here at every move, always from the drawing as it was (its shades follow the color).
+  const pickColor = (name) => () => {
+    const put = (next) => setTakes((rows) => rows.map((take) => (take.candidateId === picked.candidateId ? next : take)))
+    const show = (hex) => put({ ...picked, tokens: recolorTokens(picked.tokens, [{ name, hex }]), ...(picked.parts && { parts: picked.parts.map((part) => ({ ...part, tokens: recolorTokens(part.tokens, [{ name, hex }]) })) }) })
+    return { show, keep: show, back: () => put(picked) }
+  }
 
   const forWhat = design?.into ? (design.into.drawing ? 'Takes the place of the drawing you selected, at its shape.' : 'Goes in the place you selected, at its shape.')
     : design?.page ? 'Goes on the page in view.' : null
@@ -195,8 +200,7 @@ export default function DesignDrawingPane({ slate, note = null, signedIn, hasTea
                   <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
                     {colors.map(([name, hex]) => (
                       <Box key={name} component="label" sx={{ position: 'relative', width: 32, height: 32, borderRadius: '50%', bgcolor: plainColor(hex), border: '1px solid', borderColor: 'divider', cursor: 'pointer', '&:focus-within': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 } }}>
-                        <input type="color" aria-label={`Change ${hex}`} defaultValue={hex} disabled={Boolean(busy)} key={hex}
-                          ref={(el) => { if (el) el.onchange = () => { if (el.value !== hex) recolor(name, el.value) } }}
+                        <ColorInput aria-label={`Change ${hex}`} value={hex} disabled={Boolean(busy)} key={picked.candidateId} begin={pickColor(name)}
                           style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer' }} />
                       </Box>
                     ))}

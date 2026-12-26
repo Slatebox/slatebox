@@ -13,6 +13,7 @@ import CONSTANTS from '../../../api/common/constants'
 import { STYLE_CHIPS, STYLES, textOn } from '../presentations/presentationStyles.mjs'
 import { shownBackground } from '../presentations/presentationBackground.mjs'
 import { GradientPicker, PicturePicker } from './StyleBackground'
+import { tryBackground } from '../../../api/client/tryOn.mjs'
 import { replaceInOwnStep } from '../../../api/client/replaceSlate.mjs'
 import { hasStyleOriginal, playsWornStyle, revertToOriginal, revertedPresentation, setSlateBackground, takeOffStyle, wearStyle, wornStyle } from '../presentations/presentationBake.mjs'
 import { plainColor } from '../../../api/common/svg-values.mjs'
@@ -123,6 +124,9 @@ export default function SlateStyle({ slate = null }) {
   }
   // A gradient ({ gradient }) or a picture ({ color, picture }), the same one step of undo.
   const applyBackground = (value) => { if (!busy) run((json) => setSlateBackground(json, value), 'style-background') }
+  // A color picked by hand is never dropped: it waits for a change still being drawn. before(): what was only tried on goes.
+  const turn = useRef(Promise.resolve())
+  const keepPicked = (value, before) => { turn.current = turn.current.then(() => act(() => { before(); return replaceSlateAsOwnStep(slate, setSlateBackground(slate.exportJSON(), value), 'style-background') })) }
   // The colors to dim a picture with: the style's own background, black and white.
   const styleBg = STYLES[worn?.id]?.bg?.toLowerCase()
   const tints = [
@@ -200,7 +204,7 @@ export default function SlateStyle({ slate = null }) {
         <ToggleButton value="gradient" data-slate-background-mode="gradient">Gradient</ToggleButton>
         <ToggleButton value="picture" data-slate-background-mode="picture">Picture</ToggleButton>
       </ToggleButtonGroup>
-      {mode === 'gradient' && <GradientPicker current={shown.mode === 'gradient' ? shown.gradient : null} busy={busy} onApply={(gradient) => applyBackground({ gradient })} />}
+      {mode === 'gradient' && <GradientPicker current={shown.mode === 'gradient' ? shown.gradient : null} busy={busy} onApply={(gradient) => applyBackground({ gradient })} onPicked={(gradient, before) => keepPicked({ gradient }, before)} tryIt={() => tryBackground(slate, setSlateBackground)} />}
       {mode === 'picture' && (
         <PicturePicker current={shown.mode === 'picture' ? shown.picture : null} color={shown.color} tints={tints} busy={busy}
           onApply={(picture, color) => applyBackground({ color, picture })} onRemove={() => applyBackground({ color: shown.color })} />

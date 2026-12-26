@@ -12,8 +12,11 @@ import { BarButton, Pop, Sheet, useRoving } from '../stylebar/parts'
 import { act, colorWord } from '../../../api/common/design/act.mjs'
 import { plainColor } from '../../../api/common/svg-values.mjs'
 import { colorsOf } from '../../../api/common/design/palettes.mjs'
+import { designDrawingOf } from '../../../api/common/design-art/brief.mjs'
 import { readPages, readSelected } from '../../../api/common/design/pages.mjs'
 import executeSlateOperations from '../../../api/client/executeSlateOperations'
+import { notesNow, tryOn } from '../../../api/client/tryOn.mjs'
+import ColorInput from '../../common/ColorInput'
 import { askForPhotos } from '../photos/photoBus'
 import { deleteNotes } from '../stylebar/deleteNotes.mjs'
 import useSay from './useSay.mjs'
@@ -50,11 +53,18 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
   if (!fits) return fallback
   const { kind, page } = picked
 
-  async function run(what, input = {}) {
-    const out = act(what, input, { slate: { nodes: stored }, target: { page: page.id, ids: [id] }, pages })
+  const run = (what, input = {}) => carry(act(what, input, { slate: { nodes: stored }, target: { page: page.id, ids: [id] }, pages }))
+  async function carry(out, before) {
     setSaid(out?.say ?? ''); setProblem('')
-    if (!out?.ops?.length) return
-    try { await executeSlateOperations({ slate, plan: { message: out.say, operations: out.ops }, userMessage: out.say, as: 'own' }); onReady?.() } catch (error) { setProblem(reason(error)) }
+    if (!out?.ops?.length) { before?.(); return }
+    try { await executeSlateOperations({ slate, plan: { message: out.say, operations: out.ops }, userMessage: out.say, as: 'own', before }); onReady?.() } catch (error) { setProblem(reason(error)) }
+  }
+  // A color of one's own, shown on the drawing while it is picked: always worked out from the drawing as it was, or its
+  // shades would be lost on the way through black.
+  const pickColor = () => {
+    const held = notesNow(slate), sheets = readPages(held), look = tryOn(slate)
+    const make = (color) => act('recolorDrawing', { color, said: color }, { slate: { nodes: held }, target: { page: page.id, ids: [id] }, pages: sheets })
+    return { ...look, show: (color) => look.plan(make(color)?.ops, held), keep: (color) => (look.open([id]) ? carry(make(color), look.back) : look.leave()) }
   }
   async function startCrop() {
     setOpen(null)
@@ -68,6 +78,7 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
   const shut = () => { close(true); setPhoneSheet?.(null) }
   const row = (key, label, press, danger = false) => <button key={key} type="button" className={`sb-row${danger ? ' sb-danger' : ''}`} data-thing-row={key} onClick={() => { shut(); press() }}><span>{label}</span></button>
   const { paper, ink, others } = colorsOf(page)
+  const { main, ...tokens } = designDrawingOf(picked.notes[0])?.tokens ?? {}
   const hexes = [...new Set([ink, ...others, paper].filter(Boolean))].slice(0, 8)
   const faint = Number(picked.notes[0].opacity ?? 1) < 1
   const panel = {
@@ -76,7 +87,7 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
     ]}</div>,
     colors: () => <div className="sb-page-panel sb-thing-colors" data-thing-panel="colors">
       <div className="sb-thing-chips" role="group" aria-label="The page's colors">{hexes.map((hex) => <button key={hex} type="button" className="sb-thing-chip" style={{ background: plainColor(hex) }} aria-label={`Make it ${colorWord(hex)}`} title={hex} onClick={() => run('recolorDrawing', { color: hex, said: colorWord(hex).toLowerCase() })} />)}</div>
-      <label className="sb-page-color">Another color<input type="color" defaultValue={hexes[1] ?? ink} ref={(el) => { if (el) el.onchange = () => run('recolorDrawing', { color: el.value, said: el.value }) }} data-thing-color="" /></label>
+      <label className="sb-page-color">Another color<ColorInput key={id} value={main ?? Object.values(tokens)[0] ?? ink} begin={pickColor} data-thing-color="" /></label>
     </div>,
     more: () => <div className="sb-menu sb-plain-rows" role="group" aria-label="More">{[
       ...(kind === 'photo' ? [row('fill', 'Fill the page', () => run('fillPage'))] : []),

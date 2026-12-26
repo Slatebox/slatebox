@@ -22,6 +22,7 @@ import CheckIcon from '@mui/icons-material/Check'
 import UploadIcon from '@mui/icons-material/FileUploadOutlined'
 import { slateHere } from '../stylebar/useOutsideSearch'
 import CONSTANTS from '../../../api/common/constants'
+import ColorInput from '../../common/ColorInput'
 import uploadImage from '../../../api/client/uploadImage'
 import PayNotice from '../PayNotice'
 import { museumPicturesHere } from '../../../api/common/design/parts.mjs'
@@ -56,11 +57,16 @@ function tintCss(color, dim) {
 
 
 /** Gradients: one per style to start from, and your own. */
-export function GradientPicker({ current = null, busy = false, onApply }) {
+export function GradientPicker({ current = null, busy = false, onApply, onPicked, tryIt }) {
   const [draft, setDraft] = useState(() => current || GRADIENT_PRESETS[0].gradient)
   const key = JSON.stringify(current)
   useEffect(() => { if (current) setDraft(current) }, [key])
-  const setColor = (index, value) => setDraft((was) => ({ ...was, colors: was.colors.map((c, i) => (i === index ? value.toLowerCase() : c)) }))
+  // A color of the gradient: the slate takes it while it is picked, and keeps it as one step when the picker closes.
+  const pickColor = (index) => () => {
+    const was = draft, look = tryIt(), with_ = (value) => ({ ...was, colors: was.colors.map((c, i) => (i === index ? value : c)) })
+    const undo = (put) => () => { setDraft(was); put() }
+    return { show: (value) => { setDraft(with_(value)); look.show({ gradient: with_(value) }) }, back: undo(look.back), leave: undo(look.leave), keep: (value) => { setDraft(with_(value)); onPicked(with_(value), look.rest) } }
+  }
   const ready = draft.colors.every((c) => HEX.test(c))
   return (
     <Box data-slate-background-gradient>
@@ -75,7 +81,7 @@ export function GradientPicker({ current = null, busy = false, onApply }) {
         {draft.colors.map((color, index) => (
           // eslint-disable-next-line react/no-array-index-key -- a stop is its place in the gradient
           <Box key={index} sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
-            <Box component="input" type="color" value={HEX.test(color) ? color : '#000000'} onChange={(event) => setColor(index, event.target.value)}
+            <Box component={ColorInput} value={color} begin={pickColor(index)}
               aria-label={`Gradient color ${index + 1}`} data-slate-gradient-color={index}
               sx={{ width: 32, height: 28, p: 0, border: 1, borderColor: 'divider', borderRadius: '6px', bgcolor: 'transparent', cursor: 'pointer' }} />
             {draft.colors.length > 2 && (
