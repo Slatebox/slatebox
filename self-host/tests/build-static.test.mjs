@@ -101,3 +101,14 @@ test('a release whose library snapshot is older than its own build day is refuse
   }
   assert.ok(workflow.indexOf('- name: Smoke test') < workflow.indexOf('imagetools create'), 'before the image gets a tag')
 })
+
+test('no test of the first installation depends on another one\'s having finished: each asks for what it needs', () => {
+  // On 2026-12-26 one check ended the first test before the installation was set up, and three good tests after it went red too.
+  const [head, ...tests] = read('tests/lifecycle.test.mjs').split(/^test\(/m)
+  assert.match(head, /async function installed\(\)/)
+  const sharing = tests.filter(text => /\bbox\./.test(text))
+  assert.ok(sharing.length >= 6)
+  assert.match(sharing[0], /^'first start:/, 'the one that sees it before it is set up')
+  for (const text of sharing.slice(1)) assert.match(text, /^.*async \(\) => \{\n  await installed\(\)\n/, text.split('\n')[0])
+  for (const text of tests) assert.doesNotMatch(text, /\bfirstSecrets\b|\(slate\b|\bslate = /, text.split('\n')[0])
+})

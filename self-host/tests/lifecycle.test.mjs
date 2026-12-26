@@ -28,8 +28,22 @@ const PROCESSES = {
 }
 
 // One installation lives through the first group of tests, in order, the way
-// a real one lives through its first day.
+// a real one lives through its first day. But no test may depend on another one's
+// having finished: each asks for what it needs, and it is made if it isn't there
+// (build-static.test.mjs reads this file for that). Four reds of one cause, 2026-12-26.
 let box, firstSecrets, slate
+
+/** The installation, running, healthy and set up, whatever the test before did. */
+async function installed() {
+  await ok(['start', box.id]) // changes nothing when it runs
+  await healthy(box.id)
+  const { setUp: done } = JSON.parse(await ok(['exec', box.id, 'slatebox', 'setup-link', '--check']))
+  if (!done) await setUp(box)
+}
+/** Its secrets, as they were when a test first asked. */
+const knownSecrets = async () => (firstSecrets ||= await secrets(box.id))
+/** The slate that must outlive all of this. */
+const keptSlate = async () => (slate ||= await seedSlate(box.url, 'Written on the first day'))
 
 before(async () => {
   box = await start({ args: ['--restart', 'unless-stopped'] })
@@ -78,6 +92,7 @@ test('first start: one command, one port, healthy when a slate can be opened', a
 // Its own test: when it stood in the first one, a host whose limit is higher to begin with (65536 on GitHub's) ended that
 // before the installation was set up, and three tests after it failed for want of a slate.
 test('MongoDB runs with room for a file per collection and index', async () => {
+  await installed()
   // slatebox-init raises the soft open-files limit from the 1024 many hosts start a container with to 64000, or to the hard
   // limit when that is lower, and leaves a higher one as it is.
   const limits = await ok(['exec', box.id, 'sh', '-c',
@@ -89,8 +104,9 @@ test('MongoDB runs with room for a file per collection and index', async () => {
 })
 
 test('secrets are generated on first start, kept private, and never shown', async () => {
-  firstSecrets = await secrets(box.id)
-  const values = Object.values(firstSecrets)
+  await installed()
+  const known = await knownSecrets()
+  const values = Object.values(known)
   assert.equal(values.length, 7)
   assert.equal(new Set(values).size, 7, 'every secret is distinct')
   for (const value of values) assert.ok(value.length >= 40, 'secrets are long random values')
@@ -98,42 +114,50 @@ test('secrets are generated on first start, kept private, and never shown', asyn
     '700 slatebox\n600 slatebox\n400 slatebox')
   // Neither the log nor the container's configuration contains one.
   const visible = (await logs(box.id)) + await ok(['inspect', box.id])
-  for (const [key, value] of Object.entries(firstSecrets)) assert.ok(!visible.includes(value), `${key} does not appear in the log or in docker inspect`)
+  for (const [key, value] of Object.entries(known)) assert.ok(!visible.includes(value), `${key} does not appear in the log or in docker inspect`)
 })
 
 test('while the app is down, the port answers with a waiting page and the health check is red', async () => {
+  await installed()
   // Pause the app and relay the way a restore does.
   const signal = name => ok(['exec', box.id, 'sh', '-c', `kill -${name} "$(cat /run/slatebox/init.pid)"`])
-  await signal('USR1')
-  await waitFor(async () => (await docker(['exec', box.id, 'test', '-e', '/run/slatebox/paused'])).code === 0, { timeout: 60, what: 'the pause' })
-  const response = await get(box.url + '/')
-  assert.equal(response.status, 503)
-  assert.equal(response.headers.get('retry-after'), '3')
-  assert.match(await response.text(), /Slatebox is starting/)
-  const health = await docker(['exec', box.id, 'slatebox', 'health'])
-  assert.equal(health.code, 1)
-  assert.match(health.stderr, /paused while a backup is restored/)
-  // Resume: the same container becomes healthy again without a restart.
-  await signal('USR2')
+  try {
+    await signal('USR1')
+    await waitFor(async () => (await docker(['exec', box.id, 'test', '-e', '/run/slatebox/paused'])).code === 0, { timeout: 60, what: 'the pause' })
+    const response = await get(box.url + '/')
+    assert.equal(response.status, 503)
+    assert.equal(response.headers.get('retry-after'), '3')
+    assert.match(await response.text(), /Slatebox is starting/)
+    const health = await docker(['exec', box.id, 'slatebox', 'health'])
+    assert.equal(health.code, 1)
+    assert.match(health.stderr, /paused while a backup is restored/)
+  } finally {
+    // Resume: the same container becomes healthy again without a restart.
+    await signal('USR2')
+  }
   await waitFor(async () => (await docker(['exec', box.id, 'slatebox', 'health', '--deep'])).code === 0, { timeout: 300, every: 2000, what: 'the app to come back' })
   assert.equal(await inspect(box.id, '{{.RestartCount}}'), '0')
   assert.equal((await get(box.url + '/')).status, 200)
 })
 
 test('a restart keeps slates and secrets', async () => {
-  slate = await seedSlate(box.url, 'Written on the first day')
+  await installed()
+  const known = await knownSecrets()
+  const kept = await keptSlate()
   // Opening a slate starts the app's change-stream observers. Each one asks for the cluster's default
   // read concern; the app's database user must be allowed to (mongo-accounts.mjs), or every observer
   // logs this refusal and reads without a cut-off.
   assert.doesNotMatch(await logs(box.id), /not authorized on admin to execute command \{ getDefaultRWConcern/)
   await ok(['restart', box.id])
   await healthy(box.id)
-  assert.deepEqual(await secrets(box.id), firstSecrets)
+  assert.deepEqual(await secrets(box.id), known)
   assert.match(await logs(box.id), /Secrets: +kept from earlier starts/)
-  await expectSlate(slate, 'Written on the first day')
+  await expectSlate(kept, 'Written on the first day')
 })
 
 test('docker stop ends cleanly inside the default ten seconds', async () => {
+  await installed()
+  const kept = await keptSlate()
   await ok(['stop', box.id])
   assert.equal(await inspect(box.id, '{{.State.ExitCode}}'), '0')
   const stamped = (await docker(['logs', '-t', box.id])).stdout.split('\n')
@@ -148,18 +172,21 @@ test('docker stop ends cleanly inside the default ten seconds', async () => {
   assert.equal(await inspect(box.id, '{{.State.Status}}'), 'exited')
   await ok(['start', box.id])
   await healthy(box.id)
-  await expectSlate(slate, 'Written on the first day')
+  await expectSlate(kept, 'Written on the first day')
 })
 
 test('with --restart unless-stopped a dead process means a clean restart with the data intact', async () => {
+  await installed()
+  const known = await knownSecrets()
+  const kept = await keptSlate()
   const restarts = Number(await inspect(box.id, '{{.RestartCount}}'))
   await kill(box.id, PROCESSES.app)
   await waitFor(async () => Number(await inspect(box.id, '{{.RestartCount}}')) > restarts, { timeout: 180, what: 'Docker to restart the container' })
   await healthy(box.id)
   assert.equal(Number(await inspect(box.id, '{{.RestartCount}}')), restarts + 1)
   assert.match(await logs(box.id), /\[slatebox\] app stopped unexpectedly \(exit 137\)\. Stopping the container so that Docker can restart it\./)
-  assert.deepEqual(await secrets(box.id), firstSecrets)
-  await expectSlate(slate, 'Written on the first day')
+  assert.deepEqual(await secrets(box.id), known)
+  await expectSlate(kept, 'Written on the first day')
   await remove(box.id)
   await removeVolume(box.data)
 })
