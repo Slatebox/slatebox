@@ -27,12 +27,14 @@ The result is a dated sign-off on the pull request.
 ### What this check proves
 
 - It records sign-offs. It does not stop someone with write access who wants to get around it: the status is a plain commit status, named only by its context, and anyone with write access (the pull request's author too) can set the same context, or change the workflow on their own branch.
-- To harden it, run it on `pull_request_target` (the workflow then comes from the base branch), protect `.github/workflows/` with CODEOWNERS and "Require review from Code Owners", and limit who can write.
+- To harden it, protect `.github/workflows/` with CODEOWNERS and "Require review from Code Owners", and limit who can write. Running it on `pull_request_target` instead of `pull_request` takes the workflow from the default branch, not the pull request. In a public repository GitHub [blocks that event by default](https://github.blog/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2), and the run fails before it starts, until a policy under **Settings › Actions › Policies** allows it ([GitHub's guide](https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution)). The action's README has [the steps](https://github.com/Slatebox/architecture-action#comment-on-fork-pull-requests-from-the-first-push).
 - It is not a signed attestation. Sign-offs from the action are not Slatebox signed-off versions: a person makes one on the live slate in Slatebox (**Mark as reviewed**, [signed-off versions](signed-off-versions.md)), and an API token cannot.
 
 ### Comments and forks
 
-`issue_comment` and `pull_request_review` run in the base repository with a write token and its secrets, so the action acts on a comment or review only from someone GitHub names a writer (`OWNER`, `MEMBER` or `COLLABORATOR`). Anyone else's `/architecture` comment does nothing: no comment, no status, no Slatebox call. It finds its own comment only among `github-actions[bot]`'s (or `comment-author`'s) comments.
+On `pull_request`, GitHub gives a run for a pull request from a fork a read-only token and none of the repository's secrets. That run cannot comment (the diagram is in the job summary), set the review status, even when nothing in the architecture changed, or draw the live slate. A writer signs off on a fork pull request with a comment, not with a review: GitHub gives a review there the same read-only token. The first `/architecture` comment posts the diagram.
+
+`issue_comment` runs in the base repository with a write token and its secrets, so the action acts on a comment or review only from someone GitHub names a writer (`OWNER`, `MEMBER` or `COLLABORATOR`). Anyone else's `/architecture` comment does nothing: no comment, no status, no Slatebox call. It finds its own comment only among `github-actions[bot]`'s (or `comment-author`'s) comments.
 
 ## The live slate
 
