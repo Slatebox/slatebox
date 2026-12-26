@@ -156,7 +156,7 @@ export default function LibraryLiveSlate({ itemId, content, title = '', height =
   return (
     <Box
       role="region"
-      aria-label={`${label || `${LIVE_SLATE_WORDS.label}: ${title}`}. ${takesTouches ? LIVE_SLATE_WORDS.readOnly : LIVE_SLATE_WORDS.touch}`}
+      aria-label={`${label || `${LIVE_SLATE_WORDS.label}: ${title}`}. ${!takesTouches ? LIVE_SLATE_WORDS.touch : !fill && openingStep(content) ? LIVE_SLATE_WORDS.oneStep : LIVE_SLATE_WORDS.readOnly}`}
       data-library-live-slate={itemId}
       data-state={state}
       sx={{

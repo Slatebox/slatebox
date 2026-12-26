@@ -69,6 +69,7 @@ export const copyNoteFor = (item) => (isInfographicSlate(item) ? COPY_NOTES.info
 export const LIVE_SLATE_WORDS = Object.freeze({
   label: 'The slate',
   readOnly: 'Read-only here: drag to move around, scroll or pinch to zoom. Open a copy to change it.',
+  oneStep: 'One step of it, read-only: drag to move around, scroll or pinch to zoom. Open full view shows the whole slate.',
   openFull: 'Open full view',
   back: 'Back to the item',
   failed: 'The slate could not be drawn.',

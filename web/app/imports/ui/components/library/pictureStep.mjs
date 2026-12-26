@@ -48,6 +48,12 @@ export function stepFrame(content, index = pictureStep(content)) {
   return {x, y, width: Math.max(...boxes.map(b => b.x + b.width)) - x, height: Math.max(...boxes.map(b => b.y + b.height)) - y}
 }
 
+/** That frame with a little ground around it, in proportion, so nothing that reaches past its note's box is cut at the edge. */
+export function pictureFrame(content, index = pictureStep(content)) {
+  const frame = stepFrame(content, index), room = frame && Math.max(frame.width, frame.height) * .04
+  return frame && {x: frame.x - room, y: frame.y - room, width: frame.width + 2 * room, height: frame.height + 2 * room}
+}
+
 /** The slate of one step: its notes and the lines between them, on the presentation's own ground. */
 export function stepSlate(content, index = pictureStep(content)) {
   const keep = new Set(stepNotes(content, index).map(o => String(o.id)))
@@ -57,7 +63,7 @@ export function stepSlate(content, index = pictureStep(content)) {
 /** What a presentation's picture draws: one step's slate and what of it to frame. Null for anything else, or with no steps. */
 export function stepPicture(content) {
   if (content?.kind !== 'presentation' || !content.slate || !stepsOf(content).length) return null
-  const index = pictureStep(content), slate = stepSlate(content, index), frame = stepFrame(content, index)
+  const index = pictureStep(content), slate = stepSlate(content, index), frame = pictureFrame(content, index)
   return slate.nodes.length && frame ? { index, slate, frame } : null
 }
 

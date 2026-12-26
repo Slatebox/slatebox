@@ -24,6 +24,7 @@ import { categoryLabel } from '../../api/common/library-model.mjs'
 import LibraryStill, { rememberContent } from '../components/library/gallery/LibraryStill'
 import LibraryLiveSlate from '../components/library/LibraryLiveSlate'
 import { loadingLabel } from '../components/library/playLoading.mjs'
+import { openingStep } from '../components/library/pictureStep.mjs'
 import { LIVE_SLATE_WORDS, copyNoteFor, formatChip, fullViewPath, itemSources, kindNameOf, showsLiveSlate } from '../components/library/librarySlateModel.mjs'
 import AddToSlateDialog from '../components/library/gallery/AddToSlateDialog'
 import { LibraryNextSection, useLibraryNext } from '../components/library/LibraryNext'
@@ -319,7 +320,7 @@ export default function LibraryItem() {
           {live && (
             <Box sx={{ mt: 1, display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
               <Button size="small" variant="outlined" component={RouterLink} to={fullViewPath(item)} startIcon={<OpenInFullIcon aria-hidden />} data-library-full-view="">{LIVE_SLATE_WORDS.openFull}</Button>
-              <Typography variant="caption" color="text.secondary">{LIVE_SLATE_WORDS.readOnly}</Typography>
+              <Typography variant="caption" color="text.secondary">{openingStep(content) ? LIVE_SLATE_WORDS.oneStep : LIVE_SLATE_WORDS.readOnly}</Typography>
             </Box>
           )}
           {tables.length > 0 && <InfographicTables tables={tables} />}

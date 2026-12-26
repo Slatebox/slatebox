@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { CATALOG_DECKS } from '../web/app/imports/api/common/library-decks/index.mjs'
+import { LIVE_SLATE_WORDS } from '../web/app/imports/ui/components/library/librarySlateModel.mjs'
 import { openingStep, stepFrame, stepNotes, stepPicture, stepsOf } from '../web/app/imports/ui/components/library/pictureStep.mjs'
 import { catalogDeckContent } from '../web/app/server/library/catalog-decks.mjs'
 import { contentForReader } from '../web/app/server/library/content-for-reader.mjs'
@@ -52,7 +53,9 @@ test('a step brings its own notes and leaves the others, and what it hides, away
   assert.equal(stepsOf(content).length, 4)
   const picture = stepPicture(content)
   assert.deepEqual([picture.index, picture.slate.nodes.map((n) => n.options.id)], [1, ['a', 'b', 'c']])
-  assert.deepEqual(picture.frame, { x: 0, y: 0, width: 500, height: 50 })
+  // with ground around it in proportion: 4% of its longer side
+  assert.deepEqual(stepFrame(content, 1), { x: 0, y: 0, width: 500, height: 50 })
+  assert.deepEqual(picture.frame, { x: -20, y: -20, width: 540, height: 90 })
   assert.deepEqual(stepNotes(content, 2).map((o) => o.id), ['late'])
   assert.deepEqual(stepFrame(content, 3), { x: 0, y: 0, width: 100, height: 50 })
   // a slate, a smart component, and a presentation without steps are not a presentation's step
@@ -77,4 +80,7 @@ test('a presentation\'s page opens on one step when words of other steps lie ove
   assert.equal(openingStep(BUILTIN.find(([slug]) => slug === 'zero-trust-explained')[1]), null)
   const live = readFileSync(new URL('../web/app/imports/ui/components/library/LibraryLiveSlate.jsx', import.meta.url), 'utf8')
   assert.match(live, /const step = fill \? null : openingStep\(content\)/, 'the full view keeps the whole slate')
+  const page = readFileSync(new URL('../web/app/imports/ui/pages/LibraryItem.jsx', import.meta.url), 'utf8')
+  assert.match(page, /openingStep\(content\) \? LIVE_SLATE_WORDS\.oneStep : LIVE_SLATE_WORDS\.readOnly/, 'the page says it is one step')
+  assert.match(LIVE_SLATE_WORDS.oneStep, /Open full view shows the whole slate/)
 })
