@@ -99,7 +99,7 @@ async function gapToLaidOut(p, pairs) {
 }
 
 async function grip(p, selector) {
-  const handle = p.locator('#slateCanvas > svg ' + selector).filter({ visible: true }).first()
+  const handle = p.locator('#slateCanvas').locator(selector).filter({ visible: true }).first()
   await expect(handle).toBeVisible()
   const b = await handle.boundingBox()
   return { x: b.x + b.width / 2, y: b.y + b.height / 2 }

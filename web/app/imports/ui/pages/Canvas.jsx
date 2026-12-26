@@ -2328,18 +2328,19 @@ export default function Canvas() {
     cullView(cullEngine, { count: false })
     return () => uncullView(cullEngine)
   }, [cullEngine, viewOnly])
-  // A slate only looked at moves its camera as one composited layer (gpuCamera.mjs): a pan or a zoom moves the picture on
-  // the GPU and the slate is drawn again once it settles. Off (the <svg> back where it was) the moment the person may edit.
+  // The camera moves as one composited layer (gpuCamera.mjs): a pan or a zoom moves the picture on the GPU and the slate is
+  // drawn again once it settles. For a person who edits it waits for their pointer on the canvas and a quiet moment, and
+  // every press ends the move first.
   React.useEffect(() => {
-    if (!cullEngine || !viewOnly) return undefined
-    let gone = false
+    if (!cullEngine) return undefined
+    const wait = new AbortController()
     let gpu = null
-    composeCamera(cullEngine, { storage: () => globalThis.localStorage }).then((made) => {
-      if (gone) made?.destroy()
+    composeCamera(cullEngine, { storage: () => globalThis.localStorage, editor: !viewOnly, signal: wait.signal }).then((made) => {
+      if (wait.signal.aborted) made?.destroy()
       else gpu = made
     })
     return () => {
-      gone = true
+      wait.abort()
       try { gpu?.destroy() } catch { /* gone */ }
     }
   }, [cullEngine, viewOnly])

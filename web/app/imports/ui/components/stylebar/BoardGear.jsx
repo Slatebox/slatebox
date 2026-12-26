@@ -1,5 +1,6 @@
 import React from 'react'
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined'
+import { movesAsLayer } from '../../common/gpuCamera.mjs'
 
 // How far around the board the pointer still counts as over it (world units): the sides and foot,
 // and the band above it the pointer crosses on its way to the chip.
@@ -45,8 +46,11 @@ export default function BoardGear({ v2, frame, focused, layer, onChangeBoard }) 
     // A press on the canvas (a card held, a pan) puts the chip away until the pointer moves again after it.
     const down = (event) => { if (!event.target?.closest?.('.sb-gear')) { pressed.current = true; setNear(false) } }
     const up = () => { pressed.current = false }
+    // So does a wheel where the view moves as one layer (gpuCamera.mjs): the chip would stand still over it. Elsewhere it follows.
+    const wheel = () => { if (movesAsLayer(v2)) setNear(false) }
     element.addEventListener('pointermove', move)
     element.addEventListener('pointerdown', down, true)
+    element.addEventListener('wheel', wheel, { capture: true, passive: true })
     window.addEventListener('pointerup', up, true)
     window.addEventListener('pointercancel', up, true)
     // A pan or a zoom moves the board under the chip: it follows.
@@ -58,6 +62,7 @@ export default function BoardGear({ v2, frame, focused, layer, onChangeBoard }) 
       leave.current = null
       element.removeEventListener('pointermove', move)
       element.removeEventListener('pointerdown', down, true)
+      element.removeEventListener('wheel', wheel, { capture: true })
       window.removeEventListener('pointerup', up, true)
       window.removeEventListener('pointercancel', up, true)
       viewed?.disconnect()
