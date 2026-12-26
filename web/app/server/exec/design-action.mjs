@@ -34,6 +34,9 @@ const TAKES = Object.freeze({
   ownPhoto: { say: 'behind (true for behind everything)', read: { behind: yes } },
   swap: { say: 'other (what the new picture shows)', read: { other: text(60) } },
   crop: { say: 'by ("closer", "wider") with much, or shape ("square", "portrait", "landscape", "wide")', read: { by: pick(['closer', 'wider']), much, shape: pick(['square', 'portrait', 'landscape', 'wide']) } },
+  photoShape: { say: 'shape ("circle", "arch", "rounded", "heart", "torn", or "plain" for straight edges)', read: { shape: pick(['circle', 'arch', 'rounded', 'heart', 'torn', 'plain']) } },
+  mirror: { say: 'way ("across", or "down" for top to bottom)', read: { way: pick(['across', 'down']) } },
+  straighten: { say: 'by (degrees, 0 to 45 to the right, below 0 to the left): the photo turns in its frame, the frame stays', read: { by: number(-45, 45) } },
   fillPage: { say: 'nothing', read: {} },
   cutOut: { say: 'nothing', read: {} },
   fade: { say: 'to (0.1 to 1)', read: { to: number(0.1, 1) } },
@@ -47,7 +50,7 @@ const TAKES = Object.freeze({
   copyPage: { say: 'nothing', read: {} }, copyThing: { say: 'side', read: { side } }, remove: { say: 'nothing', read: {} },
   check: { say: 'nothing', read: {} }, download: { say: 'as ("pdf", "png", "svg", "pptx")', read: { as: pick(['pdf', 'png', 'svg', 'pptx']) } }, print: { say: 'nothing', read: {} },
 })
-const NEEDS = Object.freeze({ words: ['text'], rewrite: ['takes'], addWords: ['text'], background: ['color'], findPicture: ['query'], recolorDrawing: ['color'], textSize: ['by', 'size'], textStyle: ['fontWeight', 'fontStyle', 'textTransform'], size: ['width', 'turn'], move: ['way'], resize: ['by', 'times'], turn: ['by', 'to'], order: ['to'], fade: ['to'], crop: ['by', 'shape'] })
+const NEEDS = Object.freeze({ photoShape: ['shape'], words: ['text'], rewrite: ['takes'], addWords: ['text'], background: ['color'], findPicture: ['query'], recolorDrawing: ['color'], textSize: ['by', 'size'], textStyle: ['fontWeight', 'fontStyle', 'textTransform'], size: ['width', 'turn'], move: ['way'], resize: ['by', 'times'], turn: ['by', 'to'], order: ['to'], fade: ['to'], crop: ['by', 'shape'] })
 
 function readTakes(value) {
   if (!Array.isArray(value)) return undefined

@@ -12,6 +12,7 @@ import { BarButton, Pop, Sheet, useRoving } from '../stylebar/parts'
 import { drawingsHere } from '../../../api/common/design/parts.mjs'
 import { lazyQuiet as lazy } from '../../common/guarded'
 import { act, colorWord } from '../../../api/common/design/act.mjs'
+import { shapeAgain, shapeOn } from '../../../api/common/design/photo-shapes.mjs'
 import { plainColor } from '../../../api/common/svg-values.mjs'
 import { colorsOf } from '../../../api/common/design/palettes.mjs'
 import { designDrawingOf } from '../../../api/common/design-art/brief.mjs'
@@ -26,6 +27,10 @@ import './page-bar.css'
 
 const SwapPanel = lazy(() => import('./SwapPanel'))
 SwapPanel.what = 'Swap'
+const cropParts = () => import('./PhotoShapes')
+const CropBar = lazy(cropParts)
+const ShapeRow = lazy(() => cropParts().then(({ ShapeRow: row }) => ({ default: row })))
+CropBar.what = ShapeRow.what = 'Crop'
 
 const reason = (error) => error?.reason || error?.message || 'That did not work. Try again.'
 
@@ -36,15 +41,17 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
   const [said, setSaid] = React.useState('')
   const [problem, setProblem] = React.useState('')
   const [crop, setCrop] = React.useState(null) // the engine's crop, while one is open
-  const [zoom, setZoom] = React.useState(1)
+  const [look, setLook] = React.useState(null) // how close, how far turned, mirrored: shown until the crop is over
+  const opened = React.useRef(null) // the photo as it was when its crop was opened
+  const changing = React.useRef(false) // another shape is being put on: the crop closes and opens again
   const anchors = React.useRef({})
   const [asked, setAsked] = React.useState(null) // what the drawing should be, said in Ask Slatebox
   const stored = (v2?.getAllNodes?.() ?? []).map((node) => ({ options: node.options }))
   const pages = readPages(stored), picked = readSelected(stored, nodes.map((node) => node.options?.id ?? node.id), pages)
   const id = picked?.notes?.[0]?.id, phone = mode === 'phone'
   const fits = picked?.page && ['photo', 'drawing'].includes(picked.kind) && picked.notes.length === 1 && !picked.notes[0].isLocked && all !== id
-  React.useLayoutEffect(() => { onReady?.() }, [fits, Boolean(crop)]) // eslint-disable-line react-hooks/exhaustive-deps
-  useRoving(barRef, [mode, id, fits])
+  React.useLayoutEffect(() => { onReady?.() }, [fits, Boolean(look)]) // eslint-disable-line react-hooks/exhaustive-deps
+  useRoving(barRef, [mode, id, fits, Boolean(look)])
   React.useEffect(() => { setOpen(null); setSaid(''); setProblem('') }, [id])
   // the engine says when a crop opens and ends, by a double-click as much as by this bar
   React.useEffect(() => {
@@ -52,7 +59,12 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
     if (!events) return undefined
     const was = events.onPictureCrop
     let stop = null
-    events.onPictureCrop = (session) => { was?.(session); stop?.(); stop = session?.onChange(() => setZoom(session.zoom())) ?? null; if (session) setZoom(session.zoom()); setCrop(session) }
+    events.onPictureCrop = (session) => {
+      was?.(session); stop?.(); stop = null
+      const see = () => setLook({ zoom: session.zoom(), turn: session.crop().rotate ?? 0, mirrored: Boolean(session.crop().flipX) })
+      if (session) { stop = session.onChange(see); see(); if (!changing.current) opened.current = JSON.parse(JSON.stringify(v2.getNode(session.id)?.options ?? null)); changing.current = false } else if (!changing.current) { setLook(null); opened.current = null }
+      setCrop(session)
+    }
     return () => { stop?.(); events.onPictureCrop = was }
   }, [v2])
   const swappable = fits && picked.kind === 'drawing'
@@ -83,8 +95,29 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
     setOpen(null)
     try {
       const { openCrop } = await import('slateboxjs/design/content')
-      if (!openCrop(v2.getNode(id))) setProblem('That picture cannot be cropped here.')
-    } catch (error) { setProblem(reason(error)) }
+      if (!openCrop(v2.getNode(id))) { setLook(null); setProblem('That picture cannot be cropped here.') }
+    } catch (error) { setLook(null); setProblem(reason(error)) }
+  }
+  // A shape is on the slate at once, with the crop as far as it has come, one step to undo; then the crop goes on. Each shape is as
+  // large as the photo was when its crop was opened.
+  async function pickShape(what, input) {
+    const was = opened.current, from = was && { x: was.x ?? was.xPos, y: was.y ?? was.yPos, width: was.width, height: was.height }, part = crop?.crop()
+    const nodes = stored.map((node) => (node.options.id === id && part ? { options: { ...node.options, imageCrop: part } } : node))
+    const out = act(what, { ...input, ...(from && { from }) }, { slate: { nodes }, target: { page: page.id, ids: [id] }, pages })
+    if (!crop || !out?.ops?.length) { carry(out); return }
+    changing.current = true
+    crop.cancel()
+    await carry(out)
+    await startCrop()
+    // (somebody may have taken the photo away or locked it meanwhile: then no crop opens again)
+    setTimeout(() => { if (changing.current) { changing.current = false; opened.current = null; setLook(null) } }, 1500)
+  }
+  /** Cancel puts back what the photo was when its crop was opened, a shape chosen meanwhile too. */
+  function cancelCrop() {
+    const was = opened.current, o = picked.notes[0]
+    crop.cancel()
+    if (!was || (o.shape === was.shape && o.vectorPath === was.vectorPath && o.width === was.width && o.height === was.height)) return
+    carry({ say: 'The photo is as it was.', ops: [{ kind: 'update_nodes', target: { ids: [id] }, changes: { x: was.x ?? was.xPos, y: was.y ?? was.yPos, width: was.width, height: was.height, shape: shapeAgain(was), design: { crop: was.imageCrop ?? null } } }] })
   }
   const close = (refocus) => { const was = open; setOpen(null); if (refocus && was) anchors.current[was]?.focus() }
   const toggle = (key) => (phone ? setPhoneSheet?.(phoneSheet === key ? null : key) : setOpen((was) => (was === key ? null : key)))
@@ -95,9 +128,12 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
   const hexes = [...new Set([ink, ...others, paper].filter(Boolean))].slice(0, 8)
   const faint = Number(picked.notes[0].opacity ?? 1) < 1
   const panel = {
-    crop: () => <div className="sb-menu sb-plain-rows" role="group" aria-label="Crop">{[
-      row('closer', 'Closer', () => run('crop', {})), row('wider', 'Wider', () => run('crop', { by: 'wider' })), row('square', 'Square', () => run('crop', { shape: 'square' })), row('tall', 'Tall', () => run('crop', { shape: 'portrait' })),
-    ]}</div>,
+    crop: () => <>
+      <React.Suspense fallback={<p className="sb-page-words" role="status">Opening…</p>}><ShapeRow named now={shapeOn(picked.notes[0])} onPick={(what, input) => { shut(); run(what, input) }} /></React.Suspense>
+      <div className="sb-menu sb-plain-rows" role="group" aria-label="Crop">{[
+        row('by-hand', 'Move, straighten or mirror', startCrop), row('closer', 'Closer', () => run('crop', {})), row('wider', 'Wider', () => run('crop', { by: 'wider' })),
+      ]}</div>
+    </>,
     colors: () => <div className="sb-page-panel sb-thing-colors" data-thing-panel="colors">
       <div className="sb-thing-chips" role="group" aria-label="The page's colors">{hexes.map((hex) => <button key={hex} type="button" className="sb-thing-chip" style={{ background: plainColor(hex) }} aria-label={`Make it ${colorWord(hex)}`} title={hex} onClick={() => run('recolorDrawing', { color: hex, said: colorWord(hex).toLowerCase() })} />)}</div>
       <label className="sb-page-color">Another color<ColorInput key={id} value={main ?? Object.values(tokens)[0] ?? ink} begin={pickColor} data-thing-color="" /></label>
@@ -121,13 +157,8 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
     {problem && <p className="sb-error" role="alert">{problem}</p>}
   </>
   const what = kind === 'photo' ? 'photo' : 'drawing'
-  if (crop) {
-    return <div ref={barRef} className="sb-style-bar" data-mode={mode} role="toolbar" aria-label="Crop the photo" data-crop-bar="">
-      <label className="sb-thing-zoom">Closer<input type="range" min="1" max="4" step="0.02" value={Math.min(4, Math.max(1, zoom))} onChange={(event) => crop.zoomTo(Number(event.target.value))} aria-label="How close" /></label>
-      <span className="sb-sep" aria-hidden />
-      <BarButton label="Put the crop back as it was" tip={false} onClick={() => crop.cancel()}>Cancel</BarButton>
-      <BarButton label="Keep this crop" tip={false} className="sb-ask" onClick={() => crop.keep()} data-crop-keep="">Done</BarButton>
-    </div>
+  if (look) {
+    return <><React.Suspense fallback={null}><CropBar crop={crop} look={look} now={shapeOn(picked.notes[0])} mode={mode} barRef={barRef} onPick={pickShape} onCancel={cancelCrop} onReady={onReady} /></React.Suspense>{lines}</>
   }
   if (phone) {
     const key = (name, label, icon, press) => <BarButton key={name} label={label} tip={false} className="sb-phone-btn" expanded={phoneSheet === name} onClick={press ?? (() => toggle(name))}>{icon}{label}</BarButton>

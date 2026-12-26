@@ -22,7 +22,7 @@ const does = (nodes, text, { on = null, page = 'inv', ...more } = {}) => {
   return { asked, out: runDesignAction(asked.id, asked.input, { slate: { nodes }, ...asked, ...more }) }
 }
 // what has to be selected, or waiting, for a row's sentence to mean anything
-const SELECT = { rewrite: ['inv-line'], font: ['inv-line'], textSize: ['inv-line'], textStyle: ['inv-line'], color: ['inv-line'], swap: ['sto-photo'], crop: ['sto-photo'], fillPage: ['sto-photo'], cutOut: ['sto-photo'], fade: ['inv-bird'],
+const SELECT = { rewrite: ['inv-line'], font: ['inv-line'], textSize: ['inv-line'], textStyle: ['inv-line'], color: ['inv-line'], swap: ['sto-photo'], crop: ['sto-photo'], photoShape: ['sto-photo'], mirror: ['sto-photo'], straighten: ['sto-photo'], fillPage: ['sto-photo'], cutOut: ['sto-photo'], fade: ['inv-bird'],
   redraw: ['inv-bird'], move: ['inv-bird'], resize: ['inv-bird'], turn: ['inv-bird'], order: ['inv-bird'], align: ['inv-line', 'inv-date', 'inv-place'], space: ['inv-line', 'inv-date', 'inv-place'], group: ['inv-line', 'inv-date', 'inv-place'], copyThing: ['inv-bird'] }
 const CHOOSING = [{ name: 'Bird' }, { name: 'Quiet' }, { name: 'Meadow', also: ['green'] }]
 

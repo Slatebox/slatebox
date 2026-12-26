@@ -1,0 +1,177 @@
+// The photo's bar: a photo in a shape, mirrored, straightened. Each sentence is read against a real page as it is stored, and what
+// it does is applied by the engine's own code.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { applyPlanToJSON } from 'slateboxjs/operations'
+import { validateShapePath } from 'slateboxjs/shapes'
+import { cropIn, flip, turnTo, viewOf, cropOf } from 'slateboxjs/design/content'
+import { matchDesignAction, runDesignAction, sentencesFor } from '../web/app/imports/api/common/design/actions.mjs'
+import { boxOf, optionsOf, readPages, readSelected } from '../web/app/imports/api/common/design/pages.mjs'
+import { smallPage } from '../web/app/imports/api/common/design/shown.mjs'
+import { shapeValue } from '../web/app/imports/api/common/design/photo-shapes.mjs'
+import { DESIGN_FONTS_HERE, invitation, story } from './fixtures/design-page.mjs'
+
+const applied = (nodes, operations) => applyPlanToJSON({ options: { id: 'slate' }, nodes: structuredClone(nodes) }, { message: 'Done.', operations }, { fonts: DESIGN_FONTS_HERE }).slate.nodes
+const photoIn = (nodes) => optionsOf(nodes).find((o) => o.id === 'sto-photo')
+const read = (text, nodes = story(), on = ['sto-photo']) => { const pages = readPages(nodes); return matchDesignAction(text, { pages, page: 'sto', selected: on && readSelected(nodes, on, pages) }) }
+const ask = (text, nodes = story(), on = ['sto-photo']) => {
+  const asked = read(text, nodes, on)
+  assert.ok(asked, `nothing was read in "${text}"`)
+  const out = runDesignAction(asked.id, asked.input, { slate: { nodes }, ...asked }), after = out?.ops ? applied(nodes, out.ops) : nodes
+  return { asked, out, nodes: after, o: photoIn(after) }
+}
+const press = (id, input, nodes) => { const out = runDesignAction(id, input, { slate: { nodes }, target: { ids: ['sto-photo'], page: 'sto' } }); return { out, nodes: out.ops ? applied(nodes, out.ops) : nodes } }
+const with_ = (more) => story().map((node) => (node.options.id === 'sto-photo' ? { options: { ...node.options, ...more } } : node))
+const SIZE = { width: 1600, height: 1200 }
+/** Nothing is squashed: the part that shows has the frame's proportions, and lies in the photo. */
+function sound(o) {
+  const box = boxOf(o), c = o.imageCrop
+  assert.ok(Math.abs((c.w * SIZE.width) / (c.h * SIZE.height) / (box.width / box.height) - 1) < 0.005, `not squashed: ${JSON.stringify([c, box])}`)
+  assert.ok(c.x >= 0 && c.y >= 0 && c.x + c.w <= 1.000001 && c.y + c.h <= 1.000001)
+}
+
+test('"Crop this photo to a circle" ends in a circle', () => {
+  const { o, out } = ask('Crop this photo to a circle')
+  assert.equal(o.shape, 'circle')
+  assert.equal(o.width, o.height)
+  assert.equal(out.say, 'The photo is in a circle now.')
+  sound(o)
+})
+test('"Mirror it" mirrors the photo in its frame', () => {
+  const { o, nodes } = ask('Mirror it')
+  assert.equal(o.imageCrop.flipX, true)
+  sound(o)
+  assert.ok(!photoIn(ask('mirror it', nodes).nodes).imageCrop.flipX, 'and back')
+  assert.equal(ask('flip the photo top to bottom').o.imageCrop.flipY, true)
+})
+test('"Straighten it a little" turns the photo in its frame, and the frame stays', () => {
+  const { o, out } = ask('Straighten it a little')
+  assert.equal(o.imageCrop.rotate, 2)
+  assert.equal(o.rotate?.rotationAngle ?? 0, 0)
+  assert.deepEqual(boxOf(o), boxOf(photoIn(story())))
+  assert.match(out.say, /^Turned the photo 2 degrees to the right inside its frame\. Move the slider/)
+  sound(o)
+  // what the slider writes is the same change with another amount
+  const again = press('straighten', { [out.slider.key]: -7.5 }, story())
+  assert.equal(photoIn(again.nodes).imageCrop.rotate, -7.5)
+})
+
+test('every way to say it leads to its shape', () => {
+  for (const [text, shape] of Object.entries({
+    'put the photo in a circle': 'circle', 'make it round': 'circle', 'put it in an arch': 'arch', 'cut the picture into a heart': 'heart', 'make this photo a heart': 'heart', 'give it rounded corners': 'rounded', 'round the corners': 'rounded',
+    'give it torn edges': 'torn', 'tear the edges': 'torn', 'give the photo straight edges': 'plain', 'take the circle off': 'plain', 'remove the shape': 'plain',
+  })) assert.deepEqual([read(text)?.id, read(text)?.input.shape], ['photoShape', shape], text)
+  for (const [text, input] of Object.entries({ 'straighten the photo 3 degrees to the left': { by: -3 }, 'straighten it by 1.5 degrees': { by: 1.5 }, 'turn it 5 degrees in its frame': { by: 5 } })) assert.deepEqual([read(text)?.id, read(text)?.input], ['straighten', input], text)
+})
+
+test('what is not said of a photo is read as before', () => {
+  assert.equal(read('tilt it a little').id, 'turn')
+  assert.equal(read('crop it to a square').id, 'crop')
+  assert.equal(read('turn it upside down').id, 'turn')
+  // a drawing has no crop: the agent reads it
+  const nodes = [...invitation(), ...story()], pages = readPages(nodes), bird = readSelected(nodes, ['inv-bird'], pages)
+  for (const text of ['mirror it', 'put it in a circle', 'give it torn edges']) assert.equal(matchDesignAction(text, { pages, page: 'inv', selected: bird }), null, text)
+  assert.equal(matchDesignAction('straighten it', { pages, page: 'inv', selected: bird })?.id, 'turn')
+  for (const text of ['put the names in a circle', 'draw a heart', 'add a circle']) assert.notEqual(read(text)?.id, 'photoShape', text)
+})
+
+test('each shape is an outline the canvas takes, drawn for the box it is in', () => {
+  for (const box of [{ width: 900, height: 900 }, { width: 1500, height: 300 }, { width: 200, height: 1400 }, { width: 24, height: 24 }]) for (const shape of ['arch', 'rounded', 'heart', 'torn']) {
+    const nodes = with_(box), { nodes: after, out } = press('photoShape', { shape }, nodes), o = photoIn(after)
+    const [{ changes }] = out.ops.slice(-1)
+    assert.deepEqual(validateShapePath(changes.shape.d), { ok: true }, `${shape} at ${box.width} x ${box.height}`)
+    assert.equal(o.shape, 'custom')
+    assert.match(press('photoShape', { shape }, after).out.say, /already\.$/, 'the shape it wears is known')
+    const was = boxOf(photoIn(nodes)), now = boxOf(o)
+    assert.ok(now.x >= was.x - 0.1 && now.y >= was.y - 0.1 && now.x + now.width <= was.x + was.width + 0.1 && now.y + now.height <= was.y + was.height + 0.1, 'never larger than it was')
+    sound(o)
+  }
+})
+
+test('one shape after another, from the box the crop was opened with, never gets smaller and smaller', () => {
+  const from = boxOf(photoIn(story()))
+  let nodes = story()
+  for (const shape of ['circle', 'arch', 'heart', 'arch', 'circle', 'plain']) ({ nodes } = press('photoShape', { shape, from }, nodes))
+  const { x, y, width, height } = boxOf(photoIn(nodes))
+  assert.deepEqual({ x, y, width, height }, { x: from.x, y: from.y, width: from.width, height: from.height })
+  assert.equal(photoIn(nodes).shape, 'rectangle')
+})
+
+test('a square has corners: a circle gives way to it, rounded corners stay', () => {
+  assert.equal(ask('crop it to a square', ask('put it in a circle').nodes).o.shape, 'rectangle')
+  const round = ask('crop it to a portrait', ask('give it rounded corners').nodes).o
+  assert.equal(round.shapeRef.name, 'Rounded corners')
+  sound(round)
+})
+
+test('mirrored and turned stay so when it is cropped, put in a shape, or fills the page', () => {
+  const nodes = ask('straighten it 4 degrees to the left', ask('mirror it').nodes).nodes
+  assert.deepEqual([photoIn(nodes).imageCrop.flipX, photoIn(nodes).imageCrop.rotate], [true, -4])
+  for (const text of ['crop it closer', 'put it in a heart', 'crop it to a square', 'fill the page with it']) {
+    const { o } = ask(text, nodes)
+    assert.deepEqual([o.imageCrop.flipX, o.imageCrop.rotate], [true, -4], text)
+    sound(o)
+  }
+  assert.equal(ask('fill the page with it', ask('put it in a circle').nodes).o.shape, 'rectangle', 'a photo over the whole page has straight edges')
+})
+
+test('the part that shows is the one the engine would show: no empty corner', () => {
+  for (const box of [{ width: 900, height: 900 }, { width: 900, height: 300 }, { width: 300, height: 900 }]) for (const to of [-45, -7.5, 0.5, 12, 45]) {
+    const o = photoIn(press('straighten', { to }, with_(box)).nodes), c = o.imageCrop, frame = boxOf(o)
+    const engine = cropOf(turnTo(viewOf({ ...c, rotate: 0 }, SIZE, frame), SIZE, frame, to), SIZE, frame)
+    // (written by us, then held by the engine: nothing has to move)
+    const held = cropOf(viewOf(c, SIZE, frame), SIZE, frame)
+    for (const key of ['x', 'y', 'w', 'h']) { assert.ok(Math.abs(held[key] - c[key]) < 2e-4, `${key} ${held[key]} ${c[key]}`); assert.ok(engine.w + 2e-4 >= c.w) }
+    assert.deepEqual(cropIn(c, SIZE, frame), c)
+  }
+  const crop = { x: 0.2, y: 0.1, w: 0.5, h: 0.6667, rotate: 5 }, frame = { width: 900, height: 900 }, engine = cropOf(flip(viewOf(crop, SIZE, frame), true), SIZE, frame)
+  const ours = photoIn(press('mirror', {}, with_({ imageCrop: crop })).nodes).imageCrop
+  assert.deepEqual([ours.rotate, ours.flipX], [engine.rotate, engine.flipX])
+})
+
+test('a frame that is tilted is put straight first; a locked photo and an empty place say why not', () => {
+  const { o } = ask('straighten it', with_({ rotate: { rotationAngle: 8 } }))
+  assert.equal(Number(o.rotate?.rotationAngle ?? o.rotationAngle ?? 0), 0)
+  assert.ok(!o.imageCrop?.rotate)
+  for (const text of ['put it in a circle', 'mirror it', 'straighten it a little']) assert.match(ask(text, with_({ isLocked: true })).out.say, /locked/, text)
+  for (const text of ['mirror it', 'straighten it a little']) assert.match(ask(text, with_({ image: undefined })).out.say, /no photo in that place yet/, text)
+  assert.equal(ask('put it in a circle', with_({ image: undefined })).o.shape, 'circle', 'an empty place may have its shape before its photo')
+})
+
+test('another size of the page keeps a circle round and draws an arch for its new box', () => {
+  for (const text of ['make it square', 'make it A5']) {
+    for (const said of ['put it in a circle', 'put it in a heart']) { const o = photoIn(ask(text, ask(said).nodes, ['sto']).nodes); assert.ok(Math.abs(o.width / o.height - 1) < 0.01, `${said}, ${text}: ${o.width} x ${o.height}`) }
+    const o = photoIn(ask(text, ask('give it rounded corners').nodes, ['sto']).nodes)
+    assert.equal(o.shapeRef.name, 'Rounded corners')
+    assert.ok(o.image && o.imageCrop)
+  }
+})
+
+test('the page drawn small shows the same shape, turn and mirror', () => {
+  const small = (nodes) => smallPage(nodes, readPages(nodes)[0]).notes.find((note) => note.photo).photo
+  assert.equal(small(story()).clip, undefined)
+  assert.equal(small(ask('put it in a circle').nodes).clip, 'circle(450px)')
+  assert.match(small(ask('give it torn edges').nodes).clip, /^path\("M[\d .L-]+Z"\)$/)
+  assert.equal(small(ask('mirror it').nodes).crop.flipX, true)
+  const page = readFileSync(new URL('../web/app/imports/ui/components/make/StarterPage.jsx', import.meta.url), 'utf8')
+  assert.match(page, /clipPath: clip/)
+  assert.match(page, /rotate\(\$\{Number\(part\.rotate\) \|\| 0\}deg\) scale/)
+})
+
+test('a circle is one of the sentences to press, and there are never more than four', () => {
+  const nodes = story(), pages = readPages(nodes), says = sentencesFor(readSelected(nodes, ['sto-photo'], pages), { pages })
+  assert.ok(says.length <= 4)
+  assert.ok(says.some(({ ask: text }) => read(text)?.id === 'photoShape'))
+})
+
+test('the example in the docs is what the canvas takes', () => {
+  const docs = readFileSync(new URL('../docs/designs-for-agents.md', import.meta.url), 'utf8'), part = docs.slice(docs.indexOf('## A photo in a shape'))
+  const [, shape, crop] = /changes: \{ (shape: 'circle', width: 400, height: 400), design: \{ (crop: \{[^}]*\}) \} \}/.exec(part)
+  assert.equal(shape, "shape: 'circle', width: 400, height: 400")
+  const values = JSON.parse(crop.replace(/^crop: /, '').replace(/(\w+):/g, '"$1":'))
+  const o = photoIn(applied(story(), [{ kind: 'update_nodes', target: { ids: ['sto-photo'] }, changes: { shape: 'circle', width: 400, height: 400, design: { crop: values } } }]))
+  assert.deepEqual(o.imageCrop, values)
+  sound(o)
+  assert.ok(part.includes(shapeValue('arch', { width: 400, height: 500 }).d))
+})

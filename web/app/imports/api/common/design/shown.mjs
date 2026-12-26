@@ -7,6 +7,7 @@ import { applyPlanToJSON } from 'slateboxjs/operations'
 import { besidePage } from './act.mjs'
 import { FAMILIES } from './fonts/catalog.mjs'
 import { boxOf, readPages } from './pages.mjs'
+import { clipFor } from './photo-shapes.mjs'
 
 const FONTS = FAMILIES.map(({ name }) => name)
 /** The slate's notes with operations on them; the ones handed in are not touched. */
@@ -106,7 +107,7 @@ export function canvasOf(shown, only = null) {
 const INK = (o) => o.fontColor ?? o.foregroundColor ?? '#1b1f1d'
 const clear = (color) => !color || ['transparent', 'none'].includes(String(color).toLowerCase())
 /** A photo and the part of it that shows, from 0 to 1. Only an address of ours or a web one is ever drawn. */
-const photo = (o) => (/^(?:https?:\/\/|\/|data:image\/)[^"'()\\\s]+$/.test(String(o.image ?? '')) ? { src: o.image, crop: o.imageCrop ?? null } : null)
+const photo = (o) => (/^(?:https?:\/\/|\/|data:image\/)[^"'()\\\s]+$/.test(String(o.image ?? '')) ? { src: o.image, crop: o.imageCrop ?? null, ...(clipFor(o, boxOf(o)) && { clip: clipFor(o, boxOf(o)) }) } : null)
 /** A page as make/StarterPage.jsx draws one: { shape, notes }, everything measured from its own corner. */
 export function smallPage(nodes, page) {
   const notes = nodes.map((node) => node?.options).filter((o) => o && page.parts.some(({ id }) => id === o.id)).flatMap((o) => {

@@ -58,6 +58,22 @@ await slatebox.slates.applyOperations({ shareId, expectedRevision: revision, pla
 
 96 slate units are one inch, and one unit is one pixel of a page for a screen. Check it with `designs.check`.
 
+## A photo in a shape, mirrored, level
+
+These are ordinary changes to the photo's note. `shape` is its frame: `circle`, or an outline of your own as one SVG path in the
+note's own proportions. `design.crop` is the part of the photo that shows, in fractions of it, with `flipX` for a mirror and
+`rotate` in degrees. It is written whole, so read it first (`slates.get`) and send all of it back. A circle needs a box as wide
+as it is high, and for a photo of 1600 x 1200 a square part is `w: 0.6`, `h: 0.8`: the part has the box's proportions.
+
+```js
+await slatebox.slates.applyOperations({ shareId, expectedRevision: revision, plan: { message: 'The photo in a circle, mirrored and level', operations: [
+  { kind: 'update_nodes', target: { ids: ['photo'] }, changes: { shape: 'circle', width: 400, height: 400, design: { crop: { x: 0.2, y: 0.1, w: 0.6, h: 0.8, flipX: true, rotate: 2 } } } },
+] } })
+```
+
+An arch for a box of 400 x 500 is `shape: { name: 'Arch', d: 'M0 500V200A200 200 0 0 1 400 200V500Z' }`. Keep a turned part well
+inside the photo, or its corners show nothing: at `rotate: 2` leave at least 0.05 free on each side.
+
 ## What to know before you promise something
 
 - **A file is made in the browser.** `designs.export` answers a link and what to press, and `file: null`. Give the person both. The

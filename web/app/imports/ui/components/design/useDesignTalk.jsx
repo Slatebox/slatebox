@@ -270,6 +270,6 @@ function usePageNear(slateNow, readFrame) {
 const looksOf = (engine, ids) => {
   const own = engine?.getNode?.(ids[0])?.options, page = own?.page ? own.id : own?.pageId
   return page ? JSON.stringify(engine.getAllNodes().map(({ options: o }) => o).filter((o) => o.id === page || o.pageId === page)
-    .map((o) => [o.id, o.page, o.width, o.height, o.text, o.backgroundColor, o.foregroundColor, o.fontFamily, o.fontSize, o.image, o.imageCrop, o.artwork?.tokens])) : ''
+    .map((o) => [o.id, o.page, o.width, o.height, o.text, o.backgroundColor, o.foregroundColor, o.fontFamily, o.fontSize, o.image, o.imageCrop, o.image && o.shape, o.image && o.vectorPath, o.artwork?.tokens])) : ''
 }
 const Letter = () => <Box sx={{ width: '100%', height: '100%', display: 'grid', placeItems: 'center', fontFamily: 'Georgia, serif', fontSize: 18, fontWeight: 700 }}>T</Box>

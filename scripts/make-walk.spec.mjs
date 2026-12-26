@@ -435,6 +435,9 @@ test('by chat: every change to a page and what is on it', async ({ page }) => {
   await shot(page, 'chat-ownPhoto', 900)
   const P = [photo.id]
   await chat('crop', P, 'crop it closer', (all, was) => (of(all, photo.id).imageCrop?.w ?? 1) < (of(was, photo.id).imageCrop?.w ?? 1))
+  await chat('photoShape', P, 'put the photo in a circle', (all) => of(all, photo.id).shape === 'circle')
+  await chat('mirror', P, 'mirror it', (all) => of(all, photo.id).imageCrop?.flipX === true)
+  await chat('straighten', P, 'straighten it a little', (all) => of(all, photo.id).imageCrop?.rotate === 2)
   await chat('fillPage', P, 'fill the page with it', (all) => { const o = of(all, photo.id), p = of(all, front.id); return round(o.width) >= round(p.width) && round(o.height) >= round(p.height) })
   await chat('fade', P, 'fade it', (all) => Number(of(all, photo.id).opacity) < 1)
   await chat('swap', P, 'swap it for another', async () => page.locator('[data-chat-card="photos"] button, [data-photos-choose]').last().isVisible(), { undo: false })
@@ -610,7 +613,7 @@ test('by hand: every change to a page and what is on it', async ({ page, browser
     await hand('swap', P, async () => { await addPhoto(page, thing.getByRole('button', { name: /^Swap/ })) }, (all) => all.some((o) => o.image), { undo: false })
     await hand('crop', P, async () => {
       if (PHONE) { await press(thing.getByRole('button', { name: 'Crop' })); await press(page.locator('[data-thing-row="closer"]')); return }
-      await press(page.locator('[data-thing-crop]')); await expect(page.locator('[data-crop-bar]')).toBeVisible({ timeout: 20000 }); await page.locator('[data-crop-bar] input[type="range"]').fill('2'); await shot(page, 'hand-crop'); await press(page.locator('[data-crop-keep]'))
+      await press(page.locator('[data-thing-crop]')); await expect(page.locator('[data-crop-bar]')).toBeVisible({ timeout: 20000 }); await page.locator('[data-crop-bar] input[aria-label="How close"]').fill('2'); await shot(page, 'hand-crop'); await press(page.locator('[data-crop-keep]'))
     }, (all) => (all.find((o) => o.image).imageCrop?.w ?? 1) < 0.9)
     await hand('fillPage', P, () => thingMore('fill'), (all) => { const o = all.find((one) => one.image), p = of(all, front.id); return round(o.width) >= round(p.width) })
     await shot(page, 'hand-photo')

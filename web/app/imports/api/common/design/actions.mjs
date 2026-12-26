@@ -32,7 +32,7 @@ export function sentencesFor(selected, { pages = [], can = {} } = {}) {
     if (!page.parts.length) return [say('Add a headline', 'add "Your headline"'), say('Use our photo'), say('Put it on dark green')]
     return [say('Make it warmer'), ...(photo ? [say('Try other colors')] : [say('Use our photo')]), ...(other ? [say(`Make a ${other} of it`, `a ${other} of this`)] : []), page.size.unit === 'px' ? say('Download it') : say('Get it ready to print')]
   }
-  if (kind === 'photo') return [...(can.cutOut ? [say('Cut it out')] : [say('Crop it closer')]), say('Swap it for another'), ...(page ? [say('Fill the page', 'fill the page with it')] : [])]
+  if (kind === 'photo') return [...(can.cutOut ? [say('Cut it out')] : [say('Crop it closer')]), say('Swap it for another'), ...(page ? [say('Put it in a circle'), say('Fill the page', 'fill the page with it')] : [])]
   if (kind === 'words') return page ? [say('Another font'), ...(thisIsTop(page, notes[0]) ? [say('Make it bigger', 'bigger')] : [say('Match the names', page.parts.some((o) => /&| and /.test(o.text ?? '')) ? 'match the names' : 'match the headline')]), say('Change the color', 'another color')] : []
   if (kind === 'drawing') return [say('Draw it again'), say('Use our colors'), say('Bigger')]
   if (kind === 'several') return page ? [say('Line them up'), ...(notes.length > 2 ? [say('Space them evenly')] : []), say('Group them')] : []
@@ -50,7 +50,7 @@ export function actionsFor(selected, { can = {} } = {}) {
 /** What to press by hand, for a sentence nothing here matched while no agent is on: never "I cannot do that". */
 export function byHand(selected) {
   const kind = selected?.kind
-  if (kind === 'photo') return 'By hand: Crop and Swap are above the photo, and its corners make it bigger.'
+  if (kind === 'photo') return 'By hand: Crop, with its shapes, and Swap are above the photo, and its corners make it bigger.'
   if (kind === 'words') return 'By hand: the font, size and color are above the words. Double-click them to type.'
   if (kind === 'drawing') return 'By hand: Swap and Colors are above the drawing, and its corners make it bigger.'
   if (kind === 'page') return 'By hand: Size, Look and Download are in the page’s bar. Double-click any words to change them.'

@@ -221,7 +221,7 @@ for (const [name, view] of [['1440', desk(1440, 900)], ['390', phone]]) test(`a 
     await page.locator('[data-thing-crop]').click()
     const cropping = page.locator('[data-crop-bar]')
     await expect(cropping).toBeVisible({ timeout: 30000 })
-    await cropping.locator('input[type="range"]').fill('2')
+    await cropping.locator('input[aria-label="How close"]').fill('2')
     await shot(page, `thing-cropping-${name}`)
     await page.locator('[data-crop-keep]').click()
     await expect(cropping).toHaveCount(0)

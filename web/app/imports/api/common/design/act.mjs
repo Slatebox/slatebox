@@ -14,6 +14,7 @@ import { designDrawingOf } from '../design-art/brief.mjs'
 import { findFonts, fontNamed, goesWith } from './fonts/find.mjs'
 import { asLight, colorsOf, lightOf, lighter, paletteNamed, readableStill, repaint, threePalettes } from './palettes.mjs'
 import { cutTo } from './behind.mjs'
+import { boxFor, insideBox, keepsSides, lying, mirrored, photoShape, reshaped, shapeOn, shapeValue, turnOf, turnedPart } from './photo-shapes.mjs'
 import { boxOf, isLogo, kindOf, optionsOf, readPages, setOf, sizesOf, spoken, sizeWords, stampPage, thingsSaid, wordAt, wordsOf } from './pages.mjs'
 import { differing } from './differ.mjs'
 import { PANEL, VEIL, linesOn, partsChanged, pieceOf, sizeMark, sizesRenamed } from './piece.mjs'
@@ -46,6 +47,7 @@ function called(notes) {
 }
 const open = (notes) => notes.filter((o) => !o.isLocked)
 const lockedOn = (page) => [page.options, ...page.parts].filter((o) => o.isLocked)
+const NO_PHOTO = { say: 'There is no photo in that place yet. Add one first.' }
 const LOCKED = { say: 'That is locked, so I left it. Unlock it first.' }
 
 /** Clear of every note: the place right of this box, on its own row, for a box this size. */
@@ -81,7 +83,7 @@ function panelOps(page, panel, at, newId, on, group) {
 function partOf(o, page) {
   const box = boxOf(o), kind = kindOf(o), art = kind === 'drawing', words = wordsOf(o) && !filled(o), grid = art && !o.rotate?.rotationAngle ? gridOf({ svg: o.svgContent, fit: o.artwork?.fit, align: o.artwork?.align, tokens: o.artwork?.tokens }, box) : null
   return {
-    id: o.id, box, art, said: Boolean(wordsOf(o)), keeps: isLogo(o), stretch: (kind === 'photo' && !isLogo(o)) || (kind === 'note' && !o.svgContent), words: words ? (['left', 'right'].includes(o.textXAlign) ? o.textXAlign : 'middle') : null,
+    id: o.id, box, art, said: Boolean(wordsOf(o)), keeps: isLogo(o) || (kind === 'photo' && keepsSides(o)), stretch: (kind === 'photo' && !isLogo(o) && !keepsSides(o)) || (kind === 'note' && !o.svgContent), words: words ? (['left', 'right'].includes(o.textXAlign) ? o.textXAlign : 'middle') : null,
     ...(words && { ink: lettersOf(o), set: setterOf(o), trims: !o.textBox, size: Number(o.fontSize) || 14, color: o.fontColor || o.foregroundColor }), ...(kind === 'note' && { fill: o.fillGradient ? null : o.backgroundColor }),
     ...(grid && { grid, runsOff: grid.ends, ink: { x: box.x + box.width * grid.ink.x, y: box.y + box.height * grid.ink.y, width: box.width * grid.ink.width, height: box.height * grid.ink.height }, elastic: box.width > page.box.width * 0.95 && box.height > page.box.height * 0.95 && isPlain(o.svgContent) }),
   }
@@ -122,7 +124,7 @@ function resizeOps(page, size, at, newId, ids = (id) => id, group = page.options
           if (svg) changes.artwork = { svg, fit: o.artwork?.fit ?? 'meet', align: o.artwork?.align ?? 'xMidYMid', ...(o.artwork?.tokens && { tokens: o.artwork.tokens }) }
           else [changes.x, changes.y, changes.width, changes.height] = [changes.x - (box.width / box.crop[2]) * box.crop[0], changes.y - (box.height / box.crop[3]) * box.crop[1], box.width / box.crop[2], box.height / box.crop[3]].map((n) => round(n))
         }
-        if (kindOf(o) === 'photo' && !isLogo(o)) { const crop = coverCrop(o, box); if (crop) changes.design = { crop } }
+        if (kindOf(o) === 'photo' && !isLogo(o)) { const crop = coverCrop(o, box), shape = reshaped(o, box); if (crop) changes.design = { crop }; if (shape) changes.shape = shape }
         return update([ids(box.id)], changes)
       }),
       ...(anew && old.length ? [{ kind: 'delete_nodes', target: { ids: old.map((o) => ids(o.id)) } }] : []),
@@ -134,7 +136,7 @@ const asPage = ({ width, height, said = '' }) => (/px$/.test(said) ? { unit: 'px
 const UNIT = { px: 1, in: 96, mm: 96 / 25.4 }
 const inBox = (page) => ({ width: page.w * UNIT[page.unit], height: page.h * UNIT[page.unit], page })
 
-/** The part of a photo that fills a frame without squashing it, about the middle it shows now. */
+/** The part of a photo that fills a frame without squashing it, about the middle it shows now, turned and mirrored as it is. */
 export function coverCrop(o, frame, closer = 1) {
   const W = Number(o.imageOrigWidth), H = Number(o.imageOrigHeight)
   if (!(W > 0 && H > 0 && frame.width > 0 && frame.height > 0)) return null
@@ -142,7 +144,8 @@ export function coverCrop(o, frame, closer = 1) {
   const most = across > 1 ? [1, 1 / across] : [across, 1]
   const [w, h] = most.map((n) => within(n / closer, 0.02, 1))
   const cx = now ? now.x + now.w / 2 : 0.5, cy = now ? now.y + now.h / 2 : 0.5
-  return { x: round(within(cx - w / 2, 0, 1 - w), 5), y: round(within(cy - h / 2, 0, 1 - h), 5), w: round(w, 5), h: round(h, 5) }
+  if (now?.rotate) { const part = turnedPart({ W, H }, frame, { middle: { x: cx, y: cy }, width: w * W, rotate: now.rotate }), down = (n) => Math.floor(n * 1e5) / 1e5; return { x: round(part.x, 5), y: round(part.y, 5), w: down(part.w), h: down(part.h), ...lying(now) } }
+  return { x: round(within(cx - w / 2, 0, 1 - w), 5), y: round(within(cy - h / 2, 0, 1 - h), 5), w: round(w, 5), h: round(h, 5), ...lying(now ?? {}) }
 }
 /** How closely a photo is cropped: 1 shows as much as the frame can. */
 export function cropCloser(o) {
@@ -788,22 +791,52 @@ const ACTS = {
     const box = boxOf(o), now = cropCloser(o)
     if (!coverCrop(o, box)) return { say: 'I cannot tell how large that picture is. Press Crop above it and drag.' }
     if (input.shape) {
-      const [a, b] = { square: [1, 1], portrait: [4, 5], landscape: [3, 2], wide: [16, 9] }[input.shape]
-      const width = Math.min(box.width, (box.height * a) / b), height = (width * b) / a
-      const next = { x: round(box.x + (box.width - width) / 2), y: round(box.y + (box.height - height) / 2), width: round(width), height: round(height) }
-      return { ops: [update([o.id], { ...next, design: { crop: coverCrop(o, next, now) } })], say: `Cropped to a ${input.shape === 'wide' ? 'wide picture' : input.shape}.` }
+      const next = insideBox(input.from ?? box, { square: [1, 1], portrait: [4, 5], landscape: [3, 2], wide: [16, 9] }[input.shape])
+      // (a square is one with four corners: a circle, a heart or an arch gives way, and rounded or torn edges are drawn for the new box)
+      const worn = shapeOn(o), shape = photoShape(worn)?.sides ? 'rectangle' : reshaped(o, next)
+      return { ops: [update([o.id], { ...next, ...(shape && { shape }), design: { crop: coverCrop(o, next, now) } })], say: `Cropped to a ${input.shape === 'wide' ? 'wide picture' : input.shape}.` }
     }
     const step = { little: 1.12, some: 1.3, lot: 1.7 }[input.much] ?? 1.3
     const next = round(within(input.closer ?? (input.by === 'wider' ? now / step : now * step), 1, 4), 2)
-    if (next === now) return { say: 'It shows all it can. A smaller frame shows more of the picture around it.' }
+    if (next === now || JSON.stringify(coverCrop(o, box, next)) === JSON.stringify(o.imageCrop)) return { say: 'It shows all it can. A smaller frame shows more of the picture around it.' }
     return { ops: [update([o.id], { design: { crop: coverCrop(o, box, next) } })], say: `Cropped ${next > now ? 'closer' : 'wider'}.`, slider: { label: ['Wider', 'Closer'], from: 1, to: 4, value: next, key: 'closer', step: 0.02, input: {} } }
+  },
+  // from: the box it had when its crop was opened, so that one shape after another is each as large as it can be
+  photoShape({ input, notes }) {
+    const [o] = notes, one = photoShape(input.shape)
+    if (!o || o.isLocked) return LOCKED
+    if (!one) return null
+    const box = boxOf(o), next = boxFor(one.id, input.from ?? box), moved = ['x', 'y', 'width', 'height'].some((key) => Math.abs(next[key] - box[key]) > 0.1)
+    if (shapeOn(o) === one.id && !moved) return { say: `The photo ${one.is} already.` }
+    const crop = o.image ? coverCrop(o, next, cropCloser(o)) : null
+    return { ops: [update([o.id], { x: round(next.x), y: round(next.y), width: round(next.width), height: round(next.height), shape: shapeValue(one.id, next), ...(crop && { design: { crop } }) })], say: `The photo ${one.is} now.` }
+  },
+  mirror({ input, notes }) {
+    const [o] = notes, down = input.way === 'down'
+    if (!o || o.isLocked) return LOCKED
+    if (!o.image) return NO_PHOTO
+    const crop = mirrored(o.imageCrop ?? coverCrop(o, boxOf(o)) ?? { x: 0, y: 0, w: 1, h: 1 }, down), on = crop[down ? 'flipY' : 'flipX']
+    return { ops: [update([o.id], { design: { crop } })], say: on ? `Mirrored the photo, ${down ? 'top to bottom' : 'left to right'}.` : `The photo is not mirrored ${down ? 'top to bottom ' : ''}any more.` }
+  },
+  // the photo turns inside its frame, and the frame stays as it is; a frame that is itself turned is put straight first
+  straighten({ input, notes }) {
+    const [o] = notes
+    if (!o || o.isLocked) return LOCKED
+    if (input.plain && Number(o.rotate?.rotationAngle ?? o.rotationAngle ?? 0)) return ACTS.turn({ input: { to: 0 }, notes })
+    if (!o.image) return NO_PHOTO
+    const box = boxOf(o), now = turnOf(o.imageCrop?.rotate ?? 0), next = round(within(input.to ?? now + (input.by ?? 2), -45, 45))
+    if (next === now) return { say: now ? 'That is as far as it turns.' : 'It is level with its frame already.' }
+    const crop = coverCrop({ ...o, imageCrop: { ...(o.imageCrop ?? coverCrop(o, box)), rotate: next } }, box, cropCloser(o))
+    if (!crop) return { say: 'I cannot tell how large that picture is. Press Crop above it and move Straighten.' }
+    const by = Math.abs(round(next - now))
+    return { ops: [update([o.id], { design: { crop } })], say: next === 0 ? 'The photo is level with its frame again.' : `Turned the photo ${by} ${by === 1 ? 'degree' : 'degrees'} to the ${next > now ? 'right' : 'left'} inside its frame.${input.loose ? ' Move the slider until it is level.' : ''}`, slider: { label: ['Left', 'Right'], from: -45, to: 45, value: next, key: 'to', step: 0.5, input: {} } }
   },
   fillPage({ notes, page, newId }) {
     const [o] = notes
     if (!o || o.isLocked) return LOCKED
     if (!page) return { say: 'It is not on a page.' }
     const box = { x: page.box.x, y: page.box.y, width: page.box.width, height: page.box.height }, crop = coverCrop(o, box)
-    const words = page.parts.filter((one) => kindOf(one) === 'words' && !filled(one)), base = [...stampPage(page), update([o.id], { ...box, rotationAngle: 0, ...(crop && { design: { crop } }) })]
+    const words = page.parts.filter((one) => kindOf(one) === 'words' && !filled(one)), base = [...stampPage(page), update([o.id], { ...box, rotationAngle: 0, ...(shapeOn(o) !== 'plain' && { shape: 'rectangle' }), ...(crop && { design: { crop } }) })]
     const veil = words.length ? veilFor(words, page) : null, had = page.parts.find(isVeil)
     // the words were chosen for the page's color: a layer of it between them and the photo lets them read on any photo
     if (!veil || had) return { ops: [...base, ...(had ? [update([had.id], { order: 'back' })] : []), ...behind([o.id], page)], say: `It fills the page, behind everything else.${words.length && !had ? ' Check that the words still read well on it.' : ''}` }

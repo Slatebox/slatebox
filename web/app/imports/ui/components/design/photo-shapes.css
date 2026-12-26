@@ -1,0 +1,22 @@
+/* A photo's shapes, and the bar while it is cropped (PhotoShapes.jsx), in the style bar's own colors (stylebar/bar.css). */
+.sb-style-bar.sb-crop-bar { flex-direction: column; align-items: stretch; gap: 4px; padding: 6px; }
+.sb-photo-shapes { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px; }
+.sb-photo-shapes .sb-btn { justify-content: center; min-width: 0; padding: 0; }
+.sb-photo-shapes .sb-btn[aria-pressed='true'] { background: var(--sb-selected); color: var(--sb-selected-ink); }
+.sb-shape-icon { width: 24px; height: 24px; flex: none; }
+.sb-shape-icon > * { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.sb-crop-tools { display: flex; align-items: center; gap: 4px; padding-top: 4px; border-top: 1px solid var(--sb-border); }
+.sb-crop-tools .sb-thing-zoom input { width: 110px; }
+.sb-crop-tools output { min-width: 38px; text-align: right; font-variant-numeric: tabular-nums; color: var(--sb-secondary-ink); }
+.sb-crop-ends { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+/* in a phone's sheet: two rows of four, each with its name */
+.sb-photo-shapes.sb-named { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding-bottom: 8px; }
+.sb-photo-shapes.sb-named .sb-btn { flex-direction: column; gap: 4px; height: 60px; font-size: 12px; font-weight: 600; }
+/* a phone: each slider has a line of its own, from edge to edge */
+.sb-crop-bar[data-mode='phone'] { width: calc(100vw - 16px); max-width: 440px; }
+.sb-crop-bar[data-mode='phone'] .sb-photo-shapes .sb-btn { height: 44px; }
+.sb-crop-bar[data-mode='phone'] .sb-crop-tools { flex-direction: column; align-items: stretch; gap: 0; }
+.sb-crop-bar[data-mode='phone'] .sb-thing-zoom { display: grid; grid-template-columns: 68px 1fr 38px; min-height: 44px; }
+.sb-crop-bar[data-mode='phone'] .sb-thing-zoom input { width: 100%; min-height: 44px; }
+.sb-crop-bar[data-mode='phone'] .sb-crop-ends { margin: 0; }
+.sb-crop-bar[data-mode='phone'] .sb-crop-ends .sb-btn { height: 44px; flex: 1; justify-content: center; }
