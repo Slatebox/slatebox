@@ -601,7 +601,7 @@ test('each board on the page says which of its notes wait, as it is saved; a not
   assert.match(readFileSync(app + 'imports/api/client/createSlate.js', 'utf8'), /unseenUntilDrawn\(hiding, slate\)\n[\s\S]*await loadSlateInSlices\(/)
   assert.match(read('workshop/useWorkshopOnCanvas.js'), /const board = [\s\S]*boardDrawn\(boardId, engine, board, \(\) => live\.current === board\)/)
   for (const file of ['PresentSlate.jsx', 'presentations/FollowPresentation.jsx']) assert.match(read(file), /stageFollowsHidden\(slate, set\w+/)
-  assert.match(read('PresentSlate.jsx'), /wearStyle\(current, styleRef, \{[^\n]*presentation, hidden \}\)[\s\S]{0,700}slateJSON: hidden\.size \? stageCopy\(slate\) : snapshot/)
+  assert.match(read('PresentSlate.jsx'), /wearStyle\(current, styleRef, \{[^\n]*presentation, hidden(?:, keepHand)? \}\)[\s\S]{0,700}slateJSON: hidden\.size \? stageCopy\(slate\) : snapshot/)
   assert.match(read('PresentSlate.jsx'), /onRaw: setRawSvg/)
   assert.match(read('stylebar/NoteBar.jsx'), /\{ slate: v2, picked: ids \}/)
   assert.match(read('stylebar/NoteBar.jsx'), /slatePng\(v2, \{ nodes: ids[^\n]*picked: ids \}/)
