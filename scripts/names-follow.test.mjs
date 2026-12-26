@@ -161,5 +161,5 @@ test('every publication that reads names follows them: none asks only once, at i
   assert.deepEqual(bodies.filter(([, body]) => ONCE.test(body)).map(([name, body]) => `${name}: ${body.split('\n')[0]}`), [])
   // and each list that has names
   const following = bodies.filter(([, body]) => /\bfollow(?:Reader|RecipeOwners)\(/.test(body)).map(([, body]) => /'[^']+'|publications\.\w+/.exec(body)[0]).sort()
-  assert.deepEqual(following, ["'agentPresence.forSlate'", "'agentSuggestions.forSlate'", "'agentTasks.forSlate'", "'connectors.forSlate'", "'recipes.forProject'", 'publications.comments', 'publications.messages', 'publications.slateOperationRuns'])
+  assert.deepEqual(following, ["'agentBoardMoves'", "'agentPresence.forSlate'", "'agentSuggestions.forSlate'", "'agentTasks.forSlate'", "'connectors.forSlate'", "'recipes.forProject'", 'publications.comments', 'publications.messages', 'publications.slateOperationRuns'])
 })

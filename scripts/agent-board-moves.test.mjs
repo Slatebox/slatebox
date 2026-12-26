@@ -139,7 +139,8 @@ test('the agent taking its own change back counts as taken back; an undo is noth
 test('the page is sent the receipt\'s public part only, and only someone who may edit gets it or Undo', () => {
   assert.deepEqual(Object.keys(AGENT_MOVE_FIELDS).sort(), ['_id', 'agent', 'boardId', 'change', 'createdAt', 'slateShareId', 'undoes'])
   const server = read('server/methods/agent-board-moves.js')
-  assert.match(server, /Meteor\.publish\('agentBoardMoves'[\s\S]*?if \(!access\?\.canEdit[\s\S]*?return this\.ready\(\)/)
+  // and it ends once its person may not edit the slate any more (publications-end.test.mjs names the watch)
+  assert.match(server, /Meteor\.publish\('agentBoardMoves'[\s\S]*?await keepSlateReadable\(this, slate, \{ inPage: true, may: canEditSlate \}\)[\s\S]*?observeChangesAsync/)
   assert.match(server, /'agentBoardMoves\.undo'[\s\S]*?if \(!access\?\.canEdit\) throw/)
   assert.match(read('server/main.js'), /import '\.\/methods\/agent-board-moves'/)
   // the agent's name comes from who it is on the slate (presence), passed with the save

@@ -52,6 +52,7 @@ const PUBLICATIONS = {
   },
   'web/app/server/methods/workshop-rooms.js': { "'workshops.room'": watch('regularPass.add') },
   'web/app/server/presence/publication.js': { "'agentPresence.forSlate'": watch('followReading') },
+  'web/app/server/methods/agent-board-moves.js': { "'agentBoardMoves'": watch('keepSlateReadable') },
   'web/app/server/projects/meteor.js': {
     'CONSTANTS.publications.projects': watch('keepProjectList'),
     SLATE_CHANGES_PUBLICATION: because('a counter alone: who may list the project is asked again before each count is sent, and a no ends it (projects/slate-changes.mjs)'),
