@@ -2885,7 +2885,7 @@ export function createConnectorService({
   }
 
   /**
-   * The person's account is being removed (users.delete, a team owner deleting the team, an admin
+   * The person's account is being removed (users.delete, an admin
    * removing a member): every integration they connected is disconnected as Disconnect does (off
    * every slate, waiting suggestions withdrawn, waiting cards declined, the sign-in revoked at its
    * server and forgotten), then every other sign-in they still hold (one they never connected) is

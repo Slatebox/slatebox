@@ -20,6 +20,22 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Fixed
+
+- Deleting a team no longer deletes its owner's account: the team, its balance, Slatebox Business and the owner's slates in it go, and the window says how many slates. To delete the account too, use Delete account in Profile afterwards.
+- A deleted team's single sign-on, directory tokens, waiting invitations and LMS connections end with it. The delete window names the ways in that work for you afterwards, and a tab or phone that was signed in through it says why.
+- While a team is being deleted, the page says so until it is gone, also when you load it again or the connection drops.
+- A page that was left open while the computer slept shows what is new again when it is back, also for someone who is in no team or signed out.
+- When you make a team and someone can't be invited, the page now says so, and why.
+
+### Changed
+
+- Removing someone from a team hands their slates and projects there to the team's owner instead of deleting them. The
+  window says how many go, and to whom, before you confirm.
+- Leaving a team and removing someone are always carried through: if the server stops half way, it finishes them by itself.
+- When an account is deleted, slates and projects that were handed over to somebody else no longer keep its id. Neither do
+  the class slates held for a teacher who left, nor presentations made from that person's slates.
+
 ## [2.81.0] - 2026-12-27
 
 ### Highlights

@@ -5,7 +5,7 @@
 // month, methods/presentations.js).
 //
 // Two things release files:
-//   - an account is removed (users.delete, a team owner deleting their team, an admin removing a
+//   - an account is removed (users.delete, an admin removing a
 //     member): every upload of that person's is listed in the file store and removed straight away,
 //     except one another slate still shows (a copy someone made, a team slate that stays): that one
 //     is checked again after the grace period, and kept while anything still uses it;

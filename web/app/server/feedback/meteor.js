@@ -156,7 +156,7 @@ export const feedbackService = createFeedback({
 
 /** An account deleted: its feedback and screenshots go too. */
 export const removeFeedbackOf = (userId) => feedbackService.removeOfUser(userId)
-// On every path that removes an account: users.delete, a team owner deleting the team, an admin removing a
+// On every path that removes an account: users.delete, an admin removing a
 // member (all call removalHooks.accountRemoved).
 addRemovalHooks({ accountRemoved: removeFeedbackOf })
 
