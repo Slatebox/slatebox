@@ -13,13 +13,25 @@ const wasClosed = () => { try { return closedHere || window.sessionStorage.getIt
 /** slate: the page's. known: what 3D knows of it. aside: something else is said or open. over: clear of the list beside a picture. */
 export default function SolidNothing({ slate, known, aside = false, over = false, onLeave }) {
   const [closed, setClosed] = useState(wasClosed)
-  const v2 = slate.v2, holds = (v2.nodes?.allNodes ?? []).length > 0 || boardsOn(v2).length > 0
+  const { v2 } = slate
+  const holds = (v2.nodes?.allNodes ?? []).length > 0 || boardsOn(v2).length > 0
   const line = !known.parts.size && holds && !closed && !aside
   // Back after a card or a message, it is not read out again.
   const told = useRef(false)
   useEffect(() => (line ? () => { told.current = true } : undefined), [line])
   if (known.parts.size) return null
   if (!holds && boardsComing(v2, slate.creativeKind === 'workshop')) return null
+  if (holds && !known.flats?.length && !boardsOn(v2).length &&
+    known.issues?.some(issue => issue.level === 'stop' && issue.code === 'too_complex')) {
+    if (aside) return null
+    return (
+      <div className="sb-solid-empty" role="status">
+        <h2>Too much detail for this 3D view</h2>
+        <p>Your work is still in 2D. Try viewing a smaller section on a separate slate.</p>
+        <button type="button" className="sb-primary" onClick={onLeave}>Back to 2D</button>
+      </div>
+    )
+  }
   if (!holds) return (
     <div className="sb-solid-empty">
       <h2>This slate is empty</h2>

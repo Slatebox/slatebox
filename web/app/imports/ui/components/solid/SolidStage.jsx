@@ -89,6 +89,7 @@ export default function SolidStage({ slate, frame, feed, editable, canExport, co
       onSettled: arrived,
       onSelect: (ids) => { if (ids.length) letSecondTapThrough(stage.current) },
       onKnown: setKnown,
+      onArtworkPreview: () => setSaid('Detailed illustrations stay flat on the pages in this 3D preview.'),
       onProblem: (code, error) => {
         if (code === 'no_webgl' || code === 'context_lost') { document.documentElement.dataset.sbSolid = 'open'; setPicture(true); setSaid('This browser shows 3D as a picture, without the words.'); arrived() }
         else if (code === 'load_failed') {

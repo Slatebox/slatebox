@@ -7,6 +7,7 @@
 import { changedIds, learn, peersOf, sizeOf } from '../../../api/common/solids/page.mjs'
 import { suggestionOf, touchedBy } from '../../../api/common/solids/suggested.mjs'
 import { asShown, liveSlate } from './liveSlate.mjs'
+import { artworkPreview, combinePreview } from './designPreview.mjs'
 import { freeRoom, noteView } from './noteView.mjs'
 
 /** How long the way in takes (the engine's view.ts), and the way back. */
@@ -29,7 +30,7 @@ const mark = (state) => { const { dataset } = document.documentElement; if (stat
 /**
  * slate: the page's slate (its v2 is the engine). run(slate, plan): carries out a plan on it (here.mjs carryOut).
  * hear: { onSettled(), onKnown(known), onProblem(code, error), onSelect(ids), onOpenIn2D(id), onRefused(error),
- *   onSuggestion(offer: { id, label, sets, more, shown, size, space } or null) }
+ *   onArtworkPreview(), onSuggestion(offer: { id, label, sets, more, shown, size, space } or null) }
  */
 export function openSession({ host, slate, mount, engine, run, editable, phone, grid = false, chosen = [], hear = {} }) {
   const v2 = slate.v2 ?? slate
@@ -44,14 +45,45 @@ export function openSession({ host, slate, mount, engine, run, editable, phone, 
   const met = new Set(), putAway = new Set(), answered = new Set(), suggestedSlates = new WeakSet()
 
   // The view asks the engine; what the answers say of the slate is kept for the cards beside it.
-  let trouble = null, asked = 0
+  let trouble = null
+  let asked = 0
+  let toldAboutArt = false
+  let lastRefusal = null
   const ask = async (request) => {
     // The engine sends what differs from the slate it built last. If that was another (a suggestion's, or one the
     // export dialog asked for), all of this one is wanted.
-    const { changed: some, ...whole } = request, all = !some || engine.builds !== asked
-    const building = engine.build(all ? whole : request)
+    const { changed: some, ...whole } = request
+    const all = !some || engine.builds !== asked
+    // Opening the view can ask twice with fresh copies of the same notes. Match the exact JSON the
+    // worker would see. Reuse just the reason, never an old mesh, revision or set of removed IDs.
+    const current = !gone && !suggestedSlates.has(request.slate)
+    const repeat = current && lastRefusal && lastRefusal.input === JSON.stringify(whole)
+    let build = repeat && lastRefusal.reason
+    let preview = build && artworkPreview(request.slate, build)
+    if (!preview) {
+      if (current) lastRefusal = null
+      const building = engine.build(all ? whole : request)
+      asked = engine.builds
+      build = await building
+      preview = current && !gone && artworkPreview(request.slate, build)
+      if (!preview) return { build, changed: all ? undefined : some }
+    }
+    // Retry once with a whole build in the same worker. No change to the engine's work limit.
+    const retry = engine.build({ ...whole, slate: preview })
     asked = engine.builds
-    return { build: await building, changed: all ? undefined : some }
+    const drawn = await retry
+    if (!gone && (drawn.parts.length || drawn.flats.length)) {
+      if (!repeat) {
+        const input = JSON.stringify(whole)
+        // At most one key, local to this view. Larger designs still get the same retry.
+        if (input.length <= 1024 * 1024) lastRefusal = { input, reason: { issues: build.issues, removed: [] } }
+      }
+      if (!toldAboutArt) {
+        toldAboutArt = true
+        hear.onArtworkPreview?.()
+      }
+    }
+    return { build: combinePreview(build, drawn), changed: undefined }
   }
   const learned = ({ build, changed: some }) => { if (gone) return; known = learn(some ? known : null, build); hear.onKnown?.(known); arrived(some) }
   const listening = { ...engine, build: async (request) => {

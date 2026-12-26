@@ -5,7 +5,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { JSDOM } from 'jsdom'
 import { SOLID_FORMATS } from 'slateboxjs/solid'
-import { normalizePlan, validatePlan } from 'slateboxjs/operations'
+import { applyPlanToJSON, normalizePlan, validatePlan } from 'slateboxjs/operations'
+import { artworkPreview, combinePreview } from '../web/app/imports/ui/components/solid/designPreview.mjs'
 import { MAKE, NEEDS_SIZE, ROWS, address3d, asks3d, boxPlan, cannotLines, cardOf, changedIds, checkTitle, fieldPlan, filesFor, formPlan, keepsWords, keptThickness, kindOf, kindPlan, layersApart, learn, lengthWords, madeOf, measured, offered, peersOf, plain, realWords, refusalIssues, sizeOf, sizeWords, sortIssues, touching, viewKey } from '../web/app/imports/api/common/solids/page.mjs'
 import { sizePlans } from '../web/app/imports/ui/components/solid/sizePlans.mjs'
 import { suggestsWords } from '../web/app/imports/api/common/solids/suggested.mjs'
@@ -498,11 +499,98 @@ async function stay(slate, { chosen = [], editable = true, hear = {}, run = asyn
   const session = openSession({ host, slate: { v2 }, mount, engine, run, editable, phone: false, chosen, hear })
   const settle = (ms = 80) => new Promise((done) => setTimeout(done, ms))
   await settle()
-  return { session, view, v2, at, settle, end: () => { session.destroy(); Object.assign(globalThis, was) } }
+  return { session, view, v2, at, settle, engine, end: () => { session.destroy(); Object.assign(globalThis, was) } }
 }
 const waits = (changes, more = {}) => ({ actionId: 'k', agentId: 'codex', label: 'Codex', items: [{ id: 'i', kind: 'update', state: 'pending', nodeId: 'plate', changes }], ...more })
 const PLATE = stored(note('plate', 0, 0, 400, 200, { solidThickness: 60 }), note('disc', 50, 50, 60, 60, { shape: 'ellipse', vectorPath: 'ellipse' }))
 PLATE.options.space3d = { v: 1, mmPerUnit: 0.1, unit: 'mm' }
+
+test('Community garden shows all three pages in 3D. The saved slate and the file check keep the original artwork', async () => {
+  const { solidEngine } = await import('slateboxjs/solid')
+  const { DESIGN_STARTERS } = await import('../web/app/imports/api/common/library-designs/index.mjs')
+  const { librarySlateContent } = await import('../web/app/server/library/slate-pack.mjs')
+  const slate = librarySlateContent(DESIGN_STARTERS.find(starter => starter.slug === 'design-dig-in'), applyPlanToJSON).slate
+  const original = structuredClone(slate), engine = solidEngine()
+  const pages = slate.nodes.filter(n => n.options.sbRole === 'background').map(n => n.options.id)
+  const art = slate.nodes.filter(n => n.options.sbRole === 'art').map(n => n.options.id)
+  assert.deepEqual([pages.length, art.length], [3, 9])
+  let notices = 0
+  const { session, view, engine: worker, end } = await stay(slate, { hear: { onArtworkPreview: () => { notices++ } } })
+  try {
+    const checkShown = () => {
+      const known = session.known()
+      const ids = new Set([...known.parts.values()].flatMap(part => part.noteIds).concat(known.flats.map(flat => flat.noteId)))
+      assert.deepEqual(ids, new Set(original.nodes.map(node => node.options.id)))
+      for (const id of pages) assert.ok(known.parts.has(id), id)
+      for (const id of art) assert.ok(known.flats.some(flat => flat.noteId === id && flat.reason === 'set'), id)
+      assert.ok(known.issues.some(issue => issue.code === 'too_complex' && issue.level === 'stop'))
+      assert.equal(notices, 1)
+    }
+    checkShown()
+    assert.equal(worker.builds, 2)
+    // The opening redraw is a new copy of the very same input. Only draw the preview this time.
+    const copy = structuredClone(view.options.slate)
+    const repeated = await view.options.engine.build({ slate: copy })
+    assert.equal(worker.builds, 3)
+    assert.deepEqual(repeated.removed, [])
+    assert.ok(repeated.parts.every(part => part.mesh))
+    checkShown()
+    // The same IDs with simpler artwork should stand up again, with no stale warning.
+    const simpler = structuredClone(copy)
+    for (const node of simpler.nodes) if (art.includes(node.options.id)) delete node.options.svgContent
+    const changed = await view.options.engine.build({ slate: simpler })
+    assert.equal(worker.builds, 4)
+    assert.ok(changed.parts.length > 0)
+    assert.ok(!changed.issues.some(issue => issue.code === 'too_complex'))
+    assert.ok(!changed.flats.some(flat => flat.reason === 'set'))
+    // An incremental redraw still gets the whole preview. The message is shown just once.
+    const again = await view.options.engine.build({ slate: view.options.slate, changed: [art[0]], coarse: true })
+    assert.equal(worker.builds, 6)
+    assert.ok(again.parts.every(part => part.mesh))
+    const redrawn = new Set(again.parts.map(part => part.id))
+    assert.deepEqual(new Set(again.removed), new Set(changed.parts.map(part => part.id).filter(id => !redrawn.has(id))))
+    checkShown()
+    // A stale removal must not replay on the next refresh, even if the caller supplies changed IDs.
+    const refreshed = await view.options.engine.build({ slate: structuredClone(copy), changed: [art[1]], coarse: true })
+    assert.equal(worker.builds, 7)
+    assert.deepEqual(refreshed.removed, [])
+    assert.ok(refreshed.rev > again.rev)
+    checkShown()
+    assert.deepEqual(session.slate().nodes, original.nodes)
+    assert.deepEqual(slate, original)
+    const checked = await engine.check({ slate: session.slate(), for: 'any' })
+    assert.equal(checked.ok, false)
+    assert.ok(checked.issues.some(issue => issue.code === 'too_complex'))
+    await assert.rejects(engine.write({ slate: session.slate(), format: 'glb' }), error =>
+      error.name === 'SolidRefusal' && error.issues.some(issue => issue.code === 'too_complex'))
+  } finally { end(); engine.destroy() }
+})
+
+test('only a whole-view complexity refusal on a design may flatten artwork. A partial drawing, a cut or a real part must stay exact', () => {
+  const sheet = note('page', 0, 0, 200, 280, { sbRole: 'background' })
+  const art = note('art', 20, 20, 90, 100, { sbRole: 'art', svgContent: '<svg><circle cx="30" cy="30" r="20"/></svg>' })
+  const design = stored(sheet, art)
+  const refused = { parts: [], flats: [], cuts: [], lines: [], removed: ['old', 'page'], issues: [{ code: 'too_complex', level: 'stop' }] }
+  const next = artworkPreview(design, refused)
+  assert.equal(next.nodes[0], design.nodes[0])
+  assert.equal(next.nodes[1].options.solidKind, 'flat')
+  assert.equal(art.solidKind, undefined)
+  assert.equal(artworkPreview(stored(art), refused), null)
+  for (const key of ['parts', 'flats', 'lines', 'cuts']) assert.equal(artworkPreview(design, { ...refused, [key]: [{}] }), null)
+  for (const issues of [[], [{ code: 'nothing_solid', level: 'stop' }], [{ code: 'too_complex', level: 'warn' }]]) {
+    assert.equal(artworkPreview(design, { ...refused, issues }), null)
+  }
+  for (const solid of [{ solidKind: 'cut' }, { solidKind: 'add' }, { solidForm: 'box' }, { solidDepth: 1 }, { solidBase: 0 }, { solidThickness: 30 }]) {
+    assert.equal(artworkPreview(stored(sheet, art, note('made', 0, 0, 50, 50, solid)), refused), null)
+  }
+  assert.equal(artworkPreview({ ...design, boards: { board: {} } }, refused), null)
+  assert.equal(artworkPreview({ ...design, creative: { model: {} } }, refused), null)
+  assert.equal(artworkPreview({ ...design, options: PLATE.options }, refused), null)
+  const built = combinePreview(refused, { parts: [{ id: 'page' }], removed: ['another'], issues: [], rev: 3 })
+  assert.deepEqual(built.removed, ['old', 'another'])
+  assert.deepEqual(built.issues, refused.issues)
+  assert.equal(built.rev, 3)
+})
 
 test('a suggestion is what 3D shows, marked and not to be changed, while the cards go on being about the slate; Keep holds it until the canvas has it, all in view', async () => {
   const offers = [], known = []

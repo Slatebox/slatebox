@@ -38,6 +38,22 @@ async function show(t, nodes, more = {}) {
 }
 test.beforeEach(() => win.sessionStorage.clear())
 
+test('an exhausted 3D build offers a way back even after the ordinary flat hint was dismissed', async (t) => {
+  win.sessionStorage.setItem('slatebox:solid-flat', 'closed')
+  const page = await show(t, [WORDS])
+  assert.equal(page.line(), 0)
+  const empty = await known([])
+  empty.issues = [{ level: 'stop', code: 'too_complex' }]
+  await page.draw([WORDS], { known: empty })
+  assert.deepEqual([page.card(), page.line()], [1, 0])
+  assert.match(page.text(), /Too much detail for this 3D view/)
+  assert.doesNotMatch(page.text(), /This slate is empty/)
+  await act(async () => page.at.querySelector('button').click())
+  assert.equal(page.left.length, 1)
+  await page.draw([WORDS], { known: { ...empty, flats: [{ noteId: 'one' }] } })
+  assert.equal(page.card(), 0)
+})
+
 test('an empty slate says so in the middle, with the way back', async (t) => {
   const page = await show(t, [])
   assert.deepEqual([page.card(), page.line()], [1, 0])
