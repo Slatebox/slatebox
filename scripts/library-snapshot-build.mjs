@@ -165,8 +165,9 @@ export async function buildSnapshot({ out = SNAPSHOT_DIR, last = out, origin = C
   const all = { ...packages, ...communityPackages }
   for (const [id, pkg] of Object.entries(all)) await writeFile(path.join(out, 'packages', `${id}.slatebox.json`), JSON.stringify(pkg) + '\n')
   const items = [...entries, ...community]
-  // builtAt changes only when what the snapshot holds changes, so a rebuild with nothing new leaves the files as they were
-  const sameAsBefore = old && JSON.stringify(old.items) === JSON.stringify(items)
+  // builtAt changes only when what the snapshot holds changes, so a rebuild with nothing new leaves the files as they were.
+  // A release's always says when it was made: the image is refused when that is not its own build day (selfhost-image.yml).
+  const sameAsBefore = !release && old && JSON.stringify(old.items) === JSON.stringify(items)
   const index = { format: SNAPSHOT_FORMAT, version: 1, builtAt: sameAsBefore ? old.builtAt : new Date().toISOString(), origin, items }
   await writeFile(path.join(out, 'index.json'), JSON.stringify(index, null, 2) + '\n')
   if (cloudDid) await writeFile(path.join(out, 'cloud-did.json'), JSON.stringify(cloudDid, null, 2) + '\n')

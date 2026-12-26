@@ -75,3 +75,11 @@ test('the library snapshot is made from the app and the engine of this image, an
   assert.deepEqual(staged.sort(), [...needed].sort())
   assert.ok(existsSync(at('rootfs/opt/slatebox/library-snapshot/index.json')) && readdirSync(at('rootfs/opt/slatebox/library-snapshot/packages')).length > 0)
 })
+
+test('a release whose library snapshot is older than its own build day is refused before it is published', () => {
+  const workflow = readFileSync(new URL('../../.github/workflows/selfhost-image.yml', import.meta.url), 'utf8')
+  const smoke = workflow.slice(workflow.indexOf('- name: Smoke test'), workflow.indexOf('- name:', workflow.indexOf('- name: Smoke test') + 10))
+  assert.match(smoke, /set -euo pipefail/)
+  assert.match(smoke, /library-snapshot\/index\.json \| jq -e --arg day "\$\(date -u -d '12 hours ago' \+%FT%TZ\)" '\.builtAt > \$day/)
+  assert.ok(workflow.indexOf('- name: Smoke test') < workflow.indexOf('imagetools create'), 'before the image gets a tag')
+})

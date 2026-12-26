@@ -74,7 +74,13 @@ test("a release takes nothing old: it fails when Cloud can't be read, a build wi
     await assert.rejects(buildSnapshot({ out, release: true, wait, get: cloud([empty], [], [down]) }), /did\.json answered 503/);
     await assert.rejects(buildSnapshot({ out, release: true, offline: true }), /not --offline/);
     // one failure is no failure; an item taken back meanwhile, or one that does not verify, is left out
+    const start = new Date().toISOString();
     assert.equal((await buildSnapshot({ out, release: true, wait, get: cloud([down, empty]) })).community, 0);
+    const builtAt = () => JSON.parse(readFileSync(join(out, "index.json"), "utf8")).builtAt;
+    const first = builtAt();
+    assert.ok(first >= start, "a release's snapshot is of the day it is built, with nothing new in it too");
+    await buildSnapshot({ out, wait, get: cloud([empty]) });
+    assert.equal(builtAt(), first, "any other rebuild with nothing new leaves the file as it was");
     asked.length = 0;
     assert.equal((await buildSnapshot({ out, release: true, wait, get: cloud([one], [answer(404, {})]) })).community, 0);
     assert.equal(asked.filter((url) => url.includes("/package/")).length, 1, "a 404 is an answer");

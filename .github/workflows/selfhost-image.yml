@@ -169,6 +169,8 @@ jobs:
           trap 'docker logs smoke | tail -100; docker rm -f smoke >/dev/null' EXIT
           docker exec smoke slatebox health --deep --wait 900
           docker exec smoke slatebox version | jq -e --arg v "$VERSION" '.version == $v'
+          # the library snapshot is this build's own, not one of an earlier day (every image until 2.76.2 carried that of 2026-12-17)
+          docker exec smoke cat /opt/slatebox/library-snapshot/index.json | jq -e --arg day "$(date -u -d '12 hours ago' +%FT%TZ)" '.builtAt > $day and (.items | length) >= 100'
           docker exec smoke slatebox settings --json | jq -e '.commands | index("updates")'
           docker exec smoke slatebox updates --help | grep -q 'policy --json'
           docker run --rm --entrypoint /opt/slatebox/libexec/docker slatebox-smoke:${{ matrix.arch }} --version
