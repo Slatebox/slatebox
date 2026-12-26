@@ -24,17 +24,27 @@ const GUIDE_WORDS = [
   { path: '/canvas', title: 'Welcome to the Canvas - creating slates is easy, check out these guides!' },
 ]
 
-/** The help videos and the words above them. A database that holds a guide keeps what it has. */
-export async function seedGuides({ guides, settings, type }) {
-  if (await guides.findOneAsync()) return
-  for (const words of GUIDE_WORDS) await putOnce(settings, { _id: `${type}:${words.path}`, type, ...words })
-  for (const guide of GUIDES) await putOnce(guides, { _id: `guide:${guide.id}`, ...guide })
+/**
+ * The rows of a list this database still lacks. None when it holds a row that is not ours: then somebody else filled
+ * the list, and it stays as it is. A start that was ended in the middle left some of ours: the next one writes the rest.
+ */
+async function lacking(collection, rows) {
+  const held = new Set((await collection.find({}, { fields: { _id: 1 } }).fetchAsync()).map((row) => String(row._id)))
+  const missing = rows.filter((row) => !held.has(row._id))
+  return held.size > rows.length - missing.length ? [] : missing
 }
 
-/** The template categories. A database that holds a tag keeps what it has. */
+/** The help videos and the words above them (the words first: when every guide is there, they are too). */
+export async function seedGuides({ guides, settings, type }) {
+  const missing = await lacking(guides, GUIDES.map((guide) => ({ _id: `guide:${guide.id}`, ...guide })))
+  if (!missing.length) return
+  for (const words of GUIDE_WORDS) await putOnce(settings, { _id: `${type}:${words.path}`, type, ...words })
+  for (const guide of missing) await putOnce(guides, guide)
+}
+
+/** The template categories. */
 export async function seedTags({ tags, categories }) {
-  if (await tags.findOneAsync()) return
-  for (const category of categories) await putOnce(tags, { _id: `${category.type}:${category.urlTitle}`, ...category })
+  for (const row of await lacking(tags, categories.map((category) => ({ _id: `${category.type}:${category.urlTitle}`, ...category })))) await putOnce(tags, row)
 }
 
 /**

@@ -17,6 +17,7 @@ function collection(rows = [], { upsertCollides = false } = {}) {
   const find = (query = {}) => [...held.values()].find((row) => Object.entries(query).every(([path, value]) => at(row, path) === value))
   return {
     rows: () => [...held.values()],
+    find: () => ({ async fetchAsync() { await turn(); return structuredClone([...held.values()]) } }),
     async findOneAsync(query) { await turn(); return structuredClone(find(query)) },
     async insertAsync(row) { await turn(); const _id = row._id ?? `made-${++made}`; if (held.has(_id)) throw taken(); held.set(_id, { ...structuredClone(row), _id }) },
     async upsertAsync({ _id }, { $setOnInsert }) { await turn(); if (!held.has(_id)) held.set(_id, { _id, ...structuredClone($setOnInsert) }); else if (upsertCollides) throw taken() },
@@ -54,6 +55,19 @@ test('a database that has its rows keeps them, under the ids they were given', a
   assert.equal(tags.rows().length, 1)
   assert.equal(slates.rows()[0].options.templatePrompt, template.options.templatePrompt)
   assert.equal(slates.rows()[0].options.name, 'Renamed')
+})
+
+test('a start that was ended in the middle: the next one writes what is missing, and nothing after that', async () => {
+  const ended = (collection, after) => ({ ...collection, async upsertAsync(...row) { if (after-- <= 0) throw new Error('ended here'); return collection.upsertAsync(...row) } })
+  const guides = collection(), settings = collection(), tags = collection()
+  await assert.rejects(seedTags({ tags: ended(tags, 5), categories: templateCategories }), /ended here/)
+  await assert.rejects(seedGuides({ guides: ended(guides, 1), settings, type: 'videoMetaData' }), /ended here/)
+  assert.deepEqual([tags.rows().length, guides.rows().length], [5, 1])
+  for (let start = 0; start < 2; start += 1) {
+    await seedTags({ tags: start ? ended(tags, 0) : tags, categories: templateCategories })
+    await seedGuides({ guides: start ? ended(guides, 0) : guides, settings: start ? ended(settings, 0) : settings, type: 'videoMetaData' })
+    assert.deepEqual([tags.rows().length, guides.rows().length, settings.rows().length], [templateCategories.length, 2, 2])
+  }
 })
 
 test('any other error still stops the start, and a row without an _id is refused', async () => {
