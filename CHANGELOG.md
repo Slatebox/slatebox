@@ -22,6 +22,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Fixed
 
+- **A slate opens without a pause.** With the design studio on, a phone stood still for about half a second as a slate
+  opened. The studio's part now loads a little at a time, as the rest of the page does.
 - **app.slatebox.com/presentations opens the library.** The address answered "page not found". It now opens the library
   with Presentations chosen, as /infographics opens its infographics.
 - **An icon you pick looks on the slate as it does in the list.** Icons already on a slate, and any border you chose,
