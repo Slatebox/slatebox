@@ -126,6 +126,8 @@ test('a design kept is a design paid for, also when the client never asked to se
     await until(async () => day(), (now) => now.allowance_agent === i && !now.agentHeldMicros)
     assert.equal(await designsOn(), i)
   }
+  // what was held and not spent is given back as the last thing of all, a moment after the run says it ended
+  await until(async () => day().agentHeldMicros || 0, (held) => held === 0)
   assert.deepEqual([Object.keys(events()), day().agentHeldMicros || 0], [['allowance'], 0])
   assert.ok(day().agentMicros > 0)
 })
