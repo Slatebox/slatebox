@@ -31,6 +31,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
   on dark.
 - **A line an agent changes stays on the slate when you keep the change.** The line was deleted instead. Undo gives it
   back as it was, and what a teammate changed on it meanwhile stays.
+- **Your vote shows in a course's team exercise.** The note you voted for is marked "Your vote", and pressing it again takes the vote
+  back. Until now it counted, but the button looked as if you had not voted. Only you see your mark.
+- **On a phone, the line over a course's slate can be read.** A long course name was cut at both ends, and Back ran into Next. The
+  name now ends in "…", the buttons are whole, also with very large text, and the X stays at the top right.
+- Security fixes: update as soon as you can.
 
 ### Changed
 
