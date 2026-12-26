@@ -32,6 +32,7 @@ Welcome! This documentation provides technical details, architectural insights, 
   - [Send feedback](feedback.md) (the button in every Slatebox, Ask Slatebox and `send_feedback`, Admin › Feedback, what a self-hosted install sends and how to turn it off)
   - [Embeds](embeds.md) (a live slate in Notion, Confluence, Jira and any web page: oEmbed, discovery, what embeds, owner steps)
   - [Making a design](designs.md) (invitations, flyers, posters, menus, cards, posts and stories: start, change by hand or by asking, share, download, what it costs), [Designs for agents](designs-for-agents.md) (`designs.*`), and [what you may use a design for](design-rights.md) (every font, drawing and picture source with its license)
+  - [Cut out a photo](cut-out.md) (what it does, turning it on, the files it needs, what it is good and bad at)
   - [Fonts](fonts.md) (every font is a file Slatebox serves; the font shelf, licenses, and where the files can live)
   - [Export: PDF, PNG, SVG and PowerPoint](export.md) (the slate on one page or tiled, Letter or A4, PNG at 1x/2x/4x, a presentation's PDF or PowerPoint file with speaker notes; free, no mark; `export_slate`, `export_presentation` and `set_speaker_notes` for agents)
   - [A slate in 3D](3d-slates.md) (off until a server turns it on: thickness, holes, a real size, every file and what it was checked with, `solids.*` for agents) and [presenting in 3D](3d.md)

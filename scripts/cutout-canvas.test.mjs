@@ -15,7 +15,7 @@ import { world } from './fixtures/design-world.mjs'
 import { askCutOut, setCutOutHost } from '../web/app/imports/ui/components/design/cutout/cutoutBus.mjs'
 
 const app = fileURLToPath(new URL('../web/app/', import.meta.url)), engine = fileURLToPath(new URL('../web/app/node_modules/slateboxjs/', import.meta.url))
-const imports = Object.fromEntries(Object.entries(JSON.parse(readFileSync(engine + 'package.json', 'utf8')).exports).map(([name, entry]) => [`slateboxjs${name.slice(1)}`, entry?.import?.default ?? entry?.import ?? entry]
+const imports = Object.fromEntries(Object.entries(JSON.parse(readFileSync(engine + 'package.json', 'utf8')).exports).map(([name, entry]) => [`slateboxjs${name.slice(1)}`, entry?.import?.default ?? entry?.import ?? entry])
   .filter(([, file]) => typeof file === 'string' && /\.m?js$/.test(file)).map(([name, file]) => [name, '/engine' + file.slice(1)]))
 let chromium = null
 try { ({ chromium } = createRequire(import.meta.url)('playwright')) } catch { /* said below */ }
