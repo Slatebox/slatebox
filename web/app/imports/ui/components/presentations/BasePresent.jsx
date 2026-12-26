@@ -84,6 +84,8 @@ const BasePresent = forwardRef(
       containerRef,
       showFooter = false,
       showControls = true,
+      // a published design: how many pages it has. It counts them, and its name is not over it (designPlay.mjs)
+      pages = 0,
       viewIndex,
       isEditable = false,
       onViewChange,
@@ -970,7 +972,7 @@ const BasePresent = forwardRef(
               </>
             ) : (
               <>
-                {!isMobile && !chrome && (
+                {!isMobile && !chrome && !pages && (
                   <Box sx={{ display: { xs: 'none', md: 'flex' }, alignItems: 'center' }}>
                     <Typography
                       variant="h6"
@@ -1069,7 +1071,7 @@ const BasePresent = forwardRef(
 
                 {/* Progress indicator: only when there are steps to take ("0 / 0" reads as broken). */}
                 {total > 0 && (
-                <Tooltip title="Presentation steps">
+                <Tooltip title={pages ? 'Pages' : 'Presentation steps'}>
                   <Box
                     className="sb-presentation-steps"
                     sx={{
@@ -1088,7 +1090,7 @@ const BasePresent = forwardRef(
                       justifyContent: 'center',
                     }}
                   >
-                    {step} / {total}
+                    {pages ? `${step + 1} / ${total + 1}` : `${step} / ${total}`}
                   </Box>
                 </Tooltip>
                 )}

@@ -47,6 +47,7 @@ const ui = '../web/app/imports/ui/components/'
 const { default: PresentSlate } = await import(`${ui}PresentSlate.jsx`)
 const { default: BasePresent } = await import(`${ui}presentations/BasePresent.jsx`)
 const { playerCanPlay, publishedLook } = await import(`${ui}presentations/libraryPlay.mjs`)
+const { pageSteps } = await import(`${ui}presentations/designPlay.mjs`)
 const { frameOf } = await import(`${ui}presentations/presentationSteps.mjs`)
 const { default: buildFallbackPresentation } = await import(`${ui}presentations/buildFallbackPresentation.mjs`)
 const { normalizePresentationPlan } = await import(`${ui}presentations/presentationPlan.mjs`)
@@ -396,6 +397,22 @@ test('a design\'s place that waits for a photo keeps its talk on the stage, with
   } finally { Meteor.settings.public = before }
 })
 
+test('a design of one page and one line is the page alone to a visitor, with 3D off as well; a plain slate that small is not', async () => {
+  const before = Meteor.settings.public
+  try {
+    for (const on of [true, false]) for (const page of [true, false]) {
+      const slate = slateOf(2)
+      if (page) { slate.nodes[0].options.page = { v: 1, unit: 'in', w: 8.5, h: 11 }; slate.nodes[1].options.pageId = slate.nodes[0].options.id }
+      const steps = await talk(slate, { on })
+      Meteor.settings.public = { ...Meteor.settings.public, design: { on: true } }
+      await publish(slate, steps)
+      const row = await visitor()
+      assert.equal(Boolean(publishedLook(row)), on || page, `3D ${on}, page ${page}`)
+      assert.deepEqual(pageSteps(row)?.map(({ nodeIds, narrative }) => [nodeIds.length, narrative]) ?? null, page ? [[2, '']] : null)
+      assert.equal(row.svg, SVG)
+    }
+  } finally { Meteor.settings.public = before }
+})
 test('a look the copy could not take plays the drawing', async () => { assert.equal((await seenBy(with0({ fillGradient: { type: 'linear' } }))).look, null) })
 
 test('Publish says how many photos visitors won\'t see before it is pressed, only where there are some and the talk plays the copy without them', async () => {

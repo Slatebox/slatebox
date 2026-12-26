@@ -10,6 +10,7 @@ import { createRequire, registerHooks } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import './meteor-stubs.mjs'
 import { React } from './jsx-render.mjs'
+import { none } from './dom-assert.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
 // (a deck on the slate's own notes: the stage is a stand-in, the bar is not; useCanvasTheme.js names a folder of MUI's,
@@ -18,7 +19,7 @@ const muiStyles = pathToFileURL(appRequire.resolve('@mui/material/styles')).href
 registerHooks({
   resolve: (spec, context, next) => (spec.endsWith('/liveDeckStack.mjs') ? { url: 'stand-in:deck', shortCircuit: true, format: 'commonjs' }
     : spec === '@mui/material/styles' ? { url: muiStyles, shortCircuit: true, format: 'commonjs' } : next(spec, context)),
-  load: (url, context, next) => (url === 'stand-in:deck' ? { format: 'commonjs', shortCircuit: true, source: 'exports.mountPresentation = async () => ({ setInset() {}, goTo: async () => {}, destroy() {}, resize() {} })' } : next(url, context)),
+  load: (url, context, next) => (url === 'stand-in:deck' ? { format: 'commonjs', shortCircuit: true, source: 'exports.mountPresentation = async ({ deck }) => { globalThis.playedDeck = deck; return { setInset() {}, goTo: async () => {}, destroy() {}, resize() {} } }' } : next(url, context)),
 })
 
 const { JSDOM } = appRequire('jsdom')
@@ -58,7 +59,7 @@ const steps = viewpoints.map((point, k) => ({ ...point, layout: 'group', box: { 
 const onSlate = (style) => ({ name: drawing.name, background: '#ffffff', viewpoints: steps, slateJSON: slate(style), deck: { version: 5, style: style ? { id: style } : null, decor: [], steps } })
 
 let row = null
-Meteor.methods({ [CONSTANTS.methods.presentations.forPlayer]: () => ({ presentation: row }) })
+Meteor.methods({ [CONSTANTS.methods.presentations.forPlayer]: () => ({ presentation: row }), [CONSTANTS.methods.madeWith.status]: () => ({ enabled: true }) })
 
 async function open(presentation, at) {
   row = presentation
@@ -143,5 +144,60 @@ test('a style on a ground of the person\'s own: the glass goes by that ground', 
     const deck = onSlate(id)
     const page = await open({ ...deck, deck: { ...deck.deck, style: { id, overrides: { bg } } } }, 1440)
     try { assert.equal(rgba(getComputedStyle(page.bar).backgroundColor)[3], alpha, `${id} on ${bg}`) } finally { await page.close() }
+  }
+})
+
+// ---- a published design (designPlay.mjs) ----
+const page = (id, k, more = {}) => ({ options: { id, text: '', xPos: k * 900, yPos: 0, width: 816, height: 1056, page: { v: 1, unit: 'in', w: 8.5, h: 11 }, ...more }, relationships: { associations: [] } })
+const words = (id, on, k, text) => ({ options: { id, text, xPos: k * 900 + 40, yPos: 200, width: 700, height: 100, ...(on && { pageId: on }) }, relationships: { associations: [] } })
+const FLYER = [page('p1', 0), words('head', 'p1', 0, 'Lost cat'), words('call', 'p1', 0, 'Call 555-0142'), words('name', 'p1', 0, 'Biscuit')]
+/** A design as it is published: a look, and the steps Present made of its notes. */
+const design = (nodes, more = {}) => {
+  const told = [nodes.map(({ options }) => options.id), ...nodes.slice(1).map(({ options }) => [options.id]), nodes.map(({ options }) => options.id)].map((nodeIds, k) => ({ nodeIds, narrative: `Words of the presenter ${k}`, duration: 3000 }))
+  return { name: 'flyer — automatic', background: '#ffffff', showNarrative: true, viewpoints: told, direction: { style: { id: 'editorial' }, steps: told }, slateJSON: JSON.stringify({ options: { name: 'flyer', containerStyle: { backgroundColor: '#ffffff' } }, nodes }), ...more }
+}
+const settled = () => act(async () => { await new Promise((r) => { setTimeout(r, 60) }) })
+const shown = (host) => host.textContent.replace(/\s+/g, ' ')
+
+for (const at of [1440, 390]) for (const [kind, row] of [['', design(FLYER)], [', of one line', { ...design(FLYER.slice(0, 2)), direction: undefined, svg: drawing.svg }], [', set to play by itself', design(FLYER, { autoplayOnPublish: true })]]) {
+  test(`a published design of one page${kind} is the page alone, at ${at}: no steps, no counter, no presenter's words, no "automatic"`, async () => {
+    const got = await open(row, at)
+    try {
+      await settled()
+      for (const label of ['Next', 'Previous', 'Restart', 'Play presentation', 'Pause presentation']) none(got.host.querySelector(`[aria-label="${label}"]`), label)
+      none(got.host.querySelector('.sb-presentation-steps'), 'a counter')
+      assert.doesNotMatch(shown(got.host), /automatic|\d \/ \d|Words of the presenter/)
+      assert.match(shown(got.host), /Made with Slatebox/, 'whoever looks at it can make their own')
+      assert.deepEqual(globalThis.playedDeck.steps.map((step) => [step.nodeIds, step.narrative]), [[JSON.parse(row.slateJSON).nodes.map(({ options }) => options.id), '']])
+    } finally { await got.close() }
+  })
+}
+
+test('a published design of several pages goes page by page and counts pages', async () => {
+  const got = await open(design([page('back', 1), words('b', 'back', 1, 'Parking behind the barn'), ...FLYER, page('map', 2), words('m', 'map', 2, 'The way there')]), 1440)
+  try {
+    await settled()
+    const count = () => got.host.querySelector('.sb-presentation-steps')?.textContent
+    assert.equal(count(), '1 / 3')
+    await got.next()
+    assert.equal(count(), '2 / 3')
+    await got.next()
+    assert.equal(count(), '3 / 3')
+    none(got.host.querySelector('[aria-label="Next"]'), 'Next on the last page')
+    assert.doesNotMatch(shown(got.host), /automatic|Words of the presenter/)
+    assert.deepEqual(globalThis.playedDeck.steps.map((step) => step.nodeIds[0]), ['p1', 'back', 'map'])
+  } finally { await got.close() }
+})
+
+test('steps somebody made by hand, a step in 3D, and a slate with more on it than pages play as they were made', async () => {
+  const lifted = design(FLYER)
+  lifted.viewpoints = lifted.viewpoints.map((step, k) => (k === 1 ? { ...step, lift: { tilt: 40 } } : step))
+  for (const [why, row] of [['by hand', design(FLYER, { viewpointsManuallyChanged: { updated: [1], deleted: [] } })], ['3D', lifted], ['a note beside the page', design([...FLYER, words('loose', null, 2, 'A plan')])]]) {
+    const got = await open(row, 1440)
+    try {
+      await settled()
+      assert.match(got.host.querySelector('.sb-presentation-steps')?.textContent ?? '', /^0 \/ [45]$/, why)
+      assert.equal(globalThis.playedDeck.steps.length, row.viewpoints.length, why)
+    } finally { await got.close() }
   }
 })

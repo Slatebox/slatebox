@@ -117,10 +117,12 @@ async function onItsBackground(slate, saved, userId) {
 
 async function publishedLook({ userId, slateShareId, presentation, presentationData, direction, style, slateJSON: sent, viewpoints, ownPhotos }) {
   const directed = Boolean(direction && typeof direction === 'object' && Array.isArray(direction.steps))
-  if (!directed && (!solidsHere() || hasOwnLook(presentation))) return null
+  if (!directed && hasOwnLook(presentation)) return null
   const { layout: planned } = sanitizeLayout(presentation.presentationData ?? presentationData)
   if (!planned) return null
   const saved = await checkCopies.start(await Slates.findOneAsync({ shareId: slateShareId }, { fields: { ...HIDING_FIELDS, ...PLAYER_SLATE_FIELDS } }))
+  // (a small talk plays its copy where 3D is on; a design's page does wherever the studio is)
+  if (!directed && !solidsHere() && !(designHere() && saved?.nodes?.some((node) => node?.options?.page))) return null
   // The saved slate, when it has every note the deck shows; otherwise (an edit not saved yet) the
   // editor's own copy, cut down the same way to what the player draws.
   const wanted = [], hidden = saved ? waitingNotes(saved) : new Set(), art = quotingArt(saved?.nodes, hidden)

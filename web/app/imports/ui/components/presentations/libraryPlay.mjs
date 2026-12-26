@@ -9,6 +9,7 @@ import { slateCarriesFacts } from '../infographics/factsModel.mjs'
 import { plainBackground } from '../../../api/common/svg-values.mjs'
 import { solidsHere } from '../../../api/common/solids/flag.mjs'
 import { hasOwnLook, smallSlate, wholeSteps } from './smallTalk.mjs'
+import { pagesInCopy } from './designPlay.mjs'
 
 const parsed = (json) => {
   if (!json) return null
@@ -47,12 +48,13 @@ export function libraryPlayRow(content) {
 /**
  * The look a published deck plays on a live canvas: the camera over the slate copy it was published with. A worn style
  * is on that slate (deck version 5); an older look plays the slate as drawn (the player draws nothing of its own).
- * A talk of one or two notes has no look: with 3D on it plays the camera over its slate too, its words over the stage (`stage`).
+ * A talk of one or two notes has no look: with 3D on, or when it is a design's page, it plays the camera over its slate too, its
+ * words over the stage (`stage`).
  * → { deck, background, stage? } or null (the row plays its drawing, or nothing).
  */
 export function publishedLook(row) {
   if (!row?.slateJSON) return null
-  const small = !hasOwnLook(row) && solidsHere() && row.viewpoints?.length > 0 && smallSlate(row.slateJSON)
+  const small = !hasOwnLook(row) && row.viewpoints?.length > 0 && (solidsHere() || pagesInCopy(row.slateJSON).length > 0) && smallSlate(row.slateJSON)
   if (!small && !hasOwnLook(row)) return null
   try {
     const deck = playableDeck({ deck: row.deck, viewpoints: small ? wholeSteps(row.viewpoints) : row.viewpoints, slateJSON: row.slateJSON })

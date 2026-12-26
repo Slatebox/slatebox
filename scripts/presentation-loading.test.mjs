@@ -223,7 +223,7 @@ test('a one-note slate is framed large and centred, with no "0 / 0" counter', as
   const { step, total } = stepOf(startView(plan.viewpoints), plan.viewpoints)
   assert.deepEqual([step, total], [0, 0])
   const base = readFileSync(new URL('../web/app/imports/ui/components/presentations/BasePresent.jsx', import.meta.url), 'utf8')
-  assert.match(base, /\{total > 0 && \(\n\s+<Tooltip title="Presentation steps">/)
+  assert.match(base, /\{total > 0 && \(\n\s+<Tooltip title=\{pages \? 'Pages' : 'Presentation steps'\}>/)
   const live = readFileSync(new URL('../web/app/imports/ui/components/presentations/useLivePresentation.jsx', import.meta.url), 'utf8')
   assert.match(live, /view < start \|\| total === 0 \? 'whole slate'/)
   // The note is framed on its own, at the most the camera zooms in: never from the origin.

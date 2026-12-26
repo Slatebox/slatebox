@@ -23,6 +23,8 @@ import CONSTANTS from '../../api/common/constants'
 import { currentPresentation, isMobileOrTouchDevice } from '../jotai/atoms'
 import { playerCanPlay, publishedLook } from './presentations/libraryPlay.mjs'
 import { publishedBoardStyle } from './presentations/presentationPlan.mjs'
+import { playableDeck } from './presentations/presentationBake.mjs'
+import { pageSteps } from './presentations/designPlay.mjs'
 import { stepOf } from './presentations/presentationSteps.mjs'
 import { PHONE_QUERY, phoneAskShown } from './presentations/presenterBar.mjs'
 import { PlayLoading } from './SlateLoading'
@@ -57,6 +59,8 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
   // (presenterBar.mjs phoneAskShown): the first steps have the screen to themselves.
   const phone = useMediaQuery(PHONE_QUERY)
   const askShown = !phone || phoneAskShown(stepOf(curPresentation.currentView, curPresentation.viewpoints, { live: Boolean(published?.styled) }))
+  // (a page alone has no steps to wait for, and no bar to keep clear of)
+  const onePage = published?.pages === 1
 
   const mobileOrTouch =
     /(android|bb\d+|meego).+mobile|avantgo|bada\/|blackberry|blazer|compal|elaine|fennec|hiptop|iemobile|ipad|iphone|ipod|iris|kindle|lge |maemo|midp|mmp|mobile.+firefox|netfront|opera m(ob|in)i|palm( os)?|phone|p(ixi|re)\/|plucker|pocket|psp|series40|symbian|treo|up\.browser|up\.link|vodafone|wap|windows (ce|phone)|xda|xiino/i.test(
@@ -74,6 +78,9 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
       const pinnedPrezi = pinned?.presentation
       // Only a deck (its viewpoints and the drawing or the slate they frame) can be played.
       const styled = publishedLook(pinnedPrezi)
+      // A design is looked at page by page: one page has no steps at all (not where a library item's next step ends it).
+      const paged = styled && !ending ? pageSteps(pinnedPrezi) : null
+      if (paged) styled.deck = { ...playableDeck({ viewpoints: paged, slateJSON: pinnedPrezi.slateJSON }), pages: true }
       if (!playerCanPlay(pinnedPrezi)) { setUnavailable(true); return }
       // set the background color of the Container to match the background color of the slate
       let bg = plainBackground(pinnedPrezi.background) || '#19241e'
@@ -89,7 +96,7 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
       }
       // A deck on a live canvas sits on its slate's own background (read from the slate).
       document.getElementById(surfaceId).style.background = styled ? styled.background || bg : bg
-      setPublished({ background: pinnedPrezi.background, styled: Boolean(styled) })
+      setPublished({ background: pinnedPrezi.background, styled: Boolean(styled), pages: paged?.length ?? 0 })
 
       console.log(
         'got control controls',
@@ -103,19 +110,19 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
         slateSVG: pinnedPrezi.svg,
         orientData: pinnedPrezi.orientData,
         presentationData: pinnedPrezi.presentationData,
-        presentationName: pinnedPrezi.name,
+        presentationName: paged ? String(pinnedPrezi.name ?? '').replace(/ — automatic$/, '') : pinnedPrezi.name,
         slateJSON: styled ? pinnedPrezi.slateJSON : null,
         deckLook: styled ? { deck: styled.deck, ...(styled.stage && { stage: true }) } : null,
         // A board's deck plays dressed in the presenter's style, as published (presentationPlan publishedBoardStyle).
         boardStyle: styled ? null : publishedBoardStyle(pinnedPrezi.boardStyle),
         viewpoints: styled ? styled.deck.steps : pinnedPrezi.viewpoints,
-        autoplayOnPublish: pinnedPrezi.autoplayOnPublish ?? false,
+        autoplayOnPublish: (paged?.length !== 1 && pinnedPrezi.autoplayOnPublish) ?? false,
         isEmbedded: pinnedPrezi.isEmbedded ?? false,
         showControls: !pinnedPrezi.isEmbedded,
         playOnHover: pinnedPrezi.playOnHover ?? false,
         isPublic: pinnedPrezi.isPublic ?? false,
         // The deck's own setting: a dynamic deck saved without narrative stays without it.
-        showNarrative: pinnedPrezi.showNarrative ?? false,
+        showNarrative: (!paged && pinnedPrezi.showNarrative) ?? false,
         presentationMenuBgColorKey: pinned.presentationMenuBgColorKey,
         presentationControlsColorKey: pinned.presentationControlsColorKey,
         logoUrl: pinned.logoUrl,
@@ -310,8 +317,8 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
       {!solidsHere() && !curPresentation.autoplayOnPublish && atLast && ending({ replay: () => refMethods.current?.handleRestart?.() })}
       {!(drawn && published) && !stageFailed && <PlayLoading label={loadingLabel} bg={PLAY_BG} ink={PLAY_INK} fixed={false} zIndex={12} />}
       {/* "Made with Slatebox" (made-with.mjs): a published presentation is shared with whoever opens it. */}
-      <MadeWithSlatebox surface={curPresentation.isEmbedded ? 'embed' : 'present'} show={Boolean(published) && askShown}
-        placement={curPresentation.isEmbedded ? 'bottom-right' : 'present'} at={phone && !curPresentation.isEmbedded ? { right: 8, bottom: 84 } : null}
+      <MadeWithSlatebox surface={curPresentation.isEmbedded ? 'embed' : 'present'} show={Boolean(published) && (askShown || onePage)}
+        placement={curPresentation.isEmbedded ? 'bottom-right' : 'present'} at={phone && !curPresentation.isEmbedded ? { right: 8, bottom: onePage ? 12 : 84 } : null}
         tone="dark" zIndex={11} copyTo={copyTo} one={phone} />
       <BasePresent
         ref={refMethods}
@@ -322,7 +329,8 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
         presentationControlsColorKey={
           curPresentation.presentationControlsColorKey
         }
-        showControls={!curPresentation.autoplayOnPublish}
+        showControls={!curPresentation.autoplayOnPublish && !onePage}
+        pages={published?.pages ?? 0}
         captions={Boolean(curPresentation.deckLook?.stage)}
         ending={atLast && solidsHere() ? ending({ replay: () => refMethods.current?.handleRestart?.() }) : null}
         onReady={() => setDrawn(true)}

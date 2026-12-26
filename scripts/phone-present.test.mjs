@@ -143,7 +143,7 @@ test('the bar\'s phone rules: below 600px, spread last on BasePresent\'s bar, wh
   assert.equal(phoneBarSx(null, { roomy: true })[PHONE_TAP], undefined, 'no 44px stand-in: the buttons are big enough')
   assert.match(base, /className="sb-presentation-play"/)
   assert.match(base, /<Box className="sb-presentation-nav" sx=\{\{ display: 'flex', gap: 1 \}\}>/)
-  assert.match(base, /<Tooltip title="Presentation steps">\n\s+<Box\n\s+className="sb-presentation-steps"/)
+  assert.match(base, /<Tooltip title=\{pages \? 'Pages' : 'Presentation steps'\}>\n\s+<Box\n\s+className="sb-presentation-steps"/)
 })
 
 // A board of three lanes side by side, as the SVG player's layout has it: each lane a column (a ground) with its

@@ -507,7 +507,8 @@ function regroup(viewpoints, layout, { isLane, scenes, cap }) {
     .map(({ at: _at, ...viewpoint }) => viewpoint)
 }
 
-const changedByHand = (deck) => Boolean(deck?.viewpointsManuallyChanged?.updated?.length || deck?.viewpointsManuallyChanged?.deleted?.length)
+/** Whether somebody changed or took out a step of this deck themselves. */
+export const changedByHand = (deck) => Boolean(deck?.viewpointsManuallyChanged?.updated?.length || deck?.viewpointsManuallyChanged?.deleted?.length)
 
 /** Every note a deck shows (a lane brings its column, caption and picture). */
 const deckNotes = (deck) => new Set((deck?.viewpoints || []).flatMap((viewpoint) => (viewpoint?.nodeIds || []).flatMap(presentationNodeParts).map(String)))
