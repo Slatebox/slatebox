@@ -66,6 +66,7 @@ const SILENT = {
   'web/app/server/sharing/link-owner.js': [1, OWNER],
   'web/app/server/slate-versions/meteor.js': [1, OWNER],
   'web/app/server/start/meteor.js': [3, AGENT],
+  'web/app/server/tool-boards/core.mjs': [1, OWNER],
   'web/app/server/trash/meteor.js': [1, OWNER],
   'web/app/server/voice/open.mjs': [2, PASSES],
   'web/app/server/voting/meteor.js': [1, AGENT],
