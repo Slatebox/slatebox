@@ -129,7 +129,7 @@ function seed() {
 }
 
 function exporterFor(world) {
-  return createTeamExporter({ db: world.db, cloudUrl: CLOUD, readFile: async (key) => world.files.get(key) ?? null })
+  return createTeamExporter({ ...(world.classCopyMark && { classCopyMark: world.classCopyMark }), db: world.db, cloudUrl: CLOUD, readFile: async (key) => world.files.get(key) ?? null })
 }
 
 function importerFor(world, overrides = {}) {
@@ -204,6 +204,22 @@ test('an archive reads back line for line, plain or encrypted, and is signed', a
   assert.equal(a.verified.signer.fingerprint, b.verified.signer.fingerprint)
   // The encrypted archive says nothing readable about the team.
   for (const word of ['Roadmap', 'Acme', 'alice@acme.test']) assert.equal(sealed.bytes.includes(word), false)
+})
+
+test('a copy of a class slate, and an item made from one, stay so on the server a team moves to; the others arrive as they were', async () => {
+  const world = seed()
+  world.classCopyMark = async ({ slateId, shareId }) => (slateId === 'slateA1' || shareId === 'aaaa000001' ? { classCopy: true } : {})
+  const item = (_id, more) => ({ _id, kind: 'slate', origin: 'user', authorId: world.alice, title: _id, summary: 'x', status: 'draft', draft: { kind: 'slate', slate: { options: { name: _id }, nodes: [] } }, ...more })
+  for (const row of [item('kept', { fromClassSlate: true }), item('older', { sourceShareId: 'aaaa000001' }), item('plain', { sourceShareId: 'aaaa000002' })]) world.db.libraryItems.rows.set(row._id, row)
+  const { bytes } = await exportBytes(world, world.A, { signer: signer() })
+  const { records } = await lines(bytes)
+  assert.doesNotMatch(JSON.stringify(records), /classCopy|fromClassSlate/)
+  const { importId, report } = await importerFor(world).importArchive(readArchive(from(bytes)), { actorUserId: world.root })
+  const slates = [...world.db.slates.rows.values()].filter((row) => row.teamImportId === importId), items = [...world.db.libraryItems.rows.values()].filter((row) => row.teamImportId === importId)
+  assert.deepEqual(Object.fromEntries(slates.map((row) => [row.options.name, row.classCopy])), { Roadmap: true, Notes: undefined })
+  assert.deepEqual(Object.fromEntries(items.map((row) => [row.title, row.fromClassSlate])), { kept: true, older: true, plain: undefined })
+  assert.equal(slates.some((row) => 'pictureSearch' in row), false)
+  assert.equal(JSON.stringify(report.leftOut ?? []).includes('pictureSearch'), false)
 })
 
 test('a wrong passphrase, a changed byte, a cut-off end and a changed line are each refused', async () => {

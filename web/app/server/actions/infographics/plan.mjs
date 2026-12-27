@@ -59,13 +59,15 @@ export async function planFor(principal, input, ctx, { slate = null, previews = 
     if (kept) return { plan: { ...kept.plan, planId: kept.planId, unsourced: [] }, variants: kept.plan.variants, cost: null, reused: true }
   }
   const sources = sourceArgs(input, slate)
+  // made from a class slate's notes: wherever the plan lands says so, for the server alone (classroom/outside-search.mjs)
+  const ofClass = Boolean(sources.notes && (await ctx.deps.classCopyMark?.({ slateId: slate._id }))?.classCopy)
   // the whole run priced before its first call (cost.mjs): what the meter holds and the ceiling it may reach, so a run
   // the person's allowance or credits cannot cover is refused up front and one that starts can finish
   const notesChars = (sources.notes || []).reduce((n, note) => n + String(note.text).length + 1, 0)
   const estimate = service.runEstimate ? await service.runEstimate(principal, { sourceChars: sourceCharsOf(sources, notesChars), config: configOf(service) }) : null
   const { value, cost } = await run(() => service.metered(principal, 'plan', () => planInfographic(
     { principal, deps: service, config: configOf(service) },
-    { ...sources, frame: input.frame, planKey, ...(placement && { origin: placement.origin, existingIds: placement.existingIds }) },
+    { ...sources, ...(ofClass && { ofClassSlate: slate.shareId }), frame: input.frame, planKey, ...(placement && { origin: placement.origin, existingIds: placement.existingIds }) },
   ), estimate))
   const variants = value.variants.map((v) => ({
     variantId: v.variantId, styleId: v.styleId, layout: v.layout, ...(v.why && { why: v.why }),

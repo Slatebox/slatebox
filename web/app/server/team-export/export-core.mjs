@@ -28,9 +28,12 @@ const jsonBytes = (value) => Buffer.byteLength(JSON.stringify(value), 'utf8')
  *       presentationChats, slateAccess, orgSettings, providerKeys, aiChoices, apiTokens,
  *       libraryItems?, libraryVersions? }
  * readFile(key, maxBytes) → Buffer | null: an uploaded file's bytes (null when it is gone).
+ * classCopyMark({ slateId } | { shareId }): { classCopy: true } for a class slate or a copy of one: it, and a library item made
+ * from it, travel with pictureSearch 'off', as a team that turned the search off does.
  * cloudUrl: where uploads are served from. adminClaims: the claim ids a role may be.
  */
-export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, now = Date.now, uberClaim = 'uberMensch' }) {
+export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, now = Date.now, uberClaim = 'uberMensch', classCopyMark = async () => ({}) }) {
+  const searchOff = async (of) => (await classCopyMark(of))?.classCopy === true && { pictureSearch: 'off' }
   // the team's members, whichever team is each one's current one, as the team sees them (owner by
   // their membership of it); never which other teams they are in (server/teams)
   async function members(orgId) {
@@ -192,7 +195,7 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     for (const { id } of index) {
       const slate = await db.slates.findOne({ _id: id }, { projection: SLATE_HIDDEN })
       if (!slate) continue
-      const doc = scrubSecrets(slate)
+      const doc = { ...scrubSecrets(slate), ...(await searchOff({ slateId: id })) }
       if (jsonBytes(doc) > limits.slateBytes) {
         skipped.push({ s: 'slates', id, reason: 'too_large' })
         yield { t: 'skip', s: 'slates', id, reason: 'too_large' }
@@ -291,6 +294,7 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
           synonyms: Array.isArray(item.synonyms) ? item.synonyms.filter((word) => typeof word === 'string').slice(0, 12) : [],
           status: typeof item.status === 'string' ? item.status : 'draft',
           ...(typeof item.sourceShareId === 'string' && { sourceShareId: item.sourceShareId }),
+          ...(item.fromClassSlate === true ? { pictureSearch: 'off' } : item.sourceShareId && (await searchOff({ shareId: item.sourceShareId }))),
           content,
         })
       }

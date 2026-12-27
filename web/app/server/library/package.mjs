@@ -98,9 +98,10 @@ export async function rehostAssets(content, assets = {}, { store }) {
  *   item      the library item (as stored); version the version row ({ n, content, createdAt })
  *   origin    this server's address; did  its issuer DID, when it has one
  *   course    a course: { entry, compilerVersion } (the importer compiles it again)
+ *   noPictures  nobody looks for pictures by its words without being asked (classroom/outside-search.mjs), here or where it lands
  *   assets    inlineAssets' assets; content  the content with its pictures inlined (else version.content)
  */
-export function buildPackage({ item, version, origin, did = null, course = null, assets = {}, content = null, leftOut = [] }) {
+export function buildPackage({ item, version, origin, did = null, course = null, assets = {}, content = null, leftOut = [], noPictures = false }) {
   if (!PACKAGE_KINDS.includes(item?.kind)) throw fail(400, 'not_packaged', 'Only smart components, slates, presentations, infographics and courses travel as library packages.')
   const base = String(origin || '').replace(/\/+$/, '')
   const license = licenseOf(item.license)
@@ -120,6 +121,7 @@ export function buildPackage({ item, version, origin, did = null, course = null,
       ...(item.category && { category: item.category }),
       synonyms: Array.isArray(item.synonyms) ? item.synonyms.slice(0, 12) : [],
       version: version.n,
+      ...(noPictures && { pictureSearch: 'off' }),
       ...(item.publishedAt && { publishedAt: new Date(item.publishedAt).toISOString() }),
     },
     source: { origin: base, itemId: item._id, version: version.n, url: `${base}/library/${item.slug}`, ...(did && { did }) },

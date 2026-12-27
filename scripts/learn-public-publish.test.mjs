@@ -115,6 +115,18 @@ test('the published course IS compileCourse() slates: real slate docs the author
   assert.equal(/"k-q\d+":\{"lane"/.test(JSON.stringify(docs)), false, 'no answer key on any slate')
 })
 
+test('a course made from a class slate: the course and every slate of it say so, also when it is published again; another one does not', async () => {
+  for (const want of [true, undefined]) {
+    const w = world({ drafts: [{ ...fixtureDraft('ann'), ...(want && { fromClassSlate: true }) }] })
+    const out = await w.publisher.publish(ANN, { draftId: 'draft-ann' })
+    assert.doesNotMatch(JSON.stringify(out), /fromClassSlate|classCopy/)
+    assert.equal((await w.items.findOne({ _id: out.itemId })).fromClassSlate, want)
+    const rows = await w.course.slates.find({}).toArray()
+    assert.ok(rows.length); assert.deepEqual([...new Set(rows.map((row) => row.classCopy))], [want])
+    await w.publisher.publish(ANN, { draftId: 'draft-ann' }); assert.equal((await w.items.findOne({ _id: out.itemId })).fromClassSlate, want)
+  }
+})
+
 test('publishing again: an unchanged course keeps its slates; a changed one gets new slates and old enrollments keep theirs', async () => {
   const w = world({ drafts: [fixtureDraft('ann')] })
   const first = await w.publisher.publish(ANN, { draftId: 'draft-ann' })

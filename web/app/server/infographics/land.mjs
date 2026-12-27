@@ -84,15 +84,15 @@ const recordOnly = (settings) => settings.map((op) => ({ ...op, changes: Object.
 
 /**
  * A new private slate holding the operations. → { status, body: { shareId, url, revision, outcome: 'saved' } }
- * user: the caller's account (loadUser); name: the slate's name.
+ * user: the caller's account (loadUser); name: the slate's name; extra: fields set on its row.
  */
-export async function landOnNewSlate(principal, user, operations, ctx, { name, message, projectId }) {
+export async function landOnNewSlate(principal, user, operations, ctx, { name, message, projectId, extra }) {
   ctx = chunked(ctx)
   const start = { options: { name: String(name || 'Infographic').slice(0, 200), description: '' }, nodes: [] }
   const { slate } = applyAll(ctx.deps, start, [{ message, operations }], message)
   if (ctx.mode === 'preview') return { status: 200, body: { shareId: null, url: null, revision: 0, outcome: 'preview' } }
   // the credit links to the new slate's own canvas, written in the same edit that makes it
-  const made = await createImportedSlate(principal, user, slate, { deps: ctx.deps, now: ctx.now, projectId, source: 'infographic', prepare: (content, { url }) => linkCredit(content, url) })
+  const made = await createImportedSlate(principal, user, slate, { deps: ctx.deps, now: ctx.now, projectId, source: 'infographic', extra, prepare: (content, { url }) => linkCredit(content, url) })
   return { status: 201, body: { ...made, outcome: 'saved' } }
 }
 

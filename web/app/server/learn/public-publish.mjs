@@ -344,6 +344,8 @@ export function createPublicCoursePublisher(deps) {
     const changed = !current || current.contentHash !== hash
     const listing = listingOf({ bar, asked: choices.visibility, rubric: draft.rubric, existing, input, changed, now: at() })
     const id = existing?._id || newId()
+    // made from a class slate: the course, its slates and every copy of it say so, for the server alone (classroom/outside-search.mjs)
+    const ofClass = (draft.fromClassSlate === true || existing?.fromClassSlate === true) && { fromClassSlate: true }
     const n = changed ? (existing?.versionCount || 0) + 1 : existing.publishedVersion
     const sources = scriptSources(entry.script).map(({ kind, stepId, value }) => ({ kind, stepId, ...value }))
     if (changed) {
@@ -354,7 +356,7 @@ export function createPublicCoursePublisher(deps) {
       // a course hidden while it is checked: the new version's slates are made private, never readable for a moment
       let published
       try {
-        published = await slates.publish({ compiled, itemId: id, version: n, owner: { userId: principal.userId }, name: entry.title, readable: existing?.status !== 'hidden' })
+        published = await slates.publish({ compiled, itemId: id, version: n, owner: { userId: principal.userId }, name: entry.title, readable: existing?.status !== 'hidden', classCopy: Boolean(ofClass) })
       } catch (error) {
         throw drawRefusal(error)
       }
@@ -377,7 +379,7 @@ export function createPublicCoursePublisher(deps) {
       const item = {
         _id: id, kind: 'course', origin: 'user', status: 'published', reviewStatus: listing.catalog.state === 'in_review' ? 'catalog_review' : 'auto_published', slug,
         title: entry.title, summary: entry.summary, description: entry.description || '', synonyms: [], categoryLocked: false,
-        authorId: principal.userId, authorName: choices.authorName, provenance: { builtBy: 'course-builder', draftId: draft._id },
+        authorId: principal.userId, authorName: choices.authorName, provenance: { builtBy: 'course-builder', draftId: draft._id }, ...ofClass,
         versionCount: n, publishedVersion: n, publishedCount: 1, publishedAt: at(), firstPublishedAt: at(),
         counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, license: LIBRARY_LICENSE, preview: previewOf(pack.content),
         course: { ...course, indexable: false, indexedBy: null, staffPick: false, stats: { ratingSum: 0, ratingCount: 0 }, reports: { open: 0, hiddenAt: null } },
@@ -390,7 +392,7 @@ export function createPublicCoursePublisher(deps) {
       return answer(item, n, { quick: compiled.tour?.quick })
     }
     const set = {
-      title: entry.title, summary: entry.summary, description: entry.description || '', authorName: choices.authorName, updatedAt: at(),
+      title: entry.title, summary: entry.summary, description: entry.description || '', authorName: choices.authorName, updatedAt: at(), ...ofClass,
       preview: previewOf(pack.content),
       ...Object.fromEntries(Object.entries(course).filter(([key]) => (key !== 'visibility' && key !== 'catalog') || listing.decided).map(([key, value]) => [`course.${key}`, value])),
       ...(changed && {

@@ -215,6 +215,51 @@ test('a library item made from a class slate marks every copy of it, also once t
   classSlates = ['p']; assert.equal((await copy(other)).classCopy, true)
 })
 
+test('a smart component made from a class slate: every slate it lands on, by every way of adding it, says so; another one\'s does not', async () => {
+  const { agentPicturesRefusal } = await import('../web/app/server/classroom/outside-search-meteor.js')
+  const { UNASKED_CLASS_WORDS } = await import('../web/app/server/classroom/outside-search.mjs')
+  const cards = { version: 1, title: 'Volcanoes', lanes: [{ id: 'a', label: 'Know' }, { id: 'b', label: 'Ask' }], cards: [{ id: 'c1', label: 'Lava is hot', laneId: 'a' }] }
+  const row = (id, more) => ({ _id: id, shareId: `share-${id}`, userId: 'owner', orgId: 'A', revision: 1, nodes: [], options: { id, name: 'Mine', isPrivate: true }, nativeCanvasDrawing: true, ...more })
+  const ask = async (principal, action, input) => { const { body } = await registry.run(principal, action, input, { inPage: true }).catch((error) => { throw new Error(`${action}: ${error.message}`, { cause: error }) }); assert.doesNotMatch(JSON.stringify(body), /classCopy|fromClass/, action); return body }
+  const owner = person('owner'), eve = person('eve')
+  for (const [ofClass, want] of [[true, UNASKED_CLASS_WORDS], [false, null]]) {
+    await seed()
+    const why = (shareId, userId = 'owner') => agentPicturesRefusal({ userId, shareId })
+    const built = ofClass ? 'build' : 'plain' // (who edited a slate is remembered for a minute)
+    await db.slates.insertMany([row(built, { library: { mode: 'build', boardId: 'main' }, creative: { revision: 1, model: { kind: 'workshop', version: 1, workshop: cards } } }), row('mine'), row('other')])
+    if (ofClass) await db.slateEvents.insertOne({ _id: 'build:1', slateId: built, revision: 1, actor: { kind: 'person', userId: 'student' } })
+    const { itemId } = await ask(owner, 'library.saveDraft', { shareId: `share-${built}`, title: 'Volcanoes', summary: 'What we know' })
+    const branched = await ask(owner, 'library.branch', { itemId })
+    const ways = {
+      'library.branch': branched.shareId,
+      'library.fork': (await ask(owner, 'library.fork', { itemId })).shareId,
+      'library.fork onto a slate': (assert.equal(await why('share-mine'), null), await ask(owner, 'library.fork', { itemId, targetShareId: 'share-mine' }), 'share-mine'),
+      'projects.items.add': (await ask(owner, 'projects.items.add', { projectId: 'drive', itemId })).shareId,
+    }
+    await registry.run(await token('owner'), 'slates.applyOperations', { shareId: 'share-other', plan: { message: 'Add it', operations: [{ kind: 'add_component', library: { itemId }, expectedRevision: 1 }] } }, { idempotencyKey: 'add-one' })
+    ways.add_component = 'share-other'
+    // the branch, saved as a component of its own and added again
+    const second = await ask(owner, 'library.saveDraft', { shareId: branched.shareId, title: 'Volcanoes, two', summary: 'What we know' })
+    ways['a branch of the branch'] = (await ask(owner, 'library.branch', { itemId: second.itemId })).shareId
+    // as a file, brought in by somebody of another team
+    const draft = await db.libraryItems.findOne({ _id: itemId })
+    await db.libraryVersions.insertOne({ _id: `${itemId}:1`, itemId, n: 1, source: 'author', createdAt: new Date(), createdBy: 'owner', meta: { title: draft.title, summary: draft.summary }, content: draft.draft })
+    await db.libraryItems.updateOne({ _id: itemId }, { $set: { status: 'published', publishedVersion: 1, versionCount: 1 } })
+    const { body: file } = await registry.run(owner, 'packages.get', { itemId }, { inPage: true })
+    const brought = await ask(eve, 'packages.import', { package: file })
+    ways['a package brought in'] = (await ask(eve, 'library.fork', { itemId: brought.itemId })).shareId
+    const said = {}
+    for (const [way, shareId] of Object.entries(ways)) {
+      const slate = await db.slates.findOne({ shareId }); assert.ok(slate, way)
+      said[way] = [await why(shareId, slate.userId), slate.classCopy]
+    }
+    assert.deepEqual(said, Object.fromEntries(Object.keys(ways).map((way) => [way, [want, ofClass || undefined]])))
+    // (a file is anyone's to read: it says only that no pictures are looked for)
+    assert.equal(file.item.pictureSearch, ofClass ? 'off' : undefined); assert.doesNotMatch(JSON.stringify(file), /class|student/i)
+    assert.equal(await why(`share-${built}`), want)
+  }
+})
+
 test('once the board shows its notes, everybody\'s copy has them', async () => {
   for (const held of Object.values(HELD)) {
     await seed(held('yes'))

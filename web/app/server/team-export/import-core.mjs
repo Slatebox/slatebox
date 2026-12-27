@@ -400,6 +400,7 @@ export function createTeamImporter({
           options: { ...options, id, isPrivate: true, isPublic: false, isUnlisted: false },
           importedVisibility: visibility,
           teamImportId: importId,
+          ...(d.pictureSearch === 'off' && { classCopy: true }),
         }
         tell((await createSlate(slate, { kind: 'person', userId: owner }))?.refused)
         await remember('slates', d._id, id)
@@ -632,6 +633,7 @@ export function createTeamImporter({
           authorName: author?.name || '',
           provenance: {},
           ...(sourceShareId && { sourceShareId }),
+          ...(d.pictureSearch === 'off' && { fromClassSlate: true }),
           draft: content,
           versionCount: 0,
           counts: { copies: 0, adds: 0, branches: 0 },

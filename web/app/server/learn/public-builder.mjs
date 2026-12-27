@@ -2777,7 +2777,7 @@ export function createPublicCourseBuilder({
   // courses from the person's own resources (owner 2026-12-05; resource-reader.mjs, resource-course.mjs):
   //   store      the courseResources collection (MongoDB driver shape)
   //   reader     createResourceReader(): readUrl, fromText, fromUpload, fromSlate
-  //   readSlate  (principal, shareId) → { slateId, title, nodes, own } | null: a slate the caller may read
+  //   readSlate  (principal, shareId) → { slateId, title, nodes, own, classCopy? } | null: a slate the caller may read
   //   hostedUrl  (resourceId) → the Slatebox page a resource with no public address of its own is cited at
   resources = null,
   // ({ userId, since, code, details }) → marks the build's last answered call on the call's own record as an answer
@@ -3022,6 +3022,7 @@ export function createPublicCourseBuilder({
     if (given.length !== 1) throw problem(400, 'invalid_request', 'Share one thing at a time: a url, pasted text, a file (upload) or one of your slates (slateId).')
     let read
     let own = false
+    let fromClassSlate = false
     if (input.url !== undefined) {
       // a page read from the web counts against today's reads (per person and per network address)
       if (caps.takeResourceRead) await caps.takeResourceRead({ userId: person.userId, address: principal?.address })
@@ -3033,10 +3034,11 @@ export function createPublicCourseBuilder({
       if (!slate) throw problem(404, 'not_found', 'Slate not found or unavailable.')
       // the note count first: a slate past it is answered before anything else is read or worked out
       if (tooManyNotes(slate.nodes)) return { resourceId: null, readable: false, reason: 'too_many_notes', message: TOO_MANY_FOR_A_COURSE }
-      const { source, othersChildren } = await slateSource(principal, String(input.slateId), slate)
+      const { source, othersChildren, ofClass } = await slateSource(principal, String(input.slateId), slate)
       // the slates its drill links open come along: one that is not theirs makes the whole resource someone else's
       // (attest before it is built from, as with any slate that is not theirs)
       own = slate.own === true && !othersChildren
+      fromClassSlate = ofClass
       read = reader.fromSlate({ slateId: slate.slateId, title: slate.title, nodes: slate.nodes, author: slate.author || '', source })
     }
     if (!read?.ok) return { resourceId: null, readable: false, reason: read?.reason || 'unreadable', message: read?.message || 'Slatebox could not read that.', ...(input.url && { label: String(input.url).slice(0, 200) }) }
@@ -3044,7 +3046,7 @@ export function createPublicCourseBuilder({
     const seen = checkText(read.resource.text, { mode: 'content' })
     if (seen.verdict === 'blocked') return { resourceId: null, readable: false, reason: 'declined', message: DECLINE_COPY.blocked }
     const at = now()
-    const doc = { _id: newId(), userId: person.userId, ...read.resource, own, readAt: at, expiresAt: new Date(at.getTime() + PUBLIC_BUILD_LIMITS.draftDays * DAY) }
+    const doc = { _id: newId(), userId: person.userId, ...read.resource, own, ...(fromClassSlate && { fromClassSlate }), readAt: at, expiresAt: new Date(at.getTime() + PUBLIC_BUILD_LIMITS.draftDays * DAY) }
     await store.insertOne(doc)
     return resourceView(doc, { ...(access.via === 'try' && { freeTry: true }) })
   }
@@ -3058,17 +3060,19 @@ export function createPublicCourseBuilder({
     const viewerId = principal?.userId || null
     const children = []
     const others = new Set()
+    let ofClass = slate.classCopy === true
     for (const childId of drillTargets({ nodes: slate.nodes, viewerId, origin })) {
       if (childId === shareId) continue
       const child = await readSlate(principal, childId).catch(() => null)
       if (!child) continue
       children.push({ shareId: childId, title: child.title, nodes: child.nodes })
+      if (child.classCopy) ofClass = true
       if (child.own !== true) others.add(childId)
     }
     const source = slateCourseSource({ slate: { shareId, title: slate.title, nodes: slate.nodes, locked: slate.locked === true }, children, viewerId, origin })
     // only the child slates the source actually read count (the caps may leave some out)
     const othersChildren = Boolean(source?.ok) && list(source.children).some((c) => others.has(c.shareId))
-    return { source, othersChildren }
+    return { source, othersChildren, ofClass }
   }
 
   /**
@@ -3168,6 +3172,8 @@ export function createPublicCourseBuilder({
       ...(asked && { asked }),
       resources: ordered.map((d, i) => ({ resourceId: d._id, kind: d.kind, title: d.title, author: normalizeByline(d.author), site: d.site || '', url: d.kind === 'url' ? d.canonicalUrl || d.sourceUrl || '' : hosted(d._id), words: d.words || 0, license: d.license || '', role: i === 0 ? 'spine' : 'support' })),
       brief: wish,
+      // (for the server alone: the course's slates and copies are a class slate's, classroom/outside-search.mjs)
+      ...(docs.some((d) => d.fromClassSlate === true) && { fromClassSlate: true }),
       attestation: needsWord ? { at, version: ATTEST_VERSION, words: ATTEST_WORDS.confirm, credit: normalizeText(credit, 120), own, by: principal?.kind === 'agent' ? 'agent' : 'person', resources: docs.map((d) => ({ resourceId: d._id, sha256: d.sha256 })) } : { at, version: ATTEST_VERSION, own: true, by: 'own-slates', resources: docs.map((d) => ({ resourceId: d._id, sha256: d.sha256 })) },
       stage: 'working', working: 'scope', build, policy: { verdict: 'ok', sensitive: [], disclaimers: [] },
       sections: [], rev: 0, createdAt: at, updatedAt: at, expiresAt: new Date(at.getTime() + PUBLIC_BUILD_LIMITS.draftDays * DAY),
@@ -4228,7 +4234,7 @@ export function createPublicCourseBuilder({
     if (version > PUBLIC_BUILD_LIMITS.previews) throw problem(429, 'too_many_previews', `This build has made ${PUBLIC_BUILD_LIMITS.previews} previews, as many as one build can. Use the last link, or read it with courses.build.preview.`)
     const itemId = previewId(draft._id)
     // the engine's refusal to draw (its plan checks) in the person's words, as publish says it (public-publish.mjs)
-    const made = await slatePreview.publish({ compiled: result.compiled, itemId, version, owner: { userId: person.userId }, name: `Preview: ${draft.title || draft.topic}`, readable: false })
+    const made = await slatePreview.publish({ compiled: result.compiled, itemId, version, owner: { userId: person.userId }, name: `Preview: ${draft.title || draft.topic}`, readable: false, classCopy: draft.fromClassSlate === true })
       .catch((error) => {
         if (error?.status) throw error
         console.log(`[course-draw] preview refused: ${String(error?.message || error).slice(0, 300)}`) // eslint-disable-line no-console

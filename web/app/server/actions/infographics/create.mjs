@@ -115,10 +115,12 @@ export default defineAction({
     let cost = null
     // what fitting the page into one plan left out (pipeline.mjs), said with the result, never silently
     let leftOut = ''
+    let ofClassSlate = null
     if (input.planId !== undefined) {
       const kept = await service.plans.get(principal.userId, input.planId)
       if (!kept) throw problem(404, 'plan_expired', 'That plan is gone (plans are kept 30 minutes). Plan it again.')
       ;({ content, variants, prompts } = kept)
+      ofClassSlate = kept.ofClassSlate ?? null
       leftOut = typeof kept.leftOut === 'string' ? kept.leftOut : ''
       frame ??= kept.frame
     } else if (input.content !== undefined) {
@@ -158,9 +160,11 @@ export default defineAction({
     const { operations } = landingOperations(compiled, prompts.length ? { prompts } : {})
     // (a new slate's message names its theme background: the engine changes a background only when the words ask)
     const message = slate ? `${MESSAGE}: ${content.title}` : `${MESSAGE}: ${content.title}, on its theme background`
+    // a plan made from a class slate's notes lands on another slate: that one holds their words from then on
+    if (slate && ofClassSlate && ofClassSlate !== slate.shareId && ctx.mode !== 'preview') await ctx.deps.markClassCopy?.(slate._id)
     const landed = slate
       ? await landOnSlate(principal, slate, operations, ctx, { message, propose: ctx.mode === 'propose', suggestOnly: !person && Boolean(input.approve?.length) })
-      : await landOnNewSlate(principal, user, operations, ctx, { name: input.name || content.title, message, projectId: input.projectId })
+      : await landOnNewSlate(principal, user, operations, ctx, { name: input.name || content.title, message, projectId: input.projectId, ...(ofClassSlate && { extra: { classCopy: true } }) })
     const url = landed.body.shareId ? new URL('/canvas/' + landed.body.shareId, ctx.deps.appOrigin()).href : null
     const notes = notesIn(operations)
     const said = landed.body.outcome === 'suggested'

@@ -233,7 +233,7 @@ const RESOURCE_DRAFT = (() => {
   return d
 })()
 
-function slateWorld({ own = true, childOwn = own, nodes = null } = {}) {
+function slateWorld({ own = true, childOwn = own, nodes = null, ofClass = [] } = {}) {
   const store = memoryMongo()
   const slates = { [ARCH_SHARE_ID]: nodes ? { ...ARCH_SLATE, nodes } : ARCH_SLATE, [COMPONENTS_SHARE_ID]: COMPONENTS_SLATE }
   const reads = []
@@ -241,7 +241,7 @@ function slateWorld({ own = true, childOwn = own, nodes = null } = {}) {
     reads.push(shareId)
     const s = slates[shareId]
     const mine = shareId === ARCH_SHARE_ID ? own : childOwn
-    return s ? { slateId: `db-${shareId}`, title: s.title, nodes: structuredClone(s.nodes), own: mine, author: mine ? 'Ada Lovelace' : '' } : null
+    return s ? { slateId: `db-${shareId}`, title: s.title, nodes: structuredClone(s.nodes), own: mine, author: mine ? 'Ada Lovelace' : '', ...(ofClass.includes(shareId) && { classCopy: true }) } : null
   }
   const w = builderWorld({
     caps: resolvePublicCourseCaps({ metered: true }), tiers: { ada: 'pro' }, draft: RESOURCE_DRAFT,
@@ -267,6 +267,15 @@ test('courses.fromSlate (builder): the slate becomes a resource with modules, no
   const talk = w.ai.calls.find((c) => c.function_call?.name === 'plan_resource_course')
   assert.ok(talk, 'one talk call')
   assert.match(JSON.stringify(talk.prompts), /Web tier/)
+})
+
+test('courses.fromSlate (builder): a course made from a class slate, or from one its links open, says so for the server alone', async () => {
+  for (const [ofClass, want] of [[[ARCH_SHARE_ID], true], [[COMPONENTS_SHARE_ID], true], [[], undefined]]) {
+    const w = slateWorld({ ofClass })
+    const started = await w.builder.fromSlate(ada, { shareId: ARCH_SHARE_ID })
+    assert.equal((await w.drafts.findOne({ _id: started.draftId })).fromClassSlate, want, String(ofClass))
+    assert.doesNotMatch(JSON.stringify([started, await w.builder.status(ada, { draftId: started.draftId })]), /fromClassSlate|classCopy/)
+  }
 })
 
 test('courses.fromSlate (builder): go builds it the way a post builds (the same quality review and gate); someone else\'s slate needs the person\'s word', async () => {

@@ -99,6 +99,8 @@ export async function applyAddComponent(principal, input, { deps, mode, now, ide
     if ((op.library ? was?.library?.itemId === op.library.itemId : was?.component === op.component) && prior.slateId === slate._id) return { status: 200, body: prior.response }
     throw problem(409, 'idempotency_conflict', 'That key belongs to a different request. Use a new key.')
   }
+  // a component made from a class slate: the slate it is added to says so, for the server alone (classroom/outside-search.mjs)
+  await fromLibrary?.mark?.(slate)
   let made = first
   let saved
   try {

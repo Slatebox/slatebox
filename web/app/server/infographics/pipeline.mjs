@@ -294,6 +294,7 @@ export async function planInfographic(context, input) {
     variants: variants.map(({ variantId, styleId, layout, fixes }) => ({ variantId, styleId, layout, fixes })),
     prompts,
     ...(leftOut && { leftOut }),
+    ...(input.ofClassSlate && { ofClassSlate: input.ofClassSlate }),
   }
   const planId = deps.plans ? await deps.plans.put(principal.userId, plan, input.planKey || null) : null
   return { planId, factSheet: plan.factSheet, content, unsourced: needsApproval(content.facts), variants, warnings, prompts, ...(leftOut && { leftOut }) }

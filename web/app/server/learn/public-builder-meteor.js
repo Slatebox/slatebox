@@ -24,6 +24,7 @@ import { createSourceVerifier, safeFetchUrl, videoPublishersFrom } from './sourc
 import { courseDraftReady } from '../growth/meteor'
 import { RESEARCH_MAX_TOKENS, createPublicCourseBuilder, PUBLIC_FEATURE, providerFailureWords, researchUsageOf, searchPlanOf } from './public-builder.mjs'
 import { coursePublisher } from './meteor'
+import { classCopyMark } from '../classroom/outside-search-meteor.js'
 import { createResourceReader } from './resource-reader.mjs'
 import { hostedSourcePage } from './resource-course.mjs'
 import { AIAudit, LibraryItems } from '../../imports/api/common/models'
@@ -125,7 +126,7 @@ export const publicCourseBuilder = createPublicCourseBuilder({
       const owner = slate.userId === principal?.userId
       const user = owner ? await Meteor.users.findOneAsync(principal.userId, { fields: { profile: 1 } }) : null
       const author = user ? shownName(user) : ''
-      return { slateId: slate._id, title: slate.options?.name || slate.options?.title || 'My slate', nodes: slate.nodes || [], own: owner, author }
+      return { slateId: slate._id, title: slate.options?.name || slate.options?.title || 'My slate', nodes: slate.nodes || [], own: owner, author, ...(await classCopyMark({ slateId: slate._id })) }
     },
   },
 })

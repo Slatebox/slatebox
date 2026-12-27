@@ -188,8 +188,9 @@ export function createCoursePublisher({ saveCore, slates, access, presentations,
    * Idempotent for the same item and version: slates already made are kept as they are (they are that version's).
    *   compiled  compileCourse()'s whole output (its keys go to the key store, never onto a slate)
    *   owner     { userId, orgId? } | null
+   *   classCopy it was made from a class slate: its slates say so, for the server alone (classroom/outside-search.mjs)
    */
-  async function publish({ compiled, itemId, version, owner = null, name = '', readable = true }) {
+  async function publish({ compiled, itemId, version, owner = null, name = '', readable = true, classCopy = false }) {
     const refusal = readable ? await ownerRefusal(owner?.userId) : null
     if (refusal) throw Object.assign(new Error(refusal.message), refusal)
     const at = now()
@@ -226,6 +227,7 @@ export function createCoursePublisher({ saveCore, slates, access, presentations,
           const row = courseSlateDoc(slate, {
             ids, up: slate.up ? made[slate.up] : null, links, itemId, version, courseId: compiled.courseId || '', owner, readable, now: at, applyPlan, validate, compiledVersion: compiled.v ?? null,
           })
+          if (classCopy) row.classCopy = true
           const out = await saveCore.create({ row, actor: owner?.userId ? { kind: 'person', userId: owner.userId } : SYSTEM_ACTOR, source: COURSE_SLATE_SOURCE })
           if (leftOutOf(out?.refused)) left = true
           if (out?.created) fresh.push(ids.slateId)

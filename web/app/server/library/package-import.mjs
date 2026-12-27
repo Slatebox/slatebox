@@ -51,13 +51,13 @@ const cleanLink = (link) => ({
 
 /**
  * deps (from core.mjs): items, versions, events, counters, newId, now (ms), appOrigin(), loadUser(userId),
- * isReviewer(userId), copiesWhole(principal): whether they copy an item whole, fork(principal, input, { mode }), previewOf(content), courses() (course-hooks: whether a course
+ * isReviewer(userId), copiesWhole(principal): whether they copy an item whole, fork(principal, input, { mode }), previewOf(content), fromClass(item): { classCopy: true } for one made from a class slate, courses() (course-hooks: whether a course
  * starts here), infographicsOn(), hooks() → package-hooks.mjs (signer, did, didDocumentFor, courseEntry, importCourse,
  * isAsset, readAsset, storeAsset, remote): each optional.
  */
 export function createLibraryPackages(deps) {
   const { items, versions, events, counters = null, newId, now = Date.now, appOrigin = () => '', loadUser = async () => null, isReviewer = async () => false,
-    copiesWhole = async () => false, fork, previewOf = () => ({}), hooks = () => ({}), infographicsOn = () => false } = deps
+    copiesWhole = async () => false, fork, previewOf = () => ({}), fromClass = async () => ({}), hooks = () => ({}), infographicsOn = () => false } = deps
   // Infographics travel only where the library holds them (flag.mjs libraryInfographicsOn; on by default).
   // every package kind is here (an infographic is a slate: the generation switch never hides one)
   const kindHere = (kind) => PACKAGE_KINDS.includes(kind)
@@ -171,7 +171,7 @@ export function createLibraryPackages(deps) {
     const { compiled: _compiled, ...content } = libraryContentForReader(whole ? version.content : contentForCopy(version.content))
     const inlined = await inlineAssets(content, { isAsset: h.isAsset, readAsset: h.readAsset })
     const did = h.did ? await h.did() : null
-    const pkg = buildPackage({ item: await withLineage(item), version, origin: origin(), did, course, assets: inlined.assets, content: inlined.content, leftOut })
+    const pkg = buildPackage({ item: await withLineage(item), version, origin: origin(), did, course, assets: inlined.assets, content: inlined.content, leftOut, noPictures: (await fromClass(item)).classCopy === true })
     const signer = h.signer ? await h.signer() : null
     const out = signer ? signPackage(pkg, signer) : pkg
     if (counted) await countFetch(counted, item)
@@ -282,6 +282,11 @@ export function createLibraryPackages(deps) {
     // came in without something is no answer to the whole package
     const already = await items.findOne({ origin: 'imported', authorId: principal.userId, 'provenance.upstream.origin': upstream.origin, 'provenance.upstream.itemId': upstream.itemId, 'provenance.upstream.version': upstream.version, ...(!partly.length && { 'provenance.upstream.leftOut': { $exists: false } }) })
     // an administrator asking to publish what they brought in as a draft before: that draft is published now
+    const ofClass = pkg.item.pictureSearch === 'off' && { fromClassSlate: true }
+    if (already && ofClass && !already.fromClassSlate) {
+      await items.updateOne({ _id: already._id }, { $set: ofClass })
+      Object.assign(already, ofClass)
+    }
     if (already && publish && already.status === 'draft') return answer(principal, await publishDraft(principal, user, already), input, { signature, repeated: true })
     if (already) return answer(principal, already, input, { signature, repeated: true })
     const meta = readMeta({
@@ -299,14 +304,14 @@ export function createLibraryPackages(deps) {
       _id: id, kind, ...(format && { format }), origin: 'imported', status, reviewStatus: null, slug: slugify(meta.title, id),
       title: meta.title, summary: meta.summary, ...(meta.description && { description: meta.description }), ...(meta.category && { category: meta.category }),
       categoryLocked: false, synonyms: meta.synonyms || [], authorId: principal.userId, authorName: upstream.author,
-      provenance: { upstream }, attribution, license: licenseOnCopy(pkg.license.id, pkg.license.id),
+      provenance: { upstream }, attribution, license: licenseOnCopy(pkg.license.id, pkg.license.id), ...ofClass,
       versionCount: 0, counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, createdAt: at(), updatedAt: at(),
     }
     let content
     let left = false
     if (kind === 'course') {
       // compiled again here, with this server's compiler; its answers checked against its boards; its slates the importer's
-      const made = await h.importCourse(principal, { entry: pkg.course.entry, itemId: id, title: meta.title, compilerVersion: pkg.course.compilerVersion, readable: publish })
+      const made = await h.importCourse(principal, { entry: pkg.course.entry, itemId: id, title: meta.title, compilerVersion: pkg.course.compilerVersion, readable: publish, ...(ofClass && { classCopy: true }) })
       content = made.content
       left = made.left === true
       Object.assign(item, { versionCount: made.version, preview: previewOf(made.content), ...(publish ? { publishedVersion: made.version, publishedAt: at(), publishedCount: 1 } : { pendingVersion: made.version }) })

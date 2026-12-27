@@ -76,7 +76,7 @@ export function createCourseSource({ secrets, drafts = null, courses = [...LIBRA
  */
 export function createCourseImporter({ versions, secrets, publisher, now = Date.now }) {
   const at = () => new Date(now())
-  return async function importCourse(principal, { entry, itemId, title, compilerVersion = 1, readable = false }) {
+  return async function importCourse(principal, { entry, itemId, title, compilerVersion = 1, readable = false, classCopy = false }) {
     if (Number.isInteger(compilerVersion) && compilerVersion > COMPILE_VERSION) throw fail(422, 'update_server', 'This course was made by a newer Slatebox. Update this server to bring it in.')
     const clean = cleanEntry(entry)
     if (!clean) throw fail(400, 'invalid_package', 'This course package does not hold a course.')
@@ -98,7 +98,7 @@ export function createCourseImporter({ versions, secrets, publisher, now = Date.
     const hash = createHash('sha256').update(contentHash(pack.content)).update(JSON.stringify(compiled)).digest('hex')
     // the answers first: a version is never written before its answers are kept (as course-pack and public-publish do)
     await secrets.updateOne({ _id: `${itemId}:${n}` }, { $set: { itemId, n, ...structuredClone(pack.secrets), releases: structuredClone(compiled.releases || {}), compiled: answerable.secrets, entry: clean, updatedAt: at() } }, { upsert: true })
-    const published = publisher ? await publisher.publish({ compiled, itemId, version: n, owner: { userId: principal.userId }, name: course.title, readable }) : null
+    const published = publisher ? await publisher.publish({ compiled, itemId, version: n, owner: { userId: principal.userId }, name: course.title, readable, classCopy }) : null
     await versions.insertOne({
       _id: `${itemId}:${n}`, itemId, n, source: 'import', createdAt: at(), createdBy: principal.userId,
       meta: { title: course.title, summary: course.summary || '', description: course.description || '', synonyms: [] },

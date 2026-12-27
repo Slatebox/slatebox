@@ -592,6 +592,8 @@ export function createLibraryCore(deps) {
   // An item made from a class slate, and every copy of it, say so for the server alone (classroom/outside-search.mjs classCopy). The
   // item keeps it from when it was sent; one sent before that is known by its slate, while that is there.
   const fromClass = async (item) => (item?.fromClassSlate === true ? { classCopy: true } : (item?.sourceShareId && await classCopyMark?.({ shareId: item.sourceShareId })) || {})
+  // (the slate a component is added to holds its words from then on)
+  const markSlate = async (slate, item) => { if ((await fromClass(item)).classCopy) await slates.updateOne({ _id: slate._id }, { $set: { classCopy: true } }) }
   async function newSlate(principal, content, { name, libraryOrigin, library, placement = null, libraryRef = null, item = null } = {}) {
     const user = await loadUser(principal.userId)
     if (!user) throw fail(404, 'not_found', 'Your account could not be found.')
@@ -682,6 +684,7 @@ export function createLibraryCore(deps) {
     const placed = componentPlacing(slate, workshop)
     if (mode === 'preview') return { shareId: slate.shareId, revision: slate.revision ?? 0, boardId: placed.boardId, itemId: item._id, version: version.n, canvas: { workshop, origin: placed.origin }, ...said }
     await agentsGate(principal, slate)
+    await markSlate(slate, item)
     let made = placed
     let saved
     try {
@@ -806,7 +809,7 @@ export function createLibraryCore(deps) {
     const workshop = validateWorkshop(structuredClone(content.workshop))
     const parent = { itemId: item._id, version: version.n, title: item.title, ...(item.category && { category: item.category }) }
     await spend(principal, 'branch')
-    const made = await newSlate(principal, boardSlateContent(workshop, workshop.title || item.title), { library: { mode: 'build', boardId: MAIN_BOARD, parent } })
+    const made = await newSlate(principal, boardSlateContent(workshop, workshop.title || item.title), { library: { mode: 'build', boardId: MAIN_BOARD, parent }, item })
     await bump(item, 'branches', principal)
     return { shareId: made.shareId, revision: made.revision, ...leftOutOf(content, version) }
   }
@@ -1753,11 +1756,11 @@ export function createLibraryCore(deps) {
     const found = await visibleVersion(item, privileged, version)
     const content = await contentCopiedBy(principal, found.content, privileged)
     const workshop = validateWorkshop({ ...structuredClone(content.workshop), title: boardTitle(item, found) })
-    return { item, version: found.n, workshop, ...leftOutOf(content, found), count: () => bump(item, 'adds', principal) }
+    return { item, version: found.n, workshop, ...leftOutOf(content, found), count: () => bump(item, 'adds', principal), mark: (slate) => markSlate(slate, item) }
   }
 
   // Library packages: the public catalog, Download package, Upload and Copy into my install (package-import.mjs).
-  const packaged = createLibraryPackages({ items, versions, events, counters, newId, now, appOrigin, loadUser, isReviewer, copiesWhole, fork, previewOf, hooks: packages, infographicsOn: () => true })
+  const packaged = createLibraryPackages({ items, versions, events, counters, newId, now, appOrigin, loadUser, isReviewer, copiesWhole, fork, previewOf, fromClass, hooks: packages, infographicsOn: () => true })
 
   return {
     catalog: packaged.catalog, package: packaged.package, importPackage: packaged.importPackage, remoteCatalog: packaged.remoteCatalog, upstreamUpdate: packaged.upstreamUpdate,

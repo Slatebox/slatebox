@@ -41,6 +41,8 @@ export const agentIconsRefusal = (who) => rule.unasked({ ...who, icons: true })
 export const agentMakingRefusal = (who) => rule.unasked({ ...who, making: true })
 /** What a copy of this slate carries: { classCopy: true } when it is a class slate's, else nothing. of: { slateId } or { shareId } */
 export const classCopyMark = async (of) => (await rule.classCopy(of) ? { classCopy: true } : {})
+/** A slate that takes in what was made from a class slate says so from then on. */
+export const markClassCopy = (slateId) => collection('slates').updateOne({ _id: slateId }, { $set: { classCopy: true } })
 
 /** The same as a method's refusal: throws where they may not. */
 const refuse = (rule) => async (who) => { // eslint-disable-line no-shadow

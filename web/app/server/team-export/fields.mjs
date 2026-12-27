@@ -68,7 +68,9 @@ const OURS = {
     // which hidden notes its picture was made without: this server's own word, so until it makes the picture again a slate that hides some shows none
     'previewHid',
     // what this server knows of its own pages and saves: a room's clock, and the sizes an older page took away
-    'roomTime', 'solidGone']),
+    'roomTime', 'solidGone',
+    // no pictures are looked for by its words unasked (import-core.mjs keeps it as this server does)
+    'pictureSearch']),
   options: new Set(['id', 'shareId', 'userId', 'orgId', 'isPrivate', 'isPublic', 'isUnlisted', 'searchName', 'searchText', 'searchDescription', 'accessKey', 'url_name', 'urlName',
     'container', 'instance', 'collabBaseline', 'isTemplate', 'templateApproved', 'isFeatured', 'isCommunity', 'isSharing', 'allowCollaboration']),
   comments: new Set(['_id', 'slateId', 'createdByUserId']),

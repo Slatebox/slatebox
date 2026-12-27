@@ -47,6 +47,7 @@ import { previewOf } from '../library/core.mjs'
 import { mountTeamTransfer } from './routes.mjs'
 import { singleton } from '../singleton'
 import { departedHolds } from '../roster/departed-meteor.js'
+import { classCopyMark } from '../classroom/outside-search-meteor.js'
 
 const TeamImports = new Mongo.Collection('teamImports')
 const TeamImportMap = new Mongo.Collection('teamImportMap')
@@ -120,6 +121,7 @@ const exporter = createTeamExporter({
   db,
   cloudUrl: cloudUrl(),
   readFile: (key, maxBytes) => readStoredObject(key, maxBytes),
+  classCopyMark,
 })
 
 const teamClaims = Object.values(CONSTANTS.claims)
