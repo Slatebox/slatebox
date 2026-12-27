@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Changed
+## [2.84.1] - 2026-12-27
+
+### Highlights
+
+#### Changed
 
 - **Notes removed by mistake can be put back.** When all or most of a slate's notes are removed at once, they stay in Versions
   for three days. The slate's owner and its project's managers can put them back; whatever is on the slate now, a board too,
@@ -28,9 +32,13 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **An earlier version no longer brings back what was removed on purpose.** That's answers people sent from their phones, and the
   bubble of a comment that was taken back. Answers that are on the slate when you restore a version stay.
 
-### Security
+#### Security
 
 - Security fixes: update as soon as you can.
+
+### Fixed
+
+- **slatebox:** install the signed 2.83.2 image ([36e029c1](https://github.com/Slatebox/slatebox/commit/36e029c19c3b081075513d788e9b62b9990bd5e9))
 
 ## [2.84.0] - 2026-12-27
 
@@ -7343,7 +7351,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.84.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.84.1...HEAD
+[2.84.1]: https://github.com/Slatebox/slatebox/compare/v2.84.0...v2.84.1
 [2.84.0]: https://github.com/Slatebox/slatebox/compare/v2.83.2...v2.84.0
 [2.83.2]: https://github.com/Slatebox/slatebox/compare/v2.83.1...v2.83.2
 [2.83.1]: https://github.com/Slatebox/slatebox/compare/v2.83.0...v2.83.1
