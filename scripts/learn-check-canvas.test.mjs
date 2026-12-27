@@ -187,12 +187,13 @@ test('a second drop while the first answer is on the way is never refused as sta
   const refused = []
   const sync = createAnswerSync({ send: server.send, reread: server.reread, onRefused: (e) => refused.push(e) })
   sync.reset({ ...open1 })
-  for (const [slot, cardId] of ['q3-i1', 'q3-i2'].entries()) {
+  const two = keys['k-q3'].order.slice(0, 2)
+  for (const [slot, cardId] of two.entries()) {
     const view = checkStageView(board, { placements: sync.current().placements, qid: 'q3' })
     sync.move(placementsAfterMove(board, sync.current().placements, workshopCandidate(view, cardId, 'c' + (slot + 1)), 'q3'))
   }
   // Both chips drawn where they were let go, one answer in flight.
-  assert.deepEqual(sync.current().placements.map((p) => p.cardId).sort(), ['q3-i1', 'q3-i2'])
+  assert.deepEqual(sync.current().placements.map((p) => p.cardId).sort(), [...two].sort())
   assert.equal(server.calls.length, 1)
   await server.answerOne()
   assert.equal(server.calls.length, 2)
@@ -200,7 +201,7 @@ test('a second drop while the first answer is on the way is never refused as sta
   await server.answerOne()
   await sync.idle()
   assert.deepEqual(refused, [])
-  assert.deepEqual(server.state.placements.map((p) => p.cardId).sort(), ['q3-i1', 'q3-i2'])
+  assert.deepEqual(server.state.placements.map((p) => p.cardId).sort(), [...two].sort())
 })
 
 test('another tab moved the attempt on: read again and the learner\'s latest placements sent on it; a refusal puts the chips back', async () => {

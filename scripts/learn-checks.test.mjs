@@ -38,9 +38,8 @@ test('buildQuizBoard: a board the engine reads, with an answer rule that holds n
   assert.deepEqual(readQuizKey(board, keys), keys)
   assert.deepEqual(keys['k-q1'], { lane: 'c2' })
   assert.deepEqual(keys['k-q3'], { lanes: ['c1', 'c3'] })
-  // Order chips start out of order; the key lists them first to last.
+  // The key lists an order question's chips first to last.
   const order = board.quiz.questions[3]
-  assert.notDeepEqual(order.cards, keys['k-q4'].order)
   assert.deepEqual([...order.cards].sort(), [...keys['k-q4'].order].sort())
   // Right answers grade right; nothing placed grades low.
   const all = [{ cardId: 'q1-answer', laneId: 'c2', index: 0 }, { cardId: 'q2-answer', laneId: 'c1', index: 0 },
@@ -51,6 +50,30 @@ test('buildQuizBoard: a board the engine reads, with an answer rule that holds n
   assert.equal(grade.score, grade.max)
   assert.throws(() => buildQuizBoard({ questions: [{ type: 'single', prompt: 'x?', choices: ['a', 'b'], answer: 'c' }] }), /one of its choices/)
   assert.throws(() => buildQuizBoard({ questions: [{ type: 'essay', prompt: 'x?' }] }), /single, multi/)
+})
+
+test('a chip of an order or match question says nothing of the answer: not by its id, nor by its place in the tray', () => {
+  // the same words asked in every order: what a reader sees of the board is the same board each time
+  const orders = (list) => (list.length < 2 ? [list] : list.flatMap((one, i) => orders(list.toSpliced(i, 1)).map((rest) => [one, ...rest])))
+  const seen = (question) => { const { workshop } = buildQuizBoard({ title: 'Check', questions: [question] }); return JSON.stringify([workshop.cards, workshop.quiz.questions[0].cards]) }
+  const items = ['Deep Blue', 'AlexNet', 'AlphaGo', 'GPT-3'], targets = ['OpenAI', 'Google']
+  assert.equal(new Set(orders(items).map((order) => seen({ type: 'order', prompt: 'Earliest first.', items: order }))).size, 1, 'order')
+  const pairs = orders(items.map((item, i) => ({ item, target: targets[i % 2] })))
+  assert.equal(new Set(pairs.map((order) => seen({ type: 'match', prompt: 'Match each.', targets, pairs: order }))).size, 1, 'match')
+  // and its key still grades it
+  const { workshop, keys } = buildQuizBoard({ title: 'Check', questions: [{ type: 'order', prompt: 'Earliest first.', items }, { type: 'match', prompt: 'Match each.', targets, pairs: pairs[0] }] })
+  const board = validateWorkshop(structuredClone(workshop)), label = new Map(board.cards.map((card) => [card.id, card.label]))
+  assert.deepEqual(keys['k-q1'].order.map((id) => label.get(id)), items)
+  assert.deepEqual(Object.entries(keys['k-q2'].pairs).map(([id, lane]) => [label.get(id), lane]).sort(), [['AlexNet', 'c2'], ['AlphaGo', 'c1'], ['Deep Blue', 'c1'], ['GPT-3', 'c2']])
+  const right = [...keys['k-q1'].order.map((cardId, i) => ({ cardId, laneId: 'c' + (i + 1), index: 0 })), ...Object.entries(keys['k-q2'].pairs).map(([cardId, laneId]) => ({ cardId, laneId, index: 0 }))]
+  const grade = gradeQuiz(board, right, readQuizKey(board, keys))
+  assert.equal(grade.score, grade.max)
+  const swapped = right.map((one, i) => (i < 2 ? { ...one, laneId: right[1 - i].laneId } : one))
+  assert.ok(gradeQuiz(board, swapped, readQuizKey(board, keys)).score < grade.max)
+  // two chips of the same words stay two chips
+  const twice = buildQuizBoard({ title: 'Check', questions: [{ type: 'match', prompt: 'Match each.', targets, pairs: [{ item: 'Lab', target: 'OpenAI' }, { item: 'Lab', target: 'Google' }] }] })
+  assert.equal(new Set(twice.workshop.cards.map((card) => card.id)).size, 2)
+  assert.deepEqual(Object.values(twice.keys['k-q1'].pairs).sort(), ['c1', 'c2'])
 })
 
 test('splitAnswerKeys takes the answers out of add_rule and set_rule, and leaves everything else alone', () => {

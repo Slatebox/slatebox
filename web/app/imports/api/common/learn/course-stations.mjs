@@ -116,52 +116,10 @@ export function oneQuestion({ title, tray, labels, chips, mode, rules }) {
   }
 }
 
-/**
- * An order or match question's chips under ids that say nothing of the answer. buildQuizBoard numbers an order
- * question's chips first to last (q1-i1, q1-i2...) and only moves each one place on, and a match question's chips
- * keep the order of their pairs, so a course slate (which anyone it is shared with can read) would carry the key in its
- * chip ids and in its tray order. Here each such chip is named by its own words (a fingerprint, never its place), the
- * tray holds them in that name's order, and the keys follow the new ids. Pure: the same board gives the same ids.
- */
-export function opaqueChips(workshop, keys) {
-  const answer = (workshop.behaviour?.rules || []).find((r) => r.kind === 'answer')
-  const cardOf = new Map((workshop.cards || []).map((c) => [c.id, c]))
-  const rename = new Map()
-  let cards = workshop.cards || []
-  const stages = (workshop.quiz?.questions || []).map((stage) => {
-    const q = answer?.questions?.find((item) => item.qid === stage.qid)
-    if (!q || (q.type !== 'order' && q.type !== 'match')) return stage
-    const used = new Set()
-    const fresh = new Map()
-    for (const id of stage.cards) {
-      const base = `${stage.qid}-${fingerprint(`${q.type}:${String(cardOf.get(id)?.label || '').toLowerCase()}`)}`
-      let next = base
-      for (let n = 2; used.has(next); n++) next = `${base}x${n}`
-      used.add(next)
-      rename.set(id, next)
-      fresh.set(next, { ...cardOf.get(id), id: next })
-    }
-    const sorted = [...fresh.keys()].sort()
-    // the question's chips keep their places in the tray, filled in the new order
-    const mine = new Set(stage.cards)
-    let k = 0
-    cards = cards.map((c) => (mine.has(c.id) ? fresh.get(sorted[k++]) : c))
-    return { ...stage, cards: sorted }
-  })
-  if (!rename.size) return { workshop, keys }
-  const out = {}
-  for (const [ref, key] of Object.entries(keys)) {
-    if (Array.isArray(key?.order)) out[ref] = { ...key, order: key.order.map((id) => rename.get(id) || id) }
-    else if (key?.pairs) out[ref] = { ...key, pairs: Object.fromEntries(Object.entries(key.pairs).map(([id, lane]) => [rename.get(id) || id, lane])) }
-    else out[ref] = key
-  }
-  return { workshop: { ...workshop, cards, quiz: { ...workshop.quiz, questions: stages } }, keys: out }
-}
-
 /** A graded knowledge check board from classic questions; their explanations are released by the server, never drawn. */
 function classicCheck(title, questions) {
   const built = buildQuizBoard({ title, mode: 'graded', questions: questions.map(({ factId: _f, cites: _c, ...q }) => q), by: SET.by, at: SET.at })
-  const { workshop, keys } = opaqueChips(built.workshop, built.keys)
+  const { workshop, keys } = built
   const explain = {}
   for (const r of workshop.behaviour.rules) {
     if (r.kind !== 'answer') continue

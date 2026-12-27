@@ -8,6 +8,8 @@
 //                    taken out of the edit (which then holds only the keyRef) and goes to the key store instead.
 //   buildQuizBoard   a knowledge check from plain questions (smartComponents.draft kind quiz): the board, and its key.
 
+import { opaqueChips } from './opaque-chips.mjs'
+
 export const QUIZ_LIMITS = Object.freeze({ questions: 12, prompt: 300, choice: 60, chip: 80, explain: 300, choices: 4, matchItems: 6, cards: 24 })
 export const QUIZ_TYPES = Object.freeze(['single', 'multi', 'truefalse', 'order', 'match'])
 
@@ -52,15 +54,13 @@ function words(value, limit, what, field) {
   return value.trim().replace(/[\u0000-\u001f\u007f]+/g, ' ')
 }
 const ordinal = (n) => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th')
-// The chips of an order question start out of order: each moved one place on (two trade places).
-const shuffled = (items) => items.map((_, i) => items[(i + 1) % items.length])
 
 /**
  * A knowledge check from plain questions. Each question:
  *   single     { prompt, choices: [2 to 4], answer: the right choice (its text or its index) }
  *   truefalse  { prompt, answer: true or false }
  *   multi      { prompt, choices: [2 to 4], answer: [the right choices] }
- *   order      { prompt, items: [2 to 4, first to last] }  (the chips start out of order)
+ *   order      { prompt, items: [2 to 4, first to last] }  (the chips lie in an order that says nothing of it)
  *   match      { prompt, targets: [2 to 4], pairs: [{ item, target }, 1 to 6] }
  * and optionally explain (said after the answer is graded). → { workshop, keys }: the board (with its answer rule,
  * which holds no answer) and its answers by keyRef, for the key store.
@@ -116,7 +116,7 @@ export function buildQuizBoard({ title, mode = 'practice', questions, by = 'Slat
       const items = list(raw.items, 'items')
       labels = items.map((_, j) => ordinal(j + 1))
       const ids = items.map((_, j) => `${qid}-i${j + 1}`)
-      chips = shuffled(items.map((item, j) => [ids[j], item])).map(([id, item]) => { cards.push({ id, label: words(item, QUIZ_LIMITS.chip, 'An item', field), laneId: 'answers' }); return id })
+      chips = items.map((item, j) => { cards.push({ id: ids[j], label: words(item, QUIZ_LIMITS.chip, 'An item', field), laneId: 'answers' }); return ids[j] })
       key = { order: ids }
     } else {
       labels = list(raw.targets, 'targets')
@@ -145,7 +145,8 @@ export function buildQuizBoard({ title, mode = 'practice', questions, by = 'Slat
     quiz: { mode, tray: 'answers', questions: stages },
     behaviour: { version: 1, rev: 1, rules: [{ id: 'rule-1', kind: 'answer', on: true, severity: 'warn', set: { by: String(by).slice(0, 80), at, via: 'exec' }, questions: rules }] },
   }
-  return { workshop, keys }
+  // (named here by their place, first to last: nobody is given them so)
+  return opaqueChips(workshop, keys)
 }
 
 /** "3 of 4". */

@@ -8,18 +8,11 @@
 import { quizStageBoard, workshopLayout, workshopToSlate } from 'slateboxjs/workshops/model'
 import { measureText } from '../infographics/components/text.mjs'
 import { notePos, readMediaValue } from 'slateboxjs/operations'
+import { fingerprint } from './opaque-chips.mjs'
 
 // ---- stable ids ----------------------------------------------------------------------------------------------------
 
-/** FNV-1a, 32 bits, as base 36: a short stable fingerprint of a string. */
-export function fingerprint(value) {
-  let h = 0x811c9dc5
-  for (const ch of String(value)) {
-    h ^= ch.codePointAt(0)
-    h = Math.imul(h, 0x01000193) >>> 0
-  }
-  return h.toString(36)
-}
+export { fingerprint }
 
 const NOTE_ID = /^(?!__free_)[A-Za-z0-9_-]{1,64}$/
 /**

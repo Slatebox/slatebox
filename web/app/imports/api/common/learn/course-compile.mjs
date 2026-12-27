@@ -61,7 +61,7 @@ import { keyFactsByExhibit } from './course-teach.mjs'
 import { markedQuick, wantsQuick } from './course-quick.mjs'
 import { taughtQuick } from './course-quick-teach.mjs'
 
-export { RATING_STATION, STATION_BUILDERS, STATION_KINDS, STATION_SIZES, checkGroups, opaqueChips, stationBoard } from './course-stations.mjs'
+export { RATING_STATION, STATION_BUILDERS, STATION_KINDS, STATION_SIZES, checkGroups, stationBoard } from './course-stations.mjs'
 
 export const COMPILE_VERSION = 1
 /** The compile of a script with camera journeys (camera: 2): regions, the course map's spine and plaques, each era's
