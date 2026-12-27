@@ -26,7 +26,9 @@ import { designOf, plainDesign } from '../../imports/api/common/design/request.m
 import { designRuns, startDesign } from '../design/meteor'
 import { holds, placeOn } from '../design/runs.mjs'
 import { designContext } from '../exec/design-draft.mjs'
-import { comesToNothing, createDesignActions } from '../exec/design-action.mjs'
+import { comesToNothing, createDesignActions, picturesFor } from '../exec/design-action.mjs'
+import { typedBy } from '../classroom/outside-search.mjs'
+import { agentPicturesRefusal } from '../classroom/outside-search-meteor.js'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { asksChange, doorAsk, startAsk } from '../../imports/api/common/design/say.mjs'
 import { actionOf } from '../../imports/api/common/design/actions.mjs'
@@ -434,9 +436,12 @@ Meteor.methods({
         }
         let chosen = false
         try {
-          const answer = await conversation.preview({ principal, shareId, board, message, history, useAI, id, design, selection, view, model: useAI ? modelFor(shareId, 'canvas', this.userId) : null,
+          const answer = await conversation.preview({ principal, shareId, board, message, typed: design ? null : message, history, useAI, id, design, selection, view, model: useAI ? modelFor(shareId, 'canvas', this.userId) : null,
             picture: picture && !does, actions: useAI && designHere() ? createDesignActions({ board, pageId: view?.pageId, selection, does }) : null })
           chosen = answer.picture === true
+          // a picture search in words the agent chose is one nobody typed (outside-search.mjs unasked)
+          const looksFor = picturesFor(answer.action), refusal = looksFor && !typedBy(message, looksFor) ? await agentPicturesRefusal({ userId: this.userId, shareId }) : null
+          if (refusal) { markNothingMade(); return heldReply(id, refusal) }
           if (useAI && answer.action && comesToNothing(answer.action, board.nodes)) markNothingMade()
           // the agent said it is a picture: drawn inside this same request, so the person's ask is counted once
           return chosen ? await drawnPreview(this, { shareId, board, base, id, principal, message, wanted: drawingTurn(board, message, null, view, true) }) : answer

@@ -140,7 +140,7 @@ async function copySlate({ source, owner, projectId, orgId }) {
   const shareId = await generateSlateShareId()
   const id = Random.id()
   const row = { ...copyDocument(slateWithoutServerFields(source), { id, shareId, user: owner, now: Date.now(), placement: { projectId, orgId } }), ...(await classCopyMark({ slateId: source._id })) }
-  await slateSaveCore.create({ row, actor: { kind: 'person', userId: owner._id }, source: 'copy' })
+  await slateSaveCore.create({ row, actor: { kind: 'person', userId: owner._id }, source: 'copy', classChecked: true })
   return { slateId: id, shareId }
 }
 

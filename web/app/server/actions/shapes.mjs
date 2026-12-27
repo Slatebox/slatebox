@@ -5,7 +5,7 @@
 // so revisions, permissions, presence and the save core are the same as any other edit. A drawing placed or recolored goes
 // through canvasEdit, as a photo or a design does: an agent's is a suggestion people keep, or its own undoable action where a
 // person lets it edit, and is refused while the slate's agents are paused.
-import { refusalCode } from '../classroom/outside-search.mjs'
+import { askedForIcon, refusalCode } from '../classroom/outside-search.mjs'
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
@@ -192,7 +192,9 @@ export const shapesSearchIcons = defineAction({
   tool: { name: 'search_icons', core: true, title: 'Search icons', description: 'Search icons for notes: the technical shape packs (cloud, Kubernetes, UML, ERD, BPMN, sequence), the official AWS, Azure, Google Cloud and Kubernetes icons, and The Noun Project, each with the credit to show.' },
   async handler(principal, input, { deps }) {
     const who = await shapePrincipal(principal, deps)
-    const { icons, hasMore, credit, builtInOnly } = await service(deps).icons.search(who, { q: input.q, limit: input.limit ?? 12, shareId: input.shareId ?? null, unasked: true })
+    // (in the app's own conversation the server knows the slate and what the person wrote: exec/conversation.mjs)
+    const { shareId = input.shareId ?? null, words = null } = principal.asked ?? {}
+    const { icons, hasMore, credit, builtInOnly } = await service(deps).icons.search(who, { q: input.q, limit: input.limit ?? 12, shareId, unasked: true, typed: askedForIcon(words, input.q) })
     if (builtInOnly && !icons.length) throw problem(403, refusalCode(builtInOnly), builtInOnly)
     return { icons, hasMore, credit }
   },
@@ -260,7 +262,7 @@ export const shapesApply = defineAction({
       userMessage: `Shape: ${input.shape}`.slice(0, 200),
       expectedRevision: input.expectedRevision ?? slate.revision ?? 0,
       // a shape a teammate may have drawn: the save log says it came from the library
-    }, resolved.shared ? { ...ctx, source: 'library' } : ctx)
+    }, resolved.shared ? { ...ctx, source: 'library', classChecked: true } : ctx) // (a shape is an outline alone: it brings nobody's words)
     if (asEdit && ctx.mode === 'save' && result.status === 201) await showAgent(principal, slate, result.body, deps)
     // (a suggestion is not used yet, and its legend not made: a person may discard it)
     const waits = asEdit && result.body.outcome === 'suggested'

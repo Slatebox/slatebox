@@ -462,7 +462,7 @@ export function createCourseBuilder({
     const mark = row.classCopy ?? (row.outline.from?.kind === 'slate' ? 'unsure' : false)
     try {
       for (const step of steps) {
-        const slate = await projectsCore.createSlate(principal, driveId, { name: step.title, source: 'learn-build', ...(mark && { content: { classCopy: mark } }) })
+        const slate = await projectsCore.createSlate(principal, driveId, { name: step.title, source: 'learn-build', classChecked: true, ...(mark && { content: { classCopy: mark } }) })
         made.push({ ref: step.ref, slateId: slate.slateId, shareId: slate.shareId })
       }
       const { path, stepIds } = outlinePath(steps, Object.fromEntries(made.map((item) => [item.ref, item.slateId])), (prior?.path || []).map((step) => step.stepId))
@@ -667,7 +667,7 @@ export function createCourseBuilder({
     const out = []
     const mark = moments.length ? (await classCopyMark?.({ slateId: ctx.slate._id }))?.classCopy : false
     for (const [i, moment] of moments.entries()) {
-      const made = await projectsCore.createSlate(principal, ctx.drive._id, { name: moment.title, source: 'learn-build', ...(mark && { content: { classCopy: mark } }) })
+      const made = await projectsCore.createSlate(principal, ctx.drive._id, { name: moment.title, source: 'learn-build', classChecked: true, ...(mark && { content: { classCopy: mark } }) })
       const child = await slates.findOne({ _id: made.slateId })
       let stepId = `${ctx.step.stepId}-m${i + 1}`.slice(0, 64)
       for (let n = 2; taken.has(stepId); n += 1) stepId = `${ctx.step.stepId}-m${i + 1}-${n}`.slice(0, 64)

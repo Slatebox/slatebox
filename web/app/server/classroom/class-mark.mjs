@@ -5,11 +5,10 @@
 //   false      (items only) asked when it was saved, and it was not
 // Pure.
 
-// The writers (the save log's source) that put something on a slate which stood somewhere else before.
+// The writers (the save log's source) that put something on a slate which stood somewhere else before. Each asks for the mark of what
+// it puts there and then names itself to the save core with classChecked: true, which its row in the log keeps. A row of theirs
+// without it was written before anybody asked, or by one that does not ask: the slate is of unknown origin (outside-search.mjs).
 export const MADE_FROM = Object.freeze(['copy', 'library', 'infographic', 'learn-build', 'learn-publish', 'import'])
-
-/** Their rows in the save log say that it was asked. A row of theirs without it was written before anybody asked. */
-export const askedRow = (source) => (MADE_FROM.includes(source) ? { classChecked: true } : {})
 
 /** The one that counts of several: a class slate's, then unknown, then neither. */
 export const strongest = (...marks) => (marks.includes(true) ? true : marks.includes('unsure') ? 'unsure' : false)

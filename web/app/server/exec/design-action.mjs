@@ -61,6 +61,9 @@ export function comesToNothing(action, nodes) {
   return !out || !(out.ops?.length || out.takes?.length || out.run || out.card || out.need || out.agent)
 }
 
+/** The words a change searches pictures with, or null. The page searches as the person, so they have to be the person's. */
+export const picturesFor = (action) => (action?.id === 'findPicture' ? action.input.query : action?.id === 'swap' ? action.input.other : null) ?? null
+
 /** What a page in view lets the agent ask for: { place, tool(tool), read(args) }, or null when no page is there. does: the one row a sentence already chose. */
 export function createDesignActions({ board, pageId = null, selection = null, does = null, can = {} } = {}) {
   const pages = readPages(board?.nodes)

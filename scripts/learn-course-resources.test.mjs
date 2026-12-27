@@ -406,6 +406,19 @@ test('conversation: "go now" with one resource builds straight away with no ques
   assert.equal(toolCalls(w3, 'plan_resource_course').length, 1, '"go now" needs no talk call')
 })
 
+test('build: a course from a class slate, or from one nobody can tell this of, rests on its material: no web search is asked with its words', async () => {
+  for (const [mark, want] of [[true, 0], ['unsure', 0], [false, 1]]) for (const [minutes, brief] of [[15, undefined], [10, 'add other sources']]) {
+    const w = resourceWorld({ talk: { topic: 'The space race', audience: 'new', minutes, reply: 'ok', questions: [] } })
+    const started = await w.builder.start(ada, { resources: [MY_POST_URL], attest: true, ...(brief && { brief }) })
+    await w.drafts.updateOne({ _id: started.draftId }, { $set: { fromClassSlate: mark } })
+    await w.builder.talk(ada, { draftId: started.draftId, message: 'just build it' }); await w.builder.settled(started.draftId)
+    const done = (await w.builder.status(ada, { draftId: started.draftId })).drafts[0], what = `${mark}, ${minutes} minutes`
+    assert.equal(done.stage, 'ready', `${what}: ${JSON.stringify(done.failure)}`)
+    assert.equal(searches(w).length, want, what)
+    if (!want) assert.match(done.supportNote, /^No other sources were confirmed, so the course rests on your material alone\.$/, what)
+  }
+})
+
 test('build: two resources make one course (the longest is the spine); web research only supports them and its failure never fails the build', async () => {
   // a 15-minute course looks for supporting sources; here the search fails outright
   const w = resourceWorld({ talk: { topic: 'The space race', audience: 'new', minutes: 15, reply: 'I read both posts.', questions: [] }, searchText: async () => { throw new Error('search down') } })

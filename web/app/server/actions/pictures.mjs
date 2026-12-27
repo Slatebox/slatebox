@@ -21,7 +21,7 @@ const service = (deps) => {
   return deps.pictures
 }
 
-const STATUS = { register: [403, 'register'], invalid: [400, 'invalid_request'], 'too-many': [429, 'rate_limited'], 'not-configured': [503, 'pictures_off'], classroom_blocked: [403, 'classroom_blocked'], team_blocked: [403, 'team_blocked'], 'search-failed': [503, 'pictures_unavailable'] }
+const STATUS = { register: [403, 'register'], invalid: [400, 'invalid_request'], 'too-many': [429, 'rate_limited'], 'not-configured': [503, 'pictures_off'], classroom_blocked: [403, 'classroom_blocked'], team_blocked: [403, 'team_blocked'], search_off: [403, 'search_off'], 'search-failed': [503, 'pictures_unavailable'] }
 // The picture service refuses in words for the person (methods/images.js); the meter's refusals pass as they are (402).
 async function said(work) {
   try {

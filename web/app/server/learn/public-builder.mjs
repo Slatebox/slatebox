@@ -80,6 +80,7 @@ import { ATTEST_VERSION, ATTEST_WORDS, resourceUpgradeWords } from '../../import
 import { slateCourseSource, drillTargets, tooManyNotes, TOO_MANY_FOR_A_COURSE } from './slate-source.mjs'
 import { RESOURCE_BUILD, plainResourceText, basedOnOf, creditsOutlook, anyProvided, normalizeByline, providedSources, readPlan, resourceDefaults, resourceMessages, talkRequest } from './resource-course.mjs'
 
+const ON_YOUR_MATERIAL = 'No other sources were confirmed, so the course rests on your material alone.'
 export const PUBLIC_FEATURE = 'course-public-build'
 export const AUDIENCES = Object.freeze(['new', 'some', 'deep'])
 export const AUDIENCE_WORDS = Object.freeze({ new: 'New to it', some: 'Some background', deep: 'Deep dive' })
@@ -3294,7 +3295,9 @@ export function createPublicCourseBuilder({
     let supportNote = null
     const { audience, minutes, angle } = draft.interview
     const wantsContext = minutes >= 15 || /\b(context|background|sources?|research|history|evidence)\b/i.test(draft.brief || '')
-    if (wantsContext && await canImprove(draft)) {
+    // the search is written from the material: none where that came from a class slate, or nobody can tell (classroom/class-mark.mjs)
+    if (wantsContext && draftMark(draft)) supportNote = ON_YOUR_MATERIAL
+    else if (wantsContext && await canImprove(draft)) {
       try {
         const spine = artifacts[0]
         const asked = researchRequest({ topic: draft.topic, audience, minutes, angle, sensitive: draft.policy?.sensitive || [], resources: true, source: { text: String(spine.excerpt || '').slice(0, 6000), address: spine.url } })
@@ -3313,7 +3316,7 @@ export function createPublicCourseBuilder({
         })
         attempts.push({ support: true, candidates: candidates.length, incomplete: Boolean(answered?.incomplete), chars: String(answered?.text ?? '').length, ...(answered?.usage && { usage: answered.usage }) })
         support = confirmedSources(await verifier.verifySources(candidates))
-        if (!support.artifacts.length && !support.videos.length) supportNote = 'No other sources were confirmed, so the course rests on your material alone.'
+        if (!support.artifacts.length && !support.videos.length) supportNote = ON_YOUR_MATERIAL
       } catch (error) {
         attempts.push({ support: true, failed: typeof error?.code === 'string' ? error.code : 'failed' })
         supportNote = 'Slatebox could not look for other sources just now, so the course rests on your material alone.'

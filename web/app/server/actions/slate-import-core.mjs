@@ -166,7 +166,7 @@ export async function saveIntoSlate(principal, slate, plans, { deps, now, idempo
  * A new private slate of the caller's holding content, in a project when projectId is given (they
  * must be an editor of it). extra: fields set on the row (importedFrom); warnings: as saveIntoSlate's. → { shareId, url, revision }
  */
-export async function createImportedSlate(principal, user, content, { deps, now, projectId, source, extra = {}, prepare = null, warnings = [] }) {
+export async function createImportedSlate(principal, user, content, { deps, now, projectId, source, classChecked = false, extra = {}, prepare = null, warnings = [] }) {
   const placement = projectId !== undefined ? await deps.placeSlate(user, projectId, { token: principal.kind === 'agent' }) : null
   const shareId = await deps.generateShareId()
   // prepare: the content once its address is known (an infographic's credit links to its own canvas), in the same edit
@@ -174,7 +174,7 @@ export async function createImportedSlate(principal, user, content, { deps, now,
   const row = privateSlateDocument({ content: { options: content.options, nodes: content.nodes }, id: deps.newId(), user: placement?.projectId ? { _id: user._id, orgId: placement.orgId } : user, shareId, now: now() })
   if (placement?.projectId) row.projectId = placement.projectId
   Object.assign(row, extra)
-  const made = await deps.saveCore.create({ row, actor: principal, source })
+  const made = await deps.saveCore.create({ row, actor: principal, source, classChecked })
   const left = leftOutOf(made?.refused)
   if (left) warnings.push(left)
   return { shareId, url: new URL('/canvas/' + shareId, deps.appOrigin()).href, revision: made?.revision ?? 0 }

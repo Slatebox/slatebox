@@ -623,7 +623,7 @@ export function createLibraryCore(deps) {
       if (libraryOrigin?.itemId) row.options = { ...row.options, infographic: { ...row.options.infographic, provenance: { ...row.options.infographic.provenance, from: { itemId: libraryOrigin.itemId, ...(Number.isInteger(libraryOrigin.version) && { version: libraryOrigin.version }) } } } }
     }
     Object.assign(row, await fromClass(item))
-    const made = await saveCore.create({ row, actor: principal, source: 'library' })
+    const made = await saveCore.create({ row, actor: principal, source: 'library', classChecked: true })
     return { shareId, revision: made.revision ?? 1, user, row }
   }
   // A slate holding one board, at the top left, as its first board.
@@ -695,7 +695,7 @@ export function createLibraryCore(deps) {
     let saved
     try {
       saved = await saveCore.save({
-        slateId: slate._id, actor: principal, source: 'library',
+        slateId: slate._id, actor: principal, source: 'library', classChecked: true,
         conditions: { userId: slate.userId, orgId: slate.orgId ?? null, ...sharedSaveConditions(slate, principal.userId) },
         build(current) {
           if (input.expectedRevision !== undefined && (current.revision ?? 0) !== input.expectedRevision) throw Object.assign(new Error('moved'), { code: 'slate_moved' })

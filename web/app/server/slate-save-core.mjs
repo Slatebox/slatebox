@@ -21,7 +21,6 @@
 //
 // The write is one conditional update on the revision the core read, so the touch record and
 // the content change together; a concurrent save makes the core read again and rebuild.
-import { askedRow } from './classroom/class-mark.mjs'
 import { createHash } from 'node:crypto'
 import { SEARCH_FIELDS, searchDescription, searchFieldsOf, searchName, searchText } from './slate-search-fields.mjs'
 import { moveAnnotation } from './workshop-move-log.mjs'
@@ -446,6 +445,7 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
    *   older values over what others saved since.
    * @param request.covers  the names of earlier saves of the same person whose changes this one holds: they are taken
    *   with it, whenever they arrive
+   * @param request.classChecked  true from a writer that asked what it puts here for its class mark (classroom/class-mark.mjs)
    * @param request.kept  this save waited on a device: its first arrival may be long ago (the event log is asked too)
    * @returns {{ revision, saved, notes, fields, slate, refused }} `saved` is false when nothing changed; `refused`
    *   ({ message, notes }) names the drawings that can't be read, which were left out of it
@@ -456,7 +456,7 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
   // may hold what the line waits for. The slate's revision keeps it whole.)
   const save = (request) => (request.session ? saveNow(request) : oneAtATime(`save ${request.slateId}`, () => saveNow(request), { patience: LINE_MS }))
 
-  async function saveNow({ slateId, actor, source, conditions = {}, build, expectedRevision, session, saveId = null, covers = [], kept = false }) {
+  async function saveNow({ slateId, actor, source, conditions = {}, build, expectedRevision, session, saveId = null, covers = [], kept = false, classChecked = false }) {
     const options = session ? { session } : undefined
     if (expectedRevision !== undefined && (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0))
       throw new TypeError('expectedRevision must be a whole number of 0 or more')
@@ -519,7 +519,7 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
         let moved = {}
         try { moved = moveAnnotation(current, set, actor?.userId ?? null) } catch { /* Not a board the log can read. */ }
         await append(
-          { _id: `${slateId}:${next}`, slateId, revision: next, at, source, ...askedRow(source), actor: actorRow(actor), notes, properties: diff.properties, fields: diff.fields, ...(saves.length && { saves }), ...moved },
+          { _id: `${slateId}:${next}`, slateId, revision: next, at, source, ...(classChecked === true && { classChecked }), actor: actorRow(actor), notes, properties: diff.properties, fields: diff.fields, ...(saves.length && { saves }), ...moved },
           session
         )
         if (touchedSomething || Object.keys(inc).length) await told({ kind: 'saved', slate: current, set, actor, source, notes, fields: diff.fields, session })
@@ -539,7 +539,7 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
    * { created: false } when a slate with that id already exists (a retried create), except
    * inside a caller's transaction, where the duplicate error is the caller's to handle.
    */
-  async function create({ row: sent, actor, source, session }) {
+  async function create({ row: sent, actor, source, session, classChecked = false }) {
     const read = newReading({ most: readingMs })
     const row = await plainSetInTurns(sent, { read, who: session ? null : readerOf(actor, sent._id) })
     const refused = drawingsLeft(read)
@@ -560,7 +560,7 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
     }
     await append(
       {
-        _id: `${doc._id}:1`, slateId: doc._id, revision: 1, at, source, ...askedRow(source), actor: actorRow(actor),
+        _id: `${doc._id}:1`, slateId: doc._id, revision: 1, at, source, ...(classChecked === true && { classChecked }), actor: actorRow(actor),
         notes: [...byId(doc.nodes).keys()], fields: [],
       },
       session

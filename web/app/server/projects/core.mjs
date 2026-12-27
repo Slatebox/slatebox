@@ -1077,7 +1077,7 @@ export function createProjectsCore({
     return { projectId: drive._id, ...view }
   }
 
-  async function createSlate(principal, projectId, { name, source = 'create', content = null } = {}) {
+  async function createSlate(principal, projectId, { name, source = 'create', content = null, classChecked = false } = {}) {
     const who = await caller(principal)
     registered(who)
     if (!saveCore || !generateShareId) throw new Error('projects: createSlate needs the save core')
@@ -1092,7 +1092,7 @@ export function createProjectsCore({
       now: Date.now(),
     })
     row.projectId = placed.projectId
-    const made = await saveCore.create({ row, actor: principal, source })
+    const made = await saveCore.create({ row, actor: principal, source, classChecked })
     return { slateId: id, shareId, revision: made?.revision ?? 1 }
   }
 

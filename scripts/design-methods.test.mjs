@@ -21,10 +21,11 @@ test.after(() => { globalThis.fetch = realFetch })
 let model = standIn('bakery')
 const asked = []
 let off = null
+let answered = null // what the conversation's own agent says, where a test gives it words
 let route = () => ({}) // what the person's own AI, or another model, changes about a part's route
 const STEP = { 'design-idea': 'idea', 'design-draw': 'draw', 'design-look': 'look' }
 meteor.mock('server/cloud-lock-meteor', { cloudOn: () => false, paymentsOn: () => false, requireCloudLicense() {} })
-meteor.mock('server/methods/ai/req', { default: async (options) => { asked.push(options); return STEP[options.feature] ? model.ask(STEP[options.feature], options, options) : { abort: true, abortMessage: 'the old way' } } })
+meteor.mock('server/methods/ai/req', { default: async (options) => { asked.push(options); if (answered && !STEP[options.feature]) return answered; return STEP[options.feature] ? model.ask(STEP[options.feature], options, options) : { abort: true, abortMessage: 'the old way' } } })
 meteor.mock('server/methods/ai/ai-settings', {
   resolveRequestConnection: async ({ feature }) => (off === feature ? { disabled: true, message: 'off' } : { connection: { model: 'muse-ember-1.1' }, scope: 'server', provider: 'meta', own: false, ...route(feature) }),
   hosted: true, isServerAdmin: async () => false, setAISettingsAudit() {}, surfaceOffFor: async ({ feature }) => (off === feature ? { message: 'off' } : null), auxCredential: async () => null, aiSettings: { setRouteSource() {}, setKeySource() {} }, guardedFetch: () => realFetch,
@@ -48,6 +49,7 @@ beforeEach(async () => {
   meteor.resetDb()
   asked.length = 0
   off = null
+  answered = null
   route = () => ({})
   model = standIn('bakery')
   designs(undefined)
@@ -204,6 +206,19 @@ test('on: a typed message starts the steps only when it is plainly a design; wha
     await call('canvasConversation.designStop', res.id)
     await follow(res.id)
   }
+})
+
+test('a picture the agent would look for in words of its own: not on a slate whose origin nobody can tell; in the person\'s words it is', async () => {
+  designs({ on: true })
+  const page = [{ options: { id: 'p', xPos: 0, yPos: 0, width: 816, height: 1056, page: { v: 1, unit: 'in', w: 8.5, h: 11 } } }, { options: { id: 'a', pageId: 'p', text: 'River day', xPos: 50, yPos: 50, width: 300, height: 60 } }]
+  await db.slates.updateOne({ _id: 'd1' }, { $set: { nodes: page }, $unset: { 'options.startTalk': '' } })
+  const ask = (message, id, input, target = []) => { answered = { toolCall: { name: 'exec', arguments: { intent: 'A picture', code: 'return null', designAction: { id, input, target } } } }; return call('canvasConversation.preview', 'share1', message, [], null, { pageId: 'p' }) }
+  const own = ['make the page warmer with something fitting', 'findPicture', { query: 'river at dawn' }]
+  assert.equal((await ask(...own)).action?.id, 'findPicture', 'a slate of their own')
+  await db.users.updateOne({ _id: 'ana' }, { $unset: { pageChangeBurst: '' } })
+  await db.slates.updateOne({ _id: 'd1' }, { $set: { classCopy: 'unsure' } })
+  const no = await ask(...own); assert.equal(no.action, undefined); assert.equal(no.reply, "I didn't look for pictures here. You can search for one yourself.")
+  assert.equal((await ask('make it warmer with a River at Dawn behind it', 'findPicture', { query: 'river at dawn' })).action?.id, 'findPicture')
 })
 
 test('changes to a page the agent makes have a count of their own: six a minute, beside the three drafts', async (t) => {

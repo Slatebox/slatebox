@@ -92,7 +92,7 @@ export async function landOnNewSlate(principal, user, operations, ctx, { name, m
   const { slate } = applyAll(ctx.deps, start, [{ message, operations }], message)
   if (ctx.mode === 'preview') return { status: 200, body: { shareId: null, url: null, revision: 0, outcome: 'preview' } }
   // the credit links to the new slate's own canvas, written in the same edit that makes it
-  const made = await createImportedSlate(principal, user, slate, { deps: ctx.deps, now: ctx.now, projectId, source: 'infographic', extra, prepare: (content, { url }) => linkCredit(content, url) })
+  const made = await createImportedSlate(principal, user, slate, { deps: ctx.deps, now: ctx.now, projectId, source: 'infographic', classChecked: true, extra, prepare: (content, { url }) => linkCredit(content, url) })
   return { status: 201, body: { ...made, outcome: 'saved' } }
 }
 

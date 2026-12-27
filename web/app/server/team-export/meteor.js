@@ -135,7 +135,7 @@ const importer = createTeamImporter({
   newId: () => Random.id(),
   newShareId: generateSlateShareId,
   newAccessKey: generateSlateShareId,
-  createSlate: (row, actor) => slateSaveCore.create({ row, actor, source: 'import' }),
+  createSlate: (row, actor) => slateSaveCore.create({ row, actor, source: 'import', classChecked: true }),
   classifyFile: (bytes, ext) => classifyUpload(bytes, 'file.' + ext),
   async storeFile({ body, ext, type, ownerUserId }) {
     const key = `${dateFolder()}/u_${ownerUserId}_${Random.id()}.${ext}`

@@ -11,9 +11,10 @@
 //   5. everyone else may, as before
 // A search nobody typed (the icons and pictures the agent looks for, for a drawing or a presentation) has one rule more: none on a
 // class slate, nor where a student ever edited the slate, nor on a copy of such a slate, whoever asks (unasked). It takes its
-// words from the notes, and those may be a student's. Nor does it look for pictures on a slate made from something else before the
-// save log said whether that was a class's (originUnknown); its icons stay. An infographic's hero picture is under it too: its prompt is written from the
-// slate, so on a class slate it keeps its drawn one.
+// words from the notes, and those may be a student's. Nor on a slate made from something else before the save log said whether that
+// was a class's (originUnknown), where one thing is not "nobody typed": an icon the person's own message asks for in the same
+// words (askedForIcon). An infographic's hero picture is under it too: its prompt is written from the slate, so there it keeps
+// its drawn one.
 // Built-in shapes and icons call nobody and stay for everyone. Pure: outside-search-meteor.js gives the collections.
 import { isStudentAccount, isStudentAnywhere, STUDENT_LOCKS } from '../../imports/api/common/classroom.mjs'
 import { isClassesTeam } from '../teams/classes-team.mjs'
@@ -26,24 +27,39 @@ export const CLASS_SLATE_MAKING_WORDS = 'Making pictures is off on class slates.
 export const TEAM_OFF_WORDS = 'Your team\'s admins turned off picture and icon search. Use the built-in shapes and icons, or upload a picture.'
 export const TEAM_SLATE_OFF_WORDS = 'Picture and icon search is off on this team\'s slates. Use the built-in shapes and icons, or upload a picture.'
 
-/** The code a refusal goes out with, by its words. */
-export const refusalCode = (words) => ([TEAM_OFF_WORDS, TEAM_SLATE_OFF_WORDS].includes(words) ? 'team_blocked' : 'classroom_blocked')
-
 export const UNASKED_CLASS_WORDS = 'I didn\'t look for pictures here. You can search for one yourself.'
 export const UNASKED_UNSURE_WORDS = 'I couldn\'t check this slate just now, so I didn\'t look for pictures. You can search for one yourself.'
 // (an agent outside that names none, or one that is not there)
 export const UNASKED_NO_SLATE_WORDS = 'Say which slate the pictures are for (shareId): class slates have none.'
 export const DECK_SLATE_GONE_WORDS = 'This slate is no longer here, so I didn\'t look for another picture.'
-export const UNASKED_ICONS_UNSURE_WORDS = 'I can\'t tell whether this is a class slate, so only the built-in icons were searched.'
+export const UNASKED_ICONS_UNKNOWN_WORDS = 'I only searched the built-in icons here. You can search for others yourself, under Shape.'
+export const UNASKED_ICONS_UNSURE_WORDS = 'I couldn\'t check this slate just now, so I only searched the built-in icons.'
 export const UNASKED_ICONS_NO_SLATE_WORDS = 'There is no such slate, so only the built-in icons were searched.'
 export const SCHOOL_ACCOUNT_ICONS_WORDS = 'A school made this account, so only the built-in icons were searched. Say which slate the icons are for (shareId) to search for more.'
-export const UNASKED_MAKING_UNSURE_WORDS = 'I can\'t tell whether this is a class slate, so no picture was made. Upload a picture instead.'
-// what a refusal says for each kind of search nobody typed: on a class slate, when it cannot be told, and when no such slate is there
+export const UNASKED_MAKING_UNKNOWN_WORDS = 'No picture was made here, so the drawn one stays. You can upload your own instead.'
+export const UNASKED_MAKING_UNSURE_WORDS = 'I couldn\'t check this slate just now, so no picture was made. Upload a picture instead.'
+// what a refusal says for each kind of search nobody typed: on a class slate, on one of unknown origin, when it cannot be read, and
+// when no such slate is there. Only the first may name a class.
 const UNASKED = Object.freeze({
-  pictures: { inClass: UNASKED_CLASS_WORDS, unsure: UNASKED_UNSURE_WORDS, none: UNASKED_NO_SLATE_WORDS },
-  icons: { inClass: CLASS_SLATE_WORDS, unsure: UNASKED_ICONS_UNSURE_WORDS, none: UNASKED_ICONS_NO_SLATE_WORDS },
-  making: { inClass: CLASS_SLATE_MAKING_WORDS, unsure: UNASKED_MAKING_UNSURE_WORDS, none: UNASKED_MAKING_UNSURE_WORDS },
+  pictures: { inClass: UNASKED_CLASS_WORDS, unknown: UNASKED_CLASS_WORDS, unsure: UNASKED_UNSURE_WORDS, none: UNASKED_NO_SLATE_WORDS },
+  icons: { inClass: CLASS_SLATE_WORDS, unknown: UNASKED_ICONS_UNKNOWN_WORDS, unsure: UNASKED_ICONS_UNSURE_WORDS, none: UNASKED_ICONS_NO_SLATE_WORDS },
+  making: { inClass: CLASS_SLATE_MAKING_WORDS, unknown: UNASKED_MAKING_UNKNOWN_WORDS, unsure: UNASKED_MAKING_UNSURE_WORDS, none: UNASKED_MAKING_UNSURE_WORDS },
 })
+
+const CODES = new Map([[TEAM_OFF_WORDS, 'team_blocked'], [TEAM_SLATE_OFF_WORDS, 'team_blocked'], ...Object.values(UNASKED).flatMap(({ unknown, unsure }) => [[unknown, 'search_off'], [unsure, 'search_off']])])
+/** The code a refusal goes out with, by its words. */
+export const refusalCode = (words) => CODES.get(words) ?? 'classroom_blocked'
+
+const wordsIn = (text) => String(text ?? '').normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+/** Whether these words stand in what a person said, one after the other as they are: then they typed the search themselves. */
+export function typedBy(said, words) {
+  const all = wordsIn(said), its = wordsIn(words)
+  return its.length > 0 && all.some((_, i) => its.every((word, k) => all[i + k] === word))
+}
+const ICON = /^(?:icons?|symbols?|pictograms?)$/
+const NO_ICONS = /\b(?:no|not|without|never|don['’]?t)\s+(?:[\w'’-]+\s+){0,3}?(?:icons?|symbols?|pictograms?)\b/i
+/** Whether a person's own message asks for an icon of just these words ("find an icon of a bridge": bridge). */
+export const askedForIcon = (said, words) => wordsIn(said).some((word) => ICON.test(word)) && !NO_ICONS.test(String(said)) && typedBy(said, wordsIn(words).filter((word) => !ICON.test(word)).join(' '))
 
 const SLATE = { projection: { shareId: 1, userId: 1, orgId: 1, projectId: 1, revision: 1, studentTouched: 1, classCopy: 1, 'libraryOrigin.itemId': 1, teamImportId: 1 } }
 
@@ -54,7 +70,8 @@ const SLATE = { projection: { shareId: 1, userId: 1, orgId: 1, projectId: 1, rev
  *   users, slates, slateAccess, projects, organizations, ltiPlatforms, posts   collections (posts: assignments in Google Classroom)
  *   events   the log of every slate's saves (slateEvents)
  * { unasked({ userId, shareId, pictures, icons, outside }) } the same for a search nobody typed. Whatever cannot be told is a no.
- *   icons, making: for icons, or a picture that is made (an infographic's), not for found pictures. outside: an agent outside the app asks, which may name any slate.
+ *   icons, making: for icons, or a picture that is made (an infographic's), not for found pictures. typed: the person's own message
+ *   asks for it in these words, read by the server (askedForIcon), never said by an agent: it lifts the unknown origin alone. outside: an agent outside the app asks, which may name any slate.
  *   deck: for a presentation that is there already, so its slate was saved once: none there is a slate that is gone.
  *   libraryItems   the library's items
  * { classCopy({ slateId, shareId }) } what a copy of this slate carries (class-mark.mjs): true, 'unsure' or false. When it cannot be
@@ -143,7 +160,7 @@ export function createOutsideSearch({ users, slates, slateAccess, projects, orga
   const holdsStudentsWords = async (slate) => slate.classCopy === true || await onClassSlate(slate) || studentEdited(slate)
 
   const rule = {
-    async unasked({ userId, shareId, pictures = false, icons = false, making = false, outside = false, deck = false } = {}) {
+    async unasked({ userId, shareId, pictures = false, icons = false, making = false, outside = false, deck = false, typed = false } = {}) {
       const say = UNASKED[making ? 'making' : icons ? 'icons' : 'pictures']
       const words = await rule.refusal({ userId, shareId, pictures, making })
       if (words) return words
@@ -158,7 +175,7 @@ export function createOutsideSearch({ users, slates, slateAccess, projects, orga
         // in the app it is a slate not saved yet: nobody but whoever asks has written on it
         if (!slate) return deck ? DECK_SLATE_GONE_WORDS : outside ? say.none : null
         if (await holdsStudentsWords(slate)) return say.inClass
-        return !icons && !making && await originUnknown(slate) ? say.inClass : null
+        return typed !== true && await originUnknown(slate) ? say.unknown : null
       } catch (error) {
         console.error('[outside-search]', error?.message)
         return say.unsure

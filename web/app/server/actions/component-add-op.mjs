@@ -109,6 +109,7 @@ export async function applyAddComponent(principal, input, { deps, mode, now, ide
       actor: principal,
       // someone else may have made a board from the shared library: the save log says where it came from
       source: op.library ? 'library' : 'operations',
+      classChecked: Boolean(fromLibrary?.mark),
       conditions: { userId: slate.userId, orgId: slate.orgId ?? null, ...sharedSaveConditions(slate, principal.userId) },
       // Placed against the notes and boards as they stand at the save, and named by the slate's board
       // counter as it stands there: the save core fences the write on the slate's revision, so two adds

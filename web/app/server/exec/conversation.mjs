@@ -287,7 +287,8 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
   }
 
   // picture: the agent may choose a picture instead of notes; then the answer is { picture: true }, for the caller to draw.
-  async function preview({ principal, shareId, board, message, history = [], useAI, id, model, selection = null, view = null, picture = false, design: settled = null, actions = null }) {
+  // typed: what the person wrote themselves, for the searches that go by it (classroom/outside-search.mjs askedForIcon).
+  async function preview({ principal, shareId, board, message, typed = null, history = [], useAI, id, model, selection = null, view = null, picture = false, design: settled = null, actions = null }) {
     let writes
     let execId
     let provider = 'direct'
@@ -339,7 +340,7 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
         repair: (drawn, design) => { last = true; return design ? drawn : unbracketWrites(drawn, shareId, message) },
         // wallMs: the conversation's own infographics.create program only (exec-chat.mjs INFOGRAPHIC_WALL_MS)
         run: (intent, code, options) =>
-          service.run({ principal, surface: 'app', intent, code, mode: 'preview', writableShareIds: [shareId], refuses: NOT_IN_A_PROGRAM, ...(options?.wallMs && { wallMs: options.wallMs }) }),
+          service.run({ principal: { ...principal, asked: { shareId, words: typed } }, surface: 'app', intent, code, mode: 'preview', writableShareIds: [shareId], refuses: NOT_IN_A_PROGRAM, ...(options?.wallMs && { wallMs: options.wallMs }) }),
       })
       if (outcome.picture) return { picture: true }
       if (outcome.action) return { action: outcome.action }

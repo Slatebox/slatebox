@@ -2,12 +2,14 @@
 // never carry a student account's words, nor those of a class's member or a guest on a class's slate: one test for each door, each run as the server runs it with
 // the outside service counted, so a refusal that comes after the request would show. Built-in icons stay for everyone.
 import assert from 'node:assert/strict'
+import { createCanvasConversation, sessionPrincipal } from '../web/app/server/exec/conversation.mjs'
+import { renderExecTool } from '../web/app/server/actions/client-render.mjs'
 import { readdirSync, readFileSync } from 'node:fs'
 import { beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 import CONSTANTS from '../web/app/imports/api/common/constants.js'
 import { STUDENT_LOCKS, isStudentAnywhere } from '../web/app/imports/api/common/classroom.mjs'
-import { CLASS_SLATE_MAKING_WORDS, CLASS_SLATE_WORDS, SCHOOL_ACCOUNT_ICONS_WORDS, STUDENT_PICTURE_WORDS, DECK_SLATE_GONE_WORDS, TEAM_OFF_WORDS, TEAM_SLATE_OFF_WORDS, UNASKED_CLASS_WORDS, UNASKED_ICONS_NO_SLATE_WORDS, UNASKED_MAKING_UNSURE_WORDS, UNASKED_NO_SLATE_WORDS, UNASKED_UNSURE_WORDS } from '../web/app/server/classroom/outside-search.mjs'
+import { CLASS_SLATE_MAKING_WORDS, CLASS_SLATE_WORDS, SCHOOL_ACCOUNT_ICONS_WORDS, STUDENT_PICTURE_WORDS, DECK_SLATE_GONE_WORDS, TEAM_OFF_WORDS, TEAM_SLATE_OFF_WORDS, UNASKED_CLASS_WORDS, UNASKED_ICONS_NO_SLATE_WORDS, UNASKED_MAKING_UNSURE_WORDS, UNASKED_NO_SLATE_WORDS, UNASKED_UNSURE_WORDS, UNASKED_ICONS_UNKNOWN_WORDS, UNASKED_ICONS_UNSURE_WORDS, UNASKED_MAKING_UNKNOWN_WORDS, refusalCode } from '../web/app/server/classroom/outside-search.mjs'
 import { createShapeService } from '../web/app/server/shapes/shape-service.mjs'
 import { world as courseWorld } from './public-builder-fixture.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
@@ -44,7 +46,7 @@ await import('../web/app/server/methods/nounProject.js')
 const { deckPictures } = await import('../web/app/server/methods/presentations.js')
 await import('../web/app/server/methods/stabilityai.js')
 await import('../web/app/server/methods/slates.js')
-const { agentIconsRefusal, agentPicturesRefusal, classCopyMark, outsideSearchRefusal } = await import('../web/app/server/classroom/outside-search-meteor.js')
+const { agentIconsRefusal, agentMakingRefusal, agentPicturesRefusal, classCopyMark, outsideSearchRefusal } = await import('../web/app/server/classroom/outside-search-meteor.js')
 const { createInfographicsService } = await import('../web/app/server/infographics/meteor.js')
 const { makeHero } = await import('../web/app/server/infographics/pipeline.mjs')
 const { installMeter } = await import('../web/app/server/metering/context.mjs')
@@ -58,7 +60,9 @@ const teacher = { userId: 'tess' }
 const member = { userId: 'joy' }
 const guest = { userId: 'gus' }
 const quiet = async (fn) => { const { log, error, warn } = console; console.log = console.error = console.warn = () => {}; try { return await fn() } finally { Object.assign(console, { log, error, warn }) } }
-const refused = (words) => (error) => error.error === 'classroom_blocked' && error.reason === words
+// (words that may stand on any old copy go out with a code that names no class either)
+const NEUTRAL = /^I (?:didn't look|only searched|couldn't check)|^No picture was made here/
+const refused = (words) => (error) => error.error === (NEUTRAL.test(words) ? 'search_off' : 'classroom_blocked') && error.reason === words
 
 beforeEach(async () => {
   meteor.resetDb()
@@ -311,7 +315,7 @@ test('door 8, the picture maker (a note\'s Make a picture, a presentation\'s): r
 test('door 9, an infographic\'s hero picture: refused before a connection is looked up or anything is metered, and the use goes back', async (t) => {
   // the school lets kim make infographics: the infographic stays, its made picture does not
   await db.users.updateOne({ _id: 'kim' }, { $set: { 'classroom.agents': ['infographic', 'generation'] } })
-  await db.slates.insertOne({ _id: 'edited', shareId: 'edited', userId: 'tess', options: {} }); await save('edited', 1, 'sam')
+  await db.slates.insertMany([{ _id: 'edited', shareId: 'edited', userId: 'tess', options: {} }, { _id: 'unknown', shareId: 'unknown', userId: 'tess', classCopy: 'unsure', options: {} }]); await save('edited', 1, 'sam')
   let begun = 0
   installMeter({ enabled: () => true, begin: async () => { begun += 1; return { hold: {} } }, record: async () => ({ costMicros: 0 }), finish: async () => {} })
   t.after(() => installMeter(null))
@@ -327,9 +331,9 @@ test('door 9, an infographic\'s hero picture: refused before a connection is loo
     ['kim', 'plain', STUDENT_LOCKS.makePictures], ['sam', 'in-class', STUDENT_LOCKS.makePictures],
     ['joy', 'in-class', CLASS_SLATE_MAKING_WORDS], ['gus', 'in-class', CLASS_SLATE_MAKING_WORDS],
     // a teacher too: the picture is made from what stands on the slate, and that may be a student's
-    ['tess', 'in-class', CLASS_SLATE_MAKING_WORDS], ['tess', 'edited', CLASS_SLATE_MAKING_WORDS], ['tess', undefined, UNASKED_MAKING_UNSURE_WORDS],
+    ['tess', 'in-class', CLASS_SLATE_MAKING_WORDS], ['tess', 'edited', CLASS_SLATE_MAKING_WORDS], ['tess', undefined, UNASKED_MAKING_UNSURE_WORDS], ['tess', 'unknown', UNASKED_MAKING_UNKNOWN_WORDS],
   ]) assert.deepEqual(await hero(userId, shareId), { refused: 'policy', status: 403, message: words }, `${userId} on ${shareId}`)
-  assert.deepEqual([asked.made.length, routes, begun, uses], [0, 0, 0, { taken: 7, given: 7 }])
+  assert.deepEqual([asked.made.length, routes, begun, uses], [0, 0, 0, { taken: 8, given: 8 }])
   // it is made only when somebody asks for it: no other code does, so an infographic is whole without one
   const server = new URL('../web/app/server/', import.meta.url)
   const callers = readdirSync(server, { recursive: true }).filter((name) => /\.m?js$/.test(name) && !/(^|\/)(node_modules|generated)\//.test(name) && /(?<!function )\bmakeHero\(/.test(readFileSync(new URL(name, server), 'utf8')))
@@ -338,7 +342,7 @@ test('door 9, an infographic\'s hero picture: refused before a connection is loo
     const made = await hero(userId, shareId)
     assert.equal(made.refused, undefined, `${userId} on ${shareId}: ${made.message}`)
   }
-  assert.deepEqual([asked.made.length, begun, uses], [3, 3, { taken: 10, given: 7 }])
+  assert.deepEqual([asked.made.length, begun, uses], [3, 3, { taken: 11, given: 8 }])
 })
 
 test('with the design studio on, no student has a searched picture on any slate; their icons, and everyone else, are as before', async (t) => {
@@ -424,7 +428,7 @@ test('a search nobody typed: none on a class\'s slate, none where a student ever
   assert.equal(await outsideSearchRefusal({ userId: 'tess', shareId: 'in-class' }), null, 'a search a teacher types stays')
 })
 
-test('a slate made from something else before the log said whether that was a class\'s: no picture nobody typed, its icons stay', async () => {
+test('a slate made from something else before the log said whether that was a class\'s: no search nobody typed, and no words that name a class', async () => {
   const actor = { kind: 'person', userId: 'tess' }
   const core = createSlateSaveCore({ slates: db.slates, events: db.slateEvents })
   const why = (shareId) => agentPicturesRefusal({ userId: 'tess', shareId })
@@ -439,11 +443,11 @@ test('a slate made from something else before the log said whether that was a cl
   for (const source of ['copy', 'library', 'infographic', 'learn-build', 'learn-publish', 'import']) {
     const old = await made([[1, source]])
     assert.equal(await why(old), UNASKED_CLASS_WORDS, source)
-    assert.equal(await agentIconsRefusal({ userId: 'tess', shareId: old }), null, 'icons stay'); assert.equal(await outsideSearchRefusal({ userId: 'tess', shareId: old }), null, 'a search somebody types stays')
+    assert.equal(await agentIconsRefusal({ userId: 'tess', shareId: old }), UNASKED_ICONS_UNKNOWN_WORDS); assert.equal(await agentMakingRefusal({ userId: 'tess', shareId: old }), UNASKED_MAKING_UNKNOWN_WORDS); assert.equal(await outsideSearchRefusal({ userId: 'tess', shareId: old }), null, 'a search somebody types stays')
     // and a copy of it is no more known than it is, never taken for a class slate's
     assert.deepEqual(await classCopyMark({ slateId: old }), { classCopy: 'unsure' })
     // the same maker today: its row says it was asked
-    await core.create({ row: { _id: `new-${source}`, shareId: `new-${source}`, userId: 'tess', nodes: [], options: { name: 'S' } }, actor, source })
+    await core.create({ row: { _id: `new-${source}`, shareId: `new-${source}`, userId: 'tess', nodes: [], options: { name: 'S' } }, actor, source, classChecked: true })
     assert.equal(await why(`new-${source}`), null, `${source}, now`); assert.deepEqual(await classCopyMark({ slateId: `new-${source}` }), {})
   }
   const later = await made([[1, 'create'], [2, 'library']])
@@ -461,7 +465,7 @@ test('a slate made from something else before the log said whether that was a cl
   db.slateEvents.find = (selector, ...rest) => { asked.push(selector); return find(selector, ...rest) }
   try {
     const old = await made([[1, 'copy']])
-    await outsideSearchRefusal({ userId: 'tess', shareId: old }); await agentIconsRefusal({ userId: 'tess', shareId: old }); assert.equal(asked.length, 0)
+    await outsideSearchRefusal({ userId: 'tess', shareId: old }); await agentIconsRefusal({ userId: 'tess', shareId: old, typed: true }); assert.equal(asked.length, 0)
     for (let i = 0; i < 4; i += 1) await why(old)
     assert.deepEqual(asked.map((one) => one.slateId), [old])
     db.slateEvents.find = () => { throw new Error('not now') }
@@ -470,7 +474,61 @@ test('a slate made from something else before the log said whether that was a cl
     db.slateEvents.find = find
     assert.equal(await why(other), null, 'a moment later it is asked again')
   } finally { db.slateEvents.find = find }
-  for (const words of [UNASKED_CLASS_WORDS, UNASKED_UNSURE_WORDS]) assert.doesNotMatch(words, /class|student|school/i)
+  for (const words of [UNASKED_CLASS_WORDS, UNASKED_UNSURE_WORDS, UNASKED_ICONS_UNKNOWN_WORDS, UNASKED_ICONS_UNSURE_WORDS, UNASKED_MAKING_UNKNOWN_WORDS, UNASKED_MAKING_UNSURE_WORDS]) assert.doesNotMatch(`${words} ${refusalCode(words)}`, /class|student|school/i)
+})
+
+test('on such a slate: a drawing asks nobody for its icons, and an icon or a picture the person asks for in their own words is searched', async (t) => {
+  for (const [id, source] of [['old', 'copy'], ['fresh', 'create']]) {
+    await db.slates.insertOne({ _id: id, shareId: id, userId: 'tess', orgId: 'other-team', revision: 1, options: { id, name: 'S' } })
+    await db.slateEvents.insertOne({ _id: `${id}:1`, slateId: id, revision: 1, source, actor: { kind: 'person', userId: 'tess' } })
+  }
+  // the agent's icons for a drawing (methods/ai/getNounPaths.js), and the same method from a page
+  const icon = (shareId, more) => quiet(() => meteor.call('nounProject.get', teacher, { query: 'bridge', limit: 1, shareId, ...more }))
+  await assert.rejects(icon('old', { unasked: true }), refused(UNASKED_ICONS_UNKNOWN_WORDS)); assert.equal(asked.icons.length, 0)
+  await icon('fresh', { unasked: true }); await icon('old'); assert.equal(asked.icons.length, 2)
+  // "Find a picture of a volcano": the chat's card and the picture panel search as the person
+  const { settings } = meteor.Meteor
+  t.after(() => { meteor.Meteor.settings = settings })
+  meteor.Meteor.settings = { ...settings, pictureSearch: { museums: true, studentsAndAgents: true } }
+  await quiet(() => images.searchPicturesFor({ _id: 'tess' }, { query: 'volcano', shareId: 'old' })); assert.equal(museums.length, 1)
+  await assert.rejects(images.searchPicturesFor({ _id: 'tess' }, { query: 'volcano', shareId: 'old' }, { careful: true }), refused(UNASKED_CLASS_WORDS), 'an agent')
+  meteor.Meteor.settings = settings
+  await quiet(() => meteor.call('images.search', teacher, { query: 'volcano', shareId: 'old' })); assert.deepEqual([museums.length, asked.pictures.length > 0], [1, true])
+
+  const outside = [], asks = []
+  const icons = { configured: true, search: async (_who, input) => { outside.push(input.q); return { icons: [{ iconId: '1', name: input.q }], hasMore: false, cached: false } } }
+  const service = createShapeService({ shapes: {}, newId: () => 'x', request: async () => ({}), run: (fn) => fn(), icons, outsideRefusal: outsideSearchRefusal, unaskedRefusal: (who) => { asks.push(who); return agentIconsRefusal(who) } })
+  const world = makeExecWorld()
+  t.after(() => world.close())
+  world.deps.shapes = service
+  world.deps.loadUser = async () => ({ _id: 'tess', orgId: 'other-team' })
+  const reader = await world.principalFor(['slates:read'])
+  const search = (words, q, { on = 'old', input = {} } = {}) => world.registry.run(words === undefined ? reader : { ...reader, asked: { shareId: on, words } }, 'shapes.searchIcons', { q, ...input })
+  const no = (words) => (error) => error.status === 403 && error.code === refusalCode(words) && error.message === words
+  await search('Find an icon of a songbird, please', 'songbird'); await search('find a songbird icon', 'Songbird icon')
+  assert.deepEqual(outside, ['songbird', 'Songbird icon'])
+  outside.length = 0
+  for (const [words, q] of [
+    ['find an icon for this note', 'songbird'], ['draw a songbird', 'songbird'], ['no icons, only a songbird', 'songbird'], ['a song and a bird icon', 'songbird song'], [null, 'songbird'],
+  ]) await assert.rejects(search(words, q), no(UNASKED_ICONS_UNKNOWN_WORDS), `${words}: ${q}`)
+  await search('find an icon', 'icon') // (built-in ones are there for it: those alone)
+  // on a class slate neither, and a program cannot name another slate in its place
+  for (const shareId of ['in-class', 'edited']) if (await db.slates.findOne({ shareId })) await assert.rejects(search('find an icon of a songbird', 'songbird', { on: shareId, input: { shareId: 'fresh' } }), no(CLASS_SLATE_WORDS))
+  await assert.rejects(search('find an icon', 'songbird', { input: { shareId: 'fresh' } }), no(UNASKED_ICONS_UNKNOWN_WORDS))
+  // an agent outside has nobody's words, and what it says of itself is refused
+  await assert.rejects(search(undefined, 'songbird', { input: { shareId: 'old' } }), no(UNASKED_ICONS_UNKNOWN_WORDS))
+  for (const claim of [{ typed: true }, { asked: { words: 'find an icon of a songbird' } }]) await assert.rejects(search(undefined, 'songbird', { input: { shareId: 'old', ...claim } }))
+  assert.deepEqual(outside, [])
+
+  // the words and the slate are the conversation's own (exec/conversation.mjs), whatever the program says
+  const tool = (({ name, description, inputSchema }) => ({ name, description, parameters: inputSchema }))(renderExecTool(world.exec.manifest).exec)
+  const conversation = createCanvasConversation({ registry: world.registry, gate: world.exec.gate, service: world.exec.service, manifest: world.exec.manifest, tool })
+  const model = async () => ({ toolCall: { name: 'exec', arguments: { intent: 'Look for an icon', code: 'await slatebox.shapes.searchIcons({ q: "songbird", shareId: "fresh" }).catch(() => null); return null' } } })
+  for (const typed of ['find an icon of a songbird', null]) {
+    asks.length = 0
+    await quiet(() => conversation.preview({ principal: sessionPrincipal('owner', 'c1'), shareId: 'many', board: structuredClone(world.slate('many')), message: 'find an icon of a songbird', typed, id: 'C'.repeat(17), useAI: true, model })).catch(() => {})
+    assert.ok(asks.length > 0); for (const one of asks) assert.deepEqual([one.shareId, one.outside, one.typed], ['many', true, typed !== null])
+  }
 })
 
 // Both switches for the open collections do not matter here: the rule holds always, Google's search included. A class slate's notes
@@ -545,6 +603,38 @@ test('every search of ours asks a rule, and one nobody typed asks the stricter o
   assert.deepEqual(count(/(?<!function )\b(?:searchPictures|searchGoogleImages|pictureForNote)\(/g), { 'methods/ai/processConversation.js': 1, 'methods/images.js': 7, 'methods/presentations.js': 2 }, ADVICE)
   // a person's own free ones: only where ownPicturesOpen said yes, which asks the stricter rule
   assert.deepEqual(count(/(?<!function )\b(?:searchOwnPictures|searchGoogleThenOwn|ownPictureForNote|googleOrOwnPictureForNote)\(/g), { 'methods/ai/processConversation.js': 2, 'methods/images.js': 3, 'methods/presentations.js': 3 }, ADVICE)
+})
+
+test('a slate\'s row in the save log says it was asked only where its maker did: one that forgets to makes a slate of unknown origin', async () => {
+  const core = createSlateSaveCore({ slates: db.slates, events: db.slateEvents }), actor = { kind: 'person', userId: 'tess' }
+  const make = async (id, source, more) => { await core.create({ row: { _id: id, shareId: id, userId: 'tess', options: { id, name: 'S' }, nodes: [] }, actor, source, ...more }); }, why = (shareId) => agentPicturesRefusal({ userId: 'tess', shareId })
+  await make('m1', 'copy'); await make('m2', 'copy', { classChecked: true }); await make('m3', 'create'); await make('m4', 'create')
+  assert.deepEqual([await why('m1'), await why('m2'), await why('m4')], [UNASKED_CLASS_WORDS, null, null])
+  const add = (id, more) => core.save({ slateId: id, actor, source: 'library', build: () => ({ set: { 'options.name': 'T' } }), ...more })
+  await add('m2', { classChecked: true }); await add('m3')
+  assert.deepEqual((await db.slateEvents.find({}).toArray()).filter(({ slateId }) => /^m\d$/.test(slateId)).map((row) => [row._id, row.source, row.classChecked]).sort(), [
+    ['m1:1', 'copy', undefined], ['m2:1', 'copy', true], ['m2:2', 'library', true], ['m3:1', 'create', undefined], ['m3:2', 'library', undefined], ['m4:1', 'create', undefined],
+  ])
+  assert.deepEqual([await classCopyMark({ slateId: 'm2' }), await classCopyMark({ slateId: 'm3' })], [{}, { classCopy: 'unsure' }])
+})
+
+test('every place that makes a slate asks for the class mark of what it puts there, or puts nothing there that stood elsewhere: a new one fails here until it says which', () => {
+  const root = new URL('../', import.meta.url), made = {}
+  for (const dir of ['web/app/server/', 'enterprise/']) for (const name of readdirSync(new URL(dir, root), { recursive: true })) {
+    if (!/\.m?js$/.test(name) || /(^|\/)(node_modules|generated)\//.test(name)) continue
+    const lines = readFileSync(new URL(dir + name, root), 'utf8').split('\n').filter((line) => !/^\s*(?:\/\/|\*)|function createImportedSlate|function createSlate/.test(line))
+    const sites = lines.flatMap((line, i) => (/(?:[sS]aveCore\.create|createImportedSlate|\.createSlate)\(/.test(line) ? [/classChecked/.test(lines.slice(i, i + 6).join(' '))] : []))
+    if (sites.length) made[dir + name] = [sites.filter(Boolean).length, sites.filter((asks) => !asks).length]
+  }
+  assert.deepEqual(made, { // [asks for the mark, or hands on whether its caller did; drawn for them there and then, or passed on]
+    'web/app/server/actions/designs.mjs': [0, 1], 'web/app/server/actions/presentations.mjs': [0, 1], 'web/app/server/actions/slate-copy.mjs': [1, 0], 'web/app/server/actions/slate-diagram-import.mjs': [0, 1],
+    'web/app/server/actions/slate-import-core.mjs': [1, 0], 'web/app/server/actions/slate-mermaid-import.mjs': [0, 2], 'web/app/server/actions/slate-security.mjs': [0, 1], 'web/app/server/create-slate-api.mjs': [0, 1],
+    'web/app/server/infographics/land.mjs': [1, 0], 'web/app/server/learn/builder.mjs': [2, 0], 'web/app/server/learn/course-pack.mjs': [1, 0], 'web/app/server/learn/course-publish.mjs': [1, 0], 'web/app/server/learn/meteor.js': [0, 3],
+    'web/app/server/library/core.mjs': [1, 0], 'web/app/server/methods/creative-slates.js': [0, 1], 'web/app/server/methods/native-slate-save.mjs': [0, 1],
+    'web/app/server/methods/workshops.js': [0, 1], // (a room's own copy carries its mark: startSharedRoom's `mark`)
+    'web/app/server/personal/open-slate.mjs': [0, 2], 'web/app/server/projects/api.mjs': [0, 1], 'web/app/server/projects/core.mjs': [1, 0], 'web/app/server/roster/meteor.js': [1, 0], 'web/app/server/team-export/meteor.js': [1, 0],
+    'enterprise/server/recipes/runner.mjs': [0, 1],
+  }, 'a new way to make a slate: if what it puts there stood on a slate or in the library before, ask classCopyMark for it, keep its answer as classCopy, name the source in MADE_FROM (classroom/class-mark.mjs) and pass classChecked: true; then list it here')
 })
 
 test('every place that has a picture made asks the rule first: a new one fails here until it does', () => {

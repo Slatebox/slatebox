@@ -319,7 +319,7 @@ export const rebasedWords = (message, expected, revision) =>
 // ('reveal', 'library', 'brand'), and so does an undo or redo (it puts back what was there, whoever made it), so a
 // sign-off never takes them for the caller's own work (server/attestations/core.mjs ownWorkOnly).
 // stepOf: an undo or redo (slates.undo/redo) names the edit it takes back or makes again (see slate-undo.mjs).
-export async function applyToCanvas(principal, input, { deps, mode, now, idempotencyKey, resource: slate, attribution = null, onApplied = null, stepOf = null, recordWrite = false, source = stepOf ? 'undo' : 'operations', ownPage = false }) {
+export async function applyToCanvas(principal, input, { deps, mode, now, idempotencyKey, resource: slate, attribution = null, onApplied = null, stepOf = null, recordWrite = false, source = stepOf ? 'undo' : 'operations', ownPage = false, classChecked = false }) {
   const { plan, userMessage = '', expectedRevision } = input
   if (expectedRevision === undefined)
     throw problem(400, 'invalid_request', EXPECTED_REVISION_REQUIRED, { details: { field: 'expectedRevision' } })
@@ -392,6 +392,7 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
       slateId: slate._id,
       actor: principal,
       source,
+      classChecked,
       expectedRevision,
       conditions: {
         userId: slate.userId,
