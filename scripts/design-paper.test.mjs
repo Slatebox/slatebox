@@ -51,3 +51,16 @@ test('on its paper the letters shrink no more than the page, and a frame still g
   assert.ok(left > 0 && left <= 40 && Math.abs(left - right) <= 1, `${left} and ${right}`)
   assert.equal(at.sun.width, at.sun.height, 'a circle stays round')
 })
+
+test('a star, a seal or a drawing keeps its proportions however large it is; a frame and a line follow the paper', () => {
+  const from = { width: 1056, height: 1108 }
+  for (const [shape, size, x] of [['star', 896, 80], ['star', 1056, 0], ['star', 1100, -22], ['hexagon', 940, 58], ['ellipse', 1056, 0], ['ellipse', 1090, -17]]) {
+    const at = putRight('certificate', 'make a certificate: Daniel Osei, signed', [pageOf(from.width, from.height), add('seal', '', x, 100, size, size, { backgroundColor: '#f3e2b8' }, shape),
+      add('line', '', 60, 900, 936, 3), add('name', 'Daniel Osei', 200, 400, 656, 124, { fontSize: 84 }), add('small', 'Signed', 628, 960, 300, 40, { fontSize: 18 })])
+    const page = at['design-page'], { seal, line } = at
+    assert.deepEqual([page.width, page.height], [1056, 816])
+    assert.ok(Math.abs(seal.width - seal.height) <= 1, `${shape} ${size}: ${seal.width} x ${seal.height}`)
+    assert.ok(seal.xPos >= page.xPos - 1 && seal.yPos >= page.yPos - 1 && seal.xPos + seal.width <= page.xPos + page.width + 1 && seal.yPos + seal.height <= page.yPos + page.height + 1, `${shape} ${size} on the page`)
+    assert.ok(line.width >= page.width * 0.85, `a line goes on from side to side: ${line.width}`)
+  }
+})

@@ -154,6 +154,12 @@ function paperOf(design, its, drawn) {
   return near(ratioOf(other), 0.1) ? other : its
 }
 const OVAL = /ellipse|circle|oval/i
+/** A star, a seal, a circle, a drawing: it keeps its proportions, where a frame, a band or a line may grow one way only. */
+function ownOutline(o) {
+  const said = [o.shape?.name, o.shape, o.shapeHint].filter((value) => typeof value === 'string' && value.trim())
+  const name = said.find((value) => !/^\s*M[\s\d.-]/i.test(value))
+  return name ? !/^(?:rounded)?rect(?:angle)?$/i.test(name.trim()) : said.length > 0 || Boolean(o.vectorPath)
+}
 
 const luminance = (color) => rgb(color).map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 }).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0)
 const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05) }
@@ -243,14 +249,14 @@ export function fitDesignPlan(operations, created, nodes, design) {
         const { node, o, box } = now.get(id), b = at.get(id)
         // (the room a note keeps round its words does not shrink with them, or they would shrink twice)
         if (wordsOf(node)) { const more = PAD * Math.max(0, 1 - k); Object.assign(b, { x: b.x - more / 2, y: b.y - more / 2, width: b.width + more, height: b.height + more }) }
-        if (wordsOf(node) || OVAL.test(String(o.shape?.name ?? o.shape ?? o.shapeHint ?? ''))) continue
+        if (wordsOf(node) || ownOutline(o)) continue
         if (wider > 1 && box.width >= page.width * 0.8) Object.assign(b, { x: b.x - wider, width: b.width + 2 * wider })
         if (taller > 1 && box.height >= page.height * 0.8) Object.assign(b, { y: b.y - taller, height: b.height + 2 * taller })
       }
       // a band or a picture drawn to the page's old edge reaches the new one
       for (const id of ids) {
-        const was = now.get(id).box, b = at.get(id)
-        if (wordsOf(now.get(id).node) || Math.abs(was.x - page.x) > 2 || Math.abs(was.width - page.width) > 4) continue
+        const { node, o, box: was } = now.get(id), b = at.get(id)
+        if (wordsOf(node) || ownOutline(o) || Math.abs(was.x - page.x) > 2 || Math.abs(was.width - page.width) > 4) continue
         at.set(id, { ...b, x: page.x, width: target.width })
       }
       at.set(pageId, { ...page, width: target.width, height: target.height })
@@ -261,7 +267,8 @@ export function fitDesignPlan(operations, created, nodes, design) {
   for (const [pageId, ids] of held) for (const id of ids) {
     if (wordsOf(now.get(id).node)) continue
     const p = at.get(pageId), b = at.get(id)
-    const [width, height] = [Math.min(b.width, p.width), Math.min(b.height, p.height)]
+    const by = ownOutline(now.get(id).o) ? Math.min(1, p.width / b.width, p.height / b.height) : null
+    const [width, height] = by ? [b.width * by, b.height * by] : [Math.min(b.width, p.width), Math.min(b.height, p.height)]
     at.set(id, { ...b, width, height, x: Math.min(Math.max(b.x, p.x), p.x + p.width - width), y: Math.min(Math.max(b.y, p.y), p.y + p.height - height) })
   }
 
