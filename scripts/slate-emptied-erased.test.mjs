@@ -160,3 +160,35 @@ test('an account deleted: the versions of its slates go with them, other people\
   assert.equal(await meteor.call('users.delete', as('owner')), true)
   assert.deepEqual((await kept()).map((row) => row.slateId), ['theirs'])
 })
+
+test('a class slate emptied: its teacher finds it in Versions; a student does not, also on a slate of their own, and is told of none', async () => {
+  const team = (orgId, more = {}) => ({ orgId, owner: false, via: 'invite', ...more })
+  await db.organizations.insertOne({ _id: 'school', name: 'School' })
+  await db.users.insertMany([
+    { _id: 'teacher', orgId: 'school', isOrgOwner: true, teams: [team('school', { owner: true })] },
+    { _id: 'pupil', orgId: 'school', teams: [team('school', { role: 'student' })], classroom: { student: true } },
+    { _id: 'joined', orgId: 'own', teams: [team('own', { owner: true }), team('school', { role: 'student' })] },
+  ])
+  await db.projects.insertOne({ _id: 'class', orgId: 'school', ownerId: 'teacher', userId: 'teacher', rootId: 'class', ancestors: [], roster: { connectionId: 'c' } })
+  const inClass = { projectId: 'class', orgId: 'school' }
+  await db.slates.insertMany([
+    { ...slate('teachers', [note('a')]), ...inClass, userId: 'teacher' },
+    { ...slate('pupils', [note('a')]), ...inClass, userId: 'pupil' },
+    { ...slate('joineds', [note('a')]), ...inClass, userId: 'joined' },
+    { ...slate('home', [note('a')]), orgId: 'own', userId: 'joined' },
+    { ...slate('board', [note('a')]), ...inClass, userId: 'pupil', creative: { revision: 1, model: { kind: 'workshop', version: 1, workshop: { title: 'Plan', lanes: [], cards: [] } } } },
+  ])
+  const all = ['teachers', 'pupils', 'joineds', 'home', 'board']
+  await db.slateSnapshots.insertMany(all.map((slateId) => ({ _id: `e-${slateId}`, slateId, kept: 'emptied', snapshot: '{"options":{},"nodes":[]}', created: new Date() })))
+  const sees = async (userId, slateId) => {
+    const panel = await meteor.call('slates.getSnapshots', as(userId), { slateId, skip: 0, limit: 10 })
+    const [mine, board] = [{ kind: 'person', userId }, await now(slateId)]
+    const [listed, opened] = await Promise.all([slateVersions.list(mine, board).then((one) => one.count, () => 0), slateVersions.get(mine, board, { versionId: `e-${slateId}` }).then(() => true, () => false)])
+    const back = await slateVersions.restore(mine, board, { versionId: `e-${slateId}` }).then(() => true, () => false)
+    return [panel.snaps?.length ?? 0, panel.count ?? 0, panel.emptied === true, listed, opened, back]
+  }
+  const [nothing, it] = [[0, 0, false, 0, false, false], [1, 1, true, 1, true, true]]
+  assert.deepEqual(await sees('teacher', 'teachers'), it)
+  for (const [userId, slateId] of [['pupil', 'pupils'], ['pupil', 'board'], ['joined', 'joineds'], ['pupil', 'teachers']]) assert.deepEqual(await sees(userId, slateId), nothing, `${userId} ${slateId}`)
+  assert.deepEqual(await sees('joined', 'home'), it, 'a slate outside the class of somebody with an account of their own')
+})

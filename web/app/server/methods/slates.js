@@ -38,7 +38,7 @@ import { keepVersion } from '../slate-versions/keep.mjs'
 import { openAnswerFor } from '../../imports/api/common/makers-words.mjs'
 import { versionsSeenBy } from '../slate-versions/emptied.mjs'
 import { withoutAnswers } from '../slate-versions/erased.mjs'
-import { readableVersions } from '../slate-versions/meteor'
+import { readableVersions, toldOfEmptied } from '../slate-versions/meteor'
 import { hasWorkshop } from '../../imports/api/common/workshop-notes.mjs'
 import { audit, withAuditContext } from '../audit/recorder.mjs'
 import { principalFromUser } from '../actions/principal.mjs'
@@ -390,9 +390,10 @@ method[CONSTANTS.methods.slates.createSnapshot] = async (opts) => {
 method[CONSTANTS.methods.slates.getSnapshots] = async (opts) => {
   check(opts, Match.ObjectIncluding({ slateId: String }))
   const user = await Meteor.userAsync()
-  const slate = user && await Slates.findOneAsync(opts.slateId, { fields: { userId: 1, orgId: 1, projectId: 1, 'creative.model.kind': 1 } })
+  const slate = user && await Slates.findOneAsync(opts.slateId, { fields: { userId: 1, orgId: 1, projectId: 1, shareId: 1, 'creative.model.kind': 1 } })
   if (user && await keepsVersions(slate, user)) {
-    const q = versionsSeenBy(user._id, opts.slateId, hasWorkshop(slate))
+    const emptied = await toldOfEmptied(user._id, slate)
+    const q = versionsSeenBy(user._id, opts.slateId, hasWorkshop(slate), emptied)
     const cnt = await rawMongoSearch(SlateSnapshots, q, 'count')
     const all = await rawMongoSearch(
       SlateSnapshots,
@@ -402,7 +403,7 @@ method[CONSTANTS.methods.slates.getSnapshots] = async (opts) => {
       opts.skip,
       opts.limit
     )
-    return { count: cnt, snaps: await readableVersions(all) }
+    return { count: cnt, snaps: await readableVersions(all), emptied }
   }
   return []
 }

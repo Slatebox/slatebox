@@ -4,7 +4,7 @@
 //
 // A kept version is the slate's, not a person's: it names nobody, everyone who may see the slate's versions sees it
 // whoever took the notes away, and it goes with the slate when that is deleted for good (trash/core.mjs purgeSelectors).
-// It never holds what people sent from their phones (rooms: the results and the questions), so taking those off the
+// A student is not told of them (emptied-for.mjs). It never holds what people sent from their phones (rooms: the results and the questions), so taking those off the
 // slate stays final. Nor its maker's own words to the agent (makers-words.mjs), which not everyone who sees the versions
 // may read. Keeping never holds up a save and never fails one.
 import { randomUUID } from 'node:crypto'
@@ -20,9 +20,12 @@ export const EMPTIED = 'emptied'
 /** All the notes, or at least `least` of them and this share; one version of a slate in `everyMs`, `most` at a time. */
 export const EMPTIED_LIMITS = Object.freeze({ share: 0.5, least: 5, everyMs: 60_000, most: 50 })
 
-/** The versions a person sees of a slate they look after: their own, and those kept here. On a slate with a board, only these. */
-export const versionsSeenBy = (userId, slateId, board = false) =>
-  (board ? { slateId, userId: null, kept: EMPTIED } : { slateId, userId: { $in: [userId, null] } })
+/** The versions a person sees of a slate they look after: their own, and those kept here (`emptied`: whether they may know of these,
+ *  emptied-for.mjs). On a slate with a board, only these. */
+export const versionsSeenBy = (userId, slateId, board = false, emptied = true) => {
+  if (!emptied) return { slateId, userId, ...(board && { kept: EMPTIED }) }
+  return board ? { slateId, userId: null, kept: EMPTIED } : { slateId, userId: { $in: [userId, null] } }
+}
 
 // A comment bubble is no note of the slate's: it goes when the person who started it takes back their words (comments.remove).
 const idsOf = (notes) => new Set((Array.isArray(notes) ? notes : []).filter((note) => note?.options?.isComment !== true).map((note) => note?.options?.id)

@@ -11,6 +11,7 @@ import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
 import { createSlateVersions, VERSION_WORDS } from '../web/app/server/slate-versions/core.mjs'
 import { createEmptiedKeeper, EMPTIED, EMPTIED_LIMITS, tookMost } from '../web/app/server/slate-versions/emptied.mjs'
 import { purgeSelectors } from '../web/app/server/trash/core.mjs'
+import { emptiedFor } from '../web/app/server/slate-versions/emptied-for.mjs'
 import { saveBaseOf, savePatch } from '../web/app/imports/api/common/slate-save-patch.mjs'
 import { cardIds, notesPutBack, withAnswersOf } from '../web/app/imports/api/common/notes-back.mjs'
 import { isAnswersNote, questionsPrefix, resultsPrefix } from '../web/app/imports/api/common/rooms/layout.mjs'
@@ -195,10 +196,18 @@ test('on a real MongoDB', { skip: mongoUnavailable() }, async (t) => {
   })
 })
 
+test('who is told of them: no student account anywhere, nobody who joined a class on its slates, and nobody while that cannot be told', async () => {
+  const people = { t: { teams: [{ orgId: 'x' }] }, s: { classroom: { student: true }, teams: [] }, j: { teams: [{ orgId: 'x', role: 'student' }] } }
+  const told = (onClassSlate) => { const ask = emptiedFor({ findUser: async (id) => people[id], classSlates: { onClassSlate } }); return Promise.all(['t', 's', 'j', 'gone', null].map((id) => ask(id, { _id: 'one' }))) }
+  assert.deepEqual(await told(async () => false), [true, false, true, false, false])
+  assert.deepEqual(await told(async () => true), [true, false, false, false, false])
+  assert.deepEqual(await told(async () => { throw new Error('no answer') }), [true, false, false, false, false])
+})
+
 test('the app keeps through its one save core, and its Versions panel reads the same versions', () => {
   const source = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
   assert.match(source('server/slate-save.js'), /const logSlateWrite = \(change\) => \{[^}]*?\n {2}keepEmptied\(change\)\n/)
   assert.equal(source('server/slate-save.js').match(/onWrite: logSlateWrite,/g).length, 2)
-  assert.match(source('server/methods/slates.js'), /versionsSeenBy\(user\._id, opts\.slateId, hasWorkshop\(slate\)\)/)
+  assert.match(source('server/methods/slates.js'), /versionsSeenBy\(user\._id, opts\.slateId, hasWorkshop\(slate\), emptied\)/)
   assert.match(source('imports/ui/components/slate/SlateSnapshots.jsx'), /canRestore=\{manage && !boards\}/)
 })

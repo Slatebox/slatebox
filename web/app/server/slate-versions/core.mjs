@@ -45,11 +45,12 @@ function parseVersion(row) {
  *   projectRoleOf(slate, principal) → the caller's role in the slate's project (an agent's is its person's), or null
  *   projectCan(role, right) → boolean (imports/api/common/project-roles.mjs)
  *   saveCore: the slate save core
+ *   emptiedFor(userId, slate) → whether this person is told of versions kept before the notes went (emptied-for.mjs)
  *   readable(rows) → the rows without what people erased since (erased.mjs)
  *   now: the clock (a restore is later than every undo before it)
  * }
  */
-export function createSlateVersions({ snapshots, projectRoleOf, projectCan, saveCore, readable = async (rows) => rows, now = Date.now }) {
+export function createSlateVersions({ snapshots, projectRoleOf, projectCan, saveCore, readable = async (rows) => rows, emptiedFor = async () => true, now = Date.now }) {
   // The rule slates.createSnapshot uses: the slate's owner, or a manager or owner of its project.
   async function manages(slate, principal) {
     if (!principal?.userId || !slate) return false
@@ -59,19 +60,19 @@ export function createSlateVersions({ snapshots, projectRoleOf, projectCan, save
   async function checked(principal, slate) {
     if (!slate) throw fail(404, 'not_found', VERSION_WORDS.notFound)
     if (!await manages(slate, principal)) throw fail(403, 'forbidden', VERSION_WORDS.notManaged)
-    if (hasWorkshop(slate) && !await snapshots.count(own(principal, slate))) throw fail(409, 'workshop_slate', VERSION_WORDS.workshop)
+    if (hasWorkshop(slate) && !await snapshots.count(await own(principal, slate))) throw fail(409, 'workshop_slate', VERSION_WORDS.workshop)
   }
   // The versions this person sees of this slate, as the Versions panel lists them (slates.getSnapshots).
-  const own = (principal, slate) => versionsSeenBy(principal.userId, slate._id, hasWorkshop(slate))
+  const own = async (principal, slate) => versionsSeenBy(principal.userId, slate._id, hasWorkshop(slate), await emptiedFor(principal.userId, slate))
   async function find(principal, slate, versionId) {
-    const row = await snapshots.findOne({ _id: versionId, ...own(principal, slate) })
+    const row = await snapshots.findOne({ _id: versionId, ...await own(principal, slate) })
     if (!row) throw fail(404, 'version_not_found', VERSION_WORDS.versionNotFound)
     return (await readable([row]))[0]
   }
 
   async function list(principal, slate, { skip = 0, limit = 20 } = {}) {
     await checked(principal, slate)
-    const query = own(principal, slate)
+    const query = await own(principal, slate)
     const take = Math.min(Math.max(1, limit), VERSION_LIMITS.page)
     const [count, rows] = await Promise.all([snapshots.count(query), snapshots.find(query, { skip: Math.max(0, skip), limit: take })])
     return {

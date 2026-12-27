@@ -53,6 +53,10 @@ export default function SlateSnapshots({
   const [isLoading, setLoading] = React.useState(true)
   const [snapshots, setSnapshots] = React.useState([])
   const [totalSnaps, setTotalSnaps] = React.useState(0)
+  // whether this person is told of versions kept before the notes went (server/slate-versions/emptied-for.mjs); on a slate with a
+  // board there are no others
+  const [emptied, setEmptied] = React.useState(false)
+  const recent = manage && (emptied || !boards)
   const [snapPage, setSnapPage] = React.useState(0)
   const [failed, setFailed] = React.useState('')
   const restoring = React.useRef(false)
@@ -68,6 +72,7 @@ export default function SlateSnapshots({
         }
       )
       setTotalSnaps(getSnaps.count)
+      setEmptied(getSnaps.emptied === true)
       // let existing = cloneDeep(snapshots);
       const allSnaps = getSnaps.snaps // [...existing, ...getSnaps.snaps];
       setLoading(false)
@@ -231,11 +236,13 @@ export default function SlateSnapshots({
           title="Versions"
           description={tab === 'signed'
             ? 'Versions someone reviewed and signed off. Free for everyone.'
-            : boards
+            : !emptied
+              ? 'A version is kept when you undo or redo, for three days. Click one to go back to it: changes made since are lost.'
+            : boards // eslint-disable-line no-nested-ternary
               ? 'A version is kept when all or most of the notes beside the board are removed at once, for three days. Click one to put its notes back. The board stays as it is.'
               : 'A version is kept when you undo or redo, and when all or most of the notes are removed at once, for three days. Click one to go back to it: changes made since are lost.'}
         />
-        {manage && (
+        {recent && (
           <Tabs value={tab} onChange={(e, next) => setTab(next)} sx={{ px: 3 }} aria-label="Versions">
             <Tab value="signed" label="Signed off" />
             <Tab value="recent" label="Recent" />
@@ -251,7 +258,7 @@ export default function SlateSnapshots({
             onMarkReviewed={canReview ? () => openSignOff('review') : undefined}
           />
         )}
-        {tab === 'recent' && manage && (
+        {tab === 'recent' && recent && (
         <Container component="main" sx={{ margin: '5px' }}>
           {failed && <Alert severity="error" sx={{ mb: 2 }}>{failed}</Alert>}
           {!isLoading && snapshots.length === 0 ? (

@@ -3,9 +3,11 @@
 import { Meteor } from 'meteor/meteor'
 import { Comments, SlateSnapshots } from '../../imports/api/common/models'
 import { slateProjectRoleOf } from '../projects/access-meteor'
+import { classSlates } from '../classroom/outside-search-meteor.js'
 import { projectCan } from '../../imports/api/common/project-roles.mjs'
 import { slateSaveCore } from '../slate-save'
 import { createSlateVersions } from './core.mjs'
+import { emptiedFor } from './emptied-for.mjs'
 import { createVersionReader } from './erased.mjs'
 
 const raw = () => SlateSnapshots.rawCollection()
@@ -15,8 +17,16 @@ export const readableVersions = createVersionReader({
   commented: async (slateId, ids) => (await Comments.rawCollection().find({ slateId, nodeId: { $in: ids } }, { projection: { nodeId: 1 } }).toArray()).map(({ nodeId }) => nodeId),
 })
 
+/** Whether this person is told of versions kept before a slate's notes went: (userId, slate: { _id, userId, orgId, projectId, shareId }). */
+export const toldOfEmptied = emptiedFor({
+  findUser: (id) => Meteor.users.findOneAsync({ _id: id }, { fields: { classroom: 1, teams: 1 } }),
+  classSlates,
+  onError: (error, slateId) => console.error('not known who may see the kept versions', slateId, error?.message ?? error),
+})
+
 export const slateVersions = createSlateVersions({
   readable: readableVersions,
+  emptiedFor: toldOfEmptied,
   snapshots: {
     find: (query, { skip, limit }) => raw().find(query, { sort: { created: -1 }, skip, limit }).toArray(),
     count: (query) => raw().countDocuments(query),
