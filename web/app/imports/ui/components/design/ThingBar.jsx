@@ -36,6 +36,12 @@ const CropBar = lazy(cropParts)
 const ShapeRow = lazy(() => cropParts().then(({ ShapeRow: row }) => ({ default: row })))
 CropBar.what = ShapeRow.what = 'Crop'
 
+// What was before a slate's crop, kept beside the bar: while a phone's view moves the bar is taken down, and comes back to a crop
+// that is still open. was: the photo as it was when its crop was opened; changing: another shape is being put on, so the crop
+// closes and opens again.
+const crops = new WeakMap()
+const cropOf = (v2) => { if (!crops.has(v2)) crops.set(v2, { was: null, changing: false }); return crops.get(v2) }
+
 const reason = (error) => error?.reason || error?.message || 'That did not work. Try again.'
 
 export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, phoneSheet, setPhoneSheet, onAsk, canAsk, onReady, fallback = null }) {
@@ -46,8 +52,6 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
   const [problem, setProblem] = React.useState('')
   const [crop, setCrop] = React.useState(null) // the engine's crop, while one is open
   const [look, setLook] = React.useState(null) // how close, how far turned, mirrored: shown until the crop is over
-  const opened = React.useRef(null) // the photo as it was when its crop was opened
-  const changing = React.useRef(false) // another shape is being put on: the crop closes and opens again
   const anchors = React.useRef({})
   const [asked, setAsked] = React.useState(null) // what the drawing should be, said in Ask Slatebox
   const stored = (v2?.getAllNodes?.() ?? []).map((node) => ({ options: node.options }))
@@ -61,15 +65,22 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
   React.useEffect(() => {
     const events = v2?.options?.events
     if (!events) return undefined
-    const was = events.onPictureCrop
-    let stop = null
-    events.onPictureCrop = (session) => {
-      was?.(session); stop?.(); stop = null
-      const see = () => setLook({ zoom: session.zoom(), turn: session.crop().rotate ?? 0, mirrored: Boolean(session.crop().flipX) })
-      if (session) { stop = session.onChange(see); see(); if (!changing.current) opened.current = JSON.parse(JSON.stringify(v2.getNode(session.id)?.options ?? null)); changing.current = false } else if (!changing.current) { setLook(null); opened.current = null }
+    const was = events.onPictureCrop, held = cropOf(v2)
+    let stop = null, gone = false, told = false
+    const follow = (session) => {
+      stop?.(); stop = null
+      if (session) {
+        const see = () => setLook({ zoom: session.zoom(), turn: session.crop().rotate ?? 0, mirrored: Boolean(session.crop().flipX) })
+        stop = session.onChange(see); see()
+        if (held.was?.id !== session.id) held.was = JSON.parse(JSON.stringify(v2.getNode(session.id)?.options ?? null))
+        held.changing = false
+      } else if (!held.changing) { setLook(null); held.was = null }
       setCrop(session)
     }
-    return () => { stop?.(); events.onPictureCrop = was }
+    events.onPictureCrop = (session) => { was?.(session); told = true; if (!held.changing) held.was = null; follow(session) }
+    // one that was open before this bar was here
+    import('slateboxjs/design/content').then(({ cropSession }) => { if (!gone && !told) follow(cropSession(v2)) }, () => {})
+    return () => { gone = true; stop?.(); events.onPictureCrop = was }
   }, [v2])
   const swappable = fits && picked.kind === 'drawing'
   React.useEffect(() => {
@@ -107,20 +118,20 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
   // A shape is on the slate at once, with the crop as far as it has come, one step to undo; then the crop goes on. Each shape is as
   // large as the photo was when its crop was opened.
   async function pickShape(what, input) {
-    const was = opened.current, from = was && { x: was.x ?? was.xPos, y: was.y ?? was.yPos, width: was.width, height: was.height }, part = crop?.crop()
+    const held = cropOf(v2), { was } = held, from = was && { x: was.x ?? was.xPos, y: was.y ?? was.yPos, width: was.width, height: was.height }, part = crop?.crop()
     const nodes = stored.map((node) => (node.options.id === id && part ? { options: { ...node.options, imageCrop: part } } : node))
     const out = act(what, { ...input, ...(from && { from }) }, { slate: { nodes }, target: { page: page.id, ids: [id] }, pages })
     if (!crop || !out?.ops?.length) { carry(out); return }
-    changing.current = true
+    held.changing = true
     crop.cancel()
     await carry(out)
     await startCrop()
     // (somebody may have taken the photo away or locked it meanwhile: then no crop opens again)
-    setTimeout(() => { if (changing.current) { changing.current = false; opened.current = null; setLook(null) } }, 1500)
+    setTimeout(() => { if (held.changing) { held.changing = false; held.was = null; setLook(null) } }, 1500)
   }
   /** Cancel puts back what the photo was when its crop was opened, a shape chosen meanwhile too. */
   function cancelCrop() {
-    const was = opened.current, o = picked.notes[0]
+    const { was } = cropOf(v2), o = picked.notes[0]
     crop.cancel()
     if (!was || (o.shape === was.shape && o.vectorPath === was.vectorPath && o.width === was.width && o.height === was.height)) return
     carry({ say: 'The photo is as it was.', ops: [{ kind: 'update_nodes', target: { ids: [id] }, changes: { x: was.x ?? was.xPos, y: was.y ?? was.yPos, width: was.width, height: was.height, shape: shapeAgain(was), design: { crop: was.imageCrop ?? null } } }] })

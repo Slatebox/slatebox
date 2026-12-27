@@ -177,3 +177,10 @@ test('the example in the docs is what the canvas takes', () => {
   sound(o)
   assert.ok(part.includes(shapeValue('arch', { width: 400, height: 500 }).d))
 })
+
+test('a bar that comes back while a photo is being cropped goes on with that crop', () => {
+  // (a phone's view moves as its sheet closes, and the bar is taken down for as long: the walk on a phone found no Mirror there)
+  const bar = readFileSync(new URL('../web/app/imports/ui/components/design/ThingBar.jsx', import.meta.url), 'utf8')
+  assert.match(bar, /if \(!gone && !told\) follow\(cropSession\(v2\)\)/)
+  assert.match(bar, /const crops = new WeakMap\(\)/)
+})
