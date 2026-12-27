@@ -33,6 +33,7 @@ import { readsPlaces } from '../common/quietPlaces.mjs'
 import { getOpenPage } from '../../api/client/offlineDevice'
 import useKeptElsewhere from '../common/useKeptElsewhere'
 import { createSettledWriter, fontsSettled, maySettle } from '../../api/common/settled-sizes.mjs'
+import { createFontNotice } from '../../api/common/font-notice.mjs'
 import { canvasProjectKey, presentationStateOpts } from '../common/canvasProjectKey.mjs'
 import { useBarsClearOfLearnStrips } from '../components/learn/learnStripsClear.mjs'
 import { learningFrom, recalledLearning } from '../../api/client/learn'
@@ -1000,6 +1001,8 @@ export default function Canvas() {
     // attach events and collaboration
     const events = {
       onNotesSettled: (notes) => settled.onNotesSettled(notes),
+      // a font this computer or this install cannot have: which one, and what its words are shown in
+      onFontStandIn: asEmbed || slateBase.options?.isEmbedded ? undefined : createFontNotice((text) => setMediaNotice({ key: Date.now(), text })),
       onSlateChanged: async (pkg, collabUsers) => {
         // special handling of ai
         if (pkg.type === 'onNodeAITextChanged') {
@@ -3006,7 +3009,7 @@ export default function Canvas() {
           {answersHidden.id === id && <React.Suspense fallback={null}><StillShownNotice again={id} shareId={id} times={answersHidden.times} phone={phone} /></React.Suspense>}
           {designHere() && showTools && barEditable && slate.current?.v2 && <React.Suspense fallback={null}><PhotoLayer key={id} slate={slate.current} body={canvasBody} phone={phone} updateNode={updateNode} /></React.Suspense>}
           {cutOutHere() && boardLoaded && !asEmbed && slate.current?.v2 && <React.Suspense fallback={null}><CutOutHost key={id} slate={slate.current} editable={barEditable} mayEdit={phoneView} selected={selectedOwnNotes} updateNode={updateNode} /></React.Suspense>}
-          {/* A video link that could not become a video note, said in plain words (the same place). */}
+          {/* A video link that could not become a video note, or a font that could not be loaded, said in plain words (the same place). */}
           <Snackbar data-media-notice key={mediaNotice?.key} open={Boolean(mediaNotice)} message={mediaNotice?.text}
             onClose={(_, reason) => { if (reason !== 'clickaway') setMediaNotice(null) }} autoHideDuration={5000}
             anchorOrigin={{ vertical: phone ? 'top' : 'bottom', horizontal: 'center' }} sx={phone ? { top: '64px !important' } : undefined} />
