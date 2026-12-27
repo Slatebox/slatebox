@@ -145,6 +145,29 @@ test('a slate at another server is asked for here first, in a tab opened at once
   } finally { movedHere.ask = null }
 })
 
+test('a page asks its own server where such a slate is, by the method the server has', async () => {
+  const old = 'https://slates.acme.test/canvas/0123456789?note=1', asked = [], opened = [], had = Object.getOwnPropertyDescriptor(globalThis, 'Meteor')
+  const web = async (as) => import(`../web/app/imports/api/common/web-link.mjs?${as}`)
+  globalThis.Meteor = { callAsync: async (...args) => { asked.push(args); return '/canvas/0123456789?note=1' } }
+  try {
+    const page = await web('page')
+    await new Promise((done) => {
+      page.followWebLink({ type: 'url', data: old }, { location: { href: 'https://app.slatebox.com/canvas/abcd' }, open: (to) => {
+        opened.push(to)
+        if (to !== 'about:blank') done()
+        return { location: { replace: (there) => { opened.push(there); done() } } }
+      } })
+    })
+  } finally {
+    if (had) Object.defineProperty(globalThis, 'Meteor', had)
+    else delete globalThis.Meteor
+  }
+  assert.deepEqual(asked, [['slates.movedHere', old]])
+  assert.deepEqual(opened, ['about:blank', 'https://app.slatebox.com/canvas/0123456789?note=1'])
+  assert.match(read('web/app/server/team-export/meteor.js'), /\[CONSTANTS\.methods\.slates\.movedHere\]\(address\)/)
+  assert.equal((await web('no-server')).movedHere.ask, null, 'without a server the link opens as it stands')
+})
+
 test('every slate drawn in the app follows its links through it', () => {
   for (const path of ['pages/Canvas.jsx', 'components/DrawLinkDrawing.jsx', 'components/infographics/VariantPreview.jsx', 'components/slate/SlateSnapshots.jsx', 'components/library/LibraryLiveSlate.jsx', 'components/presentations/livePresenter.mjs']) {
     assert.match(read(`web/app/imports/ui/${path}`), /followWebLink\(link\)/, path)

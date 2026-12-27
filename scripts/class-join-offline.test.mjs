@@ -7,7 +7,13 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { registerHooks } from 'node:module'
 import { cardConnectState } from '../web/app/imports/ui/classes/card-connect.mjs'
+import { RETRY } from '../web/app/imports/api/common/connection-notice.mjs'
+
+// the page's connection, as the test below sets it
+const METEOR = `data:text/javascript,${encodeURIComponent('export const Meteor = new Proxy({}, { get: (_, key) => globalThis.__joinMeteor[key] })')}`
+registerHooks({ resolve: (specifier, context, next) => (specifier === 'meteor/meteor' ? { url: METEOR, shortCircuit: true } : next(specifier, context)) })
 
 const src = readFileSync(new URL('../web/app/imports/ui/pages/ClassJoin.jsx', import.meta.url), 'utf8')
 
@@ -54,13 +60,35 @@ test('the word shown never decides the sign-in: the scan and the connection itse
   assert.doesNotMatch(src, /(connState)\s*&&\s*(cardSignIn|signInAs)/, 'the sign-in call is not conditioned on connection state')
 })
 
-test('a page outside the app tries again at the same pace as the app itself', () => {
-  const read = (file) => readFileSync(new URL(`../web/app/imports/api/client/${file}`, import.meta.url), 'utf8')
-  // one pace, not two copies of it: both set the retry of connection-notice.mjs, and neither has one of its own
-  for (const file of ['quick-reconnect.mjs', 'connectionWatch.js']) {
-    const code = read(file)
-    assert.match(code, /import \{[^}]*\bRETRY\b[^}]*\} from '\.\.\/common\/connection-notice\.mjs'/, file)
-    assert.match(code, /Object\.assign\([^\n]*, RETRY\)/, file)
-    assert.doesNotMatch(code, /(const|function|let) (RETRY|retryDelay)\b/, file)
-  }
+test('a page outside the app tries again at the same pace as the app itself, and at once when the browser is online again', async () => {
+  const own = Object.freeze({ minCount: 10, _timeout: () => 300000 }), retry = { ...own }, heard = new Map(), reconnects = []
+  let status = { status: 'waiting', connected: false }
+  const before = { window: globalThis.window, __joinMeteor: globalThis.__joinMeteor }
+  globalThis.window = { addEventListener: (name, fn) => heard.set(name, fn), removeEventListener: (name, fn) => { if (heard.get(name) === fn) heard.delete(name) } }
+  globalThis.__joinMeteor = { isClient: true, connection: { _stream: { _retry: retry } }, status: () => status, reconnect: () => reconnects.push(status.status) }
+  try {
+    const { startQuickReconnect, fullWatchTookOver } = await import('../web/app/imports/api/client/quick-reconnect.mjs')
+    const stop = startQuickReconnect()
+    // what the connection waits by now is the app's: twice after half a second, then about every second, never past half a minute
+    assert.deepEqual({ ...retry }, { ...RETRY })
+    assert.deepEqual([retry._timeout(0), retry._timeout(1)], [500, 500])
+    for (let n = 0; n < 50; n += 1) {
+      const soon = retry._timeout(2), late = retry._timeout(60)
+      assert.ok(soon >= 900 && soon <= 1100, `${soon} ms`)
+      assert.ok(late <= 37500, `${late} ms`)
+    }
+    heard.get('online')()
+    status = { status: 'connected', connected: true }
+    heard.get('online')()
+    assert.deepEqual(reconnects, ['waiting'], 'one try, and none while it is connected')
+    stop()
+    assert.equal(heard.size, 0)
+    // the app's own watch takes over: this one does nothing more
+    startQuickReconnect()
+    fullWatchTookOver()
+    assert.equal(heard.size, 0)
+    Object.assign(retry, own)
+    startQuickReconnect()
+    assert.deepEqual([retry._timeout, heard.size], [own._timeout, 0])
+  } finally { Object.assign(globalThis, before) }
 })
