@@ -544,7 +544,7 @@ test('every place a link can stand, and every way its address is written', async
       to, `HTTPS://${new URL(APP).host.toUpperCase()}/canvas/${T}`, `${APP}:443/canvas/${T}/n1`, `see ${to}. Then (${to}), ${to}!`, `${APP}/present/${T}`, `${APP}/embed/${T}`, `/canvas/${T}#n1`,
       `${to}/-/embed?x=1`, `/ see ${to}`, `/canvas/${T}/n1?and=${to}`,
       // never these
-      `https://else.example.test/canvas/${T}`, `${APP}:8443/canvas/${T}`, `${APP}@else.example.test/canvas/${T}`, `${APP}/canvas/${T}9`, `${APP}/canvas/LINKKEYSECRET1`, `${APP}/library/${T}`, `${APP}/canvas/Kp7hWq3x`,
+      `https://else.example.test/canvas/${T}`, `${APP}:8443/canvas/${T}`, `${APP}@else.example.test/canvas/${T}`, `${APP}/canvas/${T}9`, `${APP}/canvas/LINKKEYSECRET1`, `${APP}/library/${T}`, `${APP}/canvas/Kp7hWq3x`, 'https://else.example.test/canvas/Mr8jXs4y',
     ]
     const roadmap = world.db.slates.rows.get('slateA1')
     roadmap.nodes = words.map((text, i) => ({ options: { id: 'w' + i, text } }))
@@ -628,7 +628,8 @@ test('however many slates a file leaves out, the server is never held for longer
     for await (const record of exporterFor(world).records(world.A)) records.push(structuredClone(record))
     const { slates } = records.find((record) => record.s === 'index').d
     for (let n = 0; n < named; n += 1) slates.push({ id: `gone${n}`, shareId: `gone-share-${n}` })
-    const nodes = Array.from({ length: 36000 }, (_, n) => ({ options: { id: 'n' + n, text: 'words' } }))
+    // words that begin like a slate's new id, so looking for each id costs its full time
+    const nodes = Array.from({ length: 24000 }, (_, n) => ({ options: { id: 'n' + n, text: 'f000000 f00000 f000000 f00000' } }))
     const link = { options: { id: 'z', text: `${APP}/canvas/gone-share-1` } }
     const at = records.findLastIndex((record) => record.s === 'versions') + 1
     records.splice(at, 0, ...[[], [], [link]].map((more, n) => ({ t: 'doc', s: 'versions', d: { _id: 'long' + n, slateId: 'slateA1', userId: world.alice, created: new Date(5), snapshot: JSON.stringify({ nodes: [...nodes, ...more] }) } })))
