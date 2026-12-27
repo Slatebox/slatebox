@@ -18,16 +18,19 @@ const WORK = 'a token, or work without the person'
 const OWNER = 'for the slate\'s owner and its project\'s managers'
 const PASSES = 'hands on what it was asked with, or asks beside a question that counts the link'
 const LATER = 'still to come: a feed whose rights are asked again while it is open'
+const FILE = 'the file of a slate for whoever edits it by the slate\'s own link; by a project\'s link: still to come'
 const NOBODY = 'nobody signed in, or the slate\'s own link'
 // file → [how many places, why]
 const SILENT = {
   'web/app/server/actions/agent-tasks.mjs': [1, AGENT],
   'web/app/server/actions/comments.mjs': [1, AGENT],
   'web/app/server/actions/designs.mjs': [3, AGENT],
+  'web/app/server/actions/mount.js': [1, FILE],
   'web/app/server/actions/photo-links.mjs': [1, OWN],
   'web/app/server/actions/photos.mjs': [1, AGENT],
   'web/app/server/actions/pictures.mjs': [1, AGENT],
   'web/app/server/actions/presentations.mjs': [1, WORK],
+  'web/app/server/actions/slate-access.mjs': [1, FILE],
   'web/app/server/actions/slate-delete.mjs': [1, OWNER],
   'web/app/server/actions/slate-diagram-import.mjs': [1, AGENT],
   'web/app/server/actions/slate-versions.mjs': [2, OWNER],
