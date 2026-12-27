@@ -297,7 +297,7 @@ test('Present wires the glow: the kept deck answers slateChanged, the presenter 
   const present = readFileSync(new URL('../web/app/imports/ui/components/PresentSlate.jsx', import.meta.url), 'utf8')
   assert.match(present, /refineGlow\(analyzedChange\.current, getPrezis\.slateHasChangedSincePresentationWasCreated\)/)
   assert.match(present, /const result = await analyze\(\)\n\n\s*if \(result && isMounted\) \{\n[^\n]*\n\s*analyzedChange\.current = result\.slateChanged === true\n\s*setSlateHasChangedSincePresentationWasCreated\(analyzedChange\.current\)/)
-  assert.match(present, /keptDeck\.current = true\n\s*analyzedChange\.current = false\n\s*setSlateHasChangedSincePresentationWasCreated\(false\)/)
+  assert.match(present, /keptDeck\.current = true\n(?:\s*\/\/[^\n]*\n\s*setPicturesHint\([^\n]*\n)?\s*analyzedChange\.current = false\n\s*setSlateHasChangedSincePresentationWasCreated\(false\)/)
 })
 
 // wave-10 walk (2026-12-12): after Refine, reopening Present loaded the published v1 deck, not the refined v2, so the
