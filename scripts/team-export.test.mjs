@@ -13,7 +13,7 @@ import { gunzipSync, gzipSync } from 'node:zlib'
 import express from 'express'
 import { memoryDb } from './team-export-store.mjs'
 import { readArchive, writeArchive } from '../web/app/server/team-export/archive.mjs'
-import { IDENTITY_FIELDS, LIMITS, NOT_IN_A_FILE, OPTION_FLAGS, OPTION_IDENTITY, SLATE_FLAGS, contentHash } from '../web/app/server/team-export/format.mjs'
+import { IDENTITY_FIELDS, LIMITS, NOT_IN_A_FILE, OPTION_FLAGS, OPTION_IDENTITY, SLATE_FLAGS, contentHash, switchRulesOff } from '../web/app/server/team-export/format.mjs'
 import { createTeamExporter } from '../web/app/server/team-export/export-core.mjs'
 import { createTeamImporter, isPublicEndpoint } from '../web/app/server/team-export/import-core.mjs'
 import { createTeamTransfer, createTicketStore } from '../web/app/server/team-export/transfer.mjs'
@@ -1270,4 +1270,42 @@ test('an archive that says more than it may: the slate, its version, its library
     'options.userNameOverride': 3, 'options.madeByAgent': 3, 'slates.libraryRef': 3, 'slates.nodes': 3, 'presentations.learn': 2, 'comments.approvedBy': 1, 'library.readOnly': 1,
   })
   assert.deepEqual(world.db.imports.docs().find((row) => row._id === importId).report.leftOut, report.leftOut)
+})
+
+test('a note that waits for an answer stays hidden from a reader after an import; every other rule is off', async () => {
+  const { catalogPreset } = await import('slateboxjs/catalog')
+  const { catalogSamples } = await import('slateboxjs/workshops/samples')
+  const { validateWorkshop } = await import('slateboxjs/workshops/model')
+  const { slateForReader } = await import('../web/app/server/common/slate-for-reader.mjs')
+  const board = structuredClone(catalogPreset('predict', undefined, catalogSamples))
+  const reveal = { id: 'rule-9', kind: 'reveal', after: 'answer', notes: ['truth'], on: true, severity: 'warn', set: { by: 'Ana', at: '2026-12-01T00:00:00.000Z', via: 'chat' } }
+  board.behaviour = { version: 1, rev: 1, ...board.behaviour, rules: [...(board.behaviour?.rules ?? []).filter((rule) => rule.kind !== 'reveal'), reveal] }
+  const slate = {
+    _id: 's', shareId: 's', options: { name: 'Predict' }, nodes: [{ options: { id: 'truth', text: 'It was 42' } }, { options: { id: 'open', text: 'Guess' } }],
+    creative: { revision: 0, model: { version: 1, kind: 'workshop', workshop: validateWorkshop(board) } },
+  }
+  const seen = (value) => slateForReader(value).nodes.map((node) => node.options.id)
+  assert.deepEqual(seen(slate), ['open'])
+  const others = board.behaviour.rules.length - 1
+  assert.ok(others > 0)
+  assert.equal(switchRulesOff(slate, validateWorkshop), others)
+  assert.deepEqual(seen(slate), ['open'])
+  assert.deepEqual(slate.creative.model.workshop.behaviour.rules.filter((rule) => rule.on).map((rule) => rule.kind), ['reveal'])
+})
+
+test('an anchor locked on a line keeps its place after an import: a reader does not answer with it, a copy does not lose it', async () => {
+  const { catalogPreset } = await import('slateboxjs/catalog')
+  const { catalogSamples } = await import('slateboxjs/workshops/samples')
+  const { axisAnswerCards, validateWorkshop } = await import('slateboxjs/workshops/model')
+  await import('slateboxjs/boards/axis')
+  const { contentForCopy } = await import('../web/app/server/common/copy-for-reader.mjs')
+  const board = structuredClone(catalogPreset('timeline', undefined, catalogSamples))
+  const [anchor] = board.cards
+  Object.assign(anchor, { at: board.axis.min, laneId: 'line' })
+  board.behaviour.rules.push({ id: 'rule-9', kind: 'locked', cards: [anchor.id], on: true, severity: 'refuse', set: { by: 'Ana', at: '2026-12-01T00:00:00.000Z', via: 'chat' } })
+  const held = { workshop: validateWorkshop(board) }
+  assert.equal(switchRulesOff(held, validateWorkshop), board.behaviour.rules.length - 1)
+  const after = validateWorkshop(held.workshop)
+  assert.ok(!axisAnswerCards(after).includes(anchor.id))
+  assert.equal(contentForCopy({ kind: 'component', workshop: after }).workshop.cards.find((card) => card.id === anchor.id).at, board.axis.min)
 })

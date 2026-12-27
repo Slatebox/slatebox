@@ -152,7 +152,8 @@ The file is treated as hostile.
   - A slate, a version, a comment and a presentation bring the fields this server knows, each in
     its shape. Any other field is left out and counted in the import's report.
   - Template and directory flags are dropped.
-  - Every board rule arrives switched off, and the report says how many. To switch a board's rules on,
+  - Board rules arrive switched off, and the report says how many. Two kinds stay on: a rule that
+    hides notes until somebody answers, and one that locks cards in place. To switch a board's rules on,
     open its slate and type "Turn the rules back on" to Slatebox.
   - The answers of a quiz are kept apart from its slate and are not in the file. The report says
     how many quizzes arrived without them. Ask an agent on the old server for them (`learn.getKey`), have

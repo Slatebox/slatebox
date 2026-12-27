@@ -216,10 +216,17 @@ export function holdsBrokenBoard(value, validate) {
 export const MAX_RULES = 12
 
 /**
+ * The rules an import leaves on, because off they would give somebody who may only read more than they had: reveal keeps notes
+ * from them until they answer; locked keeps an anchor on a line in its place, off it is one of the chips they answer with, and
+ * a copy puts it back in the tray. Every kind was tried on and off (2026-12-27, 32 kinds): the others give a reader nothing.
+ */
+export const STAYS_ON = Object.freeze(['reveal', 'locked'])
+
+/**
  * Switches off every rule of every board in value (changed in place). → how many were switched off. A board that can't
  * be read without a limit (a top 3 ranking's column holds 3) keeps that limit: only a limit, and only where validate
  * refuses the board without it. A pipeline (a board with stations) keeps its slots' limits and its answer rule, which
- * only says where each answer is kept: the app has no way to switch a rule on there.
+ * only says where each answer is kept: the app has no way to switch a rule on there. STAYS_ON stays on everywhere.
  */
 export function switchRulesOff(value, validate = null) {
   let off = 0
@@ -227,7 +234,7 @@ export function switchRulesOff(value, validate = null) {
     if (!isObject(item.behaviour) || !Array.isArray(item.behaviour.rules)) return
     const many = item.behaviour.rules.length > MAX_RULES
     const pipeline = !many && Array.isArray(item.lanes) && item.lanes.some((lane) => lane?.station)
-    const on = item.behaviour.rules.filter((rule) => isObject(rule) && rule.on !== false && !(pipeline && ['capacity', 'answer'].includes(rule.kind)))
+    const on = item.behaviour.rules.filter((rule) => isObject(rule) && rule.on !== false && !STAYS_ON.includes(rule.kind) && !(pipeline && ['capacity', 'answer'].includes(rule.kind)))
     for (const rule of on) rule.on = false
     off += on.length
     // each limit put back reads the board again, so never for more rules than a board may have
