@@ -103,6 +103,49 @@ test('a graded question on a line: each way sends it with no marker on it, witho
   assert.deepEqual((await open('owner', 'line')).slateBase.creative, slate.creative, 'whoever may edit it has it as it is stored')
 })
 
+// the same question with nothing kept back, and a timeline a team fills in: no answer rule, so nobody is graded on it
+const bare = (tried) => { const board = line(tried); return { ...board, behaviour: { ...board.behaviour, rules: board.behaviour.rules.slice(0, 1) } } }
+const timeline = (tried) => { const { behaviour: _rules, ...board } = line(tried); return board }
+const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
+async function played(id, workshop) {
+  await db.projects.insertOne({ _id: 'drive', rootId: 'drive', parentId: null, ownerId: 'owner', orgId: null, name: 'Team' })
+  await db.projectAccess.insertOne({ _id: 'p-amy', projectId: 'drive', kind: 'user', role: 'editor', userId: 'amy' })
+  await db.users.insertOne({ _id: 'amy', orgId: 'A', teams: [{ orgId: 'A', via: 'invite' }], isAnonymous: false, emails: [{ address: 'amy@x.example', verified: true }], profile: { firstName: 'Amy' } })
+  await db.slates.insertOne({ ...stored(id, { creative: { revision: 3, model: { kind: 'workshop', version: 1, workshop: workshop(true) } } }), projectId: 'drive' })
+}
+/** Each person's page left open while the slate's owner moves the marker to 60200: the marker each has before and after. */
+async function watched(id, workshop, people) {
+  const pages = await Promise.all(people.map((who) => meteor.subscribe('creativeSlates.state', { userId: who }, `share${id}`)))
+  const marker = (page) => [...page.page.values()].map((row) => row.model?.workshop?.cards?.[0]).find(Boolean), before = pages.map(marker)
+  const moved = workshop(true); moved.cards[0] = { ...moved.cards[0], at: 60200, range: [60200, 60300] }
+  const done = await meteor.call('creativeSlates.save', as('owner'), `share${id}`, 3, { kind: 'workshop', version: 1, workshop: moved })
+  assert.equal(done, 4, 'the owner\'s move is saved')
+  for (let i = 0; i < 100 && pages.some((page) => ![...page.page.values()].some((row) => row.revision === 4)); i += 1) await wait(20)
+  const after = pages.map(marker), revisions = pages.map((page) => [...page.page.values()].map((row) => row.revision).find(Number.isFinite)); pages.forEach((page) => page.stop())
+  return Object.fromEntries(people.map((who, i) => [who ?? 'nobody signed in', { before: before[i]?.at ?? null, after: after[i]?.at ?? null, lane: after[i]?.laneId, revision: revisions[i] }]))
+}
+async function seats(id, people) {
+  const { Meteor } = await import('meteor/meteor'), had = { ...Meteor.settings }
+  Object.assign(Meteor.settings, { slateboxAPI: { publicKey: 'pk', secretKey: 'relay-secret' }, public: { ...had.public, wsUrl: 'wss://relay.test' } })
+  try { const out = {}; for (const who of people) { const seat = await meteor.call('collaborators.init', as(who), { shareId: `share${id}`, routeKey: `share${id}` }); out[who] = seat.relayRole ?? seat.relayCode } return out } finally { Object.assign(Meteor.settings, had) }
+}
+
+test('a graded question on a line that keeps no note back: its readers stay in the live room, and are never sent the marker', async () => {
+  await played('bare', bare)
+  assert.deepEqual(await seats('bare', ['sue', 'gus', 'amy']), { sue: 'read', gus: 'read', amy: 'write' })
+  const beside = { before: null, after: null, lane: 'side', revision: 4 }, sees = { before: 48151, after: 60200, lane: 'line', revision: 4 }
+  assert.deepEqual(await watched('bare', bare, [null, 'gus', 'sue', 'amy']), { 'nobody signed in': beside, gus: beside, sue: beside, amy: sees }, 'who may edit follows it as it moves')
+  assert.equal((await open('sue', 'bare')).checkCopy, undefined, 'nothing is said to be kept back')
+})
+
+test('a timeline nobody is graded on: everybody who watches it is in the room and sees its marker move', async () => {
+  await played('timeline', timeline)
+  assert.deepEqual(await seats('timeline', ['sue', 'gus', 'amy']), { sue: 'read', gus: 'read', amy: 'write' })
+  const sees = { before: 48151, after: 60200, lane: 'line', revision: 4 }
+  assert.deepEqual(await watched('timeline', timeline, [null, 'gus', 'sue', 'amy']), { 'nobody signed in': sees, gus: sees, sue: sees, amy: sees })
+  for (const who of READERS) { const page = await open(who, 'timeline'); assert.deepEqual([page.slateBase.creative.model.workshop, page.checkCopy], [timeline(true), undefined]) }
+})
+
 test('a check step of a course on a line: its author\'s marker answers it for nobody', async () => {
   await db.slates.updateOne({ _id: 'line' }, { $set: { projectId: 'drive' } })
   await db.projects.insertOne({ _id: 'drive', rootId: 'drive', parentId: null, ownerId: 'owner', orgId: 'A', name: 'Course', course: { title: 'Course', published: true, path: [{ stepId: 'c', kind: 'check', slateId: 'line', shareId: 'shareline' }] } })
