@@ -187,6 +187,9 @@ export function createTeamImporter({
     const slateIds = new Map() // source slate id -> new
     const shareIds = new Map() // source share id -> new
     const slateShares = new Map() // source slate id -> its new share id
+    const arrived = new Set() // the new id and share id of each slate that was made: what belongs to one left out is left out too
+    const slateCame = (id) => arrived.has(slateIds.get(id))
+    const shareCame = (id) => arrived.has(shareIds.get(id))
     const slateOwners = new Map() // source slate id -> its new owner (whose links its rows are)
     const fileUrls = new Map() // source url -> new url
     const fileNames = new Map() // source url -> 'sbx-file:<sha256>'
@@ -389,6 +392,7 @@ export function createTeamImporter({
           ...(markIn(d, head?.classMarks === true) && { classCopy: markIn(d, head?.classMarks === true) }),
         }
         tell((await createSlate(slate, { kind: 'person', userId: owner }))?.refused)
+        arrived.add(id).add(shareId)
         await remember('slates', d._id, id)
         report.rulesSwitchedOff += off
         // a quiz's answers are kept beside its slate (server/learn/keys.mjs) and are not in the file
@@ -400,7 +404,7 @@ export function createTeamImporter({
       async versions(d) {
         const reason = checkDoc('versions', d)
         if (reason) return skip('versions', d?._id, reason)
-        if (!slateIds.has(d.slateId)) return skip('versions', d._id, 'slate_missing')
+        if (!slateCame(d.slateId)) return skip('versions', d._id, 'slate_missing')
         // A version is the whole slate as it was, kept as one JSON string: the ids inside it are
         // read and rewritten like any slate's, and it names the new slate and its share link,
         // never the source's (restoring it loads its id and share id onto the open slate).
@@ -445,7 +449,7 @@ export function createTeamImporter({
       async comments(d) {
         const reason = checkDoc('comments', d)
         if (reason) return skip('comments', d?._id, reason)
-        if (!slateIds.has(d.slateId)) return skip('comments', d._id, 'slate_missing')
+        if (!slateCame(d.slateId)) return skip('comments', d._id, 'slate_missing')
         const row = listedFields('comments', owned(rewrite({ ...d })), left.add)
         await db.comments.insertOne({
           ...row,
@@ -460,7 +464,7 @@ export function createTeamImporter({
       async presentations(d) {
         const reason = checkDoc('presentations', d)
         if (reason) return skip('presentations', d?._id, reason, d)
-        if (!shareIds.has(d.slateShareId)) return skip('presentations', d._id, 'slate_missing', d)
+        if (!shareCame(d.slateShareId)) return skip('presentations', d._id, 'slate_missing', d)
         const deck = await readable(reading((read) => plainDeckInTurns(rewrite({ ...d }), read)))
         if (!deck) return skip('presentations', d._id, 'drawing_unreadable', d)
         const { publishedAt, ...row } = listedFields('presentations', owned(deck), left.add)
@@ -485,13 +489,13 @@ export function createTeamImporter({
       async presentationChats(d) {
         const reason = checkDoc('presentationChats', d)
         if (reason) return skip('presentationChats', d?._id, reason)
-        if (!shareIds.has(d.slateShareId)) return skip('presentationChats', d._id, 'slate_missing')
+        if (!shareCame(d.slateShareId)) return skip('presentationChats', d._id, 'slate_missing')
         const row = listedFields('presentationChats', owned(rewrite({ ...d })), left.add)
         await db.presentationChats.insertOne({ ...row, _id: newId(), slateShareId: shareIds.get(d.slateShareId), userId: members.get(d.userId)?.newId || ownerId, teamImportId: importId })
         count('presentationChats')
       },
       async links(d) {
-        if (!isPlain(d) || !slateIds.has(d.slateId)) return skip('links', d?._id, 'slate_missing')
+        if (!isPlain(d) || !slateCame(d.slateId)) return skip('links', d?._id, 'slate_missing')
         if (!VISIBILITY.includes(d.type) || !ROLES.includes(d.role)) return skip('links', d._id, 'invalid')
         // the slate's new owner's row, as sharing writes it (owningUserId, orgId): the Share window and the owner's lists read it
         const grant = { _id: newId(), slateId: slateIds.get(d.slateId), owningUserId: slateOwners.get(d.slateId) || ownerId, orgId, type: d.type, slateAccessPermissionId: d.role, teamImportId: importId }

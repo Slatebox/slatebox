@@ -410,6 +410,20 @@ test('a slate and a library item with any board of the catalog come in, one with
   for (const row of world.db.slates.rows.values()) if (row.teamImportId && row.creative) validateWorkshop(structuredClone(row.creative.model))
 })
 
+test('what belongs to a slate that was left out is left out with it, and counted', async () => {
+  const world = seed()
+  const records = []
+  for await (const record of exporterFor(world).records(world.A)) records.push(structuredClone(record))
+  records.find((record) => record.t === 'doc' && record.s === 'slates' && record.d._id === 'slateA1').d.options.description = 'changed on the way'
+  const before = Object.fromEntries(['snapshots', 'comments', 'presentations', 'presentationChats', 'slateAccess'].map((name) => [name, world.db[name].docs().length]))
+  const { report } = await importerFor(world).importArchive(readArchive(from(await craft(records))), { actorUserId: world.root })
+  assert.deepEqual(report.sections.slates, { created: 1, skipped: 1 })
+  for (const section of ['versions', 'comments', 'presentations', 'presentationChats']) assert.deepEqual(report.sections[section], { created: 0, skipped: 1 }, section)
+  assert.deepEqual(report.skipped.filter((row) => row.reason === 'slate_missing').map((row) => row.section).sort(), ['comments', 'links', 'presentationChats', 'presentations', 'versions'])
+  // (the other slate's own sharing came)
+  for (const [name, count] of Object.entries(before)) assert.equal(world.db[name].docs().length, count + (name === 'slateAccess' ? 1 : 0), name)
+})
+
 test('what is left out keeps its name in the report: a changed slate, the presentation of a slate that is not there, and one too large to export', async () => {
   const world = seed()
   world.db.slates.rows.get('slateA2').nodes = [{ options: { id: 'n1', text: 'x'.repeat(5000) } }]
