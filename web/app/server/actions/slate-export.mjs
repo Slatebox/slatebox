@@ -22,6 +22,8 @@ import { exportFileName, LAYOUTS, PAPER_IDS, PNG_SCALES } from '../../imports/ap
 import { DIAGRAM_FORMATS, DiagramExportError, slateToDiagram } from '../../imports/api/common/diagram-export/index.mjs'
 import { MermaidError } from '../../imports/api/common/mermaid/index.mjs'
 import { guardedMermaid } from '../common/mermaid-guard.mjs'
+import { designHere } from '../../imports/api/common/design/flag.mjs'
+import { designSheets } from '../../imports/api/common/design/page-file.mjs'
 import { noteAddress } from '../../imports/api/common/design/page-words.mjs'
 import { readerNotices } from '../common/slate-for-reader.mjs'
 
@@ -115,7 +117,7 @@ function addressOf(slate) {
  * options: exportSlateFile's (format, scale, layout, paper, render). deadline: when its time is up, the reading of the slate included.
  */
 export const makeSlateFile = async (slate, { deadline = Date.now() + EXPORT_BUDGET_MS, ...options } = {}) =>
-  exportSlateFile(await slatePicture(slateForFile(slate), undefined, { pause: exportTurns({ deadline }) }), { name: slate.options?.name, shareId: slate.shareId, date: savedDate(slate), deadline, linkOf: addressOf(slate), ...options })
+  exportSlateFile(await slatePicture(slateForFile(slate), undefined, { pause: exportTurns({ deadline }) }), { name: slate.options?.name, shareId: slate.shareId, date: savedDate(slate), deadline, linkOf: addressOf(slate), ...(options.format === 'pdf' && designHere() && { sheets: designSheets(slateForFile(slate).nodes) }), ...options })
 
 /** Keep a made file and answer with its address; note it in the team's activity log. cameBy: ctx.access's (loadSlateForFile). */
 export async function deliverExport(principal, deps, slate, made, format, cameBy = null) {

@@ -169,6 +169,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   alphabet, and links open. A site that reads resumes finds the text of yours. The page looks as it did.
 - **The PDF an agent makes of a slate holds its words too,** the one you ask Ask Slatebox for and the one saved to Drive. A word
   that cannot be seen on the page is not in the file.
+- **An agent's PDF of a design has a page for each of its pages,** at its true size. Before, they were all on one sheet of paper. A slate
+  with notes beside its pages is still one sheet that shows them all.
 
 ### Fixed
 

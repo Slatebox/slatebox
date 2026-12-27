@@ -1,6 +1,6 @@
 // A page as a file, at its own size: how many pixels it is drawn at, the paper a PDF of it is on, and what it is called.
 // Pure (the drawing is ui/components/design/pageDownload.mjs).
-import { sizeWords } from './pages.mjs'
+import { readPages, sizeWords } from './pages.mjs'
 
 const POINTS = { in: 72, mm: 72 / 25.4, px: 0.75 }
 const DPI = 300
@@ -27,6 +27,19 @@ export function pagePixels(page, twice = false) {
 }
 /** A PDF page's size in points. */
 export const pagePoints = ({ size }) => [size.w * POINTS[size.unit], size.h * POINTS[size.unit]]
+const MOST_SHEETS = 48
+/**
+ * A design's own pages as the sheets of its PDF, each at its true size (slatePages' shape: size and place in points, frame on
+ * the slate), or null when there is none, or when anything else is on the slate too: that file still shows the whole slate.
+ */
+export function designSheets(nodes) {
+  const pages = readPages(nodes)
+  if (!pages.length || pages.length > MOST_SHEETS || !pages.every((page) => page.real)) return null
+  const held = new Set(pages.flatMap((page) => [page.id, ...page.parts.map((part) => part.id)]))
+  // (what holds a set of sizes together is not drawn)
+  if ((nodes ?? []).some(({ options }) => options && !options.isComment && !options.set && !held.has(options.id))) return null
+  return pages.map((page) => { const [width, height] = pagePoints(page); return { size: [width, height], frame: { ...page.box }, place: { x: 0, y: 0, width, height }, pixelScale: pageScale(page) } })
+}
 /** What the file will be, in words: "1080 x 1350 pixels", "5 x 7 in, sharp enough to print". */
 export function fileWords(page, format, twice = false) {
   const { width, height } = pagePixels(page, twice)

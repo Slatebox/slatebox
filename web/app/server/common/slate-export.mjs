@@ -272,10 +272,10 @@ async function withWords(picture, pictures, pages, drawn, { render, deadline, no
 /**
  * A slate's file. picture: slatePicture(drawnSlate(slate)), its drawings in it (slate-picture.mjs). deadline: when the export's time is up
  * (ms since the epoch; EXPORT_BUDGET_MS from its turn). link: the slate's address, for the line about what the file leaves out.
- * linkOf(noteId): the address a note opens, for a PDF.
+ * linkOf(noteId): the address a note opens, for a PDF. sheets: a design's own pages (designSheets), its PDF's unless it is tiled.
  * → { bytes, mimeType, fileName, pages, width, height, scale?, warnings }
  */
-export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layout = 'fit', paper = 'letter', name = '', shareId = '', link = {}, linkOf = () => null, date = null, render = renderSvgToPng, now = Date.now, deadline = now() + EXPORT_BUDGET_MS } = {}) {
+export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layout = 'fit', paper = 'letter', name = '', shareId = '', link = {}, linkOf = () => null, sheets = null, date = null, render = renderSvgToPng, now = Date.now, deadline = now() + EXPORT_BUDGET_MS } = {}) {
   if (!FORMATS.includes(format)) throw new ExportError(400, 'invalid_request', 'format is pdf, png or svg.')
   const notes = pictureBounds(picture)
   if (!notes) throw new ExportError(422, 'empty', 'This slate has no notes to export yet.')
@@ -301,7 +301,7 @@ export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layo
       // The file is named for the size drawn, never the size asked.
       return { bytes: sized(out.png), mimeType: MIME.png, fileName: exportFileName(name, shareId, 'png', scaleSuffix(made)), pages: 1, width: out.width, height: out.height, scale: made, warnings: [...warnings, ...drawn.warnings(), ...leftOutWarnings(picture, link, { slow: drawn.left })] }
     }
-    const { pages, trueSize } = slatePages(bounds, { layout, paper })
+    const { pages, trueSize } = sheets && layout !== 'tiled' ? { pages: sheets, trueSize: true } : slatePages(bounds, { layout, paper })
     if (!trueSize) warnings.push(SMALLER_TILES_NOTE)
     const drawn = lighterWhenSlow(picture, { smaller: true })
     const budgeted = withinPixelBudget(pages)
