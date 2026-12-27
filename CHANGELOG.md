@@ -167,6 +167,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   keep theirs, and so does a copy. The window before you end a class says so.
 - **The PDF of a design holds its words.** They can be selected, searched, copied and read aloud, in the order you read them and in every
   alphabet, and links open. A site that reads resumes finds the text of yours. The page looks as it did.
+- **The PDF an agent makes of a slate holds its words too,** the one you ask Ask Slatebox for and the one saved to Drive. A word
+  that cannot be seen on the page is not in the file.
 
 ### Fixed
 

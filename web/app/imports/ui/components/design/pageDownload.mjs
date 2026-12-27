@@ -4,6 +4,7 @@ import { slatePictures, slatePng } from '../../common/slatePicture.mjs'
 import { saveFile } from '../slate/slatePdf.js'
 import { picturesToPdf } from '../../../api/common/export-pdf.mjs'
 import { pageWords } from './pageWords.mjs'
+import { noteAddress } from '../../../api/common/design/page-words.mjs'
 import { PAGE_FORMATS, fileNameOf, pagePixels, pagePoints, pageScale } from '../../../api/common/design/page-file.mjs'
 
 const FAILED = 'The picture could not be drawn. Try again.'
@@ -29,7 +30,7 @@ async function drawn(engine, page, { format, twice, pictures, onDrawing }) {
 /** The page's words and links, for its PDF. One whose words cannot be read is still a page: it has its picture. */
 async function wordsOn(engine, svg, size) {
   try {
-    return await pageWords(svg, size, { background: engine.options?.containerStyle?.backgroundColor || '#ffffff', linkOf: (id) => { const { link } = engine.nodes?.one?.(id)?.options ?? {}; return link?.show && link.type === 'url' && typeof link.data === 'string' ? link.data.trim() : null } })
+    return await pageWords(svg, size, { background: engine.options?.containerStyle?.backgroundColor || '#ffffff', linkOf: (id) => noteAddress(engine.nodes?.one?.(id)?.options) })
   } catch (error) {
     console.warn('The words of this page could not be laid into its PDF.', error)
     return {}

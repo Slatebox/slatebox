@@ -134,7 +134,9 @@ process.stdin.on('end', async () => {
     let pipeline = input
     if (opts.resize) pipeline = pipeline.resize(opts.resize)
     // A JPEG (an export's PDF page) is flattened on the page's color: nothing for the app to decode.
-    const png = opts.jpeg
+    const png = opts.raw
+      ? await pipeline.flatten({ background: opts.background || '#ffffff' }).toColourspace('srgb').raw().toBuffer()
+      : opts.jpeg
       ? await pipeline.flatten({ background: opts.background || '#ffffff' }).jpeg({ quality: opts.jpeg, mozjpeg: false }).toBuffer()
       : await pipeline.png({ compressionLevel: opts.compressionLevel }).toBuffer()
     if (looking) look()
@@ -216,8 +218,8 @@ const counted = (piece) => {
 
 // A PNG of an SVG, with its drawn width and height. Refuses with an SvgRenderError whose code is
 // 'too-large', 'busy', 'timeout', 'invalid' or 'failed' (worth trying again). who: the person it is for (people take turns).
-// jpeg: a quality (1-100) draws a JPEG instead, flat on background (the bytes still come back as png). waitMs: how long to
-// wait for a turn at most. mostWork: refuses at once, with .words, a drawing whose text alone would take the renderer longer
+// jpeg: a quality (1-100) draws a JPEG instead, flat on background (the bytes still come back as png). raw: its dots,
+// 3 numbers each, flat on background, in place of a file. waitMs: how long to wait for a turn at most. mostWork: refuses at once, with .words, a drawing whose text alone would take the renderer longer
 // (textWork's µs; an export's: anything else is drawn, as long as it is done in time).
 export async function renderSvgToPng(svg, {
   density = 72,
@@ -227,6 +229,7 @@ export async function renderSvgToPng(svg, {
   maxInputBytes = 5 * 1024 * 1024,
   limitInputPixels = 40e6,
   jpeg = null,
+  raw = false,
   background = null,
   waitMs,
   who,
@@ -249,7 +252,7 @@ export async function renderSvgToPng(svg, {
     const quality = Number.isInteger(jpeg) && jpeg >= 1 && jpeg <= 100 ? jpeg : null
     const draw = (most, need = most) => pictureTurn({ who, pixels: limitInputPixels + pixels, bytes: size, need, waitMs }, () => {
       endPictureHelper()
-      return renderInChild(sent, { ...(lines && { lines: true }), density, resize, compressionLevel, limitInputPixels, ...(quality && { jpeg: quality, background }) }, timeoutMs, most)
+      return renderInChild(sent, { ...(lines && { lines: true }), density, resize, compressionLevel, limitInputPixels, ...(raw ? { raw: true, background } : quality && { jpeg: quality, background }) }, timeoutMs, most)
     })
     let again = 1
     const inTurn = (most, need) => draw(most, need).catch((error) => {

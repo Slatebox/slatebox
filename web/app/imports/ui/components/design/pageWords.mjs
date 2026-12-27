@@ -1,9 +1,8 @@
 // The words of a page as its picture draws them, for its PDF (api/common/pdf-words.mjs): each run's letters and where they
 // stand. Read from the very drawing the picture is made of, never from the slate: what a picture leaves out (a note a board
 // hides, a suggestion that waits, the words of an empty place) is not in the file's words either. What is in the drawing and
-// still cannot be seen (an answer under a card, words cut off by a frame, white on white) is not either: the page is drawn
-// once more without its words, and a word that changes nothing where it stands is left out (seenWords).
-import { inReadingOrder } from '../../../api/common/design/reading-order.mjs'
+// still cannot be seen (an answer under a card, words cut off by a frame, white on white) is not either (seenWords).
+import { across, around, laidWords, readsFromRight, seenScale, seenWords } from '../../../api/common/design/page-words.mjs'
 
 const SVG = 'http://www.w3.org/2000/svg'
 const KEPT = new Set(['svg', 'g', 'a', 'text', 'tspan', 'textPath'])
@@ -11,9 +10,6 @@ const FACTS = ['viewBox', 'preserveAspectRatio', 'transform', 'x', 'y', 'dx', 'd
   'dominant-baseline', 'alignment-baseline', 'baseline-shift', 'direction', 'unicode-bidi', 'writing-mode', 'textLength', 'lengthAdjust', 'startOffset', 'xml:space', 'data-node-id']
 const LOOKS = ['font', 'font-family', 'font-size', 'font-weight', 'font-style', 'font-stretch', 'font-variant', 'font-feature-settings', 'font-variant-numeric', 'letter-spacing', 'word-spacing', 'text-anchor', 'dominant-baseline',
   'direction', 'unicode-bidi', 'writing-mode', 'white-space', 'transform']
-const RIGHT = /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}]/u
-const ADDRESS = /^(?:https?:\/\/|www\.)[^\s]+\.[^\s]+$/i
-const MAIL = /^[^\s@<>()]+@[^\s@<>()]+\.[\p{L}]{2,}$/u
 
 const unseen = (el) => el.getAttribute('display') === 'none' || el.getAttribute('visibility') === 'hidden' || el.getAttribute('opacity') === '0' ||
   el.style?.display === 'none' || el.style?.visibility === 'hidden' || el.style?.opacity === '0'
@@ -85,26 +81,11 @@ function runsOf(text, home) {
     }
     if (!runs.some((run) => run.text !== ' ')) continue
     // a line with words read from the right lies in the file as it lies on the page, and its reader turns it round
-    if (RIGHT.test(words)) { const turn = ((runs[0].angle || 0) * Math.PI) / 180, along = (run) => run.x * Math.cos(turn) + run.y * Math.sin(turn); runs.sort((a, b) => along(a) - along(b)) }
+    if (readsFromRight(words)) { const turn = ((runs[0].angle || 0) * Math.PI) / 180, along = (run) => run.x * Math.cos(turn) + run.y * Math.sin(turn); runs.sort((a, b) => along(a) - along(b)) }
     lines.push(runs)
   }
   return lines
 }
-
-const around = (runs) => {
-  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity
-  for (const { x, y, width, height, angle } of runs) {
-    const turn = (angle * Math.PI) / 180, cos = Math.cos(turn), sin = Math.sin(turn)
-    for (const [w, h] of [[0, 0], [width, 0], [0, height], [width, height]]) {
-      const px = x + w * cos - h * sin, py = y + w * sin + h * cos
-      left = Math.min(left, px); right = Math.max(right, px); top = Math.min(top, py); bottom = Math.max(bottom, py)
-    }
-  }
-  return { x: left, y: top, width: right - left, height: bottom - top }
-}
-
-const DRAWS = 6 // at most this many pictures without some of the words
-const across = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 
 /** The drawing's dots, small: enough to see whether a word is there. */
 async function dotsOf(drawing, wide, tall, scale, background) {
@@ -122,57 +103,6 @@ async function dotsOf(drawing, wide, tall, scale, background) {
   } finally { URL.revokeObjectURL(url) }
 }
 
-/** Whether the picture is another one inside this box without the word: at least 1 dot in 60 of it, and two. */
-function differs(a, b, box, scale) {
-  const left = Math.max(0, Math.floor(box.x * scale)), top = Math.max(0, Math.floor(box.y * scale))
-  const right = Math.min(a.width, Math.ceil((box.x + box.width) * scale)), bottom = Math.min(a.height, Math.ceil((box.y + box.height) * scale))
-  const enough = Math.max(2, ((right - left) * (bottom - top)) / 60)
-  let other = 0
-  for (let y = top; y < bottom; y += 1) for (let x = left; x < right; x += 1) {
-    const i = (y * a.width + x) * 4
-    if (Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]) > 18 && (other += 1) >= enough) return true
-  }
-  return false
-}
-
-/**
- * notes: [{ drawnAs, lines }] → the same with only the words that are seen. Texts that lie over one another are left out in
- * turns, so the words of a card never speak for what is under it; past DRAWS turns a text counts as not seen.
- */
-async function seenWords(drawing, notes, { wide, tall, background }) {
-  if (!notes.length) return notes
-  const scale = Math.min(2, 2600 / Math.max(wide, tall)), turns = []
-  for (const note of notes) {
-    const box = around(note.lines.flat()), turn = turns.find((one) => !one.some((other) => across(other.box, box)))
-    if (turn) turn.push({ note, box }); else turns.push([{ note, box }])
-  }
-  const whole = await dotsOf(drawing, wide, tall, scale, background), seen = new Map()
-  for (const turn of turns.slice(0, DRAWS)) {
-    const places = turn.map(({ note }) => { const mark = drawing.ownerDocument.createComment(''); note.drawnAs.replaceWith(mark); return mark })
-    let without
-    try { without = await dotsOf(drawing, wide, tall, scale, background) } finally { places.forEach((mark, i) => mark.replaceWith(turn[i].note.drawnAs)) }
-    for (const { note } of turn) {
-      const lines = note.lines.map((runs) => {
-        // (a word the page's edge cuts through its middle is not one anybody reads)
-        const there = runs.map((run) => {
-          const box = around([run]), x = box.x + box.width / 2, y = box.y + box.height / 2
-          return run.text !== ' ' && x > 0 && y > 0 && x < wide && y < tall && differs(whole, without, box, scale)
-        })
-        // (a space goes with the words on both its sides)
-        return runs.filter((run, i) => (run.text === ' ' ? there[i - 1] && there[i + 1] : there[i]))
-      }).filter((runs) => runs.length)
-      if (lines.length) seen.set(note, { ...note, lines })
-    }
-  }
-  return notes.filter((note) => seen.has(note)).map((note) => seen.get(note))
-}
-
-/** What a run of words opens when it is an address itself, or null. */
-export function addressIn(run) {
-  const said = run.replace(/^[(<"'“‘]+|[)>"'”’.,;:!?]+$/gu, '')
-  return MAIL.test(said) ? `mailto:${said}` : ADDRESS.test(said) ? (/^https?:/i.test(said) ? said : `https://${said}`) : null
-}
-
 /**
  * svg: the page's drawing (engine.svg with its frame); size: [width, height] the words are placed on, in points;
  * linkOf(noteId): the address a note opens, or null; background: what the picture is drawn on. → { words, links } for picturesToPdf
@@ -184,7 +114,7 @@ export async function pageWords(svg, size, { linkOf = () => null, background = '
   if (!root) return { words: [], links: [] }
   root.setAttribute('width', wide); root.setAttribute('height', tall); root.setAttribute('aria-hidden', 'true')
   for (const [name, value] of Object.entries({ position: 'fixed', left: '0px', top: '0px', visibility: 'hidden', 'pointer-events': 'none', overflow: 'hidden' })) root.style.setProperty(name, value)
-  let notes = []
+  const notes = []
   doc.body.appendChild(root)
   try {
     const at = root.getBoundingClientRect(), k = at.width / wide || 1
@@ -198,18 +128,10 @@ export async function pageWords(svg, size, { linkOf = () => null, background = '
   } finally {
     root.remove()
   }
-  notes = await seenWords(drawing, notes, { wide, tall, background })
-  const blocks = notes.map((note) => ({ ...around(note.lines.flat()), note, line: Math.min(...note.lines.map((runs) => around(runs).height)), right: RIGHT.test(note.lines.flat().map((run) => run.text).join('')) }))
-  const share = [size[0] / wide, size[1] / tall]
-  const words = [], links = [], area = ({ x, y, width, height }) => ({ x: x * share[0], y: y * share[1], width: width * share[0], height: height * share[1] })
-  for (const { note } of inReadingOrder(blocks, { room: wide / 100 })) {
-    const own = note.id === null ? null : linkOf(note.id)
-    if (own) links.push({ url: own, ...area(around(note.lines.flat())) })
-    for (const runs of note.lines) for (const run of runs) {
-      const there = !own && addressIn(run.text)
-      if (there) links.push({ url: there, ...area(around([run])) })
-      words.push({ text: run.text, angle: run.angle, size: run.size * share[1], ...area(run) })
-    }
-  }
-  return { words, links }
+  const scale = seenScale(wide, tall)
+  const seen = await seenWords(notes, { wide, tall, scale, draw: async (without) => {
+    const places = without.map(({ drawnAs }) => { const mark = drawing.ownerDocument.createComment(''); drawnAs.replaceWith(mark); return mark })
+    try { return await dotsOf(drawing, wide, tall, scale, background) } finally { places.forEach((mark, i) => mark.replaceWith(without[i].drawnAs)) }
+  } })
+  return laidWords(seen, { wide, tall, place: { x: 0, y: 0, width: size[0], height: size[1] }, linkOf })
 }

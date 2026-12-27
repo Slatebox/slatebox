@@ -17,6 +17,7 @@ import { leftOutOf } from './left-out.mjs'
 import { fontsMissing } from './note-fonts.mjs'
 import { lighterWhenSlow } from './lighter-picture.mjs'
 import { turns } from './turns.mjs'
+import { MOST_PAGES_WITH_WORDS, wordsOfPage } from './slate-words.mjs'
 
 // One picture is at most this many pixels (a 4x PNG of a large slate is refused, not cut).
 export const MAX_PICTURE_PIXELS = 36e6
@@ -32,6 +33,8 @@ export const PAGE_JPEG_QUALITY = 85
 // One export, from its turn to its file, takes at most this long; one page at most PAGE_TIMEOUT_MS.
 export const EXPORT_BUDGET_MS = 60 * 1000
 const PAGE_TIMEOUT_MS = 20 * 1000
+// One drawing of a page to look for its words has at most this long, and never more than half of what is left.
+const WORDS_MS = 8 * 1000
 export const FORMATS = Object.freeze(['pdf', 'png', 'svg'])
 export const MIME = Object.freeze({ pdf: 'application/pdf', png: 'image/png', svg: 'image/svg+xml', pptx: PPTX_MIME })
 // A presentation leaves as a PDF or a PowerPoint file (its speaker notes on each slide's notes page).
@@ -249,11 +252,30 @@ async function drawPages(drawn, pages, opts) {
 }
 
 /**
+ * The pages' words over their pictures (slate-words.mjs), while there is time: a file is never late or refused for them. A
+ * slate the renderer was slow to draw, and a file of many pages, go without.
+ */
+async function withWords(picture, pictures, pages, drawn, { render, deadline, now, over, linkOf }) {
+  if (drawn.small || drawn.left || pages.length > MOST_PAGES_WITH_WORDS) return pictures
+  const dots = async (shown, { frame, width, height }) => {
+    const left = Math.min(WORDS_MS, (deadline - now()) / 2)
+    if (!(left > 500)) throw tooSlow()
+    const svg = await slateSvgInTime(shown, { frame, width, height, over }, { deadline, now, maxBytes: MAX_DRAWN_BYTES, pause: turns() })
+    const out = await render(svg, { density: 72, timeoutMs: left, waitMs: left, maxInputBytes: MAX_DRAWN_BYTES, limitInputPixels: MAX_PICTURE_PIXELS, mostWork: MOST_WORK, raw: true, background: picture?.background || '#ffffff' })
+    return { data: out.png, width: out.width, height: out.height }
+  }
+  const out = []
+  for (const [i, page] of pages.entries()) out.push({ ...pictures[i], ...await wordsOfPage(picture, page, { dots, linkOf }) })
+  return out
+}
+
+/**
  * A slate's file. picture: slatePicture(drawnSlate(slate)), its drawings in it (slate-picture.mjs). deadline: when the export's time is up
  * (ms since the epoch; EXPORT_BUDGET_MS from its turn). link: the slate's address, for the line about what the file leaves out.
+ * linkOf(noteId): the address a note opens, for a PDF.
  * → { bytes, mimeType, fileName, pages, width, height, scale?, warnings }
  */
-export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layout = 'fit', paper = 'letter', name = '', shareId = '', link = {}, date = null, render = renderSvgToPng, now = Date.now, deadline = now() + EXPORT_BUDGET_MS } = {}) {
+export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layout = 'fit', paper = 'letter', name = '', shareId = '', link = {}, linkOf = () => null, date = null, render = renderSvgToPng, now = Date.now, deadline = now() + EXPORT_BUDGET_MS } = {}) {
   if (!FORMATS.includes(format)) throw new ExportError(400, 'invalid_request', 'format is pdf, png or svg.')
   const notes = pictureBounds(picture)
   if (!notes) throw new ExportError(422, 'empty', 'This slate has no notes to export yet.')
@@ -286,7 +308,8 @@ export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layo
     refuseLong(picture, budgeted)
     const pictures = await drawPages(drawn, budgeted, { ...draw, over: bounds })
     warnings.push(...wordlessWarnings(picture))
-    const bytes = sized(await picturesToPdf(pictures, { title: name || 'Slate', date }))
+    const worded = await withWords(picture, pictures, pages, drawn, { render, deadline, now, over: bounds, linkOf })
+    const bytes = sized(await picturesToPdf(worded, { title: name || 'Slate', date }))
     return { bytes, mimeType: MIME.pdf, fileName: exportFileName(name, shareId, 'pdf'), pages: pages.length, width: pages[0].size[0], height: pages[0].size[1], warnings: [...warnings, ...slowWarnings(drawn), ...leftOutWarnings(picture, link, { slow: drawn.left })] }
   } catch (error) {
     throw renderProblem(error)
