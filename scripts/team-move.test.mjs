@@ -796,20 +796,29 @@ test('joining a team by an invitation ends the names from before first: they are
   assert.equal((await sky.db.users.findOne({ _id: other })).orgId, seat.orgId)
 })
 
-test('a deletion that begins while an invitation is accepted: nothing of the place is theirs, and it can be accepted later', async () => {
-  let asked = 0
-  // the look before the seat is held says yes, the membership no
-  const { sky, sent, transfer, importId, seat, other, newAccount } = await movedBob({ intoTeam: async (_orgId, join) => ((asked += 1) === 2 ? null : join()) })
-  newAccount()
-  await transfer.inviteMoved(sky.alice, importId)
-  const accept = () => transfer.joinMoved(other, sent.asked[0].token)
-  const notes = () => sky.db.slates.docs().find((slate) => slate.options.name === 'Notes').userId
-  await assert.rejects(accept(), { status: 409, code: 'team_deleting' })
-  assert.deepEqual([asked, notes(), (await sky.db.users.findOne({ _id: other })).orgId ?? null], [2, seat._id, null])
-  await sky.db.users.updateOne({ _id: seat._id }, { $set: { 'importPlaceholder.takenAt': new Date(Date.now() - 61_000) } })
-  await accept()
-  assert.deepEqual([notes(), (await sky.db.users.findOne({ _id: other })).orgId], [other, seat.orgId])
-  assert.deepEqual(sky.db.permissions.docs().filter((row) => row.userId === other).map((row) => row.claimId), ['canViewUsers'])
+test('accepting an invitation, refused or stopped at the membership: not in the team, and accepting again gives the whole place', async () => {
+  const stops = {
+    // the look before the seat is held says yes, the membership no: the deletion began in between
+    refused: [() => null, { status: 409, code: 'team_deleting' }],
+    stopped: [() => { throw new Error('the server went away') }, /went away/],
+  }
+  for (const [how, [answer, error]] of Object.entries(stops)) {
+    let asked = 0
+    const { sky, sent, transfer, importId, seat, other, newAccount } = await movedBob({ intoTeam: async (_orgId, join) => ((asked += 1) === 2 ? answer() : join()) })
+    newAccount()
+    await transfer.inviteMoved(sky.alice, importId)
+    const accept = () => transfer.joinMoved(other, sent.asked[0].token)
+    await assert.rejects(accept(), error, how)
+    assert.equal(asked, 2, how)
+    assert.equal((await sky.db.users.findOne({ _id: other })).orgId ?? null, null, `${how}: the page still says they are in no team`)
+    assert.ok(await sky.db.users.findOne({ _id: seat._id }), `${how}: the place is still there`)
+    await sky.db.users.updateOne({ _id: seat._id }, { $set: { 'importPlaceholder.takenAt': new Date(Date.now() - 61_000) } })
+    await accept()
+    assert.equal((await sky.db.users.findOne({ _id: other })).orgId, seat.orgId, how)
+    assert.equal(sky.db.slates.docs().find((slate) => slate.options.name === 'Notes').userId, other, how)
+    assert.deepEqual(sky.db.permissions.docs().filter((row) => row.userId === other).map((row) => row.claimId), ['canViewUsers'], `${how}: its roles too`)
+    assert.equal(await sky.db.users.findOne({ _id: seat._id }), null, how)
+  }
 })
 
 test('a place that owns a slate the move did not bring is not handed over', async () => {

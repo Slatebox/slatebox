@@ -310,15 +310,16 @@ export function createRosterService({ stores: allStores, io: server }) {
     const user = await users.findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1, profile: 1, rosterHolder: 1 } })
     if (!user) refuse(404, 'not_found', 'There is no such teacher.')
     let found = null
+    // (one that is being deleted takes nobody in: their next one, or a new one)
     for (const team of await organizations.find({ 'classroom.teacherId': userId }).toArray()) {
       const mine = membershipsOf(user).find((m) => m.orgId === team._id)
       const shared = await hasOtherAdmin(team._id, userId)
       if (alone ? shared || (mine && !mine.owner) : !mine && shared) continue
+      if (!(await ownTeam(userId, team._id))) continue
       found = team
       break
     }
-    // (one that is being deleted takes nobody in: their classes get another)
-    if (found && await ownTeam(userId, found._id)) {
+    if (found) {
       const set = {}
       if (connectionId && !found.classroom?.districtConnectionId) set['classroom.districtConnectionId'] = connectionId
       const more = schoolIds.filter((id) => !(found.classroom?.schoolIds || []).includes(id))

@@ -209,16 +209,23 @@ test('a school\'s roster: a class whose team is being deleted takes nobody new i
   assert.deepEqual([row.moving, row.placesWait], [undefined, undefined])
 })
 
-test('a class new on the school\'s list never goes to a team that is being deleted, also when its teacher owns that team', async () => {
+test('classes new on the school\'s list never go to a team that is being deleted, also when their teacher owns it: all to one other', async () => {
   const w = await feedWorld()
   const bio = await w.stores.classes.findOne({ externalId: 'k-bio-3' })
   const roster = rosterOf()
-  roster.classes.push({ externalId: 'k-new', title: 'Genetics', courseId: null, schoolId: 's2', termIds: ['fall'], period: null, status: 'active' })
-  roster.enrollments.push({ externalId: 'e-new', classId: 'k-new', userId: 't1', role: 'teacher', primary: true, status: 'active' })
+  const add = (id) => {
+    roster.classes.push({ externalId: id, title: `Genetics ${id}`, courseId: null, schoolId: 's2', termIds: ['fall'], period: null, status: 'active' })
+    roster.enrollments.push({ externalId: `e-${id}`, classId: id, userId: 't1', role: 'teacher', primary: true, status: 'active' })
+  }
+  add('n1')
+  add('n2')
   w.io.intoTeam = async (id, join) => (id === bio.orgId ? null : join())
   assert.equal((await w.sync(roster)).ok, true)
-  const made = await w.stores.classes.findOne({ externalId: 'k-new' })
-  assert.equal(made.teacherUserId, bio.teacherUserId)
-  assert.ok(made.orgId && made.orgId !== bio.orgId, 'a team of its own')
+  add('n3')
+  assert.equal((await w.sync(roster)).ok, true)
+  const made = await Promise.all(['n1', 'n2', 'n3'].map((externalId) => w.stores.classes.findOne({ externalId })))
+  assert.deepEqual(made.map((one) => one.teacherUserId), Array(3).fill(bio.teacherUserId))
+  assert.ok(made[0].orgId && made[0].orgId !== bio.orgId, 'another team')
+  assert.deepEqual(new Set(made.map((one) => one.orgId)).size, 1, 'the same one for all, in this sync and the next')
   assert.equal((await w.stores.classes.findOne({ externalId: 'k-bio-3' })).orgId, bio.orgId, 'the class that is there stays where it is')
 })

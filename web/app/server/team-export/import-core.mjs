@@ -1072,7 +1072,8 @@ export function createTeamImporter({
   // Everything the import wrote that names placeholder `from` names `to` instead, and the
   // placeholder goes. Its roles go to `to` only when keepRoles (the mover of a new team);
   // someone already in the team keeps their own. before(): run once the seat is held, before anything is handed over.
-  async function takeSeat(importId, from, to, { keepRoles, before = async () => {} }) {
+  // last(): run once everything is, before the placeholder goes: stopped or refused until then, it can all be taken again.
+  async function takeSeat(importId, from, to, { keepRoles, before = async () => {}, last = async () => {} }) {
     await holdSeat(importId, from)
     // before the seat is theirs, so the names that come with the seat stay
     await before()
@@ -1091,6 +1092,7 @@ export function createTeamImporter({
         else await db.permissions.updateOne({ _id: row._id }, { $set: { userId: to } })
       }
     else await db.permissions.deleteMany({ teamImportId: importId, userId: from })
+    await last()
     await db.users.deleteMany({ _id: from, teamImportId: importId })
   }
 
@@ -1207,15 +1209,15 @@ export function createTeamImporter({
     const user = await db.users.findOne({ _id: userId })
     if (!user || user.isAnonymous) throw new ImportError(403, 'forbidden', 'Sign in to accept.')
     if (user.orgId && user.orgId !== team) throw new ImportError(409, 'in_another_team', 'You are in another team on this server. Leave it first, then open the invitation again.')
-    // asked before the seat is held, and once more by the membership itself, before anything of the seat is theirs
+    // asked before the seat is held, and once more by the membership itself: that is the last write before the placeholder
+    // goes, so someone who is not in the team yet accepts again, and whoever is in it has all of the place
     if (!(await intoTeam(team, () => true))) throw teamDeleting()
     await refuseSeatInUse(importId, placeholder._id)
-    const becomeMember = async () => {
-      if (user.orgId) return
-      await joining(userId, team)
-      if (!(await intoTeam(team, (session) => db.users.updateOne({ _id: userId }, { $set: { orgId: team } }, { session })))) throw teamDeleting()
-    }
-    await takeSeat(importId, placeholder._id, userId, { keepRoles: !user.orgId, before: becomeMember })
+    await takeSeat(importId, placeholder._id, userId, {
+      keepRoles: !user.orgId,
+      before: async () => { if (!user.orgId) await joining(userId, team) },
+      last: async () => { if (!user.orgId && !(await intoTeam(team, (session) => db.users.updateOne({ _id: userId }, { $set: { orgId: team } }, { session })))) throw teamDeleting() },
+    })
     const email = placeholder.importPlaceholder.email
     await db.imports.updateOne({ _id: importId }, { $set: { updatedAt: new Date(now()), 'invited.asked': (record.invited?.asked || []).filter((other) => other !== email), 'invited.joined': [...new Set([...(record.invited?.joined || []), email])] } })
     const org = await db.organizations.findOne({ _id: team }, { projection: { name: 1 } })
