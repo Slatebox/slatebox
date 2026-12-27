@@ -6234,6 +6234,7 @@
                 "class.cardsPrinted",
                 "class.studentAdded",
                 "class.studentRemoved",
+                "class.ended",
                 "class.studentConfirmed",
                 "class.joined",
                 "class.settingsChanged",
@@ -6738,6 +6739,7 @@
                       "class.cardsPrinted",
                       "class.studentAdded",
                       "class.studentRemoved",
+                      "class.ended",
                       "class.studentConfirmed",
                       "class.joined",
                       "class.settingsChanged",
@@ -7302,6 +7304,18 @@
                           "archived": {
                             "type": "boolean"
                           },
+                          "ended": {
+                            "type": "object",
+                            "properties": {
+                              "on": {
+                                "type": "string"
+                              },
+                              "until": {
+                                "type": "string"
+                              }
+                            },
+                            "description": "Its teacher ended it: the day, and the day it is deleted."
+                          },
                           "teacher": {
                             "type": "boolean"
                           },
@@ -7553,6 +7567,18 @@
                     },
                     "archived": {
                       "type": "boolean"
+                    },
+                    "ended": {
+                      "type": "object",
+                      "properties": {
+                        "on": {
+                          "type": "string"
+                        },
+                        "until": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Its teacher ended it: the day, and the day it is deleted."
                     },
                     "teacher": {
                       "type": "boolean"
@@ -7832,6 +7858,18 @@
                     },
                     "archived": {
                       "type": "boolean"
+                    },
+                    "ended": {
+                      "type": "object",
+                      "properties": {
+                        "on": {
+                          "type": "string"
+                        },
+                        "until": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Its teacher ended it: the day, and the day it is deleted."
                     },
                     "teacher": {
                       "type": "boolean"
@@ -8531,6 +8569,18 @@
                     "archived": {
                       "type": "boolean"
                     },
+                    "ended": {
+                      "type": "object",
+                      "properties": {
+                        "on": {
+                          "type": "string"
+                        },
+                        "until": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Its teacher ended it: the day, and the day it is deleted."
+                    },
                     "teacher": {
                       "type": "boolean"
                     },
@@ -8758,6 +8808,18 @@
                     "archived": {
                       "type": "boolean"
                     },
+                    "ended": {
+                      "type": "object",
+                      "properties": {
+                        "on": {
+                          "type": "string"
+                        },
+                        "until": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Its teacher ended it: the day, and the day it is deleted."
+                    },
                     "teacher": {
                       "type": "boolean"
                     },
@@ -8954,6 +9016,18 @@
                     },
                     "archived": {
                       "type": "boolean"
+                    },
+                    "ended": {
+                      "type": "object",
+                      "properties": {
+                        "on": {
+                          "type": "string"
+                        },
+                        "until": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Its teacher ended it: the day, and the day it is deleted."
                     },
                     "teacher": {
                       "type": "boolean"

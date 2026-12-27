@@ -120,6 +120,32 @@ export function removeFromClassQuestion(name, { ownAccount = false, joined = tru
   return `Remove ${name} from this class? They lose access now, and their account and work are deleted in 30 days. A slate they own is deleted for everyone then, also the notes classmates added.`
 }
 
+const listed = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
+/** The window before a teacher ends a class: what happens now, what in 30 days, and which of their own slates go. ending: classes.ending. */
+export function endClassLines({ students = 0, ownAccounts = [], slates = { count: 0, names: [] } }) {
+  const one = students === 1
+  const { count, names } = slates
+  return {
+    now: students > 0 ? `Now: ${one ? 'its student is signed out and loses' : `its ${students} students are signed out and lose`} access to the class.` : 'Now: nobody can join this class any more.',
+    later: students > 0 ? `In 30 days: ${one ? 'their account and work are' : 'their accounts and work are'} deleted. ${WORK_GOES_FOR_ALL}` : 'In 30 days: the class is deleted.',
+    own: ownAccounts.length ? `${listed(ownAccounts)} ${ownAccounts.length === 1 ? 'keeps their own account and slates' : 'keep their own accounts and slates'}.` : null,
+    slates: count > 0
+      ? `${count === 1 ? 'One of your slates goes' : `${count} of your slates go`} with the class then, because a student wrote on ${count === 1 ? 'it' : 'them'} or may have: ${count > names.length ? `${names.join(', ')} and ${count - names.length} more` : listed(names)}. If you delete the team before then, ${count === 1 ? 'it goes' : 'they go'} at once. Your other slates in it move to My slates.`
+      : 'Your own slates in it stay yours: they move to My slates.',
+    last: 'This can\'t be undone.',
+  }
+}
+/** Whether what was typed is the class's name (spaces aside), as the server asks it. */
+export const classNameTyped = (typed, name) => String(typed || '').replace(/\s+/g, ' ').trim() === String(name || '').replace(/\s+/g, ' ').trim() && Boolean(String(name || '').trim())
+/** A class its teacher ended, on its card. */
+export const endedNote = ({ on, until }) => {
+  const day = (value) => new Date(value).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
+  return `You ended this class on ${day(on)}. It is deleted on ${day(until)}, with its students' accounts and work.`
+}
+/** Where a class that a school's list brought ends: not here. */
+export const endsElsewhereNote = (sourceLabel) => `This class comes from your school's list${sourceLabel ? ` (${sourceLabel})` : ''}. It ends when the list no longer has it.`
+export const LMS_CLASS_ENDS = 'This class comes from your LMS. It ends there, or when your LMS is disconnected from Slatebox.'
+
 /** Said after a print that made no card for people with their own account (classes.cards skipped), or ''. */
 export function ownAccountNote(skipped = []) {
   if (!skipped.length) return ''

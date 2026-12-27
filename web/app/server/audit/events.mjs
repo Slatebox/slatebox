@@ -175,6 +175,7 @@ export const AUDIT_ACTIONS = Object.freeze({
   'class.cardsPrinted': { group: 'classes', text: 'printed {count} sign-in cards for {target}' },
   'class.studentAdded': { group: 'classes', text: 'added {count} students to {target}' },
   'class.studentRemoved': { group: 'classes', text: 'removed a student from {target}' },
+  'class.ended': { group: 'classes', text: 'ended the class {target}' },
   'class.studentConfirmed': { group: 'classes', text: 'said who a student is in {target}', modes: { undone: 'said a student of {target} is the same student after all, and gave them their account from before back' } },
   'class.joined': { group: 'classes', text: 'joined {target}' },
   'class.settingsChanged': { group: 'classes', text: 'turned {mode} for {target}' },

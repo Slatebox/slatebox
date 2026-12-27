@@ -32,7 +32,7 @@ import { expireLeft, extendLeft } from '../projects/left-shares.mjs'
 import { generateSlateShareId } from '../methods/slates'
 import { slateSaveCore } from '../slate-save'
 import { copyDocument } from '../actions/slate-copy.mjs'
-import { classCopyMark } from '../classroom/outside-search-meteor.js'
+import { classCopyMark, keepClassMark } from '../classroom/outside-search-meteor.js'
 import { purgeTrashOf } from '../trash/meteor'
 import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { removePersonalData } from '../profile/meteor'
@@ -214,6 +214,9 @@ export const rosters = createRosterService({
     ownerLeft: (userId, orgId, { until = null } = {}) => namedAccess.ownerLeft(userId, orgId, ENDED.roster, { until }),
     membershipStarting: (userId, orgId, { byRoster = false } = {}) => namedAccess.membershipStarting(userId, orgId, { byRoster }),
     forgetLeft: (userId, orgId) => namedAccess.forgetLeft(userId, orgId),
+    keepClassMark,
+    // a page still open on one of their sessions says why it ended (sso/index.js endedSessions)
+    sessionsEndWith: async (userId, text) => (await import('../sso')).rememberSessionsEnd(userId, text),
     async returned(userId, orgId) {
       await projectsCore.returnedToTeam(userId, orgId)
       await namedAccess.returned(userId, orgId)

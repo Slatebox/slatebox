@@ -406,7 +406,7 @@ const ASKS = {
 const NO_WAY_IN = [
   'run', 'connectOneRoster', 'importCsv', 'syncNow', 'status', 'disconnect', 'setPolicy', 'setSchoolBand', 'studentsOf', 'deleteStudent', 'exportAll', 'deletionConfirmation',
   'createClass', 'readPhoto', 'closeMoved', 'sameStudent', 'sameAfterAll', 'sameAfterAllOf', 'sameStaff', 'confirmRenamed', 'cardsPrinted', 'cardsNotPrinted', 'cardsSafe', 'confirmRemoval', 'confirmGone', 'putBack', 'unattendedRosters',
-  'missingDistricts', 'confirmDistricts', 'rotateCode', 'addStudents', 'removeStudent', 'setGroupWork', 'copyForward', 'lookupCode', 'upsertVendorDistrict', 'vendorDropped', 'dueForSync',
+  'missingDistricts', 'confirmDistricts', 'rotateCode', 'addStudents', 'removeStudent', 'classEnding', 'endClass', 'setGroupWork', 'copyForward', 'lookupCode', 'upsertVendorDistrict', 'vendorDropped', 'dueForSync',
   'sweep', 'teacherTeam', 'classView', 'teacherGone', 'classesEndingWith', 'heldOwnLists', 'confirmOwnLists', 'setCertificateMoves',
 ]
 

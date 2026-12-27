@@ -59,7 +59,7 @@ export const ACCOUNT_DATA = Object.freeze({
   oauthDeviceGrants: row('a device sign-in', ['userId'], expires('a day after it ends (purgeAt)')),
   oauthDeviceCounters: row('how often device sign-in was tried', [], expires('when its window ends (expiresAt)')),
   ssoDomainClaims: row('a team\'s sign-in domain', ['createdBy'], stays(TEAM_ADMIN)),
-  endedSessions: row('what a tab signed in through a deleted team\'s sign-on hears at its next sign-in', [], expires('30 days after the team was deleted (at)')),
+  endedSessions: row('what a tab still open hears at its next sign-in: its team was deleted with its sign-on, or its class ended', [], expires('30 days after that (at)')),
   ssoConnections: row('a team\'s company sign-in', ['updatedBy'], stays(TEAM_ADMIN)),
   ssoTickets: row('a company sign-in on its way', ['userId'], expires('minutes after (expiresAt)')),
   ssoRequests: row('a company sign-in on its way', [], expires('minutes after (expiresAt)')),

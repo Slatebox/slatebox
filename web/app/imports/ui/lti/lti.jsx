@@ -14,6 +14,7 @@ import Chip from '@mui/material/Chip'
 import FormControlLabel from '@mui/material/FormControlLabel'
 import Radio from '@mui/material/Radio'
 import TextField from '@mui/material/TextField'
+import { LMS_CLASS_ENDS } from '../classes/school-signin.mjs'
 import Typography from '@mui/material/Typography'
 import { STILL_HERE, createAskNobody, createHandOn, launchedHere, takeBefore } from './hand-on.mjs'
 
@@ -298,6 +299,7 @@ export function LtiClass() {
           {data.list.map((person, i) => <li key={i}>{person.name}{person.role !== 'student' ? ' (teacher)' : ''}</li>)}
         </Box>
       )}
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }} data-lti-class-ends="">{LMS_CLASS_ENDS}</Typography>
       <Box sx={{ mt: 3 }}><Button href="/">Open my slates</Button></Box>
     </Box>
   )

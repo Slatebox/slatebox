@@ -31,7 +31,7 @@ import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { signedInName } from '../classes/signed-in-name.mjs'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
-import { JOINING_NOTE, bothTookNote, deleteBothNote, saidNewNote, CARD_STOPPED_LINE, LINK_RENAMED, renumberedStaffNote, sameStaffNote, CONFIRM_GONE_QUESTION, DISCONNECT_QUESTION, REMOVE_STOPPED_QUESTION, WORK_GOES_FOR_ALL, removeFromClassQuestion, studentSlatesLine, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, unattendedNote, cardsBeforeNote, goneNote, notPrintedNote, printQuestion, printOpenNote, PRINT_OPEN_RELOAD, heldSlatesNote, namesWaitLine, namesWaitNote, renumberedNote, sameStudentNote, madePrivateNote, PRINT_BLOCKED, PRINT_STOPPED, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
+import { JOINING_NOTE, bothTookNote, deleteBothNote, saidNewNote, CARD_STOPPED_LINE, LINK_RENAMED, renumberedStaffNote, sameStaffNote, CONFIRM_GONE_QUESTION, DISCONNECT_QUESTION, REMOVE_STOPPED_QUESTION, WORK_GOES_FOR_ALL, classNameTyped, endClassLines, endedNote, endsElsewhereNote, removeFromClassQuestion, studentSlatesLine, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, unattendedNote, cardsBeforeNote, goneNote, notPrintedNote, printQuestion, printOpenNote, PRINT_OPEN_RELOAD, heldSlatesNote, namesWaitLine, namesWaitNote, renumberedNote, sameStudentNote, madePrivateNote, PRINT_BLOCKED, PRINT_STOPPED, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
 import { plainInputAttrs, secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const ATTEST = 'My school has authorized using Slatebox for my class.'
@@ -314,6 +314,55 @@ function ConnectSchoolDialog({ open, onClose, onDone }) {
 
 // Copy forward: the teacher's slates in this class (not students' work) into another class of theirs, usually
 // this term's (classes.copyForward). Only offered when there is a class to copy into.
+/** Ending a class: what ends is the server's count at this moment, its name is typed, and a count that changed meanwhile is shown first. */
+function EndClassDialog({ cls, onClose, onDone }) {
+  const [said, setSaid] = useState(null)
+  const [typed, setTyped] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  const read = useCallback(async () => {
+    try {
+      setSaid(await Meteor.callAsync('classes.ending', { classId: cls.classId }))
+    } catch (error) {
+      setSaid(null)
+      setProblem(reasonOf(error, 'What ends with this class could not be read. Nothing has ended.'))
+    }
+  }, [cls.classId])
+  useEffect(() => { read() }, [read])
+  const ready = Boolean(said) && !busy && classNameTyped(typed, said.name)
+  const end = async (event) => {
+    event.preventDefault()
+    if (!ready) return
+    setBusy(true)
+    setProblem('')
+    try {
+      await Meteor.callAsync('classes.end', { classId: cls.classId, name: typed, key: said.key })
+      onDone()
+    } catch (error) {
+      setProblem(reasonOf(error, 'That did not work.'))
+      setTyped('')
+      await read()
+      setBusy(false)
+    }
+  }
+  const lines = said && endClassLines(said)
+  return (
+    <Dialog open onClose={busy ? undefined : onClose} fullWidth maxWidth="sm" aria-labelledby="end-class-title" PaperProps={{ component: 'form', onSubmit: end, noValidate: true }}>
+      <DialogTitle id="end-class-title">End {cls.name}?</DialogTitle>
+      <DialogContent data-end-class={cls.classId}>
+        {problem && <Alert severity="warning" sx={{ mb: 2 }}>{problem}</Alert>}
+        {!said && !problem && <CircularProgress size={20} />}
+        {lines && [lines.now, lines.later, lines.own, lines.slates, lines.last].filter(Boolean).map((line) => <Typography key={line} variant="body2" sx={{ mb: 1 }}>{line}</Typography>)}
+        {said && <TextField label="Type the class's name to end it" helperText={said.name} value={typed} onChange={(e) => setTyped(e.target.value)} fullWidth size="small" sx={{ mt: 1 }} disabled={busy} inputProps={plainInputAttrs} />}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose} disabled={busy}>Keep the class</Button>
+        <Button type="submit" color="error" variant="contained" disabled={!ready}>{busy ? 'Ending…' : 'End class'}</Button>
+      </DialogActions>
+    </Dialog>
+  )
+}
+
 function CopyForwardDialog({ cls, targets, onClose, onDone }) {
   const [to, setTo] = useState(targets[0]?.classId || '')
   const [busy, setBusy] = useState(false)
@@ -403,6 +452,7 @@ function SaidNew({ group, id, where = '', busy = false, onAnswer }) {
 function ClassCard({ cls, classes = [], onChanged }) {
   const [open, setOpen] = useState(false)
   const [copying, setCopying] = useState(false)
+  const [ending, setEnding] = useState(false)
   const [copied, setCopied] = useState(null)
   const [detail, setDetail] = useState(null)
   const [shown, setShown] = useState(null)
@@ -479,7 +529,7 @@ function ClassCard({ cls, classes = [], onChanged }) {
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'nowrap', ml: 'auto', flex: { xs: '1 1 100%', sm: '0 0 auto' }, justifyContent: { xs: 'space-between', sm: 'flex-end' } }} data-class-actions="">
           {cls.projectId && <Button size="small" sx={actionSx} component={RouterLink} to={`/projects/${cls.projectId}`}>Open</Button>}
           {targets.length > 0 && <Button size="small" sx={actionSx} onClick={() => setCopying(true)}>Copy forward</Button>}
-          {teacher && <Button size="small" sx={actionSx} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Students'}</Button>}
+          {teacher && !cls.ended && <Button size="small" sx={actionSx} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Students'}</Button>}
         </Box>
       </Box>
       {cls.role === 'teacher' && cls.cardsBefore > 0 && (
@@ -512,7 +562,9 @@ function ClassCard({ cls, classes = [], onChanged }) {
       {cls.lastTerm && teacher && <Typography variant="body2" color="text.secondary" data-class-archive="">This class is from a past term and is read-only.{targets.length ? ' Copy it forward to keep using your slates.' : ' Add this term\'s class, then copy this one forward to keep using your slates.'}</Typography>}
       {copied && <Alert severity="success" sx={{ mt: 1 }} onClose={() => setCopied(null)}>Copied {copied.copied} {copied.copied === 1 ? 'slate' : 'slates'} into {copied.name}.</Alert>}
       {copying && <CopyForwardDialog cls={cls} targets={targets} onClose={() => setCopying(false)} onDone={(out, target) => { setCopying(false); setCopied({ copied: out.copied, name: target?.name || 'the class' }); onChanged() }} />}
-      {open && detail && (
+      {cls.ended && teacher && <Typography variant="body2" color="text.secondary" data-class-ended="">{endedNote(cls.ended)}</Typography>}
+      {ending && <EndClassDialog cls={cls} onClose={() => setEnding(false)} onDone={() => { setEnding(false); setOpen(false); onChanged() }} />}
+      {open && detail && !cls.ended && (
         <Box sx={{ mt: 1.5 }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', mb: 1 }}>
             <Button size="small" variant="outlined" disabled={asking} onClick={() => run(() => print())}>Print sign-in cards</Button>
@@ -545,6 +597,8 @@ function ClassCard({ cls, classes = [], onChanged }) {
             </Box>
           ))}
           {detail.source === 'manual' && <AddNames classId={cls.classId} onAdded={() => run(async () => {})} />}
+          {detail.source === 'manual' && cls.role === 'teacher' && <Button size="small" color="error" sx={{ mt: 1.5 }} onClick={() => setEnding(true)} data-end-class-open="">End this class…</Button>}
+          {detail.source !== 'manual' && cls.role === 'teacher' && <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }} data-class-ends-elsewhere="">{endsElsewhereNote(cls.sourceLabel)}</Typography>}
         </Box>
       )}
       {problem && <Alert severity="error" sx={{ mt: 1 }}>{problem}</Alert>}

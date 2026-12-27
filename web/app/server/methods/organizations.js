@@ -149,6 +149,8 @@ async function cancellationImplications(user) {
   const signInAfter = signOn ? await signInAfterTeam(user._id, user.orgId) : null
   return {
     otherUsers: otherUsers.length,
+    // the classes they typed in this team that are still open: their students are members until the class ends
+    openClasses: await MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('rosterClasses').countDocuments({ orgId: user.orgId, teacherUserId: user._id, source: 'manual', archivedAt: null }),
     otherTeams,
     signOn,
     signInAfter,

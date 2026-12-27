@@ -52,6 +52,10 @@ test('danger zone: only the owner deletes, only once no one else is left, and th
   const left = deleteTeamState({ implications: { otherUsers: 2, otherSlates: 5, mySlates: 1, orgOwner: owner }, owner: true, teamName: 'SBTEST' })
   assert.equal(left.state, 'members-left')
   assert.match(left.lines[0], /SBTEST still has 2 other members, with 5 slates between them/)
+  assert.equal(left.classes, false)
+  const teaching = deleteTeamState({ implications: { otherUsers: 2, otherSlates: 0, mySlates: 1, openClasses: 1, orgOwner: owner }, owner: true, teamName: 'SBTEST' })
+  assert.equal(teaching.classes, true)
+  assert.match(teaching.lines.join(' '), /They leave when you end their class, on the Classes page\./)
   const oneStudent = deleteTeamState({ implications: { otherUsers: 1, otherSlates: 0, mySlates: 0 }, owner: true, teamName: 'Room 4', noun: 'classroom', people: 'students' })
   assert.match(oneStudent.lines[0], /Room 4 still has 1 other student\.$/)
 

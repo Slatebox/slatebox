@@ -1021,6 +1021,12 @@ declare namespace slatebox.classes {
     groupWork?: boolean;
     lastTerm?: boolean;
     archived?: boolean;
+    /** Its teacher ended it: the day, and the day it is deleted. */
+    ended?: {
+      on?: string;
+      until?: string;
+      [key: string]: unknown;
+    };
     teacher?: boolean;
     hasCode?: boolean;
     students?: Array<{
@@ -1156,6 +1162,12 @@ declare namespace slatebox.classes {
     groupWork?: boolean;
     lastTerm?: boolean;
     archived?: boolean;
+    /** Its teacher ended it: the day, and the day it is deleted. */
+    ended?: {
+      on?: string;
+      until?: string;
+      [key: string]: unknown;
+    };
     teacher?: boolean;
     hasCode?: boolean;
     students?: Array<{
@@ -1197,6 +1209,12 @@ declare namespace slatebox.classes {
     groupWork?: boolean;
     lastTerm?: boolean;
     archived?: boolean;
+    /** Its teacher ended it: the day, and the day it is deleted. */
+    ended?: {
+      on?: string;
+      until?: string;
+      [key: string]: unknown;
+    };
     teacher?: boolean;
     hasCode?: boolean;
     students?: Array<{
@@ -1237,6 +1255,12 @@ declare namespace slatebox.classes {
       groupWork?: boolean;
       lastTerm?: boolean;
       archived?: boolean;
+      /** Its teacher ended it: the day, and the day it is deleted. */
+      ended?: {
+        on?: string;
+        until?: string;
+        [key: string]: unknown;
+      };
       teacher?: boolean;
       hasCode?: boolean;
       students?: Array<{
@@ -1300,6 +1324,12 @@ declare namespace slatebox.classes {
     groupWork?: boolean;
     lastTerm?: boolean;
     archived?: boolean;
+    /** Its teacher ended it: the day, and the day it is deleted. */
+    ended?: {
+      on?: string;
+      until?: string;
+      [key: string]: unknown;
+    };
     teacher?: boolean;
     hasCode?: boolean;
     students?: Array<{
@@ -1353,6 +1383,12 @@ declare namespace slatebox.classes {
     groupWork?: boolean;
     lastTerm?: boolean;
     archived?: boolean;
+    /** Its teacher ended it: the day, and the day it is deleted. */
+    ended?: {
+      on?: string;
+      until?: string;
+      [key: string]: unknown;
+    };
     teacher?: boolean;
     hasCode?: boolean;
     students?: Array<{

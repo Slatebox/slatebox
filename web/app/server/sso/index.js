@@ -78,7 +78,7 @@ import { shownName } from '../../imports/api/common/person-name.mjs'
 
 export const SsoConnections = new Mongo.Collection('ssoConnections')
 const SsoDomainClaims = new Mongo.Collection('ssoDomainClaims')
-// Sessions a deleted team's sign-on ended (_id: the hashed token): a tab still open on one hears why at its next
+// Sessions a deleted team's sign-on ended, and a student's when their teacher ended the class (_id: the hashed token): a tab still open on one hears why at its next
 // sign-in instead of a bare sign-out. Kept 30 days (indexes/accounts.mjs ended_sessions_expire).
 const EndedSessions = new Mongo.Collection('endedSessions')
 const SsoTickets = new Mongo.Collection('ssoTickets')
@@ -137,7 +137,15 @@ async function rememberEndedSessions(connectionId, endedWords, now) {
   }
 }
 
-/** What a session a deleted team's sign-on ended says at its next sign-in, or null. */
+/** The same for every session of one person that is about to end (a student whose teacher ended their class). */
+export async function rememberSessionsEnd(userId, text) {
+  const person = await Meteor.users.rawCollection().findOne({ _id: userId }, { projection: { 'services.resume.loginTokens': 1 } })
+  for (const one of person?.services?.resume?.loginTokens || []) {
+    if (typeof one.hashedToken === 'string') await EndedSessions.rawCollection().updateOne({ _id: one.hashedToken }, { $set: { text, at: new Date() } }, { upsert: true })
+  }
+}
+
+/** What such a session says at its next sign-in, or null. */
 export async function endedSessionWords(resumeToken) {
   if (typeof resumeToken !== 'string' || !resumeToken) return null
   return (await EndedSessions.rawCollection().findOne({ _id: Accounts._hashLoginToken(resumeToken) }))?.text || null // eslint-disable-line no-underscore-dangle

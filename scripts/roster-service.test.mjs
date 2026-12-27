@@ -12,6 +12,9 @@ import { buildEntry } from '../web/app/server/audit/events.mjs'
 import { createRosterService, ATTESTATION_TEXT, PAST_TERM_REFUSAL, PAST_TERM_JOIN_REFUSAL, SCHOOL_ADMIN_REFUSAL } from '../web/app/server/roster/service.mjs'
 import { hashOf } from '../web/app/server/roster/class-codes.mjs'
 import { billableMembers } from '../web/app/server/business-billing.mjs'
+import { saveNativeSlate } from '../web/app/server/methods/native-slate-save.mjs'
+import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
+import { PATCH_VERSION } from '../web/app/imports/api/common/slate-save-patch.mjs'
 import { classesAddStudents, rostersConnectOneRoster, rostersImportCsv } from '../web/app/server/actions/rosters.mjs'
 import { readOneRosterZip } from '../web/app/server/roster/oneroster-csv.mjs'
 import { NEVER_STORED, RosterError } from '../web/app/server/roster/model.mjs'
@@ -2204,3 +2207,380 @@ test('a card never used of a student on no class, or only on an archived class o
   await w.stores.classes.updateOne({ _id: made.classId }, { $set: { archivedAt: new Date() } })
   assert.ok((await w.service.signInWithCard(noah)).userId)
 })
+
+// ---------- a teacher ends one class of their own ----------
+
+/** As the Classes page does it: what ends is read, then the name typed. */
+async function endNow(w, me, classId) {
+  const { name, key } = await w.service.classEnding(me, classId)
+  return w.service.endClass(me, { classId, name, key })
+}
+
+/** Two typed classes of one teacher, everybody's account made (cards printed). */
+async function teacherWithTwo(w) {
+  await seedPerson(w, 'teacher', { profile: { firstName: 'Ada', lastName: 'Okafor' } })
+  const me = { kind: 'person', userId: 'teacher' }
+  const made = await w.service.createClass(me, { name: 'Room 4', namesText: 'Maya Rivera\nNoah Khan', ages: '13+' })
+  const other = await w.service.createClass(me, { name: 'Room 5', namesText: 'Ava Ng', ages: '13+' })
+  for (const one of [made, other]) await w.service.cards(me, one.classId)
+  const row = await w.stores.classes.findOne({ _id: made.classId })
+  const people = (one) => Promise.all(one.students.map((s) => identity(w, s.studentId)))
+  return { me, made, other, row, people }
+}
+/** Who is in the team besides its owner, as deleting the team counts them (organizations.js cancellationImplications). */
+const othersIn = async (w, orgId, owner = 'teacher') => (await w.stores.users.find({ _id: { $ne: owner }, $or: [{ orgId }, { teams: { $elemMatch: { orgId, disabled: { $ne: true } } } }] }).toArray()).map((one) => one._id).sort()
+
+test('a teacher ends a class: its students are out at once and out of the team; the other class stays as it is', async () => {
+  const w = world()
+  const { me, made, other, row, people } = await teacherWithTwo(w)
+  const [out, stay] = [await people(made), await people(other)]
+  assert.equal((await othersIn(w, row.orgId)).length, 3)
+  const before = JSON.stringify([await w.stores.classes.findOne({ _id: other.classId }), stay])
+  const ended = await endNow(w, me, made.classId)
+  assert.equal(ended.archived, true)
+  for (const one of await people(made)) {
+    assert.ok(one.archivedAt, 'their row is out')
+    assert.equal(one.cardHash, undefined, 'their card opens nothing')
+    assert.ok((await w.stores.users.findOne({ _id: one.userId })).classroom.archivedAt, 'their account\'s access ends')
+    assert.ok(w.ended.includes(one.userId), 'their sessions end')
+    assert.equal(await w.stores.projectAccess.countDocuments({ projectId: made.projectId, userId: one.userId }), 0)
+  }
+  assert.deepEqual(await othersIn(w, row.orgId), stay.map((one) => one.userId), 'only the other class\'s student counts in the team')
+  assert.equal(JSON.stringify([await w.stores.classes.findOne({ _id: other.classId }), await people(other)]), before, 'the other class is untouched')
+  await assert.rejects(w.service.lookupCode(made.code), { status: 404 })
+  await assert.rejects(w.service.addStudents(me, made.classId, { namesText: 'Sam Ortiz' }), { status: 403 })
+  const said = w.audit.filter((one) => one.action === 'class.ended')
+  assert.equal(said.length, 1)
+  assert.equal(said[0].details.count, out.length)
+  // with the last class ended nobody but its owner is in the team
+  await endNow(w, me, other.classId)
+  assert.deepEqual(await othersIn(w, row.orgId), [])
+})
+
+test('a colleague in the team still counts once every class has ended', async () => {
+  const w = world()
+  const { me, made, other, row } = await teacherWithTwo(w)
+  await seedPerson(w, 'colleague', { orgId: row.orgId, teams: [{ orgId: row.orgId, via: 'invite' }] })
+  for (const one of [made, other]) await endNow(w, me, one.classId)
+  assert.deepEqual(await othersIn(w, row.orgId), ['colleague'])
+})
+
+test('a class its teacher ended stays ended: after the daily sweep, and when a list that ended with their account goes on', async () => {
+  const w = world()
+  leavingEndsPlaces(w)
+  const { me, made, other, row, people } = await teacherWithTwo(w)
+  await endNow(w, me, made.classId)
+  await w.service.sweep()
+  assert.ok((await w.stores.classes.findOne({ _id: made.classId })).archivedAt)
+  const teacher = await w.stores.users.findOne({ _id: 'teacher' })
+  await w.stores.users.deleteOne({ _id: 'teacher' })
+  await w.service.teacherGone('teacher')
+  w.tick(2 * HOUR)
+  await w.service.sweep()
+  assert.ok((await w.stores.classes.findOne({ _id: other.classId })).archivedAt, 'the list ended')
+  await w.stores.users.insertOne(teacher)
+  await w.service.sweep()
+  assert.equal((await w.stores.classes.findOne({ _id: other.classId })).archivedAt, null, 'the class that ended with the list is open again')
+  assert.ok((await w.stores.classes.findOne({ _id: made.classId })).archivedAt, 'the class they ended is not')
+  assert.ok((await people(made)).every((one) => one.archivedAt))
+  assert.equal((await othersIn(w, row.orgId)).length, 1)
+})
+
+test('30 days after a class ended its students\' accounts and the class go, whether or not its teacher\'s account went meanwhile', async () => {
+  for (const goes of [false, true]) {
+    const w = world()
+    const { me, made, other, people } = await teacherWithTwo(w)
+    const out = await people(made)
+    await endNow(w, me, made.classId)
+    w.tick(10 * DAY)
+    if (goes) {
+      await w.stores.users.deleteOne({ _id: 'teacher' })
+      await w.service.teacherGone('teacher')
+    }
+    w.tick(19 * DAY)
+    assert.equal((await w.service.sweep()).deletedAccounts, 0, 'not before the 30 days')
+    w.tick(2 * DAY)
+    const swept = await w.service.sweep()
+    assert.deepEqual([swept.failed, swept.deletedAccounts], [0, 2])
+    for (const one of out) assert.equal(await w.stores.users.findOne({ _id: one.userId }), null)
+    assert.equal(await w.stores.classes.findOne({ _id: made.classId }), null)
+    assert.ok(await w.stores.classes.findOne({ _id: other.classId }), 'the other class is still there')
+  }
+})
+
+test('ending a class, stopped anywhere, is finished when it is asked again, or by the daily sweep', async () => {
+  const start = async () => {
+    const w = world()
+    const all = await teacherWithTwo(w)
+    const state = async () => {
+      const row = await w.stores.classes.findOne({ _id: all.made.classId })
+      const rows = await all.people(all.made)
+      return { ended: Boolean(row.archivedAt), marks: ['ending', 'seating', 'removing'].filter((key) => key in row), out: rows.every((one) => one.archivedAt && !one.cardHash), team: await othersIn(w, row.orgId), places: await w.stores.projectAccess.countDocuments({ projectId: all.made.projectId, userId: { $in: rows.map((one) => one.userId) } }) }
+    }
+    return { w, state, end: () => endNow(w, all.me, all.made.classId) }
+  }
+  const whole = await start()
+  const count = stopAt(whole.w, 0)
+  await whole.end()
+  const writes = count()
+  const want = await whole.state()
+  assert.deepEqual([want.ended, want.marks, want.out, want.team.length, want.places], [true, [], true, 1, 0])
+  assert.ok(writes > 6)
+  for (const [how, finish] of [['asked again', (one) => one.end()], ['the sweep', (one) => one.w.service.sweep()]]) {
+    for (let nth = 1; nth <= writes; nth += 1) {
+      const one = await start()
+      const go = stopAt(one.w, nth)
+      await assert.rejects(one.end(), /stopped/, `write ${nth}`)
+      go()
+      // the first write is the mark: before it nothing was begun
+      if (nth === 1 && how === 'the sweep') continue
+      await finish(one)
+      assert.deepEqual({ ...(await one.state()), team: (await one.state()).team.length }, { ...want, team: want.team.length }, `${how}, write ${nth}`)
+    }
+  }
+  // asked once more, nothing changes and nothing more is written in the log
+  const lines = whole.w.audit.length
+  await whole.end()
+  assert.equal(whole.w.audit.length, lines)
+})
+
+test('someone in the class with an account of their own keeps it, and is out of the class', async () => {
+  const w = world()
+  const { me, made, row, people } = await teacherWithTwo(w)
+  const [maya] = await people(made)
+  await seedPerson(w, 'robin', { orgId: 'robins', isOrgOwner: true, teams: [{ orgId: 'robins', owner: true, via: 'create' }, { orgId: row.orgId, role: 'student', via: 'roster' }] })
+  await w.stores.identities.updateOne({ _id: maya._id }, { $set: { userId: 'robin', createdByRoster: false, claimedAt: new Date(w.at()) } })
+  await endNow(w, me, made.classId)
+  assert.equal((await othersIn(w, row.orgId)).includes('robin'), false)
+  w.tick(31 * DAY)
+  assert.equal((await w.service.sweep()).failed, 0)
+  const robin = await w.stores.users.findOne({ _id: 'robin' })
+  assert.equal(robin.orgId, 'robins')
+  assert.equal(robin.classroom, undefined)
+})
+
+test('only the class\'s own teacher ends it, and only a class they typed', async () => {
+  const w = world()
+  const { made, row } = await teacherWithTwo(w)
+  await seedPerson(w, 'co')
+  await w.stores.identities.insertOne({ _id: 'co-row', connectionId: row.connectionId, source: 'manual', districtId: 'manual:teacher', externalId: 'teacher:co', role: 'teacher', first: 'Bo', last: 'Lindqvist', userId: 'co', archivedAt: null })
+  await w.stores.classes.updateOne({ _id: row._id }, { $set: { coTeacherIds: ['teacher:co'] } })
+  await assert.rejects(w.service.endClass({ kind: 'person', userId: 'co' }, { classId: made.classId }), { status: 403 })
+  await seedPerson(w, 'stranger')
+  await assert.rejects(w.service.endClass({ kind: 'person', userId: 'stranger' }, { classId: made.classId }), { status: 404 })
+  await w.stores.classes.updateOne({ _id: row._id }, { $set: { source: 'csv' } })
+  await assert.rejects(w.service.endClass({ kind: 'person', userId: 'teacher' }, { classId: made.classId }), { status: 409, code: 'roster_managed' })
+  assert.equal((await w.stores.classes.findOne({ _id: row._id })).archivedAt, null)
+})
+
+test('at the most classes a teacher may have, the refusal names what they can do', async () => {
+  const w = world()
+  const { me } = await teacherWithTwo(w)
+  const { connectionId } = await w.stores.classes.findOne({ teacherUserId: 'teacher' })
+  for (let n = 0; n < 200; n += 1) await w.stores.classes.insertOne({ _id: `more${n}`, connectionId, source: 'manual', externalId: `class:more${n}`, archivedAt: null, studentIds: [] })
+  await assert.rejects(w.service.createClass(me, { name: 'One more', namesText: 'Sam Ortiz', ages: '13+' }), (error) => error.code === 'class_limit' && /End one first\.$/.test(error.message))
+})
+
+/** The same world with the slates' history, comments and shares, as the app hands them over. */
+function withHistory(w) {
+  const more = { slateEvents: memoryCollection(), comments: memoryCollection(), slateAccess: memoryCollection() }
+  return { more, service: createRosterService({ stores: { collection: byName(), ...w.stores, ...more }, io: w.io }) }
+}
+
+test('the teacher\'s own slates: one a student wrote on is named and goes with the class; the others leave it and stay theirs', async () => {
+  const w = world()
+  const { me, made, row, people } = await teacherWithTwo(w)
+  const { more, service } = withHistory(w)
+  const [maya] = await people(made)
+  const put = async (id, { by = ['teacher'], revision = by.length, ...extra } = {}) => {
+    await w.stores.slates.insertOne({ _id: id, shareId: `s-${id}`, userId: 'teacher', orgId: row.orgId, projectId: made.projectId, revision, options: { name: `The ${id}` }, ...extra })
+    for (const userId of by) await more.slateEvents.insertOne({ _id: `${id}-${by.indexOf(userId)}`, slateId: id, actor: { userId } })
+  }
+  await put('alone')
+  await put('shared')
+  await more.slateAccess.insertOne({ _id: 'a1', slateId: 'shared', userId: maya.userId })
+  await put('written', { by: ['teacher', maya.userId] })
+  await put('commented')
+  await more.comments.insertOne({ _id: 'c1', slateId: 'commented', createdByUserId: maya.userId })
+  await put('old', { by: ['teacher'], revision: 9 })
+  await put('marked', { studentTouched: true })
+  await put('late')
+  await w.stores.slates.insertOne({ _id: 'hers', shareId: 's-hers', userId: maya.userId, orgId: row.orgId, projectId: made.projectId, revision: 1, options: { name: 'Maya\'s own' } })
+  const said = await service.classEnding(me, made.classId)
+  assert.deepEqual([said.students, said.ownAccounts, said.slates.count], [2, [], 4])
+  assert.deepEqual([...said.slates.names].sort(), ['The commented', 'The marked', 'The old', 'The written'])
+  assert.equal('ids' in said, false)
+  await service.endClass(me, { classId: made.classId, name: said.name, key: said.key })
+  const at = async () => Object.fromEntries((await w.stores.slates.find({}).toArray()).map((one) => [one._id, one.projectId]))
+  const P = made.projectId
+  const { hers, ...rest } = await at()
+  assert.deepEqual(rest, { alone: null, shared: null, late: null, written: P, commented: P, old: P, marked: P })
+  const aside = await w.stores.projects.findOne({ _id: hers })
+  assert.deepEqual([aside.rootId, Boolean(aside.managedBy)], [P, true], 'the student\'s own waits in the class\'s hidden folder')
+  // one put into the class's project after it ended was never named: it leaves before the project goes
+  await w.stores.slates.updateOne({ _id: 'late' }, { $set: { projectId: P } })
+  w.tick(31 * DAY)
+  let there = null
+  const real = w.io.deleteProject
+  w.io.deleteProject = async (projectId) => { there = await at(); return real(projectId) }
+  assert.equal((await service.sweep()).failed, 0)
+  assert.equal(there.late, null)
+  assert.equal(there.written, P)
+})
+
+test('more than five slates that go: the number, and five of their names', async () => {
+  const w = world()
+  const { me, made, row } = await teacherWithTwo(w)
+  const { service } = withHistory(w)
+  for (let n = 1; n <= 7; n += 1) await w.stores.slates.insertOne({ _id: `t${n}`, shareId: `s${n}`, userId: 'teacher', orgId: row.orgId, projectId: made.projectId, studentTouched: true, options: { name: `Slate ${n}` } })
+  const said = await service.classEnding(me, made.classId)
+  assert.deepEqual([said.slates.count, said.slates.names.length], [7, 5])
+})
+
+test('nothing ends that was not read: a student added since, a slate written on since, or another name typed', async () => {
+  const w = world()
+  const { me, made, row } = await teacherWithTwo(w)
+  const { more, service } = withHistory(w)
+  await w.stores.slates.insertOne({ _id: 'plan', shareId: 's-plan', userId: 'teacher', orgId: row.orgId, projectId: made.projectId, revision: 1, options: { name: 'Plan' } })
+  await more.slateEvents.insertOne({ _id: 'e1', slateId: 'plan', actor: { userId: 'teacher' } })
+  const untouched = async () => { const now = await w.stores.classes.findOne({ _id: made.classId }); return !now.archivedAt && !('ending' in now) }
+  let said = await service.classEnding(me, made.classId)
+  for (const name of ['', 'Room', undefined]) await assert.rejects(service.endClass(me, { classId: made.classId, name, key: said.key }), { status: 400, code: 'name_needed' })
+  await service.addStudents(me, made.classId, { namesText: 'Sam Ortiz' })
+  await assert.rejects(service.endClass(me, { classId: made.classId, name: said.name, key: said.key }), { status: 409, code: 'class_changed' })
+  assert.ok(await untouched())
+  said = await service.classEnding(me, made.classId)
+  assert.equal(said.students, 3)
+  await more.comments.insertOne({ _id: 'c1', slateId: 'plan', createdByUserId: null })
+  await assert.rejects(service.endClass(me, { classId: made.classId, name: said.name, key: said.key }), { status: 409, code: 'class_changed' })
+  assert.ok(await untouched())
+  said = await service.classEnding(me, made.classId)
+  assert.deepEqual(said.slates, { count: 1, names: ['Plan'] })
+  assert.equal((await service.endClass(me, { classId: made.classId, name: said.name, key: said.key })).archived, true)
+})
+
+test('a slate a student begins to write on between the window and the press: the window comes back with it named', async () => {
+  const w = world()
+  const { me, made, row, people } = await teacherWithTwo(w)
+  const { more, service } = withHistory(w)
+  const [maya] = await people(made)
+  for (const id of ['plan', 'notes']) {
+    await w.stores.slates.insertOne({ _id: id, shareId: `s-${id}`, userId: 'teacher', orgId: row.orgId, projectId: made.projectId, revision: 1, options: { name: id } })
+    await more.slateEvents.insertOne({ _id: `${id}-1`, slateId: id, actor: { userId: 'teacher' } })
+  }
+  const said = await service.classEnding(me, made.classId)
+  assert.deepEqual(said.slates, { count: 0, names: [] })
+  // her first change lands before the press
+  await more.slateEvents.insertOne({ _id: 'plan-2', slateId: 'plan', actor: { userId: maya.userId } })
+  await w.stores.slates.updateOne({ _id: 'plan' }, { $set: { revision: 2 } })
+  await assert.rejects(service.endClass(me, { classId: made.classId, name: said.name, key: said.key }), { status: 409, code: 'class_changed' })
+  assert.equal((await w.stores.classes.findOne({ _id: made.classId })).archivedAt, null)
+  const again = await service.classEnding(me, made.classId)
+  assert.deepEqual(again.slates, { count: 1, names: ['plan'] })
+  await service.endClass(me, { classId: made.classId, name: again.name, key: again.key })
+  const where = async (id) => (await w.stores.slates.findOne({ _id: id })).projectId
+  assert.deepEqual([await where('plan'), await where('notes')], [made.projectId, null])
+})
+
+test('two presses at the same moment end a class once', async () => {
+  const w = world()
+  const { me, made } = await teacherWithTwo(w)
+  const { name, key } = await w.service.classEnding(me, made.classId)
+  const press = () => w.service.endClass(me, { classId: made.classId, name, key })
+  const both = await Promise.all([press(), press()])
+  assert.ok(both.every((one) => one.archived))
+  const row = await w.stores.classes.findOne({ _id: made.classId })
+  assert.equal('ending' in row, false)
+  assert.equal(w.audit.filter((one) => one.action === 'class.ended').length, 1)
+})
+
+test('a card of a class that ended answers as any wrong card does', async () => {
+  const w = world()
+  const { me, made } = await teacherWithTwo(w)
+  const [card] = (await w.service.cards(me, made.classId)).cards
+  const [cardId, secret] = [card.link.split('/c/card/')[1].split('#')[0], card.link.split('#s=')[1]]
+  const words = (ask) => w.service.signInWithCard(ask).then(() => 'signed in', (error) => `${error.status} ${error.code} ${error.message}`)
+  const wrong = await words({ cardId, secret: 'x'.repeat(secret.length) })
+  assert.equal(await words({ cardId, secret }), 'signed in')
+  await endNow(w, me, made.classId)
+  assert.equal(await words({ cardId, secret }), wrong)
+})
+
+// A student's page saves while their class ends. The save is the app's own (methods/native-slate-save.mjs, slate-save-core.mjs):
+// it changes two notes and adds a third. It starts as the ending begins, waits before its `pause`th read or write (0: it starts
+// only then), and goes on just before the ending's `at`th write, or after its last.
+const STORES = ['users', 'projects', 'projectAccess', 'identities', 'connections', 'classes', 'slates']
+const textNote = (id, text) => ({ options: { id, text } })
+const [WERE, WROTE] = [{ n1: 'one', n2: 'two' }, { n1: 'first words', n2: 'second words', n3: 'a new note' }]
+async function saveWhileEnding({ own, pause, at }) {
+  const w = world()
+  const { me, made, row, people } = await teacherWithTwo(w)
+  const { more, service } = withHistory(w)
+  const { userId } = (await people(made))[0]
+  await w.stores.projectAccess.updateOne({ projectId: made.projectId, userId }, { $set: { role: 'editor' } })
+  await w.stores.slates.insertOne({ _id: 'board', shareId: 's-board', userId: own ? userId : 'teacher', orgId: row.orgId, projectId: made.projectId, revision: 1,
+    nodes: [textNote('n1', 'one'), textNote('n2', 'two')], options: { id: 'board', name: 'Board', isPrivate: true, isUnlisted: false, isPublic: false } })
+  await more.slateEvents.insertOne({ _id: 'first', slateId: 'board', actor: { userId: own ? userId : 'teacher' } })
+  const { name, key } = await service.classEnding(me, made.classId)
+
+  let steps = 0
+  let goOn
+  let reached
+  const resumed = new Promise((resolve) => { goOn = resolve })
+  const waits = new Promise((resolve) => { reached = resolve })
+  const step = async () => { steps += 1; if (steps === pause) { reached(); await resumed } }
+  // the save's own way to the stores, taken before the ending's writes are watched
+  const taken = (store) => {
+    const real = { ...store }
+    return { ...Object.fromEntries(['findOne', ...WRITES].map((call) => [call, async (...args) => { await step(); return real[call](...args) }])),
+      find: (...args) => ({ toArray: async () => { await step(); return real.find(...args).toArray() } }) }
+  }
+  const [slates, events, access, users] = [taken(w.stores.slates), taken(more.slateEvents), taken(more.slateAccess), { ...w.stores.users }]
+  const save = async () => saveNativeSlate({ slates, saveCore: createSlateSaveCore({ slates, events, now: w.at }), access, guestViews: memoryCollection(),
+    projectRoleOf: async (board, user, options) => { await step(); return w.access.roleFor(user, board.projectId, options) },
+    rememberInvitedEdit: async () => {}, denied: () => new Error('save-denied'), now: w.at() },
+  // whoever's sessions ended is nobody to the server
+  w.ended.includes(userId) ? null : await users.findOne({ _id: userId }),
+  { slate: { shareId: 's-board', options: { id: 'board' }, nodes: [] }, routeKey: 's-board', patch: { v: PATCH_VERSION, removed: [], order: null, options: {}, added: [textNote('n3', WROTE.n3)],
+    changed: ['n1', 'n2'].map((id) => ({ id, paths: ['options.text'], note: textNote(id, WROTE[id]) })) } })
+  let saving = null
+  const start = () => { saving ||= save().then(() => 'stored', (error) => (error.message === 'save-denied' ? 'refused' : `failed: ${error.stack}`)); return saving }
+
+  let writes = 0
+  const before = async (nth) => {
+    if (nth === 1 && pause) await Promise.race([start(), waits])
+    if (nth === at) { goOn(); await start() }
+  }
+  for (const store of STORES.map((one) => w.stores[one])) {
+    for (const write of WRITES) {
+      const real = store[write]
+      store[write] = async (...args) => { writes += 1; await before(writes); return real(...args) }
+    }
+  }
+  const ended = await service.endClass(me, { classId: made.classId, name, key })
+  const during = writes
+  goOn()
+  const said = await start()
+  const board = await w.stores.slates.findOne({ _id: 'board' })
+  return { said, during, steps, archived: ended.archived, revision: board.revision, saves: (await more.slateEvents.find({ slateId: 'board', source: 'autosave' }).toArray()).length,
+    words: Object.fromEntries(board.nodes.map((note) => [note.options.id, note.options.text])) }
+}
+
+for (const own of [false, true]) {
+  test(`a student saves while their class ends, on ${own ? 'a slate of their own' : 'their teacher\'s slate'}: their words are stored whole, or the save is refused and says so`, async () => {
+    const { during, steps } = await saveWhileEnding({ own, pause: 0, at: 1 })
+    const said = { stored: 0, refused: 0 }
+    for (let pause = 0; pause <= steps; pause += 1) {
+      for (let at = 1; at <= during + 1; at += 1) {
+        const play = await saveWhileEnding({ own, pause, at })
+        const which = `paused at ${pause}, on at write ${at}`
+        assert.ok(play.said in said, `${which}: ${play.said}`)
+        said[play.said] += 1
+        assert.deepEqual([play.words, play.revision, play.saves, play.archived], play.said === 'stored' ? [WROTE, 2, 1, true] : [WERE, 1, 0, true], which)
+        if (!pause && at > during) assert.equal(play.said, 'refused', 'nothing is stored once the class has ended')
+      }
+    }
+    assert.ok(said.stored + said.refused >= 50 && said.stored && said.refused, JSON.stringify(said))
+    console.log(`# ${own ? 'own' : 'teacher'}: ${JSON.stringify(said)}, ${steps} steps of the save, ${during} writes of the ending`)
+  })
+}

@@ -235,7 +235,10 @@ function DeleteTeam({ org = null, owner, implications = null, failed = false, on
       )}
       {plan.lines.map((line) => <Typography key={line} variant="body2">{line}</Typography>)}
       {plan.state === 'members-left' && (
-        <Box><Button component={RouterLink} to="/team" variant="outlined">Go to the {noun} page</Button></Box>
+        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+          <Button component={RouterLink} to="/team" variant="outlined">Go to the {noun} page</Button>
+          {plan.classes && <Button component={RouterLink} to="/classes" variant="outlined" data-team-classes="">Go to Classes</Button>}
+        </Box>
       )}
       {plan.state === 'ready' && (
         <Box>

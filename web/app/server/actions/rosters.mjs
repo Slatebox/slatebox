@@ -23,7 +23,7 @@ const classOut = {
   properties: {
     classId: { type: 'string' }, projectId: { type: ['string', 'null'] }, name: { type: 'string' }, title: { type: 'string' }, period: { type: ['string', 'null'] },
     term: { type: ['object', 'null'] }, source: { type: 'string' }, sourceLabel: { type: 'string' }, ageBand: { type: ['string', 'null'] }, groupWork: { type: 'boolean' },
-    lastTerm: { type: 'boolean' }, archived: { type: 'boolean' }, teacher: { type: 'boolean' }, hasCode: { type: 'boolean' }, students: { type: 'array', items: student }, studentCount: { type: 'integer' },
+    lastTerm: { type: 'boolean' }, archived: { type: 'boolean' }, ended: { type: 'object', properties: { on: { type: 'string' }, until: { type: 'string' } }, description: 'Its teacher ended it: the day, and the day it is deleted.' }, teacher: { type: 'boolean' }, hasCode: { type: 'boolean' }, students: { type: 'array', items: student }, studentCount: { type: 'integer' },
     role: { type: 'string' }, code: { type: 'string' }, link: { type: 'string' },
     cardsBefore: { type: 'integer', description: 'For its teacher: sign-in cards printed before the class came to them, still working until new ones are printed.' },
     madePrivate: { type: 'integer', description: 'For its teacher: slates in the class that the teacher before, who left the school roster, had shared publicly or by link; private now, their links stopped.' },
@@ -149,8 +149,42 @@ export const classesRemoveStudent = defineAction({
   input: { type: 'object', properties: { classId: id, studentId }, required: ['classId', 'studentId'], additionalProperties: false },
   output: classOut,
   audit: INSIDE,
-  tool: { name: 'remove_class_student', title: 'Remove a student from a class', description: 'Remove a student from a class the teacher made; their access ends at once.' },
+  tool: { name: 'remove_class_student', title: 'Remove a student from a class', description: 'Remove a student from a class the teacher made; their access ends at once. No tool ends a whole class: its teacher does that on the Classes page, under Students, with End this class.' },
   handler: (principal, input, { deps }) => rosters(deps).removeStudent(principal, input.classId, input.studentId),
+})
+
+// Ending a class is its teacher's own press, on the Classes page: no tool, no HTTP route, and no agent's token reaches it.
+const byHand = { toolset: 'classes', scope: 'classes:write', principals: ['person'], mounts: { ddp: true } }
+export const classesEnding = defineAction({
+  ...byHand,
+  kind: 'read',
+  id: 'classes.ending',
+  title: 'What ends with a class',
+  description: 'What the class\'s teacher reads before ending it: how many students lose their accounts, who keeps an account of their own, and which of the teacher\'s slates go with the class.',
+  input: { type: 'object', properties: { classId: id }, required: ['classId'], additionalProperties: false },
+  output: {
+    type: 'object',
+    properties: {
+      classId: { type: 'string' }, name: { type: 'string' }, ended: { type: 'boolean' }, key: { type: 'string' }, students: { type: 'integer' }, ownAccounts: { type: 'array', items: { type: 'string' } },
+      slates: { type: 'object', properties: { count: { type: 'integer' }, names: { type: 'array', items: { type: 'string' } } } },
+    },
+    required: ['classId', 'name', 'key', 'students', 'slates'],
+  },
+  handler: (principal, input, { deps }) => rosters(deps).classEnding(principal, input.classId),
+})
+export const classesEnd = defineAction({
+  ...byHand,
+  kind: 'write',
+  id: 'classes.end',
+  title: 'End a class',
+  description: 'End a class the teacher made: its students lose access at once, and their accounts and work are deleted after 30 days. It takes the class\'s name as typed and the key of what classes.ending said.',
+  destructive: true,
+  idempotent: false,
+  successStatus: 200,
+  input: { type: 'object', properties: { classId: id, name: { type: 'string', maxLength: 200 }, key: { type: 'string', maxLength: 200 } }, required: ['classId', 'name', 'key'], additionalProperties: false },
+  output: classOut,
+  audit: INSIDE,
+  handler: (principal, input, { deps }) => rosters(deps).endClass(principal, input),
 })
 
 export const classesRotateCode = defineAction({
@@ -423,6 +457,6 @@ export const rostersExport = defineAction({
 })
 
 export default [
-  classesList, classesGet, classesCreate, classesReadPhoto, classesAddStudents, classesRemoveStudent, classesRotateCode, classesCards, classesCardsPrinted, classesCardsSafe, classesSetGroupWork, classesCopyForward,
+  classesList, classesGet, classesCreate, classesReadPhoto, classesAddStudents, classesRemoveStudent, classesEnding, classesEnd, classesRotateCode, classesCards, classesCardsPrinted, classesCardsSafe, classesSetGroupWork, classesCopyForward,
   rostersStatus, rostersSync, rostersDisconnect, rostersConnectOneRoster, rostersImportCsv, rostersSetPolicy, rostersSetSchoolBand, rostersStudents, rostersDeleteStudent, rostersExport,
 ]

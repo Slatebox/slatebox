@@ -100,7 +100,9 @@ export function deleteTeamState({ implications, failed = false, owner, teamName,
       lines: [
         `${teamName} still has ${count(implications.otherUsers, `other ${people.replace(/s$/, '')}`, `other ${people}`)}${slates}.`,
         `Remove them on the ${noun} page first. Then you can delete the ${noun} here.`,
+        ...(implications.openClasses > 0 ? ['Students of your classes count too. They leave when you end their class, on the Classes page.'] : []),
       ],
+      classes: implications.openClasses > 0,
     }
   }
   // an earlier press is still at it: nothing to press, the page asks again until the team is gone

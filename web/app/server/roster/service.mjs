@@ -58,6 +58,8 @@ const CARDS_DROPPED_MAX = 20
 /** A student's card goes: so do the new ones waiting for them, and what was said about them. */
 /** A row nobody has signed in with (reconcile.mjs usedByStudent), for a write. */
 const NEVER_USED = { claimedAt: null, linkedAt: null }
+/** What a page a student still has open says once their teacher has ended the class. */
+export const CLASS_ENDED = 'Your teacher has ended this class.'
 const CARDS_GONE = { cardHash: '', cardNext: '', cardsWaiting: '', cardsDropped: '' }
 /** The row of a deleted student (tombstone) says nothing of who they were: these are empty, and those are gone. */
 const NOBODY = { userId: null, first: '', last: '', email: null }
@@ -2223,7 +2225,7 @@ export function createRosterService({ stores: allStores, io: server }) {
     const band = ages === '13+' ? '13-17' : 'under13'
     if (treatedAsUnder13(band) && attest !== true) refuse(400, 'attestation_needed', `Tick "${ATTESTATION_TEXT}" to add students under 13.`)
     const connection = await manualConnection(user)
-    if (await classes.countDocuments({ connectionId: connection._id, archivedAt: null }) >= ROSTER_LIMITS.classesPerTeacher) refuse(409, 'class_limit', `You have ${ROSTER_LIMITS.classesPerTeacher} classes. Archive one first.`)
+    if (await classes.countDocuments({ connectionId: connection._id, archivedAt: null }) >= ROSTER_LIMITS.classesPerTeacher) refuse(409, 'class_limit', `You have ${ROSTER_LIMITS.classesPerTeacher} classes. End one first.`)
     const classExternal = `class:${io.newId()}`
     const studentIds = []
     for (const p of list) {
@@ -2346,6 +2348,8 @@ export function createRosterService({ stores: allStores, io: server }) {
       groupWork: row.groupWork === true,
       lastTerm: row.readOnly === true,
       archived: Boolean(row.archivedAt),
+      // its teacher ended it (endClass): the day, and the day it is deleted
+      ...(row.endedWith && row.archivedAt && { ended: { on: new Date(row.archivedAt).toISOString(), until: new Date(deletesAt(row, connection)).toISOString() } }),
       teacher: row.teacherUserId === viewerId,
       hasCode: Boolean(row.codeHash),
       students: (row.studentIds || []).map((id) => people.get(id)).filter((p) => p && !p.tombstone).map((p) => ({
@@ -2960,6 +2964,99 @@ export function createRosterService({ stores: allStores, io: server }) {
     if (!begun) await classes.updateOne({ _id: row._id }, { $push: { removing: { id: studentId, by: principal.userId } } })
     await takeStudentOut(connection, row, studentId, principal.userId)
     return classView(row._id, principal.userId)
+  }
+
+  async function endable(principal, classId) {
+    const row = await classOf(principal, classId)
+    if (row.teacherUserId !== principal.userId) refuse(403, 'teacher_only', 'Only the class\'s teacher can end it.')
+    if (row.source !== 'manual') refuse(409, 'roster_managed', 'Your school\'s roster manages this class. Ask your school to change it there.')
+    return row
+  }
+  /** The teacher's own slates in a class's project and its folders. */
+  async function teachersSlatesIn(row) {
+    if (!slates || !row.projectId) return []
+    const tree = [row.projectId, ...(await projects.find({ rootId: row.projectId }, { projection: { _id: 1 } }).toArray()).map((one) => one._id)]
+    const theirs = await slates.find({ projectId: { $in: tree }, userId: row.teacherUserId }, { projection: { _id: 1, revision: 1, studentTouched: 1, 'options.name': 1 } }).toArray()
+    // one order, so the same slates give the same key
+    return theirs.sort((a, b) => (a._id < b._id ? -1 : 1))
+  }
+  /** What ends with a class now: its students, those with an account of their own, and the teacher's slates a student wrote on (or may have: unknown counts). */
+  async function endingOf(row) {
+    const people = [...(await userIdsOf(await connections.findOne({ _id: row.connectionId }), row.studentIds || [])).values()].filter((one) => !one.tombstone)
+    const own = await ownRows(people)
+    const goes = []
+    for (const slate of await teachersSlatesIn(row)) if (!(await heldSlatesNow().noStudentWrote(slate._id, row.teacherUserId, slate.revision, slate.studentTouched === true))) goes.push(slate)
+    const ids = goes.map((one) => one._id)
+    return {
+      ids,
+      key: hashOf(io.codeKey, 'end-class', JSON.stringify([row._id, [...(row.studentIds || [])].sort(), ids])),
+      students: people.length - own.size,
+      ownAccounts: people.filter((one) => own.has(one._id)).map((one) => studentName(one)),
+      slates: { count: goes.length, names: goes.slice(0, 5).map((one) => one.options?.name || 'Untitled slate') },
+    }
+  }
+  /** What the teacher reads before they end a class (classes.ending). */
+  async function classEnding(principal, classId) {
+    const row = await endable(principal, classId)
+    const { ids, ...said } = await endingOf(row)
+    return { classId: row._id, name: row.name, ended: Boolean(row.archivedAt), ...said }
+  }
+  /**
+   * The teacher's slates in a class they ended that they were not told would go with it (endedWith) leave its project and
+   * stay theirs: as it ends, and again before the project is deleted, for one put in since.
+   */
+  async function keepTeachersSlates(row) {
+    if (!Array.isArray(row.endedWith)) return
+    for (const slate of await teachersSlatesIn(row)) {
+      if (row.endedWith.includes(slate._id)) continue
+      await io.keepClassMark?.(slate._id)
+      await slates.updateOne({ _id: slate._id, userId: row.teacherUserId }, { $set: { projectId: null }, $inc: { sharingRevision: 1 } })
+    }
+  }
+  /**
+   * A teacher ends a class they typed: everyone in it is out at once, as each would be by hand (takeStudentOut), and the
+   * class is closed. Its 30 days start now (retention.mjs goneSince). Nothing opens it again: it does not say it went out
+   * with its list (outWithList), so a list that goes on after all leaves it closed (bringBack). Marked first (ending): one
+   * that stops half way is finished when it is asked again, or by the daily sweep. Asked again later, it changes nothing.
+   */
+  async function endClass(principal, { classId, name, key }) {
+    const row = await endable(principal, classId)
+    if (!row.ending && !row.archivedAt) {
+      if (titleOf(name) !== titleOf(row.name)) refuse(400, 'name_needed', `Type the class's name, ${row.name}, to end it.`)
+      // what the window said is what ends: a student added or a slate written on since then is shown first
+      const now = await endingOf(row)
+      if (now.key !== key) refuse(409, 'class_changed', 'The class has changed since. Read what ends now, then end it.')
+      await classes.updateOne({ _id: row._id, archivedAt: null, ending: { $exists: false }, studentIds: row.studentIds || [] }, { $set: { ending: { by: principal.userId, at: at() }, endedWith: now.ids } })
+      if (!(await classes.countDocuments({ _id: row._id, $or: [{ ending: { $exists: true } }, { archivedAt: { $ne: null } }] }))) refuse(409, 'class_changed', 'The class has changed since. Read what ends now, then end it.')
+    }
+    const marked = await classes.findOne({ _id: row._id })
+    if (marked?.ending) await finishEnding(await connections.findOne({ _id: row.connectionId }), marked)
+    return classView(row._id, principal.userId)
+  }
+  async function finishEnding(connection, row) {
+    const { by, at: when } = row.ending
+    const ids = row.studentIds || []
+    // their places first, then the class says it is closed (a student being taken out by hand keeps that mark: the sweep
+    // finishes it by itself)
+    if (!row.archivedAt) await closeClass(connection, row, when)
+    await classes.updateOne({ _id: row._id }, { $unset: { ...NO_CODE, hadPlace: '' } })
+    await keepTeachersSlates(row)
+    const theirs = { connectionId: connection._id, externalId: { $in: ids }, role: 'student' }
+    await identities.updateMany({ ...theirs, archivedAt: null }, { $set: { archivedAt: when } })
+    await identities.updateMany(theirs, { $unset: CARDS_GONE })
+    const people = (await identities.find(theirs).toArray()).filter((one) => one.userId)
+    // (a person's own account is never written on: updateStudentAccount)
+    for (const one of people) {
+      if (!(await updateStudentAccount(one, { $set: { 'classroom.archivedAt': one.archivedAt } }))) continue
+      await io.sessionsEndWith?.(one.userId, CLASS_ENDED)
+      await io.endSessions?.(one.userId)
+    }
+    const userIds = people.map((one) => one.userId)
+    if (userIds.length) await settleTeams(connection._id, { only: userIds, byHand: true })
+    for (const userId of userIds) if (row.orgId && !(await hasClassIn(userId, row.orgId))) await io.forgetLeft?.(userId, row.orgId)
+    // the mark goes last, and whoever takes it off writes the log's one line (two presses at the same moment)
+    const last = await classes.updateOne({ _id: row._id, ending: { $exists: true } }, { $unset: { ending: '' } })
+    if (last.matchedCount) await record({ action: 'class.ended', orgId: row.orgId, actor: { kind: 'person', userId: by }, target: { type: 'project', id: row.projectId, name: row.name }, details: { count: ids.length } })
   }
 
   /** Group work on or off for a class (classmates see each other's first name and last initial). A locked district policy wins. */
@@ -3804,6 +3901,7 @@ export function createRosterService({ stores: allStores, io: server }) {
       await settleAccounts(connection)
       for (const row of await unopened(connection)) if (row.seating) await openClass(connection, row)
       for (const row of await classes.find({ connectionId: connection._id, removing: { $exists: true } }).toArray()) for (const { id, by } of row.removing) await takeStudentOut(connection, row, id, by)
+      for (const row of await classes.find({ connectionId: connection._id, ending: { $exists: true } }).toArray()) await finishEnding(connection, row)
       // a class goes to the teacher the roster names once they can take it, an uploaded file's too, which has no sync to
       // come: not while a stop waits for a person (the list may not be whole), and never a teacher's own classes
       if (!connection.stopped?.key && !ownRoster(connection)) {
@@ -3858,6 +3956,7 @@ export function createRosterService({ stores: allStores, io: server }) {
         // what a teacher who left made alone in it goes to their own trash with it; the rest goes with the class (held-slates.mjs);
         // a teacher's own class whose project is someone else's by now: the class goes, the project stays (ownersProject)
         if (await ownersProject(connection, projectId)) {
+          for (const row of rows.filter((one) => one.projectId === projectId)) await keepTeachersSlates(row)
           await heldSlatesNow().beforeClassDeleted(projectId)
           await io.deleteProject?.(projectId)
         }
@@ -3914,7 +4013,7 @@ export function createRosterService({ stores: allStores, io: server }) {
   return Object.freeze({
     teacherGone, classesEndingWith,
     run, connectOneRoster, importCsv, syncNow, status, opensFromPortal, disconnect, setPolicy, setCertificateMoves, setSchoolBand, studentsOf, deleteStudent, exportAll, deletionConfirmation,
-    createClass, readPhoto, listClasses, closeMoved, sameStudent, sameAfterAll, sameAfterAllOf, sameStaff, confirmRenamed, cardsPrinted, cardsNotPrinted, cardsSafe, confirmRemoval, confirmGone, putBack, unattendedRosters, missingDistricts, confirmDistricts, heldOwnLists, confirmOwnLists, rotateCode, cards, addStudents, removeStudent, setGroupWork, copyForward,
+    createClass, classEnding, endClass, readPhoto, listClasses, closeMoved, sameStudent, sameAfterAll, sameAfterAllOf, sameStaff, confirmRenamed, cardsPrinted, cardsNotPrinted, cardsSafe, confirmRemoval, confirmGone, putBack, unattendedRosters, missingDistricts, confirmDistricts, heldOwnLists, confirmOwnLists, rotateCode, cards, addStudents, removeStudent, setGroupWork, copyForward,
     lookupCode, claimSeat, signInWithCard, cardName, signInRostered, linkAccount, schoolOf, upsertVendorDistrict, vendorDropped,
     dueForSync, sweep, teacherTeam,
     classView: (principal, classId) => classOf(principal, classId).then((row) => classView(row._id, principal.userId)),

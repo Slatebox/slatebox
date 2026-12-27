@@ -7,7 +7,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { DISCONNECT_QUESTION, removeFromClassQuestion, studentSlatesLine, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, classLine, copyTargets, itNote, newVerifier, readClassLink, readFragment, signInProblem, startUrl, SIGNIN_PROBLEMS } from '../web/app/imports/ui/classes/school-signin.mjs'
+import { DISCONNECT_QUESTION, classNameTyped, endClassLines, endedNote, endsElsewhereNote, removeFromClassQuestion, studentSlatesLine, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, classLine, copyTargets, itNote, newVerifier, readClassLink, readFragment, signInProblem, startUrl, SIGNIN_PROBLEMS } from '../web/app/imports/ui/classes/school-signin.mjs'
 import { CLASSES_END } from '../web/app/imports/ui/components/teams/team-settings-model.mjs'
 import { createSchoolSignIn, redirectUriOf, schoolProviders } from '../web/app/server/roster/school-signin.mjs'
 import { cleverEnabled, isCleverEnabled, setCleverEnabled, setRosterVendorApps, rosterVendorApps } from '../web/app/server/roster/vendor-apps.mjs'
@@ -269,4 +269,29 @@ test('a roster that never comes whole: the card says since when, and what the sc
   assert.match(note.text, /^Since 2026-12-01, .*nobody who left is removed/)
   assert.match(note.after, /support.*every list/)
   assert.match(partialNote({ since: '2026-12-01T10:00:00Z', file: true }).after, /^Export/)
+})
+
+test('the window before a class ends: what happens now, in 30 days, and which of the teacher\'s slates go', () => {
+  const none = { count: 0, names: [] }
+  const many = endClassLines({ students: 24, ownAccounts: ['Robin O.'], slates: { count: 7, names: ['A', 'B', 'C', 'D', 'E'] } })
+  assert.equal(many.now, 'Now: its 24 students are signed out and lose access to the class.')
+  assert.match(many.later, /^In 30 days: their accounts and work are deleted\. /)
+  assert.equal(many.own, 'Robin O. keeps their own account and slates.')
+  assert.equal(many.slates, '7 of your slates go with the class then, because a student wrote on them or may have: A, B, C, D, E and 2 more. If you delete the team before then, they go at once. Your other slates in it move to My slates.')
+  const one = endClassLines({ students: 1, slates: { count: 1, names: ['Plan'] } })
+  assert.equal(one.now, 'Now: its student is signed out and loses access to the class.')
+  assert.equal(one.own, null)
+  assert.match(one.slates, /^One of your slates goes with the class then, because a student wrote on it or may have: Plan\. If you delete the team before then, it goes at once\. /)
+  const empty = endClassLines({ students: 0, slates: none })
+  assert.equal(empty.later, 'In 30 days: the class is deleted.')
+  assert.match(empty.slates, /stay yours/)
+  assert.match(endClassLines({ students: 2, ownAccounts: ['Robin O.', 'Kim R.'], slates: none }).own, /^Robin O\. and Kim R\. keep /)
+})
+
+test('the class\'s name has to be typed as it is, and a class from a school\'s list says where it ends', () => {
+  assert.equal(classNameTyped(' Room  4 ', 'Room 4'), true)
+  for (const typed of ['', 'room 4', 'Room', 'Room 44', undefined]) assert.equal(classNameTyped(typed, 'Room 4'), false)
+  assert.equal(classNameTyped('', ''), false)
+  assert.equal(endsElsewhereNote('Clever'), 'This class comes from your school\'s list (Clever). It ends when the list no longer has it.')
+  assert.match(endedNote({ on: '2026-12-27T12:00:00Z', until: '2027-01-26T12:00:00Z' }), /^You ended this class on December 27, 2026\. It is deleted on January 26, 2027, /)
 })

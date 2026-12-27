@@ -186,12 +186,12 @@ export function createHeldSlates({ slates, slateTrash = null, slateAccess = null
    * student is named on it. Unknown is no.
    */
   // marked: a student's account was deleted after they touched it (student-marks.mjs)
-  async function madeAlone(slateId, ownerId, revision, marked = false) {
+  async function madeAlone(slateId, ownerId, revision, marked = false, { orNamed = true } = {}) {
     if (marked || !ownerId || !events || !users || !comments) return false
     const changes = await events.find({ slateId }, { projection: { 'actor.userId': 1 } }).toArray()
     if (changes.length < (revision || 0)) return false
     const others = new Set(changes.map((one) => one.actor?.userId ?? null).filter((id) => id !== ownerId))
-    const named = slateAccess ? (await slateAccess.find({ slateId, userId: { $ne: null } }, { projection: { userId: 1 } }).toArray()).map((one) => one.userId).filter((id) => id !== ownerId) : []
+    const named = slateAccess && orNamed ? (await slateAccess.find({ slateId, userId: { $ne: null } }, { projection: { userId: 1 } }).toArray()).map((one) => one.userId).filter((id) => id !== ownerId) : []
     const said = (await comments.find({ slateId }, { projection: { createdByUserId: 1 } }).toArray()).map((one) => one.createdByUserId ?? null).filter((id) => id !== ownerId)
     // a change or a comment by nobody we know (a guest) counts as a student's
     if (others.has(null) || said.includes(null)) return false
@@ -201,6 +201,9 @@ export function createHeldSlates({ slates, slateTrash = null, slateAccess = null
     const accounts = await users.find({ _id: { $in: ids } }, { projection: { 'classroom.student': 1 } }).toArray()
     return accounts.length === ids.length && !accounts.some((one) => one.classroom?.student === true)
   }
+
+  /** Whether no student ever wrote on it, changes and comments: one only named on it wrote nothing. Unknown is no. */
+  const noStudentWrote = (slateId, ownerId, revision, marked) => madeAlone(slateId, ownerId, revision, marked, { orNamed: false })
 
   /**
    * A class's project is about to be deleted, at the end (service.mjs sweep): its held slates (and trash rows) the person
@@ -250,5 +253,5 @@ export function createHeldSlates({ slates, slateTrash = null, slateAccess = null
     return back
   }
 
-  return Object.freeze({ survey, settle, release, forgetOwner, markTouched, beforeClassDeleted })
+  return Object.freeze({ survey, settle, release, forgetOwner, markTouched, beforeClassDeleted, noStudentWrote })
 }
