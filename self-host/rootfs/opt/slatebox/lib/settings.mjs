@@ -42,7 +42,46 @@ export const SETTINGS = Object.freeze([
   // Picture search in the open collections (web/app/server/pictures): on by default, needs no key; off, no search leaves
   // this server and people upload their own pictures.
   'SLATEBOX_PICTURE_SEARCH',
+  // Passed on to the app as they are (PASSED_ON below says what each may be).
+  // Music and sounds in presentations (docs/presentation-sound.md): on by default, silent until somebody turns a slate's sound on.
+  // The key, with settings.music.on, lets people describe music of their own.
+  'SLATEBOX_PRESENTATION_SOUND', 'SLATEBOX_MUSIC_GOOGLE_KEY',
+  // Share of voice (docs/share-of-voice.md): off here until this is on, and then with web search unless that is off.
+  'SLATEBOX_SHARE_OF_VOICE', 'SLATEBOX_SHARE_OF_VOICE_WEB',
+  // A Slatebox Cloud token, to copy the courses that need an account there (docs/library-package.md).
+  'SLATEBOX_LIBRARY_TOKEN',
+  // This server's own Canva integration (docs/canva.md) and its own AWS account's reader (docs/infra-aws.md).
+  'SLATEBOX_CANVA_CLIENT_ID', 'SLATEBOX_CANVA_CLIENT_SECRET',
+  'SLATEBOX_AWS_PRINCIPAL_ARN', 'SLATEBOX_AWS_ACCESS_KEY_ID', 'SLATEBOX_AWS_SECRET_ACCESS_KEY',
 ])
+/**
+ * The settings the app reads from its environment by the same name, and that nothing else here needs: the words a switch may
+ * be, or null for a value of the operator's own, a key or a token among them. Such a value goes into app.env (0600) alone: it
+ * is never printed, not even when it is refused.
+ */
+export const PASSED_ON = Object.freeze({
+  SLATEBOX_PRESENTATION_SOUND: Object.freeze(['on', 'off', '1', '0', 'true', 'false']),
+  SLATEBOX_MUSIC_GOOGLE_KEY: null,
+  SLATEBOX_SHARE_OF_VOICE: Object.freeze(['on', 'off']),
+  SLATEBOX_SHARE_OF_VOICE_WEB: Object.freeze(['on', 'off']),
+  SLATEBOX_LIBRARY_TOKEN: null,
+  SLATEBOX_CANVA_CLIENT_ID: null,
+  SLATEBOX_CANVA_CLIENT_SECRET: null,
+  SLATEBOX_AWS_PRINCIPAL_ARN: null,
+  SLATEBOX_AWS_ACCESS_KEY_ID: null,
+  SLATEBOX_AWS_SECRET_ACCESS_KEY: null,
+})
+/** → { env } for app.env, only what was set, or { problem } (the sentence configure.mjs stops with). */
+export function passedOn(setting) {
+  const env = {}
+  for (const [name, words] of Object.entries(PASSED_ON)) {
+    const value = setting(name)
+    if (value === undefined) continue
+    if (words && !words.includes(value.toLowerCase())) return { problem: `${name} is on or off` }
+    env[name] = value
+  }
+  return { env }
+}
 export const DATABASE_SETTINGS = Object.freeze(['MONGO_URL', 'MONGO_OPLOG_URL'])
 // One key variable per provider in SLATEBOX_AI_PROVIDERS (its keyEnv), never listed by name.
 export const PROVIDER_KEY = /^SLATEBOX_AI_KEY_[A-Z0-9_]{1,40}$/

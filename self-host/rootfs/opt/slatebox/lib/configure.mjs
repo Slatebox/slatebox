@@ -11,7 +11,7 @@ import {
 import { appSettings as ssoAppSettings, issuerFor, keycloakEnv, ssoMode } from './sso.mjs'
 import { operatorAI } from './ai-config.mjs'
 import { phoneSettings, ssoAdminWithTunnel } from './phones.mjs'
-import { DATABASE_SETTINGS, PROVIDER_KEY, SETTINGS as KNOWN, auditRetention, reviewRetention, runtimeFacts, telemetrySetting } from './settings.mjs'
+import { DATABASE_SETTINGS, PROVIDER_KEY, SETTINGS as KNOWN, auditRetention, passedOn, reviewRetention, runtimeFacts, telemetrySetting } from './settings.mjs'
 
 // Payments and metering run only on Slatebox Cloud, under its signed license: a self-hosted
 // Slatebox is never a paid service, so its settings cannot switch them on.
@@ -292,6 +292,9 @@ function main() {
   if (acmeCa) parseUrl('SLATEBOX_ACME_CA', acmeCa, ['https:'])
   const wsUrl = `${url.protocol === 'https:' ? 'wss:' : 'ws:'}//${url.host}${RELAY_PATH}`
 
+  const passed = passedOn(setting)
+  if (passed.problem) throw new Plain(passed.problem)
+
   const mailUrl = setting('SLATEBOX_MAIL_URL')
   if (mailUrl) parseUrl('SLATEBOX_MAIL_URL', mailUrl, ['smtp:', 'smtps:'])
   const mailFrom = mailSender(mailUrl)
@@ -399,6 +402,7 @@ function main() {
     // the Slatebox library: off fetches nothing (the image's snapshot answers); another origin reads that server's catalog
     ...repoMapEnv(),
     ...pictureSearchEnv(),
+    ...passed.env,
     ...(library.sync && { SLATEBOX_LIBRARY_SYNC: library.sync }),
     ...(library.origin && { SLATEBOX_LIBRARY_ORIGIN: library.origin }),
   }))

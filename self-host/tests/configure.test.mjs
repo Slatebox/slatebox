@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { IMAGE, ok } from './lib.mjs'
+import { PASSED_ON } from '../rootfs/opt/slatebox/lib/settings.mjs'
 
 const LIB = fileURLToPath(new URL('../rootfs/opt/slatebox/lib', import.meta.url))
 const SEP = '\u001e'
@@ -22,14 +23,15 @@ async function configure(env) {
     `printf '%s${SEP}' "$code"`,
     `cat /run/slatebox-test.log; printf '${SEP}'`,
     // What the app process gets from app.env, with the container's own environment left out.
-    `[ -f /run/slatebox/app.env ] && env -i sh -c 'set -a; . /run/slatebox/app.env; set +a; node -e "process.stdout.write(JSON.stringify({ key: process.env.SLATEBOX_KEY_ENCRYPTION_KEY ?? null, settings: process.env.METEOR_SETTINGS, pictures: process.env.SLATEBOX_PICTURE_SEARCH ?? null, own: process.env.SLATEBOX_OWN_DATABASE ?? null, maps: [process.env.SLATEBOX_REPO_MAP ?? null, process.env.SLATEBOX_REPO_MAP_BLOCKED ?? null], oplog: process.env.MONGO_OPLOG_URL ? process.env.MONGO_OPLOG_URL.split(String.fromCharCode(64)).pop() : null }))"'; printf '${SEP}'`,
+    `[ -f /run/slatebox/app.env ] && env -i sh -c 'set -a; . /run/slatebox/app.env; set +a; node -e "process.stdout.write(JSON.stringify({ named: Object.fromEntries(Object.entries(process.env).filter(([name]) => /^SLATEBOX_/.test(name))), key: process.env.SLATEBOX_KEY_ENCRYPTION_KEY ?? null, settings: process.env.METEOR_SETTINGS, pictures: process.env.SLATEBOX_PICTURE_SEARCH ?? null, own: process.env.SLATEBOX_OWN_DATABASE ?? null, maps: [process.env.SLATEBOX_REPO_MAP ?? null, process.env.SLATEBOX_REPO_MAP_BLOCKED ?? null], oplog: process.env.MONGO_OPLOG_URL ? process.env.MONGO_OPLOG_URL.split(String.fromCharCode(64)).pop() : null }))"'; printf '${SEP}'`,
     'ls -A /data/secrets 2>/dev/null | wc -l',
+    `printf '${SEP}'; stat -c %a /run/slatebox/app.env 2>/dev/null || true`,
   ].join('; ')
   const out = await ok(['run', '--rm', '--network', 'none',
     '--tmpfs', '/data:mode=1777', '--tmpfs', '/run:mode=1777',
     '-v', `${LIB}:/opt/slatebox/lib:ro`, ...envArgs, '--entrypoint', 'sh', IMAGE, '-c', script])
-  const [code, log, app, secretFiles] = out.split(SEP)
-  return { code: Number(code), log, app: app ? JSON.parse(app) : null, secretFiles: Number(secretFiles.trim()) }
+  const [code, log, app, secretFiles, mode] = out.split(SEP)
+  return { code: Number(code), log, app: app ? JSON.parse(app) : null, secretFiles: Number(secretFiles.trim()), mode: mode.trim() }
 }
 
 test('SLATEBOX_KEY_ENCRYPTION_KEY reaches the app through app.env and is never printed', async () => {
@@ -59,6 +61,25 @@ test('SLATEBOX_PICTURE_SEARCH reaches the app as it was set, and only when it wa
   const wrong = await configure({ SLATEBOX_PICTURE_SEARCH: 'maybe' })
   assert.notEqual(wrong.code, 0)
   assert.match(wrong.log, /SLATEBOX_PICTURE_SEARCH is on or off/)
+})
+
+test('the settings the app reads itself (PASSED_ON) reach it as they were set, only when they were, and what is the operator\'s own is never printed', async () => {
+  const given = Object.fromEntries(Object.entries(PASSED_ON).map(([name, words]) => [name, words ? words[1] : `own-${randomBytes(12).toString('hex')} it's "$HOME"`]))
+  const run = await configure(given)
+  assert.equal(run.code, 0, run.log)
+  for (const [name, value] of Object.entries(given)) {
+    assert.equal(run.app.named[name], value, name)
+    if (PASSED_ON[name]) continue
+    assert.ok(!run.log.includes(value) && !run.log.includes(value.slice(4, 28)), `${name} is not in the log`)
+    assert.ok(!run.app.settings.includes(value.slice(4, 28)), `${name} is not in the app settings`)
+  }
+  assert.equal(run.mode, '600')
+  const none = await configure({})
+  for (const name of Object.keys(PASSED_ON)) assert.equal(none.app.named[name], undefined, name)
+  const wrong = await configure({ SLATEBOX_PRESENTATION_SOUND: 'maybe', SLATEBOX_MUSIC_GOOGLE_KEY: 'own-secret-value' })
+  assert.notEqual(wrong.code, 0)
+  assert.match(wrong.log, /SLATEBOX_PRESENTATION_SOUND is on or off/)
+  assert.doesNotMatch(wrong.log, /own-secret-value/)
 })
 
 test('SLATEBOX_KEY_ENCRYPTION_KEY may be given in URL-safe base64 without padding', async () => {

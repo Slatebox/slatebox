@@ -101,6 +101,13 @@ Every setting is optional and is given with `-e NAME=value`.
 | `SLATEBOX_MOBILE` | `on` or `off`: the Slatebox phone app. It needs an `https://` `SLATEBOX_URL` with a public name (never `http://` or localhost). Left out, a tunnel starts with phones on, and any other public https address lets an admin turn them on in Admin › Phones. `off` is final. Phones sign in on this server's own page; slates stay on this server and the app keeps a small offline copy. |
 | `SLATEBOX_SIGNUP` | `invite` or `open`: who can make an account. `invite`: only people a team invites (plus single sign-on, as `SLATEBOX_SSO_DEFAULT_ROLE` says); no guests. Left out: `invite` with a tunnel, `open` otherwise. |
 | `SLATEBOX_PICTURE_SEARCH` | `off`: nobody here can search for pictures and no search leaves this server; people still upload their own. Default `on`. See [Finding pictures](#finding-pictures). |
+| `SLATEBOX_PRESENTATION_SOUND` | `off`: presentations on this server have no music and no sounds. Default `on`: people can add them, and a presentation is silent until somebody does. |
+| `SLATEBOX_MUSIC_GOOGLE_KEY` | A Google AI key, used for music only. With `"music":{"on":true}` in `SLATEBOX_SETTINGS`, people can have music made from a description. Without it they choose from the pieces that come with Slatebox. See [Music and sounds](../docs/presentation-sound.md). |
+| `SLATEBOX_SHARE_OF_VOICE` | `on`: Admin › Overview can ask your AI models how often they name Slatebox. Default `off`. See [Share of voice](../docs/share-of-voice.md). |
+| `SLATEBOX_SHARE_OF_VOICE_WEB` | `off`, with `SLATEBOX_SHARE_OF_VOICE=on`: no question is asked with web search. |
+| `SLATEBOX_LIBRARY_TOKEN` | A Slatebox Cloud API token (read only is enough), to copy the library's courses that need an account there. An administrator can add one in Admin › Library instead. |
+| `SLATEBOX_CANVA_CLIENT_ID`, `SLATEBOX_CANVA_CLIENT_SECRET` | Your own Canva integration, both or neither. An administrator can enter them in Admin › AI control › Integration apps instead. See [Canva](../docs/canva.md). |
+| `SLATEBOX_AWS_PRINCIPAL_ARN`, `SLATEBOX_AWS_ACCESS_KEY_ID`, `SLATEBOX_AWS_SECRET_ACCESS_KEY` | The reader in your own AWS account, for architecture slates drawn from it. See [AWS](../docs/infra-aws.md). |
 | `SLATEBOX_REPO_MAP` | `on` turns on maps of public GitHub repositories at `/map`, for anyone who can open this server. Default `off`. Making one reads github.com from this server; with no internet access the page says so. `SLATEBOX_REPO_MAP_BLOCKED` names repositories (`owner/repo`) or owners with no map, separated by commas. See [docs/repo-maps.md](../docs/repo-maps.md). |
 
 A misspelled setting, or one in lower case, stops the container with the list
