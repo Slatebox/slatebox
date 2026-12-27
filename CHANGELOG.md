@@ -20,16 +20,24 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Changed
+
+- **Glass, metal, glossy and glowing notes show in 3D right away.** A surface you choose under **Surface** changes the note in 3D as soon
+  as you choose it, on a computer and on a phone. Before, it showed only when you presented. You see through glass, and its words stay
+  readable, also when you present. GLB and USDZ files keep the surface; files to print or cut are the same as before. The list under
+  **Shape** now says which shapes show only when presenting, and on a phone the note you choose moves up from under its card.
+
+### Fixed
+
+- **A design with several pages keeps a clean slate name when you change a name on it.** Changing "Wren" to "Wren & Otis" in Ask Slatebox
+  put the new words into the slate's name once for every page. Now they go in once, and Undo takes them out again.
+
 ## [2.84.1] - 2026-12-27
 
 ### Highlights
 
 #### Changed
 
-- **Glass, metal, glossy and glowing notes show in 3D right away.** A surface you choose under **Surface** changes the note in 3D as soon
-  as you choose it, on a computer and on a phone. Before, it showed only when you presented. You see through glass, and its words stay
-  readable, also when you present. GLB and USDZ files keep the surface; files to print or cut are the same as before. The list under
-  **Shape** now says which shapes show only when presenting, and on a phone the note you choose moves up from under its card.
 - **Notes removed by mistake can be put back.** When all or most of a slate's notes are removed at once, they stay in Versions
   for three days. The slate's owner and its project's managers can put them back; whatever is on the slate now, a board too,
   stays as it is. On class slates, only the teacher can bring them back.

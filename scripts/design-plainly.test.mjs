@@ -21,6 +21,7 @@ const MADE = {
   party: ['invitation', 'toasted', 'Birthday party for Leo, turning 5, Saturday January 16 at 2 pm, 14 Elm Street, RSVP to 555 0142'],
   ageless: ['invitation', 'toasted', 'birthday party for Sam sunday 2pm'],
   wedding: ['invitation', 'reef-knot', 'Wedding of Priya and Daniel, June 12, 2027 at 4 pm, Hillcrest Farm, reply by May 1'],
+  anna: ['invitation', 'reef-knot', 'Wedding of Anna and Jo, June 12, 2027 at 4 pm, Ann Street Hall, reply by May 1'],
   sale: ['flyer', 'big-words', 'Spring sale at Fern & Fig, March 6, 10 am to 4 pm, 20% off all plants, 210 Main Street'],
   bake: ['flyer', 'big-words', 'Bake sale, cookies $2, brownies $4, Friday May 7, 3 to 5 pm, School gym'],
   plain: ['flyer', 'big-words', 'Spring sale, March 6, 10 am to 4 pm, 210 Main Street'],
@@ -245,6 +246,37 @@ test('the slate goes on being called by what its design says, and a name somebod
   let two = 'Priya and Daniel, invitation'
   await (await opened('wedding', { named(to) { if (to) two = to; return two } })).ask('change Daniel to Dan')
   assert.equal(two, 'Priya and Dan, invitation')
+})
+test('one change of a name is one change of the slate\'s name, on however many pages of the design it stands', async () => {
+  /** What the slate is called after one note is told to say something else, and after its Undo. */
+  const told = async (nodes, slate, note, words, made) => {
+    const w = world({ nodes, host: { pageInView: () => pages(nodes)[0].id, made: () => ({ starter: '', told: '', ...made }), now: () => NOW, named(to) { if (to) slate = to; return slate } } })
+    await w.ask(`change it to "${words}"`, [note.id])
+    const after = slate
+    assert.ok(readPages(w.nodes()).every((page) => page.parts.some((o) => wordsOf(o).replace(/^& /, '') === words)), `every page says ${words}: ${JSON.stringify(readPages(w.nodes()).map(lines))}`)
+    await w.ask('undo that')
+    return [after, slate]
+  }
+  const pages = (nodes) => readPages(nodes), saying = (nodes, words) => pages(nodes)[0].parts.find((o) => wordsOf(o) === words)
+  /** The same design with as many pages as asked for. */
+  const paged = (nodes, many) => { const [one] = pages(nodes), own = nodes.filter(({ options: o }) => o.id === one.id || o.pageId === one.id); return Array.from({ length: many }, (_, n) => own.map((node) => ({ ...node, options: { ...node.options, id: `${node.options.id}-${n}`, xPos: (node.options.xPos ?? node.options.x) + n * 2000, ...(node.options.x !== undefined && { x: node.options.x + n * 2000 }), ...(node.options.pageId ? { pageId: `${one.id}-${n}` } : { pageSet: 'many', pageIndex: n }) } }))).flat() }
+  const wedding = (await opened('wedding')).nodes(), [make, , text] = MADE.wedding, made = { make, text }
+  // the new name holds the old one: said once, on two pages and on five
+  for (const nodes of [wedding, paged(wedding, 1), paged(wedding, 5)]) assert.deepEqual(await told(nodes, 'Priya and Daniel, invitation', saying(nodes, 'Priya'), 'Priya & Dan', made), ['Priya & Dan and Daniel, invitation', 'Priya and Daniel, invitation'], `${pages(nodes).length} pages`)
+  assert.equal(pages(paged(wedding, 5)).length, 5)
+  // two of one name: the one that was changed
+  const twins = wedding.map((node) => (node.options.text === '& Daniel' ? { ...node, options: { ...node.options, text: '& Priya' } } : node)), both = { make, text: text.replace('Daniel', 'Priya') }
+  assert.deepEqual(await told(twins, 'Priya and Priya, invitation', saying(twins, 'Priya'), 'Ana', both), ['Ana and Priya, invitation', 'Priya and Priya, invitation'])
+  assert.deepEqual(await told(twins, 'Priya and Priya, invitation', saying(twins, '& Priya'), 'Ana', both), ['Priya and Ana, invitation', 'Priya and Priya, invitation'])
+})
+test('words that are not in the slate\'s name, or only inside another word of it, leave it alone', async () => {
+  for (const [from, to] of [['Ann Street Hall', 'Oak Farm'], ['Ann Street Hall', 'Bea Street Hall'], ['Ann', 'Bea']]) {
+    let slate = 'Anna and Jo, invitation'
+    const w = await opened('anna', { named(name) { if (name) slate = name; return slate } })
+    await w.ask(`change ${from} to ${to}`)
+    assert.ok(w.all().flat().includes(from === 'Ann' ? 'Bea Street Hall' : to), `${from} to ${to}: ${JSON.stringify(w.all()[0])}`)
+    assert.equal(slate, 'Anna and Jo, invitation', `${from} to ${to}`)
+  }
 })
 test('on a phone that only shows the slate, a change asked for says to tap Edit, and a question does not', async () => {
   const w = await opened('party')

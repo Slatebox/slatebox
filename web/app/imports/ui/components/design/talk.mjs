@@ -649,15 +649,23 @@ export function createDesignTalk(host) {
     const lib = await host.starters(), given = lib?.calledFrom?.(made.make, lib.startersFit(made.make, made.text ?? '').said)
     if (from !== given && from !== memory.called) return
     const line = (words) => String(words ?? '').replace(/\s+/g, ' ').trim(), says = (one) => line(JSON.parse(one?.says ?? '[""]')[0]).replace(/^& /, '')
-    let to = from
-    for (const [id, one] of looksNow()) {
-      const [old, now] = [says(was.get(id)), says(one)]
-      if (!old || !now || old === now) continue
+    const now = looksNow(), pageOf = new Map(optionsOf(host.nodes()).map((o) => [o.id, o.pageId])), changes = []
+    for (const [id, one] of now) {
+      const [old, said] = [says(was.get(id)), says(one)]
+      if (!old || !said || old === said) continue
       // the words that changed, whole: "Leo" for "Teo", and "Otis" for "Otto" inside a line
-      const [a, b] = [old, now].map((words) => words.split(' ')), head = a.findIndex((word, i) => word !== b[i]), tail = [...a].reverse().findIndex((word, i) => word !== b[b.length - 1 - i])
+      const [a, b] = [old, said].map((words) => words.split(' ')), head = a.findIndex((word, i) => word !== b[i]), tail = [...a].reverse().findIndex((word, i) => word !== b[b.length - 1 - i])
       const piece = head < 0 || tail < 0 ? '' : a.slice(head, a.length - tail).join(' '), next = b.slice(head, b.length - tail).join(' ')
-      for (const [x, y] of [[old, now], [piece, next]]) { const at = x && y ? wordAt(to, x) : -1; if (at >= 0 && /\p{L}{2}/u.test(x)) { to = to.slice(0, at) + y + to.slice(at + x.length); break } }
+      const [x, y] = [[old, said], [piece, next]].find(([x, y]) => x && y && /\p{L}{2}/u.test(x) && wordAt(from, x) >= 0) ?? []
+      if (!x) continue
+      const places = []
+      for (let at = wordAt(from, x), past = 0; at >= 0; at = wordAt(from.slice(past), x)) { places.push(past + at); past += at + x.length }
+      // two of one name on a page and in the slate's name: the first is the first, the second the second
+      const alike = [...now.keys()].filter((other) => pageOf.get(other) === pageOf.get(id) && wordAt(says(was.get(other)), x) >= 0), nth = Math.min(alike.indexOf(id), places.length - 1)
+      // read from the name as it was, each place once: what every page of a design says is one change of its name
+      places.forEach((at, i) => { if (Math.min(i, alike.length - 1) === nth && !changes.some((one) => at < one.end && one.at < at + x.length)) changes.push({ at, end: at + x.length, y }) })
     }
+    const to = changes.sort((a, b) => b.at - a.at).reduce((name, { at, end, y }) => name.slice(0, at) + y + name.slice(end), from)
     if (to === from || to.length > 80) return
     memory.called = to
     host.named(to)
