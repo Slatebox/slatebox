@@ -138,10 +138,15 @@ test('a Gamma doc: the card waits while Gamma makes it, speaks of no new tab, an
   const link = 'https://gamma.app/docs/abc123'
   let now = waiting
   answers = { 'places.run': { cards: [waiting] }, 'connectors.approve': () => ({ card: now }), 'connectors.outsideActions': () => ({ cards: [now] }) }
-  // the card's 3 seconds between looks, run by hand
+  // the card's 3 seconds between looks, run by hand; one it calls off is gone, as with the real timer
   const looks = []
-  const real = globalThis.setTimeout
-  globalThis.setTimeout = (fn, ms, ...rest) => (ms === 3000 ? looks.push(fn) : real(fn, ms, ...rest))
+  const real = { set: globalThis.setTimeout, clear: globalThis.clearTimeout }
+  globalThis.setTimeout = (fn, ms, ...rest) => {
+    if (ms !== 3000) return real.set(fn, ms, ...rest)
+    looks.push(fn)
+    return fn
+  }
+  globalThis.clearTimeout = (id) => (looks.includes(id) ? void looks.splice(looks.indexOf(id), 1) : real.clear(id))
   const look = async (card) => {
     now = card
     assert.ok(looks.length, 'the card looks again')
@@ -171,7 +176,8 @@ test('a Gamma doc: the card waits while Gamma makes it, speaks of no new tab, an
     assert.deepEqual([...given.host.querySelectorAll('button')].map((b) => b.textContent), ['Close'])
     await given.done()
   } finally {
-    globalThis.setTimeout = real
+    globalThis.setTimeout = real.set
+    globalThis.clearTimeout = real.clear
   }
 })
 

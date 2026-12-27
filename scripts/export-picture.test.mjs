@@ -260,7 +260,7 @@ test('the one-click save and an own-account card open the tab with their steps, 
   const local = card.slice(card.indexOf('const runLocal = '), card.indexOf('const decline = '))
   assert.ok(local.indexOf('openExportWindow(') < local.indexOf('await '), 'the tab opens inside the Approve click')
   assert.ok(local.indexOf('tab?.step(1)') > local.indexOf('await clientArgs(') && local.indexOf('tab?.step(2)') > local.indexOf('placesApi.runAction('))
-  assert.match(local, /if \(result\?\.link\) tab\?\.go\(result\.link\)/)
+  assert.match(local, /const opened = Boolean\(result\?\.link && tab\?\.go\(result\.link\)\)\n\s+if \(!result\?\.link\) tab\?\.close\(\)/)
   assert.match(local, /catch \(e\) \{\n\s+tab\?\.fail\(errorText\(e\)\)/)
 })
 
