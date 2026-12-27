@@ -38,6 +38,7 @@ export function createClassSlates({ users, slates, slateAccess, projects, organi
       const owner = slate.userId && await users.findOne({ _id: slate.userId }, { projection: { 'classroom.student': 1 } })
       return isStudentAccount(owner) || Boolean(await inClass(slate))
     },
+    inClass: async (where) => Boolean(await inClass(where)),
     inClassProject: async (projectId) => Boolean(await inClass({ projectId })),
     /** The class it is in: its project's id, or its classes team's; null for one in none, and where that is not one class. */
     placeOf: async (slate) => (await inClass(slate))?.place ?? null,

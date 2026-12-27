@@ -292,7 +292,7 @@ export function writePath(note, path, [present, value]) {
 
 const sameLine = (a, b) => (a?.id || b?.id ? a?.id === b?.id : a?.parentId === b?.parentId && a?.childId === b?.childId)
 /** The stored notes with those that came back on the page (`back`) and are no longer stored, where the page has them, and the lines to them. */
-function withBack(stored, back) {
+export function withBack(stored, back) {
   const notes = stored.map(note => note)
   const held = new Set(stored.map(noteIdOf))
   const missing = (back ?? []).filter(({ note }) => { const id = noteIdOf(note); const lacks = !held.has(id); held.add(id); return lacks })

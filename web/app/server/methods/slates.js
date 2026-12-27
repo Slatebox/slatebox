@@ -38,6 +38,8 @@ import { keepVersion } from '../slate-versions/keep.mjs'
 import { openAnswerFor } from '../../imports/api/common/makers-words.mjs'
 import { versionsSeenBy } from '../slate-versions/emptied.mjs'
 import { withoutAnswers } from '../slate-versions/erased.mjs'
+import { cardIds } from '../../imports/api/common/notes-back.mjs'
+import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { readableVersions, toldOfEmptied } from '../slate-versions/meteor'
 import { hasWorkshop } from '../../imports/api/common/workshop-notes.mjs'
 import { audit, withAuditContext } from '../audit/recorder.mjs'
@@ -390,7 +392,7 @@ method[CONSTANTS.methods.slates.createSnapshot] = async (opts) => {
 method[CONSTANTS.methods.slates.getSnapshots] = async (opts) => {
   check(opts, Match.ObjectIncluding({ slateId: String }))
   const user = await Meteor.userAsync()
-  const slate = user && await Slates.findOneAsync(opts.slateId, { fields: { userId: 1, orgId: 1, projectId: 1, shareId: 1, 'creative.model.kind': 1 } })
+  const slate = user && await Slates.findOneAsync(opts.slateId, { fields: { userId: 1, orgId: 1, projectId: 1, shareId: 1, 'creative.model': 1, boards: 1 } })
   if (user && await keepsVersions(slate, user)) {
     const emptied = await toldOfEmptied(user._id, slate)
     const q = versionsSeenBy(user._id, opts.slateId, hasWorkshop(slate), emptied)
@@ -403,7 +405,8 @@ method[CONSTANTS.methods.slates.getSnapshots] = async (opts) => {
       opts.skip,
       opts.limit
     )
-    return { count: cnt, snaps: await readableVersions(all), emptied }
+    // (`board`, `cards`: the page may not have its boards yet: a note that is a card now does not come back)
+    return { count: cnt, snaps: await readableVersions(all), emptied, board: hasWorkshop(slate), cards: [...cardIds(slateBoards(slate).map((one) => one.model.workshop))] }
   }
   return []
 }

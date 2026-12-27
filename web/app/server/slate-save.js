@@ -5,7 +5,9 @@ import { Mongo } from 'meteor/mongo'
 import { SlateSnapshots, Slates } from '../imports/api/common/models'
 import { createSlateSaveCore } from './slate-save-core.mjs'
 import { growthAgentSlateMade, growthFormatMade, growthMade, growthSaved, growthStep } from './growth/meteor'
+import { classSlates } from './classroom/outside-search-meteor.js'
 import { createEmptiedKeeper } from './slate-versions/emptied.mjs'
+import { emptiedSeen } from './slate-versions/emptied-for.mjs'
 import { isOutsideAgent } from './growth/adoption-core.mjs'
 import { agentMadeName, withAgentMade } from '../imports/api/common/agent-made.mjs'
 import { audit, auditContext, viaOf } from './audit/recorder.mjs'
@@ -20,6 +22,7 @@ export const SlateEvents = new Mongo.Collection('slateEvents')
 const keepEmptied = createEmptiedKeeper({
   snapshots: SlateSnapshots.rawCollection(),
   slates: Slates.rawCollection(),
+  seen: emptiedSeen({ findUser: (id) => Meteor.users.findOneAsync({ _id: id }, { fields: { classroom: 1, teams: 1 } }), classSlates }),
   onError: (error, slateId) => console.error('slate not kept before it was emptied', slateId, error?.message ?? error),
 })
 

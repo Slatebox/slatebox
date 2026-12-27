@@ -14226,7 +14226,7 @@ declare namespace slatebox.versions {
 }
 
 declare namespace slatebox.versions {
-  /** Restore a version. Put an earlier version back. The slate's notes and settings become what they were then, saved as one edit (the revision goes up and every open canvas shows it; the version kept before it stays in the list). The slate keeps its owner, team, sharing and visibility. It replaces the notes there now, so it waits for a person's OK. The same people as versions.list. An agent restores by the rules its edits meet: 423 agents_paused while people paused agents, 409 needs_direct_edit unless a person lets it edit directly. On a workshop slate it puts the notes back and leaves the board as it is; 409 workshop_slate while it has no version. @scope slates:write @destructive */
+  /** Restore a version. Put an earlier version back. The slate's notes and settings become what they were then, or, for a version kept because notes were removed at once, only those notes come back and nothing else changes. Saved as one edit (the revision goes up and every open canvas shows it; the version kept before it stays in the list). The slate keeps its owner, team, sharing and visibility. It replaces the notes there now, so it waits for a person's OK. The same people as versions.list. An agent restores by the rules its edits meet: 423 agents_paused while people paused agents, 409 needs_direct_edit unless a person lets it edit directly. On a workshop slate the board stays as it is; 409 workshop_slate while it has no version. @scope slates:write @destructive */
   function restore(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;

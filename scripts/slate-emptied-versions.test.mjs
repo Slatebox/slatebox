@@ -9,11 +9,11 @@ import { mongoUnavailable, openDatabase } from './rooms-mongo.mjs'
 import { saveNativeSlate } from '../web/app/server/methods/native-slate-save.mjs'
 import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
 import { createSlateVersions, VERSION_WORDS } from '../web/app/server/slate-versions/core.mjs'
-import { createEmptiedKeeper, EMPTIED, EMPTIED_LIMITS, tookMost } from '../web/app/server/slate-versions/emptied.mjs'
+import { createEmptiedKeeper, EMPTIED, EMPTIED_LIMITS, tookMost, wentWith } from '../web/app/server/slate-versions/emptied.mjs'
 import { purgeSelectors } from '../web/app/server/trash/core.mjs'
-import { emptiedFor } from '../web/app/server/slate-versions/emptied-for.mjs'
+import { emptiedFor, emptiedSeen } from '../web/app/server/slate-versions/emptied-for.mjs'
 import { saveBaseOf, savePatch } from '../web/app/imports/api/common/slate-save-patch.mjs'
-import { cardIds, notesPutBack, withAnswersOf } from '../web/app/imports/api/common/notes-back.mjs'
+import { cardIds, comingBack, notesPutBack, withAnswersOf } from '../web/app/imports/api/common/notes-back.mjs'
 import { isAnswersNote, questionsPrefix, resultsPrefix } from '../web/app/imports/api/common/rooms/layout.mjs'
 import specs from '../web/app/server/indexes/sweeps.mjs'
 
@@ -45,12 +45,29 @@ test('all the notes, or at least five and half of them, and never a note that be
   assert.equal(isAnswersNote('rrnode_1'), false)
 })
 
-test('notes put back: no card twice, a note made since stays, and so do the answers that are there now', () => {
+const line = (id, parentId, childId) => ({ id, parentId, childId })
+const joined = (id, ...lines) => ({ ...note(id), relationships: { associations: lines } })
+test('notes put back: only those that went, each in its place, and what stands is as it is now', () => {
   const ids = (notes) => notes.map((one) => one.options.id)
-  assert.deepEqual(ids(notesPutBack([note('b', 'now'), note('new')], [note('a'), note('b', 'then'), note('c')], cardIds([{ cards: [{ id: 'c' }] }]))), ['a', 'b', 'new'])
-  assert.equal(notesPutBack([note('b', 'now')], [note('b', 'then')])[0].options.text, 'then')
+  const version = [note('a'), note('b', 'then'), note('c'), note('d'), note('card')]
+  const now = [note('new'), note('b', 'now')]
+  const back = notesPutBack(now, version, ['a', 'c', 'card'], cardIds([{ cards: [{ id: 'k', noteId: 'card' }] }]))
+  assert.deepEqual(ids(back), ['a', 'new', 'b', 'c'], 'd went another time, card is a card now')
+  assert.equal(back[2], now[1], 'the very note that stands')
+  assert.deepEqual(comingBack(now, version, ['a', 'b', 'c']), ['a', 'c'])
+  assert.deepEqual(notesPutBack(now, version, []), now)
   const answers = note(`${resultsPrefix('a1')}bar`)
   assert.deepEqual(ids(withAnswersOf([answers, note('new')], [note('a')])), ['a', answers.options.id])
+})
+
+test('a line comes back only where both its ends are there', () => {
+  const [ab, ac, ax, bx] = [line('1', 'a', 'b'), line('2', 'a', 'c'), line('3', 'a', 'x'), line('4', 'b', 'x')]
+  const version = [joined('a', ab, ac, ax), joined('b', ab, bx), joined('c', ac), note('x')]
+  // c is a card now, b stands (reworded, its line gone with a), x was deleted another time
+  const now = [{ ...joined('b'), options: { ...note('b').options, text: 'now' } }]
+  const back = Object.fromEntries(notesPutBack(now, version, ['a', 'c'], new Set(['c'])).map((one) => [one.options.id, one]))
+  assert.deepEqual(back.a.relationships.associations, [ab])
+  assert.deepEqual([back.b.options.text, back.b.relationships.associations], ['now', [ab]])
 })
 
 test('on a real MongoDB', { skip: mongoUnavailable() }, async (t) => {
@@ -95,7 +112,7 @@ test('on a real MongoDB', { skip: mongoUnavailable() }, async (t) => {
     assert.equal(await kept, true)
     assert.deepEqual(await texts('plain'), [])
     const [row] = await snapshots.find({ slateId: 'plain' }).toArray()
-    assert.deepEqual(Object.keys(row).sort(), ['_id', 'created', 'kept', 'slateId', 'snapshot'], 'it names nobody')
+    assert.deepEqual(Object.keys(row).sort(), ['_id', 'chars', 'created', 'gone', 'kept', 'slateId', 'snapshot'], 'it names nobody')
     assert.deepEqual([typeof row._id, row.kept], ['string', EMPTIED])
     assert.deepEqual(Object.keys(JSON.parse(row.snapshot).options).sort(), ['containerStyle', 'id', 'name'], 'no sharing, key or search fields')
     const stored = await read('plain')
@@ -142,7 +159,7 @@ test('on a real MongoDB', { skip: mongoUnavailable() }, async (t) => {
     const count = () => snapshots.countDocuments({ slateId: 'again' })
     const empty = async (nodes) => { await slates.updateOne({ _id: 'again' }, { $set: { nodes } }); await save('again', nodes, []); return kept }
     assert.equal(await empty(many(3)), true)
-    assert.equal(await empty(many(9)), false, 'within the minute')
+    assert.equal(await empty(many(3)), false, 'within the minute')
     clock += EMPTIED_LIMITS.everyMs
     assert.equal(await empty(many(3)), true)
     assert.deepEqual([await count(), (await snapshots.findOne({ slateId: 'again' })).created.valueOf()], [1, clock])
@@ -162,6 +179,66 @@ test('on a real MongoDB', { skip: mongoUnavailable() }, async (t) => {
     assert.equal(await empty(many(9, 40)), true)
     assert.equal(await count(), EMPTIED_LIMITS.most)
     assert.equal(await snapshots.countDocuments({ _id: 'old-0' }), 1, 'the oldest went')
+  })
+
+  await t.test('a small loss and a large one within the minute: one version, and all that went comes back from it', async () => {
+    await make('burst', [note('start', 'first words')])
+    await save('burst', [note('start', 'first words')], [])
+    assert.equal(await kept, true)
+    const drawn = many(200)
+    await slates.updateOne({ _id: 'burst' }, { $set: { nodes: drawn } })
+    clock += 5000
+    await save('burst', drawn, [])
+    assert.equal(await kept, true)
+    const rows = await snapshots.find({ slateId: 'burst' }).toArray()
+    assert.deepEqual([rows.length, rows[0].gone.length, rows[0].created.valueOf()], [1, 201, clock - 5000])
+    await versions.restore(owner, await read('burst'), { versionId: rows[0]._id })
+    assert.equal((await read('burst')).nodes.length, 201)
+    // half of them, and the other half right after: all of them
+    await make('halves', many(10))
+    clock += EMPTIED_LIMITS.everyMs
+    await save('halves', many(10), many(5, 5))
+    await save('halves', many(5, 5), [])
+    await kept
+    const [halves] = await snapshots.find({ slateId: 'halves' }).toArray()
+    assert.equal(halves.gone.length, 10)
+    // too long to join: the larger loss is the one that stays
+    const long = many(6).map((one) => ({ ...one, options: { ...one.options, text: 'w'.repeat(1_000_000) } }))
+    await make('long', long)
+    await save('long', long, [])
+    await kept
+    const other = many(8, 50).map((one) => ({ ...one, options: { ...one.options, text: 'w'.repeat(1_000_000) } }))
+    await slates.updateOne({ _id: 'long' }, { $set: { nodes: other } })
+    await save('long', other, [])
+    assert.equal(await kept, true)
+    assert.deepEqual((await snapshots.find({ slateId: 'long' }).toArray()).map((row) => row.gone.length), [8])
+  })
+
+  await t.test('all the versions of a slate together have a limit, and the newest always stays', async () => {
+    await make('heavy', many(3))
+    await snapshots.insertMany([1, 2, 3].map((i) => ({ _id: `heavy-${i}`, slateId: 'heavy', kept: EMPTIED, gone: [], chars: EMPTIED_LIMITS.chars / 2 - 1000, snapshot: '{}', created: new Date(clock - i * 100_000) })))
+    await save('heavy', many(3), [])
+    assert.equal(await kept, true)
+    assert.deepEqual((await snapshots.find({ slateId: 'heavy' }, { sort: { created: -1 } }).toArray()).map((row) => row._id).slice(1), ['heavy-1', 'heavy-2'])
+  })
+
+  await t.test('what is changed after the notes went stays: on a slate with a board, and on one without', async () => {
+    for (const [id, more] of [['both', { creative: { model: board({ id: 'k', laneId: 'l1', text: 'Card' }), revision: 4 } }], ['bare', {}]]) {
+      const notes = many(12)
+      await make(id, notes, more)
+      await save(id, notes, notes.slice(6))
+      await kept
+      const newer = notes.slice(7).map((one, i) => (i ? one : { ...one, options: { ...one.options, text: 'newer words', xPos: 500 } }))
+      const creative = more.creative && { ...more.creative, model: board({ id: 'k', laneId: 'l1', text: 'Card, reworded' }) }
+      // (n6 was deleted by hand afterwards: it stays away)
+      await slates.updateOne({ _id: id }, { $set: { nodes: newer, 'options.name': 'Renamed', ...(creative && { creative }) } })
+      const [row] = await snapshots.find({ slateId: id }).toArray()
+      await versions.restore(owner, await read(id), { versionId: row._id })
+      const after = await read(id)
+      assert.deepEqual(after.nodes.map((one) => one.options.id).sort(), notes.map((one) => one.options.id).filter((one) => one !== 'n6').sort(), id)
+      assert.deepEqual(after.nodes.filter((one) => newer.some((each) => each.options.id === one.options.id)), newer, id)
+      assert.deepEqual([after.creative, after.options.name], [creative, 'Renamed'], id)
+    }
   })
 
   await t.test('keeping never fails a save, and none waits for it', async () => {
@@ -204,10 +281,38 @@ test('who is told of them: no student account anywhere, nobody who joined a clas
   assert.deepEqual(await told(async () => { throw new Error('no answer') }), [true, false, false, false, false])
 })
 
+test('nothing is kept where nobody could ever see it: a student\'s own slate outside a class', async () => {
+  const people = { t: { teams: [{ orgId: 'x' }] }, s: { classroom: { student: true }, teams: [] }, j: { teams: [{ orgId: 'x', role: 'student' }] } }
+  const seen = (inClass, onClassSlate) => emptiedSeen({ findUser: async (id) => people[id], classSlates: { inClass: async () => inClass, onClassSlate: async () => onClassSlate } })
+  assert.equal(await seen(false, true)({ userId: 's' }), false)
+  assert.equal(await seen(false, true)({ userId: 's', projectId: 'own' }), false)
+  assert.equal(await seen(true, true)({ userId: 's' }), false, 'a class\'s team, and in no project: no teacher can open its versions')
+  assert.equal(await seen(true, true)({ userId: 's', projectId: 'class' }), true)
+  assert.equal(await seen(false, false)({ userId: 'j' }), true)
+  assert.deepEqual([await seen(false, false)({ userId: 't' }), await seen(false, false)({ userId: 'gone' }), await seen(false, false)({})], [true, true, true])
+  const rows = []
+  const keep = createEmptiedKeeper({ slates: { findOne: async () => ({}) }, snapshots: { findOne: async () => null, insertOne: async (row) => rows.push(row), find: () => ({ toArray: async () => [] }) }, seen: async (slate) => slate._id === 'yes' })
+  for (const _id of ['no', 'yes']) await keep({ kind: 'saved', slate: { _id, nodes: many(3) }, set: { nodes: [] } })
+  assert.deepEqual(rows.map((row) => row.slateId), ['yes'])
+})
+
+test('notes that go while a version is still being made are kept too', async () => {
+  const rows = []
+  let release
+  const slow = new Promise((done) => { release = done })
+  const keep = createEmptiedKeeper({ slates: { findOne: async () => { await slow; return {} } }, snapshots: { findOne: async () => rows.at(-1) ?? null, insertOne: async (row) => rows.push(row), updateOne: async (_, { $set }) => Object.assign(rows.at(-1), $set), find: () => ({ toArray: async () => [] }) } })
+  const change = (nodes) => ({ kind: 'saved', slate: { _id: 's', nodes }, set: { nodes: [] } })
+  const both = [keep(change(many(1))), keep(change(many(7, 20)))]
+  release()
+  assert.deepEqual(await Promise.all(both), [true, true])
+  assert.deepEqual([rows.length, rows[0].gone.length], [1, 8])
+  assert.deepEqual(wentWith({ kind: 'saved', slate: { nodes: many(2) }, set: { nodes: many(1) } }), [])
+})
+
 test('the app keeps through its one save core, and its Versions panel reads the same versions', () => {
   const source = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
   assert.match(source('server/slate-save.js'), /const logSlateWrite = \(change\) => \{[^}]*?\n {2}keepEmptied\(change\)\n/)
   assert.equal(source('server/slate-save.js').match(/onWrite: logSlateWrite,/g).length, 2)
   assert.match(source('server/methods/slates.js'), /versionsSeenBy\(user\._id, opts\.slateId, hasWorkshop\(slate\), emptied\)/)
-  assert.match(source('imports/ui/components/slate/SlateSnapshots.jsx'), /canRestore=\{manage && !boards\}/)
+  assert.match(source('imports/ui/components/slate/SlateSnapshots.jsx'), /canRestore=\{manage && !board\}/)
 })

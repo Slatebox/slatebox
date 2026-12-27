@@ -28,7 +28,7 @@ import '../../../api/client/stickyShape'
 import CONSTANTS from '../../../api/common/constants'
 import { followWebLink } from '../../../api/common/web-link.mjs'
 import { mirrorLoadedOptions, versionOnto } from '../../../api/client/slate-load-slices.mjs'
-import { cardIds, notesPutBack, withAnswersOf } from '../../../api/common/notes-back.mjs'
+import { cardIds, comingBack, notesPutBack, withAnswersOf } from '../../../api/common/notes-back.mjs'
 import { exportForSave } from '../../../api/client/saveSlateLite'
 import { replaceInOwnStep } from '../../../api/client/replaceSlate.mjs'
 
@@ -39,7 +39,7 @@ export default function SlateSnapshots({
   onRestored,
   mayEdit,
   manage = false,
-  // the workshops of a slate with a board: its versions bring back the ordinary notes only, and the board stays as it is
+  // the workshops of a slate with a board, as far as the page has them: its only versions are those kept before notes went
   boards = null,
   canReview = false,
 }) {
@@ -56,7 +56,10 @@ export default function SlateSnapshots({
   // whether this person is told of versions kept before the notes went (server/slate-versions/emptied-for.mjs); on a slate with a
   // board there are no others
   const [emptied, setEmptied] = React.useState(false)
-  const recent = manage && (emptied || !boards)
+  // whether the slate has a board, and its cards, as the server says it
+  const [held, setHeld] = React.useState({ board: false, cards: [] })
+  const board = Boolean(boards) || held.board
+  const recent = manage && (emptied || !board)
   const [snapPage, setSnapPage] = React.useState(0)
   const [failed, setFailed] = React.useState('')
   const restoring = React.useRef(false)
@@ -73,6 +76,7 @@ export default function SlateSnapshots({
       )
       setTotalSnaps(getSnaps.count)
       setEmptied(getSnaps.emptied === true)
+      setHeld({ board: getSnaps.board === true, cards: getSnaps.cards ?? [] })
       // let existing = cloneDeep(snapshots);
       const allSnaps = getSnaps.snaps // [...existing, ...getSnaps.snaps];
       setLoading(false)
@@ -166,14 +170,25 @@ export default function SlateSnapshots({
       restoring.current = false
     }
   }
-  const docOf = ({ snapshot }) => {
+  // (kept before notes went: those come back, and nothing that stands is touched)
+  const cards = () => new Set([...held.cards, ...cardIds(boards ?? [])])
+  const docOf = ({ snapshot, kept, gone }) => {
     const now = exportForSave(slate)
-    if (boards) return { ...now, nodes: notesPutBack(now.nodes, JSON.parse(snapshot).nodes, cardIds(boards)) }
+    if (kept === 'emptied') return { ...now, nodes: notesPutBack(now.nodes, JSON.parse(snapshot).nodes, gone ?? [], cards()) }
     const doc = versionOnto(slate, snapshot)
     return { ...doc, nodes: withAnswersOf(now.nodes, doc.nodes) }
   }
+  /** What a version kept before notes went says of itself: how many of them come back. */
+  const countOf = ({ snapshot, gone }) => comingBack(exportForSave(slate).nodes, JSON.parse(snapshot).nodes, gone ?? [], cards()).length
+  const saysOf = (version) => {
+    if (version.kept !== 'emptied') return ''
+    const count = countOf(version)
+    if (!count) return ' · its notes are all here'
+    return count === 1 ? ' · 1 note comes back' : ` · ${count} notes come back`
+  }
   const restoreRecent = async (version) => {
     setFailed('')
+    if (version.kept === 'emptied' && !countOf(version)) return
     try {
       await restore(() => docOf(version))
     } catch (error) {
@@ -186,6 +201,13 @@ export default function SlateSnapshots({
     setSnapshots([])
     setSnapPage(0)
     onDialogClosed()
+  }
+
+  const aboutTab = () => {
+    if (tab === 'signed') return 'Versions someone reviewed and signed off. Free for everyone.'
+    if (!emptied) return 'A version is kept when you undo or redo, for three days. Click one to go back to it: changes made since are lost.'
+    if (board) return 'A version is kept when all or most of the notes beside the board are removed at once, for three days. Click one to put those notes back.'
+    return 'A version is kept for three days when you undo or redo: click one to go back to it, and changes made since are lost. One is also kept when all or most of the notes are removed at once: click it to put those notes back.'
   }
 
   const DialogTitle = (props) => {
@@ -234,13 +256,7 @@ export default function SlateSnapshots({
           id="slate-snapshot-title"
           onClose={closeSlateSnapshots}
           title="Versions"
-          description={tab === 'signed'
-            ? 'Versions someone reviewed and signed off. Free for everyone.'
-            : !emptied
-              ? 'A version is kept when you undo or redo, for three days. Click one to go back to it: changes made since are lost.'
-            : boards // eslint-disable-line no-nested-ternary
-              ? 'A version is kept when all or most of the notes beside the board are removed at once, for three days. Click one to put its notes back. The board stays as it is.'
-              : 'A version is kept when you undo or redo, and when all or most of the notes are removed at once, for three days. Click one to go back to it: changes made since are lost.'}
+          description={aboutTab()}
         />
         {recent && (
           <Tabs value={tab} onChange={(e, next) => setTab(next)} sx={{ px: 3 }} aria-label="Versions">
@@ -252,7 +268,7 @@ export default function SlateSnapshots({
           <SignedOffVersions
             open={open}
             shareId={slate?.shareId}
-            canRestore={manage && !boards}
+            canRestore={manage && !board}
             reloadKey={reloadKey}
             onRestore={(json) => restore(() => versionOnto(slate, json))}
             onMarkReviewed={canReview ? () => openSignOff('review') : undefined}
@@ -297,7 +313,7 @@ export default function SlateSnapshots({
                         sx={{ height: '40px' }}
                         title={
                           <Typography variant="body2">
-                            {new Date(ssnap?.created).toLocaleString()}{ssnap?.kept ? ' · before notes were removed' : ''}
+                            {new Date(ssnap?.created).toLocaleString()}{saysOf(ssnap)}
                           </Typography>
                         }
                       />

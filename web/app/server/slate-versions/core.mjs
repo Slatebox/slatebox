@@ -8,7 +8,7 @@
 // id, team, owner, sharing and visibility (as the canvas's versionOnto does), saves through the
 // save core (one revision, one activity entry, every open canvas shows it) and is never offered on
 // a workshop slate, whose history is its workshop's revisions: there only the versions kept before a save took the notes
-// away (emptied.mjs) are listed, and one put back brings its ordinary notes and leaves the board as it is.
+// away (emptied.mjs) are listed. One of those put back, on any slate, brings back the notes that went and touches nothing else.
 import { leftOutOf } from '../../imports/api/common/left-out.mjs'
 import { hasWorkshop } from '../../imports/api/common/workshop-notes.mjs'
 import { cardIds, notesPutBack, withAnswersOf } from '../../imports/api/common/notes-back.mjs'
@@ -16,7 +16,7 @@ import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { protectedOptions } from '../../imports/api/common/protected-options.mjs'
 import { restoredMarker } from '../common/older-page-saves.mjs'
 import { sharedSaveConditions, validOptionKey } from '../methods/native-slate-save.mjs'
-import { versionsSeenBy } from './emptied.mjs'
+import { EMPTIED, versionsSeenBy } from './emptied.mjs'
 
 export const VERSION_LIMITS = Object.freeze({ page: 50 })
 export const VERSION_WORDS = Object.freeze({
@@ -112,8 +112,9 @@ export function createSlateVersions({ snapshots, projectRoleOf, projectCan, save
         build: (current) => {
           // A slate that became a workshop since it was read is not restored over.
           if (hasWorkshop(current) !== hasWorkshop(slate)) throw fail(409, 'workshop_slate', VERSION_WORDS.workshop)
-          if (hasWorkshop(current)) {
-            put = notesPutBack(current.nodes ?? [], version.nodes, cardIds(slateBoards(current).map((board) => board.model.workshop)))
+          // (kept before notes went: those come back, and nothing that stands is touched, the settings neither)
+          if (row.kept === EMPTIED) {
+            put = notesPutBack(current.nodes ?? [], version.nodes, row.gone ?? [], cardIds(slateBoards(current).map((board) => board.model.workshop)))
             return { set: { nodes: put, 'options.collabBaseline': restoredMarker(current, slate._id, now()) } }
           }
           put = withAnswersOf(current.nodes ?? [], version.nodes)

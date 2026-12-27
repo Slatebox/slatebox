@@ -179,7 +179,7 @@ test('a class slate emptied: its teacher finds it in Versions; a student does no
     { ...slate('board', [note('a')]), ...inClass, userId: 'pupil', creative: { revision: 1, model: { kind: 'workshop', version: 1, workshop: { title: 'Plan', lanes: [], cards: [] } } } },
   ])
   const all = ['teachers', 'pupils', 'joineds', 'home', 'board']
-  await db.slateSnapshots.insertMany(all.map((slateId) => ({ _id: `e-${slateId}`, slateId, kept: 'emptied', snapshot: '{"options":{},"nodes":[]}', created: new Date() })))
+  await db.slateSnapshots.insertMany(all.map((slateId) => ({ _id: `e-${slateId}`, slateId, kept: 'emptied', gone: ['z'], snapshot: JSON.stringify({ options: {}, nodes: [note('z')] }), created: new Date() })))
   const sees = async (userId, slateId) => {
     const panel = await meteor.call('slates.getSnapshots', as(userId), { slateId, skip: 0, limit: 10 })
     const [mine, board] = [{ kind: 'person', userId }, await now(slateId)]
@@ -191,4 +191,21 @@ test('a class slate emptied: its teacher finds it in Versions; a student does no
   assert.deepEqual(await sees('teacher', 'teachers'), it)
   for (const [userId, slateId] of [['pupil', 'pupils'], ['pupil', 'board'], ['joined', 'joineds'], ['pupil', 'teachers']]) assert.deepEqual(await sees(userId, slateId), nothing, `${userId} ${slateId}`)
   assert.deepEqual(await sees('joined', 'home'), it, 'a slate outside the class of somebody with an account of their own')
+})
+
+test('a student empties a slate of their own outside a class: nothing is kept; in a class it is, for the teacher', async () => {
+  await db.organizations.insertOne({ _id: 'school', name: 'School' })
+  await db.users.insertOne({ _id: 'pupil', orgId: 'school', teams: [{ orgId: 'school', owner: false, role: 'student' }], classroom: { student: true } })
+  await db.projects.insertOne({ _id: 'class', orgId: 'school', ownerId: 'teacher', userId: 'teacher', rootId: 'class', ancestors: [], roster: { connectionId: 'c' } })
+  await db.slates.insertMany([{ ...slate('alone', [note('a')]), userId: 'pupil' }, { ...slate('inclass', [note('a')]), userId: 'pupil', projectId: 'class', orgId: 'school' }])
+  await empty('alone')
+  await empty('inclass')
+  assert.deepEqual((await kept()).map((row) => row.slateId), ['inclass'])
+})
+
+test('the panel is told of the slate\'s board and its cards, so a note that is a card now is not counted', async () => {
+  const model = { kind: 'workshop', version: 1, workshop: { title: 'Plan', lanes: [], cards: [{ id: 'k', noteId: 'a', laneId: 'l' }] } }
+  await db.slates.insertMany([{ ...slate('s1', [note('a'), note('b')]), creative: { revision: 1, model } }, slate('s2', [note('a')])])
+  const told = async (slateId) => { const { board, cards } = await meteor.call('slates.getSnapshots', as('owner'), { slateId, skip: 0, limit: 10 }); return [board, cards] }
+  assert.deepEqual([await told('s1'), await told('s2')], [[true, ['k', 'a']], [false, []]])
 })

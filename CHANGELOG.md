@@ -243,9 +243,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Changed
 
-- **Notes removed by mistake can be put back.** When all or most of a slate's notes are removed at once, the slate as it was
-  stays in Versions for three days. The slate's owner and its project's managers can restore it. On a slate with a board,
-  the notes come back and the board stays as it is.
+- **Notes removed by mistake can be put back.** When all or most of a slate's notes are removed at once, they stay in Versions
+  for three days. The slate's owner and its project's managers can put them back; whatever is on the slate now, a board too,
+  stays as it is. On class slates, only the teacher can bring them back.
 - **An earlier version no longer brings back what was removed on purpose.** That's answers people sent from their phones, and the
   bubble of a comment that was taken back. Answers that are on the slate when you restore a version stay.
 - **You present a design the way its link shows it.** Present on an invitation, a flyer or a post went through every size of it. Now each

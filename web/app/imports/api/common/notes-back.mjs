@@ -1,22 +1,44 @@
-// A version put back on a slate with a board: its ordinary notes come back and the board stays as it is, on the canvas
-// (ui/components/slate/SlateSnapshots.jsx) and on the server (server/slate-versions/core.mjs).
+// A version put back, on the canvas (ui/components/slate/SlateSnapshots.jsx) and on the server (server/slate-versions/core.mjs):
+// one kept before a save took notes away (server/slate-versions/emptied.mjs) brings back those notes and touches nothing that stands.
 import { isAnswersNote } from './rooms/layout.mjs'
+import { withBack } from './slate-save-patch.mjs'
 
 const idOf = (note) => note?.options?.id
+const linesOf = (note) => (Array.isArray(note?.relationships?.associations) ? note.relationships.associations : [])
 
 /** The ids a board's cards go by: a card's own, and that of the note it was made from. */
 export const cardIds = (workshops) =>
   new Set(workshops.flatMap((workshop) => (workshop?.cards ?? []).flatMap((card) => [card?.id, card?.noteId])).filter((id) => typeof id === 'string'))
 
-/**
- * The slate's notes with a version's put back: a note of the version as it was then, a note made since kept, and no note
- * that is a card on the board now (`cards`), so nothing is there twice.
- */
-export function notesPutBack(now, version, cards = new Set()) {
-  const back = version.filter((note) => idOf(note) && !cards.has(idOf(note)))
-  const ids = new Set(back.map(idOf))
-  return [...back, ...now.filter((note) => !ids.has(idOf(note)))]
+/** Of the notes that went (`gone`, their ids), those the version can bring back: not here again, and no card on a board now (`cards`). */
+export function comingBack(now, version, gone, cards = new Set()) {
+  const [here, went] = [new Set(now.map(idOf)), new Set(gone)]
+  return version.map(idOf).filter((id) => went.has(id) && !here.has(id) && !cards.has(id))
+}
+
+/** The slate's notes with those back, each over the note it lay over; a line only where both its ends are there. The rest is as it is now. */
+export function notesPutBack(now, version, gone, cards) {
+  const back = new Set(comingBack(now, version, gone, cards))
+  const there = new Set([...now.map(idOf), ...back])
+  const joins = (on, line) => [on, line?.childId, line?.parentId].every((id) => !id || there.has(id))
+  const held = new Map([...back].map((id) => [id, []]))
+  for (const note of version) for (const line of linesOf(note)) {
+    const on = idOf(note)
+    if (joins(on, line)) for (const end of new Set([line?.childId, line?.parentId])) if (end !== on) held.get(end)?.push({ on, line })
+  }
+  let after = null
+  const missing = version.flatMap((note) => {
+    const [id, under] = [idOf(note), after]
+    if (there.has(id)) after = id
+    if (!back.has(id)) return []
+    const own = linesOf(note)
+    return [{ note: own.length ? { ...note, relationships: { ...note.relationships, associations: own.filter((line) => joins(id, line)) } } : note, after: under, lines: held.get(id) }]
+  })
+  return withBack(now, missing)
 }
 
 /** A version holds no answers people sent (server/slate-versions/erased.mjs): those there now stay. */
-export const withAnswersOf = (now, version) => notesPutBack(now.filter((note) => isAnswersNote(idOf(note))), version)
+export function withAnswersOf(now, version) {
+  const ids = new Set(version.map(idOf))
+  return [...version.filter(idOf), ...now.filter((note) => isAnswersNote(idOf(note)) && !ids.has(idOf(note)))]
+}
