@@ -128,3 +128,41 @@ test('on a phone the crop is a sheet from the edge, says so to the bar under it,
   assert.ok(wide.querySelector('[data-crop-bar]') && !document.querySelector('.sb-sheet'))
   await act(async () => other.unmount()); wide.remove()
 })
+
+test('the whole bar of a photo on a phone: its crop stays while the view moves the photo above it, then the view is given back', async () => {
+  const { default: StyleBar } = await import('../web/app/imports/ui/components/stylebar/StyleBar.jsx')
+  const { applyPlanToJSON } = await import('slateboxjs/operations')
+  const { sizeOf } = await import('../web/app/imports/api/common/design/sizes.mjs')
+  const { newPageOps } = await import('../web/app/imports/api/common/design/new-page.mjs')
+  const { id, operations } = newPageOps(sizeOf('post'), { x: 0, y: 0 })
+  const made = applyPlanToJSON({ options: { name: 'Test' }, nodes: [] }, { message: 'A page', operations }, { requireMatches: true }).slate
+  const nodes = [...made.nodes, { options: { id: 'photo', pageId: id, image: '/files/pear.jpg', text: '', xPos: 40, yPos: 500, width: 200, height: 150, opacity: 1 } }].map(({ options }) => ({ id: options.id, options }))
+  // (the canvas: a view that moves, and says so as the engine does)
+  let view = { x: 0, y: 0, width: 390, height: 844 }, tell = null
+  const moves = [], frame = (moving) => ({ kind: 'node', ids: ['photo'], moving, rect: { left: 40, right: 240, width: 200, height: 150, top: 500 - view.y, bottom: 650 - view.y } })
+  const move = (next, how) => { moves.push(how); view = { ...view, ...next }; tell(frame(true)); setTimeout(() => act(() => tell(frame(false))), 60) }
+  const engine = { ...v2, options: { events: {} }, element: document.body, getAllNodes: () => nodes, getNode: (one) => nodes.find((node) => node.id === one), governanceOf: () => null, getZoom: () => 1, canvas: { viewbox: () => ({ ...view }) },
+    worldToClient: ({ x, y }) => ({ x: x - view.x, y: y - view.y }), panBy: ({ x, y }) => move({ x: view.x + x, y: view.y + y }, 'up'), fitToWidth: ({ x, y }) => move({ x, y }, 'back') }
+  const real = win.Element.prototype.getBoundingClientRect, box = (left, top, right, bottom) => ({ left, top, right, bottom, width: right - left, height: bottom - top })
+  win.Element.prototype.getBoundingClientRect = function rect() { return this.matches('.sb-style-layer, body') ? box(0, 0, 390, 844) : this.matches('.sb-crop-sheet') ? box(0, 560, 390, 844) : this.matches('.sb-style-bar') ? box(0, 0, 300, 44) : real.call(this) }
+  try {
+    const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
+    function Page() { const [is, set] = React.useState(frame(false)); tell = set; return h(StyleBar, { slate: { v2: engine, options: { id: 's' } }, frame: is, editable: true, simple: true, conversation: true, updateNode() {}, updateLine() {}, onAsk() {} }) }
+    await act(async () => root.render(h(Page)))
+    await settle()
+    assert.ok(host.querySelector('[data-thing-bar="photo"]'))
+    await act(async () => engine.options.events.onPictureCrop({ ...session, id: 'photo' }))
+    await settle(20)
+    const bar = document.querySelector('[data-crop-bar]')
+    assert.ok(bar, 'the crop is there')
+    await wait(600)
+    assert.deepEqual(moves, ['up'], 'the view moves once, and rests')
+    await act(async () => tell(frame(false)))
+    assert.equal(document.querySelector('[data-crop-bar]'), bar, 'the very same bar all along')
+    await act(async () => engine.options.events.onPictureCrop(null))
+    await wait(300)
+    assert.equal(document.querySelector('[data-crop-bar]'), null)
+    assert.deepEqual([moves, view.x, view.y], [['up', 'back'], 0, 0])
+    assert.ok(host.querySelector('[data-thing-bar="photo"]'), 'and its own bar is back')
+  } finally { win.Element.prototype.getBoundingClientRect = real }
+})
