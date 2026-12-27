@@ -133,10 +133,11 @@ test('editing a slate is one entry per person per slate per hour', { skip }, asy
   assert.deepEqual(await store.record(edit, { coalesce: true }), { seq: 1 })
   assert.deepEqual(await store.record(edit, { coalesce: true }), { coalesced: true })
   assert.deepEqual(await store.record({ ...edit, actor: { kind: 'person', userId: 'bob' } }, { coalesce: true }), { seq: 2 }, 'another person')
-  assert.deepEqual(await store.record({ ...edit, slateId: 's2', target: { type: 'slate', id: 's2' } }, { coalesce: true }), { seq: 3 }, 'another slate')
+  assert.deepEqual(await store.record({ ...edit, actor: { kind: 'agent', userId: edit.actor.userId } }, { coalesce: true }), { seq: 3 }, 'an agent for the same person, with no token of its own, has its own line')
+  assert.deepEqual(await store.record({ ...edit, slateId: 's2', target: { type: 'slate', id: 's2' } }, { coalesce: true }), { seq: 4 }, 'another slate')
   tick(3_600_000)
-  assert.deepEqual(await store.record(edit, { coalesce: true }), { seq: 4 }, 'the next hour')
-  assert.equal(await events.countDocuments({}), 4)
+  assert.deepEqual(await store.record(edit, { coalesce: true }), { seq: 5 }, 'the next hour')
+  assert.equal(await events.countDocuments({}), 5)
 })
 
 test('sealing links every entry; verify finds the log unbroken and keeps a daily checkpoint', { skip }, async (t) => {

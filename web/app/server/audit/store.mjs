@@ -36,11 +36,12 @@ export async function ensureAuditIndexes({ events, checkpoints, windows, exports
   if (exportTickets) await exportTickets.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
 }
 
-// One slate.edited (or one guest admission) per actor per slate per hour.
+// One slate.edited (or one guest admission) per actor per slate per hour. A person and an agent working for them without a
+// token of its own (Sync now in Linear cards) are two actors: neither's line stands for the other's.
 export function windowKey(entry, at) {
   const who = entry.actor.tokenId || entry.actor.userId || entry.actor.visitor || entry.actor.kind
   const what = entry.slateId || entry.target?.id || '-'
-  return `${entry.scope}|${entry.action}|${what}|${who}|${Math.floor(at.getTime() / HOUR)}`
+  return `${entry.scope}|${entry.action}|${what}|${entry.actor.kind}:${who}|${Math.floor(at.getTime() / HOUR)}`
 }
 
 /**
