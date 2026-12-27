@@ -443,7 +443,7 @@ test('Cut out leaves alone what its bar does: a note a board or a recipe keeps',
   const store = createStore()
   store.set(maintainedNoteIds, new Set(['recipe']))
   const { done } = await mount(h(Provider, { store }, h(MemoryRouter, { initialEntries: ['/canvas/s?cutout=board'] }, h(CutOutHost, { slate, editable: true, selected: () => [], updateNode: () => {} }))))
-  assert.equal(document.body.querySelector('[data-cut-out]'), null, 'a link to such a note opens nothing')
+  assert.equal(Boolean(document.body.querySelector('[data-cut-out]')), false, 'a link to such a note opens nothing')
   assert.match(store.get(globalMessage)?.text ?? '', /no photo to cut out/)
   assert.deepEqual(photosFor('').map((o) => o.id), ['own'])
   for (const id of ['board', 'recipe']) assert.match(askCutOut(id), /cannot be cut out/)
