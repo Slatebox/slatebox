@@ -809,6 +809,11 @@ export function createTeamImporter({
     // Never the source ids in what is returned: the map stays on the server.
     report.people = report.people.map(({ newId: _id, ...person }) => person)
     report.leftOut = left.list()
+    // the team it joins, by name: the mover's own, said before it goes live (someone may own more than one)
+    if (moving?.intoOrgId) {
+      const into = await db.organizations.findOne({ _id: moving.intoOrgId }, { projection: { name: 1 } })
+      report.into = { id: moving.intoOrgId, name: shortText(into?.name, 120) }
+    }
     await db.imports.updateOne(
       { _id: importId },
       {

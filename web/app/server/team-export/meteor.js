@@ -35,6 +35,7 @@ import { deleteStoredFile, readStoredObject, storeFile, storedFileBase } from '.
 import { CONNECTION_TYPES } from '../methods/ai/connections.mjs'
 import { enrollmentMailAvailable } from '../instance/meteor'
 import { publicKeyFingerprint } from './archive.mjs'
+import { canReadSlate, findSlate } from '../common/slate-access'
 import { createTeamExporter } from './export-core.mjs'
 import { createTeamImporter } from './import-core.mjs'
 import { namedAccess } from '../sharing/named-access-meteor'
@@ -183,6 +184,8 @@ export const teamTransfer = createTeamTransfer({
   isServerAdmin,
   // a school student's slates an admin's right does not reach (roster/staff-reach.mjs): no export for them
   slatesShut: async (userId, orgId) => Boolean(await staffReach.teamListExclusion(userId, orgId)),
+  // the slates one may send once more after a move: those they can open now, by their own right
+  mayOpen: async (userId, slateId) => canReadSlate(userId, await findSlate({ slateId })),
   // Slatebox Cloud emails a moved team's invitations only for a mover with a confirmed address
   cloud: () => Meteor.settings.public?.payments?.cloud === true,
   signer: () => transferSigner,

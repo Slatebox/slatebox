@@ -42,6 +42,7 @@ const WHY = {
   server_busy: 'This server was too busy to read it.',
   not_allowed_kind: "It isn't a kind of file that can be imported.",
   missing: 'The server it came from no longer had it.',
+  not_open: "You can't open it on this server now, so it wasn't sent.",
   another_team: 'Another team there owns it, so it stays on the server it came from.',
 }
 

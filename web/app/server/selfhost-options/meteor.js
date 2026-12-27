@@ -42,6 +42,7 @@ const flows = {
   get: (id) => MoveFlows.findOneAsync({ _id: id }),
   set: (id, fields) => MoveFlows.updateAsync({ _id: id }, { $set: fields }),
   latest: (kind) => MoveFlows.findOneAsync({ kind }, { sort: { createdAt: -1 } }),
+  moved: (userId) => MoveFlows.findOneAsync({ kind: 'move', state: 'moved', userId }, { sort: { createdAt: -1 } }),
 }
 
 // The one-click upgrade and the paid move (upgrade.mjs): every payment step goes to Slatebox Cloud
@@ -85,6 +86,8 @@ function serviceNow() {
       const { stream } = await teamTransfer.openExport(ticket, passphrase, { onEnd })
       return stream
     },
+    listSlates: (userId, options) => teamTransfer.listSlates(userId, options),
+    slatesStream: (userId, ids, passphrase, onEnd) => teamTransfer.openSlates(userId, ids, passphrase, { onEnd }),
     install: { label: Meteor.settings.public?.instanceName || host },
     // payment first (owner, 2026-12-16), unless the upgrade is switched off (settings.public.selfhostUpgrade false)
     paid: async () => (upgradeOn(Meteor.settings) ? upgradeNow().movePaid() : true),
@@ -140,6 +143,8 @@ Meteor.methods({
       team: team ? { name: team.team?.name || org?.name || '', members: team.members, slates: team.slates } : org ? { name: org.name || '' } : null,
       cloudOrigin: new URL(cloudOrigin()).origin,
       move: await serviceNow().latest(user._id),
+      // the slates that move left out, by the names of those this person can open
+      left: teamAdmin ? await serviceNow().leftSlates(user._id).catch(() => null) : null,
       upgrade: upgradeOn(Meteor.settings) ? await upgradeNow().status(user._id).catch(() => null) : null,
       movedSaved: moved ? { url: moved.url, banner: Boolean(moved.banner) } : null,
     }
@@ -177,9 +182,29 @@ Meteor.methods({
     const user = await signedIn()
     const flow = await serviceNow().follow(user._id, id)
     // A move that went live: remembered for the banner the administrator may switch on.
-    if (flow?.state === 'moved' && flow.cloudUrl)
+    if (flow?.kind === 'move' && flow.state === 'moved' && flow.cloudUrl)
       await SystemSettings.upsertAsync({ _id: MOVED_ROW }, { $set: { url: flow.cloudUrl, teamName: flow.report?.team || flow.team?.name || null, at: new Date() }, $setOnInsert: { banner: false } })
     return flow
+  }),
+  // After a move: the slates it left out, sent once more to the same team there. Resumed, made live, canceled and followed by
+  // the move's own methods above.
+  'selfhost.leftSlates': asMeteor(async function leftSlates() {
+    selfHosted()
+    return serviceNow().leftSlates((await signedIn())._id)
+  }),
+  'selfhost.findSlates': asMeteor(async function findSlates(search) {
+    check(search, Match.Where((value) => typeof value === 'string' && value.length <= 100))
+    selfHosted()
+    return serviceNow().findSlates((await signedIn())._id, search)
+  }),
+  'selfhost.sendSlates': asMeteor(async function sendSlates(ids) {
+    check(ids, Match.Where((value) => Array.isArray(value) && value.length <= 500 && value.every((id) => typeof id === 'string' && id.length > 0 && id.length <= 64)))
+    selfHosted()
+    return serviceNow().startSlates((await signedIn())._id, ids)
+  }),
+  'selfhost.closeLeftNotice': asMeteor(async function closeLeftNotice() {
+    selfHosted()
+    await serviceNow().closeNotice((await signedIn())._id)
   }),
   // The one-click upgrade and the paid move: Stripe's amounts, a checkout for the sheet, and whether
   // it is paid (Slatebox Cloud says so; the browser's word is never taken).
@@ -219,7 +244,8 @@ Meteor.methods({
 
 // The panel follows a move every second or two.
 DDPRateLimiter.addRule({ type: 'method', name: 'selfhost.follow', connectionId: () => true }, 90, 60 * 1000)
-for (const name of ['selfhost.startMove', 'selfhost.resumeMove', 'selfhost.confirmMove', 'selfhost.cancel', 'selfhost.movedBanner', 'selfhost.upgradePrices', 'selfhost.upgradeCheckout', 'selfhost.upgradeConfirm'])
+DDPRateLimiter.addRule({ type: 'method', name: 'selfhost.findSlates', connectionId: () => true }, 60, 60 * 1000)
+for (const name of ['selfhost.startMove', 'selfhost.resumeMove', 'selfhost.confirmMove', 'selfhost.cancel', 'selfhost.movedBanner', 'selfhost.leftSlates', 'selfhost.sendSlates', 'selfhost.closeLeftNotice', 'selfhost.upgradePrices', 'selfhost.upgradeCheckout', 'selfhost.upgradeConfirm'])
   DDPRateLimiter.addRule({ type: 'method', name, connectionId: () => true }, 20, 60 * 1000)
 
 Meteor.startup(async () => {

@@ -32,7 +32,7 @@ const SAFE = {
     'web/app/imports/ui/components/library/packages/DownloadPackageButton.jsx | address | href | url',
     'web/app/imports/ui/components/profile/AboutYou.jsx | address | href | url',
     'web/app/imports/ui/components/projects/CourseLearners.jsx | address | href | url',
-    'web/app/imports/ui/components/selfhost/MoveToCloudPanel.jsx | address | href | url',
+    'web/app/imports/ui/components/selfhost/moveParts.jsx | address | href | url',
     'web/app/imports/ui/components/selfhost/UpgradeCheckout.jsx | address | href | link',
     'web/app/imports/ui/components/slate/MermaidDialog.jsx | address | href | url',
     'web/app/imports/ui/components/slate/SlateExport.jsx | address | href | dataUrl',

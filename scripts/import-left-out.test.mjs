@@ -18,6 +18,7 @@ import { RULES_BACK_ON, STAYS_BEHIND } from '../web/app/imports/api/common/team-
 import { switchRulesOff } from '../web/app/server/team-export/format.mjs'
 import { LEFT_OUT } from '../web/app/imports/api/common/left-out.mjs'
 import { importLeftOut, leftOutLine, toFinish, unfinished } from '../web/app/imports/api/common/import-left-out.mjs'
+import { leftNotice, pickWords } from '../web/app/imports/api/common/slates-again.mjs'
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 const SKIPPED = ['was skipped', 'were skipped']
@@ -221,6 +222,93 @@ test('the move says how many were skipped, their names behind one press, before 
       await shot(one.page, `move-${name}-${state}-${size}`)
       assert.deepEqual(one.errors, [])
       await one.close()
+    }
+  } finally { await app.close() }
+})
+
+// what service.mjs leftSlates answers
+const SLATES = Array.from({ length: 24 }, (_, i) => ({ _id: `s${i}`, name: i === 1 ? '' : `Launch plan ${i + 1}` }))
+const leftOf = (total, named, more = {}) => ({ total, known: named === total, slates: SLATES.slice(0, named), more: false, team: 'Acme', notice: true, flow: null, ...more })
+
+test('the notice of an older move says how many slates did not come, and names those its administrator can open', () => {
+  assert.deepEqual(leftNotice(leftOf(2, 2)), { line: "2 slates didn't come along when Acme moved to Slatebox Cloud.", still: 'They are still here.', again: 'Send them again', names: 'Launch plan 1, Untitled slate.' })
+  assert.deepEqual([leftNotice(leftOf(1, 1)).still, leftNotice(leftOf(1, 1)).again], ['It is still here.', 'Send it again'])
+  assert.match(leftNotice(leftOf(34, 20)).line, /^34 slates/)
+  assert.match(leftNotice(leftOf(34, 20)).names, /^The first 20: Launch plan 1, .*Launch plan 20\.$/)
+  assert.match(leftNotice(leftOf(24, 24)).names, /^The first 20: /, 'never a longer list')
+  assert.match(leftNotice(leftOf(3, 2)).names, /^Among them: /)
+  assert.equal(leftNotice(leftOf(3, 0)).names, '', 'none of them can be opened: the number alone')
+  for (const none of [null, leftOf(0, 0), leftOf(2, 2, { notice: false })]) assert.equal(leftNotice(none), null)
+  assert.equal(pickWords(leftOf(2, 2, { known: true })).line, '2 slates are still only on this server.')
+  assert.equal(pickWords(leftOf(3, 2, { known: true })).closed, "You can't open 1 of them on this server, or it is in the trash.")
+  assert.match(pickWords(leftOf(34, 20)).line, /^34 slates were skipped, and this server can't name them all\./)
+})
+
+test('slates are sent again from the panel: all of them when they are known, else picked by name; and one notice that closes', { skip: browserSkip(missing), timeout: 240000 }, async () => {
+  if (SHOTS) mkdirSync(SHOTS, { recursive: true })
+  const app = await phonePage('left-out.jsx')
+  const inside = (page, id) => page.getByTestId(id).evaluate((el) => [el, ...el.querySelectorAll('*')].filter((one) => !one.closest('[role=progressbar]')).every((one) => { const box = one.getBoundingClientRect(); return box.left >= 0 && box.right <= window.innerWidth }))
+  try {
+    for (const [size, at] of SIZES) {
+      const known = await app.open({ ...at, world: { move: flow('moved'), left: leftOf(3, 2, { known: true }) } })
+      const box = known.page.getByTestId('slates-again')
+      await box.scrollIntoViewIfNeeded()
+      assert.match(await box.innerText(), /3 slates are still only on this server\. You can't open 1 of them/, size)
+      assert.equal(await box.getByRole('checkbox', { checked: true }).count(), 2, 'all of them are ticked')
+      await shot(known.page, `again-known-${size}`)
+      await box.getByRole('checkbox', { name: 'Untitled slate' }).click()
+      await box.getByRole('button', { name: 'Send 1 slate again' }).click()
+      await known.page.getByText('Packing up the slates').waitFor()
+      assert.deepEqual((await known.page.evaluate(() => window.asked)).find(([method]) => method === 'selfhost.sendSlates'), ['selfhost.sendSlates', ['s0']])
+      assert.ok(await inside(known.page, 'slates-again'), size)
+      assert.deepEqual(known.errors, [])
+      await known.close()
+
+      const pick = await app.open({ ...at, world: { move: flow('moved'), left: leftOf(34, 1), found: { slates: SLATES, more: true } } })
+      const list = pick.page.getByTestId('slates-again')
+      await list.getByRole('checkbox', { name: 'Launch plan 24' }).waitFor()
+      assert.equal(await list.getByRole('checkbox', { checked: true }).count(), 1, 'only what is known to be missing is ticked')
+      await list.getByLabel('Find a slate').fill('plan 24')
+      await pick.page.waitForFunction(() => document.querySelectorAll('[data-testid="slates-again"] [type=checkbox]').length === 1)
+      await list.getByRole('checkbox', { name: 'Launch plan 24' }).click()
+      await list.getByLabel('Find a slate').fill('')
+      await list.getByRole('button', { name: 'Send 2 slates again' }).waitFor()
+      await list.scrollIntoViewIfNeeded()
+      await shot(pick.page, `again-pick-${size}`)
+      assert.ok(await inside(pick.page, 'slates-again'), size)
+      assert.deepEqual(pick.errors, [])
+      await pick.close()
+
+      for (const state of ['signing_in', 'review', 'moved', 'failed']) {
+        const again = { ...flow(state, { slates: { sent: 2, arrived: 2 }, sections: { slates: { sent: 2, arrived: 2, skipped: 0 } }, skipped: [] }), kind: 'slates', report: { intoName: 'Acme' }, ...(state === 'signing_in' && { signIn: { userCode: 'ABCD-EFGH', verificationUriComplete: 'https://app.slatebox.com/device?code=ABCD-EFGH' } }), ...(state === 'failed' && { failure: { code: 'other_account', message: 'Sign in on Slatebox Cloud with the account that moved this team there.' } }) }
+        const step = await app.open({ ...at, world: { move: flow('moved'), left: leftOf(state === 'moved' ? 0 : 2, state === 'moved' ? 0 : 2, { flow: again }) } })
+        const part = step.page.getByTestId('slates-again')
+        await part.scrollIntoViewIfNeeded()
+        const words = await part.innerText()
+        assert.match(words, { signing_in: /ABCD-EFGH/, review: /2 slates arrived on Slatebox Cloud\. Nobody sees them in Acme until you make them live\./, moved: /2 slates went live in Acme on Slatebox Cloud\./, failed: /the account that moved this team there/ }[state], `${size}, ${state}`)
+        assert.equal(await part.getByTestId('slates-again-send').count(), 0, `${state}: one thing at a time`)
+        assert.ok(await inside(step.page, 'slates-again'), `${size}, ${state}`)
+        await shot(step.page, `again-${state}-${size}`)
+        assert.deepEqual(step.errors, [])
+        await step.close()
+      }
+
+      const moved = { moved: { url: 'https://app.slatebox.com/', teamName: 'Acme' } }
+      const told = await app.open({ ...at, world: { left: leftOf(34, 20), banner: moved } })
+      const notice = told.page.getByTestId('left-notice')
+      await notice.waitFor()
+      assert.equal(await told.page.getByTestId('moved-banner').count(), 0, 'one at a time')
+      await shot(told.page, `notice-${size}`)
+      assert.ok(await inside(told.page, 'left-notice'), size)
+      await notice.getByRole('button', { name: 'Close' }).click()
+      await told.page.getByTestId('moved-banner').waitFor()
+      assert.equal(await notice.count(), 0)
+      assert.ok((await told.page.evaluate(() => window.asked)).some(([method]) => method === 'selfhost.closeLeftNotice'), 'remembered on the server')
+      await shot(told.page, `banner-${size}`)
+      await told.page.getByTestId('moved-banner').getByRole('button', { name: 'Close' }).click()
+      assert.equal(await told.page.getByTestId('moved-banner').count(), 0, 'the banner closes too')
+      assert.deepEqual(told.errors, [])
+      await told.close()
     }
   } finally { await app.close() }
 })

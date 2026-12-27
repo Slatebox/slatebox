@@ -244,6 +244,16 @@ administrator says so. The token is kept in memory only: after a restart, or aft
 move asks for a new sign-in and goes on from the step that stopped (an uploaded move is never sent
 twice). Writes carry the flow's own Idempotency-Keys, so a retried confirm is one confirm.
 
+**Slates that were left out** can be sent again from the same place, once the move is live. When the
+server knows every slate that was left out, all of them are ticked; a move that recorded only the
+first 20 gives a list of the team's slates to pick from, and a slate that is there already then comes
+a second time. The list holds only slates the administrator can open, and that is asked again when
+they are sent. At most 500 go at a time, with their files, versions, comments and presentations and
+nothing else of the team. They go into the team the move made, for the account that moved it: another
+account is refused, nobody is invited and nothing is paid. Links to them on slates that moved earlier
+still open the copy on this server. An administrator whose move didn't name what it left out gets one
+notice in the app, and closing it is final.
+
 ## Addresses
 
 `team.export` and `teamImports.start` return a one-time address:

@@ -33,6 +33,9 @@ export const MOVE_LIMITS = Object.freeze({ ...LIMITS, totalBytes: 2 * 1024 ** 3 
 // Moves a person may start here in a day (each upload counts, confirmed, discarded or failed; the
 // same archive sent again does not).
 export const MOVES_PER_DAY = 3
+// Slates sent once more after a move: how many at a time, and how many a list shows before one searches.
+export const SLATES_AGAIN = 500
+export const SLATES_LISTED = 200
 const DAY_MS = 24 * 60 * 60 * 1000
 
 const hashTicket = (ticket) => createHash('sha256').update(String(ticket)).digest('hex')
@@ -61,12 +64,13 @@ export function createTicketStore({ collection, now = Date.now, random = randomB
 /**
  * exporter, importer: export-core and import-core. tickets: createTicketStore.
  * loadUser(id) → { _id, orgId, isAnonymous, isOrgOwner, emails } | null. isTeamAdmin(user) and isServerAdmin(userId) → boolean.
+ * mayOpen(userId, slateId) → whether that person may open the slate now (listSlates, openSlates; nobody may without it).
  * signer: { privateKey, publicKey } for the archive's signature, or a function giving it. instance: { origin, name }.
  * audit(entry): one row of the administrators' audit trail ({ type, userId, ... }); movesPerDay: the daily limit.
  */
 // cloud() → whether this is Slatebox Cloud: there a mover with no confirmed address has no invitations emailed
 // (sharing/sharing-refusal.mjs emailInviteRefusal, as users.invite and invite by email).
-export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTeamAdmin, isServerAdmin, slatesShut = async () => false, signer = null, instance, cloud = () => false, limits = LIMITS, moveLimits = MOVE_LIMITS, movesPerDay = MOVES_PER_DAY, audit = async () => {}, now = Date.now, log = () => {} }) {
+export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTeamAdmin, isServerAdmin, slatesShut = async () => false, mayOpen = async () => false, signer = null, instance, cloud = () => false, limits = LIMITS, moveLimits = MOVE_LIMITS, movesPerDay = MOVES_PER_DAY, audit = async () => {}, now = Date.now, log = () => {} }) {
   const auditRow = (entry) => Promise.resolve(audit(entry)).catch((error) => log('team move audit failed', { type: entry.type, error: error?.message }))
   async function teamAdmin(userId) {
     const user = userId && (await loadUser(userId))
@@ -125,6 +129,40 @@ export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTe
     })
     const slug = String(team?.team?.name || 'team').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'team'
     return { stream, filename: `${slug}-${stamp.slice(0, 10)}.${passphrase ? 'sbxteam' : 'sbxteam.gz'}` }
+  }
+
+  // Some slates of the caller's team, sent once more to the team they moved to (server/selfhost-options): the same checks as an
+  // export, and only slates they may open, asked here and again at the moment of sending.
+  async function mine(user, slates) {
+    const open = []
+    for (const slate of slates) if (await mayOpen(user._id, slate._id)) open.push(slate)
+    return open
+  }
+  /** → { slates: [{ _id, name }], more } by name. ids: only these; search: words in the name. more: search to find the rest. */
+  async function listSlates(userId, { ids = null, search = '' } = {}) {
+    const user = await teamAdmin(userId)
+    const found = await exporter.slatesOf(user.orgId, { ids: ids && ids.slice(0, SLATES_AGAIN), search, limit: SLATES_LISTED + 1 })
+    return { slates: await mine(user, found.slice(0, SLATES_LISTED)), more: found.length > SLATES_LISTED }
+  }
+  /** The archive of these slates alone, encrypted. */
+  async function openSlates(userId, ids, passphrase, { onEnd = null } = {}) {
+    const user = await teamAdmin(userId)
+    if (!passphrase) throw refused(400, 'passphrase_required', 'These slates only leave this server encrypted.')
+    checkPassphrase(passphrase, { writing: true })
+    const wanted = [...new Set(ids)].slice(0, SLATES_AGAIN)
+    const open = (await mine(user, await exporter.slatesOf(user.orgId, { ids: wanted }))).map((slate) => slate._id)
+    if (!open.length) throw refused(409, 'no_slates', "None of these slates is one you can open now, so nothing was sent.")
+    const team = await exporter.preflight(user.orgId)
+    return writeArchive(exporter.records(user.orgId, { only: { sender: user._id, ids: open, closed: wanted.filter((id) => !open.includes(id)) } }), {
+      head: { createdAt: new Date(now()).toISOString(), source: { instance: instance.origin, name: instance.name, team: team?.team?.name ?? '' }, encrypted: true, ...(exporter.classMarks && { classMarks: true }) },
+      passphrase,
+      signer: typeof signer === 'function' ? signer() : signer,
+      limits,
+      onEnd: (end) => {
+        log('team slates written', { orgId: user.orgId, slates: open.length, bytes: end.bytes })
+        onEnd?.(end)
+      },
+    })
   }
 
   async function startImport(userId) {
@@ -259,6 +297,8 @@ export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTe
     },
     startExport,
     openExport,
+    listSlates,
+    openSlates,
     startImport,
     receiveImport,
     // Moves are listed with the imports, with who moved each team here.

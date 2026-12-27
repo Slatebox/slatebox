@@ -92,8 +92,21 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     yield { t: 'doc', s: section, d: clean }
   }
 
-  /** The records of the team's archive, in order (an async generator). */
-  async function* records(orgId, { skipped = [] } = {}) {
+  /** Some of the team's slates, by name: { _id, name }. ids: only these; search: words in the name; never one in the trash. */
+  async function slatesOf(orgId, { ids = null, search = '', limit = limits.slates } = {}) {
+    const words = String(search).trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const query = { orgId, archivedDate: { $exists: false }, ...(ids && { _id: { $in: ids } }), ...(words && { 'options.name': { $regex: words, $options: 'i' } }) }
+    const rows = await db.slates.find(query, { projection: { _id: 1, 'options.name': 1 }, sort: { 'options.name': 1, _id: 1 }, limit }).toArray()
+    return rows.map((row) => ({ _id: row._id, name: nameIn('slates', row) }))
+  }
+
+  /**
+   * The records of the team's archive, in order (an async generator).
+   * only: { sender, ids, closed } sends these slates alone, to somebody who has the team on the other side already: with their
+   * files, versions, comments, presentations and links, and nobody but the sender, so no one is added there. What others wrote
+   * keeps their name. closed: the asked-for slates the sender may not open now, said as left out.
+   */
+  async function* records(orgId, { skipped = [], only = null } = {}) {
     const team = await db.organizations.findOne({ _id: orgId })
     if (!team) return
     await refuseStudents(orgId)
@@ -112,8 +125,9 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
         roles.set(row.userId, [...new Set([...(roles.get(row.userId) || []), row.claimId])])
       }
     }
-    for (const person of people) {
-      const email = person.emails?.[0]
+    for (const person of only ? people.filter((one) => one._id === only.sender) : people) {
+      // (the sender takes the place of the one who comes, whatever address they have there: no address, no invitation)
+      const email = only ? null : person.emails?.[0]
       yield {
         t: 'doc',
         s: 'members',
@@ -123,8 +137,8 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
           emailVerified: Boolean(email?.verified),
           firstName: String(person.profile?.firstName ?? '').slice(0, 100),
           lastName: String(person.profile?.lastName ?? '').slice(0, 100),
-          owner: Boolean(person.isOrgOwner),
-          roles: roles.get(person._id) || [],
+          owner: Boolean(only || person.isOrgOwner),
+          roles: only ? [] : roles.get(person._id) || [],
           createdAt: person.createdAt instanceof Date ? person.createdAt.toISOString() : person.createdAt ?? null,
         },
       }
@@ -135,12 +149,14 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     const index = []
     const files = new Map() // key -> { urls, ext }
     const slateIds = new Set()
-    for await (const slate of db.slates.find({ orgId }, { projection: { _id: 1, shareId: 1 } })) {
+    for await (const slate of db.slates.find({ orgId, ...(only && { _id: { $in: only.ids } }) }, { projection: { _id: 1, shareId: 1 } })) {
       index.push({ id: slate._id, shareId: slate.shareId ?? null })
       slateIds.add(slate._id)
     }
     if (index.length > limits.slates) throw Object.assign(new Error('The team has more slates than an export may hold.'), { status: 413, code: 'too_large' })
     yield { t: 'doc', s: 'index', d: { slates: index } }
+    // (no name: whoever may not open a slate isn't told what it is called)
+    for (const id of only?.closed || []) yield { t: 'skip', s: 'slates', id, reason: 'not_open' }
 
     const external = new Map() // key -> { urls, ext, ownerUserId }
     const take = (doc) => {
@@ -161,13 +177,13 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     }
     // The brand kit's logos, the presentations' pictures and the library items' boards point at
     // uploads too: those files travel with the team, or the moved team would show the old server's.
-    for await (const setting of db.orgSettings.find({ orgId })) take(setting)
+    if (!only) for await (const setting of db.orgSettings.find({ orgId })) take(setting)
     const deckShares = index.map((entry) => entry.shareId).filter(Boolean)
     for (const batch of chunks(deckShares)) for await (const deck of db.presentations.find({ slateShareId: { $in: batch } }, { projection: PRESENTATION_HIDDEN })) take(deck)
     // a member in other teams too: their library items this team shares and their tokens made in it
     // only, never what they made for another of their teams (server/teams)
     const elsewhere = new Set(people.filter((person) => person.otherTeams).map((person) => person._id))
-    const libraryRows = await libraryOf(memberIds, { orgId, elsewhere })
+    const libraryRows = only ? [] : await libraryOf(memberIds, { orgId, elsewhere })
     for (const row of libraryRows) take(row)
     // An upload whose uploader has no account here any more (a person removed, or a moved
     // team's placeholder whose seat someone took) is the team's when its slates use it: nobody
@@ -236,8 +252,9 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     for (const batch of chunks(shareIds))
       for await (const chat of db.presentationChats.find({ slateShareId: { $in: batch } })) yield* small('presentationChats', chat, skipped)
     for (const batch of chunks(ids))
-      for await (const grant of db.slateAccess.find({ slateId: { $in: batch }, endedAt: null }))
+      for await (const grant of db.slateAccess.find({ slateId: { $in: batch }, endedAt: null, ...(only && { userId: null }) }))
         yield* small('links', { _id: grant._id, slateId: grant.slateId, type: grant.type, userId: grant.userId ?? null, role: grant.slateAccessPermissionId }, skipped)
+    if (only) return // the team, its settings, connections and library are there already
     for await (const setting of db.orgSettings.find({ orgId })) yield* small('settings', setting, skipped)
 
     // AI: the team's connections without their keys, and which one each feature uses.
@@ -313,7 +330,7 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     return out
   }
 
-  return { preflight, records, classMarks: Boolean(classCopyMark) }
+  return { preflight, records, slatesOf, classMarks: Boolean(classCopyMark) }
 }
 
 export const exportHash = (value) => createHash('sha256').update(canonicalJson(value)).digest('hex')

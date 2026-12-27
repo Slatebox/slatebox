@@ -20,6 +20,9 @@
 //   - Cloud's writes carry Idempotency-Keys kept on the flow, so a retried confirm is one confirm.
 // Cancel stops a move at any step before it is done: a sign-in nobody wants to finish (a closed
 // window, the wrong account), or its export and upload (aborted, and discarded on Cloud).
+// Slates again: a team that has moved can send slates once more, those that were left out or others the administrator picks
+// (startSlates; a flow of kind 'slates' with the same steps). They join the team the move made, for the account that moved it;
+// nobody is added or invited there, so it is not paid for twice.
 // Payment first (owner, 2026-12-16): a new move starts only once paid() says the team's seats on
 // Slatebox Cloud are paid (upgrade.mjs); until then startMove refuses with payment_required.
 // Refusals are MoveError with a code and words a person can act on.
@@ -30,6 +33,8 @@ import { CLI_CLIENT, CloudError, MOVE_SCOPE, SERVER_CLIENT } from './cloud-clien
 
 export const ACTIVE = Object.freeze(['signing_in', 'exporting', 'uploading', 'review', 'confirming'])
 export const RESUMABLE = Object.freeze(['failed', 'needs_sign_in'])
+const KINDS = ['move', 'slates']
+const AT_ONCE = 500 // slates sent again together (transfer.mjs SLATES_AGAIN)
 
 export class MoveError extends Error {
   constructor(code, message, status = 400) {
@@ -65,6 +70,7 @@ export function memoryFlows() {
       if (!rows.has(id)) return
       rows.set(id, { ...rows.get(id), ...structuredClone(fields) })
     },
+    moved: async (userId) => [...rows.values()].filter((row) => row.kind === 'move' && row.state === 'moved' && row.userId === userId).sort((a, b) => b.createdAt - a.createdAt).map((row) => structuredClone(row))[0] || null,
     latest: async (kind) => [...rows.values()].filter((row) => row.kind === kind).sort((a, b) => b.createdAt - a.createdAt).map((row) => structuredClone(row))[0] || null,
   }
 }
@@ -77,6 +83,10 @@ export function memoryFlows() {
  * @param {(userId: string) => Promise<{ team: { name: string }, members: number, slates: number }>} deps.preflight
  *   the caller's team, or throws (not a team admin, no team): transfer.mjs startExport's checks
  * @param {(userId: string, passphrase: string, onEnd: (end: object) => void) => Promise<import('node:stream').Readable>} deps.exportStream
+ * @param {(userId: string, options: { ids?: string[], search?: string }) => Promise<{ slates: { _id: string, name: string }[], more: boolean }>} [deps.listSlates]
+ *   the slates of the caller's team they may open now (transfer.mjs listSlates)
+ * @param {(userId: string, ids: string[], passphrase: string, onEnd: (end: object) => void) => Promise<import('node:stream').Readable>} [deps.slatesStream]
+ *   an archive of those slates alone (transfer.mjs openSlates, which asks for the same rights again)
  * @param {{ label: string }} deps.install  how this server names itself on Cloud's sign-in page
  * @param {(userId: string) => Promise<boolean>} [deps.paid]  whether the team's seats on Cloud are paid
  *   (upgrade.mjs movePaid, owner 2026-12-16: payment first, then the move). A new move is refused
@@ -90,6 +100,8 @@ export function createMoveService({
   isServerAdmin,
   preflight,
   exportStream,
+  listSlates = async () => ({ slates: [], more: false }),
+  slatesStream = null,
   install,
   paid = async () => true,
   spent = async () => {},
@@ -111,13 +123,13 @@ export function createMoveService({
 
   const view = (flow) => {
     if (!flow) return null
-    const { userId: _u, keys: _k, ...shown } = flow
+    const { userId: _u, keys: _k, slateIds: _s, first: _f, sentAgain: _a, ...shown } = flow
     return shown
   }
 
-  async function own(userId, flowId, kind) {
+  async function own(userId, flowId) {
     const flow = typeof flowId === 'string' && /^[a-f0-9]{24}$/.test(flowId) ? await flows.get(flowId) : null
-    if (!flow || flow.kind !== kind) throw new MoveError('not_found', 'There is no such step to follow.', 404)
+    if (!flow || !KINDS.includes(flow.kind)) throw new MoveError('not_found', 'There is no such step to follow.', 404)
     return flow
   }
 
@@ -249,7 +261,12 @@ export function createMoveService({
     let live = await flows.get(flow._id)
     let token = secrets.get(flow._id)?.token || (await waitForToken(live))
     live = await flows.get(flow._id)
+    const again = live.kind === 'slates'
     if (!live.importId) {
+      if (again) {
+        live.first = { ...live.first, teamId: await sameAccount(token, live.first) }
+        await flows.set(flow._id, { first: live.first })
+      }
       await flows.set(flow._id, { state: 'exporting', updatedAt: now(), progress: { bytes: 0 } })
       let ticket
       try {
@@ -261,13 +278,13 @@ export function createMoveService({
         await cloud.discardMove(token, waiting.importId)
         ticket = await cloud.startMove(token, randomUUID())
       }
+      if (again && ticket.into !== 'your_team') throw new MoveError('other_team', 'On Slatebox Cloud you own no team now, so there is nowhere to send these slates.', 409)
       await flows.set(flow._id, { into: ticket.into || null, updatedAt: now() })
       // A random passphrase encrypts the archive on its way to Cloud, then is forgotten.
       const passphrase = randomBytes(24).toString('base64url')
       let end = null
-      const archive = await exportStream(flow.userId, passphrase, (written) => {
-        end = written
-      })
+      const written = (record) => { end = record }
+      const archive = await (again ? slatesStream(flow.userId, live.slateIds, passphrase, written) : exportStream(flow.userId, passphrase, written))
       let bytes = 0
       let lastSaved = 0
       const counter = new Transform({
@@ -303,25 +320,32 @@ export function createMoveService({
         return
       }
       const record = result.report ? result : await cloud.getMove(token, result.importId)
+      const intoId = record.report?.into?.id
+      if (again && intoId && live.first.teamId && intoId !== live.first.teamId && record.state !== 'confirmed') {
+        await cloud.discardMove(token, result.importId).catch(() => {})
+        throw new MoveError('other_team', `On Slatebox Cloud ${record.report.into.name || 'another team'} is your team right now, not the one this team moved to. Switch teams there, then try again.`, 409)
+      }
       const checked = verify(end?.counts, record.report)
       await flows.set(flow._id, {
         importId: result.importId,
         state: record.state === 'confirmed' ? 'moved' : 'review',
         progress: { bytes },
-        report: { team: record.report?.team?.name ?? live.team?.name ?? null, into: ticket.into || null, duplicate: Boolean(result.duplicate) },
+        report: { team: record.report?.team?.name ?? live.team?.name ?? null, into: ticket.into || null, duplicate: Boolean(result.duplicate), ...(again && record.report?.into?.name && { intoName: record.report.into.name }) },
         verify: checked,
         others: Math.max(0, (record.report?.people || []).filter((person) => person.email).length - 1),
+        // (its administrator reads what was left out here; a move from before that is told by the notice)
+        ...(!again && { told: true }),
         ...(record.state === 'confirmed' && { cloudUrl: cloud.origin + '/' }),
         updatedAt: now(),
       })
-      if (record.state === 'confirmed') await spentOnce()
+      if (record.state === 'confirmed') await wentLive(flow)
       return
     }
     // Uploaded earlier (a resume after a new sign-in): Cloud says where it stands.
     const record = await cloud.getMove(token, live.importId)
     if (record.state === 'confirmed') {
       await flows.set(flow._id, { state: 'moved', cloudUrl: cloud.origin + '/', updatedAt: now() })
-      await spentOnce()
+      await wentLive(flow)
       return
     }
     if (record.state === 'discarded' || record.state === 'failed') {
@@ -335,6 +359,26 @@ export function createMoveService({
   // a move that went live used its payment up (a failure here never undoes the move)
   const spentOnce = () => Promise.resolve().then(() => spent()).catch((error) => log('move payment not cleared', { error: error?.message }))
 
+  // Only the account that moved the team may add to what it moved: Cloud shows a move to nobody else. Answers its team there.
+  async function sameAccount(token, first) {
+    try {
+      const record = await cloud.getMove(token, first.importId)
+      if (record?.state === 'confirmed') return record.teamId || null
+    } catch (error) {
+      if (!['not_found', 'http_404'].includes(error?.code)) throw error
+    }
+    throw new MoveError('other_account', 'Sign in on Slatebox Cloud with the account that moved this team there. These slates go into the same team.', 409)
+  }
+
+  // It went live. A move used its payment up; slates sent again are remembered on their move, so it lists them no more.
+  async function wentLive(flow) {
+    const done = await flows.get(flow._id)
+    if (done.kind !== 'slates') return spentOnce()
+    const out = new Set((done.verify?.skipped || []).filter((row) => row.section === 'slates').map((row) => row.id))
+    const move = await flows.get(done.first.flowId)
+    if (move) await flows.set(move._id, { sentAgain: [...new Set([...(move.sentAgain || []), ...done.slateIds.filter((id) => !out.has(id))])] })
+  }
+
   async function confirmSteps(flow, given) {
     const token = given || secrets.get(flow._id)?.token
     const live = await flows.get(flow._id)
@@ -342,7 +386,7 @@ export function createMoveService({
     const done = await cloud.confirmMove(token, live.importId, live.invite, live.keys.confirm)
     secrets.delete(flow._id)
     await flows.set(flow._id, { state: 'moved', cloudUrl: cloud.origin + '/', invited: done?.invited || null, merged: Boolean(done?.merged), updatedAt: now() })
-    await spentOnce()
+    await wentLive(flow)
   }
 
   async function startMove(userId, { replaceWaiting = false } = {}) {
@@ -360,6 +404,10 @@ export function createMoveService({
     if (!(await paid(userId))) throw new MoveError('payment_required', 'Pay for everyone moving first. Nothing has moved.', 402)
     const flow = { _id: newId(), kind: 'move', state: 'signing_in', userId, team: team.team, members: team.members, slates: team.slates, replaceWaiting, keys: { start: randomUUID(), confirm: randomUUID() }, createdAt: now(), updatedAt: now() }
     await flows.insert(flow)
+    return begin(flow)
+  }
+
+  async function begin(flow) {
     try {
       await signIn(flow, { scope: MOVE_SCOPE, clients: [SERVER_CLIENT, CLI_CLIENT] })
     } catch (error) {
@@ -372,7 +420,7 @@ export function createMoveService({
 
   async function resumeMove(userId, flowId, { replaceWaiting } = {}) {
     await admin(userId)
-    const flow = await own(userId, flowId, 'move')
+    const flow = await own(userId, flowId)
     if (flow.userId !== userId) throw new MoveError('not_found', 'There is no such step to follow.', 404)
     if (['moved', 'cancelled'].includes(flow.state) || running.has(flow._id)) return view(flow)
     if (replaceWaiting !== undefined) await flows.set(flow._id, { replaceWaiting: Boolean(replaceWaiting) })
@@ -383,14 +431,76 @@ export function createMoveService({
     return view(await flows.get(flow._id))
   }
 
+  // ------------------------------------------------------------------ slates again, after a move
+
+  // The last move this administrator finished, or null (another one's later move doesn't hide it): only they read what it left out and send it again.
+  async function finished(userId) {
+    const move = await flows.moved(userId)
+    return move?.importId ? move : null
+  }
+
+  /**
+   * The slates a finished move left out, or null: { total, known, slates: [{ _id, name }], more, team, notice, flow }.
+   * slates: those of them the caller may open now, by name. known: the move kept every one of them; a move from before names were
+   * kept has the first 20 only, and then the person picks from findSlates. notice: not told yet (closeNotice). flow: the last
+   * sending, still open.
+   */
+  async function leftSlates(userId) {
+    await admin(userId)
+    const move = await finished(userId)
+    if (!move) return null
+    const sent = new Set(move.sentAgain || [])
+    const all = [...new Set((move.verify?.skipped || []).filter((row) => row?.section === 'slates' && typeof row.id === 'string').map((row) => row.id))]
+    const amount = Math.max(all.length, move.verify?.sections?.slates?.skipped || 0)
+    const known = all.length >= amount
+    const ids = all.filter((id) => !sent.has(id))
+    const total = known ? ids.length : Math.max(ids.length, amount - sent.size)
+    const { slates, more } = ids.length ? await listSlates(userId, { ids }) : { slates: [], more: false }
+    const last = await flows.latest('slates')
+    const open = last && last.userId === userId && last.first?.flowId === move._id && last.state !== 'cancelled' ? last : null
+    return { total, known, slates, more, team: move.report?.team || move.team?.name || null, notice: total > 0 && !move.told && !move.noticeClosedAt, flow: view(open) }
+  }
+
+  /** The slates of the caller's team by name, to pick from: { slates, more }. */
+  async function findSlates(userId, search = '') {
+    await admin(userId)
+    if (!(await finished(userId))) throw new MoveError('not_moved', 'No team of yours has moved to Slatebox Cloud from this server yet.', 409)
+    return listSlates(userId, { search })
+  }
+
+  async function closeNotice(userId) {
+    await admin(userId)
+    const move = await finished(userId)
+    if (move) await flows.set(move._id, { noticeClosedAt: now() })
+  }
+
+  /** Sends these slates to the team the move made. Nothing shows there before confirmMove, as in a move. */
+  async function startSlates(userId, ids, { replaceWaiting = false } = {}) {
+    await admin(userId)
+    const move = await finished(userId)
+    if (!move) throw new MoveError('not_moved', 'No team of yours has moved to Slatebox Cloud from this server yet.', 409)
+    const wanted = [...new Set(ids)]
+    if (!wanted.length) throw new MoveError('no_slates', 'Pick a slate to send.')
+    if (wanted.length > AT_ONCE) throw new MoveError('too_many', `Send at most ${AT_ONCE} slates at a time.`)
+    const last = await flows.latest('slates')
+    if (last && ACTIVE.includes(last.state) && (last.userId !== userId || running.has(last._id) || last.state === 'review')) {
+      if (last.userId === userId) return view(last)
+      throw new MoveError('move_running', 'Another administrator is sending slates from this server right now.', 409)
+    }
+    if (!(await listSlates(userId, { ids: wanted })).slates.length) throw new MoveError('no_slates', 'None of these slates is one you can open now, so nothing was sent.', 409)
+    const flow = { _id: newId(), kind: 'slates', state: 'signing_in', userId, team: move.team, slates: wanted.length, slateIds: wanted, first: { flowId: move._id, importId: move.importId }, replaceWaiting, keys: { start: randomUUID(), confirm: randomUUID() }, invite: false, createdAt: now(), updatedAt: now() }
+    await flows.insert(flow)
+    return begin(flow)
+  }
+
   /** Make it live on Cloud (the administrator's yes), inviting the others or not. */
   async function confirmMove(userId, flowId, { invite = true } = {}) {
     await admin(userId)
-    const flow = await own(userId, flowId, 'move')
+    const flow = await own(userId, flowId)
     if (flow.userId !== userId) throw new MoveError('not_found', 'There is no such step to follow.', 404)
     if (flow.state === 'moved') return view(flow)
     if (flow.state !== 'review' && !(RESUMABLE.includes(flow.state) && flow.importId)) throw new MoveError('not_ready', 'The move is not ready to go live yet.', 409)
-    await flows.set(flow._id, { invite: Boolean(invite), confirmAsked: true, failure: null, updatedAt: now() })
+    await flows.set(flow._id, { invite: flow.kind === 'move' && Boolean(invite), confirmAsked: true, failure: null, updatedAt: now() })
     if (!secrets.get(flow._id)?.token) {
       // The sign-in ended (an hour) or the server restarted: sign in again, then confirm.
       await signIn(flow, { scope: MOVE_SCOPE, clients: [SERVER_CLIENT, CLI_CLIENT] })
@@ -405,7 +515,7 @@ export function createMoveService({
   /** Stops a move. One uploaded but not live is discarded on Cloud; nothing here changes. */
   async function cancel(userId, flowId) {
     await admin(userId)
-    const flow = await own(userId, flowId, 'move')
+    const flow = await own(userId, flowId)
     if (['moved', 'cancelled'].includes(flow.state)) return view(flow)
     const token = secrets.get(flow._id)?.token
     // Said first, so a step still running sees it and stops without writing over it.
@@ -419,7 +529,7 @@ export function createMoveService({
   async function follow(userId, flowId) {
     await admin(userId)
     const flow = typeof flowId === 'string' && /^[a-f0-9]{24}$/.test(flowId) ? await flows.get(flowId) : null
-    if (!flow || flow.kind !== 'move') throw new MoveError('not_found', 'There is no such step to follow.', 404)
+    if (!flow || !KINDS.includes(flow.kind)) throw new MoveError('not_found', 'There is no such step to follow.', 404)
     // A sign-in nobody approved in time.
     if (flow.state === 'signing_in' && flow.signIn?.expiresAt < now() - 5000 && !running.has(flow._id)) {
       await flows.set(flow._id, { state: 'failed', signIn: null, failure: { code: 'expired_token', message: CLOUD_WORDS.expired_token }, updatedAt: now() })
@@ -435,6 +545,10 @@ export function createMoveService({
 
   return {
     startMove,
+    startSlates,
+    leftSlates,
+    findSlates,
+    closeNotice,
     resumeMove,
     confirmMove,
     cancel,

@@ -163,6 +163,7 @@ function selfHostedServer() {
     orgSettings: [{ _id: 's1', orgId: 'orgA', type: 'color', value: { role: 'primary', hex: '#123456' } }],
   })
   let n = 0
+  const closed = new Set() // slates the administrator may not open now
   const transfer = createTeamTransfer({
     exporter: createTeamExporter({ classCopyMark: async () => ({}), db, cloudUrl: `${origin}/files`, readFile: async (key) => files.get(key) ?? null }),
     importer: createTeamImporter({ db, newId: () => 'S' + String(++n).padStart(16, '0'), newShareId: async () => 's' + String(++n).padStart(9, '0'), newAccessKey: async () => 'k' + String(++n), createSlate: (row) => db.slates.insertOne(row), classifyFile: (bytes, ext) => classifyUpload(bytes, 'file.' + ext), storeFile: async () => ({}), deleteFile: async () => {}, validateBoard: validateWorkshop, teamClaims: ['admin'], aiProviders: [] }),
@@ -170,9 +171,10 @@ function selfHostedServer() {
     loadUser: (id) => db.users.findOne({ _id: id }),
     isTeamAdmin: async (user) => db.permissions.docs().some((row) => row.userId === user._id && row.orgId === user.orgId && row.claimId === 'admin'),
     isServerAdmin: async (userId) => db.permissions.docs().some((row) => row.userId === userId && row.claimId === 'uberMensch'),
+    mayOpen: async (userId, slateId) => !closed.has(slateId),
     instance: { origin, name: 'Acme boards' },
   })
-  return { origin, db, transfer }
+  return { origin, db, transfer, closed }
 }
 
 // One clock for both sides: the service's waits move it, so a five-second poll interval passes at once.
@@ -202,6 +204,8 @@ async function world(t, { cloudFetch, flows = memoryFlows() } = {}) {
       const issued = await self.transfer.startExport(userId)
       return (await self.transfer.openExport(new URL(issued.downloadUrl).pathname.split('/').pop(), passphrase, { onEnd })).stream
     },
+    listSlates: (userId, options) => self.transfer.listSlates(userId, options),
+    slatesStream: (userId, ids, passphrase, onEnd) => self.transfer.openSlates(userId, ids, passphrase, { onEnd }),
     install: { label: HOST },
     spent: async () => { spent.push(clock.now()) },
     sleep: clock.sleep,
@@ -431,4 +435,140 @@ test('only a team admin who administers this server can move the team', async (t
   const w = await world(t)
   await w.self.db.permissions.deleteMany({ _id: 'p1' })
   await assert.rejects(w.service.startMove('alice'), { code: 'team_admin_required' })
+})
+
+// ------------------------------------------------------------------ slates again, after a move
+
+// a board Cloud can't read, so its slate is left out
+const broken = { model: { kind: 'workshop', version: 99, lanes: [], cards: [] }, revision: 1 }
+async function movedWithout(t, setUp = () => {}) {
+  const w = await world(t)
+  w.self.db.slates.rows.get('slateA2').creative = structuredClone(broken)
+  await setUp(w)
+  const started = await w.service.startMove('alice')
+  await w.cloud.approve(started.signIn.userCode)
+  await w.until(started._id, ['review'])
+  await w.service.confirmMove('alice', started._id, { invite: false })
+  await w.until(started._id, ['moved'])
+  w.move = started._id
+  w.team = () => w.cloud.db.organizations.docs().find((org) => !org.hidden)
+  w.there = () => w.cloud.db.slates.docs().filter((slate) => slate.orgId === w.team()._id).map((slate) => slate.options.name).sort()
+  w.send = async (ids, options) => {
+    const flow = await w.service.startSlates('alice', ids, options)
+    await w.cloud.approve(flow.signIn.userCode)
+    return w.until(flow._id, ['review', 'failed'])
+  }
+  return w
+}
+
+test('slates left out of a move are sent again: into the same team, by its mover, with nobody added and nothing paid twice', async (t) => {
+  const w = await movedWithout(t, ({ self }) => Promise.all([
+    self.db.comments.insertOne({ _id: 'c1', slateId: 'slateA2', text: 'Nice', createdByUserId: 'bob', createdByUserName: 'Bob B' }),
+    self.db.slateAccess.insertOne({ _id: 'g1', slateId: 'slateA2', owningUserId: 'bob', orgId: 'orgA', type: 'private', userId: 'alice', slateAccessPermissionId: 'edit', endedAt: null }),
+  ]))
+  assert.deepEqual(w.there(), ['Roadmap'])
+  const left = await w.service.leftSlates('alice')
+  assert.deepEqual([left.total, left.known, left.slates, left.more, left.flow], [1, true, [{ _id: 'slateA2', name: 'Notes' }], false, null])
+  assert.equal(left.notice, false, 'the panel said it when it moved: no notice too')
+  // another administrator's later move doesn't take it away
+  await w.flows.insert({ ...(await w.flows.get(w.move)), _id: 'later', userId: 'carol', state: 'cancelled', createdAt: w.clock.now() + 1 })
+  assert.equal((await w.service.leftSlates('alice'))?.total, 1)
+  w.flows.rows.delete('later')
+  await assert.rejects(w.service.leftSlates('bob'), { code: 'admin_required' })
+
+  // Bob's slate is put right here, and sent
+  delete w.self.db.slates.rows.get('slateA2').creative
+  const people = w.cloud.db.users.docs().length, settings = w.cloud.db.orgSettings.docs().length
+  const review = await w.send(['slateA2'])
+  assert.equal(review.state, 'review', JSON.stringify(review.failure))
+  assert.deepEqual([review.kind, review.report.into, review.report.intoName, review.others], ['slates', 'your_team', 'Acme', 0])
+  assert.deepEqual([review.verify.ok, review.verify.slates], [true, { sent: 1, arrived: 1 }], JSON.stringify(review.verify))
+  assert.deepEqual(w.there(), ['Roadmap'], 'not there before the yes')
+  assert.equal('slateIds' in review || 'first' in review, false)
+  await w.service.confirmMove('alice', review._id, { invite: true })
+  await w.until(review._id, ['moved'])
+
+  assert.deepEqual(w.there(), ['Notes', 'Roadmap'])
+  assert.equal(w.cloud.db.organizations.docs().length, 1, 'the same team')
+  assert.equal(w.cloud.db.users.docs().length, people, 'nobody was added')
+  assert.equal(w.cloud.db.orgSettings.docs().length, settings)
+  assert.equal(w.spent.length, 1, 'only the move used a payment')
+  const notes = w.cloud.db.slates.docs().find((slate) => slate.options.name === 'Notes')
+  assert.equal(notes.userId, w.cloud.account._id)
+  assert.deepEqual(w.cloud.db.comments.docs().map(({ text, createdByUserId, createdByUserName, slateId }) => [text, createdByUserId, createdByUserName, slateId]), [['Nice', null, 'Bob B', notes._id]], 'Bob keeps his words')
+  const after = await w.service.leftSlates('alice')
+  assert.deepEqual([after.total, after.slates, after.flow.state], [0, [], 'moved'], 'nothing is left')
+  assert.equal((await w.service.latest('alice'))._id, w.move, 'the move is still the move')
+})
+
+test('a slate one may not open is neither named nor sent, and it is asked again when the slates leave', async (t) => {
+  const w = await movedWithout(t)
+  delete w.self.db.slates.rows.get('slateA2').creative
+  w.self.closed.add('slateA2')
+  assert.deepEqual([(await w.service.leftSlates('alice')).total, (await w.service.leftSlates('alice')).slates], [1, []], 'counted, not named')
+  assert.deepEqual((await w.service.findSlates('alice')).slates.map((slate) => slate.name), ['Roadmap'])
+  await assert.rejects(w.service.startSlates('alice', ['slateA2']), { code: 'no_slates' })
+  await assert.rejects(w.service.startSlates('alice', ['of another team']), { code: 'no_slates' })
+  w.self.closed.clear()
+
+  // open when it was picked, closed by the time it is sent
+  const flow = await w.service.startSlates('alice', ['slateA1', 'slateA2'])
+  w.self.closed.add('slateA2')
+  await w.cloud.approve(flow.signIn.userCode)
+  const review = await w.until(flow._id, ['review', 'failed'])
+  assert.equal(review.state, 'review', JSON.stringify(review.failure))
+  assert.deepEqual(review.verify.slates, { sent: 1, arrived: 1 })
+  assert.deepEqual(importLeftOut(review.verify).named.map(({ name, why }) => [name, why]), [['One slate (the report has no name for it)', "You can't open it on this server now, so it wasn't sent."]])
+  assert.ok(!w.cloud.db.slates.docs().some((slate) => slate.options.name === 'Notes'))
+  await w.service.cancel('alice', review._id)
+  assert.equal((await w.service.leftSlates('alice')).total, 1, 'still left')
+
+  // all of them closed: nothing leaves
+  w.self.closed.clear()
+  const second = await w.service.startSlates('alice', ['slateA2'])
+  w.self.closed.add('slateA2')
+  await w.cloud.approve(second.signIn.userCode)
+  const failed = await w.until(second._id, ['review', 'failed'])
+  assert.deepEqual([failed.state, failed.failure.code], ['failed', 'no_slates'])
+  // no longer an admin of the team: not even a name
+  w.self.db.permissions.rows.delete('p1')
+  await assert.rejects(w.service.findSlates('alice'), { code: 'team_admin_required' })
+})
+
+test('slates go only to the account that moved the team, and only into that team', async (t) => {
+  const w = await movedWithout(t)
+  delete w.self.db.slates.rows.get('slateA2').creative
+  const flow = await w.service.startSlates('alice', ['slateA2'])
+  const move = w.cloud.db.imports.docs()[0]
+  await w.cloud.db.imports.updateOne({ _id: move._id }, { $set: { 'move.actorUserId': 'someone else' } })
+  await w.cloud.approve(flow.signIn.userCode)
+  const other = await w.until(flow._id, ['review', 'failed'])
+  assert.deepEqual([other.state, other.failure.code], ['failed', 'other_account'])
+  assert.equal(w.cloud.db.slates.docs().length, 1, 'nothing left this server')
+  await w.cloud.db.imports.updateOne({ _id: move._id }, { $set: { 'move.actorUserId': w.cloud.account._id } })
+
+  // another team of theirs is the one they are in now
+  await w.cloud.db.organizations.insertOne({ _id: 'orgB', name: 'Bakery' })
+  await w.cloud.db.permissions.insertOne({ _id: 'pb', userId: w.cloud.account._id, orgId: 'orgB', claimId: 'admin' })
+  await w.cloud.db.users.updateOne({ _id: w.cloud.account._id }, { $set: { orgId: 'orgB', isOrgOwner: true } })
+  const wrong = await w.send(['slateA2'])
+  assert.deepEqual([wrong.state, wrong.failure.code], ['failed', 'other_team'])
+  assert.match(wrong.failure.message, /^On Slatebox Cloud Bakery is your team right now/)
+  assert.equal(w.cloud.db.slates.docs().length, 1, 'taken back')
+})
+
+test('a move from before names were kept: told once, the number and the first of them, and one picks from a list', async (t) => {
+  const w = await movedWithout(t)
+  const old = async (skipped, more = {}) => {
+    const { verify } = await w.flows.get(w.move)
+    await w.flows.set(w.move, { told: undefined, verify: { ...verify, skipped, sections: { ...verify.sections, slates: { sent: 40, arrived: 6, skipped: 34 } } }, ...more })
+  }
+  await old([{ section: 'slates', id: 'slateA2', reason: 'hash_mismatch' }])
+  const left = await w.service.leftSlates('alice')
+  assert.deepEqual([left.total, left.known, left.slates, left.notice], [34, false, [{ _id: 'slateA2', name: 'Notes' }], true])
+  assert.deepEqual((await w.service.findSlates('alice', 'road')).slates, [{ _id: 'slateA1', name: 'Roadmap' }])
+  assert.deepEqual((await w.service.findSlates('alice', '.*')).slates, [], 'words, not a pattern')
+  await w.service.closeNotice('alice')
+  assert.equal((await w.service.leftSlates('alice')).notice, false, 'closed for good')
+  await assert.rejects(w.service.startSlates('alice', Array.from({ length: 501 }, (_, i) => `s${i}`)), { code: 'too_many' })
 })
