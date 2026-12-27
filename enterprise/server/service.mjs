@@ -2040,6 +2040,20 @@ export function createConnectorService({
   // A card left running past its lease (the process stopped, or saving its outcome failed) may have
   // been made: it becomes unclear, never waiting again, so a plain Keep cannot make it twice.
   async function settleStale(card) {
+    // A started change still marked as being made past the longest wait (the process restarted
+    // during it, so nothing asks after it any more): it says it stopped waiting, never "Making it..."
+    // forever, and neither does its note on the slate.
+    if (card?.state === 'done' && card.result?.following) {
+      const since = new Date(card.decidedAt || card.updatedAt || 0).getTime()
+      if (now() - since < FOLLOW_LIMITS.maxMs + FOLLOW_LIMITS.firstMs + 60000) return card
+      const system = plainText(card.system, 32) || 'the service'
+      const result = { link: null, following: false, reason: plainText(`Slatebox stopped checking on it before ${system} finished it. Look for it in ${system}.`, CARD_LIMITS.reason) }
+      await outside.update(card._id, { result, updatedAt: new Date(now()) }).catch(() => {})
+      card.result = result
+      const doc = await connections.findOne({ _id: card.connectionId })
+      if (doc) await retextCard(card, doc, { _id: card.slateId })
+      return card
+    }
     if (card?.state !== 'running') return card
     const since = new Date(card.runningSince || card.updatedAt || 0).getTime()
     if (now() - since < CARD_LIMITS.runningMs) return card

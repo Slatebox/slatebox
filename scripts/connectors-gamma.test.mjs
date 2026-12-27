@@ -541,3 +541,26 @@ test('a card is not approved by whom the rule for outside apps refuses on its sl
   assert.deepEqual(asked, [['ada', 'slateG']])
   assert.deepEqual(w.calls, [])
 })
+
+test('a wait lost to a restart (nothing asks after it any more): once past the longest wait, the card and its note say it stopped waiting, never "Making it..." forever', async () => {
+  const clock = { at: Date.UTC(2026, 11, 2) }
+  const w = gammaWorld({ clock })
+  await w.service.call(w.ada, { connectionId: 'cg', request: 'turn this slate into a Gamma deck' })
+  const card = w.outside.rows.find((r) => r.kind === 'card')
+  await w.service.approve(w.ada, { cardId: card._id })
+  // the process restarts: the queued wait never runs
+  w.queued.length = 0
+  // still inside the longest wait: it is still being made
+  clock.at += 60000
+  await w.service.outsideList(w.ada, { shareId: 'shareG' })
+  assert.equal(w.outside.rows.find((r) => r._id === card._id).result.following, true)
+  clock.at += 6 * 60000
+  await w.service.outsideList(w.ada, { shareId: 'shareG' })
+  const stored = w.outside.rows.find((r) => r._id === card._id)
+  assert.deepEqual(stored.result, { link: null, following: false, reason: 'Slatebox stopped checking on it before Gamma finished it. Look for it in Gamma.' })
+  assert.match(cardText(stored), /^Stopped waiting · Make Gamma presentation: Q3 launch/)
+  assert.doesNotMatch(cardText(stored), /Making it/)
+  // its note on the slate is retexted too
+  const notes = (await w.live.store.list('slateG')).flatMap((a) => a.items).filter((i) => i.kind === 'add' && i.nodeId === stored.nodeId)
+  assert.ok(notes.length && notes.every((i) => /^Stopped waiting/.test(i.node.options.text)), JSON.stringify(notes.map((i) => i.node.options.text)))
+})
