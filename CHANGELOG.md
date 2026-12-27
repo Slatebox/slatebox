@@ -82,12 +82,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A certificate, a menu, a flyer or a business card comes on real paper.** When you name no size, the agent's draft is Letter (a
   certificate lies on its side), or 3.5 x 2 inches for a business card. Before, a certificate could come out 11 x 11.5 inches, which no
   printer has.
-- **Taking back a synced or imported diagram gives back everything.** An agent can undo its own import in one step, and every note and
-  line a sync removed returns exactly as it was, however unusual its size, font or color. What somebody changed since stays theirs, and is
-  listed. A note or line somebody deleted since stays deleted, however often the agent undoes and redoes. An agent's edit with very large
+- **Taking back a synced or imported diagram gives back everything.** An agent can undo its own diagram import in one step, and every note
+  and line a sync removed returns exactly as it was, however unusual its size, font or color. What somebody changed since stays theirs, and
+  is listed. A note or line somebody deleted since stays deleted, however often the agent undoes and redoes. An agent's edit with very large
   drawings is saved but can't be taken back this way: undo says so, and leaves older edits alone.
-- **An agent's undo takes back its last edit and no other.** When that edit has nothing left to take back, the agent is told so and nothing
-  changes. The edit before it goes only when the agent asks again.
+- **An agent's undo takes back the last edit it made to the canvas, never two at once.** When that edit has nothing left to take back, the
+  agent is told so and nothing changes. The edit before it goes only when the agent asks again. (A board an agent added has its own undo.)
 - **A synced diagram says when a locked note stayed.** It is never changed or removed, and when the diagram drops it, its lines stay too. A
   new line that starts at a locked note is not drawn, and the answer says so. A sync changes only the line the diagram names, not another
   between the same two notes.

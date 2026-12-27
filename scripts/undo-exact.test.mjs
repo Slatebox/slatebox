@@ -383,6 +383,21 @@ test("an open page draws what was put back as it was stored; a reader is sent th
   assert.deepEqual(putBackPackages({}), { notes: [], then: [] });
 });
 
+test("one note or line an open page can't draw stops none of the others, nor the lines after them", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const note = (id) => ({ id, height: 60 });
+  const line = (id, parentId, childId) => ({ id, parentId, childId });
+  const drawn = [];
+  const slate = {
+    // "bad" is refused as it is made, "late" when its words are drawn
+    nodes: { one: (id) => (id === "bad" ? undefined : { ready: id === "late" ? Promise.reject(new Error("no font")) : Promise.resolve() }) },
+    collab: { invoke: (packages) => { for (const { type, data } of packages) { const id = data.nodeOptions?.id ?? data.id; if (data.nodeOptions?.id === "bad" || id === "a->bad") throw new Error("cannot be drawn"); drawn.push(`${type} ${id}`); } } },
+  };
+  const putBack = { notes: ["bad", "late", "good"].map(note), lines: [line("a->bad", "a", "bad"), line("a->good", "a", "good")], changed: [{ id: "a", options: { text: "Plan" } }], relined: [], order: ["a", "late", "good"] };
+  await drawPutBack({ slate, putBack, as: "others" });
+  assert.deepEqual(drawn, ["onNodeAdded late", "onNodeAdded good", "onNodeTextChanged a", "addRelationship a->good", "onNodeToFront bad"], "the order is of all the notes, whichever the package names");
+});
+
 test("a note or line somebody deleted between an undo and a redo is theirs: neither brings it back, and the answer lists it", async (t) => {
   const drop = (w, id) => {
     w.slate("demo").nodes = w.slate("demo").nodes.filter((node) => node.options.id !== id);

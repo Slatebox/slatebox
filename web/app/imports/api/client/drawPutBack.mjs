@@ -21,11 +21,15 @@ export function putBackPackages(putBack) {
 export async function drawPutBack({ slate, putBack, as }) {
   const engine = slate.v2 ?? slate
   const { notes, then } = putBackPackages(putBack)
+  // One note or line this canvas can't draw stops none of the others, as in a plan (the engine's applySlateOperations).
+  const each = (packages) => {
+    for (const pkg of packages) try { slate.collab.invoke([pkg]) } catch (error) { console.warn('What came back could not be drawn whole.', pkg.type, error) }
+  }
   const draw = async () => {
-    if (notes.length) slate.collab.invoke(notes)
+    each(notes)
     // a line waits for the notes it joins: a new note is drawn a moment after it is made
-    await Promise.all(notes.map(({ data }) => engine.nodes?.one?.(data.nodeOptions.id)?.ready))
-    if (then.length) slate.collab.invoke(then)
+    await Promise.allSettled(notes.map(({ data }) => engine.nodes?.one?.(data.nodeOptions.id)?.ready))
+    each(then)
   }
   if (as === 'own' && typeof engine.ownStep === 'function') return engine.ownStep(draw)
   if (as !== 'own' && typeof engine.othersChange === 'function') return engine.othersChange(draw)
