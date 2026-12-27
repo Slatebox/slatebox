@@ -17,6 +17,7 @@ import { guestRefusal } from '../../../api/common/guest-refusal.mjs'
 import { shapeNotice as shapeSentence, withShapeNotice } from '../../../api/common/shape-notice.mjs'
 import { boardOff, boardsCounterRecordId, listedWithout } from '../../../api/common/slate-boards.mjs'
 import { BOARD_STEP_SAID, boardStepLabel, drawingOwnsBoardChange, rebaseBoardStep, settleBoardSide, laneGone, putBackAnyway } from '../../../api/common/board-undo.mjs'
+import { lineGone, undoAway, undoPartEarly } from '../../common/undo-away.mjs'
 import { ensureBoardChromeStyles } from './boardChromeStyles'
 import { FOOT_ROW, wideBoardView } from './wideBoardView.mjs'
 import { cookieNoticeBox, shownBox } from '../../../api/client/shown-box.mjs'
@@ -396,6 +397,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     let settle
     const done = new Promise(resolve => { settle = resolve })
     const run = async (back) => {
+      if (await lineGone({ connected: () => Meteor.status().connected })) return { ok: false, keep: true, message: undoAway(back, true) }
       const step = await done
       if (!step || same(step.before, step.after)) return { ok: false, message: null }
       const result = back ? await replay(step.after, step.before) : await replay(step.before, step.after)
@@ -915,6 +917,9 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
   // The learner's view changed (a chip they placed, a question turned, a grade): drawn again.
   useEffect(() => { if (controller && taking) reconcile() }, [controller, taking, check?.version, reconcile])
   useEffect(() => { controller?.setReadOnly(!(editable || taking)) }, [controller, editable, taking])
+  // What an undo of a board's step needs from the engine is here before anybody can need it (undo-away.mjs).
+  const undoes = Boolean(controller && editable)
+  useEffect(() => (undoes ? undoPartEarly(window, () => (engine.v2 ?? engine).undoRedo?.hostSteps?.()) : undefined), [undoes, engine])
   // The rule controls: their chunk loads once a board that can be edited may show them (it registers itself with every
   // board), and the board is told when they show.
   const wantsControls = Boolean(controller && editable && !taking && controlsMode !== 'off')

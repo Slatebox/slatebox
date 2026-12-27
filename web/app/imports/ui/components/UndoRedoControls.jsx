@@ -1,4 +1,5 @@
 import React from 'react'
+import { Meteor } from 'meteor/meteor'
 import { createPortal } from 'react-dom'
 import IconButton from '@mui/material/IconButton'
 import Snackbar from '@mui/material/Snackbar'
@@ -7,6 +8,7 @@ import UndoIcon from '@mui/icons-material/Undo'
 import RedoIcon from '@mui/icons-material/Redo'
 import { undoRedoKeys } from '../../api/common/undo-redo-keys.mjs'
 import { DOCK_MOVE, UNDO_RISE_VAR } from '../../api/common/corner-dock.mjs'
+import { undoAway } from '../common/undo-away.mjs'
 
 const stop = (event) => event.stopPropagation()
 
@@ -26,7 +28,9 @@ export default function UndoRedoControls({ slate, narrow = false }) {
     if (!slate?.onUndoRedo) return undefined
     return slate.onUndoRedo((next, outcome) => {
       setState(next)
-      if (outcome?.message) setSaid({ key: Date.now(), text: outcome.message })
+      // (a board's step whose undo the page does not have yet: it stays, and why is said)
+      const text = outcome?.message || (outcome?.reason === 'not-loaded' && undoAway(outcome.action === 'undo', navigator.onLine === false || !Meteor.status().connected))
+      if (text) setSaid({ key: Date.now(), text })
     })
   }, [slate])
   // The pill sits in the bottom-left corner (a column on a phone), where the presence pill
