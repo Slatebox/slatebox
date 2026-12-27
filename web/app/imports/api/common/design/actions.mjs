@@ -4,6 +4,7 @@ import { act } from './act.mjs'
 import { readAsk } from './say.mjs'
 import { nextPage } from './next-page.mjs'
 import { kindOf, readPages } from './pages.mjs'
+import { shapeOn } from './photo-shapes.mjs'
 import { DESIGN_ACTIONS, actionOf } from './table.mjs'
 
 export { DESIGN_ACTIONS, actionOf }
@@ -32,7 +33,7 @@ export function sentencesFor(selected, { pages = [], can = {} } = {}) {
     if (!page.parts.length) return [say('Add a headline', 'add "Your headline"'), say('Use our photo'), say('Put it on dark green')]
     return [say('Make it warmer'), ...(photo ? [say('Try other colors')] : [say('Use our photo')]), ...(other ? [say(`Make a ${other} of it`, `a ${other} of this`)] : []), page.size.unit === 'px' ? say('Download it') : say('Get it ready to print')]
   }
-  if (kind === 'photo') return [...(can.cutOut ? [say('Cut it out')] : [say('Crop it closer')]), say('Swap it for another'), ...(page ? [say('Put it in a circle'), say('Fill the page', 'fill the page with it')] : [])]
+  if (kind === 'photo') return [...(can.cutOut ? [say('Cut it out')] : [say('Crop it closer')]), say('Swap it for another'), ...(page ? [say(shapeOn(notes[0]) === 'circle' ? 'Mirror it' : 'Put it in a circle'), say('Fill the page', 'fill the page with it')] : [])]
   if (kind === 'words') return page ? [say('Another font'), ...(thisIsTop(page, notes[0]) ? [say('Make it bigger', 'bigger')] : [say('Match the names', page.parts.some((o) => /&| and /.test(o.text ?? '')) ? 'match the names' : 'match the headline')]), say('Change the color', 'another color')] : []
   if (kind === 'drawing') return [say('Draw it again'), say('Use our colors'), say('Bigger')]
   if (kind === 'several') return page ? [say('Line them up'), ...(notes.length > 2 ? [say('Space them evenly')] : []), say('Group them')] : []

@@ -163,6 +163,8 @@ test('a circle is one of the sentences to press, and there are never more than f
   const nodes = story(), pages = readPages(nodes), says = sentencesFor(readSelected(nodes, ['sto-photo'], pages), { pages })
   assert.ok(says.length <= 4)
   assert.ok(says.some(({ ask: text }) => read(text)?.id === 'photoShape'))
+  const round = ask('put it in a circle').nodes, then = sentencesFor(readSelected(round, ['sto-photo'], readPages(round)), { pages: readPages(round) })
+  assert.ok(!then.some(({ ask: text }) => /circle/.test(text)) && then.some(({ ask: text }) => read(text)?.id === 'mirror'), 'not once it is in one')
 })
 
 test('the example in the docs is what the canvas takes', () => {
