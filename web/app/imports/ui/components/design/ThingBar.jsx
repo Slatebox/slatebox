@@ -112,7 +112,7 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
     setSaid(out?.say ?? ''); setProblem('')
     if (!out?.ops?.length) { before?.(); return }
     nextStep(slate)
-    try { await executeSlateOperations({ slate, plan: { message: out.say, operations: out.ops }, userMessage: out.say, as: 'own', before }); onReady?.() } catch (error) { setProblem(reason(error)) }
+    try { await executeSlateOperations({ slate, plan: { message: out.say, operations: out.ops }, userMessage: out.say, as: 'own', before }); nextStep(slate); onReady?.() } catch (error) { setProblem(reason(error)) }
   }
   // A color of one's own, shown on the drawing while it is picked: always worked out from the drawing as it was, or its
   // shades would be lost on the way through black.

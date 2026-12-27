@@ -9,13 +9,16 @@ const engineOf = (slate) => slate?.v2 ?? slate
  */
 export const nextStep = (slate) => { engineOf(slate)?.undoRedo?.flushPending?.() }
 
-/** Packages as one edit of this person's: drawn here, shared and saved. Another picture on a note (a swap, a cut-out) is the next step. */
+/** Packages as one edit of this person's: drawn here, shared and saved. Another picture on a note (a swap, a cut-out) is a step of its own. */
 export function sendEdit(slate, packages) {
-  if (packages.some(({ type }) => type === 'onNodeImageChanged')) nextStep(slate)
+  const picture = packages.some(({ type }) => type === 'onNodeImageChanged')
+  if (picture) nextStep(slate)
   // all local invocations go through collab
   slate.collab.invoke(packages)
   // saves the collab doc for other slates to observe
   slate.collab.send(packages)
+  // (and it is over with that: what is done to the note right after it, Delete too, is taken back without it)
+  if (picture) nextStep(slate)
 }
 
 /**

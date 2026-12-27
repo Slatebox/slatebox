@@ -25,6 +25,7 @@ Object.assign(meteor.Meteor, { userId: () => 'ada', user: () => null })
 const { Slatebox } = await import('slateboxjs')
 const { openCrop } = await import('slateboxjs/design/content')
 const { nextStep, sendEdit, standing } = await import('../web/app/imports/api/client/photoSteps.mjs')
+const { deleteNotes } = await import('../web/app/imports/ui/components/stylebar/deleteNotes.mjs')
 const { default: executeSlateOperations } = await import('../web/app/imports/api/client/executeSlateOperations.js')
 const { act } = await import('../web/app/imports/api/common/design/act.mjs')
 const { cutOutPackages, originalOf } = await import('../web/app/imports/api/common/design/cutout.mjs')
@@ -55,6 +56,7 @@ async function open(t, more = {}) {
     const out = act('photoShape', { shape: id, ...(from && { from }) }, { slate: { nodes: stored }, target: { page: 'sto', ids: [ID] }, pages })
     nextStep(slate)
     await executeSlateOperations({ slate, plan: { message: out.say, operations: out.ops }, userMessage: out.say, as: 'own' })
+    nextStep(slate)
     return boxOf(out.ops[0].changes)
   }
   const TOOLS = {
@@ -93,6 +95,19 @@ test('cut out, then swap: the first Undo gives the cut-out, the second the photo
   assert.equal(page.photo().image, OTHER.url)
   assert.equal(originalOf((await page.go('undo')).image), image)
   assert.equal((await page.go('undo')).image, image)
+})
+
+test('what comes right after a shape, a cut-out or a swap is a step of its own: Delete, or another change to the note', async (t) => {
+  for (const tool of ['circle', 'cut', 'swap']) { // eslint-disable-line no-restricted-syntax
+    const page = await open(t), first = page.photo() // eslint-disable-line no-await-in-loop
+    await page.TOOLS[tool](); const done = page.photo(); await wait(100) // eslint-disable-line no-await-in-loop
+    deleteNotes(page.slate, [page.note()]); await wait(20) // eslint-disable-line no-await-in-loop
+    assert.equal(page.note(), undefined)
+    assert.deepEqual(await page.go('undo'), done, `the photo is back as ${tool} left it`) // eslint-disable-line no-await-in-loop
+    sendEdit(page.slate, [{ type: 'onNodeColorChanged', data: { id: ID, opacity: 0.5, color: '#ff0000' } }]); await wait(20) // eslint-disable-line no-await-in-loop
+    assert.deepEqual(await page.go('undo'), done) // eslint-disable-line no-await-in-loop
+    assert.deepEqual(await page.go('undo'), first) // eslint-disable-line no-await-in-loop
+  }
 })
 
 const middle = ({ x, y, width, height }) => [x + width / 2, y + height / 2]
@@ -137,7 +152,8 @@ test('a photo a teammate moves is put in a shape, and Cancel puts it back, where
 test('the bar, the canvas and the swap go this way', () => {
   const bar = read('ui/components/design/ThingBar.jsx'), canvas = read('ui/pages/Canvas.jsx')
   assert.doesNotMatch(bar, /getNode\([^)]*\)\?\.options|options: node\.options/, 'no place is read half way')
-  assert.match(bar, /nextStep\(slate\)\n\s+try \{ await executeSlateOperations\(/)
+  assert.match(bar, /nextStep\(slate\)\n\s+try \{ await executeSlateOperations\([^\n]*\); nextStep\(slate\); /, 'a step of its own, begun and ended')
+  assert.match(read('ui/components/design/PageBar.jsx'), /const stored = [^\n]*options: standing\(node\)/)
   assert.match(bar, /if \(session\) \{\n[^\n]*\n\s+nextStep\(v2\)/)
   assert.match(canvas, /const onUpdateNode = [\s\S]{0,300}sendEdit\(slate\.current, packages\)/)
   assert.match(read('ui/components/photos/PhotoLayer.jsx'), /updateNode\(\(node\) => replacePackages\(/)
