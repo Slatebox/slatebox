@@ -257,6 +257,14 @@ test('a room that ends while its join card is on the screen goes on to page 1, a
     assert.deepEqual([page.now().currentView, page.now().isPlaying], [0, true])
     await act(async () => { page.store.set(openRoom, 'room1') }); await settle()
     assert.deepEqual([globalThis.__stage.deck.steps.length, page.now().currentView, page.now().isPlaying], [3, 1, true], 'opened again: still page 1')
+    // asked for, the card stays until they go on
+    const drawnNow = async (more) => { await act(async () => { window.dispatchEvent(new CustomEvent('slatebox:room-drawn', { detail: { shareId: 'abc123', noteIds: card, ...more } })); await new Promise((done) => { setTimeout(done, 500) }) }); await settle() }
+    page.engine.nodes.allNodes = slate.nodes; page.engine.exportJSON = () => JSON.stringify(slate)
+    page.engine.nodes.one = page.engine.getNode = (id) => slate.nodes.find(({ options }) => String(options.id) === String(id)) ?? null
+    await act(async () => page.store.set(currentPresentation, (prev) => ({ ...prev, currentView: 2, isPlaying: true }))); await settle()
+    await drawnNow({ show: true })
+    assert.ok(lit().some((id) => card.includes(id)), 'the card, from page 2')
+    assert.equal(page.now().isPlaying, false, 'and it does not leave by itself')
   } finally { globalThis.__realPlayer = null; await page.close() }
 })
 

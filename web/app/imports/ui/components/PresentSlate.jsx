@@ -682,7 +682,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       if (gone) return
       await retakeStage(slate, setCurPresentation, { drawn: workshopScenes(workshop).map((scene) => scene.nodeIds[0]), alive: () => !gone })
       // (a room's join card asked for while a design's pages play: it stands before them)
-      if (show && !gone) setTimeout(() => { if (!gone) refMethods.current?.goToStep?.(0) }, 0)
+      if (show && !gone) setTimeout(() => { if (!gone) refMethods.current?.goToStep?.(0, { stop: true }) }, 0)
     }
     window.addEventListener('slatebox:room-drawn', onDrawn)
     return () => {
