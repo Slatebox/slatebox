@@ -1,7 +1,7 @@
 // Designs for an agent, a script or a program, the same ones people get on "What should we make?" and by the page's bar:
 //   designs.starters   the finished designs, by what is asked for, with the words each needs
 //   designs.start      one of them on a new slate, or beside what a slate holds, in the words given. No agent, nothing counted
-//   designs.check      what is wrong with a page before it is handed over, each with the change that puts it right
+//   designs.check      what is wrong with a page before it is handed over, each with the notes it is about
 //   designs.export     a page's file. Files are made where the fonts are, on an open slate, so this answers with the link
 // An agent's design waits on a slate where people work until one of them keeps it: check and export look at the slate with that
 // agent's own waiting changes in it, and say so (includesWaiting; a page nobody has kept yet has waiting: true).
@@ -254,7 +254,7 @@ const issueOutput = {
     level: { type: 'string', enum: ['stop', 'warn'], description: 'stop: do not hand it to a printer like this. warn: worth a look.' },
     noteIds: { type: 'array', items: { type: 'string' } },
     message: { type: 'string' },
-    fix: { type: 'object', properties: { label: { type: 'string' }, operations: { type: 'array', items: { type: 'object' }, description: 'They put it right: send them to slates.applyOperations.' } }, required: ['label', 'operations'] },
+    fix: { type: 'object', properties: { label: { type: 'string' }, operations: { type: 'array', items: { type: 'object' }, description: 'A ready change, for slates.applyOperations, when there is one; empty when the change is yours to choose (label says what would help).' } }, required: ['label', 'operations'] },
     measured: { type: 'object', properties: { value: { type: 'number' }, least: { type: 'number' }, unit: { type: 'string' } } },
   },
   required: ['code', 'level', 'noteIds', 'message'],
@@ -264,10 +264,10 @@ export const designsCheck = defineAction({
   id: 'designs.check',
   title: 'Check a design',
   description:
-    'What is wrong with a page before it is printed or posted, in plain words: words too long for their place, too close in color to what is behind them, over another part, past the margin or cut by the edge, a place still empty, a picture too small for its size. Each problem has the notes it is about and, when there is one, the change that puts it right (fix.operations, for slates.applyOperations). unchecked names what could not be looked at and why: tell the person, never call those fine. Checks every page, or the one pageId names, with your own suggestions that still wait (includesWaiting), so check a design before you hand it over. Changes nothing.',
+    'What is wrong with a page before it is printed or posted, in plain words: words too long for their place, too close in color to what is behind them, over another part, past the margin or cut by the edge, a place still empty, a picture too small for its size. Each problem has the notes it is about and what was measured; you make the change (slates.applyOperations), and where fix is there its label says what would help. unchecked names what could not be looked at and why: tell the person, never call those fine. Checks every page, or the one pageId names, with your own suggestions that still wait (includesWaiting), so check a design before you hand it over. Changes nothing.',
   heldTool: true,
   words: `design poster flyer page print ready proof contrast readable too small spelling margin bleed cut off dpi resolution quality problems`,
-  tool: { name: 'check_design', title: 'Check a design', description: 'What is wrong with a page of a design before it is printed or posted, with the change that puts each thing right.' },
+  tool: { name: 'check_design', title: 'Check a design', description: 'What is wrong with a page of a design before it is printed or posted, and which parts each problem is about.' },
   toolset: 'slates',
   kind: 'read',
   scope: 'slates:read',

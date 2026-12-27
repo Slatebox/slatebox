@@ -22,7 +22,7 @@ const made = await slatebox.designs.start({
 })
 // made.url, made.pages, made.missing (what was not said), made.message (what to tell the person)
 
-// 3. what is wrong with it, and the change that puts each thing right
+// 3. what is wrong with it, and which parts each problem is about
 const { ok, pages } = await slatebox.designs.check({ shareId: made.shareId })
 ```
 

@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
 import { makeExecWorld } from './exec-test-world.mjs'
-import { EXPORT_WORDS, KINDS_MADE, pagesOf } from '../web/app/server/actions/designs.mjs'
+import { EXPORT_WORDS, KINDS_MADE, designsCheck, pagesOf } from '../web/app/server/actions/designs.mjs'
 
 const was = process.env.SLATEBOX_DESIGN
 beforeEach(() => { process.env.SLATEBOX_DESIGN = '1' })
@@ -92,6 +92,30 @@ test('beside what a slate holds nothing on it moves, each start keeps its own id
   const long = checked.body.pages[0].issues.find((one) => one.code === 'words_too_long')
   assert.ok(long, JSON.stringify(checked.body.pages[0]))
   assert.equal(checked.body.ok, false)
+})
+
+test('the check promises an agent only the changes it hands back: none ready today, so its words promise none', async (t) => {
+  const made = world(t)
+  const person = { kind: 'person', userId: 'owner', tokenId: null, scopes: ['slates:read', 'slates:write'] }
+  made.deps.resolveSlateForUser = async (shareId, userId) => { const slate = made.slate(shareId); return slate && { slate, canRead: true, canEdit: slate.userId === userId } }
+  const { body } = await made.registry.run(person, 'designs.start', { kind: 'flyer', shareId: 'demo', parts: { team: 'Harbor Makers', day: 'October 3' } })
+  const pageId = body.pages[0].id, page = made.slate('demo').nodes.find((node) => node.options.id === pageId).options
+  const parts = made.slate('demo').nodes.filter((node) => node.options.pageId === pageId)
+  const words = parts.filter((node) => node.options.text)
+  // words too long, a part over another, a part cut by the edge
+  Object.assign(words[0].options, { text: `${words[0].options.text} `.repeat(60) })
+  if (words[1]) Object.assign(words[1].options, { xPos: words[0].options.xPos, yPos: words[0].options.yPos })
+  const last = parts.at(-1).options
+  Object.assign(last, { xPos: page.xPos + page.width - last.width / 3 })
+  const { body: checked } = await made.registry.run(person, 'designs.check', { shareId: 'demo', pageId })
+  const issues = checked.pages[0].issues
+  assert.ok(new Set(issues.map((one) => one.code)).size >= 2, JSON.stringify(issues.map((one) => one.code)))
+  const ready = issues.filter((one) => one.fix?.operations?.length)
+  assert.deepEqual(ready, [], 'the engine hands back a ready change now: send it in the answer, test it put right, and say so in the words')
+  for (const one of issues.filter((i) => i.fix)) assert.match(one.fix.label, /^\p{Lu}.+\.$/u, 'what would help, in a plain sentence')
+  const promise = /puts? (?:each thing|it) right|the change that/i
+  assert.doesNotMatch(designsCheck.description, promise)
+  assert.doesNotMatch(designsCheck.tool.description, promise)
 })
 
 test('refused in words that help: no page, a page that is not there, a design that is not, a part it has no place for', async (t) => {

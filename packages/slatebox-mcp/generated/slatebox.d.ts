@@ -3852,7 +3852,7 @@ declare namespace slatebox.courses {
 }
 
 declare namespace slatebox.designs {
-  /** Check a design. What is wrong with a page before it is printed or posted, in plain words: words too long for their place, too close in color to what is behind them, over another part, past the margin or cut by the edge, a place still empty, a picture too small for its size. Each problem has the notes it is about and, when there is one, the change that puts it right (fix.operations, for slates.applyOperations). unchecked names what could not be looked at and why: tell the person, never call those fine. Checks every page, or the one pageId names, with your own suggestions that still wait (includesWaiting), so check a design before you hand it over. Changes nothing. @scope slates:read */
+  /** Check a design. What is wrong with a page before it is printed or posted, in plain words: words too long for their place, too close in color to what is behind them, over another part, past the margin or cut by the edge, a place still empty, a picture too small for its size. Each problem has the notes it is about and what was measured; you make the change (slates.applyOperations), and where fix is there its label says what would help. unchecked names what could not be looked at and why: tell the person, never call those fine. Checks every page, or the one pageId names, with your own suggestions that still wait (includesWaiting), so check a design before you hand it over. Changes nothing. @scope slates:read */
   function check(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
@@ -3888,7 +3888,7 @@ declare namespace slatebox.designs {
         message: string;
         fix?: {
           label: string;
-          /** They put it right: send them to slates.applyOperations. */
+          /** A ready change, for slates.applyOperations, when there is one; empty when the change is yours to choose (label says what would help). */
           operations: Array<Record<string, unknown>>;
           [key: string]: unknown;
         };
