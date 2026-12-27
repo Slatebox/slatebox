@@ -83,7 +83,7 @@ Twenty freely licensed photos, chosen to be hard, judged by eye (2026-12-22): 13
 | Without one, held to slow cores to stand in for a phone | 54 MB | 18 to 99 s, most near 27 s |
 
 The downloads are what travels, with the runtime packed as the fetch script leaves it (2026-12-27). Where Slatebox is on a
-plain http address a browser takes the files unpacked: 85 and 66 MB. Measured in Chromium on an M3 Ultra that was busy with other work, so the last row is a range and no real phone was
+plain http address a browser takes the files unpacked, and without WebGPU (browsers offer it only on https or localhost): 66 MB. Measured in Chromium on an M3 Ultra that was busy with other work, so the last row is a range and no real phone was
 timed. Without a graphics card the photo is looked at in less detail (512 instead of 1024 pixels a side): edges are softer,
 fewer spokes and hairs stay, and the crowd is much worse. A phone's photo is cut out at up to 2560 pixels.
 
