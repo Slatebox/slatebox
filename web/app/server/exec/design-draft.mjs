@@ -23,6 +23,7 @@
 //   designFrame(nodes)                  the box round the pages, for the preview, or null
 //
 // No Meteor, no model.
+import { isLineShape } from '../../imports/api/common/drawn-line.mjs'
 import { applyPlanToJSON, notePos } from 'slateboxjs/operations'
 import { briefTurns, dateLine, designOf, designSpec, sizeAsked } from '../../imports/api/common/design/request.mjs'
 import { exactCheck } from './design-words.mjs'
@@ -154,11 +155,13 @@ function paperOf(design, its, drawn) {
   return near(ratioOf(other), 0.1) ? other : its
 }
 const OVAL = /ellipse|circle|oval/i
-/** A star, a seal, a circle, a drawing: it keeps its proportions, where a frame, a band or a line may grow one way only. */
+/**
+ * A star, a seal, a circle, a drawing: it keeps its proportions, where a frame, a band or a line may grow one way only. Read from
+ * what is drawn (vectorPath, then shape); an older name (shapeHint) can be left from another shape, so it comes last.
+ */
 function ownOutline(o) {
-  const said = [o.shape?.name, o.shape, o.shapeHint].filter((value) => typeof value === 'string' && value.trim())
-  const name = said.find((value) => !/^\s*M[\s\d.-]/i.test(value))
-  return name ? !/^(?:rounded)?rect(?:angle)?$/i.test(name.trim()) : said.length > 0 || Boolean(o.vectorPath)
+  const drawn = [o.vectorPath, o.shape?.name ?? o.shape, o.shapeHint].find((value) => (typeof value === 'string' ? value.trim() : value)) ?? 'rectangle'
+  return !isLineShape(o) && !/^\s*(?:rounded)?rect(?:angle)?\s*$/i.test(typeof drawn === 'string' ? drawn : '')
 }
 
 const luminance = (color) => rgb(color).map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 }).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0)

@@ -64,3 +64,14 @@ test('a star, a seal or a drawing keeps its proportions however large it is; a f
     assert.ok(line.width >= page.width * 0.85, `a line goes on from side to side: ${line.width}`)
   }
 })
+
+test('a shape drawn from a path of its own keeps its proportions too, whatever its older name says', () => {
+  const operations = [pageOf(1080, 1080), add('leaf', '', 90, 90, 900, 900, { backgroundColor: '#f3e2b8' }), add('name', 'Open late', 200, 400, 656, 124, { fontSize: 84 })]
+  for (const drawing of [{ vectorPath: 'M0 0 L100 0 L50 100 Z' }, { vectorPath: undefined, shape: 'M0 0 L100 0 L50 100 Z' }, { vectorPath: undefined, shape: { name: 'leaf', path: 'M0 0 L100 0 L50 100 Z' } }]) {
+    const nodes = drawn(operations)
+    Object.assign(nodes.find(({ options }) => options.id === 'leaf').options, drawing)
+    const fixed = fitDesignPlan(operations, operations.map(({ ids }) => ids), nodes, designContext(designOf(['flyer']), 'make a flyer: open late', null, NOW))
+    const leaf = drawn(fixed).find(({ options }) => options.id === 'leaf').options
+    assert.ok(Math.abs(leaf.width - leaf.height) <= 1, `${JSON.stringify(drawing)}: ${leaf.width} x ${leaf.height}`)
+  }
+})
