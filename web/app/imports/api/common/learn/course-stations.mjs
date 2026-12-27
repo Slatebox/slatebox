@@ -27,7 +27,8 @@
 //            group's questions are graded era-check boards of their own kind)
 import { estimateLine, pipelineBoard, rankBoard, treeBoard } from 'slateboxjs/workshops/rules'
 import { axisLessonSize } from './course-phone.mjs'
-import { buildQuizBoard, keyRefFor } from './quiz.mjs'
+import { byName, opaqueChips } from './opaque-chips.mjs'
+import { keyRefFor, quizBoardByPlace } from './quiz.mjs'
 import { GROUP_TYPES, axisValue, questionChoices, rankItemIds, splitRound2 } from './course-script.mjs'
 import { RATING_WORDS } from './recall.mjs'
 import { fingerprint } from './course-layout.mjs'
@@ -118,8 +119,9 @@ export function oneQuestion({ title, tray, labels, chips, mode, rules }) {
 
 /** A graded knowledge check board from classic questions; their explanations are released by the server, never drawn. */
 function classicCheck(title, questions) {
-  const built = buildQuizBoard({ title, mode: 'graded', questions: questions.map(({ factId: _f, cites: _c, ...q }) => q), by: SET.by, at: SET.at })
-  const { workshop, keys } = built
+  const built = quizBoardByPlace({ title, mode: 'graded', questions: questions.map(({ factId: _f, cites: _c, ...q }) => q), by: SET.by, at: SET.at })
+  // (the same script gives the same slate, so nothing here goes by lot)
+  const { workshop, keys } = opaqueChips(built.workshop, built.keys, { tray: byName })
   const explain = {}
   for (const r of workshop.behaviour.rules) {
     if (r.kind !== 'answer') continue

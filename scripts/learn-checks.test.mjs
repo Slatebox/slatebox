@@ -12,6 +12,7 @@ import { createLearnAttempts } from '../web/app/server/learn/attempts.mjs'
 import { answerKeysOf } from '../web/app/server/learn/split.mjs'
 import { createComponentDrafts } from '../web/app/server/library/component-draft.mjs'
 import { buildQuizBoard, splitAnswerKeys } from '../web/app/imports/api/common/learn/quiz.mjs'
+import { fingerprint } from '../web/app/imports/api/common/learn/opaque-chips.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
 const { validateWorkshop, readQuizKey, gradeQuiz } = appRequire('slateboxjs/workshops/model')
@@ -74,9 +75,11 @@ test('a chip of an order or match question says nothing of the answer: not by it
   const twice = buildQuizBoard({ title: 'Check', questions: [{ type: 'match', prompt: 'Match each.', targets, pairs: [{ item: 'Lab', target: 'OpenAI' }, { item: 'Lab', target: 'Google' }] }] })
   assert.equal(new Set(twice.workshop.cards.map((card) => card.id)).size, 2)
   assert.deepEqual(Object.values(twice.keys['k-q1'].pairs).sort(), ['c1', 'c2'])
-  // whose names do not say either which of the two comes first
-  const firsts = new Set(Array.from({ length: 64 }, () => buildQuizBoard({ title: 'Check', questions: [{ type: 'order', prompt: 'In turn.', items: ['Lab', 'Lab'] }] }).keys['k-q1'].order[0]))
-  assert.equal(firsts.size, 2)
+  // whose names do not say either which of the two goes where
+  // (an order question names each of its items once, so only a match question can have two)
+  const same = { type: 'match', prompt: 'Match each.', targets, pairs: [{ item: 'Lab', target: 'OpenAI' }, { item: 'Lab', target: 'Google' }] }
+  const firsts = new Set(Array.from({ length: 64 }, () => { const { pairs } = buildQuizBoard({ title: 'Check', questions: [same] }).keys['k-q1']; return pairs[Object.keys(pairs).sort()[0]] }))
+  assert.deepEqual([...firsts].sort(), ['c1', 'c2'])
 })
 
 test('chips that are numbered or dated lie in the tray in no order: the right one comes up as often as by chance', () => {
@@ -84,7 +87,8 @@ test('chips that are numbered or dated lie in the tray in no order: the right on
     const { workshop, keys } = buildQuizBoard({ title: 'Check', questions: [{ type: 'order', prompt: 'In turn.', items }] })
     const label = new Map(workshop.cards.map((card) => [card.id, card.label])), lies = workshop.cards.map((card) => card.label)
     assert.deepEqual(keys['k-q1'].order.map((id) => label.get(id)), items, 'and its key has them in turn')
-    assert.ok([...label].every(([id, words]) => !words.split(/\W+/).some((word) => word.length > 1 && id.includes(word.toLowerCase()))), 'no id has words in it')
+    // (looked at whole: a fingerprint may hold any two digits by chance)
+    for (const [id, words] of label) assert.equal(id, `q1-${fingerprint(`order:${words.toLowerCase()}`)}`, 'an id is the question\'s name and a fingerprint of the words, nothing else')
     return { right: lies.every((words, i) => words === items[i]), turned: lies.every((words, i) => words === items[items.length - 1 - i]) }
   })
   const many = (make) => trays(Array.from({ length: 300 }, (_, i) => make(i + 1))), of = (all, way) => all.filter((one) => one[way]).length / all.length

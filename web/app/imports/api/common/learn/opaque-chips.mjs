@@ -25,6 +25,8 @@ function inTray(names) {
   }
   return [...names].sort((a, b) => place(a) - place(b) || (a < b ? -1 : 1))
 }
+/** The tray of a course's check: in the names' own order, as every course has been compiled. */
+export const byName = (names) => [...names].sort()
 
 /**
  * The questions whose chips' names or places could tell the answer (order, match), each with its chips under a name made of
@@ -52,12 +54,13 @@ function namedStages(workshop, inTurn) {
 /**
  * An order or match question's chips under names that say nothing of the answer, and in the tray (and in their question) in
  * an order made of those names, with the keys following them. The same objects when the board is so already. The same board gives
- * the same names; chips of the same words are numbered as they lie, or in the order inTurn puts their ids in.
+ * the same names; chips of the same words are numbered as they lie, or in the order inTurn puts their ids in. tray: the order
+ * of the tray, from the names alone.
  */
-export function opaqueChips(workshop, keys = {}, inTurn = (ids) => ids) {
+export function opaqueChips(workshop, keys = {}, { inTurn = (ids) => ids, tray = inTray } = {}) {
   const named = namedStages(workshop, inTurn)
   const rename = new Map(named.flatMap(({ names }) => [...names]))
-  const sorted = new Map(named.map(({ stage, names }) => [stage, inTray(names.values())]))
+  const sorted = new Map(named.map(({ stage, names }) => [stage, tray(names.values())]))
   const card = new Map((workshop?.cards || []).map((one) => [rename.get(one.id) ?? one.id, one]))
   let cards = workshop?.cards || []
   for (const [stage, names] of sorted) {

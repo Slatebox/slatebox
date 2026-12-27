@@ -68,7 +68,13 @@ const ordinal = (n) => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : '
  * and optionally explain (said after the answer is graded). → { workshop, keys }: the board (with its answer rule,
  * which holds no answer) and its answers by keyRef, for the key store.
  */
-export function buildQuizBoard({ title, mode = 'practice', questions, by = 'Slatebox', at = new Date(0).toISOString() } = {}) {
+export function buildQuizBoard(from) {
+  const { workshop, keys } = quizBoardByPlace(from)
+  return opaqueChips(workshop, keys, { inTurn: drawn })
+}
+
+/** The same board with its chips still named by their place, first to last, so it tells the answer: only for a caller that names them itself (course-stations.mjs). */
+export function quizBoardByPlace({ title, mode = 'practice', questions, by = 'Slatebox', at = new Date(0).toISOString() } = {}) {
   if (!Array.isArray(questions) || questions.length < 1 || questions.length > QUIZ_LIMITS.questions) throw fail(`A knowledge check has 1 to ${QUIZ_LIMITS.questions} questions.`, 'questions')
   if (mode !== 'practice' && mode !== 'graded') throw fail('A knowledge check is for practice or graded.', 'mode')
   const cards = []
@@ -148,8 +154,7 @@ export function buildQuizBoard({ title, mode = 'practice', questions, by = 'Slat
     quiz: { mode, tray: 'answers', questions: stages },
     behaviour: { version: 1, rev: 1, rules: [{ id: 'rule-1', kind: 'answer', on: true, severity: 'warn', set: { by: String(by).slice(0, 80), at, via: 'exec' }, questions: rules }] },
   }
-  // (named here by their place, first to last: nobody is given them so)
-  return opaqueChips(workshop, keys, drawn)
+  return { workshop, keys }
 }
 
 /** "3 of 4". */
