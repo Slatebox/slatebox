@@ -26,12 +26,15 @@ import { createLinearRecipeSession } from '../recipes/vendors/linear/session.mjs
 import { setLinearIssueListener } from '../recipes/vendors/linear/index.mjs'
 import { LINEAR_ADDRESS } from '../linear/linear.mjs'
 import { SYNC_TOKEN_ID, createSyncedCards } from './service.mjs'
+import { OWN_SAVE, ownSaveAction } from './own-save.mjs'
 
 const Bindings = new Mongo.Collection('syncedCards')
 const Boards = new Mongo.Collection('syncedCardBoards')
 const SLATE_FIELDS = { _id: 1, shareId: 1, userId: 1, orgId: 1, creative: 1, boards: 1, boardSeq: 1, boardsRevision: 1, options: 1, nodes: 1 }
 
+const apply = createAppRegistry().get('slates.applyOperations')
 const registry = createAppRegistry({
+  extraActions: [ownSaveAction(apply)],
   deps: { ...deps, authorizeTokenForSlate: async (token, shareId, write = false) => sessionAuthorization(await resolvePresentationSlate(shareId, token.userId), token.userId, write) },
   idempotency,
   limiter: null, // a person's own call was limited at its door; a sync with nobody present is bounded by Linear's deliveries and the debounce
@@ -67,7 +70,7 @@ export function startSyncedCards({ vault, linear: { fetch, accounts } }) {
       const fresh = await Slates.findOneAsync({ _id: slate._id }, { fields: SLATE_FIELDS })
       const expectedRevision = (fresh && slateBoards(fresh).find((b) => b.id === boardId)?.revision) ?? 0
       const operation = { kind: 'workshop_edits', boardId, edits, expectedRevision }
-      const { body } = await registry.run(principal, 'slates.applyOperations', { shareId: slate.shareId, plan: { message: 'Keep cards in step with Linear', operations: [operation] }, mode: 'save' },
+      const { body } = await registry.run(principal, OWN_SAVE, { shareId: slate.shareId, plan: { message: 'Keep cards in step with Linear', operations: [operation] }, mode: 'save' },
         { idempotencyKey: `cards:${slate._id}:${boardId}:${expectedRevision}:${digest(edits)}` })
       return { revision: body?.revision ?? null }
     },
