@@ -188,6 +188,8 @@ export const AUDIT_ACTIONS = Object.freeze({
   // the switch "Students 13 and older may move their certificates to a personal account": who, and which way
   'roster.certificateMovesChanged': { group: 'classes', text: 'turned certificate moves {mode} for {target}' },
   'roster.ageBandSet': { group: 'classes', text: 'set a school\'s age band in {target} to {to}' },
+  // a teacher's own list that had ended, found with a teacher again before its students were deleted (roster/service.mjs)
+  'roster.listKept': { group: 'classes', text: 'opened the class list {target} again: someone still teaches it' },
   'roster.studentDeleted': { group: 'classes', text: 'deleted a student from {target}' },
   'roster.exported': { group: 'classes', text: 'exported the school roster {target}' },
   // replaced: their account took over from the one the roster made for them
