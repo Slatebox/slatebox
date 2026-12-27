@@ -1,4 +1,4 @@
-// Swap, on a drawing of a page: what is there now beside what it could be, at the same size, and on the page itself as soon as
+// Swap, on a drawing of a page: what was there before beside what it could be, at the same size, and on the page itself as soon as
 // one is chosen. Ours are there at once, a photo of theirs, or three drawn by the agent for their words; nothing starts by
 // itself, and nothing changes until "Use this one". The bar (ThingBar.jsx) puts it in a panel at the drawing, or in a sheet on
 // a phone. What each press does is swapState.mjs. A chunk of its own, loaded with the first press.
@@ -160,7 +160,7 @@ export default function SwapPanel({ slate, note, paper, sheet = false, asked = n
     {(!sheet || done) && <div className="sb-swap-head"><h2 data-swap-title="">{title}</h2>
       {!sheet && <button type="button" className="sb-swap-x" aria-label="Close" onClick={onClose}><CloseIcon aria-hidden /></button>}</div>}
     <div className="sb-swap-two" role="radiogroup" aria-label="What the page shows" onKeyDown={arrows}>
-      {side('now', old, done ? 'Before' : 'Now', !done && looking === 'now', done ? '' : 'Press to look back')}
+      {side('now', old, 'Before', !done && looking === 'now', done ? '' : 'Press to look back')}
       {picked ? side('new', picked, done ? 'Now' : 'New', Boolean(done) || looking === 'new', 'Press to see it')
         : <div className="sb-swap-side sb-swap-none"><span className="sb-swap-pic">{run ? 'It is being drawn.' : SWAP_SAYS.empty}</span><span className="sb-swap-cap"><b>New</b><span>Nothing chosen yet</span></span></div>}
     </div>

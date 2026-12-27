@@ -95,6 +95,6 @@ test('the cut-out lands on the photo, and one Undo brings the photo back', { tim
   const again = await now()
   await change(originalPackages({ picture: again.image, width: 1600, height: 1200, options: again }))
   const back = await now()
-  assert.deepEqual([back.image, back.imageCrop, back.photo?.alt, pictureCreditOf(back)], [before.image, before.imageCrop, before.photo.alt, pictureCreditOf(before)], 'Show the original')
+  assert.deepEqual([back.image, back.imageCrop, back.photo?.alt, pictureCreditOf(back)], [before.image, before.imageCrop, before.photo.alt, pictureCreditOf(before)], 'Put the original back')
   assert.deepEqual(broke, [])
 })

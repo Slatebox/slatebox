@@ -243,7 +243,7 @@ export default function CutOutDialog({ picture, alt = '', what = '', onClose, on
         )}
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2, gap: 1, flexWrap: 'wrap' }}>
-        {from && !busy && <Button onClick={original} data-cut-out-original="" sx={{ mr: 'auto' }}>Show the original</Button>}
+        {from && !busy && <Button onClick={original} data-cut-out-original="" sx={{ mr: 'auto' }}>Put the original back</Button>}
         {editing && from && found?.picture && there?.ready && step !== 'saving' && <Button onClick={run} data-cut-out-again="">Cut out again</Button>}
         {step === 'loading' ? <Button onClick={stop} data-cut-out-stop="">Cancel</Button> : <Button onClick={onClose} disabled={step === 'saving'}>Cancel</Button>}
         {editing

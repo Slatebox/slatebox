@@ -1,4 +1,4 @@
-// The Swap panel's state: what is there now beside what it could be, and which of the two the page shows. Every press is here
+// The Swap panel's state: what was there before beside what it could be, and which of the two the page shows. Every press is here
 // and nothing of the page is: what draws, asks and saves comes in as `host`, so the tests press the same buttons.
 import { SWAP_SAYS, SWAP_WORDS, swapBack, swapEnd, swapSaid } from '../../../api/common/design/swap.mjs'
 
@@ -68,7 +68,7 @@ export function createSwap(host, { change = () => {}, kept = null, wait = host.w
       set({ looking: at })
       show(at === 'new' ? state.picked : null)
     },
-    /** Somebody else changed the drawing meanwhile: Now is what is there now, and the choice stands in its place. */
+    /** Somebody else changed the drawing meanwhile: Before is what is there now, and the choice stands in its place. */
     changed() {
       if (state.busy || state.done) return
       const now = host.old()

@@ -180,7 +180,7 @@ export const cutOutReply = (what, left = '') => (what
 
 /** What is said once the card is open on a photo (options: the note's). */
 export const cutOutOpened = (options, what = '', left = '') => (originalOf(options?.image)
-  ? 'That photo is cut out already. It is open again: tidy its edge with the brush, or press Show the original.'
+  ? 'That photo is cut out already. It is open again: tidy its edge with the brush, or press Put the original back.'
   : `The photo is open. Press Cut out there, look at the edge, and keep it.${what ? ` Check that it is the ${what}: I can't tell by name.` : ''} One undo brings the photo back.`) + (LEFT[left] ?? '')
 export const CUT_OUT_NOT_THIS = 'That picture cannot be cut out. A drawing, a video, an animated picture, a locked note, a note a board or a recipe keeps and a picture with no address of its own cannot be.'
 export const CUT_OUT_NOT_NOW = 'Nothing changed: nobody is editing this slate here. Choose Edit, then say it again.'

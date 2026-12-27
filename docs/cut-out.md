@@ -44,7 +44,7 @@ weights. Keep them where the computer that fetches the files can reach them, and
 - A brush that removes or keeps an area, with undo, redo and start over. Arrow keys move it; Space presses it.
 - One button for each separate thing in the photo, when there are several.
 - **Use the cut-out** changes the picture on the note: one undo step. The photo's crop, its words for a screen reader and
-  its credit stay. **Show the original**, in the same card, puts the photo back at any time.
+  its credit stay. **Put the original back**, in the same card, puts the photo back at any time.
 
 In Ask Slatebox: "cut out the dog", "remove the background from this photo". The card opens on the photo that is meant.
 When more than one could be, the chat shows them to choose from. It cuts out what stands out in the photo. It cannot find a

@@ -80,7 +80,7 @@ wallet and meter records. These fields are removed wherever they appear (`format
 - the library items its members wrote.
 
 A slate that shows another team's file keeps that file's address, and the file is not copied. A cut-out photo brings the
-photo it was made from, so **Show the original** works on the new server too.
+photo it was made from, so **Put the original back** works on the new server too.
 
 **Content hash:** the SHA-256 of the slate's canonical JSON (keys sorted). These are left out:
 - its ids (including the share address its options repeat), owner, team, dates, revision,

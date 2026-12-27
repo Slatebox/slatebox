@@ -77,7 +77,7 @@ function Host({ slate, ready = true, editable, mayEdit = editable, selected, upd
         onSave={(address) => {
           const packages = cutOutPackages({ address, picture, ...sizeNow(), options: node.options })
           if (!packages.length) throw new Error('The photo\'s address is too long to keep with it.')
-          put(packages, 'The background is gone. Undo brings it back, and so does Show the original in Cut out.')
+          put(packages, 'The background is gone. Undo brings it back, and so does Put the original back in Cut out.')
         }}
         onOriginal={() => put(originalPackages({ picture, ...sizeNow(), options: node.options }), 'The original photo is back.')} />
     </React.Suspense>

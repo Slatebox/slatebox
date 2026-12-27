@@ -188,7 +188,7 @@ test('a press on Swap opens it and starts nothing', async () => {
   assert.doesNotMatch(bar, /say\(|useSay/, 'no sentence is sent for a press')
 })
 
-test('a choice shows on the page at once; Now looks back; Keep the old one leaves everything', async () => {
+test('a choice shows on the page at once; Before looks back; Keep the old one leaves everything', async () => {
   const w = panel({ ours })
   await w.swap.open()
   w.swap.choose('ours:a:b')
@@ -225,7 +225,7 @@ test('what comes later never takes the place of what they chose meanwhile', asyn
   assert.equal(w.state().note, SWAP_SAYS.left)
 })
 
-test('changed by somebody else meanwhile: Now is what is there now, and the choice stays in its place', async () => {
+test('changed by somebody else meanwhile: Before is what is there now, and the choice stays in its place', async () => {
   let there = some(pop(40), 'now')
   const w = panel({ ours, old: () => there })
   await w.swap.open()

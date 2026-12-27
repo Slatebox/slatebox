@@ -275,7 +275,7 @@ const svgOf = async (page, id) => (await drawings(page)).find((one) => one.id ==
 /** What a drawing looks like: its picture and the colors it is painted in. */
 const lookOf = (page, id) => page.evaluate((one) => { const o = window.slate.v2.getNode(one)?.options; return o ? JSON.stringify([o.svgContent, o.artwork?.tokens ?? null]) : null }, id)
 
-test('somebody else changes the drawing while it is being compared: Now is what is there now, and theirs is what stays', async ({ browser }) => {
+test('somebody else changes the drawing while it is being compared: Before is what is there now, and theirs is what stays', async ({ browser }) => {
   const { context, page, errors, pop } = await opened(browser, desk)
   await expect(page.locator('[data-in-place]')).toHaveCount(0)
   const { other, close } = await second(browser, page)
@@ -292,7 +292,7 @@ test('somebody else changes the drawing while it is being compared: Now is what 
   await expect.poll(() => lookOf(page, pop.id), { timeout: 20000 }).not.toBe(was)
   const theirs = await lookOf(page, pop.id)
   await expect(panel(page), 'the panel stays').toBeVisible()
-  await expect.poll(picture, 'Now is theirs').not.toBe(old)
+  await expect.poll(picture, 'Before is theirs').not.toBe(old)
   await expect.poll(() => inPlace(page), 'the choice is still on the page').toBe(1)
   expect(await hidden(page, pop.id), 'and theirs is not under it').toBe(true)
   await shot(page, '40-theirs-1440')

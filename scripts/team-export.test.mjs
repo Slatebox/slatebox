@@ -759,7 +759,7 @@ test('a cut-out photo moves with the photo it was made from, and both are the ne
   const { report } = await importerFor(world).importArchive(readArchive(from(bytes)), { actorUserId: world.root })
   const { image, cite } = landed().nodes[0].options
   assert.ok(bytesAt(pictureOnly(image)).equals(cutBytes))
-  assert.ok(bytesAt(originalOf(image)).equals(photoBytes), 'Show the original has the photo here')
+  assert.ok(bytesAt(originalOf(image)).equals(photoBytes), 'Put the original back has the photo here')
   for (const old of [cut, world.aliceFile]) assert.ok(!JSON.stringify(landed()).includes(old.split('/').pop()), 'nothing points at the old server')
   assert.deepEqual(pictureCreditOf({ image, cite }), pictureCreditOf(options), 'its credit stays with it')
   const alice = world.db.users.docs().find((user) => user.teamImportId && user.profile.firstName === 'Alice')._id

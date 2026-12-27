@@ -356,7 +356,7 @@ test('one photo it can mean: its card opens at once. More than one: the person c
   assert.equal(heard.length, 1)
   assert.deepEqual(picturesHere(), { count: 2, selected: 0 })
   assert.match(cutOutNow(found('dog')), /The photo is open\. Press Cut out.*Check that it is the dog.*One undo brings the photo back/)
-  assert.match(cutOutNow(found('cat')), /cut out already.*Show the original/)
+  assert.match(cutOutNow(found('cat')), /cut out already.*Put the original back/)
   assert.equal(cutOutNow(found('')), null, 'two photos: the card with both')
   assert.equal(cutOutNow({ intent: 'pictures.find', args: { query: 'dog' } }), null)
   assert.equal(cutOutNow(null), null)
