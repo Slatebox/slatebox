@@ -73,7 +73,7 @@ const waysTo = (who, id = 'quiz') => ({
   'the slate as it is opened': () => open(who, id),
   'its boards, as they change': () => boards(who, id),
   'the slate a step of a presentation opens': () => meteor.call('presentations.stepSlate', as(who), { shareId: `share${id}` }),
-  ...(who === 'sue' && { 'a program\'s read of it': () => asProgram(who, 'slates.get', { shareId: `share${id}`, include: 'full' }), 'its Mermaid text': () => run(who, 'slates.exportMermaid', { shareId: `share${id}` }) }),
+  ...(who && who !== 'gus' && { 'a program\'s read of it': () => asProgram(who, 'slates.get', { shareId: `share${id}`, include: 'full' }), 'its Mermaid text': () => run(who, 'slates.exportMermaid', { shareId: `share${id}` }) }),
 })
 test('each way a reader comes by the quiz sends it as it starts, without the words it keeps back', async () => {
   const gave = {}
@@ -197,34 +197,48 @@ test('whoever may edit it has it as it is stored', async () => {
   assert.deepEqual([creative, nodes], [slate.creative, slate.nodes], 'nothing of this is stored')
 })
 
-test('what opening it sends: by board, note kept back or not, answered or not, and reader', async () => {
-  const alone = (board) => ({ ...board, behaviour: { ...board.behaviour, rules: board.behaviour.rules.slice(0, 1) } }), REASON = /Because of the giraffe/, wrong = []
+test('what is sent: by door, board, note kept back or not, answered or not, and reader', async () => {
+  const alone = (board) => ({ ...board, behaviour: { ...board.behaviour, rules: board.behaviour.rules.slice(0, 1) } }), wrong = [], asked = {}
   const kinds = { quiz: quiz('yes'), 'quiz, no note': alone(quiz('yes')), line: line(true), 'line, no note': alone(line(true)) }
+  await db.projects.insertOne({ _id: 'drive', rootId: 'drive', parentId: null, ownerId: 'owner', orgId: null, name: 'Team' })
+  await db.projectAccess.insertOne({ _id: 'p-cara', projectId: 'drive', kind: 'user', role: 'commenter', userId: 'cara' })
+  await db.users.insertOne({ _id: 'cara', orgId: 'B', teams: [{ orgId: 'B', via: 'invite' }], isAnonymous: false, emails: [{ address: 'cara@x.example', verified: true }], profile: { firstName: 'Cara' } })
   for (const [n, [kind, board]] of Object.entries(kinds).entries()) {
-    const id = `t${n}`, creative = record(board)
-    await db.slates.insertOne(stored(id, { creative }))
-    const sent = async (who, answered) => {
-      const page = await open(who, id), all = JSON.stringify(page), waits = /, no note/.test(kind) ? false : !answered, says = []
-      if (!all.includes('Your turn')) says.push('no slate')
-      if (REASON.test(all)) says.push('the reason')
-      if (MARKER.test(all)) says.push('the marker')
-      if (lie(page).some((lane) => lane !== (kind.startsWith('quiz') ? 'tray' : 'side'))) says.push('the chips')
-      if (/Zanzibar before/.test(all)) says.push('the step before')
-      if (/Quokka sales/.test(JSON.stringify(page.slateBase.nodes)) === waits) says.push(waits ? 'the note kept back' : 'no note, though nothing keeps it back')
-      if (waits && WORD.test(all)) says.push('words of that note')
-      if (Boolean(page.checkCopy) !== waits) says.push(`checkCopy ${JSON.stringify(page.checkCopy)}`)
-      if (says.length) wrong.push(`${kind}, ${who ?? 'nobody signed in'}, ${answered ? 'answered' : 'not answered'}: ${says.join(', ')}`)
+    const id = `t${n}`, creative = record(board), start = kind.startsWith('quiz') ? 'tray' : 'side'
+    await db.slates.insertOne({ ...stored(id, { creative }), projectId: 'drive' })
+    const look = async (who, answered) => {
+      const ways = { ...waysTo(who, id), ...(who && { 'a copy they make': async () => db.slates.findOne({ shareId: (await run(who, 'slates.copy', { shareId: `share${id}` })).shareId }) }) }
+      for (const [way, ask] of Object.entries(ways)) {
+        const answer = await ask(), all = JSON.stringify(answer), waits = !/, no note/.test(kind) && !answered, says = []
+        if (way !== 'its boards, as they change' && !all.includes('Your turn')) says.push('no slate')
+        if (/Because of the giraffe/.test(all)) says.push('the reason')
+        if (MARKER.test(all)) says.push('the marker')
+        if (lie(answer).some((lane) => lane !== start)) says.push('the chips')
+        if (/Zanzibar before/.test(all)) says.push('the step before')
+        if (waits && WORD.test(all)) says.push('words of the note kept back')
+        if (way === 'the slate as it is opened') {
+          if (/Quokka sales/.test(JSON.stringify(answer.slateBase.nodes)) === waits) says.push('the note, or its absence')
+          if (Boolean(answer.checkCopy) !== waits) says.push(`checkCopy ${JSON.stringify(answer.checkCopy)}`)
+          if (answer.accessLevel === 'EDIT') says.push('may edit')
+        }
+        asked[way] = (asked[way] ?? 0) + 1
+        if (says.length) wrong.push(`${way}: ${kind}, ${who ?? 'nobody signed in'}, ${answered ? 'answered' : 'not answered'}: ${says.join(', ')}`)
+      }
     }
-    for (const who of READERS) await sent(who, false)
-    if (kind.startsWith('quiz')) for (const who of ['gus', 'sue']) {
-      const { attemptId } = await run(who, 'learn.startAttempt', { shareId: `share${id}` })
-      await db.learnAttempts.updateOne({ _id: attemptId }, { $set: { state: 'submitted', placements: ['chip', 'chip2'].map((cardId, index) => ({ cardId, laneId: 'no', index })) } })
-      await sent(who, true)
+    for (const who of [...READERS, 'cara']) await look(who, false)
+    for (const who of ['gus', 'sue', 'cara']) {
+      // (a question on a line cannot be answered on a shared slate yet: once it can, it belongs in this table)
+      if (start === 'side') { await assert.rejects(run(who, 'learn.startAttempt', { shareId: `share${id}` }), /not a knowledge check/); continue }
+      const { attemptId } = await run(who, 'learn.startAttempt', { shareId: `share${id}` }), placements = ['chip', 'chip2'].map((cardId, index) => ({ cardId, laneId: 'no', index }))
+      await db.learnAttempts.updateOne({ _id: attemptId }, { $set: { state: 'submitted', placements } })
+      await look(who, true)
     }
     const mine = await open('owner', id)
-    assert.deepEqual([mine.slateBase.creative, mine.checkCopy, mine.accessLevel], [creative, undefined, 'EDIT'], `${kind}: its author has it as it is stored`)
+    assert.deepEqual([mine.slateBase.creative, mine.slateBase.nodes, mine.checkCopy, mine.accessLevel], [creative, NODES, undefined, 'EDIT'], `${kind}: its author has it as it is stored`)
   }
   assert.deepEqual(wrong, [])
+  // four readers of four boards, and three who have answered a quiz: by a door only an account has, or a person, fewer
+  assert.deepEqual(asked, { 'the slate as it is opened': 22, 'its boards, as they change': 22, 'the slate a step of a presentation opens': 22, 'a program\'s read of it': 12, 'its Mermaid text': 12, 'a copy they make': 18 })
 })
 
 test('answered, its notes come for that reader alone, and what they placed stays theirs', async () => {
