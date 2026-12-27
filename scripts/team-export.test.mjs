@@ -457,7 +457,8 @@ test('rows of a slate that is nowhere go with their team, and a person\'s commen
     await add('comments', [{ _id: 'elsewhere', slateId: 'never2', teamImportId: 'I2', createdByUserId: 'ben' }, { _id: 'no slate said', teamImportId: 'I1', createdByUserId: 'ann' }])
     await add('slateAccess', [{ _id: 'team here', slateId: 'here', orgId: 'org' }, { _id: 'team never', slateId: 'never', orgId: 'org' }, { _id: 'other never', slateId: 'never', orgId: 'other' }])
     for (const name of ['presentations', 'presentationChats'])
-      await add(name, [...['here', 'binned', 'deleted', 'forgotten', 'never'].map((one) => ({ _id: one, slateShareId: 'share-' + one, orgId: 'org', teamImportId: 'I1' })), { _id: 'own', slateShareId: 'share-nowhere', orgId: 'org' }])
+      await add(name, [...['here', 'binned', 'deleted', 'forgotten', 'never'].map((one) => ({ _id: one, slateShareId: 'share-' + one, orgId: 'org', teamImportId: 'I1' })), { _id: 'own', slateShareId: 'share-nowhere', orgId: 'org' },
+        ...[{ copiedOn: 1 }, { originalPresentationId: 'here' }].map((copied, n) => ({ _id: 'copy' + n, slateShareId: 'share-nowhere', orgId: 'org', teamImportId: 'I1', ...copied }))])
     return { db, left: (name) => db[name].docs().map((row) => row._id).sort(), rows: createSlatelessRows({ db }) }
   }
   const STAY = ['binned-ann', 'binned-ben', 'here-ann', 'here-ben']
@@ -468,8 +469,8 @@ test('rows of a slate that is nowhere go with their team, and a person\'s commen
   assert.deepEqual(team.left('comments'), [...STAY, 'elsewhere', 'no slate said'].sort(), "another team's stay, and one that names no slate")
   assert.deepEqual(team.left('slateAccess'), [...STAY, 'other never', 'team here'].sort())
   // a presentation outlives its slate on purpose: one of a deleted slate (also of one deleted before that was remembered: the
-  // report names it), and one no import brought, stay
-  for (const name of ['presentations', 'presentationChats']) assert.deepEqual(team.left(name), ['binned', 'deleted', 'forgotten', 'here', 'own'], name)
+  // report names it), one no import brought, and a copy, stay
+  for (const name of ['presentations', 'presentationChats']) assert.deepEqual(team.left(name), ['binned', 'copy0', 'copy1', 'deleted', 'forgotten', 'here', 'own'], name)
   assert.equal(await team.rows.teamGone('org'), 0, 'told again: nothing more')
 
   const person = await setUp()
@@ -482,7 +483,7 @@ test('rows of a slate that is nowhere go with their team, and a person\'s commen
   for (const how of [{ skipped: 0 }, { created: Date.now() - 400 * DAY }, { named: ['share-here'] }]) {
     const w = await setUp(how)
     assert.equal(await w.rows.teamGone('org'), 7)
-    assert.equal(w.left('presentations').length, 6)
+    assert.equal(w.left('presentations').length, 8)
   }
   // both ends hear of it: a team deleted, and an account that ends on any path (removal-hooks.mjs)
   const { readFileSync } = await import('node:fs')
