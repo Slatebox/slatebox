@@ -36,6 +36,7 @@ export const MOVES_PER_DAY = 3
 // Slates sent once more after a move: how many at a time, and how many a list shows before one searches.
 export const SLATES_AGAIN = 500
 export const SLATES_LISTED = 200
+export const SLATES_ASKED = 1000
 const DAY_MS = 24 * 60 * 60 * 1000
 
 const hashTicket = (ticket) => createHash('sha256').update(String(ticket)).digest('hex')
@@ -72,8 +73,10 @@ export function createTicketStore({ collection, now = Date.now, random = randomB
 // (sharing/sharing-refusal.mjs emailInviteRefusal, as users.invite and invite by email).
 export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTeamAdmin, isServerAdmin, slatesShut = async () => false, mayOpen = async () => false, signer = null, instance, cloud = () => false, limits = LIMITS, moveLimits = MOVE_LIMITS, movesPerDay = MOVES_PER_DAY, audit = async () => {}, now = Date.now, log = () => {} }) {
   const auditRow = (entry) => Promise.resolve(audit(entry)).catch((error) => log('team move audit failed', { type: entry.type, error: error?.message }))
-  async function teamAdmin(userId) {
+  // inTeam(current): throws unless the caller asked for this team
+  async function teamAdmin(userId, { inTeam = () => {} } = {}) {
     const user = userId && (await loadUser(userId))
+    if (user && !user.isAnonymous) inTeam(user.orgId)
     // an export holds every slate of the team: none for an admin whose right does not reach some of them (a school
     // student's, while they are not present staff on that roster: roster/staff-reach.mjs), rather than one missing them
     if (user?.orgId && (await slatesShut(user._id, user.orgId))) throw refused(403, 'team_admin_required', 'This team holds students\' work you cannot open, so it cannot be exported by you.')
@@ -86,8 +89,8 @@ export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTe
     if (!userId || !(await isServerAdmin(userId))) throw refused(403, 'admin_required', 'Only an administrator of this server can import a team.')
   }
 
-  async function startExport(userId) {
-    const user = await teamAdmin(userId)
+  async function startExport(userId, { inTeam } = {}) {
+    const user = await teamAdmin(userId, { inTeam })
     const summary = await exporter.preflight(user.orgId)
     if (!summary) throw refused(404, 'no_team', 'Your team was not found.')
     const { ticket, expiresAt } = await tickets.issue({ kind: 'export', userId: user._id, orgId: user.orgId, ttlMs: EXPORT_TICKET_MS })
@@ -133,20 +136,25 @@ export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTe
 
   // Some slates of the caller's team, sent once more to the team they moved to (server/selfhost-options): the same checks as an
   // export, and only slates they may open, asked here and again at the moment of sending.
-  async function mine(user, slates) {
+  async function mine(user, slates, most = Infinity) {
     const open = []
-    for (const slate of slates) if (await mayOpen(user._id, slate._id)) open.push(slate)
+    for (const slate of slates) {
+      if (open.length >= most) break
+      if (await mayOpen(user._id, slate._id)) open.push(slate)
+    }
     return open
   }
   /** → { slates: [{ _id, name }], more } by name. ids: only these; search: words in the name. more: search to find the rest. */
-  async function listSlates(userId, { ids = null, search = '' } = {}) {
-    const user = await teamAdmin(userId)
-    const found = await exporter.slatesOf(user.orgId, { ids: ids && ids.slice(0, SLATES_AGAIN), search, limit: SLATES_LISTED + 1 })
-    return { slates: await mine(user, found.slice(0, SLATES_LISTED)), more: found.length > SLATES_LISTED }
+  async function listSlates(userId, { ids = null, search = '', inTeam } = {}) {
+    const user = await teamAdmin(userId, { inTeam })
+    // the list is cut after asking what may be opened, so slates they can't open never hide those they can
+    const found = await exporter.slatesOf(user.orgId, { ids: ids && ids.slice(0, SLATES_AGAIN), search, limit: SLATES_ASKED + 1 })
+    const open = await mine(user, found.slice(0, SLATES_ASKED), SLATES_LISTED + 1)
+    return { slates: open.slice(0, SLATES_LISTED), more: open.length > SLATES_LISTED || found.length > SLATES_ASKED }
   }
   /** The archive of these slates alone, encrypted. */
-  async function openSlates(userId, ids, passphrase, { onEnd = null } = {}) {
-    const user = await teamAdmin(userId)
+  async function openSlates(userId, ids, passphrase, { onEnd = null, inTeam } = {}) {
+    const user = await teamAdmin(userId, { inTeam })
     if (!passphrase) throw refused(400, 'passphrase_required', 'These slates only leave this server encrypted.')
     checkPassphrase(passphrase, { writing: true })
     const wanted = [...new Set(ids)].slice(0, SLATES_AGAIN)
@@ -289,11 +297,11 @@ export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTe
   return {
     // What an export of the caller's team would hold, with the same checks as startExport and no
     // download address (a move from this server asks first: server/selfhost-options).
-    async preflight(userId) {
-      const user = await teamAdmin(userId)
+    async preflight(userId, { inTeam } = {}) {
+      const user = await teamAdmin(userId, { inTeam })
       const summary = await exporter.preflight(user.orgId)
       if (!summary) throw refused(404, 'no_team', 'Your team was not found.')
-      return summary
+      return { ...summary, teamId: user.orgId }
     },
     startExport,
     openExport,

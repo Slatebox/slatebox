@@ -189,23 +189,29 @@ function sharedClock() {
   }
 }
 
+// (as selfhost-options/meteor.js names it)
+const named = (teamId) => (current) => { if (!teamId || current !== teamId) throw new MoveError('team_switched', 'You switched to another team on this server.', 409) }
+
 async function world(t, { cloudFetch, flows = memoryFlows() } = {}) {
   const clock = sharedClock()
   const cloud = await startFakeCloud({ signer, now: clock.now })
   t.after(() => cloud.close())
   const self = selfHostedServer()
   const spent = []
+  const admins = new Set(['alice'])
   const service = createMoveService({
     cloud: createCloudClient({ origin: cloud.origin, ...(cloudFetch && { fetch: cloudFetch(cloud.origin) }) }),
     flows,
-    isServerAdmin: async (userId) => userId === 'alice',
+    isServerAdmin: async (userId) => admins.has(userId),
     preflight: (userId) => self.transfer.preflight(userId),
-    async exportStream(userId, passphrase, onEnd) {
-      const issued = await self.transfer.startExport(userId)
+    async exportStream(userId, teamId, passphrase, onEnd) {
+      const issued = await self.transfer.startExport(userId, { inTeam: named(teamId) })
       return (await self.transfer.openExport(new URL(issued.downloadUrl).pathname.split('/').pop(), passphrase, { onEnd })).stream
     },
-    listSlates: (userId, options) => self.transfer.listSlates(userId, options),
-    slatesStream: (userId, ids, passphrase, onEnd) => self.transfer.openSlates(userId, ids, passphrase, { onEnd }),
+    listSlates: (userId, teamId, options) => self.transfer.listSlates(userId, { ...options, inTeam: named(teamId) }),
+    slatesStream: (userId, teamId, ids, passphrase, onEnd) => self.transfer.openSlates(userId, ids, passphrase, { onEnd, inTeam: named(teamId) }),
+    teamOf: async (userId) => (await self.db.users.findOne({ _id: userId }))?.orgId || null,
+    teamsOfSlates: async (ids) => [...new Set(self.db.slates.docs().filter((slate) => ids.includes(slate._id)).map((slate) => slate.orgId))],
     install: { label: HOST },
     spent: async () => { spent.push(clock.now()) },
     sleep: clock.sleep,
@@ -220,7 +226,7 @@ async function world(t, { cloudFetch, flows = memoryFlows() } = {}) {
     }
     return assert.fail(`flow ${id} never reached ${states.join(' or ')}: ${JSON.stringify(await service.follow('alice', id))}`)
   }
-  return { cloud, self, service, flows, until, clock, spent }
+  return { cloud, self, service, flows, until, clock, spent, admins }
 }
 
 test('cancel: a sign-in nobody will finish, and a move mid-upload (discarded, nothing goes live)', async (t) => {
@@ -441,8 +447,8 @@ test('only a team admin who administers this server can move the team', async (t
 
 // a board Cloud can't read, so its slate is left out
 const broken = { model: { kind: 'workshop', version: 99, lanes: [], cards: [] }, revision: 1 }
-async function movedWithout(t, setUp = () => {}) {
-  const w = await world(t)
+async function movedWithout(t, setUp = () => {}, options) {
+  const w = await world(t, options)
   w.self.db.slates.rows.get('slateA2').creative = structuredClone(broken)
   await setUp(w)
   const started = await w.service.startMove('alice')
@@ -560,6 +566,119 @@ test('slates go only to the account that moved the team, and only into that team
   assert.deepEqual([wrong.state, wrong.failure.code], ['failed', 'other_team'])
   assert.match(wrong.failure.message, /^On Slatebox Cloud Bakery is your team right now/)
   assert.equal(w.cloud.db.slates.docs().length, 1, 'taken back')
+})
+
+test('Cloud has to say which team the slates go into: with either half missing nothing is added', async (t) => {
+  let hide = null // which half of the answer is taken out
+  const w = await movedWithout(t, () => {}, { cloudFetch: () => async (url, options) => {
+    const answer = await fetch(url, options)
+    if (!hide || !/json/.test(answer.headers.get('content-type') || '')) return answer
+    const body = JSON.parse(await answer.text(), (key, value) => (key === hide && (key !== 'into' || typeof value === 'object') ? undefined : value))
+    return new Response(JSON.stringify(body), { status: answer.status, headers: { 'content-type': 'application/json' } })
+  } })
+  delete w.self.db.slates.rows.get('slateA2').creative
+  for (const half of ['teamId', 'into']) {
+    const flow = await w.service.startSlates('alice', ['slateA2'])
+    hide = half
+    await w.cloud.approve(flow.signIn.userCode)
+    const refused = await w.until(flow._id, ['review', 'failed'])
+    hide = null
+    assert.deepEqual([refused.state, refused.failure?.code], ['failed', 'team_unknown'], half)
+    // unsaid from the start, nothing is even sent; unsaid afterwards, what was sent is taken back
+    assert.equal(w.cloud.db.imports.docs().filter((row) => row.state === 'discarded').length, half === 'into' ? 1 : 0, half)
+    assert.equal(w.cloud.db.slates.docs().length, 1, `${half}: nothing stays there`)
+    await w.service.cancel('alice', flow._id)
+  }
+})
+
+// Alice runs a second team here, Bakery, with slates of its own.
+function secondTeam({ self }) {
+  self.db.organizations.rows.set('orgB', { _id: 'orgB', name: 'Bakery' })
+  self.db.permissions.rows.set('pB', { _id: 'pB', userId: 'alice', orgId: 'orgB', claimId: 'admin' })
+  self.db.slates.rows.set('slateB1', { _id: 'slateB1', shareId: 'bbbb000001', userId: 'alice', orgId: 'orgB', options: { id: 'slateB1', shareId: 'bbbb000001', name: 'Bread' }, nodes: [] })
+  return (orgId) => { self.db.users.rows.get('alice').orgId = orgId }
+}
+
+test('slates are sent again only from the team that moved: in another team of theirs nothing is listed, named or sent', async (t) => {
+  const w = await movedWithout(t)
+  const switchTo = secondTeam(w)
+  delete w.self.db.slates.rows.get('slateA2').creative
+  switchTo('orgB')
+  assert.equal(await w.service.leftSlates('alice'), null, 'no notice')
+  for (const ask of [() => w.service.findSlates('alice', ''), () => w.service.startSlates('alice', ['slateB1']), () => w.service.startSlates('alice', ['slateA2'])])
+    await assert.rejects(ask(), (error) => error.code === 'team_switched' && /belong to Acme\. Switch to that team/.test(error.message))
+  switchTo('orgA')
+  assert.equal((await w.service.leftSlates('alice')).total, 1)
+
+  // switched between the sign-in and the packing
+  const flow = await w.service.startSlates('alice', ['slateA2'])
+  switchTo('orgB')
+  await w.cloud.approve(flow.signIn.userCode)
+  const stopped = await w.until(flow._id, ['review', 'failed'])
+  assert.deepEqual([stopped.state, stopped.failure.code], ['failed', 'team_switched'])
+  assert.match(stopped.failure.message, /belong to Acme/)
+  assert.equal(w.cloud.db.slates.docs().length, 1, 'nothing left this server')
+  // back in the team, the same sending goes on
+  switchTo('orgA')
+  await w.cloud.approve((await w.service.resumeMove('alice', flow._id)).signIn.userCode)
+  assert.equal((await w.until(flow._id, ['review', 'failed'])).state, 'review')
+
+  // a move from before the team was kept: the team its left-out slates are in, or a refusal
+  await w.service.cancel('alice', flow._id)
+  await w.flows.set(w.move, { teamId: undefined })
+  switchTo('orgB')
+  await assert.rejects(w.service.findSlates('alice', ''), { code: 'team_switched' })
+  switchTo('orgA')
+  assert.equal((await w.service.leftSlates('alice')).total, 1)
+  assert.equal((await w.flows.get(w.move)).teamId, 'orgA', 'kept from now on')
+  await w.flows.set(w.move, { teamId: undefined })
+  w.self.db.slates.rows.delete('slateA2')
+  assert.equal(await w.service.leftSlates('alice'), null)
+  await assert.rejects(w.service.findSlates('alice', ''), { code: 'team_unknown' })
+})
+
+test('a move is of the team it was started for, also when its administrator switches before it is packed', async (t) => {
+  const w = await world(t)
+  const switchTo = secondTeam(w)
+  const flow = await w.service.startMove('alice')
+  switchTo('orgB')
+  await w.cloud.approve(flow.signIn.userCode)
+  const stopped = await w.until(flow._id, ['review', 'failed'])
+  assert.deepEqual([stopped.state, stopped.failure.code], ['failed', 'team_switched'])
+  assert.equal(w.cloud.db.slates.docs().length, 0)
+})
+
+test('another administrator of the server sees that a team moves, without the sign-in code or the names of its slates', async (t) => {
+  const w = await world(t)
+  w.admins.add('bob')
+  w.self.db.slates.rows.get('slateA2').creative = structuredClone(broken)
+  const started = await w.service.startMove('alice')
+  assert.ok(started.signIn.userCode)
+  for (const seen of [await w.service.latest('bob'), await w.service.follow('bob', started._id)]) assert.deepEqual([seen.state, seen.signIn, seen.other], ['signing_in', null, true])
+  await w.cloud.approve(started.signIn.userCode)
+  await w.until(started._id, ['review'])
+  const names = (flow) => flow.verify.skipped.filter((row) => row.section === 'slates').map((row) => row.name)
+  assert.deepEqual(names(await w.service.latest('alice')), ['Notes'])
+  assert.equal((await w.service.latest('alice')).other, undefined)
+  for (const seen of [await w.service.latest('bob'), await w.service.follow('bob', started._id)]) assert.deepEqual(names(seen), [undefined])
+  assert.deepEqual(names(await w.service.cancel('bob', started._id)), [undefined])
+})
+
+test('slates one can\'t open never hide those one can: the list is cut after asking', async (t) => {
+  const w = await movedWithout(t)
+  delete w.self.db.slates.rows.get('slateA2').creative
+  const ids = Array.from({ length: 300 }, (_, i) => `x${String(i).padStart(3, '0')}`)
+  for (const id of ids) {
+    w.self.db.slates.rows.set(id, { _id: id, shareId: id, userId: 'bob', orgId: 'orgA', options: { id, name: `A ${id}` }, nodes: [] })
+    w.self.closed.add(id)
+  }
+  assert.deepEqual((await w.service.findSlates('alice', '')).slates.map((slate) => slate.name), ['Notes', 'Roadmap'])
+  const flow = await w.service.startSlates('alice', [...ids, 'slateA2'])
+  assert.equal(flow.state, 'signing_in')
+  await w.service.cancel('alice', flow._id)
+  w.self.closed.clear()
+  const open = await w.service.findSlates('alice', '')
+  assert.deepEqual([open.slates.length, open.more], [200, true])
 })
 
 test('a move from before names were kept: told once, the number and the first of them, and one picks from a list', async (t) => {

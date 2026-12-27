@@ -70,7 +70,7 @@ export function memoryFlows() {
       if (!rows.has(id)) return
       rows.set(id, { ...rows.get(id), ...structuredClone(fields) })
     },
-    moved: async (userId) => [...rows.values()].filter((row) => row.kind === 'move' && row.state === 'moved' && row.userId === userId).sort((a, b) => b.createdAt - a.createdAt).map((row) => structuredClone(row))[0] || null,
+    moved: async (userId) => [...rows.values()].filter((row) => row.kind === 'move' && row.state === 'moved' && row.userId === userId).sort((a, b) => b.createdAt - a.createdAt).map((row) => structuredClone(row)),
     latest: async (kind) => [...rows.values()].filter((row) => row.kind === kind).sort((a, b) => b.createdAt - a.createdAt).map((row) => structuredClone(row))[0] || null,
   }
 }
@@ -80,12 +80,15 @@ export function memoryFlows() {
  * @param {ReturnType<import('./cloud-client.mjs').createCloudClient>} deps.cloud
  * @param {ReturnType<typeof memoryFlows>} deps.flows
  * @param {(userId: string) => Promise<boolean>} deps.isServerAdmin
- * @param {(userId: string) => Promise<{ team: { name: string }, members: number, slates: number }>} deps.preflight
+ * @param {(userId: string) => Promise<{ teamId: string, team: { name: string }, members: number, slates: number }>} deps.preflight
  *   the caller's team, or throws (not a team admin, no team): transfer.mjs startExport's checks
- * @param {(userId: string, passphrase: string, onEnd: (end: object) => void) => Promise<import('node:stream').Readable>} deps.exportStream
- * @param {(userId: string, options: { ids?: string[], search?: string }) => Promise<{ slates: { _id: string, name: string }[], more: boolean }>} [deps.listSlates]
+ * @param {(userId: string, teamId: string, passphrase: string, onEnd: (end: object) => void) => Promise<import('node:stream').Readable>} deps.exportStream
+ *   (this and the next two throw when teamId is not the person's current team)
+ * @param {(userId: string, teamId: string, options: { ids?: string[], search?: string }) => Promise<{ slates: { _id: string, name: string }[], more: boolean }>} [deps.listSlates]
  *   the slates of the caller's team they may open now (transfer.mjs listSlates)
- * @param {(userId: string, ids: string[], passphrase: string, onEnd: (end: object) => void) => Promise<import('node:stream').Readable>} [deps.slatesStream]
+ * @param {(userId: string) => Promise<string | null>} [deps.teamOf]  the person's current team
+ * @param {(ids: string[]) => Promise<string[]>} [deps.teamsOfSlates]  the teams these slates are in
+ * @param {(userId: string, teamId: string, ids: string[], passphrase: string, onEnd: (end: object) => void) => Promise<import('node:stream').Readable>} [deps.slatesStream]
  *   an archive of those slates alone (transfer.mjs openSlates, which asks for the same rights again)
  * @param {{ label: string }} deps.install  how this server names itself on Cloud's sign-in page
  * @param {(userId: string) => Promise<boolean>} [deps.paid]  whether the team's seats on Cloud are paid
@@ -102,6 +105,8 @@ export function createMoveService({
   exportStream,
   listSlates = async () => ({ slates: [], more: false }),
   slatesStream = null,
+  teamOf = async () => null,
+  teamsOfSlates = async () => [],
   install,
   paid = async () => true,
   spent = async () => {},
@@ -121,10 +126,13 @@ export function createMoveService({
     if (!userId || !(await isServerAdmin(userId))) throw new MoveError('admin_required', 'Only an administrator of this server can do this. Ask your admin.', 403)
   }
 
-  const view = (flow) => {
+  // For another administrator than the one it is of: no sign-in code, and no names of slates they may not open here.
+  const view = (flow, userId = flow?.userId) => {
     if (!flow) return null
-    const { userId: _u, keys: _k, slateIds: _s, first: _f, sentAgain: _a, ...shown } = flow
-    return shown
+    const { userId: owner, teamId: _t, keys: _k, slateIds: _s, first: _f, sentAgain: _a, ...shown } = flow
+    if (owner === userId) return shown
+    const skipped = shown.verify?.skipped?.map(({ name: _n, ...row }) => row)
+    return { ...shown, other: true, signIn: null, ...(skipped && { verify: { ...shown.verify, skipped } }) }
   }
 
   async function own(userId, flowId) {
@@ -266,6 +274,11 @@ export function createMoveService({
       if (again) {
         live.first = { ...live.first, teamId: await sameAccount(token, live.first) }
         await flows.set(flow._id, { first: live.first })
+        await inTeam(live)
+      } else if (!live.teamId) {
+        // one started before moves kept their team
+        live.teamId = (await preflight(flow.userId)).teamId
+        await flows.set(flow._id, { teamId: live.teamId })
       }
       await flows.set(flow._id, { state: 'exporting', updatedAt: now(), progress: { bytes: 0 } })
       let ticket
@@ -284,7 +297,7 @@ export function createMoveService({
       const passphrase = randomBytes(24).toString('base64url')
       let end = null
       const written = (record) => { end = record }
-      const archive = await (again ? slatesStream(flow.userId, live.slateIds, passphrase, written) : exportStream(flow.userId, passphrase, written))
+      const archive = await (again ? slatesStream(flow.userId, live.teamId, live.slateIds, passphrase, written) : exportStream(flow.userId, live.teamId, passphrase, written))
       let bytes = 0
       let lastSaved = 0
       const counter = new Transform({
@@ -321,8 +334,9 @@ export function createMoveService({
       }
       const record = result.report ? result : await cloud.getMove(token, result.importId)
       const intoId = record.report?.into?.id
-      if (again && intoId && live.first.teamId && intoId !== live.first.teamId && record.state !== 'confirmed') {
+      if (again && record.state !== 'confirmed' && (!intoId || intoId !== live.first.teamId)) {
         await cloud.discardMove(token, result.importId).catch(() => {})
+        if (!intoId) throw teamUnsaid()
         throw new MoveError('other_team', `On Slatebox Cloud ${record.report.into.name || 'another team'} is your team right now, not the one this team moved to. Switch teams there, then try again.`, 409)
       }
       const checked = verify(end?.counts, record.report)
@@ -359,11 +373,16 @@ export function createMoveService({
   // a move that went live used its payment up (a failure here never undoes the move)
   const spentOnce = () => Promise.resolve().then(() => spent()).catch((error) => log('move payment not cleared', { error: error?.message }))
 
+  const teamUnsaid = () => new MoveError('team_unknown', "Slatebox Cloud didn't say which team these slates would go into, so nothing was added there. Try again later.", 502)
+
   // Only the account that moved the team may add to what it moved: Cloud shows a move to nobody else. Answers its team there.
   async function sameAccount(token, first) {
     try {
       const record = await cloud.getMove(token, first.importId)
-      if (record?.state === 'confirmed') return record.teamId || null
+      if (record?.state === 'confirmed') {
+        if (!record.teamId) throw teamUnsaid()
+        return record.teamId
+      }
     } catch (error) {
       if (!['not_found', 'http_404'].includes(error?.code)) throw error
     }
@@ -402,7 +421,7 @@ export function createMoveService({
       throw new MoveError('move_running', 'Another administrator is moving a team from this server right now.', 409)
     // payment first: nothing is exported, signed in or sent before the seats are paid
     if (!(await paid(userId))) throw new MoveError('payment_required', 'Pay for everyone moving first. Nothing has moved.', 402)
-    const flow = { _id: newId(), kind: 'move', state: 'signing_in', userId, team: team.team, members: team.members, slates: team.slates, replaceWaiting, keys: { start: randomUUID(), confirm: randomUUID() }, createdAt: now(), updatedAt: now() }
+    const flow = { _id: newId(), kind: 'move', state: 'signing_in', userId, teamId: team.teamId, team: team.team, members: team.members, slates: team.slates, replaceWaiting, keys: { start: randomUUID(), confirm: randomUUID() }, createdAt: now(), updatedAt: now() }
     await flows.insert(flow)
     return begin(flow)
   }
@@ -433,10 +452,38 @@ export function createMoveService({
 
   // ------------------------------------------------------------------ slates again, after a move
 
-  // The last move this administrator finished, or null (another one's later move doesn't hide it): only they read what it left out and send it again.
-  async function finished(userId) {
-    const move = await flows.moved(userId)
-    return move?.importId ? move : null
+  const leftIds = (move) => [...new Set((move.verify?.skipped || []).filter((row) => row?.section === 'slates' && typeof row.id === 'string').map((row) => row.id))]
+
+  // The team here a finished move was of. One from before moves kept it: the team its left-out slates are in, all of them.
+  async function teamOfMove(move) {
+    if (move.teamId) return move.teamId
+    const ids = leftIds(move)
+    const teams = ids.length ? await teamsOfSlates(ids) : []
+    if (teams.length !== 1 || !teams[0]) return null
+    await flows.set(move._id, { teamId: teams[0] })
+    return teams[0]
+  }
+
+  // The last move this administrator finished of the team they are in now, or null: only they read what it left out and send it
+  // again. strict: a refusal that says why instead.
+  async function finished(userId, { strict = false } = {}) {
+    const here = await teamOf(userId)
+    const moves = (await flows.moved(userId)).filter((move) => move.importId)
+    let other = null
+    for (const move of moves) {
+      const teamId = await teamOfMove(move)
+      if (teamId && teamId === here) return { ...move, teamId }
+      if (teamId) other ||= move
+    }
+    if (!strict) return null
+    if (other) throw switchTo(other)
+    if (moves.length) throw new MoveError('team_unknown', "This server can't tell which team these slates belong to, so nothing was sent.", 409)
+    throw new MoveError('not_moved', 'No team of yours has moved to Slatebox Cloud from this server yet.', 409)
+  }
+  const switchTo = (flow) => new MoveError('team_switched', `These slates belong to ${flow.team?.name || 'another team of yours'}. Switch to that team on this server, then try again.`, 409)
+  // asked again when the slates leave
+  async function inTeam(flow) {
+    if (!flow.teamId || (await teamOf(flow.userId)) !== flow.teamId) throw switchTo(flow)
   }
 
   /**
@@ -450,12 +497,12 @@ export function createMoveService({
     const move = await finished(userId)
     if (!move) return null
     const sent = new Set(move.sentAgain || [])
-    const all = [...new Set((move.verify?.skipped || []).filter((row) => row?.section === 'slates' && typeof row.id === 'string').map((row) => row.id))]
+    const all = leftIds(move)
     const amount = Math.max(all.length, move.verify?.sections?.slates?.skipped || 0)
     const known = all.length >= amount
     const ids = all.filter((id) => !sent.has(id))
     const total = known ? ids.length : Math.max(ids.length, amount - sent.size)
-    const { slates, more } = ids.length ? await listSlates(userId, { ids }) : { slates: [], more: false }
+    const { slates, more } = ids.length ? await listSlates(userId, move.teamId, { ids }) : { slates: [], more: false }
     const last = await flows.latest('slates')
     const open = last && last.userId === userId && last.first?.flowId === move._id && last.state !== 'cancelled' ? last : null
     return { total, known, slates, more, team: move.report?.team || move.team?.name || null, notice: total > 0 && !move.told && !move.noticeClosedAt, flow: view(open) }
@@ -464,8 +511,8 @@ export function createMoveService({
   /** The slates of the caller's team by name, to pick from: { slates, more }. */
   async function findSlates(userId, search = '') {
     await admin(userId)
-    if (!(await finished(userId))) throw new MoveError('not_moved', 'No team of yours has moved to Slatebox Cloud from this server yet.', 409)
-    return listSlates(userId, { search })
+    const move = await finished(userId, { strict: true })
+    return listSlates(userId, move.teamId, { search })
   }
 
   async function closeNotice(userId) {
@@ -477,8 +524,7 @@ export function createMoveService({
   /** Sends these slates to the team the move made. Nothing shows there before confirmMove, as in a move. */
   async function startSlates(userId, ids, { replaceWaiting = false } = {}) {
     await admin(userId)
-    const move = await finished(userId)
-    if (!move) throw new MoveError('not_moved', 'No team of yours has moved to Slatebox Cloud from this server yet.', 409)
+    const move = await finished(userId, { strict: true })
     const wanted = [...new Set(ids)]
     if (!wanted.length) throw new MoveError('no_slates', 'Pick a slate to send.')
     if (wanted.length > AT_ONCE) throw new MoveError('too_many', `Send at most ${AT_ONCE} slates at a time.`)
@@ -487,8 +533,8 @@ export function createMoveService({
       if (last.userId === userId) return view(last)
       throw new MoveError('move_running', 'Another administrator is sending slates from this server right now.', 409)
     }
-    if (!(await listSlates(userId, { ids: wanted })).slates.length) throw new MoveError('no_slates', 'None of these slates is one you can open now, so nothing was sent.', 409)
-    const flow = { _id: newId(), kind: 'slates', state: 'signing_in', userId, team: move.team, slates: wanted.length, slateIds: wanted, first: { flowId: move._id, importId: move.importId }, replaceWaiting, keys: { start: randomUUID(), confirm: randomUUID() }, invite: false, createdAt: now(), updatedAt: now() }
+    if (!(await listSlates(userId, move.teamId, { ids: wanted })).slates.length) throw new MoveError('no_slates', 'None of these slates is one you can open now, so nothing was sent.', 409)
+    const flow = { _id: newId(), kind: 'slates', state: 'signing_in', userId, teamId: move.teamId, team: move.team, slates: wanted.length, slateIds: wanted, first: { flowId: move._id, importId: move.importId }, replaceWaiting, keys: { start: randomUUID(), confirm: randomUUID() }, invite: false, createdAt: now(), updatedAt: now() }
     await flows.insert(flow)
     return begin(flow)
   }
@@ -516,14 +562,14 @@ export function createMoveService({
   async function cancel(userId, flowId) {
     await admin(userId)
     const flow = await own(userId, flowId)
-    if (['moved', 'cancelled'].includes(flow.state)) return view(flow)
+    if (['moved', 'cancelled'].includes(flow.state)) return view(flow, userId)
     const token = secrets.get(flow._id)?.token
     // Said first, so a step still running sees it and stops without writing over it.
     await flows.set(flow._id, { state: 'cancelled', signIn: null, failure: null, updatedAt: now() })
     aborts.get(flow._id)?.abort()
     if (flow.importId && token) await cloud.discardMove(token, flow.importId).catch(() => {})
     secrets.delete(flow._id)
-    return view(await flows.get(flow._id))
+    return view(await flows.get(flow._id), userId)
   }
 
   async function follow(userId, flowId) {
@@ -533,14 +579,14 @@ export function createMoveService({
     // A sign-in nobody approved in time.
     if (flow.state === 'signing_in' && flow.signIn?.expiresAt < now() - 5000 && !running.has(flow._id)) {
       await flows.set(flow._id, { state: 'failed', signIn: null, failure: { code: 'expired_token', message: CLOUD_WORDS.expired_token }, updatedAt: now() })
-      return view(await flows.get(flow._id))
+      return view(await flows.get(flow._id), userId)
     }
     // The server restarted mid-way: the in-memory token is gone, so it needs a new sign-in.
     if (ACTIVE.filter((state) => state !== 'review').includes(flow.state) && !running.has(flow._id) && !secrets.has(flow._id)) {
       await flows.set(flow._id, { state: 'needs_sign_in', signIn: null, failure: { code: 'sign_in_ended', message: 'This server restarted while it worked. Sign in again to go on from where it stopped.' }, updatedAt: now() })
-      return view(await flows.get(flow._id))
+      return view(await flows.get(flow._id), userId)
     }
-    return view(flow)
+    return view(flow, userId)
   }
 
   return {
@@ -555,7 +601,7 @@ export function createMoveService({
     follow,
     latest: async (userId) => {
       await admin(userId)
-      return view(await flows.latest('move'))
+      return view(await flows.latest('move'), userId)
     },
     // for tests: wait until no flow is running
     idle: async () => {

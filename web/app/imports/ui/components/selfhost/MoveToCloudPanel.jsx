@@ -164,6 +164,12 @@ function MoveCard({ status, pay = false }) {
       ) : (
         <Box sx={{ display: 'grid', gap: 1 }} data-testid="move-flow" data-state={state || 'idle'}>
           {state === 'signing_in' && <SignInBox signIn={flow.signIn} popupBlocked={popupBlocked} onOpen={() => openCloud(flow.signIn)} onCancel={cancel} busy={busy} />}
+          {state === 'signing_in' && flow.other && (
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }} data-testid="move-other">
+              <Typography variant="body2" sx={{ flex: 1 }}>Another administrator is signing in to Slatebox Cloud to move a team.</Typography>
+              <Button size="small" disabled={busy} onClick={cancel} sx={{ textTransform: 'none' }}>Cancel the move</Button>
+            </Box>
+          )}
           {running && state !== 'signing_in' && (
             <>
               <Steps order={['exporting', 'uploading', 'review', 'confirming', 'moved']} state={state} />

@@ -11,7 +11,7 @@ import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
-import { Organizations, Permissions, ProjectAccess, Projects, SystemSettings } from '../../imports/api/common/models'
+import { Organizations, Permissions, ProjectAccess, Projects, Slates, SystemSettings } from '../../imports/api/common/models'
 import CONSTANTS from '../../imports/api/common/constants'
 import { editionOf } from '../../imports/api/common/edition.mjs'
 import { CLOUD_ORIGIN } from '../../imports/api/common/selfhost-options.mjs'
@@ -42,7 +42,7 @@ const flows = {
   get: (id) => MoveFlows.findOneAsync({ _id: id }),
   set: (id, fields) => MoveFlows.updateAsync({ _id: id }, { $set: fields }),
   latest: (kind) => MoveFlows.findOneAsync({ kind }, { sort: { createdAt: -1 } }),
-  moved: (userId) => MoveFlows.findOneAsync({ kind: 'move', state: 'moved', userId }, { sort: { createdAt: -1 } }),
+  moved: (userId) => MoveFlows.find({ kind: 'move', state: 'moved', userId }, { sort: { createdAt: -1 }, limit: 50 }).fetchAsync(),
 }
 
 // The one-click upgrade and the paid move (upgrade.mjs): every payment step goes to Slatebox Cloud
@@ -71,6 +71,11 @@ function upgradeNow() {
   return upgrade
 }
 
+// the team a step is for, checked on the read each step makes of the person
+const named = (teamId) => (current) => {
+  if (!teamId || current !== teamId) throw new MoveError('team_switched', 'You switched to another team on this server. Switch back, then try again.', 409)
+}
+
 let service = null
 function serviceNow() {
   if (service) return service
@@ -80,14 +85,16 @@ function serviceNow() {
     flows,
     isServerAdmin,
     preflight: (userId) => teamTransfer.preflight(userId),
-    async exportStream(userId, passphrase, onEnd) {
-      const issued = await teamTransfer.startExport(userId)
+    async exportStream(userId, teamId, passphrase, onEnd) {
+      const issued = await teamTransfer.startExport(userId, { inTeam: named(teamId) })
       const ticket = new URL(issued.downloadUrl).pathname.split('/').pop()
       const { stream } = await teamTransfer.openExport(ticket, passphrase, { onEnd })
       return stream
     },
-    listSlates: (userId, options) => teamTransfer.listSlates(userId, options),
-    slatesStream: (userId, ids, passphrase, onEnd) => teamTransfer.openSlates(userId, ids, passphrase, { onEnd }),
+    listSlates: (userId, teamId, options) => teamTransfer.listSlates(userId, { ...options, inTeam: named(teamId) }),
+    slatesStream: (userId, teamId, ids, passphrase, onEnd) => teamTransfer.openSlates(userId, ids, passphrase, { onEnd, inTeam: named(teamId) }),
+    teamOf: async (userId) => (await Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1 } }))?.orgId || null,
+    teamsOfSlates: (ids) => Slates.rawCollection().distinct('orgId', { _id: { $in: ids } }),
     install: { label: Meteor.settings.public?.instanceName || host },
     // payment first (owner, 2026-12-16), unless the upgrade is switched off (settings.public.selfhostUpgrade false)
     paid: async () => (upgradeOn(Meteor.settings) ? upgradeNow().movePaid() : true),
