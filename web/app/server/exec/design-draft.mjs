@@ -142,6 +142,18 @@ const ratioOf = ({ width, height }) => width / height
 /** A page keeps its shape when they gave a size, and when the kind has only one (a story fills a phone). */
 const fixedShape = (design, page = design.page) => page.asked || Boolean(design.pages) || design.id === 'story'
 const offShape = (box, page) => Math.abs(ratioOf(box) / ratioOf(page) - 1) > 0.03
+// What is printed on one kind of paper comes on that paper: a certificate drawn 1056 x 1108 fits no printer. The other way up is
+// theirs to choose, and so is a whole sheet, Letter or A4, of several small ones.
+const ONE_PAPER = new Set(['menu', 'flyer', 'poster', 'sign', 'certificate', 'business-card'])
+const SHEETS = [816 / 1056, 794 / 1123]
+/** The paper a page drawn off its shape goes on, or null when it may stay as it was drawn. */
+function paperOf(design, its, drawn) {
+  if (!ONE_PAPER.has(design.id)) return null
+  const shape = ratioOf(drawn), near = (ratio, by) => Math.abs(shape / ratio - 1) <= by, other = { ...its, width: its.height, height: its.width }
+  if (drawn.width * drawn.height > 816 * 1056 * 0.8 && SHEETS.some((ratio) => near(ratio, 0.01) || near(1 / ratio, 0.01))) return null
+  return near(ratioOf(other), 0.1) ? other : its
+}
+const OVAL = /ellipse|circle|oval/i
 
 const luminance = (color) => rgb(color).map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4 }).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0)
 const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05) }
@@ -214,16 +226,27 @@ export function fitDesignPlan(operations, created, nodes, design) {
     const top = Math.min(page.y, ...worded.map((id) => at.get(id).y - (at.get(id).y < page.y ? edge : 0)))
     const grown = { x: leftmost, y: top, width: right - leftmost, height: bottom - top }
     // then it takes its own shape again (the size they gave, a story's, else the one it was drawn at), wide or tall as needed
-    const its = pageOf(design, pageId)
-    const shape = fixedShape(design, its) || added ? ratioOf(its) : ratioOf(page)
+    const given = pageOf(design, pageId), paper = fixedShape(design, given) || added ? null : paperOf(design, given, page), its = paper ?? given
+    const kept = Boolean(paper) || fixedShape(design, its) || added
+    const shape = kept ? ratioOf(its) : ratioOf(page)
     const whole = grown.width / grown.height > shape ? { width: grown.width, height: grown.width / shape } : { width: grown.height * shape, height: grown.height }
     const from = { x: grown.x - (whole.width - grown.width) / 2, y: grown.y - (whole.height - grown.height) / 2 }
     // and its size: the one they gave, else the usual one when it keeps that shape, so a design is never a thumbnail
-    const target = fixedShape(design, its) || added || !offShape(whole, its) ? its : page
+    const target = kept || !offShape(whole, its) ? its : page
     const k = target.width / whole.width
     const place = (b) => ({ x: page.x + (b.x - from.x) * k, y: page.y + (b.y - from.y) * k, width: b.width * k, height: b.height * k, fontSize: b.fontSize * k })
-    if (Math.abs(k - 1) > 0.004 || Math.abs(whole.width - page.width) > 1 || Math.abs(whole.height - page.height) > 1 || Math.abs(from.x - page.x) > 1 || Math.abs(from.y - page.y) > 1) {
+    if (Math.abs(k - 1) > 0.004 || Math.abs(whole.width - page.width) > 1 || Math.abs(whole.height - page.height) > 1 || Math.abs(from.x - page.x) > 1 || Math.abs(from.y - page.y) > 1 || Math.abs(target.height - page.height) > 1) {
       for (const id of ids) at.set(id, { ...at.get(id), ...place(at.get(id)) })
+      // a frame or a line that went nearly from edge to edge does so on the paper too, as far from the edge as before
+      const wider = ((whole.width - grown.width) / 2) * k, taller = ((whole.height - grown.height) / 2) * k
+      if (paper) for (const id of ids) {
+        const { node, o, box } = now.get(id), b = at.get(id)
+        // (the room a note keeps round its words does not shrink with them, or they would shrink twice)
+        if (wordsOf(node)) { const more = PAD * Math.max(0, 1 - k); Object.assign(b, { x: b.x - more / 2, y: b.y - more / 2, width: b.width + more, height: b.height + more }) }
+        if (wordsOf(node) || OVAL.test(String(o.shape?.name ?? o.shape ?? o.shapeHint ?? ''))) continue
+        if (wider > 1 && box.width >= page.width * 0.8) Object.assign(b, { x: b.x - wider, width: b.width + 2 * wider })
+        if (taller > 1 && box.height >= page.height * 0.8) Object.assign(b, { y: b.y - taller, height: b.height + 2 * taller })
+      }
       // a band or a picture drawn to the page's old edge reaches the new one
       for (const id of ids) {
         const was = now.get(id).box, b = at.get(id)
@@ -268,7 +291,7 @@ export function fitDesignPlan(operations, created, nodes, design) {
   // how wide the shape behind some words is across them: a circle is narrower away from its middle
   const across = (id, b, tall) => {
     const s = at.get(id), { o } = now.get(id)
-    if (!/ellipse|circle|oval/i.test(String(o.shape?.name ?? o.shape ?? o.shapeHint ?? ''))) return s.width
+    if (!OVAL.test(String(o.shape?.name ?? o.shape ?? o.shapeHint ?? ''))) return s.width
     const off = Math.min(1, (Math.abs(middle(b).y - middle(s).y) + tall / 2) / (s.height / 2))
     return s.width * Math.sqrt(1 - off * off)
   }
