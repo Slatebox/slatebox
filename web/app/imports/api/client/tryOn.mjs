@@ -2,6 +2,8 @@
 // nothing is a step of the undo history, and nothing counts as someone's edit, so what is kept afterwards is one change,
 // and what is not leaves no trace. back() draws what was there, and has to come right before the change that is kept: that
 // one is then worked out from the slate as it was, as every other edit is.
+// Nor does the page believe that it is stored: what a save sends, and what is taken for stored as an agent's edit is drawn
+// meanwhile, is the slate without it (`triedOn`, saveSlateLite.js exportForSave). The undo history reads it that way too.
 import { SlateOperations } from 'slateboxjs'
 
 // What a color changes on a note, by how it is drawn again.
@@ -10,8 +12,23 @@ const TEXT = ['foregroundColor', 'fontColor', 'textOpacity']
 const BORDER = ['borderColor', 'borderWidth', 'borderStyle', 'borderOpacity']
 const ART = ['svgContent', 'artwork']
 const KEYS = [...FILL, ...TEXT, ...BORDER, ...ART]
+// What the engine writes under a second name too as it exports a note.
+const TWICE = { fontColor: 'foregroundColor', svgContent: 'svgString' }
 const copy = (value) => (value && typeof value === 'object' ? JSON.parse(JSON.stringify(value)) : value)
 const same = (a, b) => a === b || (typeof a === 'object' && typeof b === 'object' && JSON.stringify(a) === JSON.stringify(b))
+
+/** What is tried on, while it shows: `without(the slate as JSON)` puts back in there what there was. */
+function showing(engine, without, on) {
+  const { undoRedo } = engine
+  if (!engine.triedOn) {
+    engine.triedOn = new Set()
+    // (the history takes the slate as it is for its last step once someone else's change is drawn: an undo went back to a color on the way)
+    const read = undoRedo?.beforeRemote
+    if (read) undoRedo.beforeRemote = () => { const now = read.call(undoRedo); if (now) engine.triedOn.forEach((each) => each(now)); return now }
+  }
+  engine.triedOn[on ? 'add' : 'delete'](without)
+}
+const put = (into, name, value) => { if (value === undefined) delete into[name]; else into[name] = copy(value) }
 
 /** The slate's notes as they are now, a copy that stays as it is while the canvas shows other colors. */
 export const notesNow = (slate) => ((slate?.v2 ?? slate)?.getAllNodes?.() ?? []).map(({ options }) => ({ options: copy(options) }))
@@ -54,7 +71,7 @@ export function tryOn(slate) {
       const other = Object.keys(is).filter((name) => !same(is[name], one.was[name]))
       if (!one.line) {
         const { options } = noteOf(one.id)
-        for (const name of other) { if (one.was[name] === undefined) delete options[name]; else options[name] = copy(one.was[name]) }
+        for (const name of other) put(options, name, one.was[name])
       }
       if (other.length) again.push({ one, other })
     }
@@ -82,7 +99,21 @@ export function tryOn(slate) {
     if (has(BORDER) && !drawn.includes('onNodeBorderPropertiesChanged')) draw({ type: 'onNodeBorderPropertiesChanged', data: { id } })
     if ((has(TEXT) || has(FILL)) && !drawn.includes('onNodeTextChanged')) draw({ type: 'onNodeTextChanged', data: { id } })
   }
-  const settled = () => { for (const one of tried.values()) one.left = now(one); (slate.onRunDrawn ?? engine.onRunDrawn)?.() } // 3D, where it is open, reads the slate again
+  /** Only what still is as this left it: a change someone made meanwhile is in the slate. */
+  const without = ({ nodes = [] }) => {
+    for (const one of tried.values()) {
+      const note = nodes.find(({ options }) => options.id === one.id)
+      const into = one.line ? note?.relationships?.associations?.find(({ id }) => id === one.line) : note?.options
+      if (!into || !one.left || !here(one)) continue
+      const is = now(one)
+      for (const [name, was] of Object.entries(one.was)) {
+        if (!same(is[name], one.left[name]) || same(is[name], was)) continue
+        if (one.line || name !== TWICE.fontColor) put(into, name, was)
+        if (!one.line && TWICE[name]) put(into, TWICE[name], was)
+      }
+    }
+  }
+  const settled = (on) => { for (const one of tried.values()) one.left = now(one); showing(engine, without, on); (slate.onRunDrawn ?? engine.onRunDrawn)?.() } // 3D, where it is open, reads the slate again
 
   /**
    * Packages as an edit sends them, each about one note (data.id) or one of its lines; or a function that makes them, which
@@ -94,7 +125,7 @@ export function tryOn(slate) {
     list.forEach(track)
     list.forEach(draw)
     for (const row of again) drawAgain(row, list.filter(({ data }) => data.id === row.one.id && data.associationId === row.one.line).map(({ type, data }) => (row.one.line ? data.prop : type)))
-    settled()
+    settled(true)
   }
   /** A plan's changes without the notes that are gone by now. */
   const still = (operations) => operations.map((op) => ({ ...op, target: { ids: op.target.ids.filter(noteOf) } })).filter((op) => op.target.ids.length)
@@ -111,19 +142,8 @@ export function tryOn(slate) {
       if (changes.length) SlateOperations.applySlateOperations(stands, { message: 'A color tried on', operations: changes }, { send: false })
       show(packages)
     },
-    /**
-     * Nothing is kept. A save on its way while a color was tried on (another edit's, half a second after it) may have taken
-     * the tried color with it: then the page saves once more.
-     */
-    leave() {
-      back()
-      const base = slate?.saveBase
-      const stale = base && [...tried.values()].find((one) => !one.line && base.notes.get(one.id) && KEYS.some((key) => {
-        const held = base.notes.get(one.id)[`options.${key}`]
-        return held !== undefined && one.was[key] !== undefined && held !== JSON.stringify(one.was[key])
-      }))
-      if (stale) engine.emitSlateChange?.('onNodeColorChanged', { id: stale.id })
-    },
+    /** Nothing is kept. */
+    leave: back,
     still,
     /** Whether any of these notes is still on the slate, open to a change. */
     open: (ids) => ids.some((id) => noteOf(id) && !noteOf(id).options.isLocked),
@@ -141,17 +161,20 @@ export function tryBackground(slate, restyle) {
   const dark = wordsOf('#000000'), light = wordsOf('#ffffff')
   const nodes = doc.nodes.filter(({ options: o }) => dark.get(o.id) !== o.fontColor || light.get(o.id) !== o.fontColor)
   let was = engine.options.containerStyle, left = was
+  const without = ({ options }) => { if (options && engine.options.containerStyle === left) put(options, 'containerStyle', was) }
   const paint = (style) => { engine.options.containerStyle = left = style; engine.applyContainerStyle?.() }
+  const back = () => { if (engine.options.containerStyle === left) paint(was); showing(engine, without, false); look.back() }
   return {
     show(value) {
       if (engine.options.containerStyle !== left) was = engine.options.containerStyle // a teammate's, meanwhile
       const next = restyle({ options: doc.options, nodes }, value)
       paint(next.options.containerStyle)
+      showing(engine, without, true)
       look.show(next.nodes.filter(({ options: o }, i) => o.fontColor !== nodes[i].options.fontColor).map(({ options: o }) => ({ type: 'onNodeTextChanged', data: { id: o.id, fontColor: o.fontColor } })))
     },
-    back() { if (engine.options.containerStyle === left) paint(was); look.back() },
+    back,
     /** back(), for a change that is about to paint the same background: the old one is not seen for a moment. */
-    rest() { if (engine.options.containerStyle === left) engine.options.containerStyle = left = was; look.back() },
-    leave() { if (engine.options.containerStyle === left) paint(was); look.leave() },
+    rest() { if (engine.options.containerStyle === left) engine.options.containerStyle = left = was; showing(engine, without, false); look.back() },
+    leave: back,
   }
 }

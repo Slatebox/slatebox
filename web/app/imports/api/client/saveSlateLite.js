@@ -21,6 +21,8 @@ export function exportForSave(slate, json = slate.exportJSON()) {
   const exportedSlate = JSON.parse(json)
   exportedSlate.shareId ||= slate.shareId
   if (slate.workshopOrigin) exportedSlate.options.workshopOrigin = slate.workshopOrigin
+  // (a color that is only tried on is not in it: tryOn.mjs)
+  for (const without of (slate.v2 ?? slate).triedOn ?? []) without(exportedSlate)
   return exportedSlate
 }
 
