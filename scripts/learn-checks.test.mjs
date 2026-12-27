@@ -79,6 +79,26 @@ test('a chip of an order or match question says nothing of the answer: not by it
   assert.equal(firsts.size, 2)
 })
 
+test('chips that are numbered or dated lie in the tray in no order: the right one comes up as often as by chance', () => {
+  const trays = (sets) => sets.map((items) => {
+    const { workshop, keys } = buildQuizBoard({ title: 'Check', questions: [{ type: 'order', prompt: 'In turn.', items }] })
+    const label = new Map(workshop.cards.map((card) => [card.id, card.label])), lies = workshop.cards.map((card) => card.label)
+    assert.deepEqual(keys['k-q1'].order.map((id) => label.get(id)), items, 'and its key has them in turn')
+    assert.ok([...label].every(([id, words]) => !words.split(/\W+/).some((word) => word.length > 1 && id.includes(word.toLowerCase()))), 'no id has words in it')
+    return { right: lies.every((words, i) => words === items[i]), turned: lies.every((words, i) => words === items[items.length - 1 - i]) }
+  })
+  const many = (make) => trays(Array.from({ length: 300 }, (_, i) => make(i + 1))), of = (all, way) => all.filter((one) => one[way]).length / all.length
+  const steps = ['Mix', 'Bake', 'Cool', 'Serve', 'Chop', 'Fry', 'Rest']
+  const four = {
+    steps: many((n) => [0, 1, 2, 3].map((k) => `Step ${n + k}`)), years: many((n) => [0, 7, 15, 31].map((k) => String(1600 + n + k))),
+    dates: many((n) => [1, 2, 3, 4].map((k) => `${1700 + n}-0${k}-15`)), numbered: many((n) => [1, 2, 3, 4].map((k) => `${k}. ${steps[(n * k) % 7]} ${n}`)),
+  }
+  // (by chance 1 in 24, and 1 in 2 for two chips)
+  for (const [kind, all] of Object.entries(four)) for (const way of ['right', 'turned']) assert.ok(of(all, way) < 0.1, `${kind}, ${way}: ${of(all, way)}`)
+  const two = of(many((n) => [String(1600 + n), String(1625 + n)]), 'right')
+  assert.ok(two > 0.35 && two < 0.65, `two years: ${two}`)
+})
+
 test('splitAnswerKeys takes the answers out of add_rule and set_rule, and leaves everything else alone', () => {
   const edits = [
     { kind: 'add_rule', rule: { kind: 'answer', questions: [{ qid: 'q1', type: 'single', key: { lane: 'c2' } }, { qid: 'q2', type: 'truefalse', keyRef: 'mine', key: { lane: 'c1' } }] } },

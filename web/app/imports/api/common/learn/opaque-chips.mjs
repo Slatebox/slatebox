@@ -13,6 +13,20 @@ export function fingerprint(value) {
 }
 
 /**
+ * The names in the order their chips lie in the tray. That order comes from the names, mixed once more: words that differ only
+ * at their end (Step 1, Step 2) have fingerprints that often follow each other as the words do.
+ */
+function inTray(names) {
+  const place = (name) => {
+    let h = parseInt(fingerprint(name), 36)
+    h = Math.imul(h ^ (h >>> 16), 0x85ebca6b)
+    h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35)
+    return (h ^ (h >>> 16)) >>> 0
+  }
+  return [...names].sort((a, b) => place(a) - place(b) || (a < b ? -1 : 1))
+}
+
+/**
  * The questions whose chips' names or places could tell the answer (order, match), each with its chips under a name made of
  * their own words, never of their place: [{ stage, names: Map(id → name) }]. A chip named so already keeps its name.
  * inTurn(ids): the order in which chips of the same words are numbered.
@@ -37,13 +51,13 @@ function namedStages(workshop, inTurn) {
 
 /**
  * An order or match question's chips under names that say nothing of the answer, and in the tray (and in their question) in
- * the order of those names, with the keys following them. The same objects when the board is so already. The same board gives
+ * an order made of those names, with the keys following them. The same objects when the board is so already. The same board gives
  * the same names; chips of the same words are numbered as they lie, or in the order inTurn puts their ids in.
  */
 export function opaqueChips(workshop, keys = {}, inTurn = (ids) => ids) {
   const named = namedStages(workshop, inTurn)
   const rename = new Map(named.flatMap(({ names }) => [...names]))
-  const sorted = new Map(named.map(({ stage, names }) => [stage, [...names.values()].sort()]))
+  const sorted = new Map(named.map(({ stage, names }) => [stage, inTray(names.values())]))
   const card = new Map((workshop?.cards || []).map((one) => [rename.get(one.id) ?? one.id, one]))
   let cards = workshop?.cards || []
   for (const [stage, names] of sorted) {
