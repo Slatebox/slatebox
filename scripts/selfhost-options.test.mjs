@@ -541,7 +541,7 @@ test('a slate with a cut-out photo that is sent again: the photo and the one it 
 
   const review = await w.send(['slateA2'])
   assert.deepEqual([review.state, review.verify.slates, review.verify.files], ['review', { sent: 1, arrived: 1 }, 2], JSON.stringify(review))
-  assert.deepEqual(review.verify.skipped.map(({ section, id, reason }) => [section, id, reason]), [['files', `${w.self.origin}/files/${lost}`, 'missing']], 'the photo that is gone is counted')
+  assert.deepEqual(review.verify.skipped.map(({ section, id, reason }) => [section, id, reason]), [['files', `${w.self.origin}/files/${lost}`, 'left_out_by_export:missing']], 'the photo that is gone is counted')
   await w.service.confirmMove('alice', review._id, { invite: false })
   await w.until(review._id, ['moved'])
 

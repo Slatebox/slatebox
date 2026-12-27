@@ -778,7 +778,7 @@ test('a photo behind a cut-out that did not come is counted, and the cut-out com
     assert.deepEqual(skipped, left === 'missing' ? [carols, { s: 'files', id: original, reason: left }] : [carols])
     if (left === 'another_team') assert.equal(carols.id, original, 'one file, named once')
     const { report } = await importerFor(world).importArchive(readArchive(from(bytes)), { actorUserId: world.root })
-    assert.deepEqual(report.skipped, left === 'missing' ? [{ section: 'files', id: original, reason: 'missing' }] : [])
+    assert.deepEqual(report.skipped, left === 'missing' ? [{ section: 'files', id: original, reason: 'left_out_by_export:missing' }] : [])
     const { image } = landed().nodes[0].options
     assert.ok(pictureOnly(image) !== `${CLOUD}/${cut}` && world.files.has(pictureOnly(image).slice(CLOUD.length + 1)))
     assert.equal(originalOf(image), original, 'the photo stays where it is')
