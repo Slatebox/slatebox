@@ -229,6 +229,47 @@ test('a class that is no project here: an LMS\'s team and an assignment know the
   for (const where of [lesson, given]) assert.deepEqual([await w.ask('lena', where), await w.ask('joy', where)], [null, CLASS_SLATE_APPS_WORDS])
 })
 
+test('a team an LMS is connected to: what a student wrote on its slates before stays closed, what is written there afterwards is its class\'s', async () => {
+  const student = await w.accountOf('u1')
+  await w.stores.users.insertOne({ _id: 'joy', teams: [{ orgId: 'elsewhere', role: 'student' }, { orgId: 'joys', owner: true }] })
+  await w.organizations.insertOne({ _id: 'joys' })
+  await w.projects.insertOne({ _id: 'hers', orgId: 'joys', ownerId: 'joy', rootId: 'hers' })
+  await w.projects.insertOne({ _id: 'folder', orgId: 'joys', ownerId: 'joy', parentId: 'hers', rootId: 'hers' })
+  const slate = (id, more = {}) => w.slate(id, { userId: 'joy', orgId: 'joys', ...more })
+  const written = [await slate('loose'), await slate('inside', { projectId: 'hers' }), await slate('deeper', { orgId: null, projectId: 'folder' }), await slate('gone-student', { studentTouched: true })]
+  const others = [await slate('blank'), await slate('by-guest')]
+  const known = await slate('known', { classCopy: true, classCopyFrom: ['some-class'] })
+  const elsewhere = await w.slate('elsewhere', { userId: 'joy', orgId: 'office' })
+  for (const id of ['loose', 'inside', 'deeper', 'elsewhere']) await w.wrote(id, student)
+  await w.wrote('by-guest', 'g', 'guest')
+  const trash = w.collection('slateTrash')
+  await trash.insertOne({ _id: 'binned', orgId: 'joys', projectId: null, slate: { _id: 'binned', shareId: 'b', userId: 'joy', orgId: 'joys', studentTouched: true } })
+  await trash.insertOne({ _id: 'binned-blank', orgId: 'joys', projectId: null, slate: { _id: 'binned-blank', shareId: 'bb', userId: 'joy', orgId: 'joys' } })
+  const ask = (all) => Promise.all(all.map((where) => w.ask('joy', where)))
+  const shut = [...written, known, elsewhere], open = [...others]
+  const before = [await ask(shut), await ask(open)]
+  assert.deepEqual(before, [shut.map(() => STUDENTS_WORDS_APPS_WORDS), open.map(() => null)])
+
+  const { holdClasses } = await import('../web/app/server/teams/classes-team.mjs')
+  const connect = (id, keep = w.leaving.teamStarts) => holdClasses({ organizations: w.organizations, keepWordsOfBefore: keep }, 'joys', async () => { await w.ltiPlatforms.insertOne({ _id: id, orgId: 'joys' }); return id })
+  // what cannot be marked stops it: no LMS, and no classes team
+  await assert.rejects(connect('lms', async () => { throw new Error('away') }), /away/)
+  assert.deepEqual([await w.ltiPlatforms.findOne({}), (await w.organizations.findOne({ _id: 'joys' })).classroom], [null, undefined])
+
+  assert.equal(await connect('lms'), 'lms')
+  assert.equal((await w.organizations.findOne({ _id: 'joys' })).classroom.classes, true)
+  await w.collection('ltiClasses').insertOne({ _id: 'l', orgId: 'joys', teacherIds: ['joy'] })
+  assert.deepEqual([await ask(shut), await ask(open)], before)
+  assert.deepEqual((await w.stores.slates.findOne({ _id: 'known' })).classCopyFrom, ['some-class'], 'what is known of a slate stays known')
+  assert.deepEqual([(await trash.findOne({ _id: 'binned' })).slate.classCopy, (await trash.findOne({ _id: 'binned-blank' })).slate.classCopy], [true, undefined])
+
+  // from now on it is her class's: open to her, also once a second LMS is connected
+  await w.wrote('blank', student)
+  assert.equal(await w.ask('joy', others[0]), null)
+  await connect('second')
+  assert.equal(await w.ask('joy', others[0]), null)
+})
+
 test('a class list that cannot be read makes nobody a teacher', async () => {
   const bio = await inClass('k-bio-3')
   const teacher = await w.accountOf('t1')

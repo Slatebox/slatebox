@@ -783,9 +783,8 @@ test('a classes team: made by the roster for a teacher, or marked when a school 
   assert.equal(await isClassesTeam({ organizations }, 'connected'), false, 'without the LMS rows, only the mark counts')
   assert.deepEqual(MARK_CLASSES_TEAM, { $set: { 'classroom.classes': true } })
   assert.deepEqual(CLASSES_TEAM.$or.map((one) => Object.keys(one)[0]), ['classroom.teacherId', 'classroom.classes'])
-  // the LMS marks the team when it is connected, and the mark is never removed with the connection
+  // (that it is marked when it is connected: class-apps-people.test.mjs) the mark is never removed with the connection
   const lti = read('server/lti/meteor.js')
-  assert.match(lti.slice(lti.indexOf('async insert(doc)'), lti.indexOf('remove: async (id)')), /updateOne\(\{ _id: doc\.orgId \}, MARK_CLASSES_TEAM\)/)
   assert.doesNotMatch(lti.slice(lti.indexOf('remove: async (id)'), lti.indexOf('keys: {')), /classroom/)
   assert.match(lti, /distinct\('orgId'\)[\s\S]{0,200}MARK_CLASSES_TEAM/, 'teams connected before the mark get it at start-up')
 })

@@ -10,6 +10,18 @@ export const CLASSES_TEAM = Object.freeze({ $or: [{ 'classroom.teacherId': { $ex
 /** The update that marks a team as a classes team (never undone). */
 export const MARK_CLASSES_TEAM = Object.freeze({ $set: { 'classroom.classes': true } })
 
+/**
+ * Connects an LMS to team orgId (connect writes its row) and marks the team. What students wrote on the team's slates before is
+ * marked first (classroom/class-leaving.mjs teamStarts); when that fails, nothing is connected. → what connect gives
+ */
+export async function holdClasses({ organizations, keepWordsOfBefore }, orgId, connect) {
+  const named = typeof orgId === 'string' && orgId
+  if (named) await keepWordsOfBefore(orgId)
+  const connected = await connect()
+  if (named) await organizations.updateOne({ _id: orgId }, MARK_CLASSES_TEAM)
+  return connected
+}
+
 /** Whether a team document is a classes team. */
 export const isClassesTeamDoc = (org) => Boolean(org?.classroom && (org.classroom.teacherId !== undefined || org.classroom.classes === true))
 

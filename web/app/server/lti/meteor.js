@@ -30,7 +30,8 @@ import { membershipEntry } from '../teams/memberships.mjs'
 import { membersChanged } from '../methods/business'
 import { audit } from '../audit/recorder.mjs'
 import { confirmAddress } from '../confirm-address/host.mjs'
-import { MARK_CLASSES_TEAM } from '../teams/classes-team.mjs'
+import { MARK_CLASSES_TEAM, holdClasses } from '../teams/classes-team.mjs'
+import { keepWordsOfBefore } from '../classroom/outside-search-meteor.js'
 import { TEAM_GONE, createLtiService } from './service.mjs'
 import { ltiAccountFields, ltiAccountKey } from './accounts.mjs'
 import { createLaunchNames, createLeave } from './launch-names.mjs'
@@ -63,12 +64,8 @@ const stores = {
   platforms: {
     all: () => LtiPlatforms.find({}, { sort: { createdAt: 1 } }).fetchAsync(),
     get: (id) => (typeof id === 'string' ? LtiPlatforms.findOneAsync({ _id: id }) : null),
-    async insert(doc) {
-      const id = await LtiPlatforms.insertAsync(doc)
-      // the team holds classes from now on, whatever becomes of this connection (teams/classes-team.mjs)
-      if (typeof doc.orgId === 'string' && doc.orgId) await Organizations.rawCollection().updateOne({ _id: doc.orgId }, MARK_CLASSES_TEAM)
-      return id
-    },
+    // the team holds classes from now on, whatever becomes of this connection
+    insert: (doc) => holdClasses({ organizations: Organizations.rawCollection(), keepWordsOfBefore }, doc.orgId, () => LtiPlatforms.insertAsync(doc)),
     update: (id, set) => LtiPlatforms.updateAsync({ _id: id }, { $set: set }),
     remove: async (id) => {
       await LtiPlatforms.removeAsync({ _id: id })

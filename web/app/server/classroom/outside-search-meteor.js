@@ -59,8 +59,8 @@ export const classCopyMark = rule.copyMark
 /** A slate that takes in what carries a mark carries it from then on (unknown never stands in for a class slate's). */
 export const markClassCopy = (slateId, classCopy = true) => collection('slates').updateOne({ _id: slateId, ...(classCopy !== true && { classCopy: { $ne: true } }) }, { $set: { classCopy }, $unset: { classCopyFrom: '' } })
 const leaving = createClassLeaving({ slates: collection('slates'), slateTrash: collection('slateTrash'), projects: collection('projects'), rule, classSlates })
-/** Before a slate leaves its class or comes into one, a project is deleted, and assignments are forgotten: what carries the mark along (class-leaving.mjs). */
-export const { slateMoves: keepClassMark, projectEnds: keepClassMarksIn, postsEnd: keepAssignedMarks } = leaving
+/** Before a slate leaves its class or comes into one, a project is deleted, assignments are forgotten, and a team holds classes for the first time: what carries the mark along (class-leaving.mjs). */
+export const { slateMoves: keepClassMark, projectEnds: keepClassMarksIn, postsEnd: keepAssignedMarks, teamStarts: keepWordsOfBefore } = leaving
 
 /** The same as a method's refusal: throws where they may not. */
 const refuse = (rule) => async (who) => { // eslint-disable-line no-shadow

@@ -1,5 +1,5 @@
 // What a slate keeps when the thing that made it a class's goes: it is moved out of the class, the class's project is deleted, or an
-// assignment is forgotten here. And when it comes into a class with students' words of before, which are not that class's. It is the
+// assignment is forgotten here. And when it comes into a class, or its team becomes one, with students' words of before, which are not that class's. It is the
 // mark a copy has (class-mark.mjs, slates.classCopy: true, and classCopyFrom where the classes are known), written before that thing
 // goes, on slates in the trash too, for one may be put back. A write that fails stops what was about to happen.
 import { SLATE } from './class-slates.mjs'
@@ -51,5 +51,21 @@ export function createClassLeaving({ slates, slateTrash = null, projects, rule, 
     for (const { _id, slate } of await slateTrash?.find(given, IN_TRASH).toArray() ?? []) if (slate) await slateTrash.updateOne({ _id }, mark(await from(slate), 'slate.'))
   }
 
-  return { slateMoves, projectEnds, postsEnd }
+  /**
+   * Before a team becomes a classes team (an LMS is connected to it): what students wrote on its slates until then is no class's of
+   * this team, whoever teaches in it afterwards. A slate that is in a class already (its project's, or its team is a classes team by
+   * now) says itself of which.
+   */
+  async function teamStarts(orgId) {
+    const ids = (await projects.find({ orgId }, { projection: { _id: 1 } }).toArray()).map(({ _id }) => _id)
+    const its = { $or: [{ orgId }, { projectId: { $in: ids } }] }
+    const keep = async (store, slate, _id, at) => {
+      if (slate && slate.classCopy !== true && !(await classSlates.placeOf(slate)) && await rule.studentsWords(slate)) await store.updateOne({ _id }, mark(null, at))
+    }
+    const each = async (rows, one) => { for (let i = 0; i < rows.length; i += 20) await Promise.all(rows.slice(i, i + 20).map(one)) }
+    await each(await slates.find(its, SLATE).toArray(), (slate) => keep(slates, slate, slate._id))
+    await each(await slateTrash?.find(its, IN_TRASH).toArray() ?? [], ({ _id, slate }) => keep(slateTrash, slate, _id, 'slate.'))
+  }
+
+  return { slateMoves, projectEnds, postsEnd, teamStarts }
 }
