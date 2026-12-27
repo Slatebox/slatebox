@@ -46,6 +46,9 @@ export const SETTINGS = Object.freeze([
   // Music and sounds in presentations (docs/presentation-sound.md): on by default, silent until somebody turns a slate's sound on.
   // The key, with settings.music.on, lets people describe music of their own.
   'SLATEBOX_PRESENTATION_SOUND', 'SLATEBOX_MUSIC_GOOGLE_KEY',
+  // Talking a new slate through with the agent (web/app/server/start/text-talk.mjs): on wherever this server's model can
+  // hold it, unless this is off.
+  'SLATEBOX_START_TEXT_TALK',
   // Share of voice (docs/share-of-voice.md): off here until this is on, and then with web search unless that is off.
   'SLATEBOX_SHARE_OF_VOICE', 'SLATEBOX_SHARE_OF_VOICE_WEB',
   // A Slatebox Cloud token, to copy the courses that need an account there (docs/library-package.md).
@@ -66,6 +69,7 @@ export const FOLDER = 'a folder inside the container'
 export const PASSED_ON = Object.freeze({
   SLATEBOX_PRESENTATION_SOUND: Object.freeze(['on', 'off', '1', '0', 'true', 'false']),
   SLATEBOX_MUSIC_GOOGLE_KEY: null,
+  SLATEBOX_START_TEXT_TALK: Object.freeze(['on', 'off', '1', '0', 'true', 'false']),
   SLATEBOX_SHARE_OF_VOICE: Object.freeze(['on', 'off']),
   SLATEBOX_SHARE_OF_VOICE_WEB: Object.freeze(['on', 'off']),
   SLATEBOX_LIBRARY_TOKEN: null,

@@ -56,7 +56,7 @@ test('what is said to belong elsewhere is still named, and still no setting of t
 
 test('a setting passed on to the app is a setting of the image, is read by the app and stands in the guide', () => {
   const guide = read('self-host/README.md')
-  const app = ['web/app/imports/api/common/talk-sound-flag.mjs', 'web/app/server/sound/gate.mjs', 'web/app/server/agent-reach/sov-meteor.js',
+  const app = ['web/app/imports/api/common/talk-sound-flag.mjs', 'web/app/server/sound/gate.mjs', 'web/app/server/start/text-talk.mjs', 'web/app/server/agent-reach/sov-meteor.js',
     'web/app/server/library/package-meteor.js', 'enterprise/server/canva/canva.mjs', 'enterprise/server/infra/providers/aws.mjs',
     'web/app/imports/api/common/design/parts.mjs'].map(read).join('\n')
   for (const name of Object.keys(PASSED_ON)) {

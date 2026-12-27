@@ -174,3 +174,40 @@ test('a wide screen keeps the tiles above the jobs', async () => {
   await done()
   phone = true
 })
+
+// ---------- a self-hosted server whose agent talks a new slate through (server/start/text-talk.mjs) ----------
+
+/** Types the words, sends them, and answers the calls the page made. */
+async function say(words, { as = null, answers = {} } = {}) {
+  const bench = globalThis.__paySheetTest
+  const kept = { userId: bench.userId, user: bench.user, call: bench.call }
+  const calls = []
+  Object.assign(bench, {
+    userId: () => as?._id ?? null, user: () => as,
+    call: async (name, input) => { if (name.startsWith('firstSlate.')) { calls.push([name, input.text, input.via ?? null]); return answers[name]() } return name.startsWith('start.') ? { tiles: [] } : null },
+  })
+  settings.public = { start: { textTalk: true }, metered: false }
+  const { host, done } = await draw('/new')
+  try {
+    const field = host.querySelector('textarea[data-first-text]')
+    await act(async () => { Object.getOwnPropertyDescriptor(win.HTMLTextAreaElement.prototype, 'value').set.call(field, words); field.dispatchEvent(new win.Event('input', { bubbles: true })) })
+    await act(async () => { host.querySelector('form').dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true })) })
+    await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 50) }) })
+    return { calls, text: host.textContent }
+  } finally { await done(); settings.public = {}; Object.assign(bench, kept) }
+}
+const ANA = { _id: 'ana', isAnonymous: false }
+const WORDS = 'Help me plan a team offsite'
+const made = { 'firstSlate.open': () => 'S1', 'firstSlate.create': () => 'S2' }
+
+test('no meter here: a member\'s words open the talk, a guest\'s build a board and never meet a talk that refuses them', async () => {
+  assert.deepEqual((await say(WORDS, { as: ANA, answers: made })).calls, [['firstSlate.open', WORDS, null]])
+  assert.deepEqual((await say(WORDS, { answers: made })).calls, [['firstSlate.create', WORDS, 'text']])
+})
+
+test('the talk turned off since the page was opened: their words build a board, with no error to read', async () => {
+  const off = () => { throw Object.assign(new Error('off'), { error: 'turned-off', reason: 'Talking a new slate through is off right now.' }) }
+  const { calls, text } = await say(WORDS, { as: ANA, answers: { ...made, 'firstSlate.open': off } })
+  assert.deepEqual(calls.map(([name]) => name), ['firstSlate.open', 'firstSlate.create'])
+  assert.doesNotMatch(text, /off right now/)
+})

@@ -31,7 +31,7 @@ import { TILE_RATE_LIMITS } from '../actions/start-tiles.mjs'
 import { createStartInterview } from './interview-core.mjs'
 import { createPersonalTiles } from './tiles-core.mjs'
 import { createTalkBuild } from './talk-build.mjs'
-import { textTalkOn as textTalkSwitch } from './text-talk.mjs'
+import { textTalk } from './text-talk-meteor'
 import { addressHash } from '../metering/address-store-meteor'
 import { createSiteReader } from '../common/site-reader.mjs'
 import { resolvePresentationSlate } from '../methods/creative-slates'
@@ -182,10 +182,6 @@ const mongoCounter = {
 }
 export const siteReader = createSiteReader({ counter: mongoCounter, settings: () => (process.env.SLATEBOX_SITE_READER === 'off' ? { enabled: false } : Meteor.settings?.start?.siteReader) })
 
-// The switch for the start conversation (start/text-talk.mjs): the page reads it here, the server refuses talks while it is off.
-export const textTalkOn = () => textTalkSwitch(process.env, Meteor.settings)
-Meteor.settings.public = Meteor.settings.public || {}
-Meteor.settings.public.start = { ...(Meteor.settings.public.start || {}), textTalk: textTalkOn() }
 const event = (user, step, kind = null) => growthStep(user._id, step, kind)
 
 /** Building a start conversation's plan on its slate (server/start/talk-build.mjs), over the app's collections. */
@@ -268,7 +264,7 @@ Meteor.methods({
     // the address counts site reads per network (settings.start.siteReader.perAddressPerDay); never one the page sends
     const principal = user ? { ...principalFromUser(user, API_TOKEN_SCOPES), address: this.connection?.clientAddress || null } : null
     // a talk on a slate (slate mode) only while the switch is on: off, nothing is read and no agent turn is spent
-    if (input?.shareId !== undefined && input?.shareId !== null && !textTalkOn()) throw new Meteor.Error('turned-off', 'Talking a new slate through is off right now. Reload the page to use Ask Slatebox.')
+    if (input?.shareId !== undefined && input?.shareId !== null && !(await textTalk.on())) throw new Meteor.Error('turned-off', 'Talking a new slate through is off right now. Reload the page to use Ask Slatebox.')
     try { return await interview.turn(principal, input) } catch (error) {
       if (input?.shareId && user) growthStep(user._id, 'start-fallback')
       throw said(error)

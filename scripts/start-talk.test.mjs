@@ -11,7 +11,6 @@ import {
 } from '../web/app/imports/api/common/start-interview.mjs'
 import { createStartInterview, siteStatusLine, talkRequest, talkTools } from '../web/app/server/start/interview-core.mjs'
 import { createTalkBuild, drawBriefOf } from '../web/app/server/start/talk-build.mjs'
-import { textTalkOn } from '../web/app/server/start/text-talk.mjs'
 import { promptText } from '../web/app/server/ai-control/prompts/index.mjs'
 import { BRIEF_NOTE_ID, JOBS, firstTextPlan, jobOpening, resolveFirstText, textRoute } from '../web/app/imports/api/common/first-slate.mjs'
 import { nameCandidates } from '../web/app/server/common/site-guess.mjs'
@@ -314,16 +313,8 @@ test('wiring: the server keeps startTalk, the page shows the panel, starters ret
 })
 
 test('the switch is the server\'s: off, no talk slate opens and no talk turn runs; the talk is its owner\'s', () => {
-  assert.equal(textTalkOn({}, {}), false)
-  assert.equal(textTalkOn({ SLATEBOX_START_TEXT_TALK: '1' }, {}), true)
-  assert.equal(textTalkOn({ SLATEBOX_START_TEXT_TALK: 'ON' }, {}), true)
-  assert.equal(textTalkOn({ SLATEBOX_START_TEXT_TALK: '0' }, {}), false)
-  assert.equal(textTalkOn({}, { start: { textTalk: true } }), true)
-  assert.equal(textTalkOn({}, { start: { textTalk: 'yes' } }), false)
-  const open = app('server/methods/first-slate.js')
-  assert.ok(open.indexOf('textTalkOn(process.env, Meteor.settings)') > open.indexOf('CONSTANTS.methods.firstSlate.open'), 'firstSlate.open refuses while the switch is off')
+  // when it is on and who may: scripts/start-talk-switch.test.mjs
   const methods = app('server/start/meteor.js')
-  assert.match(methods, /input\?\.shareId !== null && !textTalkOn\(\)\) throw new Meteor\.Error\('turned-off'/)
   assert.match(methods, /access\.slateBase\?\.userId !== user\._id\) return null/)
   const canvas = app('imports/ui/pages/Canvas.jsx')
   assert.match(canvas, /Meteor\.settings\.public\?\.start\?\.textTalk === true/)
@@ -346,7 +337,7 @@ test('a #brief link in plain words opens the start conversation with the brief a
   assert.match(method, /growthStep\(user\._id, 'start-talk', answer\.via === 'brief' \? 'brief' : kind\)/)
   // someone who already answered the first run keeps that answer
   assert.match(method, /if \(answer\.via !== 'brief' \|\| !user\.profile\?\.start\) await Meteor\.users\.updateAsync/)
-  assert.ok(method.indexOf('textTalkOn(process.env, Meteor.settings)') < method.indexOf('createWorkshopSlate'))
+  assert.ok(method.indexOf('textTalk.forUser(user)') < method.indexOf('createWorkshopSlate'))
 })
 
 test('job tiles open their working board at once, the switch on or off; the job opening stays for the talk', () => {
@@ -368,7 +359,7 @@ test('job tiles open their working board at once, the switch on or off; the job 
   assert.match(method, /job: Match\.Optional\(Match\.Where\(value => typeof value === 'string' && JOBS\.some/)
   assert.match(method, /Boolean\(answer\.text\) === Boolean\(answer\.job\)/)
   assert.match(method, /answer\.job \? jobOpening\(answer\.job\) : answer\.text/)
-  assert.ok(method.indexOf('textTalkOn(process.env, Meteor.settings)') > 0 && method.indexOf('textTalkOn(process.env, Meteor.settings)') < method.indexOf('createWorkshopSlate'), 'the same switch, before any slate is made')
+  assert.ok(method.indexOf('textTalk.forUser(user)') > 0 && method.indexOf('textTalk.forUser(user)') < method.indexOf('createWorkshopSlate'), 'the same switch, before any slate is made')
 })
 
 test('a proposed plan leads with Build it: the agent\'s refining question follows the card as optional (growth tick 48)', () => {

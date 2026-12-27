@@ -10,7 +10,7 @@ import CONSTANTS from '../../imports/api/common/constants'
 import { FIRST_SLATE_VERSION, FIRST_TEXT_LIMIT, JOBS, briefNote, jobOpening, firstSlatePlan, firstTextPlan, keywordPlan, validWith, viaOfAnswer } from '../../imports/api/common/first-slate.mjs'
 import { growthStep } from '../growth/meteor.js'
 import { WELCOME_KEYS } from '../../imports/api/common/first-slate-route.mjs'
-import { textTalkOn } from '../start/text-talk.mjs'
+import { textTalk } from '../start/text-talk-meteor'
 import { firstSlateContent, welcomeSlateContent } from '../first-slate-board.mjs'
 import { createWorkshopSlate } from './creative-slates'
 import { Slates } from '../../imports/api/common/models'
@@ -97,9 +97,9 @@ Meteor.methods({
     })
     if (answer.via === 'brief' && answer.job) throw new Meteor.Error('invalid-answer', 'Say what this slate should do, in a few words.')
     if (Boolean(answer.text) === Boolean(answer.job)) throw new Meteor.Error('invalid-answer', 'Say what this slate should do, in a few words.')
-    // the switch is the server's (start/text-talk.mjs): off, the page builds from their words instead (firstSlate.create)
-    if (!textTalkOn(process.env, Meteor.settings)) throw new Meteor.Error('turned-off', 'Talking a new slate through is off right now. Reload the page and try again.')
     const user = await Meteor.userAsync()
+    // the switch is the server's (start/text-talk.mjs): off, the page builds from their words instead (firstSlate.create)
+    if (!(await textTalk.forUser(user))) throw new Meteor.Error('turned-off', 'Talking a new slate through is off right now. Reload the page and try again.')
     if (!user) throw new Meteor.Error('sign-in', 'Open Slatebox again to start a slate.')
     // their words as typed: line breaks kept, control characters and markup brackets dropped
     const brief = (answer.job ? jobOpening(answer.job) : answer.text).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f<>]/g, '').trim().slice(0, FIRST_TEXT_LIMIT)

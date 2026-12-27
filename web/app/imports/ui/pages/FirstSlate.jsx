@@ -167,6 +167,10 @@ export default function FirstSlate() {
   const [welcome] = useState(() => (linked || talk ? null : launchWelcome({ search: `?${params.toString()}`, referrer: document.referrer, member, welcomed: welcomedHere() })))
   const [importOpen, setImportOpen] = useState(false)
   const talkNeedsAccount = !member && Meteor.settings.public?.metered !== true
+  // One text door (fun P2-1): where their own words already open a conversation (textTalk) and this visitor may talk
+  // here, the field is the talk's door and the separate talk card goes; it keeps the talk's marker for focus and
+  // first-load (data-start-talk). Elsewhere the card stays: it is the only way to talk it through.
+  const oneDoor = Meteor.settings.public?.start?.textTalk === true && !talkNeedsAccount
   // a phone (the theme's xs), read at once so the first draw already has the phone's order (startOrder)
   const phone = useMediaQuery(theme => theme.breakpoints.down('sm'), { noSsr: true })
   // the talk opened from the card is an entry of its own in history: its Back goes back to it, not to a second /new
@@ -238,6 +242,8 @@ export default function FirstSlate() {
       openMadeSlateEditing(shareId)
       navigate('/canvas/' + shareId, { replace: true })
     } catch (err) {
+      // turned off since this page was opened: their words build a board, as on a server without the talk
+      if (err?.error === 'turned-off' && answer.via === 'talk' && answer.text) { create({ ...answer, via: 'text' }); return }
       setBuilding(null)
       setError(err?.reason || 'Could not open the board. Try again.')
       requests.current.lastAnswer = answer
@@ -321,7 +327,7 @@ export default function FirstSlate() {
     event?.preventDefault()
     const words = text.trim()
     if (!words) return
-    create({ text: words, via: Meteor.settings.public?.start?.textTalk === true && textRoute(words) === 'talk' ? 'talk' : 'text' })
+    create({ text: words, via: oneDoor && textRoute(words) === 'talk' ? 'talk' : 'text' })
   }
 
   useLayoutEffect(() => {
@@ -390,7 +396,7 @@ export default function FirstSlate() {
         {/* the talk's own visible title is this view's h1 (StartInterview's ConversationPanel) */}
         {/* onFallback: the agent could not answer, so their words open the job board they name (no agent, no meter) */}
         <StartInterview onPlanned={loadTiles} onBuild={(tile, fromTalk) => buildTile(tile, { talk: fromTalk })} onClose={closeTalk} building={tileBusy}
-          onDrawing={words => create({ text: words, via: Meteor.settings.public?.start?.textTalk === true ? 'talk' : 'text' })}
+          onDrawing={words => create({ text: words, via: oneDoor ? 'talk' : 'text' })}
           onFallback={words => create({ text: words, via: 'fallback' })} />
       </Box>
     </Box>
@@ -429,10 +435,6 @@ export default function FirstSlate() {
   const returning = member || tiles.length > 0
   const TalkIcon = icons.talk
   const talkLine = talkNeedsAccount ? TALK_SAVE_FIRST : TALK.line
-  // One text door (fun P2-1): where their own words already open a conversation (textTalk) and this visitor may talk
-  // here, the field is the talk's door and the separate talk card goes; it keeps the talk's marker for focus and
-  // first-load (data-start-talk). Elsewhere the card stays: it is the only way to talk it through.
-  const oneDoor = Meteor.settings.public?.start?.textTalk === true && !talkNeedsAccount
   const extras = startExtras({ search: `?${params.toString()}` }).map(id => START_EXTRAS[id])
   const openExtra = extra => navigate(extra.to)
   // the blocks under their own words, in startOrder's order
@@ -479,7 +481,7 @@ export default function FirstSlate() {
   if (designHere()) {
     const live = { onOpen: () => startEmpty('/new?empty=1'), sx: { card: rowCardSx, icon: iconBox, title: cardTitle, line: cardLine } }
     const act = {
-      say: (words, make) => create({ text: words, make, via: Meteor.settings.public?.start?.textTalk === true && textRoute(words) === 'talk' ? 'talk' : 'text' }),
+      say: (words, make) => create({ text: words, make, via: oneDoor && textRoute(words) === 'talk' ? 'talk' : 'text' }),
       board: row => create({ ...cardAnswer(row.id), via: 'card', make: row.id }),
       hand: pick => { setMake({ ...pick, via: 'page', at: Date.now() }); keepStart({ via: 'empty' }, pick.make); navigate('/new?empty=1', { replace: true }) },
       // (what is typed next goes in the slate's own message box; on a phone that would only bring the keyboard up over it)
