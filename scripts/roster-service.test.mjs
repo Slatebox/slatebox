@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs'
 import { buildEntry } from '../web/app/server/audit/events.mjs'
 import { createRosterService, ATTESTATION_TEXT, PAST_TERM_REFUSAL, PAST_TERM_JOIN_REFUSAL, SCHOOL_ADMIN_REFUSAL } from '../web/app/server/roster/service.mjs'
 import { hashOf } from '../web/app/server/roster/class-codes.mjs'
+import { billableMembers } from '../web/app/server/business-billing.mjs'
 import { classesAddStudents, rostersConnectOneRoster, rostersImportCsv } from '../web/app/server/actions/rosters.mjs'
 import { readOneRosterZip } from '../web/app/server/roster/oneroster-csv.mjs'
 import { NEVER_STORED, RosterError } from '../web/app/server/roster/model.mjs'
@@ -1569,6 +1570,162 @@ test('day 30, the teacher is back with the database from before: nothing is dele
   await w.service.sweep()
   await goesOn(w, ended)
   assert.equal(kept(w).length, 1, 'said once')
+})
+
+/**
+ * Leaving a team ends the person's places in its projects, and they have them again as they were when a roster lists them in
+ * it again, unless they have one there already (projects/core.mjs personLeftTeam, returnedToTeam).
+ */
+function leavingEndsPlaces(w) {
+  const kept = []
+  w.io.leftTeam = async (userId, orgId) => {
+    for (const { _id } of await w.stores.projects.find({ orgId }).toArray()) {
+      kept.push(...(await w.stores.projectAccess.find({ projectId: _id, userId }).toArray()).map((place) => ({ orgId, place })))
+      await w.stores.projectAccess.deleteMany({ projectId: _id, userId })
+    }
+  }
+  w.io.returned = async (userId, orgId) => {
+    for (const { place: { _id, ...place } } of kept.filter((one) => one.orgId === orgId && one.place.userId === userId)) await w.stores.projectAccess.updateOne({ _id }, { $setOnInsert: place }, { upsert: true })
+  }
+}
+/** Two students in a class whose list ends with their teacher's account: Maya may edit there, Noah's place was taken away by hand before that. */
+async function endedWithTwo(w, { lastTerm = false, ended = true } = {}) {
+  leavingEndsPlaces(w)
+  const { row, accountEnds } = await teacherWithClass(w)
+  const account = await w.stores.users.findOne({ _id: 'teacher' })
+  const [maya, noah] = await studentsOn(w, row.connectionId)
+  await w.stores.projectAccess.deleteMany({ projectId: row.projectId, userId: noah.userId })
+  // (in last term's class, which nobody changes, the role waits: closeTerm)
+  if (lastTerm) await w.stores.classes.updateOne({ _id: row._id }, { $set: { readOnly: true } })
+  await w.stores.projectAccess.updateOne({ projectId: row.projectId, userId: maya.userId }, { $set: lastTerm ? { role: 'commenter', roleBefore: 'editor' } : { role: 'editor' } })
+  const place = async (one) => { const found = await w.stores.projectAccess.findOne({ projectId: row.projectId, userId: one.userId }); return found && [found.role, ...(found.roleBefore ? [found.roleBefore] : [])].join(', then ') }
+  const state = async () => Promise.all([maya, noah].map(async (one) => [
+    (await membershipOf(w, one.userId, row.orgId)).disabled !== true, await place(one),
+    !(await w.stores.users.findOne({ _id: one.userId })).classroom.archivedAt]))
+  if (ended) await accountEnds({ teamStays: true })
+  else {
+    await w.stores.users.deleteOne({ _id: 'teacher' })
+    await w.service.teacherGone('teacher')
+    w.tick(2 * HOUR)
+  }
+  return { row, account, state }
+}
+const IN = [[true, 'editor', true], [false, null, true]]
+
+test('a list that goes on after all: its students are in the team and the class again, with the role they had, but for a place taken away by hand', async () => {
+  const w = world()
+  const { row, account, state } = await endedWithTwo(w)
+  assert.deepEqual(await state(), [[false, null, false], [false, null, false]], 'out of everything as the list ended')
+  await w.stores.users.insertOne(account)
+  assert.equal((await w.service.sweep()).failed, 0)
+  assert.deepEqual(await state(), IN)
+  const now = await w.stores.classes.findOne({ _id: row._id })
+  assert.deepEqual([['seating', 'hadPlace', 'outWithList'].filter((key) => key in now), now.formerRoles || []], [[], []])
+  await w.service.sweep()
+  assert.deepEqual(await state(), IN, 'and stay so')
+})
+
+test('a list that goes on with last term\'s class: the role a student had there still waits', async () => {
+  const w = world()
+  const { account, state } = await endedWithTwo(w, { lastTerm: true })
+  await w.stores.users.insertOne(account)
+  assert.equal((await w.service.sweep()).failed, 0)
+  assert.deepEqual(await state(), [[true, 'commenter, then editor', true], [false, null, true]])
+})
+
+test('a list whose end stopped anywhere, and that goes on later: its students have the role they had', async () => {
+  const start = async () => { const w = world(); return { w, ...(await endedWithTwo(w, { ended: false })) } }
+  const whole = await start()
+  const count = stopAt(whole.w, 0)
+  await whole.w.service.sweep()
+  const writes = count()
+  assert.ok(writes > 6)
+  for (let nth = 1; nth <= writes; nth += 1) {
+    const one = await start()
+    const go = stopAt(one.w, nth)
+    await one.w.service.sweep().catch(() => {})
+    go()
+    await one.w.service.sweep()
+    assert.deepEqual((await one.state()).map(([team, place]) => [team, place]), [[false, null], [false, null]], `ended, write ${nth}`)
+    await one.w.stores.users.insertOne(one.account)
+    await one.w.service.sweep()
+    assert.deepEqual(await one.state(), IN, `write ${nth}`)
+  }
+})
+
+test('a list that goes on: who left meanwhile is not seated again, and an account deleted meanwhile does not come back', async () => {
+  const w = world()
+  leavingEndsPlaces(w)
+  await seedPerson(w, 'teacher', { profile: { firstName: 'Ada', lastName: 'Okafor' } })
+  const me = { kind: 'person', userId: 'teacher' }
+  const made = await w.service.createClass(me, { name: 'Room 4', namesText: 'Maya Rivera\nNoah Khan\nAva Ng\nSam Ortiz\nKim Reed', ages: '13+' })
+  await w.service.cards(me, made.classId)
+  const row = await w.stores.classes.findOne({ _id: made.classId })
+  const [stays, left, moved, deleted, own] = await Promise.all(made.students.map((one) => identity(w, one.studentId)))
+  await seedPerson(w, 'kim', { orgId: 'kims', isOrgOwner: true, teams: [{ orgId: 'kims', owner: true, via: 'create' }] })
+  // Kim linked an account of their own: the one the class made is gone, with its place (linkAccount)
+  await w.stores.users.deleteOne({ _id: own.userId })
+  await w.stores.projectAccess.deleteMany({ userId: own.userId })
+  await w.stores.identities.updateOne({ _id: own._id }, { $set: { userId: 'kim', createdByRoster: false } })
+  await w.stores.projectAccess.insertOne({ _id: 'kims-place', projectId: row.projectId, kind: 'user', userId: 'kim', role: 'viewer', grantedBy: 'roster' })
+  const teacher = await w.stores.users.findOne({ _id: 'teacher' })
+  await w.stores.users.deleteOne({ _id: 'teacher' })
+  await w.service.teacherGone('teacher')
+  w.tick(2 * HOUR)
+  await w.service.sweep()
+  // meanwhile: one leaves the team, one is no longer on the class's list, one account is deleted, one gives up the class
+  await w.stores.users.updateOne({ _id: left.userId }, { $pull: { teams: { orgId: row.orgId } } })
+  await w.stores.classes.updateOne({ _id: row._id }, { $pull: { studentIds: moved.externalId } })
+  await w.stores.users.deleteOne({ _id: deleted.userId })
+  await w.stores.projectAccess.deleteOne({ _id: 'kims-place' })
+  await w.stores.users.insertOne(teacher)
+  assert.equal((await w.service.sweep()).failed, 0)
+  const places = async () => (await w.stores.projectAccess.find({ projectId: row.projectId, kind: 'user' }).toArray()).map((one) => one.userId).filter((id) => id !== 'teacher')
+  const inTeam = async (id) => ((await w.stores.users.findOne({ _id: id }))?.teams || []).some((one) => one.orgId === row.orgId && !one.disabled)
+  const look = async () => [await places(), await inTeam(stays.userId), await inTeam(left.userId), await inTeam(moved.userId), await inTeam('kim'), await w.stores.users.findOne({ _id: deleted.userId })]
+  const want = [[stays.userId], true, false, false, false, null]
+  assert.deepEqual(await look(), want)
+  assert.ok(!(await identity(w, deleted.externalId))?.userId || (await identity(w, deleted.externalId)).archivedAt, 'the deleted account\'s row stays out')
+  const accounts = await w.stores.users.countDocuments({})
+  await w.service.sweep()
+  assert.deepEqual(await look(), want, 'a second sweep changes nothing')
+  assert.equal(await w.stores.users.countDocuments({}), accounts, 'and makes no account')
+})
+
+test('a list its co-teacher carries on: its students are back as well, the team pays for no more people than before, and a second sweep changes nothing', async () => {
+  const w = world()
+  leavingEndsPlaces(w)
+  const { row, accountEnds } = await teacherWithClass(w)
+  const [maya] = await studentsOn(w, row.connectionId)
+  const paid = async () => billableMembers(await w.stores.users.find({ $or: [{ orgId: row.orgId }, { teams: { $elemMatch: { orgId: row.orgId, disabled: { $ne: true } } } }] }).toArray(), { orgId: row.orgId, now: w.at() })
+  const before = await paid()
+  await accountEnds({ teamStays: true })
+  // a teacher who was never in the class's team is named its co-teacher only now
+  await seedPerson(w, 'co', { profile: { firstName: 'Bo', lastName: 'Lindqvist' }, services: { password: { bcrypt: 'x' } } })
+  await w.stores.identities.insertOne(CO_ROW(row))
+  await w.stores.classes.updateOne({ _id: row._id }, { $set: { coTeacherIds: ['teacher:co'] } })
+  assert.equal((await w.service.sweep()).failed, 0)
+  const look = async () => [(await membershipOf(w, maya.userId, row.orgId)).disabled === true, await w.stores.projectAccess.countDocuments({ projectId: row.projectId, userId: maya.userId }), await paid(), ((await w.stores.users.findOne({ _id: 'co' })).teams || []).length]
+  assert.deepEqual(await look(), [false, 1, before, 0])
+  await w.service.sweep()
+  assert.deepEqual(await look(), [false, 1, before, 0])
+})
+
+test('a list that goes on, stopped anywhere: the next sweep has its students in the team and the class', async () => {
+  const start = async () => { const w = world(); const all = await endedWithTwo(w); await w.stores.users.insertOne(all.account); return { w, ...all } }
+  const whole = await start()
+  const count = stopAt(whole.w, 0)
+  await whole.w.service.sweep()
+  const writes = count()
+  assert.ok(writes > 4)
+  for (let nth = 1; nth <= writes; nth += 1) {
+    const one = await start()
+    const go = stopAt(one.w, nth)
+    await one.w.service.sweep().catch(() => {})
+    go()
+    await one.w.service.sweep()
+    assert.deepEqual(await one.state(), IN, `write ${nth}`)
+  }
 })
 
 test('day 30, the teacher is gone as before: the students go, then the class and the list', async () => {

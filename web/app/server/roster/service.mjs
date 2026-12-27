@@ -1428,14 +1428,18 @@ export function createRosterService({ stores: allStores, io: server }) {
   /** Whom a sync takes out of a class by itself is counted for some days (stop.mjs leftLately), in the write that takes them off its list. */
   const countLeft = (row, ids, when) => (ids.length ? { left: [...leftLately(row, new Date(when).valueOf()).filter((one) => !ids.includes(one.externalId)), ...ids.map((externalId) => ({ externalId, at: when }))] } : {})
 
+  /** Who has a place in a class now, or was about to: only they have it again when the class is back. */
+  async function placedIn(connection, row) {
+    const people = await userIdsOf(connection, [...(row.studentIds || []), ...(row.coTeacherIds || [])])
+    const there = new Set((await projectAccess.find({ projectId: row.projectId, kind: 'user' }, { projection: { userId: 1 } }).toArray()).map((one) => one.userId))
+    return seatingWith(row, [...people.values()].filter((one) => !one.userId || there.has(one.userId)).map((one) => one.externalId))
+  }
+
   /** A class that is gone: everyone but its teacher is out of it at once, and then it says so. Its project stays until it is deleted. */
   async function closeClass(connection, row, when, gone = null) {
     let hadPlace = null
     if (row.projectId) {
-      // who has a place now, or was about to: only they have it again when the class is back
-      const people = await userIdsOf(connection, [...(row.studentIds || []), ...(row.coTeacherIds || [])])
-      const there = new Set((await projectAccess.find({ projectId: row.projectId, kind: 'user' }, { projection: { userId: 1 } }).toArray()).map((one) => one.userId))
-      hadPlace = seatingWith(row, [...people.values()].filter((one) => !one.userId || there.has(one.userId)).map((one) => one.externalId))
+      hadPlace = await placedIn(connection, row)
       await classes.updateOne({ _id: row._id }, { $set: { seating: hadPlace } })
       await seatPeople(connection, row, { students: { add: [], remove: row.studentIds || [] }, coteachers: { add: [], remove: [...(row.coTeacherIds || []), row.primaryTeacherId] } })
     }
@@ -3446,7 +3450,14 @@ export function createRosterService({ stores: allStores, io: server }) {
       const out = { $or: [{ 'classroom.archivedAt': null }, { 'services.resume.loginTokens.0': { $exists: true } }] }
       if (row.userId && (await updateStudentAccount(row, { $set: { 'classroom.archivedAt': row.archivedAt || when } }, out))) await io.endSessions?.(row.userId)
     }
-    await classes.updateMany({ connectionId: connection._id, archivedAt: null }, { $set: { archivedAt: when, outWithList: true } })
+    // who has a place in each class now: only they have it again when the list goes on after all (bringBack), as closeClass keeps it
+    for (const row of await classes.find({ connectionId: connection._id, archivedAt: null }).toArray()) {
+      const hadPlace = row.projectId ? await placedIn(connection, row) : null
+      // and the role each student had there, written down as closing a class does (seatPeople)
+      const students = row.projectId ? await userIdsOf(connection, row.studentIds || []) : new Map()
+      for (const one of students.values()) if (one.userId && !(await keepsAccount(one))) await rememberRole(row, one.externalId, one.userId, 'student')
+      await classes.updateOne({ _id: row._id, archivedAt: null }, { $set: { archivedAt: when, outWithList: true, ...(hadPlace && { hadPlace }) } })
+    }
     if (!connection.ownerGoneAt) await connections.updateOne({ _id: connection._id, ownerGoneAt: null }, { $set: { ownerGoneAt: when } })
   }
 
@@ -3482,10 +3493,27 @@ export function createRosterService({ stores: allStores, io: server }) {
   }
 
   /** The students and classes that went out as the list ended are in again (endStudents); their cards stay ended. The list's marks go after it, so one that stops half way is done again. */
+  // Their places in the team and the classes ended with the list too (settleTeams), so each class is marked as one a roster
+  // opens again is (applyClasses) and its people are seated: now, or by the next sweep if this stops.
   async function bringBack(connection) {
-    await classes.updateMany({ connectionId: connection._id, outWithList: true }, { $set: { archivedAt: null }, $unset: { outWithList: '', gone: '' } })
-    const back = await identities.updateMany({ connectionId: connection._id, outWithList: true, tombstone: { $ne: true } }, { $set: { moving: true }, $unset: { archivedAt: '', gone: '', outWithList: '' } })
+    const people = (await identities.find({ connectionId: connection._id }).toArray()).filter((one) => one.userId)
+    const accounts = new Map((await users.find({ _id: { $in: people.map((one) => one.userId) } }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1, classroom: 1 } }).toArray()).map((user) => [user._id, user]))
+    // whose account was deleted meanwhile does not come back: their row stays out, and the sweep takes it
+    const gone = people.filter((one) => !accounts.has(one.userId))
+    // nor does anyone who left meanwhile. The list only turned a class account's membership off: one with no membership of the
+    // team left it. It took nothing from a person's own account: a place they no longer have is one they gave up
+    const left = (one, orgId) => {
+      const user = accounts.get(one.userId)
+      return !user || ownAccount(one, user) || !membershipsOf(user).some((m) => m.orgId === orgId)
+    }
+    for (const row of await classes.find({ connectionId: connection._id, outWithList: true }).toArray()) {
+      const out = new Set(people.filter((one) => left(one, row.orgId)).map((one) => one.externalId))
+      const had = Array.isArray(row.hadPlace) ? row.hadPlace : [...(row.studentIds || []), ...(row.coTeacherIds || [])]
+      await classes.updateOne({ _id: row._id }, { $set: { archivedAt: null, ...(row.projectId && { seating: had.filter((id) => !out.has(id)) }) }, $unset: { outWithList: '', gone: '', hadPlace: '' } })
+    }
+    const back = await identities.updateMany({ connectionId: connection._id, outWithList: true, tombstone: { $ne: true }, _id: { $nin: gone.map((one) => one._id) } }, { $set: { moving: true }, $unset: { archivedAt: '', gone: '', outWithList: '' } })
     if (back.modifiedCount || (await identities.countDocuments({ connectionId: connection._id, moving: true }))) await settleAccounts(connection)
+    for (const row of await unopened(connection)) if (row.seating) await openClass(connection, row)
   }
 
   /**
