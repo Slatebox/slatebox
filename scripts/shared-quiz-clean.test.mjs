@@ -287,3 +287,43 @@ test('a board nobody answers for themselves is as it is stored; beside a quiz to
     assert.match(JSON.stringify(both.slateBase.nodes), /Plain zebras/, 'the other board was played: its note is in sight')
   }
 })
+
+test('a quiz made before its chips were named by their words goes on working, and so does a copy of it', async () => {
+  const older = { ...quiz('tray'), cards: ['q-i2', 'q-i3', 'q-i1'].map((id) => ({ id, label: `Event ${id.at(-1)}`, laneId: 'tray' })), lanes: ['tray', 'c1', 'c2', 'c3'].map((id) => ({ id, label: id })),
+    quiz: { mode: 'graded', tray: 'tray', questions: [{ qid: 'q', prompt: 'In turn?', lanes: ['c1', 'c2', 'c3'], cards: ['q-i2', 'q-i3', 'q-i1'] }] },
+    behaviour: { version: 1, rev: 1, rules: [{ id: 'a', kind: 'answer', on: true, severity: 'warn', set, questions: [{ qid: 'q', type: 'order', keyRef: 'k1' }] }] } }
+  assert.doesNotThrow(() => validateWorkshop(structuredClone(older)))
+  const creative = { revision: 3, model: { kind: 'workshop', version: 1, workshop: older } }
+  await db.slates.insertOne(stored('older', { creative }))
+  const { shareId } = await run('owner', 'slates.copy', { shareId: 'shareolder' }), copy = await db.slates.findOne({ shareId })
+  assert.deepEqual([copy.creative.model.workshop.cards, copy.creative.model.workshop.quiz], [older.cards, older.quiz], 'its copy has its chips')
+  const placements = ['q-i1', 'q-i2', 'q-i3'].map((cardId, i) => ({ cardId, laneId: `c${i + 1}`, index: 0 }))
+  for (const [which, at] of [['the quiz', 'shareolder'], ['its copy', shareId]]) {
+    await run('owner', 'learn.setKey', { shareId: at, keys: { k1: { order: ['q-i1', 'q-i2', 'q-i3'] } } })
+    await db.slates.updateOne({ shareId: at }, { $set: { isPublic: true, 'options.isPublic': true } })
+    const start = await run('sue', 'learn.startAttempt', { shareId: at })
+    const half = await run('sue', 'learn.answer', { shareId: at, attemptId: start.attemptId, rev: start.rev, placements: placements.slice(0, 1) })
+    const again = await run('sue', 'learn.startAttempt', { shareId: at })
+    assert.deepEqual([again.attemptId, again.placements.length], [start.attemptId, 1], `${which}: come back to`)
+    await run('sue', 'learn.answer', { shareId: at, attemptId: start.attemptId, rev: half.rev, placements })
+    const done = await run('sue', 'learn.submit', { shareId: at, attemptId: start.attemptId })
+    assert.ok(done.max > 0 && done.score === done.max, `${which}: ${done.score} of ${done.max}`)
+  }
+  assert.deepEqual((await db.slates.findOne({ _id: 'older' })).creative, creative, 'and it is as it was stored')
+})
+
+test('a graded timeline of several events: nobody who only reads it is sent where its author put one', async () => {
+  const events = (tried) => ({ ...line(false), title: 'When?', axis: { scale: 'linear', min: 0, max: 90000, unit: 'number', tick: 5000, mode: 'place' }, lanes: [{ id: 'line', label: 'The line' }, { id: 'side', label: 'Events' }],
+    cards: [['one', 48151], ['two', 48162], ['three', 48151]].map(([id, at]) => ({ id, label: `Event ${id}`, ...(tried ? { laneId: 'line', at } : { laneId: 'side' }) })),
+    behaviour: { version: 1, rev: 1, rules: [{ id: 'a', kind: 'answer', on: true, severity: 'warn', set, questions: [{ qid: 'q', type: 'place', keyRef: 'k1' }] }] } })
+  for (const tried of [true, false]) assert.doesNotThrow(() => validateWorkshop(structuredClone(events(tried))))
+  const creative = { revision: 3, model: { kind: 'workshop', version: 1, workshop: events(true) } }
+  await db.slates.insertOne(stored('events', { creative }))
+  for (const who of READERS) {
+    for (const [way, ask] of Object.entries(waysTo(who, 'events'))) assert.doesNotMatch(JSON.stringify(await ask()), MARKER, `${way}: ${who ?? 'nobody signed in'}`)
+    const given = (await open(who, 'events')).slateBase.creative.model.workshop
+    assert.deepEqual(given.cards, events(false).cards, 'each event waits beside the line')
+    assert.doesNotThrow(() => validateWorkshop(structuredClone(given)))
+  }
+  assert.deepEqual((await open('owner', 'events')).slateBase.creative, creative)
+})
