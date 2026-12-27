@@ -135,6 +135,10 @@ const { boardEditsBetween } = await import(new URL("server/library/board-edits.m
 const { createSlateVersions } = await import(new URL("server/slate-versions/core.mjs", app));
 // Team from a shared slate (team.fromSlate, 2026-12-10): the real service over the probe's slates, with no one else live on
 // them (its rules: scripts/team-from-slate.test.mjs).
+// turned-off accounts of a self-hosted server (accounts.turnedOff, accounts.turnOn), and the rule for who opens a slate with a token
+const { createTurnOnAccount } = await import(new URL("server/teams/turn-on-account.mjs", app));
+const { createApiTokenService } = await import(new URL("server/api-token-core.mjs", app));
+const { problem } = await import(new URL("server/actions/errors.mjs", app));
 const { createTeamFromSlate } = await import(new URL("server/teams/from-slate-core.mjs", app));
 // Infographics (2026-12-03): the planning model is a stand-in (scripts/infographic-fakes.mjs: answers in turn, no
 // spend) and so is the compiler; the actions, their gate and their refusals are the app's. Their full rules:
@@ -142,6 +146,12 @@ const { createTeamFromSlate } = await import(new URL("server/teams/from-slate-co
 const { call: toolCall, fakeCompiler, scriptedModel } = await import(new URL("../../scripts/infographic-fakes.mjs", app));
 const { infographicsConfig } = await import(new URL("server/infographics/config.mjs", app));
 
+// Who else calls, each with every scope the methods they try ask for, so that only the app's own rule refuses them. A guest has no token.
+const OTHERS = {
+  "admin-token": { userId: "owner", scopes: ["ai:admin:read", "ai:admin"] },
+  "student-token": { userId: "maya", scopes: ["ai:admin:read", "ai:admin", "slates:read"] },
+  "other-teacher-token": { userId: "rosa", scopes: ["ai:admin:read", "ai:admin", "slates:read"] },
+};
 const at = (doc, path) => path.split(".").reduce((value, key) => value?.[key], doc);
 function put(doc, path, value) {
   const keys = path.split(".");
@@ -269,6 +279,28 @@ async function instance(t) {
     { nodeId: "c", description: "Gamma", metrics: box(600), childrenNodes: [] }] }] };
   const deckRow = { _id: "deck1", userId: "owner", version: 1, name: "Probe deck", presentationData: JSON.stringify(deckLayout), ...deckRecord({ layout: deckLayout, name: "Probe" }) };
   const restyles = [];
+  // Accounts of this self-hosted server: a student and a teacher of another school beside the probe's owner, its administrator,
+  // and three that are turned off. The rules and what else turning on does: scripts/turn-on-account.test.mjs.
+  const off = { isDisabled: true, disabledAt: new Date(0) };
+  const people = new Map([
+    { _id: "owner" }, { _id: "maya", orgId: "hill", classroom: { student: true } }, { _id: "rosa", orgId: "lake" },
+    { _id: "nia", ...off }, { _id: "ola", orgId: "crew", ...off }, { _id: "tom", ...off, classroom: { student: true } },
+  ].map((user) => [user._id, { ...user, emails: [{ address: `${user._id}@example.test`, verified: true }] }]));
+  const accountLog = [];
+  const turnOnAccount = createTurnOnAccount({
+    isAdmin: async (id) => id === "owner", selfHosted: () => true,
+    refuse: (code, words) => problem({ forbidden: 403, not_found: 404, invalid_request: 400 }[code] ?? 409, code, words),
+    store: {
+      user: async (id) => people.get(id) ?? null,
+      userByEmail: async (email) => [...people.values()].find((user) => user.emails[0].address === email) ?? null,
+      turnedOff: async (limit) => [...people.values()].filter((user) => user.isDisabled).slice(0, limit),
+      directoryTeams: async () => [], handedOver: async () => new Set(), teamNames: async (ids) => Object.fromEntries(ids.map((id) => [id, "Printers Guild"])),
+      turnOn: async (id, modifier) => { for (const key of Object.keys(modifier.$unset)) delete people.get(id)[key]; return true; },
+      intoTeam: async (_orgId, write) => write(), rejoining: async () => {}, membersChanged: async () => {}, record: async (entry) => { accountLog.push(entry); },
+    },
+  });
+  // the app's own rule for everyone but the probe's owner, who owns every slate here
+  const tokenRule = createApiTokenService({ slates, apiTokens: collection(), users: { findOneAsync: async ({ _id }) => people.get(_id) ?? null }, slateAccess: { find: () => ({ fetchAsync: async () => [] }) } });
   // The library: the probe's owner is also this server's administrator, so its token may review.
   const library = makeLibrary({ slates, saveCore, reviewers: ["owner"], users: { owner: { name: "Owner" } }, applyWorkshopOperations: createWorkshopOperations(stores) });
   await library.ready;
@@ -554,8 +586,11 @@ async function instance(t) {
     },
     instance: describer,
     accounts,
+    turnOnAccount,
+    aiControlAdmin: async (userId) => userId === "owner",
     // Wave 2 (P07): the service also says what the caller may do; the probe owns every slate.
-    authorizeTokenForSlate: async (_token, shareId) => {
+    authorizeTokenForSlate: async (token, shareId, write) => {
+      if (token.userId !== "owner") return tokenRule.authorizeTokenForSlate(token, shareId, write);
       const slate = await slates.findOne({ shareId });
       return { authorized: Boolean(slate), slate,
         access: { role: "EDIT", canEdit: true, isOwner: true, linkRole: null, grantKey: null } };
@@ -655,24 +690,29 @@ async function instance(t) {
   mountHttp(server, gatedRegistry(registry, gate), {
     express,
     authenticate: async (req) => (req.get("authorization") === "Bearer probe-token"
-      ? { kind: "agent", tokenId: "token", userId: "owner", scopes: ["slates:read", "slates:write", "slates:share", "slates:delete", "ai:settings", "team:export", "team:import", "library:review", "projects:read", "projects:write", "projects:share", "classes:read", "classes:write"] } : null),
+      ? { kind: "agent", tokenId: "token", userId: "owner", scopes: ["slates:read", "slates:write", "slates:share", "slates:delete", "ai:settings", "team:export", "team:import", "library:review", "projects:read", "projects:write", "projects:share", "classes:read", "classes:write"] }
+      : ((other) => (other ? { kind: "agent", tokenId: `t-${other.userId}`, ...other } : null))(OTHERS[String(req.get("authorization")).slice("Bearer ".length)])),
   });
   const listener = server.listen(0, "127.0.0.1");
   await new Promise((resolve) => listener.once("listening", resolve));
   t.after(() => new Promise((resolve) => listener.close(resolve)));
   const baseUrl = "http://127.0.0.1:" + listener.address().port;
-  const mcp = createSlateboxMcpServer({ exec: createExec({ baseUrl, token: "probe-token" }) });
-  const client = new Client({ name: "probe", version: "1.0.0" });
-  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-  await mcp.connect(serverSide);
-  await client.connect(clientSide);
-  t.after(async () => { await client.close(); await mcp.close(); });
-  // As a host does: list first, so the SDK checks every exec result against outputSchema.
-  await client.listTools();
+  const connect = async (token) => {
+    const mcp = createSlateboxMcpServer({ exec: createExec({ baseUrl, token }) });
+    const client = new Client({ name: "probe", version: "1.0.0" });
+    const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+    await mcp.connect(serverSide);
+    await client.connect(clientSide);
+    t.after(async () => { await client.close(); await mcp.close(); });
+    // As a host does: list first, so the SDK checks every exec result against outputSchema.
+    await client.listTools();
+    return client;
+  };
+  const client = await connect("probe-token");
   const called = new Set();
-  /** Run a script through the MCP exec tool; returns the exec result. */
-  const exec = async (code, extra = {}) => {
-    const result = await client.callTool({ name: "exec", arguments: { intent: "Probe", code, ...extra } });
+  /** Run a script through the MCP exec tool; returns the exec result. from: whose client (connect). */
+  const exec = async (code, extra = {}, from = client) => {
+    const result = await from.callTool({ name: "exec", arguments: { intent: "Probe", code, ...extra } });
     for (const call of result.structuredContent?.calls ?? []) called.add(call.method);
     return result.structuredContent ?? { status: "refused", text: result.content[0].text };
   };
@@ -683,19 +723,19 @@ async function instance(t) {
     return out.result;
   };
   /** A script the gate holds: confirm it as a person would, and check it then saves once. */
-  const confirmed = async (code, rules) => {
-    const held = await exec(code);
+  const confirmed = async (code, rules, from = client) => {
+    const held = await exec(code, {}, from);
     assert.equal(held.status, "confirmation_required", JSON.stringify(held.error ?? held));
     assert.deepEqual(held.confirmation.reasons.map((r) => r.rule).sort(), [...rules].sort());
-    const out = await exec(code, { confirm: held.confirmation.id, idempotencyKey: held.idempotencyKey });
+    const out = await exec(code, { confirm: held.confirmation.id, idempotencyKey: held.idempotencyKey }, from);
     assert.equal(out.status, "completed", JSON.stringify(out.error ?? out.confirmation ?? out));
-    const reused = await exec(code, { confirm: held.confirmation.id, idempotencyKey: held.idempotencyKey });
+    const reused = await exec(code, { confirm: held.confirmation.id, idempotencyKey: held.idempotencyKey }, from);
     assert.notEqual(reused.status, "completed", "a confirmation works once");
     return out.result;
   };
   const stored = async (shareId) => slates.findOne({ shareId });
   const texts = async () => (await stored("canvas")).nodes.map((n) => n.options.text);
-  return { client, exec, ok, confirmed, called, stored, texts, invites, transfers, deckRow, restyles, planned, comments, deletedSlates, protections, handedOff, projectsWorld, rooms, roomFiles, rosterStore };
+  return { client, exec, ok, confirmed, called, stored, texts, invites, transfers, deckRow, restyles, planned, comments, deletedSlates, protections, handedOff, projectsWorld, rooms, roomFiles, rosterStore, connect, people, accountLog };
 }
 
 // Every canvas edit names the revision it was made on (required since release/agentic): the
@@ -747,7 +787,7 @@ test("canvas edits change exactly the notes they name, and only when saved", asy
 });
 
 test("every client method succeeds against the app, and refusals keep status, code and details", async (t) => {
-  const { ok, exec, confirmed, called, stored, texts, invites, transfers, deckRow, restyles, planned, comments, deletedSlates, protections, handedOff, projectsWorld, rooms, roomFiles, rosterStore } = await instance(t);
+  const { ok, exec, confirmed, called, stored, texts, invites, transfers, deckRow, restyles, planned, comments, deletedSlates, protections, handedOff, projectsWorld, rooms, roomFiles, rosterStore, connect, people, accountLog } = await instance(t);
 
   const created = await ok(`return slatebox.slates.create({ brief: "Request -> Review", kind: "diagram" })`);
   assert.equal(created.shareId, "created");
@@ -1129,6 +1169,11 @@ return { count: list.walkthroughs.length, summary: one.summary, said: one.chapte
   const [free] = (await ok(`return slatebox.pictures.search({ q: "lighthouse", shareId: "canvas" })`)).pictures;
   assert.equal(free.credit.license, "CC0 1.0");
   assert.ok((await ok(`return slatebox.slates.addPicture({ shareId: "canvas", pictureId: "cma:1" })`)).nodeId);
+  // cutting a photo out happens in a person's browser: the answer is the link (on where the server names the folder of its files)
+  process.env.SLATEBOX_CUTOUT_DIR = "/srv/cutout";
+  t.after(() => { delete process.env.SLATEBOX_CUTOUT_DIR; });
+  const cut = await ok(`return slatebox.pictures.cutOut({ shareId: "canvas" })`);
+  assert.deepEqual([cut.done, cut.photos.length > 0, cut.photos.every(({ url }) => /\/canvas\/canvas\?/.test(url))], [false, true, true], JSON.stringify(cut));
   const fonts = await ok(`return slatebox.fonts.list({ q: "tall poster", limit: 3 })`);
   assert.equal(fonts.fonts.length, 3);
   await confirmed(`return slatebox.photoLinks.start({ shareId: "canvas" })`, ["widens_access"]);
@@ -1264,6 +1309,39 @@ return slatebox.library.saveDraft({ shareId, title: "Probe triage", summary: "So
   ]) {
     const refusedWrite = await exec(`return slatebox.${call}`);
     assert.deepEqual([refusedWrite.status, refusedWrite.error.status, refusedWrite.error.code, refusedWrite.error.details?.requiredScope], ["failed", 403, "insufficient_scope", "ai:admin"], call);
+  }
+
+  // Turned-off accounts (a self-hosted server's administrator) and the cut-out, by who may not: a student, a teacher of another
+  // school, and a guest, who has no token. The first two hold the scopes, so it is the app's own rule that refuses, a yes given
+  // or not; and nothing about the accounts or the photos is in the answer.
+  {
+    const refusals = async (from, code) => {
+      let out = await exec(`return slatebox.${code}`, {}, from);
+      if (out.status === "confirmation_required") out = await exec(`return slatebox.${code}`, { confirm: out.confirmation.id, idempotencyKey: out.idempotencyKey }, from);
+      assert.doesNotMatch(JSON.stringify([out.result ?? null, out.error]), /nia|ola@|example\.test|cutout=|photos/, code);
+      return [out.status, out.error?.status, out.error?.code];
+    };
+    const [student, otherTeacher, guest, admin] = [await connect("student-token"), await connect("other-teacher-token"), await connect("no-token"), await connect("admin-token")];
+    for (const call of ["accounts.turnedOff({})", "accounts.turnOn({ userId: \"nia\" })"]) {
+      const scope = call.startsWith("accounts.turnOn(") ? "ai:admin" : "ai:admin:read";
+      const plain = await exec(`return slatebox.${call}`);
+      assert.deepEqual([plain.error.status, plain.error.code, plain.error.details?.requiredScope], [403, "insufficient_scope", scope], call);
+      for (const from of [student, otherTeacher]) assert.deepEqual(await refusals(from, call), ["failed", 403, "forbidden"], call);
+      assert.deepEqual(await refusals(guest, call), ["failed", 401, "unauthorized"], call);
+    }
+    // (a private slate says "forbidden" to whoever has an account and no place on it)
+    for (const from of [student, otherTeacher]) assert.deepEqual(await refusals(from, `pictures.cutOut({ shareId: "canvas" })`), ["failed", 403, "forbidden"]);
+    assert.deepEqual(await refusals(guest, `pictures.cutOut({ shareId: "canvas" })`), ["failed", 401, "unauthorized"]);
+    assert.equal([...people.values()].filter((user) => user.isDisabled).length, 3, "nobody was turned on");
+
+    const list = async () => { const out = await exec("return slatebox.accounts.turnedOff({})", {}, admin); assert.equal(out.status, "completed", JSON.stringify(out.error)); return out.result.accounts; };
+    const before = await list();
+    assert.deepEqual(before.map(({ userId, email, canTurnOn }) => [userId, email, canTurnOn]), [["nia", "nia@example.test", true], ["ola", "ola@example.test", true], ["tom", "tom@example.test", false]]);
+    assert.ok(before.every(({ words }) => words.length > 20) && /Printers Guild/.test(before[1].words), JSON.stringify(before));
+    const on = await confirmed(`return slatebox.accounts.turnOn({ email: "ola@example.test" })`, ["widens_access"], admin);
+    assert.deepEqual(on, { userId: "ola", on: true, teams: 1, mode: "save" });
+    assert.deepEqual((await list()).map(({ userId }) => userId), ["nia", "tom"]);
+    assert.deepEqual(accountLog, [{ action: "account.turnedOn", target: { type: "person", id: "ola" }, orgId: "crew" }]);
   }
 
   // Public course caps (2026-12-03): the course builder caps are the admin toolset's, refused by scope for this
