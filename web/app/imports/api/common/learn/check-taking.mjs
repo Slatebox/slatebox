@@ -68,7 +68,7 @@ export function unansweredBoard(board) {
  */
 export function questionsToShow(boards) {
   const checks = (Array.isArray(boards) ? boards : []).filter((board) => checkQuestions(board) && quizAnswerRule(board))
-  // Several checks on one slate: the strip can't tell which one is looked at, so it shows none instead of another one's question.
+  // Several checks at once: none, never one check's question over another. The strip asks for the one somebody is at (quizAt).
   if (checks.length > 1) return []
   return checks.flatMap((board) => {
     const named = new Map((board.lanes ?? []).map((lane) => [lane.id, String(lane.label ?? '')]))
@@ -77,6 +77,18 @@ export function questionsToShow(boards) {
       .filter(({ prompt }) => prompt && !said.includes(prompt.trim()) && !said.includes(prompt.slice(0, 120).trim()))
       .map(({ prompt, lanes, labels }) => ({ prompt, columns: (labels ?? []).map((label, i) => [named.get(lanes?.[i]), label]).filter(([lane, label]) => lane && label && lane !== label).map(([lane, label]) => `${lane}: ${label}`) }))
   })
+}
+
+/** The least share of a quiz, or of the screen it fills, for somebody to be at it. */
+const AT_QUIZ = 0.2
+/**
+ * Which of a slate's quizzes somebody looking at the slate is at: the one that fills most of the screen, or null when none
+ * is really in view. `boards`: [{ boardId, board, seen, all }], what of the board is on the screen and all of it, and `screen`,
+ * each an area in px. A quiz whose question its board says already counts too, so another's never stands over it.
+ */
+export function quizAt(boards, screen) {
+  const inView = boards.filter(({ board, seen, all }) => checkQuestions(board) && quizAnswerRule(board) && seen > 0 && (seen >= AT_QUIZ * all || seen >= AT_QUIZ * screen))
+  return inView.reduce((most, one) => (!most || one.seen > most.seen ? one : most), null)?.boardId ?? null
 }
 
 /** The board as this learner sees one question of it: their chips where they put them, ringed once graded. `submitted`: their attempt is in. */

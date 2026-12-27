@@ -105,7 +105,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Octagon in the shape menu adds an octagon again.** A click on it added nothing, and gave no message. An icon whose outline begins
   with spaces or a line break is added too.
 - **A quiz you can edit shows its question.** Only its columns and answer cards were on the slate, and nothing said what was asked. The
-  question now stands in a strip above the board, with what each column means.
+  question now stands in a strip above the board, with what each column means. On a slate of several boards it is the question of
+  the quiz in view, with that quiz's name.
 - The label of a note that opens another slate no longer says "0 notes" for a slate with only a quiz or another board.
 - **After a team is moved or imported, a link from one of its slates to another opens that slate on the new server.** It pointed to the
   old server, at an address that isn't there. In teams that moved earlier, such a link in a note opens the right slate too. Links with

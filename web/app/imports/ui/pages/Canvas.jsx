@@ -2886,7 +2886,7 @@ export default function Canvas() {
             )}
             {/* The same check opened by someone who edits it: what it asks (its board shows the columns alone). */}
             {boardLoaded && workshopSlate && !asEmbed && !overlayKind && slate.current && !learnMode.projectId && !checkTaking?.taking && !nativeBoard?.library?.mode && (
-              <React.Suspense fallback={null}><QuestionStrip shareId={id} top={trailOn && (slateTrail.trail.length > 1 || slateTrail.links.length > 0) ? 52 : 12} /></React.Suspense>
+              <React.Suspense fallback={null}><QuestionStrip shareId={id} canvas={canvasRef.current} top={trailOn && (slateTrail.trail.length > 1 || slateTrail.links.length > 0) ? 52 : 12} /></React.Suspense>
             )}
             <Beside again={id}>
             {trailOn && !phone && <DrillHint canvas={canvasRef.current} v2={slate.current.v2} status={slateTrail.status} origins={slateTrail.origins} />}
