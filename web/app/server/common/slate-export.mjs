@@ -12,7 +12,7 @@ import { pptxInWorker, PptxWorkerError, PPTX_TIMEOUT_MS } from './pptx-worker.mj
 import { boxesMeet, exportFileName, PNG_SCALES, slatePages, SMALLER_TILES_NOTE } from '../../imports/api/common/export-layout.mjs'
 import { slidePage } from '../../imports/ui/components/presentations/presentationCamera.mjs'
 import { MOST_WORK, passesOver, textWork } from './set-text.mjs'
-import { lettersNote, pictureBounds, slateSvgSteps, withLines, wordlessIn } from './slate-export-svg.mjs'
+import { labelLacks, lettersNote, lineGeometry, noteSvg, pictureBounds, slateSvgSteps, withLines, wordlessIn } from './slate-export-svg.mjs'
 import { leftOutOf } from './left-out.mjs'
 import { fontsMissing } from './note-fonts.mjs'
 import { lighterWhenSlow } from './lighter-picture.mjs'
@@ -214,6 +214,20 @@ export function withinPixelBudget(pages, budget = PDF_PIXEL_BUDGET) {
 // The most of its minute a file's pages may spend on such letters, in µs.
 const MOST_PAGES_WORK = 40e6
 const ONE_PASS = { width: 1, height: 1 }
+/**
+ * The picture with what no font of ours holds (its lacking letters) told only of the notes and line labels these pages show:
+ * a note hidden in every step of a presentation says nothing of what is in it. hides: notes left out, by page.
+ */
+export function shownLetters(picture, pages, hides = []) {
+  if (!picture.lacking) return picture
+  // (a page that leans shows a little past its frame)
+  const seen = (box, ...ids) => pages.some(({ frame, roll }, i) => !ids.some((id) => hides[i]?.has(id)) && boxesMeet(box, frame, roll ? Math.hypot(frame.width, frame.height) / 2 : 0))
+  const notes = picture.nodes.filter((node) => seen({ x: node.x, y: node.y, width: node.w, height: node.h }, node.id)).map((node) => [...noteSvg(node, picture).lacks])
+  const at = new Map(lineGeometry(picture).filter(({ labelAt }) => labelAt).map(({ id, labelAt, labelWidth }) => [id, { x: labelAt.x - labelWidth / 2, y: labelAt.y, width: labelWidth, height: 0 }]))
+  const labels = (picture.lines || []).filter((line) => line.label && at.has(line.id) && seen(at.get(line.id), line.from, line.to)).map((line) => labelLacks(line.label))
+  return { ...picture, lacking: { notes: notes.filter((all) => all.length), labels: labels.filter((all) => all.length) } }
+}
+
 /** Pages whose words alone would outlast the export's minute are refused before the first is drawn. hides: notes left out, by page. */
 function refuseLong(picture, pages, hides = []) {
   // (a slate whose letters our own fonts all hold, slatePicture says, has none of them)
@@ -361,7 +375,7 @@ export async function exportDeckFile(picture, steps, { format = 'pdf', captionAs
       ? await buildPptx(pictures, { title, date, timeoutMs: Math.min(PPTX_TIMEOUT_MS, deadline - now()) })
       : await picturesToPdf(pictures, { title, date }))
     const [width, height] = pictures[0].size
-    return { bytes: file, mimeType: MIME[format], fileName: exportFileName(name, shareId, format, 'presentation'), pages: pictures.length, width, height, warnings: [...await warningsOf(picture), ...wordlessWarnings(picture), ...slowWarnings(drawn), ...leftOutWarnings(picture, link, { slow: drawn.left })] }
+    return { bytes: file, mimeType: MIME[format], fileName: exportFileName(name, shareId, format, 'presentation'), pages: pictures.length, width, height, warnings: [...await warningsOf(shownLetters(picture, budgeted, hides)), ...wordlessWarnings(picture), ...slowWarnings(drawn), ...leftOutWarnings(picture, link, { slow: drawn.left })] }
   } catch (error) {
     throw renderProblem(error, DECK_HELPS)
   }

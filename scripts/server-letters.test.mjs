@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url'
 import { breaksOf, familiesOf, hanLanguage, inColor, isFromRight, languageOf, lettersOf, mayRunWide, widthOfLetters } from '../web/app/server/common/letters.mjs'
 import { renderInChild, renderSvgToPng } from '../web/app/server/common/render-svg.mjs'
 import { fontEnv, holderOf, rangesOf, serverLetters } from '../web/app/server/common/server-letters.mjs'
-import { exportDeckFile, exportSlateFile } from '../web/app/server/common/slate-export.mjs'
+import { exportDeckFile, exportSlateFile, shownLetters } from '../web/app/server/common/slate-export.mjs'
 import { signedOffPicture, slateSvg as signedOffSvg, wrapText } from '../web/app/server/attestations/render.mjs'
 import { labelLacks, lettersNote, noteSvg, slateSvg } from '../web/app/server/common/slate-export-svg.mjs'
 import { wrapWords } from '../web/app/server/common/note-words.mjs'
@@ -315,6 +315,18 @@ test('an export says which letters it lacks: in a PNG or PDF those the server la
   assert.match(await lettersNote(picture, holding(() => true, { svg: true })), /^2 notes have letters or emoji .*\(🚀 세 계\)\. An SVG keeps them as text, drawn by the fonts of the device that opens it\.$/)
   assert.match(await lettersNote(lacking({ ...notesOf('a', 'b'), lines: [{ id: 'l', from: 'n0', to: 'n1', label: '次へ' }] }), holding(() => false)), /^1 line label has letters/)
   assert.match((await exportSlateFile(picture, { format: 'svg' })).warnings.join(' '), /^2 notes have/)
+})
+
+test('a presentation names only letters its pages show: none of a note hidden in every step, of a line to it, or of one out of sight', async () => {
+  const none = holding(() => false), picture = lacking({ ...notesOf('計画', '秘密', 'Plain', '遠足'), lines: [{ id: 'l', from: 'n0', to: 'n1', label: '次へ' }] })
+  const near = { frame: { x: 0, y: 0, width: 300, height: 265 } }, said = (hides, pages = hides.map(() => near)) => lettersNote(shownLetters(picture, pages, hides.map((ids) => new Set(ids))), none)
+  assert.match(await said([['n1'], ['n1', 'n2']]), /^1 note has letters or emoji .*\(計 画\)/)
+  assert.match(await said([['n1'], []]), /^2 notes and 1 line label have .*\(計 画 秘 密 次 へ\)/, 'shown in one step is shown')
+  assert.equal(await said([['n0', 'n1']]), null)
+  assert.match(await said([['n0', 'n1']], [{ frame: { x: 0, y: 0, width: 300, height: 400 } }]), /^1 note has .*\(遠 足\)/)
+  // the file itself says it so
+  const made = await exportDeckFile(picture, [{ box: near.frame, hide: ['n1'] }], { format: 'pdf' })
+  assert.ok(made.warnings.every((one) => !/[秘密次へ]/.test(one)), made.warnings.join(' | '))
 })
 
 test('a server with no such fonts still exports, and says what the file lacks', () => {
