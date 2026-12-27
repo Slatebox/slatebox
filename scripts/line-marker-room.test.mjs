@@ -26,7 +26,8 @@ test('a marker dragged along its line is saved by its board and told to nobody i
   const page = await browser.newPage({ viewport: { width: 1200, height: 800 } })
   await page.goto(`http://127.0.0.1:${listener.address().port}/`)
   await page.evaluate(async () => {
-    const [{ Slate }, { attachWorkshop }] = await Promise.all([import('slateboxjs'), import('slateboxjs/workshops/model'), import('slateboxjs/workshops/behaviour')])
+    // (the board's kit and its rules, as the canvas loads them for a slate that holds a line)
+    const [{ Slate }, { attachWorkshop }, { kitFor }] = await Promise.all([import('slateboxjs'), import('slateboxjs/workshops/model'), import('slateboxjs/boards'), import('slateboxjs/boards/axis'), import('slateboxjs/workshops/behaviour')])
     const set = { by: 'own', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }
     const board = { version: 1, kind: 'axis', title: 'How many?', axis: { scale: 'linear', min: 0, max: 100, unit: 'number', tick: 10, mode: 'estimate' }, lanes: [{ id: 'line', label: 'Your estimate' }, { id: 'side', label: 'Your number' }],
       cards: [{ id: 'guess', label: 'My number', laneId: 'side' }], behaviour: { version: 1, rev: 1, rules: [{ id: 'a', kind: 'answer', on: true, severity: 'warn', set, questions: [{ qid: 'q', type: 'estimate', keyRef: 'k1' }] }] } }
@@ -35,7 +36,7 @@ test('a marker dragged along its line is saved by its board and told to nobody i
     window.sent = []; window.saved = []
     const send = slate.collab.send.bind(slate.collab)
     slate.collab.send = (pkg, ...rest) => { window.sent.push(JSON.stringify(pkg)); return send(pkg, ...rest) }
-    const live = attachWorkshop(slate, board, { origin: { x: 0, y: 200 }, onChange: (next) => { window.saved.push(next.cards[0]); return true } })
+    const live = attachWorkshop(slate, board, { origin: { x: 0, y: 200 }, kit: kitFor('axis'), onChange: (next) => { window.saved.push(next.cards[0]); return true } })
     await live.whenDrawn(); slate.fitToContent(); window.slate = slate
   })
   await page.waitForTimeout(800)
