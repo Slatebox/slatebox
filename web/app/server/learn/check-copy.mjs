@@ -2,7 +2,7 @@
 // its board keeps back until it is answered (imports/api/common/waiting-notes.mjs) are not sent to them: they come once this
 // person has submitted an attempt that answers the board, and from then on whenever they open it. Nothing is stored for it.
 //   who takes it   whoever may not edit the slate, and an editor whose page came from the course (?learn=<projectId>)
-//   where          each board that somebody answers for themselves (isCheck), and every board of a slate that is a check step
+//   where          each board that somebody answers for themselves (isGraded), and every board of a slate that is a check step
 //                  of its own project's course; what any other board keeps back, its page shows as soon as it is played
 //   by what        this person's own answers alone. Where the chips lie on the stored slate (its author tried the quiz) says
 //                  nothing: whoever only reads gets the slate as everybody starts it (start), before any other rule is asked
@@ -10,7 +10,7 @@
 import { applyPlacements, revealRule } from 'slateboxjs/workshops/model'
 import { revealDue } from 'slateboxjs/workshops/learn'
 import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
-import { isCheck, startingBoard, submittedBoard, unansweredBoard } from '../../imports/api/common/learn/check-taking.mjs'
+import { isGraded, startingBoard, submittedBoard, unansweredBoard } from '../../imports/api/common/learn/check-taking.mjs'
 import { waitingNotes, waitingOn } from '../../imports/api/common/waiting-notes.mjs'
 import { holdsExplanations, unexplainedBoard } from '../common/quiet-boards.mjs'
 import { slateForReader } from '../common/slate-for-reader.mjs'
@@ -46,9 +46,9 @@ export function asStarted(slate, start = startingBoard) {
  * they lay then; and the words of a note a quiz keeps back among the notes that were cards once (trades).
  */
 function withoutSteps(slate) {
-  const records = [slate.creative, ...Object.values(slate.boards || {})], tells = (board) => isCheck(board) || holdsExplanations(board)
+  const records = [slate.creative, ...Object.values(slate.boards || {})], tells = (board) => isGraded(board) || holdsExplanations(board)
   if (!records.some((record) => tells(record?.model?.workshop) || tells(record?.undo?.workshop))) return slate
-  const quizzes = records.map((record) => record?.model?.workshop).filter(isCheck)
+  const quizzes = records.map((record) => record?.model?.workshop).filter(isGraded)
   const kept = new Set(quizzes.flatMap(waitingOn))
   const clean = (record) => {
     const { undo, trades, ...stays } = record ?? {}, leaves = undo && (tells(stays.model?.workshop) || tells(undo.workshop))
@@ -88,7 +88,7 @@ export function createCheckCopies({ driveOf, attempts, principalOf }) {
   async function keeping(slate) {
     const waits = slate ? slateBoards(asStarted(slate)).map((board) => ({ id: board.id, workshop: board.model.workshop, waiting: waitingOn(board.model.workshop) })).filter((board) => board.waiting.length) : []
     const drive = waits.length ? await courseOf(slate) : null
-    return { drive, boards: drive ? waits : waits.filter((board) => isCheck(board.workshop)) }
+    return { drive, boards: drive ? waits : waits.filter((board) => isGraded(board.workshop)) }
   }
   /** Whether the slate has a quiz, or is a check step, whose boards keep notes back from somebody who starts it. */
   const keepsNotes = async (slate) => (await keeping(slate)).boards.length > 0

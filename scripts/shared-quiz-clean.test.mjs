@@ -36,18 +36,26 @@ const quiz = (lie) => ({ version: 1, title: 'Guess', lanes: ['tray', 'yes', 'no'
     { id: 'r', kind: 'reveal', on: true, severity: 'warn', set, after: 'all-placed', notes: ['answer'] }] } })
 // a board that nobody answers for themselves: what it keeps back is everybody's once it is played
 const retro = (lie) => { const board = quiz(lie); return { ...board, behaviour: { ...board.behaviour, rules: [{ ...board.behaviour.rules[1], notes: ['other'] }] } } }
+// a graded question on a line (an estimate as a range): the author's own marker says where the answer lies
+const line = (tried) => ({ version: 1, kind: 'axis', title: 'How many?', axis: { scale: 'linear', min: 0, max: 90000, unit: 'people', tick: 1, mode: 'estimate', range: true }, lanes: [{ id: 'line', label: 'Your estimate' }, { id: 'side', label: 'Your range' }],
+  cards: [{ id: 'chip', label: 'My range', ...(tried ? { laneId: 'line', at: 48151, range: [48151, 48162] } : { laneId: 'side' }) }],
+  behaviour: { version: 1, rev: 1, rules: [
+    { id: 'a', kind: 'answer', on: true, severity: 'warn', set, questions: [{ qid: 'q', type: 'estimate', keyRef: 'k1', explain: 'Because of the giraffe' }] },
+    { id: 'r', kind: 'reveal', on: true, severity: 'warn', set, after: 'answer', notes: ['answer'] }] } })
+const MARKER = /48151|48162/
 const note = (id, text, lines = []) => ({ options: { id, text, xPos: 0, yPos: 0, width: 200, height: 80 }, relationships: { associations: lines } })
 const NODES = [note('intro', 'Your turn', [{ id: 'l1', parentId: 'intro', childId: 'answer', label: 'zanzibar line' }]), note('answer', 'Quokka sales tripled'), note('other', 'Plain giraffes')]
 // what the board remembers of its author: the step before (undo) and the notes that were cards on it once (trades)
 const record = (workshop) => ({ revision: 3, model: { kind: 'workshop', version: 1, workshop }, undo: { revision: 3, by: 'owner', workshop: { ...workshop, title: 'Zanzibar before', cards: workshop.cards.map((card) => ({ ...card, laneId: 'no' })) } },
   trades: { answer: { r: 2, as: 'note', note: NODES[1] }, intro: { r: 2, as: 'note', note: NODES[0], lines: [{ parentId: 'intro', childId: 'answer', label: 'zanzibar line' }] }, gone: { r: 1, as: 'card' } } })
+const lineRecord = (tried) => ({ revision: 3, model: { kind: 'workshop', version: 1, workshop: line(tried) }, undo: { revision: 3, by: 'owner', workshop: { ...line(tried), title: 'Zanzibar before' } } })
 const stored = (id, more) => ({ _id: id, shareId: `share${id}`, userId: 'owner', orgId: 'A', sharingRevision: 1, revision: 1, nodes: NODES, nativeCanvasDrawing: true, options: { id, name: 'Quiz', isPublic: true, staticImage: `https://files.x.example/${id}_1.png` }, isPublic: true, ...more })
 beforeEach(async () => {
   meteor.resetDb()
   await db.organizations.insertMany([{ _id: 'A', name: 'Team A' }, { _id: 'B', name: 'Team B' }])
   const person = (_id, orgId) => ({ _id, orgId, teams: [{ orgId, via: 'invite' }], isAnonymous: false, emails: [{ address: `${_id}@x.example`, verified: true }], profile: { firstName: _id } })
   await db.users.insertMany([person('owner', 'A'), person('sue', 'B'), { _id: 'gus', isAnonymous: true, profile: {} }])
-  await db.slates.insertMany([stored('quiz', { creative: record(quiz('yes')) }), stored('retro', { creative: { revision: 1, model: { kind: 'workshop', version: 1, workshop: retro('yes') } } }),
+  await db.slates.insertMany([stored('line', { creative: lineRecord(true) }), stored('quiz', { creative: record(quiz('yes')) }), stored('retro', { creative: { revision: 1, model: { kind: 'workshop', version: 1, workshop: retro('yes') } } }),
     stored('beside', { creative: { revision: 1, model: { kind: 'workshop', version: 1, workshop: retro('yes') } }, boards: { b2: { ...record(quiz('yes')), origin: { x: 900, y: 0 } } } })])
 })
 const as = (userId) => ({ userId, connection: { id: `c-${userId}`, clientAddress: '127.0.0.1' } })
@@ -59,16 +67,16 @@ const run = async (userId, id, input) => (await registry.run(caller(userId), id,
 const lie = (value) => { const all = []; const go = (one) => { if (one && typeof one === 'object') { if (Array.isArray(one.cards)) for (const card of one.cards) if (/^chip/.test(card?.id)) all.push(card.laneId); Object.values(one).forEach(go) } }; go(value); return [...new Set(all)] }
 const READERS = [null, 'gus', 'sue']
 
+const waysTo = (who, id = 'quiz') => ({
+  'the slate as it is opened': () => open(who, id),
+  'its boards, as they change': () => boards(who, id),
+  'the slate a step of a presentation opens': () => meteor.call('presentations.stepSlate', as(who), { shareId: `share${id}` }),
+  ...(who && { 'an agent\'s or a program\'s read of it': () => run(who, 'slates.get', { shareId: `share${id}`, include: 'full' }), 'its Mermaid text': () => run(who, 'slates.exportMermaid', { shareId: `share${id}` }) }),
+})
 test('each way a reader comes by the quiz sends it as it starts, without the words it keeps back', async () => {
   const gave = {}
   for (const who of READERS) {
-    const ways = {
-      'the slate as it is opened': () => open(who),
-      'its boards, as they change': () => boards(who),
-      'the slate a step of a presentation opens': () => meteor.call('presentations.stepSlate', as(who), { shareId: 'sharequiz' }),
-      ...(who && { 'an agent\'s or a program\'s read of it': () => run(who, 'slates.get', { include: 'full' }), 'its Mermaid text': () => run(who, 'slates.exportMermaid', {}) }),
-    }
-    for (const [way, ask] of Object.entries(ways)) {
+    for (const [way, ask] of Object.entries(waysTo(who))) {
       const answer = await ask(), text = JSON.stringify(answer)
       assert.ok(way === 'its boards, as they change' || text.includes('Your turn'), `${way}: ${who} is sent the slate`)
       const said = [...(WORD.test(text.replace(/Plain giraffes/g, '')) ? ['words'] : []), ...lie(answer).filter((lane) => lane !== 'tray').map((lane) => `chips in ${lane}`)]
@@ -76,6 +84,33 @@ test('each way a reader comes by the quiz sends it as it starts, without the wor
     }
   }
   assert.deepEqual(gave, {})
+})
+
+test('a graded question on a line: each way sends it with no marker on it, without the words it keeps back', async () => {
+  const gave = {}
+  for (const who of READERS) for (const [way, ask] of Object.entries(waysTo(who, 'line'))) {
+    const text = JSON.stringify(await ask())
+    assert.ok(way === 'its boards, as they change' || text.includes('Your turn'), `${way}: ${who} is sent the slate`)
+    const said = [...(WORD.test(text.replace(/Plain giraffes/g, '')) ? ['words'] : []), ...(MARKER.test(text) ? ['the marker'] : [])]
+    if (said.length) gave[`${way}: ${who ?? 'nobody signed in'}`] = said
+  }
+  const slate = await db.slates.findOne({ _id: 'line' }), said = (value) => WORD.test(JSON.stringify(value).replace(/Plain giraffes/g, '')) || MARKER.test(JSON.stringify(value))
+  const { shareId } = await run('sue', 'slates.copy', { shareId: 'shareline' })
+  if (said(await db.slates.findOne({ shareId }))) gave['a reader\'s copy'] = true
+  if (said(canvasShellBoard(await checkCopies.start(slate)) ?? {})) gave['the first picture'] = true
+  assert.deepEqual(gave, {})
+  assert.deepEqual((await open('gus', 'line')).slateBase.creative.model.workshop.cards, line(false).cards, 'the marker lies where every reader finds it')
+  assert.deepEqual((await open('owner', 'line')).slateBase.creative, slate.creative, 'whoever may edit it has it as it is stored')
+})
+
+test('a check step of a course on a line: its author\'s marker answers it for nobody', async () => {
+  await db.slates.updateOne({ _id: 'line' }, { $set: { projectId: 'drive' } })
+  await db.projects.insertOne({ _id: 'drive', rootId: 'drive', parentId: null, ownerId: 'owner', orgId: 'A', name: 'Course', course: { title: 'Course', published: true, path: [{ stepId: 'c', kind: 'check', slateId: 'line', shareId: 'shareline' }] } })
+  const slate = await db.slates.findOne({ _id: 'line' })
+  assert.deepEqual([...await checkCopies.hiddenFrom(slate, { _id: 'sue' }) ?? []], ['answer'])
+  assert.deepEqual([...await checkCopies.hiddenFrom(slate, { _id: 'owner' }, { canEdit: true, learn: 'drive' }) ?? []], ['answer'], 'nor for the author, who takes it from the course')
+  const page = await checkCopies.open(slate, { _id: 'sue' }), text = JSON.stringify(page.slate)
+  assert.ok(!MARKER.test(text) && !WORD.test(text.replace(/Plain giraffes/g, '')), 'what the page is sent')
 })
 
 test('nor does its first picture, the picture of its link, or a copy a reader makes', async () => {

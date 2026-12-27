@@ -48,7 +48,7 @@ export function submittedBoard(board) {
  * left them. A card that belongs to no question stays where it is. The same board when nothing has to move, and for a board
  * that is no graded check (it has no answer of one's own: where its cards are is everybody's).
  */
-export const startingBoard = (board) => (board?.quiz?.tray && quizAnswerRule(board) ? unansweredBoard(board) : board)
+export const startingBoard = (board) => (isGraded(board) ? unansweredBoard(board) : board)
 
 /**
  * Any board with questions, graded or not, with no answer on it yet: the chips of its questions in the tray, and on a line (a
@@ -56,8 +56,9 @@ export const startingBoard = (board) => (board?.quiz?.tray && quizAnswerRule(boa
  */
 export function unansweredBoard(board) {
   if (board?.kind === 'axis') {
-    const own = new Set(axisAnswerCards(board)), placed = (card) => own.has(card.id) && card.at !== undefined
-    return board.cards?.some(placed) ? { ...board, cards: board.cards.map((card) => { if (!placed(card)) return card; const { at: _at, ...rest } = card; return rest }) } : board
+    // (back beside the line as the engine puts one back, axis.ts axisPlace: a range or a row says where it lay too)
+    const own = new Set(axisAnswerCards(board)), placed = (card) => own.has(card.id) && (card.at !== undefined || card.range !== undefined), side = board.lanes?.[1]?.id
+    return board.cards?.some(placed) ? { ...board, cards: board.cards.map((card) => { if (!placed(card)) return card; const { at: _at, range: _range, row: _row, ...rest } = card; return { ...rest, ...(side && { laneId: side }) } }) } : board
   }
   const tray = board?.quiz?.tray, questions = tray ? checkQuestions(board) : null
   if (!questions) return board
@@ -87,6 +88,8 @@ export function questionsToShow(boards) {
 
 /** Whether a board is a knowledge check: it asks questions and has an answer rule (a poll has none). */
 export const isCheck = (board) => Boolean(checkQuestions(board) && quizAnswerRule(board))
+/** Whether somebody answers a board for themselves and is graded: a check, or a question on a line (a timeline, an estimate), which has no columns to answer in. */
+export const isGraded = (board) => Boolean(board && quizAnswerRule(board) && (checkQuestions(board) || board.kind === 'axis'))
 /** The least share of a quiz, or of the screen it fills, for somebody to be at it. */
 const AT_QUIZ = 0.2
 /**
