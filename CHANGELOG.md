@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Fixed
+## [2.80.2] - 2026-12-27
+
+### Highlights
+
+#### Fixed
 
 - **Your own clicks in Linear cards save.** Adding an issue, making one from a card, unbinding and Sync now were refused, and an
   issue you made could be in Linear although its card was not linked.
@@ -38,12 +42,27 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **self-host:** ten settings the documentation names no longer stop the container with "Unknown setting": `SLATEBOX_PRESENTATION_SOUND` and
   `SLATEBOX_MUSIC_GOOGLE_KEY` for music in presentations, and those for share of voice, the library's account, Canva and AWS.
 
-### Changed
+#### Changed
 
 - **A design's link shows each piece once.** Whoever opens the link of an invitation, a flyer or a post sees it in one size, not every
   size of it after the other. On a phone held upright that is the story, when it says everything the main size does. The back of a card,
   a page you added and any page with words or a picture of its own are still pages. A design that is published already changes when you
   publish it again, if its other sizes were made with this version.
+
+### Added
+
+- **design:** whoever opens a design's link gets each piece once, in the size that fits their screen ([e06aba6a](https://github.com/Slatebox/slatebox/commit/e06aba6a281d7afb9bc4df3290bcbcc9b06732ea))
+
+### Fixed
+
+- **self-host:** the image takes every setting the documentation promises ([2e5806f0](https://github.com/Slatebox/slatebox/commit/2e5806f014125c5396a89cec696a1c6b0b633184))
+- **design:** an agent checks and hands over the design it has waiting ([ab101959](https://github.com/Slatebox/slatebox/commit/ab1019591184f861acd0f08b03ee346c02612793))
+- **design:** a size with an arrow, words on a line or a drawing of its own is a page, and a renamed page keeps its sizes ([69163d26](https://github.com/Slatebox/slatebox/commit/69163d26e0e17ab1fdd9fdde77518599940caa93))
+- **sound:** both of two changes in one moment stay, the menu leaves room for the sheet, and "change the music" always has another piece ([c5a7df55](https://github.com/Slatebox/slatebox/commit/c5a7df556d8ac156ec990761bc646e63860a2b18))
+- **sound:** "another one" is another one, also where a server has only our four pieces, and calm is the calmest of them ([402394ae](https://github.com/Slatebox/slatebox/commit/402394ae7b0bc93fc75373275c1aacb3ac7ca725))
+- **linear:** a person's own click in Linear cards saves ([45e1fbaf](https://github.com/Slatebox/slatebox/commit/45e1fbaf0d860f841dd567a888ea3ab4b3f8070c))
+- **growth:** the save card waits while a guest presses one note after another ([4481ce75](https://github.com/Slatebox/slatebox/commit/4481ce7574dc48a03bd6f6f55b267d307f1c766c))
+- **linear:** what a person adds or makes in Linear cards is recorded as theirs, not as an agent's ([05fcf488](https://github.com/Slatebox/slatebox/commit/05fcf488a006ae9f42f16836389417543a528f70))
 
 ## [2.80.1] - 2026-12-27
 
@@ -6879,7 +6898,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.80.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.80.2...HEAD
+[2.80.2]: https://github.com/Slatebox/slatebox/compare/v2.80.1...v2.80.2
 [2.80.1]: https://github.com/Slatebox/slatebox/compare/v2.80.0...v2.80.1
 [2.80.0]: https://github.com/Slatebox/slatebox/compare/v2.79.2...v2.80.0
 [2.79.2]: https://github.com/Slatebox/slatebox/compare/v2.79.1...v2.79.2
