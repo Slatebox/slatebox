@@ -42,7 +42,23 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - Security fixes: update as soon as you can.
 
-#### Changed
+### Added
+
+- **A photo in a shape.** Press a photo on a page, then Crop: put it in a circle, an arch or a heart, give it rounded corners or torn
+  edges, or go back to straight ones. While you crop, Straighten turns the photo in its frame and Mirror flips it, on a phone too.
+  "Put the photo in a circle", "mirror it" and "straighten it a little" do the same in the chat. One Undo takes each back, also
+  when you do them right after one another. Swap the photo for another, and its shape and its mirror stay.
+- **Cut out a photo, on a server that has the files for it** (`docs/cut-out.md`). Press **Cut out** above a photo, or say "Remove the
+  background from this photo". The background goes, and you tidy the edge with a brush. One undo, or Put the original back, brings the
+  photo back. It all happens in your browser: the photo is sent nowhere to be cut out. The first time, it says how much it downloads
+  before it starts. Anyone who can open the slate can still find the original photo, and the card says so. Both go along when the
+  team moves to another server.
+  A self-hosted server names the folder of those files with `SLATEBOX_CUTOUT_DIR`.
+- **Slates that a move to Slatebox Cloud left out can be sent again.** On your own server, open On Slatebox Cloud, tick them and send:
+  they arrive in the same team with their versions, comments and presentations. If your team moved earlier and something stayed
+  behind, the administrator who moved it is told once, in the app.
+
+### Changed
 
 - **What you add in the first moment of a slate shows at once for everyone who has it open.** A note you added right as a slate opened was
   saved, but a page that was already open did not show it until it was loaded again. Words you change in that moment stay as you
@@ -58,6 +74,64 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A photo an app sends again because the server was busy counts once** toward the 60 an hour.
 - **A company's own server that restarts more than once a day renews its license and keeps its seats up to date.** Both now
   also happen ten minutes after a start, still once a day in all.
+- **Swap shows choices beside the drawing you have.** A press on Swap used to ask for another drawing without a word about it.
+  It now opens a panel: the drawing on the page beside what it could be, at the same size, with drawings of ours ready at once, a
+  photo of yours, or three new ones for what you say. A choice shows on the page before you decide, one Undo takes it back, and a
+  new drawing that looks almost like the old one is never offered. Nothing is drawn until you ask, and a canceled one costs nothing.
+  "Swap it for another", said about a photo, replaces that photo now; it used to add one more on top.
+- **Before and After, beside Keep.** When the agent proposes a change to what is on a slate, the canvas shows it in place, one switch
+  shows the slate as it was, and a line or two say what changes.
+- **A presentation gets pictures only when you ask for them.** An agent could look for photos, or make some, for steps nobody wanted a
+  picture on. Now it does so when you say it, such as "add photos to steps 2 to 5", and "no pictures" always holds.
+- **Taking back a synced or imported diagram gives back everything.** An agent can undo its own diagram import in one step, and every note
+  and line a sync removed returns exactly as it was, however unusual its size, font or color. What somebody changed since stays theirs, and
+  is listed. A note or line somebody deleted since stays deleted, however often the agent undoes and redoes. An agent's edit with very large
+  drawings is saved but can't be taken back this way: undo says so, and leaves older edits alone.
+- **An agent's undo takes back the last edit it made to the canvas, never two at once.** When that edit has nothing left to take back, the
+  agent is told so and nothing changes. The edit before it goes only when the agent asks again. (A board an agent added has its own undo.)
+- **A synced diagram says when a locked note stayed.** It is never changed or removed, and when the diagram drops it, its lines stay too. A
+  new line that starts at a locked note is not drawn, and the answer says so. A sync changes only the line the diagram names, not another
+  between the same two notes.
+
+### Fixed
+
+- **On a narrow phone the 3D button is whole on a slate with a design.** The picture of who is here covered its left side.
+- **A design still plays page by page while people join by phone.** With a room open, Present went through its small steps, the join
+  card among them. Now the card comes first, by itself, and then each page once.
+- **The room's code no longer covers the presenter's bar.** It stands above the bar, on a phone too.
+- **The version you present is the one that is saved and published.** When a new version was made just as you opened Present, or you
+  picked another one right after publishing, the version before could come back by itself, and Publish then published that one.
+- **A note you add never lands on another one.** On a phone the tenth note hid the ninth. Now a new note takes the nearest clear place, and
+  where the screen is full the view moves just far enough to show it.
+- **A note changed to Line and then to another shape gets its own border and shadow back.** It kept the line's gray border.
+- **One thing at a time while you change a photo or a drawing.** "2 people worked on this together" and the question what a new photo
+  shows wait while you crop, swap, cut out or have a dialog open, and come back afterwards, with what you had typed.
+- **On a phone, cropping has the foot of the screen to itself,** with one Done. On a phone held sideways, Swap keeps its two pictures in
+  sight, the zoom buttons sit in the corner, and Ask Slatebox has room for the conversation.
+- **Swap says Before and New, then Before and Now.** What was on the page used to be called "Now" until you chose.
+- **Buttons of the design tools are called what they show,** so "press Cancel" works by voice.
+- **Ask Slatebox stays closed when you reload a slate on which you closed it.**
+- **Every quiz on a slate can be taken.** On a slate with two quizzes a visitor could answer and hand in the first one only, and its
+  buttons stood over the second too. Each quiz now has its own answers and result, and the strip over the slate belongs to the
+  quiz in view, with that quiz's name and question.
+- **After a team is moved or imported, a link from one of its slates to another opens that slate on the new server.** It pointed to the
+  old server, at an address that isn't there. In teams that moved earlier, such a link in a note opens the right slate too. Links with
+  a key from the Share window still open the old server; the report says how many there are.
+- **Ask for a cloud, a cross, a speech bubble or a two-way arrow and you get it.** An agent could name only some of the shapes the shape
+  menu has: "make it a cloud" was refused, or changed nothing. The menu's names work now too, such as rhombus and right arrow.
+  In Ask Slatebox these shapes are as tall as their words need.
+- **Google Drive's sign-in broken off half way no longer ends Google Classroom.** Both stand on one permission at Google. When Drive's box is
+  left empty, Classroom and a Drive connected earlier go on working.
+- **A Gamma presentation whose making was cut short by a restart says so.** Its card and its note said "Making it..." forever. Now they
+  say that Slatebox stopped checking, and where to look for it.
+- **A Gamma presentation still being made is no longer called done.** The list on Gamma's chip, and the card in the menu it was started
+  from, said "Done" as soon as you approved it. They now say that it is being made, or that Slatebox stopped waiting, and why.
+- **The first diagram link opened after an update is as quick to edit as the ones after it.** The server stopped for about 3 seconds to
+  find and pack the canvas's code. The image has it packed already.
+- **A font that can't be loaded is named.** The canvas says which one, and which font its words are shown in, for example "Poppins could not
+  be loaded, so its words are shown in Arial." The note keeps the font it was given.
+- **An invitation to a team that is being deleted.** If you accept it in that very moment, Slatebox now says that the invitation is no
+  longer open. Before, you could end up in a team that was gone; whoever did is taken out of it by itself, and their slates stay as they are.
 
 ### Fixed
 
@@ -76,23 +150,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **You present a design the way its link shows it.** Present on an invitation, a flyer or a post went through every size of it. Now each
   piece plays once, and a design of one page has no counter and nothing to play. The other sizes are on the slate as before, and a page
   you added, a page put in 3D and steps you changed by hand play as you made them.
-- **A presentation gets pictures only when you ask for them.** An agent could look for photos, or make some, for steps nobody wanted a
-  picture on. Now it does so when you say it, such as "add photos to steps 2 to 5", and "no pictures" always holds.
 - **An empty photo place is named before a design goes out.** At Publish and at Download, Slatebox says which one, for example "The photo
   place on page 2 is still empty.", with one press that goes there and one that goes on anyway. It never stops you.
 - **More, in a presentation, is tidier.** The four share buttons stand in one row, and the window no longer lies over the counter.
 - **A certificate, a menu, a flyer or a business card comes on real paper.** When you name no size, the agent's draft is Letter (a
   certificate lies on its side), or 3.5 x 2 inches for a business card. Before, a certificate could come out 11 x 11.5 inches, which no
   printer has.
-- **Taking back a synced or imported diagram gives back everything.** An agent can undo its own diagram import in one step, and every note
-  and line a sync removed returns exactly as it was, however unusual its size, font or color. What somebody changed since stays theirs, and
-  is listed. A note or line somebody deleted since stays deleted, however often the agent undoes and redoes. An agent's edit with very large
-  drawings is saved but can't be taken back this way: undo says so, and leaves older edits alone.
-- **An agent's undo takes back the last edit it made to the canvas, never two at once.** When that edit has nothing left to take back, the
-  agent is told so and nothing changes. The edit before it goes only when the agent asks again. (A board an agent added has its own undo.)
-- **A synced diagram says when a locked note stayed.** It is never changed or removed, and when the diagram drops it, its lines stay too. A
-  new line that starts at a locked note is not drawn, and the answer says so. A sync changes only the line the diagram names, not another
-  between the same two notes.
 
 #### Fixed
 
@@ -107,21 +170,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Octagon in the shape menu adds an octagon again.** A click on it added nothing, and gave no message. An icon whose outline begins
   with spaces or a line break is added too.
 - **A quiz you can edit shows its question.** Only its columns and answer cards were on the slate, and nothing said what was asked. The
-  question now stands in a strip above the board, with what each column means. On a slate of several boards it is the question of
-  the quiz in view, with that quiz's name.
-- **Every quiz on a slate can be taken.** On a slate with two quizzes a visitor could answer and hand in the first one only, and its
-  buttons stood over the second too. Each quiz now has its own answers and result, and the strip over the slate belongs to the
-  quiz in view.
+  question now stands in a strip above the board, with what each column means.
 - The label of a note that opens another slate no longer says "0 notes" for a slate with only a quiz or another board.
-- **After a team is moved or imported, a link from one of its slates to another opens that slate on the new server.** It pointed to the
-  old server, at an address that isn't there. In teams that moved earlier, such a link in a note opens the right slate too. Links with
-  a key from the Share window still open the old server; the report says how many there are.
 - **An agent adds an icon beside a heading only when it found one that draws.** Before, an icon search that found nothing
   still left a small note with no icon, showing only the word "Node". A heading whose icon was not found takes the slate's
   shape, or a plain rounded box, instead of no outline at all.
-- **Ask for a cloud, a cross, a speech bubble or a two-way arrow and you get it.** An agent could name only some of the shapes the shape
-  menu has: "make it a cloud" was refused, or changed nothing. The menu's names work now too, such as rhombus and right arrow.
-  In Ask Slatebox these shapes are as tall as their words need.
 - **A color you pick is kept when an agent changes the same note at that moment.** The open pages showed it, but it was not
   saved, so the old color could come back later. One Undo now takes such a color back too.
 - **On a phone, a slate you build a component on keeps a name you can read** beside the Builder button.
@@ -140,23 +193,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Type "Turn the rules back on" to Slatebox** and every rule of the board that an import or a move switched off is on again.
 - **No empty page while a page loads.** The Slatebox mark stays on screen, under the header, until the page itself is drawn. A slate
   from the library stood empty for up to half a second.
-- **Google Drive's sign-in broken off half way no longer ends Google Classroom.** Both stand on one permission at Google. When Drive's box is
-  left empty, Classroom and a Drive connected earlier go on working.
-- **A Gamma presentation whose making was cut short by a restart says so.** Its card and its note said "Making it..." forever. Now they
-  say that Slatebox stopped checking, and where to look for it.
-- **A Gamma presentation still being made is no longer called done.** The list on Gamma's chip, and the card in the menu it was started
-  from, said "Done" as soon as you approved it. They now say that it is being made, or that Slatebox stopped waiting, and why.
-- **The first diagram link opened after an update is as quick to edit as the ones after it.** The server stopped for about 3 seconds to
-  find and pack the canvas's code. The image has it packed already.
-- **A font that can't be loaded is named.** The canvas says which one, and which font its words are shown in, for example "Poppins could not
-  be loaded, so its words are shown in Arial." The note keeps the font it was given.
 - **self-host:** a `SLATEBOX_LIBRARY_TOKEN` that is not a Slatebox Cloud token is not used, and the server's log says so at the start.
 - **Large slates no longer stand still for seconds** when the buttons in the lower right corner move.
 - **The activity log keeps a person and the agent working for them apart,** with a line for each.
 - **self-host:** a server that makes many downloads and pictures in many fonts no longer uses more and more memory.
 - Security fixes: update as soon as you can.
-- **An invitation to a team that is being deleted.** If you accept it in that very moment, Slatebox now says that the invitation is no
-  longer open. Before, you could end up in a team that was gone; whoever did is taken out of it by itself, and their slates stay as they are.
 
 ### Added
 
@@ -285,15 +326,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Settings for picture search on a server you run.** Free museum pictures are a choice of the administrator and are off
   (`pictureSearch` in the settings, or `SLATEBOX_PICTURE_SEARCH=on`). `SLATEBOX_PICTURE_SEARCH=off` turns every picture search off.
   See "Finding pictures" in the self-host guide.
-- **A photo in a shape.** Press a photo on a page, then Crop: put it in a circle, an arch or a heart, give it rounded corners or torn
-  edges, or go back to straight ones. While you crop, Straighten turns the photo in its frame and Mirror flips it, on a phone too.
-  "Put the photo in a circle", "mirror it" and "straighten it a little" do the same in the chat. One Undo takes each back.
-  Swap the photo for another, and its shape and its mirror stay.
-- **Cut out a photo, on a server that has the files for it** (`docs/cut-out.md`). Press **Cut out** above a photo, or say "Remove the
-  background from this photo". The background goes, and you tidy the edge with a brush. One undo, or Show the original, brings the
-  photo back. It all happens in your browser: the photo is sent nowhere to be cut out. The first time, it says how much it downloads
-  before it starts. Anyone who can open the slate can still find the original photo, and the card says so.
-  A self-hosted server names the folder of those files with `SLATEBOX_CUTOUT_DIR`.
 
 #### Fixed
 
@@ -307,13 +339,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
   for one yourself. An infographic there gets no generated picture. You can upload one.
 - **A picture search that finds nothing, or fails, costs nothing.**
 - **The museums' pictures no longer come with the design studio.** They have a switch of their own, with the studio or without it.
-- **Swap shows choices beside the drawing you have.** A press on Swap used to ask for another drawing without a word about it.
-  It now opens a panel: the drawing on the page beside what it could be, at the same size, with drawings of ours ready at once, a
-  photo of yours, or three new ones for what you say. A choice shows on the page before you decide, one Undo takes it back, and a
-  new drawing that looks almost like the old one is never offered. Nothing is drawn until you ask, and a canceled one costs nothing.
-  "Swap it for another", said about a photo, replaces that photo now; it used to add one more on top.
-- **Before and After, beside Keep.** When the agent proposes a change to what is on a slate, the canvas shows it in place, one switch
-  shows the slate as it was, and a line or two say what changes.
 
 ### Added
 
