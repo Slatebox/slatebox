@@ -10,6 +10,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire, registerHooks } from 'node:module'
 import { pathToFileURL } from 'node:url'
+import { none } from './dom-assert.mjs'
 import { boundedWait, mayAskAgain, methodWait, ASLEEP_MS, CODE_MS, SLOW_LINE, STEP_MS } from '../web/app/imports/api/common/start-wait.mjs'
 import { guestIdOf, guestStart, KEEP_MS, START_KEY } from '../web/app/server/common/guest-start.mjs'
 
@@ -325,7 +326,7 @@ test('the splash stays behind the header until the page\'s code has come and the
   watch.disconnect()
   assert.equal(text(), 'SlateboxThe page')
   assert.ok(seen.length && seen.every(Boolean), 'the splash or the page, at every change')
-  assert.equal(document.getElementById('sb-boot'), null, 'and it is gone for good')
+  none(document.getElementById('sb-boot'), 'and it is gone for good')
 })
 
 test('a page\'s code that does not arrive: the splash makes way for Try again', async (t) => {
@@ -334,7 +335,7 @@ test('a page\'s code that does not arrive: the splash makes way for Try again', 
   assert.ok(splash())
   await pass(200)
   assert.match(text(), /Try again/)
-  assert.equal(document.getElementById('sb-boot'), null)
+  none(document.getElementById('sb-boot'))
 })
 
 // ---------- the wait itself ----------
