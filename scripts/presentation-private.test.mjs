@@ -51,7 +51,7 @@ test('nothing writes or reads whose slate a presentation or a library item was m
   const found = ['web/app/client', 'web/app/imports', 'web/app/server', 'enterprise', 'packages', 'desktop', 'integrations', 'self-host'].map((dir) => join(ROOT, dir)).filter(existsSync).flatMap(all)
     .filter((path) => /sourceOwner|SOURCE_OWNER/i.test(readFileSync(path, 'utf8'))).map((path) => path.slice(ROOT.length)).sort()
   assert.deepEqual(found, Object.keys(NAMED).sort())
-  assert.match(read('server/actions/mount.js'), /const \{ isFeatured: _retired, speakerNotes, \[SOURCE_OWNER\]: _theirs, \.\.\.deck \} = structuredClone\(presentation\)/)
+  assert.match(read('server/actions/mount.js'), /const \{ isFeatured: _retired, speakerNotes, \[SOURCE_OWNER\]: _theirs, teamImportId: _import, importedVisibility: _shown, \.\.\.deck \} = structuredClone\(presentation\)/)
   assert.equal((read('server/actions/mount.js').match(/SOURCE_OWNER/g) || []).length, 2, 'the import and that line')
 })
 
