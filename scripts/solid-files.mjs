@@ -99,16 +99,30 @@ async function shipped(dir) {
   return []
 }
 
+/**
+ * The engine's CommonJS file (one file, whole) as a module, so what no worker asks for is left out of a worker, as how a
+ * page reads a typed length. Its first line and its last ones, the exports, are all that differs.
+ */
+export function asModule(text, dist) {
+  const names = []
+  const body = text.replace('Object.defineProperty(exports,Symbol.toStringTag,{value:"Module"});', '').replace(/\bexports\.(\w+)=([\w$]+);/g, (_, name, value) => { names.push(`${value} as ${name}`); return '' })
+    .replace(/\brequire\("\.\/([^"]+)"\)/g, (_, file) => `require(${JSON.stringify(join(dist, file))})`)
+  if (!names.length || /\bexports\b/.test(body)) throw new Error('dist/solid.cjs is not written as it was: look at asModule in scripts/solid-files.mjs')
+  return `${body}\nexport { ${names.join(', ')} }\n`
+}
+
 async function write() {
   const engine = engineDir()
   const dir = mkdtempSync(join(tmpdir(), 'solid-files-'))
   try {
     const wasm = readFileSync(join(engine, 'dist/manifold.wasm'))
     const kernel = named('manifold', wasm, 'wasm')
+    const solid = join(dir, 'solid.mjs')
+    writeFileSync(solid, asModule(readFileSync(join(engine, 'dist/solid.cjs'), 'utf8'), join(engine, 'dist')))
     const bundle = (entry, ...args) => {
       const out = join(dir, 'out.js')
       execFileSync('npx', ['--yes', `esbuild@${ESBUILD_VERSION}`, join(app, entry), '--bundle', '--minify', '--charset=utf8', '--legal-comments=none', '--log-level=warning',
-        `--alias:slateboxjs/solid=${join(engine, 'dist/solid.cjs')}`, ...args, `--outfile=${out}`], { cwd: app, stdio: ['ignore', 'inherit', 'inherit'] })
+        `--alias:slateboxjs/solid=${solid}`, ...args, `--outfile=${out}`], { cwd: app, stdio: ['ignore', 'inherit', 'inherit'] })
       return readFileSync(out, 'utf8')
     }
     const head = '// Slatebox, MIT License; holds manifold (Apache-2.0), earcut (ISC) and fflate (MIT): /solid/LICENSE.txt. Made by scripts/solid-files.mjs, do not edit\n'

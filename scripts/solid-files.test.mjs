@@ -9,7 +9,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import vm from 'node:vm'
-import { engineDir, engineFiles, PUBLIC, stale, stamp } from './solid-files.mjs'
+import { asModule, engineDir, engineFiles, PRIVATE, PUBLIC, stale, stamp } from './solid-files.mjs'
 import { SOLID_FILES, SOLID_FILES_BEFORE, SOLID_SOURCES } from '../web/app/imports/api/common/solids/files.mjs'
 import { EXPORT_FILE_TYPES } from '../web/app/server/actions/export-files.mjs'
 import { SOLID_FILE_FORMATS } from '../web/app/imports/api/common/solids/formats.mjs'
@@ -34,6 +34,12 @@ test('the first open in 3D is within 300 KB gzip: the view and the worker (the k
   const view = gz(readFileSync(join(engineDir(), 'dist/solid-view.mjs')))
   assert.ok(worker + view <= 300 * 1024, `${worker} + ${view}`)
   assert.ok(worker <= 95 * 1024, `the worker is ${worker}`)
+})
+
+test('the workers leave out what only a page asks the engine for, and an engine file written another way stops the making', () => {
+  for (const file of [publicFile(SOLID_FILES.worker), readFileSync(join(PRIVATE, 'worker.cjs'))]) assert.doesNotMatch(String(file), /millimetre/)
+  assert.equal(asModule('const a=1,b=require("./k.cjs");exports.One=a;exports.two=b;', '/dist'), 'const a=1,b=require("/dist/k.cjs");\nexport { a as One, b as two }\n')
+  assert.throws(() => asModule('module.exports={a:1};', '/dist'), /asModule/)
 })
 
 test('the files are named by their content and kept a year; anything else under /solid/ is not', () => {
