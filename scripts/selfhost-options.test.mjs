@@ -514,20 +514,23 @@ test('slates left out of a move are sent again: into the same team, by its mover
 })
 
 test('a slate with a cut-out photo that is sent again: the photo and the one it was made from are both on Cloud, and its links too', async (t) => {
-  const cut = '2026/12/21/u_bob_cut.png'
+  // uploads as the app names them, of a person who has no account here any more: the team's
+  const upload = (name) => `2026/12/21/u_${'g'.repeat(17)}_${name.padEnd(17, '0')}.png`
+  const [photo, cut, lost] = ['photo', 'cut', 'lost'].map(upload)
   const CUT = Buffer.concat([PNG, Buffer.from('cut out')])
-  const lost = '2026/12/21/u_bob_lost.png'
   const w = await movedWithout(t, ({ self }) => {
     const at = (key) => `${self.origin}/files/${key}`
-    self.files.set(cut, CUT)
+    self.files.set(photo, PNG).set(cut, CUT)
+    self.db.slates.rows.get('slateA1').nodes[0].options.image = at(photo)
     const { nodes } = self.db.slates.rows.get('slateA2')
     // cut out of the picture the other slate shows, which has moved by now; and one whose photo is gone here too
-    Object.assign(nodes[0].options, { image: withOriginal(at(cut), at('2026/11/01/u_alice_pic.png')), text: `${self.origin}/canvas/aaaa000002 is this slate, ${self.origin}/canvas/aaaa000001 the other` })
+    Object.assign(nodes[0].options, { image: withOriginal(at(cut), at(photo)), text: `${self.origin}/canvas/aaaa000002 is this slate, ${self.origin}/canvas/aaaa000001 the other` })
     nodes[1].options.image = withOriginal(at(cut), at(lost))
   })
   const roadmap = () => w.cloud.db.slates.docs().find((slate) => slate.options.name === 'Roadmap')
+  const bytesAt = (url) => w.cloud.files.get(url.slice(`${w.cloud.origin}/files/`.length))
   const before = structuredClone(roadmap()), filesBefore = [...w.cloud.files.keys()]
-  assert.equal(filesBefore.length, 1, 'the move brought the other slate\'s picture')
+  assert.ok(bytesAt(before.nodes[0].options.image)?.equals(PNG), 'the move brought the other slate\'s picture')
   delete w.self.db.slates.rows.get('slateA2').creative
 
   // taken back before it is live: what the move brought stays
@@ -543,7 +546,6 @@ test('a slate with a cut-out photo that is sent again: the photo and the one it 
   await w.until(review._id, ['moved'])
 
   const notes = w.cloud.db.slates.docs().find((slate) => slate.options.name === 'Notes')
-  const bytesAt = (url) => w.cloud.files.get(url.slice(`${w.cloud.origin}/files/`.length))
   const [one, two] = notes.nodes.map((node) => node.options)
   assert.ok(bytesAt(pictureOnly(one.image))?.equals(CUT) && bytesAt(originalOf(one.image))?.equals(PNG), one.image)
   assert.equal(pictureOnly(two.image), pictureOnly(one.image), 'one file, however many notes show it')

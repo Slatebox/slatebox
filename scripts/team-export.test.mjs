@@ -744,11 +744,13 @@ const cutOutWorld = ({ photo } = {}) => {
   assert.ok(pictureCreditOf(options) && JSON.stringify(options.cite).includes(`${CLOUD}/${cut}"`), 'its credit names the file alone')
   const bytesAt = (url) => world.files.get(url.slice(CLOUD.length + 1))
   const landed = () => world.db.slates.docs().find((slate) => slate.teamImportId && slate.options.name === 'Roadmap')
-  return { world, cut, from, options, bytesAt, landed }
+  // another slate of the seeds shows Carol's picture, another team's: named in every export here
+  const carols = { s: 'files', id: `${CLOUD}/${world.carolFile}`, reason: 'another_team' }
+  return { world, cut, from, options, bytesAt, landed, carols }
 }
 
 test('a cut-out photo moves with the photo it was made from, and both are the new server\'s', async () => {
-  const { world, cut, options, bytesAt, landed } = cutOutWorld()
+  const { world, cut, options, bytesAt, landed, carols } = cutOutWorld()
   const [cutBytes, photoBytes] = [world.files.get(cut), world.files.get(world.aliceFile)]
   const { bytes, skipped } = await exportBytes(world, world.A)
   const { records } = await lines(bytes)
@@ -762,7 +764,7 @@ test('a cut-out photo moves with the photo it was made from, and both are the ne
   assert.deepEqual(pictureCreditOf({ image, cite }), pictureCreditOf(options), 'its credit stays with it')
   const alice = world.db.users.docs().find((user) => user.teamImportId && user.profile.firstName === 'Alice')._id
   for (const url of [pictureOnly(image), originalOf(image)]) assert.ok(url.includes(`/u_${alice}_`), 'the file is still hers')
-  assert.deepEqual([report.files.created, report.sections.files, skipped.length], [2, { created: 2, skipped: 0 }, 0], 'each file is stored and counted once')
+  assert.deepEqual([report.files.created, report.sections.files, skipped], [2, { created: 2, skipped: 0 }, [carols]], 'each file is stored and counted once')
 })
 
 test('a photo behind a cut-out that did not come is counted, and the cut-out comes', async () => {
@@ -770,10 +772,11 @@ test('a photo behind a cut-out that did not come is counted, and the cut-out com
   const theirs = cutOutWorld({ photo: ({ carolFile }) => carolFile })
   const elsewhere = cutOutWorld()
   elsewhere.options.image = withOriginal(pictureOnly(elsewhere.options.image), 'https://museum.example/1.jpg')
-  for (const [{ world, cut, landed, options }, left] of [[gone, 'missing'], [theirs, 'another_team'], [elsewhere, null]]) {
+  for (const [{ world, cut, landed, options, carols }, left] of [[gone, 'missing'], [theirs, 'another_team'], [elsewhere, null]]) {
     const original = originalOf(options.image)
     const { bytes, skipped } = await exportBytes(world, world.A)
-    assert.deepEqual(skipped, left ? [{ s: 'files', id: original, reason: left }] : [])
+    assert.deepEqual(skipped, left === 'missing' ? [carols, { s: 'files', id: original, reason: left }] : [carols])
+    if (left === 'another_team') assert.equal(carols.id, original, 'one file, named once')
     const { report } = await importerFor(world).importArchive(readArchive(from(bytes)), { actorUserId: world.root })
     assert.deepEqual(report.skipped, left === 'missing' ? [{ section: 'files', id: original, reason: 'missing' }] : [])
     const { image } = landed().nodes[0].options
@@ -784,7 +787,7 @@ test('a photo behind a cut-out that did not come is counted, and the cut-out com
   const lost = cutOutWorld()
   lost.world.files.delete(lost.cut)
   const { bytes, skipped } = await exportBytes(lost.world, lost.world.A)
-  assert.deepEqual(skipped, [{ s: 'files', id: `${CLOUD}/${lost.cut}`, reason: 'missing' }], 'left out once, whatever its addresses')
+  assert.deepEqual(skipped, [lost.carols, { s: 'files', id: `${CLOUD}/${lost.cut}`, reason: 'missing' }], 'left out once, whatever its addresses')
   await importerFor(lost.world).importArchive(readArchive(from(bytes)), { actorUserId: lost.world.root })
   const { image } = lost.landed().nodes[0].options
   assert.ok(pictureOnly(image) === `${CLOUD}/${lost.cut}` && lost.bytesAt(originalOf(image)).equals(PNG) && !image.includes(lost.world.aliceFile.split('/').pop()))
