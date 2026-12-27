@@ -208,6 +208,13 @@ test('districts a vendor stopped listing: the server\'s administrator reads whic
   assert.match(read('web/app/imports/ui/pages/Classes.jsx'), /'rosters\.confirmDistricts', one\.source, one\.key/)
 })
 
+test('teachers\' own lists that wait: the server\'s administrator reads counts and days, no name, and lets exactly those end', () => {
+  const page = read('web/app/imports/ui/pages/Classes.jsx')
+  assert.match(page, /'rosters\.confirmOwnLists', one\.key/)
+  assert.match(page, />\{busy \? 'Ending…' : 'These may end'\}</)
+  assert.match(page, /Nothing ends until you say so\./)
+})
+
 test('people who are out: the card says they are kept until someone confirms, what confirming does, and offers to put them back', () => {
   const day = (on) => on.slice(0, 10)
   const waiting = { on: '2026-12-04T10:00:00Z', peopleCount: 3, people: ['Maya R', 'Leo S'], classCount: 1, classes: ['Biology'] }

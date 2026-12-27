@@ -7,6 +7,7 @@
 // sweep; and nothing a roster must never carry is written anywhere.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { buildEntry } from '../web/app/server/audit/events.mjs'
 import { createRosterService, ATTESTATION_TEXT, PAST_TERM_REFUSAL, PAST_TERM_JOIN_REFUSAL, SCHOOL_ADMIN_REFUSAL } from '../web/app/server/roster/service.mjs'
 import { hashOf } from '../web/app/server/roster/class-codes.mjs'
@@ -18,6 +19,7 @@ import { byName, memoryCollection } from './fixtures/roster/memory-store.mjs'
 import { sampleZip, csv, USERS_11, ENROLLMENTS, CLASSES } from './fixtures/roster/oneroster-sample.mjs'
 
 const DAY = 24 * 60 * 60 * 1000
+const HOUR = 60 * 60 * 1000
 
 function world({ start = Date.parse('2026-09-01T12:00:00Z') } = {}) {
   let clock = start
@@ -1183,6 +1185,623 @@ test('a class\'s code ends with its team', async () => {
   await assert.rejects(w.service.lookupCode(made.code), /That class code does not work/)
   await assert.rejects(w.service.claimSeat({ code: made.code, secret: made.link.split('#k=')[1], studentId: looked.names[0].studentId }), /does not work/)
   assert.equal(await w.stores.users.countDocuments({}), accounts, 'no account made')
+})
+
+// ---------- a teacher's account ends: the list they made themselves ----------
+
+/**
+ * A teacher's own class with two students who have accounts (cards printed). accountEnds: as their account ends with
+ * their team (organizations.delete): their drives (the class project) and the team, then the account, then the hook.
+ * stays: the team stays (someone else is in it), only the account goes.
+ */
+async function teacherWithClass(w) {
+  await seedPerson(w, 'teacher', { profile: { firstName: 'Ada', lastName: 'Okafor' } })
+  const me = { kind: 'person', userId: 'teacher' }
+  const made = await w.service.createClass(me, { name: 'Room 4', namesText: 'Maya Rivera\nNoah Khan', ages: '13+' })
+  await w.service.cards(me, made.classId)
+  const row = await w.stores.classes.findOne({ _id: made.classId })
+  const accountEnds = async ({ teamStays = false } = {}) => {
+    if (!teamStays) {
+      await w.io.deleteProject(row.projectId)
+      await w.stores.organizations.deleteOne({ _id: row.orgId })
+    }
+    await w.stores.users.deleteOne({ _id: 'teacher' })
+    const gone = await w.service.teacherGone('teacher')
+    // only the daily sweep ends a list, past the mark's hour
+    w.tick(2 * HOUR)
+    await w.service.sweep()
+    return gone
+  }
+  return { me, made, row, accountEnds }
+}
+const everything = async (w) => JSON.stringify(await Promise.all(['connections', 'identities', 'classes'].map((name) => w.stores[name].find({}).toArray())))
+const studentsOn = async (w, connectionId) => (await w.stores.identities.find({ connectionId, role: 'student' }).toArray())
+
+test('a teacher alone on their own list: their name row goes at once, their students are out as by hand, and 30 days later the sweep deletes them, then the class and the list', async () => {
+  const w = world()
+  const { row, accountEnds } = await teacherWithClass(w)
+  const students = await studentsOn(w, row.connectionId)
+  assert.equal(students.length, 2)
+  assert.ok(students.every((one) => one.userId), 'the students have accounts')
+  assert.equal(await w.service.classesEndingWith('teacher'), 1, 'the deletion dialog is told one class ends')
+  assert.deepEqual(await accountEnds(), { rows: 1 })
+  for (const word of ['Ada', 'Okafor']) assert.equal((await everything(w)).includes(word), false, `${word} kept`)
+  assert.ok((await w.stores.connections.findOne({ _id: row.connectionId })).ownerGoneAt)
+  // out now, as a teacher taking them out by hand: their rows archived, their accounts' access ended
+  for (const one of await studentsOn(w, row.connectionId)) {
+    assert.ok(one.archivedAt, 'archived')
+    assert.ok((await w.stores.users.findOne({ _id: one.userId })).classroom.archivedAt, 'their account\'s access ends')
+  }
+  assert.ok(students.every((one) => w.ended.includes(one.userId)), 'their sessions end')
+  // nothing is deleted before the 30 days, by this or by the sweep
+  w.tick(29 * DAY)
+  assert.equal((await w.service.sweep()).deletedAccounts, 0)
+  assert.equal((await studentsOn(w, row.connectionId)).length, 2)
+  assert.ok(await w.stores.connections.findOne({ _id: row.connectionId }))
+  // the sweep after 30 days: the students (rows and accounts), then the class and the list
+  w.tick(2 * DAY)
+  const swept = await w.service.sweep()
+  assert.equal(swept.failed, 0)
+  assert.equal(swept.deletedAccounts, 2)
+  for (const one of students) assert.equal(await w.stores.users.findOne({ _id: one.userId }), null)
+  assert.equal(await w.stores.connections.findOne({ _id: row.connectionId }), null, 'the list goes')
+  assert.equal(await w.stores.classes.countDocuments({ connectionId: row.connectionId }), 0, 'its class goes')
+  assert.equal(await w.stores.identities.countDocuments({ connectionId: row.connectionId }), 0)
+  for (const word of ['Maya', 'Noah', 'Room 4', 'teacher']) assert.equal((await everything(w)).includes(word), false, `${word} kept`)
+  // and the next sweeps find nothing more to do
+  assert.equal((await w.service.sweep()).failed, 0)
+})
+
+test('a teacher alone: a student taken out before keeps their own 30 days; safe to run again; stopped half way, done again', async () => {
+  const w = world()
+  const { me, made, row, accountEnds } = await teacherWithClass(w)
+  const first = (await studentsOn(w, row.connectionId))[0]
+  await w.service.removeStudent(me, made.classId, first.externalId)
+  const was = (await w.stores.identities.findOne({ _id: first._id })).archivedAt
+  w.tick(10 * DAY)
+  await accountEnds()
+  assert.equal((await w.stores.identities.findOne({ _id: first._id })).archivedAt.valueOf(), new Date(was).valueOf(), 'not later because of this')
+  assert.deepEqual(await w.service.teacherGone('teacher'), { rows: 0 })
+  // the first student goes 30 days after they were taken out, the other 30 days after the account ended
+  w.tick(21 * DAY)
+  assert.equal((await w.service.sweep()).deletedAccounts, 1)
+  assert.ok(await w.stores.connections.findOne({ _id: row.connectionId }), 'the list waits for its last student')
+  w.tick(10 * DAY)
+  assert.equal((await w.service.sweep()).deletedAccounts, 1)
+  assert.equal(await w.stores.connections.findOne({ _id: row.connectionId }), null)
+})
+
+test('a teacher\'s own roster file, alone: their row goes, its students go 30 days later with nobody to confirm them, then the list', async () => {
+  const w = world()
+  await seedPerson(w, 'teacher', { profile: { firstName: 'Ada', lastName: 'Okafor' } })
+  const own = await w.service.importCsv({ kind: 'person', userId: 'teacher' }, { bytes: sampleZip(), scope: 'teacher' })
+  assert.ok(await w.stores.identities.findOne({ connectionId: own.connectionId, first: 'Ada', last: 'Okafor' }))
+  await w.stores.users.deleteOne({ _id: 'teacher' })
+  await w.service.teacherGone('teacher')
+  assert.equal(await w.stores.identities.findOne({ connectionId: own.connectionId, first: 'Ada', last: 'Okafor' }), null)
+  w.tick(2 * HOUR)
+  await w.service.sweep()
+  assert.ok((await w.stores.connections.findOne({ _id: own.connectionId })).ownerGoneAt)
+  const students = await studentsOn(w, own.connectionId)
+  assert.ok(students.length > 0 && students.every((one) => one.archivedAt), 'its students are out')
+  // nobody is left to confirm a file's leavers: the 30 days start when the teacher went, and then the list goes
+  w.tick(29 * DAY)
+  await w.service.sweep()
+  assert.equal((await studentsOn(w, own.connectionId)).length, students.length, 'not before the 30 days')
+  w.tick(2 * DAY)
+  assert.equal((await w.service.sweep()).failed, 0)
+  assert.equal((await studentsOn(w, own.connectionId)).length, 0)
+  assert.equal(await w.stores.connections.findOne({ _id: own.connectionId }), null, 'the list goes')
+  assert.equal(await w.stores.classes.countDocuments({ connectionId: own.connectionId }), 0)
+})
+
+test('a co-teacher still runs the class: only the owner\'s row and name go; the students stay; the co-teacher finds it and takes a student out', async () => {
+  const w = world()
+  const { row, accountEnds } = await teacherWithClass(w)
+  await seedPerson(w, 'co', { profile: { firstName: 'Bo', lastName: 'Lindqvist' } })
+  await w.stores.identities.insertOne({ _id: 'co-row', connectionId: row.connectionId, source: 'manual', districtId: 'manual:teacher', externalId: 'teacher:co', role: 'teacher', first: 'Bo', last: 'Lindqvist', userId: 'co', archivedAt: null })
+  await w.stores.classes.updateOne({ _id: row._id }, { $set: { coTeacherIds: ['teacher:co'] } })
+  assert.equal(await w.service.classesEndingWith('teacher'), 0, 'the dialog says no class ends')
+  await accountEnds({ teamStays: true })
+  assert.equal((await everything(w)).includes('Okafor'), false)
+  assert.equal((await w.stores.connections.findOne({ _id: row.connectionId })).ownerGoneAt, undefined)
+  assert.ok((await w.stores.connections.findOne({ _id: row.connectionId })).ownerLeftAt, 'the list is marked: its owner is gone')
+  assert.ok((await studentsOn(w, row.connectionId)).every((one) => !one.archivedAt), 'its students stay as they are')
+  assert.equal((await w.stores.classes.findOne({ _id: row._id })).archivedAt, null)
+  const co = { kind: 'person', userId: 'co' }
+  assert.ok((await w.service.listClasses(co)).classes.some((one) => one.classId === row._id), 'the co-teacher finds it')
+  const out = (await studentsOn(w, row.connectionId))[0]
+  await w.service.removeStudent(co, row._id, out.externalId)
+  assert.ok((await w.stores.identities.findOne({ _id: out._id })).archivedAt, 'and takes a student out')
+  w.tick(60 * DAY)
+  await w.service.sweep()
+  assert.ok(await w.stores.connections.findOne({ _id: row.connectionId }), 'the list stays')
+  // then the co-teacher's account ends too: their row and place go
+  await w.stores.users.deleteOne({ _id: 'co' })
+  assert.deepEqual(await w.service.teacherGone('co'), { rows: 1 })
+  assert.equal((await everything(w)).includes('Lindqvist'), false)
+  assert.deepEqual((await w.stores.classes.findOne({ _id: row._id })).coTeacherIds, [])
+  // nobody who can run it is left: the next daily sweep ends the marked list, its students out now, deleted 30 days later
+  await w.service.sweep()
+  const left = await studentsOn(w, row.connectionId)
+  assert.ok(left.length === 1 && left.every((one) => one.archivedAt), 'the student still in it is out')
+  w.tick(29 * DAY)
+  await w.service.sweep()
+  assert.equal((await studentsOn(w, row.connectionId)).length, 1, 'not before the 30 days')
+  w.tick(2 * DAY)
+  assert.equal((await w.service.sweep()).failed, 0)
+  assert.equal(await w.stores.connections.findOne({ _id: row.connectionId }), null, 'then the list goes')
+  assert.equal(await w.stores.classes.countDocuments({ connectionId: row.connectionId }), 0)
+  for (const word of ['Maya', 'Noah', 'Room 4']) assert.equal((await everything(w)).includes(word), false, `${word} kept`)
+})
+
+test('a teacher\'s own list from before this release (no mark): the daily sweep leaves it as it is, even with its teacher gone', async () => {
+  const w = world()
+  const { row } = await teacherWithClass(w)
+  // the account went before the roster was told (no hook, no mark)
+  await w.io.deleteProject(row.projectId)
+  await w.stores.organizations.deleteOne({ _id: row.orgId })
+  await w.stores.users.deleteOne({ _id: 'teacher' })
+  const before = await everything(w)
+  for (let day = 0; day < 3; day += 1) {
+    w.tick(31 * DAY)
+    assert.equal((await w.service.sweep()).failed, 0)
+  }
+  assert.equal(await everything(w), before, 'nothing of it changed')
+})
+
+test('another admin of the class\'s team, who cannot open the class: it does not keep it; the class ends as with the teacher alone', async () => {
+  const w = world()
+  const { row, accountEnds } = await teacherWithClass(w)
+  await seedPerson(w, 'helper', { profile: { firstName: 'Cy', lastName: 'Moreau' } })
+  await w.stores.permissions.insertOne({ _id: 'helper-admin', userId: 'helper', orgId: row.orgId, claimId: 'admin-claim' })
+  // what the admin sees, before and after: a teacher's own class is not theirs to open (classOf, listClasses)
+  const helper = { kind: 'person', userId: 'helper' }
+  assert.equal((await w.service.listClasses(helper)).classes.some((one) => one.classId === row._id), false)
+  assert.equal(await w.service.classesEndingWith('teacher'), 1, 'the dialog says the class ends')
+  await accountEnds({ teamStays: true })
+  assert.equal((await everything(w)).includes('Okafor'), false)
+  assert.ok((await w.stores.connections.findOne({ _id: row.connectionId })).ownerGoneAt, 'ended, not marked')
+  assert.ok((await studentsOn(w, row.connectionId)).every((one) => one.archivedAt))
+  assert.equal((await w.service.listClasses(helper)).classes.some((one) => one.classId === row._id), false, 'nothing changes for the admin')
+  w.tick(31 * DAY)
+  assert.equal((await w.service.sweep()).deletedAccounts, 2)
+  assert.equal(await w.stores.connections.findOne({ _id: row.connectionId }), null)
+})
+
+test('a teacher on a school\'s connected roster: the school\'s rows stay the school\'s when their account ends', async () => {
+  const w = world()
+  await seedSchoolAdmin(w)
+  const { connectionId } = await w.service.importCsv(admin, { bytes: sampleZip(), scope: 'district' })
+  const teacherRow = await identity(w, 't1')
+  assert.ok(teacherRow.userId, 'the sample has a teacher with an account')
+  assert.equal(await w.service.classesEndingWith(teacherRow.userId), 0)
+  const before = await everything(w)
+  assert.deepEqual(await w.service.teacherGone(teacherRow.userId), { rows: 0 })
+  assert.equal(await everything(w), before)
+  assert.ok(await w.stores.connections.findOne({ _id: connectionId }))
+})
+
+test('every way an account ends tells the roster (the accountRemoved hook)', () => {
+  const read = (path) => readFileSync(new URL(`../web/app/server/${path}`, import.meta.url), 'utf8')
+  assert.match(read('roster/meteor.js'), /addRemovalHooks\(\{ accountRemoved: \(userId\) => rosters\.teacherGone\(userId\) \}\)/)
+  // their own delete, and removeAccountRows on the others: a member removed, a roster student's delete, an empty account a
+  // social sign-in replaces (deleting a team keeps the account, 2026-12-24)
+  assert.match(read('methods/users.js'), /await removalHooks\.accountRemoved\(user\._id\)/)
+  assert.match(read('methods/account-rows.js'), /await removalHooks\.accountRemoved\(userId, how\)/)
+  for (const path of ['methods/team-member-slates.js', 'roster/student-removal.mjs', 'social-signin/connect.js']) assert.match(read(path), /await removeAccountRows\(/, path)
+  // and the daily job that finishes what an ended account left runs the hook again
+  assert.match(read('account-data/meteor.js'), /await removalHooks\.accountRemoved\(id\)/)
+})
+
+test('a marked list whose co-teacher\'s account went with no word to the roster (its hook failed): the sweep counts nobody, and ends it', async () => {
+  const w = world()
+  const { row, accountEnds } = await teacherWithClass(w)
+  await seedPerson(w, 'co', { profile: { firstName: 'Bo', lastName: 'Lindqvist' } })
+  await w.stores.identities.insertOne({ _id: 'co-row', connectionId: row.connectionId, source: 'manual', districtId: 'manual:teacher', externalId: 'teacher:co', role: 'teacher', first: 'Bo', last: 'Lindqvist', userId: 'co', archivedAt: null })
+  await w.stores.classes.updateOne({ _id: row._id }, { $set: { coTeacherIds: ['teacher:co'] } })
+  await accountEnds({ teamStays: true })
+  await w.stores.users.deleteOne({ _id: 'co' })
+  w.tick(DAY)
+  await w.service.sweep()
+  assert.ok((await studentsOn(w, row.connectionId)).every((one) => one.archivedAt), 'a row of an account that is gone runs nothing')
+})
+
+// A delete that stops half way: the hook ran (it runs before the account is removed) and a later step failed. The teacher
+// is still here and their list is theirs: nothing ends, nobody is out, and the sweep takes the mark off.
+for (const [stop, after] of [
+  ['right after the hook', async () => {}],
+  ['after the hook ran twice', async (w) => { await w.service.teacherGone('teacher') }],
+  ['after their class project was deleted too', async (w, row) => { await w.io.deleteProject(row.projectId) }],
+]) {
+  test(`a teacher's delete that stops ${stop}: they come back, make a class with no names yet, three sweeps end nothing; the delete finished, the rule runs once`, async () => {
+    const w = world()
+    const { me, row } = await teacherWithClass(w)
+    await w.service.teacherGone('teacher')
+    await after(w, row)
+    assert.ok((await w.stores.connections.findOne({ _id: row.connectionId })).ownerLeftAt, 'marked')
+    assert.ok((await studentsOn(w, row.connectionId)).every((one) => !one.archivedAt), 'nobody out while the account is here')
+    // they sign in again and make a class with no names yet: the same list, theirs again, their row back
+    const fresh = await w.service.createClass(me, { name: 'Room 5', namesText: '', ages: '13+' })
+    const list = await w.stores.connections.findOne({ _id: row.connectionId })
+    assert.equal(list.ownerLeftAt, undefined)
+    assert.equal(list.ownerGoneAt, undefined)
+    assert.match(await everything(w), /Okafor/, 'their row is back')
+    const before = await everything(w)
+    for (let day = 0; day < 3; day += 1) {
+      w.tick(31 * DAY)
+      assert.equal((await w.service.sweep()).deletedAccounts, 0)
+    }
+    assert.equal(await everything(w), before, 'everything still there')
+    assert.ok(await w.stores.classes.findOne({ _id: fresh.classId, archivedAt: null }), 'the new class stands')
+    // the delete is finished now: the rule runs, once
+    await w.stores.users.deleteOne({ _id: 'teacher' })
+    await w.service.teacherGone('teacher')
+    assert.equal((await everything(w)).includes('Okafor'), false)
+    assert.ok((await studentsOn(w, row.connectionId)).every((one) => !one.archivedAt), 'the hook only marks')
+    w.tick(2 * HOUR)
+    await w.service.sweep()
+    assert.ok((await studentsOn(w, row.connectionId)).every((one) => one.archivedAt), 'their students are out at the sweep')
+    const ended = await everything(w)
+    await w.service.teacherGone('teacher')
+    await w.service.sweep()
+    assert.equal(await everything(w), ended, 'a second run changes nothing more')
+    w.tick(31 * DAY)
+    assert.equal((await w.service.sweep()).deletedAccounts, 2)
+    assert.equal(await w.stores.connections.findOne({ _id: row.connectionId }), null)
+  })
+}
+
+test('the sweep does not come to the owner\'s account (the read fails): nothing of the marked list changes that day; the next day the rule runs', async () => {
+  const w = world()
+  const { row } = await teacherWithClass(w)
+  await w.service.teacherGone('teacher')
+  await w.stores.users.deleteOne({ _id: 'teacher' })
+  w.tick(2 * HOUR)
+  const before = await everything(w)
+  const real = w.stores.users.findOne
+  w.stores.users.findOne = async (query, ...rest) => {
+    if (query?._id === 'teacher') throw new Error('read failed')
+    return real.call(w.stores.users, query, ...rest)
+  }
+  await w.service.sweep()
+  w.stores.users.findOne = real
+  assert.equal(await everything(w), before, 'nothing changed')
+  w.tick(DAY)
+  await w.service.sweep()
+  assert.ok((await studentsOn(w, row.connectionId)).every((one) => one.archivedAt), 'the next day: out')
+})
+
+test('a list marked as ended while its owner is still here (a read that was wrong): the sweep deletes nothing of it and gives it back', async () => {
+  const w = world()
+  const { me, row } = await teacherWithClass(w)
+  await w.service.teacherGone('teacher')
+  for (const one of await studentsOn(w, row.connectionId)) await w.stores.identities.updateOne({ _id: one._id }, { $set: { tombstone: true } })
+  await w.stores.connections.updateOne({ _id: row.connectionId }, { $set: { ownerGoneAt: new Date(w.io.now()) } })
+  w.tick(31 * DAY)
+  await w.service.sweep()
+  const list = await w.stores.connections.findOne({ _id: row.connectionId })
+  assert.ok(list, 'the list stands')
+  assert.equal(list.ownerGoneAt, undefined)
+  assert.ok(await w.stores.classes.findOne({ _id: row._id }), 'the class stands')
+  assert.match(await everything(w), /Okafor/, 'their row is back')
+  assert.ok(me)
+})
+
+test('a staff row with an account that co-teaches no class does not keep the list: only a class\'s co-teacher does', async () => {
+  const w = world()
+  const { row, accountEnds } = await teacherWithClass(w)
+  await seedPerson(w, 'co', { profile: { firstName: 'Bo', lastName: 'Lindqvist' } })
+  await w.stores.identities.insertOne({ _id: 'co-row', connectionId: row.connectionId, source: 'manual', districtId: 'manual:teacher', externalId: 'teacher:co', role: 'teacher', first: 'Bo', last: 'Lindqvist', userId: 'co', archivedAt: null })
+  await accountEnds({ teamStays: true })
+  assert.ok((await studentsOn(w, row.connectionId)).every((one) => one.archivedAt), 'ended all the same')
+})
+
+test('the daily sweep comes between the hook and the account\'s removal: a fresh mark waits, and the list still ends afterwards', async () => {
+  const w = world()
+  const { row } = await teacherWithClass(w)
+  await w.service.teacherGone('teacher')
+  await w.service.sweep()
+  assert.ok((await w.stores.connections.findOne({ _id: row.connectionId })).ownerLeftAt, 'the mark stays within its hour')
+  await w.stores.users.deleteOne({ _id: 'teacher' })
+  w.tick(DAY)
+  await w.service.sweep()
+  assert.ok((await studentsOn(w, row.connectionId)).every((one) => one.archivedAt), 'out at the next sweep')
+  w.tick(31 * DAY)
+  assert.equal((await w.service.sweep()).deletedAccounts, 2)
+  assert.equal(await w.stores.connections.findOne({ _id: row.connectionId }), null)
+  assert.equal((await everything(w)).includes('Okafor'), false)
+})
+
+test('a class project that belongs to someone else by now: the end of the list leaves it and its slates', async () => {
+  const w = world()
+  const { row, accountEnds } = await teacherWithClass(w)
+  await seedPerson(w, 'other', {})
+  await w.stores.projects.updateOne({ _id: row.projectId }, { $set: { ownerId: 'other' } })
+  const asked = []
+  const real = w.io.deleteProject
+  w.io.deleteProject = async (id) => { asked.push(id); return real(id) }
+  await accountEnds({ teamStays: true })
+  w.tick(31 * DAY)
+  await w.service.sweep()
+  assert.equal(await w.stores.connections.findOne({ _id: row.connectionId }), null, 'the list ends')
+  assert.deepEqual(asked, [])
+  assert.ok(await w.stores.projects.findOne({ _id: row.projectId }), 'the project stands')
+})
+
+// Several teachers alone on their own lists, each with one class of `size` named students, their accounts ended (the hook
+// ran, the account went, the mark's hour passed).
+async function teachersGone(w, count, size = 2) {
+  const lists = []
+  for (let n = 0; n < count; n += 1) {
+    const userId = `t${n}`
+    await seedPerson(w, userId, { profile: { firstName: `First${n}`, lastName: `Last${n}` } })
+    // names are letters only (a digit is not a name): each one told apart by letters
+    const letters = (k) => { let out = ''; for (let v = k + 1; v > 0; v = Math.floor((v - 1) / 26)) out = String.fromCharCode(97 + ((v - 1) % 26)) + out; return out }
+    const names = Array.from({ length: size }, (_, i) => `Kid${letters(n)}${letters(i)} Rivera`).join('\n')
+    const made = await w.service.createClass({ kind: 'person', userId }, { name: `Room ${n}`, namesText: names, ages: '13+' })
+    // the cards make the students' accounts, as a teacher does before anyone signs in (teacherWithClass)
+    await w.service.cards({ kind: 'person', userId }, made.classId)
+    lists.push((await w.stores.classes.findOne({ _id: made.classId })).connectionId)
+    await w.service.teacherGone(userId)
+    await w.stores.users.deleteOne({ _id: userId })
+  }
+  w.tick(2 * HOUR)
+  return lists
+}
+const allOut = async (w, lists) => (await Promise.all(lists.map((id) => studentsOn(w, id)))).flat().every((one) => one.archivedAt)
+const noneOut = async (w, lists) => (await Promise.all(lists.map((id) => studentsOn(w, id)))).flat().every((one) => !one.archivedAt)
+
+test('one line per sweep about teachers\' own lists: counts and the next date, never a name', async () => {
+  const w = world()
+  const logs = []
+  w.io.log = (line) => logs.push(line)
+  const lists = await teachersGone(w, 2)
+  const out = await w.service.sweep()
+  assert.equal(out.ownListsEnded, 2)
+  assert.equal(out.ownStudentsOut, 4)
+  const line = logs.filter((one) => one.startsWith('roster sweep, teachers\' own lists:'))
+  assert.equal(line.length, 1)
+  assert.match(line[0], /: 2 ended, 4 students out; 0 lists deleted; 4 students still to go, the next on 2026-10-01\./)
+  for (const word of ['First', 'Last', 'Kid', 'Rivera', 'Room', ...lists]) assert.equal(line[0].includes(word), false, `${word} in the log`)
+  w.tick(31 * DAY)
+  logs.length = 0
+  await w.service.sweep()
+  assert.match(logs.find((one) => one.startsWith('roster sweep, teachers\'')), /: 0 ended, 0 students out; 2 lists deleted; 0 students still to go\./)
+})
+
+for (const [what, count, size] of [['six lists', 6, 1], ['three lists with 201 students', 3, 67]]) {
+  test(`the ceiling: several teachers' lists, ${what}: none ends, and this server's administrator decides`, async () => {
+    const w = world()
+    const logs = []
+    w.io.log = (line) => logs.push(line)
+    const lists = await teachersGone(w, count, size)
+    if (size === 201) await w.stores.identities.insertOne({ _id: 'kid-extra', connectionId: lists[0], source: 'manual', districtId: 'manual:teacher', externalId: 'kid-extra', role: 'student', first: 'Extra', last: 'Kid', archivedAt: null })
+    for (let day = 0; day < 2; day += 1) {
+      const out = await w.service.sweep()
+      assert.equal(out.ownHeld, true)
+      assert.equal(out.ownListsEnded || 0, 0)
+      w.tick(DAY)
+    }
+    assert.ok(await noneOut(w, lists), 'nobody out')
+    assert.ok(logs.some((line) => /HELD: \d+ lists with \d+ students would end, over the ceiling \(5 lists, 200 students\): nothing ended; this server's administrator decides on the Classes page\./.test(line)))
+  })
+}
+
+test('the ceiling: five lists with 200 students in all end in one sweep', async () => {
+  const w = world()
+  const lists = await teachersGone(w, 5, 40)
+  const out = await w.service.sweep()
+  assert.equal(out.ownHeld, false)
+  assert.equal(out.ownListsEnded, 5)
+  assert.equal(out.ownStudentsOut, 200)
+  assert.ok(await allOut(w, lists))
+})
+
+test('a count that fails before the sweep: no list ends that day; the next day they do', async () => {
+  const w = world()
+  const lists = await teachersGone(w, 1)
+  const real = w.stores.connections.find
+  w.stores.connections.find = (query, ...rest) => {
+    if (query && 'ownerLeftAt' in query) throw new Error('read failed')
+    return real.call(w.stores.connections, query, ...rest)
+  }
+  assert.equal((await w.service.sweep()).ownListsEnded || 0, 0)
+  w.stores.connections.find = real
+  assert.ok(await noneOut(w, lists))
+  w.tick(DAY)
+  assert.equal((await w.service.sweep()).ownListsEnded, 1)
+})
+
+
+test('two servers sweeping a teacher\'s gone list at the same moment: each student\'s sessions end once', async () => {
+  const w = world()
+  const { row } = await teacherWithClass(w)
+  const two = createRosterService({ stores: { collection: byName(), ...w.stores }, io: { ...w.io, newId: (() => { let n = 0; return () => `s2-${(n += 1)}` })() } })
+  await w.service.teacherGone('teacher')
+  await w.stores.users.deleteOne({ _id: 'teacher' })
+  w.tick(2 * HOUR)
+  await Promise.all([w.service.sweep(), two.sweep()])
+  const students = (await studentsOn(w, row.connectionId)).map((one) => one.userId)
+  assert.equal(students.length, 2)
+  assert.deepEqual([...w.ended].sort(), [...students].sort(), 'each once')
+  // swept again: ended already, nothing again
+  w.tick(DAY)
+  await Promise.all([w.service.sweep(), two.sweep()])
+  assert.equal(w.ended.length, 2)
+  // the day the lists go: whichever server waited for the other's claim counts no failure
+  w.tick(30 * DAY)
+  const started = Date.now()
+  const outs = await Promise.all([w.service.sweep(), two.sweep()])
+  assert.deepEqual(outs.map((one) => one.failed), [0, 0])
+  assert.equal(await w.stores.connections.findOne({ _id: row.connectionId }), null, 'the list went')
+  // the second server found the list deleted: it does not wait a minute and a half for it
+  assert.ok(Date.now() - started < 10_000, `${Date.now() - started} ms`)
+})
+
+test('the 30-day sweep never deletes a student account another row still names', async () => {
+  const w = world()
+  const { row } = await teacherWithClass(w)
+  const [shared, alone] = await studentsOn(w, row.connectionId)
+  await seedPerson(w, 'b', { profile: { firstName: 'Di', lastName: 'Novak' } })
+  const theirs = await w.service.createClass({ kind: 'person', userId: 'b' }, { name: 'Room 9', namesText: 'Lee Park', ages: '13+' })
+  const bList = (await w.stores.classes.findOne({ _id: theirs.classId })).connectionId
+  // (no way in the app gives one roster-made account two rows: written here by hand, to show the guard)
+  await w.stores.identities.insertOne({ _id: 'shared-in-b', connectionId: bList, source: 'manual', districtId: 'manual:teacher', externalId: 'shared-kid', role: 'student', first: shared.first, last: shared.last, userId: shared.userId, createdByRoster: true, archivedAt: null })
+  await w.service.teacherGone('teacher')
+  await w.stores.users.deleteOne({ _id: 'teacher' })
+  w.tick(2 * HOUR)
+  await w.service.sweep()
+  w.tick(31 * DAY)
+  await w.service.sweep()
+  assert.ok(await w.stores.users.findOne({ _id: shared.userId }), 'kept: another row names it')
+  assert.equal(await w.stores.users.findOne({ _id: alone.userId }), null, 'the other student\'s account goes, as before')
+  assert.ok(await w.stores.identities.findOne({ _id: 'shared-in-b' }))
+})
+
+test('a list that stopped ending half way is taken up again by the next sweep, and nothing happens twice', async () => {
+  const w = world()
+  const { row } = await teacherWithClass(w)
+  await w.service.teacherGone('teacher')
+  await w.stores.users.deleteOne({ _id: 'teacher' })
+  w.tick(2 * HOUR)
+  // the database fails after the first student is out
+  const real = w.stores.identities.updateOne
+  let writes = 0
+  w.stores.identities.updateOne = function failing(query, ...rest) {
+    if (query && 'archivedAt' in query && (writes += 1) > 1) throw new Error('write failed')
+    return real.call(this, query, ...rest)
+  }
+  const first = await w.service.sweep()
+  w.stores.identities.updateOne = real
+  assert.equal(first.failed, 1)
+  const list = await w.stores.connections.findOne({ _id: row.connectionId })
+  assert.equal(list.ownerGoneAt ?? null, null, 'not marked ended: the next sweep looks again')
+  const students = await studentsOn(w, row.connectionId)
+  assert.deepEqual(students.map((one) => Boolean(one.archivedAt)), [true, false])
+  w.tick(DAY)
+  const second = await w.service.sweep()
+  assert.equal(second.ownListsEnded, 1)
+  assert.ok((await studentsOn(w, row.connectionId)).every((one) => one.archivedAt))
+  assert.ok((await w.stores.connections.findOne({ _id: row.connectionId })).ownerGoneAt, 'marked ended once all is done')
+  assert.deepEqual([...w.ended].sort(), students.map((one) => one.userId).sort(), 'each student signed out once')
+  // and the 30 days count from the first student out of each: the list goes on day 31
+  w.tick(31 * DAY)
+  await w.service.sweep()
+  assert.equal(await w.stores.connections.findOne({ _id: row.connectionId }), null)
+})
+
+test('sessions that failed to end after the account was marked out end on the next sweep', async () => {
+  const w = world()
+  const { row } = await teacherWithClass(w)
+  const [first] = await studentsOn(w, row.connectionId)
+  await w.stores.users.updateOne({ _id: first.userId }, { $set: { 'services.resume.loginTokens': [{ hashedToken: 'h' }] } })
+  await w.service.teacherGone('teacher')
+  await w.stores.users.deleteOne({ _id: 'teacher' })
+  w.tick(2 * HOUR)
+  const real = w.io.endSessions
+  let failOnce = true
+  w.io.endSessions = async (userId) => { if (failOnce && userId === first.userId) { failOnce = false; throw new Error('down') } return real(userId) }
+  assert.equal((await w.service.sweep()).failed, 1)
+  assert.ok((await w.stores.users.findOne({ _id: first.userId })).classroom.archivedAt, 'marked out already')
+  w.tick(DAY)
+  await w.service.sweep()
+  assert.ok(w.ended.includes(first.userId), 'signed out on the next sweep')
+})
+
+test('the ceiling holds inside a sweep: lists that fall due while it runs wait for the next count', async () => {
+  const w = world()
+  const logs = []
+  w.io.log = (line) => logs.push(line)
+  const lists = await teachersGone(w, 8, 1)
+  // the count before the sweep saw five of them (the other three fell due while it ran)
+  const real = w.stores.connections.find
+  w.stores.connections.find = function seen(query, ...rest) {
+    const found = real.call(this, query, ...rest)
+    if (!(query && 'ownerLeftAt' in query && 'ownerGoneAt' in query)) return found
+    return { toArray: async () => (await found.toArray()).slice(0, 5) }
+  }
+  const out = await w.service.sweep()
+  w.stores.connections.find = real
+  assert.equal(out.ownListsEnded, 5)
+  assert.equal(out.ownDeferred, 3)
+  assert.ok(logs.some((line) => / 3 more fell due during the sweep and wait for the next one\.$/.test(line)))
+  const ended = (await Promise.all(lists.map((id) => w.stores.connections.findOne({ _id: id })))).filter((one) => one.ownerGoneAt)
+  assert.equal(ended.length, 5)
+})
+
+test('the ceiling: one teacher\'s list always ends, whatever its size (eight classes of 26 is normal)', async () => {
+  const w = world()
+  // a class takes up to 200 names: the other 8 are rows of the same list, as a second class of theirs would add
+  const [list] = await teachersGone(w, 1, 200)
+  for (let n = 0; n < 8; n += 1) await w.stores.identities.insertOne({ _id: `kid-more-${n}`, connectionId: list, source: 'manual', districtId: 'manual:teacher', externalId: `kid-more-${n}`, role: 'student', first: 'More', last: 'Kid', archivedAt: null })
+  const out = await w.service.sweep()
+  assert.equal(out.ownHeld, false)
+  assert.equal(out.ownListsEnded, 1)
+  assert.equal(out.ownStudentsOut, 208)
+  assert.ok(await allOut(w, [list]))
+})
+
+test('a held set: the administrators hear once, see counts and days only, and "These may end" ends exactly those lists', async () => {
+  const w = world()
+  const alerts = []
+  w.io.alertAdmins = async (alert) => { alerts.push(alert) }
+  const lists = await teachersGone(w, 6, 1)
+  for (let day = 0; day < 3; day += 1) {
+    assert.equal((await w.service.sweep()).ownHeld, true)
+    w.tick(DAY)
+  }
+  assert.equal(alerts.length, 1, 'once for the set, not every day')
+  assert.match(alerts[0].text, /^6 teachers' own class lists with 6 students wait for you before they end\.$/)
+  assert.equal(alerts[0].url, '/classes')
+  // only this server's administrator sees it, and no name of anyone
+  assert.deepEqual(await w.service.heldOwnLists({ kind: 'person', userId: 'someone' }), [])
+  w.serverAdmins.push('server-admin')
+  const ADMIN = { kind: 'person', userId: 'server-admin' }
+  const [held] = await w.service.heldOwnLists(ADMIN)
+  assert.equal(held.lists, 6)
+  assert.equal(held.students, 6)
+  assert.deepEqual(held.since, Array(6).fill('2026-09-01'))
+  for (const word of ['First', 'Last', 'Kid', 'Rivera', 'Room', ...lists]) assert.equal(JSON.stringify(held).includes(word), false, word)
+  await assert.rejects(w.service.confirmOwnLists({ kind: 'person', userId: 'someone' }, held.key), (e) => e.status === 404)
+  await assert.rejects(w.service.confirmOwnLists(ADMIN, 'other'), (e) => e.code === 'roster_changed')
+  assert.ok(await noneOut(w, lists))
+  assert.deepEqual(await w.service.confirmOwnLists(ADMIN, held.key), { ended: 6, students: 6 })
+  assert.ok(await allOut(w, lists))
+  assert.deepEqual(await w.service.heldOwnLists(ADMIN), [])
+  const out = await w.service.sweep()
+  assert.equal(out.ownHeld, false)
+  assert.equal(out.ownListsEnded || 0, 0, 'nothing twice')
+})
+
+test('a held set that changes is told again, and a yes for the old set ends nothing', async () => {
+  const w = world()
+  const alerts = []
+  w.io.alertAdmins = async (alert) => { alerts.push(alert) }
+  w.serverAdmins.push('server-admin')
+  const ADMIN = { kind: 'person', userId: 'server-admin' }
+  await teachersGone(w, 6, 1)
+  await w.service.sweep()
+  const [before] = await w.service.heldOwnLists(ADMIN)
+  await seedPerson(w, 'late', { profile: { firstName: 'Late', lastName: 'Teacher' } })
+  const made = await w.service.createClass({ kind: 'person', userId: 'late' }, { name: 'Late room', namesText: 'Kidlate Rivera', ages: '13+' })
+  await w.service.cards({ kind: 'person', userId: 'late' }, made.classId)
+  await w.service.teacherGone('late')
+  await w.stores.users.deleteOne({ _id: 'late' })
+  w.tick(2 * HOUR)
+  await w.service.sweep()
+  assert.equal(alerts.length, 2)
+  assert.match(alerts[1].text, /^7 teachers' own class lists with 7 students/)
+  await assert.rejects(w.service.confirmOwnLists(ADMIN, before.key), (e) => e.code === 'roster_changed')
+})
+
+test('a notice that cannot be sent ends nothing and fails nothing: the lists still wait', async () => {
+  const w = world()
+  w.io.alertAdmins = async () => { throw new Error('down') }
+  const lists = await teachersGone(w, 6, 1)
+  const out = await w.service.sweep()
+  assert.equal(out.ownHeld, true)
+  assert.ok(await noneOut(w, lists))
 })
 
 test('a card of a class whose team was deleted: used before, and never used', async () => {

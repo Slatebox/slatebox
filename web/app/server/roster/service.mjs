@@ -583,8 +583,9 @@ export function createRosterService({ stores: allStores, io: server }) {
    * after waits (up to waitMs), then reads what the first left. A server that stopped in the middle is waited for only
    * until its claim runs out; a long sync renews its claim, for SYNC_HOLD_MS at most, and work whose claim ran out writes
    * nothing more (hold.mjs). fn gets the connection as it is now. → fn's answer; refuses with 409 syncing when the wait ends.
+   * A roster deleted meanwhile (a teacher's own list that ended) is not waited for: gone() answers.
    */
-  async function oneAtATime(connection, fn, { waitMs = SYNC_WAIT_MS } = {}) {
+  async function oneAtATime(connection, fn, { waitMs = SYNC_WAIT_MS, gone = () => refuse(404, 'not_found', 'There is no such school connection.') } = {}) {
     const mine = io.newId()
     const claim = () => ({ by: mine, until: new Date(Date.now() + SYNC_CLAIM_MS) })
     let until = 0
@@ -592,6 +593,7 @@ export function createRosterService({ stores: allStores, io: server }) {
       until = Date.now() + SYNC_CLAIM_MS
       const { matchedCount } = await connections.updateOne({ _id: connection._id, $or: [{ syncing: null }, { 'syncing.until': { $lt: new Date() } }] }, { $set: { syncing: claim() } })
       if (matchedCount) break
+      if (!(await connections.findOne({ _id: connection._id }, { projection: { _id: 1 } }))) return gone()
       if (Date.now() - start >= waitMs) refuse(409, 'syncing', SYNCING_NOW)
       await new Promise((resolve) => { setTimeout(resolve, 200) })
     }
@@ -1767,7 +1769,7 @@ export function createRosterService({ stores: allStores, io: server }) {
         return apply(current, read, { runId, runAt, actor })
       })
     } catch (e) {
-      if (['syncing', 'disconnected'].includes(e?.code)) await runs.updateOne({ _id: runId }, { $set: { ok: false, finishedAt: at(), error: e.code } })
+      if (['syncing', 'disconnected', 'not_found'].includes(e?.code)) await runs.updateOne({ _id: runId }, { $set: { ok: false, finishedAt: at(), error: e.code } })
       throw e
     }
   }
@@ -2155,10 +2157,21 @@ export function createRosterService({ stores: allStores, io: server }) {
 
   // ---------- classes a teacher makes (roster photo, typed or pasted names) ----------
 
+  /** The owner's own row on their list, with their name (manualConnection, and the sweep after a delete that stopped half way): made again where it is missing. */
+  async function ownTeacherRow(connection, user) {
+    if (!user || !connection.ownerExternalId || (await identities.findOne({ connectionId: connection._id, externalId: connection.ownerExternalId }))) return
+    await identities.insertOne({ _id: io.newId(), connectionId: connection._id, source: 'manual', districtId: connection.districtId, externalId: connection.ownerExternalId, role: 'teacher', first: namePart(user?.profile?.firstName), last: namePart(user?.profile?.lastName), userId: user._id, createdByRoster: false, createdAt: at() })
+  }
+
   /** The teacher's manual classes live under one connection per teacher (source 'manual'). */
   async function manualConnection(user) {
     const found = await connections.findOne({ source: 'manual', ownerUserId: user._id })
-    if (found) return found
+    if (found) {
+      // a delete that stopped half way took their row and marked the list: theirs again before anything is added
+      if (found.ownerLeftAt || found.ownerGoneAt) await connections.updateOne({ _id: found._id }, { $unset: { ownerLeftAt: '', ownerGoneAt: '' } })
+      await ownTeacherRow(found, user)
+      return (await connections.findOne({ _id: found._id })) || found
+    }
     const _id = io.newId()
     const row = { _id, source: 'manual', districtId: `manual:${user._id}`, name: 'Added by you', scope: 'teacher', status: 'active', ownerUserId: user._id, adminUserIds: [], ownerExternalId: `teacher:${user._id}`, policy: { agents: [], groupWork: false, locked: false }, retentionDays: RETENTION_DAYS, createdAt: at() }
     await connections.insertOne(row)
@@ -3201,7 +3214,7 @@ export function createRosterService({ stores: allStores, io: server }) {
     }
     // only someone with a class to make or to move waits for a sync that is running: never a student, nor anyone else
     try {
-      if (await classesWait(connection, row)) await oneAtATime(connection, (current) => current.status !== 'disconnected' && openClasses(connection, row), { waitMs: SIGN_IN_WAIT_MS })
+      if (await classesWait(connection, row)) await oneAtATime(connection, (current) => current.status !== 'disconnected' && openClasses(connection, row), { waitMs: SIGN_IN_WAIT_MS, gone: () => null })
     } catch (error) {
       // a sync that is running gives them their classes (handOverClasses), or their next sign-in does
       if (error?.code !== 'syncing') throw error
@@ -3344,6 +3357,246 @@ export function createRosterService({ stores: allStores, io: server }) {
     return { disconnected: (await dropDistricts(lost, { kind: 'person', userId: principal.userId })).length }
   }
 
+  // ---------- a teacher's account ends ----------
+  //
+  // A list a teacher made themselves (ownRoster: typed or pasted names, a photo, their own roster file) is theirs.
+  //   - When their account is to end (the accountRemoved hook, which runs before the account is removed): their own row,
+  //     with their name, goes at once, and the list is marked (ownerLeftAt). Nothing else: only the daily sweep ends a list.
+  //   - The daily sweep looks only at marked lists (settleOwnList). The owner's account still here (a delete that stopped
+  //     half way): the mark goes, their row comes back, nothing ends. Gone, and a co-teacher still runs a class: it waits,
+  //     marked. Gone, and nobody runs it: its students are out as by hand (endStudents); the sweep deletes them 30 days
+  //     later by its own rule, then the list and its classes (endOwnList), which asks once more for the owner's account.
+  //   - A ceiling (OWN_LISTS_CEILING), for several teachers at once: one teacher's list always ends, whatever its size. When
+  //     more than one list is due and they are more lists, or more students, than the ceiling, none ends: this server's
+  //     administrator is told once for that set (a bell notice) and says "These may end" on the Classes page for exactly
+  //     those lists (heldOwnLists / confirmOwnLists, as confirmDistricts). Inside a sweep the ceiling holds too: lists
+  //     that fall due while it runs wait for the next one. Every sweep writes one line of counts, never a name.
+  // A school's roster keeps its rows: they are the school's.
+
+  /** How long a fresh mark waits before the sweep settles it (settleOwnList). */
+  const MARK_SETTLES = 60 * 60 * 1000
+  /** The most teachers' own lists, and students, one sweep may end when several are due; past it none ends until this server's administrator says so. */
+  const OWN_LISTS_CEILING = { lists: 5, students: 200 }
+  const DAY_MS = 24 * 60 * 60 * 1000
+
+  /** Whether the owner's account is still here. A read that fails throws: the sweep does nothing for the list today. */
+  const ownerHere = async (connection) => Boolean(isId(connection.ownerUserId) && (await users.findOne({ _id: connection.ownerUserId }, { projection: { _id: 1 } })))
+
+  /**
+   * Whether someone other than this person still runs a class of the list: a co-teacher of an open class (its coTeacherIds,
+   * as classOf checks) whose row and account are still here. Nobody else can open a teacher's own class, a team's admin
+   * neither. (No code puts a co-teacher on a teacher's own list today: this keeps such a list once one does.)
+   */
+  async function someoneElseRuns(connection, userId = null) {
+    const ids = new Set((await classes.find({ connectionId: connection._id, archivedAt: null }).toArray()).flatMap((row) => row.coTeacherIds || []))
+    if (!ids.size) return false
+    const staff = await identities.find({ connectionId: connection._id, externalId: { $in: [...ids] }, role: { $ne: 'student' }, userId: { $nin: [null, userId] }, archivedAt: null, tombstone: { $ne: true } }).toArray()
+    for (const row of staff) if (await users.findOne({ _id: row.userId }, { projection: { _id: 1 } })) return true
+    return false
+  }
+
+  /** The open classes that end with this person's account: those of their own lists nobody else runs (the delete dialogs). */
+  async function classesEndingWith(userId) {
+    if (!isId(userId)) return 0
+    let count = 0
+    for (const connection of await connections.find({ ownerUserId: userId }).toArray()) {
+      if (!ownRoster(connection) || connection.ownerGoneAt || (await someoneElseRuns(connection, userId))) continue
+      count += await classes.countDocuments({ connectionId: connection._id, archivedAt: null })
+    }
+    return count
+  }
+
+  /** A teacher's own list whose owner is gone and nobody else runs: it says so, and every student is out, as by hand. */
+  // The list's mark that it ended (ownerGoneAt) is written last: a sweep that stopped half way leaves the list as it was
+  // marked, and the next sweep does it all again (each step done twice changes nothing: a row out stays out, and the
+  // sessions end only with the write that marks the account out).
+  async function endStudents(connection) {
+    const when = connection.ownerGoneAt || at()
+    for (const row of await identities.find({ connectionId: connection._id, role: 'student', tombstone: { $ne: true } }).toArray()) {
+      if (!row.archivedAt) await identities.updateOne({ _id: row._id, archivedAt: null }, { $set: { archivedAt: when } })
+      if (row.cardHash || row.cardNext || row.cardsWaiting || row.cardsDropped) await identities.updateOne({ _id: row._id }, { $unset: CARDS_GONE })
+      // the sessions end with the write that marks the account out, and again while it still has any (an earlier try that
+      // stopped after the mark): ending them twice only empties an empty list, missing them leaves a student signed in
+      const out = { $or: [{ 'classroom.archivedAt': null }, { 'services.resume.loginTokens.0': { $exists: true } }] }
+      if (row.userId && (await updateStudentAccount(row, { $set: { 'classroom.archivedAt': row.archivedAt || when } }, out))) await io.endSessions?.(row.userId)
+    }
+    await classes.updateMany({ connectionId: connection._id, archivedAt: null }, { $set: { archivedAt: when } })
+    if (!connection.ownerGoneAt) await connections.updateOne({ _id: connection._id, ownerGoneAt: null }, { $set: { ownerGoneAt: when } })
+  }
+
+  /**
+   * The accountRemoved hook, every way an account ends (their own delete, a member removed, a team deleted, a roster
+   * student's delete, an empty account a social sign-in replaces, and the daily job that finishes what one left). It runs
+   * before the account is removed. Safe to run again. → { rows } (how many rows of theirs went)
+   */
+  async function teacherGone(userId) {
+    if (!isId(userId)) return { rows: 0 }
+    const listed = await identities.find({ userId, role: { $ne: 'student' } }).toArray()
+    const own = await connections.find({ ownerUserId: userId }).toArray()
+    let rows = 0
+    for (const connectionId of new Set([...own.map((row) => row._id), ...listed.map((row) => row.connectionId)])) {
+      const connection = await connections.findOne({ _id: connectionId })
+      if (!connection || !ownRoster(connection)) continue
+      const mine = connection.ownerUserId === userId
+      const theirs = [...new Set([...listed.filter((row) => row.connectionId === connectionId).map((row) => row.externalId), ...(mine && connection.ownerExternalId ? [connection.ownerExternalId] : [])])]
+      // the mark first: a delete that stops half way is found by the sweep (settleOwnList)
+      if (mine && !connection.ownerLeftAt && !connection.ownerGoneAt) await connections.updateOne({ _id: connectionId }, { $set: { ownerLeftAt: at() } })
+      if (!mine) for (const externalId of theirs) await classes.updateMany({ connectionId, coTeacherIds: externalId }, { $pull: { coTeacherIds: externalId } })
+      const removed = await identities.deleteMany({ connectionId, role: { $ne: 'student' }, $or: [{ userId }, { externalId: { $in: theirs } }] })
+      rows += removed.deletedCount || 0
+    }
+    return { rows }
+  }
+
+  /** A stopped delete: the owner is still here. Their list is theirs again: marks off, their row back. Nothing ends. */
+  async function ownerStayed(connection) {
+    await connections.updateOne({ _id: connection._id }, { $unset: { ownerLeftAt: '', ownerGoneAt: '' } })
+    await ownTeacherRow(connection, await users.findOne({ _id: connection.ownerUserId }, { projection: { profile: 1 } }))
+  }
+
+  /** The daily sweep, a marked list only: the owner's account asked first. → whether it changed anything */
+  /** A marked list's state for the sweep: 'wait' (fresh mark, or a co-teacher runs it), 'owner' (still here), or 'end'. */
+  async function ownListState(connection) {
+    if (!ownRoster(connection) || !connection.ownerLeftAt || connection.ownerGoneAt) return 'none'
+    // not within the hour the mark was made: the account may still be on its way out (the hook runs before its removal), and
+    // a mark taken off then would never be looked at again. A delete that really stopped is settled by the next day's sweep.
+    if (now() - new Date(connection.ownerLeftAt).getTime() < MARK_SETTLES) return 'wait'
+    if (await ownerHere(connection)) return 'owner'
+    return (await someoneElseRuns(connection)) ? 'wait' : 'end'
+  }
+  const studentsLeftOn = (connection) => identities.countDocuments({ connectionId: connection._id, role: 'student', archivedAt: null, tombstone: { $ne: true } })
+
+  /** The lists due to end now, in one order, with their students: → { due: [{ connection, students }], lists, students, key } */
+  async function ownListsDue() {
+    const due = []
+    for (const connection of await connections.find({ ownerLeftAt: { $ne: null }, ownerGoneAt: null }).toArray()) {
+      if ((await ownListState(connection)) !== 'end') continue
+      due.push({ connection, students: await studentsLeftOn(connection) })
+    }
+    due.sort((a, b) => (a.connection._id < b.connection._id ? -1 : 1))
+    const students = due.reduce((sum, one) => sum + one.students, 0)
+    return { due, lists: due.length, students, key: hashOf(io.codeKey, 'own-lists', due.map((one) => one.connection._id).join(',')) }
+  }
+  /** One teacher's list always ends; several at once over the ceiling wait for this server's administrator. */
+  const overCeiling = ({ lists, students }) => lists > 1 && (lists > OWN_LISTS_CEILING.lists || students > OWN_LISTS_CEILING.students)
+
+  /** Before a sweep ends any list: how many would end, and how many students would go. A read that fails: none ends today. */
+  async function ownListsCheck() {
+    const found = await ownListsDue()
+    return { ...found, held: overCeiling(found) }
+  }
+
+  /** A held set: this server's administrators hear once for it (a bell notice), not every day; a new set is told again. */
+  async function tellHeld({ due, lists, students, key }) {
+    if (due.every(({ connection }) => connection.heldNotice === key)) return
+    await io.alertAdmins?.({
+      key: `own-lists-held:${key}`,
+      text: `${lists} teachers' own class lists with ${students} students wait for you before they end.`,
+      details: 'Their teachers deleted their accounts. Nothing ends until you say so, on the Classes page.',
+      url: '/classes',
+    })
+    await connections.updateMany({ _id: { $in: due.map(({ connection }) => connection._id) } }, { $set: { heldNotice: key } })
+  }
+
+  /** For this server's administrator, on the Classes page: the lists that wait, counts and the days their teachers went, never a name. */
+  async function heldOwnLists(principal) {
+    if (!principal?.userId || !(await io.isServerAdmin?.(principal.userId))) return []
+    const found = await ownListsDue()
+    if (!overCeiling(found)) return []
+    const since = found.due.map(({ connection }) => new Date(connection.ownerLeftAt).toISOString().slice(0, 10)).sort()
+    return [{ key: found.key, lists: found.lists, students: found.students, since }]
+  }
+  /** This server's administrator says "These may end": exactly the lists shown end, as the sweep ends one. */
+  async function confirmOwnLists(principal, key) {
+    if (!(await heldOwnLists(principal)).length) refuse(404, 'nothing_waits', 'Nothing waits for you here any more.')
+    const found = await ownListsDue()
+    if (found.key !== key) refuse(409, 'roster_changed', 'The list has changed since. Read it again.')
+    let ended = 0
+    let students = 0
+    for (const { connection, students: count } of found.due) {
+      await endStudents(connection)
+      ended += 1
+      students += count
+    }
+    io.log?.(`teachers' own lists: this server's administrator let ${ended} end, ${students} students out`)
+    return { ended, students }
+  }
+
+  /** The daily sweep, a marked list only: the owner's account asked first. → whether it changed anything */
+  async function settleOwnList(connection, out = {}) {
+    const state = await ownListState(connection)
+    if (state === 'owner') {
+      await ownerStayed(connection)
+      return true
+    }
+    if (state !== 'end' || out.ownHeld !== false) return false
+    const students = await studentsLeftOn(connection)
+    // the ceiling holds inside the sweep too: marks that fell due while it ran wait for tomorrow's count (the first list of a
+    // sweep always ends: one teacher's list, whatever its size)
+    const ended = out.ownListsEnded || 0
+    if (ended > 0 && (ended + 1 > OWN_LISTS_CEILING.lists || (out.ownStudentsOut || 0) + students > OWN_LISTS_CEILING.students)) {
+      out.ownDeferred = (out.ownDeferred || 0) + 1
+      return false
+    }
+    await endStudents(connection)
+    out.ownListsEnded = (out.ownListsEnded || 0) + 1
+    out.ownStudentsOut = (out.ownStudentsOut || 0) + students
+    return true
+  }
+
+  /** The sweep's one line about teachers' own lists: counts and dates, never a name. */
+  async function ownListsLine(out) {
+    const ended = await connections.find({ ownerGoneAt: { $ne: null } }).toArray()
+    let waiting = 0
+    let next = null
+    for (const connection of ended) {
+      for (const row of await identities.find({ connectionId: connection._id, role: 'student', tombstone: { $ne: true }, archivedAt: { $ne: null } }).toArray()) {
+        waiting += 1
+        // the day the sweep deletes it, by the same rule (retention.mjs: from when the teacher went, if that came later)
+        const ms = deletesAt(row, connection)
+        const due = ms ? new Date(ms) : null
+        if (due && (!next || due < next)) next = due
+      }
+    }
+    const held = out.ownHeld ? ` HELD: ${out.ownWouldEnd} lists with ${out.ownWouldGo} students would end, over the ceiling (${OWN_LISTS_CEILING.lists} lists, ${OWN_LISTS_CEILING.students} students): nothing ended; this server's administrator decides on the Classes page.` : ''
+    const deferred = out.ownDeferred ? ` ${out.ownDeferred} more fell due during the sweep and wait for the next one.` : ''
+    io.log?.(`roster sweep, teachers' own lists: ${out.ownListsEnded || 0} ended, ${out.ownStudentsOut || 0} students out; ${out.ownListsDeleted || 0} lists deleted; ${waiting} students still to go${next ? `, the next on ${next.toISOString().slice(0, 10)}` : ''}.${held}${deferred}`)
+  }
+
+  /**
+   * Whether a class's project may go with a teacher's own list: only while it is still that teacher's (theirs went with their
+   * account). One that is someone else's by now keeps its slates, theirs. A school's roster: as always.
+   */
+  async function ownersProject(connection, projectId) {
+    if (!projectId) return false
+    if (!ownRoster(connection)) return true
+    const project = await projects.findOne({ _id: projectId }, { projection: { ownerId: 1 } })
+    return Boolean(project && project.ownerId === connection.ownerUserId)
+  }
+
+  /** The daily sweep: a teacher's own list whose owner is gone goes, with its classes, once its last student's row has. */
+  async function endOwnList(connection) {
+    if (!ownRoster(connection) || !connection.ownerGoneAt) return false
+    // never while its owner is here (a delete that stopped half way): theirs again, nothing ends
+    if (await ownerHere(connection)) {
+      await ownerStayed(connection)
+      return false
+    }
+    if (await identities.countDocuments({ connectionId: connection._id, role: 'student', tombstone: { $ne: true } })) return false
+    // the classes first, then the rows left (a student's tombstone names nobody), the list itself last: one that stops half
+    // way is found again tomorrow
+    for (const row of await classes.find({ connectionId: connection._id }).toArray()) {
+      if (await ownersProject(connection, row.projectId)) {
+        await heldSlatesNow().beforeClassDeleted(row.projectId)
+        await io.deleteProject?.(row.projectId)
+      }
+      await classes.deleteOne({ _id: row._id })
+    }
+    await identities.deleteMany({ connectionId: connection._id })
+    await connections.deleteOne({ _id: connection._id })
+    return true
+  }
+
   // ---------- the daily jobs ----------
 
   /** Every active district connection whose last full sync is older than a day. */
@@ -3365,7 +3618,10 @@ export function createRosterService({ stores: allStores, io: server }) {
     if (!due.deleteIdentities.length) return null
     if (await afterAll.underWay(row)) return null
     await afterAll.lastLook(row)
-    const goes = due.deleteAccounts.length > 0 && !(await keepsAccount(row))
+    // an account another row (not a tombstone) still names is never deleted with this one (a roster makes one account per row, so this
+    // is only a guard: the deletion cannot be undone)
+    const named = due.deleteAccounts.length && row.userId && (await identities.findOne({ _id: { $ne: row._id }, userId: row.userId, tombstone: { $ne: true } }, { projection: { _id: 1 } }))
+    const goes = due.deleteAccounts.length > 0 && !named && !(await keepsAccount(row))
     if (goes) await late.note(connection, [row.userId, row.newAccountId])
     const kept = !goes || (await io.deleteAccount?.(row.userId, { marked: marked.has(row.userId) })) === 'kept'
     if (kept && goes) await late.forget(row.userId)
@@ -3397,11 +3653,26 @@ export function createRosterService({ stores: allStores, io: server }) {
       out.failed += 1
       io.log?.(`could not end what former members had: ${error?.message || error}`)
     }
+    // teachers' own lists: counted before any ends (the ceiling); a count that fails ends none today
+    try {
+      const check = await ownListsCheck()
+      Object.assign(out, { ownHeld: check.held, ownWouldEnd: check.lists, ownWouldGo: check.students })
+      if (check.held) await tellHeld(check).catch((error) => io.log?.(`could not tell this server's administrator about the lists that wait: ${error?.message || error}`))
+    } catch (error) {
+      out.failed += 1
+      out.ownHeld = null
+      io.log?.(`could not count teachers' own lists to end: ${error?.message || error}`)
+    }
     for (const connection of await connections.find({}).toArray()) {
       // a roster that cannot be read today waits for tomorrow; the others go on
       try {
         await sweepConnection(connection, out, before)
       } catch (error) {
+        // another server holds the list now (it sweeps or syncs it): that is no failure, it is done there or tomorrow
+        if (error?.code === 'syncing') {
+          out.busy = (out.busy || 0) + 1
+          continue
+        }
         out.failed += 1
         io.log?.(`could not sweep roster ${connection._id}: ${error?.message || error}`)
       }
@@ -3413,14 +3684,20 @@ export function createRosterService({ stores: allStores, io: server }) {
       out.failed += 1
       io.log?.(`could not look once more after deleted accounts: ${error?.message || error}`)
     }
+    try {
+      await ownListsLine(out)
+    } catch (error) {
+      io.log?.(`could not count teachers' own lists: ${error?.message || error}`)
+    }
     return out
   }
 
   async function sweepConnection(connection, out, before) {
+    // ended by another server's sweep since this one read the lists: nothing is left to do
     return oneAtATime(connection, async () => {
       before.names += await emptyRows(connection)
       return sweepRows(connection, out)
-    })
+    }, { gone: () => null })
   }
   /**
    * The rows of deleted students (tombstone) hold no name. One deleted by this version (emptied) is emptied whole again if a
@@ -3436,6 +3713,8 @@ export function createRosterService({ stores: allStores, io: server }) {
 
   async function sweepRows(current, out) {
     let connection = current
+    // a teacher's own list marked when its owner's account was to end: settled, the owner's account asked first
+    if (await settleOwnList(connection, out)) connection = (await connections.findOne({ _id: connection._id })) || connection
     // whatever stopped half way is finished here too: a sync may be a day away, and an uploaded file has none
     if (connection.status !== 'disconnected') {
       if (connection.stopped?.confirmed) connection = await finishRemoval(connection)
@@ -3492,9 +3771,12 @@ export function createRosterService({ stores: allStores, io: server }) {
     }
     for (const projectId of due.deleteClasses) {
       await attempt('class project', projectId, async () => {
-        // what a teacher who left made alone in it goes to their own trash with it; the rest goes with the class (held-slates.mjs)
-        await heldSlatesNow().beforeClassDeleted(projectId)
-        await io.deleteProject?.(projectId)
+        // what a teacher who left made alone in it goes to their own trash with it; the rest goes with the class (held-slates.mjs);
+        // a teacher's own class whose project is someone else's by now: the class goes, the project stays (ownersProject)
+        if (await ownersProject(connection, projectId)) {
+          await heldSlatesNow().beforeClassDeleted(projectId)
+          await io.deleteProject?.(projectId)
+        }
         await classes.deleteMany({ projectId })
         out.deletedClasses += 1
       })
@@ -3523,6 +3805,8 @@ export function createRosterService({ stores: allStores, io: server }) {
       out.finished += 1
     }
     if (finished || connection.status === 'disconnected') await attempt('holder account', holderIdOf(connection._id), () => dropHolder(connection))
+    // a teacher's own list whose owner is gone: it goes once its last student has (teacherGone)
+    if (out.failed === before.failed) await attempt('teacher\'s own list', connection._id, async () => { if (await endOwnList(connection)) out.ownListsDeleted = (out.ownListsDeleted || 0) + 1 })
     // the run's total for the connection; each student has an entry of their own (sweepIdentity)
     const count = out.deletedAccounts - before.deletedAccounts + out.deletedClasses - before.deletedClasses
     if (count || finished) {
@@ -3544,8 +3828,9 @@ export function createRosterService({ stores: allStores, io: server }) {
   }
 
   return Object.freeze({
+    teacherGone, classesEndingWith,
     run, connectOneRoster, importCsv, syncNow, status, opensFromPortal, disconnect, setPolicy, setSchoolBand, studentsOf, deleteStudent, exportAll, deletionConfirmation,
-    createClass, readPhoto, listClasses, closeMoved, sameStudent, sameAfterAll, sameAfterAllOf, sameStaff, confirmRenamed, cardsPrinted, cardsNotPrinted, cardsSafe, confirmRemoval, confirmGone, putBack, unattendedRosters, missingDistricts, confirmDistricts, rotateCode, cards, addStudents, removeStudent, setGroupWork, copyForward,
+    createClass, readPhoto, listClasses, closeMoved, sameStudent, sameAfterAll, sameAfterAllOf, sameStaff, confirmRenamed, cardsPrinted, cardsNotPrinted, cardsSafe, confirmRemoval, confirmGone, putBack, unattendedRosters, missingDistricts, confirmDistricts, heldOwnLists, confirmOwnLists, rotateCode, cards, addStudents, removeStudent, setGroupWork, copyForward,
     lookupCode, claimSeat, signInWithCard, cardName, signInRostered, linkAccount, schoolOf, upsertVendorDistrict, vendorDropped,
     dueForSync, sweep, teacherTeam,
     classView: (principal, classId) => classOf(principal, classId).then((row) => classView(row._id, principal.userId)),

@@ -81,6 +81,7 @@ import { confirmAddress } from '../confirm-address/host.mjs'
 import { UNVERIFIED_REFUSALS, teamAllows } from '../../imports/ui/components/teams/team-verify.mjs'
 import { departedHolds } from '../roster/departed-meteor'
 import { releaseHeldSlates } from '../roster/held-slates-meteor.js'
+import { rosters } from '../roster/meteor'
 import { namePart, shownName, shownProfile } from '../../imports/api/common/person-name.mjs'
 import { nameInMail } from '../email/name-in-mail.mjs'
 
@@ -566,6 +567,13 @@ method[CONSTANTS.methods.users.changeEmail] = async function changeEmail(opts) {
   const user = await Meteor.userAsync()
   if (!user || user.isAnonymous) return undefined
   return changeAddress(this, user, opts.email)
+}
+
+// How many of a teacher's own classes end with their account, for the account's delete dialog (roster/service.mjs teacherGone)
+method[CONSTANTS.methods.users.classesEndWithAccount] = async function classesEndWithAccount() {
+  const user = await Meteor.userAsync()
+  if (!user || user.isAnonymous) return 0
+  return rosters.classesEndingWith(user._id)
 }
 
 method[CONSTANTS.methods.users.delete] = async function removeOwnAccount() {

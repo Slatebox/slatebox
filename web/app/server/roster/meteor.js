@@ -48,6 +48,7 @@ import { openState, sealState, bindingFor } from '../sso/oidc.mjs'
 import { createTicketStore, mongoTicketStorage } from '../sso/tickets.mjs'
 import { isInstanceAdmin } from '../permissions'
 import { createRosterService } from './service.mjs'
+import { addRemovalHooks } from '../removal-hooks.mjs'
 import { keepPublishedDecks } from '../methods/published-deck-meteor'
 import { namedAccess, ENDED } from '../sharing/named-access-meteor'
 import { JOINING, JOINING_WORDS } from './same-after-all.mjs'
@@ -237,6 +238,8 @@ export const rosters = createRosterService({
     adminClaim: CONSTANTS.claims.admin._id,
     // a district roster is connected by a verified school admin or this server's administrator (service.mjs schoolAdmin)
     isServerAdmin: (userId) => isInstanceAdmin(userId),
+    // a bell notice for this server's administrators (admin-alerts.mjs), loaded when one is raised
+    alertAdmins: async (input) => (await import('../metering/meteor')).alert(input),
     codeKey,
     seal: master ? (owner, text) => sealSecret({ master, owner, plaintext: text }) : null,
     open: master ? (owner, cipher) => openSecret({ master, owner, cipher }) : null,
@@ -253,6 +256,9 @@ export const rosters = createRosterService({
     origin,
   },
 })
+
+// A teacher's account ends, every way: on a list they made themselves, their row with their name goes (service.mjs teacherGone)
+addRemovalHooks({ accountRemoved: (userId) => rosters.teacherGone(userId) })
 
 // ---------- students joining: a class code (13 and over) or a sign-in card ----------
 
@@ -415,6 +421,15 @@ Meteor.methods({
   async 'rosters.confirmDistricts'(source, key) {
     if (typeof source !== 'string' || typeof key !== 'string') throw new Meteor.Error('invalid-request', 'Name the list.')
     return rosters.confirmDistricts(await signedIn(this.userId), source, key).catch(notDone)
+  },
+  /** For this server's administrator: teachers' own lists that wait, several at once over the ceiling. Counts only. */
+  async 'rosters.heldOwnLists'() {
+    return rosters.heldOwnLists(await signedIn(this.userId)).catch(notDone)
+  },
+  /** This server's administrator lets exactly the lists shown end. The app's page only: a person decides, never an agent. */
+  async 'rosters.confirmOwnLists'(key) {
+    if (typeof key !== 'string') throw new Meteor.Error('invalid-request', 'Name the list.')
+    return rosters.confirmOwnLists(await signedIn(this.userId), key).catch(notDone)
   },
   /** Whoever may answer for a roster says the people and classes shown may be deleted, 30 days from now. */
   async 'rosters.confirmGone'(connectionId, key) {

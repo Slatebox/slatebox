@@ -860,6 +860,45 @@ function MissingDistricts() {
     )
   })
 }
+/**
+ * For this server's administrator: teachers' own class lists that wait, several at once over the ceiling (server/roster
+ * service.mjs heldOwnLists). Counts and the days the teachers went, never a name; "These may end" lets exactly those end.
+ */
+function HeldOwnLists() {
+  const [waiting, setWaiting] = useState([])
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  const load = () => Meteor.callAsync('rosters.heldOwnLists').then(setWaiting, () => {})
+  useEffect(() => { load() }, [])
+  const confirm = async (one) => {
+    setBusy(true)
+    setProblem('')
+    try {
+      await Meteor.callAsync('rosters.confirmOwnLists', one.key)
+    } catch (error) {
+      setProblem(reasonOf(error, 'That did not work.'))
+    }
+    await load()
+    setBusy(false)
+  }
+  return waiting.map((one) => {
+    const first = one.since[0]
+    const last = one.since[one.since.length - 1]
+    const note = {
+      title: `${one.lists} class lists wait for you`,
+      text: `${one.lists} teachers deleted their accounts ${first === last ? `on ${first}` : `between ${first} and ${last}`}. Their own class lists have ${one.students} students.`,
+      after: 'When the lists end, their students can no longer sign in, and are deleted 30 days later. Nothing ends until you say so.',
+    }
+    return (
+      <Box key={one.key} sx={{ mb: 2 }} data-held-own-lists="">
+        <RosterNotice note={note} lines={[]} mark="own-lists" severity="warning">
+          <Button size="small" variant="contained" disabled={busy} onClick={() => confirm(one)}>{busy ? 'Ending…' : 'These may end'}</Button>
+        </RosterNotice>
+        {problem && <Alert severity="error" sx={{ mt: 1 }}>{problem}</Alert>}
+      </Box>
+    )
+  })
+}
 function RosterCard({ row, onChanged }) {
   const [unplaced, setUnplaced] = useState({})
   const [listing, setListing] = useState(false)
@@ -1031,6 +1070,7 @@ export default function Classes() {
       {learning.map((cls) => <ClassCard key={cls.classId} cls={cls} onChanged={load} />)}
       {data && student && learning.length === 0 && <Typography color="text.secondary">You are not in a class yet. Ask your teacher.</Typography>}
       <MissingDistricts />
+      <HeldOwnLists />
       <UnattendedRosters />
       {rosters.filter((r) => r.source !== 'manual').length > 0 && (
         <Box sx={{ mt: 4 }}>

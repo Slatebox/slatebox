@@ -285,6 +285,7 @@ const CONSTANTS = {
       changeRoles: 'users.changeRoles',
       changeEmail: 'users.changeEmail',
       delete: 'users.delete',
+      classesEndWithAccount: 'users.classesEndWithAccount',
       getSlateAccessUrl: 'users.getSlateAccessUrl',
       allowedInPrivateBeta: 'users.allowedInPrivateBeta',
       isMasterUser: 'users.isMasterUser',

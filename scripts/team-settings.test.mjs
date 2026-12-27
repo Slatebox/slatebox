@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
-  SECTIONS, confirmsName, deleteTeamState, pickSection, settingsIntro, teamNameProblem, teamSettingsSections,
+  CLASSES_END, SECTIONS, confirmsName, deleteTeamState, pickSection, settingsIntro, teamNameProblem, teamSettingsSections,
 } from '../web/app/imports/ui/components/teams/team-settings-model.mjs'
 import {
   BUSINESS_GATE_SURFACE, BUSINESS_SECTION, BUSINESS_SECTION_PATH, GATED_FEATURES, SELF_HOST_LINK, businessGate, businessPriceLine, gatePrompt,
@@ -322,4 +322,19 @@ test('the Business card says single sign-on, SCIM and the activity log are part 
   assert.match(panel, /const BUSINESS_FACTS = 'A shared agent and call pool for the team, plus single sign-on, SCIM and the activity log\.'/)
   assert.match(panel, /facts = \[BUSINESS_FACTS, businessPriceLine\(offer\.prices\)\]\.filter\(Boolean\)\.join\(' '\)/)
   assert.doesNotMatch(panel, /shared AI and call pool/)
+})
+
+test('a teacher\'s own classes end only with their account, and only that dialog says so; deleting the team keeps both', () => {
+  assert.equal(CLASSES_END, 'Your classes end too: your students\' class accounts and their names are deleted 30 days after they leave the class. A slate a student owns is deleted for everyone then, also the notes classmates added.')
+  const ends = { balance: false, business: false, pro: false }
+  // deleting a team never deletes the account (2026-12-24), so its classes do not end with it and the window does not say so
+  for (const classesEnd of [0, 2]) {
+    const plan = deleteTeamState({ implications: { otherUsers: 0, otherSlates: 0, mySlates: 0, ends, classesEnd }, owner: true, teamName: 'Room 4', noun: 'classroom', people: 'students' })
+    assert.equal(plan.removed.includes(CLASSES_END), false)
+  }
+  // the account's own delete counts them and says it (Profile)
+  const read = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
+  assert.match(read('server/methods/users.js'), /return rosters\.classesEndingWith\(user\._id\)/)
+  assert.match(read('imports/ui/pages/Profile.jsx'), /if \(classesEnd > 0\) deleteMessage \+= ` \$\{CLASSES_END\}`/)
+  assert.doesNotMatch(read('server/methods/organizations.js'), /classesEndingWith/)
 })

@@ -51,6 +51,9 @@ export function goneSince(row, connection) {
   if (unsaid(connection)) return null
   if (connection?.status === 'disconnected' || connection?.source === 'manual' || row.source === 'manual') return row.archivedAt || row.deleteDueAt || null
   if (row.gone?.by === 'person') return row.gone.at
+  // a teacher's own list whose teacher is gone (service.mjs teacherGone): nobody is left to say so, so the 30 days start
+  // when the teacher went, or when the row was archived if that came later
+  if (connection?.ownerGoneAt && row.archivedAt) return new Date(Math.max(new Date(row.archivedAt).valueOf(), new Date(connection.ownerGoneAt).valueOf()))
   if (connection?.source === 'csv') return null
   return row.archivedAt ? row.gone?.at || null : row.deleteDueAt || null
 }
@@ -59,7 +62,7 @@ export function goneSince(row, connection) {
 export function confirmedGone(row, connection) {
   const since = goneSince(row, connection)
   if (!since) return false
-  if (connection?.status === 'disconnected' || connection?.source === 'manual' || row.source === 'manual') return true
+  if (connection?.status === 'disconnected' || connection?.source === 'manual' || row.source === 'manual' || connection?.ownerGoneAt) return true
   // their school's list has them under another name, and nobody has said yet whether it is them (reconcile.mjs renumbered)
   if (row.renamed) return false
   const person = row.gone?.by === 'person'

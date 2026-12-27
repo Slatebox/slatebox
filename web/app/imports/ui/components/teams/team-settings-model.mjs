@@ -83,6 +83,9 @@ const count = (n, one, many) => `${n} ${n === 1 ? one : many}`
  * dialog never claims a balance or Business the team does not have.
  *   → { state: 'loading' | 'failed' | 'not-owner' | 'members-left' | 'deleting' | 'ready', lines, ... }
  */
+// A teacher's own classes nobody else runs end with their account (server/roster/service.mjs teacherGone)
+export const CLASSES_END = 'Your classes end too: your students\' class accounts and their names are deleted 30 days after they leave the class.'
+
 export function deleteTeamState({ implications, failed = false, owner, teamName, noun = 'team', people = 'members' }) {
   if (!implications) return failed ? { state: 'failed', lines: [] } : { state: 'loading', lines: [] }
   if (!owner) {

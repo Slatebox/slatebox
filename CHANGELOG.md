@@ -117,6 +117,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A synced diagram says when a locked note stayed.** It is never changed or removed, and when the diagram drops it, its lines stay too. A
   new line that starts at a locked note is not drawn, and the answer says so. A sync changes only the line the diagram names, not another
   between the same two notes.
+- **A teacher's own class lists end with the teacher's account.** When nobody else runs them, their students can no longer sign in, and
+  their class accounts are deleted 30 days later. Before a teacher deletes their account, Slatebox says so. Lists a school's roster made,
+  and lists a colleague also runs, stay.
 
 #### Fixed
 

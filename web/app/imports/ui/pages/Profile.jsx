@@ -3,6 +3,7 @@ import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import TipPreference from '../components/TipPreference'
 import { isStudentAccount, STUDENT_LOCKS } from '../../api/common/classroom.mjs'
+import { CLASSES_END } from '../components/teams/team-settings-model.mjs'
 import { updateAccessLoginPath } from '../../api/common/login-return.mjs'
 import { Link as RouterLink, useSearchParams } from '../router'
 import { Accounts } from 'meteor/accounts-base'
@@ -225,6 +226,9 @@ export default function Profile() {
       const deleteTitle = `Confirm Account Removal`
       const buttonLabel = `Yes, remove my account and delete all my slates.`
       let deleteMessage = `Are you sure you want to remove your account and all your attached slates? This CANNOT be undone. Confirming below will remove your account and all your slates and log you out.`
+      // a teacher's own classes nobody else runs end with the account
+      const classesEnd = await Meteor.callAsync(CONSTANTS.methods.users.classesEndWithAccount).catch(() => 0)
+      if (classesEnd > 0) deleteMessage += ` ${CLASSES_END}`
       if (balanceCents > 0) {
         // what has a card charge to go back to is refunded; anything else closes with the account
         const back = Math.min(refundableCents, balanceCents)

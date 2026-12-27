@@ -213,3 +213,14 @@ test('the removal runs on every server, on the hook each way an account ends cal
   // deleting a team is no way an account ends any more (2026-12-24): the account always stays
   assert.doesNotMatch(read('web/app/server/methods/organizations.js'), /removeAccountRows\(/)
 })
+
+test('a teacher\'s own list: the three roster collections say what goes with the account, and the code that does it is there', () => {
+  for (const name of ['rosterConnections', 'rosterIdentities', 'rosterClasses']) {
+    assert.match(ACCOUNT_DATA[name].words, /teacher's own list is theirs: their row with their name goes with their account \(roster\/service\.mjs teacherGone\)/, name)
+    assert.match(ACCOUNT_DATA[name].words, /after its last student's row has gone/, name)
+  }
+  assert.ok(ACCOUNT_DATA.rosterIdentities.by.includes('first') && ACCOUNT_DATA.rosterIdentities.by.includes('last'), 'the rows name people by their name')
+  assert.match(read('web/app/server/roster/service.mjs'), /async function teacherGone\(userId\)/)
+  assert.match(read('web/app/server/roster/meteor.js'), /addRemovalHooks\(\{ accountRemoved: \(userId\) => rosters\.teacherGone\(userId\) \}\)/)
+  assert.match(read('web/app/server/main.js'), /^import '\.\/roster\/meteor'/m)
+})

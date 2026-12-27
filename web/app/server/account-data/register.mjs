@@ -36,6 +36,9 @@ const PART = 'one of the parts of a slate deleted for good (trash/core.mjs purge
 const IF_PART = 'goes with the slate where trash/core.mjs purgeSelectors names it'
 const MONEY = 'a money record: what was bought, used, refunded'
 const TEAM_ADMIN = 'the team\'s own setting: who changed it last'
+// A list a teacher made themselves (typed or pasted names, a photo, their own roster file): roster/service.mjs teacherGone,
+// on the accountRemoved hook every way an account ends calls (roster/meteor.js)
+const OWN_LIST = 'A teacher\'s own list is theirs: their row with their name goes with their account (roster/service.mjs teacherGone), a co-teacher\'s row and places with theirs; the list and its classes go after its last student\'s row has gone (the 30-day sweep)'
 
 export const ACCOUNT_DATA = Object.freeze({
   // ---- the account and its rights ----
@@ -212,12 +215,12 @@ export const ACCOUNT_DATA = Object.freeze({
   classroomLinks: row('their Google Classroom connection', ['_id'], goes(LISTENER.classroom, 'ClassroomLinks.rawCollection().deleteOne({ _id: userId })')),
   classroomImports: row('classes they brought in', ['userId'], goes(LISTENER.classroom, 'ClassroomImports.rawCollection().deleteMany({ userId })')),
   classroomPosts: row('what they posted to Classroom', ['userId'], goes(LISTENER.classroom, 'ClassroomPosts.rawCollection().deleteMany({ userId })')),
-  rosterConnections: row('a school\'s roster', ['createdBy'], stays('the school\'s')),
+  rosterConnections: row('a school\'s roster, or a teacher\'s own list of their classes', ['createdBy', 'ownerUserId'], stays(`the school's. ${OWN_LIST}`)),
   // newAccountId: the id of their account while it is being made (roster/service.mjs accountOf); it goes when the account is
   // there, and with the account (private-rows.mjs)
-  rosterIdentities: row('a person on a school\'s roster', ['userId', 'newAccountId'], stays('the school\'s list of its people; the roster removes it (30 days after they leave)')),
+  rosterIdentities: row('a person on a school\'s roster or a teacher\'s own list, with their name', ['userId', 'newAccountId', 'first', 'last'], stays(`the school's list of its people; the roster removes it (30 days after they leave). ${OWN_LIST}`)),
   rosterKeptCourses: row('course answers of a closed account that were not mixed with those of the one before', ['userId', 'to'], ownRows()),
-  rosterClasses: row('a class and its teacher', ['teacherUserId', 'movedFrom.userId'], stays('the school\'s')),
+  rosterClasses: row('a class and its teacher', ['teacherUserId', 'movedFrom.userId'], stays(`the school's. ${OWN_LIST}`)),
   rosterDeletedAccounts: row('that a student\'s account was deleted: its id and when, nothing else', ['_id'], expires('at the roster\'s hourly job half an hour later, once it has looked for what came after (roster/late-writes.mjs)')),
   rosterRuns: row('what a roster sync did', ['by'], stays('the school\'s')),
   rosterTickets: row('a class sign-in on its way', ['userId'], expires('minutes after (expiresAt)')),
