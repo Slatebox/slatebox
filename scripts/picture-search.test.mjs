@@ -689,13 +689,13 @@ test('a picture with more than 20,000 letters written about it is not offered, b
 })
 
 test('an answer full of long descriptions does not hold the server: others are answered between two pictures', async () => {
-  const w = world({ aic: Array.from({ length: 40 }, (_, i) => aicWork(i + 1, 'Lighthouse', { subject_titles: ['lighthouses'], classification_titles: ['painting'], description: written(19_000) })) }) // (a painting's text is read the longest)
+  const w = world({ aic: Array.from({ length: 40 }, (_, i) => aicWork(i + 1, 'Lighthouse', { subject_titles: ['lighthouses'], classification_titles: ['painting'], description: written(19_000) })), limits: { requestMs: 120_000, sourceMs: 120_000, searchMs: 120_000 } }) // (a painting's text is read the longest)
   let longest = 0, on = true, before = process.cpuUsage()
   // (its own work between two looks, however busy the machine is)
   const look = () => { const { user, system } = process.cpuUsage(before); longest = Math.max(longest, (user + system) / 1000); before = process.cpuUsage(); if (on) setImmediate(look) }
   setImmediate(look)
-  const { records } = await w.search.search({ query: 'lighthouse' })
-  on = false
+  // (work is counted, not time: a busy machine may take long over it, and the looks end with the search however it ends)
+  const { records } = await w.search.search({ query: 'lighthouse' }).finally(() => { on = false })
   look() // (what ran since the last look: without a pause, all of it)
   assert.ok(records.length > 0)
   assert.ok(longest < 150, `held for ${Math.round(longest)} ms of work`)
