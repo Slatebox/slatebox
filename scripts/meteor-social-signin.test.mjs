@@ -116,3 +116,29 @@ test('signInProviders.*: only a server administrator lists or changes sign-in pr
   assert.equal((await db.meteor_accounts_loginServiceConfiguration.findOne({ service: 'google' })).clientId, 'client-google')
   assert.deepEqual(await db.signInProviders.find({}).toArray(), [])
 })
+
+test('connect: an account that holds certificates or runs a class list is not empty, so it is never offered for removal', async () => {
+  const separate = { _id: 'cy', isAnonymous: false, signedUpWith: 'google', emails: [{ address: 'cy@example.com', verified: true }], services: { google: { id: 'google-cy' } }, createdAt: new Date() }
+  await db.users.insertOne(separate)
+  const answer = async (secret) => {
+    const { token } = await start()
+    await providerReturns(token, googleAnswer('google-cy'), secret)
+    return { token, done: finish(SESSION, { token, secret }) }
+  }
+  for (const [collection, row] of [
+    ['learnCertificates', { _id: 'cert-1', learner: { userId: 'cy', name: 'Cy' } }],
+    ['rosterConnections', { _id: 'list-1', source: 'manual', ownerUserId: 'cy', adminUserIds: [] }],
+    ['rosterConnections', { _id: 'list-2', source: 'manual', ownerUserId: 'dee', adminUserIds: ['cy'] }],
+  ]) {
+    await db[collection].insertOne(row)
+    await assert.rejects((await answer(`secret-${row._id}`)).done, failsWith('other-account'), row._id)
+    await db[collection].deleteOne({ _id: row._id })
+  }
+  // with nothing in it, it is offered; a certificate moved to it before the yes keeps it, with its sign-in
+  const { token, done } = await answer('secret-empty')
+  assert.equal((await done).status, 'merge-offer')
+  await db.learnCertificates.insertOne({ _id: 'cert-2', learner: { userId: 'cy', name: 'Cy' } })
+  await assert.rejects(meteor.call(CONNECT_METHODS.merge, SESSION, { token }), failsWith('not-empty'))
+  assert.equal((await db.users.findOne({ _id: 'cy' })).services.google.id, 'google-cy')
+  assert.equal(await db.learnCertificates.countDocuments({ _id: 'cert-2' }), 1)
+})

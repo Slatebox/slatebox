@@ -97,6 +97,8 @@ test('empty: made by that provider, no other way in, nothing in it', () => {
     [emptyGitHub(), { presentations: 1 }, 'presentations'],
     [emptyGitHub(), { trash: 1 }, 'trash'],
     [emptyGitHub(), { integrations: 1 }, 'integrations'],
+    [emptyGitHub(), { certificates: 1 }, 'certificates'],
+    [emptyGitHub(), { classes: 1 }, 'classes'],
     [emptyGitHub(), { apiTokens: 1 }, 'apiTokens'],
     [emptyGitHub(), { passkeys: 1 }, 'passkeys'],
     [emptyGitHub(), { walletMicros: 1 }, 'wallet'],

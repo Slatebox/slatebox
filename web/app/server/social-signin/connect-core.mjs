@@ -46,7 +46,8 @@ const sameId = (a, b) => a !== undefined && a !== null && b !== undefined && b !
  *   intents: { insert(doc), get(id), capture(id, set) → bool (only before any answer), claim(id) → bool (once),
  *              update(id, set), claimMerge(id) → bool (once) }
  *   confirmations: { put(tokenHash, userId, at), get(tokenHash) → { userId, at } | null }
- *   counts(userId) → { passkeys, apiTokens, slates, projects, presentations, trash, integrations, walletMicros, admin }
+ *   counts(userId) → { passkeys, apiTokens, slates, projects, presentations, trash, integrations, certificates,
+ *                        classes, walletMicros, admin }
  *   configured(service) → bool         ssoOnly() → bool
  *   signInRefusal(user) → message | null   (sso/index.js socialSignInRefusal)
  *   emailLink(user) → bool             (an emailed sign-in link works for this account today)

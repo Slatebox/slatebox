@@ -210,7 +210,8 @@ export function isRecent({ tokenWhen = null, confirmedAt = null, now = Date.now(
  * Whether another account holding a provider identity is an empty one made by that provider by mistake
  * (the person signed in with it once, instead of connecting it): nothing in it, and no other way in.
  * Only then may the person who just proved they control that provider account remove it.
- *   counts: { slates, projects, presentations, trash, integrations, apiTokens, passkeys, walletMicros, admin }
+ *   counts: { slates, projects, presentations, trash, integrations, certificates, classes, apiTokens, passkeys,
+ *             walletMicros, admin }
  * → the reasons it is NOT empty ([] when it is).
  */
 export function emptyMistakeAccount(other, service, counts = {}) {
@@ -225,7 +226,7 @@ export function emptyMistakeAccount(other, service, counts = {}) {
   if (other.orgId) reasons.push('team')
   if (counts.admin) reasons.push('admin')
   if (other.pro) reasons.push('pro')
-  for (const key of ['slates', 'projects', 'presentations', 'trash', 'integrations', 'apiTokens', 'passkeys']) {
+  for (const key of ['slates', 'projects', 'presentations', 'trash', 'integrations', 'certificates', 'classes', 'apiTokens', 'passkeys']) {
     if ((counts[key] || 0) > 0) reasons.push(key)
   }
   if ((counts.walletMicros || 0) > 0) reasons.push('wallet')

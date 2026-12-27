@@ -96,7 +96,7 @@ export const connectCore = createConnectCore({
     get: (tokenHash) => AccountConfirmations.findOneAsync({ _id: tokenHash }),
   },
   async counts(userId) {
-    const [passkeys, apiTokens, slates, projects, presentations, trash, integrations, wallet, admin] = await Promise.all([
+    const [passkeys, apiTokens, slates, projects, presentations, trash, integrations, certificates, classes, wallet, admin] = await Promise.all([
       Passkeys.find({ userId }).countAsync(),
       SlateApiTokens.find({ userId, revokedAt: null }).countAsync(),
       Slates.find({ userId }).countAsync(),
@@ -104,10 +104,13 @@ export const connectCore = createConnectCore({
       SlatePresentations.find({ userId }).countAsync(),
       SlateTrash.find({ userId }).countAsync(),
       raw('integrations').countDocuments({ ownerId: userId }),
+      // both end with the account: certificates moved here from a class account, and the class lists it runs
+      raw('learnCertificates').countDocuments({ 'learner.userId': userId }),
+      raw('rosterConnections').countDocuments({ $or: [{ ownerUserId: userId }, { adminUserIds: userId }] }),
       Wallets.findOneAsync({ _id: 'user:' + userId }, { fields: { balanceMicros: 1 } }),
       isInstanceAdmin(userId),
     ])
-    return { passkeys, apiTokens, slates, projects, presentations, trash, integrations, walletMicros: wallet?.balanceMicros || 0, admin: Boolean(admin) }
+    return { passkeys, apiTokens, slates, projects, presentations, trash, integrations, certificates, classes, walletMicros: wallet?.balanceMicros || 0, admin: Boolean(admin) }
   },
   configured: async (service) => Boolean((await ServiceConfiguration.configurations.findOneAsync({ service }))?.clientId),
   ssoOnly: ssoOnlyServer,
