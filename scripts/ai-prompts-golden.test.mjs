@@ -11,6 +11,8 @@
 // everything else stays as typed, and a line about the person becomes a line for the reader. Every other site kept its bytes.
 // The same day, the three repairs joined (train/design-r2-1225): the idea prefers type, patterns and plain objects, the stranger says
 // what is drawn and who would know it (design:stranger), and design:same is new. Only design sites changed.
+// 2026-12-27: exec:first, exec:fix and exec:noChange gained four names in the plan's two shape lists (cloud, cross, speechbubble,
+// twowayarrow: the shape menu's own outlines, shape-words.mjs withMenuShapes). Every other site kept its bytes.
 // The agent says what is a design (train/designs-1222): with designs on (SLATEBOX_DESIGN, design/flag.mjs) the start talk's rules and
 // its propose_plan tool's `design` field say when to set it on a slate board and that a sheet to fill in by hand is a grid. Those three
 // start:talk sites (first, site, plan) are in start-talk-designs.golden.json; off, as here, every site kept its bytes.

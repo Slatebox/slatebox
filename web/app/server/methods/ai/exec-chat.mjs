@@ -14,6 +14,7 @@ import { designHere } from '../../../imports/api/common/design/flag.mjs'
 import { infographicAsk } from '../../../imports/api/common/start-goals.mjs'
 import { designLines } from '../../exec/design-draft.mjs'
 import { DESIGN_LABELS, frameAsked, pageLines } from '../../../imports/api/common/design/request.mjs'
+import { withMenuShapes } from '../../actions/shape-words.mjs'
 
 const CHAT_METHODS = ['slates.get', 'slates.applyOperations']
 // what the conversation may write besides a plan, where infographics are on (infographics/flag.mjs; the prompt names
@@ -25,7 +26,7 @@ export const INFOGRAPHIC_METHODS = Object.freeze(['infographics.create', 'infogr
 export function chatSystemValues(manifest, shareId, { designs = null } = {}) {
   // (where the design studio is on, the fonts by feeling, so "make it look like a wedding" finds one)
   const methods = manifest.methods.filter((method) => CHAT_METHODS.includes(method.name) || (method.name === 'fonts.list' && designHere()))
-  const types = ['CanvasPlan'].filter((name) => manifest.types[name]).map((name) => manifest.types[name])
+  const types = ['CanvasPlan'].filter((name) => manifest.types[name]).map((name) => withMenuShapes(manifest.types[name]))
   const declarations = [...methods.map((method) => method.dts), manifest.errorDeclaration, ...types]
   return {
     rules: manifest.rules ?? '',

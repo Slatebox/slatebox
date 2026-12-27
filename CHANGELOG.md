@@ -115,6 +115,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   shape, or a plain rounded box, instead of no outline at all.
 - **Ask for a cloud, a cross, a speech bubble or a two-way arrow and you get it.** An agent could name only some of the shapes the shape
   menu has: "make it a cloud" was refused, or changed nothing. The menu's names work now too, such as rhombus and right arrow.
+  In Ask Slatebox these shapes are as tall as their words need.
 - **A color you pick is kept when an agent changes the same note at that moment.** The open pages showed it, but it was not
   saved, so the old color could come back later. One Undo now takes such a color back too.
 - **On a phone, a slate you build a component on keeps a name you can read** beside the Builder button.

@@ -19,9 +19,13 @@ dom.window.SVGElement.prototype.getComputedTextLength = () => 50
 dom.window.HTMLCanvasElement.prototype.getContext = () => ({ font: '', measureText: (text) => ({ width: String(text).length * 7 }) })
 // (after the window: the engine's drawing library takes the document it finds when it loads)
 const { Slatebox } = await import('slateboxjs')
-const { flattenShape, parseShapePath } = await import('slateboxjs/shapes')
+const { flattenShape, parseShapePath, prepareShape } = await import('slateboxjs/shapes')
 const { makeExecWorld } = await import('./exec-test-world.mjs')
 const { shapeSaid } = await import('../web/app/server/actions/shape-words.mjs')
+const { renderExecTool } = await import('../web/app/server/actions/client-render.mjs')
+const { createCanvasConversation, sessionPrincipal } = await import('../web/app/server/exec/conversation.mjs')
+const { chatSystemPrompt } = await import('../web/app/server/methods/ai/exec-chat.mjs')
+const { wrapLines } = await import('../web/app/imports/api/common/architecture/geometry.mjs')
 const { default: menuShapes } = await import('../web/app/imports/ui/components/node/defaultShapes.js')
 
 const TOKEN = { kind: 'agent', userId: 'owner', tokenId: 'tok1', tokenName: 'A token', scopes: ['slates:read', 'slates:write'] }
@@ -101,4 +105,58 @@ test('a word the canvas does not know stays as written, and names of Object\'s o
   for (const word of ['cylinder', 'constructor', 'toString', '', '  ', 5, null, undefined]) assert.equal(shapeSaid(word), null, String(word))
   assert.equal(shapeSaid('Rounded Rectangle'), 'roundedrectangle')
   assert.equal(shapeSaid('speech bubble').name, 'Speech')
+})
+
+// What Ask Slatebox's model is told it may write: until it reads the name of a shape there, it draws a box for a cloud.
+const told = (world) => [...chatSystemPrompt(world.exec.manifest, 'demo').matchAll(/\bshape\?: \(([^)]*)\)/g)].map(([, names]) => names.split(' | ').map((name) => JSON.parse(name)))
+
+test('Ask Slatebox\'s model is told every shape of the menu, for a new note and for one that is there, and each name it is told is read', () => {
+  const world = makeExecWorld()
+  try {
+    const lists = told(world)
+    assert.equal(lists.length, 2, 'a new note and a change')
+    for (const names of lists) {
+      const read = names.map((name) => [name, shapeSaid(name)])
+      assert.deepEqual(read.filter(([, shape]) => !shape), [])
+      for (const shape of menuShapes.filter(({ key }) => key !== 'line')) {
+        const want = shapeSaid(shape.key)
+        assert.ok(read.some(([, got]) => JSON.stringify(got) === JSON.stringify(want)), `${shape.name} is on the list`)
+      }
+    }
+  } finally { world.close() }
+})
+
+const LONG = 'Everything our customers upload is kept here for ninety days, then it moves to the archive, where the support team can still find it by the name of the account'
+
+test('Ask Slatebox draws the four by the names it is told, as tall as their words, the note below moved down', async () => {
+  const world = makeExecWorld()
+  try {
+    const tool = (({ name, description, inputSchema }) => ({ name, description, parameters: inputSchema }))(renderExecTool(world.exec.manifest).exec)
+    const talk = createCanvasConversation({ registry: world.registry, gate: world.exec.gate, service: world.exec.service, manifest: world.exec.manifest, tool })
+    const names = told(world)[0].filter((name) => typeof shapeSaid(name) === 'object')
+    assert.equal(names.length, 4)
+    const operations = names.flatMap((shape, i) => [
+      { kind: 'add_nodes', count: 1, ids: [`n${i}`], shape, text: LONG, x: 2000 + i * 400, y: 2000, width: 260, height: 80 },
+      { kind: 'add_nodes', count: 1, ids: [`below${i}`], shape: 'rectangle', text: 'Below', x: 2000 + i * 400, y: 2110, width: 260, height: 80 },
+    ])
+    const code = `const s = await slatebox.slates.get({ shareId: 'demo' }); return await slatebox.slates.applyOperations({ shareId: 'demo', expectedRevision: s.revision, plan: ${JSON.stringify({ message: 'Shapes', operations })} })`
+    const principal = sessionPrincipal('owner', 'conn-1')
+    const preview = await talk.preview({ principal, shareId: 'demo', board: structuredClone(world.slate('demo')), message: 'Draw a cloud, a cross, a speech bubble and a two-way arrow with these words', id: 'B'.repeat(17), useAI: true, model: async () => ({ toolCall: { name: 'exec', arguments: { intent: 'Draw', code } } }) })
+    await talk.keep({ principal, writes: preview.writes, execId: preview.execId })
+    const kept = (id) => world.slate('demo').nodes.find((note) => note.options.id === id).options
+    names.forEach((name, i) => {
+      const note = kept(`n${i}`); const below = kept(`below${i}`)
+      const { d, textBox } = prepareShape(shapeSaid(name)).shape
+      assert.deepEqual(note.textBox, textBox, name)
+      assert.ok(apart(look(note.vectorPath), look(d)) < 0.02, `${name} is drawn`)
+      const needs = wrapLines(LONG, textBox.w * note.width, note.fontSize ?? 20).lines * (note.fontSize ?? 20) * 1.3
+      assert.ok(textBox.h * note.height >= needs, `${name}: its words need ${needs}, it has ${Math.round(textBox.h * note.height)} of ${note.height}`)
+      assert.ok((below.y ?? below.yPos) >= (note.y ?? note.yPos) + note.height, `${name}: the note below is clear of it`)
+    })
+  } finally { world.close() }
+})
+
+test('a shape said as a note reads back is that shape', () => {
+  for (const name of ['custom:Cloud', 'custom:Cross', 'custom:Speech', 'custom:Right & Left Arrow']) assert.equal(`custom:${shapeSaid(name)?.name}`, name)
+  assert.equal(shapeSaid('custom:Rocket'), null)
 })

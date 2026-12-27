@@ -26,8 +26,10 @@
 //
 // Pure: a plan in, a plan out. The input is not changed.
 import { notePos } from 'slateboxjs/operations'
+import { prepareShape } from 'slateboxjs/shapes'
 import { DEFAULT_FONT, TEXT, wrapLines, textArea } from '../../imports/api/common/architecture/geometry.mjs'
 import { solidOperations, withThoseOver } from '../common/solid-fields.mjs'
+import { isMenuOutline } from './shape-words.mjs'
 
 /** The engine's vertical padding around a note's words (Node.ts fitHeightToText). */
 const ENGINE_PAD = 14
@@ -48,17 +50,22 @@ export function unescapeModelText(text) {
 
 const isNumber = (value) => typeof value === 'number' && Number.isFinite(value)
 
+// The part of an outline the engine writes its words in (Node.ts textArea); it makes the words smaller there, never the
+// note taller, so a cloud with a long sentence had words nobody could read.
+const wordsBox = (shape) => prepareShape(shape).shape?.textBox || { w: 0.5, h: 0.5 }
+
 /** The height a note's words need, as the engine draws them: each paragraph wrapped at its own size. */
 export function heightForWords(text, { width, shape = 'rectangle', fontSize = DEFAULT_FONT, textLines = null } = {}) {
   if (typeof text !== 'string' || !text.trim() || !isNumber(width) || width <= 0) return 0
   const base = Number(fontSize) || DEFAULT_FONT
-  const wrapWidth = textArea({ x: 0, y: 0, width, height: width }, shape).wrap.width
+  const part = shape && typeof shape === 'object' ? wordsBox(shape) : null
+  const wrapWidth = part ? part.w * width : textArea({ x: 0, y: 0, width, height: width }, shape).wrap.width
   let height = 0
   String(text).split('\n').forEach((para, index) => {
     const size = Number(Array.isArray(textLines) ? textLines[index]?.fontSize : undefined) || base
     height += wrapLines(para, wrapWidth, size).lines * size * TEXT.leading
   })
-  return Math.ceil(height + ENGINE_PAD)
+  return Math.ceil((height + ENGINE_PAD) / (part?.h ?? 1))
 }
 
 const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
@@ -70,11 +77,12 @@ const boxOfNode = (node) => {
 }
 
 // The note an operation places by itself, where the model put it: one note, at x and y, of a set
-// width and height, with words and an ordinary shape (a photo, a video or a stroke is sized by what it holds).
+// width and height, with words and an ordinary shape or an outline of the shape menu's (a photo, a video or a stroke is
+// sized by what it holds, a drawn outline by its drawing).
 const placesOneNote = (op) =>
   op?.kind === 'add_nodes' && (op.count === 1 || op.count === undefined) && (!Array.isArray(op.ids) || op.ids.length <= 1) &&
   [op.x, op.y, op.width, op.height].every(isNumber) && op.width > 0 && op.height > 0 &&
-  op.media === undefined && op.photo === undefined && op.ink === undefined && (op.shape === undefined || typeof op.shape === 'string')
+  op.media === undefined && op.photo === undefined && op.ink === undefined && (op.shape === undefined || typeof op.shape === 'string' || isMenuOutline(op.shape))
 
 /** Which of the notes a plan places are parts in 3D, or lie over one. */
 function measuredNotes(operations, placed) {

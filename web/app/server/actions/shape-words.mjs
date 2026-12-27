@@ -35,7 +35,15 @@ export function shapeOf(word, shapes = contractLists().shapes) {
 export function shapeSaid(word, shapes) {
   const named = shapeOf(word, shapes)
   if (named || typeof word !== 'string') return named
-  const key = squash(word)
+  // (a note reads back as "custom:Cloud": said so, it is that shape again)
+  const key = squash(word).replace(/^custom:/, '')
   const menu = Object.hasOwn(MENU_WORDS, key) && menuShapes.find((shape) => shape.key === MENU_WORDS[key])
   return menu ? { name: menu.name, d: menu.path } : null
 }
+
+/** Whether a plan's shape is one of the menu's own outlines, as shapeSaid gives them. */
+export const isMenuOutline = (shape) => Boolean(shape) && typeof shape === 'object' &&
+  menuShapes.some(({ key, path }) => Object.hasOwn(MENU_WORDS, key) && path === shape.d)
+
+/** The plan's declaration as Ask Slatebox's model reads it, the menu's own outlines among the shapes it may name. */
+export const withMenuShapes = (dts) => String(dts).replace(/(\bshape\?: \("rectangle"[^)]*)\)/g, '$1 | "cloud" | "cross" | "speechbubble" | "twowayarrow")')
