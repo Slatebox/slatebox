@@ -141,6 +141,8 @@ CheckBar.what = 'The check'
 // Where the cards of a board Slatebox made come from: only on a slate that has one, and only for its owner.
 const BoardSourceCard = lazy(() => import('../components/source/BoardSourceCard'))
 BoardSourceCard.what = 'Where these cards come from'
+const QuestionStrip = lazy(() => import('../components/learn/QuestionStrip'))
+QuestionStrip.what = 'The question'
 import useComponentTaking from '../components/learn/useComponentTaking'
 import { SHEET_SETTLE_MS, drillHint, linkOrigins, slateLinkOf, stackFor, trailFocusAllows, trailKey, trailLabel } from '../../api/common/slate-links.mjs'
 import { followWebLink } from '../../api/common/web-link.mjs'
@@ -2869,6 +2871,10 @@ export default function Canvas() {
             {/* A knowledge check opened outside a course (by someone who cannot edit it): its strip, where the course bar would be. */}
             {boardLoaded && !asEmbed && !overlayKind && slate.current && !learnMode.place && checkTaking?.taking && (
               <React.Suspense fallback={null}><CheckBar check={checkTaking} top={trailOn && (slateTrail.trail.length > 1 || slateTrail.links.length > 0) ? 52 : 12} /></React.Suspense>
+            )}
+            {/* The same check opened by someone who edits it: what it asks (its board shows the columns alone). */}
+            {boardLoaded && workshopSlate && !asEmbed && !overlayKind && slate.current && !learnMode.projectId && !checkTaking?.taking && !nativeBoard?.library?.mode && (
+              <React.Suspense fallback={null}><QuestionStrip shareId={id} top={trailOn && (slateTrail.trail.length > 1 || slateTrail.links.length > 0) ? 52 : 12} /></React.Suspense>
             )}
             <Beside again={id}>
             {trailOn && !phone && <DrillHint canvas={canvasRef.current} v2={slate.current.v2} status={slateTrail.status} origins={slateTrail.origins} />}

@@ -75,7 +75,7 @@ test('the facilitation bars go under a course strip they would cover, at 390 px,
   assert.equal(barsTopClear(phone, 390, 0), 12)
   assert.equal(barsTopClear([{ left: 12, top: 52, width: 0, height: 0 }], 390, 300), 12)
   // the strips it clears are the course's own
-  assert.equal(LEARN_STRIPS, '[data-learn-bar],[data-exercise-bar],[data-check-bar]')
+  assert.equal(LEARN_STRIPS, '[data-learn-bar],[data-exercise-bar],[data-check-bar],[data-question-strip]')
   const canvas = source('imports/ui/pages/Canvas.jsx')
   assert.match(canvas, /const facilitationTop = useBarsClearOfLearnStrips\(facilitationBars, 12\)/)
   assert.match(canvas, /<Box ref=\{setFacilitationBars\} data-facilitation-bars="" sx=\{\{ position: 'absolute', top: facilitationTop,/)

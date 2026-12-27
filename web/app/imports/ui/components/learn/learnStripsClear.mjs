@@ -1,6 +1,6 @@
 // The canvas's facilitation bars (dot voting and its timer, a private round of ideas: Canvas.jsx
 // [data-facilitation-bars], centered at the top) and a course's strips (the course bar, a group
-// exercise's strip, a knowledge check's strip: LearnBar, ExerciseBar, CheckBar, at the top left) share
+// exercise's strip, a knowledge check's strips: LearnBar, ExerciseBar, CheckBar, QuestionStrip, at the top left) share
 // the top of the canvas. On a wide screen they sit side by side; on a phone (catalog walk 2026-12-05,
 // 390 px, a tabletop exercise with its private round open) the centered bars lay over the exercise
 // strip, so its Join, Next and Reveal could not be pressed. The bars now go down under any course
@@ -8,7 +8,7 @@
 import { useLayoutEffect, useState } from 'react'
 
 /** The course's strips the bars must clear (their own data attributes). */
-export const LEARN_STRIPS = '[data-learn-bar],[data-exercise-bar],[data-check-bar]'
+export const LEARN_STRIPS = '[data-learn-bar],[data-exercise-bar],[data-check-bar],[data-question-strip]'
 const GAP = 8
 
 /**

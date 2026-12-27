@@ -8,13 +8,14 @@ import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { buildQuizBoard } from '../web/app/imports/api/common/learn/quiz.mjs'
-import { answeredCount, checkErrorWords, checkQuestions, checkStageView, checkStripWords, createAnswerSync, placementsAfterMove, questionSentence, submittedBoard, takesCheck } from '../web/app/imports/api/common/learn/check-taking.mjs'
+import { answeredCount, checkErrorWords, checkQuestions, checkStageView, checkStripWords, createAnswerSync, placementsAfterMove, questionSentence, questionsToShow, submittedBoard, takesCheck } from '../web/app/imports/api/common/learn/check-taking.mjs'
 import { cardBar } from '../web/app/imports/api/common/note-style.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
 const { validateWorkshop, workshopCandidate, gradeQuiz, revealRule } = appRequire('slateboxjs/workshops/model')
 const { revealDue } = appRequire('slateboxjs/workshops/learn')
 appRequire('slateboxjs/workshops/behaviour')
+const { catalogPreset } = appRequire('slateboxjs/catalog')
 const ui = (path) => readFileSync(new URL('../web/app/imports/ui/' + path, import.meta.url), 'utf8')
 
 const { workshop, keys } = buildQuizBoard({ title: 'Era one', mode: 'graded', questions: [
@@ -30,6 +31,26 @@ test('who takes a check: anyone on a course check step, otherwise only someone w
   assert.equal(takesCheck({ board, canEdit: true, learnStepKind: 'check' }), true, 'in learn mode the author takes it as a learner would')
   assert.equal(takesCheck({ board: { ...board, quiz: undefined }, canEdit: false }), false)
   assert.equal(checkQuestions(null), null)
+})
+
+test('whoever does not take the check sees what it asks and what its columns mean, never the answer', () => {
+  assert.deepEqual(questionsToShow([null, board]), [
+    { prompt: 'Which network won ImageNet in 2012?', columns: ['A: AlexNet', 'B: VGG', 'C: ResNet'] },
+    { prompt: 'The transformer paper came out in 2017.', columns: ['A: True', 'B: False'] },
+    { prompt: 'Earliest first.', columns: ['A: 1st', 'B: 2nd', 'C: 3rd'] },
+  ])
+  const titled = { ...board, title: board.quiz.questions[1].prompt }
+  assert.equal(questionsToShow([titled]).some(({ prompt }) => prompt === titled.title), false, 'the title says it already')
+  assert.deepEqual(questionsToShow([catalogPreset('predict'), catalogPreset('graded-sort'), catalogPreset('quick-poll')]), [], 'their boards draw the question')
+  assert.deepEqual(questionsToShow([{ ...board, behaviour: undefined }, { ...board, quiz: undefined }]), [], 'a poll, a plain board')
+  assert.deepEqual(questionsToShow(undefined), [])
+  const canvas = ui('pages/Canvas.jsx')
+  // the board goes below the strip, which comes after it, only where the strip would lie over it, and no view a person took or kept moves
+  const hook = readFileSync(new URL('../web/app/imports/ui/components/workshop/useWorkshopOnCanvas.js', import.meta.url), 'utf8')
+  assert.ok(hook.includes("document.querySelector(checkRef.current ? '[data-check-bar]' : '[data-question-strip]')"))
+  assert.match(hook, /const unstrip = canvasReserve\.subscribe\(\(\) => \{[\s\S]{0,200}if \(live\.current === board && !viewIsTheirs && !stays && !inView\(bounds\(viewNow\(engine\)\?\.zoom\)\)\) fitSoon\(\)/)
+  assert.ok(canvas.includes('workshopSlate && !asEmbed && !overlayKind && slate.current && !learnMode.projectId && !checkTaking?.taking && !nativeBoard?.library?.mode && (\n              <React.Suspense fallback={null}><QuestionStrip shareId={id}'), 'on the canvas, never beside the check strip')
+  assert.ok(ui('components/learn/learnStripsClear.mjs').includes('[data-question-strip]'), 'the facilitation bars go under it')
 })
 
 test('one question at a time: a board the engine draws, its prompt the title, its columns named for it, only its chips', () => {
@@ -267,4 +288,13 @@ test('notes that wait for every chip come once the attempt is submitted with an 
   for (const after of ['answer', 'host', 'arrive']) { const own = withRule(after); assert.equal(submittedBoard(own), own) }
   const cards = { ...waiting, quiz: undefined }
   assert.equal(submittedBoard(cards), cards, 'a workshop board keeps today\'s rule')
+})
+
+test('the question strip reads the same in either theme and its buttons wrap in a narrow frame', () => {
+  const src = readFileSync(new URL('../web/app/imports/ui/components/learn/QuestionStrip.jsx', import.meta.url), 'utf8')
+  assert.match(src, /bgcolor: '#ffffff', color: '#1f2a37'/)
+  assert.match(src, /color: '#1d4ed8', borderColor: 'rgba\(45,108,223,0.5\)', bgcolor: '#ffffff'/)
+  assert.match(src, /'&.Mui-disabled': \{ color: '#6b7280', borderColor: '#d1d5db' \}/)
+  assert.match(src, /<Box sx=\{\{ display: 'flex', flexWrap: 'wrap', gap: 0.75 \}\}>/)
+  assert.match(src, /minWidth: 0, flexShrink: 0,/)
 })

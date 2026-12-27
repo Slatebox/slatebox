@@ -10,6 +10,7 @@ import { boardsSettled, boardStands } from '../../common/boardPlaces.mjs'
 import { boardDrawn, hiddenSettled, hideInFiles, seenAgain, unseenAgain } from '../../common/hiddenNotes.mjs'
 import { solidsHere } from '../../../api/common/solids/flag.mjs'
 import { workshopStyle, lanesPerRow } from '../../../api/common/workshop-look.mjs'
+import { canvasReserve } from '../../../api/client/canvas-reserve.mjs'
 import { PHONE_VIEW, boardViewBox, isPhoneView, phoneBoardFrame } from '../../../api/common/workshop-phone-view.mjs'
 import { fitsTaller } from '../../../api/common/workshop-phone-view.mjs'
 import { guestRefusal } from '../../../api/common/guest-refusal.mjs'
@@ -629,16 +630,17 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     const bounds = zoom => {
       const { width: w, height: h } = kit ? board.bounds : workshopLanePlaces(shown.current ?? board.value, { layout: board.layout })
       // Taking a check: the course bar and the check strip lie over the top of the canvas; the question (the board's
-      // title row) starts below them.
+      // title row) starts below them. So does the board under the strip that says what a check asks (QuestionStrip).
       // (The server's first view of a public slate frames a phone's board with the same box: workshop-phone-view.mjs.)
       const clear = Math.max(isPhoneView(measure()) ? PHONE_VIEW.clear : 0, stripClear() / Math.max(0.05, zoom || 1))
       const chrome = (zoom && board.frameAt?.(zoom)) || board.frame || board.bounds
       return boardViewBox({ origin: board.origin, size: { width: w, height: h }, chrome, clear })
     }
-    // How far down the canvas (px) the check strip reaches, while the learner takes a check; 0 otherwise.
+    // How far down the canvas (px) the check strip reaches, while the learner takes a check, or the question's strip for
+    // whoever does not take it; 0 otherwise.
     const stripClear = () => {
-      if (!checkRef.current || !element) return 0
-      const strip = shownBox(document.querySelector('[data-check-bar]'))
+      if (!element) return 0
+      const strip = shownBox(document.querySelector(checkRef.current ? '[data-check-bar]' : '[data-question-strip]'))
       return strip ? Math.max(0, strip.bottom - element.getBoundingClientRect().top + 8) : 0
     }
     // Whether the whole of a box is on screen now.
@@ -728,6 +730,15 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       const zoom = element.clientWidth / (engine.canvas?.viewbox?.().width || element.clientWidth)
       if (isPhoneView(measure()) || !inView(bounds(zoom))) fitSoon()
     }) : null
+    // Whoever edits a check has its question in a strip that comes after the board (QuestionStrip): the board goes below it
+    // only where the strip would lie over it, and never a view the person took or kept.
+    let cleared = 0
+    const unstrip = canvasReserve.subscribe(() => {
+      const clear = checkRef.current ? 0 : stripClear()
+      if (clear <= cleared + 1) return
+      cleared = clear
+      if (live.current === board && !viewIsTheirs && !stays && !inView(bounds(viewNow(engine)?.zoom))) fitSoon()
+    })
     // A slate that loads with no notes of its own keeps trying to frame its content for a few
     // seconds, and frames the workshop's notes when they appear. Until that has run its course,
     // put the view back where the board was fitted, unless the person has taken it.
@@ -822,6 +833,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     setController(board)
     return () => {
       cancelAnimationFrame(settling)
+      unstrip()
       fitBoardRef.current = null
       unwatchStrip?.()
       observer?.disconnect()

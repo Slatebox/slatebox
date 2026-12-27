@@ -60,6 +60,22 @@ export function unansweredBoard(board) {
   return board.cards?.some(moved) ? { ...board, cards: board.cards.map((card) => (moved(card) ? { ...card, laneId: tray } : card)) } : board
 }
 
+/**
+ * The questions of a slate's knowledge checks, for whoever is not taking one there (an editor sees each check's whole
+ * board, its columns and chips but not what is asked): [{ prompt, columns }], `columns` what a
+ * question calls its columns ("A: True"). A question its board says already (its title or its callout) is left
+ * out, and so is a poll's (no answer rule). Never which answer is right: that is not on the board.
+ */
+export function questionsToShow(boards) {
+  return (Array.isArray(boards) ? boards : []).filter((board) => checkQuestions(board) && quizAnswerRule(board)).flatMap((board) => {
+    const named = new Map((board.lanes ?? []).map((lane) => [lane.id, String(lane.label ?? '')]))
+    const said = [board.title, board.callout?.text].map((words) => String(words ?? '').trim())
+    return checkQuestions(board)
+      .filter(({ prompt }) => prompt && !said.includes(prompt.trim()) && !said.includes(prompt.slice(0, 120).trim()))
+      .map(({ prompt, lanes, labels }) => ({ prompt, columns: (labels ?? []).map((label, i) => [named.get(lanes?.[i]), label]).filter(([lane, label]) => lane && label && lane !== label).map(([lane, label]) => `${lane}: ${label}`) }))
+  })
+}
+
 /** The board as this learner sees one question of it: their chips where they put them, ringed once graded. `submitted`: their attempt is in. */
 export function checkStageView(board, { placements = [], perQuestion = null, qid, submitted = false } = {}) {
   const questions = checkQuestions(board)
