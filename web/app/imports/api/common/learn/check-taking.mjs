@@ -55,20 +55,60 @@ const ASKS = new Set(['answer', 'tally', 'reveal'])
 /**
  * Any board with questions, graded or not, with no answer on it yet: the chips of its questions in the tray, and on a line (a
  * timeline, an estimate) none placed. A timeline that asks nothing is content: its events stay where they are. The same board
- * when nothing has to move.
+ * when nothing has to move. Nothing on a chip says where it was: no place on the line, no card it stood under. A card somebody
+ * put under a chip goes to the tray with it, loose as every card there is: left where it was, it would say where the chip belonged.
+ *
+ * The tray's order is the one it had: moving a card never changes the order a board keeps its cards in, except on a ranking, whose
+ * cards are kept as they are ranked (the engine's rankArranged) and stay so once they are dragged back. Its question still lists
+ * them as they were. On every other board it is the other way round: a question may have been written since (set_quiz), its chips
+ * from first to last, so there the board's own order stands and the question follows it.
  */
 export function unansweredBoard(board) {
   if (board?.kind === 'axis') {
     if (board.axis?.mode === 'place' && !board.behaviour?.rules?.some(({ kind }) => ASKS.has(kind))) return board
     // (back beside the line as the engine puts one back, axis.ts axisPlace: a range or a row says where it lay too)
     const own = new Set(axisAnswerCards(board)), placed = (card) => own.has(card.id) && (card.at !== undefined || card.range !== undefined), side = board.lanes?.[1]?.id
-    return board.cards?.some(placed) ? { ...board, cards: board.cards.map((card) => { if (!placed(card)) return card; const { at: _at, range: _range, row: _row, ...rest } = card; return { ...rest, ...(side && { laneId: side }) } }) } : board
+    return board.cards?.some(placed) ? { ...board, cards: board.cards.map((card) => (placed(card) ? { ...lifted(card), laneId: side ?? card.laneId } : card)) } : board
   }
   const tray = board?.quiz?.tray, questions = tray ? checkQuestions(board) : null
   if (!questions) return board
   const chips = new Set(questions.flatMap((question) => question.cards ?? []))
-  const moved = (card) => chips.has(card.id) && card.laneId !== tray
-  return board.cards?.some(moved) ? { ...board, cards: board.cards.map((card) => (moved(card) ? { ...card, laneId: tray } : card)) } : board
+  if (board.kind === 'nest') for (const id of chips) for (const card of board.cards) if (card.parentId === id) chips.add(card.id) // (a Set goes on to what is added while it is read)
+  const back = (card) => (card.laneId === tray && !['at', 'row', 'range', 'parentId', 'order', 'override'].some((key) => card[key] !== undefined) ? card : { ...lifted(card), laneId: tray })
+  if (board.rank) {
+    const byId = new Map(board.cards.map((card) => [card.id, card])), others = board.cards.filter((card) => !chips.has(card.id))
+    const cards = [...others, ...[...chips].filter((id) => byId.has(id)).map((id) => back(byId.get(id)))]
+    return cards.every((card, i) => card === board.cards[i]) ? board : { ...board, cards }
+  }
+  const listed = board.cards.filter((card) => chips.has(card.id)), trayed = board.kind === 'nest' && listed.every((card, i) => card.laneId === tray && !card.parentId && (!i || (listed[i - 1].order ?? '') <= (card.order ?? '')))
+  // (a tree's cards are drawn by their keys, any other board's as they are listed)
+  const keys = new Map(listed.map((card, i) => [card.id, orderKey(i)]))
+  const cards = trayed ? board.cards : board.cards.map((card) => (!chips.has(card.id) ? card : board.kind === 'nest' ? { ...back(card), order: keys.get(card.id) } : back(card)))
+  const asked = askedInOrder(questions, board.cards)
+  return asked === questions && cards.every((card, i) => card === board.cards[i]) ? board : { ...board, cards, ...(asked !== questions && { quiz: { ...board.quiz, questions: asked } }) }
+}
+/** A chip without what a board says of its place: where on a line, under which card, in what order, past which rule. */
+const lifted = ({ at: _at, row: _row, range: _range, parentId: _parent, order: _order, override: _override, ...chip }) => chip
+const DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+/** Keys in order, as the engine reads them (its order.ts: base 62, never ending in 0). */
+const orderKey = (i) => `V${DIGITS[Math.floor(i / 61)]}${DIGITS[1 + (i % 61)]}`
+/** The questions, each with its chips in the order of these cards, or the same list when they are so. */
+function askedInOrder(questions, cards) {
+  const at = new Map(cards.map((card, i) => [card.id, i])), place = (id) => at.get(id) ?? cards.length
+  const out = questions.map((question) => { const ids = question.cards ?? []; return ids.every((id, i) => !i || place(ids[i - 1]) <= place(id)) ? question : { ...question, cards: [...ids].sort((a, b) => place(a) - place(b)) } })
+  return out.every((question, i) => question === questions[i]) ? questions : out
+}
+
+/**
+ * A board as it is kept once its questions were changed (set_quiz), or the same board: each lists its chips as the board does, on a
+ * ranking as its question did before, since the ranking may stand solved. Whoever writes a question names them from first to last.
+ */
+export function withQuestionsInOrder(before, after) {
+  const questions = checkQuestions(after), was = checkQuestions(before)
+  if (!questions || JSON.stringify(questions) === JSON.stringify(was)) return after
+  const known = after.rank ? (was ?? []).flatMap((question) => question.cards ?? []) : []
+  const asked = askedInOrder(questions, [...new Set([...known, ...after.cards.map((card) => card.id)])].map((id) => ({ id })))
+  return asked === questions ? after : { ...after, quiz: { ...after.quiz, questions: asked } }
 }
 
 /**

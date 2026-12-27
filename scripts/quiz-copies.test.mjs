@@ -63,7 +63,7 @@ function untried(deck) {
   for (const places of columns.values()) assert.equal(places.size, 1)
 }
 for (const top of [0, 3]) test(`a presentation made while a ranking${top ? ' of the top three' : ''} was answered: nobody reads who is first`, () => {
-  const { right } = ranking(top)
+  const { right, untouched } = ranking(top), back = right.cards.filter(({ laneId }) => laneId === 'ranked').reduce((board, { id }) => move(board, id, 'rank-tray'), right)
   assert.match(JSON.stringify(presented(right).row), PLACES, 'the presentation as it was made says it')
   if (top) assert.match(JSON.stringify(presented(right).row.viewpoints), PLACES)
   for (const before of [true, false]) for (const deck of given(presented(right, before))) {
@@ -71,6 +71,9 @@ for (const top of [0, 3]) test(`a presentation made while a ranking${top ? ' of 
     assert.equal(deck.svg, undefined, 'the drawing was made of the answers')
     untried(deck)
   }
+  // nor is it the order they lie in below each other, also once they were dragged back by hand
+  const listed = (deck) => JSON.parse(deck.slateJSON).nodes.filter(({ options }) => /(?:^|:)card-/.test(options.id)).sort((a, b) => a.options.yPos - b.options.yPos).map(({ options }) => options.text.trim())
+  for (const board of [right, back]) for (const before of [true, false]) for (const deck of given(presented(board, before))) assert.deepEqual(listed(deck), untouched.cards.map(({ label }) => label))
 })
 
 test('a presentation over a quiz of several questions: which chip lies where is not in its steps', () => {

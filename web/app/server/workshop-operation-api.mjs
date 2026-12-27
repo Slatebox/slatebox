@@ -22,6 +22,7 @@ import { MAIN_BOARD, boardIdPattern, boardPaths, chooseBoard, counterWrite, slat
 import { runExpiry } from '../imports/api/common/slate-operation-runs.mjs'
 import { reshapeBoard, workshopReshapes } from '../imports/api/common/board-reshape.mjs'
 import { boardChange } from '../imports/api/common/agent-board-moves.mjs'
+import { withQuestionsInOrder } from '../imports/api/common/learn/check-taking.mjs'
 
 export class WorkshopOperationError extends Error {
   constructor(status, code, message, details) {
@@ -472,7 +473,7 @@ function applyEdits(board, operation, slate, actor) {
   const overrides = overridesOf(board, result)
   const added = new Set(board.cards.map((card) => card.id))
   return {
-    next: result.workshop,
+    next: withQuestionsInOrder(board, result.workshop),
     report: {
       edits: result.report.edits,
       movedCards: result.report.movedCards,
