@@ -3,6 +3,8 @@
 //   designs.start      one of them on a new slate, or beside what a slate holds, in the words given. No agent, nothing counted
 //   designs.check      what is wrong with a page before it is handed over, each with the change that puts it right
 //   designs.export     a page's file. Files are made where the fonts are, on an open slate, so this answers with the link
+// An agent's design waits on a slate where people work until one of them keeps it: check and export look at the slate with that
+// agent's own waiting changes in it, and say so (includesWaiting; a page nobody has kept yet has waiting: true).
 // Everything else about a page (its size, its words, its colors, its order) is a note's own keys: slates.applyOperations.
 // While the design studio is off none of these answer (studio-gate.mjs). Their typed tools wait (scripts/held-tools.mjs).
 import { checkPage, loadContent } from 'slateboxjs/design'
@@ -16,6 +18,7 @@ import { applyAll, createImportedSlate, placementOn, refuseOwnDrawing } from './
 import { canvasEdit, canvasEditRoute, refuseWhilePaused, showAgent } from './slate-operations.mjs'
 import { publicAction, shownTo, withOwnGhosts } from '../agents/suggestions.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
+import { includesWaitingOut, sharedInput, slateSeenBy } from './solids/shared.mjs'
 
 // the ready-made designs, fetched when one is asked for: none of them is read as the server starts
 const picks = () => import('../../imports/api/common/make/starters.mjs')
@@ -27,6 +30,12 @@ const WORDS = 'poster flyer flier leaflet invitation invite wedding birthday car
 export const WAITS_WORDS = 'It is waiting on the slate for a person to keep it.'
 export const WAITS_ALREADY = 'This design is on the slate already, waiting for a person to keep it. No second one was made.'
 export const EXPORT_WORDS = 'Open the slate to download this page.'
+export const KEEP_FIRST = 'Keep what waits on the slate first, then download this page there.'
+const PRESS = 'Select the page, then Download on its bar.'
+const WHOLE_SLATE = Object.freeze({
+  method: 'exports.slate',
+  message: 'exports.slate gives a PNG, PDF or SVG at an address that lasts 15 minutes. It shows the whole slate, not one page at its exact size, and leaves out photos, effects such as shadows, and what waits to be kept.',
+})
 
 const kindInput = { type: 'string', enum: KINDS_MADE, description: 'What is being made.' }
 const pageIdInput = { type: 'string', minLength: 1, maxLength: 200, description: 'A page\'s note id. Leave it out for every page.' }
@@ -51,14 +60,33 @@ function partGiven(id, given) {
 
 /** The pages on a slate, in their own order: [{ id, name, index }]. */
 export const pagesOf = (slate) => (slate?.nodes ?? []).map((node) => node?.options).filter((o) => o?.page && o.id).map((o) => ({ id: o.id, name: o.pageName || 'Page', index: Number(o.pageIndex) || 0 })).sort((a, b) => a.index - b.index)
-const pageAsked = (slate, id) => {
-  const pages = pagesOf(slate)
+const pageAsked = (pages, id) => {
   if (!pages.length) throw problem(409, 'no_page', 'This slate has no page of a design yet. Start one with designs.start.')
   if (id === undefined) return pages
   const one = pages.find((page) => page.id === id)
   if (!one) throw problem(404, 'page_not_found', `No page has that id. The pages here: ${pages.map((page) => `${page.id} (${page.name})`).join(', ')}.`.slice(0, 400))
   return [one]
 }
+/**
+ * The pages a caller asks about, on the slate as it sees it.
+ * → { drawn, pages: [{ id, name, waiting? }], includesWaiting: how many of its own changes on these pages wait, or null }
+ */
+async function pagesSeen(principal, { pageId, saved }, ctx) {
+  const seen = await slateSeenBy(principal, { saved }, ctx), drawn = slatePreview(seen.slate), there = pagesOf(drawn)
+  const has = (pages) => (pageId === undefined ? pages.length > 0 : pages.some((page) => page.id === pageId))
+  if (saved && !has(there) && has(pagesOf((await slateSeenBy(principal, {}, ctx)).slate)))
+    throw problem(409, 'no_page', 'Your design here still waits for a person to keep it, so nothing of it is saved. Leave out saved to look at it as it waits.')
+  const asked = pageAsked(there, pageId), ids = new Set(asked.map(({ id }) => id))
+  const stored = new Map((ctx.resource.nodes ?? []).map(({ options }) => [options?.id, options])), now = new Map(drawn.nodes.map(({ options }) => [options?.id, options]))
+  const onThese = seen.noteIds.filter((id) => [now.get(id), stored.get(id)].some((note) => note && (ids.has(note.id) || ids.has(note.pageId))))
+  return {
+    drawn,
+    pages: asked.map(({ id, name }) => ({ id, name, ...(!stored.has(id) && { waiting: true }) })),
+    includesWaiting: onThese.length ? { suggestions: onThese.length } : null,
+  }
+}
+const waitingOut = { type: 'boolean', description: 'true: your own page, which waits for a person to keep it.' }
+const savedInput = sharedInput.saved
 
 export const designsStarters = defineAction({
   id: 'designs.starters',
@@ -236,7 +264,7 @@ export const designsCheck = defineAction({
   id: 'designs.check',
   title: 'Check a design',
   description:
-    'What is wrong with a page before it is printed or posted, in plain words: words too long for their place, too close in color to what is behind them, over another part, past the margin or cut by the edge, a place still empty, a picture too small for its size. Each problem has the notes it is about and, when there is one, the change that puts it right (fix.operations, for slates.applyOperations). unchecked names what could not be looked at and why: tell the person, never call those fine. Checks every page, or the one pageId names. Changes nothing.',
+    'What is wrong with a page before it is printed or posted, in plain words: words too long for their place, too close in color to what is behind them, over another part, past the margin or cut by the edge, a place still empty, a picture too small for its size. Each problem has the notes it is about and, when there is one, the change that puts it right (fix.operations, for slates.applyOperations). unchecked names what could not be looked at and why: tell the person, never call those fine. Checks every page, or the one pageId names, with your own suggestions that still wait (includesWaiting), so check a design before you hand it over. Changes nothing.',
   heldTool: true,
   words: `design poster flyer page print ready proof contrast readable too small spelling margin bleed cut off dpi resolution quality problems`,
   tool: { name: 'check_design', title: 'Check a design', description: 'What is wrong with a page of a design before it is printed or posted, with the change that puts each thing right.' },
@@ -245,25 +273,25 @@ export const designsCheck = defineAction({
   scope: 'slates:read',
   principals: ['person', 'agent'],
   mounts: { ddp: false, http: { method: 'GET', path: '/slates/{shareId}/design-check', operationId: 'checkDesign' } },
-  input: { type: 'object', properties: { shareId: shareIdInput, pageId: pageIdInput }, required: ['shareId'], additionalProperties: false },
+  input: { type: 'object', properties: { shareId: shareIdInput, pageId: pageIdInput, saved: savedInput }, required: ['shareId'], additionalProperties: false },
   output: {
     type: 'object',
     properties: {
       shareId: { type: 'string' }, revision: { type: 'integer' }, ok: { type: 'boolean', description: 'No page has a problem that should stop it.' },
       pages: { type: 'array', items: { type: 'object', properties: {
-        pageId: { type: 'string' }, name: { type: 'string' }, ok: { type: 'boolean' }, size: sizeOutput,
+        pageId: { type: 'string' }, name: { type: 'string' }, waiting: waitingOut, ok: { type: 'boolean' }, size: sizeOutput,
         issues: { type: 'array', items: issueOutput },
         unchecked: { type: 'array', items: { type: 'object', properties: { noteId: { type: 'string' }, what: { type: 'string', enum: ['words', 'contrast', 'picture'] }, why: { type: 'string' } }, required: ['noteId', 'what', 'why'] } },
       }, required: ['pageId', 'name', 'ok', 'size', 'issues', 'unchecked'] } },
+      includesWaiting: includesWaitingOut,
     },
-    required: ['shareId', 'ok', 'pages'],
+    required: ['shareId', 'ok', 'pages', 'includesWaiting'],
   },
   load: loadSlateForCaller(false),
-  async handler(_principal, { pageId }, { resource: slate }) {
-    const drawn = slatePreview(slate)
-    const asked = pageAsked(drawn, pageId)
-    const pages = asked.map(({ id, name }) => { const { ok, size, issues, unchecked } = checkPage(drawn, id, { measure: designMeasure }); return { pageId: id, name, ok, size, issues, unchecked } })
-    return { shareId: slate.shareId, revision: slate.revision ?? 0, ok: pages.every((page) => page.ok), pages }
+  async handler(principal, input, ctx) {
+    const { resource: slate } = ctx, { drawn, pages: asked, includesWaiting } = await pagesSeen(principal, input, ctx)
+    const pages = asked.map(({ id, ...page }) => { const { ok, size, issues, unchecked } = checkPage(drawn, id, { measure: designMeasure }); return { pageId: id, ...page, ok, size, issues, unchecked } })
+    return { shareId: slate.shareId, revision: slate.revision ?? 0, ok: pages.every((page) => page.ok), pages, includesWaiting }
   },
 })
 
@@ -271,7 +299,7 @@ export const designsExport = defineAction({
   id: 'designs.export',
   title: 'Download a design',
   description:
-    'A page of a design as a file at its exact size. The file is made on an open slate, where its fonts are drawn, so this answers with the link to open and what to press there (Download, on the page\'s bar: PNG, JPEG or PDF): give the person both. file is null until this server draws a page exactly as the screen does. exports.slate makes a picture or PDF of the whole slate, not of one page at its exact size.',
+    'A page of a design as a file at its exact size. The file is made on an open slate, where its fonts are drawn, so this answers with the link to open and what to press there (Download, on the page\'s bar: PNG, JPEG or PDF): give the person both. file is null until this server draws a page exactly as the screen does. A page of yours that is still a suggestion is downloaded once it is saved. exports.slate gives a PNG, PDF or SVG file of the whole slate at once, not of one page at its exact size, without photos, effects such as shadows, and what waits (wholeSlate says so).',
   heldTool: true,
   words: `design poster flyer post page png jpeg jpg exact size`,
   tool: { name: 'export_design', title: 'Download a design', description: 'The link where a page of a design is downloaded at its exact size, as a PNG, JPEG or PDF.' },
@@ -280,19 +308,24 @@ export const designsExport = defineAction({
   scope: 'slates:read',
   principals: ['person', 'agent'],
   mounts: { ddp: false, http: { method: 'GET', path: '/slates/{shareId}/design-file', operationId: 'exportDesign' } },
-  input: { type: 'object', properties: { shareId: shareIdInput, pageId: pageIdInput }, required: ['shareId'], additionalProperties: false },
+  input: { type: 'object', properties: { shareId: shareIdInput, pageId: pageIdInput, saved: savedInput }, required: ['shareId'], additionalProperties: false },
   output: {
     type: 'object',
     properties: {
       shareId: { type: 'string' }, file: { type: 'null' }, message: { type: 'string' }, press: { type: 'string' }, url: { type: 'string', format: 'uri' },
-      pages: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' } }, required: ['id', 'name'] } },
+      pages: { type: 'array', items: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' }, waiting: waitingOut }, required: ['id', 'name'] } },
+      wholeSlate: { type: 'object', description: 'The way to a file you can fetch yourself now, and what it leaves out.', properties: { method: { type: 'string' }, message: { type: 'string' } }, required: ['method', 'message'] },
+      includesWaiting: includesWaitingOut,
     },
-    required: ['shareId', 'file', 'message', 'press', 'url', 'pages'],
+    required: ['shareId', 'file', 'message', 'press', 'url', 'pages', 'wholeSlate', 'includesWaiting'],
   },
   load: loadSlateForCaller(false),
-  async handler(_principal, { pageId }, { deps, resource: slate }) {
-    const pages = pageAsked(slatePreview(slate), pageId).map(({ id, name }) => ({ id, name }))
-    return { shareId: slate.shareId, file: null, message: EXPORT_WORDS, press: 'Select the page, then Download on its bar.', url: new URL(`/canvas/${slate.shareId}`, deps.appOrigin()).href, pages }
+  async handler(principal, input, ctx) {
+    const { deps, resource: slate } = ctx, { pages, includesWaiting } = await pagesSeen(principal, input, ctx)
+    return {
+      shareId: slate.shareId, file: null, message: includesWaiting ? KEEP_FIRST : EXPORT_WORDS, press: includesWaiting ? `Press Keep. ${PRESS}` : PRESS,
+      url: new URL(`/canvas/${slate.shareId}`, deps.appOrigin()).href, pages, wholeSlate: { ...WHOLE_SLATE }, includesWaiting,
+    }
   },
 })
 

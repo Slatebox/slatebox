@@ -26,6 +26,9 @@ const made = await slatebox.designs.start({
 const { ok, pages } = await slatebox.designs.check({ shareId: made.shareId })
 ```
 
+On a slate where people work, all three steps run before anybody has kept the design: `designs.check` looks at your own pages while
+they wait, so put right what it finds first, and then ask the person to press **Keep**.
+
 `kind` is `invitation`, `flyer`, `poster`, `menu`, `card`, `business-card`, `post` or `story`. Leave out `starter` for the best
 match. With `shareId`, the pages go beside what that slate holds.
 
@@ -33,7 +36,7 @@ match. With `shareId`, the pages go beside what that slate holds.
 | --- | --- | --- |
 | `designs.starters` | `GET /api/v1/designs/starters` | Finished designs, their pages, the words they need, and every page size |
 | `designs.start` | `POST /api/v1/designs` | One of them in the words given. No model runs and nothing is counted |
-| `designs.check` | `GET /api/v1/slates/{shareId}/design-check` | Words too long, too faint, over something or cut off; a picture too small |
+| `designs.check` | `GET /api/v1/slates/{shareId}/design-check` | Words too long, too faint, over something or cut off; a picture too small. Your own waiting pages too |
 | `designs.export` | `GET /api/v1/slates/{shareId}/design-file` | The link where the person downloads the page |
 | `slates.applyOperations` | `POST /api/v1/slates/{shareId}/operations` | Every change: words, colors, sizes, notes of your own |
 | `fonts.list` | `GET /api/v1/fonts` | A font by feeling, use or script |
@@ -58,7 +61,11 @@ await slatebox.slates.applyOperations({ shareId, expectedRevision: revision, pla
 ## What to know before you promise something
 
 - **A file is made in the browser.** `designs.export` answers a link and what to press, and `file: null`. Give the person both. The
-  PDF is a picture at the page's real size, with no bleed and no cut lines.
+  PDF is a picture at the page's real size, with no bleed and no cut lines. A page that still waits is downloaded once it is kept.
+- **For a file you can fetch yourself,** `exports.slate` gives a PNG, PDF or SVG at an address that lasts 15 minutes. It shows the
+  whole slate, not one page at its exact size, and leaves out photos, effects such as shadows, and what waits to be kept.
+- **What you check may not be kept yet.** `includesWaiting` in the answer of `designs.check` and `designs.export` counts your own
+  waiting changes on those pages, and `waiting: true` marks a page nobody has kept. `saved: true` looks only at what is on the slate.
 - **Tell the person what is missing.** Say `message` as it is, and never fill in a date, a price or a name they did not give.
 - **Never call `unchecked` fine.** It names what could not be looked at, and why.
 - **Your change is a suggestion** on a slate where people work, until one of them keeps it (`202`), unless a person lets you edit.

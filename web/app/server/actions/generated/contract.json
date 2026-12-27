@@ -74439,7 +74439,7 @@
     {
       "id": "designs.check",
       "title": "Check a design",
-      "description": "What is wrong with a page before it is printed or posted, in plain words: words too long for their place, too close in color to what is behind them, over another part, past the margin or cut by the edge, a place still empty, a picture too small for its size. Each problem has the notes it is about and, when there is one, the change that puts it right (fix.operations, for slates.applyOperations). unchecked names what could not be looked at and why: tell the person, never call those fine. Checks every page, or the one pageId names. Changes nothing.",
+      "description": "What is wrong with a page before it is printed or posted, in plain words: words too long for their place, too close in color to what is behind them, over another part, past the margin or cut by the edge, a place still empty, a picture too small for its size. Each problem has the notes it is about and, when there is one, the change that puts it right (fix.operations, for slates.applyOperations). unchecked names what could not be looked at and why: tell the person, never call those fine. Checks every page, or the one pageId names, with your own suggestions that still wait (includesWaiting), so check a design before you hand it over. Changes nothing.",
       "action": "designs.check",
       "toolset": "slates",
       "readOnly": true,
@@ -74459,7 +74459,8 @@
           "shareId"
         ],
         "queryParams": [
-          "pageId"
+          "pageId",
+          "saved"
         ],
         "bodyParams": [],
         "idempotencyKey": "none"
@@ -74479,6 +74480,10 @@
             "minLength": 1,
             "maxLength": 200,
             "description": "A page's note id. Leave it out for every page."
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "For an agent: true leaves out your own suggestions that wait for a person, so only what is saved on the slate counts. Default false."
           }
         },
         "required": [
@@ -74509,6 +74514,10 @@
                 },
                 "name": {
                   "type": "string"
+                },
+                "waiting": {
+                  "type": "boolean",
+                  "description": "true: your own page, which waits for a person to keep it."
                 },
                 "ok": {
                   "type": "boolean"
@@ -74659,12 +74668,29 @@
                 "unchecked"
               ]
             }
+          },
+          "includesWaiting": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Set when your own suggestions that nobody has kept yet are counted in: how many changes. saved: true leaves them out.",
+            "properties": {
+              "suggestions": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "suggestions"
+            ]
           }
         },
         "required": [
           "shareId",
           "ok",
-          "pages"
+          "pages",
+          "includesWaiting"
         ]
       },
       "tool": {
@@ -74682,7 +74708,7 @@
     {
       "id": "designs.export",
       "title": "Download a design",
-      "description": "A page of a design as a file at its exact size. The file is made on an open slate, where its fonts are drawn, so this answers with the link to open and what to press there (Download, on the page's bar: PNG, JPEG or PDF): give the person both. file is null until this server draws a page exactly as the screen does. exports.slate makes a picture or PDF of the whole slate, not of one page at its exact size.",
+      "description": "A page of a design as a file at its exact size. The file is made on an open slate, where its fonts are drawn, so this answers with the link to open and what to press there (Download, on the page's bar: PNG, JPEG or PDF): give the person both. file is null until this server draws a page exactly as the screen does. A page of yours that is still a suggestion is downloaded once it is saved. exports.slate gives a PNG, PDF or SVG file of the whole slate at once, not of one page at its exact size, without photos, effects such as shadows, and what waits (wholeSlate says so).",
       "action": "designs.export",
       "toolset": "exports",
       "readOnly": true,
@@ -74702,7 +74728,8 @@
           "shareId"
         ],
         "queryParams": [
-          "pageId"
+          "pageId",
+          "saved"
         ],
         "bodyParams": [],
         "idempotencyKey": "none"
@@ -74722,6 +74749,10 @@
             "minLength": 1,
             "maxLength": 200,
             "description": "A page's note id. Leave it out for every page."
+          },
+          "saved": {
+            "type": "boolean",
+            "description": "For an agent: true leaves out your own suggestions that wait for a person, so only what is saved on the slate counts. Default false."
           }
         },
         "required": [
@@ -74758,6 +74789,10 @@
                 },
                 "name": {
                   "type": "string"
+                },
+                "waiting": {
+                  "type": "boolean",
+                  "description": "true: your own page, which waits for a person to keep it."
                 }
               },
               "required": [
@@ -74765,6 +74800,38 @@
                 "name"
               ]
             }
+          },
+          "wholeSlate": {
+            "type": "object",
+            "description": "The way to a file you can fetch yourself now, and what it leaves out.",
+            "properties": {
+              "method": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "method",
+              "message"
+            ]
+          },
+          "includesWaiting": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Set when your own suggestions that nobody has kept yet are counted in: how many changes. saved: true leaves them out.",
+            "properties": {
+              "suggestions": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "suggestions"
+            ]
           }
         },
         "required": [
@@ -74773,7 +74840,9 @@
           "message",
           "press",
           "url",
-          "pages"
+          "pages",
+          "wholeSlate",
+          "includesWaiting"
         ]
       },
       "tool": {

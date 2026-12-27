@@ -3852,12 +3852,14 @@ declare namespace slatebox.courses {
 }
 
 declare namespace slatebox.designs {
-  /** Check a design. What is wrong with a page before it is printed or posted, in plain words: words too long for their place, too close in color to what is behind them, over another part, past the margin or cut by the edge, a place still empty, a picture too small for its size. Each problem has the notes it is about and, when there is one, the change that puts it right (fix.operations, for slates.applyOperations). unchecked names what could not be looked at and why: tell the person, never call those fine. Checks every page, or the one pageId names. Changes nothing. @scope slates:read */
+  /** Check a design. What is wrong with a page before it is printed or posted, in plain words: words too long for their place, too close in color to what is behind them, over another part, past the margin or cut by the edge, a place still empty, a picture too small for its size. Each problem has the notes it is about and, when there is one, the change that puts it right (fix.operations, for slates.applyOperations). unchecked names what could not be looked at and why: tell the person, never call those fine. Checks every page, or the one pageId names, with your own suggestions that still wait (includesWaiting), so check a design before you hand it over. Changes nothing. @scope slates:read */
   function check(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
     /** A page's note id. Leave it out for every page. (1–200 characters) */
     pageId?: string;
+    /** For an agent: true leaves out your own suggestions that wait for a person, so only what is saved on the slate counts. Default false. */
+    saved?: boolean;
   }): Promise<{
     shareId: string;
     revision?: number;
@@ -3866,6 +3868,8 @@ declare namespace slatebox.designs {
     pages: Array<{
       pageId: string;
       name: string;
+      /** true: your own page, which waits for a person to keep it. */
+      waiting?: boolean;
       ok: boolean;
       size: {
         w: number;
@@ -3904,17 +3908,25 @@ declare namespace slatebox.designs {
       }>;
       [key: string]: unknown;
     }>;
+    /** Set when your own suggestions that nobody has kept yet are counted in: how many changes. saved: true leaves them out. */
+    includesWaiting: {
+      /** (at least 1) */
+      suggestions: number;
+      [key: string]: unknown;
+    } | null;
     [key: string]: unknown;
   }>;
 }
 
 declare namespace slatebox.designs {
-  /** Download a design. A page of a design as a file at its exact size. The file is made on an open slate, where its fonts are drawn, so this answers with the link to open and what to press there (Download, on the page's bar: PNG, JPEG or PDF): give the person both. file is null until this server draws a page exactly as the screen does. exports.slate makes a picture or PDF of the whole slate, not of one page at its exact size. @scope slates:read */
+  /** Download a design. A page of a design as a file at its exact size. The file is made on an open slate, where its fonts are drawn, so this answers with the link to open and what to press there (Download, on the page's bar: PNG, JPEG or PDF): give the person both. file is null until this server draws a page exactly as the screen does. A page of yours that is still a suggestion is downloaded once it is saved. exports.slate gives a PNG, PDF or SVG file of the whole slate at once, not of one page at its exact size, without photos, effects such as shadows, and what waits (wholeSlate says so). @scope slates:read */
   function export_(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
     /** A page's note id. Leave it out for every page. (1–200 characters) */
     pageId?: string;
+    /** For an agent: true leaves out your own suggestions that wait for a person, so only what is saved on the slate counts. Default false. */
+    saved?: boolean;
   }): Promise<{
     shareId: string;
     file: null;
@@ -3924,8 +3936,22 @@ declare namespace slatebox.designs {
     pages: Array<{
       id: string;
       name: string;
+      /** true: your own page, which waits for a person to keep it. */
+      waiting?: boolean;
       [key: string]: unknown;
     }>;
+    /** The way to a file you can fetch yourself now, and what it leaves out. */
+    wholeSlate: {
+      method: string;
+      message: string;
+      [key: string]: unknown;
+    };
+    /** Set when your own suggestions that nobody has kept yet are counted in: how many changes. saved: true leaves them out. */
+    includesWaiting: {
+      /** (at least 1) */
+      suggestions: number;
+      [key: string]: unknown;
+    } | null;
     [key: string]: unknown;
   }>;
   export { export_ as export };

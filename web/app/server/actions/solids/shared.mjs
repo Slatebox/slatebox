@@ -1,5 +1,6 @@
 // What solids.check, solids.export and solids.picture share: whose slate they work on (an agent's own waiting
-// suggestions included), the input and output fields they have in common, and a refusal in one shape.
+// suggestions included, as designs.check and designs.export see it too), the input and output fields they have in common,
+// and a refusal in one shape.
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { ActionError, problem } from '../errors.mjs'
 import { shareIdInput } from '../slate-schemas.mjs'
@@ -86,13 +87,19 @@ function asShown(slate, saved) {
   return { slate: withoutTheseNotes(slate, new Set(slate.nodes.map((node) => node?.options?.id).filter((id) => !there.has(id)))), hidden }
 }
 
+/**
+ * The slate a caller asks about: as stored for a person, with an agent's own waiting suggestions in it for that agent, unless
+ * saved leaves them out. → { slate, suggestions, noteIds } (withOwnSuggestions)
+ */
+export async function slateSeenBy(principal, { saved = false }, { deps, resource }) {
+  if (principal.kind !== 'agent' || saved || !deps.suggestions) return { slate: resource, suggestions: 0, noteIds: [] }
+  const who = await deps.presence.identify(principal, resource)
+  return withOwnSuggestions(resource, (await deps.suggestions.list(resource._id)).filter((action) => action.agentId === who.agentId))
+}
+
 /** → { slate, options, includesWaiting, waiting: whether suggestions of this agent's count, also: the warnings to add to an answer } */
-export async function askedFor(principal, input, { deps, resource }) {
-  let seen = { slate: resource, suggestions: 0, noteIds: [] }
-  if (principal.kind === 'agent' && !input.saved && deps.suggestions) {
-    const who = await deps.presence.identify(principal, resource)
-    seen = withOwnSuggestions(resource, (await deps.suggestions.list(resource._id)).filter((action) => action.agentId === who.agentId))
-  }
+export async function askedFor(principal, input, ctx) {
+  const { resource } = ctx, seen = await slateSeenBy(principal, input, ctx)
   const { slate, hidden } = asShown(seen.slate, resource)
   const ids = input.ids ? [...new Set(input.ids.split(','))] : undefined
   const have = new Set((slate.nodes || []).map((node) => node?.options?.id))
