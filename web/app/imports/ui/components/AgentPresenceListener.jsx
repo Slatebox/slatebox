@@ -31,9 +31,8 @@ import { undoMoves, useAgentBoardMoves } from './presence/AgentBoardMoves'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import Hexagon from './AgentMark'
 import { canvasOpened, expectOwnRuns, openCanvas } from '../../api/client/ownRuns.mjs'
-import { suggestionView } from '../../api/common/suggestion-view.mjs'
+import { suggestionView, withoutCards } from '../../api/common/suggestion-view.mjs'
 import held from '../../api/common/design/held.mjs'
-import { withoutCards } from '../../api/client/outside-apps.mjs'
 import useOutsideApps from '../common/useOutsideApps'
 
 // The roster's shared atoms and colours live in agentPresenceAtoms.mjs (no canvas code), the one copy of each.

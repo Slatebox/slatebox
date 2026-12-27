@@ -17,8 +17,3 @@ export const outsideAppsFor = (user, slots = enterpriseSlots) => slots.limit('ac
 
 /** What a slate's first answer says of them (slates.open: outsideApps); null as the page leaves it. */
 export const outsideAppsTold = (opened, slots = enterpriseSlots) => slots.limit('slate', opened?.outsideApps === false ? CLASS_SLATE_SLOTS : null)
-
-/** An agent's waiting suggestions without the changes outside Slatebox among them (an item's card). */
-export const withoutCards = (actions) => actions
-  .map((action) => (action.items?.some((item) => item.card) ? { ...action, items: action.items.filter((item) => !item.card) } : action))
-  .filter((action) => action.items?.length !== 0)

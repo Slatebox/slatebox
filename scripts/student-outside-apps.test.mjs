@@ -10,7 +10,8 @@ import { CLASS_SLATE_APPS_WORDS, NOT_THERE_WORDS } from '../web/app/server/class
 import { createEnterpriseHost, loadEnterprise } from '../web/app/server/enterprise-loader.mjs'
 import { APART, BRINGS_IN, DOORS, DOORS_ASK, DOORS_WITHOUT_STUDENTS, PLACES_IN_INPUT, STUDENTS_MAY, STUDENTS_MAY_BECAUSE } from '../enterprise/server/student-apps.mjs'
 import { createSlots } from '../web/app/imports/api/client/enterprise-slots.mjs'
-import { CLASS_SLATE_SLOTS, outsideAppsFor, outsideAppsTold, STUDENT_SLOTS, withoutCards } from '../web/app/imports/api/client/outside-apps.mjs'
+import { CLASS_SLATE_SLOTS, outsideAppsFor, outsideAppsTold, STUDENT_SLOTS } from '../web/app/imports/api/client/outside-apps.mjs'
+import { withoutCards } from '../web/app/imports/api/common/suggestion-view.mjs'
 
 const { db } = meteor
 const { findRow, outsideApps, appsHeld, appsRefusal, savesQuietly, outsideAppsOffered } = await import('../web/app/server/classroom/outside-apps-meteor.js')

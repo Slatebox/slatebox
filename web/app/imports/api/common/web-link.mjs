@@ -2,6 +2,8 @@
 // https only, but a slate can be saved by a program), so only an address that opens a page, a mail or a phone call is
 // followed, and the page it opens gets no hold on this one (noopener). MIT; runs in the browser and in tests.
 
+import CONSTANTS from './constants.js'
+
 const OPENS = new Set(['http:', 'https:', 'mailto:', 'tel:'])
 
 /** The address a link's data opens (one without a scheme is read from `base`, as window.open reads it), or null. */
@@ -17,8 +19,9 @@ export function webAddress(data, base) {
 
 // A slate's address on another server: it may be one of a team that moved here (server/team-export/moved-links.mjs).
 const SLATE_THERE = /^https?:\/\/[^/?#]+\/canvas\/[0-9a-f]{10}(?=$|[/?#])/
-/** ask(address) → the path that slate is opened at here, or null. Set by the app's start (client/main.jsx). */
-export const movedHere = { ask: null }
+/** ask(address) → the path that slate is opened at here, or null: the server's answer (team-export/meteor.js), null where there is no
+ * server. Set here and not by the app's start: this comes with the parts that show links, never in a page's first load. */
+export const movedHere = { ask: globalThis.Meteor?.callAsync ? (address) => globalThis.Meteor.callAsync(CONSTANTS.methods.slates.movedHere, address) : null }
 
 // The tab is opened at once, in the press itself (a browser refuses one opened later), and goes on when the server has answered.
 async function openMoved(address, win, patience = 3000) {

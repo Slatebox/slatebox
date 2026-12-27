@@ -14,7 +14,7 @@
 // before it. A drawing or a picture already on a slate stays and still shows, and a drawing a person keeps is still theirs to
 // list, rename and remove while the studio is on.
 // The server publishes its answers as Meteor.settings.public.design (publishedDesign), so the page and the server agree. Pure.
-import { designOn } from './flag.mjs'
+import { designOn, picturesPublished } from './flag.mjs'
 
 export const DRAWINGS_OFF = 'Describing a drawing is not turned on on this server.'
 export const CUT_OUT_OFF = 'Cutting out a photo is not set up on this server.'
@@ -42,7 +42,7 @@ const here = (published, on) => () => published(globalThis.Meteor?.settings?.pub
 
 /** The same as this page (or the server) sees it. */
 export const drawingsHere = here((design) => (typeof design?.on === 'boolean' ? design.on && design.drawings !== false : undefined), drawingsOn)
-export const museumPicturesHere = here((design) => (typeof design?.on === 'boolean' ? design.pictures === true : undefined), museumPicturesOn)
+export const museumPicturesHere = here(picturesPublished, museumPicturesOn)
 export const cutOutHere = here((design) => (typeof design?.on === 'boolean' ? design.on && design.cutOut === true : undefined), cutOutOn)
 
 // A presentation shows an https picture only: whether this server's own files have such an address (common/fileStore.js storedFileBase).

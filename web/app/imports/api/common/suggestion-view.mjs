@@ -52,3 +52,8 @@ export function actionChoice(action) {
 
 /** The conversation's words once an action is decided (null while it waits or is gone). */
 export const CHOICE_WORDS = Object.freeze({ kept: 'Kept on the slate.', discarded: 'Discarded.', mixed: 'Partly kept on the slate.' })
+
+/** An agent's waiting suggestions without the changes outside Slatebox among them (an item's card). */
+export const withoutCards = (actions) => actions
+  .map((action) => (action.items?.some((item) => item.card) ? { ...action, items: action.items.filter((item) => !item.card) } : action))
+  .filter((action) => action.items?.length !== 0)

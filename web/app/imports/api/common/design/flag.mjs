@@ -7,6 +7,13 @@ export function designOn(env, settings) {
     settings?.design?.on === true || settings?.public?.design?.on === true
 }
 
+/** The museums' pictures as the server published them beside it (parts.mjs publishedDesign): true or false, or undefined where it
+ *  published nothing. Here because every page asks as it opens (ui/withStudio.mjs), and parts.mjs is the server's rules. */
+export function picturesPublished() {
+  const published = globalThis.Meteor?.settings?.public?.design
+  return typeof published?.on === 'boolean' ? published.pictures === true : undefined
+}
+
 /** The switch as this page (or the server) sees it: the published one, else the environment and settings. */
 export function designHere() {
   const published = globalThis.Meteor?.settings?.public?.design

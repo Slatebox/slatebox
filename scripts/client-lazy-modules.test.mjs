@@ -214,6 +214,10 @@ test("the first load reads the small modules, not the pages' words beside them",
     ["imports/api/common/workshop-notice.mjs", "imports/api/common/heard-marks.mjs"], // sign-out clears the marks, no more
     ["imports/api/common/utils.js", null], // one pause of AuthManager's
     ["imports/api/common/keep-lines.mjs", "imports/api/common/load-guard.mjs"], // the canvas hands the rule in (scripts/keep-lines.test.mjs)
+    // (2026-12-27) every page had these from its first byte on: how a link's address is read, and the server's rules for the
+    // studio's parts, of which a page asks one word. outside-apps.mjs stays: it says which controls a student sees
+    ["imports/api/common/web-link.mjs", null],
+    ["imports/api/common/design/parts.mjs", "imports/api/common/design/flag.mjs"],
     ["imports/api/common/readable-slate.mjs", null], ["imports/api/common/readable-color.mjs", null], ["imports/api/common/svg-values.mjs", null],
   ]) {
     assert.ok(existsSync(join(app, words)), words + " exists");
