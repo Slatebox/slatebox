@@ -1,4 +1,5 @@
-// What a photo's tools ask of the open canvas: each thing a person does to a photo is one Undo.
+// What a photo's tools ask of the open canvas: each thing a person does to a photo is one Undo, and is worked out from the place
+// the photo is stored at.
 
 const engineOf = (slate) => slate?.v2 ?? slate
 
@@ -15,4 +16,13 @@ export function sendEdit(slate, packages) {
   slate.collab.invoke(packages)
   // saves the collab doc for other slates to observe
   slate.collab.send(packages)
+}
+
+/**
+ * A note's options with the place it is stored at. A note somebody moves glides there on the canvas, and until it arrives its own
+ * options say how far it has come: a shape worked out from that would keep the photo half way.
+ */
+export function standing(node) {
+  const { options, _glide: going } = node ?? {}
+  return going && !going.cancelled ? { ...options, x: going.x, y: going.y, xPos: going.x, yPos: going.y } : options
 }

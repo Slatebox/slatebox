@@ -19,7 +19,7 @@ import { colorsOf } from '../../../api/common/design/palettes.mjs'
 import { designDrawingOf } from '../../../api/common/design-art/brief.mjs'
 import { boxOf, readPages, readSelected } from '../../../api/common/design/pages.mjs'
 import executeSlateOperations from '../../../api/client/executeSlateOperations'
-import { nextStep } from '../../../api/client/photoSteps.mjs'
+import { nextStep, standing } from '../../../api/client/photoSteps.mjs'
 import { notesNow, tryOn } from '../../../api/client/tryOn.mjs'
 import ColorInput from '../../common/ColorInput'
 import { askForPhotos } from '../photos/photoBus'
@@ -56,7 +56,7 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
   const [look, setLook] = React.useState(null) // how close, how far turned, mirrored: shown until the crop is over
   const anchors = React.useRef({})
   const [asked, setAsked] = React.useState(null) // what the drawing should be, said in Ask Slatebox
-  const stored = (v2?.getAllNodes?.() ?? []).map((node) => ({ options: node.options }))
+  const stored = (v2?.getAllNodes?.() ?? []).map((node) => ({ options: standing(node) }))
   const pages = readPages(stored), picked = readSelected(stored, nodes.map((node) => node.options?.id ?? node.id), pages)
   const id = picked?.notes?.[0]?.id, phone = mode === 'phone'
   const fits = picked?.page && ['photo', 'drawing'].includes(picked.kind) && picked.notes.length === 1 && !picked.notes[0].isLocked && all !== id
@@ -76,7 +76,7 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
         nextStep(v2)
         const see = () => setLook({ zoom: session.zoom(), turn: session.crop().rotate ?? 0, mirrored: Boolean(session.crop().flipX) })
         stop = session.onChange(see); see()
-        if (held.was?.id !== session.id) { held.was = JSON.parse(JSON.stringify(v2.getNode(session.id)?.options ?? null)); held.gave = null }
+        if (held.was?.id !== session.id) { held.was = JSON.parse(JSON.stringify(standing(v2.getNode(session.id)) ?? null)); held.gave = null }
         held.changing = false
       } else if (!held.changing) { setLook(null); held.was = null; held.gave = null }
       setCrop(session)
@@ -139,14 +139,14 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
   async function pickShape(what, input) {
     const held = cropOf(v2), part = crop?.crop()
     // (a teammate's move meanwhile is theirs: Cancel will not take it back)
-    if (held.was) held.was = theirsKept(held.was, held.gave ?? held.was, v2.getNode(id)?.options)
+    if (held.was) held.was = theirsKept(held.was, held.gave ?? held.was, standing(v2.getNode(id)))
     const nodes = stored.map((node) => (node.options.id === id && part ? { options: { ...node.options, imageCrop: part } } : node))
     const out = shaped(what, input, nodes)
     if (!crop || !out?.ops?.length) { carry(out); return }
     held.changing = true
     crop.cancel()
     await carry(out)
-    if (held.was) held.gave = JSON.parse(JSON.stringify(v2.getNode(id)?.options ?? null))
+    if (held.was) held.gave = JSON.parse(JSON.stringify(standing(v2.getNode(id)) ?? null))
     await startCrop()
     // (somebody may have taken the photo away or locked it meanwhile: then no crop opens again)
     setTimeout(() => { if (held.changing) { held.changing = false; held.was = null; setLook(null) } }, 1500)
@@ -159,7 +159,7 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
   }
   putBackNow.current = putBack
   function putBack(was, gave) {
-    const changes = shapeTakenBack(was, gave, v2.getNode(id)?.options)
+    const changes = shapeTakenBack(was, gave, standing(v2.getNode(id)))
     if (changes) carry({ say: 'The photo is as it was.', ops: [{ kind: 'update_nodes', target: { ids: [id] }, changes }] })
   }
   const close = (refocus) => { const was = open; setOpen(null); if (refocus && was) anchors.current[was]?.focus() }

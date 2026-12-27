@@ -306,7 +306,7 @@ test('a teammate\'s move before the shape, or between two shapes, is theirs: Can
   for (const key of ['x', 'y', 'width', 'height']) assert.equal(key in backAgain, false, `${key}: their place is already there, nothing to put back`)
   // nobody else changed anything: was stays as it was
   assert.deepEqual(shapes.theirsKept(was, first, structuredClone(first)), was)
-  assert.match(readFileSync(new URL('../web/app/imports/ui/components/design/ThingBar.jsx', import.meta.url), 'utf8'), /if \(held\.was\) held\.was = theirsKept\(held\.was, held\.gave \?\? held\.was, v2\.getNode\(id\)\?\.options\)\n\s+const nodes = /, 'before the shape is put on')
+  assert.match(readFileSync(new URL('../web/app/imports/ui/components/design/ThingBar.jsx', import.meta.url), 'utf8'), /if \(held\.was\) held\.was = theirsKept\(held\.was, held\.gave \?\? held\.was, standing\(v2\.getNode\(id\)\)\)\n\s+const nodes = /, 'before the shape is put on')
 })
 
 test('Escape in a crop reaches the bar: it listens from before the engine, which lets no later listener have the key', async () => {

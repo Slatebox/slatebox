@@ -1,5 +1,6 @@
 // A photo's tools on the open canvas, with the real engine on a stand-in browser: each thing a person does to a photo is one
-// Undo and one Redo, however soon after the last.
+// Undo and one Redo, however soon after the last, and a shape is worked out from the place the photo is stored at, also
+// while the canvas still glides it there.
 // Run: node --import ./scripts/one-engine.mjs --test scripts/photo-steps.test.mjs
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -23,13 +24,13 @@ Object.assign(meteor.Meteor, { userId: () => 'ada', user: () => null })
 
 const { Slatebox } = await import('slateboxjs')
 const { openCrop } = await import('slateboxjs/design/content')
-const { nextStep, sendEdit } = await import('../web/app/imports/api/client/photoSteps.mjs')
+const { nextStep, sendEdit, standing } = await import('../web/app/imports/api/client/photoSteps.mjs')
 const { default: executeSlateOperations } = await import('../web/app/imports/api/client/executeSlateOperations.js')
 const { act } = await import('../web/app/imports/api/common/design/act.mjs')
 const { cutOutPackages, originalOf } = await import('../web/app/imports/api/common/design/cutout.mjs')
 const { replacePackages } = await import('../web/app/imports/api/common/photos/photos.mjs')
 const { boxOf, readPages } = await import('../web/app/imports/api/common/design/pages.mjs')
-const { shapeOn } = await import('../web/app/imports/api/common/design/photo-shapes.mjs')
+const { shapeOn, shapeTakenBack, shapedFrom, theirsKept } = await import('../web/app/imports/api/common/design/photo-shapes.mjs')
 const read = (path) => readFileSync(new URL(`../web/app/imports/${path}`, import.meta.url), 'utf8')
 const wait = (ms) => new Promise((done) => { setTimeout(done, ms) })
 
@@ -50,7 +51,7 @@ async function open(t, more = {}) {
   const go = async (way) => { v2[way](); await v2.undoRedo.whenRestored(); await wait(20); return photo() }
   /** A shape as the photo's bar puts it on. */
   const shape = async (id, from) => {
-    const stored = v2.getAllNodes().map((node) => ({ options: node.options })), pages = readPages(stored)
+    const stored = v2.getAllNodes().map((node) => ({ options: standing(node) })), pages = readPages(stored)
     const out = act('photoShape', { shape: id, ...(from && { from }) }, { slate: { nodes: stored }, target: { page: 'sto', ids: [ID] }, pages })
     nextStep(slate)
     await executeSlateOperations({ slate, plan: { message: out.say, operations: out.ops }, userMessage: out.say, as: 'own' })
@@ -94,8 +95,48 @@ test('cut out, then swap: the first Undo gives the cut-out, the second the photo
   assert.equal((await page.go('undo')).image, image)
 })
 
+const middle = ({ x, y, width, height }) => [x + width / 2, y + height / 2]
+const near = (a, b, what) => a.forEach((value, i) => assert.ok(Math.abs(value - b[i]) <= 1, `${what}: ${a} is not ${b}`))
+for (const [what, more] of [['a photo', {}], ['a turned photo', { rotate: { rotationAngle: 20 } }], ['a mirrored photo', { imageCrop: { x: 0.125, y: 0, w: 0.75, h: 1, flipX: true } }], ['a wide photo', { height: 500 }], ['a tall photo', { width: 400 }]]) {
+  test(`${what} in one shape after another, each while the canvas may still glide it: its middle stays, and what is stored is what the bar said`, async (t) => {
+    const page = await open(t, more), first = page.photo().box
+    let last = null
+    for (const id of ['circle', 'arch', 'heart', 'rounded', 'torn', 'circle', 'plain']) {
+      const from = shapedFrom(last, ID, boxOf(standing(page.note())))
+      const now = await page.shape(id, from) // eslint-disable-line no-await-in-loop
+      last = { id: ID, from, now }
+      assert.deepEqual(from, first, 'each from the photo as it was')
+      assert.deepEqual(page.photo().box, now)
+      near(middle(now), middle(first), id)
+      await wait(40) // eslint-disable-line no-await-in-loop
+      assert.deepEqual(boxOf(standing(page.note())), now, 'what the bar reads is what is stored')
+    }
+    assert.deepEqual(page.photo().box, first)
+  })
+}
+
+test('a photo a teammate moves is put in a shape, and Cancel puts it back, where they move it to, not half way', async (t) => {
+  const page = await open(t), was = structuredClone(standing(page.note()))
+  page.v2.invoker.onNodesMove({ type: 'onNodesMove', data: { dur: 350, nodes: [{ id: ID, x: was.x + 400, y: was.y + 300 }] } })
+  await wait(120)
+  const half = page.note().options.x
+  assert.ok(half > was.x && half < was.x + 400, 'it is on its way')
+  const there = { ...boxOf(was), x: was.x + 400, y: was.y + 300 }
+  assert.deepEqual(boxOf(standing(page.note())), there)
+  const kept = theirsKept(was, was, standing(page.note()))
+  await page.shape('circle')
+  const gave = structuredClone(standing(page.note()))
+  near(middle(boxOf(gave)), middle(there), 'the circle')
+  await wait(450)
+  assert.deepEqual(boxOf(page.note().options), page.photo().box, 'the canvas has come to rest where it is stored')
+  const back = shapeTakenBack(kept, gave, standing(page.note()))
+  if (boxOf(gave).width !== there.width) assert.deepEqual(boxOf(back), there)
+  else assert.deepEqual(boxOf(gave), there)
+})
+
 test('the bar, the canvas and the swap go this way', () => {
   const bar = read('ui/components/design/ThingBar.jsx'), canvas = read('ui/pages/Canvas.jsx')
+  assert.doesNotMatch(bar, /getNode\([^)]*\)\?\.options|options: node\.options/, 'no place is read half way')
   assert.match(bar, /nextStep\(slate\)\n\s+try \{ await executeSlateOperations\(/)
   assert.match(bar, /if \(session\) \{\n[^\n]*\n\s+nextStep\(v2\)/)
   assert.match(canvas, /const onUpdateNode = [\s\S]{0,300}sendEdit\(slate\.current, packages\)/)
