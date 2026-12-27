@@ -20,25 +20,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-## [2.83.2] - 2026-12-27
-
-### Highlights
-
-#### Changed
-
-- **What you add in the first moment of a slate shows at once for everyone who has it open.** A note you added right as a slate opened was
-  saved, but a page that was already open did not show it until it was loaded again. Words you change in that moment stay as you
-  wrote them, and Undo takes back only your last step.
-
-### Fixed
-
-- **slatebox:** install the signed 2.83.1 image ([2a58c20b](https://github.com/Slatebox/slatebox/commit/2a58c20b624bad3b08e9e65a3e728bd0bf18cf33))
-
-## [2.83.1] - 2026-12-27
-
-### Highlights
-
-#### Security
+### Security
 
 - Security fixes: update as soon as you can.
 
@@ -60,20 +42,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Changed
 
-- **What you add in the first moment of a slate shows at once for everyone who has it open.** A note you added right as a slate opened was
-  saved, but a page that was already open did not show it until it was loaded again. Words you change in that moment stay as you
-  wrote them, and Undo takes back only your last step.
-- **A class sign-in card asks for a new scan when its page was loaded again or was offline for more than two minutes,** instead of saying the
-  card does not work. Opened offline, it says so, and signs the student in as soon as the connection is back.
-- **Picking your name from a class link asks you to try again when you're offline or it takes too long,** instead of looking stuck.
-- **Sign-in, presenting and the other pages outside the editor connect again at once when you're back online.** Before, it could take minutes.
-- **On a shared school device it is clear who is signed in.** A student's class page names them and leads back to their slates, says which teacher
-  added a class, and "Stay signed in" is the filled button when signing out would lose changes.
-- **Deleting a student's account that stopped halfway says so,** and to press Delete again to finish. Before, it said only
-  "The request could not be completed."
-- **A photo an app sends again because the server was busy counts once** toward the 60 an hour.
-- **A company's own server that restarts more than once a day renews its license and keeps its seats up to date.** Both now
-  also happen ten minutes after a start, still once a day in all.
 - **Swap shows choices beside the drawing you have.** A press on Swap used to ask for another drawing without a word about it.
   It now opens a panel: the drawing on the page beside what it could be, at the same size, with drawings of ours ready at once, a
   photo of yours, or three new ones for what you say. A choice shows on the page before you decide, one Undo takes it back, and a
@@ -132,6 +100,42 @@ shipped early. The next release is 2.0.0, which is above both lines.
   be loaded, so its words are shown in Arial." The note keeps the font it was given.
 - **An invitation to a team that is being deleted.** If you accept it in that very moment, Slatebox now says that the invitation is no
   longer open. Before, you could end up in a team that was gone; whoever did is taken out of it by itself, and their slates stay as they are.
+
+## [2.83.2] - 2026-12-27
+
+### Highlights
+
+#### Changed
+
+- **What you add in the first moment of a slate shows at once for everyone who has it open.** A note you added right as a slate opened was
+  saved, but a page that was already open did not show it until it was loaded again. Words you change in that moment stay as you
+  wrote them, and Undo takes back only your last step.
+
+### Fixed
+
+- **slatebox:** install the signed 2.83.1 image ([2a58c20b](https://github.com/Slatebox/slatebox/commit/2a58c20b624bad3b08e9e65a3e728bd0bf18cf33))
+
+## [2.83.1] - 2026-12-27
+
+### Highlights
+
+#### Security
+
+- Security fixes: update as soon as you can.
+
+#### Changed
+
+- **A class sign-in card asks for a new scan when its page was loaded again or was offline for more than two minutes,** instead of saying the
+  card does not work. Opened offline, it says so, and signs the student in as soon as the connection is back.
+- **Picking your name from a class link asks you to try again when you're offline or it takes too long,** instead of looking stuck.
+- **Sign-in, presenting and the other pages outside the editor connect again at once when you're back online.** Before, it could take minutes.
+- **On a shared school device it is clear who is signed in.** A student's class page names them and leads back to their slates, says which teacher
+  added a class, and "Stay signed in" is the filled button when signing out would lose changes.
+- **Deleting a student's account that stopped halfway says so,** and to press Delete again to finish. Before, it said only
+  "The request could not be completed."
+- **A photo an app sends again because the server was busy counts once** toward the 60 an hour.
+- **A company's own server that restarts more than once a day renews its license and keeps its seats up to date.** Both now
+  also happen ten minutes after a start, still once a day in all.
 
 ### Fixed
 
