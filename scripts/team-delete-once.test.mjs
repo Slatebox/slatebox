@@ -8,6 +8,8 @@ import { afterEach, beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 import { DELETING_FRESH_MS, isDeletionUnfinished, takeDeletion, whileDeleting } from '../web/app/server/teams/deleting-mark.mjs'
 import { deleteTeam } from '../web/app/imports/ui/components/teams/delete-team.mjs'
+import { createOutsideSearch } from '../web/app/server/classroom/outside-search.mjs'
+import { createPictureSearchSwitch } from '../web/app/server/teams/picture-search.mjs'
 import { deletingTeam, followBegun, markDeleting, takeDeleteOutcome } from '../web/app/imports/ui/components/teams/delete-outcome.mjs'
 import { deleteTeamState } from '../web/app/imports/ui/components/teams/team-settings-model.mjs'
 
@@ -87,6 +89,20 @@ test('a press that lands after the team is gone never reaches the team they are 
   assert.deepEqual([late.success, late.follow], [false, true])
   assert.ok(await team('U'))
   assert.ok(await db.slates.findOne({ _id: 'bread' }))
+})
+
+test('what a team set about picture search goes with it: its owner searches again, and a change that comes late brings nothing back', async () => {
+  const { refusal } = createOutsideSearch({ users: db.users, slates: db.slates, slateAccess: db.slateAccess, projects: db.projects, organizations: db.organizations })
+  // (a press the server let through just before the team was gone)
+  const change = createPictureSearchSwitch({ organizations: db.organizations, managesTeam: async () => true, audit: async (entry) => { logged.push(entry.action) }, offered: () => true })
+  await change.set('olga', 'T', false)
+  assert.ok(await refusal({ userId: 'olga', shareId: 'bread' }), 'off for everyone in the team, wherever they are')
+  assert.equal((await press('T')).success, true)
+  assert.deepEqual([await team('T'), await refusal({ userId: 'olga', shareId: 'bread' })], [null, null])
+  logged.length = 0
+  await change.set('olga', 'T', false)
+  assert.deepEqual([await team('T'), await refusal({ userId: 'olga', shareId: 'bread' }), logged], [null, null, []])
+  assert.equal((await team('U')).pictureSearch, undefined, 'and their other team never had it')
 })
 
 test('a window about a team that is not the current one any more: nothing is deleted, and it says so', async () => {

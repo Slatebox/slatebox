@@ -174,6 +174,7 @@ const MUTATIONS = [
   ['account-private-rows', 'server/account-data/private-rows.mjs', "['formerOwner', () => formerOwner(userId)],", ""],
   ['account-private-rows', 'server/account-data/private-rows.mjs', "await heldSlates.forgetOwner(userId),", ""],
   ['account-private-rows', 'server/roster/held-slates.mjs', "[slateTrash, 'slate.heldOwnerId'], ", ""],
+  ['team-delete-once', 'server/teams/picture-search.mjs', "{ $set: { pictureSearch: 'off' } })", "{ $set: { pictureSearch: 'off' } }, { upsert: true })"],
 ]
 
 mutationSuites(MUTATIONS)
