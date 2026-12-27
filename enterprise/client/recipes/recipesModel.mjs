@@ -255,6 +255,10 @@ export function nextRunLine(instance, now = Date.now()) {
   return 'Runs when someone clicks Run now'
 }
 
+/** A class's recipe that runs on saves: whose saves do not start it, or ''. */
+export const studentSavesLine = (instance) => (instance?.ofClass && (instance.repoSync?.on || (instance.triggers || []).some((t) => t.kind === 'slate_saved'))
+  ? 'Changes by students don\'t start this recipe.' : '')
+
 export const COST_WORDS = Object.freeze({
   low: 'Light: mostly reads, little agent work',
   medium: 'Some agent work each run',

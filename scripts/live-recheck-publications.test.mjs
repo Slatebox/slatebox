@@ -40,10 +40,11 @@ const projects = {
   folders: async (driveId) => db.projects.find({ rootId: driveId, parentId: { $ne: null } }).toArray(),
 }
 const common = { Meteor, Projects, Organizations, ...recheck, ...names, publishShownComments, presentationRights, resolvePresentationSlate, projects, collections, isUnlocked: () => true }
-const recipes = { ...common, on: async () => true, firstName: async () => 'Ana', store: { instances: db.recipeInstances }, createLiveGate, liveDriveIds, switches: { ownerPaused: async () => false, orgRecipesOff: async () => false } }
+// (a class's own rules: scripts/student-outside-apps.test.mjs)
+const recipes = { ...common, classSlates: { inClassProject: async () => false }, on: async () => true, firstName: async () => 'Ana', store: { instances: db.recipeInstances }, createLiveGate, liveDriveIds, switches: { ownerPaused: async () => false, orgRecipesOff: async () => false } }
 for (const name of ["'recipes.forProject'", "'recipes.liveProjects'", "'recipes.runsFor'", "'recipes.notesOn'"]) publish('enterprise/server/recipes/meteor.js', name, recipes)
 publish('enterprise/server/meteor.js', "'connectors.forSlate'", {
-  ...common, McpConnections: collection('mcpConnections'), cardFor: () => null, retiredFor: () => null,
+  ...common, McpConnections: collection('mcpConnections'), cardFor: () => null, retiredFor: () => null, outsideApps: { refusal: async () => null },
   forUser: async (shareId, userId) => { const opened = await resolvePresentationSlate(shareId, userId); return opened?.slateBase ? { slate: opened.slateBase, canRead: Boolean(opened.accessLevel) } : null },
 })
 publish('enterprise/server/live/meteor.js', "'live.listening'", {

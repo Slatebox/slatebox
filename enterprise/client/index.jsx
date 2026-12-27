@@ -9,7 +9,7 @@
 import React, { useEffect } from 'react'
 import Box from '@mui/material/Box'
 import AgentsOnSlate, { InvitedAgentControls } from './AgentsOnSlate'
-import IntegrationsPage from './IntegrationsPage'
+import IntegrationsPage from './StudentIntegrations'
 import { ChatGooglePick, GoogleImport } from './GoogleIntegration'
 import PlaceEntries from './places/PlaceEntries'
 import ChatSaveTo from './places/ChatSaveTo'

@@ -8,7 +8,7 @@ import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { Worker } from 'node:worker_threads'
 import { gzipSync } from 'node:zlib'
-import { BODY_PLACES, announced, createBodyPlaces, limitBytes, timeFor } from '../web/app/server/actions/body-places.mjs'
+import { BODY_PLACES, announced, answerUnread, createBodyPlaces, limitBytes, timeFor } from '../web/app/server/actions/body-places.mjs'
 import { problem } from '../web/app/server/actions/errors.mjs'
 import { mountHttp } from '../web/app/server/actions/http.mjs'
 import { slatesAddPhoto } from '../web/app/server/actions/photos.mjs'
@@ -270,6 +270,26 @@ test('many slow ones of one person leave room for others', async (t) => {
   assert.equal((await send('ben', photo)).code, 'read')
   assert.ok(Date.now() - from < 1000)
   await Promise.all(mine)
+})
+
+test('an answer in words, as an upload gets it, goes out at once when nothing more is to come', async (t) => {
+  let finished = 0
+  const server = http.createServer(async (req, res) => {
+    res.status = (code) => { res.statusCode = code; return res }
+    res.on('finish', () => { finished += 1 })
+    if (req.url === '/read') { for await (const _ of req); }
+    answerUnread(req, res, 401, 'Sign in to upload.')
+  })
+  await new Promise((done) => { server.listen(0, '127.0.0.1', done) })
+  t.after(() => server.close())
+  for (const path of ['/', '/read']) {
+    const from = Date.now()
+    const res = await fetch(`http://127.0.0.1:${server.address().port}${path}`, { method: 'POST', body: 'words' })
+    assert.deepEqual([res.status, res.headers.get('content-type'), await res.text()], [401, 'text/plain; charset=utf-8', 'Sign in to upload.'])
+    await later(50)
+    assert.ok(Date.now() - from < 1000, path)
+    assert.equal(finished, path === '/' ? 1 : 2, 'nothing is left open here')
+  }
 })
 
 test('a size is what the request says, and every limit an action names can be read', () => {

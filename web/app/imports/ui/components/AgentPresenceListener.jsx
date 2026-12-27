@@ -33,6 +33,8 @@ import Hexagon from './AgentMark'
 import { canvasOpened, expectOwnRuns, openCanvas } from '../../api/client/ownRuns.mjs'
 import { suggestionView } from '../../api/common/suggestion-view.mjs'
 import held from '../../api/common/design/held.mjs'
+import { withoutCards } from '../../api/client/outside-apps.mjs'
+import useOutsideApps from '../common/useOutsideApps'
 
 // The roster's shared atoms and colours live in agentPresenceAtoms.mjs (no canvas code), the one copy of each.
 import { agentDetailsClosed } from './presence/agentDetailsFocus.mjs'
@@ -132,7 +134,10 @@ export const mayDirect = (controls, agentId) => Boolean(controls?.owner || (Arra
 
 export default function AgentPresenceListener({ slate, canEdit = false }) {
   const { all: records } = useAgentPresence(slate.shareId)
-  const { actions } = useAgentSuggestions(slate.shareId)
+  const { actions: suggested } = useAgentSuggestions(slate.shareId)
+  // a change outside Slatebox waits for somebody who may approve it: no Approve shows to a student (server/classroom/outside-apps.mjs)
+  const outsideApps = useOutsideApps()
+  const actions = useMemo(() => (outsideApps ? suggested : withoutCards(suggested)), [suggested, outsideApps])
   // Each pointer knows whether its agent's suggestion still waits: its tag says "Waiting for you" then, never "Done".
   const all = useMemo(() => withWaiting(records, actions), [records, actions])
   const setControls = useSetAtom(agentControlsAtom)

@@ -1,7 +1,8 @@
 import { Buffer } from 'buffer'
 import multer from 'multer'
+import { announced, answerUnread, bodyPlace } from './actions/body-places.mjs'
 import { classifyUpload } from './common/upload-kinds.mjs'
-import { uploadErrorResponse } from './common/upload-errors.mjs'
+import { UPLOAD_TOO_LARGE_TEXT, uploadErrorResponse } from './common/upload-errors.mjs'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { CachedImages } from '../imports/api/common/models'
@@ -27,6 +28,8 @@ export async function signedInUser(req) {
   )
 }
 
+// The file and the form around it.
+const MAX_REQUEST_BYTES = MAX_UPLOAD_BYTES + 1024 * 1024
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_UPLOAD_BYTES, files: 1, fields: 10 } }).single('file')
 
 // A photo pasted, dropped or picked on the canvas: cleaned, so its location is never stored (server/photos).
@@ -45,21 +48,36 @@ export const uploadKeyOf = (url, userId) => uploadKeyFor(storedFileKey(url), use
 app.post('/sbupload/image', async (req, res) => {
   try {
     const user = await signedInUser(req)
-    if (!user) return res.status(401).type('text/plain').send('Sign in to upload.')
-    await new Promise((resolve, reject) => upload(req, res, (error) => (error ? reject(error) : resolve())))
-    if (!req.file?.buffer?.length) return res.status(400).type('text/plain').send('No file was sent.')
-    const kind = await classifyUpload(req.file.buffer, req.file.originalname, { who: user._id })
-    if (!kind) return res.status(415).type('text/plain').send('Upload a PNG, JPG, GIF, WEBP, SVG, PDF or text file.')
-    const key = newUploadKey(user._id, kind.ext)
-    const url = await storeFile({ body: kind.body, key, contentType: kind.type })
-    return res.status(200).type('text/plain').send(url)
+    if (!user) return answerUnread(req, res, 401, 'Sign in to upload.')
+    if (Number(req.get('content-length')) > MAX_REQUEST_BYTES) return answerUnread(req, res, 413, UPLOAD_TOO_LARGE_TEXT)
+    // A place for a large file before any of it is read; it is held until the file is stored.
+    const read = () => new Promise((resolve, reject) => { upload(req, res, (error) => (error ? reject(error) : resolve())) })
+    const size = announced(req, MAX_REQUEST_BYTES)
+    if (size) return await bodyPlace(req, { who: user._id, size }, read, () => keep(req, res, user))
+    await read()
+    return await keep(req, res, user)
   } catch (error) {
+    // no place, or it stopped coming in
+    if (error?.name === 'ActionError') {
+      if (error.retryAfter !== undefined) res.setHeader('Retry-After', String(error.retryAfter))
+      return answerUnread(req, res, error.status, error.message)
+    }
     const answer = uploadErrorResponse(error)
     if (answer) return res.status(answer.status).type('text/plain').send(answer.text)
     console.error('Upload failed', error?.message)
     return res.status(500).type('text/plain').send('The upload failed.')
   }
 })
+
+// What was sent, stored: its address.
+async function keep(req, res, user) {
+  if (!req.file?.buffer?.length) return res.status(400).type('text/plain').send('No file was sent.')
+  const kind = await classifyUpload(req.file.buffer, req.file.originalname, { who: user._id })
+  if (!kind) return res.status(415).type('text/plain').send('Upload a PNG, JPG, GIF, WEBP, SVG, PDF or text file.')
+  const key = newUploadKey(user._id, kind.ext)
+  const url = await storeFile({ body: kind.body, key, contentType: kind.type })
+  return res.status(200).type('text/plain').send(url)
+}
 
 const servedTypes = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
 app.get('/sbimages/:url', async (req, res) => {

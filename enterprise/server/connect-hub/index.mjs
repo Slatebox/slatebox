@@ -74,6 +74,7 @@ export function registerConnectInstall(api, context, { connectors }) {
       pairing: connectHost.pairing,
       vault: started.vault,
       flows: started.connectFlows,
+      ...(context.appsRefusal && { refusedTo: (userId) => context.appsRefusal({ userId }) }),
       audit: (entry) => api.audit({ ...entry, actor: entry.userId ? { kind: 'person', userId: entry.userId } : { kind: 'system' }, userId: undefined, via: 'app', scope: 'server', target: { type: 'server', name: 'This server' } }),
     })
     return broker

@@ -6,12 +6,15 @@
 // (imports/api/client/first-load.mjs afterFirstSlate). Its modules are evaluated in slices (imports/api/client/sliced-import.mjs):
 // one go was 0.5 s of a phone's main thread on the public pages.
 import { Meteor } from 'meteor/meteor'
+import { Tracker } from 'meteor/tracker'
 import { loadEnterpriseClient } from '../imports/api/client/enterprise-slots.mjs'
 import { enterpriseState } from '../imports/api/common/edition.mjs'
+import { outsideAppsFor } from '../imports/api/client/outside-apps.mjs'
 import { afterFirstSlate } from '../imports/api/client/first-load.mjs'
 import { slicedImport } from '../imports/api/client/sliced-import-meteor'
 
 Meteor.startup(() => {
+  Tracker.autorun(() => outsideAppsFor(Meteor.user({ fields: { classroom: 1 } })))
   const load = () => loadEnterpriseClient({ settings: Meteor.settings, load: () => slicedImport(module, '/enterprise/client', () => import('/enterprise/client')) }).catch((error) =>
     console.warn('[enterprise]', error)
   )

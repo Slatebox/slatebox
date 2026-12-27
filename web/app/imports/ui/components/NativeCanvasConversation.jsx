@@ -55,6 +55,7 @@ import {chatCard} from './chat-cards/import-cards.jsx'
 // An import action's card, shared with the board's chat (chat-cards/RoutedIntentCard.jsx).
 import {ChatCardTurn} from './chat-cards/RoutedIntentCard.jsx'
 import {enterpriseSlots} from '../../api/client/enterprise-slots.mjs'
+import useOutsideApps from '../common/useOutsideApps'
 import {matchSharePresent} from '../../api/common/chat-intents/share-present.mjs'
 import {solidsHere} from '../../api/common/solids/flag.mjs'
 import {soundHere} from '../../api/common/talk-sound-flag.mjs'
@@ -202,7 +203,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   // Where neither is possible (a guest, enterprise code locked) there is no picker, never an empty one.
   const inviteAvailable=useAtomValue(inviteAvailableAtom)
   const requestInvite=useSetAtom(inviteRequestAtom)
-  const integrationsOpen=Boolean(Meteor.userId()) && enterpriseState(Meteor.settings).unlocked
+  const outsideApps=useOutsideApps()
+  const integrationsOpen=Boolean(Meteor.userId()) && enterpriseState(Meteor.settings).unlocked && outsideApps
   const mentionList=mentionItems(agents,{replyingTo:replying?.agentId ?? null})
   const mentionInvite=inviteAvailable ? {onInvite:()=>requestInvite(input.current)} : integrationsOpen ? {href:'/integrations'} : null
   const mentions=mentionList.length || mentionInvite ? {items:mentionList,invite:mentionInvite} : null

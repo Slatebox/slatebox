@@ -15,7 +15,7 @@
 
 // What a student account may never do (a district may switch chosen agent features back on).
 import { namePart } from './person-name.mjs'
-import { isStudentAccount } from './student-account.mjs'
+import { STUDENT_NO_APPS, isStudentAccount } from './student-account.mjs'
 
 export const STUDENT_LOCKS = Object.freeze({
   agents: 'Agents are off for student accounts. Your teacher or school can turn chosen ones on.',
@@ -23,7 +23,7 @@ export const STUDENT_LOCKS = Object.freeze({
   publicLink: 'Student accounts cannot make public links.',
   outsideInvite: 'Student accounts cannot invite people. Ask your teacher.',
   apiTokens: 'Student accounts cannot make API, MCP or CLI tokens.',
-  mcp: 'Student accounts cannot connect agents or apps.',
+  mcp: STUDENT_NO_APPS,
   payments: 'Student accounts cannot buy anything.',
   live: 'Slatebox Live is off for student accounts.',
   makeTeam: 'Student accounts cannot make teams.',
@@ -35,6 +35,8 @@ export const STUDENT_LOCKS = Object.freeze({
   answerPackages: 'This file keeps its answers for teachers. You can open it here.',
 })
 export const CAPABILITIES = Object.freeze(Object.keys(STUDENT_LOCKS))
+/** What a student reads where an app (ChatGPT, Claude, the command line) asks to work as them (OAuthConsent.jsx, DeviceSignIn.jsx, server/oauth). */
+export const STUDENT_APP_ASKS = 'School accounts can\'t connect apps. Ask your teacher if you need this.'
 
 // The membership roles that keep a person out of the team's team-wide reads.
 export const NARROW_ROLES = Object.freeze(['student', 'coteacher'])

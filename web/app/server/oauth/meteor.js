@@ -139,7 +139,7 @@ Meteor.startup(async () => {
   }, { firstAfterMs: 10 * 60 * 1000 })
 })
 
-const currentUser = (userId) => (userId ? Meteor.users.findOneAsync(userId, { fields: { _id: 1, isAnonymous: 1 } }) : null)
+const currentUser = (userId) => (userId ? Meteor.users.findOneAsync(userId, { fields: { _id: 1, isAnonymous: 1, 'classroom.student': 1 } }) : null)
 
 const deviceCall = async (fn) => {
   try {

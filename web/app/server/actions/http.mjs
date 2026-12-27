@@ -1,6 +1,6 @@
 // Mounts every action that declares an HTTP route under /api/v1, plus the generated OpenAPI
 // document. Each request is turned into (principal, input, key) and handed to registry.run.
-import { announced, answerUnread, createBodyPlaces, limitBytes } from './body-places.mjs'
+import { announced, answerUnread, bodyPlace, limitBytes } from './body-places.mjs'
 import { requestAddress, requestBucket } from '../metering/client-address.mjs'
 import { ActionError, errorBody, problem, requestFault } from './errors.mjs'
 import { pathParams } from './registry.mjs'
@@ -129,7 +129,7 @@ export function publicHeaders(res, action) {
 /** What GET /api/v1 answers: where the API's description, the MCP server and the docs are. */
 export const API_INDEX = Object.freeze({ openapi: '/api/v1/openapi.json', mcp: '/mcp', docs: 'https://docs.slatebox.com' })
 
-export function mountHttp(app, registry, { express, authenticate, forwardedCount, onAgentCall = null, origin = null, withPlace = createBodyPlaces() }) {
+export function mountHttp(app, registry, { express, authenticate, forwardedCount, onAgentCall = null, origin = null, withPlace = bodyPlace }) {
   const router = express.Router()
   const openApi = buildOpenApi(registry) // a bad schema stops the server at start
   // The base URL answers what is here (claims P2-8, 2026-12-13): agents probe /api/v1 first, and it was a 404.

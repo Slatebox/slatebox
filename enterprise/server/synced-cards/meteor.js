@@ -18,6 +18,7 @@ import { resolvePresentationSlate } from '/server/methods/creative-slates'
 import { SlateEvents } from '/server/slate-save.js'
 import { readMoveLog } from '/server/workshop-move-log.mjs'
 import { audit, auditContext } from '/server/audit/recorder.mjs'
+import { classSlates, savesQuietly } from '/server/classroom/outside-apps-meteor'
 import { setSyncedCardsHook } from '/server/recipes-hooks.mjs'
 import { Slates } from '/imports/api/common/models'
 import { slateBoards } from '/imports/api/common/slate-boards.mjs'
@@ -99,6 +100,8 @@ export function startSyncedCards({ vault, linear: { fetch, accounts } }) {
   })
 
   const service = createSyncedCards({
+    savesQuietly,
+    onClassSlate: classSlates.onClassSlate,
     store,
     slates,
     linear,

@@ -101,7 +101,13 @@ export async function probe(address, fetch) {
 //   person's (Slack's keepInstall); drops: { [kind]: async (held) -> void }: gives an unclaimed one back.
 // flows (installs): heldDue(at) -> [flow] (held, not claimed, claimBy passed)
 // stateless: the kinds whose install may reach the callback with a code and no state (['zoom']).
-export function createSignIn({ flows, clients, vault, master, fetch, apps = () => ({}), origin, devOrigins = [], natives = {}, claims = {}, drops = {}, refusals = {}, restarts = {}, stateless = [], now = Date.now, random = randomBytes }) {
+export function createSignIn({ flows, clients, vault, master, fetch, apps = () => ({}), origin, devOrigins = [], natives = {}, claims = {}, drops = {}, refusals = {}, restarts = {}, stateless = [], refusedTo = async () => null, now = Date.now, random = randomBytes }) {
+  // refusedTo(userId): the words that say why this account connects no outside app (a student's), or null. Asked before anything
+  // is sent to a vendor: as a sign-in starts, and again as it comes back.
+  const checkAccount = async (userId) => {
+    const words = await refusedTo(userId)
+    if (words) fail('classroom_blocked', words)
+  }
   const sealed = (owner, text) => seal({ master, owner, plaintext: text })
   const opened = (owner, cipher) => open({ master, owner, cipher })
   const flowOwner = (flow) => ({ ownerType: 'mcp-flow', ownerId: flow.userId, provider: flow._id })
@@ -163,6 +169,7 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
 
   /** A sign-in flow for this person and address. → { flowId, authHost } */
   async function start({ userId, address, challenge, clientId: pasted = null }) {
+    await checkAccount(userId)
     if (!vault.available()) fail('vault_off', 'Agents that need sign-in are not available on this server.')
     if (pasted !== null && (typeof pasted !== 'string' || !CLIENT_ID_PATTERN.test(pasted))) fail('bad_client_id', 'That client id doesn\'t look right.')
     const found = await discoverFor(address, challenge)
@@ -222,6 +229,7 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
    * → { flowId, authHost }
    */
   async function startNative({ userId, kind, issuer, authorize, scopes = null, pkce = false, returnTo = null }) {
+    await checkAccount(userId)
     if (!vault.available()) fail('vault_off', 'Agents that need sign-in are not available on this server.')
     if (typeof natives[kind] !== 'function' || typeof authorize !== 'function') fail('not_configured', 'That sign-in is not set up on this server.')
     const state = newState(random)
@@ -300,6 +308,7 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
   async function claimInstall({ flowId, userId, binding }) {
     if (typeof flowId !== 'string' || !FLOW_ID.test(flowId)) fail('unverified', 'This install link is not valid. Add Slatebox again.')
     if (typeof userId !== 'string' || !userId) fail('signed_out', 'Sign in to Slatebox in this browser to finish.')
+    await checkAccount(userId)
     const flow = await flows.get(flowId)
     // a flow that is not an install, or someone else's browser: as if there were none
     if (!flow?.install || !binding || !sameHash(hash(binding), flow.bindingHash)) fail('unverified', 'This install link is not valid here. Add Slatebox again from this browser.')
@@ -432,6 +441,7 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
   async function begin({ flowId, userId }) {
     if (typeof flowId !== 'string' || !FLOW_ID.test(flowId)) fail('unverified', 'This sign-in link is not valid. Start again from Slatebox.')
     if (typeof userId !== 'string' || !userId) fail('signed_out', 'Sign in to Slatebox in this browser, then start again from your slate.')
+    await checkAccount(userId)
     const owned = await flows.get(flowId)
     // Someone else's flow looks exactly like a missing one: nothing about it is told.
     if (!owned || owned.userId !== userId) fail('unverified', 'This sign-in link is not valid. Start again from Slatebox.')
@@ -472,6 +482,7 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
    */
   async function again({ userId, flowId }) {
     if (!userId) fail('signed_out', 'Sign in to Slatebox in this browser, then connect again from Integrations.')
+    await checkAccount(userId)
     const old = typeof flowId === 'string' && FLOW_ID.test(flowId) ? await flows.get(flowId) : null
     // Someone else's flow looks exactly like a missing one.
     if (!old || old.userId !== userId || old.status !== 'failed' || old.code !== 'cancelled' || typeof restarts[old.kind] !== 'function') fail('unverified', 'Connect again from Integrations.')
@@ -493,6 +504,7 @@ export function createSignIn({ flows, clients, vault, master, fetch, apps = () =
       const binding = bindingFor(flow._id)
       if (!binding || !sameHash(hash(binding), flow.bindingHash)) fail('unverified', 'Sign-in couldn\'t be verified. Finish it in the window Slatebox opened.')
       if (!flow.install && (!flow.openedBy || flow.openedBy !== flow.userId)) fail('unverified', 'Sign-in couldn\'t be verified. Start again from Slatebox.')
+      if (!flow.install) await checkAccount(flow.userId)
       // A vendor's own words for its refusal (Miro: a team admin who has not allowed the app), in place of
       // the generic "cancelled" when the vendor answers the callback with an error.
       let code

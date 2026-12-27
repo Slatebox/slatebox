@@ -72,6 +72,7 @@ const GENERIC = new Map([
   ['web/app/server/upload-removal.js', '.collection(n): FILE_KEY_COLLECTIONS, each opened by name elsewhere'],
   ['web/app/server/teams/unused-account.mjs', 'collection(name): OWNED, what an account can own, each opened by name elsewhere (unused-account.test.mjs holds it to account-data/register.mjs)'],
   ['web/app/server/roster/join-accounts.mjs', 'collection(name): what comes along, each opened by name elsewhere (join-accounts.test.mjs holds it to account-data/register.mjs)'],
+  ['web/app/server/classroom/outside-apps-meteor.js', 'findRow(name, …): the rows an action\'s input can name (enterprise/server/student-apps.mjs ROWS), each opened by name elsewhere'],
   ['enterprise/server/evidence/service.mjs', 'raw(method, …) there is an HTTP request, not a collection'],
 ])
 

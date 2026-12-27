@@ -142,7 +142,7 @@ const RECORDED = Object.freeze({
   failed: { generationId: GEN_ID, status: 'failed', error: 'Insufficient credits' },
 })
 
-function gammaWorld({ contextLevel = 'slate', statuses = ['pending', 'completed'], origin = 'https://test.slatebox.com', clock = null, extraTools = [], generated = RECORDED.generate, refuseMedia = false, namesFor = undefined, extra = {} } = {}) {
+function gammaWorld({ contextLevel = 'slate', statuses = ['pending', 'completed'], origin = 'https://test.slatebox.com', clock = null, extraTools = [], generated = RECORDED.generate, refuseMedia = false, namesFor = undefined, extra = {}, appsRefusal = undefined } = {}) {
   const raw = [...GAMMA_RAW, ...extraTools]
   const slate = { _id: 'slateG', shareId: 'shareG', userId: 'ada', revision: 1, nodes: [
     { options: { id: 'n1', text: 'Launch plan', xPos: 0, yPos: 0, width: 200, height: 80 }, relationships: { associations: [] } },
@@ -172,6 +172,7 @@ function gammaWorld({ contextLevel = 'slate', statuses = ['pending', 'completed'
   connections.rows.push({ _id: 'cg', ownerId: 'ada', inviterName: 'Ada', slateId: 'slateG', shareId: 'shareG', name: 'Gamma', address: ADDRESS, host: 'mcp.gamma.app', galleryId: 'gamma', tools, contextLevel, mode: 'suggest', auth: null, colorIndex: 2, agentId: 'agent-cg', status: 'active' })
   const outside = memoryStore()
   const service = createConnectorService({
+    appsRefusal,
     connections,
     outside,
     integrations: memoryStore(),
@@ -526,4 +527,17 @@ test('a lost sign-in during the wait: the card and a note say so instead of wait
   const stored = w.outside.rows.find((r) => r._id === card._id)
   assert.equal(stored.result.link, null)
   assert.match(stored.result.reason, /tools changed since they were allowed, so Slatebox stopped checking\. Look for it in Gamma\./)
+})
+
+test('a card is not approved by whom the rule for outside apps refuses on its slate: nothing is made', async () => {
+  let words = null
+  const asked = []
+  const w = gammaWorld({ appsRefusal: async ({ userId, where }) => { const at = typeof where === 'function' ? await where() : where; if (at?.slateId) asked.push([userId, at.slateId]); return at?.slateId === 'slateG' ? words : null } })
+  await w.service.call(w.ada, { connectionId: 'cg', request: 'turn this slate into a Gamma deck' })
+  const card = w.outside.rows.find((r) => r.kind === 'card')
+  words = 'Outside apps are off on class slates.'
+  asked.length = 0
+  await assert.rejects(w.service.approve(w.ada, { cardId: card._id }), (error) => error.status === 403 && error.code === 'classroom_blocked' && error.message === words)
+  assert.deepEqual(asked, [['ada', 'slateG']])
+  assert.deepEqual(w.calls, [])
 })

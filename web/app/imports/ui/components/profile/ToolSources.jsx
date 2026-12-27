@@ -10,6 +10,8 @@ import Switch from '@mui/material/Switch'
 import Typography from '@mui/material/Typography'
 import CONSTANTS from '../../../api/common/constants'
 import { KIND_LABELS } from '../../../api/common/personal-facts.mjs'
+import { STUDENT_LOCKS } from '../../../api/common/classroom.mjs'
+import useOutsideApps from '../../common/useOutsideApps'
 import { toolSwitchKey } from '../../../api/common/profile-sources.mjs'
 import { keepOutcome } from '../../../api/common/interview.mjs'
 import { AccountActions, FinePrint, SPACE } from '../../common/AccountLayout'
@@ -147,6 +149,7 @@ function ToolRow({ tool, personalizationOn, onSwitch, onKept, announce, disabled
  * About you's own queue (profile.settings) and resolves once the switches are read again.
  */
 export default function ToolSources({ settings = null, setSource, onKept, announce, disabled = false }) {
+  const outsideApps = useOutsideApps()
   const [tools, setTools] = useState(null)
   const [error, setError] = useState('')
   const read = useCallback(async () => {
@@ -161,6 +164,7 @@ export default function ToolSources({ settings = null, setSource, onKept, announ
   }, [])
   // read again when a switch changes, so each row shows what is stored
   useEffect(() => { read() }, [read, settings?.sources])
+  if (!outsideApps) return <FinePrint data-tool-sources-off="">{STUDENT_LOCKS.mcp}</FinePrint>
   if (tools === null) return <FinePrint>Reading your tools…</FinePrint>
   if (error) return <Alert severity="warning" role="alert">{error}</Alert>
   if (!tools.length)

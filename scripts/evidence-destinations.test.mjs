@@ -265,6 +265,18 @@ test('a key the vault cannot open asks the person to connect again', async () =>
   assert.equal(r.accounts.get('u1:faketool').status, 'needs_reconnect')
 })
 
+test('a connection that stands still (a student account\'s, or an account its person has yet to look at) is not marked: it is as good as before when that ends', async () => {
+  const r = rig([fake()], tool())
+  await r.service.connect(PERSON, { destination: 'faketool', fields: { apiKey: 'sk_1', region: 'us' } })
+  const send = () => r.service.send(PERSON, { destination: 'faketool', attestationId: 'att1', target: 'c1' })
+  const { tokenFor } = r.vault
+  r.vault.tokenFor = async () => { throw Object.assign(new Error('It stands still.'), { code: 'held' }) }
+  await assert.rejects(send(), { code: 'held', message: 'It stands still.' })
+  assert.equal(r.accounts.get('u1:faketool').status, 'active')
+  r.vault.tokenFor = tokenFor
+  await send()
+})
+
 test('a history row that fails to save still answers sent (the tool has the file; no second upload)', async () => {
   const r = rig([fake()], tool())
   await r.service.connect(PERSON, { destination: 'faketool', fields: { apiKey: 'sk_1', region: 'us' } })

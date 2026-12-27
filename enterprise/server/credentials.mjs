@@ -74,10 +74,14 @@ const CONNECT_SIGN_IN_AGAIN = new Set(['invalid_grant', 'grant_not_found', 'inst
 // Cloud's answers that end a revoke for good: nothing left there to end.
 const CONNECT_REVOKE_DONE = new Set(['grant_not_found', 'install_revoked', 'not_paired'])
 
+// held(userId): whether what this account has connected stands still: true, or the words that say why (a student account).
+//   Its sign-ins give no token then, whoever or whatever asks. Ending one still works.
+// refusedTo(userId): the words that say why this account keeps no sign-in at all, or null: nothing is saved for it.
+
 // A scope compared plainly: a resource's address prefix dropped (https://graph.microsoft.com/Files.Read.All), lowercase.
 const bareScope = (scope) => String(scope || '').trim().replace(/^https?:\/\/[^/\s]+\//i, '').toLowerCase().slice(0, 200)
 
-export function createVault({ store, master, fetch, secretFor = () => null, log = () => {}, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), leaseMs = VAULT_LIMITS.leaseMs, connect = null, pendingRevokes = null, held = async () => false }) {
+export function createVault({ store, master, fetch, secretFor = () => null, log = () => {}, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), leaseMs = VAULT_LIMITS.leaseMs, connect = null, pendingRevokes = null, held = async () => false, refusedTo = async () => null }) {
   const available = () => Boolean(master)
   const sealField = (doc, field, value) => (value ? seal({ master, owner: ownerOf(doc, field), plaintext: value }) : null)
   // A value sealed under another master key, or moved to another row, does not open: sign in again.
@@ -106,6 +110,8 @@ export function createVault({ store, master, fetch, secretFor = () => null, log 
   /** Stores what a server issued. tokens: { accessToken, refreshToken?, expiresAt?, scopes? }. */
   async function save({ userId, address, resource, issuer, kind, registration = null, server = null, tokens, via = null }) {
     if (!master) throw new SignInNeeded('vault_off', 'Agents that need sign-in are not available on this server.')
+    const refused = await refusedTo(userId)
+    if (refused) throw new SignInNeeded('classroom_blocked', refused)
     const base = { _id: credentialId(userId, address), ownerId: userId, address, resource, issuer: issuer || 'key', kind }
     const throughCloud = via && via.kind === 'connect' && typeof via.grantId === 'string' && typeof via.grantKey === 'string'
     const doc = {
@@ -249,7 +255,8 @@ export function createVault({ store, master, fetch, secretFor = () => null, log 
     if (!master) return null
     const doc = await store.get(credentialId(userId, address))
     if (!doc || doc.address !== address || doc.ownerId !== userId) return null
-    if (await held(userId)) throw new SignInNeeded('held', HELD)
+    const why = await held(userId)
+    if (why) throw new SignInNeeded('held', typeof why === 'string' ? why : HELD)
     if (doc.status === 'needs_sign_in') throw new SignInNeeded('needs_sign_in', 'Sign in again to keep using this agent.')
     if (doc.kind === 'key') {
       if (force) return needsSignIn(doc)

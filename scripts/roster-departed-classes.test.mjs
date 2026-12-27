@@ -967,6 +967,52 @@ it('a team admin the roster takes out, and a teacher who leaves it: the team\'s 
   }
 })
 
+// (server/roster/service.mjs askMarked: what is to be asked is written on the connection before a membership ends)
+it('an asking the database lost is done by the next sync, once per team; two who leave together are one asking', async (t) => {
+  const w = await world(t)
+  const S = w.stores
+  const { orgId } = w.bio
+  // a colleague the roster added too, who is in no class either from the next read on
+  await S.users.insertOne({ _id: 'second', orgId, profile: {}, teams: [{ orgId, via: 'roster', role: 'coteacher' }] })
+  await S.identities.insertOne({ _id: 'second-row', connectionId: (await S.identities.findOne({ externalId: 'a1' })).connectionId, externalId: 'a9', userId: 'second', role: 'teacher' })
+  const people = [await w.id('a1'), 'second']
+  await S.permissions.insertOne({ _id: 'made', userId: people[0], orgId, claimId: 'admin-claim' })
+  await S.users.insertOne({ _id: 'colleague', orgId, profile: {}, teams: [{ orgId, via: 'invite' }] })
+  await S.slates.insertOne(slate(w, 'plain', { userId: 'colleague' }))
+  const { adminAskedAgain, askedAgain } = w.io
+  const asked = []
+  w.io.askedAgain = async (id) => { asked.push(id); return askedAgain(id) }
+  w.io.adminAskedAgain = async () => { throw new Error('not primary') }
+  const roster = () => rosterOf({ enrollments: (e) => e.userId !== 'a1' })
+  const marks = async () => (await S.connections.find({ toAsk: { $exists: true } }).toArray()).flatMap((one) => one.toAsk)
+  const revision = async () => (await S.slates.findOne({ _id: 'plain' })).sharingRevision
+  await w.sync(roster()).catch(() => {})
+  for (const id of people) assert.equal((await S.users.findOne({ _id: id })).teams.find((m) => m.orgId === orgId)?.disabled, true, 'out of the team already')
+  assert.deepEqual([...new Set((await marks()).map((one) => `${one.orgId} ${one.admin}`))].sort(), [`${orgId} false`, `${orgId} true`])
+  assert.deepEqual([await revision(), asked], [0, []])
+  w.io.adminAskedAgain = adminAskedAgain
+  await w.sync(roster())
+  assert.deepEqual([await revision(), asked, await marks()], [1, [orgId], []])
+  await w.sync(roster())
+  assert.deepEqual([await revision(), asked], [1, [orgId]], 'not at every sync')
+})
+
+it('an asking that failed once is done by the next sync, and then not again', async (t) => {
+  const w = await world(t)
+  const { orgId } = w.bio
+  const { askedAgain } = w.io
+  const asked = []
+  w.io.askedAgain = async () => { throw new Error('not primary') }
+  const roster = () => rosterOf({ enrollments: (e) => e.userId !== 'a1' })
+  await w.sync(roster()).catch(() => {})
+  assert.equal((await w.stores.users.findOne({ _id: await w.id('a1') })).teams.find((m) => m.orgId === orgId)?.disabled, true)
+  w.io.askedAgain = async (id) => { asked.push(id); return askedAgain(id) }
+  await w.sync(roster())
+  assert.deepEqual(asked, [orgId])
+  await w.sync(roster())
+  assert.deepEqual(asked, [orgId], 'once')
+})
+
 it('someone who is no longer an admin of the team: its slates and its projects\' slates are asked again, no other team\'s', async (t) => {
   const w = await world(t)
   const S = w.stores

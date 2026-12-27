@@ -24,7 +24,7 @@ const header = (headers, name) => {
 }
 
 /** deps: { connections (connections.mjs), store: { connections, snapshots }, clock, limits, log } */
-export function createIntake({ connections, store, clock = Date.now, limits = INTAKE_LIMITS, log = () => {} }) {
+export function createIntake({ connections, store, clock = Date.now, limits = INTAKE_LIMITS, log = () => {}, held = async () => false }) {
   // refused tokens per address, in memory (each pod its own: a bound, not an exact count)
   const refusals = new Map()
   const refusedRecently = (ip, now) => {
@@ -43,7 +43,9 @@ export function createIntake({ connections, store, clock = Date.now, limits = IN
     if (refusedRecently(ip, now)) return answer(429, { error: { code: 'rate_limited', message: 'Too many refused tokens from this address. Try again later.' } }, { 'Retry-After': String(Math.ceil(limits.badAuthWindowMs / 1000)) })
     const auth = String(header(headers, 'authorization') || '')
     const token = /^Bearer [^\s]+$/.test(auth) ? auth.slice(7) : ''
-    const connection = token ? await connections.authenticate(token) : null
+    const known = token ? await connections.authenticate(token) : null
+    // held(ownerId): what this account has connected stands still (a student account's): its reporter is told nothing more
+    const connection = known && !(await held(known.ownerId)) ? known : null
     if (!connection) {
       refuse(ip, now)
       log({ kind: 'k8s_snapshot_refused', code: 'bad_token' })

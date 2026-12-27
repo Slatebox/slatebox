@@ -465,7 +465,7 @@ export default function Main() {
       title: 'Integrations',
       path: '/integrations',
       icon: <HubOutlinedIcon />,
-      show: signedIn && enterpriseState(Meteor.settings).unlocked,
+      show: signedIn && enterpriseState(Meteor.settings).unlocked && !isStudentAccount(loadedUser),
     },
     {
       title: loadedUser?.orgId ? `Manage ${team}` : `Create ${team}`,

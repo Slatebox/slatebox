@@ -32,6 +32,7 @@
 // api does not carry (its publication and its background sweep).
 import { agentInviteKilled, editionOf } from '../imports/api/common/edition.mjs'
 import { enterpriseAccess, LICENSE_WORDS } from './enterprise-license.mjs'
+import { problem } from './actions/errors.mjs'
 import { audit } from './audit/recorder.mjs'
 import { projectsHost } from './projects/host.mjs'
 
@@ -154,9 +155,31 @@ export class EnterpriseLocked extends Error {
   }
 }
 
+// students: { refusal, find } (server/classroom/outside-apps-meteor.js) with what the module says of its actions
+// ({ STUDENTS_MAY, BRINGS_IN, DOORS, placeOfCall }: enterprise/server/student-apps.mjs). An action not named there is refused to a
+// student account, whoever calls it (a page, the chat, the API, an agent), before it does anything.
+function studentGate(students) {
+  if (!students) return async () => {}
+  const { refusal, find, STUDENTS_MAY, BRINGS_IN, placeOfCall } = students
+  const may = new Set(STUDENTS_MAY)
+  const bringsIn = new Set(BRINGS_IN)
+  return async (id, userId, input = null) => {
+    if (!userId || may.has(id)) return
+    const words = await refusal({ userId, where: input && !bringsIn.has(id) ? () => placeOfCall(id, input, find) : null })
+    if (words) throw problem(403, 'classroom_blocked', words)
+  }
+}
+
 // The api enterprise code registers through, with every entry point checked against `current()`
 // (the key as it stands when the call comes).
-function guardedApi(api, current) {
+function guardedApi(api, current, students = null) {
+  const askStudents = studentGate(students)
+  // A route or a socket is asked by nobody here (who comes by it only it can tell), so it has to say what it does about a
+  // student account: that it asks, and where, or why none comes there. One that says nothing is not registered.
+  const answered = new Set(students?.DOORS || [])
+  const mustAnswer = (door) => {
+    if (students && !answered.has(door)) throw new Error(`enterprise: ${door} does not say how it treats a student account (DOORS_ASK or DOORS_WITHOUT_STUDENTS, enterprise/server/student-apps.mjs)`)
+  }
   const check = () => {
     const now = current()
     if (!now.unlocked) throw new EnterpriseLocked(now.reason)
@@ -169,12 +192,29 @@ function guardedApi(api, current) {
   return Object.freeze({
     addActions(definitions) {
       if (!Array.isArray(definitions)) return api.addActions(definitions)
-      return api.addActions(definitions.map((definition) => (typeof definition?.handler === 'function' ? { ...definition, handler: guard(definition.handler) } : definition)))
+      return api.addActions(definitions.map((definition) => (typeof definition?.handler === 'function' ? {
+        ...definition,
+        // asked before a change is held for a person's agreement (exec), and again as it is made
+        ...(students && {
+          async precheck(principal, input, ...rest) {
+            await askStudents(definition.id, principal?.userId, input)
+            return definition.precheck ? definition.precheck(principal, input, ...rest) : null
+          },
+        }),
+        handler: guard(async (principal, input, ...rest) => {
+          await askStudents(definition.id, principal?.userId, input)
+          return definition.handler(principal, input, ...rest)
+        }),
+      } : definition)))
     },
     addMethods(map) {
-      return api.addMethods(Object.fromEntries(Object.entries(map || {}).map(([name, fn]) => [name, typeof fn === 'function' ? guard(fn) : fn])))
+      return api.addMethods(Object.fromEntries(Object.entries(map || {}).map(([name, fn]) => [name, typeof fn === 'function' ? guard(students ? async function method(...args) {
+        await askStudents(name, this?.userId)
+        return fn.apply(this, args)
+      } : fn) : fn])))
     },
     addRoute(route = {}) {
+      mustAnswer(`${route.method} ${route.path}`)
       if (typeof route.handler !== 'function') return api.addRoute(route)
       return api.addRoute({
         ...route,
@@ -195,13 +235,16 @@ function guardedApi(api, current) {
     onProjectDeleted: (fn) => api.onProjectDeleted((...args) => (current().unlocked ? fn(...args) : undefined)),
     onProjectAccessLost: (fn) => api.onProjectAccessLost((...args) => (current().unlocked ? fn(...args) : undefined)),
     // each connection is checked when it comes: a socket opened after Cloud's key ended is closed at once
-    addSocket: (socket = {}) => api.addSocket(typeof socket.createSession !== 'function' ? socket : {
-      ...socket,
-      createSession(deps) {
-        const now = current()
-        return now.unlocked ? socket.createSession(deps) : lockedSession(deps, now.reason)
-      },
-    }),
+    addSocket(socket = {}) {
+      mustAnswer(`SOCKET ${socket.path}`)
+      return api.addSocket(typeof socket.createSession !== 'function' ? socket : {
+        ...socket,
+        createSession(deps) {
+          const now = current()
+          return now.unlocked ? socket.createSession(deps) : lockedSession(deps, now.reason)
+        },
+      })
+    },
   })
 }
 
@@ -217,10 +260,12 @@ function guardedApi(api, current) {
  * @param {(now?: number) => ReturnType<typeof enterpriseAccess>} [options.access]
  *   whether enterprise code is unlocked now (server/enterprise-license.mjs; the install's own
  *   settings, environment and Slatebox LLC's keys by default)
+ * @param {{ refusal: Function, find: Function }} [options.students]  the rule that keeps student accounts from outside apps
+ *   (server/classroom/outside-apps-meteor.js); the module's own lists come with it (its studentApps)
  * @returns {{ edition: 'cloud'|'self-host', loaded: boolean, reason?: string, name?: string,
  *             access: ReturnType<typeof enterpriseAccess>, features: string[] }}
  */
-export function loadEnterprise({ settings, load, host = enterpriseHost, log = () => {}, access = (now) => enterpriseAccess({ settings, env: process.env, now }), projects = projectsHost.api }) {
+export function loadEnterprise({ settings, load, host = enterpriseHost, log = () => {}, access = (now) => enterpriseAccess({ settings, env: process.env, now }), projects = projectsHost.api, students = null }) {
   const edition = editionOf(settings)
   const first = access()
   if (!first.unlocked) return { edition, loaded: false, reason: 'locked', access: first, features: [] }
@@ -247,8 +292,9 @@ export function loadEnterprise({ settings, load, host = enterpriseHost, log = ()
     if (Date.now() - checked.at > 3_600_000) checked = { at: Date.now(), state: access() }
     return checked.state
   }
-  const api = guardedApi(host.api, current)
+  if (students && !mod.studentApps) throw new Error('enterprise: the module says nothing of student accounts (studentApps)')
+  const api = guardedApi(host.api, current, students && { ...students, ...mod.studentApps })
   const isUnlocked = () => current().unlocked === true
-  mod.register(api, { edition, settings, unlocked: true, via: first.via, features, agentInvite: features.includes('agents.invite'), isUnlocked, projects })
+  mod.register(api, { edition, settings, unlocked: true, via: first.via, features, agentInvite: features.includes('agents.invite'), isUnlocked, projects, ...(students && { appsRefusal: students.refusal }) })
   return { edition, loaded: true, name: mod.manifest?.name || 'enterprise', access: first, features }
 }

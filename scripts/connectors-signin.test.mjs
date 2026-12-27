@@ -91,12 +91,12 @@ function clientMemory() {
   return { rows, get: async (id) => rows.get(id) || null, put: async (doc) => void rows.set(doc._id, doc) }
 }
 
-function makeSignIn({ apps = {}, origin = ORIGIN, master = newMaster(), now = Date.now, natives = {}, claims = {} } = {}) {
+function makeSignIn({ apps = {}, origin = ORIGIN, master = newMaster(), now = Date.now, natives = {}, claims = {}, refusedTo = async () => null } = {}) {
   const credentials = credentialMemory()
   const flows = flowMemory()
   const clients = clientMemory()
-  const vault = createVault({ store: credentials, master, fetch: signInFetch, secretFor: (reg) => apps[reg.provider]?.clientSecret || null, now, sleep: (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 5))) })
-  const signIn = createSignIn({ flows, clients, vault, master, fetch: signInFetch, apps: () => apps, origin: () => origin, devOrigins: [servers.origin], natives, claims, now })
+  const vault = createVault({ refusedTo, store: credentials, master, fetch: signInFetch, secretFor: (reg) => apps[reg.provider]?.clientSecret || null, now, sleep: (ms) => new Promise((r) => setTimeout(r, Math.min(ms, 5))) })
+  const signIn = createSignIn({ flows, clients, vault, master, fetch: signInFetch, apps: () => apps, origin: () => origin, devOrigins: [servers.origin], natives, claims, now, refusedTo })
   return { credentials, flows, clients, vault, signIn, master }
 }
 
@@ -803,4 +803,35 @@ test('routes: the real browser\'s callback signs in and tells the walkthrough; D
   assert.match(denied.res.body, /Sign-in was canceled/)
   assert.ok(!/evil\.example|password/.test(denied.res.body))
   assert.deepEqual(readCookies('a=1; sb_agent_signin_fx=abc; bad name=2'), { a: '1', sb_agent_signin_fx: 'abc' })
+})
+
+test('a student account signs in to no outside app: refused before the vendor is asked, and again as the sign-in comes back', async () => {
+  const students = new Set(['sam'])
+  const words = 'Student accounts cannot connect agents or apps.'
+  const refused = (error) => error instanceof SignInProblem && error.code === 'classroom_blocked' && error.message === words
+  const { signIn, credentials, flows, vault } = makeSignIn({ natives: { canva: async () => { throw new Error('not reached') } }, claims: { slack: async () => { throw new Error('not reached') } }, refusedTo: async (userId) => (students.has(userId) ? words : null) })
+  await assert.rejects(signIn.start({ userId: 'sam', address: servers.url('/oauth/mcp'), challenge: null }), refused)
+  await assert.rejects(signIn.startNative({ userId: 'sam', kind: 'canva', issuer: 'https://api.canva.com', authorize: () => 'https://www.canva.com/x' }), refused)
+  assert.equal(flows.rows.size, 0, 'no sign-in was begun')
+  // begun before the account became a class's: the window does not open the vendor's page
+  const started = await signIn.start({ userId: 'ada', address: servers.url('/oauth/mcp'), challenge: null })
+  students.add('ada')
+  await assert.rejects(signIn.begin({ flowId: started.flowId, userId: 'ada' }), refused)
+  // ... and allowed at the vendor meanwhile: the code is not exchanged, nothing is kept
+  students.delete('ada')
+  const { authorizeUrl, binding } = await signIn.begin({ flowId: started.flowId, userId: 'ada' })
+  students.add('ada')
+  const html = await (await fetch(authorizeUrl)).text()
+  const query = Object.fromEntries(new URL(html.match(/id="allow" href="([^"]+)"/)[1].replace(/&amp;/g, '&')).searchParams)
+  const back = await signIn.finish({ query, bindingFor: () => binding })
+  assert.deepEqual([back.ok, back.code, back.message], [false, 'classroom_blocked', words])
+  assert.equal(credentials.rows.size, 0)
+  await assert.rejects(vault.save({ userId: 'ada', address: 'https://mcp.example/mcp', resource: 'https://mcp.example/mcp', issuer: 'https://as.example', kind: 'oauth', tokens: { accessToken: 'x' } }), (error) => error.message === words)
+  // an install begun at the vendor and claimed here, and Try again after a Cancel
+  const install = await signIn.startInstall({ kind: 'canva', issuer: 'https://api.canva.com', authorize: () => 'https://www.canva.com/x' }).catch((error) => error)
+  assert.equal(install.code, 'not_configured', 'Canva has no install')
+  const apart = makeSignIn({ natives: { slack: async () => {} }, claims: { slack: async () => { throw new Error('not reached') } }, refusedTo: async (userId) => (userId === 'sam' ? words : null) })
+  const held = await apart.signIn.startInstall({ kind: 'slack', issuer: 'https://slack.com', authorize: () => 'https://slack.com/x' })
+  await assert.rejects(apart.signIn.claimInstall({ flowId: held.flowId, userId: 'sam', binding: held.binding }), refused)
+  await assert.rejects(apart.signIn.again({ userId: 'sam', flowId: held.flowId }), refused)
 })

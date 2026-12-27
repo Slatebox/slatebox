@@ -57,7 +57,7 @@ import { RecipesOffSwitch } from './RecipesAdmin'
 import { AutoApplySwitch, RecipeCardFrame, RecipeCardLines, RECIPE_GRID_SX } from './RecipeCardParts'
 import {
   INTEGRATION_WORDS, CREDITS_ACTION, CREDITS_PAUSED_LINE, canPause, canResume, creditsPaused, customManifestOf, downloadName, grantsOf, instanceChip, formatTokens, groupCatalog, nextRunLine, githubReady, offersSchedule, outputsLine, recipeErrorWords, runStatusLine, runsFor, waitsOnRun, withLatestRun, scheduleOf, scheduleZoneWords, updateLine, validateConfig, validateCron, withSchedule, withoutEmptyMaps,
-  syncsToLine, writePermissionText, recipePullRequest,
+  studentSavesLine, syncsToLine, writePermissionText, recipePullRequest,
 } from './recipesModel.mjs'
 import { nestUnderParents, parentIdOf, recipeListName } from '../../common/recipes/sync-naming.mjs'
 
@@ -373,6 +373,7 @@ function InstanceCard({ instance: listed, shownName = null, manifest, role, onSe
       {newer && mine && <Button size="small" sx={{ justifySelf: 'start' }} onClick={() => setSheet('update')} data-recipe-update={instance._id}>{updateLine(newer)}</Button>}
       <Typography variant="body2" data-recipe-run-status={instance.running ? 'running' : instance.state}>{runStatusLine(instance)}</Typography>
       <Typography variant="body2" color="text.secondary">{instance.state === 'draft' ? (instance.companionOf ? COMPANION_WAITS : outputsLine(manifest)) : nextRunLine(instance)}</Typography>
+      {studentSavesLine(instance) && <Typography variant="caption" color="text.secondary" data-recipe-student-saves={instance._id}>{studentSavesLine(instance)}</Typography>}
       {instance.companionOf && <Typography variant="caption" color="text.secondary" data-recipe-companion={instance.companionOf}>{COMPANION_LINE}</Typography>}
       {syncsToLine(instance.repoSync) && <Typography variant="caption" color="text.secondary" sx={{ minWidth: 0, overflowWrap: 'anywhere' }} data-recipe-syncs-to={instance._id}>{syncsToLine(instance.repoSync)}</Typography>}
       {/* its Sync to GitHub pull request: waiting for this person to review and merge it, or merged */}

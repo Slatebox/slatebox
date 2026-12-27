@@ -90,7 +90,7 @@ test('the upload route and image cache never take the process down', () => {
   const routes = read('server/sbImages.js')
   assert.match(routes, /process\.on\('unhandledRejection'/)
   assert.match(routes, /limits: \{ fileSize: MAX_UPLOAD_BYTES, files: 1/)
-  assert.match(routes, /if \(!user\) return res\.status\(401\)/)
+  assert.match(routes, /if \(!user\) return answerUnread\(req, res, 401[\s\S]*if \(size\) return await bodyPlace\(req, \{ who: user\._id, size \}, read, /)
   assert.doesNotMatch(routes, /req\.query\.skipTimestamp|originalname\.split/)
 })
 

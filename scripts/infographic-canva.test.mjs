@@ -46,7 +46,7 @@ test('design: the PPTX is kept under a download address and handed to Canva\'s i
   assert.equal(kept[0].fileName, 'Plans-that-stay-current.pptx')
   assert.equal(kept[0].userId, 'ana')
   assert.equal(kept[0].shareId, 'ig-sample')
-  assert.deepEqual({ ...asked[0], file: undefined }, { principal, target: 'design', file: undefined, url: `https://app.example/exports/${'T'.repeat(43)}/Plans-that-stay-current.pptx`, title: 'Plans that stay current', what: 'infographic' })
+  assert.deepEqual({ ...asked[0], file: undefined }, { principal, target: 'design', shareId: 'ig-sample', file: undefined, url: `https://app.example/exports/${'T'.repeat(43)}/Plans-that-stay-current.pptx`, title: 'Plans that stay current', what: 'infographic' })
   // the file itself goes to Canva, the same bytes the download address holds
   assert.deepEqual(Buffer.from(asked[0].file.bytes), Buffer.from(kept[0].bytes))
   assert.equal(asked[0].file.mimeType, kept[0].mimeType)

@@ -19,11 +19,13 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import { PNG_SCALES, THEME_FONTS } from '../../../api/common/infographics/contract.mjs'
 import { missingPicturesWords } from '../../common/exportPictures.mjs'
+import useOutsideApps from '../../common/useOutsideApps'
 import { a11yOf, CANVA_LABELS, EXPORT_LABELS, exportNameOf, frameOf, recordOf, unapprovedFacts, usedFontsOf } from './infographic-export.mjs'
 
 const svgText = (out) => (typeof out === 'string' ? out : out?.svg || '')
 
 export default function InfographicExportCard({ slateJSON, shareId, onExport, save, say, hidden = () => '' }) {
+  const outsideApps = useOutsideApps()
   const [scale, setScale] = useState(2)
   const [busy, setBusy] = useState('')
   const [canva, setCanva] = useState(null)
@@ -112,10 +114,12 @@ export default function InfographicExportCard({ slateJSON, shareId, onExport, sa
         </ToggleButtonGroup>
         <Button variant="outlined" size="small" disabled={Boolean(busy)} onClick={downloadPng}>{EXPORT_LABELS.png}</Button>
       </Box>
-      <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-        <Button variant="contained" size="small" disabled={Boolean(busy)} onClick={() => sendToCanva('design')}>{CANVA_LABELS.design}</Button>
-        <Button variant="text" size="small" disabled={Boolean(busy)} onClick={() => sendToCanva('graphic')}>{CANVA_LABELS.graphic}</Button>
-      </Box>
+      {outsideApps && (
+        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+          <Button variant="contained" size="small" disabled={Boolean(busy)} onClick={() => sendToCanva('design')}>{CANVA_LABELS.design}</Button>
+          <Button variant="text" size="small" disabled={Boolean(busy)} onClick={() => sendToCanva('graphic')}>{CANVA_LABELS.graphic}</Button>
+        </Box>
+      )}
       {busy && <Typography variant="caption" color="text.secondary" role="status">Working on it…</Typography>}
       {canva && (
         <Typography variant="body2" role="status">

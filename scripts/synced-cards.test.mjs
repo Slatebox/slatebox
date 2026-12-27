@@ -107,7 +107,7 @@ test('a card is named by its id or its words; two cards with the same words ask 
 
 // ---------- the service, on the engine's own team board ----------
 
-function world({ issues = [], teams = [{ id: TEAM, key: 'ENG', name: 'Engineering' }], connected = true } = {}) {
+function world({ issues = [], teams = [{ id: TEAM, key: 'ENG', name: 'Engineering' }], connected = true, savesQuietly = undefined, onClassSlate = undefined } = {}) {
   let t = Date.parse('2026-12-01T12:00:00.000Z')
   const clock = { now: () => t, tick: (ms) => { t += ms } }
   const workshop = componentAddition({ nodes: [], revision: 0 }, { component: 'team-board', topic: 'Sprint' }, samples).workshop
@@ -186,7 +186,7 @@ function world({ issues = [], teams = [{ id: TEAM, key: 'ENG', name: 'Engineerin
   const audits = []
   const timers = []
   const service = createSyncedCards({
-    store, slates,
+    store, slates, savesQuietly, onClassSlate,
     linear: { accountOf: async (userId) => (connected && userId !== 'nobody' ? { status: 'active', organizationId: ORG } : null), session: async (userId, opts) => session(userId, opts) },
     principalFor: (ownerId) => ({ kind: 'agent', builtin: 'recipe', userId: ownerId, tokenId: SYNC_TOKEN_ID }),
     audit: (entry) => audits.push(entry),
@@ -551,4 +551,27 @@ test('bind_card and sync_cards: typed tools, in the exec client with idempotency
   for (const id of ['cards.bound', 'cards.unbound', 'cards.synced', 'cards.conflict']) assert.ok(AUDIT_ACTIONS[id], id)
   // copy: agent, not AI
   for (const action of actions) assert.doesNotMatch(`${action.description} ${action.tool.description}`, /\bAI\b/)
+})
+
+test('a student\'s move sends nothing to Linear; it goes out when the teacher next saves', async () => {
+  const asked = []
+  const w = world({ issues: [{ id: I1, identifier: 'ENG-7', title: 'Fix refunds', state: stateNamed('Todo') }], savesQuietly: async (who) => { asked.push(who); return who.userId === 'sam' } })
+  await w.service.bind(ana, { shareId: 'share1', issue: 'ENG-7' })
+  w.clock.tick(60000)
+  assert.equal(w.drag(w.card('ENG-7').id, 'doing'), null)
+  assert.equal(await w.service.slateSaved({ shareId: 'share1', actor: { kind: 'person', userId: 'sam' } }), false)
+  await w.flush()
+  assert.deepEqual(w.calls.filter((c) => c[0] === 'state'), [])
+  assert.deepEqual(asked, [{ userId: 'sam', shareId: 'share1' }])
+  assert.equal(await w.service.slateSaved({ shareId: 'share1', actor: { kind: 'person', userId: 'ana' } }), true)
+  await w.flush()
+  assert.deepEqual(w.calls.filter((c) => c[0] === 'state'), [['state', 'ana', I1, S(3)]])
+})
+
+test('on a class\'s slate the answer says that students\' moves wait; elsewhere it says nothing of it', async () => {
+  for (const ofClass of [true, false]) {
+    const w = world({ issues: [{ id: I1, identifier: 'ENG-7', title: 'Fix refunds', state: stateNamed('Todo') }], onClassSlate: async (slate) => ofClass && slate._id === 's1' })
+    await w.service.bind(ana, { shareId: 'share1', issue: 'ENG-7' })
+    assert.equal((await w.service.sync(ana, { shareId: 'share1', dryRun: true })).studentMovesWait, ofClass || undefined)
+  }
 })

@@ -82,8 +82,10 @@ test('company sign-on clears before it links, on a team\'s connection and on the
 
 test('recipes, outside agents and own connections read the hold', () => {
   assert.match(read('enterprise/server/recipes/meteor.js'), /user\?\.profile\?\.recipesPaused \|\| user\?\.accountHold/)
-  assert.match(read('enterprise/server/meteor.js'), /if \(await accountHeld\(options\?\.ownerId\)\) throw new SignInNeeded\('held', HELD\)/)
-  assert.match(read('enterprise/server/recipes/meteor.js'), /const ownerWaits = async \(userId, hook = null\) => await accountHeld\(userId\)\n\s+\|\| /)
+  assert.match(read('enterprise/server/meteor.js'), /const why = await appsHeld\(options\?\.ownerId\)\s+if \(why\) throw new SignInNeeded\('held', why === true \? HELD : why\)/)
+  // appsHeld: this hold first, then a student account's (classroom/outside-apps-meteor.js)
+  assert.match(read('web/app/server/classroom/outside-apps-meteor.js'), /appsHeld = async \(userId\) => \(await accountHeld\(userId\)\) \|\|/)
+  assert.match(read('enterprise/server/recipes/meteor.js'), /const ownerWaits = async \(userId, hook = null\) => Boolean\(await appsHeld\(userId\)\)\n\s+\|\| /)
   for (const kind of ['intercept', 'inbound', 'outbound']) assert.match(read('enterprise/server/recipes/meteor.js'), new RegExp({ inbound: 'createInbound\\(\\{ store, clock, sealer, hookAllowed, held: ownerWaits', intercept: 'createIntercepts\\(\\{[^\\n]*held: ownerWaits', outbound: 'createOutbound\\(\\{[^\\n]*held: ownerWaits' }[kind]))
 })
 

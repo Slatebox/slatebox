@@ -163,7 +163,7 @@ export function createRunner(deps) {
     if (await switches.serverOff()) return 'kill_switch'
     if (!(await switches.installEnabled())) return 'kill_switch'
     if (instance.orgId && (await switches.orgRecipesOff(instance.orgId))) return 'kill_switch'
-    if (await switches.ownerPaused(instance.ownerId)) return 'paused'
+    if (await switches.ownerPaused(instance.ownerId, instance.projectId)) return 'paused'
     if (await projects.isRecipesPaused(instance.projectId)) return 'paused'
     if (run.mode === 'preview' ? !['draft', 'active', 'paused'].includes(instance.state) : instance.state !== 'active') return 'paused'
     return null

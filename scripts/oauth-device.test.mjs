@@ -484,3 +484,19 @@ test('a diagrams token works on /api/v1 for exactly its six actions: anything el
   assert.equal(await service.authenticateApiRequest(req, { audience: `${origin}/mcp` }), null)
   assert.equal(await service.authenticateApiRequest(req), null)
 })
+
+test('a student account cannot approve; its no reaches the command, which stops waiting', async () => {
+  const w = world()
+  const sam = { _id: 'sam', classroom: { student: true } }
+  w.users.docs.push(sam)
+  const answer = await w.device.authorize({ clientId: 'slatebox-cli', scope: DIAGRAMS_SCOPES.join(' '), label: 'box' })
+  assert.equal(await errorOf(w.device.decide({ userCode: code(answer), user: sam, allow: true })), 'classroom_blocked')
+  assert.deepEqual(await w.device.decide({ userCode: code(answer), user: sam, allow: false }), { status: 'denied' })
+  assert.equal(await errorOf(w.device.poll({ clientId: 'slatebox-cli', deviceCode: answer.device_code })), 'access_denied')
+  // approved, and a student's account before the command fetched its token: none
+  const late = await w.device.authorize({ clientId: 'slatebox-cli', scope: DIAGRAMS_SCOPES.join(' '), label: 'box' })
+  await w.device.decide({ userCode: code(late), user: { _id: 'ada' }, allow: true })
+  w.users.docs.find((user) => user._id === 'ada').classroom = { student: true }
+  assert.equal(await errorOf(w.device.poll({ clientId: 'slatebox-cli', deviceCode: late.device_code })), 'invalid_grant')
+  assert.equal(w.apiTokens.docs.length, 0)
+})

@@ -43,6 +43,15 @@ const listIn = (file, constant) => {
 }
 const passes = () => [] // it is given each name by another place here, or by the database
 const purged = () => purgeSelectors({ _id: 's', shareId: 'share', userId: 'u', slate: {} }).map((part) => part.collection)
+// The rows an action's input can name (student-apps.mjs ROWS: key: ['collection', fields]); enterprise/ is not in every copy.
+const STUDENT_APPS = 'enterprise/server/student-apps.mjs'
+const rowsOfInputs = () => {
+  if (!existsSync(join(root, STUDENT_APPS))) return []
+  const block = /\bconst ROWS = Object\.freeze\(\{\n([^]*?)\n\}\)/.exec(read(STUDENT_APPS))?.[1].split('\n') || []
+  const names = block.map((line) => /^ {2}\w+: \['(\w+)', /.exec(line)?.[1])
+  assert.ok(names.length && names.every(Boolean), `${STUDENT_APPS} ROWS: write each collection's name in it`)
+  return names
+}
 // Every place that works a collection's name out at run time, word for word, and where its names are written. A new such
 // place fails, in a file already here too, and so does one of these reading another list: say where its names are
 // written, then what becomes of them in the register.
@@ -63,6 +72,8 @@ const WORKED_OUT = {
     'await collection(name', 'const done = await collection(name', 'const drop = async (rows) => { for (const name of COURSE_ROWS) for (const row of rows[name] || []) await collection(name',
     'const rows = await collection(name', 'for (const row of await collection(name', 'if (_id !== row._id) await collection(name',
   ], () => [...Object.keys(COMES_ALONG), ...COURSE_ROWS]],
+  // one row by its id, read only: which slate or project an action's input is about
+  'web/app/server/classroom/outside-apps-meteor.js': [['export const findRow = (name, _id, projection) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection(name'], rowsOfInputs],
   // whatever names a file (the whole database's own list), and declared indexes, by the name in each
   'web/app/server/common/file-keys.mjs': [['return collection(name'], passes],
   'web/app/server/indexes/ensure.mjs': [['present.set(name, await collection(name', 'await collection(spec.collection', 'await collection(spec.collection'], () => ALL_INDEXES.map(([name]) => name)],

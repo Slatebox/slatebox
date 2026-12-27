@@ -215,6 +215,7 @@ import { loadPhotoLayer, wordsChanged } from '../components/photos/photoBus'
 import AskAboutNote from '../components/stylebar/AskAboutNote'
 import { outsideSearchTold } from '../components/stylebar/useOutsideSearch'
 import keepPictureCredits from '../../api/client/keepPictureCredits'
+import { outsideAppsTold } from '../../api/client/outside-apps.mjs'
 import SlateSnapshots from '../components/slate/SlateSnapshots'
 import AuthManager from '../../api/common/AuthManager'
 import confirmService from '../common/confirm'
@@ -1662,6 +1663,9 @@ export default function Canvas() {
     })
   }
 
+  // the last slate's answer does not stand for the next one
+  useEffect(() => () => outsideAppsTold(null), [id])
+
   // What this person may have of the slate, as the server says now
   const openNow = () => Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id, page: pageName.current }))
 
@@ -1692,6 +1696,7 @@ export default function Canvas() {
       setOpenStalled(false)
       settleName(id, getSlate)
       outsideSearchTold(id, getSlate)
+      outsideAppsTold(getSlate)
       // Edits made here while offline and not saved yet are saved first, as this person's changes on the
       // slate as it is stored now (others' work made meanwhile stays), then the slate is read again. When they cannot be
       // saved yet they are drawn on it, and the page goes on trying (saveUnsaved, below).

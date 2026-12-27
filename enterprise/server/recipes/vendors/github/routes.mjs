@@ -98,6 +98,7 @@ export function triggerOf(event, body) {
  *   installationInfo(id) → GitHub's record of an installation (App JWT) and its repositories
  *   oauth               { exchange(code) → userToken } (the App's client id and secret)
  *   fetch, apiBase, stateSecret(), later(fn), log(entry), now()
+ *   refusedTo(userId)   → why this account connects no outside app (a student's), or null
  *   wizardBack(state) → the install wizard's address for state.installId when it is state.userId's, else null
  * }
  * → [{ method, path, raw, handler(req, res, { trigger, pause }) }]
@@ -214,6 +215,8 @@ export function githubRoutes(deps) {
     if (!state?.userId || !installationId) return back('refused')
     if (typeof q.code !== 'string' || !/^[\w-]{1,100}$/.test(q.code)) return back('refused')
     try {
+      // before the code is given to GitHub
+      if (await deps.refusedTo?.(state.userId)) return back('refused')
       const userToken = await deps.oauth.exchange(q.code)
       const visible = await userInstallations({ fetch: deps.fetch, apiBase: deps.apiBase, userToken })
       if (!visible.some((i) => String(i.id) === installationId)) {

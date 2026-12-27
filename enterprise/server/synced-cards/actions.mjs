@@ -116,7 +116,7 @@ export function syncedCardActions(service) {
       },
       output: {
         type: 'object',
-        properties: { shareId: { type: 'string' }, dryRun: { type: 'boolean' }, pushed: { type: 'integer' }, pulled: { type: 'integer' }, conflicts: { type: 'integer' }, cards: { type: 'array', items: cardOut } },
+        properties: { shareId: { type: 'string' }, dryRun: { type: 'boolean' }, pushed: { type: 'integer' }, pulled: { type: 'integer' }, conflicts: { type: 'integer' }, studentMovesWait: { type: 'boolean', description: 'On a class slate: cards moved by students go to Linear with the next change by somebody who teaches there.' }, cards: { type: 'array', items: cardOut } },
         required: ['shareId', 'pushed', 'pulled', 'conflicts', 'cards'],
       },
       load: loadForEdit,

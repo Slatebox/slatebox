@@ -38,13 +38,14 @@ export function announced(req, limit) {
 }
 
 /**
- * Answers a request whose body was not read (all of it). The answer goes out whole first; what still comes in is let pass,
+ * Answers (an object as JSON, or words) a request whose body was not read (all of it). The answer goes out whole first; what still comes in is let pass,
  * not kept, for at most drainMs, and then the connection ends. (Ended at once, the caller would often see that and no answer.)
  */
 export function answerUnread(req, res, status, body, { drainMs = BODY_PLACES.drainMs } = {}) {
-  const bytes = Buffer.from(JSON.stringify(body))
+  const text = typeof body === 'string'
+  const bytes = Buffer.from(text ? body : JSON.stringify(body))
   res.status(status)
-  res.setHeader('Content-Type', 'application/json; charset=utf-8')
+  res.setHeader('Content-Type', `${text ? 'text/plain' : 'application/json'}; charset=utf-8`)
   res.setHeader('Content-Length', String(bytes.length))
   res.write(bytes)
   let timer
@@ -52,6 +53,7 @@ export function answerUnread(req, res, status, body, { drainMs = BODY_PLACES.dra
     clearTimeout(timer)
     res.end(() => { if (!req.complete) req.destroy() })
   }
+  if (req.readableEnded || req.destroyed) return done()
   timer = setTimeout(done, drainMs)
   req.once('end', done).once('error', () => {}).once('close', () => clearTimeout(timer)).resume()
 }
@@ -110,3 +112,6 @@ export function createBodyPlaces(options = {}) {
     }
   }
 }
+
+/** The one count of places on this server. */
+export const bodyPlace = createBodyPlaces()

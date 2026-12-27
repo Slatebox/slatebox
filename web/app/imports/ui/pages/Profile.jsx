@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState, useCallback } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import TipPreference from '../components/TipPreference'
-import { isStudentAccount } from '../../api/common/classroom.mjs'
+import { isStudentAccount, STUDENT_LOCKS } from '../../api/common/classroom.mjs'
 import { updateAccessLoginPath } from '../../api/common/login-return.mjs'
 import { Link as RouterLink, useSearchParams } from '../router'
 import { Accounts } from 'meteor/accounts-base'
@@ -443,7 +443,7 @@ export default function Profile() {
               )}
               {enterpriseState(Meteor.settings).unlocked && (
                 <AccountSection title="Integrations">
-                  <Typography variant="body2" sx={{ mb: 1 }}>Connect outside agents and Google once, then invite them onto any slate.</Typography>
+                  <Typography variant="body2" sx={{ mb: 1 }}>{isStudentAccount(user) ? STUDENT_LOCKS.mcp : 'Connect outside agents and Google once, then invite them onto any slate.'}</Typography>
                   <Button component={RouterLink} to="/integrations" variant="outlined" data-profile-integrations="">Manage integrations</Button>
                 </AccountSection>
               )}

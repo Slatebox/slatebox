@@ -46,7 +46,7 @@ function response() {
 }
 
 // Canva, as a native integration: Connect makes a flow (startNative), the popup's start route claims it.
-function world({ withRestart = true } = {}) {
+function world({ withRestart = true, refusedTo = async () => null } = {}) {
   const flows = memoryFlows()
   const states = []
   const finished = []
@@ -54,7 +54,7 @@ function world({ withRestart = true } = {}) {
   const signIn = createSignIn({
     flows, clients: {}, vault: { available: () => true }, master: null, fetch: async () => new Response('{}'), origin: () => ORIGIN, now: () => NOW,
     natives: { canva: async (flow, code) => { finished.push(code); return { host: 'www.canva.com' } } },
-    restarts,
+    restarts, refusedTo,
   })
   const connect = ({ userId }) => signIn.startNative({
     userId, kind: 'canva', issuer: 'https://www.canva.com',
@@ -83,7 +83,7 @@ function world({ withRestart = true } = {}) {
     await route('POST', '/connectors/oauth/again').handler({ body: { flow: flowId }, headers: token ? { 'x-slatebox-login-token': token } : {} }, res)
     return res
   }
-  return { flows, signIn, states, finished, open, callback, again }
+  return { flows, signIn, states, finished, open, callback, again, connect, route }
 }
 
 // ---------- which answers are a Cancel ----------
@@ -222,4 +222,31 @@ test('Try again is refused to anyone but the canceled flow\'s owner, signed in, 
   assert.equal((await w.again(failed.flowId)).statusCode, 400)
   const pending = await w.open()
   assert.equal((await w.again(pending.flowId)).statusCode, 400)
+})
+
+test('the sign-in\'s own addresses, come to by a student account: each refuses, the vendor\'s page is not opened and no code is used', async () => {
+  const words = 'Student accounts cannot connect agents or apps.'
+  let student = false
+  const w = world({ refusedTo: async (userId) => (student && userId === 'ana' ? words : null) })
+  const headers = { 'x-slatebox-login-token': 'ana-token' }
+  const canceled = await w.open()
+  await w.callback({ state: canceled.state, error: 'access_denied' }, canceled.cookie)
+  const opened = await w.open()
+  const begun = await w.connect({ userId: 'ana' })
+  student = true
+  const start = response()
+  await w.route('POST', '/connectors/oauth/start').handler({ body: { flow: begun.flowId }, headers }, start)
+  assert.deepEqual([start.statusCode, start.body, start.headers['set-cookie']], [400, { error: 'classroom_blocked', message: words }, undefined])
+  const back = await w.callback({ state: opened.state, code: 'the code' }, opened.cookie)
+  assert.equal(back.statusCode, 400)
+  assert.match(back.body.html ?? back.body, /Student accounts cannot connect agents or apps\./)
+  assert.deepEqual(w.finished, [], 'the code is not used')
+  const again = await w.again(canceled.flowId)
+  assert.deepEqual([again.statusCode, again.body], [400, { error: 'classroom_blocked', message: words }])
+  const claim = response()
+  await w.route('POST', '/connectors/oauth/claim').handler({ body: { flow: begun.flowId }, headers }, claim)
+  assert.deepEqual([claim.statusCode, claim.body.error, claim.body.message], [400, 'classroom_blocked', words])
+  // the mark taken off: the same button works again
+  student = false
+  assert.equal((await w.again(canceled.flowId)).statusCode, 200)
 })

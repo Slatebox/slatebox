@@ -620,3 +620,13 @@ test('GitHub\'s answers as Sync to GitHub\'s codes: 404 repo_access_lost, 403 ap
   // a write that is not a sync's keeps failing as before
   await assert.rejects(() => syncPerform(gone, { ...commitWrite('docs-site', files), body: { files, message: 'x' } }, { grant: commitGrant('docs-site') }))
 })
+
+test('back from installing the GitHub App: a student account is linked to nothing, and its code is not used', async () => {
+  const exchanged = []
+  const w = routesWorld({ oauth: { exchange: async (code) => { exchanged.push(code); return 'ghu_x' } }, refusedTo: async (userId) => (userId === 'sam' ? 'no' : null) })
+  const res = response()
+  await w.installed.handler(request({ body: '', query: { installation_id: '42', setup_action: 'install', state: signState(SECRET, { userId: 'sam', projectId: 'p1', at: NOW - 60000 }), code: 'abc' } }), res)
+  assert.equal(res.location, '/projects/p1?github=refused')
+  assert.deepEqual(exchanged, [])
+  assert.ok(!(await w.stores.installations.userCanSee('sam', '42')))
+})

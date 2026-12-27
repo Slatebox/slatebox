@@ -2,11 +2,16 @@
 // so. Pure: the plan of a sync (reconcile.mjs) and the rows it is for, in; what waits for that person, out.
 // service.mjs holds it back, shows it on the Classes page and, once confirmed, does exactly it.
 import { createHash } from 'node:crypto'
+import { DAY_MS } from './model.mjs'
 import { termEnded } from './retention.mjs'
 
 // a team, a school or the whole roster may lose this many people in one sync, or this share of them, before it stops
 export const STOP_PEOPLE = 3
 export const STOP_SHARE = 1 / 4
+// ... counting whoever syncs took out over this long before it, so a few missing each day add up
+export const STOP_DAYS = 7
+/** Those of a class's row a sync took out lately (its left), nobody having confirmed it. */
+export const leftLately = (row, now) => (row.left || []).filter((one) => new Date(one.at).valueOf() + STOP_DAYS * DAY_MS > now)
 
 /** Whether losing `ended` of `before` people is too many for a sync to do by itself. */
 export const tooMany = (ended, before) => ended > STOP_PEOPLE && ended > before * STOP_SHARE
@@ -97,11 +102,12 @@ export function withHeld(plan, held, mapped, classes = [], now = Date.now()) {
 
 /**
  * Whether this plan stops, and what then waits.
- *   → null, or { key, people, of, classes: [{ externalId, name, people }], removals }
+ *   → null, or { key, people, of, recent, classes: [{ externalId, name, people }], removals }
  * It stops when a team (a teacher's classes), a school or the whole roster would lose too many of its people, counted as
  * those left with no class in it, or when a school or the roster that had people would have none, or no admin. A class that
  * had students and would have none stops it whatever the numbers, unless its term has ended. What already waits (held: its
  * key) or was put back by a person stops it too, until it is confirmed or listed again.
+ * recent: how many more syncs took out of the same place in the STOP_DAYS before; they count towards too many.
  * key names exactly this change, with everyone in a class that closes: the same one tomorrow has the same key, any other has another.
  */
 export function stopOf({ plan, identities = [], classes = [], now = Date.now(), held = null }) {
@@ -114,7 +120,7 @@ export function stopOf({ plan, identities = [], classes = [], now = Date.now(), 
   const groups = new Map()
   const add = (when, cls, ids) => {
     for (const [name, school] of [[`team ${cls.primaryTeacherId}`, false], ...(cls.schoolId ? [[`school ${cls.schoolId}`, true]] : [])]) {
-      if (!groups.has(name)) groups.set(name, { school, before: new Set(), after: new Set() })
+      if (!groups.has(name)) groups.set(name, { school, before: new Set(), after: new Set(), lately: new Set() })
       for (const id of ids) if (id && !blocked.has(id)) groups.get(name)[when].add(id)
     }
   }
@@ -125,6 +131,7 @@ export function stopOf({ plan, identities = [], classes = [], now = Date.now(), 
   let emptied = false
   const restored = new Set(plan.classes.restore)
   for (const row of classes) {
+    add('lately', row, leftLately(row, now).map((one) => one.externalId))
     if (row.archivedAt && !restored.has(row.externalId)) continue
     const before = everyone(row).filter((id) => id && !blocked.has(id))
     const one = taken.get(row.externalId)
@@ -148,21 +155,27 @@ export function stopOf({ plan, identities = [], classes = [], now = Date.now(), 
   for (const cls of plan.classes.create) add('after', cls, everyone(cls).filter((id) => !gone.has(id)))
   const people = identities.filter((row) => !row.archivedAt && !row.tombstone && row.source !== 'manual').map((row) => row.externalId)
   // the whole roster: everyone on it or in a class now; gone when the roster drops them, or their last class
-  const inClass = { before: new Set(), after: new Set() }
-  for (const { before, after } of groups.values()) {
+  const inClass = { before: new Set(), after: new Set(), lately: new Set() }
+  for (const { before, after, lately } of groups.values()) {
+    for (const id of lately) inClass.lately.add(id)
     for (const id of before) inClass.before.add(id)
     for (const id of after) inClass.after.add(id)
   }
   const all = [...new Set([...people, ...inClass.before])]
-  groups.set('roster', { school: true, before: new Set(all), after: new Set(all.filter((id) => !gone.has(id) && (inClass.after.has(id) || !inClass.before.has(id)))) })
+  groups.set('roster', { school: true, lately: inClass.lately, before: new Set(all), after: new Set(all.filter((id) => !gone.has(id) && (inClass.after.has(id) || !inClass.before.has(id)))) })
   // the school admins who can answer here: a sync never takes the last of them away by itself, or nobody would see it wait
   const admins = identities.filter((row) => row.role === 'admin' && row.userId && !row.archivedAt && !row.tombstone).map((row) => row.externalId)
   groups.set('admins', { school: true, before: new Set(admins), after: new Set(admins.filter((id) => !gone.has(id))) })
-  const stops = emptied || [...groups.values()].some(({ school, before, after }) => {
-    const ended = [...before].filter((id) => !after.has(id)).length
-    return tooMany(ended, before.size) || (school && before.size > 0 && after.size === 0)
-  })
+  const recent = new Set()
+  let stops = emptied
+  for (const { school, before, after, lately = new Set() } of groups.values()) {
+    if (![...before].some((id) => !after.has(id))) continue
+    const ended = [...new Set([...before, ...lately])].filter((id) => !after.has(id))
+    if (!tooMany(ended.length, new Set([...before, ...lately]).size) && !(school && after.size === 0)) continue
+    stops = true
+    for (const id of ended) if (!lost.has(id)) recent.add(id)
+  }
   if (!stops && !stillHeld(removals, identities, classes, held)) return null
   const key = createHash('sha256').update(JSON.stringify([removals, closing.sort((a, b) => (a[0] < b[0] ? -1 : 1))])).digest('base64url').slice(0, 24)
-  return { key, people: lost.size, of: new Set([...people, ...lost]).size, classes: lines.sort((a, b) => b.people - a.people), removals }
+  return { key, recent: recent.size, people: lost.size, of: new Set([...people, ...lost]).size, classes: lines.sort((a, b) => b.people - a.people), removals }
 }

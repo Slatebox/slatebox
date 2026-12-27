@@ -18,6 +18,7 @@ import { enterpriseAccess } from './enterprise-license.mjs'
 import { enterpriseStatusFor } from './enterprise-status.mjs'
 import { Permissions } from '../imports/api/common/models'
 import CONSTANTS from '../imports/api/common/constants'
+import { findRow, outsideApps } from './classroom/outside-apps-meteor'
 
 const access = (now) => enterpriseAccess({ settings: Meteor.settings, env: process.env, now })
 const load = () => require('/enterprise/server')
@@ -28,7 +29,7 @@ const log = (text) => console.warn('[enterprise]', text)
 const routes = express.Router()
 app.use(routes)
 
-const result = loadEnterprise({ settings: Meteor.settings, host: enterpriseHost, load, log, access })
+const result = loadEnterprise({ settings: Meteor.settings, host: enterpriseHost, load, log, access, students: { refusal: outsideApps.refusal, find: findRow } })
 
 // What every browser is told before it loads: whether enterprise code runs here, as which edition,
 // and which of its features are on. The browser loads the enterprise chunk only when it does

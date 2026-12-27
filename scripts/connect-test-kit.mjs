@@ -87,7 +87,7 @@ export function memoryCredentials() {
 }
 
 /** The install's broker side: vault, broker client and the grant hooks, wired to its pairing. */
-export async function installBroker(install, { vendorFetch = fetch } = {}) {
+export async function installBroker(install, { vendorFetch = fetch, refusedTo = async () => null } = {}) {
   const { createVault } = await import('../enterprise/server/credentials.mjs')
   const { connectRefresher, connectGrantHooks } = await import('../enterprise/server/connect/refresh.mjs')
   const { createBrokerClient } = await import('../enterprise/server/connect/broker-client.mjs')
@@ -112,6 +112,7 @@ export async function installBroker(install, { vendorFetch = fetch } = {}) {
     flows: { insert: async (doc) => flows.set(doc._id, doc), take: async (id) => { const doc = flows.get(id) || null; flows.delete(id); return doc } },
     audit: (entry) => audits.push(entry),
     now: vaultClock.now,
+    refusedTo,
   })
   const hooks = connectGrantHooks({ vault, fetch: vendorFetch, audit: (entry) => audits.push(entry) })
   Object.assign(install.grants, hooks)

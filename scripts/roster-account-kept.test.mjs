@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { ACCOUNT_KEPT, PARTS_LEFT_WORDS, createRosterService } from '../web/app/server/roster/service.mjs'
 import { createStudentRemoval } from '../web/app/server/roster/student-removal.mjs'
+import { toActionError } from '../web/app/server/actions/errors.mjs'
 import { readOneRosterZip } from '../web/app/server/roster/oneroster-csv.mjs'
 import { memoryCollection } from './fixtures/roster/memory-store.mjs'
 import { sampleZip, USERS_11, ENROLLMENTS } from './fixtures/roster/oneroster-sample.mjs'
@@ -180,7 +181,7 @@ for (const failing of ['uploads', 'account'])
     const w = await district()
     const { userId } = await w.row('u1')
     w.fail = (step) => { if (step === failing) throw new Error('database away') }
-    await assert.rejects(w.service.deleteStudent(admin, w.connectionId, 'u1'), { status: 503, code: 'try_again', message: PARTS_LEFT_WORDS })
+    await assert.rejects(w.service.deleteStudent(admin, w.connectionId, 'u1'), { status: 409, code: 'try_again', message: PARTS_LEFT_WORDS })
     assert.ok(await w.stores.users.findOne({ _id: userId }), 'the account goes last')
     assert.ok((await w.listed()).includes('u1'), 'still listed, to try again')
     assert.equal(w.deletions().length, 0)
@@ -211,11 +212,19 @@ test('a student whose account is being deleted signs in by no door', () => {
   assert.equal(service.match(/io\.deleteAccount\?\.\(/g).length, 2, 'the Delete button and the 30-day delete, nothing else')
 })
 
+test('a stopped Delete reaches the school in these words, through the app\'s own action error', async () => {
+  const w = await district()
+  w.fail = (step) => { if (step === 'slates') throw new Error('database away') }
+  const error = await w.service.deleteStudent(admin, w.connectionId, 'u1').then(() => null, (e) => e)
+  const answer = toActionError(error, undefined)
+  assert.deepEqual([answer.status, answer.code, answer.message], [409, 'try_again', PARTS_LEFT_WORDS])
+})
+
 test('a part of the account left by a failed write: the school is told to press Delete again, and that finishes it', async () => {
   const w = await district()
   const { userId } = await w.row('u1')
   w.left = ['shapes']
-  await assert.rejects(w.service.deleteStudent(admin, w.connectionId, 'u1'), { status: 503, code: 'try_again', message: PARTS_LEFT_WORDS })
+  await assert.rejects(w.service.deleteStudent(admin, w.connectionId, 'u1'), { status: 409, code: 'try_again', message: PARTS_LEFT_WORDS })
   assert.equal(PARTS_LEFT_WORDS, 'Part of this student\'s account could not be deleted just now. Press Delete again to finish.')
   assert.ok(await w.stores.users.findOne({ _id: userId }), 'the account stays until it is whole')
   assert.ok((await w.listed()).includes('u1'), 'still listed, to press Delete again')

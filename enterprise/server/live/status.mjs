@@ -9,7 +9,7 @@
 //   io                   the usage counters (store.mjs createLiveUsageIo)
 //   listenReady()        → whether AI control resolves a speech-to-text provider for call.listen
 //   canEdit(principal, shareId, ctx) → whether the person may edit that slate
-//   switches?({ user, org, slate }) → null | { code }: the person's and the teams' own switches
+//   switches?({ user, org, slate }) → null | { code, message? }: the person's and the teams' own switches
 //                        (team-settings.mjs), with the slate when shareId names one (findSlate)
 //   gateOf?({ user, org }) → { manager, onTeam, proOnSale }: on Slatebox Cloud, which one action the
 //                        upgrade notice offers a free account (enterprise/client/live/gate-model.mjs)
@@ -94,7 +94,7 @@ export function createLiveStatus({ config, cloud, settings = {}, person, io, lis
       const known = { plan: access.plan, ...minutes }
       if (shareId && !(await canEdit(principal, shareId, ctx))) return say('no-edit', known)
       const off = await switches({ user, org, slate: shareId ? await findSlate({ shareId }) : null })
-      if (off) return say(off.code || 'turned-off', known)
+      if (off) return { ...say(off.code || 'turned-off', known), ...(off.message && { message: off.message }) }
       const admitted = await admitSession(io, { allowance, config: cfg, cloud, now: at })
       // a free account's try used up: the paid plans' notice, with its one action (the honest upgrade moment)
       if (!admitted.ok) return say(admitted.code, { ...known, ...(cloud && access.plan === 'try' && admitted.code === 'allowance-used' ? await gateFor() : {}) })

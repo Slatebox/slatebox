@@ -11,6 +11,7 @@ import Typography from '@mui/material/Typography'
 import VerifiedIcon from '@mui/icons-material/Verified'
 import CONSTANTS from '../../api/common/constants'
 import BrandBar from '../common/BrandBar'
+import { isStudentAccount, STUDENT_APP_ASKS } from '../../api/common/classroom.mjs'
 import { tokenPermissions } from '../../api/common/token-permissions.mjs'
 import { privacySignal } from '../../api/common/growth.mjs'
 import { connectSignInCopy, connectTitle } from '../../api/common/oauth-connect-copy.mjs'
@@ -95,6 +96,18 @@ export default function OAuthConsent() {
           <Button variant="contained" component={RouterLink} to={signUp}>Create an account</Button>
           <Button variant="outlined" component={RouterLink} to={signIn}>Sign in</Button>
         </AccountActions>
+      </AccountSection>
+    )
+  } else if (isStudentAccount(user)) {
+    body = (
+      <AccountSection>
+        <Typography data-connect-student="">{STUDENT_APP_ASKS}</Typography>
+        {error && <Alert severity="error">{error}</Alert>}
+        <AccountActions>
+          {/* a no, so the app that asked hears it (access_denied) and does not wait */}
+          <Button variant="contained" onClick={() => answer(false)} disabled={busy}>{request.update ? 'Go back' : `Go back to ${request.client.name}`}</Button>
+        </AccountActions>
+        <FinePrint sx={{ mt: SPACE.text }}>Signed in as {user.emails?.[0]?.address || user.profile?.firstName || 'you'}.</FinePrint>
       </AccountSection>
     )
   } else if (request.update) {

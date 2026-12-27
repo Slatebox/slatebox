@@ -12,6 +12,8 @@ import { takeMinute, usageKeys } from '../enterprise/server/live/allowance.mjs'
 import { liveConfig } from '../enterprise/live/config.mjs'
 import { CLOSING_REASONS } from '../enterprise/common/live/protocol.mjs'
 import { createRegistry } from '../web/app/server/actions/registry.mjs'
+import { createLiveSwitches } from '../enterprise/server/live/team-settings.mjs'
+import { createLiveStatus } from '../enterprise/server/live/status.mjs'
 // the scopes live.zoom.pairings and live.zoom.unpair need (an agent may list and remove Zoom sign-ins)
 const LIVE_SCOPES = ['profile:read', 'profile:write', 'live:read', 'live:write']
 import { createMemoryCollection } from './fakes/mongo-memory.mjs'
@@ -41,7 +43,7 @@ const SLATES = {
 const EDITORS = { 'slate-1': ['ana', 'free', 'biz', 'guest'], 'slate-2': ['biz'], 'slate-3': [] }
 
 // the free try off unless a test turns it on (growth tick 31: its own tests are in live-try.test.mjs)
-function setup({ cloud = true, config = liveConfig({ live: { allowances: { tryMinutes: 0 } } }), resolve, openSessions = async () => 0, limiter, signedIn } = {}) {
+function setup({ cloud = true, config = liveConfig({ live: { allowances: { tryMinutes: 0 } } }), resolve, openSessions = async () => 0, limiter, signedIn, switches } = {}) {
   const io = createLiveUsageIo(createMemoryCollection('liveUsage'))
   const tickets = createListenTickets({ store: memoryTicketStore(), now: () => NOW })
   const resolved = []
@@ -65,6 +67,7 @@ function setup({ cloud = true, config = liveConfig({ live: { allowances: { tryMi
     openSessions,
     ...(limiter && { limiter }),
     ...(signedIn && { signedIn }),
+    ...(switches && { switches }),
     now: () => NOW,
   })
   return { live, io, tickets, resolved }
@@ -240,4 +243,46 @@ test('Tell the room comes first: no ticket without toldAt, and only a recent one
   // a meeting link is an http(s) address
   assert.equal((await refusal(live.open(person('ana'), { shareId: 'share-1', source: 'device', toldAt: TOLD, meetingLink: 'javascript:alert(1)' }))).code, 'invalid')
   assert.equal((await live.open(person('ana'), { shareId: 'share-1', source: 'device', toldAt: TOLD, meetingLink: 'https://meet.google.com/abc-defg-hij' })).path, '/live/ws')
+})
+
+test('a student account and somebody in a class: neither starts listening, comes in with a ticket, nor goes on, whatever plan, team or teacher is behind them', async () => {
+  const words = 'Outside apps are off on class slates.'
+  let inClass = true
+  const switches = createLiveSwitches({ teamOf: async () => null, isTeamAdmin: async () => true, config: () => liveConfig({}), appsRefusal: async ({ userId, where }) => (inClass && userId !== 'biz' && where.slateId === 'slate-1' ? words : null) }).switches
+  const { live, tickets } = setup({ switches })
+  const ask = (userId) => live.open(person(userId), { shareId: 'share-1', source: 'device', toldAt: TOLD })
+  const bound = (userId) => ({ userId, surface: 'call.listen', slateId: 'slate-1', toldAt: NOW })
+  // somebody in the class, with Pro of their own, on the class's slate (ana); their teacher as before (biz, a paid team)
+  const refused = await refusal(ask('ana'))
+  assert.deepEqual([refused.code, refused.message], ['turned-off', words])
+  assert.deepEqual(await live.prepare(bound('ana')), { error: 'blocked', code: 'turned-off', message: words, plan: 'pro' })
+  assert.deepEqual(await live.allowed(bound('ana')), { reason: 'blocked', code: 'turned-off', message: words })
+  assert.equal((await refusal(live.vet(person('ana'), { shareId: 'share-1' }))).message, words, 'by Zoom')
+  // a past meeting only comes in
+  assert.equal((await live.vet(person('ana'), { shareId: 'share-1', listen: false })).slate._id, 'slate-1')
+  assert.ok((await ask('biz')).ticket)
+  assert.equal(await live.allowed(bound('biz')), null)
+  inClass = false
+  assert.ok((await ask('ana')).ticket, 'no class\'s slate')
+  // the button is not there (listenButtonState hides turned-off), and an agent that asks is told why
+  const status = createLiveStatus({ config: () => liveConfig({}), cloud: true, settings: cloudSettings, io: createLiveUsageIo(createMemoryCollection('u')), person: async (id) => ({ user: USERS[id], org: null, members: 1 }), findSlate: async () => SLATES['slate-1'], switches, now: () => NOW })
+  inClass = true
+  const shown = await status.status(person('ana'), { shareId: 'share-1' })
+  assert.deepEqual([shown.available, shown.code, shown.message], [false, 'turned-off', words])
+  // a student account: with Pro, in a team that pays, or its teacher's own; and one whose account became a student's meanwhile
+  inClass = false
+  const late = await ask('ana')
+  for (const as of [{ pro }, { orgId: 'team1' }, { education: { status: 'verified', until: NOW + DAY } }]) {
+    USERS.sam = confirmed('sam', { ...as, classroom: { student: true, ageBand: '13-17' } })
+    EDITORS['slate-1'].push('sam')
+    assert.equal((await refusal(ask('sam'))).code, 'student')
+    assert.equal((await live.prepare(bound('sam'))).code, 'student')
+    assert.deepEqual(await live.allowed(bound('sam')), { reason: 'plan', code: 'student' })
+    assert.equal((await refusal(live.vet(person('sam'), { shareId: 'share-1' }))).code, 'student')
+    assert.equal((await refusal(live.vet(person('sam'), { shareId: 'share-1', listen: false }))).code, 'student')
+  }
+  USERS.ana.classroom = { student: true }
+  assert.equal((await live.prepare(await tickets.redeem(late.ticket))).code, 'student')
+  delete USERS.ana.classroom
+  delete USERS.sam
 })

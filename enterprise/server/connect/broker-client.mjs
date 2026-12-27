@@ -29,8 +29,9 @@ export class ConnectSignInError extends Error {
  * @param {() => object|null} deps.pairing   connectHost.pairing (web/app/server/cloud-connect/host.mjs)
  * @param {ReturnType<import('../credentials.mjs').createVault>} deps.vault
  * @param {{ insert(doc), take(id) }} deps.flows   connectSignins (TTL on expiresAt)
+ * @param {(userId: string) => Promise<string|null>} deps.refusedTo   why this account connects no outside app (a student's), or null
  */
-export function createBrokerClient({ pairing, vault, flows, audit = () => {}, now = Date.now, random = randomBytes }) {
+export function createBrokerClient({ pairing, vault, flows, audit = () => {}, now = Date.now, random = randomBytes, refusedTo = async () => null }) {
   async function running() {
     const p = pairing()
     if (!p || !(await p.serviceOn('broker'))) throw new ConnectSignInError('not_offered', 'Connecting through Slatebox Cloud is not on for this server.')
@@ -41,6 +42,8 @@ export function createBrokerClient({ pairing, vault, flows, audit = () => {}, no
 
   async function start({ userId, vendor, resource, returnPath = '/integrations/connected' }) {
     if (!userId) throw new ConnectSignInError('signed_out', 'Sign in first.')
+    const refused = await refusedTo(userId)
+    if (refused) throw new ConnectSignInError('classroom_blocked', refused)
     if (!Object.hasOwn(CONNECT_VENDORS, vendor)) throw new ConnectSignInError('vendor_not_eligible', refusalWords('vendor_not_eligible'))
     const { p, paired } = await running()
     const installState = random(24).toString('base64url')
@@ -61,6 +64,8 @@ export function createBrokerClient({ pairing, vault, flows, audit = () => {}, no
     // its binding cookie proves it is the browser that started it.
     if (!flow || (userId && flow.userId !== userId) || !binding || flow.binding !== binding || new Date(flow.expiresAt).getTime() <= now())
       throw new ConnectSignInError('unverified', 'That sign-in did not start here, or took too long. Connect again.')
+    const refused = await refusedTo(flow.userId)
+    if (refused) throw new ConnectSignInError('classroom_blocked', refused)
     if (connectError) throw new ConnectSignInError(String(connectError).slice(0, 40), connectError === 'cancelled' ? 'Sign-in was canceled.' : 'The sign-in didn\'t finish. Connect again.')
     const { p, paired } = await running()
     const { sealed } = await p.client.post(CONNECT_PATHS.handoff, { code: handoff })

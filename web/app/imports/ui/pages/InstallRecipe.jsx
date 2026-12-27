@@ -13,6 +13,8 @@ import Typography from '@mui/material/Typography'
 import CircularProgress from '@mui/material/CircularProgress'
 import AppPage from '../common/AppPage'
 import EnterpriseSlot from '../common/EnterpriseSlot'
+import useOutsideApps from '../common/useOutsideApps'
+import { STUDENT_LOCKS } from '../../api/common/classroom.mjs'
 import InstallAccount from '../components/recipes/InstallAccount'
 import { enterpriseSlots, enterpriseStillLoading } from '../../api/client/enterprise-slots.mjs'
 
@@ -21,6 +23,7 @@ export default function InstallRecipe() {
   const { signedIn, loading } = useTracker(() => ({ signedIn: Boolean(Meteor.userId() && !Meteor.user()?.isAnonymous), loading: Meteor.loggingIn() || (Meteor.userId() && !Meteor.user()) }), [])
   const filled = useSyncExternalStore(enterpriseSlots.subscribe, () => Boolean(enterpriseSlots.get('recipes.install')))
   const waiting = useSyncExternalStore(enterpriseSlots.subscribe, () => enterpriseStillLoading(Meteor.settings))
+  const apps = useOutsideApps()
   // signed out (or a guest) on this page, then signed in here
   const sawSignedOut = useRef(false)
   if (!loading && !signedIn) sawSignedOut.current = true
@@ -31,7 +34,8 @@ export default function InstallRecipe() {
       {/* keyed by the signed-in state and the recipe: signing in inside the wizard, or opening another recipe, starts its setup at once */}
       <EnterpriseSlot key={`${signedIn ? 'in' : 'out'}:${recipeKey}`} name="recipes.install" recipeKey={recipeKey} signedIn={signedIn} Account={InstallAccount} armed={signedIn && sawSignedOut.current} />
       {!filled && waiting && <CircularProgress size={22} aria-label="Getting the setup ready" data-install-loading="" />}
-      {!filled && !waiting && <Typography color="text.secondary" data-install-unavailable="">Recipes are not on here yet. An admin turns them on in Admin › Recipes.</Typography>}
+      {!filled && !waiting && !apps && <Typography color="text.secondary" data-install-student="">{STUDENT_LOCKS.mcp}</Typography>}
+      {!filled && !waiting && apps && <Typography color="text.secondary" data-install-unavailable="">Recipes are not on here yet. An admin turns them on in Admin › Recipes.</Typography>}
       <noscript><Typography>Recipes need JavaScript.</Typography></noscript>
     </AppPage>
   )

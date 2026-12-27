@@ -142,14 +142,14 @@ export function createLiveOpen(deps) {
   const refuse = (code, extra = {}) => new LiveError(code, say(code, extra) || CLOSING_WORDS.unavailable, STATUS_OF[code] || 403)
 
   // 1 to 6, for a person and a slate: → { user, org, access, allowance, slate } or { refused: { code, plan?, lapsed? } }
-  async function check(userId, slate, at, meetingLink = null, { running = false } = {}) {
+  async function check(userId, slate, at, meetingLink = null, { running = false, importing = false } = {}) {
     const cfg = config()
     if (!cfg.enabled || cfg.on === false) return { refused: { code: 'turned-off' } }
     const { user = null, org = null, members = 1 } = (userId && (await person(userId))) || {}
     const access = liveAccess({ settings, user, org, members, now: at, cloud, tryMinutes: tryMinutesOf(cfg) })
     if (!access.on) return { refused: { code: access.code, ...(access.lapsed && { lapsed: true }), ...(access.educationLapsed && { educationLapsed: true }) } }
     if (!slate || !(await canEdit(user._id, slate))) return { refused: { code: 'no-edit', plan: access.plan } }
-    const off = await switches({ user, org, slate, ...(meetingLink && { meetingLink }) })
+    const off = await switches({ user, org, slate, ...(meetingLink && { meetingLink }), ...(importing && { importing }) })
     if (off) return { refused: { code: off.code || 'turned-off', message: off.message, plan: access.plan } }
     const allowance = allowanceFor({ access, userId: user._id, config: cfg, now: at })
     const admitted = await admitSession(io, { allowance, config: cfg, cloud, now: at, running })
@@ -212,7 +212,7 @@ export function createLiveOpen(deps) {
     if (!userId) throw refuse('needs-account')
     if (!limiter.take(userId)) throw new LiveError('rate', 'Too many tries to start listening. Wait a minute and try again.', 429)
     const slate = await findSlate(slateId !== null ? { slateId } : { shareId })
-    const checked = await check(userId, slate, now(), meetingLink)
+    const checked = await check(userId, slate, now(), meetingLink, { importing: !listen })
     if (checked.refused) throw Object.assign(refuse(checked.refused.code, checked.refused), checked.refused.message ? { message: checked.refused.message } : {})
     if (listen) {
       const route = await provider(checked, false)

@@ -7,17 +7,18 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { CONNECT_PATHS, vendorEligible, vendorTermsClear, connectHubFlags, CONNECT_VENDORS } from '../web/app/imports/api/common/connect-protocol.mjs'
 import { hubSettings } from './fake-connect-hub.mjs'
+import { connectInstallRoutes } from '../enterprise/server/connect/routes.mjs'
 import { cleanReturnPath } from '../enterprise/server/connect-hub/broker.mjs'
 import { createHandoffs } from '../enterprise/server/connect-hub/seal-to-install.mjs'
 import { memoryTable } from '../enterprise/server/connect-hub/store.mjs'
 import { ADMIN, PERSON, cloudWithInstall, connectVendor, installBroker, openConsent, pair, postConsent } from './connect-test-kit.mjs'
 
-async function ready(t) {
+async function ready(t, options = {}) {
   const { cloud, install, hub } = await cloudWithInstall()
   t.after(() => cloud.close())
   await pair(install, cloud)
   await install.pairing.setServices(ADMIN, { broker: true })
-  const side = await installBroker(install)
+  const side = await installBroker(install, options)
   return { cloud, install, hub, ...side }
 }
 
@@ -201,4 +202,39 @@ test('vendor flags and eligibility: off unless set; Box off until its terms are 
   // the broker switched off on the install: nothing starts
   await install.pairing.setServices(ADMIN, { broker: false })
   await assert.rejects(broker.start({ userId: 'personEve0000001', vendor: 'hubspot', resource: 'https://mcp.hubspot.com' }), { code: 'not_offered' })
+})
+
+test('a student account connects nothing through Cloud: refused before Cloud is asked, and as the browser comes back', async (t) => {
+  const students = new Set(['personStudent0001'])
+  const words = 'Student accounts cannot connect agents or apps.'
+  const { cloud, install, broker, store, hub } = await ready(t, { refusedTo: async (userId) => (students.has(userId) ? words : null) })
+  await assert.rejects(broker.start({ userId: 'personStudent0001', vendor: 'hubspot', resource: 'https://mcp.hubspot.com', returnPath: '/connectors/connect/return' }), { code: 'classroom_blocked', message: words })
+  assert.equal(hub.tables.states.rows.size, 0, 'Cloud was not asked')
+  const flow = await connectVendor({ cloud, install, broker, userId: PERSON })
+  students.add(PERSON)
+  await assert.rejects(broker.finish({ handoff: flow.back.searchParams.get('handoff'), installState: flow.back.searchParams.get('installState'), binding: flow.started.binding }), { code: 'classroom_blocked' })
+  assert.equal(store.rows.size, 0, 'nothing is kept')
+})
+
+test('the two addresses a connection through Cloud comes by, as a student account: refused before Cloud is asked, and nothing is kept', async (t) => {
+  const words = 'Student accounts cannot connect agents or apps.'
+  let student = true
+  const { cloud, broker, store, hub } = await ready(t, { refusedTo: async () => (student ? words : null) })
+  const [start, back] = connectInstallRoutes({ broker: () => broker, on: async () => true, userFor: async () => PERSON })
+  const come = async (route, req) => {
+    const res = { statusCode: 200, headers: {}, setHeader(name, value) { res.headers[name.toLowerCase()] = value }, status(code) { res.statusCode = code; return res }, json(body) { res.body = body; return res }, send(body) { res.body = body; return res }, end: () => res }
+    await route.handler({ headers: {}, ...req }, res)
+    return res
+  }
+  const body = { vendor: 'hubspot', resource: 'https://mcp.hubspot.com' }
+  const refused = await come(start, { body })
+  assert.deepEqual([refused.statusCode, refused.body, hub.tables.states.rows.size], [400, { error: 'classroom_blocked', message: words }, 0])
+  student = false
+  const flow = await connectVendor({ cloud, broker, userId: PERSON })
+  student = true
+  const query = Object.fromEntries(flow.back.searchParams)
+  const res = await come(back, { query, headers: { cookie: `sb_connect_bind_${query.installState}=${flow.started.binding}` } })
+  assert.equal(res.statusCode, 400)
+  assert.match(res.body, /Student accounts cannot connect agents or apps\./)
+  assert.equal(store.rows.size, 0)
 })

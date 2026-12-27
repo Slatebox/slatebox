@@ -260,8 +260,11 @@ export function* sheetsOntoShapes(sheets, shapes, { length, limits = sheetLimits
     if (those) those.add(shape)
     else index.set(key, new Set([shape]))
   }
-  for (const [k, shape] of shapes.entries()) {
-    if (k % 5000 === 4999) yield
+  // (other requests get their turn by how much was matched)
+  let turn = limits.matching
+  const due = () => turn - limits.matching > 5e4 && ((turn = limits.matching), true)
+  for (const shape of shapes) {
+    if (due()) yield
     limits.matching -= 1 + (shape.classes?.length ?? 0) / 8
     if (limits.matching <= 0) return none
     add(shape.tag, shape)
@@ -294,6 +297,7 @@ export function* sheetsOntoShapes(sheets, shapes, { length, limits = sheetLimits
         else matched.set(shape, [css])
       }
       if (written < 0 || limits.matching <= 0) return none
+      if (due()) yield
     }
   }
   limits.written -= allowed - written

@@ -46,6 +46,7 @@ import { aiSettings } from '/server/methods/ai/ai-settings'
 import { connectionFetch, guardedLookup } from '/server/methods/ai/endpoint-policy.mjs'
 import { installedMeter, runAIAction } from '/server/metering/context.mjs'
 import { canEditSlate, findSlate } from '/server/common/slate-access'
+import { outsideApps } from '/server/classroom/outside-apps-meteor'
 import { managesTeam } from '/server/common/team-person'
 import { createAppRegistry } from '/server/actions/index.mjs'
 import { deps as actionDeps, idempotency } from '/server/actions/mount'
@@ -241,7 +242,7 @@ export async function startLiveGating({ settings, cloud, log = console, api = nu
     }
     return { user, org, members }
   }
-  const teamSwitches = createLiveSwitches({ teamOf, isTeamAdmin, config: () => current })
+  const teamSwitches = createLiveSwitches({ teamOf, isTeamAdmin, config: () => current, appsRefusal: outsideApps.refusal })
   const status = createLiveStatus({
     switches: teamSwitches.switches,
     // Add Slatebox to Zoom: this server's own install address once its Zoom app is entered

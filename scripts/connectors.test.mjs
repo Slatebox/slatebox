@@ -1048,3 +1048,28 @@ test('a paused agent (its tools changed) is invited again to look at them: the s
   // an active agent is still "already here"
   await refusedWith(world.service.connect(world.ada, { shareId: 'share1', address: again.address, name: 'Research', tools: again.tools.map(({ name, hash, policy }) => ({ name, hash, policy })) }), 'already_here')
 })
+
+test('whom the rule for outside apps refuses: no server is asked for them, and no agent of theirs on that slate', async () => {
+  const world = makeWorld()
+  const conn = await world.inviteTo('/open/mcp')
+  const words = 'Outside apps are off on class slates.'
+  let account = false
+  let reached = 0
+  const service = createConnectorService({
+    ...world.serviceOptions,
+    fetch: (...args) => { reached += 1; return world.serviceOptions.fetch(...args) },
+    // a student's account anywhere, or anybody else on this slate alone
+    appsRefusal: async ({ where }) => {
+      const at = typeof where === 'function' ? await where() : where
+      return account || at?.slateId === world.slate._id ? words : null
+    },
+  })
+  await refusedWith(service.call(world.ada, { connectionId: conn.connectionId, request: 'Find card retries' }), 'classroom_blocked')
+  assert.equal(reached, 0)
+  account = true
+  await refusedWith(service.discover(world.ada, { shareId: 'share1', address: servers.url('/open/mcp') }), 'classroom_blocked')
+  assert.equal(reached, 0)
+  account = false
+  await service.discover(world.ada, { shareId: 'share1', address: servers.url('/open/mcp') })
+  assert.ok(reached > 0, 'the stand-in counts')
+})

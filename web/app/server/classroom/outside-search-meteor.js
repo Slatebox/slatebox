@@ -1,6 +1,7 @@
 // The outside-search rule (outside-search.mjs) over this server's collections. A slate's page is told with the slate itself
 // (slates.open: outsideSearch, makePictures) whether there is a picture and icon search, and "Make a picture", to show; a page that opened it before its person
 // signed in asks again (classroom.outsideSearch). Yes or no only, never why or whose slate.
+// And the rule for apps outside Slatebox (outside-apps.mjs), over the same collections.
 import { Meteor } from 'meteor/meteor'
 import { MongoInternals } from 'meteor/mongo'
 import { check, Match } from 'meteor/check'
@@ -8,11 +9,13 @@ import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { museumPicturesOn } from '../../imports/api/common/design/parts.mjs'
 import { createClassLeaving } from './class-leaving.mjs'
+import { createClassSlates } from './class-slates.mjs'
+import { createOutsideApps } from './outside-apps.mjs'
 import { createOutsideSearch, refusalCode } from './outside-search.mjs'
 
 const collection = (name) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection(name)
 
-const rule = createOutsideSearch({
+const collections = {
   users: Meteor.users.rawCollection(),
   slates: collection('slates'),
   slateAccess: collection('slateAccess'),
@@ -22,7 +25,13 @@ const rule = createOutsideSearch({
   posts: collection('classroomPosts'),
   events: collection('slateEvents'),
   libraryItems: collection('libraryItems'),
-})
+}
+const rule = createOutsideSearch(collections)
+/** Whether a slate or a project is a class's (class-slates.mjs). */
+export const classSlates = createClassSlates(collections)
+
+/** The rule for apps outside Slatebox (outside-apps.mjs) over the same collections: { student(userId), refusal({ userId, where }) }. */
+export const outsideApps = createOutsideApps({ users: collections.users, classSlates })
 
 /** Why this person may not search outside from this slate (words for them), or null. */
 export const outsideSearchRefusal = (who) => rule.refusal(who)

@@ -191,6 +191,8 @@ test('a stopped sync: the card says how many people and which classes, that it i
   assert.equal(note.title, 'Your roster no longer lists 4 of 8 people in 3 classes')
   assert.deepEqual([note.classes, note.more], [['Biology: 3 people', 'Art: 1 person'], 1])
   assert.match(note.text, /normal at the end of a term.*nothing is removed or deleted until you confirm/)
+  assert.match(stoppedNote({ people: 1, of: 48, recent: 10 }).text, /^10 more people left in the last 7 days\. .*Everyone else still/)
+  assert.doesNotMatch(note.text, /7 days/)
   assert.match(note.after, /^When you confirm, .*30 days later.*Teachers keep their accounts/)
   assert.equal(stoppedNote({ people: 1, of: 1 }).title, 'Your roster no longer lists 1 of 1 person')
   assert.deepEqual([removeStoppedLabel(1), removeStoppedLabel(4)], ['Confirm for 1 person', 'Confirm for 4 people'])

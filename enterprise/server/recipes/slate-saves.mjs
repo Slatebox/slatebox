@@ -14,7 +14,7 @@
 
 export const SAVE_LIMITS = Object.freeze({ cacheMs: 30000, throttleMs: 15000, cacheSize: 5000 })
 
-export function createSlateSaveListener({ store, queue, clock = Date.now, limits = SAVE_LIMITS }) {
+export function createSlateSaveListener({ store, queue, clock = Date.now, limits = SAVE_LIMITS, savesQuietly = async () => false }) {
   const watchedBy = new Map() // shareId → { at, instances: [{ _id, debounceMs }] }
   const pushed = new Map() // `${instanceId}:${shareId}` → when its due time was last pushed out
 
@@ -53,7 +53,10 @@ export function createSlateSaveListener({ store, queue, clock = Date.now, limits
     if (String(actor?.tokenId || '').startsWith('recipe:')) return 0
     const now = clock()
     let n = 0
-    for (const instance of await watchers(shareId)) {
+    const watching = await watchers(shareId)
+    // a student's save starts nobody's recipe
+    if (watching.length && await savesQuietly({ userId: actor?.userId, shareId })) return 0
+    for (const instance of watching) {
       const key = `${instance._id}:${shareId}`
       // Inside the throttle a save only checks that the slate still has a due time: a tick may have
       // just taken it, and this save must not be left out of every export.

@@ -26,6 +26,7 @@ import { WIDER } from '../address-limit.mjs'
 import { widerBucket } from '../metering/client-address.mjs'
 import { noteRefusal } from '../limit-refusals.mjs'
 import { CONNECTED_APP_LIMIT } from './core.mjs'
+import { isStudentAccount, STUDENT_APP_ASKS } from '../../imports/api/common/classroom.mjs'
 import { CONNECT_DATA_FLOWS, CONNECT_PATHS, CONNECT_SCOPE, SIGNING_KEY, cleanOrigin } from '../../imports/api/common/connect-protocol.mjs'
 import { HUB_WORDS } from '../../imports/api/common/connect-words.mjs'
 import { fingerprint } from '../cloud-connect/crypto.mjs'
@@ -408,8 +409,8 @@ export function createDeviceFlow({
     // Used once: only one poll flips approved to used.
     if (!(await grants.updateAsync({ _id: grant._id, status: 'approved' }, { $set: { status: 'used', usedAt: t } })))
       throw new DeviceError('invalid_grant', 'The device code was already used.')
-    const account = await users.findOneAsync({ _id: grant.userId }, { fields: { _id: 1, isAnonymous: 1, isDisabled: 1, orgId: 1 } })
-    if (!account || account.isAnonymous || account.isDisabled) throw new DeviceError('invalid_grant', 'The account that approved this sign-in is not available.')
+    const account = await users.findOneAsync({ _id: grant.userId }, { fields: { _id: 1, isAnonymous: 1, isDisabled: 1, orgId: 1, 'classroom.student': 1 } })
+    if (!account || account.isAnonymous || account.isDisabled || isStudentAccount(account)) throw new DeviceError('invalid_grant', 'The account that approved this sign-in is not available.')
     const purpose = purposeOf(client, grant.purpose) || purposeForScopes(client, grant.scopes)?.[1]
     if (!purpose) throw new DeviceError('invalid_grant', 'The device code is not valid.')
     const prefix = randomBytesImpl(4).toString('hex')
@@ -452,9 +453,11 @@ export function createDeviceFlow({
     return null
   }
 
-  const signedIn = (user) => {
+  const signedIn = (user, { no = false } = {}) => {
     if (!user?._id) throw new DeviceError('sign_in_required', 'Sign in to Slatebox first.', 401)
     if (user.isAnonymous) throw new DeviceError('guest_account', 'Guest accounts cannot approve a sign-in. Create an account or sign in first.', 403)
+    // (no: a refusal is taken from a student account too, so the command hears it and does not wait)
+    if (!no && isStudentAccount(user)) throw new DeviceError('classroom_blocked', STUDENT_APP_ASKS, 403)
   }
 
   // What /device shows for a code: who asks, from where, and exactly what it gets. null when the
@@ -485,7 +488,7 @@ export function createDeviceFlow({
 
   async function decide({ userCode, user, allow }) {
     assertEnabled()
-    signedIn(user)
+    signedIn(user, { no: !allow })
     const grant = await lookup(userCode, user._id)
     if (!grant) throw new DeviceError('not_pending', 'This code is no longer waiting. Start signing in again on your device.')
     if (allow) {

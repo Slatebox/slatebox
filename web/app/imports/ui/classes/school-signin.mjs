@@ -262,10 +262,10 @@ export const PRINT_OPEN_RELOAD = 'Your last print is still open. Reload the page
 /** After "No": n new cards from the print were dropped. */
 export const notPrintedNote = (n) => (n === 1 ? 'The old card still works. The card from this print won\'t.' : 'The old cards still work. Cards from this print won\'t.')
 /** What the card says while a sync waits because it would take many people out: { title, text, after, classes: [line], more }. */
-export function stoppedNote({ people = 0, of = 0, classCount = 0, classes = [] }) {
+export function stoppedNote({ people = 0, of = 0, recent = 0, classCount = 0, classes = [] }) {
   return {
     title: `Your roster no longer lists ${people} of ${howMany(of, 'person', 'people')}${classCount ? ` in ${howMany(classCount, 'class', 'classes')}` : ''}`,
-    text: 'This is normal at the end of a term. Everyone still has their place, and nothing is removed or deleted until you confirm. New people and classes still come in.',
+    text: `${recent ? `${howMany(recent, 'more person', 'more people')} left in the last 7 days. ` : ''}This is normal at the end of a term. Everyone${recent ? ' else' : ''} still has their place, and nothing is removed or deleted until you confirm. New people and classes still come in.`,
     after: 'When you confirm, they leave these classes at once. Students left with no class, and classes that are gone, are deleted with their work 30 days later, unless the roster lists them again. Teachers keep their accounts. If the term is not over, leave this: it clears when your roster lists them again.',
     classes: classes.map((cls) => `${cls.name}: ${howMany(cls.people, 'person', 'people')}`),
     more: Math.max(0, classCount - classes.length),

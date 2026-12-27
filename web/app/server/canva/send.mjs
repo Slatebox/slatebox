@@ -35,7 +35,7 @@ export async function sendFileToCanva({ principal, slate, made, target = 'design
   const base = { target, download, ...(returnUrl && { returnUrl }) }
   const handoff = deps.handoff ?? canvaHandoff
   if (!handoff) return { ...base, needsConnect: true, reason: 'not_configured' }
-  const sent = await handoff({ principal, target, url: fileUrl, title, what, file: { bytes: made.bytes, mimeType: made.mimeType, fileName: made.fileName } })
+  const sent = await handoff({ principal, target, url: fileUrl, title, what, shareId: slate.shareId, file: { bytes: made.bytes, mimeType: made.mimeType, fileName: made.fileName } })
   if (!sent || sent.needsConnect) return { ...base, needsConnect: true, ...(sent?.reason && { reason: sent.reason }) }
   return { ...base, ...(sent.url && { url: sent.url }), ...(sent.editUrl && { editUrl: sent.editUrl }), ...(sent.name && { name: sent.name }) }
 }

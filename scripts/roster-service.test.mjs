@@ -247,6 +247,32 @@ test('a run that stops after the first of two is out still asks again for that o
   assert.deepEqual(w.asked, [[orgId, [w.left[0][0]]]])
 })
 
+test('two students taken out at the same moment: the team\'s slates are asked again once each is out, whichever ends first', async () => {
+  const w = world()
+  const me = { kind: 'person', userId: 'pat' }
+  await seedPerson(w, 'pat', { education: { ...VERIFIED } })
+  const { classId } = await w.service.createClass(me, { name: 'Room 4', namesText: 'Maya Rivera\nNoah Khan\nAnn Bell', ages: '13+' })
+  const { orgId, studentIds } = await w.stores.classes.findOne({ _id: classId })
+  const [first, second] = studentIds
+  for (const externalId of [first, second]) {
+    await w.stores.users.insertOne({ _id: `s-${externalId}`, orgId, createdByRoster: true, classroom: { student: true }, teams: [{ orgId, via: 'roster', role: 'student' }] })
+    await w.stores.identities.updateOne({ externalId }, { $set: { userId: `s-${externalId}` } })
+  }
+  // the second goes, from start to end, just before the first one's membership is written off
+  const write = w.stores.users.updateOne.bind(w.stores.users)
+  let meanwhile = null
+  w.stores.users.updateOne = async (selector, change, ...rest) => {
+    const off = JSON.stringify([selector, change]).includes(`s-${first}`) && JSON.stringify(change).includes('"disabled":true')
+    if (off && !meanwhile) await (meanwhile = w.service.removeStudent(me, classId, second))
+    return write(selector, change, ...rest)
+  }
+  w.asked.length = 0
+  await w.service.removeStudent(me, classId, first)
+  assert.ok(meanwhile, 'the two did overlap')
+  assert.deepEqual(w.asked.map(([, out]) => out), [[`s-${second}`], [`s-${first}`, `s-${second}`].sort()])
+  assert.deepEqual((await w.stores.connections.find({}).toArray()).flatMap((one) => one.toAsk ?? []), [], 'and nothing is left to ask')
+})
+
 test('someone in the team by invitation stays in it, with what they hold, when their class ends', async () => {
   const w = world()
   await seedSchoolAdmin(w)

@@ -191,12 +191,12 @@ export function parsePermalink(raw) {
  * limit }) -> [{ shareId, name }], publicPreview(kind, id) -> { title, description, imageUrl } | null
  * (only for a public slate or a published presentation), applyOperations, presence, itemsFromLayout,
  * onConnected(integration), moveNative(old, set) -> integration (an MCP Slack integration moved in
- * place), audit, now.
+ * place), refusedTo(userId) -> why this account uses no outside app, or null, audit, now.
  */
 export function createSlackService({
   vault, integrations, connections = null, workspaces, gates, signIn, fetch, config, apps, origin, enabled = async () => true, master,
   access, editableSlates = async () => [], publicPreview = async () => null, applyOperations, presence = { end: async () => {} }, itemsFromLayout,
-  onConnected = async () => {}, moveNative = null, audit = () => {}, now = Date.now, random = randomBytes, log = console,
+  onConnected = async () => {}, moveNative = null, refusedTo = async () => null, audit = () => {}, now = Date.now, random = randomBytes, log = console,
 }) {
   const cfg = () => config()
   const api = (method) => `${cfg().apiBase}/api/${method}`
@@ -637,7 +637,9 @@ export function createSlackService({
   async function personOf(teamId, slackUserId) {
     if (typeof teamId !== 'string' || typeof slackUserId !== 'string') return null
     const rows = await integrations.find({ kind: 'slack', slackTeamId: teamId, slackUserId })
-    return rows.find((row) => row.status === 'active') || null
+    const row = rows.find((one) => one.status === 'active') || null
+    // a student account's Slack is nobody's here: no list of its slates goes to Slack, and nothing lands from it
+    return row && !(await refusedTo(row.ownerId)) ? row : null
   }
 
   const ours = () => {

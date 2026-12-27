@@ -378,6 +378,17 @@ test("a made connection calls onConnect with the account and the app's name; a f
   assert.equal(seen.length, 1);
 });
 
+test("a connection made before the account became a student's is not renewed; when the mark goes it is", async (t) => {
+  const { grant, tokenRequest, core, world } = await setup(t);
+  const { tokens, client } = await grant();
+  const owner = world.users.docs.find((user) => user._id === "owner");
+  const renew = () => tokenRequest({ grant_type: "refresh_token", client_id: client.client_id, refresh_token: tokens.refresh_token, resource: core.urls.resource });
+  owner.classroom = { student: true };
+  assert.equal((await renew()).body.error, "invalid_grant");
+  delete owner.classroom;
+  assert.equal((await renew()).status, 200);
+});
+
 // Review (2026-12-13): a browser that asks not to be tracked (Do Not Track, Global Privacy Control) has its growth row
 // forgotten (growth.forget); the consent it sends quiet from (OAuthConsent.jsx) must not make that row again.
 test("a consent given quietly (Do Not Track or GPC) makes the connection but never calls onConnect", async (t) => {
@@ -471,6 +482,21 @@ test("the person can say no: the client hears access_denied with its state", asy
   const { redirectTo } = await core.decide({ requestId: requestIdOf(started.location), user: user("owner"), allow: false });
   const back = new URL(redirectTo);
   assert.equal(back.searchParams.get("error"), "access_denied");
+  assert.equal(back.searchParams.get("state"), "keep");
+  assert.equal(back.searchParams.get("code"), null);
+  assert.equal(world.tokens.docs.length, 0);
+});
+
+test("a student account cannot say yes; its no reaches the client like anybody's, with why", async (t) => {
+  const { register, authorize, core, requestIdOf, user, world } = await setup(t);
+  const client = (await register()).body;
+  const started = await authorize({ response_type: "code", client_id: client.client_id, code_challenge: pkce().challenge, code_challenge_method: "S256", state: "keep" });
+  const student = { ...user("owner"), classroom: { student: true } };
+  await assert.rejects(core.decide({ requestId: requestIdOf(started.location), user: student, allow: true }), (error) => error.code === "classroom_blocked" && error.message === "School accounts can't connect apps. Ask your teacher if you need this.");
+  const { redirectTo } = await core.decide({ requestId: requestIdOf(started.location), user: student, allow: false });
+  const back = new URL(redirectTo);
+  assert.equal(back.searchParams.get("error"), "access_denied");
+  assert.equal(back.searchParams.get("error_description"), "School accounts cannot connect apps.");
   assert.equal(back.searchParams.get("state"), "keep");
   assert.equal(back.searchParams.get("code"), null);
   assert.equal(world.tokens.docs.length, 0);

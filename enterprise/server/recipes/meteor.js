@@ -15,8 +15,8 @@
 /* eslint-disable no-console */
 import { Meteor } from 'meteor/meteor'
 import { singleton } from '/server/singleton'
-import { accountHeld } from '/server/account-review/hold'
 import { MEMBERSHIP_FIELDS, membershipsOf } from '/server/teams/memberships.mjs'
+import { appsHeld, classSlates, outsideApps, savesQuietly } from '/server/classroom/outside-apps-meteor'
 import { addReviewSource } from '/server/account-review/meteor'
 import { ensureDeclaredIndexes } from '/server/indexes/meteor'
 import RECIPE_INDEXES from '../indexes/recipes.mjs'
@@ -264,10 +264,11 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     },
     orgRecipesOff: async (orgId) => Boolean((await Organizations.findOneAsync({ _id: orgId }, { fields: { recipesOff: 1 } }))?.recipesOff),
     // paused by the person, waiting until they have looked at what is on the account (server/account-review), or while
-    // the account is turned off (a company's directory): it goes on when it is turned on again
-    async ownerPaused(userId) {
+    // the account is turned off (a company's directory): it goes on when it is turned on again. Or a student account's; with a
+    // project: or one of a class, for somebody in it (server/classroom/outside-apps.mjs)
+    async ownerPaused(userId, projectId = null) {
       const user = await Meteor.users.findOneAsync({ _id: userId }, { fields: { 'profile.recipesPaused': 1, accountHold: 1, isDisabled: 1 } })
-      return Boolean(user?.profile?.recipesPaused || user?.accountHold || user?.isDisabled === true)
+      return Boolean(user?.profile?.recipesPaused || user?.accountHold || user?.isDisabled === true || (await outsideApps.refusal({ userId, where: { projectId } })))
     },
     isMember: async (userId, orgId) => (await Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1 } }))?.orgId === orgId,
     isTeamAdmin: async (userId, orgId) => Boolean(await AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id], undefined, { inTeam: orgId })),
@@ -332,10 +333,11 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   const queue = createRecipeQueue({ store, clock, worker, onOverLimit: (instance, { limit }) => tellOwner(instance, 'budget', { limit, integration: recipeFor(instance)?.manifest?.integration ?? null }) })
   const scheduler = createScheduler({ store, clock, queue })
   const hookAllowed = createHookAuthority({ projects })
-  // whose webhooks wait: the person has yet to look at what is on the account (server/account-review), or it is turned off
-  // (as ownerPaused above). Sign-ins and outside agents ask accountHeld alone: an account that is off starts nothing
+  // whose webhooks wait: the person has yet to look at what is on the account (server/account-review), it is a student account
+  // (appsHeld: both), or it is turned off (as ownerPaused above). Sign-ins and outside agents ask appsHeld alone: an account
+  // that is off starts nothing
   // hook: the webhook something queued is for; it waits also while that team alone turned the person off (they are in others)
-  const ownerWaits = async (userId, hook = null) => await accountHeld(userId)
+  const ownerWaits = async (userId, hook = null) => Boolean(await appsHeld(userId))
     || Boolean(typeof userId === 'string' && userId && await Meteor.users.findOneAsync({ _id: userId, isDisabled: true }, { fields: { _id: 1 } }))
     || Boolean(hook && await offInTeamOf(hook))
   const placeOf = async (hook) => {
@@ -390,6 +392,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     const vendor = factory({
       store, clock, trigger, settings: Meteor.settings, log, permissions, master, origin: appOrigin, audit,
       wizardBack: (state) => (install ? install.backFor(state) : null),
+      refusedTo: (userId) => outsideApps.refusal({ userId }),
       collection: (name) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection(name),
     })
     vendors.set(vendor.name, vendor)
@@ -444,7 +447,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     },
   })
   // Slate saves, for the recipes that keep a slate in step with a file (slate_saved triggers).
-  const slateSaves = createSlateSaveListener({ store, queue, clock })
+  const slateSaves = createSlateSaveListener({ store, queue, clock, savesQuietly })
   // whether the person connected the integration a recipe needs (their integrations, by address)
   // GitHub: an installation of the Slatebox GitHub App the person's own GitHub sign-in sees.
   // (Linear for recipes is its own sign-in, not the Linear MCP card: its account row, active)
@@ -654,9 +657,16 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
   // whether recipes are on here, read again every 30 seconds (the library asks it synchronously)
   let libraryOn = !settings.off && isUnlocked() && via === 'cloud'
   const readLibraryOn = () => on().then((yes) => { libraryOn = yes }).catch(() => {})
-  setLibraryRecipes({ ...libraryHooks, on: () => libraryOn })
+  // (the library and the chat reach recipes through no action of this module, so the rule for student accounts and class
+  // slates is asked here)
+  const mayUseApps = (fn) => async (principal, input) => {
+    const words = await outsideApps.refusal({ userId: principal?.userId, where: { projectId: input?.projectId } })
+    if (words) throw Object.assign(new Error(words), { status: 403, code: 'classroom_blocked' })
+    return fn(principal, input)
+  }
+  setLibraryRecipes({ ...libraryHooks, install: mayUseApps(libraryHooks.install), on: () => libraryOn })
   // Ask Slatebox: a recipe request drafted and tried here (web/app/server/recipes-chat-hooks.mjs)
-  setChatRecipes({ draft: (principal, input) => service.draft(principal, input), preview: (principal, input) => service.preview(principal, input), on: () => libraryOn })
+  setChatRecipes({ draft: mayUseApps((principal, input) => service.draft(principal, input)), preview: mayUseApps((principal, input) => service.preview(principal, input)), on: () => libraryOn })
   Meteor.startup(async () => {
     // the recipes' indexes (enterprise/server/indexes/recipes.mjs): one server per build, beside the start
     ensureDeclaredIndexes({ name: 'recipe-indexes', specs: RECIPE_INDEXES })
@@ -691,6 +701,8 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     // Each card says who its recipe runs for ("GitHub architect · runs for Ana"): the owner's first
     // name rides along as ownerName, read once per owner (a take-over changes ownerId and is read then).
     const cursor = collections.recipeInstances.find({ projectId }, { fields: { recipeId: 1, projectId: 1, name: 1, state: 1, pausedReason: 1, applyMode: 1, firstRunKept: 1, nextDueAt: 1, lastRun: 1, colorIndex: 1, ownerId: 1, slateMap: 1, created: 1, triggers: 1, spec: 1, specHash: 1, libraryItemId: 1, libraryVersion: 1, companionOf: 1, sourceIds: 1, lock: 1, 'repoSync.on': 1, 'repoSync.repo': 1, 'repoSync.folder': 1, 'repoSync.branch': 1, 'repoSync.mode': 1, pullRequest: 1, syncPullRequest: 1 } })
+    // a class's: the card of a recipe that runs on saves says whose do not start it
+    const ofClass = await classSlates.inClassProject(projectId)
     const names = new Map()
     const whose = new Map() // recipe → whom it runs for
     // As this person may be told now: out of the project's team, or in, the names on the page are told again.
@@ -717,7 +729,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       return { ...fields, ownerName: null }
     }
     const handle = await cursor.observeChangesAsync({
-      added: (id, fields) => this.added('recipeInstances', id, named(id, fields)),
+      added: (id, fields) => this.added('recipeInstances', id, { ...named(id, fields), ...(ofClass && { ofClass }) }),
       changed: (id, fields) => this.changed('recipeInstances', id, named(id, fields)),
       removed: (id) => { whose.delete(id); this.removed('recipeInstances', id) },
     })

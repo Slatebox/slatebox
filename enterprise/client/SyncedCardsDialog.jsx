@@ -39,6 +39,7 @@ export default function SyncedCardsDialog({ shareId, boards = [], onClose }) {
   const [boardId, setBoardId] = useState(boards[0]?.id || null)
   const [status, setStatus] = useState(null)
   const [cards, setCards] = useState(null)
+  const [studentsWait, setStudentsWait] = useState(false)
   const [issue, setIssue] = useState('')
   const [fromCard, setFromCard] = useState('')
   const [teams, setTeams] = useState(null)
@@ -54,7 +55,11 @@ export default function SyncedCardsDialog({ shareId, boards = [], onClose }) {
     try {
       const s = await Meteor.callAsync('linear.status', {})
       setStatus(s)
-      if (s?.connected) setCards((await call('cards.sync', { dryRun: true })).cards.filter((c) => c.boardId === boardId))
+      if (s?.connected) {
+        const synced = await call('cards.sync', { dryRun: true })
+        setCards(synced.cards.filter((c) => c.boardId === boardId))
+        setStudentsWait(Boolean(synced.studentMovesWait))
+      }
     } catch (error) {
       setNote(errorText(error))
     }
@@ -100,6 +105,7 @@ export default function SyncedCardsDialog({ shareId, boards = [], onClose }) {
           A card here can be a live Linear issue: move the card and the issue moves in Linear; change the issue in Linear and the card follows.
         </Typography>
         {status?.configured && <Typography variant="body2">{LINKED_CARD_WORDS}</Typography>}
+        {studentsWait && <Typography variant="body2" color="text.secondary" data-student-moves="">Cards moved by students go to Linear with your next change.</Typography>}
         {!status && !note && <CircularProgress size={20} aria-label="Loading" />}
         {status && !status.configured && <Typography variant="body2">{LINEAR_NOT_SET_UP}</Typography>}
         {status?.configured && !status.connected && (

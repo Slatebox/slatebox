@@ -365,6 +365,9 @@ export function createConnectorService({
   sharedGrant = async () => false,
   outside = memoryStore(), // { insert, findOne, find, update, claim?(id, fromStates, set) -> bool }: action cards (kind 'card') and act-without-asking changes (kind 'setting')
   onAccount = () => {}, // ({ ref, userId, address, account: { uid, aid } }): whose vendor account a sign-in is, as discovery learns it (vendor-accounts.mjs)
+  // async ({ userId, where }) -> the words that say why this person may reach no outside app from here (a student account,
+  // or somebody in a class on its slate), or null: web/app/server/classroom/outside-apps.mjs
+  appsRefusal = async () => null,
   policy = async () => null, // async (userId, { feature, server }) -> null | { rule, reason }: the person's team's agent policy (web/app/server/agent-policy/hooks.mjs)
   placeMemory = createPlaceMemory({ hidden: hiddenMemoryStore(), resumes: memoryStore() }), // place-memory.mjs: the Connect rows each person hid, and Connect's way back into a card
   // The app's photo service (server/actions/mount.js deps.photos: cleanPicture, store, remove): an
@@ -373,7 +376,13 @@ export function createConnectorService({
 }) {
   // How many outside reaches each person has running now: a few at once, never a flood.
   const running = new Map()
+  // Asked here too, not only as an action is called: a card is also approved by keeping its note (settleCards below).
+  async function checkApps(principal, where = null) {
+    const words = await appsRefusal({ userId: principal?.userId, where })
+    if (words) refuse(403, 'classroom_blocked', words)
+  }
   async function oneAtATime(principal, fn) {
+    await checkApps(principal)
     const key = principal?.userId || ''
     const n = running.get(key) || 0
     if (n >= AGENT_LIMITS.concurrentPerUser) refuse(429, 'busy', 'Slatebox is still reaching outside servers for you. Wait for those to finish, then try again.')
@@ -974,6 +983,8 @@ export function createConnectorService({
   }
 
   async function call(principal, input) {
+    // by the slate its agent is on (looked up only for somebody in a class)
+    await checkApps(principal, async () => ({ slateId: (await connections.findOne({ _id: input?.connectionId }))?.slateId }))
     return oneAtATime(principal, () => callNow(principal, input))
   }
 
@@ -2298,6 +2309,7 @@ export function createConnectorService({
 
   /** Approve one card from the slate (Keep on its note) or any surface: its change is made now. */
   async function approveCard(principal, card, { fromSlate = false, again = false } = {}) {
+    await checkApps(principal, { slateId: card.slateId })
     await settleStale(card)
     const { doc, slate } = await approvable(principal, card)
     if (card.state === 'done') return { card, doc, slate }

@@ -156,11 +156,14 @@ export const personOff = (user) => user?.liveListenOff === true
 /**
  * The switches open.mjs and status.mjs take, over the teams' stored settings:
  *   teamOf(orgId) → the organization's stored live (or null), isTeamAdmin(userId, orgId) → bool
- * → { switches({ user, org, slate, meetingLink?, hosts?, emails? }) → null | { code },
+ *   appsRefusal({ userId, where }) → why this person may send nothing out from that slate (a class's slate, by somebody in
+ *     the class: server/classroom/outside-apps.mjs), or null: then nobody listens there for them. importing: a past
+ *     meeting only comes in, so that is not asked
+ * → { switches({ user, org, slate, meetingLink?, hosts?, emails?, importing? }) → null | { code, message? },
  *     providerAllowed({ user, org, slate, protocol }) → bool,
  *     retentionFor({ user, org, slate }) → days, teams({ user, org, slate }) }
  */
-export function createLiveSwitches({ teamOf, isTeamAdmin, config }) {
+export function createLiveSwitches({ teamOf, isTeamAdmin, config, appsRefusal = async () => null }) {
   // the person's team and the slate's (when it is another team's), with their stored live
   async function teams({ user, org = null, slate = null }) {
     const out = []
@@ -172,8 +175,10 @@ export function createLiveSwitches({ teamOf, isTeamAdmin, config }) {
   }
   return {
     teams,
-    async switches({ user, org = null, slate = null, meetingLink = null, hosts = [], emails = [] }) {
+    async switches({ user, org = null, slate = null, meetingLink = null, hosts = [], emails = [], importing = false }) {
       if (personOff(user)) return { code: 'person-off' }
+      const words = slate && !importing ? await appsRefusal({ userId: user?._id, where: { slateId: slate._id } }) : null
+      if (words) return { code: 'turned-off', message: words }
       for (const team of await teams({ user, org, slate })) {
         const t = teamLive(team.live)
         if (!t.enabled) return { code: 'team-off' }

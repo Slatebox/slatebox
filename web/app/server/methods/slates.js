@@ -32,6 +32,7 @@ import { replacedValues } from '../replaced-values-meteor'
 import CONSTANTS from '../../imports/api/common/constants'
 import { outsideSearchOffered, pictureSearchOffered } from '../classroom/outside-search-meteor.js'
 import { pictureSwitches } from '../pictures/choice.mjs'
+import { outsideAppsOffered } from '../classroom/outside-apps-meteor.js'
 import { boardEmbed } from '../../imports/api/common/slate-embed.mjs'
 import { keepVersion } from '../slate-versions/keep.mjs'
 import { openAnswerFor } from '../../imports/api/common/makers-words.mjs'
@@ -196,15 +197,15 @@ method[CONSTANTS.methods.slates.open] = async function openSlates(opts) {
   // opened with its project's link: remembered, so the page's other doors know how this person came (projects/arrivals.mjs)
   if (answer?.accessLevel && opts.projectKey) await projectAccess.arrive(user, answer.slateBase?.projectId, opts.projectKey)
   const theirs = openAnswerFor(answer, user?._id)
-  // whether this page has the picture and icon searches to show, with its first answer, so none shows and then goes
+  // whether this page has the picture and icon searches, and outside apps, to show, with its first answer, so none shows and then goes
   if (!opts?.shareId || !(theirs?.slateBase || theirs?.exists === false)) return theirs
   // from where this page follows the slate's saved edits (common/opening-note.mjs)
   const opening = theirs.slateBase ? await (await import('../common/opening-note-meteor')).giveOpening(this, answer.slateBase, opts.page) : null
   const who = { userId: user?._id, shareId: opts.shareId }
   const { museums } = pictureSwitches({ settings: Meteor.settings, env: process.env })
-  const [outsideSearch, makePictures, freePictures] = await Promise.all([outsideSearchOffered(who), outsideSearchOffered({ ...who, making: true }), museums && pictureSearchOffered(who)])
+  const [outsideSearch, makePictures, freePictures, outsideApps] = await Promise.all([outsideSearchOffered(who), outsideSearchOffered({ ...who, making: true }), museums && pictureSearchOffered(who), outsideAppsOffered(who)])
   // freePictures: the chat's picture card, only where this server has the open collections on (pictures/choice.mjs); else the agent answers
-  return { ...theirs, ...(opening && { opening }), outsideSearch, makePictures, freePictures }
+  return { ...theirs, ...(opening && { opening }), outsideSearch, makePictures, freePictures, outsideApps }
 }
 
 // inPage: a person asks from a page, so the project link they came by before counts too (projects/arrivals.mjs).

@@ -205,7 +205,7 @@ test('a plain slate\'s notes go to Canva as a PowerPoint design (infographics of
   assert.equal(w.kept[0].mimeType, PPTX)
   assert.match(w.kept[0].fileName, /\.pptx$/)
   assert.equal(Buffer.from(w.kept[0].bytes.slice(0, 2)).toString(), 'PK', 'a PowerPoint file (a zip)')
-  assert.deepEqual({ ...asked[0], principal: undefined, file: undefined }, { principal: undefined, file: undefined, target: 'design', url: `https://slatebox.test/exports/${'T'.repeat(43)}/${w.kept[0].fileName}`, title: 'Demo', what: 'slate' })
+  assert.deepEqual({ ...asked[0], principal: undefined, file: undefined }, { principal: undefined, file: undefined, shareId: 'demo', target: 'design', url: `https://slatebox.test/exports/${'T'.repeat(43)}/${w.kept[0].fileName}`, title: 'Demo', what: 'slate' })
   // the file itself goes to Canva (its Connect API takes the bytes), the same file the download address holds
   assert.equal(asked[0].file.mimeType, PPTX)
   assert.deepEqual(Buffer.from(asked[0].file.bytes), Buffer.from(w.kept[0].bytes))

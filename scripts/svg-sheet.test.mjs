@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { sanitizeExportSvg } from '../web/app/imports/api/common/export-svg-sanitize.mjs'
-import { selectorSteps } from '../web/app/imports/api/common/svg-sheet.mjs'
+import { selectorSteps, sheetsOntoShapes } from '../web/app/imports/api/common/svg-sheet.mjs'
 import { plainDeck, plainDeckDrawing, plainDeckInTurns, plainSetInTurns, plainStoredSet } from '../web/app/server/common/plain-stored.mjs'
 import { inTurns, oneAtATime, turns } from '../web/app/server/common/turns.mjs'
 
@@ -138,6 +138,23 @@ test('drawings of any size a slate takes are all read as they are saved, in turn
   waits.sort((a, b) => b[0] - a[0])
   console.log(`# longest waits: ${waits.slice(0, 4).map((one) => one.join(' ms ')).join(', ')}`)
   assert.ok(waits[0][0] < 1000, waits[0].join(' ms ')) // (about 30 on a quiet machine)
+})
+
+test('a turn ends by how much was matched', () => {
+  const classes = Array.from({ length: 20_000 }, (_, i) => `a${i}`).join(' ')
+  const shapes = Array.from({ length: 12 }, () => ({ tag: 'g', classes }))
+  const turns = (count) => {
+    const steps = sheetsOntoShapes(['.a1{fill:red}'], shapes.slice(0, count), { length: 1e7 })
+    let taken = 0
+    for (let step = steps.next(); ; step = steps.next()) {
+      if (step.done) return [taken, step.value.styles.size]
+      taken += 1
+    }
+  }
+  const [few, styled] = turns(2)
+  const [many, all] = turns(12)
+  assert.deepEqual([styled, all], [2, 12])
+  assert.ok(many >= few + 2, `${few} turns, then ${many}`)
 })
 
 test('a long text is read in pieces, wherever a reference stands in it', () => {

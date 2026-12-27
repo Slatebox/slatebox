@@ -236,11 +236,15 @@ export function createEvidenceDestinations({
     return new DestinationRefused(out, code, words(c, status, answer.json, secrets), { ...(status === 429 && Number.isFinite(retry) && { retryAfter: retry }) })
   }
 
+  // What an account has connected can stand still for a while (credentials.mjs held): the connection is as good as before.
+  const standsStill = (error) => { if (error?.code === 'held') refuse(409, 'held', error.message) }
+
   async function oauthToken(row, c, { force = false } = {}) {
     let token
     try {
       token = await vault.tokenFor(row.ownerId, addressOf(c.id), { force })
-    } catch {
+    } catch (error) {
+      standsStill(error)
       token = null
     }
     if (!token) {
@@ -254,7 +258,8 @@ export function createEvidenceDestinations({
     let sealed
     try {
       sealed = await vault.tokenFor(userId, addressOf(c.id))
-    } catch {
+    } catch (error) {
+      standsStill(error)
       sealed = null
     }
     if (!sealed) {

@@ -13,7 +13,7 @@
 /* eslint-disable no-console */
 import { Meteor } from 'meteor/meteor'
 import { singleton } from '/server/singleton'
-import { accountHeld } from '/server/account-review/hold'
+import { appsHeld, appsRefusal, outsideApps } from '/server/classroom/outside-apps-meteor'
 import { addReviewSource } from '/server/account-review/meteor'
 import { pagedById } from './paged-rows.mjs'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
@@ -535,7 +535,8 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     return { clever: apps.clever || null, classlink: apps.classlink || null }
   })
   const vault = createVault({
-    held: accountHeld,
+    held: appsHeld,
+    refusedTo: appsRefusal,
     store: credentialsStore,
     master,
     fetch: signInFetch,
@@ -595,6 +596,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     // Zoom App Marketplace's own Add button sends a code with no state (zoom-install.mjs)
     stateless: ['zoom'],
     restarts,
+    refusedTo: appsRefusal,
     refusals,
   })
   // Adding Slatebox from Zoom's side: the listing's Direct Install URL, or its Add button (no state).
@@ -663,6 +665,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   let resumeSlack = async () => {}
   let moveToNative = async () => null
   const slackService = createSlackService({
+    refusedTo: appsRefusal,
     vault,
     integrations: integrationsStore,
     connections: connectionsStore,
@@ -817,13 +820,15 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     discover: (address, f, options) => (nativeSession(address) ? nativeSession(address).discover(address, f, options) : discover(address, f, options)),
     // an agent with no sign-in of its own has no token to refuse: its calls wait here with the rest
     callTool: async (address, f, call, options) => {
-      if (await accountHeld(options?.ownerId)) throw new SignInNeeded('held', HELD)
+      const why = await appsHeld(options?.ownerId)
+      if (why) throw new SignInNeeded('held', why === true ? HELD : why)
       return (nativeSession(address) ? nativeSession(address).callTool(address, f, call, options) : callTool(address, f, call, options))
     },
   }
   const service = createConnectorService({
     // the person's team's agent policy (enterprise/server/agent-policy, through the app's hook)
     policy: (userId, ask) => agentPolicyRefusal(userId, ask),
+    appsRefusal: outsideApps.refusal,
     oauthApps: () => integrationApps.apps(),
     connections: connectionsStore,
     suggestions: suggestionsStore,
@@ -903,6 +908,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
   setProfileIntegrations({
     connected: async (userId) => {
       if (!isUnlocked() || !userId) return []
+      if (await appsRefusal(userId)) return []
       const cards = await gallery()
       const rows = await integrationsStore.find({ ownerId: userId })
       return rows.map((doc) => profileIntegration(doc, cards))
@@ -911,6 +917,7 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     // bounded read-only look itself (service.lookAround: quarantined, capped, lookups only).
     sources: async (userId) => {
       if (!isUnlocked() || !userId) return []
+      if (await appsRefusal(userId)) return []
       const cards = await gallery()
       return (await integrationsStore.find({ ownerId: userId })).map((doc) => profileSource(doc, cards)).filter(Boolean)
     },
@@ -1052,6 +1059,8 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
     if (typeof shareId !== 'string' || !isUnlocked()) return this.ready()
     const found = await forUser(shareId, this.userId)
     if (!found?.canRead) return this.ready()
+    // nobody the actions would refuse is shown an outside agent to ask, or a change to approve
+    if (await outsideApps.refusal({ userId: this.userId, where: { slateId: found.slate._id } })) return this.ready()
     const slateId = found.slate._id
     await keepSlateReadable(this, found.slate, { name: `opens ${shareId}`, may: async (userId) => (await presentationRights(shareId, userId)).opens })
     // No account ids leave the server: each screen gets `mine` (it invited this agent) and

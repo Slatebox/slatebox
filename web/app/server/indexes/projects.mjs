@@ -5,6 +5,8 @@ export default [
   // slates.list with sort "created": a person's, and a drive's, newest slates first
   ['slates', { userId: 1, created: -1 }],
   ['slates', { projectId: 1, created: -1 }],
+  // a team's slates: asked again when someone is no longer its admin (projects/core.mjs adminAskedAgain), and its counts
+  ['slates', { orgId: 1 }],
   ['projects', { rootId: 1 }],
   // a folder by its place and name (projects.ensureManagedFolder)
   ['projects', { rootId: 1, parentId: 1, name: 1 }],

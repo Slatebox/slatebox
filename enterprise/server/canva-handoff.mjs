@@ -20,10 +20,13 @@ const CONNECT_REASONS = new Set(['not_configured', 'not_connected', 'needs_sign_
 /**
  * The hand-off every Canva path calls (web/app/server/canva/send.mjs setCanvaHandoff).
  * canva: () → the running Canva service (./canva/canva.mjs createCanvaService), or null while it is not.
+ * refusal({ userId, where }) → why this person may not send this slate to an outside app (classroom/outside-apps.mjs), or null
  * → async ({ principal, target, title, what, file: { bytes, mimeType } }) → { url, editUrl?, name? } | { needsConnect: true, reason }
  */
-export function createCanvaHandoff(canva, { audit = () => {} } = {}) {
-  return async function handoff({ principal, target, title, what, file }) {
+export function createCanvaHandoff(canva, { audit = () => {}, refusal = async () => null } = {}) {
+  return async function handoff({ principal, target, title, what, file, shareId = null }) {
+    const refused = await refusal({ userId: principal?.userId, where: { shareId } })
+    if (refused) throw Object.assign(new Error(refused), { status: 403, code: 'classroom_blocked' })
     const service = canva()
     if (!service || !(await service.configured())) return { needsConnect: true, reason: 'not_configured' }
     if (!file?.bytes?.length) throw Object.assign(new Error('There is no file to send to Canva.'), { status: 400, code: 'invalid_request' })

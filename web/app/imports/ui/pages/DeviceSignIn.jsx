@@ -9,6 +9,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import CONSTANTS from '../../api/common/constants'
 import BrandBar from '../common/BrandBar'
+import { isStudentAccount, STUDENT_APP_ASKS } from '../../api/common/classroom.mjs'
 import { deviceCodeFromQuery } from '../../api/common/login-return.mjs'
 import { AccountActions, AccountNote, AccountPage, AccountPanel, AccountSection, FinePrint } from '../common/AccountLayout'
 
@@ -105,6 +106,20 @@ export default function DeviceSignIn() {
         <AccountActions>
           <Button variant="contained" component={RouterLink} to={signIn}>Sign in</Button>
         </AccountActions>
+      </AccountSection>
+    )
+  } else if (isStudentAccount(user)) {
+    body = (
+      <AccountSection>
+        <Typography data-connect-student="">{STUDENT_APP_ASKS}</Typography>
+        {done && <Typography>Your terminal has been told. You can close this tab.</Typography>}
+        {error && <Alert severity="error">{error}</Alert>}
+        {/* a no, so the command that waits in the terminal hears it */}
+        {!done && shown && (
+          <AccountActions>
+            <Button variant="contained" onClick={() => answer(false)} disabled={busy}>End this sign-in</Button>
+          </AccountActions>
+        )}
       </AccountSection>
     )
   } else if (done && outcome?.state === 'refused') {

@@ -134,8 +134,9 @@ test('a student who is deleted leaves no trace of the role they had', async () =
   const w = await feedWorld()
   await w.sync(rosterOf({ enrollments: (e) => e.userId !== 'u1', users: (u) => u.externalId !== 'u1' }))
   assert.deepEqual((await bioOf(w)).formerRoles, [{ externalId: 'u1', role: 'viewer', as: 'student' }])
+  assert.equal((await bioOf(w)).left.length, 1)
   await w.service.deleteStudent(ADMIN, w.connectionId, 'u1')
-  assert.deepEqual((await bioOf(w)).formerRoles, [])
+  assert.deepEqual([(await bioOf(w)).formerRoles, (await bioOf(w)).left], [[], []])
 })
 
 /** The feed school as a district ClassLink lists (tenant-1), others beside it, and one hour of ClassLink's lists. */
@@ -1008,4 +1009,32 @@ test('put back into the class their work was in: named when their teacher has an
     const { unplaced, unsure } = await w.service.putBack(ADMIN, w.connectionId, (await card(w)).waiting[0].key)
     assert.deepEqual([{ unplaced, unsure }, await away(w, all)], [{ unplaced: [], unsure: two ? ['Maya R'] : [] }, []])
   }
+})
+
+/** Three classes of 20 in one school, without the first n students of b0, b1, ... */
+const fewer = (n, from = 0) => { const roster = big(60, 20); const out = new Set(Array.from({ length: n }, (_, i) => `b${from + i}`)); return { ...roster, users: roster.users.filter((u) => !out.has(u.externalId)), enrollments: roster.enrollments.filter((e) => !out.has(e.userId)) } }
+
+test('a few people missing each day add up over a week, and wait like many at once', async () => {
+  const w = await feedWorld({ first: big(60, 20) })
+  // one a day from a class of 21 with its teacher: the sixth would be more than a quarter
+  for (let day = 1; day <= 5; day += 1) assert.equal((await w.sync(fewer(day), { after: DAY })).ok, true, `day ${day}`)
+  assert.equal((await w.sync(fewer(6), { after: DAY })).error, 'roster_stopped')
+  const { stopped } = (await w.service.status(ADMIN)).connections[0]
+  assert.deepEqual([stopped.people, stopped.recent], [1, 5])
+  // it goes on waiting when the week is over
+  for (let day = 0; day < 9; day += 1) assert.equal((await w.sync(fewer(6), { after: DAY })).error, 'roster_stopped')
+  await w.service.confirmRemoval(ADMIN, w.connectionId, stopped.key)
+  assert.equal((await w.sync(fewer(7), { after: DAY })).ok, true, 'confirmed: the count starts again')
+})
+
+test('the same few over more than a week, or back again, are ordinary changes', async () => {
+  const slow = await feedWorld({ first: big(60, 20) })
+  for (let n = 1; n <= 8; n += 1) assert.equal((await slow.sync(fewer(n), { after: 2 * DAY })).ok, true, `${n}`)
+  const back = await feedWorld({ first: big(60, 20) })
+  for (let day = 0; day < 12; day += 1) assert.equal((await back.sync(fewer(4, day % 2 ? 0 : 20), { after: DAY })).ok, true, `day ${day}`)
+  // people who left one school lately never stop a change in another
+  const other = await feedWorld({ first: big(60, 20) })
+  for (let day = 1; day <= 5; day += 1) await other.sync(fewer(day), { after: DAY })
+  const next = fewer(5)
+  assert.equal((await other.sync({ ...next, users: next.users.filter((u) => u.externalId !== 'u3'), enrollments: next.enrollments.filter((e) => e.userId !== 'u3') })).ok, true)
 })

@@ -14,9 +14,9 @@ const signedIn = (principal) => {
 }
 
 /** deps: { store, clock, origin(), log, via, settings } */
-export function createKubernetesService({ store, clock = Date.now, origin = () => '', log = () => {}, via = 'cloud', settings = {} }) {
+export function createKubernetesService({ store, clock = Date.now, origin = () => '', log = () => {}, via = 'cloud', settings = {}, held = undefined }) {
   const connections = createConnections({ store, clock, origin })
-  const intake = createIntake({ connections, store, clock, log })
+  const intake = createIntake({ connections, store, clock, log, held })
   // admin-named kubeconfigs: self-hosted only, and only their names and ids ever leave the server
   const kubeconfigs = () => (via === 'self-host' && Array.isArray(settings?.infra?.kubernetes?.kubeconfigs) ? settings.infra.kubernetes.kubeconfigs : [])
     .filter((entry) => entry && /^[a-z0-9-]{1,40}$/.test(entry.id) && typeof entry.path === 'string')

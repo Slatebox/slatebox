@@ -85,7 +85,7 @@ const cardOut = (b, extra = {}) => ({
  *   principalFor(ownerId) → the principal a sync with nobody present saves as (token id SYNC_TOKEN_ID)
  *   audit(entry), now(), later(fn, ms) (a timer), log
  */
-export function createSyncedCards({ store, slates, linear, principalFor, audit = () => {}, now = Date.now, later = (fn, ms) => setTimeout(fn, ms), log = () => {}, timing = SYNC_TIMING }) {
+export function createSyncedCards({ store, slates, linear, principalFor, audit = () => {}, now = Date.now, later = (fn, ms) => setTimeout(fn, ms), log = () => {}, timing = SYNC_TIMING, savesQuietly = async () => false, onClassSlate = async () => false }) {
   async function connected(userId) {
     const row = userId ? await linear.accountOf(userId) : null
     if (!row || row.status !== 'active') refuse(409, 'linear_not_connected', 'Connect Linear first: Integrations › Linear › Connect.')
@@ -359,9 +359,10 @@ export function createSyncedCards({ store, slates, linear, principalFor, audit =
     return summary(slate, out, false)
   }
 
-  const summary = (slate, cards, dryRun) => ({
+  const summary = async (slate, cards, dryRun) => ({
     shareId: slate.shareId,
     dryRun,
+    ...(await onClassSlate(slate) && { studentMovesWait: true }),
     pushed: cards.filter((c) => c.outcome === 'push').length,
     pulled: cards.filter((c) => c.outcome === 'pull' || c.outcome === 'refused').length,
     conflicts: cards.filter((c) => c.conflict).length,
@@ -413,7 +414,9 @@ export function createSyncedCards({ store, slates, linear, principalFor, audit =
       if (watched.size >= timing.cacheSize) watched.delete(watched.keys().next().value)
       watched.set(shareId, { at: now(), has })
     }
-    return has ? soon(`share:${shareId}`, () => sync(null, { shareId })) : false
+    // a student's move waits on the board: it goes out when the teacher next saves, or the issue changes
+    if (!has || await savesQuietly({ userId: actor?.userId, shareId })) return false
+    return soon(`share:${shareId}`, () => sync(null, { shareId }))
   }
   /** A binding was added on this server: its slate's saves count at once. */
   const remember = (shareId) => watched.set(shareId, { at: now(), has: true })

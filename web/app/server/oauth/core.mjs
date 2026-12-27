@@ -30,6 +30,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { API_TOKEN_SCOPES, hashApiToken } from '../api-token-core.mjs'
 import { ClientHousekeepingError, UNUSED_CLIENT_DAYS, createClientHousekeeping } from './client-housekeeping.mjs'
+import { isStudentAccount, STUDENT_APP_ASKS } from '../../imports/api/common/classroom.mjs'
 import { withoutTrailingSlashes } from '../../imports/api/common/trailing-slashes.mjs'
 
 export const ACCESS_TOKEN_SECONDS = 60 * 60
@@ -311,8 +312,8 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
   }
 
   async function validAccount(userId) {
-    const account = await users.findOneAsync({ _id: userId }, { fields: { _id: 1, isAnonymous: 1, isDisabled: 1 } })
-    return Boolean(account && !account.isAnonymous && !account.isDisabled)
+    const account = await users.findOneAsync({ _id: userId }, { fields: { _id: 1, isAnonymous: 1, isDisabled: 1, 'classroom.student': 1 } })
+    return Boolean(account && !account.isAnonymous && !account.isDisabled && !isStudentAccount(account))
   }
 
   // The team a new access token acts for: the person's current team when the app is connected
@@ -591,6 +592,7 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
   async function requestUpdate({ user, connectionId, scopes }) {
     if (!user?._id) throw consentError('sign_in_required', 'Sign in to Slatebox to update an app.')
     if (user.isAnonymous) throw consentError('guest_account', 'Guest accounts cannot connect apps. Create an account or sign in first.')
+    if (isStudentAccount(user)) throw consentError('classroom_blocked', STUDENT_APP_ASKS)
     const row = await connectionOf(user._id, connectionId)
     if (!row) throw consentError('not_connected', 'That app is not connected to your account. Connect it again from the app.')
     const addable = addableTo(row)
@@ -692,6 +694,8 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
   async function decide({ requestId, user, allow, scopes, quiet = false }) {
     if (!user?._id) throw consentError('sign_in_required', 'Sign in to Slatebox to connect this app.')
     if (user.isAnonymous) throw consentError('guest_account', 'Guest accounts cannot connect apps. Create an account or sign in first.')
+    // (a no is taken from a student account too: it sends the app its refusal)
+    if (allow && isStudentAccount(user)) throw consentError('classroom_blocked', STUDENT_APP_ASKS)
     const request = await pending(requestId)
     if (!request) throw consentError('not_pending', 'This request is no longer waiting. Start connecting again from the app.')
     if (request.kind === 'update') return decideUpdate(request, { user, allow, scopes })
@@ -706,7 +710,7 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
     back.searchParams.set('iss', urls.issuer)
     if (!allow) {
       back.searchParams.set('error', 'access_denied')
-      back.searchParams.set('error_description', 'The person did not allow the app.')
+      back.searchParams.set('error_description', isStudentAccount(user) ? 'School accounts cannot connect apps.' : 'The person did not allow the app.')
       return { redirectTo: back.href }
     }
     const code = random(32).toString('base64url')

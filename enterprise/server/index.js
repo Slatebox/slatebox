@@ -15,6 +15,7 @@
 // isUnlocked() says whether enterprise code may still run (Cloud's key, checked hourly; always true
 // on a self-hosted install; actions, methods and routes are already guarded by the app).
 import { connectorActions, integrationActions, placeActions } from './actions.mjs'
+import { BRINGS_IN, DOORS, placeOfCall, STUDENTS_MAY } from './student-apps.mjs'
 import { connectLinkActions } from './connect-link.mjs'
 import { galleryActions } from './gallery-admin.mjs'
 import { integrationAppActions } from './integration-apps.mjs'
@@ -46,6 +47,10 @@ import { setCanvaHandoff } from '/server/canva/send.mjs'
 
 // library.cloud: a self-hosted install receives Slatebox Cloud's approved Community integrations (cloud-library.mjs).
 export const manifest = Object.freeze({ name: 'slatebox-enterprise', features: ['agents.invite', 'library.cloud'] })
+
+// What a student account may do of all this, and where a call acts: the app asks before every action (enterprise-loader.mjs), and
+// registers no route or socket that has not said how it treats them (DOORS).
+export const studentApps = Object.freeze({ STUDENTS_MAY, BRINGS_IN, DOORS, placeOfCall })
 
 export function register(api, context) {
   // Team addresses (<name>.slatebox.team) answer on Slatebox Cloud only, whatever the invited
@@ -87,7 +92,7 @@ export function register(api, context) {
   // Send to Canva (infographics.sendToCanva) and Save to > Canva for any slate (slates.saveToCanva):
   // the person's own Canva connection imports the PowerPoint file as a design, or uploads the SVG as a
   // graphic (./canva-handoff.mjs).
-  setCanvaHandoff(createCanvaHandoff(() => started?.canva ?? null, { audit: (entry) => console.log('[canva]', JSON.stringify(entry)) }))
+  setCanvaHandoff(createCanvaHandoff(() => started?.canva ?? null, { audit: (entry) => console.log('[canva]', JSON.stringify(entry)), refusal: context.appsRefusal }))
   // Import from Canva (canva.designs, canva.importDesign): the person's own Canva connection exports a
   // design as PowerPoint, read into notes, lines and frames by the app's own import (./canva-import.mjs).
   const canvaImport = createCanvaImport(() => started?.canva ?? null, { audit: (entry) => console.log('[canva]', JSON.stringify(entry)) })

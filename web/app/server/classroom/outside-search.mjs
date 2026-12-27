@@ -17,9 +17,9 @@
 // its drawn one.
 // Built-in shapes and icons call nobody and stay for everyone. Pure: outside-search-meteor.js gives the collections.
 import { isStudentAccount, isStudentAnywhere, STUDENT_LOCKS } from '../../imports/api/common/classroom.mjs'
-import { isClassesTeam } from '../teams/classes-team.mjs'
 import { problem } from '../actions/errors.mjs'
 import { MADE_FROM } from './class-mark.mjs'
+import { createClassSlates, SLATE } from './class-slates.mjs'
 
 export const CLASS_SLATE_WORDS = 'Searching for pictures and icons is off on class slates. Use the built-in shapes and icons.'
 export const STUDENT_PICTURE_WORDS = 'Searching for pictures is off for students. Upload a picture instead.'
@@ -72,8 +72,6 @@ const NO_ICONS = /\b(?:no|not|without|never|don['’]?t)\s+(?:[\w'’-]+\s+){0,3
 /** Whether a person's own message asks for an icon of just these words ("find an icon of a bridge": bridge). */
 export const askedForIcon = (said, words) => wordsIn(said).some((word) => ICON.test(word)) && !NO_ICONS.test(String(said)) && typedBy(said, wordsIn(words).filter((word) => !ICON.test(word)).join(' '))
 
-const SLATE = { projection: { shareId: 1, userId: 1, orgId: 1, projectId: 1, revision: 1, studentTouched: 1, classCopy: 1, 'libraryOrigin.itemId': 1, teamImportId: 1 } }
-
 /**
  * → { refusal({ userId, shareId, making, pictures }) } the words that say why this person may not, or null. shareId: what the slate's
  *   address names; null: they are on no slate; left out: the caller does not say (a page from before this rule). making: a
@@ -91,13 +89,7 @@ const SLATE = { projection: { shareId: 1, userId: 1, orgId: 1, projectId: 1, rev
  *   slate: the slate itself, for one in the trash.
  */
 export function createOutsideSearch({ users, slates, slateAccess, projects, organizations, ltiPlatforms = null, posts = null, events = null, libraryItems = null }) {
-  // The slate an address names, as the canvas reads it (common/slate-open-role.mjs): its share id, its name or an invitation.
-  async function slateAt(key) {
-    const slate = await slates.findOne({ $or: [{ shareId: key }, { 'options.url_name': key }] }, SLATE)
-    if (slate) return slate
-    const grant = await slateAccess.findOne({ accessKey: key }, { projection: { slateId: 1 } })
-    return grant ? slates.findOne({ _id: grant.slateId }, SLATE) : null
-  }
+  const { slateAt, onClassSlate } = createClassSlates({ users, slates, slateAccess, projects, organizations, ltiPlatforms, posts })
 
   // Of these teams, whether one's admins turned the searches off.
   const turnedOff = async (teams) => {
@@ -111,21 +103,6 @@ export function createOutsideSearch({ users, slates, slateAccess, projects, orga
     const kept = [slate.orgId, project?.orgId, root?.orgId].filter(Boolean)
     if (kept.length || !slate.userId) return turnedOff(kept)
     return turnedOff([(await users.findOne({ _id: slate.userId }, { projection: { orgId: 1 } }))?.orgId])
-  }
-
-  // A class's slate: a student's own, one in a class (its project, or a classes team), or one given out as an assignment.
-  async function onClassSlate(slate) {
-    const owner = slate.userId && await users.findOne({ _id: slate.userId }, { projection: { 'classroom.student': 1 } })
-    if (isStudentAccount(owner)) return true
-    const project = slate.projectId ? await projects.findOne({ _id: slate.projectId }, { projection: { roster: 1, orgId: 1, rootId: 1 } }) : null
-    const root = project?.rootId && project.rootId !== slate.projectId
-      ? await projects.findOne({ _id: project.rootId }, { projection: { roster: 1, orgId: 1 } }) : null
-    if (project?.roster || root?.roster) return true
-    for (const orgId of new Set([slate.orgId, project?.orgId, root?.orgId])) {
-      if (orgId && await isClassesTeam({ organizations, ltiPlatforms }, orgId)) return true
-    }
-    const targets = [slate.shareId, slate.projectId, project?.rootId].filter((id) => typeof id === 'string')
-    return Boolean(posts && await posts.findOne({ target: { $in: targets } }, { projection: { _id: 1 } }))
   }
 
   // Whoever saved a change to it, read once per revision (and a minute, for a row that came late): a drawing asks for each of its

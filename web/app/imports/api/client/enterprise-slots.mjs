@@ -10,6 +10,9 @@ import { editionOf, enterpriseState } from '../common/edition.mjs'
 export function createSlots() {
   const components = new Map()
   const listeners = new Set()
+  // Limits on what this page has (api/client/outside-apps.mjs): each names the only slots it leaves.
+  const limits = new Map()
+  const left = (name) => [...limits.values()].every((names) => names.includes(name))
   const notify = () => listeners.forEach((listener) => listener())
   // where loading the enterprise module stands: idle (not asked yet), loading, loaded, or off (locked here,
   // missing from this build, or it failed), so a page can wait instead of saying it is not here
@@ -29,7 +32,15 @@ export function createSlots() {
         notify()
       },
     }),
-    get: (name) => components.get(name) || null,
+    get: (name) => (left(name) && components.get(name)) || null,
+    // names: the only slots left while this limit stands, whatever fills the others now or later; null lifts it
+    limit(key, names) {
+      if ((limits.get(key) ?? null) === (names ?? null)) return
+      if (names) limits.set(key, names)
+      else limits.delete(key)
+      notify()
+    },
+    limited: () => limits.size > 0,
     // The server answered enterprise_locked (Cloud's key ended while it ran): every slot empties for the
     // rest of this page's life, so nothing offers what the server now refuses. True when it did.
     lockIfRefused(error) {

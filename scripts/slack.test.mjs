@@ -126,7 +126,7 @@ function fakeModel(world) {
   }
 }
 
-function makeWorld({ listed = false, configured = true } = {}) {
+function makeWorld({ listed = false, configured = true, refusedTo = async () => null } = {}) {
   const clock = { t: Date.parse('2026-11-27T12:00:00Z') }
   const now = () => clock.t
   const master = loadMasterKey({ SLATEBOX_KEY_ENCRYPTION_KEY: randomBytes(32).toString('base64') })
@@ -161,7 +161,7 @@ function makeWorld({ listed = false, configured = true } = {}) {
   const world = { args: {}, plan: null }
   let connectors = null
   const service = createSlackService({
-    vault, integrations, connections, workspaces, gates, signIn, fetch, config: () => cfg, apps: async () => apps, origin: () => ORIGIN, enabled: async () => state.enabled, master,
+    refusedTo, vault, integrations, connections, workspaces, gates, signIn, fetch, config: () => cfg, apps: async () => apps, origin: () => ORIGIN, enabled: async () => state.enabled, master,
     access, editableSlates: async (userId, { query = '' } = {}) => (roles[userId] === 'edit' ? [{ shareId: 'shareA', name: 'Launch review' }].filter((s) => !query || s.name.toLowerCase().includes(query.toLowerCase())) : []),
     publicPreview: async (kind, id) => previews[`${kind}/${id}`] || null,
     applyOperations: live.applyOperations, presence: { end: async () => {} }, itemsFromLayout,
@@ -935,4 +935,35 @@ test('docs/slack-app-manifest.json is Slatebox Cloud\'s app (app.slatebox.com, a
   assert.deepEqual(docs.oauth_config.scopes.bot, [...SLACK_BOT_SCOPES])
   const row = readFileSync(new URL('../docs/integrations.md', import.meta.url), 'utf8').split('\n').find((line) => line.startsWith('| `slack` |'))
   assert.ok(row.includes(SLACK_USER_SCOPES.join(' ')) && row.includes(SLACK_BOT_SCOPES.join(' ')), 'docs/integrations.md lists the same scopes')
+})
+
+test('a student account\'s Slack is nobody\'s here: no list of its slates goes to Slack', async () => {
+  let student = false
+  const world = makeWorld({ refusedTo: async () => (student ? 'no' : null) })
+  await connect(world)
+  const row = (await world.integrations.find({ ownerId: 'ada' }))[0]
+  const form = { team_id: row.slackTeamId, user_id: row.slackUserId, text: '', command: '/slatebox' }
+  assert.match((await world.slack.command(form)).text, /Launch review/)
+  student = true
+  const answer = await world.slack.command(form)
+  assert.match(answer.text, /Connect Slack in Slatebox first/)
+  assert.doesNotMatch(answer.text, /Launch review/)
+})
+
+test('what Slack sends for a student account, through its two addresses: no slate of theirs is listed or offered', async () => {
+  let student = true
+  const world = makeWorld({ refusedTo: async () => (student ? 'no' : null) })
+  await connect(world)
+  const ask = () => hit(world.routes.commands, signed({ team_id: 'T0ACME0001', user_id: 'U0ANA00001', command: '/slatebox', text: 'launch' }, { type: 'form' }))
+  const shown = async () => {
+    slack.state.views.length = 0
+    await hit(world.routes.interactive, signed({ payload: JSON.stringify(shortcut()) }, { type: 'form' }))
+    await world.runLater()
+    return JSON.stringify(slack.state.views)
+  }
+  assert.match((await ask()).body.text, /^Connect Slack in Slatebox first/)
+  assert.match(await shown(), /Connect Slack in Slatebox first/)
+  student = false
+  assert.match((await ask()).body.text, /Launch review/)
+  assert.doesNotMatch(await shown(), /Connect Slack in Slatebox first/)
 })

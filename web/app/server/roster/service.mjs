@@ -42,7 +42,7 @@ import { createDepartedHolds, holderIdOf, overseesRow } from './departed.mjs'
 import { createHeldSlates } from './held-slates.mjs'
 import { createJoinAccounts } from './join-accounts.mjs'
 import { NOT_WAITING, nameBefore, reconcile, usedByStaff, usedByStudent, waitsForAnswer } from './reconcile.mjs'
-import { heldPlan, stopOf, tooMany, withHeld } from './stop.mjs'
+import { heldPlan, leftLately, stopOf, tooMany, withHeld } from './stop.mjs'
 import { JOINING, JOINING_WORDS, createSameAfterAll } from './same-after-all.mjs'
 import { createHold } from './hold.mjs'
 import { createLateWrites } from './late-writes.mjs'
@@ -388,13 +388,15 @@ export function createRosterService({ stores: allStores, io: server }) {
    */
   // keepShares: a class moved them out, and they are still on the roster: the projects shared with them in the team stay
   // shared (their row's sharesIn says where, ended by endKeptShares when they leave the roster)
-  // → true when the membership went off now: the caller then says so once for the team (io.askedAgain)
-  async function leaveTeam(userId, orgId, { byHand = false, keepShares = false } = {}) {
+  // The team's slates are asked again once everyone who leaves is out (askMarked, the caller's last step): written on the
+  // connection before the membership goes off, so an asking that fails or never comes is done by the next sync or sweep.
+  async function leaveTeam(connectionId, userId, orgId, { byHand = false, keepShares = false } = {}) {
     const until = byHand ? null : new Date(now() + LEFT_DAYS * DAY_MS)
+    let mark = null
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const user = await users.findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
       const membership = user && membershipsOf(user).find((m) => m.orgId === orgId)
-      if (!membership || membership.owner || membership.disabled || membership.via !== 'roster') return false
+      if (!membership || membership.owner || membership.disabled || membership.via !== 'roster') return
       await io.keepPublished?.(userId)
       if (!keepShares) await io.leftTeam?.(userId, orgId, { until })
       // still on the roster (a class moved them out): their names on students' slates in the team stay theirs (keptNames),
@@ -403,16 +405,34 @@ export function createRosterService({ stores: allStores, io: server }) {
       else await io.endNamedAccess(userId, orgId, { until, studentsKeep: true })
       // they leave the roster: classmates' names kept on their slates there end too (named-access.mjs ownerLeft)
       if (!keepShares) await io.ownerLeft?.(userId, orgId, { until })
+      if (!mark) {
+        // an admin's role counts only with the membership (its row stays for a restore): all the team's slates are asked then
+        const admin = Boolean(permissions && (await permissions.findOne({ userId, orgId, claimId: io.adminClaim })))
+        mark = { orgId, admin }
+        await markToAsk(connectionId, mark)
+      }
       const update = membershipDisabledUpdate(user, orgId, true)
       // their teams changed meanwhile: read them again
       if (!(await users.updateOne(update.selector, update.modifier)).matchedCount) continue
+      // someone else's asking may have read the first mark while they were still in, and take it away: this one is new
+      await markToAsk(connectionId, mark)
       if (keepShares) await users.updateOne({ _id: userId, 'teams.orgId': orgId }, { $set: { 'teams.$.keptNames': true } })
-      // an admin's role counts only with the membership (its row stays for a restore): the team's slates are asked again
-      if (permissions && (await permissions.findOne({ userId, orgId, claimId: io.adminClaim }))) await io.adminAskedAgain?.(orgId)
       await io.membersChanged?.(orgId)
-      return true
+      return
     }
-    return false
+  }
+
+  const markToAsk = (connectionId, mark) => connections.updateOne({ _id: connectionId }, { $push: { toAsk: { id: io.newId(), ...mark } } })
+
+  /** Asks again what leaveTeam marked: once per team, whoever and however many left it. A mark goes only when its team was asked. */
+  async function askMarked(connectionId) {
+    const { toAsk = [] } = (await connections.findOne({ _id: connectionId }, { projection: { toAsk: 1 } })) || {}
+    for (const orgId of new Set(toAsk.map((one) => one.orgId))) {
+      const marks = toAsk.filter((one) => one.orgId === orgId)
+      if (marks.some((one) => one.admin)) await io.adminAskedAgain?.(orgId)
+      await io.askedAgain?.(orgId)
+      await connections.updateOne({ _id: connectionId }, { $pull: { toAsk: { id: { $in: marks.map((one) => one.id) } } } })
+    }
   }
 
   /**
@@ -420,7 +440,14 @@ export function createRosterService({ stores: allStores, io: server }) {
    * classes as they are stored, once everything a run changes is written, so someone who moves between classes never leaves,
    * and a run that stopped before this is finished by the next one. only: these accounts, not everyone on the connection.
    */
-  async function settleTeams(connectionId, { only = null, byHand = false } = {}) {
+  async function settleTeams(connectionId, options) {
+    try {
+      await endPlaces(connectionId, options)
+    } finally {
+      await askMarked(connectionId)
+    }
+  }
+  async function endPlaces(connectionId, { only = null, byHand = false } = {}) {
     const rows = (await classes.find({ connectionId }).toArray()).filter((row) => row.orgId)
     if (!rows.length) return
     const seated = new Set(rows.filter((row) => !row.archivedAt).flatMap((row) => [...(row.studentIds || []), ...(row.coTeacherIds || []), row.primaryTeacherId].map((id) => `${row.orgId} ${id}`)))
@@ -431,15 +458,10 @@ export function createRosterService({ stores: allStores, io: server }) {
     }
     for (const orgId of new Set(rows.map((row) => row.orgId))) {
       const members = await users.find({ teams: { $elemMatch: { orgId, via: 'roster', disabled: { $ne: true } } } }, { projection: { _id: 1 } }).toArray()
-      let left = false
-      try {
-        for (const { _id } of members) {
-          const ids = accounts.get(_id)
-          if (!ids || ids.some((id) => seated.has(`${orgId} ${id}`)) || await hasClassIn(_id, orgId)) continue
-          if (await leaveTeam(_id, orgId, { byHand })) left = true
-        }
-      } finally {
-        if (left) await io.askedAgain?.(orgId)
+      for (const { _id } of members) {
+        const ids = accounts.get(_id)
+        if (!ids || ids.some((id) => seated.has(`${orgId} ${id}`)) || await hasClassIn(_id, orgId)) continue
+        await leaveTeam(connectionId, _id, orgId, { byHand })
       }
     }
   }
@@ -911,8 +933,10 @@ export function createRosterService({ stores: allStores, io: server }) {
     await classes.updateOne({ _id: row._id }, { $pull: { formerRoles: { externalId } } })
     await classes.updateOne({ _id: row._id }, { $push: { formerRoles: { externalId, role, as } } })
   }
-  /** Someone deleted: no class keeps the role they had. */
-  const forgetRoles = (connection, externalId) => classes.updateMany({ connectionId: connection._id, 'formerRoles.externalId': externalId }, { $pull: { formerRoles: { externalId } } })
+  /** Someone deleted: no class keeps the role they had, or that they left. */
+  async function forgetRoles(connection, externalId) {
+    for (const list of ['formerRoles', 'left']) await classes.updateMany({ connectionId: connection._id, [`${list}.externalId`]: externalId }, { $pull: { [list]: { externalId } } })
+  }
   /** A place in a class. In last term's class, which nobody changes, the role waits until the term is current again (reopenTerm). */
   async function seat(row, externalId, userId, role, { learner = false } = {}) {
     const lowered = row.readOnly === true && CHANGES.includes(role)
@@ -1029,7 +1053,6 @@ export function createRosterService({ stores: allStores, io: server }) {
       await joinTeam(identity.userId, orgId, role, { byRoster: true })
     }
     await io.handOverProject(row.projectId, { to: teacherId, orgId, ...(samePerson && { keepOwn: true }) })
-    const teamsLeft = new Set()
     for (const [externalId, role] of seats) {
       const identity = people.get(externalId)
       const userId = identity?.userId
@@ -1040,7 +1063,7 @@ export function createRosterService({ stores: allStores, io: server }) {
         if (!(await hasClassIn(userId, before, { except: row._id }))) {
           const stays = !identity.archivedAt && !identity.tombstone
           if (stays) await identities.updateOne({ _id: identity._id }, { $addToSet: { sharesIn: before } })
-          if (await leaveTeam(userId, before, { keepShares: stays })) teamsLeft.add(before)
+          await leaveTeam(connection._id, userId, before, { keepShares: stays })
         }
       }
       // an archived class seats nobody, and nobody whose row waits for an answer (settleAccounts gives them the place then)
@@ -1051,7 +1074,8 @@ export function createRosterService({ stores: allStores, io: server }) {
       if (!(await joinTeam(userId, orgId, role, { byRoster: true }))) continue
       if (!(await projectAccess.findOne({ _id: accessId(userId, row.projectId) }))) await grant(row.projectId, userId, role === 'student' ? 'viewer' : 'editor', { learner: role === 'student' })
     }
-    for (const before of teamsLeft) await io.askedAgain?.(before)
+    // (per class: a teacher who hands on three is asked for three times, each before that class's row says it is done)
+    await askMarked(connection._id)
     // the class code is its teacher's to give: a new teacher makes one
     const from = row.teacherUserId
     const movedFrom = (row.movedFrom || []).filter((m) => m.userId !== teacherId && m.userId !== from)
@@ -1108,7 +1132,10 @@ export function createRosterService({ stores: allStores, io: server }) {
       if (row.teacherUserId === to) continue
       await io.keepPublished?.(from)
       await ungrant(row.projectId, from)
-      if (!(await hasClassIn(from, row.orgId)) && await leaveTeam(from, row.orgId, { byHand: true })) await io.askedAgain?.(row.orgId)
+      if (!(await hasClassIn(from, row.orgId))) {
+        await leaveTeam(connection._id, from, row.orgId, { byHand: true })
+        await askMarked(connection._id)
+      }
       await recheck(row, [from])
       if (row.coTeacherIds?.includes(externalId)) await seatPeople(connection, row, { coteachers: { add: [externalId], remove: [] } })
     }
@@ -1352,6 +1379,9 @@ export function createRosterService({ stores: allStores, io: server }) {
   /** The mark of a class whose people are being moved: the ones it is about, with those of a run that stopped; true for everyone on its list. */
   const seatingWith = (row, ids) => (row.seating === true ? true : [...new Set([...(row.seating || []), ...ids])])
 
+  /** Whom a sync takes out of a class by itself is counted for some days (stop.mjs leftLately), in the write that takes them off its list. */
+  const countLeft = (row, ids, when) => (ids.length ? { left: [...leftLately(row, new Date(when).valueOf()).filter((one) => !ids.includes(one.externalId)), ...ids.map((externalId) => ({ externalId, at: when }))] } : {})
+
   /** A class that is gone: everyone but its teacher is out of it at once, and then it says so. Its project stays until it is deleted. */
   async function closeClass(connection, row, when, gone = null) {
     let hadPlace = null
@@ -1363,7 +1393,7 @@ export function createRosterService({ stores: allStores, io: server }) {
       await classes.updateOne({ _id: row._id }, { $set: { seating: hadPlace } })
       await seatPeople(connection, row, { students: { add: [], remove: row.studentIds || [] }, coteachers: { add: [], remove: [...(row.coTeacherIds || []), row.primaryTeacherId] } })
     }
-    await classes.updateOne({ _id: row._id }, { $set: { archivedAt: when, ...(Array.isArray(hadPlace) && { hadPlace }), ...(gone && { gone }) }, $unset: { seating: '', ...(!gone && { gone: '' }) } })
+    await classes.updateOne({ _id: row._id }, { $set: { archivedAt: when, ...countLeft(row, [...(row.studentIds || []), ...(row.coTeacherIds || []), row.primaryTeacherId].filter(Boolean), when), ...(Array.isArray(hadPlace) && { hadPlace }), ...(gone && { gone }) }, $unset: { seating: '', ...(!gone && { gone: '' }) } })
   }
 
   async function applyClasses(connection, plan, runAt, { gone = null } = {}) {
@@ -1407,7 +1437,7 @@ export function createRosterService({ stores: allStores, io: server }) {
       const unfinished = row.seating
       if (moves) await classes.updateOne({ _id: row._id }, { $set: { seating: seatingWith(row, [...leaving, ...change.students.remove, ...change.students.add, ...change.coteachers.add]) } })
       await seatPeople(connection, row, { students: { add: [], remove: change.students.remove }, coteachers: { add: [], remove: leaving } })
-      await classes.updateOne({ _id: row._id }, { $set: { ...change.set, studentIds, coTeacherIds } })
+      await classes.updateOne({ _id: row._id }, { $set: { ...change.set, studentIds, coTeacherIds, ...countLeft(row, [...change.students.remove, ...change.coteachers.remove], runAt) } })
       if (change.set.name && row.projectId) await projects.updateOne({ _id: row.projectId }, { $set: { name: change.set.name } })
       row = await classes.findOne({ _id: row._id })
       if (!row.projectId) {
@@ -1447,7 +1477,7 @@ export function createRosterService({ stores: allStores, io: server }) {
       await inGroups(stop.removals.people, (externalId) => identities.updateOne({ connectionId: connection._id, externalId }, { $set: { leaving: stop.key } }))
       await inGroups(stop.removals.classes, ({ externalId, ...rest }) => classes.updateOne({ connectionId: connection._id, externalId }, { $set: { leaving: { key: stop.key, ...rest } } }))
     }
-    const stopped = { key: stop.key, at: same ? connection.stopped.at : runAt, readAt: runAt, full, people: stop.people, of: stop.of, classCount: stop.classes.length, classes: stop.classes.slice(0, STOPPED_SHOWN).map(({ name, people }) => ({ name, people })) }
+    const stopped = { key: stop.key, at: same ? connection.stopped.at : runAt, readAt: runAt, full, people: stop.people, of: stop.of, recent: stop.recent, classCount: stop.classes.length, classes: stop.classes.slice(0, STOPPED_SHOWN).map(({ name, people }) => ({ name, people })) }
     await connections.updateOne({ _id: connection._id }, { $set: { stopped } })
     return { ...connection, stopped }
   }
@@ -1499,6 +1529,8 @@ export function createRosterService({ stores: allStores, io: server }) {
     try {
       await applyPeople(connection, plan, { people: [], schools: [], terms: [] }, runAt, { whole: false, gone })
       await applyClasses(connection, plan, runAt, { gone })
+      // a person has read the roster now: the count starts again
+      await clearMark(connection, 'left')
       await handOverClasses(connection)
       await settleTeams(connection._id)
     } finally {
@@ -1867,7 +1899,7 @@ export function createRosterService({ stores: allStores, io: server }) {
       lastRun: lastRun ? { ok: lastRun.ok === true, counts: lastRun.counts || null, error: lastRun.error || null, finishedAt: lastRun.finishedAt ? new Date(lastRun.finishedAt).toISOString() : null } : null,
       policy: { agents: row.policy?.agents || [], groupWork: row.policy?.groupWork === true, locked: row.policy?.locked !== false, studentSignIn: row.policy?.studentSignIn === true },
       retentionDays: row.retentionDays || RETENTION_DAYS,
-      ...(row.stopped && row.status !== 'disconnected' && { stopped: { key: row.stopped.key, at: new Date(row.stopped.at).toISOString(), people: row.stopped.people, of: row.stopped.of, classCount: row.stopped.classCount, classes: row.stopped.classes } }),
+      ...(row.stopped && row.status !== 'disconnected' && { stopped: { key: row.stopped.key, at: new Date(row.stopped.at).toISOString(), people: row.stopped.people, of: row.stopped.of, recent: row.stopped.recent || 0, classCount: row.stopped.classCount, classes: row.stopped.classes } }),
       ...(row.partialSince && row.status !== 'disconnected' && { partialSince: new Date(row.partialSince).toISOString() }),
       disconnectedAt: row.disconnectedAt ? new Date(row.disconnectedAt).toISOString() : null,
       deleteAfter: row.disconnectedAt && !unsaid(row) ? new Date(new Date(row.disconnectedAt).valueOf() + RETENTION_DAYS * DAY_MS).toISOString() : null,
@@ -2057,7 +2089,8 @@ export function createRosterService({ stores: allStores, io: server }) {
       // the account could not all go just now, whichever step stopped it: it is kept (and signs in no more), and pressing
       // Delete again finishes it
       io.log?.(`could not finish deleting the account of roster row ${row._id}: ${error?.message || error}`)
-      refuse(503, 'try_again', PARTS_LEFT_WORDS)
+      // 409, not 5xx: only a 4xx refusal reaches the school in its own words (actions/errors.mjs toActionError)
+      refuse(409, 'try_again', PARTS_LEFT_WORDS)
     }
     if (account === 'kept') refuse(409, 'account_kept', ACCOUNT_KEPT)
     // two at once: the one that marks the row records it, the other found it already deleted. Marked first, then
