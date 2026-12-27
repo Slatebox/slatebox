@@ -20,9 +20,14 @@ import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { fontNamed } from '../../imports/api/common/design/fonts/find.mjs'
 import { covers, findFontsDir, parseFontFaces } from './font-files.mjs'
 
-// The words kept as shaped (per font), and the fonts kept open.
+// The words kept as shaped (per font, and the letters of all of them together), the outlines they are made of, and the font
+// files kept open. What is kept of a word holds outlines only, never the font: a file is let go once it is no longer open here.
 const MAX_WORDS = 4000
+const MAX_LETTERS = 120000
+const MAX_PATHS = 12000
 const MAX_FONTS = 48
+/** What is kept now, for the test: files open, fonts named, outlines, letters of words. */
+export const kept = () => ({ files: opened.size, fonts: fonts.size, paths: paths.size, letters: lettersKept })
 
 // Arial's (Helvetica's) widths for the characters from space to ~, in thousandths of the size.
 const ARIAL = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584]
@@ -42,13 +47,20 @@ const subsetOf = (code) => {
   return ['math', 'symbols', 'latin-ext']
 }
 
+// The font files open now, the last used at the end.
 const opened = new Map()
+const names = new WeakMap() // font → its file and weight
 /** Whether an open font has a letter; one that cannot say has none, and the letter is borrowed. */
 const holds = (font, code) => { try { return Boolean(font?.hasGlyphForCodePoint(code)) } catch { return false } }
 /** One font file, open: → a fontkit font or null. weight: for a variable font. */
 function open(file, weight = null) {
   const key = `${file}@${weight ?? ''}`
-  if (opened.has(key)) return opened.get(key)
+  if (opened.has(key)) {
+    const had = opened.get(key)
+    opened.delete(key)
+    opened.set(key, had)
+    return had
+  }
   let font = null
   try {
     if (existsSync(file)) {
@@ -64,6 +76,7 @@ function open(file, weight = null) {
   }
   if (opened.size >= MAX_FONTS) opened.delete(opened.keys().next().value)
   opened.set(key, font)
+  if (font) names.set(font, key)
   return font
 }
 
@@ -229,18 +242,27 @@ const round = (n) => Math.round(n * 100) / 100
 // A letter's outline at one size, from the point its left edge and baseline meet: drawn once, then only placed.
 const MAX_OUTLINES = 6000
 const outlines = new Map()
-const glyphIds = new WeakMap()
-let glyphCount = 0
-function outline({ glyph, scale, sx }, size, lean) {
-  if (!glyphIds.has(glyph)) glyphIds.set(glyph, ++glyphCount)
-  const key = `${glyphIds.get(glyph)} ${size} ${sx} ${lean}`
+const paths = new Map()
+let pathCount = 0
+/** A letter's own outline, as { id, commands }: the same one however often its file is opened again. */
+function pathOf(font, glyph) {
+  const key = `${names.get(font)} ${glyph.id}`
+  let path = paths.get(key)
+  if (!path) {
+    if (paths.size >= MAX_PATHS) paths.delete(paths.keys().next().value)
+    paths.set(key, path = { id: ++pathCount, commands: glyph.path.commands })
+  }
+  return path
+}
+function outline({ path, scale, sx }, size, lean) {
+  const key = `${path.id} ${size} ${sx} ${lean}`
   const had = outlines.get(key)
   if (had !== undefined) return had
   let d = ''
   // Each point is told from the last, as rounded, so nothing drifts.
   let [px, py, startX, startY] = [0, 0, 0, 0]
   const tell = (value, first) => (first || value < 0 ? '' : ' ') + round(value)
-  for (const { command, args } of glyph.path.commands) {
+  for (const { command, args } of path.commands) {
     if (command === 'closePath') {
       d += 'z'
       px = startX
@@ -279,6 +301,7 @@ export function partsOf(word) {
 }
 
 const fonts = new Map()
+let lettersKept = 0
 /**
  * The font a note's words are set in.
  * → { ascent, descent (em), width(word) (em), draw(line, x, y, size, spacing) → { d, missing, whole, failed }, bold, slant, lacks(line) }
@@ -345,7 +368,7 @@ export function noteFont({ family = '', weight = 400, italic = false } = {}) {
           const p = laid.positions[i]
           const left = x
           x += p.xAdvance * scale
-          return glyph.path.commands.length ? [{ glyph, scale, sx, x: start + (left + p.xOffset * scale) * sx, y: p.yOffset * scale, at: count + i }] : []
+          return glyph.path.commands.length ? [{ path: pathOf(font, glyph), scale, sx, x: start + (left + p.xOffset * scale) * sx, y: p.yOffset * scale, at: count + i }] : []
         })
         letters.push(...placed)
         width += target
@@ -367,8 +390,15 @@ export function noteFont({ family = '', weight = 400, italic = false } = {}) {
     }
     flush()
     const made = { width, letters, missing, count, own, failed }
-    if (words.size >= MAX_WORDS) words.delete(words.keys().next().value)
+    if (words.size >= MAX_WORDS) {
+      const [oldest, { count: letters }] = words.entries().next().value
+      words.delete(oldest)
+      lettersKept = Math.max(0, lettersKept - letters)
+    }
+    // (past what all fonts together may keep, every font starts anew)
+    if (lettersKept > MAX_LETTERS) { fonts.clear(); lettersKept = 0 }
     words.set(id, made)
+    lettersKept += count
     return made
   }
 
@@ -421,7 +451,7 @@ export function noteFont({ family = '', weight = 400, italic = false } = {}) {
       return { d, missing, whole: false, failed: words.find((word) => word.failed)?.failed ?? null }
     },
   }
-  if (fonts.size >= MAX_FONTS * 2) fonts.clear()
+  if (fonts.size >= MAX_FONTS * 2) { fonts.clear(); lettersKept = 0 }
   fonts.set(key, made)
   return made
 }

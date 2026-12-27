@@ -8,7 +8,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
-import { noteFont } from '../web/app/server/common/note-fonts.mjs'
+import * as letters from '../web/app/server/common/note-fonts.mjs'
 import { slateSvg } from '../web/app/server/common/slate-export-svg.mjs'
 import { slatePicture } from '../web/app/server/common/slate-picture.mjs'
 import { exportDeckFile, exportSlateFile } from '../web/app/server/common/slate-export.mjs'
@@ -23,6 +23,7 @@ const was = process.env.SLATEBOX_DESIGN
 beforeEach(() => { process.env.SLATEBOX_DESIGN = '1' })
 afterEach(() => { if (was === undefined) delete process.env.SLATEBOX_DESIGN; else process.env.SLATEBOX_DESIGN = was })
 
+const { noteFont } = letters
 const STUDIO = FAMILIES.filter((f) => f.set === 'design')
 const LETTERS = { Cyrillic: 'ЖщюЇ', Greek: 'Ωψήξ', Vietnamese: 'ởạ', Devanagari: 'नमस' }
 const POLISH = 'ŁźąęćŚ'
@@ -199,4 +200,28 @@ test('very many words in one of the studio\'s fonts: each letter is kept once an
   assert.match(svg, /<use href="#L/)
   assert.ok(svg.length < 3e6, `${svg.length}`)
   assert.ok((await sharp(Buffer.from(svg)).png().toBuffer()).length > 10_000)
+})
+
+test('many fonts one after another: a file is let go once it is no longer open, and what is kept of their words has an end', async () => {
+  const families = STUDIO.map((font) => font.name)
+  assert.ok(families.length > 48, 'THE SETUP IS WRONG: fewer fonts than are kept open')
+  const first = families.map((family) => inkOf('Bake sale', { family }).d)
+  assert.ok(letters.kept, 'what is kept can be counted')
+  const before = letters.kept()
+  assert.ok(before.files <= 48, `${before.files} files are open`)
+  // shaped once more under another name, when most of the files have to be opened again: the same letters, and not one outline more
+  assert.deepEqual(families.map((family) => inkOf('Bake sale', { family: `${family}, Arial` }).d), first)
+  assert.equal(letters.kept().paths, before.paths, 'a file opened a second time gives the outlines it gave')
+  // no end of words: the letters kept have one
+  for (let n = 0; n < 40; n += 1) for (const family of families.slice(0, 4)) for (let i = 0; i < 100; i += 1) inkOf(`${'abcdefghij'.repeat(4)}${n}x${i}`, { family })
+  const after = letters.kept()
+  assert.ok(after.letters <= 120100 && after.paths <= 12000 && after.files <= 48 && after.fonts <= 96, JSON.stringify(after))
+})
+
+test('a font in somebody\'s hands writes on after its file was let go, and what it kept holds no font', async () => {
+  const [mine, ...others] = STUDIO.map((font) => font.name), held = noteFont({ family: mine }), was = held.draw('Bake sale', 0, 0, 40).d
+  for (const family of others) inkOf('Bake sale', { family })
+  assert.equal(held.draw('Bake sale', 0, 0, 40).d, was)
+  assert.equal(held.draw('a new word', 0, 0, 40).d, noteFont({ family: mine }).draw('a new word', 0, 0, 40).d)
+  assert.doesNotMatch(readFileSync(new URL('../web/app/server/common/note-fonts.mjs', import.meta.url), 'utf8'), /\[\{ glyph[,:]/, 'a letter kept is an outline, never the glyph, which holds its whole font')
 })
