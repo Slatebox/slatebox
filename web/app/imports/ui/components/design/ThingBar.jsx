@@ -13,7 +13,7 @@ import { BarButton, Pop, Sheet, useRoving } from '../stylebar/parts'
 import { drawingsHere } from '../../../api/common/design/parts.mjs'
 import { lazyQuiet as lazy } from '../../common/guarded'
 import { act, colorWord } from '../../../api/common/design/act.mjs'
-import { asItWas, shapeAgain, shapedFrom, shapeOn } from '../../../api/common/design/photo-shapes.mjs'
+import { escapeTakesBack, shapeTakenBack, shapedFrom, shapeOn } from '../../../api/common/design/photo-shapes.mjs'
 import { plainColor } from '../../../api/common/svg-values.mjs'
 import { colorsOf } from '../../../api/common/design/palettes.mjs'
 import { designDrawingOf } from '../../../api/common/design-art/brief.mjs'
@@ -38,9 +38,10 @@ CropBar.what = ShapeRow.what = 'Crop'
 
 // What was before a slate's crop, kept beside the bar: while a phone's view moves the bar is taken down, and comes back to a crop
 // that is still open. was: the photo as it was when its crop was opened; changing: another shape is being put on, so the crop
-// closes and opens again; last: what the last shape was made from (photo-shapes.mjs shapedFrom).
+// closes and opens again; last: what the last shape was made from (photo-shapes.mjs shapedFrom); gave: the photo right after the last
+// shape put on in this crop, null while none was (what Cancel and Escape may take back: photo-shapes.mjs shapeTakenBack).
 const crops = new WeakMap()
-const cropOf = (v2) => { if (!crops.has(v2)) crops.set(v2, { was: null, changing: false, last: null }); return crops.get(v2) }
+const cropOf = (v2) => { if (!crops.has(v2)) crops.set(v2, { was: null, gave: null, changing: false, last: null }); return crops.get(v2) }
 
 const reason = (error) => error?.reason || error?.message || 'That did not work. Try again.'
 
@@ -72,12 +73,12 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
       if (session) {
         const see = () => setLook({ zoom: session.zoom(), turn: session.crop().rotate ?? 0, mirrored: Boolean(session.crop().flipX) })
         stop = session.onChange(see); see()
-        if (held.was?.id !== session.id) held.was = JSON.parse(JSON.stringify(v2.getNode(session.id)?.options ?? null))
+        if (held.was?.id !== session.id) { held.was = JSON.parse(JSON.stringify(v2.getNode(session.id)?.options ?? null)); held.gave = null }
         held.changing = false
-      } else if (!held.changing) { setLook(null); held.was = null }
+      } else if (!held.changing) { setLook(null); held.was = null; held.gave = null }
       setCrop(session)
     }
-    events.onPictureCrop = (session) => { was?.(session); told = true; if (!held.changing) held.was = null; follow(session) }
+    events.onPictureCrop = (session) => { was?.(session); told = true; if (!held.changing) { held.was = null; held.gave = null } follow(session) }
     // one that was open before this bar was here
     import('slateboxjs/design/content').then(({ cropSession }) => { if (!gone && !told) follow(cropSession(v2)) }, () => {})
     return () => { gone = true; stop?.(); events.onPictureCrop = was }
@@ -91,13 +92,13 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
     return () => window.removeEventListener(SWAP_EVENT, heard)
   }, [swappable, id, phone]) // eslint-disable-line react-hooks/exhaustive-deps
   // Escape in the crop is Cancel: the engine puts the crop back, and a shape chosen meanwhile goes back with it
+  // (from the bar's first moment, ahead of the engine's own listener; a crop opened before the bar came is put back by the engine alone)
   const putBackNow = React.useRef(null)
   React.useEffect(() => {
-    if (!crop) return undefined
-    const key = (event) => { if (event.key === 'Escape') { const held = cropOf(v2), { was } = held; setTimeout(() => { if (!held.was) putBackNow.current?.(was) }) } } // (only once the crop has really closed)
-    window.addEventListener('keydown', key, true)
-    return () => window.removeEventListener('keydown', key, true)
-  }, [crop, v2])
+    if (!v2) return undefined
+    const held = cropOf(v2)
+    return escapeTakesBack(window, { held: () => held, closed: () => !held.was, putBack: (was, gave) => putBackNow.current?.(was, gave) })
+  }, [v2])
   if (!fits) return fallback
   const { kind, page } = picked
   const cuts = kind === 'photo' && cutOutHere() && canCutOut(picked.notes[0])
@@ -139,21 +140,21 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
     held.changing = true
     crop.cancel()
     await carry(out)
+    if (held.was) held.gave = JSON.parse(JSON.stringify(v2.getNode(id)?.options ?? null))
     await startCrop()
     // (somebody may have taken the photo away or locked it meanwhile: then no crop opens again)
     setTimeout(() => { if (held.changing) { held.changing = false; held.was = null; setLook(null) } }, 1500)
   }
-  /** Cancel puts back what the photo was when its crop was opened: a shape chosen meanwhile, and the turn and mirror that were kept with it. */
+  /** Cancel puts back what the shapes chosen in this crop changed, and nothing anybody else changed meanwhile (photo-shapes.mjs shapeTakenBack). */
   function cancelCrop() {
-    const { was } = cropOf(v2)
+    const { was, gave } = cropOf(v2)
     crop.cancel()
-    putBack(was)
+    putBack(was, gave)
   }
   putBackNow.current = putBack
-  function putBack(was) {
-    const o = picked.notes[0]
-    if (!was || asItWas(o, was)) return
-    carry({ say: 'The photo is as it was.', ops: [{ kind: 'update_nodes', target: { ids: [id] }, changes: { x: was.x ?? was.xPos, y: was.y ?? was.yPos, width: was.width, height: was.height, shape: shapeAgain(was), design: { crop: was.imageCrop ?? null } } }] })
+  function putBack(was, gave) {
+    const changes = shapeTakenBack(was, gave, v2.getNode(id)?.options)
+    if (changes) carry({ say: 'The photo is as it was.', ops: [{ kind: 'update_nodes', target: { ids: [id] }, changes }] })
   }
   const close = (refocus) => { const was = open; setOpen(null); if (refocus && was) anchors.current[was]?.focus() }
   const toggle = (key) => (phone ? setPhoneSheet?.(phoneSheet === key ? null : key) : setOpen((was) => (was === key ? null : key)))

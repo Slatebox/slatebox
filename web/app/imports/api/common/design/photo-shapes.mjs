@@ -61,8 +61,41 @@ export function shapeOn(o) {
 }
 /** A note's shape as an operation takes it back: what it wore before. */
 export const shapeAgain = (o) => (o.shape === 'custom' && o.vectorPath ? { name: o.shapeRef?.name || 'custom', d: o.vectorPath, ...(o.fillRule && { fillRule: o.fillRule }), ...(o.shapeRef?.id && { ref: { id: o.shapeRef.id, ...(o.shapeRef.name && { name: o.shapeRef.name }) } }) } : o.shape || 'rectangle')
-/** Whether a photo is still all that it was before a crop was opened: its shape, its box and the part of it that shows, turn and mirror too. */
-export const asItWas = (o, was) => { const all = (one) => JSON.stringify([one.shape, one.vectorPath, one.x ?? one.xPos, one.y ?? one.yPos, one.width, one.height, one.imageCrop ?? null]); return all(o) === all(was) }
+/**
+ * What Cancel (or Escape) in a crop puts back: only what the shapes chosen in it changed, and each only where it still has the value
+ * the page gave it, so a move, a resize or another change made meanwhile by a teammate or an agent stays. was: the photo when the crop
+ * was opened; gave: the photo right after the last shape put on in it (null: none was); now: the photo now.
+ * → the changes for an update_nodes operation, or null when there is nothing of ours to put back.
+ */
+export function shapeTakenBack(was, gave, now) {
+  if (!was || !gave || !now) return null
+  const box = (o) => [o.x ?? o.xPos, o.y ?? o.yPos, o.width, o.height]
+  const same = (a, b) => a.every((value, i) => Math.abs(value - b[i]) < 0.5)
+  const changes = {}
+  if (!same(box(gave), box(was)) && same(box(now), box(gave))) Object.assign(changes, { x: box(was)[0], y: box(was)[1], width: was.width, height: was.height })
+  const outline = (o) => JSON.stringify([o.shape ?? null, o.vectorPath ?? null])
+  if (outline(gave) !== outline(was) && outline(now) === outline(gave)) changes.shape = shapeAgain(was)
+  const part = (o) => JSON.stringify(o.imageCrop ?? null)
+  if (part(gave) !== part(was) && part(now) === part(gave)) changes.design = { crop: was.imageCrop ?? null }
+  return Object.keys(changes).length ? changes : null
+}
+
+/**
+ * Escape in a crop is Cancel. The engine's crop takes the key on target in the capture phase and lets no later listener have it, so
+ * this listens from before any crop opens (as the bar comes). held: { was, gave }, as the bar keeps them; closed(): whether the crop
+ * has really closed (with the focus on one of the bar's own buttons the engine lets the key through and keeps the crop); putBack(was,
+ * gave). → a function that stops listening.
+ */
+export function escapeTakesBack(target, { held, closed, putBack, later = (fn) => setTimeout(fn) }) {
+  const key = (event) => {
+    if (event.key !== 'Escape') return
+    const { was, gave } = held()
+    if (gave) later(() => { if (closed()) putBack(was, gave) })
+  }
+  target.addEventListener('keydown', key, { capture: true })
+  return () => target.removeEventListener('keydown', key, { capture: true })
+}
+
 /**
  * The box the next shape is worked out from. A circle in a wide photo is smaller than it, so a person trying one shape after another
  * would end with a small photo. last: { id, from, now }, what the last shape was made from and the box it left; while the photo still

@@ -264,13 +264,57 @@ test('one shape after another from a phone\'s sheet, where no crop is open, is a
   assert.match(bar, /<ShapeRow named [^\n]*carry\(shaped\(what, input, stored\)\)/, 'the sheet goes this way')
 })
 
-test('Cancel knows a photo whose shape is back but whose turn is not', () => {
-  const was = photoIn(ask('give it straight edges', ask('put it in an arch').nodes).nodes), same = structuredClone(was)
-  assert.equal(shapes.asItWas(same, was), true)
-  assert.equal(shapes.asItWas({ ...same, imageCrop: { ...same.imageCrop, rotate: 5 } }, was), false)
-  assert.equal(shapes.asItWas({ ...same, imageCrop: { ...same.imageCrop, flipX: true } }, was), false)
-  assert.equal(shapes.asItWas({ ...same, shape: 'circle' }, was), false)
-  assert.match(readFileSync(new URL('../web/app/imports/ui/components/design/ThingBar.jsx', import.meta.url), 'utf8'), /if \(!was \|\| asItWas\(o, was\)\) return/)
+test('Cancel and Escape take back only what the shapes chosen in the crop changed, never what anybody changed meanwhile', () => {
+  const was = photoIn(ask('give it straight edges', ask('put it in an arch').nodes).nodes)
+  const gave = photoIn(ask('crop this photo to a circle', [...ask('give it straight edges', ask('put it in an arch').nodes).nodes]).nodes)
+  const box = (o) => ({ x: o.x ?? o.xPos, y: o.y ?? o.yPos, width: o.width, height: o.height })
+  assert.notEqual(gave.shape, was.shape, 'the circle is on')
+  // no shape chosen in this crop: nothing, however the photo was moved meanwhile
+  assert.equal(shapes.shapeTakenBack(was, null, { ...was, xPos: (was.xPos ?? was.x) + 90 }), null)
+  // a shape chosen and nothing else: all of it back
+  const all = shapes.shapeTakenBack(was, gave, structuredClone(gave))
+  assert.deepEqual(all.shape, shapes.shapeAgain(was))
+  if (JSON.stringify(box(gave)) !== JSON.stringify(box(was))) assert.deepEqual({ x: all.x, y: all.y, width: all.width, height: all.height }, box(was))
+  // the turn kept with the shape goes back with it
+  const turned = { ...gave, imageCrop: { ...(gave.imageCrop ?? {}), rotate: 5 } }
+  assert.deepEqual(shapes.shapeTakenBack(was, turned, structuredClone(turned)).design, { crop: was.imageCrop ?? null })
+  // a teammate or an agent moved it, or made it larger, meanwhile: the shape goes back, their box stays
+  for (const by of [{ xPos: (gave.xPos ?? gave.x) + 90, x: (gave.x ?? gave.xPos) + 90 }, { width: gave.width * 2 }]) {
+    const back = shapes.shapeTakenBack(was, gave, { ...gave, ...by })
+    assert.deepEqual(back.shape, shapes.shapeAgain(was))
+    for (const key of ['x', 'y', 'width', 'height']) assert.equal(key in back, false, `${key} is theirs`)
+  }
+  // they put another shape on meanwhile: theirs stays
+  assert.equal('shape' in (shapes.shapeTakenBack(was, gave, { ...gave, shape: 'roundedrectangle', vectorPath: null }) ?? {}), false)
+})
+
+test('Escape in a crop reaches the bar: it listens from before the engine, which lets no later listener have the key', async () => {
+  const window = new EventTarget(), heard = []
+  const engine = (event) => { if (event.key === 'Escape') { event.stopImmediatePropagation(); held.was = null } }
+  const press = (key) => { const event = new Event('keydown', { cancelable: true }); Object.defineProperty(event, 'key', { value: key }); window.dispatchEvent(event) }
+  const was = { id: 'p', shape: 'rectangle' }, gave = { id: 'p', shape: 'circle' }
+  const held = { was, gave }
+  const stop = shapes.escapeTakesBack(window, { held: () => held, closed: () => !held.was, putBack: (...args) => heard.push(args), later: (fn) => queueMicrotask(fn) })
+  window.addEventListener('keydown', engine, { capture: true }) // the crop opens after the bar came
+  press('Enter'); press('Escape')
+  await new Promise((done) => setTimeout(done))
+  assert.deepEqual(heard, [[was, gave]])
+  // the key went to one of the bar's own buttons: the engine kept the crop, so nothing is put back
+  Object.assign(held, { was, gave }); heard.length = 0
+  window.removeEventListener('keydown', engine, { capture: true })
+  press('Escape')
+  await new Promise((done) => setTimeout(done))
+  assert.deepEqual(heard, [])
+  // no shape chosen: nothing to put back
+  held.gave = null; window.addEventListener('keydown', engine, { capture: true }); press('Escape')
+  await new Promise((done) => setTimeout(done))
+  assert.deepEqual(heard, [])
+  stop(); window.removeEventListener('keydown', engine, { capture: true })
+  const bar = readFileSync(new URL('../web/app/imports/ui/components/design/ThingBar.jsx', import.meta.url), 'utf8')
+  const effect = bar.match(/React\.useEffect\(\(\) => \{\n\s+if \(!v2\) return undefined\n\s+const held = cropOf\(v2\)\n\s+return escapeTakesBack\(window,[^\n]*\n\s+\}, \[v2\]\)/)
+  assert.ok(effect, 'the bar listens as it comes, not when a crop opens')
+  assert.ok(bar.indexOf(effect[0]) < bar.indexOf('if (!fits) return fallback'), 'and before it may return early')
+  assert.match(bar, /function cancelCrop\(\) \{\n\s+const \{ was, gave \} = cropOf\(v2\)\n\s+crop\.cancel\(\)\n\s+putBack\(was, gave\)/, 'Cancel goes the same way')
 })
 
 test('"remove the circle" is about the photo only while the photo is in one', () => {
