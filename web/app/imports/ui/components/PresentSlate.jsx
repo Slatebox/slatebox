@@ -51,7 +51,7 @@ import { presentationShareUrl, presentationShareLinks } from './presentations/pr
 import { PHONE_QUERY, refineButtonSx, toolColor } from './presentations/presenterBar.mjs'
 import { nearestStep, ownPageDeck } from './presentations/designPlay.mjs'
 import buildFallbackPresentation, { reconcileViewpoints } from './presentations/buildFallbackPresentation.mjs'
-import { workshopScenes, workshopScenesKey } from './presentations/workshopScenes.mjs'
+import { lanesToDraw, workshopScenes, workshopScenesKey } from './presentations/workshopScenes.mjs'
 import prepareSlateSurface, { retakeStage, stageFollowsHidden } from './presentations/prepareSlateSurface'
 import { hiddenNotes } from '../common/hiddenNotes.mjs'
 import LeftOutLines from './presentations/LeftOutLines'
@@ -415,7 +415,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       let surface
       setSurfaceFailed(false)
       try {
-        surface = await prepareSlateSurface(slate, { drawn: scenes.map((scene) => scene.nodeIds[0]) })
+        surface = await prepareSlateSurface(slate, { drawn: lanesToDraw(workshop), workshop })
       } catch (err) {
         console.error('Failed to draw the slate for presenting:', err)
         if (isMounted) {
@@ -661,7 +661,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     // boards are drawn: once their lanes are on the canvas, a copy without them is taken again.
     let gone = false
     const engine = slate?.v2 ?? slate
-    const lanes = scenes.map((scene) => String(scene.nodeIds[0]))
+    const lanes = lanesToDraw(workshop)
     const recopy = async () => {
       for (let tries = 0; tries < 40 && !gone && !lanes.every((id) => engine?.nodes?.one?.(id)); tries += 1) {
         await new Promise((resolve) => { setTimeout(resolve, 150) })
@@ -686,7 +686,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       // The same save's changes (the results area losing its placeholder) land with the notes.
       await new Promise((resolve) => { setTimeout(resolve, 250) })
       if (gone) return
-      await retakeStage(slate, setCurPresentation, { drawn: workshopScenes(workshop).map((scene) => scene.nodeIds[0]), alive: () => !gone })
+      await retakeStage(slate, setCurPresentation, { drawn: lanesToDraw(workshop), workshop, alive: () => !gone })
       // (a room's join card asked for while a design's pages play: it stands before them)
       if (show && !gone) setTimeout(() => { if (!gone) refMethods.current?.goToStep?.(0, { stop: true }) }, 0)
     }
@@ -698,7 +698,9 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   }, [slate, workshop])
 
   // A board answered during the talk shows the note it kept back until then, the same way.
-  useEffect(() => stageFollowsHidden(slate, setCurPresentation, { onRaw: setRawSvg }), [slate])
+  const boardsNow = useRef(workshop)
+  boardsNow.current = workshop
+  useEffect(() => stageFollowsHidden(slate, setCurPresentation, { boards: () => boardsNow.current, onRaw: setRawSvg }), [slate])
 
   const handleUnpublish = async (presentation) => {
     await Meteor.callAsync(CONSTANTS.methods.presentations.unpublish, {

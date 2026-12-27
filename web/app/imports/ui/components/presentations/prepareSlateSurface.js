@@ -14,6 +14,7 @@ import { waitsForPhoto } from '../../../api/common/design/empty-place.mjs'
 import { withoutOriginals } from '../../../api/common/design/cutout-address.mjs'
 import { newlyHidden, untold } from './untold.mjs'
 import { sameOrient, stageCopy } from './stageCopy.mjs'
+import { workshopScenes } from './workshopScenes.mjs'
 
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
 
@@ -44,10 +45,16 @@ function withoutWordsOf(svg, ids) {
  *
  * Returns { svg, rawSvg, orient, layout, backgroundImage }: `rawSvg` is the export before it is
  * fitted (the picture of a published deck's link, framed on the notes where the slate wears a style); `backgroundImage` is the slate's background picture,
- * which the presenter shows behind the drawing.
+ * which the presenter shows behind the drawing. `workshop`: the slate's boards (presentedBoards). A quiz among them is
+ * drawn one question at a time, each on its own board (questionStage.js).
  */
-export default async function prepareSlateSurface(slate, { drawn = [] } = {}) {
-  await whenDrawn(slate, drawn)
+export default async function prepareSlateSurface(live, { drawn = [], workshop = null } = {}) {
+  await whenDrawn(live, drawn)
+  const asks = workshopScenes(workshop).some((scene) => scene.was)
+  const stage = asks ? await (await import('./questionStage')).default(live, workshop) : null
+  try { return await surfaceOf(stage?.slate ?? live) } finally { stage?.close() }
+}
+async function surfaceOf(slate) {
   // The surface (and a published presentation's picture) holds the slate's own colours, not the
   // ink lifted for the dark canvas, and none of the live overlays (collaborators' cursors and name tags,
   // the grid): the export's clone is made inside forExport (withNativeInk, slatePicture.mjs). A cut-out in it does not name the photo it was
@@ -117,10 +124,10 @@ export default async function prepareSlateSurface(slate, { drawn = [] } = {}) {
  * live stage's, and the drawing when the slate's bounds did not move (the steps are framed in them). drawn: as above.
  * A note hidden only since the steps were made (untold.mjs) leaves them too. onRaw(svg): the export as it is now, for a snapshot.
  */
-export async function retakeStage(slate, setPresentation, { drawn = [], alive = () => true, onRaw } = {}) {
+export async function retakeStage(slate, setPresentation, { drawn = [], workshop = null, alive = () => true, onRaw } = {}) {
   setPresentation((prev) => (prev.slateJSON ? { ...prev, slateJSON: stageCopy(slate) } : prev))
   try {
-    const surface = await prepareSlateSurface(slate, { drawn })
+    const surface = await prepareSlateSurface(slate, { drawn, workshop })
     if (!alive()) return
     onRaw?.(surface.rawSvg)
     setPresentation((prev) => {
@@ -148,12 +155,12 @@ async function watchRest(slate, alive, rested) {
 }
 /**
  * The stage takes its slate again when a board lets a note go or hides one again: at once, so that nothing hidden stays on it,
- * and once more when the board's cards have come to rest where that change put them. setPresentation, onRaw: as above. → stop()
+ * and once more when the board's cards have come to rest where that change put them. boards(): the slate's boards now; setPresentation, onRaw: as above. → stop()
  */
-export function stageFollowsHidden(slate, setPresentation, { onRaw } = {}) {
+export function stageFollowsHidden(slate, setPresentation, { boards = () => null, onRaw } = {}) {
   let gone = false, newest = 0
   const changed = async () => {
-    const mine = ++newest, alive = () => !gone && mine === newest, take = () => retakeStage(slate, setPresentation, { alive, onRaw })
+    const mine = ++newest, alive = () => !gone && mine === newest, take = () => retakeStage(slate, setPresentation, { workshop: boards(), alive, onRaw })
     await take()
     await watchRest(slate, alive, take)
   }

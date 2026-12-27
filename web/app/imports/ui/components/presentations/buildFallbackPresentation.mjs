@@ -1,4 +1,5 @@
 import { localPlan } from './presentationPlan.mjs'
+import { isQuestionNote } from '../../../api/common/learn/question-note.mjs'
 
 function flattenNodes(nodes, result = []) {
   ;(nodes || []).forEach((node) => {
@@ -25,6 +26,22 @@ export default function buildFallbackPresentation(presentationData, name, { scen
 }
 
 /**
+ * A sequence kept from before a quiz was presented question by question names the quiz's own columns and chips: those steps
+ * give way to its questions, where the first of them was. A step that shows something else too keeps that.
+ */
+function onQuestions(viewpoints, scenes) {
+  const asked = scenes.filter((scene) => scene.was)
+  if (!asked.length || viewpoints.some(({ nodeIds }) => (nodeIds || []).some(isQuestionNote))) return viewpoints
+  const was = new Set(asked.flatMap((scene) => scene.was)), steps = asked.map(({ nodeIds, narrative }) => ({ nodeIds, narrative, duration: 3000 }))
+  const left = viewpoints.map((viewpoint) => {
+    const nodeIds = (viewpoint.nodeIds || []).map(String), kept = nodeIds.filter((id) => !was.has(id))
+    return kept.length === nodeIds.length ? viewpoint : kept.length ? { ...viewpoint, nodeIds: kept } : null
+  })
+  const at = left.indexOf(null)
+  return at < 0 ? left : [...left.slice(0, at), ...steps, ...left.slice(at)].filter(Boolean)
+}
+
+/**
  * Play a saved sequence over the slate as it is now. A viewpoint that frames a workshop lane
  * frames that lane's cards as they are now (cards move between lanes after a deck is saved).
  * The lanes' viewpoints keep the authored lane order, in the places the deck gives lanes, and a
@@ -45,7 +62,7 @@ export function reconcileViewpoints(viewpoints, presentationData, scenes = [], {
     const lanes = (viewpoint.nodeIds || []).map(String).filter((id) => byLane.has(id))
     return lanes.length === 1 ? lanes[0] : undefined
   }
-  let sequence = viewpoints || []
+  let sequence = keep ? viewpoints || [] : onQuestions(viewpoints || [], scenes)
   if (!keep && !inOrder && byLane.size) {
     const isLane = sequence.map((viewpoint) => Boolean(laneOf(viewpoint)))
     const ordered = scenes.flatMap((scene) => {

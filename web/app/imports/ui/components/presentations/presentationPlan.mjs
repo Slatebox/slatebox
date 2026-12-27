@@ -2,6 +2,7 @@
 // related notes, then a closing overview. Pure, shared by the presenter (the local plan it
 // shows at once) and the server (the AI's plan, checked before it is saved).
 import { layoutNotes, rotatedBounds } from './presentationFraming.mjs'
+import { isQuestionNote } from '../../../api/common/learn/question-note.mjs'
 import { presentationNodeParts } from './presentationRuntime.mjs'
 import { roomDrawingKey } from '../../../api/common/rooms/layout.mjs'
 import { QUALITY_BAR, layoutKeyOf, presentationQuality } from '../../../api/common/presentation-quality.mjs'
@@ -728,6 +729,8 @@ export const WORKSHOP_DECK_ASK = 'Make it a styled deck, lanes kept?'
 const idList = (viewpoint) => [viewpoint?.nodeIds ?? []].flat().filter((id) => id != null).map(String)
 const isLaneId = (id) => /^lane-/.test(id)
 const isCardId = (id) => /^card-/.test(id)
+// a quiz's question on its own board (asked-boards.mjs) is a step like a lane's
+const isBoardStep = (point) => idList(point).some((id) => isLaneId(id) || isQuestionNote(id))
 const styleIdOf = (style) => (typeof style === 'string' ? style : typeof style?.id === 'string' ? style.id : '')
 const capWords = (value, budget = QUALITY_BAR.wordBudget) => {
   const words = String(value ?? '').trim().split(/\s+/).filter(Boolean)
@@ -813,7 +816,7 @@ export function workshopDeck(viewpoints, layout, { name = '', scenes = [], style
     return (laneCards.get(lane) || idList(point).filter(isCardId)).filter((id) => notes.has(id))
   }
   // the board: what the lanes frame (the whole of the middle when no step is a lane)
-  const lanes = middle.filter((point) => idList(point).some(isLaneId))
+  const lanes = middle.filter(isBoardStep)
   const board = [...new Set((lanes.length ? lanes : middle).flatMap((point) => idList(point)))].filter((id) => notes.has(id))
   const steps = [{
     layout: 'title', title: true, wrapper: true, nodeIds: all, kicker: '',

@@ -18,6 +18,10 @@ import { receiptWith, undoRecord } from './slate-undo-record.mjs'
 import { showAgent } from './slate-operations.mjs'
 import { picturedCaptions, playableDeck } from '../../imports/ui/components/presentations/presentationBake.mjs'
 import { slateForFile } from './slate-view.mjs'
+import { askedSlate } from '../../imports/api/common/learn/asked-boards.mjs'
+import { isQuestionNote } from '../../imports/api/common/learn/question-note.mjs'
+import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
+import { withoutWaitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { slatePicture } from '../common/slate-picture.mjs'
 import { DECK_FORMATS, exportDeckFile, exportTurns } from '../common/slate-export.mjs'
 import { deliverExport, EXPORT_TOOLSET, exportFileOutput, exportProblem, runExport, slateLink } from './slate-export.mjs'
@@ -892,6 +896,13 @@ export const presentationsSetNotes = defineAction({
   },
 })
 
+// The slate a deck's pages are drawn from: where its steps are a quiz's questions, with each on its own board (asked-boards.mjs).
+function slateOfDeck(slate, row) {
+  const asks = (row.viewpoints || []).some((step) => [step?.nodeIds ?? []].flat().some(isQuestionNote))
+  const drawn = asks ? slatePreview(slate) : null, nodes = drawn && askedSlate(slate, drawn.nodes)
+  return nodes ? { ...withoutWaitingNotes({ ...drawn, nodes }, slate), creative: undefined, boards: undefined } : slate
+}
+
 /**
  * One deck's PDF or PowerPoint file (export_presentation, and Save to > Canva for a slate with a
  * presentation): each page where the player's camera comes to rest on its step, the step's whole
@@ -899,7 +910,8 @@ export const presentationsSetNotes = defineAction({
  * speakerNotes false: no speaker notes in the file (one sent outside Slatebox, such as to Canva).
  * The caller runs it inside runExport. → exportDeckFile's { bytes, mimeType, fileName, pages, ... }
  */
-export async function makeDeckFile(principal, deps, slate, row, format, deadline, { speakerNotes = true } = {}) {
+export async function makeDeckFile(principal, deps, stored, row, format, deadline, { speakerNotes = true } = {}) {
+  const slate = slateOfDeck(stored, row)
   const { steps: summary } = deckSummary(row, slate, { withNotes: speakerNotes && format === 'pptx' && ownDeck(row, principal) })
   const frames = framesOf(row, slate)
   const shown = picturedCaptions(row, slate)

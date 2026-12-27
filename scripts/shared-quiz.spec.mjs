@@ -1,5 +1,5 @@
 // A quiz that is shared can be taken: someone who opens its link signed out reads the question, turns all questions, and
-// answers after one press; no notice lies over it on a phone.
+// answers after one press; no notice lies over it on a phone; presenting it shows one question at a time.
 //   cd scripts && SLATEBOX_ORIGIN=http://127.0.0.1:3911 npx playwright test -c playwright.config.mjs shared-quiz.spec.mjs
 // SLATEBOX_CHROMIUM names a Chromium executable. SLATEBOX_SHOTS=<dir> saves pictures.
 import { randomBytes } from 'node:crypto'
@@ -106,3 +106,36 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
     } finally { try { await guest.close() } finally { await quiz.end() } }
   })
 }
+
+/** What eight steps of a presentation show, each read once it stands. */
+async function played(page, name) {
+  const steps = []
+  for (let step = 0; step < 8; step += 1) {
+    await page.waitForTimeout(4500)
+    const [one, two, a1, b1, a2, b2] = await read(page, [...QUESTIONS.map(({ prompt }) => prompt), ...QUESTIONS.flatMap(({ choices }) => choices)])
+    steps.push({ one, two, boardOne: a1 && b1, boardTwo: a2 && b2 })
+    say(`SHARED ${name} step ${step} ${JSON.stringify(steps.at(-1))}`)
+    await picture(page, `${name}-${step}`)
+    await page.keyboard.press('ArrowRight')
+  }
+  expect.soft(steps.some((step) => step.one && step.boardOne && !step.two && !step.boardTwo), `${name}: a step with question 1 and its own board alone`).toBe(true)
+  expect.soft(steps.some((step) => step.two && step.boardTwo && !step.one && !step.boardOne), `${name}: a step with question 2 and its own board alone`).toBe(true)
+}
+
+test('presenting it, and its published presentation, show one question at a time', async ({ browser }) => {
+  const quiz = await sharedQuiz(browser), { page } = quiz
+  try {
+    await page.goto(`${ORIGIN}/canvas/${quiz.shareId}?present=1&probe=1`)
+    await expect(page.getByRole('button', { name: 'Exit presentation' })).toBeVisible({ timeout: 90000 })
+    await played(page, 'presenting')
+    await page.getByRole('button', { name: 'More presenter options' }).click()
+    await page.getByRole('button', { name: 'Publish presentation' }).click({ timeout: 60000 })
+    await expect.poll(() => page.evaluate((slateShareId) => window.Meteor.callAsync('presentations.forPlayer', { slateShareId, asPublished: false }).then((all) => Boolean(all?.presentations?.some((row) => row.isPublished))), quiz.shareId), { timeout: 60000 }).toBe(true)
+    const guest = await browser.newContext({ viewport: { width: 1440, height: 900 } }), view = await guest.newPage()
+    try {
+      await view.goto(`${ORIGIN}/present/${quiz.shareId}`)
+      await view.waitForTimeout(6000)
+      await played(view, 'published')
+    } finally { await guest.close() }
+  } finally { await quiz.end() }
+})

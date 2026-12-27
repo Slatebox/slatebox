@@ -122,6 +122,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **A shared quiz can be taken.** Somebody who opens its link reads the questions, turns them, and answers after one press, without an
   account. Before, the page showed a server's message instead. On a class's slate it says "Sign in to answer."
+- **Presenting a quiz shows its questions,** one step each, with its own answers under it, also in a published presentation and in a PDF or
+  PowerPoint file. Before, the answer cards of every question lay together and no question was on the screen.
 - **On a phone, nothing lies over a quiz's question,** and the question is the heading of its board.
 - **A new note no longer lands under the question of a quiz** at the top of the slate.
 - **On a narrow phone the 3D button is whole on a slate with a design.** The picture of who is here covered its left side.

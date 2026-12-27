@@ -51,7 +51,7 @@ import { isHiddenLine, marksOf, stillBlank } from '../../imports/api/common/hidd
 import { PICTURES_HINT, PLACES_HINT, deckPicturesAsked, namesPictures, pictureWishField, picturesDecided } from './deck-pictures-asked.mjs'
 import { refinementWithout, typedWords } from '../../imports/api/common/refinement-words.mjs'
 import { pushInDeckRecord } from '../../imports/ui/components/presentations/presentationPushIns.mjs'
-import { storedSlateLayout } from './presentationLayout.mjs'
+import { presentedSlateLayout } from './presentationLayout.mjs'
 import { wordless } from '../../imports/api/common/slate-layout-core.mjs'
 import { promptsKey } from '../ai-control/prompts/index.mjs'
 import { audit } from '../audit/recorder.mjs'
@@ -101,7 +101,7 @@ function layoutIds(layout) {
 }
 
 // How the canvas names what a board draws (slateboxjs workshopNodeIds; b2:… on a further board).
-const BOARD_PART = /^(?:b\d+:)?(?:(?:lane|card|column|caption|image)-|rules-board$)/
+const BOARD_PART = /^(?:b\d+:)?(?:(?:lane|card|column|caption|image|question)-|rules-board$)/
 
 // A published deck's look, made on the server: its direction checked against the layout its
 // deck was planned for, its style, and the slate copy the player draws. → null without one.
@@ -1425,7 +1425,7 @@ export async function createPresentationFor({ userId, shareId, brief = '', style
   const slate = content
     ? { _id: null, shareId: '', options: content.options, nodes: content.nodes }
     : await checkCopies.start(await Slates.findOneAsync({ _id: stored._id }, { fields: { _id: 1, shareId: 1, projectId: 1, options: 1, nodes: 1, creative: 1, boards: 1 } }))
-  const { layout, count, tooMany } = sanitizeLayout(storedSlateLayout(slate))
+  const { layout, count, tooMany } = sanitizeLayout(presentedSlateLayout(slate))
   if (tooMany) return { tooMany: true, reason: TOO_MANY_NOTES }
   if (!count) return { empty: true, reason: EMPTY_SLATE }
   const args = {

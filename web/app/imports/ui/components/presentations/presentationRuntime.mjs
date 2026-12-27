@@ -63,9 +63,8 @@ export function findPresentationBackground(svgElement) {
  */
 export function presentationNodeParts(nodeId) {
   const id = String(nodeId)
-  if (!id.startsWith('lane-')) return [id]
-  const lane = id.slice('lane-'.length)
-  return [id, 'column-' + lane, 'caption-' + lane, 'image-' + lane]
+  const [, scope, lane] = /^(b\d+:|)lane-(.+)$/.exec(id) ?? []
+  return lane ? [id, ...['column-', 'caption-', 'image-'].map((part) => scope + part + lane)] : [id]
 }
 
 export function findPresentationViewpointElements(svgElement, nodeId) {

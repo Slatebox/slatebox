@@ -47,7 +47,7 @@ export default function FollowPresentation({ slate, deck, step, workshop, sound 
     let active = true
     // The lanes the presenter's deck frames are drawn before this drawing is taken.
     const lanes = [...new Set(deck.viewpoints.flatMap(point => point.nodeIds).filter(id => id.startsWith('lane-')))]
-    prepareSlateSurface(slate, { drawn: lanes }).then(surface => {
+    prepareSlateSurface(slate, { drawn: lanes, workshop }).then(surface => {
       const scenes = workshopScenes(workshop)
       if (!active) return
       const said = ledAgain(slate, deck)
@@ -88,7 +88,9 @@ export default function FollowPresentation({ slate, deck, step, workshop, sound 
   }, [slate, deck])
 
   // A board answered during the talk shows the note it kept back until then, as on the presenter's stage.
-  useEffect(() => stageFollowsHidden(slate, setPresentation), [slate])
+  const boardsNow = useRef(workshop)
+  boardsNow.current = workshop
+  useEffect(() => stageFollowsHidden(slate, setPresentation, { boards: () => boardsNow.current }), [slate])
 
   useEffect(() => { soundStep(step, deck.viewpoints.length) }, [step, deck, soundStep])
 

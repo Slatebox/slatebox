@@ -1,4 +1,5 @@
 import { workshopPresentationScenes } from 'slateboxjs/workshops/model'
+import { askedBoards, boardNotes } from '../../../api/common/learn/asked-boards.mjs'
 
 const MAIN = 'main'
 const isWorkshop = (record) => record?.model?.kind === 'workshop' && record.model.workshop
@@ -16,7 +17,7 @@ export function presentedBoards(main, further = []) {
 }
 
 /** A board list from either shape: one workshop, or `[{ id, workshop }]`. */
-const boardsOf = (workshop) => (Array.isArray(workshop) ? workshop.filter((board) => board?.workshop) : workshop ? [{ id: MAIN, workshop }] : [])
+export const boardsOf = (workshop) => (Array.isArray(workshop) ? workshop.filter((board) => board?.workshop) : workshop ? [{ id: MAIN, workshop }] : [])
 
 /** What changes a board's scenes (its order, lanes and cards), for every board. */
 export function workshopScenesKey(workshop) {
@@ -30,9 +31,16 @@ export function workshopScenesKey(workshop) {
  * and its outcome when the outcome says more than the name. `label` is the lane's name: a lane's
  * viewpoint in any plan starts with it, so viewers know where they are. On a slate of many boards
  * (`[{ id, workshop }]`) every board's lanes play, board by board, each named in its own scope.
+ * A quiz plays question by question instead, each on its own board (asked-boards.mjs): `was` are the notes of the quiz on the
+ * slate, which these steps stand for.
  */
 export function workshopScenes(workshop) {
   return boardsOf(workshop).flatMap(({ id, workshop: board }) => {
+    const asked = askedBoards(board, id)
+    if (asked.length) {
+      const was = boardNotes(board, id)
+      return asked.map(({ nodeIds, label }) => ({ nodeIds, label, narrative: label, was }))
+    }
     let scenes
     try { scenes = workshopPresentationScenes(board, id === MAIN ? {} : { scope: id }) } catch { return [] }
     return scenes.map(({ lane, nodeIds }) => {
@@ -45,7 +53,8 @@ export function workshopScenes(workshop) {
 /** How long Present's link waits for a board's lanes before it starts with what is drawn (CanvasToolbar.jsx). */
 export const PRESENT_LINK_WAIT_MS = 8000
 
+/** The notes on the canvas these boards' scenes are drawn from: each lane's; a quiz's first (its questions' own boards are never there). */
+export const lanesToDraw = (workshop) => [...new Set(workshopScenes(workshop).map(({ nodeIds, was }) => (was ?? nodeIds)?.[0]).filter((id) => id != null).map(String))]
+
 /** Whether every lane of these boards (either shape) is on the canvas: Present frames the lanes the engine has drawn. */
-export function lanesOnCanvas(engine, workshop) {
-  return workshopScenes(workshop).every((scene) => scene.nodeIds?.[0] == null || Boolean(engine?.nodes?.one?.(String(scene.nodeIds[0]))))
-}
+export const lanesOnCanvas = (engine, workshop) => lanesToDraw(workshop).every((id) => Boolean(engine?.nodes?.one?.(id)))
