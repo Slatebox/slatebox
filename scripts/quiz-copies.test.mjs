@@ -1,0 +1,156 @@
+// A presentation made while somebody had answered the quiz on its slate: the library's page and a copy show the quiz as everybody
+// starts it, and the presentation beside it tells no more of the answers than the slate does. All names here are made up.
+// Run: node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test scripts/quiz-copies.test.mjs
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import 'slateboxjs/workshops/behaviour'
+import { applyWorkshopEdits } from 'slateboxjs/workshops/model'
+import { STATION_BUILDERS } from '../web/app/imports/api/common/learn/course-stations.mjs'
+import { buildQuizBoard } from '../web/app/imports/api/common/learn/quiz.mjs'
+import { startingBoard } from '../web/app/imports/api/common/learn/check-taking.mjs'
+import { presentedSlateLayout } from '../web/app/imports/api/common/slate-layout.mjs'
+import { numbersIn, withDigits } from '../web/app/imports/api/common/number-words.mjs'
+import buildFallbackPresentation from '../web/app/imports/ui/components/presentations/buildFallbackPresentation.mjs'
+import { libraryPlayRow } from '../web/app/imports/ui/components/presentations/libraryPlay.mjs'
+import { wearStyle } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
+import { workshopDeck } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
+import { workshopScenes } from '../web/app/imports/ui/components/presentations/workshopScenes.mjs'
+import { drawnSlate } from '../web/app/server/actions/slate-view.mjs'
+import { contentForCopy } from '../web/app/server/common/copy-for-reader.mjs'
+import { telling } from '../web/app/server/common/unanswered.mjs'
+import { contentForReader } from '../web/app/server/library/content-for-reader.mjs'
+import { snapshotDeck, snapshotSlate } from '../web/app/server/library/snapshot.mjs'
+import { deckForReader } from '../web/app/server/methods/hidden-decks.mjs'
+import { playerSlateCopy } from '../web/app/server/methods/presentationDeck.mjs'
+
+const ITEMS = ['Sow', 'Reap', 'Mill', 'Bake', 'Sell']
+const note = (id, text, xPos, yPos) => ({ options: { id, text, xPos, yPos, width: 200, height: 80 }, relationships: { associations: [] } })
+const BESIDE = [note('p', 'The mill', 40, 2000), note('r', 'The river', 400, 2000)]
+const onSlate = (workshop, extra = {}) => ({ _id: 's', shareId: 'mill', options: { name: 'Mill Street', workshopOrigin: { x: 40, y: 40 } }, nodes: BESIDE, creative: { revision: 1, model: { kind: 'workshop', workshop } }, ...extra })
+const move = (board, id, lane) => { const made = applyWorkshopEdits(board, [{ kind: 'move_card', card: { id }, lane: { id: lane } }]); assert.ok(made.workshop, JSON.stringify(made.refused)); return made.workshop }
+/** A graded ranking, untouched and as its author solved it. */
+const ranking = (top) => {
+  const { model, keys } = STATION_BUILDERS.rank({ prompt: 'x', title: 'What comes first?', kind: 'rank', items: ITEMS, answer: ITEMS, ...(top && { top }) })
+  return { untouched: model, right: keys.rank.order.reduce((board, id) => move(board, id, 'ranked'), model) }
+}
+const QUIZ = buildQuizBoard({ title: 'Mill Street', mode: 'graded', questions: [{ type: 'match', prompt: 'Who did what?', targets: ['Baked', 'Milled'], pairs: [{ item: 'Ada', target: 'Milled' }, { item: 'Ben', target: 'Baked' }, { item: 'Cy', target: 'Milled' }] }, { type: 'order', prompt: 'In what order?', items: ITEMS.slice(0, 3) }] }).workshop
+const solved = QUIZ.quiz.questions.reduce((board, question) => question.cards.reduce((now, id, i) => move(now, id, question.lanes[i % question.lanes.length]), board), QUIZ)
+// (planned: with the quiz's own rules, as Present plans it, or without them, as before a quiz was shown one question at a time)
+const plan = (slate, before) => {
+  const { behaviour: _rules, ...board } = slate.creative.model.workshop, seen = before ? onSlate(board) : slate, workshop = seen.creative.model.workshop
+  const scenes = workshopScenes(workshop), laid = presentedSlateLayout(seen)
+  return { viewpoints: workshopDeck(buildFallbackPresentation(laid, 'Mill Street', { scenes }).viewpoints, laid, { name: 'Mill Street', scenes }).viewpoints, presentationData: laid }
+}
+const presented = (board, before = false) => {
+  const slate = onSlate(board)
+  return { slate, row: { _id: 'd', slateShareId: 'mill', name: 'Mill Street', description: '', showNarrative: true, isPublished: true, ...plan(slate, before), slateJSON: playerSlateCopy(drawnSlate(slate)), svg: '<svg xmlns="http://www.w3.org/2000/svg"/>' } }
+}
+const started = (slate) => ({ ...slate, creative: { ...slate.creative, model: { ...slate.creative.model, workshop: startingBoard(slate.creative.model.workshop) } } })
+const kept = ({ slate, row }) => ({ kind: 'presentation', slate: snapshotSlate(slate), deck: snapshotDeck(row) })
+/** What each of the three is given: the library's page, a student's copy, a reader's copy. */
+const given = (made) => [contentForReader(kept(made)).deck, contentForCopy(kept(made)).deck, deckForReader(made.row, started(made.slate))]
+const PLACES = /\b[1-5]\. (?:Sow|Reap|Mill|Bake|Sell)/
+
+/** Each step shows all of a quiz or none of it, and every chip waits in the tray. */
+function untried(deck) {
+  for (const { nodeIds } of deck.viewpoints) {
+    const chips = [nodeIds ?? []].flat().map(String).filter((id) => /(?:^|:)card-/.test(id))
+    if (chips.length) assert.ok(nodeIds.some((id) => /lane-(?:rank-tray|answers)$/.test(id)) && nodeIds.some((id) => /lane-(?:ranked|c\d)$/.test(id)), JSON.stringify(nodeIds))
+  }
+  const columns = new Map()
+  for (const { options: { id, xPos } } of JSON.parse(deck.slateJSON).nodes) if (/(?:^|:)card-/.test(id)) { const quiz = id.split(':').length > 1 ? id.split(':')[0] : ''; columns.set(quiz, new Set([...(columns.get(quiz) ?? []), xPos])) }
+  assert.ok(columns.size)
+  for (const places of columns.values()) assert.equal(places.size, 1)
+}
+for (const top of [0, 3]) test(`a presentation made while a ranking${top ? ' of the top three' : ''} was answered: nobody reads who is first`, () => {
+  const { right } = ranking(top)
+  assert.match(JSON.stringify(presented(right).row), PLACES, 'the presentation as it was made says it')
+  if (top) assert.match(JSON.stringify(presented(right).row.viewpoints), PLACES)
+  for (const before of [true, false]) for (const deck of given(presented(right, before))) {
+    assert.doesNotMatch(JSON.stringify(deck), PLACES)
+    assert.equal(deck.svg, undefined, 'the drawing was made of the answers')
+    untried(deck)
+  }
+})
+
+test('a presentation over a quiz of several questions: which chip lies where is not in its steps', () => {
+  for (const before of [true, false]) for (const deck of given(presented(solved, before))) untried(deck)
+})
+
+test('a presentation made of the untried quiz is given as it is, and one beside no quiz always is', () => {
+  const made = presented(QUIZ), content = kept(made)
+  assert.equal(contentForReader(content).deck, content.deck)
+  assert.equal(contentForCopy(content).deck, content.deck)
+  assert.equal(deckForReader(made.row, made.slate), made.row)
+  // (a browser's measures are a little different from the server's)
+  const laid = structuredClone(made.row.presentationData), go = (nodes) => nodes.forEach((node) => { node.metrics.bbox.y += 0.4; node.metrics.bbox.height -= 1; go(node.childrenNodes || []) })
+  go(laid.nodes)
+  const measured = { ...made.row, presentationData: laid }
+  assert.equal(deckForReader(measured, made.slate), measured)
+  const { behaviour: _rules, quiz: _quiz, ...team } = solved, plain = presented(team)
+  assert.equal(deckForReader(plain.row, plain.slate), plain.row)
+})
+
+test('a style worn while it was answered goes, and the library still plays the presentation', () => {
+  const { right } = ranking(3), made = presented(right, true), { slate: worn, deck } = wearStyle(JSON.stringify(drawnSlate(made.slate)), 'stage', { name: 'Mill Street' })
+  const content = kept({ slate: made.slate, row: { ...made.row, deck, style: deck.style, direction: { steps: made.row.viewpoints }, slateJSON: JSON.stringify(worn) } })
+  const shown = contentForReader(content), row = libraryPlayRow(shown)
+  assert.doesNotMatch(JSON.stringify(shown), PLACES)
+  assert.ok(row.deck.steps.length > 0)
+  assert.doesNotMatch(JSON.stringify(row), PLACES)
+})
+
+test('the deck is read without its slate\'s name or place too', () => {
+  const { right } = ranking(3), { slate, row } = presented(right, true), { options: _options, ...bare } = slate
+  assert.doesNotMatch(JSON.stringify(deckForReader(row, started(bare))), PLACES)
+  assert.equal(deckForReader(null, slate) ?? null, null)
+})
+
+const says = (workshop) => telling([{ id: 'main', model: { workshop } }])
+test('a line goes only when it names an answer', () => {
+  const tells = says(ranking(0).right), column = { ...ranking(0).right, lanes: [{ id: 'rank-tray', label: 'To rank' }, { id: 'ranked', label: 'Your answer' }] }
+  for (const line of ['How we answer customers', 'What to rank next', 'The order of the day', '']) { assert.equal(tells(line), false, line); assert.equal(says(column)(line), false, line) }
+  for (const line of ['Sow comes before the rest', 'We bake last: Bake']) assert.equal(tells(line), true, line)
+  const quiz = (choices, answer) => says(buildQuizBoard({ title: 'T', mode: 'graded', questions: [{ type: 'single', prompt: 'Which?', choices, answer }] }).workshop)
+  const yes = quiz(['Yes', 'No'], 'No')
+  for (const line of ['There is no mill here', 'Yes and no words', 'My guess was wild', 'Your answer matters']) assert.equal(yes(line), false, line)
+  for (const line of ['The answer is no.', 'No, it sank', 'It is yes']) assert.equal(yes(line), true, line)
+  const forty = quiz(['Forty', 'Fifty'], 'Forty')
+  for (const line of ['It is 40', 'It is forty', 'Forty it is']) assert.equal(forty(line), true, line)
+  assert.equal(quiz(['40', '50'], '40')('It is forty'), true)
+})
+
+const line = (axis, title) => ({ version: 1, kind: 'axis', title, axis, lanes: [{ id: 'line', label: 'Your estimate' }, { id: 'tray', label: 'Your marker' }], cards: [{ id: 'm', label: 'Your marker', laneId: 'tray' }] })
+test('beside an estimate a number goes only when it can be the answer, in digits or in words', () => {
+  const eggs = says(line({ scale: 'linear', min: 0, max: 100, unit: 'number', tick: 10, mode: 'estimate' }, 'How many eggs are in the basket?'))
+  for (const said of ['It is 40', 'It is forty', 'About forty-two, we think', 'The number 40', 'Forty eggs', '40 eggs in all', 'We counted 40 of them, or 41']) assert.equal(eggs(said), true, said)
+  for (const said of ['3 mills on the river', 'Three mills on the river', 'Chapter 3', 'Open since 1920', 'On 4 May we start', 'Two of the millers', '4,000 visitors', 'One of us counts', 'Your estimate comes first', 'It is 140']) assert.equal(eggs(said), false, said)
+  const share = says(line({ scale: 'linear', min: 0, max: 60, unit: 'percent', tick: 6, mode: 'estimate' }, 'What share is milled?'))
+  for (const said of ['It is 40%', 'Forty percent', 'It is 40']) assert.equal(share(said), true, said)
+  for (const said of ['12 mills', '80%']) assert.equal(share(said), false, said)
+  const years = says({ ...line({ scale: 'linear', min: 1890, max: 1970, unit: 'year', tick: 10, mode: 'place' }, 'When?'), cards: [{ id: 'a', label: 'Radio', laneId: 'tray' }] })
+  for (const said of ['Think of 1920', 'In nineteen sixty-nine', 'Radio came first']) assert.equal(years(said), true, said)
+  for (const said of ['40 people', 'Founded in 2020', 'Chapter 3']) assert.equal(years(said), false, said)
+  const large = says(line({ scale: 'log', min: 1e8, max: 1e13, unit: 'number', tick: 1, mode: 'estimate' }, 'How many words?'))
+  for (const said of ['It is 1.5 billion', 'Two hundred million', '300,000,000']) assert.equal(large(said), true, said)
+  assert.equal(large('It is 40'), false)
+})
+
+test('numbers written as words', () => {
+  for (const [text, digits] of [['It is forty', 'It is 40'], ['nineteen sixty-nine', '1969'], ['a hundred and four people', '104 people'], ['one of us', 'one of us'], ['It is one.', 'It is 1.'], ['two hundred thousand', '200000'], ['someone tends it', 'someone tends it']]) assert.equal(withDigits(text), digits)
+  for (const [text, values] of [['1.5 billion', [1.5e9]], ['1,500', [1500]], ['minus five', [-5]], ['40 m', [40]], ['40k', [40000]], ['1.500.000', [1.5e6]]]) assert.deepEqual(numbersIn(text).map(({ value }) => value), values, text)
+})
+
+test('a presentation published before the quiz was put on its slate keeps its drawing; one with a chip of the quiz in it does not', () => {
+  const { right } = ranking(3), text = (id, words) => `<g${id ? ` data-node-id="${id}"` : ''}><text><tspan>${words}</tspan></text></g>`
+  const row = { _id: 'd', slateShareId: 'mill', name: 'The river', description: '', isPublished: true, viewpoints: [{ nodeIds: ['p'], narrative: 'The mill', duration: 3000 }, { nodeIds: ['r'], narrative: 'Where it all began', duration: 3000 }], svg: `<svg>${text('p', 'The mill')}${text('r', 'The river')}</svg>` }
+  const seen = (over) => deckForReader({ ...row, ...over }, started(onSlate(right)))
+  assert.deepEqual(seen({}), row)
+  assert.deepEqual(seen({ slateJSON: JSON.stringify({ nodes: BESIDE }) }).svg, row.svg)
+  const chip = right.cards.find(({ label }) => label === 'Sow').id, bad = (extra) => row.svg.replace('</svg>', `${extra}</svg>`)
+  for (const over of [
+    { svg: bad(text(`card-${chip}`, '')) }, { svg: bad(text('q', 'Sow')) }, { svg: bad(`<g data-node-id='card-${chip}'/>`) }, { svg: '<svg><text>The mill</text></svg>' },
+    { direction: { steps: [{ caption: 'It is Sow' }] } }, { deck: { steps: [], slateJSON: JSON.stringify({ nodes: [{ options: { id: `card-${chip}` } }] }) } }, { slateJSON: JSON.stringify({ nodes: [...BESIDE, note(`card-${chip}`, '', 0, 0)] }) },
+  ]) assert.equal(seen(over).svg, undefined, JSON.stringify(over))
+  assert.equal(seen({ speakerNotes: [{ text: 'Sow comes first' }] }).speakerNotes, undefined)
+})

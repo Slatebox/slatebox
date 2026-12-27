@@ -59,6 +59,7 @@ import { TOO_MUCH, plainDeckDrawingInTurns, plainSetInTurns } from '../common/pl
 import { deckWornStyle, playsWornStyle } from '../../imports/ui/components/presentations/presentationBake.mjs'
 import { quotingArt, waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { drawnWithout } from '../../imports/ui/components/presentations/untold.mjs'
+import { holdsGraded, rowUnanswered } from '../common/unanswered.mjs'
 import {
   HIDING_FIELDS, SAID_FIELDS, canShowAgain, conversationWithout, deckChange, deckForReader, deckMarker, decksWithoutHidden, forgetHeldOf, forgetHiddenOf, heldWords, layoutKept, layoutWithout, linesBack, linesBlanked, linesLeftOut, lookBeforeStyle, losesLines, revertedSteps, rewriteLines,
   saidIn, stepsLose, stillShows, storedDeck, undrawnOf,
@@ -73,7 +74,7 @@ import { heldDirection, heldSteps, keptScenes, liftField, liftedStep, stepFields
 import { ownSteps as asOwned } from '../../imports/api/common/kept-steps.mjs'
 import { liftAsk } from '../../imports/api/common/lift-ask.mjs'
 import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
-import { isBakedDeck, playableDeck, withOwnSteps } from '../../imports/ui/components/presentations/presentationBake.mjs'
+import { cameraDeck, isBakedDeck, playableDeck, withOwnSteps } from '../../imports/ui/components/presentations/presentationBake.mjs'
 import { applyLift } from '../../imports/ui/components/presentations/liftApply.mjs'
 import { plannedLifts } from '../../imports/ui/components/presentations/liftPlan.mjs'
 import { boardAreas } from '../actions/beside-boards.mjs'
@@ -406,18 +407,20 @@ export async function publishedDeckOf(slateDetails, { withSteps = false } = {}) 
 /**
  * A published talk as its link gives it out (the player, the page's head, an embed, a link preview): without what its slate's boards hide
  * now, whenever it was published and whatever it plays over, and without its picture while that was made with it. Nothing stored
- * changes: all of it is there again as soon as the board shows the note. mayEdit(): whoever may edit the slate has the talk whole; a
+ * changes: all of it is there again as soon as the board shows the note. A quiz on the slate is in it unanswered, as whoever opens it finds it. mayEdit(): whoever may edit the slate has the talk whole; a
  * course's check goes by the check's own rule for everyone.
  */
 export async function deckGivenOut(row, { mayEdit = async () => false } = {}) {
   if (!row) return row
   const { nodes: _nodes, ...light } = HIDING_FIELDS
   const boards = await checkCopies.start(await Slates.findOneAsync({ shareId: row.slateShareId }, { fields: light }))
-  if (boards && !waitingNotes(boards).size) return row
-  const slate = boards && await checkCopies.start(await Slates.findOneAsync({ shareId: row.slateShareId }, { fields: HIDING_FIELDS }))
+  if (boards && !waitingNotes(boards).size && !holdsGraded(boards)) return row
+  const slate = boards && await checkCopies.start(await Slates.findOneAsync({ shareId: row.slateShareId }, { fields: { ...HIDING_FIELDS, options: 1 } }))
   if (!slate) return null // (deleted since)
   if (!await checkCopies.onCourse(slate) && await mayEdit()) return row
-  return deckForReader(row, slate)
+  const shown = deckForReader(row, slate)
+  // (one that played as a drawing, or in a style, plays over its copy of the slate once those say an answer)
+  return shown.svg || isBakedDeck(shown.deck) || !shown.slateJSON || (row.svg === undefined && !isBakedDeck(row.deck)) ? shown : { ...shown, deck: cameraDeck(shown.slateJSON, shown.viewpoints) }
 }
 
 // What the planner's own answer is answered with, in the conversation kept about a plan.
@@ -897,6 +900,11 @@ export async function hidingSlateFor(shareId, userId) {
   const slate = await findSlate({ shareId })
   if (slate && userId && await canEditSlate(userId, slate)) return hidingSlate(shareId)
   return checkCopies.start(await Slates.findOneAsync({ shareId }, { fields: HIDING_FIELDS }))
+}
+/** A published deck as this person reads it through the API: a quiz on the slate is in it unanswered, unless they may edit the slate. */
+export async function deckUnansweredFor(row, userId) {
+  const slate = await findSlate({ shareId: row.slateShareId })
+  return !slate || (userId && await canEditSlate(userId, slate)) ? row : rowUnanswered(row, slate)
 }
 const forgetHidden = async (shareId, kept, sent = null) => forgetHiddenOf(await hidingSlate(shareId), kept, sent)
 /** One slate's decks as they are shown or read now, unpublished ones too: without what its boards hide by now. Never what is saved. */

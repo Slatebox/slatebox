@@ -1,6 +1,6 @@
 // A library version's content ({ slate, deck }) as whoever only looks at the item is given it: without the notes its boards
-// keep back from somebody who starts there, in the slate and in its presentation. Asked by everything that reads a version
-// for the public: library.get and the export, the item page's words, its share pictures. Its author and the reviewers read it
+// keep back from somebody who starts there and without the answers of its quizzes, in the slate and in its presentation. Asked
+// by everything that reads a version for the public: library.get and the export, the item page's words, its share pictures. Its author and the reviewers read it
 // whole, and so is what is copied (core.mjs). Nothing stored changes.
 import { waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { quietBoard, unexplainedBoard } from '../common/quiet-boards.mjs'
@@ -41,8 +41,8 @@ function slateContent(content) {
   if (!content?.slate || typeof content.slate !== 'object') return content
   const slate = asUnanswered(content.slate)
   if (!waitingNotes(slate).size) {
-    const quietly = asStarted(slate, quietBoard)
-    return quietly === content.slate ? content : { ...content, slate: quietly }
+    const quietly = asStarted(slate, quietBoard), shown = content.deck && deckForReader(content.deck, slate)
+    return quietly === content.slate && shown === content.deck ? content : { ...content, slate: quietly, ...(content.deck && { deck: shown }) }
   }
   const { deck } = content
   // (a deck's copy of the slate is kept as text; one kept as it is reads the same)

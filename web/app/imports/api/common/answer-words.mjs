@@ -27,6 +27,9 @@ const EVERYDAY = new Set(`able across actually add again against ago ahead almos
  three time times today together told tomorrow took top toward true try turn turns two understand until upon use used using usually want wants way ways week weeks well went whole will within without woman women wonder word words
  work works world write wrong year years yes yesterday young zero idea note notes slide slides presentation deck chapter contents issue`.split(/\s+/).filter(Boolean))
 
+/** Whether a word is one that everybody uses in lines about anything (lower case). */
+export const isEverybodys = (word) => LINKING.has(word) || EVERYDAY.has(word)
+
 // scripts written without spaces: their words are found by the platform's own dictionary
 const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]+/gu
 let segmenter
@@ -64,19 +67,20 @@ const run3 = (words) => ` ${words.join(' ')} `
 /**
  * → told(line): whether a line gives one of the hidden notes away.
  *   hidden: those notes' texts (plain); inSight: the texts of the notes people see. everyNumber: also a single digit out of a
- *   longer note (what a style drew large).
+ *   longer note (what a style drew large). named: only what names one of them: of a short one too, the words everybody uses and a
+ *   small number say it only together ("Your first order"), not each alone.
  */
-export function answersIn(hidden, inSight = [], { everyNumber = false } = {}) {
+export function answersIn(hidden, inSight = [], { everyNumber = false, named = false } = {}) {
   const seen = new Set(), said = inSight.map((text) => { const words = wordsOf(text); words.forEach((word) => seen.add(word)); return run3(words) }).join('|')
   const own = new Set(), runs = new Set()
   for (const text of hidden) {
     const words = wordsOf(text), short = words.length <= SHORT
     for (const word of words) {
       if (seen.has(word) || LINKING.has(word)) continue
-      if (word.startsWith('#') ? short || everyNumber || word.length > 2 : short || !EVERYDAY.has(word)) own.add(word)
+      if (named ? (word.startsWith('#') ? words.length === 1 || word.length > 3 : !EVERYDAY.has(word)) : word.startsWith('#') ? short || everyNumber || word.length > 2 : short || !EVERYDAY.has(word)) own.add(word)
     }
     // its words in a row: all of a very short one ("We won it"), else three of which one says something
-    const rows = words.length <= 3 ? [words] : words.slice(2).map((_, at) => words.slice(at, at + 3)).filter((row) => row.some((word) => !LINKING.has(word)))
+    const rows = words.length <= 3 || (named && short) ? [words] : words.slice(2).map((_, at) => words.slice(at, at + 3)).filter((row) => row.some((word) => !LINKING.has(word)))
     for (const row of rows) if (row.length && !said.includes(run3(row))) runs.add(run3(row))
   }
   const cut = (word) => word.endsWith('…') && [...own].some((one) => one.startsWith(word.slice(0, -1)))

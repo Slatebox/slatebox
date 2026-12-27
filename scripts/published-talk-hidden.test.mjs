@@ -8,6 +8,7 @@ import { beforeEach, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { meteor } from './meteor-stubs.mjs'
 import { createOembed } from '../web/app/server/oembed/core.mjs'
+import { playerCanPlay } from '../web/app/imports/ui/components/presentations/libraryPlay.mjs'
 import { deckPageHead, deckPageTitle, deckWordsHtml } from '../web/app/server/seo/page-heads.mjs'
 
 const app = fileURLToPath(new URL('../web/app', import.meta.url))
@@ -107,6 +108,24 @@ test('a talk that says nothing of the hidden note keeps its picture, and one of 
   await put({}, {})
   const { slate, deck } = await given()
   assert.deepEqual(deck, await publishedDeckOf(slate))
+})
+
+test('a talk made while a quiz was answered: its link gives nobody who is first, and it plays', async () => {
+  const items = ['Sow', 'Reap', 'Mill'], ranked = items.map((label, i) => ({ id: label.toLowerCase(), label, laneId: 'ranked', order: 'VWX'[i] }))
+  const quiz = { version: 1, title: 'What comes first?', lanes: [{ id: 'tray', label: 'To rank' }, { id: 'ranked', label: 'Your order' }], cards: ranked, rank: { lane: 'ranked' },
+    quiz: { mode: 'graded', tray: 'tray', questions: [{ qid: 'rank', prompt: 'What comes first?', lanes: ['ranked'], cards: ['mill', 'sow', 'reap'] }] },
+    behaviour: { version: 1, rev: 1, rules: [{ id: 'r', kind: 'answer', on: true, severity: 'warn', set: { by: 'own', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, keyRef: 'k' }] } }
+  const told = /[123]\. (?:Sow|Reap|Mill)/, over = { name: 'Plan', description: 'Our plan', viewpoints: [{ nodeIds: ['intro'], narrative: 'Your turn' }, { nodeIds: ['card-sow'], narrative: '1. Sow' }, { nodeIds: ['card-reap'], narrative: '2. Reap' }], svg: drawn('card-sow', '1. Sow') }
+  await put({ creative: { revision: 1, model: { kind: 'workshop', workshop: quiz } } }, over)
+  for (const who of ['visitor', 'guest', null]) {
+    const deck = await play(who)
+    assert.doesNotMatch(JSON.stringify(deck), told); assert.equal(deck.imageUrl, undefined)
+    assert.ok(playerCanPlay(deck)); assert.equal(deck.viewpoints[0].narrative, 'Your turn')
+  }
+  // read by an agent, or into a file, likewise
+  const { deps } = await import('../web/app/server/actions/mount.js'), stored = await db.slatePresentations.findOne({})
+  assert.doesNotMatch(JSON.stringify(await deps.shownToReaders(stored, 'visitor')), told)
+  for (const own of [await play('own'), await deps.shownToReaders(stored, 'own')]) assert.match(JSON.stringify(own), told)
 })
 
 test('a slate deleted while its talk is asked for gives out no talk', async () => {

@@ -1,0 +1,217 @@
+// A quiz as somebody finds it who comes to it: no answer on it. Its author may have tried it, and what was made while they had
+// (a presentation) says where the chips lay: in its words, in which notes a step names and in what order, in how many steps
+// there are. So nothing of that is carried over: a step over a quiz shows the whole quiz as it stands untried and says the
+// quiz's own words. A board without a right answer (a team's ranking, its own timeline, a poll) stays as it lies: that is
+// everybody's. Read by the library, by a reader's and a student's copy (hidden-decks.mjs deckForReader). Pure.
+import { workshopNodeIds } from 'slateboxjs/workshops/model'
+import { askedBoards, boardNotes } from '../../imports/api/common/learn/asked-boards.mjs'
+import { checkQuestions, isGraded } from '../../imports/api/common/learn/check-taking.mjs'
+import { answersIn, isEverybodys, wordsOf } from '../../imports/api/common/answer-words.mjs'
+import { numbersIn, withDigits } from '../../imports/api/common/number-words.mjs'
+import { withoutTags } from '../../imports/api/common/mermaid/text-scan.mjs'
+import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
+import { presentedSlateLayout } from '../../imports/api/common/slate-layout.mjs'
+import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
+import { withoutWaitingNotes } from '../../imports/api/common/waiting-notes.mjs'
+import { blanked } from '../../imports/ui/components/presentations/untold.mjs'
+import { isBakedDeck, isStyleArt } from '../../imports/ui/components/presentations/presentationBake.mjs'
+import { asStarted } from '../learn/check-copy.mjs'
+import { playerSlateCopy } from '../methods/presentationDeck.mjs'
+import { sanitizeLayout } from '../methods/presentationRequest.mjs'
+import { slateOfDeck } from './slate-of-deck.mjs'
+
+/** The quizzes on a slate that a right answer is kept for: what any other board shows once it is answered, everybody sees there. */
+const gradedOn = (slate) => slateBoards(slate).filter(({ model }) => isGraded(model.workshop))
+export const holdsGraded = (slate) => gradedOn(slate).length > 0
+
+export const plain = (text) => withoutTags(String(text ?? '')).replace(/\s+/g, ' ').trim()
+const low = (text) => plain(text).toLowerCase()
+const textsOf = (slate) => (slate.nodes || []).filter((node) => !isStyleArt(node)).map((node) => String(node?.options?.text ?? '')).filter((text) => text.trim())
+
+/**
+ * A label of one letter (a column "B") or of a word everybody uses ("True", "No") tells only by itself: the letter as a letter of
+ * its own, an "A" that is no article and such a word where the phrase ends.
+ */
+const byItself = (label) => (/^\p{L}$/u.test(label) && label !== 'A' ? new RegExp(String.raw`(?<![\p{L}\p{N}])${label}(?![\p{L}\p{N}])`, 'u') : new RegExp(String.raw`(?<![\p{L}\p{N}])${label}(?=\s*(?:$|[.,;:!?)]))`, label === 'A' ? 'u' : 'iu'))
+const isByItself = (label) => /^\p{Lu}$/u.test(label) || (/^\p{L}+$/u.test(label) && label.length > 1 && isEverybodys(label.toLowerCase()))
+
+// What a number beside a line (an estimate, a timeline) counts or names when it is no place on the line: "3 mills", "Chapter 3", "since 1920", "4 May".
+const NAMED = /\b(?:chapter|part|step|section|page|slide|question|version|day|week|phase|stage|room|unit|lesson|figure|act|level|round)\s*$/i
+const MONTHS = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*'
+const isDay = ({ before, after }) => new RegExp(`^(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTHS}\\b`, 'i').test(after) || new RegExp(`\\b${MONTHS}\\s*$`, 'i').test(before)
+const NO_PLURAL = new Set(['is', 'was', 'as', 'has', 'does', 'this', 'us', 'its', 'his', 'yes', 'plus', 'minus', 'times', 'always', 'perhaps', 'across', 'thus', 'versus', 'years', 'days', 'weeks', 'months', 'hours', 'minutes', 'seconds', 'points', 'percents'])
+const counted = (after) => { const [, noun] = after.match(/^[\s-]+([\p{L}]+)/u) ?? []; const word = noun?.toLowerCase(); return word && !NO_PLURAL.has(word) && (/^(?:people|men|women|children|persons?)$/.test(word) || /[^s]s$/.test(word)) ? word : null }
+
+/**
+ * Whether a line says a place on one of these lines (nobody here knows which is the right one): a number between its ends, unless
+ * it counts something the question does not ask about, names a chapter or a day, or is a year beside a line of something else.
+ */
+function places(workshop) {
+  const { min = -Infinity, max = Infinity, unit } = workshop.axis ?? {}
+  const asked = new Set(wordsOf([workshop.title, workshop.callout?.text, ...(checkQuestions(workshop) ?? []).map(({ prompt }) => prompt), ...workshop.cards.map(({ label }) => label)].filter((text) => typeof text === 'string').join(' . ')))
+  const isYear = ({ plain: digits, percent }) => /^\d{4}$/.test(digits) && !percent
+  return (line) => numbersIn(line).some((one) => {
+    const { value, percent, before, after } = one, on = value >= min && value <= max
+    if (unit === 'year') return isYear(one) && on
+    if (unit === 'month') return isYear(one) && value >= Math.floor(min / 12) && value <= Math.floor(max / 12)
+    if (!on || (percent && unit !== 'percent')) return false
+    if (unit === 'percent' && percent) return true
+    if (NAMED.test(before) || isDay(one) || (isYear(one) && /\b(?:in|since|by|from|until|till|after|before)\s*$/i.test(before))) return false
+    if (/^\s+of\s+(?!\d)/i.test(after)) return false
+    const noun = counted(after)
+    return !noun || asked.has(noun) || asked.has(noun.replace(/s$/, ''))
+  })
+}
+
+/**
+ * → tells(line): whether a line somebody wrote about something else names an answer of one of these quizzes: a chip, or a column
+ * or a choice a chip can be put on; beside a line (a timeline, an estimate) a place on it. What only holds the chips ("Your
+ * answer", "To rank") and a chip that is put on a choice ("My guess") name none.
+ */
+export function telling(quizzes) {
+  const labels = quizzes.flatMap(({ model: { workshop } }) => {
+    const { cards = [], lanes = [], kind, axis } = workshop, choosing = (checkQuestions(workshop) ?? []).filter((question) => question.lanes?.length > 1)
+    const choices = new Set(choosing.flatMap((question) => question.lanes)), markers = new Set(choosing.filter((question) => question.cards?.length === 1).flatMap((question) => question.cards))
+    return [...(kind === 'axis' && axis?.mode === 'estimate' ? [] : cards.filter(({ id }) => !markers.has(id)).map(({ label }) => label)), ...lanes.filter(({ id }) => choices.has(id)).map(({ label }) => label), ...choosing.flatMap((question) => question.labels ?? [])]
+  }).map((label) => withDigits(plain(label))).filter(Boolean)
+  const alone = [...new Set(labels.filter(isByItself))].map(byItself), told = answersIn(labels.filter((label) => !isByItself(label)), [], { named: true })
+  const lines = quizzes.filter(({ model }) => model.workshop.kind === 'axis').map(({ model }) => places(model.workshop))
+  return (line) => { const words = plain(line), digits = withDigits(words); return told(digits) || alone.some((one) => one.test(words)) || lines.some((says) => says(words)) }
+}
+
+// What the plan Slatebox makes says of any slate (presentationPlan.mjs).
+const ANY_SLATE = ['the whole slate', 'back to the whole picture', 'the board']
+const OF_A_GROUP = /^(?:these \d+ notes together|a note on its own)$/, HOW_MANY = / — with \d+ related notes?$/
+/** → says(line, { counted }): whether a line is one of these texts, whole, its first line, or cut short with "…". counted: with how many notes go with it. */
+function saying(texts) {
+  const all = new Set(texts.flatMap((text) => [low(text), low(String(text ?? '').split('\n').find((line) => line.trim()))]).filter(Boolean))
+  return (line, { counted = false } = {}) => {
+    const words = low(line), one = counted ? words.replace(HOW_MANY, '') : words
+    return !one || all.has(one) || (counted && OF_A_GROUP.test(one)) || (one.length > 4 && one.endsWith('…') && [...all].some((text) => text.startsWith(one.slice(0, -1).trimEnd())))
+  }
+}
+
+/** A quiz's notes as the untried board lists them: each column, then the chips in it. parts: every note it draws; all: the ones a step names. */
+function partsOf(workshop, id, note = null) {
+  const names = workshopNodeIds.of(id), first = note ? [note] : []
+  const all = [...first, ...workshop.lanes.flatMap((lane) => [names.lane(lane.id), ...(lane.station?.image ? [names.image(lane.id)] : []), ...workshop.cards.filter((card) => card.laneId === lane.id).map((card) => names.card(card.id))])]
+  return { all, parts: new Set([...first, ...boardNotes(workshop, id)]) }
+}
+const idsOf = (list) => (Array.isArray(list) ? list : list == null ? [] : [list]).map(String)
+/** What a step lights, shows as its own or hides: some of a quiz's notes and not the others would say as much. */
+const LISTS = ['lit', 'own', 'hide']
+
+/**
+ * A presentation (its row) made of the untried quizzes: { row, left } (left: whether words or steps somebody could miss are left out).
+ * slate: with its quizzes untried. Every step over a part of a quiz gives way to one step over all of it, where the first of them stood;
+ * a step that shows something else too keeps that. The camera goes to the notes: a style's own frames and titles were laid out
+ * around the answers. quizzes: the boards it is asked about (slateBoards).
+ */
+export function unansweredDeck(row, slate, quizzes) {
+  if (!quizzes.length) return { row, left: false }
+  const units = quizzes.flatMap(({ id, model: { workshop } }) => {
+    const asked = askedBoards(workshop, id).map((one) => ({ ...partsOf(one.board, one.scope, one.nodeIds[0]), words: one.label }))
+    return [{ ...partsOf(workshop, id), words: plain(workshop.title), asked }, ...asked]
+  })
+  const baked = isBakedDeck(row.deck), given = (baked ? row.deck.steps : row.viewpoints) ?? [], steps = given.filter((step) => step && typeof step === 'object')
+  const seen = steps.map((step) => { const ids = idsOf(step.nodeIds); return { step, ids, over: units.filter(({ parts }) => ids.some((id) => parts.has(id))) } })
+  const whole = ({ all }, ids) => all.every((id) => ids.includes(id)), partly = ({ over, ids }) => over.some((unit) => !whole(unit, ids))
+  const name = String(slate.options?.name ?? '').trim(), notes = textsOf(slate), tells = telling(quizzes)
+  const own = saying([...ANY_SLATE, name, `${name}: the whole slate`, ...quizzes.flatMap(({ model: { workshop } }) => [workshop.title, ...(checkQuestions(workshop) ?? []).map(({ prompt }) => prompt)]), ...units.map(({ words }) => words), ...notes])
+  let left = false
+  const without = (step, told) => blanked(step, (line) => { const gone = told(line); left ||= gone && Boolean(line.trim()); return gone })
+  const inQuiz = new Set(units.flatMap(({ parts }) => [...parts]))
+  /** The step with none of a quiz's notes in what it lights or hides. */
+  const clear = (step) => ({ ...step, ...Object.fromEntries(LISTS.filter((key) => idsOf(step[key]).some((id) => inQuiz.has(id))).map((key) => [key, idsOf(step[key]).filter((id) => !inQuiz.has(id))])) })
+  // (a step over a quiz says nothing but what the quiz, its slate or a note on it says itself: "the second one" names no chip)
+  const over = (step) => { const one = without(clear(step), (line) => !own(line)); return (step.title || step.layout === 'title') && !one.narrative && row.showNarrative === true ? { ...one, narrative: name } : one }
+  const cut = seen.some(partly), shown = new Set(), out = []
+  for (const one of seen) {
+    const { step, ids } = one, rest = ids.filter((id) => !inQuiz.has(id)), ends = step.layout === 'title' || step.layout === 'finale'
+    // (Slatebox puts pull-backs and close-ups between the steps by itself: how many and where hangs on which columns held a chip)
+    if (cut && step.wrapper && !ends) continue
+    if (!one.over.length) { out.push(ids.length ? without(clear(step), (line) => !own(line, { counted: true }) && tells(line)) : over(step)); continue }
+    if (!partly(one)) { out.push({ ...over(step), nodeIds: [...one.over.flatMap(({ all }) => all), ...rest] }); continue }
+    for (const unit of one.over) {
+      if (shown.has(unit) || unit.asked?.some(({ all }) => seen.some((other) => other.ids.includes(all[0])))) continue
+      shown.add(unit)
+      out.push({ layout: 'group', nodeIds: unit.all, kicker: '', narrative: row.showNarrative === true ? unit.words : '', duration: 3000 })
+    }
+    if (rest.length) out.push({ ...over(step), nodeIds: rest, duration: 3000 })
+    else left ||= !own(String(step.narrative ?? '')) || !own(String(step.kicker ?? ''))
+  }
+  const called = String(row.name ?? '').trim()
+  return { row: { ...row, ...(called && !own(called.replace(/ — automatic$/, '')) && tells(called) && { name }), viewpoints: out, deck: null }, left: left || baked }
+}
+
+const read = (stored) => { try { return typeof stored === 'string' ? JSON.parse(stored) : stored ?? null } catch { return null } }
+/** The same kind of value as the one in its place: as text where that was text. */
+const like = (was, value) => (typeof was === 'string' ? JSON.stringify(value) : value)
+/** What a presentation says beside its steps that was written about them, and the pictures made of them. */
+const MADE_OF_IT = ['direction', 'deck', 'quality', 'speakerNotes', 'viewpointsManuallyChanged', 'svg', 'imageUrl', 'imageWidth', 'imageHeight']
+
+/** The lines of a stored value, in whatever it is kept: words in a drawing, and every text of a list or a copy of the slate. */
+function linesIn(stored) {
+  if (typeof stored === 'string') {
+    if (/^\s*[[{]/.test(stored)) { const whole = read(stored); if (whole && typeof whole === 'object') return linesIn(whole) }
+    return stored.replace(/<\/(?:text|p|div)\s*>/g, '\n').replace(/<[^>]*>/g, ' ').split('\n').filter((line) => line.trim())
+  }
+  return stored && typeof stored === 'object' ? Object.values(stored).flatMap(linesIn) : []
+}
+const HOLDS = ['viewpoints', 'direction', 'deck', 'quality', 'presentationData', 'slateJSON', 'svg']
+/**
+ * Whether a presentation has nothing of the quizzes at all: none of their notes is in its steps, its drawing or its copy of the
+ * slate, and no line of it names an answer (one made before the quiz was put on the slate). What a note beside the quiz says
+ * itself, everybody reads there.
+ */
+function madeWithout(row, slate, quizzes, tells) {
+  // (a drawing whose notes have no names cannot be asked, nor can a picture with no drawing or copy beside it)
+  if ((row.svg && !String(row.svg).includes('data-node-id')) || (row.imageUrl && !row.svg && !row.slateJSON)) return false
+  const own = saying([slate.options?.name, ...textsOf(slate)]), names = (line) => !own(line) && tells(line)
+  const held = HOLDS.filter((key) => row[key]), text = held.map((key) => (typeof row[key] === 'string' ? row[key] : JSON.stringify(row[key]))).join('\n').replace(/'|&quot;/g, '"')
+  const ids = quizzes.flatMap(({ id, model: { workshop } }) => [...boardNotes(workshop, id), ...askedBoards(workshop, id).flatMap((one) => [...one.nodeIds, ...boardNotes(one.board, one.scope)])])
+  return !ids.some((id) => text.includes(`"${id}"`) || text.includes(`"${id}\\`)) && ![row.name, row.description, ...held.map((key) => row[key])].some((value) => linesIn(value).some(names))
+}
+
+const same = (one, other) => JSON.stringify(one) === JSON.stringify(other)
+/** Whether a presentation shows and says just what the untried quizzes do: it was made of them as they are now. */
+function madeUntried(row, made, quizzes, { layout, copies }) {
+  if (isBakedDeck(row.deck) || Array.isArray(row.direction?.steps) || row.name !== made.name || row.description !== made.description || (row.svg && !row.presentationData)) return false
+  const asked = quizzes.flatMap(({ id, model: { workshop } }) => askedBoards(workshop, id)), listed = []
+  const inQuiz = new Set([...quizzes.flatMap(({ id, model: { workshop } }) => boardNotes(workshop, id)), ...asked.flatMap((one) => [...one.nodeIds, ...boardNotes(one.board, one.scope)])])
+  const go = (nodes, see) => (nodes || []).forEach((node) => { see(node); go(node.childrenNodes, see) })
+  go(layout.nodes, ({ nodeId }) => listed.push(String(nodeId)))
+  // (a plan lists the notes of a quiz as its questions do, or as they are drawn: either way in the order of the untried board)
+  const orders = [asked.flatMap((one) => one.nodeIds), listed].map((ids) => new Map(ids.map((id, at) => [id, at])))
+  const inOrder = (ids) => orders.some((at) => { const places = ids.filter((id) => inQuiz.has(id)).map((id) => at.get(id) ?? -1); return places.every((place, i) => place >= 0 && (!i || places[i - 1] < place)) })
+  const alike = (step, now) => { const ids = idsOf(step?.nodeIds); return same([...ids].sort(), idsOf(now.nodeIds).sort()) && (same(ids, idsOf(now.nodeIds)) || inOrder(ids)) && same({ ...step, nodeIds: 0 }, { ...now, nodeIds: 0 }) }
+  if (row.viewpoints?.length !== made.viewpoints.length || !made.viewpoints.every((now, i) => alike(row.viewpoints[i], now))) return false
+  // (as they are read, column by column: a browser's own measures are a little different from this server's)
+  const across = (found) => found.sort((a, b) => a.x - b.x || a.y - b.y).map(({ id, words }) => [id, words.trim()])
+  const laid = (stored) => { const found = []; go(read(stored)?.nodes, ({ nodeId, description, metrics }) => { if (inQuiz.has(String(nodeId))) found.push({ id: String(nodeId), words: String(description ?? ''), x: metrics?.bbox?.x, y: metrics?.bbox?.y }) }); return across(found) }
+  const drawn = (stored) => across((read(stored)?.nodes || []).filter((node) => inQuiz.has(String(node?.options?.id))).map(({ options }) => ({ id: String(options.id), words: String(options.text ?? ''), x: options.xPos, y: options.yPos })))
+  return (!row.presentationData || same(laid(row.presentationData), laid(layout))) && (!row.slateJSON || copies.some((copy) => same(drawn(row.slateJSON), drawn(copy))))
+}
+
+/**
+ * A stored presentation (its row, or a library version's deck) as somebody gets it who comes to the slate's quizzes unanswered:
+ * its steps (unansweredDeck), its own copy of the slate and its layout, all made of the untried boards. The same row where the
+ * slate has no graded quiz, and where the presentation tells nothing or has nothing of a quiz. slate: as they get it, with its options.
+ */
+export function rowUnanswered(row, slate) {
+  if (!row || !holdsGraded(slate)) return row
+  const untried = asStarted(slate), quizzes = gradedOn(untried), tells = telling(quizzes)
+  if (madeWithout(row, untried, quizzes, tells)) { const { speakerNotes, ...rest } = row; return speakerNotes?.length ? rest : row }
+  const { row: steps } = unansweredDeck(row, untried, quizzes)
+  // (its questions each on a board of its own, where it is presented so; the slate itself draws them on one)
+  const whole = playerSlateCopy(withoutWaitingNotes(slatePreview(untried), untried)), staged = slateOfDeck(untried, steps), copy = staged === untried ? whole : playerSlateCopy(staged)
+  const layout = sanitizeLayout(presentedSlateLayout(untried)).layout
+  const made = {
+    ...Object.fromEntries(Object.entries(steps).filter(([key]) => !MADE_OF_IT.includes(key))),
+    ...(row.description !== undefined && { description: tells(row.description) ? '' : row.description }),
+    ...(row.presentationData && { presentationData: like(row.presentationData, layout) }),
+    // (one that played as a drawing plays over the slate now)
+    ...((row.slateJSON || row.svg) && { slateJSON: row.slateJSON && typeof row.slateJSON === 'object' ? read(copy) : copy }),
+  }
+  return madeUntried(row, made, quizzes, { layout, copies: [copy, whole] }) ? row : made
+}

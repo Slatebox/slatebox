@@ -14,6 +14,7 @@ import { heldNotes, quotingArt, waitingNotes } from '../../imports/api/common/wa
 import { withoutTheseNotes } from '../../imports/api/common/hidden-copy.mjs'
 import { drawnWithout, forgetting, wordsOnTheirLines } from '../../imports/ui/components/presentations/untold.mjs'
 import { sanitizeLayout } from './presentationRequest.mjs'
+import { rowUnanswered } from '../common/unanswered.mjs'
 
 /** The fields of a slate this reads: what a caller fetches. */
 export const HIDING_FIELDS = Object.freeze({ nodes: 1, 'creative.model': 1, boards: 1, projectId: 1 })
@@ -87,9 +88,12 @@ export function stillShows(row, slate) {
   return typeof row.svg === 'string' && drawnWithout(row.svg, new Set()) !== drawnWithout(row.svg, forget.undrawn, forget.onLines)
 }
 
-/** A published deck (its row) as whoever only reads the slate is given it: its picture was taken with those notes, so it goes with them. */
+/**
+ * A published deck (its row) as whoever only reads the slate is given it: its picture was taken with those notes, so it goes with
+ * them. What it says of a quiz's answers goes too (common/unanswered.mjs): the quiz itself is given to them unanswered.
+ */
 export function deckForReader(row, slate) {
-  const [shown] = decksWithoutHidden([row], slate)
+  const [shown] = decksWithoutHidden([rowUnanswered(row, slate)], slate)
   if (!stillShows(row, slate)) return shown
   const { imageUrl: _url, imageWidth: _width, imageHeight: _height, ...withoutPicture } = shown
   return withoutPicture

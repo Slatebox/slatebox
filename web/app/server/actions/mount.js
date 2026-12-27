@@ -73,7 +73,7 @@ import { teamScim } from '../scim/meteor'
 import { rosters } from '../roster/meteor'
 import { shapeService } from '../shapes/meteor'
 import { iconCreditStore } from '../vendor-icon-credits'
-import { asStored, createPresentationFor, deckRequestFor, decksAsHiddenNow, hidingSlate, hidingSlateFor, keepScenes, markedDeck, planDeckPointsFor, publishedDeckOf, saveDeck } from '../methods/presentations'
+import { asStored, createPresentationFor, deckRequestFor, deckUnansweredFor, decksAsHiddenNow, hidingSlate, hidingSlateFor, keepScenes, markedDeck, planDeckPointsFor, publishedDeckOf, saveDeck } from '../methods/presentations'
 import { mediaLookup } from '../media/meteor'
 import { posterAllowedFor } from '../media/media-lookup.mjs'
 import { photoStore } from '../photos/store'
@@ -240,8 +240,8 @@ export const deps = {
     // That deck as presentations.get and the exports hand it to whoever reads it. leftOutNotes: the notes a board hides now
     // from everyone who only reads. For reading alone: a copy of a deck is made of the row above.
     async shownToReaders(row, userId = null) {
-      const slate = await hidingSlateFor(row.slateShareId, userId), forget = forgetHiddenOf(slate, row)
-      return forget ? { ...decksWithoutHidden([row], slate)[0], leftOutNotes: [...forget.hidden].map(String) } : row
+      const slate = await hidingSlateFor(row.slateShareId, userId), forget = forgetHiddenOf(slate, row), given = await deckUnansweredFor(row, userId)
+      return forget ? { ...decksWithoutHidden([given], slate)[0], leftOutNotes: [...forget.hidden].map(String) } : given
     },
     // presentations.getSound, setSound and soundPart: the address of the slate a piece of music was made for. It opens nothing: the action
     // then loads that slate by the caller's own right

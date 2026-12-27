@@ -41,7 +41,8 @@ export function slateForCopy(slate) {
 
 /**
  * A library version's content ({ slate, deck }, or a smart component's { workshop }) as a reader copies it, or the same object
- * when nothing in it is kept from them: no hidden note, no explanation, and the chips of a quiz back where they start.
+ * when nothing in it is kept from them: no hidden note, no explanation, and the chips of a quiz back where they start, in its
+ * presentation too.
  */
 export function contentForCopy(content) {
   if (content?.workshop) {
@@ -50,8 +51,8 @@ export function contentForCopy(content) {
   }
   if (!content?.slate) return content
   const started = asUnanswered(content.slate), left = slateForCopy(started), slate = asStarted(left, quietBoard)
-  if (slate === content.slate) return content
-  return { ...content, slate, ...(content.deck && left !== started && { deck: deckForReader(content.deck, started) }) }
+  const deck = content.deck && deckForReader(content.deck, started)
+  return slate === content.slate && deck === content.deck ? content : { ...content, slate, ...(content.deck && { deck }) }
 }
 
 /** What contentForCopy leaves out that its person is told of: 'notes', 'explanations' (copy-left-out.mjs has the words). */
