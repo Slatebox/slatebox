@@ -256,6 +256,7 @@ import SlateWelcome from '../components/SlateWelcome'
 import { handsOver, makeAtom } from '../jotai/make.mjs'
 import SlateLoading from '../components/SlateLoading'
 import StartStalled from '../components/StartStalled'
+import EmbedOpening from '../components/EmbedOpening'
 import { startWait, wasMadeHere } from '../../api/client/startWait'
 import { restoredSays, restoredSince } from '../../api/client/replaceSlate.mjs'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
@@ -1745,6 +1746,8 @@ export default function Canvas() {
         })
         return
       }
+      // An embed starts no slate: an address with none says what one that is not this person's says, so neither tells which.
+      if (asEmbed && getSlate?.exists === false) { await leaveWithoutAccess(); return }
       if (getSlate?.exists === false) {
         // A slate made here (/new, a blank slate) opens editing on a phone too, with the simple tools (phoneView.mjs).
         if (onPhoneRef.current) { setPhoneEditing(true); phoneViewRef.current = false }
@@ -2922,6 +2925,8 @@ export default function Canvas() {
             {!boardDrawn && !asEmbed && <SlateLoading fill={false} />}
             {/* and past its limit (start-wait.mjs), over the loading mark: what happened, and Try again */}
             {!boardDrawn && !asEmbed && openStalled && <StartStalled fill={false} {...(openStalled !== true && { line: openStalled })} />}
+            {/* an embed: the same two, until its first note can be seen */}
+            {asEmbed && !overlayKind && <EmbedOpening key={`opening-${id}`} canvas={canvasRef} drawn={boardDrawn && !boardSettling} stalled={openStalled} />}
             {/* and a board still being drawn says so, until its lanes and cards land */}
             {boardSettling && !asEmbed && <SlateLoading fill={false} label={BOARD_SETTLING_LINE} />}
             {/* Dot voting and the shared timer, and a private round of ideas, at the top of the canvas while either is on

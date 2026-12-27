@@ -215,3 +215,50 @@ test('what stays as it was: a library presentation, a course, the 3D view, a qui
   expect.soft(solid, '3D was on the screen').toBe(true)
   expect.soft(copy, 'the check was its copy').toBe(true)
 })
+
+/** In the page: what the frame shows from one painted picture to the next, 'words' (a line that says it opens), 'notes', 'both' or 'nothing'. */
+const watchOpening = () => {
+  const seen = window.__opening = []
+  const look = () => {
+    const canvas = document.querySelector('#slateCanvas'), note = canvas?.querySelector('[data-node-id]')
+    const notes = Boolean(note && getComputedStyle(canvas).visibility !== 'hidden')
+    const words = Boolean(document.body && [...document.querySelectorAll('[role="status"], #sb-boot')].some((el) => /Opening your slate/.test(el.textContent) && el.checkVisibility({ visibilityProperty: true })))
+    const shows = notes && words ? 'both' : notes ? 'notes' : words ? 'words' : 'nothing'
+    if (seen.at(-1)?.shows !== shows) seen.push({ shows, at: Math.round(performance.now()) })
+    requestAnimationFrame(look)
+  }
+  requestAnimationFrame(look)
+}
+for (const [what, width, height] of [['large', 1280, 900], ['large', 640, 360], ['large', 390, 700], ['five columns', 640, 360]]) {
+  test(`${what}, ${width} wide, on a slow computer: the opening line stays until the first note, never an empty frame`, async ({ browser }) => {
+    const visitor = await browser.newContext({ viewport: { width, height } })
+    await visitor.addInitScript(watchOpening)
+    const page = await visitor.newPage(), devtools = await visitor.newCDPSession(page), pictures = []
+    await devtools.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+    devtools.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
+      pictures.push({ data, at: metadata.timestamp * 1000 })
+      devtools.send('Page.screencastFrameAck', { sessionId }).catch(() => {})
+    })
+    await devtools.send('Page.startScreencast', { format: 'jpeg', quality: 60, everyNthFrame: 1 })
+    await page.goto(`${ORIGIN}/canvas/${made[what].shareId}/-/embed`, { waitUntil: 'commit' })
+    await page.waitForFunction(() => window.__opening?.at(-1)?.shows === 'notes', null, { timeout: 180000 })
+    await page.waitForTimeout(600)
+    await devtools.send('Page.stopScreencast')
+    const { seen, began } = await page.evaluate(() => ({ seen: window.__opening, began: performance.timeOrigin }))
+    const says = seen.findIndex(({ shows }) => shows === 'words'), first = seen.find(({ shows }) => shows === 'notes' || shows === 'both').at
+    const lasted = (which) => Math.max(0, ...seen.map((one, i) => (i > says && one.shows === which ? (seen[i + 1]?.at ?? one.at) - one.at : 0)))
+    console.log(`OPENING ${what} ${width}`, JSON.stringify({ first, empty: lasted('nothing'), both: lasted('both'), seen }))
+    // a picture for every 100 ms: the last one painted by then
+    if (SHOTS) {
+      const { writeFileSync } = await import('node:fs')
+      for (let at = 0; at <= first + 500; at += 100) {
+        const shown = pictures.filter((one) => one.at - began <= at).at(-1)
+        if (shown) writeFileSync(`${SHOTS}/opening-${what.replace(' ', '-')}-${width}-${String(at).padStart(5, '0')}.jpg`, Buffer.from(shown.data, 'base64'))
+      }
+    }
+    await visitor.close()
+    expect(says, 'the line was there').toBeGreaterThan(-1)
+    expect.soft(lasted('nothing'), 'longest time (ms) with an empty frame after the line').toBeLessThan(150)
+    expect.soft(lasted('both'), 'longest time (ms) with the line over a drawn note').toBeLessThan(150)
+  })
+}
