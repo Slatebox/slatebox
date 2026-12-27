@@ -255,7 +255,7 @@ import { handsOver, makeAtom } from '../jotai/make.mjs'
 import SlateLoading from '../components/SlateLoading'
 import StartStalled from '../components/StartStalled'
 import { startWait, wasMadeHere } from '../../api/client/startWait'
-import { restoredSince } from '../../api/client/replaceSlate.mjs'
+import { restoredSays, restoredSince } from '../../api/client/replaceSlate.mjs'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
 import { guestByLink, openWithGuest } from '../../api/client/guest-by-link.mjs'
 import { onceHandedOver } from '../../api/client/coming-over.mjs'
@@ -1161,7 +1161,7 @@ export default function Canvas() {
             if (slate.current && /^onNodes?(Added|Deleted|ImageChanged)$/.test(String(pkg?.type ?? ''))) contextuallySetSlate(slate.current)
             // An earlier version was restored on another page while this one was open: whoever was writing in a note it doesn't have sees why the note is gone.
             if (!asEmbed && restoredSince(pkg, askedAt.current)) {
-              setGlobalMessage({ visible: true, severity: 'info', autoHide: 8000, text: 'An earlier version of this slate was restored.' })
+              setGlobalMessage({ visible: true, severity: 'info', autoHide: 8000, text: restoredSays(pkg) })
             }
             break
           }

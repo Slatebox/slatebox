@@ -60,6 +60,8 @@ export default function SlateSnapshots({
   const [held, setHeld] = React.useState({ board: false, cards: [] })
   const board = Boolean(boards) || held.board
   const recent = manage && (emptied || !board)
+  // how many notes each version kept before notes went brings back, counted as the list arrives
+  const [counts, setCounts] = React.useState({})
   const [snapPage, setSnapPage] = React.useState(0)
   const [failed, setFailed] = React.useState('')
   const restoring = React.useRef(false)
@@ -80,6 +82,7 @@ export default function SlateSnapshots({
       // let existing = cloneDeep(snapshots);
       const allSnaps = getSnaps.snaps // [...existing, ...getSnaps.snaps];
       setLoading(false)
+      setCounts(countsOf(allSnaps, cardsOn(getSnaps.cards ?? [])))
       setSnapshots(allSnaps)
     } else {
       setSnapshots([])
@@ -98,7 +101,7 @@ export default function SlateSnapshots({
   }, [snapPage, open])
 
   // eslint-disable-next-line react/no-unstable-nested-components
-  function SlateSnap({ slateSnapshot, onSlateClicked }) {
+  function SlateSnap({ slateSnapshot, onSlateClicked, off = false }) {
     const id = Random.id()
     useEffect(() => {
       async function create() {
@@ -140,11 +143,9 @@ export default function SlateSnapshots({
         sx={{
           height: 'inherit',
           width: 'inherit',
-          cursor: 'pointer',
+          cursor: off ? 'default' : 'pointer',
           transition: 'all 200ms',
-          '&:hover': {
-            transform: 'scale(1.3)',
-          },
+          ...(off ? { opacity: 0.5 } : { '&:hover': { transform: 'scale(1.3)' } }),
         }}
       />
     )
@@ -153,7 +154,7 @@ export default function SlateSnapshots({
   // One step of this person's own, as a style is: here, in the room for everyone who has the slate open, and in the next save.
   // One at a time: true once it is drawn, false for a click while another is under way. The server is asked first whether they
   // may still edit the slate: a version drawn without that would stand on this page alone.
-  const restore = async (doc) => {
+  const restore = async (doc, more) => {
     if (restoring.current) return false
     restoring.current = true
     try {
@@ -161,7 +162,7 @@ export default function SlateSnapshots({
       const may = Meteor.status().connected ? await mayEdit().catch((error) => { if (error?.error !== 'invocation-failed') throw error; return null }) : null
       if (may === null) throw new Error('You are offline. Restore this version once you are back online.')
       if (!may) throw new Error('You can no longer edit this slate, so the version was not restored.')
-      await replaceInOwnStep(slate.v2, doc(), 'restored')
+      await replaceInOwnStep(slate.v2, doc(), 'restored', [], more)
       slate.restored = true // (once it is drawn: its save, a moment later, says what could not be kept: saveSlateLite.js)
       mirrorLoadedOptions(slate, slate.v2)
       onRestored()
@@ -171,7 +172,8 @@ export default function SlateSnapshots({
     }
   }
   // (kept before notes went: those come back, and nothing that stands is touched)
-  const cards = () => new Set([...held.cards, ...cardIds(boards ?? [])])
+  const cardsOn = (theirs) => new Set([...theirs, ...cardIds(boards ?? [])])
+  const cards = () => cardsOn(held.cards)
   const docOf = ({ snapshot, kept, gone }) => {
     const now = exportForSave(slate)
     if (kept === 'emptied') return { ...now, nodes: notesPutBack(now.nodes, JSON.parse(snapshot).nodes, gone ?? [], cards()) }
@@ -179,18 +181,24 @@ export default function SlateSnapshots({
     return { ...doc, nodes: withAnswersOf(now.nodes, doc.nodes) }
   }
   /** What a version kept before notes went says of itself: how many of them come back. */
-  const countOf = ({ snapshot, gone }) => comingBack(exportForSave(slate).nodes, JSON.parse(snapshot).nodes, gone ?? [], cards()).length
+  const countOf = ({ snapshot, gone }, onBoards = cards()) => comingBack(exportForSave(slate).nodes, JSON.parse(snapshot).nodes, gone ?? [], onBoards).length
+  const countsOf = (versions, onBoards) => Object.fromEntries(versions.filter(({ kept }) => kept === 'emptied').map((version) => {
+    try { return [version._id, countOf(version, onBoards)] } catch { return [version._id, null] } // (one that can't be read says so when it is pressed)
+  }))
+  const nothingIn = ({ _id }) => counts[_id] === 0
   const saysOf = (version) => {
-    if (version.kept !== 'emptied') return ''
-    const count = countOf(version)
+    const count = counts[version._id] ?? null
+    if (count === null) return ''
     if (!count) return ' · its notes are all here'
     return count === 1 ? ' · 1 note comes back' : ` · ${count} notes come back`
   }
   const restoreRecent = async (version) => {
     setFailed('')
-    if (version.kept === 'emptied' && !countOf(version)) return
+    const emptiedOne = version.kept === 'emptied'
     try {
-      await restore(() => docOf(version))
+      // (a teammate may have put them back since the list came)
+      if (emptiedOne && !countOf(version)) { setCounts((had) => ({ ...had, [version._id]: 0 })); return }
+      await restore(() => docOf(version), emptiedOne ? { notesBack: true } : {})
     } catch (error) {
       setFailed(error.reason || error.message || 'This version could not be restored. Reload the page and try again.')
     }
@@ -301,9 +309,11 @@ export default function SlateSnapshots({
                   {snapshots.map((ssnap) => (
                     <ImageListItem
                       key={ssnap._id}
-                      sx={{ cursor: 'pointer', overflow: 'hidden' }}
+                      aria-disabled={nothingIn(ssnap) || undefined}
+                      sx={{ cursor: nothingIn(ssnap) ? 'default' : 'pointer', overflow: 'hidden' }}
                     >
                       <SlateSnap
+                        off={nothingIn(ssnap)}
                         slateSnapshot={ssnap.snapshot}
                         onSlateClicked={() => {
                           restoreRecent(ssnap)

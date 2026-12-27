@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { versionOnto } from "../web/app/imports/api/client/slate-load-slices.mjs";
-import { replaceInOwnStep, restoredSince } from "../web/app/imports/api/client/replaceSlate.mjs";
+import { replaceInOwnStep, restoredSays, restoredSince } from "../web/app/imports/api/client/replaceSlate.mjs";
 import { protectedOptions } from "../web/app/imports/api/common/protected-options.mjs";
 import { MAKERS_WORDS } from "../web/app/imports/api/common/makers-words.mjs";
 import { canonicalSlate, slateFromCanonical } from "../web/app/server/attestations/canonical.mjs";
@@ -76,13 +76,12 @@ test("what the room is sent of a version has none of the maker's words, signed o
 test("both lists of versions restore that way, one at a time, and say when a version can't be restored", () => {
   const read = (path) => readFileSync(new URL("../web/app/imports/ui/" + path, import.meta.url), "utf8");
   const panel = read("components/slate/SlateSnapshots.jsx");
-  assert.match(panel, /if \(restoring\.current\) return false[\s\S]*await mayEdit\(\)[\s\S]*if \(!may\) throw[\s\S]*replaceInOwnStep\(slate\.v2, doc\(\), 'restored'\)[\s\S]*finally/);
+  assert.match(panel, /if \(restoring\.current\) return false[\s\S]*await mayEdit\(\)[\s\S]*if \(!may\) throw[\s\S]*replaceInOwnStep\(slate\.v2, doc\(\), 'restored', \[\], more\)[\s\S]*finally/);
   // its save says what could not be kept: marked only once the version is drawn, so a restore that fails marks nothing
   assert.match(panel, /await replaceInOwnStep\(.*\)\n\s*slate\.restored = true/);
   assert.equal(panel.split('slate.restored = true').length, 2);
   assert.match(panel, /onRestore=\{\(json\) => restore\(\(\) => versionOnto\(slate, json\)\)\}/);
   assert.match(panel, /restoreRecent\(ssnap\)/);
-  assert.match(panel, /await restore\(\(\) => docOf\(version\)\)/);
   // the version's security properties are written only once it is drawn
   // a failed one leaves the list where it is, to try again
   assert.match(read("components/slate/SignedOffVersions.jsx"), /catch \(error\) \{\s*setFailed\(error\.reason \|\| error\.message\)\s*\} finally/);
@@ -103,9 +102,25 @@ test("who reads that an earlier version was restored: whoever had the slate open
   assert.equal(told(at - 60_000, { ...restore, data: { action: "undo" } }), false, "somebody's undo");
   assert.equal(told(at - 60_000, { type: "onNodeAdded", data: {}, timestamp: at }), false);
   assert.equal(told(at, { ...restore, timestamp: undefined }), true, "a change without a time is told rather than left out");
+  assert.equal(restoredSays(restore), "An earlier version of this slate was restored.");
   const canvas = readFileSync(new URL("../web/app/imports/ui/pages/Canvas.jsx", import.meta.url), "utf8");
+  assert.match(canvas, /restoredSince\(pkg, askedAt\.current\)\) \{\s*setGlobalMessage\(\{[^\n]*text: restoredSays\(pkg\) \}\)/);
   assert.match(canvas, /if \(!asEmbed && restoredSince\(pkg, askedAt\.current\)\) \{\s*setGlobalMessage\(/);
   // asked for before the server answers, so a restore made while it answers is told too
   assert.match(canvas, /askedAt\.current = Date\.now\(\)\s*let getSlate = await startWait\('open'/);
   assert.match(canvas, /askedAt\.current = 0\s*await loadSlate\(kept\.slateBase, false, false, true\)/);
+});
+
+test("notes that were removed are put back: a teammate reads just that, not that the slate is an earlier version now", async () => {
+  const sent = [];
+  const engine = { nodes: { allNodes: [] }, ownStep: (draw) => draw(), invoker: { onSlateReplaced() {} }, broadcast: (type, data) => sent.push({ type, data, timestamp: 2 }) };
+  await replaceInOwnStep(engine, { nodes: [note("a", "Back")] }, "restored", [], { notesBack: true });
+  await replaceInOwnStep(engine, { nodes: [note("a", "Then")] }, "restored", [], {});
+  assert.deepEqual(sent.map((pkg) => [restoredSince(pkg, 1), restoredSays(pkg)]), [[true, "Notes that were removed are back on this slate."], [true, "An earlier version of this slate was restored."]]);
+  const panel = readFileSync(new URL("../web/app/imports/ui/components/slate/SlateSnapshots.jsx", import.meta.url), "utf8");
+  assert.match(panel, /await restore\(\(\) => docOf\(version\), emptiedOne \? \{ notesBack: true \} : \{\}\)/);
+  // counted as the list arrives, not at every drawing of the panel; one with nothing left in it can't be pressed
+  assert.equal(panel.split("countOf(").length - 1, 2, "for the list, and once more at the press");
+  assert.match(panel, /setCounts\(countsOf\(allSnaps, cardsOn\(getSnaps\.cards \?\? \[\]\)\)\)/);
+  assert.match(panel, /aria-disabled=\{nothingIn\(ssnap\) \|\| undefined\}/);
 });
