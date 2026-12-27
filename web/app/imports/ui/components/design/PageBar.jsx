@@ -21,6 +21,7 @@ import { missingPicturesWords } from '../../common/slatePicture.mjs'
 import { inSight, showPage } from '../../common/showPage.mjs'
 import { selectPage } from '../../common/addPage.mjs'
 import executeSlateOperations from '../../../api/client/executeSlateOperations'
+import { standing } from '../../../api/client/photoSteps.mjs'
 import { notesNow, tryOn } from '../../../api/client/tryOn.mjs'
 import ColorInput from '../../common/ColorInput'
 import { SEND_LABEL, canSendFile, sendFiles } from '../../../api/client/send-link.mjs'
@@ -171,7 +172,7 @@ export default function PageBar({ slate, nodes, mode, layer, barRef, noteRect, p
   const [problem, setProblem] = React.useState('')
   const [, redraw] = React.useState(0)
   const anchors = React.useRef({})
-  const stored = (v2?.getAllNodes?.() ?? []).map((node) => ({ options: node.options }))
+  const stored = (v2?.getAllNodes?.() ?? []).map((node) => ({ options: standing(node) }))
   const pages = readPages(stored)
   const picked = readSelected(stored, nodes.map((node) => node.options?.id ?? node.id), pages)
   const page = picked?.kind === 'page' ? picked.page : null
