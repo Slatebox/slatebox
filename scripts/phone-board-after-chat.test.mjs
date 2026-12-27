@@ -42,6 +42,6 @@ test('a view that was only covered, a person\'s own view, a proposal on show and
 
 test('the canvas asks it when its height changes and its width does not', () => {
   const observer = hook.slice(hook.indexOf('let tall = '), hook.indexOf('observer?.observe(element)'))
-  assert.match(observer, /const held = viewIsTheirs \|\| Boolean\(shown\.current \|\| element\.querySelector\('\[data-workshop-draft\]'\)\)/)
+  assert.match(observer, /const held = viewIsTheirs \|\| stays \|\| Boolean\(shown\.current \|\| element\.querySelector\('\[data-workshop-draft\]'\)\)/)
   assert.match(observer, /if \(fitsTaller\(\{ width: next, from: was, to: tall, kept: framed\(\) === fitted, held \}\)\) fitSoon\(\)/)
 })

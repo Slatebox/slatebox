@@ -769,8 +769,9 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       tall = element.clientHeight
       if (live.current !== board) return
       if (next === width) {
-        // The same width and more height, on a phone: the conversation closed under the board (fitsTaller).
-        const held = viewIsTheirs || Boolean(shown.current || element.querySelector('[data-workshop-draft]'))
+        // The same width and more height, on a phone: the conversation closed under the board (fitsTaller). A view that is
+        // where a Keep left it stays there, as on a change of width.
+        const held = viewIsTheirs || stays || Boolean(shown.current || element.querySelector('[data-workshop-draft]'))
         if (fitsTaller({ width: next, from: was, to: tall, kept: framed() === fitted, held })) fitSoon()
         return
       }
