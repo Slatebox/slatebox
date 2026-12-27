@@ -3,7 +3,7 @@
 // a slate has a page or a design is asked for (useDesignTalk.mjs). Pure: the slate, the server and the clock come in as `host`,
 // so scripts/design-pane.test.mjs runs all of it without a browser.
 //
-// host: { shareId, nodes() as stored, selected() → ids or null, pageInView() → id or null, can, kit() → the brand kit,
+// host: { shareId, nodes() as stored, selected() → ids or null, pageInView() → id or null, can, kit() → the brand kit, logo() → the logo in it as a photo of theirs { name, url, width, height }, or null,
 //   apply(plans, label) one own step, undo(), canUndo(), mark() the slate as it is, to know whether it has changed since, settled(),
 //   named(name) the slate's name, or gives it another, called(name) names one nobody named,
 //   keep(id, n, label) saves a design of a run, look(box) brings a box into view, choose(id) selects a page, call(method, ...args), say(turnId, reply),
@@ -102,7 +102,7 @@ export function createDesignTalk(host) {
     const nodes = host.nodes(), pages = readPages(nodes), ids = landed ? [landed] : host.selected()
     return { nodes, pages, selected: ids ? readSelected(nodes, ids, pages) : null, page: landed ?? host.pageInView() }
   }
-  const run = (id, input, { nodes, pages }, { target, named, kit = null }) => runDesignAction(id, input, { slate: { nodes }, pages, target, named, kit, can: host.can, slots: true, now: host.now?.() ?? new Date() })
+  const run = (id, input, { nodes, pages }, { target, named, kit = null, logo }) => runDesignAction(id, input, { slate: { nodes }, pages, target, named, kit, logo, can: host.can, slots: true, now: host.now?.() ?? new Date() })
 
   // ("a bit more", "even bigger", right after a line was made bigger: that line again)
   function again_(words, at) {
@@ -279,6 +279,7 @@ export function createDesignTalk(host) {
   /** One action, read or pressed, on the slate as it is. */
   async function doIt(found, at, { turn, message }) {
     let out = run(found.id, found.input, at, found)
+    if (out?.need === 'logo') out = run(found.id, found.input, at, { ...found, logo: await host.logo?.() ?? null })
     if (out?.need === 'brand') out = run(found.id, found.input, at, { ...found, kit: await host.kit() })
     if (!out) return null
     const calendar = !found.named && out.ops?.length && message ? clashes(at.nodes, out.plans ?? [out.ops]) : null

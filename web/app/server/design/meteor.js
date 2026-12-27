@@ -18,6 +18,14 @@ import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { addRemovalHooks } from '../removal-hooks.mjs'
 import { createRunStore } from './run-store.mjs'
 import { createDesignRuns } from './runs.mjs'
+import { LOGO_BYTES, createTeamLogo } from './team-logo.mjs'
+import { OrganizationSettings } from '../../imports/api/common/models'
+import { currentLogo } from '../../imports/api/common/brandSettings.mjs'
+import { classCopyMark } from '../classroom/outside-search-meteor.js'
+import { readStoredObject, storedFileKey } from '../common/fileStore'
+import { fetchPublicImage } from '../common/safe-fetch.mjs'
+import { renderSvgToPng } from '../common/render-svg.mjs'
+import { photoStore } from '../photos/store'
 
 const DesignRuns = new Mongo.Collection('designRuns')
 const store = createRunStore(DesignRuns.rawCollection())
@@ -39,6 +47,16 @@ async function routeOf(userId, step) {
 
 // one try each: the run has its own second tries, and its own money to keep to
 const ask = (step, request, { userId, signal, timeoutMs }) => req({ feature: FEATURES[step], ...request, userId, signal, timeoutMs, infraRetries: 0, shapeRetries: 0, maxResponseValidationRetries: 0 })
+
+/** The logo in this person's own team's brand kit, as a photo of theirs, or null (team-logo.mjs). */
+export const teamLogo = createTeamLogo({
+  loadUser: (id) => Meteor.users.findOneAsync({ _id: id }, { fields: { orgId: 1, isAnonymous: 1, classroom: 1 } }),
+  teamBrand: async (orgId) => ({ logo: currentLogo(await OrganizationSettings.find({ orgId, type: 'logo' }).fetchAsync(), 'squareLogo') }),
+  classCopy: async (of) => Boolean((await classCopyMark(of)).classCopy),
+  // (one from before logos were uploaded here is at an address of its own)
+  read: async (url) => { const key = storedFileKey(url); return key ? readStoredObject(key, LOGO_BYTES) : (await fetchPublicImage(url, { maxBytes: LOGO_BYTES, timeoutMs: 8000 })).bytes },
+  draw: renderSvgToPng, photos: photoStore,
+})
 
 const runs = createDesignRuns({
   store,

@@ -140,6 +140,8 @@ const SAYS = [
   say('background', 'page', `(?:an? )?${COLOR} background`, ({ color }) => oneColor(color) && { color: oneColor(color).hex, said: color }),
   say('ownPhoto', 'page', '(?:put|use|add) (?:our|my|a|one of our|one of my)(?: own)? (?:photo|picture)s? (?:behind (?:it|everything|the words|this)|as the background|in the background)', () => ({ behind: true })),
   say('ownPhoto', 'page', '(?:use|add|put(?: in)?|upload|insert) (?:our|my|his|her|their|one of (?:our|my|his|her|their)|some of (?:our|my|his|her|their))(?: own)? (?:photo|picture)s?(?: (?:on|to|in|for) (?:it|this|the page|here))?'),
+  // (the logo of their team's brand kit goes on without a file; this is for another one)
+  say('ownPhoto', 'page', '(?:choose|pick|use|upload|add|take) (?:an?|another|a (?:different|new)|my own|our own|the) logo file', () => ({ logo: true, file: true })),
   // a logo is a picture they have, never the words "our logo"
   say('ownPhoto', 'page', `(?:use|add|put(?: in)?|place|include|upload|insert|show) (?:our|my|his|her|their|the) (?!words? |text )(?:[\\p{L}'’-]+ ){0,2}logo(?: (?:on|to|in|at|onto|for) (?:it|this|there|here|(?:the|a|this) .{2,40}))?`, () => ({ logo: true })),
   say('findPicture', 'page', '(?:find|look for|search for|get)(?: me| us)? (?:an? |some )?(?:picture|photo|image)s? (?:of|with|showing) (?<query>.{2,60})', ({ query }) => ({ query })),

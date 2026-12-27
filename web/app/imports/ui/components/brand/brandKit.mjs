@@ -26,7 +26,7 @@ export const LOGO_TYPES = Object.freeze([
   {
     key: 'squareLogo',
     name: 'Square logo',
-    use: 'Shown in the corner of every presentation your team publishes.',
+    use: 'Shown in the corner of every presentation your team publishes, and put on a design when someone asks for your logo.',
     used: true,
   },
   {

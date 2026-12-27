@@ -8,7 +8,7 @@
 //   → { takes: [{ id, name, ops }], say }          beside the page, to choose from
 //   → { run: { kind, … } }                         a design drawn again, or a choice between three
 //   → { agent: { does } }                          words or a drawing somebody has to think of
-//   → { card, props }, { need }, { ask, choices }, { say }   a card, the brand kit, a question, or an answer with nothing changed
+//   → { card, props }, { need }, { ask, choices }, { say }   a card, the brand kit or the team's logo, a question, or an answer with nothing changed
 import { contrast } from '../note-style.mjs'
 import { designDrawingOf } from '../design-art/brief.mjs'
 import { findFonts, fontNamed, goesWith } from './fonts/find.mjs'
@@ -21,7 +21,8 @@ import { PANEL, VEIL, linesOn, partsChanged, pieceOf, sizeMark, sizesRenamed } f
 import { refit } from './refit.mjs'
 import { CONTACT, bareContacts, dayFirst, isDayFirst, pieceOn, capital, daysIn, daysOn, meantOf, pairOn, partIs, placeInside, placeOn, readFacts, isSite, replyAnew, replyOn, replyTo, same, sameKind, timeAnew, timesIn, timesOn } from './facts.mjs'
 import { gridOf, isPlain, stretchedTo } from './paint-grid.mjs'
-import { inkOf as lettersOf, lineOn, readsStill, roomSaid, safeOf, setterOf } from './room.mjs'
+import { inkOf as lettersOf, lineOn, logosOn, readsStill, roomSaid, safeOf, setterOf } from './room.mjs'
+import { photosPlan } from '../photos/photos.mjs'
 import { alone } from './alone.mjs'
 import { writtenLike } from './heard.mjs'
 
@@ -782,9 +783,16 @@ const ACTS = {
   },
 
   findPicture: ({ input }) => ({ card: 'pictures', props: { query: input.query } }),
-  ownPhoto({ input, page }) {
+  ownPhoto({ input, page, pages, nodes, logo }) {
     // (the design's own place for a logo, when it has one that is empty)
     const place = input.logo && page.parts.find((o) => o.slot === 'logo' && !o.isLocked)
+    // the logo in their team's brand kit goes on at once, with which one it is; without one, or for another, they choose a file
+    if (input.logo && !input.file && logo === undefined) return { need: 'logo' }
+    if (input.logo && !input.file && logo) {
+      if (!place && page.parts.some(isLogo)) return { say: 'There is a logo on it already. Drag it where you want it, or say “choose a logo file” for another.' }
+      const photo = { ...logo, alt: 'Logo' }, on = place ? { places: [{ boxes: [], into: [place.id] }], say: `Your logo is on the ${spoken(page.name)}.` } : logosOn(pages, page.id, photo, (box, one) => besidePage(nodes, one, box))
+      return { ops: on.places.flatMap((one) => photosPlan([photo], one).operations), say: `${on.say} It is “${logo.name}” from your team’s brand kit. For another one, press Undo and say “choose a logo file”.` }
+    }
     return { card: 'photos', props: { page: page.id, ...(input.behind && { behind: true }), ...(input.logo && { logo: true }), ...(place && { note: place.id }) } }
   },
   swap: ({ input, notes }) => (notes[0]?.isLocked ? LOCKED : { card: input.other ? 'pictures' : 'photos', props: { note: notes[0].id, ...(input.other && { query: input.other }) } }),

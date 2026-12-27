@@ -29,7 +29,7 @@ import { ChatUnavailable } from './ai/exec-chat.mjs'
 import { abortWords } from './ai/abort-words.mjs'
 import settledDesign from '../../imports/api/common/design/settled.mjs'
 import { designOf, plainDesign } from '../../imports/api/common/design/request.mjs'
-import { designRuns, startDesign } from '../design/meteor'
+import { designRuns, startDesign, teamLogo } from '../design/meteor'
 import { holds, placeOn } from '../design/runs.mjs'
 import { KEEP_WHY } from '../../imports/api/common/conversation-preview.mjs'
 import { designContext } from '../exec/design-draft.mjs'
@@ -883,6 +883,13 @@ Meteor.methods({
     const answer = await designRuns.pick({ id, userId: this.userId, n })
     if (!answer) throw new Meteor.Error('unavailable', 'Those designs are no longer here. Ask for them again.')
     return answer
+  },
+  // "Put our logo on it": the logo in their team's brand kit, or null (they choose a file). A guest has none and a class slate gets none.
+  async 'canvasConversation.teamLogo'(shareId) {
+    if (!this.userId || !designHere()) return null
+    this.unblock()
+    const board = await resolve(shareId, this.userId)
+    return teamLogo({ userId: this.userId, slateId: board._id })
   },
   // Three more of what was asked for: a request of its own. like: the number of the one they are to be in the spirit of.
   async 'canvasConversation.designMore'(shareId, id, like = null) {

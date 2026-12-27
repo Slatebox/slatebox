@@ -94,6 +94,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
       can: { cutOut: cutOutHere() }, cutOut: askCutOut, phone: () => props.current.phone, made: () => props.current.made?.() ?? null,
       prepare: (plan) => SlateOperations.designReady?.(plan),
       kit: () => Meteor.callAsync('brand.get', {}).catch(() => ({ hasKit: false })),
+      logo: () => Meteor.callAsync('canvasConversation.teamLogo', shareId).catch(() => null),
       call: (method, ...args) => told(args[1], () => Meteor.callAsync(method, ...args)),
       watch: watchDesign, change: setState,
       // (once the reply it is said under is there, and nothing else is being asked)
