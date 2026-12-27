@@ -42,6 +42,8 @@ async function open(page, { gpu = true, step = STEP } = {}) {
 
 /** Wait until the view has been still for a second (viewBox and layer). */
 async function rest(page) {
+  // Still from now on: a stillness counted before (the open's own rest) would end the wait before a flight just asked for has begun.
+  await page.evaluate(() => { window.__gcRest = null })
   await page.waitForFunction(() => {
     const svg = document.querySelector('.sbp-host .sbp-canvas svg')
     const v = (svg?.getAttribute('viewBox') || '') + '|' + (svg?.parentNode?.style?.transform || '')
