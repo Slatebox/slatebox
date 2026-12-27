@@ -1,6 +1,7 @@
 // Loads the slate an action names and checks the caller may read it, or write it.
 // The rule is the one authorizeTokenForSlate applies; it is not repeated per action.
-// What the caller may do there (role, canEdit, isOwner ...) is left on ctx.access for the read.
+// What the caller may do there (role, canEdit, isOwner ...) is left on ctx.access for the read, and the slate as it is stored on
+// ctx.stored, for what the server works out of it alone (grading an answer: learn.mjs); nobody is answered with it.
 import { problem } from './errors.mjs'
 import { tokenLike } from './principal.mjs'
 import { slateForReader } from '../common/slate-for-reader.mjs'
@@ -39,6 +40,7 @@ export const loadSlate = (write) => async (principal, input, ctx) => {
   )
   if (authorized) {
     ctx.access = access
+    ctx.stored = slate
     return slateForRead(slate, access, ctx)
   }
   // A visitor reads public slates only, and learns nothing about any other.

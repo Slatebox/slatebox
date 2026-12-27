@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict'
 import { after, beforeEach, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { LEFT_OUT_OF_COPY } from '../web/app/imports/api/common/copy-left-out.mjs'
 import { meteor } from './meteor-stubs.mjs'
 meteor.mock('server/exec/meteor', { createMeteorExec: () => ({}), ensureExecCollections() {}, execLimits: () => ({}), readSlateByShareId: async () => null, audienceOf: async () => null })
 meteor.mock('server/common/rawMongoSearch', { default: async (collection, query, op) => { const rows = await collection.rawCollection().find(query).toArray(); return op === 'count' ? rows.length : rows } })
@@ -31,7 +32,7 @@ const set = { by: 'own', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }
 const quiz = (lie) => ({ version: 1, title: 'Guess', lanes: ['tray', 'yes', 'no'].map((id) => ({ id, label: id })), cards: ['chip', 'chip2'].map((id) => ({ id, label: id, laneId: lie })),
   quiz: { mode: 'practice', tray: 'tray', questions: [{ qid: 'q', prompt: 'Well?', lanes: ['yes', 'no'], cards: ['chip', 'chip2'] }] },
   behaviour: { version: 1, rev: 1, rules: [
-    { id: 'a', kind: 'answer', on: true, severity: 'warn', set, questions: [{ qid: 'q', type: 'match', keyRef: 'k1' }] },
+    { id: 'a', kind: 'answer', on: true, severity: 'warn', set, questions: [{ qid: 'q', type: 'match', keyRef: 'k1', explain: 'Because of the giraffe' }] },
     { id: 'r', kind: 'reveal', on: true, severity: 'warn', set, after: 'all-placed', notes: ['answer'] }] } })
 // a board that nobody answers for themselves: what it keeps back is everybody's once it is played
 const retro = (lie) => { const board = quiz(lie); return { ...board, behaviour: { ...board.behaviour, rules: [{ ...board.behaviour.rules[1], notes: ['other'] }] } } }
@@ -53,6 +54,7 @@ const as = (userId) => ({ userId, connection: { id: `c-${userId}`, clientAddress
 const open = (userId, id = 'quiz') => meteor.call('slates.open', as(userId), { shareId: `share${id}` })
 const boards = async (userId, id = 'quiz') => { const page = await meteor.subscribe('creativeSlates.state', { userId }, `share${id}`); page.stop(); return page.docs }
 const caller = (userId) => ({ kind: userId === 'gus' ? 'guest' : 'person', userId, tokenId: null, tokenName: null, scopes: ['slates:read', 'slates:write', 'projects:read'] })
+const program = (userId) => ({ kind: 'agent', userId, tokenId: `t-${userId}`, tokenName: 'Helper', scopes: ['slates:read', 'slates:write'] })
 const run = async (userId, id, input) => (await registry.run(caller(userId), id, { shareId: 'sharequiz', ...input }, { inPage: true })).body
 const lie = (value) => { const all = []; const go = (one) => { if (one && typeof one === 'object') { if (Array.isArray(one.cards)) for (const card of one.cards) if (/^chip/.test(card?.id)) all.push(card.laneId); Object.values(one).forEach(go) } }; go(value); return [...new Set(all)] }
 const READERS = [null, 'gus', 'sue']
@@ -85,7 +87,9 @@ test('nor does its first picture, the picture of its link, or a copy a reader ma
   assert.ok(copy && JSON.stringify(copy).includes('Your turn'))
   assert.ok(!WORD.test(JSON.stringify(copy).replace(/Plain giraffes/g, '')), 'the copy')
   assert.deepEqual(lie(copy), ['tray'])
-  assert.equal(warnings.length, 1, 'whoever copies it is told that notes were left out')
+  assert.deepEqual(warnings, Object.values(LEFT_OUT_OF_COPY), 'whoever copies it is told that notes and reasons were left out')
+  const whole = await db.slates.findOne({ shareId: (await run('owner', 'slates.copy', {})).shareId })
+  assert.match(JSON.stringify(whole.creative.model), /Because of the giraffe/, 'whoever may edit it copies it with them')
 })
 
 test('a published presentation of it: whole for whoever may edit the slate, without those words for everybody else', async () => {
@@ -122,6 +126,24 @@ test('answered, its notes come for that reader alone, and what they placed stays
   assert.deepEqual(lie(done), ['tray'], 'and still says nothing of the author\'s try')
   assert.ok(saved.rev > start.rev)
   for (const who of [null, 'sue']) assert.doesNotMatch(JSON.stringify((await open(who)).slateBase.nodes), /quokka/i)
+})
+
+test('the reason beside a question: said by the grading once the answer is in, to a person and to a program, and there again later', async () => {
+  const pairs = { chip: 'yes', chip2: 'no' }, placements = [{ cardId: 'chip', laneId: 'yes', index: 0 }, { cardId: 'chip2', laneId: 'yes', index: 1 }]
+  await run('owner', 'learn.setKey', { keys: { k1: { pairs } } })
+  const before = (answer) => assert.doesNotMatch(JSON.stringify(answer), /giraffe/i)
+  const asked = { 'a guest': (id, input) => run('gus', id, input), 'a program': async (id, input) => (await registry.run(program('sue'), id, { shareId: 'sharequiz', ...input }, {})).body }
+  for (const [who, ask] of Object.entries(asked)) {
+    const start = await ask('learn.startAttempt', {}); before(start)
+    const saved = await ask('learn.answer', { attemptId: start.attemptId, rev: start.rev, placements }); before(saved)
+    before(await ask('learn.attempts', {}))
+    const done = await ask('learn.submit', { attemptId: start.attemptId })
+    assert.match(done.perQuestion[0].sentence, /Because of the giraffe$/, `${who} reads it`)
+    assert.match((await ask('learn.attempts', {})).attempts[0].perQuestion[0].sentence, /Because of the giraffe$/, `${who} reads it again later`)
+    before(await ask('learn.startAttempt', {}))
+  }
+  before((await open('gus')).slateBase.creative); before(await boards('gus'))
+  assert.match(JSON.stringify((await open('owner')).slateBase.creative.model), /Because of the giraffe/)
 })
 
 test('a board nobody answers for themselves is as it is stored; beside a quiz too', async () => {

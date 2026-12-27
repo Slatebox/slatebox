@@ -3,11 +3,17 @@
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
+import { LEFT_OUT_OF_COPY } from '../../imports/api/common/copy-left-out.mjs'
+import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { copyAllowed } from '../../imports/api/common/viewer-copy.mjs'
+import { holdsExplanations } from '../common/quiet-boards.mjs'
 import { holdsWaiting } from '../common/slate-for-reader.mjs'
 import { COPY_LEFT_OUT, slateForCopy } from '../common/copy-for-reader.mjs'
 import { deckForReader } from '../methods/hidden-decks.mjs'
 import { MAKERS_WORDS } from '../../imports/api/common/makers-words.mjs'
+
+// Whether a quiz on the slate has a reason beside a question, which a reader's copy goes without.
+const explained = (slate) => slateBoards(slate).some((board) => holdsExplanations(board.model.workshop))
 
 // What belongs to the source, not to a copy: its identity, sharing, links, counters and history.
 // `library` (a builder or review slate's mode) is the source's; `libraryOrigin` (the library item a
@@ -137,7 +143,7 @@ export default defineAction({
     // course's check being as every learner starts it. When that can't be told, there is no copy.
     try {
       const stored = deps.checkCopies ? await deps.checkCopies.start(found.slate) : found.slate, source = slateForCopy(stored)
-      return { source, presentation: presentation && deckForReader(presentation, stored), whole: false, leftOut: source !== stored }
+      return { source, presentation: presentation && deckForReader(presentation, stored), whole: false, leftOut: [...(source !== stored ? [COPY_LEFT_OUT] : []), ...(explained(found.slate) ? [LEFT_OUT_OF_COPY.explanations] : [])] }
     } catch { throw problem(503, 'try_again', 'This slate could not be copied. Try again in a moment.') }
   },
   async handler(principal, input, { deps, now, resource: { source, presentation, whole, leftOut } }) {
@@ -158,8 +164,8 @@ export default defineAction({
     // workshop's presentation is a snapshot of its own workshop and is copied by its own route.
     if (presentation && !presentation.workshop)
       await deps.copyPresentation(presentation, { shareId, sourceShareId: source.shareId, user, now: now(), whole })
-    // whoever copied it without its hidden notes is told so; an agent, what a whole copy holds that the slate still hides
-    const warnings = leftOut ? [COPY_LEFT_OUT] : principal.kind === 'agent' ? holdsWaiting(source) : []
+    // whoever copied it without its hidden notes, or the reasons of its quiz, is told so; an agent, what a whole copy holds that the slate still hides
+    const warnings = leftOut?.length ? leftOut : principal.kind === 'agent' ? holdsWaiting(source) : []
     return { shareId, revision: made.revision, ...(warnings.length && { warnings }) }
   },
 })

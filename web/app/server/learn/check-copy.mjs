@@ -12,6 +12,7 @@ import { revealDue } from 'slateboxjs/workshops/learn'
 import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { isCheck, startingBoard, submittedBoard, unansweredBoard } from '../../imports/api/common/learn/check-taking.mjs'
 import { waitingNotes, waitingOn } from '../../imports/api/common/waiting-notes.mjs'
+import { holdsExplanations, unexplainedBoard } from '../common/quiet-boards.mjs'
 import { slateForReader } from '../common/slate-for-reader.mjs'
 import { learnerOf } from './attempts.mjs'
 
@@ -40,17 +41,20 @@ export function asStarted(slate, start = startingBoard) {
 }
 
 /**
- * The slate without what its quizzes remember of whoever made them, or the same slate: the step before (undo), which has the
- * chips where they lay then, and the words of a note a quiz keeps back among the notes that were cards once (trades).
+ * The slate without what its quizzes say only to whoever made them, or the same slate: the reason beside a question, which the
+ * grading says once an answer is in (learn.submit) and the board never does; the step before (undo), which has the chips where
+ * they lay then; and the words of a note a quiz keeps back among the notes that were cards once (trades).
  */
 function withoutSteps(slate) {
-  const records = [slate.creative, ...Object.values(slate.boards || {})], quizzes = records.map((record) => record?.model?.workshop).filter(isCheck)
-  if (!quizzes.length) return slate
+  const records = [slate.creative, ...Object.values(slate.boards || {})], tells = (board) => isCheck(board) || holdsExplanations(board)
+  if (!records.some((record) => tells(record?.model?.workshop) || tells(record?.undo?.workshop))) return slate
+  const quizzes = records.map((record) => record?.model?.workshop).filter(isCheck)
   const kept = new Set(quizzes.flatMap(waitingOn))
   const clean = (record) => {
-    const { undo, trades, ...rest } = record ?? {}, leaves = undo && isCheck(rest.model?.workshop)
+    const { undo, trades, ...stays } = record ?? {}, leaves = undo && (tells(stays.model?.workshop) || tells(undo.workshop))
+    const reasons = holdsExplanations(stays.model?.workshop), rest = reasons ? { ...stays, model: { ...stays.model, workshop: unexplainedBoard(stays.model.workshop) } } : stays
     const said = Object.entries(trades ?? {}).filter(([, trade]) => kept.has(trade?.note?.options?.id) || trade?.lines?.some((line) => kept.has(line?.parentId) || kept.has(line?.childId)))
-    if (!leaves && !said.length) return record
+    if (!leaves && !reasons && !said.length) return record
     const left = Object.fromEntries(Object.entries(trades ?? {}).flatMap(([id, trade]) => (kept.has(trade?.note?.options?.id) ? [] : [[id, trade?.lines ? { ...trade, lines: trade.lines.filter((line) => !kept.has(line?.parentId) && !kept.has(line?.childId)) } : trade]])))
     return { ...rest, ...(undo && !leaves && { undo }), ...(trades && { trades: left }) }
   }

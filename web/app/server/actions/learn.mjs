@@ -50,7 +50,9 @@ const loadFor = (need) => async (principal, input, ctx) => {
     slate = found.slate
     canEdit = Boolean(found.canEdit)
   } else {
-    slate = await loadSlate(false)(principal, input, ctx)
+    // (graded as it is stored, as a person's is above: what a reader is given has no reason beside its questions)
+    const read = await loadSlate(false)(principal, input, ctx)
+    slate = ctx.stored ?? read
     canEdit = Boolean(ctx.access?.canEdit)
   }
   ctx.access = { ...(ctx.access || {}), canEdit }

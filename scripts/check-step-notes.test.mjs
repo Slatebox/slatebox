@@ -39,7 +39,7 @@ const WORD = /quokka|zanzibar|giraffe|tripled after/i
 const board = (more = {}) => ({ version: 1, title: 'Guess', lanes: ['tray', 'yes', 'no'].map((id) => ({ id, label: id })), cards: ['chip', 'chip2'].map((id) => ({ id, label: id, laneId: LIE })),
   quiz: { mode: 'practice', tray: 'tray', questions: [{ qid: 'q', prompt: 'Well?', lanes: ['yes', 'no'], cards: ['chip', 'chip2'] }] },
   behaviour: { version: 1, rev: 1, rules: [
-    { id: 'a', kind: 'answer', on: true, severity: 'warn', set: { by: 'own', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, questions: [{ qid: 'q', type: 'match', keyRef: 'k1' }] },
+    { id: 'a', kind: 'answer', on: true, severity: 'warn', set: { by: 'own', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, questions: [{ qid: 'q', type: 'match', keyRef: 'k1', explain: 'Reason beside it' }] },
     { id: 'r', kind: 'reveal', on: true, severity: 'warn', set: { by: 'own', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, after: 'all-placed', notes: ['answer'], ...more }] } })
 // the same board with nothing on it that somebody answers for themselves: where its cards lie is everybody's
 const plain = () => { const { behaviour, ...rest } = board(); return { ...rest, behaviour: { ...behaviour, rules: behaviour.rules.slice(1) } } }
@@ -162,7 +162,7 @@ test('nor does anything a learner\'s page can ask for answer with a word of it',
   await db.slates.updateOne({ _id: 'quiz' }, { $set: { 'options.infographic': { v: 2, provenance: { contentHash: 'h', look: { styleId: 'plain', layout: 'grid', frame: 'portrait' }, content: { title: 'Our year', keyMessage: 'So quokka sales tripled after all', sections: [], facts: [fact('f1', 'Quokka sales'), fact('f2', 'People')] } } } } })
   await db.slates.updateOne({ _id: 'quiz' }, { $set: { security: { v: 1, notes: { answer: { element: 'boundary' }, two: { element: 'process' } }, lines: {} } } })
   const kept = await db.slates.findOne({ _id: 'quiz' }), words = await db.comments.find({}).toArray()
-  const gave = [], read = new Set(), left = [], asked = new Set()
+  const gave = [], read = new Set(), left = [], asked = new Set(), reasons = new Set()
   for (const action of registry.list()) {
     const { id } = action
     if (!action.input?.properties?.shareId || !action.principals.includes('person')) continue
@@ -170,7 +170,8 @@ test('nor does anything a learner\'s page can ask for answer with a word of it',
     for (const userId of ['learner', 'other', 'editor']) for (const input of more[id] || [{}]) {
       let answer
       try { answer = (await registry.run(caller(userId), id, { shareId: 'sharequiz', ...input }, { inPage: true })).body } catch (error) { answer = `${error.message} ${JSON.stringify(error.details ?? '')}` }
-      const said = WORD.test(inside(answer) + await files())
+      const whole = inside(answer) + await files(), said = WORD.test(whole)
+      if (/Reason beside it/.test(whole)) { if (userId === 'editor') reasons.add(id); else gave.push(`${id} ${JSON.stringify(input)} ${userId}: the reason`) }
       asked.add(id)
       if (said) { if (userId === 'editor') read.add(id); else gave.push(`${id} ${JSON.stringify(input)} ${userId}`) }
     }
@@ -180,6 +181,7 @@ test('nor does anything a learner\'s page can ask for answer with a word of it',
     }
   }
   assert.deepEqual(left.sort(), NOT_ASKED)
+  assert.ok(reasons.size > 0, 'an editor reads the reason beside a question somewhere, or this would prove nothing')
   await registry.run(editor, 'votes.clear', { shareId: 'sharequiz' }, { inPage: true }); await db.agentSuggestions.deleteMany({}); await db.slates.updateOne({ _id: 'quiz' }, { $unset: { security: '', 'options.infographic': '' } })
   // these make a file drawn as its board shows it, for an editor too: with the words once a chip lies on every question
   const drawn = ['infographics.export', 'infographics.sendToCanva', 'slates.saveToCanva']
@@ -408,6 +410,9 @@ test('a learner starts with every chip in the tray, and a half finished answer c
   const lies = (docs) => docs.flatMap((doc) => (doc.model?.workshop?.cards ?? []).map((one) => one.laneId))
   const { checkStageView, startingBoard } = await import('../web/app/imports/api/common/learn/check-taking.mjs')
   assert.deepEqual(lies(await read('creativeSlates.state', 'learner', 'sharequiz')), ['tray', 'tray'])
+  // the reason beside a question is said once it is graded, never by the board
+  for (const way of [read('creativeSlates.state', 'learner', 'sharequiz'), open('learner'), meteor.call('presentations.stepSlate', as('learner'), { shareId: 'sharequiz' })]) assert.doesNotMatch(JSON.stringify(await way), /Reason beside it/)
+  for (const way of [read('creativeSlates.state', 'editor', 'sharequiz'), open('editor')]) assert.match(JSON.stringify(await way), /Reason beside it/)
   assert.deepEqual((await open('learner')).slateBase.creative.model.workshop.cards.map((one) => one.laneId), ['tray', 'tray'])
   // its author's own slate shows their chips where they left them
   assert.deepEqual(lies(await read('creativeSlates.state', 'editor', 'sharequiz')), [LIE, LIE])
