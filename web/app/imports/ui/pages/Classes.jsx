@@ -31,7 +31,7 @@ import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { signedInName } from '../classes/signed-in-name.mjs'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
-import { JOINING_NOTE, bothTookNote, deleteBothNote, saidNewNote, CARD_STOPPED_LINE, LINK_RENAMED, renumberedStaffNote, sameStaffNote, CONFIRM_GONE_QUESTION, DISCONNECT_QUESTION, REMOVE_STOPPED_QUESTION, WORK_GOES_FOR_ALL, classNameTyped, endClassLines, endedNote, endsElsewhereNote, removeFromClassQuestion, studentSlatesLine, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, unattendedNote, cardsBeforeNote, goneNote, notPrintedNote, printQuestion, printOpenNote, PRINT_OPEN_RELOAD, heldSlatesNote, namesWaitLine, namesWaitNote, renumberedNote, sameStudentNote, madePrivateNote, PRINT_BLOCKED, PRINT_STOPPED, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
+import { JOINING_NOTE, bothTookNote, deleteBothNote, saidNewNote, CARD_STOPPED_LINE, LINK_RENAMED, renumberedStaffNote, sameStaffNote, CONFIRM_GONE_QUESTION, DISCONNECT_QUESTION, REMOVE_STOPPED_QUESTION, WORK_GOES_FOR_ALL, classNameTyped, endClassAll, endClassLines, endedNote, endsElsewhereNote, removeFromClassQuestion, studentSlatesLine, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, unattendedNote, cardsBeforeNote, goneNote, notPrintedNote, printQuestion, printOpenNote, PRINT_OPEN_RELOAD, heldSlatesNote, namesWaitLine, namesWaitNote, renumberedNote, sameStudentNote, madePrivateNote, PRINT_BLOCKED, PRINT_STOPPED, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
 import { plainInputAttrs, secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const ATTEST = 'My school has authorized using Slatebox for my class.'
@@ -352,7 +352,8 @@ function EndClassDialog({ cls, onClose, onDone }) {
       <DialogContent data-end-class={cls.classId}>
         {problem && <Alert severity="warning" sx={{ mb: 2 }}>{problem}</Alert>}
         {!said && !problem && <CircularProgress size={20} />}
-        {lines && [lines.now, lines.later, lines.own, lines.slates, lines.last].filter(Boolean).map((line) => <Typography key={line} variant="body2" sx={{ mb: 1 }}>{line}</Typography>)}
+        {lines && [lines.now, lines.later, lines.own, lines.course, lines.steps, lines.others, lines.slates, lines.last].filter(Boolean).map((line) => <Typography key={line} variant="body2" sx={{ mb: 1 }}>{line}</Typography>)}
+        {said && endClassAll(said).map((list) => <ShowAll key={list.what} {...list} />)}
         {said && <TextField label="Type the class's name to end it" helperText={said.name} value={typed} onChange={(e) => setTyped(e.target.value)} fullWidth size="small" sx={{ mt: 1 }} disabled={busy} inputProps={plainInputAttrs} />}
       </DialogContent>
       <DialogActions>
@@ -360,6 +361,17 @@ function EndClassDialog({ cls, onClose, onDone }) {
         <Button type="submit" color="error" variant="contained" disabled={!ready}>{busy ? 'Ending…' : 'End class'}</Button>
       </DialogActions>
     </Dialog>
+  )
+}
+
+/** Every name of a list the window said only the first of. */
+function ShowAll({ what, names }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <Box sx={{ mb: 1 }} data-show-all={what}>
+      <Button size="small" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Show fewer' : `Show all ${names.length} ${what}`}</Button>
+      {open && <Box component="ul" sx={{ m: 0, pl: 3, maxHeight: 200, overflow: 'auto', typography: 'body2', overflowWrap: 'anywhere' }} tabIndex={0} aria-label={`All ${names.length} ${what}`}>{names.map((name, i) => <li key={i}>{name}</li>)}</Box>}
+    </Box>
   )
 }
 

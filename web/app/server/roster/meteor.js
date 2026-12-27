@@ -215,6 +215,8 @@ export const rosters = createRosterService({
     membershipStarting: (userId, orgId, { byRoster = false } = {}) => namedAccess.membershipStarting(userId, orgId, { byRoster }),
     forgetLeft: (userId, orgId) => namedAccess.forgetLeft(userId, orgId),
     keepClassMark,
+    // a class that ends: the rooms open on its slates end (rooms loads after the roster)
+    endRoomsOn: async (slateIds) => (await import('../rooms/meteor')).endRoomsOn(slateIds),
     // a page still open on one of their sessions says why it ended (sso/index.js endedSessions)
     sessionsEndWith: async (userId, text) => (await import('../sso')).rememberSessionsEnd(userId, text),
     async returned(userId, orgId) {

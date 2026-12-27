@@ -121,8 +121,28 @@ export function removeFromClassQuestion(name, { ownAccount = false, joined = tru
 }
 
 const listed = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
+// how many names a line of the window says; the rest are behind Show all (endClassAll)
+const NAMES_SAID = 5
+const someOf = (names) => (names.length > NAMES_SAID ? `${names.slice(0, NAMES_SAID).join(', ')} and ${names.length - NAMES_SAID} more` : listed(names))
+/** What becomes of a course the teacher made from the class's project. course: classes.ending's, or none. */
+function courseLines(course) {
+  if (!course) return { course: null, steps: null, others: null }
+  const { title, out, others } = course
+  return {
+    course: `Your course "${title}" stays yours: it keeps working as a project of its own, with the slates its steps use.`,
+    steps: out.length ? `${out.length === 1 ? 'One of its steps leaves the course, because its slate goes' : `${out.length} of its steps leave the course, because their slates go`} with the class: ${someOf(out)}.` : null,
+    others: others.length === 1
+      ? `Its step "${others[0].step}" uses a slate that belongs to ${others[0].owner}: it stays in the course as long as they leave it there.`
+      : others.length ? `${others.length} of its steps use slates that belong to others: ${listed(others.map(({ step, owner }) => `${step} (${owner})`))}. Each stays in the course as long as its owner leaves it there.` : null,
+  }
+}
+/** The lists the window's lines say only a part of, whole: what each Show all shows. */
+export const endClassAll = ({ slates, course } = {}) => [
+  { what: 'slates', names: slates?.names || [] },
+  { what: 'steps', names: course?.out || [] },
+].filter(({ names }) => names.length > NAMES_SAID)
 /** The window before a teacher ends a class: what happens now, what in 30 days, and which of their own slates go. ending: classes.ending. */
-export function endClassLines({ students = 0, ownAccounts = [], slates = { count: 0, names: [] } }) {
+export function endClassLines({ students = 0, ownAccounts = [], slates = { count: 0, names: [] }, course = null }) {
   const one = students === 1
   const { count, names } = slates
   return {
@@ -130,8 +150,9 @@ export function endClassLines({ students = 0, ownAccounts = [], slates = { count
     later: students > 0 ? `In 30 days: ${one ? 'their account and work are' : 'their accounts and work are'} deleted. ${WORK_GOES_FOR_ALL}` : 'In 30 days: the class is deleted.',
     own: ownAccounts.length ? `${listed(ownAccounts)} ${ownAccounts.length === 1 ? 'keeps their own account and slates' : 'keep their own accounts and slates'}.` : null,
     slates: count > 0
-      ? `${count === 1 ? 'One of your slates goes' : `${count} of your slates go`} with the class then, because a student wrote on ${count === 1 ? 'it' : 'them'} or may have: ${count > names.length ? `${names.join(', ')} and ${count - names.length} more` : listed(names)}. If you delete the team before then, ${count === 1 ? 'it goes' : 'they go'} at once. Your other slates in it move to My slates.`
-      : 'Your own slates in it stay yours: they move to My slates.',
+      ? `${count === 1 ? 'One of your slates goes' : `${count} of your slates go`} with the class then, because a student wrote on ${count === 1 ? 'it' : 'them'} or may have: ${someOf(names)}. If you delete the team before then, ${count === 1 ? 'it goes' : 'they go'} at once. Your other slates in it move to My slates.`
+      : `Your ${course ? 'other' : 'own'} slates in it stay yours: they move to My slates.`,
+    ...courseLines(course),
     last: 'This can\'t be undone.',
   }
 }

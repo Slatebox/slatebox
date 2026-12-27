@@ -2428,13 +2428,13 @@ test('the teacher\'s own slates: one a student wrote on is named and goes with t
   assert.equal(there.written, P)
 })
 
-test('more than five slates that go: the number, and five of their names', async () => {
+test('more than five slates that go: the number, and every one of their names', async () => {
   const w = world()
   const { me, made, row } = await teacherWithTwo(w)
   const { service } = withHistory(w)
   for (let n = 1; n <= 7; n += 1) await w.stores.slates.insertOne({ _id: `t${n}`, shareId: `s${n}`, userId: 'teacher', orgId: row.orgId, projectId: made.projectId, studentTouched: true, options: { name: `Slate ${n}` } })
   const said = await service.classEnding(me, made.classId)
-  assert.deepEqual([said.slates.count, said.slates.names.length], [7, 5])
+  assert.deepEqual([said.slates.count, said.slates.names.length], [7, 7])
 })
 
 test('nothing ends that was not read: a student added since, a slate written on since, or another name typed', async () => {

@@ -160,13 +160,22 @@ export const classesEnding = defineAction({
   kind: 'read',
   id: 'classes.ending',
   title: 'What ends with a class',
-  description: 'What the class\'s teacher reads before ending it: how many students lose their accounts, who keeps an account of their own, and which of the teacher\'s slates go with the class.',
+  description: 'What the class\'s teacher reads before ending it: how many students lose their accounts, who keeps an account of their own, and which of the teacher\'s slates go with the class, and what becomes of a course the teacher made from it.',
   input: { type: 'object', properties: { classId: id }, required: ['classId'], additionalProperties: false },
   output: {
     type: 'object',
     properties: {
       classId: { type: 'string' }, name: { type: 'string' }, ended: { type: 'boolean' }, key: { type: 'string' }, students: { type: 'integer' }, ownAccounts: { type: 'array', items: { type: 'string' } },
       slates: { type: 'object', properties: { count: { type: 'integer' }, names: { type: 'array', items: { type: 'string' } } } },
+      // a course the teacher made from the class's project: it stays theirs, less the steps that go (out); others: steps with somebody else's slate
+      course: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' }, out: { type: 'array', items: { type: 'string' } },
+          others: { type: 'array', items: { type: 'object', properties: { step: { type: 'string' }, owner: { type: 'string' } }, required: ['step', 'owner'] } },
+        },
+        required: ['title', 'out', 'others'],
+      },
     },
     required: ['classId', 'name', 'key', 'students', 'slates'],
   },

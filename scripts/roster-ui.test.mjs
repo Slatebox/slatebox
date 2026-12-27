@@ -7,7 +7,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { DISCONNECT_QUESTION, classNameTyped, endClassLines, endedNote, endsElsewhereNote, removeFromClassQuestion, studentSlatesLine, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, classLine, copyTargets, itNote, newVerifier, readClassLink, readFragment, signInProblem, startUrl, SIGNIN_PROBLEMS } from '../web/app/imports/ui/classes/school-signin.mjs'
+import { DISCONNECT_QUESTION, classNameTyped, endClassAll, endClassLines, endedNote, endsElsewhereNote, removeFromClassQuestion, studentSlatesLine, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, classLine, copyTargets, itNote, newVerifier, readClassLink, readFragment, signInProblem, startUrl, SIGNIN_PROBLEMS } from '../web/app/imports/ui/classes/school-signin.mjs'
 import { CLASSES_END } from '../web/app/imports/ui/components/teams/team-settings-model.mjs'
 import { createSchoolSignIn, redirectUriOf, schoolProviders } from '../web/app/server/roster/school-signin.mjs'
 import { cleverEnabled, isCleverEnabled, setCleverEnabled, setRosterVendorApps, rosterVendorApps } from '../web/app/server/roster/vendor-apps.mjs'
@@ -273,7 +273,7 @@ test('a roster that never comes whole: the card says since when, and what the sc
 
 test('the window before a class ends: what happens now, in 30 days, and which of the teacher\'s slates go', () => {
   const none = { count: 0, names: [] }
-  const many = endClassLines({ students: 24, ownAccounts: ['Robin O.'], slates: { count: 7, names: ['A', 'B', 'C', 'D', 'E'] } })
+  const many = endClassLines({ students: 24, ownAccounts: ['Robin O.'], slates: { count: 7, names: ['A', 'B', 'C', 'D', 'E', 'F', 'G'] } })
   assert.equal(many.now, 'Now: its 24 students are signed out and lose access to the class.')
   assert.match(many.later, /^In 30 days: their accounts and work are deleted\. /)
   assert.equal(many.own, 'Robin O. keeps their own account and slates.')
@@ -286,6 +286,32 @@ test('the window before a class ends: what happens now, in 30 days, and which of
   assert.equal(empty.later, 'In 30 days: the class is deleted.')
   assert.match(empty.slates, /stay yours/)
   assert.match(endClassLines({ students: 2, ownAccounts: ['Robin O.', 'Kim R.'], slates: none }).own, /^Robin O\. and Kim R\. keep /)
+})
+
+test('the window before a class ends: every name a line leaves out is behind Show all', () => {
+  const names = ['A', 'B', 'C', 'D', 'E', 'F', 'G']
+  assert.deepEqual(endClassAll({ slates: { count: 7, names } }), [{ what: 'slates', names }])
+  assert.deepEqual(endClassAll({ slates: { count: 5, names: names.slice(0, 5) }, course: { title: 'Cells', out: names, others: [] } }), [{ what: 'steps', names }])
+  assert.deepEqual(endClassAll({ slates: { count: 5, names: names.slice(0, 5) } }), [])
+  assert.deepEqual(endClassAll(undefined), [])
+  const page = readFileSync(new URL('../web/app/imports/ui/pages/Classes.jsx', import.meta.url), 'utf8')
+  assert.match(page, /endClassAll\(said\)\.map\(\(list\) => <ShowAll /)
+  for (const line of ['course', 'steps', 'others']) assert.ok(page.includes(`lines.${line}`), `the window leaves out ${line}`)
+})
+
+test('the window before a class ends: a course of the teacher\'s stays theirs, and each step that does not simply stay is named', () => {
+  const none = { count: 0, names: [] }
+  const said = (course) => endClassLines({ students: 2, slates: none, course: { title: 'Cells', out: [], others: [], ...course } })
+  const whole = said({})
+  assert.equal(whole.course, 'Your course "Cells" stays yours: it keeps working as a project of its own, with the slates its steps use.')
+  assert.equal(whole.steps, null)
+  assert.equal(whole.others, null)
+  assert.equal(whole.slates, 'Your other slates in it stay yours: they move to My slates.')
+  assert.equal(said({ out: ['Lab'] }).steps, 'One of its steps leaves the course, because its slate goes with the class: Lab.')
+  assert.equal(said({ out: ['Lab', 'Quiz'] }).steps, '2 of its steps leave the course, because their slates go with the class: Lab and Quiz.')
+  assert.equal(said({ others: [{ step: 'Map', owner: 'Sam Park' }] }).others, 'Its step "Map" uses a slate that belongs to Sam Park: it stays in the course as long as they leave it there.')
+  assert.equal(said({ others: [{ step: 'Map', owner: 'Sam Park' }, { step: 'Key', owner: 'Kim R.' }] }).others, '2 of its steps use slates that belong to others: Map (Sam Park) and Key (Kim R.). Each stays in the course as long as its owner leaves it there.')
+  assert.equal(endClassLines({ students: 2, slates: none }).course, null)
 })
 
 test('the class\'s name has to be typed as it is, and a class from a school\'s list says where it ends', () => {

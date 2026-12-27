@@ -122,6 +122,14 @@ export const mountPhonePage = (app) =>
     cloud: isCloudEdition(Meteor.settings),
   })
 
+/** The live rooms on these slates end, whoever opened them: every phone in them is out. A class that ends does it (server/roster). */
+export async function endRoomsOn(slateIds) {
+  if (!slateIds.length) return
+  const live = await Rooms.rawCollection().find({ slateId: { $in: slateIds }, live: true }, { projection: { _id: 1, hostUserId: 1 } }).toArray()
+  // one that is gone by now has ended; any other failure is told, and whoever asked asks again
+  for (const room of live) await rooms.end(room._id, room.hostUserId).catch((error) => { if (error?.code !== 'room_not_found') throw error })
+}
+
 // A deleted slate's rooms end and go with it; a deleted account's rooms end.
 addRemovalHooks({
   async slatesRemoved(ids) {
