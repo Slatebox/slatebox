@@ -36,6 +36,9 @@ export const EXPORT_BUDGET_MS = 60 * 1000
 const PAGE_TIMEOUT_MS = 20 * 1000
 // A file waits at most this long for its words, all its pages together, and never more than half of what is left.
 const WORDS_MS = 10 * 1000
+// A PDF that took longer than this to make says so.
+const TOLD_MS = 20 * 1000
+const longWarnings = (ms) => (ms > TOLD_MS ? [`This PDF took ${Math.round(ms / 1000)} seconds to make: the slate is large, or the server was busy.`] : [])
 export const FORMATS = Object.freeze(['pdf', 'png', 'svg'])
 export const MIME = Object.freeze({ pdf: 'application/pdf', png: 'image/png', svg: 'image/svg+xml', pptx: PPTX_MIME })
 // A presentation leaves as a PDF or a PowerPoint file (its speaker notes on each slide's notes page).
@@ -351,7 +354,7 @@ export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layo
   if (!notes) throw new ExportError(422, 'empty', 'This slate has no notes to export yet.')
   const bounds = withLines(notes, picture)
   const warnings = await warningsOf(picture, { svg: format === 'svg' })
-  const draw = { render, deadline, now, pause: turns() }
+  const draw = { render, deadline, now, pause: turns() }, began = now()
   try {
     if (format === 'svg') {
       const bytes = sized(new TextEncoder().encode(await slateSvgInTime(picture, { frame: bounds }, { deadline, now })))
@@ -381,7 +384,7 @@ export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layo
     warnings.push(...wordlessWarnings(picture))
     const worded = !design && pages.length > MOST_TILES_WITH_WORDS ? pictures : await withWords(picture, pictures, pages, drawn, { render, deadline, now, over: bounds, linkOf })
     const { bytes, ...wordless } = await wordedPdf(worded, pictures, { title: name || 'Slate', date })
-    return { bytes, mimeType: MIME.pdf, fileName: exportFileName(name, shareId, 'pdf'), pages: pages.length, width: pages[0].size[0], height: pages[0].size[1], warnings: [...warnings, ...slowWarnings(drawn), ...pictureWarnings(wordless, pages.length, picture), ...leftOutWarnings(picture, link, { slow: drawn.left })] }
+    return { bytes, mimeType: MIME.pdf, fileName: exportFileName(name, shareId, 'pdf'), pages: pages.length, width: pages[0].size[0], height: pages[0].size[1], warnings: [...warnings, ...slowWarnings(drawn), ...pictureWarnings(wordless, pages.length, picture), ...longWarnings(now() - began), ...leftOutWarnings(picture, link, { slow: drawn.left })] }
   } catch (error) {
     throw renderProblem(error)
   }

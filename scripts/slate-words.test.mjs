@@ -168,12 +168,22 @@ test('a file is never refused for its words: a renderer that is slow, fails or k
   // no time left at all: the pages come, and the answer says what they lack
   let spent = 0
   const none = await exportSlateFile(picture, { format: 'pdf', sheets: two, now: () => spent, render: async (svg, options) => { const out = await renderSvgToPng(svg, { ...options, timeoutMs: 20_000, waitMs: 20_000 }); if (!options.raw) spent += 29_800; return out } })
-  assert.deepEqual([(await readPdf(none.bytes)).map((page) => page.text), none.warnings], [['', ''], [ALONE]])
+  assert.deepEqual([(await readPdf(none.bytes)).map((page) => page.text), none.warnings], [['', ''], [ALONE, 'This PDF took 60 seconds to make: the slate is large, or the server was busy.']])
   const wide = { options: { name: 'W' }, nodes: [like('one', { text: 'Left', xPos: 0, yPos: 0 }), like('two', { text: 'Right', xPos: 9000, yPos: 4000 })] }
   const { read, warnings } = await made('tiles', wide, { layout: 'tiled' })
   assert.ok(warnings.includes(ALONE))
   assert.ok(read.length > MOST_TILES_WITH_WORDS)
   assert.ok(read.every((page) => page.text === ''))
+})
+test('a PDF that took more than 20 seconds says so, with its words or without; one that took less says nothing', async () => {
+  const { renderSvgToPng } = await import('../web/app/server/common/render-svg.mjs'), picture = await slatePicture(slateOf(PAGES.resume.slate))
+  const after = async (seconds) => {
+    let clock = 0, first = true
+    const render = async (...asked) => { const out = await renderSvgToPng(...asked); if (first) { first = false; clock = seconds * 1000 } return out }
+    return (await exportSlateFile(picture, { format: 'pdf', render, now: () => clock, deadline: 60_000 })).warnings.filter((one) => /took/.test(one))
+  }
+  assert.deepEqual(await after(19), [])
+  assert.deepEqual(await after(24), ['This PDF took 24 seconds to make: the slate is large, or the server was busy.'])
 })
 test('small print on ten posters of 24 x 36 in is found, at the size a file of ten pages is looked over', async () => {
   const [w, h] = [24 * 96, 36 * 96], page = PAGES.resume.slate.nodes.find(({ options }) => options.page).options
