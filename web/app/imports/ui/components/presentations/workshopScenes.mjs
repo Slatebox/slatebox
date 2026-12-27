@@ -7,13 +7,15 @@ const isWorkshop = (record) => record?.model?.kind === 'workshop' && record.mode
 /**
  * A slate's boards as the presenter takes them, from its live board records (the first board's,
  * then the further ones', each `{ boardId, model }`): one workshop when the slate holds one board
- * (as it always was), else `[{ id, workshop }]` in the order the boards were added. → null for none.
+ * (as it always was), else `[{ id, workshop, origin }]` in the order the boards were added. → null for none. `places`: where
+ * each board stands (the live slate state's boards, `[{ id, origin }]`); a board without one has no origin.
  */
-export function presentedBoards(main, further = []) {
+export function presentedBoards(main, further = [], places = []) {
+  const at = new Map((places || []).map(({ id, origin }) => [id, origin])), placed = (id, workshop) => ({ id, workshop, ...(at.get(id) && { origin: at.get(id) }) })
   const rest = (further || []).filter((record) => typeof record?.boardId === 'string' && record.boardId !== MAIN && isWorkshop(record))
     .sort((a, b) => Number(a.boardId.slice(1)) - Number(b.boardId.slice(1)))
   if (!rest.length) return isWorkshop(main) ? main.model.workshop : null
-  return [...(isWorkshop(main) ? [{ id: MAIN, workshop: main.model.workshop }] : []), ...rest.map((record) => ({ id: record.boardId, workshop: record.model.workshop }))]
+  return [...(isWorkshop(main) ? [placed(MAIN, main.model.workshop)] : []), ...rest.map((record) => placed(record.boardId, record.model.workshop))]
 }
 
 /** A board list from either shape: one workshop, or `[{ id, workshop }]`. */

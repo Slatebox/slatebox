@@ -65,7 +65,7 @@ import { WAITS, slateMenuLines, waitsForOthers } from '../common/slateMenu.mjs'
 import { useLivePresentation } from './presentations/useLivePresentation'
 import { useWalkthroughs } from './walkthroughs/useWalkthroughs'
 import { presentTarget } from './presentations/presentTarget.mjs'
-import { CreativeStates } from '../../api/client/creativeSlateStates'
+import { CreativeStates, NativePresentationStates } from '../../api/client/creativeSlateStates'
 import copySlate from '../../api/client/copySlate'
 import { Slates } from '../../api/common/models'
 import { COPY_LINK_WORDS, COPY_SOURCE, copyByHand, copyLinkPlan, projectLinkOf, slateLinkUrl } from '../../api/common/copy-link.mjs'
@@ -218,7 +218,8 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
   // many boards, every board (board by board) does.
   const draft = useTracker(() => (route
     ? presentedBoards(CreativeStates.findOne(route, { fields: { model: 1 } }),
-      CreativeStates.find({ shareId: route, boardId: { $ne: 'main' } }, { fields: { boardId: 1, model: 1 } }).fetch())
+      CreativeStates.find({ shareId: route, boardId: { $ne: 'main' } }, { fields: { boardId: 1, model: 1 } }).fetch(),
+      NativePresentationStates.findOne(route, { fields: { boards: 1 } })?.boards)
     : null), [route])
   const overlayKind = presentTarget(slate) === 'overlay'
   // The boards as [{ id, workshop }] (one board is the main one): what Linear cards lists.

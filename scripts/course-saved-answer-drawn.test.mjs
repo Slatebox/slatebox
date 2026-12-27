@@ -70,5 +70,6 @@ test('CourseSlatePlayer bumps a state as loadSlate fills its boards, before anyt
   // and that board is what starts the learner's attempt from their saved answer
   assert.match(player, /kind: 'course', itemId, componentId, stopId: stop\?\.id, board: spec\.model, saved: components\[componentId\] \|\| null/)
   const taking = read('web/app/imports/ui/components/learn/useComponentTaking.js')
-  assert.match(taking, /if \(!taking\) return\n\s*start\(\)/)
+  assert.match(taking, /const visitor = !course && taking && signedOut/, 'a course is never a visitor\'s: its attempt always starts')
+  assert.match(taking, /if \(!taking\) return\n\s*if \(visitor\) return\n\s*start\(\)/)
 })

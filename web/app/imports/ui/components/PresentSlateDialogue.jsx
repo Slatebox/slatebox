@@ -4,7 +4,7 @@ import { useParams } from '../router'
 import { useTracker } from 'meteor/react-meteor-data'
 import PresentSlate from './LazyPresentSlate'
 import PresenterFrame from './presentations/PresenterFrame'
-import { CreativeStates } from '../../api/client/creativeSlateStates'
+import { CreativeStates, NativePresentationStates } from '../../api/client/creativeSlateStates'
 import { canManageSlate, currentPresentation, isPresentOpen, slateBackgroundColorAtom } from '../jotai/atoms'
 import { presentedBoards } from './presentations/workshopScenes.mjs'
 import { frameOf } from './presentations/presentationSteps.mjs'
@@ -26,7 +26,7 @@ export default function PresentSlateDialogue({ slate }) {
     if (!presentOpen) return null
     const main = CreativeStates.findOne(id, { fields: { model: 1 } })
     const further = CreativeStates.find({ shareId: id, boardId: { $ne: 'main' } }, { fields: { boardId: 1, model: 1 } }).fetch()
-    return presentedBoards(main, further)
+    return presentedBoards(main, further, NativePresentationStates.findOne(id, { fields: { boards: 1 } })?.boards)
   }, [presentOpen, id, slate])
   // The presenter belongs to the slate it was opened on: leaving the slate (Back, another slate)
   // closes it, so it never opens by itself on the next one.

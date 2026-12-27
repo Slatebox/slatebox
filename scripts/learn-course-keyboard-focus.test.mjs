@@ -127,7 +127,7 @@ test('K5: the keyboard row waits for the stop\'s rest beat', () => {
   assert.match(player, /const keysShown = keysOnScreen\(course\.beat\)/)
   assert.match(player, /<CheckBar [^>]*keys=\{keysShown\} \/>/)
   assert.match(player, /<BoardKeys [^>]*keys=\{keysShown\} \/>/)
-  assert.match(read('imports/ui/components/learn/CheckBar.jsx'), /\{keys && \(round2KeyMode\(check\.board\) \? <Round2Keys check=\{check\} \/> : <CheckKeys check=\{check\} \/>\)\}/)
+  assert.match(read('imports/ui/components/learn/CheckBar.jsx'), /\{keys && !visitor && \(round2KeyMode\(check\.board\) \? <Round2Keys check=\{check\} \/> : <CheckKeys check=\{check\} \/>\)\}/)
   assert.match(read('imports/ui/components/learn/BoardKeys.jsx'), /if \(!keys \|\| !check\?\.taking/)
   const bar = read('imports/ui/components/learn/useCourseBar.jsx')
   assert.match(bar, /const on = \{ beat, beats, id: beatId, rest \}/)

@@ -9,7 +9,7 @@ import { buildQuizBoard } from '../web/app/imports/api/common/learn/quiz.mjs'
 import { askedBoards, askedSlate, boardNotes } from '../web/app/imports/api/common/learn/asked-boards.mjs'
 import { presentedSlateLayout, storedSlateLayout } from '../web/app/imports/api/common/slate-layout.mjs'
 import { slatePreview } from '../web/app/imports/api/common/slate-preview.mjs'
-import { lanesOnCanvas, lanesToDraw, workshopScenes } from '../web/app/imports/ui/components/presentations/workshopScenes.mjs'
+import { lanesOnCanvas, lanesToDraw, presentedBoards, workshopScenes } from '../web/app/imports/ui/components/presentations/workshopScenes.mjs'
 import buildFallbackPresentation, { reconcileViewpoints } from '../web/app/imports/ui/components/presentations/buildFallbackPresentation.mjs'
 import { workshopDeck } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
 import { presentationNodeParts } from '../web/app/imports/ui/components/presentations/presentationRuntime.mjs'
@@ -99,4 +99,11 @@ test('a lane of a further board brings its column and counter, as the first boar
   assert.deepEqual(presentationNodeParts('b2:lane-now'), ['b2:lane-now', 'b2:column-now', 'b2:caption-now', 'b2:image-now'])
   assert.deepEqual(presentationNodeParts('lane-now'), ['lane-now', 'column-now', 'caption-now', 'image-now'])
   assert.deepEqual(presentationNodeParts('b2:card-x'), ['b2:card-x'])
+})
+
+test('a board beside the quiz brings the place it stands at, so the presenter asks the page for nothing', () => {
+  const record = (boardId) => ({ boardId, model: { kind: 'workshop', workshop } }), at = { x: 900, y: 40 }
+  assert.deepEqual(presentedBoards(record('main'), [record('b2')], [{ id: 'main', origin: { x: 0, y: 0 } }, { id: 'b2', origin: at }]).map(({ id, origin }) => [id, origin]), [['main', { x: 0, y: 0 }], ['b2', at]])
+  assert.deepEqual(presentedBoards(record('main'), [record('b2')]).map((board) => Object.keys(board)), [['id', 'workshop'], ['id', 'workshop']])
+  assert.equal(presentedBoards(record('main'), [], [{ id: 'main', origin: at }]), workshop, 'one board is its workshop, as it was')
 })

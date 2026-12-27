@@ -174,7 +174,7 @@ test('only a phone plays it: under 600px wide; the player decides once and passe
   assert.doesNotMatch(app('imports/ui/components/learn/builder/CourseLiveSlate.jsx'), /phoneSlate|course-phone-play/)
   // the check strip leaves out its how-to line on a phone (the board's own line says it); a grade still shows
   const strip = app('imports/ui/components/learn/CheckBar.jsx')
-  assert.match(strip, /const hintOnly = !said && !graded && !note/)
+  assert.match(strip, /const hintOnly = !visitor && !said && !graded && !note/)
   assert.match(strip, /'@media \(max-width: 599\.95px\)': \{ display: 'none' \}/)
 })
 

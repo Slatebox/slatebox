@@ -1,5 +1,4 @@
 import { askedBoards, boardsStyle, withQuestions } from '../../../api/common/learn/asked-boards.mjs'
-import { NativePresentationStates } from '../../../api/client/creativeSlateStates'
 import { browserPause } from '../../../api/client/boot-slices.mjs'
 import { loadSlateInSlices } from '../../../api/client/slate-load-slices.mjs'
 import { KIT_KINDS, drawBoard } from '../workshop/boardRender'
@@ -9,15 +8,14 @@ import { stageCopy } from './stageCopy.mjs'
 /**
  * A slate that holds a quiz, drawn out of sight as it is presented: its notes as they are now, and one board for each
  * question where the quiz stands (asked-boards.mjs). The slate on the canvas is left as it is. A plan or a budget beside the
- * quiz is drawn by its own kit. → { slate (an engine canvas), close() }, or null for a slate without a quiz.
+ * quiz is drawn by its own kit, where it stands (its `origin`, presentedBoards). → { slate (an engine canvas), close() }, or null for a slate without a quiz.
  */
 export default async function questionStage(live, workshop) {
   const boards = boardsOf(workshop)
   if (!boards.some(({ id, workshop: board }) => askedBoards(board, id).length)) return null
   const json = JSON.parse(stageCopy(live) || 'null'), engine = live.v2 || live
   if (!json?.nodes) return null
-  const placed = new Map((NativePresentationStates.findOne(live.shareId)?.boards ?? []).map(({ id, origin }) => [id, origin]))
-  const kits = boards.filter(({ id, workshop: board }) => KIT_KINDS.includes(board.kind) && placed.get(id))
+  const kits = boards.filter(({ workshop: board, origin }) => KIT_KINDS.includes(board.kind) && origin)
   const style = boardsStyle(engine.freeNodes?.() ?? [], live)
   // (a further board's notes are named in its scope, b2:…, the first one's are not)
   const ofBoard = (id) => /^(b\d+):/.exec(id)?.[1] ?? 'main', byKit = new Set(kits.map(({ id }) => id))
@@ -37,7 +35,7 @@ export default async function questionStage(live, workshop) {
   try {
     slate.announce = () => {}
     await loadSlateInSlices(slate, { ...json, nodes }, { pause: browserPause(window), now: () => performance.now(), fit: false })
-    for (const { id, workshop: board } of kits) await (await drawBoard(slate, board, { origin: placed.get(id), style, ...(id !== 'main' && { scope: id }) })).whenDrawn?.()
+    for (const { id, workshop: board, origin } of kits) await (await drawBoard(slate, board, { origin, style, ...(id !== 'main' && { scope: id }) })).whenDrawn?.()
     return { slate, close }
   } catch (error) {
     close()
