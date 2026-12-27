@@ -13,7 +13,8 @@ COPY ./app $APP_SOURCE_FOLDER/
 # the build container has ~16 GB, so give the tool 8 GB.
 #
 # Brotli quality 11 beside every hashed JS and CSS file; server/precompressed-static.js serves them (Meteor
-# compresses on the fly at quality 4: the main bundle is about 22% larger on the wire). About 20 s.
+# compresses on the fly at quality 4: the main bundle is about 22% larger on the wire). The canvas's code for /draw
+# is packed here too, so no server stops for it. About 30 s.
 #
 # One step, not four: Docker stores the whole result of every step, and only the bundle leaves this stage. Stored on
 # its own, the install (about 1.2 GB) and the empty setting after it took a minute of each release (2026-12-22). What the

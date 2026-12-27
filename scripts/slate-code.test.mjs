@@ -2,14 +2,18 @@
 // (server/first-load/slate-code.mjs), and the worker that keeps them (api/client/draw-page/code.entry.mjs). Against a real
 // build: scripts/check-client-bundle.mjs; in a browser: scripts/draw-link.spec.mjs 11.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import { brotliDecompressSync, gunzipSync } from 'node:zlib'
 import { DRAW_CHUNKS, DRAW_PAGE_CHUNK, SLATE_CHUNKS } from '../web/app/imports/api/common/slate-chunks.mjs'
+import versions from '../web/app/packages/dynamic-import/versions-manifest.js'
+import { packDrawCode } from '../web/app/scripts/precompress-static.mjs'
 import { DRAW_FILES } from '../web/app/server/first-load/draw-files.mjs'
 import { SLATE_CODE_PATH, modulesFor, slateCodeHandler, slateCodeOf, takes } from '../web/app/server/first-load/slate-code.mjs'
+import { tempDir } from '../packages/slatebox/test/temp-dir.mjs'
 
 const read = (path) => readFileSync(fileURLToPath(new URL(`../web/app/${path}`, import.meta.url)), 'utf8')
 
@@ -167,4 +171,46 @@ test('Accept-Encoding is read by its commas and semicolons: ordinary headers, an
   const from = performance.now()
   for (const header of [`br${' '.repeat(300_000)}x`, `br;${' '.repeat(300_000)}x`, `br${'; '.repeat(150_000)}`]) takes(header, 'br')
   assert.ok(performance.now() - from < 500, `${Math.round(performance.now() - from)} ms`)
+})
+
+// Finding and packing them held a server for 2.8 s at the first request after every start (2026-12-22): the image's build
+// does it now, and the server only reads the file.
+test('the image\'s build packs them for every browser build, and the server serves that file without making anything', async () => {
+  const programs = tempDir('draw-code-')
+  for (const arch of ['web.browser', 'web.browser.legacy']) {
+    const dir = join(programs, arch)
+    for (const file of manifest) {
+      mkdirSync(join(dir, file.path, '..'), { recursive: true })
+      writeFileSync(join(dir, file.path), file.type === 'js' ? SCRIPT : `source of ${arch} ${file.path}`)
+    }
+    // each build's own versions, so its own key
+    writeFileSync(join(dir, 'program.json'), JSON.stringify({ manifest: manifest.map((file) => (arch === 'web.browser' ? file : { ...file, hash: [...file.hash].reverse().join('').replace(/^./, 'f') })) }))
+  }
+  mkdirSync(join(programs, 'server'))
+  const written = await packDrawCode(programs, chunks)
+  assert.deepEqual(written.map((one) => [one.arch, one.count]), [['web.browser', 5], ['web.browser.legacy', 5]])
+
+  // as slate-code-meteor.js names the running builds
+  const builds = ['web.browser', 'web.browser.legacy'].map((arch) => {
+    const dir = join(programs, arch)
+    const running = JSON.parse(readFileSync(join(dir, 'program.json'), 'utf8')).manifest
+    return { dir, manifest: running, key: versions.versionsOf(running).key }
+  })
+  assert.notEqual(builds[0].key, builds[1].key)
+  const handler = slateCodeHandler({ builds: () => builds, chunks, make: async () => { throw new Error('made while a visitor waits') }, log: { error: (_, message) => assert.fail(message) } })
+  for (const build of builds) {
+    const { body } = await slateCodeOf(build, chunks)
+    const br = await ask(handler, `/draw-link/modules.${build.key}.js`)
+    const gzip = await ask(handler, `/draw-link/modules.${build.key}.js`, { headers: { 'accept-encoding': 'gzip' } })
+    assert.deepEqual([br.status, gzip.status, br.headers['Content-Encoding'], gzip.headers['Content-Encoding']], [200, 200, 'br', 'gzip'])
+    assert.equal(brotliDecompressSync(br.body).toString(), body)
+    assert.equal(gunzipSync(gzip.body).toString(), body)
+  }
+  // a build in which it finds nothing stops there, not at a visitor's request
+  await assert.rejects(packDrawCode(programs, ['../imports/gone']), /no modules found for \/draw/)
+  assert.ok(readdirSync(join(programs, 'server')).length === 0)
+})
+
+test('both images run that step on the finished bundle', () => {
+  for (const file of ['../web/Dockerfile', '../self-host/Dockerfile']) assert.match(readFileSync(fileURLToPath(new URL(file, import.meta.url)), 'utf8'), /^\s*(RUN|&&)?.*node .*precompress-static\.mjs .*bundle\/programs/m, file)
 })
