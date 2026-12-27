@@ -416,6 +416,41 @@ test('the Cut out card shows the photo that was named, and waits for a canvas th
   await done()
 })
 
+test('with more photos than the Cut out card shows, it says so and how to get to the others', async () => {
+  const { default: CutOutCard } = await import('../web/app/imports/ui/components/chat-cards/CutOutCard.jsx')
+  const { setCutOutHost } = await import('../web/app/imports/ui/components/design/cutout/cutoutBus.mjs')
+  const some = (n) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, image: `/${i}.jpg` }))
+  for (const [count, said] of [[6, false], [9, true]]) {
+    const leave = setCutOutHost({ notes: () => some(count), selected: () => [], open: () => {} })
+    const { host, done } = await mount(h(CutOutCard, { what: '' }))
+    assert.equal(host.querySelectorAll('[data-cut-out-photo]').length, 6)
+    assert.equal(/6 of 9 photos.*select it on the slate/i.test(host.textContent), said, `${count}`)
+    await done()
+    leave()
+  }
+})
+
+test('Cut out leaves alone what its bar does: a note a board or a recipe keeps', async () => {
+  const { MemoryRouter } = await import('../web/app/imports/ui/router.js')
+  const { default: CutOutHost } = await import('../web/app/imports/ui/components/design/cutout/CutOutHost.jsx')
+  const { askCutOut, photosFor } = await import('../web/app/imports/ui/components/design/cutout/cutoutBus.mjs')
+  const { Provider, createStore } = await import('app:jotai')
+  const { globalMessage, maintainedNoteIds } = await import('../web/app/imports/ui/jotai/atoms.js')
+  const was = globalThis.Meteor
+  globalThis.Meteor = { settings: { public: { design: { on: true, cutOut: true } } } }
+  const nodes = ['own', 'board', 'recipe'].map((id) => ({ id, options: { id, image: `/files/${id}.jpg` } }))
+  const slate = { v2: { nodes: { allNodes: nodes }, getNode: (id) => nodes.find((n) => n.id === id) ?? null, governanceOf: (n) => (n.id === 'board' ? { capabilities: {} } : null) } }
+  const store = createStore()
+  store.set(maintainedNoteIds, new Set(['recipe']))
+  const { done } = await mount(h(Provider, { store }, h(MemoryRouter, { initialEntries: ['/canvas/s?cutout=board'] }, h(CutOutHost, { slate, editable: true, selected: () => [], updateNode: () => {} }))))
+  assert.equal(document.body.querySelector('[data-cut-out]'), null, 'a link to such a note opens nothing')
+  assert.match(store.get(globalMessage)?.text ?? '', /no photo to cut out/)
+  assert.deepEqual(photosFor('').map((o) => o.id), ['own'])
+  for (const id of ['board', 'recipe']) assert.match(askCutOut(id), /cannot be cut out/)
+  await done()
+  globalThis.Meteor = was
+})
+
 test('a link an agent gave (?cutout=) waits for the slate to load, then opens that photo\'s card', async () => {
   const { MemoryRouter } = await import('../web/app/imports/ui/router.js')
   const { default: CutOutHost } = await import('../web/app/imports/ui/components/design/cutout/CutOutHost.jsx')

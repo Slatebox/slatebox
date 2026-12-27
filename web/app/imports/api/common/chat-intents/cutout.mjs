@@ -18,6 +18,6 @@ export const CUTOUT_ROWS = Object.freeze([
     personOnly: true,
     personOnlyReason: CUTOUT_REASON,
     mcpTool: null, // (pictures.cutOut only hands over the link: the click is the person's)
-    reply: ({ what } = {}) => cutOutReply(what),
+    reply: ({ what, left } = {}) => cutOutReply(what, left),
   }),
 ])

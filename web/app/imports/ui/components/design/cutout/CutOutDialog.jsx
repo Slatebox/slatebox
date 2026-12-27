@@ -23,7 +23,7 @@ import RestartAltIcon from '@mui/icons-material/RestartAlt'
 import UndoIcon from '@mui/icons-material/Undo'
 import ZoomInIcon from '@mui/icons-material/ZoomIn'
 import ZoomOutIcon from '@mui/icons-material/ZoomOut'
-import { CUT_BYTES, cutSize, downloadBytes, originalOf, pictureOnly, problemWords, sizeWords } from '../../../../api/common/design/cutout.mjs'
+import { CUT_BYTES, closesEasily, cutSize, downloadBytes, originalOf, pictureOnly, problemWords, sizeWords } from '../../../../api/common/design/cutout.mjs'
 import uploadImage from '../../../../api/client/uploadImage'
 import { createCutter, readPhoto } from './engine.mjs'
 import { createEditor } from './editor.mjs'
@@ -158,7 +158,7 @@ export default function CutOutDialog({ picture, alt = '', what = '', onClose, on
 
   return (
     <Dialog open fullWidth maxWidth="md" fullScreen={small || short} aria-labelledby="cut-out-title" data-cut-out={step}
-      onClose={() => { if (!busy && !state.undo) onClose() }}>
+      onClose={() => { if (closesEasily({ busy, strokes: editing && state.undo, fresh: editing && !found?.picture })) onClose() }}>
       <DialogTitle id="cut-out-title" sx={{ display: 'flex', alignItems: 'center', gap: 1, py: 1.5, pr: 1.5 }}>
         <Box component="span" sx={{ flex: 1, minWidth: 0 }}>Cut out</Box>
         <IconButton aria-label="Close" onClick={onClose} disabled={step === 'saving'}><CloseIcon /></IconButton>
@@ -193,7 +193,7 @@ export default function CutOutDialog({ picture, alt = '', what = '', onClose, on
         {editing && (
           <>
             {what && state.step === 0 && found && !found.picture && !nothing && (
-              <Typography variant="body2" data-cut-out-named="">This is what stands out in the photo. If it is not the {what}, remove the rest with the brush.</Typography>
+              <Typography variant="body2" data-cut-out-named="" sx={{ overflowWrap: 'anywhere' }}>This is what stands out in the photo. If it is not the {what}, remove the rest with the brush.</Typography>
             )}
             {nothing && <Alert severity="info" data-cut-out-nothing="">No clear subject was found. Choose Keep and paint over what you want.</Alert>}
             <Box sx={{ position: 'relative', borderRadius: '12px', overflow: 'hidden', background: CHECKS, border: '1px solid', borderColor: 'divider' }}>

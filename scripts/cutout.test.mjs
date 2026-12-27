@@ -12,7 +12,7 @@ import express from 'express'
 import { halfBits, unpack } from '../web/app/public/cutout/pack.mjs'
 import { PART_STEP, cleanEdges, findParts, keepClear, nearColors, share, toAlpha, toInput } from '../web/app/public/cutout/pixels.mjs'
 import {
-  CUT_BYTES, canCutOut, everyAddress, problemWords, cutOutPackages, cutOutPath, cutOutValue, cutSize, downloadBytes, matchCutOut, originalOf, originalPackages, pickPhotos, pictureOnly, withOriginal, withoutOriginals,
+  CUT_BYTES, canCutOut, cutOutOpened, cutOutReply, everyAddress, problemWords, cutOutPackages, cutOutPath, cutOutValue, cutSize, downloadBytes, matchCutOut, originalOf, originalPackages, pickPhotos, pictureOnly, withOriginal, withoutOriginals,
 } from '../web/app/imports/api/common/design/cutout.mjs'
 import { CUTOUT_FILES, CUTOUT_NOTICES, CUTOUT_PACKAGE } from '../web/app/imports/api/common/design/cutout-files.mjs'
 import { matchChatIntent, intentReply } from '../web/app/imports/api/common/chat-intents/index.mjs'
@@ -172,7 +172,7 @@ test('the original goes with the cut-out, through a second cut and back', () => 
 })
 
 test('only a web address or one of ours is ever an original', () => {
-  for (const bad of ['javascript:alert(1)', 'data:text/html,x', '//evil.example/x.png', 'x y', '']) assert.equal(originalOf(`${CUT}#cut-from=${encodeURIComponent(bad)}`), null, bad)
+  for (const bad of ['javascript:alert(1)', 'data:text/html,x', '//evil.example/x.png', '/\\evil.example/x.png', 'x y', '']) assert.equal(originalOf(`${CUT}#cut-from=${encodeURIComponent(bad)}`), null, bad)
   assert.equal(originalOf(`${CUT}#cut-from=%E0%A4%A`), null)
   assert.equal(withOriginal(CUT, `https://x.test/${'a'.repeat(2500)}`), null, 'an address too long to keep is refused, never cut short')
   assert.deepEqual(cutOutPackages({ address: CUT, picture: `https://x.test/${'a'.repeat(2500)}` }), [])
@@ -194,6 +194,19 @@ test('a photo whose address could not be gone back to is never offered: its orig
   const spaced = "https://x.test/My photo (1) of Ana's.jpg"
   assert.equal(canCutOut({ image: spaced }), true)
   assert.equal(originalOf(withOriginal(CUT, spaced)), spaced)
+})
+
+test('a large picture written into a note costs its bar nothing: it is looked at on every drawing of it', () => {
+  const big = { image: `data:image/png;base64,${'A'.repeat(20e6)}` }
+  const from = performance.now()
+  for (let i = 0; i < 20; i++) assert.equal(canCutOut(big), false)
+  assert.ok(performance.now() - from < 100, `${Math.round(performance.now() - from)} ms`)
+})
+
+test('a press beside the card, or Escape, never throws a finished cut-out away', async () => {
+  const { closesEasily } = await import('../web/app/imports/api/common/design/cutout.mjs')
+  assert.equal(closesEasily({ busy: false, strokes: false, fresh: false }), true)
+  for (const one of ['busy', 'strokes', 'fresh']) assert.equal(closesEasily({ busy: false, strokes: false, fresh: false, [one]: true }), false, one)
 })
 
 test('a file sent on does not name the original', () => {
@@ -288,6 +301,26 @@ test('the ways people ask for it open the card', () => {
   assert.equal(matchChatIntent('remove the background', { pictures: { count: 1, selected: 1 } })?.intent, 'picture.cutOut', 'with a photo selected')
 })
 
+test('what else a sentence asks for is not dropped without a word', () => {
+  const pictures = { count: 2, selected: 0 }
+  const args = (words) => { const found = matchChatIntent(words, { pictures }); return found?.intent === 'picture.cutOut' ? found.args : null }
+  assert.deepEqual(args('cut out the dog and make it bigger'), { what: 'dog', left: 'rest' })
+  assert.deepEqual(args('Remove the background from this photo and put a beach behind it'), { what: '', left: 'rest' })
+  assert.deepEqual(args('cut out the dog, then move it left'), { what: 'dog', left: 'rest' })
+  assert.deepEqual(args('remove the background of all the photos'), { what: '', left: 'photos' })
+  assert.deepEqual(args('cut out the dog and the cat'), { what: 'dog and the cat' })
+  assert.deepEqual(args('Cut out the dog'), { what: 'dog' })
+  assert.match(cutOutReply('dog', 'rest'), /Only the cut-out is done now\. Ask for the rest once you have used it\./)
+  assert.match(cutOutReply('', 'photos'), /One photo at a time/)
+  assert.doesNotMatch(cutOutReply('dog'), /the rest|at a time/)
+  assert.match(cutOutOpened({ image: PHOTO }, 'dog', 'rest'), /Ask for the rest/)
+  assert.match(intentReply(matchChatIntent('cut out the dog and make it bigger', { pictures })), /it is the dog:.*Ask for the rest/)
+})
+
+test('a person is not called "the me"', () => {
+  for (const words of ['cut me out of this photo', 'cut them out of the picture']) assert.equal(matchChatIntent(words, { pictures: { count: 1, selected: 0 } })?.args.what, '', words)
+})
+
 test('other messages are left to the agent', () => {
   const pictures = { count: 2, selected: 0 }
   for (const words of ['cut out the intro', 'cut the third row out', 'cut out the middleman', 'remove the background of this slate', 'remove the slate background', 'change the background to blue',
@@ -328,7 +361,9 @@ test('one photo it can mean: its card opens at once. More than one: the person c
   assert.equal(cutOutNow({ intent: 'pictures.find', args: { query: 'dog' } }), null)
   assert.equal(cutOutNow(null), null)
   assert.match(askCutOut('art'), /cannot be cut out/)
-  assert.deepEqual(opened, [['dog', 'dog'], ['cat', 'cat']])
+  assert.match(askCutOut('kept by a board'), /cannot be cut out/, 'a note this person may not change by hand')
+  assert.match(cutOutNow({ intent: 'picture.cutOut', args: { what: 'dog', left: 'rest' } }), /Ask for the rest/)
+  assert.deepEqual(opened, [['dog', 'dog'], ['cat', 'cat'], ['dog', 'dog']])
 })
 
 // ── An agent ─────────────────────────────────────────────────────────────────────────────────
@@ -349,6 +384,11 @@ test('an agent is told the truth and handed the link', async () => {
   assert.equal((await run({}, { access: { canEdit: false } })).canEdit, false)
   await assert.rejects(run({ nodeId: 'n3' }), (e) => e.status === 422 && e.code === 'no_photo')
   await assert.rejects(run({ nodeId: 'gone' }), (e) => e.status === 404)
+  const many = { ...slate, nodes: Array.from({ length: 23 }, (_, i) => ({ options: { id: `p${i}`, image: PHOTO } })) }
+  const some = await run({}, { resource: many })
+  assert.equal(some.photos.length, 20)
+  assert.match(some.reason, /first 20 of 23 photos/, 'an agent is told of the ones it was not given')
+  assert.doesNotMatch(all.reason, /first/)
   assert.equal(cutOutPath('a/b', 'x&y'), '/canvas/a%2Fb?cutout=x%26y')
 })
 

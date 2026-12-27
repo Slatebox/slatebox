@@ -1,9 +1,9 @@
 // The canvas's side of Cut out: it opens the card on a note and puts the answer on it, as one change (one undo). Mounted
 // once by the canvas where cutting out is set up (design/parts.mjs); the card itself loads when it is first opened.
 import React from 'react'
-import { useSetAtom } from 'jotai'
+import { useAtomValue, useSetAtom } from 'jotai'
 import { useSearchParams } from '../../../router'
-import { globalMessage } from '../../../jotai/atoms'
+import { globalMessage, maintainedNoteIds } from '../../../jotai/atoms'
 import { canCutOut, cutOutPackages, originalPackages } from '../../../../api/common/design/cutout.mjs'
 import { cutOutHere } from '../../../../api/common/design/parts.mjs'
 import { lazy } from '../../../common/guarded'
@@ -20,16 +20,20 @@ CutOutDialog.what = 'Cut out'
 function Host({ slate, ready = true, editable, mayEdit = editable, selected, updateNode }) {
   const [asked, setAsked] = React.useState(null) // { id, what, picture: the note's when it was opened }
   const setMessage = useSetAtom(globalMessage)
+  const maintained = useAtomValue(maintainedNoteIds)
   const [params, setParams] = useSearchParams()
   const now = React.useRef(null)
-  now.current = { slate, selected, updateNode }
+  // As the bars have it: a note a board or a recipe keeps is not this person's to change (StyleBar.jsx).
+  const theirs = (n) => Boolean(n) && !slate?.v2?.governanceOf?.(n) && !maintained.has(n.options?.id)
+  const takes = (n) => theirs(n) && canCutOut(n.options)
+  now.current = { slate, selected, updateNode, theirs }
   const node = asked ? slate?.v2?.getNode?.(asked.id) ?? null : null
   const say = (text, severity = 'info') => setMessage({ visible: true, title: '', text, severity, autoHide: 8000 })
 
   React.useEffect(() => {
     if (!editable) { setAsked(null); return undefined }
     return setCutOutHost({
-      notes: () => (now.current.slate?.v2?.nodes?.allNodes ?? []).map((n) => n.options),
+      notes: () => (now.current.slate?.v2?.nodes?.allNodes ?? []).filter((n) => now.current.theirs(n)).map((n) => n.options),
       selected: () => (now.current.selected?.() ?? []).map((n) => n.options?.id),
       open: (id, { what = '' } = {}) => setAsked({ id, what, picture: now.current.slate?.v2?.getNode?.(id)?.options?.image }),
     })
@@ -42,7 +46,7 @@ function Host({ slate, ready = true, editable, mayEdit = editable, selected, upd
     if (!wanted || !ready || !slate?.v2) return
     const target = slate.v2.getNode?.(wanted)
     if (!editable && mayEdit && target) { say('Choose Edit to cut out this photo.'); return }
-    if (editable && target && canCutOut(target.options)) setAsked({ id: wanted, what: '', picture: target.options.image })
+    if (editable && takes(target)) setAsked({ id: wanted, what: '', picture: target.options.image })
     else if (editable) say(target ? 'That note has no photo to cut out.' : 'That photo is no longer on this slate.')
     else say('Only someone who can edit this slate can cut out its photos.')
     const next = new URLSearchParams(params)
@@ -51,7 +55,7 @@ function Host({ slate, ready = true, editable, mayEdit = editable, selected, upd
   }, [wanted, ready, editable, mayEdit, Boolean(slate?.v2)])
 
   // The note went, or someone locked it, while the card was open: said, never a card that just vanishes.
-  const lost = Boolean(asked) && editable && (!node || !canCutOut(node.options))
+  const lost = Boolean(asked) && editable && !takes(node)
   React.useEffect(() => {
     if (!lost) return
     say(node ? 'That photo can no longer be changed here: the note was locked or its photo was taken off.' : 'That photo is no longer on this slate.')

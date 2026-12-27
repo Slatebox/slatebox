@@ -69,7 +69,7 @@ export const picturesCutOut = defineAction({
     }
     return {
       done: false,
-      reason: CUTOUT_ANSWER,
+      reason: photos.length > MOST ? `${CUTOUT_ANSWER} These are the first ${MOST} of ${photos.length} photos; name another with nodeId.` : CUTOUT_ANSWER,
       photos: photos.slice(0, MOST).map((o) => {
         const shows = String(o.photo?.alt || o.text || '').trim().slice(0, 200)
         return { nodeId: o.id, ...(shows && { shows }), cutOut: Boolean(originalOf(o.image)), url: `${origin}${cutOutPath(slate.shareId, o.id)}` }

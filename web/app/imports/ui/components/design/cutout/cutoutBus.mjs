@@ -6,7 +6,7 @@ import { CUT_OUT_NOT_NOW, CUT_OUT_NOT_THIS, canCutOut, cutOutOpened, pickPhotos 
 let host = null
 const waiting = new Set()
 
-/** host: { notes() → options of every note, selected() → ids, open(nodeId, { what }) }. → a function that leaves. */
+/** host: { notes() → options of every note this person may change (not one a board or a recipe keeps), selected() → ids, open(nodeId, { what }) }. → a function that leaves. */
 export function setCutOutHost(next) {
   host = next
   for (const hear of [...waiting]) hear()
@@ -42,17 +42,17 @@ export function openCutOut(nodeId, options = {}) {
 }
 
 /** Asked in words about this very photo: its card opens. → what is said back. */
-export function askCutOut(nodeId, { what = '' } = {}) {
-  const photo = host?.notes().find((o) => o.id === nodeId)
-  if (!photo) return CUT_OUT_NOT_NOW
+export function askCutOut(nodeId, { what = '', left = '' } = {}) {
+  if (!host) return CUT_OUT_NOT_NOW
+  const photo = host.notes().find((o) => o.id === nodeId)
   if (!canCutOut(photo)) return CUT_OUT_NOT_THIS
   host.open(nodeId, { what })
-  return cutOutOpened(photo, what)
+  return cutOutOpened(photo, what, left)
 }
 
 /** A message that asks for a cut-out and can mean one photo only: its card opens at once. → what is said back, or null: the person chooses in the chat's card. */
 export function cutOutNow(intent) {
   const what = intent?.intent === 'picture.cutOut' ? intent.args?.what ?? '' : null
   const photos = what === null ? [] : photosFor(what)
-  return photos.length === 1 ? askCutOut(photos[0].id, { what }) : null
+  return photos.length === 1 ? askCutOut(photos[0].id, { what, left: intent.args?.left }) : null
 }

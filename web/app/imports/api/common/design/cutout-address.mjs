@@ -7,7 +7,8 @@
 // new picture put on the note leaves no old original behind. The stored original stays: the clean-up of unused files
 // (server/common/upload-removal.mjs) reads any address a note names, this one too.
 const MARK = '#cut-from='
-const MAX_ADDRESS = 2000
+/** The longest address a cut-out keeps, its original's in it. */
+export const MAX_ADDRESS = 2000
 
 /** The picture's own address, without what is kept after '#'. */
 export const pictureOnly = (address) => String(address ?? '').split('#')[0]
@@ -19,7 +20,7 @@ export function originalOf(address) {
   if (at < 0) return null
   try {
     const from = decodeURIComponent(text.slice(at + MARK.length))
-    return /^(https?:\/\/|\/)\S/i.test(from) && !from.startsWith('//') ? from : null
+    return /^(https?:\/\/|\/(?![/\\]))\S/i.test(from) ? from : null
   } catch {
     return null
   }

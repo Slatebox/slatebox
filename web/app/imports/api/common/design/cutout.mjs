@@ -4,7 +4,7 @@
 //
 // It is a part of the design studio with a switch of its own (parts.mjs cutOutHere): on where the server has the files.
 import { citeWithPicture, hasPictureCredit, isPictureFact, pictureCreditOf } from '../picture-credit.mjs'
-import { originalOf, pictureOnly, withOriginal } from './cutout-address.mjs'
+import { MAX_ADDRESS, originalOf, pictureOnly, withOriginal } from './cutout-address.mjs'
 
 export { everyAddress, originalOf, pictureOnly, withOriginal, withoutOriginals } from './cutout-address.mjs'
 
@@ -18,9 +18,10 @@ export function canCutOut(options) {
   if (typeof options.image !== 'string' || !options.image || options.isLocked) return false
   // a video's still, artwork drawn over the picture, a board's own card
   if (options.media || options.artwork || options.isComment) return false
+  // (a picture written into the note itself, or on an address too long, has no address to go back to. The length first: a bar asks this
+  // each time it is drawn, and such a picture is many MB)
+  if (options.image.length > MAX_ADDRESS || !originalOf(withOriginal(SPARE, options.image))) return false
   const path = pictureOnly(options.image)
-  // (a picture written into the note itself, or on an address too long, has no address to go back to)
-  if (!originalOf(withOriginal(SPARE, options.image))) return false
   return !/\.(svg|gif)$/i.test(path.split('?')[0]) && !path.includes('/sbimages/icons/')
 }
 
@@ -107,15 +108,28 @@ const IS_PHOTO = new RegExp(`\\b${PHOTO}s?\\b`, 'i')
 const NOT_IN_A_PHOTO = /\b(?:notes?|text|words?|lines?|sections?|slides?|steps?|rows?|columns?|cards?|lanes?|boards?|intro|introduction|title|heading|paragraphs?|sentences?|jargon|fluff|part|parts|scope|items?|bullets?|shapes?|arrows?|boxes|box|frames?|meetings?|middleman|risks?|costs?|slate|everything|all|noise|crap|bits?|causes?|problems?|issues?|bugs?|budgets?|spend(?:ing)?|waste|slack|delays?|early|competit(?:ion|ors?)|dependenc(?:y|ies)|features?|requirements?|tasks?|goals?|ideas?|topics?|services?|databases?|servers?|apis?|variables?|sugar|dairy|carbs|gluten|caffeine|alcohol)\b/i
 const tidy = (words) => String(words ?? '').replace(/\s+/g, ' ').replace(/^(?:the|my|our|this|that|a|an)\s+/i, '').trim()
 
+// "... and make it bigger", ", then move it left": more was asked than a cut-out, which is all that is done now.
+const REST = /(?:\s*[,;.]\s*(?:and\s+)?(?:then\s+)?|\s+(?:and\s+then|and|then)\s+)(?=(?:put|place|make|move|add|change|turn|give|set|use|paste|copy|duplicate|swap|replace|remove|delete|crop|resize|rotate|flip|fill|send|bring|center|shrink|enlarge|color|write|show|save|download)\b).*$/i
+const EVERY = new RegExp(`\\b(?:all|both|every|each)\\b[\\w' ]*\\b${PHOTO}s?\\b`, 'i')
+const PERSON = /^(?:me|myself|him|her|them|us|everyone|everybody|it|this|that|here|slate|)$/i
+
 /**
  * What a message asks to have cut out, or null. pictures: { count, selected } of the photos on this slate that can be
- * cut out (null where cutting out is off). → { what } the thing named, '' when only the background was named.
+ * cut out (null where cutting out is off). → { what } the thing named, '' when only the background was named;
+ * and left: 'rest' when the message asks for something after it, 'photos' when it asks for several photos.
  */
 export function matchCutOut(text, pictures) {
   if (!pictures) return null
   // (one space between words, and only a sentence: these patterns are slow on a long run of spaces)
-  const words = String(text ?? '').replace(/\s+/g, ' ').trim()
-  if (words.length > 300) return null
+  const whole = String(text ?? '').replace(/\s+/g, ' ').trim()
+  if (whole.length > 300) return null
+  const words = whole.replace(REST, '')
+  const found = cutOutIn(words, pictures)
+  const left = words !== whole ? 'rest' : EVERY.test(whole) ? 'photos' : ''
+  return found && left ? { ...found, left } : found
+}
+
+function cutOutIn(words, pictures) {
   const named = IS_PHOTO.test(words)
   for (const pattern of TAKE) {
     const found = pattern.exec(words)
@@ -125,7 +139,7 @@ export function matchCutOut(text, pictures) {
     if (/\b(?:slate|canvas|board|note|page|presentation|slide|frame|card)s?\b/i.test(`${whose} ${where}`) && !named) return null
     if (!named && !pictures.selected && !(pictures.count && (whose || where))) return null
     const thing = tidy(IS_PHOTO.test(where) || !where ? (IS_PHOTO.test(whose) ? '' : whose) : where)
-    return { what: /^(?:it|this|that|here|slate|)$/i.test(thing) ? '' : thing.slice(0, 60) }
+    return { what: PERSON.test(thing) ? '' : thing.slice(0, 60) }
   }
   for (const pattern of OUT) {
     const found = pattern.exec(words)
@@ -138,7 +152,7 @@ export function matchCutOut(text, pictures) {
     if (!inPhoto && !pictures.count) return null
     // "isolate the churned accounts" is about words unless a photo is meant
     if (!inPhoto && !pictures.selected && /^isolate\b/i.test(words)) return null
-    return { what: tidy(what).slice(0, 60) }
+    return { what: PERSON.test(tidy(what)) ? '' : tidy(what).slice(0, 60) }
   }
   return null
 }
@@ -156,17 +170,23 @@ export function pickPhotos(notes, { selected = [], what = '' } = {}) {
   return photos
 }
 
-/** What the card says first. what: the thing named in chat, if any. */
-export const cutOutReply = (what) => (what
+// What a message asked for besides, which is not done with the cut-out: said, so nothing is dropped without a word.
+const LEFT = { rest: ' Only the cut-out is done now. Ask for the rest once you have used it.', photos: ' One photo at a time: ask again for the next.' }
+
+/** What the card says first. left: matchCutOut's. what: the thing named in chat, if any. */
+export const cutOutReply = (what, left = '') => (what
   ? `I can cut out what stands out in the photo, here in your browser. Check that it is the ${what}: I can't tell by name.`
-  : 'I can take the background away, here in your browser.')
+  : 'I can take the background away, here in your browser.') + (LEFT[left] ?? '')
 
 /** What is said once the card is open on a photo (options: the note's). */
-export const cutOutOpened = (options, what = '') => (originalOf(options?.image)
+export const cutOutOpened = (options, what = '', left = '') => (originalOf(options?.image)
   ? 'That photo is cut out already. It is open again: tidy its edge with the brush, or press Show the original.'
-  : `The photo is open. Press Cut out there, look at the edge, and keep it.${what ? ` Check that it is the ${what}: I can't tell by name.` : ''} One undo brings the photo back.`)
-export const CUT_OUT_NOT_THIS = 'That picture cannot be cut out. A drawing, a video, an animated picture, a locked note and a picture with no address of its own cannot be.'
+  : `The photo is open. Press Cut out there, look at the edge, and keep it.${what ? ` Check that it is the ${what}: I can't tell by name.` : ''} One undo brings the photo back.`) + (LEFT[left] ?? '')
+export const CUT_OUT_NOT_THIS = 'That picture cannot be cut out. A drawing, a video, an animated picture, a locked note, a note a board or a recipe keeps and a picture with no address of its own cannot be.'
 export const CUT_OUT_NOT_NOW = 'Nothing changed: nobody is editing this slate here. Choose Edit, then say it again.'
+
+/** Whether a press beside the card, or Escape, may close it: never while it works, and never over a cut-out or strokes nobody has used yet. */
+export const closesEasily = ({ busy, strokes, fresh }) => !busy && !strokes && !fresh
 
 /** Where an agent with no page sends its person: the slate, with this photo's card open. */
 export const cutOutPath = (shareId, nodeId) => `/canvas/${encodeURIComponent(shareId)}?cutout=${encodeURIComponent(nodeId)}`

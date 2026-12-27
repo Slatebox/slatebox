@@ -11,14 +11,15 @@ import { onCutOutHost, openCutOut, photosFor } from '../design/cutout/cutoutBus.
 const SHOWN = 6
 
 export default function CutOutCard({ what = '' }) {
-  const [photos, setPhotos] = useState(() => photosFor(what).slice(0, SHOWN))
+  const [all, setPhotos] = useState(() => photosFor(what))
+  const photos = all.slice(0, SHOWN)
   const [picked, setChosen] = useState(null)
   const chosen = picked ?? photos[0]?.id ?? null
   const [gone, setGone] = useState(false)
   // A chat drawn again as the page opens can come before the canvas: the photos are asked for once more when it is there.
   useEffect(() => {
     if (photos.length) return undefined
-    const look = () => setPhotos(photosFor(what).slice(0, SHOWN))
+    const look = () => setPhotos(photosFor(what))
     look()
     return onCutOutHost(look)
   }, [photos.length === 0])
@@ -38,6 +39,7 @@ export default function CutOutCard({ what = '' }) {
                 </Box>
               ))}
             </Box>
+            {all.length > SHOWN && <Typography variant="body2" color="text.secondary">These are {SHOWN} of {all.length} photos. For another, select it on the slate and ask again.</Typography>}
             <Box><Button size="small" variant="contained" data-cut-out-open="" onClick={() => { if (!openCutOut(chosen, { what })) setGone(true) }}>Cut out</Button></Box>
           </>
         )}
