@@ -76,6 +76,9 @@ in My library.
   refers to each picture as `sbx-asset:<sha256>`, and the importing server
   stores it again. SVG is never carried. Videos stay embed links with their
   credits.
+- **Picture search:** with `"pictureSearch": "off"` on `item`, Slatebox looks
+  for no pictures by the item's words unless a person types a search. Every
+  copy keeps it.
 - **Courses:** a course carries its source (`course.entry`), including the
   answers to its knowledge checks. The importing server compiles the course
   again with its own compiler and keeps the answers apart from its slates, as

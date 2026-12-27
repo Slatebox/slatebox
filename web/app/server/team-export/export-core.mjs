@@ -34,6 +34,7 @@ const jsonBytes = (value) => Buffer.byteLength(JSON.stringify(value), 'utf8')
  */
 export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, now = Date.now, uberClaim = 'uberMensch', classCopyMark = async () => ({}) }) {
   const searchOff = async (of) => (await classCopyMark(of))?.classCopy === true && { pictureSearch: 'off' }
+  const itemSearchOff = (item) => (item.fromClassSlate === true ? { pictureSearch: 'off' } : item.sourceShareId && searchOff({ shareId: item.sourceShareId }))
   // the team's members, whichever team is each one's current one, as the team sees them (owner by
   // their membership of it); never which other teams they are in (server/teams)
   async function members(orgId) {
@@ -195,7 +196,8 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     for (const { id } of index) {
       const slate = await db.slates.findOne({ _id: id }, { projection: SLATE_HIDDEN })
       if (!slate) continue
-      const doc = { ...scrubSecrets(slate), ...(await searchOff({ slateId: id })) }
+      const doc = scrubSecrets(slate)
+      Object.assign(doc, await searchOff({ slateId: id }))
       if (jsonBytes(doc) > limits.slateBytes) {
         skipped.push({ s: 'slates', id, reason: 'too_large' })
         yield { t: 'skip', s: 'slates', id, reason: 'too_large' }
@@ -294,7 +296,7 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
           synonyms: Array.isArray(item.synonyms) ? item.synonyms.filter((word) => typeof word === 'string').slice(0, 12) : [],
           status: typeof item.status === 'string' ? item.status : 'draft',
           ...(typeof item.sourceShareId === 'string' && { sourceShareId: item.sourceShareId }),
-          ...(item.fromClassSlate === true ? { pictureSearch: 'off' } : item.sourceShareId && (await searchOff({ shareId: item.sourceShareId }))),
+          ...(await itemSearchOff(item)),
           content,
         })
       }
