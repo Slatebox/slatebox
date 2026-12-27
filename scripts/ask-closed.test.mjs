@@ -30,9 +30,9 @@ test('a browser that keeps nothing: the slate\'s own rule', () => {
   globalThis.sessionStorage = was
 })
 
-test('the canvas asks before it opens the conversation by itself, never for a new slate, and notes it as the page goes', () => {
+test('the canvas asks before it opens the conversation by itself, never for a new slate or a link to a card in it, and notes it as the page goes', () => {
   const canvas = readFileSync(new URL('../web/app/imports/ui/pages/Canvas.jsx', import.meta.url), 'utf8')
-  assert.match(canvas, /const closedBefore = askWasClosed\(id\) && !isNew\n\s*const openConversation = closedBefore \? false : authored \?/)
+  assert.match(canvas, /const closedBefore = askWasClosed\(id\) && !isNew && !searchparams\.get\('card'\)\n\s*const openConversation = closedBefore \? false : authored \?/)
   assert.match(canvas, /if \(askSettled\.current === id\) noteAsk\(id, nativeChatOpen \|\| askKeptNow\.current\)/)
   assert.match(canvas, /window\.addEventListener\('pagehide', leave\)/)
 })

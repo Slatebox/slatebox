@@ -1487,8 +1487,8 @@ export default function Canvas() {
     // the screen until the person asks, except for a map nobody has changed yet: that one is
     // authored through the conversation.
     const authored = sBase.creative?.model?.kind === 'workshop' ? sBase.creative.model.workshop : null
-    // Closed by the person before a reload, it stays closed (ask-closed.mjs).
-    const closedBefore = askWasClosed(id) && !isNew
+    // Closed by the person before a reload, it stays closed (ask-closed.mjs); a link to a card that waits in it opens it all the same.
+    const closedBefore = askWasClosed(id) && !isNew && !searchparams.get('card')
     const openConversation = closedBefore ? false : authored ? window.innerWidth >= 1000 || Boolean(authored.lanes?.[0]?.station && !sBase.creative.revision) || Boolean(sBase.options?.firstRun && !sBase.creative.revision)
       : !sBase.creative && Boolean(isNew || (sBase.options?.creationBrief && !agentMade) || sBase.nativeConversationRevision || !(sBase.nodes||[]).length || (sBase.options?.made && window.innerWidth >= 1000) || sBase.options?.firstRun?.welcome)
     // (a start conversation's slate, firstSlate.open, carries creationBrief: Ask Slatebox opens beside it at every width)
