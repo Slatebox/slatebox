@@ -5,6 +5,8 @@
 //   cancel()     Escape: as it was before.
 // begin() → { show(value) draws it here only, back() draws what was there, keep(value) writes it (one step to undo),
 //             leave() is back() for good, where that is more }
+import { LEAVING } from '../common/leave-save.mjs'
+
 const same = (a, b) => JSON.stringify(a).toLowerCase() === JSON.stringify(b).toLowerCase()
 
 export function livePick({ win = globalThis.window, onCancel = null } = {}) {
@@ -19,11 +21,12 @@ export function livePick({ win = globalThis.window, onCancel = null } = {}) {
       else pick.job.show(pick.now)
     } catch (error) { console.warn('That color could not be shown while it is picked.', error) } // eslint-disable-line no-console
   }
-  // A page that is hidden or closed keeps what was seen as chosen: before the page's own last save, which listens on the
-  // document or later (leave-save.mjs), so this hears it on the way down.
-  const leaving = (event) => { if (event.type === 'pagehide' || win.document.visibilityState === 'hidden') end() }
+  // A page that is hidden or closed keeps what was seen as chosen, before the page's own last save (leave-save.mjs): of a hidden
+  // one this hears on the way down to the document, of one that goes by what is said before that save.
+  const leaving = (event) => { if (event.type !== 'visibilitychange' || win.document.visibilityState === 'hidden') end() }
   const escape = (event) => { if (event.key === 'Escape') cancel() }
   const listen = (how) => {
+    win[how](LEAVING, leaving)
     win[how]('pagehide', leaving, true)
     win[how]('visibilitychange', leaving, true)
     win[how]('keydown', escape, true)

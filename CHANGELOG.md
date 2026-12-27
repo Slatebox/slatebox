@@ -34,6 +34,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ### Fixed
 
+- **The last color you pick as you close the page is saved.**
 - **Thin lines on a design stay thin.** On a resume, a price list or any other design the agent draws, a thin line came out as a thick
   bar, sometimes over the heading beside it. It is now as thin as it was drawn.
 - **A star, a seal or a drawing keeps its proportions** when its page goes onto paper.

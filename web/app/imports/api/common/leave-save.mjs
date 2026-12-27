@@ -123,6 +123,15 @@ export function closeTextBox(doc) {
   if (box?.classList?.contains('sb-inline-editor')) box.blur()
 }
 
+/** Said on the window right before the page's last save is made: what is still open in the person's hand ends now. */
+export const LEAVING = 'slatebox:leaving'
+/**
+ * Says it, as the page goes. In a listener of its own, there before the save's: what ends draws its change (some of it
+ * after a promise or two), and the save has it. A browser calls a window's own pagehide listeners in the order they were
+ * added, also one that asked to be first, so whoever begins to listen later hears of it only after the save.
+ */
+export function sayLeaving(win) { win?.addEventListener?.('pagehide', () => win.dispatchEvent(new Event(LEAVING))) }
+
 /** Listens for the page being hidden on `win` (pagehide) and its document (visibilitychange to hidden). */
 export function listenForLeave(win, onLeave) {
   if (!win?.addEventListener) return () => {}

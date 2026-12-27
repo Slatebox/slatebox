@@ -22,6 +22,7 @@ let hidden = 'visible'
 Object.defineProperty(win.document, 'visibilityState', { get: () => hidden })
 
 const { livePick } = await import('../web/app/imports/api/client/livePick.mjs')
+const { listenForLeave, sayLeaving } = await import('../web/app/imports/api/common/leave-save.mjs')
 const React = (await import('app:react')).default
 const { act } = await import('app:react')
 const { createRoot } = await import('app:react-dom/client')
@@ -81,6 +82,22 @@ test('a page that closes or is hidden in the middle of a pick keeps what was cho
     target.removeEventListener(type, save)
     hidden = 'visible'
   }
+})
+
+test('a page that goes calls its listeners in the order they came: the pick ends first, and its color is drawn before the one last save', async () => {
+  // (a browser's window: a pagehide listener that asks to be first is not, and between two of them only what waits as a promise runs)
+  const heard = [], did = [], rows = () => heard.filter(({ type }) => type === 'pagehide')
+  const page = { document: { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} }, requestAnimationFrame: () => 1, cancelAnimationFrame() {},
+    addEventListener: (type, run) => heard.push({ type, run }), removeEventListener: (type, run) => heard.splice(heard.findIndex((one) => one.type === type && one.run === run), 1),
+    dispatchEvent: (event) => heard.filter(({ type }) => type === event.type).forEach(({ run }) => run(event)) }
+  let shown = '#ff0000'
+  sayLeaving(page)
+  listenForLeave(page, () => did.push(`last save ${shown}`))
+  livePick({ win: page }).move('#00ff00', '#ff0000', () => ({ show() {}, back() {}, keep: async (value) => { did.push('kept'); await null; await null; shown = value } }))
+  for (const { run } of rows()) { run({ type: 'pagehide' }); for (let i = 0; i < 20; i += 1) await null }
+  assert.deepEqual(did, ['kept', 'last save #00ff00'])
+  assert.deepEqual(heard.map(({ type }) => type), ['pagehide', 'pagehide'], 'the pick listens no more')
+  assert.match(readFileSync(new URL('../web/app/imports/api/client/leaveSave.js', import.meta.url), 'utf8'), /sayLeaving\(window\)\n\s*listenForLeave\(window,/)
 })
 
 test('a color that cannot be drawn does not stop the pick', () => {
