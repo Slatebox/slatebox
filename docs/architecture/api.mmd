@@ -1,4 +1,4 @@
-%% slatebox:a0b014a39a rev:331 hash:874afc205beef684
+%% slatebox:a0b014a39a rev:336 hash:d0351f70a61d6f15
 flowchart LR
   subgraph ga_2xeyheazbi3l["slates"]
     ga_djnl7ge54ixl["GET /slates/createOrDisplay"]
@@ -79,6 +79,10 @@ flowchart LR
     ga_rdbsfghsksrd["GET /credentials/:id"]
     ga_sxykcfqozypp["GET /credentials/status/:listId"]
   end
+  subgraph ga_r3d4qcrlkf7j["cutout"]
+    ga_nuwgnoe46epp["GET /cutout/files.json"]
+    ga_ybwdpvlowip6["GET /cutout/files/:name"]
+  end
   subgraph ga_s4x2qbmfdyqk["Groups"]
     ga_eu7gdcg6qcgn["PUT /Groups/:id"]
     ga_rbb6i77hmwvq["PATCH /Groups/:id"]
@@ -87,7 +91,7 @@ flowchart LR
     ga_xkbjtqvhqorl["GET /Groups/:id"]
     ga_xsy3p6xbelut["DELETE /Groups/:id"]
   end
-  ga_ulpbpej455ap["Slatebox/slatebox API · 74 routes"]
+  ga_ulpbpej455ap["Slatebox/slatebox API · 76 routes"]
   subgraph ga_vdjax42mu74i["sbupload"]
     ga_5z5mnqggy65y["POST /sbupload/import"]
     ga_ff5qxlcarddd["POST /sbupload/image"]
@@ -112,12 +116,12 @@ flowchart LR
   click ga_36zcrnwac6a7 "https://github.com/Slatebox/slatebox/blob/main/scripts/fake-slatebox-cloud.mjs#L81" _blank
   click ga_3awf6hr3mhyx "https://github.com/Slatebox/slatebox/blob/main/web/app/server/scim/routes.mjs#L96" _blank
   click ga_3h4y47ksy4xt "https://github.com/Slatebox/slatebox/blob/main/web/app/server/learn/course-og.mjs#L329" _blank
-  click ga_3oikozwglot3 "https://github.com/Slatebox/slatebox/blob/main/scripts/fake-slatebox-cloud.mjs#L134" _blank
+  click ga_3oikozwglot3 "https://github.com/Slatebox/slatebox/blob/main/scripts/fake-slatebox-cloud.mjs#L135" _blank
   click ga_4ky7odoewzmh "https://github.com/Slatebox/slatebox/blob/main/web/app/server/learn/course-og.mjs#L322" _blank
   click ga_5dxqpv3x7bvm "https://github.com/Slatebox/slatebox/blob/main/web/app/server/scim/routes.mjs#L45" _blank
   click ga_5mcqskx4uqhf "https://github.com/Slatebox/slatebox/blob/main/web/app/imports/api/common/architecture/extract/routes.mjs#L5" _blank
   click ga_5xuvhpxlcufs "https://github.com/Slatebox/slatebox/blob/main/web/app/server/attestations/routes.mjs#L175" _blank
-  click ga_5z5mnqggy65y "https://github.com/Slatebox/slatebox/blob/main/web/app/server/actions/mount.js#L622" _blank
+  click ga_5z5mnqggy65y "https://github.com/Slatebox/slatebox/blob/main/web/app/server/actions/mount.js#L624" _blank
   click ga_7hxctgdnspnk "https://github.com/Slatebox/slatebox/blob/main/scripts/fake-connect-hub.mjs#L54" _blank
   click ga_7o2ib7pm2lwr "https://github.com/Slatebox/slatebox/blob/main/web/app/server/credentials/routes.mjs#L69" _blank
   click ga_a64g7lnyv7ie "https://github.com/Slatebox/slatebox/blob/main/web/app/server/credentials/routes.mjs#L77" _blank
@@ -137,10 +141,10 @@ flowchart LR
   click ga_gazxhvkw3fsu "https://github.com/Slatebox/slatebox/blob/main/web/app/server/stripeHooks.js#L15" _blank
   click ga_gxs577y43qlr "https://github.com/Slatebox/slatebox/blob/main/web/app/server/rooms/http.mjs#L163" _blank
   click ga_h6bejl3osqio "https://github.com/Slatebox/slatebox/blob/main/web/app/server/scim/routes.mjs#L97" _blank
-  click ga_hynxqillz6ib "https://github.com/Slatebox/slatebox/blob/main/scripts/fake-slatebox-cloud.mjs#L197" _blank
+  click ga_hynxqillz6ib "https://github.com/Slatebox/slatebox/blob/main/scripts/fake-slatebox-cloud.mjs#L198" _blank
   click ga_i2xcmzqurynx "https://github.com/Slatebox/slatebox/blob/main/web/app/server/photos/links-http.mjs#L162" _blank
   click ga_ifwsytejfy6i "https://github.com/Slatebox/slatebox/blob/main/web/app/server/rooms/http.mjs#L178" _blank
-  click ga_iidadnhs7fn6 "https://github.com/Slatebox/slatebox/blob/main/scripts/fake-slatebox-cloud.mjs#L143" _blank
+  click ga_iidadnhs7fn6 "https://github.com/Slatebox/slatebox/blob/main/scripts/fake-slatebox-cloud.mjs#L144" _blank
   click ga_ijdedqidesjx "https://github.com/Slatebox/slatebox/blob/main/web/app/server/rooms/http.mjs#L121" _blank
   click ga_kfvf6npi6lt6 "https://github.com/Slatebox/slatebox/blob/main/web/app/server/learn/course-og.mjs#L296" _blank
   click ga_ksywxx3d253r "https://github.com/Slatebox/slatebox/blob/main/web/app/server/attestations/routes.mjs#L126" _blank
@@ -153,6 +157,7 @@ flowchart LR
   click ga_mytd6l3wlwur "https://github.com/Slatebox/slatebox/blob/main/web/app/server/vendor-icons.js#L24" _blank
   click ga_n445ljov4grv "https://github.com/Slatebox/slatebox/blob/main/web/app/server/scim/routes.mjs#L42" _blank
   click ga_nt7rierqiq65 "https://github.com/Slatebox/slatebox/blob/main/web/app/server/attestations/routes.mjs#L103" _blank
+  click ga_nuwgnoe46epp "https://github.com/Slatebox/slatebox/blob/main/web/app/server/cutout/meteor.js#L13" _blank
   click ga_ougrlccgfhhh "https://github.com/Slatebox/slatebox/blob/main/web/app/server/actions/mermaid-file.mjs#L12" _blank
   click ga_pks3dyt3jfac "https://github.com/Slatebox/slatebox/blob/main/web/app/server/sbImages.js#L83" _blank
   click ga_qk5daxmcdonc "https://github.com/Slatebox/slatebox/blob/main/web/app/server/expressApp.js#L36" _blank
@@ -179,3 +184,4 @@ flowchart LR
   click ga_xkbjtqvhqorl "https://github.com/Slatebox/slatebox/blob/main/web/app/server/scim/routes.mjs#L101" _blank
   click ga_xsy3p6xbelut "https://github.com/Slatebox/slatebox/blob/main/web/app/server/scim/routes.mjs#L104" _blank
   click ga_ybovsgeqpw7v "https://github.com/Slatebox/slatebox/blob/main/web/app/server/scim/routes.mjs#L41" _blank
+  click ga_ybwdpvlowip6 "https://github.com/Slatebox/slatebox/blob/main/web/app/server/cutout/meteor.js#L14" _blank

@@ -21,7 +21,7 @@ flowchart LR
   ga_hduaxg3xdsfs -->|"uses"| ga_zbpxkvn23ssx
 ```
 
-As of Slatebox/slatebox @ 858f78e.
+As of Slatebox/slatebox @ b0f30ef.
 
 Library and presentation media: Manages templates, media packages, slide decks, infographics, and content imports or exports. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 

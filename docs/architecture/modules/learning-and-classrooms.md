@@ -24,7 +24,7 @@ flowchart LR
   ga_of7bgdsbnlon -->|"reads and writes"| ga_5jsjkwvhdxqx
 ```
 
-As of Slatebox/slatebox @ 858f78e.
+As of Slatebox/slatebox @ b0f30ef.
 
 Learning and classrooms: LMS features including educational classrooms, course curriculums, assignment trackers, and certification badges. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 

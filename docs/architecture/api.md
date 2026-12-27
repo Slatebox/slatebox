@@ -89,6 +89,10 @@ flowchart LR
     ga_rdbsfghsksrd["GET /credentials/:id"]
     ga_sxykcfqozypp["GET /credentials/status/:listId"]
   end
+  subgraph ga_r3d4qcrlkf7j["cutout"]
+    ga_nuwgnoe46epp["GET /cutout/files.json"]
+    ga_ybwdpvlowip6["GET /cutout/files/:name"]
+  end
   subgraph ga_s4x2qbmfdyqk["Groups"]
     ga_eu7gdcg6qcgn["PUT /Groups/:id"]
     ga_rbb6i77hmwvq["PATCH /Groups/:id"]
@@ -97,7 +101,7 @@ flowchart LR
     ga_xkbjtqvhqorl["GET /Groups/:id"]
     ga_xsy3p6xbelut["DELETE /Groups/:id"]
   end
-  ga_ulpbpej455ap["Slatebox/slatebox API · 74 routes"]
+  ga_ulpbpej455ap["Slatebox/slatebox API · 76 routes"]
   subgraph ga_vdjax42mu74i["sbupload"]
     ga_5z5mnqggy65y["POST /sbupload/import"]
     ga_ff5qxlcarddd["POST /sbupload/image"]
@@ -141,9 +145,10 @@ flowchart LR
 
 ## In words
 
-- `Slatebox/slatebox API · 74 routes`
+- `Slatebox/slatebox API · 76 routes`
 - **\_\_vendor**: `POST /__vendor/revoke`, `POST /__vendor/token`
 - **credentials**: `GET /credentials/:id`, `GET /credentials/:id/check.json`, `GET /credentials/:id/ob2`, `GET /credentials/:id/ob2/badge`, `GET /credentials/:id/ob2/issuer`, `GET /credentials/issuer/did.json`, `GET /credentials/issuer/ob2`, `GET /credentials/status/:listId`
+- **cutout**: `GET /cutout/files.json`, `GET /cutout/files/:name`
 - **device**: `GET /device`, `POST /device/decide`
 - **Groups**: `DELETE /Groups/:id`, `GET /Groups`, `GET /Groups/:id`, `PATCH /Groups/:id`, `POST /Groups`, `PUT /Groups/:id`
 - **j**: `GET /j`, `GET /j/:code`

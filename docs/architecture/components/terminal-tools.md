@@ -35,7 +35,7 @@ flowchart LR
   ga_wq5mxorkmc3x -->|"uses"| ga_nru6wp33mp23
 ```
 
-As of Slatebox/slatebox @ 858f78e.
+As of Slatebox/slatebox @ b0f30ef.
 
 Terminal tools: Utilities that users can install and execute directly from their command line. Each part links to its folder on GitHub.
 

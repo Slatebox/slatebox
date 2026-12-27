@@ -13,17 +13,16 @@ Manages core application routing, state stores, fundamental client APIs, and mai
 ```mermaid
 flowchart LR
   subgraph ga_hno4uiz7xrz2["Shared client API"]
-    ga_7gpetgeczeqp["App layout and routing<br>Main layouts, routes, and startup"]
-    ga_a3tlx2nhljuk["Draw page<br>Drawing page layout and tools"]
-    ga_ayinvusqa2uw("Library designs<br>Reusable library design templates")
-    ga_lsrrbxg7equa["Shared code<br>Shared constants and common helpers"]
-    ga_lzdnfkpridmz("Design art<br>Briefs and flags for designs")
-    ga_mg72cft5n2kr["Client entry point<br>App bootstrap and entry code"]
-    ga_tam6svpexuc5["Client APIs<br>Client side API helpers and state"]
-    ga_x65tspiyyxm3("Design rules<br>Rules for board and layout designs")
-    ga_xcb24hfm7tcc["Files and pages<br>Solid file and page definitions"]
-    ga_y7hekhht5bmv("Content making<br>Helpers for creating content panes")
-    ga_znvkkdhj5u5n("Photos<br>Photo notes and flags")
+    ga_7gpetgeczeqp["Interface<br>App routes, layouts, and subscriptions"]
+    ga_a3tlx2nhljuk["Draw page<br>Drawing canvas page tools"]
+    ga_lsrrbxg7equa["Shared code<br>Agent, account, and common helpers"]
+    ga_lzdnfkpridmz("Design art<br>Briefs and design flags")
+    ga_mg72cft5n2kr["App client<br>App boot and entry point"]
+    ga_tam6svpexuc5["Client<br>Client state stores and boot"]
+    ga_x65tspiyyxm3("Design helpers<br>Board, place, and cutout helpers")
+    ga_xcb24hfm7tcc("Solid helpers<br>Files, pages, and suggestions")
+    ga_y7hekhht5bmv("Make helpers<br>Lists, panes, messages, starters")
+    ga_znvkkdhj5u5n("Photos<br>Photos, notes, and flags")
   end
   ga_7gpetgeczeqp -->|"uses"| ga_lsrrbxg7equa
   ga_7gpetgeczeqp <-->|"reads and writes / uses"| ga_tam6svpexuc5
@@ -39,10 +38,10 @@ flowchart LR
   ga_x65tspiyyxm3 -->|"uses"| ga_lzdnfkpridmz
 ```
 
-As of Slatebox/slatebox @ 858f78e.
+As of Slatebox/slatebox @ b0f30ef.
 
 Shared client API: Manages core application routing, state stores, fundamental client APIs, and main layouts. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 
 Not drawn: more imports between these folders.
 
-Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA, bucket by OCHA Visual, hierarchy by Stephen Copinger, website by Selot Lo.
+Icons from Noun Project (public domain): Cloud by Khulqi Rosyid, Server by YOSHA, hierarchy by Stephen Copinger, website by Selot Lo.

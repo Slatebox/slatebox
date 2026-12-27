@@ -41,7 +41,7 @@ flowchart LR
   ga_pspgcmanortf -->|"uses"| ga_khcwtfhdvj23
 ```
 
-As of Slatebox/slatebox @ 858f78e.
+As of Slatebox/slatebox @ b0f30ef.
 
 Enterprise integrations: Core server capabilities, compliance evidence connectors, live data synchronization, and enterprise integrations. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 
