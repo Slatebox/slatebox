@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Fixed
+## [2.82.0] - 2026-12-27
+
+### Highlights
+
+#### Fixed
 
 - Deleting a team no longer deletes its owner's account: the team, its balance, Slatebox Business and the owner's slates in it go, and the window says how many slates. To delete the account too, use Delete account in Profile afterwards.
 - A deleted team's single sign-on, directory tokens, waiting invitations and LMS connections end with it. The delete window names the ways in that work for you afterwards, and a tab or phone that was signed in through it says why.
@@ -32,13 +36,54 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - A page that was left open while the computer slept shows what is new again when it is back, also for someone who is in no team or signed out.
 - When you make a team and someone can't be invited, the page now says so, and why.
 
-### Changed
+#### Changed
 
 - Removing someone from a team hands their slates and projects there to the team's owner instead of deleting them. The
   window says how many go, and to whom, before you confirm.
 - Leaving a team and removing someone are always carried through: if the server stops half way, it finishes them by itself.
 - When an account is deleted, slates and projects that were handed over to somebody else no longer keep its id. Neither do
   the class slates held for a teacher who left, nor presentations made from that person's slates.
+
+### Added
+
+- **teams:** deleting a team keeps its owner's account ([230b629c](https://github.com/Slatebox/slatebox/commit/230b629c92201e935de7aa924e7d74d844e0e901))
+- **teams:** removing someone hands their slates and projects to the team's owner ([0d9802e3](https://github.com/Slatebox/slatebox/commit/0d9802e3977c0863f0e75d046eabd9eb8ec0714b))
+- **teams:** the page that deletes its team calls a name of its own, and says "Deleting" until the server is done ([4e3d0756](https://github.com/Slatebox/slatebox/commit/4e3d0756fe395dc56ebf458dcd0fbdecc217b190))
+
+### Fixed
+
+- **slatebox:** install the signed 2.80.2 image ([6965ed92](https://github.com/Slatebox/slatebox/commit/6965ed9275764d12c9c64c2e18d7a8cd696078c9))
+- **teams:** deleting a team ends its sign-in with it ([51d755ba](https://github.com/Slatebox/slatebox/commit/51d755ba8ce76f7c0a1a63883d4364809ee25ae9))
+- **teams:** the page that deletes a team gets its answer ([2c08060d](https://github.com/Slatebox/slatebox/commit/2c08060dea321965b4a2f0881d9f207ba5151afe))
+- **scim:** the directory's check of its team stays where its token is read; a test follows the delete call's arguments ([e8348f4e](https://github.com/Slatebox/slatebox/commit/e8348f4ef7b80eb9e41eb87a24be123251068279))
+- **classes:** a class ends with its team, and the class and LMS pages say so ([455158ae](https://github.com/Slatebox/slatebox/commit/455158ae867e531f1b1fe3b72b7977e37c378552))
+- **teams:** the ended sessions a deleted team leaves are in the account-data register ([6b334f6a](https://github.com/Slatebox/slatebox/commit/6b334f6a3d7d1a6cd15bc3225c2b8a820a7d1398))
+- **teams:** after a team's deletion each person reads their own ways in, and a second tab signs out ([cb52137c](https://github.com/Slatebox/slatebox/commit/cb52137ca4060fe0068a62e64fdce0161a2618be))
+- **teams:** a sign-in card works while one of its classes' teams is here ([fbc4d75b](https://github.com/Slatebox/slatebox/commit/fbc4d75b15594ce2416bb7bdbea0e1f2d5d8ebd8))
+- **teams:** the tab that deleted its team keeps its own answer ([0494791a](https://github.com/Slatebox/slatebox/commit/0494791ac6eedfda693ef79333e3a31d1c975354))
+- **teams:** the ended-sessions index is declared with the others; checks know the team deletion keeps the account ([6ad30a38](https://github.com/Slatebox/slatebox/commit/6ad30a3875f466141c793180ba4f306a33da050c))
+- **teams:** making a team says who couldn't be invited, and why ([9005b44c](https://github.com/Slatebox/slatebox/commit/9005b44cd4c18ca0efe9bce964c914d2936a51b5))
+- **teams:** the deleting tab's answer outlasts a refused session's reload; a long message stays 20 seconds ([9da18286](https://github.com/Slatebox/slatebox/commit/9da182864451290f6dc38afb309bbff03819916d))
+- **teams:** the page that deletes its team waits for the answer ([7c9ed044](https://github.com/Slatebox/slatebox/commit/7c9ed044ebab75730d112e010a0bd9fdef25dc54))
+- **teams:** a deletion the page could not hear is found out for the person who asked ([10f45f7d](https://github.com/Slatebox/slatebox/commit/10f45f7d60c8b274e50685804ef0c2d57405bb09))
+- **teams:** a deletion's answer is shown whenever it comes, and clears an earlier try's note ([f6465d8a](https://github.com/Slatebox/slatebox/commit/f6465d8a2de6088113ceb6eb98d925f2619238c3))
+- **recipes:** what is queued for one team waits while that team has the person turned off ([0e4fa8ec](https://github.com/Slatebox/slatebox/commit/0e4fa8ecc08557f3005ac11c505fdb3f35dc3835))
+- **teams:** the permission to remove people says where their slates go ([a1750e20](https://github.com/Slatebox/slatebox/commit/a1750e20b18a1d3a19c7b98dec8a980633923f7b))
+- **teams:** the permission to remove people names the projects too ([98e4cbeb](https://github.com/Slatebox/slatebox/commit/98e4cbeb824c728bf451c3ba65b9d11daa022222))
+- **accounts:** a deleted account's id goes from what it handed over ([3fb728cc](https://github.com/Slatebox/slatebox/commit/3fb728cc33deebaf4bd679586747d9e6f21bab08))
+- **accounts:** a deleted account's id goes from class slates held for it and from presentations of its slates ([c01d937c](https://github.com/Slatebox/slatebox/commit/c01d937c5807f6e215abff1660021c3d5d955492))
+- **accounts:** a name a deleted account put on a slate somebody else has now no longer says who put it there ([580c3a4e](https://github.com/Slatebox/slatebox/commit/580c3a4e12d1020918b24023275409d88fb4c89c))
+- **projects:** a class handed over while an account is deleted does not bring that account's id back ([78f0cccb](https://github.com/Slatebox/slatebox/commit/78f0cccbd9847b7c8d7f5eaef3c0c6df6466f1fd))
+- **teams:** the page that deletes its team reads the server's answer ([726c4ffa](https://github.com/Slatebox/slatebox/commit/726c4ffa47b2265192cb562e210a0bb851e671bf))
+- **teams:** the team deletion's call is named invocation, not the name of the file's list of methods ([e19ce68c](https://github.com/Slatebox/slatebox/commit/e19ce68c524edd746a2306619dcfb8f160018281))
+- **app:** every publication answers, so a page that is back takes in what is new ([cd256eb0](https://github.com/Slatebox/slatebox/commit/cd256eb07067edd6b9616a60f6f8c12e94224d48))
+- **teams:** the deleting page counts a dropped connection at once ([20f6894f](https://github.com/Slatebox/slatebox/commit/20f6894fb7a4448681c01d4d8e81d4028edfb1aa))
+- **teams:** a team and its owner's place in it end together ([6c7a7408](https://github.com/Slatebox/slatebox/commit/6c7a740887a5505e6180f1eb0d9796de062cf5dd))
+- **teams:** the page says "Deleting" until the team is gone, and always says how it ended ([660212d6](https://github.com/Slatebox/slatebox/commit/660212d64c8680bd8374b8c3735c35b8f568f0fa))
+- **teams:** a new try at deleting a team has its own answer, and an earlier one says no more ([ae969dbb](https://github.com/Slatebox/slatebox/commit/ae969dbbcef201fdfee93e01a5a3479a219485dc))
+- **guests:** a second Join at the same moment cleans up after itself ([16f98414](https://github.com/Slatebox/slatebox/commit/16f9841435190ea20848b5ee0e8444d8043c5692))
+- **teams:** the note about a team being deleted is on the list of what the browser keeps, and goes at Sign out ([59335f62](https://github.com/Slatebox/slatebox/commit/59335f62373ffeaae114de666e83d54a513e35fe))
+- **teams:** a team is deleted once, by its name, and its paid plan ends with it ([1433d119](https://github.com/Slatebox/slatebox/commit/1433d11990a2a52f401779eb4e989ce5e3798c83))
 
 ## [2.81.0] - 2026-12-27
 
@@ -6960,7 +7005,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.81.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.82.0...HEAD
+[2.82.0]: https://github.com/Slatebox/slatebox/compare/v2.81.0...v2.82.0
 [2.81.0]: https://github.com/Slatebox/slatebox/compare/v2.80.2...v2.81.0
 [2.80.2]: https://github.com/Slatebox/slatebox/compare/v2.80.1...v2.80.2
 [2.80.1]: https://github.com/Slatebox/slatebox/compare/v2.80.0...v2.80.1
