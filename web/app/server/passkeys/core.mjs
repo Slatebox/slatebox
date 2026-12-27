@@ -291,6 +291,7 @@ const displayName = (user, email) =>
 /**
  * The passkey methods, over stores meteor.js supplies (and the tests supply in memory):
  * - rp(): relyingParty(...)            - ssoOnly(): whether the server is "SSO only"
+ * - linkedMay(userId): whether an account linked to single sign-on keeps its passkeys to sign in with, as its password
  * - users: { get(id), byEmail(email), setHandle(id, handle) -> handle, claim(id, { email, firstName, lastName }) -> bool }
  * - passkeys: { insert(doc), byUser(userId), byCredentialId(id), update(id, set), remove(id, userId) -> count }
  * - challenges: { insert(record), take(key) -> record | null }   (take deletes: used once)
@@ -299,7 +300,7 @@ const displayName = (user, email) =>
  */
 export function createPasskeys(deps) {
   const {
-    rp, ssoOnly = () => false, users, passkeys, challenges,
+    rp, ssoOnly = () => false, linkedMay = async () => false, users, passkeys, challenges,
     setupRequired = async () => false, sendVerification = async () => true, notifyAdded = async () => {},
     audit = async () => {}, log = () => {}, now = Date.now, random = randomBytes, newId = () => random(12).toString('hex'),
   } = deps
@@ -467,7 +468,8 @@ export function createPasskeys(deps) {
       const doc = credentialId && await passkeys.byCredentialId(credentialId)
       if (!doc) fail('unknown-passkey')
       const user = await users.get(doc.userId)
-      if (!user || user.isAnonymous || user.services?.sso) fail('unknown-passkey')
+      // linked to single sign-on: only who keeps their password for when the company's sign-on is down (linkedMay)
+      if (!user || user.isAnonymous || (user.services?.sso && !(await linkedMay(user._id)))) fail('unknown-passkey')
       if (user.isDisabled) fail('disabled')
       const handle = user.services?.passkey?.userHandle
       const given = response?.response?.userHandle

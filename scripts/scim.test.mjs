@@ -483,6 +483,8 @@ test('a disabled account signs in no way at all, and is not billed', () => {
   assert.equal(disabledLoginRefusal({ type: 'resume', user: { isDisabled: true } }), DISABLED_MESSAGE)
   assert.equal(disabledLoginRefusal({ type: 'sso', user: { isDisabled: true } }), DISABLED_MESSAGE)
   assert.equal(disabledLoginRefusal({ type: 'password', user: {} }), null)
+  assert.equal(disabledLoginRefusal({ type: 'password', allowed: true, user: { isDisabled: true } }), DISABLED_MESSAGE)
+  assert.equal(disabledLoginRefusal({ type: 'password', allowed: false, user: { isDisabled: true } }), null, 'a wrong password keeps the answer every wrong password gets')
   const member = { emails: [{ address: 'a@acme.test', verified: true }] }
   assert.equal(acceptedMember(member), true)
   assert.equal(acceptedMember({ ...member, isDisabled: true }), false)

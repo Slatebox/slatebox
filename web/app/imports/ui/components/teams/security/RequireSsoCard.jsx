@@ -1,5 +1,5 @@
 // A connection's policy: require single sign-on for its verified domains (the owner, and up to two
-// named admins, keep a password sign-in for when the identity provider is down), who joins at first
+// named admins, keep a password or passkey sign-in for when the identity provider is down), who joins at first
 // sign-in, how long a session lasts, and signing out at the identity provider too.
 import React from 'react'
 import Alert from '@mui/material/Alert'
@@ -10,10 +10,12 @@ import MenuItem from '@mui/material/MenuItem'
 import Switch from '@mui/material/Switch'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
-import { SESSION_CHOICES, requireBlocker } from './security-model.mjs'
+import { useSso } from '../../../sso/sso'
+import { SESSION_CHOICES, requireBlocker, whoKeepsOwnSignIn } from './security-model.mjs'
 
 export default function RequireSsoCard({ connection, admins, canChange, act, noun }) {
   const policy = connection.policy
+  const sso = useSso()
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState('')
   const set = async (change) => {
@@ -48,12 +50,12 @@ export default function RequireSsoCard({ connection, admins, canChange, act, nou
         sx={{ alignItems: 'flex-start', m: 0, gap: 1 }} />
       {!policy.requireSso && blocker && <Typography variant="body2" color="text.secondary">{blocker}</Typography>}
       <Box sx={{ display: 'grid', gap: 0.5 }}>
-        <Typography variant="body2" sx={{ fontWeight: 650 }}>Who keeps a password sign-in</Typography>
+        <Typography variant="body2" sx={{ fontWeight: 650 }}>Who keeps a password or passkey sign-in</Typography>
         <Typography variant="body2" color="text.secondary">
-          {`The ${noun} owner${owner ? ` (${owner.name || owner.email})` : ''} always does, so the ${noun} is never locked out when the identity provider is down. You may name up to two admins more. Each such sign-in is emailed to the other admins.`}
+          {whoKeepsOwnSignIn({ ssoOnly: sso.only, noun, owner: owner && (owner.name || owner.email) })}
         </Typography>
-        {others.length === 0 && <Typography variant="body2" color="text.secondary">{`No other admins in the ${noun} yet.`}</Typography>}
-        {others.map((a) => (
+        {!sso.only && others.length === 0 && <Typography variant="body2" color="text.secondary">{`No other admins in the ${noun} yet.`}</Typography>}
+        {!sso.only && others.map((a) => (
           <FormControlLabel key={a.id} sx={{ m: 0 }}
             control={<Checkbox size="small" checked={policy.breakGlass.includes(a.id)} disabled={disabled || (!policy.breakGlass.includes(a.id) && policy.breakGlass.length >= 2)}
               onChange={() => toggleBreakGlass(a.id)} />}

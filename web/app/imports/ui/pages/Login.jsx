@@ -14,6 +14,7 @@ import Divider from '@mui/material/Divider'
 import { keyframes } from '@mui/material/styles'
 import CONSTANTS from '../../api/common/constants'
 import { globalMessage } from '../jotai/atoms'
+import { signInRefusedWords } from '../common/sign-in-refused.mjs'
 import { loginDestination, outsideApp, rememberLoginReturn, signupPath, withRememberedLink } from '../../api/common/login-return.mjs'
 import { accountKind } from '../../api/common/account-kind.mjs'
 import { handOverGuest, sessionToHandOver } from '../../api/client/guest-handover'
@@ -170,7 +171,7 @@ export default function Login() {
         sessionToHandOver() // (a passkey next brings the guest along too)
         setGlobalMessage({
           visible: true,
-          text: `That email and password don’t match. Try again, or reset your password.`,
+          text: signInRefusedWords(err),
           severity: 'error',
           autoHide: 10000,
         })

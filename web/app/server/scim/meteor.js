@@ -25,7 +25,7 @@ import { requestAddress } from '../metering/client-address.mjs'
 import { createScimService, userMatches } from './service.mjs'
 import { createScimTokens, SCIM_RATE_PER_MINUTE } from './tokens.mjs'
 import { createTeamScimAdmin } from './admin.mjs'
-import { disableModifier, disabledLoginRefusal } from './deprovision.mjs'
+import { DISABLED_DETAIL, disableModifier, disabledLoginRefusal } from './deprovision.mjs'
 import { mountScim } from './routes.mjs'
 import { audit, auditContext, withAuditContext } from '../audit/recorder.mjs'
 import { asMemberOf, memberSelector, membershipDisabledUpdate, ownerSelector } from '../teams/memberships.mjs'
@@ -298,7 +298,7 @@ export function mountScimRoutes(app) {
 // password, passkey, sign-in link, SSO or saved session.
 Accounts.validateLoginAttempt((attempt) => {
   const refusal = disabledLoginRefusal(attempt)
-  if (refusal) throw new Meteor.Error(403, refusal)
+  if (refusal) throw new Meteor.Error(403, refusal, DISABLED_DETAIL)
   return attempt.allowed
 })
 

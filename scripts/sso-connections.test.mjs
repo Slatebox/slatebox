@@ -543,3 +543,9 @@ test('break-glass sign-ins and domains that stop routing are in the activity log
     assert.match(actions.slice(at - 40, at), /\.\.\.recorded,/, `teamSso.${id} says its entry is recorded inside`)
   }
 })
+
+test('the policy says who keeps a password or passkey sign-in, and that nobody does where the server allows only single sign-on', () => {
+  assert.match(model.whoKeepsOwnSignIn({ noun: 'team', owner: 'Ada' }), /^The team owner \(Ada\) always does, so the team is never locked out/)
+  assert.match(model.whoKeepsOwnSignIn({ noun: 'workspace' }), /^The workspace owner always does/)
+  assert.equal(model.whoKeepsOwnSignIn({ ssoOnly: true, noun: 'team', owner: 'Ada' }), 'Nobody: this server allows only single sign-on.')
+})

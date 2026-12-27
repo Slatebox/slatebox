@@ -27,7 +27,7 @@ const walk = (dir) => readdirSync(join(app, dir)).flatMap((name) => {
 const ORIGIN = 'https://app.slatebox.com'
 const START = Date.UTC(2026, 10, 26, 12, 0, 0)
 
-function makeWorld({ rootUrl = ORIGIN, settings = {}, ssoOnly = false, setup = false, mail = true, claimFails = null } = {}) {
+function makeWorld({ rootUrl = ORIGIN, settings = {}, ssoOnly = false, setup = false, mail = true, claimFails = null, linkedMay } = {}) {
   const clock = { now: START }
   const users = new Map([
     ['ada', { _id: 'ada', emails: [{ address: 'ada@example.com', verified: true }], profile: { firstName: 'Ada', lastName: 'Lovelace' }, services: { password: { bcrypt: 'hash' } } }],
@@ -46,6 +46,7 @@ function makeWorld({ rootUrl = ORIGIN, settings = {}, ssoOnly = false, setup = f
   const service = createPasskeys({
     rp: () => relyingParty({ rootUrl, settings }),
     ssoOnly: () => ssoOnly,
+    linkedMay,
     users: {
       get: async (id) => structuredClone(users.get(id)) || null,
       byEmail: async (email) => [...users.values()].find((user) => user.emails?.some((entry) => entry.address.toLowerCase() === email)) || null,
@@ -239,6 +240,14 @@ test('a sign-in is refused for a replay, another connection, an expired request,
   // The account became a guest-less, SSO-linked or turned-off account: its passkey no longer signs in.
   w.users.get('ada').services.sso = { issuer: 'kc', subject: 'x' }
   await refuses(w.signIn('c9'), 'unknown-passkey')
+  // unless they keep their password too, for when the company's sign-on is down (a team's owner): asked each time
+  let keeps = true
+  const owner = makeWorld({ linkedMay: async (userId) => userId === 'ada' && keeps })
+  await owner.addPasskey('ada')
+  owner.users.get('ada').services.sso = { issuer: 'sso:c1', subject: 'x', connectionId: 'c1' }
+  assert.equal((await owner.signIn('o1')).userId, 'ada')
+  keeps = false
+  await refuses(owner.signIn('o2'), 'unknown-passkey')
   delete w.users.get('ada').services.sso
   w.users.get('ada').isDisabled = true
   await refuses(w.signIn('c10'), 'disabled')

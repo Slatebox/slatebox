@@ -514,6 +514,9 @@ function routes() {
   handlers.use('/sso/saml', form, async (req, res) => {
     const match = /^\/([A-Za-z0-9]{1,40})\/(acs|metadata)\/?(\?.*)?$/.exec(req.url)
     const connection = match ? await connectionById(match[1]) : null
+    // back from the company's sign-on after the team (or only its connection) was deleted: a person is looking at this
+    // answer, so it is the sign-in page with its words, as /sso/start gives them
+    if (match?.[2] === 'acs' && req.method === 'POST' && !connection) return redirect(res, '/login?sso=no-connection')
     if (!connection || connection.protocol !== 'saml') {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
       return res.end('No such connection.')
@@ -695,6 +698,15 @@ async function breakGlassFor(user) {
   if (!connectionId || connectionId === MANAGED_KEYCLOAK_ID) return false
   const connection = await connectionById(connectionId)
   return Boolean(connection) && isBreakGlass(user, connection)
+}
+
+/**
+ * Whether a linked account keeps its password and passkeys to sign in with, for when the company's sign-on is down: a
+ * team's owner, while they own it, or an admin the team named (accounts.mjs isBreakGlass). Never one linked to the server's
+ * own sign-on.
+ */
+export async function keepsOwnSignIn(userId) {
+  return breakGlassFor(await Meteor.users.findOneAsync({ _id: userId }, { fields: { orgId: 1, isOrgOwner: 1, teams: 1, 'services.sso.connectionId': 1 } }))
 }
 
 function accountsHooks() {

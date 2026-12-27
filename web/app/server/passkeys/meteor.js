@@ -66,6 +66,8 @@ const USER_FIELDS = { _id: 1, emails: 1, profile: 1, isAnonymous: 1, isDisabled:
 export const passkeys = createPasskeys({
   rp: () => rp,
   ssoOnly: () => Boolean(sso?.only),
+  // asked at each sign-in; loaded then, since server/sso reads this file as it starts
+  linkedMay: async (userId) => (await import('../sso')).keepsOwnSignIn(userId),
   users: {
     // a link to a deleted team's sign-on counts as none here too (sso/index.js withLiveLink)
     get: async (id) => {

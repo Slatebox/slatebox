@@ -82,3 +82,8 @@ export function requireBlocker(connection) {
   if (!connection.domains.some((d) => d.routes)) return 'Verify a domain first: single sign-on is required for the addresses of verified domains.'
   return null
 }
+
+/** Who signs in without the connection, under "Who keeps a password or passkey sign-in". owner: their name or address, if shown. */
+export const whoKeepsOwnSignIn = ({ ssoOnly = false, noun, owner = '' }) => (ssoOnly
+  ? 'Nobody: this server allows only single sign-on.'
+  : `The ${noun} owner${owner ? ` (${owner})` : ''} always does, so the ${noun} is never locked out when the identity provider is down. You may name up to two admins more. Each such sign-in is emailed to the other admins.`)
