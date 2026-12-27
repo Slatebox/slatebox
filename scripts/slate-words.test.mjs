@@ -240,6 +240,39 @@ test('a file is never refused for its words: a renderer that is slow, fails or k
   assert.ok(read.length > MOST_TILES_WITH_WORDS)
   assert.ok(read.every((page) => page.text === ''))
 })
+test('a slate cut into sheets: a letter a cut goes through stands once, on the sheet that holds more of it, and no page is named', async () => {
+  const like_ = (id, text, xPos, yPos, more) => like(id, { text, xPos, yPos, width: 460, height: 60, fontSize: 18, textAlign: 'left', textXAlign: 'left', rotate: undefined, rotationAngle: 0, link: undefined, ...more })
+  const kinds = [['Shown words in long rows', 0], ['Straße Ægir gypsy quizzes', 15], ['春天花園計劃由我們全部同學', 0], ['新しい庭のけいかくは来週', 0], ['แผนงานสวนใหม่เริ่มสัปดาห์', 0], ['Donaudampfschifffahrts', 90], ['ಸರಿಯಾದ ಉತ್ತರ ಯಾವುದು', 0], ['שלום לכולם ביום שני', 0]]
+  // (rows and columns that move on by a few units, so that the cuts go through letters at every place in them)
+  const rows = kinds.flatMap(([text, rotationAngle], i) => [0, 1, 2, 3].map((n) => like_(`n${i}-${n}`, text, 330 + n * 683 + i * 13, 60 + i * 231 + n * 7, rotationAngle ? { rotate: { rotationAngle }, rotationAngle } : {})))
+  const file = await made('sheets', { options: { name: 'S' }, nodes: rows }, { layout: 'tiled', paper: 'letter' }), letters = (words) => [...words.replace(/\s+/g, '')].sort().join('')
+  assert.ok(file.pages > 6 && file.pages <= MOST_TILES_WITH_WORDS, `${file.pages} pages`)
+  assert.deepEqual(file.warnings, [], 'nothing to tell: every word is in the file')
+  assert.equal(letters(file.read.map((page) => page.runs.map(({ text }) => text).join('')).join('')), letters(rows.map(({ options }) => options.text).join('')), 'every letter once')
+  // where it stands: over a cut goes half a letter at the most (36 points of margin on every side); a word that is one piece, half the word
+  let over = 0
+  for (const { size: [wide], runs } of file.read) for (const { text, at, tall, wide: long } of runs) {
+    if (Math.abs(at[1]) > 1e-6) continue
+    const most = /[\u0c80-\u0cff]/.test(text) ? long / 2 : 0.6 * tall, out = Math.max(36 - at[4], at[4] + long - (wide - 36))
+    assert.ok(out <= most + 0.5, `"${text}" goes ${out} points over the cut`)
+    if (out > 0.5) over += 1
+  }
+  assert.ok(over > 3, `${over} letters lie over a cut`)
+})
+test('cut into sheets, a covered letter is in none of them, only the sheet with half a letter is named, and an address opens from both sides of a cut', async () => {
+  const one = (id, text, xPos, yPos, more) => like(id, { text, xPos, yPos, width: 420, height: 60, fontSize: 18, textAlign: 'left', textXAlign: 'left', rotate: undefined, rotationAngle: 0, link: undefined, ...more })
+  // (sheets of 960 x 720 units, the first from 40 units before the slate's first note)
+  const nodes = [one('low', 'Low', 40, 900), one('plan', 'Plan https://plan.example/budget end', 780, 40), one('answer', 'Shown Hiddenword', 1300, 200)], answer = (await wordsOf(nodes)).find(({ id }) => id === 'answer')
+  const run = answer.lines.flat().at(-1), card = (x, width) => one('card', '', x, run.y, { width, height: run.height, backgroundColor: '#ffd54f', backgroundOpacity: 1 })
+  const all = await made('sheets-covered', { options: { name: 'S' }, nodes: [...nodes, card(run.x - 1, run.width + 2)] }, { layout: 'tiled', paper: 'letter' })
+  assert.deepEqual([all.pages, all.warnings], [4, []])
+  assert.deepEqual(all.read.map((page) => said(page).split('\n').at(-1)), [all.read[0].runs.map(({ text }) => text).join(''), 'Shown', 'Low', ''])
+  assert.deepEqual(all.read.map((page) => page.links.map(({ url }) => url)), [['https://plan.example/budget'], ['https://plan.example/budget'], [], []])
+  // (the card's edge through the middle of the H)
+  const half = await made('sheets-half', { options: { name: 'S' }, nodes: [...nodes, card(run.x + run.letters()[0].to * run.width * 0.45, run.width)] }, { layout: 'tiled', paper: 'letter' })
+  assert.deepEqual(half.warnings, ['Some words on page 2 are part of the picture: they cannot be selected, searched or read aloud.'])
+  assert.ok(!half.read.some((page) => said(page).includes('H')))
+})
 test('a PDF that took more than 20 seconds says so, with its words or without; one that took less says nothing', async () => {
   const { renderSvgToPng } = await import('../web/app/server/common/render-svg.mjs'), picture = await slatePicture(slateOf(PAGES.resume.slate))
   const after = async (seconds) => {

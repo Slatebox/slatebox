@@ -91,9 +91,21 @@ function lettersOf(run) {
 const SEEN = 0.6, WHOLE = 0.97
 const told = (some, of) => some > Math.max(1, 0.15 * of) // (in columns of dots)
 
+/** The run of these letters of a word, which stand together. */
+function pieceOf(run, letters) {
+  const { cos, sin } = leanOf(run.angle), left = Math.min(...letters.map(({ from }) => from)), right = Math.max(...letters.map(({ to }) => to)), wide = right - left
+  return { ...run, text: letters.map(({ text }) => text).join(''), x: run.x + left * run.width * cos, y: run.y + left * run.width * sin, width: wide * run.width, letters: letters.map(({ text, from, to }) => ({ text, from: (from - left) / wide, to: (to - left) / wide })), part: true, left, right }
+}
+/** A word's letters in stretches of those of one kind: [[kind, run]], from the left. */
+function stretches(run, letters, kindOf) {
+  const out = [], kinds = letters.map(kindOf)
+  for (let i = 0, start = 0; i < letters.length; i += 1) if (kinds[i + 1] !== kinds[i] || i === letters.length - 1) { out.push([kinds[i], i - start + 1 === letters.length ? run : pieceOf(run, letters.slice(start, i + 1))]); start = i + 1 }
+  return out.sort(([, one], [, other]) => (one.left ?? 0) - (other.left ?? 0))
+}
+
 /**
  * What is seen of a word: { pieces, doubt }, a piece being a run of its letters that stand together: [run] when all are, [] when none is.
- * barred, bare: the dots with its bar and without. doubt: whether a letter was left out of which something may be seen.
+ * barred, bare: the dots with its bar and without. doubt: the letters left out of which something may be seen, as runs.
  */
 function piecesOf(run, barred, bare, { x: fromX, y: fromY, scale }) {
   const { cos, sin } = leanOf(run.angle), each = bare.data.length / (bare.width * bare.height), columns = Math.min(600, Math.max(1, Math.round(run.width * scale)))
@@ -109,44 +121,34 @@ function piecesOf(run, barred, bare, { x: fromX, y: fromY, scale }) {
     }
     there[i + 1] = there[i] + (inked > 1 ? 1 : 0)
   }
-  if (there[columns] === columns) return { pieces: [run], doubt: false }
-  if (!there[columns]) return { pieces: [], doubt: false }
-  if (run.one) return there[columns] >= WHOLE * columns ? { pieces: [run], doubt: false } : { pieces: [], doubt: told(there[columns], columns) }
-  let doubt = false
-  const letters = lettersOf(run).map((letter) => {
+  if (there[columns] === columns) return { pieces: [run], doubt: [] }
+  if (!there[columns]) return { pieces: [], doubt: [] }
+  if (run.one) return there[columns] >= WHOLE * columns ? { pieces: [run], doubt: [] } : { pieces: [], doubt: told(there[columns], columns) ? [run] : [] }
+  const found = stretches(run, lettersOf(run), (letter) => {
     const from = Math.min(columns - 1, Math.max(0, Math.round(letter.from * columns))), to = Math.min(columns, Math.max(from + 1, Math.round(letter.to * columns)))
-    const some = there[to] - there[from], seen = some >= SEEN * (to - from)
-    doubt ||= !seen && told(some, to - from)
-    return { ...letter, seen }
-  })
-  const pieces = []
-  for (let i = 0; i < letters.length; i += 1) {
-    if (!letters[i].seen) continue
-    const start = i
-    while (letters[i + 1]?.seen) i += 1
-    const some = letters.slice(start, i + 1), left = Math.min(...some.map(({ from }) => from)), right = Math.max(...some.map(({ to }) => to))
-    pieces.push(some.length === letters.length ? run : { ...run, text: some.map(({ text }) => text).join(''), x: run.x + left * run.width * cos, y: run.y + left * run.width * sin, width: (right - left) * run.width, letters: null, part: true, left, right })
-  }
-  return { pieces: pieces.sort((one, other) => (one.left ?? 0) - (other.left ?? 0)), doubt }
+    const some = there[to] - there[from]
+    return some >= SEEN * (to - from) ? 'seen' : told(some, to - from) ? 'doubt' : 'hidden'
+  }), of = (kind) => found.filter(([one]) => one === kind).map(([, piece]) => piece)
+  return { pieces: of('seen'), doubt: of('doubt') }
 }
 
 /**
- * The notes of one turn with only the words that are seen: { seen: [[note, the same with fewer words]], doubt }. What hides a word does
+ * The notes of one turn with only the words that are seen: { seen: [[note, the same with fewer words]], doubt, left }. What hides a word does
  * not matter (an answer under a card, an edge that cuts it off, white on white): the page is drawn once without any words, and once with
  * a bar for each word of this turn where its letters stand, under whatever lies over them; of a word whose bar changes nothing, nothing is
  * in the file. barred, bare: the dots of the page or a part of it, `scale` to a unit, with the bars and without: { data, width, height },
- * 3 or 4 numbers a dot. x, y: where the part begins. doubt: whether a letter was left out that may be seen.
+ * 3 or 4 numbers a dot. x, y: where the part begins. doubt: whether a letter was left out that may be seen, left: those letters, as runs.
  */
 export function seenIn(turn, barred, bare, { scale, x = 0, y = 0 }) {
-  let doubt = false
+  const doubts = []
   const seen = turn.map(({ note }) => {
     const there = new Map()
-    for (const run of inkedBy(note.lines.flat())) { const look = piecesOf(run, barred, bare, { x, y, scale }); there.set(run, look.pieces); doubt ||= look.doubt }
+    for (const run of inkedBy(note.lines.flat())) { const look = piecesOf(run, barred, bare, { x, y, scale }); there.set(run, look.pieces); doubts.push(...look.doubt) }
     // (a space goes with what stands right against it on both its sides)
     const ends = (run, side) => { const part = there.get(run)?.at(side === 'right' ? -1 : 0); return Boolean(part) && (!part.part || (side === 'right' ? part.right > 0.999 : part.left < 0.001)) }
     return [note, { ...note, lines: note.lines.map((runs) => runs.flatMap((run, i) => (run.text !== ' ' ? there.get(run) ?? [] : ends(runs[i - 1], 'right') && ends(runs[i + 1], 'left') ? [run] : []))).filter((runs) => runs.length) }]
   }).filter(([, { lines }]) => lines.length)
-  return { seen, doubt }
+  return { seen, doubt: doubts.length > 0, left: doubts }
 }
 
 /** How large the page is drawn to look for its words: 2 to a unit, or as many as keep its longer side under `most`. */
@@ -231,6 +233,50 @@ export function markAddresses(lines, text) {
 /** The address a note opens, by its options, or null. */
 export const noteAddress = ({ link } = {}) => (link?.show && link.type === 'url' && typeof link.data === 'string' ? link.data.trim() : null)
 
+/** What each run of a note's words opens: run → an address or null. (An address is opened where all of it is seen.) */
+function openedIn({ lines }) {
+  const whole = new Map()
+  for (const { opens, part } of lines.flat()) if (opens && !part) whole.set(opens, (whole.get(opens) ?? 0) + 1)
+  return (run) => (run.url !== undefined ? run.url : run.part || run.opens === null ? null : run.opens ? (whole.get(run.opens) === run.opens.of ? run.opens.url : null) : addressIn(run.text))
+}
+
+/** Which of these sheets holds the most of this run's ink (where its bar lies), or -1. */
+export function sheetOf(run, sheets) {
+  const { cos, sin } = leanOf(run.angle), held = sheets.map(() => 0)
+  for (let i = 0; i < 24; i += 1) {
+    const along = ((Math.floor(i / 3) + 0.5) * run.width) / 8, down = run.base - run.size * (BAR[1] + ((BAR[0] - BAR[1]) * ((i % 3) + 1)) / 4), x = run.x + along * cos - down * sin, y = run.y + along * sin + down * cos
+    const at = sheets.findIndex((sheet) => x >= sheet.x && x < sheet.x + sheet.width && y >= sheet.y && y < sheet.y + sheet.height)
+    if (at >= 0) held[at] += 1
+  }
+  const most = Math.max(...held)
+  return most ? held.indexOf(most) : -1
+}
+/** The sheets this run lies on. */
+export const sheetsUnder = (run, sheets) => { const box = around([run]); return sheets.flatMap((sheet, i) => (across(box, sheet) ? [i] : [])) }
+/**
+ * A picture cut into sheets (boxes on it, side by side): its notes on each of them, measured from the sheet's corner. The words are looked
+ * for on the whole picture, so a letter that a cut goes through is seen, and stands once: on the sheet that holds more of it.
+ */
+export function cutToSheets(notes, sheets) {
+  const out = sheets.map(() => [])
+  for (const note of notes) {
+    const opened = openedIn(note), lines = note.lines.map((runs) => {
+      const parts = runs.map((run) => {
+        if (run.text === ' ') return []
+        const under = sheetsUnder(run, sheets), url = opened(run)
+        return (under.length < 2 ? [[under[0] ?? -1, run]] : run.one ? [[sheetOf(run, sheets), run]] : stretches(run, lettersOf(run), (letter) => sheetOf(pieceOf(run, [letter]), sheets))).map(([at, one]) => [at, { ...one, url }])
+      })
+      // (a space goes with the words beside it when they are on one sheet)
+      return runs.flatMap((run, i) => (run.text !== ' ' ? parts[i] : parts[i - 1]?.at(-1)?.[0] === parts[i + 1]?.[0]?.[0] && parts[i + 1]?.length ? [[parts[i + 1][0][0], run]] : []))
+    })
+    for (const [i, sheet] of sheets.entries()) {
+      const mine = lines.map((line) => line.filter(([at]) => at === i).map(([, run]) => ({ ...run, x: run.x - sheet.x, y: run.y - sheet.y }))).filter((line) => line.length)
+      if (mine.length) out[i].push({ ...note, lines: mine })
+    }
+  }
+  return out
+}
+
 /** The notes' words and links for picturesToPdf, in the order they are read, as steps (steps.mjs). place: where the picture lies on the sheet, in points. */
 export function* wordSteps(notes, { wide, tall, place, linkOf = () => null }) {
   const blocks = notes.map((note) => ({ ...around(note.lines.flat()), note, line: Math.min(...note.lines.map((runs) => around(runs).height)), right: readsFromRight(note.lines.flat().map((run) => run.text).join('')) }))
@@ -239,11 +285,9 @@ export function* wordSteps(notes, { wide, tall, place, linkOf = () => null }) {
   for (const { note } of yield* readingSteps(blocks, { room: wide / 100 })) {
     const own = note.id === null ? null : linkOf(note.id)
     if (own) links.push({ url: own, ...area(around(note.lines.flat())) })
-    // (an address is opened where all of it is seen)
-    const whole = new Map()
-    for (const { opens, part } of note.lines.flat()) if (opens && !part) whole.set(opens, (whole.get(opens) ?? 0) + 1)
+    const opened = openedIn(note)
     for (const runs of note.lines) for (const run of runs) {
-      const there = own || run.part || run.opens === null ? null : run.opens ? (whole.get(run.opens) === run.opens.of ? run.opens.url : null) : addressIn(run.text)
+      const there = own ? null : opened(run)
       if (there) links.push({ url: there, ...area(around([run])) })
       words.push({ text: run.text, angle: run.angle, size: run.size * share[1], ...area(run) })
     }
