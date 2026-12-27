@@ -409,3 +409,29 @@ test('an imported item is shown, copied and published only with field names this
     await assert.rejects(run, { code: 'invalid_package' }, String(run))
   assert.equal(here.lib.versions.docs.length, 0)
 })
+
+test('a package says whether it was made from a class slate; one from before every package said it is unknown, but for Slatebox\'s own items', async () => {
+  const said = (mark, id = 'up1') => {
+    const pkg = buildPackage({ item: { _id: id, kind: 'slate', slug: id, title: 'Team map', summary: 'Who does what', authorName: 'Ben', license: 'CC-BY-4.0' }, version: { n: 1, content: { kind: 'slate', slate: { options: { name: 'Team map' }, nodes: [] } } }, origin: 'https://app.slatebox.test', noPictures: mark === 'off' })
+    assert.equal(pkg.item.pictureSearch, mark === 'off' ? 'off' : 'on')
+    if (mark === 'nothing') {
+      delete pkg.item.pictureSearch
+      pkg.digest = canonicalDigest(pkg)
+    }
+    return pkg
+  }
+  const land = async (pkg, from = 'upload') => {
+    const here = await server({ users: { ana: { name: 'Ana' } } })
+    if (from !== 'upload') here.hooks.remote = () => ({ package: async () => ({ pkg, source: from }) })
+    const made = await here.lib.library.importPackage(here.t.person('ana'), { ...(from === 'upload' ? { package: pkg } : { remote: { itemId: pkg.source.itemId } }), copy: true })
+    const copy = await here.t.w.slates.findOne({ shareId: made.copy.shareId })
+    return [(await here.lib.items.findOne({ _id: made.itemId })).fromClassSlate, copy.classCopy ?? false]
+  }
+  assert.deepEqual(await land(said('off')), [true, true])
+  assert.deepEqual(await land(said('on')), [false, false])
+  assert.deepEqual(await land(said('nothing')), ['unsure', 'unsure'])
+  // the ones an image carries were written before; a file somebody sends under such a name is not believed
+  assert.deepEqual(await land(said('nothing', 'builtin-map'), 'snapshot'), [false, false])
+  assert.deepEqual(await land(said('nothing', 'builtin-map')), ['unsure', 'unsure'])
+  assert.deepEqual(await land(said('nothing', 'someones'), 'cloud'), ['unsure', 'unsure'])
+})

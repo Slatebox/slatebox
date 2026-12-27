@@ -131,7 +131,7 @@ function seed() {
 }
 
 function exporterFor(world) {
-  return createTeamExporter({ ...(world.classCopyMark && { classCopyMark: world.classCopyMark }), db: world.db, cloudUrl: CLOUD, readFile: async (key) => world.files.get(key) ?? null })
+  return createTeamExporter({ classCopyMark: world.classCopyMark ?? (async () => ({})), db: world.db, cloudUrl: CLOUD, readFile: async (key) => world.files.get(key) ?? null })
 }
 
 function importerFor(world, overrides = {}) {
@@ -166,7 +166,7 @@ async function collect(stream) {
 async function exportBytes(world, orgId, options = {}) {
   const skipped = []
   const bytes = await collect(
-    writeArchive(exporterFor(world).records(orgId, { skipped }), { head: { createdAt: 'now', source: { instance: APP, team: 'x' } }, ...options })
+    writeArchive(exporterFor(world).records(orgId, { skipped }), { head: { createdAt: 'now', source: { instance: APP, team: 'x' }, ...(!world.olderFile && { classMarks: exporterFor(world).classMarks }) }, ...options })
   )
   return { bytes, skipped }
 }
@@ -222,6 +222,15 @@ test('a copy of a class slate, and an item made from one, stay so on the server 
   assert.deepEqual(Object.fromEntries(items.map((row) => [row.title, row.fromClassSlate])), { kept: true, older: true, plain: false, alone: 'unsure', said: false })
   assert.equal(slates.some((row) => 'pictureSearch' in row), false)
   assert.equal(JSON.stringify(report.leftOut ?? []).includes('pictureSearch'), false)
+
+  // a file from a server that didn't ask yet: what says nothing is unknown, what says "class" stays one
+  const older = seed()
+  Object.assign(older, { olderFile: true, classCopyMark: async ({ slateId, shareId }) => (slateId === 'slateA1' || shareId === 'aaaa000001' ? { classCopy: true } : {}) })
+  for (const row of [item('kept', { fromClassSlate: true }), item('said', { fromClassSlate: false })]) older.db.libraryItems.rows.set(row._id, row)
+  const { importId: olderId } = await importerFor(older).importArchive(readArchive(from((await exportBytes(older, older.A)).bytes)), { actorUserId: older.root })
+  const landed = (rows) => [...rows.values()].filter((row) => row.teamImportId === olderId)
+  assert.deepEqual(Object.fromEntries(landed(older.db.slates.rows).map((row) => [row.options.name, row.classCopy])), { Roadmap: true, Notes: 'unsure' })
+  assert.deepEqual(Object.fromEntries(landed(older.db.libraryItems.rows).map((row) => [row.title, row.fromClassSlate])), { kept: true, said: 'unsure' })
 })
 
 test('a wrong passphrase, a changed byte, a cut-off end and a changed line are each refused', async () => {

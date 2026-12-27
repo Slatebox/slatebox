@@ -121,7 +121,7 @@ export async function startFakeCloud({ port = 0, signer = testSigner(), trialDay
   })
   const invited = []
   const transfer = createTeamTransfer({
-    exporter: createTeamExporter({ db, cloudUrl: `${origin}/files`, readFile: async (key) => files.get(key) ?? null }),
+    exporter: createTeamExporter({ classCopyMark: async () => ({}), db, cloudUrl: `${origin}/files`, readFile: async (key) => files.get(key) ?? null }),
     importer: { ...importer },
     tickets: createTicketStore({ collection: db.tickets }),
     loadUser: (id) => db.users.findOne({ _id: id }),

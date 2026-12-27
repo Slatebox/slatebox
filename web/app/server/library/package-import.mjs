@@ -34,6 +34,15 @@ const CATALOG_PAGE = 50
 const WITHDRAWN = new Set(['unpublished', 'rejected'])
 const BUILTIN_PREFIX = 'builtin-'
 /**
+ * Whether it was made from a class slate (classroom/class-mark.mjs). A package from before every package said so is unknown, but
+ * for Slatebox's own items out of its library (from: 'upload', or where cloud-source.mjs had it from).
+ */
+const markOf = (pkg, from) => {
+  if (pkg.item.pictureSearch === 'off') return true
+  if (pkg.item.pictureSearch === 'on') return false
+  return from !== 'upload' && String(pkg.source.itemId).startsWith(BUILTIN_PREFIX) ? false : 'unsure'
+}
+/**
  * Whether anyone may fetch an item's package. A course's package carries the answers to its checks (course.entry), so a
  * course Slatebox did not make (a person's public course, or a copy of one) goes only to a signed-in account, counted
  * and limited per account (LIBRARY_LIMITS.perDay.coursePackage). Slatebox's own courses stay open to anyone: their
@@ -282,8 +291,8 @@ export function createLibraryPackages(deps) {
     // came in without something is no answer to the whole package
     const already = await items.findOne({ origin: 'imported', authorId: principal.userId, 'provenance.upstream.origin': upstream.origin, 'provenance.upstream.itemId': upstream.itemId, 'provenance.upstream.version': upstream.version, ...(!partly.length && { 'provenance.upstream.leftOut': { $exists: false } }) })
     // an administrator asking to publish what they brought in as a draft before: that draft is published now
-    const ofClass = { fromClassSlate: pkg.item.pictureSearch === 'off' }
-    if (already && ofClass.fromClassSlate && already.fromClassSlate !== true) {
+    const ofClass = { fromClassSlate: markOf(pkg, from) }
+    if (already && ofClass.fromClassSlate === true && already.fromClassSlate !== true) {
       await items.updateOne({ _id: already._id }, { $set: ofClass })
       Object.assign(already, ofClass)
     }

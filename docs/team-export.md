@@ -31,7 +31,7 @@ is open: this page describes every part of it. The code is `web/app/server/team-
 
 | Line | Holds |
 |---|---|
-| `{"t":"head"}` | `format: "slatebox-team-export"`, `version: 2`, `createdAt`, `source {instance, name, team}`, `encrypted` |
+| `{"t":"head"}` | `format: "slatebox-team-export"`, `version: 2`, `createdAt`, `source {instance, name, team}`, `encrypted`, `classMarks` (true: a slate or library item with no `pictureSearch` may have pictures looked for by its words) |
 | `{"t":"doc","s":"team"}` | `_id`, `name`, `createdOn`, `classes` (it holds a teacher's classes), `students: false` (checked: no student accounts) |
 | `{"t":"doc","s":"members"}` | one per person: `_id`, `email`, `emailVerified`, `firstName`, `lastName`, `owner`, `roles` (team claims), `createdAt` |
 | `{"t":"doc","s":"index"}` | `slates: [{id, shareId}]` for every slate that follows |

@@ -74,7 +74,7 @@ function server(name, origin, files) {
       joining: async (userId, orgId) => { joined.push({ userId, orgId, names: await db.slateAccess.countDocuments({ userId }) }) },
       ...overrides,
     })
-  const exporter = createTeamExporter({ db, cloudUrl: `${origin}/files`, readFile: async (key) => store.get(key) ?? null })
+  const exporter = createTeamExporter({ classCopyMark: async () => ({}), db, cloudUrl: `${origin}/files`, readFile: async (key) => store.get(key) ?? null })
   const invites = []
   const joined = []
   const transfer = (overrides = {}) =>

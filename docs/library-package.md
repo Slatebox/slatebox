@@ -78,7 +78,8 @@ in My library.
   credits.
 - **Picture search:** with `"pictureSearch": "off"` on `item`, Slatebox looks
   for no pictures by the item's words unless a person types a search. Every
-  copy keeps it.
+  copy keeps it. With `"on"` it may. A package that says neither (from 2.82 or
+  before) is treated like `"off"`, except Slatebox's own library items.
 - **Courses:** a course carries its source (`course.entry`), including the
   answers to its knowledge checks. The importing server compiles the course
   again with its own compiler and keeps the answers apart from its slates, as

@@ -256,7 +256,7 @@ test('a smart component made from a class slate: every slate it lands on, by eve
     }
     assert.deepEqual(said, Object.fromEntries(Object.keys(ways).map((way) => [way, [want, ofClass || undefined]])))
     // (a file is anyone's to read: it says only that no pictures are looked for)
-    assert.equal(file.item.pictureSearch, ofClass ? 'off' : undefined); assert.doesNotMatch(JSON.stringify(file), /class|student/i)
+    assert.equal(file.item.pictureSearch, ofClass ? 'off' : 'on'); assert.doesNotMatch(JSON.stringify(file), /class|student/i)
     assert.equal(await why(`share-${built}`), want)
   }
 })

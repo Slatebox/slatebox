@@ -30,12 +30,13 @@ const jsonBytes = (value) => Buffer.byteLength(JSON.stringify(value), 'utf8')
  *       libraryItems?, libraryVersions? }
  * readFile(key, maxBytes) → Buffer | null: an uploaded file's bytes (null when it is gone).
  * classCopyMark({ slateId } | { shareId }): { classCopy: true } for a class slate or a copy of one: it, and a library item made
- * from it, travel with pictureSearch 'off', as a team that turned the search off does ('unknown' where nobody can tell).
+ * from it, travel with pictureSearch 'off', as a team that turned the search off does ('unknown' where nobody can tell). Given, the
+ * exporter's classMarks goes into the head: every slate and item was asked, and one that says nothing is not a class's.
  * cloudUrl: where uploads are served from. adminClaims: the claim ids a role may be.
  */
-export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, now = Date.now, uberClaim = 'uberMensch', classCopyMark = async () => ({}) }) {
+export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, now = Date.now, uberClaim = 'uberMensch', classCopyMark = null }) {
   const said = (mark) => mark && { pictureSearch: mark === true ? 'off' : 'unknown' }
-  const searchOff = async (of) => said((await classCopyMark(of))?.classCopy)
+  const searchOff = async (of) => said((await classCopyMark?.(of))?.classCopy)
   const itemSearchOff = async (item) => said(await itemMark(item, classCopyMark))
   // the team's members, whichever team is each one's current one, as the team sees them (owner by
   // their membership of it); never which other teams they are in (server/teams)
@@ -306,7 +307,7 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     return out
   }
 
-  return { preflight, records }
+  return { preflight, records, classMarks: Boolean(classCopyMark) }
 }
 
 export const exportHash = (value) => createHash('sha256').update(canonicalJson(value)).digest('hex')

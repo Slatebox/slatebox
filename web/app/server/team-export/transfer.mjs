@@ -114,7 +114,7 @@ export function createTeamTransfer({ exporter, importer, tickets, loadUser, isTe
     const skipped = []
     const stamp = new Date(now()).toISOString()
     const stream = writeArchive(exporter.records(record.orgId, { skipped }), {
-      head: { createdAt: stamp, source: { instance: instance.origin, name: instance.name, team: team?.team?.name ?? '' }, encrypted: Boolean(passphrase) },
+      head: { createdAt: stamp, source: { instance: instance.origin, name: instance.name, team: team?.team?.name ?? '' }, encrypted: Boolean(passphrase), ...(exporter.classMarks && { classMarks: true }) },
       passphrase: passphrase || null,
       signer: typeof signer === 'function' ? signer() : signer,
       limits,
