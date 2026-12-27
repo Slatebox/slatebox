@@ -288,6 +288,27 @@ test('Cancel and Escape take back only what the shapes chosen in the crop change
   assert.equal('shape' in (shapes.shapeTakenBack(was, gave, { ...gave, shape: 'roundedrectangle', vectorPath: null }) ?? {}), false)
 })
 
+test('a teammate\'s move before the shape, or between two shapes, is theirs: Cancel and Escape keep it', () => {
+  const was = photoIn(ask('give it straight edges', ask('put it in an arch').nodes).nodes)
+  const at = (o, dx) => ({ ...o, x: (o.x ?? o.xPos) + dx, xPos: (o.xPos ?? o.x) + dx })
+  const circle = (o) => ({ ...o, shape: 'circle', vectorPath: null, shapeRef: undefined, width: o.width * 0.8, height: o.width * 0.8 })
+  const place = (o) => [o.x ?? o.xPos, o.y ?? o.yPos, o.width, o.height]
+  // opened, a teammate moves it, then a circle, then Cancel
+  const moved = at(was, 90), kept = shapes.theirsKept(was, was, moved), gave = circle(moved)
+  const back = shapes.shapeTakenBack(kept, gave, structuredClone(gave))
+  assert.deepEqual(back.shape, shapes.shapeAgain(was), 'the old shape is back')
+  assert.deepEqual([back.x, back.y, back.width, back.height], place(moved), 'in the place the teammate gave it')
+  // a circle, a teammate moves it, another shape, then Cancel
+  const first = circle(was), movedAgain = at(first, -60), keptAgain = shapes.theirsKept(was, first, movedAgain)
+  const second = { ...movedAgain, shape: 'roundedrectangle' }
+  const backAgain = shapes.shapeTakenBack(keptAgain, second, structuredClone(second))
+  assert.deepEqual(backAgain.shape, shapes.shapeAgain(was))
+  for (const key of ['x', 'y', 'width', 'height']) assert.equal(key in backAgain, false, `${key}: their place is already there, nothing to put back`)
+  // nobody else changed anything: was stays as it was
+  assert.deepEqual(shapes.theirsKept(was, first, structuredClone(first)), was)
+  assert.match(readFileSync(new URL('../web/app/imports/ui/components/design/ThingBar.jsx', import.meta.url), 'utf8'), /if \(held\.was\) held\.was = theirsKept\(held\.was, held\.gave \?\? held\.was, v2\.getNode\(id\)\?\.options\)\n\s+const nodes = /, 'before the shape is put on')
+})
+
 test('Escape in a crop reaches the bar: it listens from before the engine, which lets no later listener have the key', async () => {
   const window = new EventTarget(), heard = []
   const engine = (event) => { if (event.key === 'Escape') { event.stopImmediatePropagation(); held.was = null } }

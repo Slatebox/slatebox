@@ -81,6 +81,23 @@ export function shapeTakenBack(was, gave, now) {
 }
 
 /**
+ * What somebody else changed before a shape is put on (or between two shapes) belongs to them: it goes into what Cancel would put
+ * back. was: the photo when the crop was opened; base: what our last change left (gave), else was; now: the photo now.
+ * → was, with every part that differs between base and now taken from now.
+ */
+export function theirsKept(was, base, now) {
+  if (!was || !base || !now) return was
+  const out = { ...was }
+  const box = (o) => [o.x ?? o.xPos, o.y ?? o.yPos, o.width, o.height]
+  if (!box(now).every((value, i) => Math.abs(value - box(base)[i]) < 0.5)) Object.assign(out, { x: now.x ?? now.xPos, xPos: now.xPos ?? now.x, y: now.y ?? now.yPos, yPos: now.yPos ?? now.y, width: now.width, height: now.height })
+  if (JSON.stringify([base.shape ?? null, base.vectorPath ?? null]) !== JSON.stringify([now.shape ?? null, now.vectorPath ?? null])) {
+    for (const key of ['shape', 'vectorPath', 'shapeRef', 'fillRule']) { if (key in now) out[key] = now[key]; else delete out[key] }
+  }
+  if (JSON.stringify(base.imageCrop ?? null) !== JSON.stringify(now.imageCrop ?? null)) out.imageCrop = now.imageCrop
+  return out
+}
+
+/**
  * Escape in a crop is Cancel. The engine's crop takes the key on target in the capture phase and lets no later listener have it, so
  * this listens from before any crop opens (as the bar comes). held: { was, gave }, as the bar keeps them; closed(): whether the crop
  * has really closed (with the focus on one of the bar's own buttons the engine lets the key through and keeps the crop); putBack(was,

@@ -13,7 +13,7 @@ import { BarButton, Pop, Sheet, useRoving } from '../stylebar/parts'
 import { drawingsHere } from '../../../api/common/design/parts.mjs'
 import { lazyQuiet as lazy } from '../../common/guarded'
 import { act, colorWord } from '../../../api/common/design/act.mjs'
-import { escapeTakesBack, shapeTakenBack, shapedFrom, shapeOn } from '../../../api/common/design/photo-shapes.mjs'
+import { escapeTakesBack, shapeTakenBack, shapedFrom, shapeOn, theirsKept } from '../../../api/common/design/photo-shapes.mjs'
 import { plainColor } from '../../../api/common/svg-values.mjs'
 import { colorsOf } from '../../../api/common/design/palettes.mjs'
 import { designDrawingOf } from '../../../api/common/design-art/brief.mjs'
@@ -134,6 +134,8 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
   // A shape is on the slate at once, with the crop as far as it has come, one step to undo; then the crop goes on.
   async function pickShape(what, input) {
     const held = cropOf(v2), part = crop?.crop()
+    // (a teammate's move meanwhile is theirs: Cancel will not take it back)
+    if (held.was) held.was = theirsKept(held.was, held.gave ?? held.was, v2.getNode(id)?.options)
     const nodes = stored.map((node) => (node.options.id === id && part ? { options: { ...node.options, imageCrop: part } } : node))
     const out = shaped(what, input, nodes)
     if (!crop || !out?.ops?.length) { carry(out); return }
