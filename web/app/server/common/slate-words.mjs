@@ -2,10 +2,10 @@
 // every line out itself (note-fonts.mjs), so a word's place is known without a browser. Which of them are seen, their order
 // and their links are the browser's rules (imports/api/common/design/page-words.mjs).
 import { validBox } from '../../imports/api/common/export-layout.mjs'
-import { across, around, barsOf, barSteps, crowdedSteps, cutToSheets, inkSteps, inkViews, markAddresses, sheetOf, sheetsUnder, sorted, withPieces, turnSteps, wordSteps, wordViews } from '../../imports/api/common/design/page-words.mjs'
-import { inColor, lettersOf, mayRunWide, RIGHT_TO_LEFT } from './letters.mjs'
+import { across, around, barsOf, barSteps, crowdedSteps, cutToSheets, inkSteps, inkViews, markAddresses, markOwnOver, pastBox, sheetOf, sheetsUnder, sorted, withPieces, turnSteps, wordSteps, wordViews } from '../../imports/api/common/design/page-words.mjs'
+import { inColor, lettersOf, mayRunWide } from './letters.mjs'
 import { noteFont } from './note-fonts.mjs'
-import { visualPieces } from './set-text.mjs'
+import { FROM_RIGHT, outlinedPieces, seenPieces } from './seen-order.mjs'
 import { inTurns } from './turns.mjs'
 import { layoutOf, lineGeometry, outlinedWidths, wholeLine, wordsAlone, writtenIn } from './slate-export-svg.mjs'
 import { measure, styleOf, textWidths } from './text-widths.mjs'
@@ -20,19 +20,9 @@ export const MOST_WORDS = 20_000
 // A slate cut into more tiles than this goes without them: every look at a tile reads the whole large slate again.
 export const MOST_TILES_WITH_WORDS = 12
 
-/** The words of a line and the spaces between them, from the left as the picture shows them: words read from the right stand in that order (visualPieces). */
-function asTheyLie(text) {
-  if (!RIGHT_TO_LEFT.test(text)) return text.split(/( )/).filter(Boolean)
-  return visualPieces(text).flatMap(({ emoji, space, text: words }) => {
-    if (emoji || space) return emoji ? [emoji] : [' '.repeat(space)]
-    const parts = words.replaceAll('\u200f', '').split(/( )/).filter(Boolean)
-    return RIGHT_TO_LEFT.test(words) ? parts.reverse() : parts
-  })
-}
-
 /** Where the letters of a word stand in it, as shares of its width from the left: what is read from the right begins there. */
-function lettersIn(word, widthOf) {
-  const letters = lettersOf(word).map((text) => ({ text, wide: widthOf(text) })), all = letters.reduce((sum, { wide }) => sum + wide, 0) || 1, right = RIGHT_TO_LEFT.test(word)
+function lettersIn(word, widthOf, right) {
+  const letters = lettersOf(word).map((text) => ({ text, wide: widthOf(text) })), all = letters.reduce((sum, { wide }) => sum + wide, 0) || 1
   let pen = 0
   return letters.map(({ text, wide }) => { const from = pen / all; pen += wide; const to = pen / all; return right ? { text, from: 1 - to, to: 1 - from } : { text, from, to } })
 }
@@ -48,30 +38,31 @@ const known = (value) => value !== null && value !== undefined
 
 /**
  * A text the renderer sets by its own fonts, as it sets it (set-text.mjs): { parts: [{ text, x, width, letters | one }], left, right }, from the left, or
- * null while a width in it is not known. x: where its `anchor` stands; room: how wide it may be; em(text): how wide in sizes; one: only the whole word's place is known.
+ * null while a width in it is not known. x: where its `anchor` stands; room: how wide it may be; em(text): how wide in sizes, with what lies between its letters; past(text): how far its ink reaches past that; one: only the whole word's place is known.
  */
-function setBy(text, { anchor, x, size, spacing, room, em, late = false }) {
-  const pieces = visualPieces(text), long = (one, count) => { const wide = em(one); return known(wide) ? wide * size + spacing * count : null }
-  const wides = pieces.map(({ emoji, space, text: words }) => long(emoji || words || ' '.repeat(space), [...(emoji ? ' ' : words || ' '.repeat(space))].length))
+function setBy(text, { anchor, x, size, spacing, room, em, past = () => null, late = false, pieces = seenPieces(text) }) {
+  if (!pieces) return null // (an order nothing here knows)
+  const long = (one) => { const wide = em(one); return known(wide) ? wide * size : null }
+  const wides = pieces.map(({ emoji, space, text: words }) => long(emoji || words || ' '.repeat(space)))
   if (!wides.every(known)) return null
   const all = wides.reduce((sum, wide) => sum + wide, 0), narrow = room && all > room ? room / all : 1
   if (narrow < 1 && late) return null // (so many that the renderer may leave them as wide as they are)
   const from = x - (anchor === 'end' ? all : anchor === 'middle' ? all / 2 : 0), parts = [], on = (at) => x + (at - x) * narrow
   let pen = from
-  for (const [i, { emoji, space, text: words }] of pieces.entries()) {
+  for (const [i, { emoji, space, text: words, back, one }] of pieces.entries()) {
     const wide = wides[i]
     if (emoji || space) { parts.push({ text: emoji ?? ' ', x: pen, width: wide, one: true }); pen += wide; continue }
-    const inside = wordsIn(words), single = inside.length === 1, own = inside.map((word) => (word === ' ' ? 0 : single ? wide : long(word, [...word].length)))
+    const inside = wordsIn(words), single = inside.length === 1, own = inside.map((word) => (word === ' ' ? 0 : single ? wide : long(word)))
     const gap = single ? 0 : (wide - own.reduce((sum, one) => sum + (one ?? 0), 0)) / inside.filter((word) => word === ' ').length
     // (words and spaces that do not come to the line they make stand somewhere else in it)
     if (!own.every(known) || (!single && !(gap > 0.08 * size && gap < 0.7 * size + spacing))) return null
     const run = inside.map((word, n) => {
       if (word === ' ') return { text: ' ', width: gap }
-      const letters = APART.test(word) ? lettersOf(word).map((letter) => em(letter)) : [null], bare = own[n] - spacing * [...word].length
-      const true_ = letters.every(known) && Math.abs(letters.reduce((sum, one) => sum + one, 0) * size - bare) < 0.02 * bare + 0.04 * size
-      return { text: word, width: own[n], ...(true_ ? { letters: () => lettersIn(word, (letter) => em(letter) * size + spacing * [...letter].length) } : { one: true }) }
+      const letters = APART.test(word) ? lettersOf(word).map((letter) => em(letter)) : [null]
+      const true_ = letters.every(known) && Math.abs(letters.reduce((sum, one) => sum + one, 0) * size - own[n]) < 0.02 * Math.abs(own[n]) + 0.04 * size
+      return { text: word, width: own[n], past: past(word), ...(true_ && !one ? { letters: () => lettersIn(word, (letter) => em(letter) * size, back) } : { one: true }) }
     })
-    for (const part of RIGHT_TO_LEFT.test(words) ? run.reverse() : run) { parts.push({ ...part, x: pen }); pen += part.width }
+    for (const part of back ? run.reverse() : run) { parts.push({ ...part, x: pen }); pen += part.width }
   }
   for (const part of parts) { part.x = on(part.x); part.width *= narrow }
   return { parts, left: on(from), right: on(pen) }
@@ -79,7 +70,7 @@ function setBy(text, { anchor, x, size, spacing, room, em, late = false }) {
 /** Asks for every width setBy needs. */
 function askFor(text, style, widths) {
   widths.drawn += text.length
-  const pieces = visualPieces(text), words = pieces.flatMap(({ text: some }) => (some ? wordsIn(some).filter((word) => word !== ' ') : []))
+  const pieces = seenPieces(text) ?? [], words = pieces.flatMap(({ text: some }) => (some ? wordsIn(some).filter((word) => word !== ' ') : []))
   for (const { emoji, space, text: some } of pieces) widths.ask(style, emoji || some || ' '.repeat(space))
   for (const word of words) widths.ask(style, word)
   widths.later.push(() => { for (const word of words) if (APART.test(word)) for (const letter of lettersOf(word)) widths.ask(style, letter) })
@@ -90,28 +81,29 @@ function askFor(text, style, widths) {
  * font; whole(): what a line that is all text is set by; widths: textWidths(), or null. A run whose place is not known is `lost`: nothing says whether it is seen.
  */
 function runsOf(text, font, { x, y, size, spacing = 0, wide = null, put, k = 1, angle = 0, fill, type, whole, widths, asking = false }) {
-  const parts = asTheyLie(text)
+  // (a line with words read from the right is set as one, below)
+  const parts = text.split(/( )/).filter(Boolean)
   const widthOf = (part) => (part === ' ' ? font.space + spacing : font.long(part, spacing)) * size
   const sums = new Map(parts.map((part) => [part, widthOf(part)]))
   const stretch = wide ? wide / parts.reduce((sum, part) => sum + sums.get(part), 0) : 1
   let pen = x
   let placed = parts.map((part) => {
     // (the letters stand where they are drawn; a word of which that is not known is one piece)
-    const all = sums.get(part) / size, at = part === ' ' ? null : font.places(part, spacing), one = { text: part, x: pen, width: sums.get(part) * stretch, ...(at ? { letters: () => at.map(({ text, from, to }) => ({ text, from: from / all, to: Math.min(1, to / all) })) } : part !== ' ' && { one: true }) }
+    const all = sums.get(part) / size, at = part === ' ' ? null : font.places(part, spacing), one = { text: part, x: pen, width: sums.get(part) * stretch, past: part === ' ' ? null : pastBox(font.past(part, spacing)), ...(at ? { letters: () => at.map(({ text, from, to }) => ({ text, from: from / all, to: Math.min(1, to / all) })) } : part !== ' ' && { one: true }) }
     pen += one.width
     return one
   })
-  const right = RIGHT_TO_LEFT.test(text)
+  const right = FROM_RIGHT.test(text)
   if (right || guessed(font.lacks(text))) {
     const set = font.draw(text, x, y, size, spacing), outlined = right ? outlinedWidths(text, { ...type, spacing }) : null
     const own = { size, spacing: spacing * size, late: (widths?.drawn ?? 0) > MOST_SET }
     const by = (some, how) => {
-      const style = styleOf(type, some)
+      const style = styleOf({ ...type, spacing }, some)
       if (asking) askFor(some, style, widths)
-      return widths && !asking ? setBy(some, { ...own, ...how, room: mayRunWide(some) ? how.room : null, em: (one) => widths.em(style, one) }) : null
+      return widths && !asking ? setBy(some, { ...own, ...how, room: mayRunWide(some) ? how.room : null, em: (one) => widths.em(style, one), past: (one) => widths.past(style, one) }) : null
     }
     if (set.whole) {
-      const at = outlined ? setBy(text, { ...own, anchor: 'start', x, room: null, em: (one) => outlined(one) ?? (one.trim() ? font.width(one) : font.space * one.length) }) : by(text, whole())
+      const at = outlined ? setBy(text, { ...own, anchor: 'start', x, room: null, pieces: outlinedPieces(text), em: outlined, past: () => (type.italic ? LEANS : NEAR) }) : by(text, whole())
       placed = at ? at.parts : placed.map((run) => ({ ...run, lost: true }))
     } else {
       const gaps = set.missing.filter((gap) => guessed(lettersOf(gap.text))).map((gap) => ({ ...gap, words: gap.text.split(' '), next: 0, at: by(gap.text, { anchor: 'middle', x: gap.x + gap.width / 2, room: gap.width }) }))
@@ -124,7 +116,7 @@ function runsOf(text, font, { x, y, size, spacing = 0, wide = null, put, k = 1, 
         if (full) return gap.at.parts.filter((part) => part.text !== ' ')[j] ?? { ...run, lost: true }
         // (a word of letters of both kinds is one piece, as wide as either comes out)
         const left = Math.min(run.x, ...mine.map(({ at }) => at.left)), end = Math.max(run.x + run.width, ...mine.map(({ at }) => at.right))
-        return { text: run.text, x: left, width: end - left, one: true }
+        return { text: run.text, x: left, width: end - left, past: LEANS, one: true }
       })
       // (a space is what lies between the words beside it)
       for (const [i, run] of placed.entries()) if (run.text === ' ' && i > 0 && i < placed.length - 1) { const from = placed[i - 1].x + placed[i - 1].width; Object.assign(run, { x: from, width: Math.max(0.05 * size, placed[i + 1].x - from) }) }
@@ -132,9 +124,11 @@ function runsOf(text, font, { x, y, size, spacing = 0, wide = null, put, k = 1, 
   }
   return placed.map(({ x: from, width, ...run }) => {
     const at = put(from, y - size)
-    return { ...run, x: at.x, y: at.y, width: width * k, height: size * 1.25 * k, size: size * k, base: size * k, angle, fill }
+    return { ...run, x: at.x, y: at.y, width: width * k, height: size * 1.25 * k, size: size * k, base: size * k, angle, fill, family: type.family }
   }).filter((run) => run.width > 0)
 }
+// What a word's ink is taken to reach past its box where nobody has asked its letters: upright ones, and ones that lean.
+const NEAR = { left: 0.08, right: 0.08, up: 0, down: 0.05 }, LEANS = { left: 0.15, right: 0.25, up: 0.1, down: 0.1 }
 // Past this many letters set apart in one picture the renderer may leave a line as wide as it is (set-text.mjs MOST_APART).
 const MOST_SET = 40_000
 
@@ -153,8 +147,8 @@ function noteLines(node, how) {
     const px = shrink ? node.x + shrink.x + (x - node.x - shrink.x) * k : x, py = shrink ? node.y + shrink.y + (y - node.y - shrink.y) * k : y
     return { x: cx + (px - cx) * cos - (py - cy) * sin, y: cy + (px - cx) * sin + (py - cy) * cos }
   }
-  return markAddresses(laid.lines.map((line) => runsOf(line.text, line.font, { x: node.x + line.x, y: node.y + line.y, size: line.size, spacing: node.letterSpacing || 0, put, k, angle, fill: line.color || node.color || '#000000', ...how,
-    type: { family: node.fontFamily, weight: line.weight ?? node.weight ?? (node.bold ? 700 : 400), italic: Boolean(node.italic), around: how.around }, whole: () => wholeLine(node, laid, line) })), node.text)
+  return markOwnOver(markAddresses(laid.lines.map((line) => runsOf(line.text, line.font, { x: node.x + line.x, y: node.y + line.y, size: line.size, spacing: node.letterSpacing || 0, put, k, angle, fill: line.color || node.color || '#000000', ...how,
+    type: { family: node.fontFamily, weight: line.weight ?? node.weight ?? (node.bold ? 700 : 400), italic: Boolean(node.italic), around: how.around }, whole: () => wholeLine(node, laid, line) })), node.text))
 }
 
 /** The lines of a picture with a label: [[line, () => its words]]. */
@@ -223,11 +217,11 @@ export async function wordsOfPages(picture, pages, { draw, render, linkOf, pause
   const wordsOf = (them) => them.flatMap(({ lines }) => lines.flat().filter(({ text }) => text !== ' '))
   const doubted = ({ sheets }, runs) => { for (const run of runs) for (const at of sheetsUnder(run, sheets)) sheets[at].doubt = true }
   // Asks for what a page's views are drawn as: first without any of the turns' notes, then for each turn, as `picturesOf` its notes has it.
-  const lookAt = async (one, views, picturesOf) => {
+  const lookAt = async (one, views, picturesOf, how = {}) => {
     for (const { notes: these, ...at } of views) {
       const size = { width: Math.max(1, Math.round(at.width * at.scale)), height: Math.max(1, Math.round(at.height * at.scale)) }
       await pause()
-      const { turns, over: late } = await inTurns(turnSteps(these), pause), view = { one, size, notes: these, first: null, got: [], left: turns.length, at }
+      const { turns, over: late } = await inTurns(turnSteps(these, how), pause), view = { one, size, notes: these, first: null, got: [], left: turns.length, at }
       const part = { x: one.frame.x + at.x, y: one.frame.y + at.y, width: at.width, height: at.height }
       for (const turn of [null, ...turns]) {
         await pause()
@@ -294,7 +288,7 @@ export async function wordsOfPages(picture, pages, { draw, render, linkOf, pause
     // (until it is looked at again, nobody knows of such a word whether it is seen)
     one.open = new Set([...one.asked.values()].flat())
     doubted(one, over.flatMap((note) => one.asked.get(note)))
-    await lookAt(one, views, (items) => (items.size ? [withoutWords(picture, items), wordsAlone(picture, items)] : [picture]))
+    await lookAt(one, views, (items) => (items.size ? [withoutWords(picture, items), wordsAlone(picture, items)] : [picture]), { inked: true })
   }
   await drawAll(2, async ({ one, at }, turn, full, [without, alone]) => {
     const { width: wide, height: tall } = one.frame

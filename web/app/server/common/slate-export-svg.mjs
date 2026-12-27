@@ -14,7 +14,7 @@ import { flattenShape, parseShapePath } from 'slateboxjs/shapes'
 import { boxesMeet, validBox } from '../../imports/api/common/export-layout.mjs'
 import { finish } from '../../imports/api/common/steps.mjs'
 import { rotatedBounds } from '../../imports/ui/components/presentations/presentationFraming.mjs'
-import { familiesOf, hanLanguage, languageOf, mayRunWide } from './letters.mjs'
+import { familiesOf, hanLanguage, languageOf, lettersOf, mayRunWide, RIGHT_TO_LEFT } from './letters.mjs'
 import { noteFont, partsOf } from './note-fonts.mjs'
 import { displayText, layoutNote, plainText } from './note-words.mjs'
 import { pictureFonts } from './served-fonts.mjs'
@@ -361,12 +361,17 @@ function hebrewOf(text, { x, y, size, fill, family, weight, italic, spacing }) {
     return null
   }
 }
-/** How wide the words of such a line are in the font it is outlined in: (text) => em, or null for a line that stays text. */
+/** How wide the words of such a line are in the fonts it is outlined in: (words or spaces) => em, or null for a line that stays text. */
 export function outlinedWidths(text, { family, weight, italic, spacing }) {
   const fonts = spacing ? null : pictureFonts()
   if (!fonts) return null
   const widthOf = (part) => { try { return fonts.line({ text: part, size: 1, family: family || 'Roboto', weight, italic })?.width ?? null } catch { return null } }
-  return widthOf(text) !== null && !fonts.lacks.size ? widthOf : null
+  if (widthOf(text) === null || fonts.lacks.size) return null
+  // Plain words in such a line are drawn in its fonts too, which say nothing of them alone: so they are measured beside a letter of the line that is read from the right.
+  const letter = lettersOf(text).find((one) => RIGHT_TO_LEFT.test(one) && widthOf(one) !== null)
+  if (!letter) return null
+  const alone = widthOf(letter), space = widthOf(`${letter} ${letter}`) - 2 * alone
+  return (part) => (part.trim() ? widthOf(part) ?? widthOf(`${letter} ${part}`) - alone - space : space * part.length)
 }
 /** What a line of a note that is all text is set by: the side it is aligned to, and how wide it may be at most. */
 export const wholeLine = (node, laid, line) => ({ anchor: ANCHORS[node.alignX] ?? 'middle', x: node.x + line.x + (node.alignX === 'left' ? 0 : node.alignX === 'right' ? line.width : line.width / 2), room: Math.max(line.width, (node.w - 10) / (laid.shrink?.scale || 1)) })

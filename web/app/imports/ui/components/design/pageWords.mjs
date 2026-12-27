@@ -2,7 +2,7 @@
 // stand. Read from the very drawing the picture is made of, never from the slate: what a picture leaves out (a note a board
 // hides, a suggestion that waits, the words of an empty place) is not in the file's words either. What is in the drawing and
 // still cannot be seen (an answer under a card, words cut off by a frame, white on white) is not either (seenWords).
-import { across, around, barsOf, laidWords, lettersIn, markAddresses, readsFromRight, seenWords } from '../../../api/common/design/page-words.mjs'
+import { across, around, barsOf, laidWords, lettersIn, markAddresses, markOwnOver, pastBox, readsFromRight, seenWords } from '../../../api/common/design/page-words.mjs'
 import { plainColor } from '../../../api/common/svg-values.mjs'
 
 const SVG = 'http://www.w3.org/2000/svg'
@@ -63,6 +63,29 @@ const lettersAt = (word, stand, left, right) => () => {
 /** The color a part of a text is drawn in when it says one itself, or null for the text's own. */
 const paintOf = (part) => { for (let at = part; at && at.localName !== 'text'; at = at.parentNode) if (at.paint) return at.paint; return null }
 
+/**
+ * How far below the top of its line's box a text's letters stand, as a share of that box, or null where the drawing itself says so: a line that is set by its middle or its top gives that
+ * as its place, not its letters' feet, and a dot or a hyphen would be looked for above where it is.
+ */
+let ruler = null
+function feetOf(style, text) {
+  if ([style, getComputedStyle(text)].every(({ dominantBaseline }) => !dominantBaseline || dominantBaseline === 'auto' || dominantBaseline === 'alphabetic')) return null
+  ruler ??= document.createElement('canvas').getContext('2d')
+  ruler.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+  const { fontBoundingBoxAscent: up, fontBoundingBoxDescent: down } = ruler.measureText('x')
+  return up > 0 && down >= 0 ? up / (up + down) : null
+}
+
+/** How far a word's ink reaches past its box (page-words.mjs pastBox), as the browser would draw it by itself. */
+function pastOf(style, word, set) {
+  if (!(set > 0)) return null
+  ruler ??= document.createElement('canvas').getContext('2d')
+  ruler.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+  if ('letterSpacing' in ruler) ruler.letterSpacing = style.letterSpacing === 'normal' ? '0px' : style.letterSpacing
+  const { width, actualBoundingBoxLeft: left, actualBoundingBoxRight: right, actualBoundingBoxAscent: up, actualBoundingBoxDescent: down } = ruler.measureText(word)
+  return pastBox({ left: left / set, right: (right - width) / set, up: up / set - 1, down: down / set - 0.25 })
+}
+
 /** The runs of one drawn text (a word, or the space after it), each at its own place: [{ text, x, y, width, height, angle }] in the page's own units. */
 function runsOf(text, home) {
   const said = text.textContent, lines = []
@@ -72,7 +95,7 @@ function runsOf(text, home) {
   for (const part of parts.length ? parts : [text]) {
     const words = part.textContent, start = parts.length ? said.indexOf(words, from) : 0
     from = start + words.length
-    const runs = []
+    const runs = [], style = getComputedStyle(part), feet = feetOf(style, text)
     for (const { 0: run, index } of words.matchAll(/\s+|\S+/gu)) {
       let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity, first = null, last = null
       const stand = []
@@ -87,7 +110,7 @@ function runsOf(text, home) {
       }
       if (first === null || !(right > left)) continue
       const matrix = home.multiply(text.getScreenCTM()), lean = text.getRotationOfChar(first)
-      let size = bottom - top, corner = { x: left, y: top }, far = { x: right, y: top }, base = text.getStartPositionOfChar(first).y - top
+      let size = bottom - top, corner = { x: left, y: top }, far = { x: right, y: top }, base = feet === null ? text.getStartPositionOfChar(first).y - top : feet * size
       if (lean) {
         const a = text.getStartPositionOfChar(first), b = text.getEndPositionOfChar(last), long = Math.hypot(b.x - a.x, b.y - a.y) || 1, along = (p) => ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / long
         for (const i of stand.keys()) if (stand[i]) stand[i] = [along(text.getStartPositionOfChar(start + index + i)), along(text.getEndPositionOfChar(start + index + i))].sort((one, other) => one - other)
@@ -99,8 +122,8 @@ function runsOf(text, home) {
       }
       const one = turned(matrix, corner.x, corner.y), other = turned(matrix, far.x, far.y), width = Math.hypot(other.x - one.x, other.y - one.y)
       if (!(width > 0)) continue
-      const k = Math.hypot(matrix.c, matrix.d), set = Number.parseFloat(getComputedStyle(part).fontSize) || size / 1.25
-      runs.push({ text: /^\s+$/u.test(run) ? ' ' : run, x: one.x, y: one.y, width, height: size * k, size: set * k, base: base * k, fill: paintOf(part), letters: lettersAt(run, stand, left, right), angle: (Math.atan2(other.y - one.y, other.x - one.x) * 180) / Math.PI })
+      const k = Math.hypot(matrix.c, matrix.d), set = Number.parseFloat(style.fontSize) || size / 1.25
+      runs.push({ text: /^\s+$/u.test(run) ? ' ' : run, x: one.x, y: one.y, width, height: size * k, size: set * k, base: base * k, past: /^\s/u.test(run) ? null : pastOf(style, run, set), fill: paintOf(part), color: paintOf(part) ?? text.paint ?? null, family: style.fontFamily, letters: lettersAt(run, stand, left, right), angle: (Math.atan2(other.y - one.y, other.x - one.x) * 180) / Math.PI })
     }
     if (!runs.some((run) => run.text !== ' ')) continue
     // a line with words read from the right lies in the file as it lies on the page, and its reader turns it round
@@ -152,7 +175,7 @@ export async function pageWords(svg, size, { linkOf = () => null, textOf = () =>
     // (measured in one go: nothing of it is on the page when the browser next draws)
     for (const text of root.querySelectorAll('text')) {
       const id = text.closest('[data-node-id]')?.getAttribute('data-node-id') ?? null
-      const inside = markAddresses(runsOf(text, home), id === null ? undefined : textOf(id)).filter((runs) => across(around(runs), { x: 0, y: 0, width: wide, height: tall }))
+      const inside = markOwnOver(markAddresses(runsOf(text, home), id === null ? undefined : textOf(id))).filter((runs) => across(around(runs), { x: 0, y: 0, width: wide, height: tall }))
       const { a, b, c, d, e, f } = home.multiply(text.getScreenCTM()).inverse()
       if (inside.length) notes.push({ id, drawnAs: text.drawnAs, back: [a, b, c, d, e, f], lines: inside })
     }

@@ -235,6 +235,15 @@ function pathOf(font, glyph) {
   }
   return path
 }
+/** The box around a letter's points, which its lines stay in. */
+function boxOf(path) {
+  if (!path.box) {
+    const box = { left: Infinity, right: -Infinity, up: -Infinity, down: Infinity }
+    for (const { args } of path.commands) for (let i = 0; i + 1 < args.length; i += 2) { box.left = Math.min(box.left, args[i]); box.right = Math.max(box.right, args[i]); box.up = Math.max(box.up, args[i + 1]); box.down = Math.min(box.down, args[i + 1]) }
+    path.box = box
+  }
+  return path.box
+}
 function outline({ path, scale, sx }, size, lean) {
   const key = `${path.id} ${size} ${sx} ${lean}`
   const had = outlines.get(key)
@@ -415,6 +424,21 @@ export function noteFont({ family = '', weight = 400, italic = false } = {}) {
         pen += width + count * spacing
       }
       return out
+    },
+    /** How far a word's ink reaches past its width and its line, in em: { left, right, up, down }, below 0 where it does not. Of its letters no bundled font holds nothing is said. */
+    past(word, spacing = 0) {
+      const box = { left: Infinity, right: -Infinity, up: -Infinity, down: Infinity }, lean = face.slant ? 0.25 : 0, more = face.bold ? 1 / 60 : 0
+      let pen = 0
+      for (const part of partsOf(word)) {
+        const { width, count, letters } = shape(part, Boolean(spacing))
+        for (const { path, scale, sx, x, y, at } of letters) {
+          const { left, right, up, down } = boxOf(path), start = pen + x + at * spacing + y * lean
+          box.left = Math.min(box.left, start + left * scale * sx + Math.min(0, down * scale * lean)); box.right = Math.max(box.right, start + right * scale * sx + Math.max(0, up * scale * lean))
+          box.up = Math.max(box.up, y + up * scale); box.down = Math.min(box.down, y + down * scale)
+        }
+        pen += width + count * spacing
+      }
+      return box.right > box.left ? { left: more - box.left, right: box.right + more - pen, up: box.up + more - 1, down: more - box.down - 0.25 } : {}
     },
     lacks: (line) => line.split(' ').filter(Boolean).flatMap(partsOf).flatMap((word) => shape(word, false).missing).flatMap((gap) => lettersOf(gap.text)),
     /** One line as path data, its first letter's left edge at x and its baseline at y. */

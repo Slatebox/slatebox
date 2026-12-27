@@ -188,7 +188,7 @@ export function spareFont(code, { on = designHere() } = {}) {
  * The words of a line in the order they stand on it, as the canvas sets them: the line runs from left to right, and
  * within it Hebrew, with the numbers and signs that follow it, runs from right to left.
  */
-function asSeen(words) {
+export function asSeen(words) {
   if (!words.some((word) => RIGHT_TO_LEFT.test(word))) return words
   const runs = []
   let held = [] // numbers and signs after Hebrew: they are part of its run only when more Hebrew, or a number, says so

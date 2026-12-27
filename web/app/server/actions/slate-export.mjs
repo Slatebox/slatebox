@@ -106,7 +106,11 @@ export async function runExport(principal, deps, make, { drawn = true } = {}) {
 function addressOf(slate) {
   let notes = null
   return (id) => {
-    notes ??= new Map((slateForFile(slate).nodes ?? []).map((node) => [String(node?.options?.id), node?.options]))
+    if (!notes) {
+      notes = new Map()
+      // (of two notes with one id nobody can tell which one's words these are)
+      for (const node of slateForFile(slate).nodes ?? []) { const own = String(node?.options?.id); notes.set(own, notes.has(own) ? undefined : node?.options) }
+    }
     return noteAddress(notes.get(String(id)))
   }
 }

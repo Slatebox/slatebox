@@ -12,9 +12,10 @@ import { createRegistry } from '../web/app/server/actions/registry.mjs'
 import { renderSvgToPng } from '../web/app/server/common/render-svg.mjs'
 import { slatePicture } from '../web/app/server/common/slate-picture.mjs'
 import { MOST_TILES_WITH_WORDS, MOST_WORDS, pictureWords } from '../web/app/server/common/slate-words.mjs'
+import { seenPieces } from '../web/app/server/common/seen-order.mjs'
 import { designSheets } from '../web/app/imports/api/common/design/page-file.mjs'
 import { readPages } from '../web/app/imports/api/common/design/pages.mjs'
-import { addressIn, around, barsIn, barsOf, barSteps, crowdedIn, crowdedSteps, inkIn, inkSteps, markAddresses, turnSteps, wordTurns } from '../web/app/imports/api/common/design/page-words.mjs'
+import { addressIn, around, barsIn, barsOf, barSteps, crowdedIn, crowdedSteps, inkIn, inkSteps, laidWords, markAddresses, turnSteps, wordTurns } from '../web/app/imports/api/common/design/page-words.mjs'
 import { COUNT, covered, coveredParts, LINES, SAID, told, wordsOf } from './fixtures/design-pdf/covered.mjs'
 import * as PAGES from './fixtures/design-pdf/pages.mjs'
 import { readPdf } from './pdf-words-read.mjs'
@@ -33,6 +34,8 @@ const made = async (name, slate, options = {}) => {
   if (SHOTS) writeFileSync(join(SHOTS, `${name}.pdf`), file.bytes)
   return { ...file, read: await readPdf(file.bytes) }
 }
+/** The words of these notes as they are written into the file, whether they are seen or not. */
+const wordsPlaced = async (nodes) => laidWords(await wordsOf(nodes), { wide: 1000, tall: 700, place: { x: 0, y: 0, width: 1000, height: 700 } }).words
 const like = (id, more) => ({ options: { ...structuredClone(PAGES.accents.slate.nodes[1].options), id, ...more } })
 
 test('a resume: every word once, in the order it is read, and its links', async () => {
@@ -58,6 +61,42 @@ test('Hebrew lies as it is drawn, its line turned round and the number in it not
   assert.ok(lines.includes(`${turn('במאי')} 12 ${turn('ביום')} ${turn('מסיבה')}`), lines.join(' | '))
   assert.ok(lines.includes(`Café ${turn('אביב')} ${turn('בתל')}`), lines.join(' | '))
   assert.ok(RIGHT.test(lines[0]))
+})
+test('a line with Arabic digits, or a sign beside Hebrew, is read in the order it is drawn in, and a covered one stays out', async () => {
+  // (each piece from the left, <…> one that is read from the right; as the Unicode rules for such lines have it)
+  const order = (text) => seenPieces(text)?.map(({ emoji, space, text: words, back }) => emoji ?? (space ? ' ' : back ? `<${words}>` : words)).join('|') ?? null
+  const NINE = '\u0669', EIGHT = '\u0668', SHALOM = '\u05e9\u05dc\u05d5\u05dd'
+  for (const [text, want] of [
+    [`office ${NINE}`, `office| |${NINE}`], [`${NINE} office`, `${NINE}| |office`], [`${NINE} - ${EIGHT}`, `${EIGHT}| |<->| |${NINE}`], [`a${NINE}${EIGHT}b`, `a|${NINE}${EIGHT}|b`],
+    [`${NINE}-${EIGHT} x`, `${EIGHT}|<->|${NINE}| |x`], [`${NINE}/${EIGHT} x`, `${NINE}/${EIGHT}| |x`], ['\u066a 5 abc', '\u066a 5 abc'], ['abc\u060c 5 def', 'abc\u060c 5 def'], [`(${NINE}) x`, `(|${NINE}|) x`],
+  ]) assert.equal(order(text), want, text)
+  assert.equal(order(`abc\u202e ${SHALOM}`), null, 'a line that sets its own order')
+  assert.equal(order('Total 5 - 6'), 'Total 5 - 6')
+  const note = (text, fontFamily = 'Roboto') => plainNote('a', text, { xPos: 40, yPos: 30, width: 420, height: 60, fontSize: 28, fontFamily, textXAlign: 'left', textAlign: 'left' })
+  // One digit or letter swapped for another and covered: where the two pictures are the same, so are the words of the two files.
+  // (plain numbers beside Hebrew are drawn in the fonts of the Hebrew, whatever the note's own is)
+  for (const [text, at, other, font] of [[`${SHALOM} 1/2 3`, 2, '\u05e9', 'Georgia'], [`${SHALOM} 1/2 3`, 5, '7', 'Georgia'], [`office ${NINE}`, 7, '\u0663'], [`office ${NINE}`, 5, 'z'], [`office ${NINE} - ${EIGHT}`, 7, '\u0663'], [`${NINE} abc ${SHALOM}`, 0, '\u0663'], [`${NINE} abc ${SHALOM}`, 2, 'z']]) {
+    const swapped = note(text.slice(0, at) + other + text.slice(at + 1), font), card = await cardOver(note(text, font), swapped)
+    const [one] = await inFile([note(text, font), card]), [two] = await inFile([swapped, card])
+    assert.equal(one, two, `${text}, its letter ${at} covered`)
+    assert.ok((await inFile([note(text, font)]))[0].includes(text[at]), `${text}: seen without the card`)
+  }
+})
+test('a last sign that leans or hangs out of its word\'s box, or is as fine as a hair, is not in the file under a card', async () => {
+  for (const [text, more] of [["aff'", { fontFamily: 'Caveat', fontSize: 24, rotate: { rotationAngle: 15 } }], ['Tj_', { fontFamily: 'Bodoni Moda', fontSize: 10, fontWeight: '300', fontStyle: 'italic', rotate: { rotationAngle: 45 } }], ['j`', { fontFamily: 'Kalam', fontSize: 18, fontStyle: 'italic' }], ['Ta`', { fontFamily: 'Graduate', fontSize: 14, fontStyle: 'italic', letterSpacing: -0.1 }]]) {
+    const note = (say) => plainNote('a', say, { xPos: 100, yPos: 100, width: 300, height: 90, textXAlign: 'left', textAlign: 'left', ...more })
+    assert.ok((await inFile([note(text)]))[0].includes(text.at(-1)), `${text}: all of it is seen`)
+    const [there] = await inFile([note(text), await cardOver(note(text), note(text.slice(0, -1)))])
+    assert.ok(!there.includes(text.at(-1)), `${text}: "${there}"`)
+  }
+})
+test('letters set apart, of an alphabet whose signs join: what follows them is looked for where it is drawn', async () => {
+  for (const words of ['\u0bb5\u0bbf\u0bb2\u0bc8 \u0bb0\u0bc2\u0baa\u0bbe\u0baf\u0bcd', '\u1781\u17d2\u1798\u17c2\u179a', '\u101b\u103e\u1031\u1037 \u1000\u103b\u1015\u103a']) for (const letterSpacing of [0.3, -0.1]) {
+    const note = (last) => plainNote('a', `${words} ${last}`, { xPos: 100, yPos: 100, width: 800, height: 90, fontSize: 28, letterSpacing, textXAlign: 'left', textAlign: 'left' }), card = await cardOver(note('\u0e53\u0e54'), note('\u0e59\u0e58'))
+    const [[one], [two]] = [await inFile([note('\u0e53\u0e54'), card]), await inFile([note('\u0e59\u0e58'), card])]
+    assert.equal(one, two, `${words}, set ${letterSpacing} apart`)
+    assert.ok((await inFile([note('\u0e53\u0e54')]))[0].includes('\u0e53\u0e54'), `${words}: seen without the card`)
+  }
 })
 test('the words lie on the ink: what changes when they are left out is inside their boxes', async () => {
   for (const name of ['resume', 'accents']) {
@@ -228,20 +267,80 @@ test('headings that lean over one another are all in the file; words nobody coul
   assert.ok(heap.read[0].runs.length > 0)
   assert.ok(heap.warnings.includes('Some words in this PDF are part of the picture: they cannot be selected, searched or read aloud.'), heap.warnings.join())
 })
+const inFile = async (nodes) => { const { read, warnings } = await made('signs', { options: { name: 'S' }, nodes: [plainNote('page', '', { width: 1000, height: 700, backgroundColor: '#ffffff' }), ...nodes] }); return [read.map(said).join('\n').trim(), warnings.some((one) => /part of the picture/.test(one)), read.flatMap(({ links }) => links.map(({ url }) => url))] }
+/** A card over all that is drawn otherwise in the one note than in the other. */
+async function cardOver(note, other) {
+  const { pictureBounds } = await import('../web/app/server/common/slate-export-svg.mjs'), ends = [plainNote('page', '', { width: 1000, height: 300, backgroundColor: '#ffffff' })]
+  const dots = async (one) => { const picture = await slatePicture(slateOf({ options: { name: 'S' }, nodes: [...ends, one] })); return { ...await sharp((await exportSlateFile(picture, { format: 'png', scale: 4 })).bytes).removeAlpha().raw().toBuffer({ resolveWithObject: true }), frame: pictureBounds(picture) } }
+  const [a, b] = [await dots(note), await dots(other)], { width, channels } = a.info, scale = width / a.frame.width // (a large picture is drawn smaller than asked)
+  let [left, right, top, end] = [Infinity, 0, Infinity, 0]
+  for (let i = 0; i < a.data.length; i += 1) if (a.data[i] !== b.data[i]) { const x = Math.floor(i / channels) % width, y = Math.floor(i / channels / width); left = Math.min(left, x); right = Math.max(right, x + 1); top = Math.min(top, y); end = Math.max(end, y + 1) }
+  return plainNote('card', '', { xPos: a.frame.x + left / scale - 0.3, yPos: a.frame.y + top / scale - 0.3, width: (right - left) / scale + 0.6, height: (end - top) / scale + 0.6, backgroundColor: '#223344' })
+}
+test('one thin sign under a strip just as large as it is not in the file: a minus, a dash, a dot, a degree', async () => {
+  // (from, to: where the sign's ink is, in sizes above the letters' feet)
+  for (const [text, at, from, to, want] of [['-500', 0, 0.38, 0.22, '500'], ['500-', 3, 0.38, 0.22, '500'], ['5.', 1, 0.14, -0.04, '5'], ['20\u00b0', 2, 0.76, 0.42, '20'], ['a_', 1, 0.02, -0.13, 'a']]) for (const fontSize of [14, 24, 32, 48]) for (const fontFamily of ['Roboto', 'Inter']) {
+    const note = plainNote('a', text, { xPos: 100, yPos: 100, width: 400, height: 100, fontSize, fontFamily, textXAlign: 'left', textAlign: 'left' }), [{ lines: [[run]] }] = await wordsOf([note]), { from: left, to: right } = run.letters()[at]
+    const strip = plainNote('strip', '', { xPos: run.x + left * run.width, width: (right - left) * run.width, yPos: run.y + run.base - from * fontSize, height: (from - to) * fontSize }), name = `${text} in ${fontFamily} ${fontSize}`
+    assert.equal((await inFile([note]))[0], text, name)
+    const [there] = await inFile([note, strip])
+    // (more than the sign may stay out, never less)
+    assert.ok(!there.includes(text[at]) && want.includes(there), `${name}: "${there}"`)
+    if (fontSize > 20) assert.equal(there, want, name)
+  }
+})
+test('a dot under a card stays out where the letter before it leans over its place, or has thin strokes there', async () => {
+  const leaning = [['T.', { fontSize: 30, fontStyle: 'italic', rotate: { rotationAngle: -30 } }], ['AVAT\u2026', { fontSize: 18, fontFamily: 'Great Vibes' }], ['m\u00b2', { fontSize: 10, fontWeight: '700', fontStyle: 'italic', fontFamily: 'Patrick Hand', rotate: { rotationAngle: 15 } }]]
+  for (const [text, more] of leaning) for (const by of [0, 0.27, 0.61]) {
+    const note = (say) => plainNote('a', say, { xPos: 100 + by, yPos: 100 + by, width: 400, height: 100, textXAlign: 'left', textAlign: 'left', ...more }), letters = [...text], sign = letters.pop(), [{ lines: [[run]] }] = await wordsOf([note(text)])
+    const { from, to } = run.letters().at(-1), turn = (run.angle * Math.PI) / 180, [up, down] = sign === '\u00b2' ? [0.9, 0.36] : [0.22, -0.06]
+    const [along, high, width, height] = [((from + to) / 2) * run.width, run.base - ((up + down) / 2) * run.size, (to - from) * run.width + 1, (up - down) * run.size]
+    const strip = plainNote('strip', '', { xPos: run.x + along * Math.cos(turn) - high * Math.sin(turn) - width / 2, width, yPos: run.y + along * Math.sin(turn) + high * Math.cos(turn) - height / 2, height, rotate: more.rotate })
+    assert.ok((await inFile([note(text)]))[0].includes(text), `${text}: all of it is seen`)
+    const [there] = await inFile([note(text), strip])
+    assert.ok(!there.includes(sign), `${text} at ${by}: "${there}"`)
+  }
+})
+test('small words under large ones of their own note are not in the file, and lines set close are', async () => {
+  const note = (text, more) => plainNote('a', text, { xPos: 100, yPos: 60, width: 800, height: 600, textXAlign: 'middle', textYAlign: 'top', foregroundColor: '#113355', ...more })
+  for (const big of ['\u{1f7e6}', '\u2588']) for (const [small, large] of [[8, 300], [14, 160]]) {
+    const [there] = await inFile([note(`SECRET\n${big}`, { fontSize: small, textLines: [{ fontSize: small, color: '#cc0000' }, { fontSize: large, color: '#113355' }] })])
+    assert.ok(!there.includes('SECRET'), `${big} ${large} over ${small}: "${there}"`)
+  }
+  for (const lineHeight of [0.8, 1, 1.3]) assert.deepEqual(await inFile([note('Gypsy quiz\nJust play', { fontSize: 40, lineHeight })]), ['Gypsy quiz\nJust play', false, []], `lines ${lineHeight} apart`)
+})
+test('an emoji of another note over a word hides it, and a sign asked for as a letter has the color of its words', async () => {
+  const word = plainNote('a', '4821', { xPos: 480, yPos: 330, width: 60, height: 30, fontSize: 14 }), over = (text, more) => plainNote('b', text, { xPos: 200, yPos: 100, width: 620, height: 490, fontSize: 300, backgroundColor: 'transparent', textXAlign: 'middle', ...more })
+  assert.ok(!(await inFile([word, over('\u{1f7e6}')]))[0].includes('4821'))
+  assert.ok((await inFile([over('\u{1f7e6}'), { options: { ...word.options, backgroundColor: 'transparent' } }]))[0].includes('4821'), 'it lies on the emoji')
+  for (const text of ['\u2b50\ufe0e', '\u26a1\ufe0e', '\u{1f512}\ufe0e']) assert.deepEqual(await inFile([plainNote('a', text, { foregroundColor: '#ffffff', fontSize: 48 }), plainNote('b', 'Seen', { yPos: 200 })]), ['Seen', false, []], text)
+})
+test('signs that are not drawn are not in the file, nor in its links, but for those that join letters and make one emoji of several', async () => {
+  const hidden = String.fromCodePoint(...Array.from('SECRET', (letter) => 0xe0000 + letter.charCodeAt(0))), joined = ['\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645', '\u{1f469}\u200d\u{1f469}\u200d\u{1f467}', '\u2764\ufe0f', '1\ufe0f\u20e3', '\u{1f3f4}\u{e0067}\u{e0062}\u{e0065}\u{e006e}\u{e0067}\u{e007f}']
+  const words = async (text) => (await wordsPlaced([plainNote('a', text)])).map(({ text: one }) => one).join('')
+  for (const text of [hidden, '\ufe00\ufe01\ufe02', '\u200b\u200d\u200c\u2060', '\u2066\u2069\u034f', '\u3164\uffa0\u115f', '\u2800\u2800']) assert.equal(await words(`Plan${text}`), 'Plan', [...text].map((one) => one.codePointAt(0).toString(16)).join(' '))
+  for (const text of joined) assert.equal(await words(text), text)
+  assert.equal(await words(`\u{1f3f4}${hidden}`), '\u{1f3f4}')
+})
+test('of two notes with one id, neither one\'s words open the other\'s address', async () => {
+  const [there, , links] = await inFile([plainNote('a', 'Seen'), plainNote('a', 'Other', { yPos: 200, link: { show: true, type: 'url', data: 'https://example.com/other' } })])
+  assert.ok(there.includes('Seen'))
+  assert.deepEqual(links, [])
+})
 test('which words lie over others is found in short steps, however many lie on one place', () => {
   const words = (id, x, y, count, angle = 0, size = 14) => {
     const turn = (angle * Math.PI) / 180, cos = Math.cos(turn), sin = Math.sin(turn), at = (u, v) => ({ x: x + u * cos - v * sin, y: y + u * sin + v * cos })
     return { id, lines: Array.from({ length: Math.ceil(count / 6) }, (_, line) => Array.from({ length: Math.min(6, count - line * 6) }, (__, i) => ({ text: 'word', ...at(i * size * 3.4, line * size * 1.4), width: size * (1 + ((i * 7 + count) % 3)), height: size * 1.25, size, base: size, angle }))) }
   }
-  // the plain way, every word with every word of every other note: turned boxes lie over one another unless a side of one keeps them apart
-  const corners = ({ x, y, width, height, size, angle }) => {
-    const turn = (angle * Math.PI) / 180, cos = Math.cos(turn), sin = Math.sin(turn), more = 0.15 * size
+  // the plain way, every word with every word of every other note: turned boxes lie over one another unless a side of one keeps them apart (one of them as large as its ink may be)
+  const corners = ({ x, y, width, height, size, angle }, reach) => {
+    const turn = (angle * Math.PI) / 180, cos = Math.cos(turn), sin = Math.sin(turn), more = reach * size
     return { cos, sin, at: [[-more, -more], [width + more, -more], [width + more, height + more], [-more, height + more]].map(([u, v]) => [x + u * cos - v * sin, y + u * sin + v * cos]) }
   }
   const meet = (a, b) => [[a.cos, a.sin], [-a.sin, a.cos], [b.cos, b.sin], [-b.sin, b.cos]].every(([x, y]) => { const [one, two] = [a, b].map(({ at }) => at.map(([px, py]) => px * x + py * y)); return Math.min(...one) < Math.max(...two) && Math.min(...two) < Math.max(...one) })
   const plainly = (notes) => {
-    const all = notes.flatMap((note) => note.lines.flat().map((run) => ({ note, run, box: corners(run) }))), out = new Set()
-    for (const one of all) for (const other of all) if (one.note !== other.note && meet(one.box, other.box)) out.add(one.run)
+    const all = notes.flatMap((note) => note.lines.flat().map((run) => ({ note, run, box: corners(run, 0), wide: corners(run, 0.3) }))), out = new Set()
+    for (const one of all) for (const other of all) if (one.note !== other.note && (meet(one.box, other.wide) || meet(one.wide, other.box))) out.add(one.run)
     return out
   }
   let seed = 11, some = 0

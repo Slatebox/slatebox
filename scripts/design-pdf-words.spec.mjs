@@ -221,6 +221,25 @@ test('a line without spaces, or a long word, partly under a card: only what is s
   expect(read.map(({ runs }, i) => [name(cases[i]), runs.map(({ text }) => text.normalize('NFC')).filter((text) => text.trim()).sort()])).toEqual(cases.map((one, i) => [name(one), parts[i].seen.flat().map((text) => text.normalize('NFC')).sort()]))
 })
 
+test('a last sign that leans out of its word\'s box is not in the file under a card there', async ({ page }) => {
+  const paper = { ...PAGES.resume.slate.nodes.find(({ options }) => options.page).options, id: 'l', page: { unit: 'in', w: 8, h: 10 }, xPos: 0, yPos: 0, width: 768, height: 960 }, words = (id, text, yPos) => ({ options: { ...structuredClone(paper), page: undefined, pageName: undefined, id, pageId: paper.id, text, xPos: 100, yPos, width: 400, height: 90, fontSize: 40, fontFamily: 'Kalam', fontStyle: 'italic', textXAlign: 'left' } })
+  const open = { options: { name: 'C' }, nodes: [{ options: structuredClone(paper) }, words('a', 'taj`', 200), words('b', 'beef`', 500)] }
+  const { read: [seen] } = await made(page, 'leaning-open', open)
+  expect(seen.runs.map(({ text }) => text).filter((text) => text.trim()).sort()).toEqual(['beef`', 'taj`'])
+  // (where the ink of the last sign is, from the word's own start: all but a hair of it is past the word's box)
+  const signs = await page.evaluate(() => ['taj`', 'beef`'].map((said) => {
+    const text = [...document.querySelectorAll('#c text')].find((one) => one.textContent.trim() === said), style = getComputedStyle(text.querySelector('tspan') ?? text), ink = document.createElement('canvas').getContext('2d')
+    ink.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+    const word = ink.measureText(said), sign = ink.measureText('`')
+    const first = text.getExtentOfChar(0) // (in the note's own units; it begins the font's own rise above the line the letters stand on)
+    return { left: first.x, foot: first.y + word.fontBoundingBoxAscent, from: word.width - sign.width - sign.actualBoundingBoxLeft, to: word.actualBoundingBoxRight, up: sign.actualBoundingBoxAscent, down: sign.actualBoundingBoxDescent, wide: word.width }
+  }))
+  for (const { from, wide } of signs) expect(from).toBeGreaterThan(wide - 1)
+  const cards = signs.map(({ left, foot, from, to, up, down }, i) => ({ options: { ...structuredClone(paper), page: undefined, pageName: undefined, id: `card${i}`, pageId: paper.id, text: '', xPos: 100 + left + from - 1, yPos: [200, 500][i] + foot - up - 1, width: to - from + 2, height: up + down + 2, backgroundColor: '#ffd54a', borderWidth: 0 } }))
+  const { read: [covered] } = await made(page, 'leaning-covered', { ...open, nodes: [...open.nodes, ...cards] })
+  expect(covered.runs.map(({ text }) => text).filter((text) => text.trim()).sort()).toEqual(['beef', 'taj'])
+})
+
 test('an address broken over two lines opens the whole of it, one half under a card nothing', async ({ page }) => {
   const { slate } = structuredClone(PAGES.accents), like = structuredClone(slate.nodes[1].options), whole = 'https://forms.example.com/pages/response.aspx?id=abc123'
   const at = (id, text, xPos, more) => ({ options: { ...like, id, text, xPos, yPos: 1340, width: 200, height: 160, fontSize: 14, ...more } })
