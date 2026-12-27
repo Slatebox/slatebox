@@ -693,7 +693,7 @@ function presentationStubs(Meteor) {
     'imports/api/common/constants': { default: { methods: pathProxy('') } },
     'server/common/slate-access': { canEditSlate: async () => true },
     // a course's check is planned as every learner starts it (check-copy.mjs); this slate is no check
-    'server/learn/check-copy-meteor': { checkCopies: { start: async (slate) => slate, keepsNotes: async () => false } },
+    'server/learn/check-copy-meteor': { checkCopies: { start: async (slate) => slate, startForEveryone: async (slate) => slate, keepsNotes: async () => false } },
     'server/methods/ai/ai-settings': { surfaceOffFor: async () => null, resolveRequestConnection: async () => null },
     'server/metering/context.mjs': { runAIAction: (_opts, fn) => fn(), keepActionOpen: () => {} },
     'meteor/check': { check: () => {}, Match: anything() },
