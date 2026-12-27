@@ -266,6 +266,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   that changes others make are not reaching it.
 - **With 3D turned off on your own server, no list of slates says it.** My slates still showed the 3D tag and offered to filter by it. A slate
   made in 3D keeps its values, and the tag is back when 3D is.
+- **A design is downloaded in its own fonts, also when you press Download at once.** While a font was still on its way, the file could be
+  drawn in another one, with words past the edge.
 
 ### Security
 

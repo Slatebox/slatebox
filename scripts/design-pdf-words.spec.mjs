@@ -27,7 +27,7 @@ test.setTimeout(240000)
 
 const TYPES = { '.mjs': 'text/javascript', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' }
 const PAGE = '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/dist/slateboxjs.css"><style>html,body{margin:0;overflow:hidden}#c{width:100vw;height:100vh}</style><div id="c"></div><script type="module" src="/kit/page.js"></script>'
-let server, origin, out
+let server, origin, out, late = 0 // (ms a studio font's files take to come)
 test.beforeAll(async () => {
   const roots = [process.env.SLATEBOXJS_ROOT, join(APP, 'node_modules/slateboxjs'), resolve(HERE, '..')].filter((one) => one && existsSync(join(one, 'package.json'))).map((one) => realpathSync(one))
   const from = roots.map((one) => { try { return createRequire(join(one, 'package.json')).resolve('esbuild') } catch { return null } }).find(Boolean)
@@ -44,8 +44,9 @@ test.beforeAll(async () => {
     } }],
   })
   const ROOTS = { '/dist/': realpathSync(join(APP, 'node_modules/slateboxjs/dist')), '/fonts/': join(APP, 'public/fonts'), '/kit/': realpathSync(out) }
-  server = createServer((req, res) => {
+  server = createServer(async (req, res) => {
     const path = new URL(req.url, 'http://x').pathname
+    if (late && path.startsWith('/fonts/lib/')) await new Promise((ok) => setTimeout(ok, late))
     if (path === '/') return res.writeHead(200, { 'content-type': 'text/html' }).end(PAGE)
     const mount = Object.keys(ROOTS).find((m) => path.startsWith(m)), file = mount && normalize(join(ROOTS[mount], path.slice(mount.length)))
     try {
@@ -60,19 +61,19 @@ test.beforeAll(async () => {
 test.afterAll(async () => { if (server) await new Promise((ok) => { server.close(ok) }); if (out) rmSync(out, { recursive: true, force: true }) })
 
 /** The file Download › PDF saves of every page of a slate, and the letters the canvas shows on them. */
-async function made(page, name, slate, { hide = [] } = {}) {
+async function made(page, name, slate, { hide = [], atOnce = false } = {}) {
   const errors = [], warned = []
   page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'warning') warned.push(m.text()) })
   await page.setViewportSize({ width: 1400, height: 1000 })
   await page.goto(`${origin}/`)
   await page.waitForFunction(() => window.kit)
-  const seen = await page.evaluate(async ({ json, hide }) => {
+  const seen = await page.evaluate(async ({ json, hide, atOnce }) => {
     const { Slate } = await import('/dist/canvas.mjs'), slate = new Slate(document.getElementById('c'), { viewPort: {} })
     await Promise.all([...document.fonts].map((f) => f.load()))
     await slate.loadJSON(json, false, true)
-    await document.fonts.ready
+    if (!atOnce) await document.fonts.ready
     const sizes = () => [...document.querySelectorAll('#c text')].map((one) => `${getComputedStyle(one).fontSize}${one.getAttribute('transform')}`).join()
-    for (let last = null, still = 0, n = 0; still < 5 && n < 100; n += 1) { const now = sizes(); still = now === last ? still + 1 : 0; last = now; await new Promise((ok) => setTimeout(ok, 60)) }
+    for (let last = null, still = 0, n = 0; !atOnce && still < 5 && n < 100; n += 1) { const now = sizes(); still = now === last ? still + 1 : 0; last = now; await new Promise((ok) => setTimeout(ok, 60)) }
     window.slate = slate
     if (hide.length) window.kit.hideInFiles(slate, 'b1', () => new Set(hide))
     const pages = window.kit.readPages(JSON.parse(json).nodes), files = []
@@ -81,7 +82,7 @@ async function made(page, name, slate, { hide = [] } = {}) {
     let text = ''
     for (const byte of files[0]) text += String.fromCharCode(byte)
     return { file: btoa(text), pages: pages.map(({ box }) => box), took: performance.now() - started, left: document.querySelectorAll('svg[aria-hidden="true"] text').length }
-  }, { json: JSON.stringify(slate), hide })
+  }, { json: JSON.stringify(slate), hide, atOnce })
   expect(errors, name).toEqual([])
   expect(warned.filter((one) => /words of this page/.test(one)), name).toEqual([])
   expect(seen.left, 'nothing of the measuring stays on the page').toBe(0)
@@ -122,6 +123,18 @@ for (const [name, { slate, order, links = [] }] of Object.entries(PAGES)) {
   })
 }
 
+test('pressed while its font is still on its way, the page is drawn in its own font all the same, its lines as they are', async ({ page, context }) => {
+  const slate = structuredClone(PAGES.resume.slate)
+  for (const { options } of slate.nodes) options.fontFamily = 'EB Garamond'
+  const usual = await made(page, 'garamond', slate)
+  late = 2500
+  try {
+    const early = await made(await context.newPage(), 'garamond-early', slate, { atOnce: true })
+    const lines = ({ read: [one] }) => one.runs.map(({ text, line, at }) => [text, line, Math.round(at[4]), Math.round(at[5])])
+    expect(lines(early)).toEqual(lines(usual))
+    expect(early.bytes.length / usual.bytes.length, 'the same picture').toBeCloseTo(1, 1)
+  } finally { late = 0 }
+})
 test('each word lies where the picture shows it', async ({ page }) => {
   const { read: [one], pages: [box] } = await made(page, 'resume-place', PAGES.resume.slate)
   const shown = await page.evaluate(({ box }) => {
