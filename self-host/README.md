@@ -289,7 +289,7 @@ studio, still being built, which the link is part of.
 ## Cutting out photos
 
 **Cut out** takes a photo's background away, in the person's own browser. It is part of the design
-studio, and it needs files that are not in the image: about 151 MB in all. Without them, cut out is
+studio, and it needs files that are not in the image: 152 MB, measured on 2026-12-27. Without them, cut out is
 simply not offered, and nothing is ever downloaded for it by itself.
 
 1. Get the files once, on any computer with the Slatebox source and Node.js:
@@ -302,7 +302,7 @@ simply not offered, and nothing is ever downloaded for it by itself.
    `-v /srv/slatebox/cutout:/srv/slatebox/cutout:ro -e SLATEBOX_CUTOUT_DIR=/srv/slatebox/cutout
    -e SLATEBOX_SETTINGS='{"design":{"on":true}}'`.
 
-The server hands the files to browsers itself. A person's browser downloads 61 MB once (54 MB without
+The server hands the files to browsers itself. A person's browser downloads 85 MB once (66 MB without
 a graphics card) after it has said so, and never asks another site for anything.
 
 ## The Slatebox library on your server

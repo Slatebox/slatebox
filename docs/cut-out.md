@@ -9,7 +9,7 @@ has them. Without them nothing of it shows, and in the chat Ask Slatebox says it
 
 ## Turn it on
 
-1. Get the files the browser needs once (about 151 MB, checked against the checksums in
+1. Get the files the browser needs once (152 MB, measured on 2026-12-27, checked against the checksums in
    `web/app/imports/api/common/design/cutout-files.mjs`), on any computer with the Slatebox source:
 
    ```
@@ -78,11 +78,12 @@ Twenty freely licensed photos, chosen to be hard, judged by eye (2026-12-22): 13
 
 | How it runs | Downloads once | A photo of 1920 pixels |
 | --- | --- | --- |
-| On a graphics card, in a browser with WebGPU | 61 MB | about 0.5 s; the first 1.7 s |
-| Without one | 54 MB | about 4.3 s |
-| Without one, held to slow cores to stand in for a phone | 54 MB | 18 to 99 s, most near 27 s |
+| On a graphics card, in a browser with WebGPU | 85 MB | about 0.5 s; the first 1.7 s |
+| Without one | 66 MB | about 4.3 s |
+| Without one, held to slow cores to stand in for a phone | 66 MB | 18 to 99 s, most near 27 s |
 
-Measured in Chromium on an M3 Ultra that was busy with other work, so the last row is a range and no real phone was
+The downloads are the files' own sizes (measured on 2026-12-27: the model and its runtime for each way; the browser keeps
+them). Measured in Chromium on an M3 Ultra that was busy with other work, so the last row is a range and no real phone was
 timed. Without a graphics card the photo is looked at in less detail (512 instead of 1024 pixels a side): edges are softer,
 fewer spokes and hairs stay, and the crowd is much worse. A phone's photo is cut out at up to 2560 pixels.
 
