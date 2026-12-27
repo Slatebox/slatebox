@@ -252,6 +252,14 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Settings for picture search on a server you run.** Free museum pictures are a choice of the administrator and are off
   (`pictureSearch` in the settings, or `SLATEBOX_PICTURE_SEARCH=on`). `SLATEBOX_PICTURE_SEARCH=off` turns every picture search off.
   See "Finding pictures" in the self-host guide.
+- **A photo in a shape.** Press a photo on a page, then Crop: put it in a circle, an arch or a heart, give it rounded corners or torn
+  edges, or go back to straight ones. While you crop, Straighten turns the photo in its frame and Mirror flips it, on a phone too.
+  "Put the photo in a circle", "mirror it" and "straighten it a little" do the same in the chat. One Undo takes each back.
+  Swap the photo for another, and its shape and its mirror stay.
+- **Cut out a photo, on a server that has the files for it** (`docs/cut-out.md`). Press **Cut out** above a photo, or say "Remove the
+  background from this photo". The background goes, and you tidy the edge with a brush. One undo, or Show the original, brings the
+  photo back. It all happens in your browser: the photo is sent nowhere to be cut out. The first time, it says how much it downloads
+  before it starts. Anyone who can open the slate can still find the original photo, and the card says so.
 
 #### Fixed
 
@@ -265,6 +273,13 @@ shipped early. The next release is 2.0.0, which is above both lines.
   for one yourself. An infographic there gets no generated picture. You can upload one.
 - **A picture search that finds nothing, or fails, costs nothing.**
 - **The museums' pictures no longer come with the design studio.** They have a switch of their own, with the studio or without it.
+- **Swap shows choices beside the drawing you have.** A press on Swap used to ask for another drawing without a word about it.
+  It now opens a panel: the drawing on the page beside what it could be, at the same size, with drawings of ours ready at once, a
+  photo of yours, or three new ones for what you say. A choice shows on the page before you decide, one Undo takes it back, and a
+  new drawing that looks almost like the old one is never offered. Nothing is drawn until you ask, and a canceled one costs nothing.
+  "Swap it for another", said about a photo, replaces that photo now; it used to add one more on top.
+- **Before and After, beside Keep.** When the agent proposes a change to what is on a slate, the canvas shows it in place, one switch
+  shows the slate as it was, and a line or two say what changes.
 
 ### Added
 
