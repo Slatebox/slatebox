@@ -320,7 +320,7 @@ export const ORDINARY = Object.freeze([
   ['download a pdf everyone can read', 'exports.presentation'], ['timer everyone can see', 'timer.set'],
   ['org chart anyone can read', 'slates.create'], ['keep the diagram from spreading out', 'slates.applyOperations'],
   ['not sure how to edit a flowchart', 'slates.applyOperations'],
-  ['connect to my private jira', 'integrations.connectLink', 'slates.applyOperations'], ['create a slate about permissions', 'slates.create'],
+  ['connect to my private jira', 'integrations.connectLink', 'embeds.get'], ['create a slate about permissions', 'slates.create'],
   ['turn the grid on', 'slates.updateSettings'], ['snap notes to the grid', 'slates.updateSettings'],
   ['change the background color', 'slates.updateSettings'], ['draw an org chart of my team', 'slates.create'],
   ['make a mind map about coffee', 'slates.applyOperations'], ['sketch a wireframe for a login page', 'slates.create'],

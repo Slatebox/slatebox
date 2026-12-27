@@ -50,6 +50,7 @@ import aiProviderActions from './ai-providers.mjs'
 import aiKeyActions from './ai-keys.mjs'
 import oauthIntegrationActions from './oauth-integrations.mjs'
 import oauthClientActions from './oauth-clients.mjs'
+import turnedOffAccountActions from './turned-off-accounts.mjs'
 import aiModelActions from './ai-models.mjs'
 import aiBindingActions from './ai-bindings.mjs'
 import aiPromptActions from './ai-prompts.mjs'
@@ -183,6 +184,8 @@ export const actions = [
   ...aiKeyActions,
   ...oauthIntegrationActions,
   ...oauthClientActions,
+  // accounts.turnedOff, accounts.turnOn: a self-hosted server's administrator turns an account on again
+  ...turnedOffAccountActions,
   ...aiModelActions,
   ...aiBindingActions,
   ...aiPromptActions,

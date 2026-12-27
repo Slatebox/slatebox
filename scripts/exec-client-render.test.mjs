@@ -41,7 +41,8 @@ test("a method exists for each HTTP action an agent may call, except token manag
     .filter((a) => a.mounts.http && a.principals.includes("agent"))
     .filter((a) => !/^apiTokens\./.test(a.id) && !/^exec\./.test(a.id) && !/^teamMove\./.test(a.id) && a.id !== "presentations.createForSlate" && !/^audit\./.test(a.id))
     .map((a) => a.id)
-    .sort();
+    // the client's own order (accounts.turnedOff before accounts.turnOn)
+    .sort((a, b) => a.localeCompare(b));
   assert.deepEqual(manifest.methods.map((m) => m.name), expected);
   assert.ok(expected.includes("slates.applyOperations"));
   assert.equal(manifest.methods.some((m) => m.name.startsWith("apiTokens.")), false, "no token management in client.json");
@@ -62,7 +63,7 @@ test("a method exists for each HTTP action an agent may call, except token manag
   // POST /slates/{shareId}/presentation stays for the Zapier and Make apps; a script has presentations.create for it.
   assert.ok(NEVER_BOUND.some((rule) => rule.test("presentations.createForSlate")));
   assert.ok(manifest.methods.some((m) => m.name === "presentations.create"));
-  assert.deepEqual(boundActions(registry).map((a) => a.id).sort(), expected);
+  assert.deepEqual(boundActions(registry).map((a) => a.id).sort((a, b) => a.localeCompare(b)), expected);
   // A DDP-only action is not reachable from a script until it has a route.
   const ddpOnly = defineAction({ ...writeAction(), id: "things.local", principals: ["person"], mounts: { ddp: true }, idempotency: "optional" });
   assert.equal(buildClientManifest(registryWith(ddpOnly)).methods.some((m) => m.name === "things.local"), false);

@@ -8,7 +8,7 @@ open-source app; [integrations, recipes and Live](agent-tools-cloud.md) run besi
 enterprise module. Some need a feature the server turned on, an administrator, or a permission your token may not have.
 A row that says "a person's press" is refused to every agent, with whose step it is.
 
-334 methods.
+336 methods.
 
 ## account
 
@@ -17,6 +17,15 @@ Your account, allowance and links.
 | Method | What it does | MCP tool | REST |
 |---|---|---|---|
 | `account.get` | Account | `get_account` | `GET /api/v1/me` |
+
+## accounts
+
+Accounts that are turned off, and turning one on (admins).
+
+| Method | What it does | MCP tool | REST |
+|---|---|---|---|
+| `accounts.turnedOff` | Turned-off accounts |  | `GET /api/v1/accounts/turned-off` |
+| `accounts.turnOn` | Turn an account on |  | `POST /api/v1/accounts/turn-on` |
 
 ## agentTasks
 

@@ -167,7 +167,7 @@ const namespaces = byName({
   style:'brand|media|shapes|fonts|pictures', design:'canva|designs|drawings', tracker:'cards', classroom:'classes|classroom|education|ltiClasses|ltiPlatforms|rosters',
   comments:'comments|feedback', boards:'components|smartComponents', client:'connectors|integrations',
   course:'courses|learn', formats:'exports', workspace:'google|places|slack',
-  huddle:'huddle', workshop:'ideas|timer', infographic:'infographics', hosting:'instance|packages',
+  huddle:'huddle', workshop:'ideas|timer', infographic:'infographics', hosting:'accounts|instance|packages',
   permissions:'invites|photoLinks', library:'library|embeds', linear:'linear', listen:'live', imports:'miro',
   context:'personal|profile', together:'presence', present:'presentations|walkthroughs', projects:'projects|team|teamImports',
   recipes:'recipes', poll:'rooms|votes', access:'security', diagram:'slates|trail', edit:'suggestions', history:'trash|versions',

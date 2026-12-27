@@ -125,6 +125,7 @@ export const DESCRIBE_DESCRIPTION = `The typed Slatebox client that exec scripts
 // the area's method names (2026-12-04, the describe trim). Every area has one (scripts/exec-client-render.test.mjs).
 export const AREA_PURPOSES = Object.freeze({
   account: 'Your account, allowance and links',
+  accounts: 'Accounts that are turned off, and turning one on (admins)',
   agentTasks: 'Tasks people hand to agents',
   ai: 'Model settings: providers, keys, models, bindings and prompts (admins)',
   attestations: 'Signed-off versions of slates',

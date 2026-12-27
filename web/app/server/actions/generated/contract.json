@@ -17294,6 +17294,165 @@
       }
     },
     {
+      "id": "accounts.turnedOff",
+      "title": "Turned-off accounts",
+      "description": "Lists the accounts that are turned off on this self-hosted server, newest first: each one's userId, name, email, whether you can turn it on here (canTurnOn), and words, which say why not, or what turning it on does. While a company directory is connected it turns accounts on and off, so none can be turned on here. Administrators of this server only.",
+      "action": "accounts.turnedOff",
+      "toolset": "admin",
+      "readOnly": true,
+      "destructive": false,
+      "idempotent": true,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "scope": "ai:admin:read",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/accounts/turned-off",
+        "pathParams": [],
+        "queryParams": [
+          "limit"
+        ],
+        "bodyParams": [],
+        "idempotencyKey": "none"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "accounts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "email": {
+                  "type": "string"
+                },
+                "canTurnOn": {
+                  "type": "boolean"
+                },
+                "words": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "accounts"
+        ]
+      },
+      "tool": {
+        "name": "list_turned_off_accounts",
+        "title": "List turned-off accounts",
+        "description": "List the turned-off accounts of this self-hosted server and whether each can be turned on here. Administrators only.",
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "id": "accounts.turnOn",
+      "title": "Turn an account on",
+      "description": "Turns a turned-off account on again on this self-hosted server, so the person can sign in; give userId or email. Still in a team, they are back in it and a paid seat counts for them again. Slates that were handed to somebody else stay with them. Refused while a company directory is connected (turn the account on there) and for a student account. Look at accounts.turnedOff first and tell the person what it says. Written to the activity log. Administrators of this server only.",
+      "action": "accounts.turnOn",
+      "toolset": "admin",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": true,
+      "principals": [
+        "person",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "ai:admin",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/accounts/turn-on",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": [
+          "userId",
+          "email"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "email": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 254
+          }
+        },
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "teams": {
+            "type": "integer",
+            "description": "How many teams they are back in."
+          }
+        },
+        "required": [
+          "userId",
+          "on",
+          "teams"
+        ]
+      },
+      "tool": {
+        "name": "turn_account_on",
+        "title": "Turn an account on",
+        "description": "Turn a turned-off account on again on this self-hosted server. A person agrees first. Administrators only.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "id": "ai.models.save",
       "title": "Save models",
       "description": "Adds or changes models: the provider that serves each, its id and name, what it can do (tools, vision, json, images, reasoning), its longest answer, and its prices in dollars per million input and output tokens (or per image). Metering charges these prices from the next call; a model with no price is charged at the dearest known rate and shown as unpriced. status disabled keeps a model out of the parts of Slatebox. Administrators only.",
@@ -40803,6 +40962,7 @@
               "member.left",
               "member.roleChanged",
               "member.removed",
+              "account.turnedOn",
               "account.deleted",
               "account.mergedEmpty",
               "team.created",
@@ -41344,6 +41504,7 @@
               "member.left",
               "member.roleChanged",
               "member.removed",
+              "account.turnedOn",
               "account.deleted",
               "account.mergedEmpty",
               "team.created",

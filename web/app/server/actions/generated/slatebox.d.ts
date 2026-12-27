@@ -21,6 +21,40 @@ declare namespace slatebox.account {
   }>;
 }
 
+declare namespace slatebox.accounts {
+  /** Turned-off accounts. Lists the accounts that are turned off on this self-hosted server, newest first: each one's userId, name, email, whether you can turn it on here (canTurnOn), and words, which say why not, or what turning it on does. While a company directory is connected it turns accounts on and off, so none can be turned on here. Administrators of this server only. @scope ai:admin:read */
+  function turnedOff(input: {
+    /** (1 to 200) */
+    limit?: number;
+  }): Promise<{
+    accounts: Array<{
+      userId?: string;
+      name?: string;
+      email?: string;
+      canTurnOn?: boolean;
+      words?: string;
+      [key: string]: unknown;
+    }>;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.accounts {
+  /** Turn an account on. Turns a turned-off account on again on this self-hosted server, so the person can sign in; give userId or email. Still in a team, they are back in it and a paid seat counts for them again. Slates that were handed to somebody else stay with them. Refused while a company directory is connected (turn the account on there) and for a student account. Look at accounts.turnedOff first and tell the person what it says. Written to the activity log. Administrators of this server only. @scope ai:admin @confirm */
+  function turnOn(input: {
+    /** (1–64 characters) */
+    userId?: string;
+    /** (3–254 characters) */
+    email?: string;
+  }): Promise<({
+    userId: string;
+    on: boolean;
+    /** How many teams they are back in. */
+    teams: number;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
 declare namespace slatebox.agentTasks {
   /** Ask an agent. Ask an agent to do something on a slate. assignee "slatebox" (the default) starts the Slatebox agent at once: it works in the open with its own pointer and checklist, as you, and holds removals for a person to approve. assignee "any" leaves the task open for any agent to claim. Needs edit access. On Slatebox Cloud the Slatebox agent spends the asker's Pro credits. @scope slates:write @modes save|preview */
   function create(input: {

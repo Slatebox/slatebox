@@ -95,7 +95,18 @@ to the team's owner stay with the owner, and their role and slates that were sha
 works for anyone who is in no team.
 
 An account that a company's directory turned off is turned on again on Slatebox Cloud when it leaves its last team. On a
-self-hosted server it stays off, and the dialog says so. A paid self-hosted server doesn't pay for someone who was removed
+self-hosted server it stays off, and the dialog says so.
+
+**Turn on, on a self-hosted server.** While a company directory (SCIM) is connected, it turns accounts on and off, and
+Slatebox doesn't. Once no directory is connected any more, this server's administrator can: search for the person in Admin
+and press **Turn on**. The person can sign in again. If they are still in a team, they are back in it and a paid seat
+counts for them again; otherwise a seat counts only once they are in a team. Slates that were handed to somebody else when
+the account was turned off stay with them. A student account is managed in its class and has no button. The activity log
+says who turned the account on. If a directory is connected again later and still lists the person as turned off, the
+directory wins: its next sync turns the account off again. An administrator's agent can do the same with
+`accounts.turnedOff` and `accounts.turnOn`; the administrator agrees before anything changes.
+
+A paid self-hosted server doesn't pay for someone who was removed
 or left and is in no team, unless a team's project is shared with them by name.
 
 **When someone leaves a team** and keeps their account, the team's slates in their trash move to the trash of the

@@ -20,6 +20,7 @@ import useServerAdmin from '../common/useServerAdmin'
 import { selfHostedServer } from '../../api/common/server-admin.mjs'
 import { growthOn } from '../../api/common/growth.mjs'
 import AdminOverview from './admin/AdminOverview'
+import TurnedOffAccount from './admin/TurnedOffAccount'
 import UnlinkedSubscriptions from './admin/UnlinkedSubscriptions'
 import FreeBudget from './admin/FreeBudget'
 import TeamImports from './admin/TeamImports'
@@ -181,6 +182,10 @@ export default function AdminTools() {
                   {user.profile?.firstName} {user.profile?.lastName} -{' '}
                   {user.emails?.[0]?.address || 'not yet invited'}
                 </Typography>
+                {user.turnedOff && (
+                  <TurnedOffAccount userId={user._id} turnedOff={user.turnedOff} onDone={searchUsers}
+                    name={[user.profile?.firstName, user.profile?.lastName].filter(Boolean).join(' ') || user.emails?.[0]?.address || 'this person'} />
+                )}
                 {user.emails?.some((entry) => entry.verified) && user.emails.filter((entry) => !entry.verified).map(({ address }) => (
                   <Box key={address} sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }} data-unconfirmed-address={address}>
                     <Typography variant="body2" color="text.secondary">Also {address}, which nobody confirmed.</Typography>

@@ -99,6 +99,7 @@ import { signOutUrl as ssoSignOutUrl, startTry as startSsoTry, teamSso } from '.
 import { teamPerson } from '../common/team-person'
 import { projectOrganizer, projectsCore } from '../projects/meteor'
 import { teamFromSlate } from '../teams/from-slate-meteor'
+import { turnOnAccount } from '../teams/turn-on-account-meteor'
 import { projectAccess, slateInArchive } from '../projects/access-meteor'
 import { checkPlacement } from '../projects/place.mjs'
 import { attestations, mountAttestationRoutes } from '../attestations/meteor'
@@ -481,6 +482,8 @@ deps.componentDrafts = createAppComponentDrafts(deps)
 deps.startTiles = createAppStartTiles(deps)
 // oauthIntegrations.*: the automation services that sign in to Slatebox (server/oauth/integrations.mjs)
 deps.oauthIntegrations = integrationClients
+// accounts.turnedOff, accounts.turnOn (server/teams/turn-on-account.mjs)
+deps.turnOnAccount = turnOnAccount
 // a team's single sign-on (server/sso, actions/team-sso.mjs)
 Object.assign(deps, { teamSso, teamPerson, startSsoTry, ssoSignOutUrl })
 // ltiPlatforms.*, ltiClasses.*, ltiPicker.* (server/lti): LMSs that launch Slatebox over LTI 1.3

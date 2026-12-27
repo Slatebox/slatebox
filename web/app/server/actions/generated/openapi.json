@@ -16,6 +16,200 @@
     }
   ],
   "paths": {
+    "/accounts/turn-on": {
+      "post": {
+        "operationId": "turnAccountOn",
+        "summary": "Turn an account on",
+        "description": "Turns a turned-off account on again on this self-hosted server, so the person can sign in; give userId or email. Still in a team, they are back in it and a paid seat counts for them again. Slates that were handed to somebody else stay with them. Refused while a company directory is connected (turn the account on there) and for a student account. Look at accounts.turnedOff first and tell the person what it says. Written to the activity log. Administrators of this server only.",
+        "x-required-scope": "ai:admin",
+        "x-slatebox": {
+          "action": "accounts.turnOn",
+          "toolset": "admin",
+          "readOnly": false,
+          "destructive": false,
+          "idempotent": false,
+          "openWorld": false,
+          "confirm": true,
+          "principals": [
+            "person",
+            "agent"
+          ],
+          "modes": [
+            "save"
+          ],
+          "idempotency": "optional"
+        },
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "description": "Reuse the same key with the same token only to retry one intended write. A different request under a used key answers 409.",
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[!-~]+$"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Slatebox-Confirm",
+            "required": false,
+            "description": "An agent's save that removes something, changes someone else's notes, rewrites many notes' text or widens access answers 409 confirmation_required. Once the person agrees, send the same request again (same Idempotency-Key) with this header set to details.confirmationId. It works once and expires after 10 minutes.",
+            "schema": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "userId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "email": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 254
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "A preview, or the answer to a repeated request with the same key.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "userId": {
+                      "type": "string"
+                    },
+                    "on": {
+                      "type": "boolean"
+                    },
+                    "teams": {
+                      "type": "integer",
+                      "description": "How many teams they are back in."
+                    }
+                  },
+                  "required": [
+                    "userId",
+                    "on",
+                    "teams"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/accounts/turned-off": {
+      "get": {
+        "operationId": "listTurnedOffAccounts",
+        "summary": "Turned-off accounts",
+        "description": "Lists the accounts that are turned off on this self-hosted server, newest first: each one's userId, name, email, whether you can turn it on here (canTurnOn), and words, which say why not, or what turning it on does. While a company directory is connected it turns accounts on and off, so none can be turned on here. Administrators of this server only.",
+        "x-required-scope": "ai:admin:read",
+        "x-slatebox": {
+          "action": "accounts.turnedOff",
+          "toolset": "admin",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "agent"
+          ]
+        },
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "accounts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "userId": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "email": {
+                            "type": "string"
+                          },
+                          "canTurnOn": {
+                            "type": "boolean"
+                          },
+                          "words": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "accounts"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/ai": {
       "get": {
         "operationId": "getAISettings",
@@ -5936,6 +6130,7 @@
                 "member.left",
                 "member.roleChanged",
                 "member.removed",
+                "account.turnedOn",
                 "account.deleted",
                 "account.mergedEmpty",
                 "team.created",
@@ -6435,6 +6630,7 @@
                       "member.left",
                       "member.roleChanged",
                       "member.removed",
+                      "account.turnedOn",
                       "account.deleted",
                       "account.mergedEmpty",
                       "team.created",

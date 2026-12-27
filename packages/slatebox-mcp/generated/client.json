@@ -187,6 +187,7 @@
   ],
   "areas": {
     "account": "Your account, allowance and links",
+    "accounts": "Accounts that are turned off, and turning one on (admins)",
     "agentTasks": "Tasks people hand to agents",
     "ai": "Model settings: providers, keys, models, bindings and prompts (admins)",
     "attestations": "Signed-off versions of slates",
@@ -294,6 +295,124 @@
           "readOnlyHint": true,
           "destructiveHint": false,
           "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "accounts.turnedOff",
+      "id": "accounts.turnedOff",
+      "title": "Turned-off accounts",
+      "summary": "Lists the accounts that are turned off on this self-hosted server, newest first: each one's userId, name, email, whether you can turn it on here (canTurnOn), and words, which say why not, or what turning it on does. While a company directory is connected it turns accounts on and off, so none can be turned on here. Administrators of this server only.",
+      "kind": "read",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "ai:admin:read",
+      "modes": [],
+      "idempotency": "none",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/accounts/turned-off",
+        "pathParams": [],
+        "queryParams": [
+          "limit"
+        ],
+        "bodyParams": []
+      },
+      "index": "accounts.turnedOff({limit?}): Turned-off accounts",
+      "toolset": "admin",
+      "types": [],
+      "dts": "declare namespace slatebox.accounts {\n  /** Turned-off accounts. Lists the accounts that are turned off on this self-hosted server, newest first: each one's userId, name, email, whether you can turn it on here (canTurnOn), and words, which say why not, or what turning it on does. While a company directory is connected it turns accounts on and off, so none can be turned on here. Administrators of this server only. @scope ai:admin:read */\n  function turnedOff(input: {\n    /** (1 to 200) */\n    limit?: number;\n  }): Promise<{\n    accounts: Array<{\n      userId?: string;\n      name?: string;\n      email?: string;\n      canTurnOn?: boolean;\n      words?: string;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }>;\n}",
+      "tool": {
+        "name": "list_turned_off_accounts",
+        "title": "List turned-off accounts",
+        "description": "List the turned-off accounts of this self-hosted server and whether each can be turned on here. Administrators only.\n\nLists the accounts that are turned off on this self-hosted server, newest first: each one's userId, name, email, whether you can turn it on here (canTurnOn), and words, which say why not, or what turning it on does. While a company directory is connected it turns accounts on and off, so none can be turned on here. Administrators of this server only.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "List turned-off accounts",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "accounts.turnOn",
+      "id": "accounts.turnOn",
+      "title": "Turn an account on",
+      "summary": "Turns a turned-off account on again on this self-hosted server, so the person can sign in; give userId or email. Still in a team, they are back in it and a paid seat counts for them again. Slates that were handed to somebody else stay with them. Refused while a company directory is connected (turn the account on there) and for a student account. Look at accounts.turnedOff first and tell the person what it says. Written to the activity log. Administrators of this server only.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": true,
+      "scope": "ai:admin",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/accounts/turn-on",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": [
+          "userId",
+          "email"
+        ]
+      },
+      "index": "accounts.turnOn({userId?,email?}): Turn an account on",
+      "toolset": "admin",
+      "types": [],
+      "dts": "declare namespace slatebox.accounts {\n  /** Turn an account on. Turns a turned-off account on again on this self-hosted server, so the person can sign in; give userId or email. Still in a team, they are back in it and a paid seat counts for them again. Slates that were handed to somebody else stay with them. Refused while a company directory is connected (turn the account on there) and for a student account. Look at accounts.turnedOff first and tell the person what it says. Written to the activity log. Administrators of this server only. @scope ai:admin @confirm */\n  function turnOn(input: {\n    /** (1–64 characters) */\n    userId?: string;\n    /** (3–254 characters) */\n    email?: string;\n  }): Promise<({\n    userId: string;\n    on: boolean;\n    /** How many teams they are back in. */\n    teams: number;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "turn_account_on",
+        "title": "Turn an account on",
+        "description": "Turn a turned-off account on again on this self-hosted server. A person agrees first. Administrators only.\n\nTurns a turned-off account on again on this self-hosted server, so the person can sign in; give userId or email. Still in a team, they are back in it and a paid seat counts for them again. Slates that were handed to somebody else stay with them. Refused while a company directory is connected (turn the account on there) and for a student account. Look at accounts.turnedOff first and tell the person what it says. Written to the activity log. Administrators of this server only.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "userId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "email": {
+              "type": "string",
+              "minLength": 3,
+              "maxLength": 254
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Turn an account on",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
           "openWorldHint": false
         }
       }

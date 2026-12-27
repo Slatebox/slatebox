@@ -172,6 +172,8 @@ export const ACTION_AUDIT = Object.freeze({
   // Admin › AI control › Registered agent apps: the removal and every refused try go in the AI control audit trail
   'oauthClients.remove': { off: AI_CONTROL },
   'ai.keys.remove': { off: AI_CONTROL },
+  // a turned-off account on a self-hosted server: the turning on records account.turnedOn itself
+  'accounts.turnOn': { inside: 'the turning on records account.turnedOn (server/teams/turn-on-account.mjs)' },
   // the automation services that sign in to Slatebox (server/oauth/integrations.mjs)
   'oauthIntegrations.set': { off: AI_CONTROL },
   'ai.models.save': { off: AI_CONTROL },

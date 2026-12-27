@@ -30,6 +30,7 @@ import CONSTANTS from '../../imports/api/common/constants'
 import AuthManager from '../../imports/api/common/AuthManager'
 // The server administrator check (the uberMensch claim alone; no team needed)
 import { isInstanceAdmin } from '../permissions'
+import { TURNED_OFF_FIELDS, turnOnAccount } from '../teams/turn-on-account-meteor'
 import { teamPerson } from '../common/team-person'
 import { audit } from '../audit/recorder.mjs'
 import { personLabel } from '../audit/meteor'
@@ -302,9 +303,14 @@ method[CONSTANTS.methods.users.search] = async (opts) => {
     const all = await Meteor.users
       .find({
         $and: andClause,
-      }, { fields: { profile: 1, emails: 1, orgId: 1, createdAt: 1 } })
+      }, { fields: { profile: 1, emails: 1, createdAt: 1, ...TURNED_OFF_FIELDS } })
       .fetchAsync()
-    return all.splice(0, 100).map((user) => ({ ...user, ...(user.profile && { profile: shownProfile(user.profile) }) }))
+    const first = all.splice(0, 100)
+    // a turned-off account says so, with what can be done about it (self-hosted servers)
+    const off = await turnOnAccount.shown(first)
+    return first.map(({ _id, profile, emails, orgId, createdAt }) => ({
+      _id, emails, orgId, createdAt, ...(profile && { profile: shownProfile(profile) }), ...(off.has(_id) && { turnedOff: off.get(_id) }),
+    }))
   }
   return null
 }

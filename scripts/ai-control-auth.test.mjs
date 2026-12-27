@@ -38,7 +38,9 @@ import { memoryCollection as driverCollection } from './exec-test-world.mjs'
 // Providers, keys, models and bindings have their own rules, tested in ai-providers.test.mjs,
 // ai-keys.test.mjs and ai-bindings.test.mjs; prompts in ai-prompt-publish.test.mjs. Restated here:
 // every admin action is listed.
-const ADMIN_ACTIONS = ['ai.audit.list', 'ai.bindings.list', 'ai.bindings.set', 'ai.control.effective', 'ai.control.get',
+// Restated (2026-12-24): a self-hosted server's administrator turns accounts on (server/teams/turn-on-account.mjs): a
+// read and a write, both a token's too.
+const ADMIN_ACTIONS = ['accounts.turnOn', 'accounts.turnedOff', 'ai.audit.list', 'ai.bindings.list', 'ai.bindings.set', 'ai.control.effective', 'ai.control.get',
   'ai.control.health', 'ai.control.reset', 'ai.control.setGlobal',
   'ai.keys.activate', 'ai.keys.add', 'ai.keys.list', 'ai.keys.remove', 'ai.keys.revoke', 'ai.keys.rotate', 'ai.keys.test',
   'ai.models.discover', 'ai.models.remove', 'ai.models.save', 'ai.models.test',
@@ -59,6 +61,8 @@ const READS = { 'ai.audit.list': {}, 'ai.control.effective': { surface: 'chat' }
 const RESET = { target: 'bindings', reason: 'every part back to the default' }
 // inputs for the other actions in the "who may call" test
 const S3_INPUTS = {
+  'accounts.turnedOff': {},
+  'accounts.turnOn': { userId: 'nia' },
   'ai.keys.list': {},
   'learn.publicCourses.caps.get': {},
   'learn.publicCourses.caps.set': { caps: { guestBuildsPerDay: 1 } },
@@ -284,7 +288,7 @@ test('the admin toolset is in the exec client, describe and OpenAPI, but not the
     assert.ok(!tools.typed.some((t) => t.method === id), id)
     const action = registry.get(id)
     assert.ok(openapi.paths[action.mounts.http.path][action.mounts.http.method.toLowerCase()], id)
-    assert.ok(action.mounts.http.path.startsWith('/ai/control'), id)
+    assert.ok(action.mounts.http.path.startsWith(id.startsWith('accounts.') ? '/accounts/' : '/ai/control'), id)
   }
   // nobody else's tools changed: the description and typed tools are the generated file's bytes
   assert.equal(tools.exec.description, generated.exec.description)
