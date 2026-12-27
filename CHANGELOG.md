@@ -178,6 +178,34 @@ shipped early. The next release is 2.0.0, which is above both lines.
   be loaded, so its words are shown in Arial." The note keeps the font it was given.
 - **An invitation to a team that is being deleted.** If you accept it in that very moment, Slatebox now says that the invitation is no
   longer open. Before, you could end up in a team that was gone; whoever did is taken out of it by itself, and their slates stay as they are.
+- **One request can change a board's rule and its cards.** "Let Doing hold four and move Search there" was refused at Keep. The rules
+  change first, then the cards move by the new rules, in one save and one undo. If either half is not possible, nothing is saved and the
+  board says which half.
+- **You can undo a card's move, whatever else changed since.** On a board whose cards move one column at a time, a card moved to Won't do
+  could not be brought back once another card had been renamed. Undo puts it back where you took it from, unless somebody else has moved it.
+  An undo that is not possible now says why and stays there for later, and the next press takes the step before it.
+- **An undo on a board says when you're offline.** It used to wait without a word. Now it tells you, and the move stays there to undo when
+  you're back.
+- **Someone whose account is turned off reads that when they sign in with the right password,** instead of that the password is wrong.
+- **A team's owner linked to its single sign-on can sign in with their passkey,** as with their password.
+- **Back from a company's sign-on that no longer exists, the sign-in page says so.**
+- **self-host: say what you need on the New slate page and the agent talks it through with you first,** as on Slatebox Cloud. It was off
+  on self-hosted servers unless you knew a setting no guide named. Now it is on wherever the server has a model for it. A key added in
+  Admin counts without a restart, and `SLATEBOX_START_TEXT_TALK=off` turns it off.
+- **Where your team turned the agent off, what you type on the New slate page builds a board.** It opened a talk that refused to answer.
+- **A slate embedded in another site shows all of it.** A board could lose its title and its last columns at the edges of the frame, with
+  no way to reach them. Now everything is in the frame, clear of the Made with Slatebox mark. Where the words would get too small to
+  read, the slate starts at its top left corner and you scroll or drag to see the rest; at its edge the page around it scrolls on.
+- **An embedded slate is never an empty frame while it opens.** "Opening your slate…" stays until the first note is there. If the slate
+  can't open, the frame says so and offers Try again.
+- **A team that is being deleted takes nobody in,** whichever way they come: company sign-on, a company directory, a class list or class
+  code, a learning system, a request to join, or a team that is moved in.
+- **A note from an older slate keeps its slanted or upright gradient in files too.** A PowerPoint file and a PDF or
+  picture an agent makes showed it from left to right, or lost it. Now they show what the slate shows. The first picture of a
+  public slate shows such a note in its first color until the slate is there.
+- **A picture or a PDF of an older slate no longer has a black background.** When the slate's own background was saved as such a
+  gradient, the slate is white, but its picture and its PDF came out black, and a presentation of it stood on the dark page behind
+  it. They are white now, like the slate.
 
 ### Added
 
