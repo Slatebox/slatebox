@@ -14,9 +14,10 @@ import { MAKERS_WORDS } from '../../imports/api/common/makers-words.mjs'
 // slate was forked from) is not listed: it carries through every later copy, the provenance chain.
 // `projectId` (the project the source sits in) is the source's: a copy goes where its maker puts it.
 // So is who had the source before (`formerOwnerId`), or whom it is held for (roster/held-slates.mjs): a copy is its maker's.
+// Whose class its words are from (`classCopyFrom`) is told anew for the copy (classroom/outside-search.mjs copyMark).
 export const sourceOnly = ['_id', 'shareId', 'userId', 'orgId', 'created', 'lastSaved', 'revision', 'recentTouches', 'solidGone', 'roomTime',
   'sharingRevision', 'nativeConversationRevision', 'lastNativeCanvasProposal', 'livePresentation', 'archivedDate', 'library', 'projectId',
-  'formerOwnerId', 'heldOwnerId', 'held']
+  'formerOwnerId', 'heldOwnerId', 'held', 'classCopyFrom']
 // The source's own sharing and search fields, and what belongs to its author's work on it: their own
 // words to the agent and the files they gave it (makers-words.mjs), the address of their slate above it (up), the
 // Google Doc it was last exported to with that export's rendered images, and the slate as it was before

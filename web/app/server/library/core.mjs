@@ -596,7 +596,7 @@ export function createLibraryCore(deps) {
   // (the slate a component is added to holds its words from then on)
   const markSlate = async (slate, item) => {
     const mark = await fromClass(item)
-    if (mark.classCopy) await slates.updateOne({ _id: slate._id, ...(mark.classCopy !== true && { classCopy: { $ne: true } }) }, { $set: mark })
+    if (mark.classCopy) await slates.updateOne({ _id: slate._id, ...(mark.classCopy !== true && { classCopy: { $ne: true } }) }, { $set: mark, $unset: { classCopyFrom: '' } })
   }
   // What an item says of itself, asked of its slate whenever its content is taken from there (a class slate's stays one).
   const slateMark = async (shareId, item = null) => ({ fromClassSlate: strongest(item?.fromClassSlate === true, (await classCopyMark?.({ shareId }))?.classCopy) })

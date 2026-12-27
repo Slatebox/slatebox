@@ -43,13 +43,15 @@ beforeEach(async () => {
     slateAccess: collection('slateAccess'), ltiPlatforms: collection('ltiPlatforms'), posts: collection('posts'), events, libraryItems: collection('libraryItems'),
   }
   const rule = createOutsideSearch(over)
+  const classSlates = createClassSlates(over)
   const apps = createOutsideApps({
-    users: stores.users, classSlates: createClassSlates(over), studentsWords: rule.studentsWords,
+    users: stores.users, classSlates, studentsWords: rule.studentsWords, wordsFrom: rule.wordsFrom,
     classPeople: createClassPeople({ ...over, identities: stores.identities, classes: stores.classes, ltiClasses: collection('ltiClasses') }),
   })
   w = {
     ...over, stores, service, connectionId, collection,
-    leaving: createClassLeaving({ slates: stores.slates, projects: stores.projects, classWords: rule.classWords }),
+    leaving: createClassLeaving({ slates: stores.slates, projects: stores.projects, slateTrash: collection('slateTrash'), rule, classSlates }),
+    copyMark: rule.copyMark,
     classOf: (externalId) => stores.classes.findOne({ connectionId, externalId }),
     accountOf: async (externalId) => (await stores.identities.findOne({ connectionId, externalId })).userId,
     slate: async (id, more = {}) => { await stores.slates.insertOne({ _id: id, shareId: `share-${id}`, userId: 'somebody', orgId: null, projectId: null, ...more }); return { slateId: id } },
@@ -68,7 +70,7 @@ test('a class\'s teacher and co-teacher, who were a student in another class: ne
   const folder = await w.slate('in-folder', { projectId: 'unit' })
   // one of the teacher's team that is in no class's project: a classes team's
   const loose = await w.slate('loose', { orgId: bio.orgId })
-  const copied = await w.slate('last-year', { projectId: bio.projectId, orgId: bio.orgId, classCopy: true })
+  const copied = await w.slate('last-year', { projectId: bio.projectId, orgId: bio.orgId, classCopy: true, classCopyFrom: [bio.projectId] })
   const [teacher, aide, other] = await Promise.all(['t1', 'a1', 't2'].map(w.accountOf))
   for (const userId of [teacher, aide]) {
     await w.joinedElsewhere(userId)
@@ -138,12 +140,89 @@ test('students\' words stay closed on a copy and once the slate has left its cla
   for (const where of [own, await w.slate('unsure', { classCopy: 'unsure' })]) assert.equal(await w.ask('joy', where), null)
 })
 
+// a slate goes to a project, or to none, as projects/core.mjs moveSlate does it
+const move = async (slateId, projectId) => { await w.leaving.slateMoves(slateId, projectId); await w.slates.updateOne({ _id: slateId }, { $set: { projectId } }) }
+
+test('a slate closed to somebody stays closed in a class they teach themselves; an open one of their own stays open there', async () => {
+  const science = await inClass('k-sci7-1')
+  const student = await w.accountOf('u1')
+  // joy joined a class with her own account, and typed a class of her own: its list, its team and its project
+  await w.stores.users.insertOne({ _id: 'joy', teams: [{ orgId: 'elsewhere', role: 'student' }, { orgId: 'joys', owner: true }] })
+  await w.organizations.insertOne({ _id: 'joys', classroom: { teacherId: 'joy', districtConnectionId: null } })
+  await w.stores.identities.insertOne({ _id: 'ij', connectionId: 'typed', externalId: 'me', userId: 'joy', role: 'teacher' })
+  await w.stores.classes.insertOne({ _id: 'cj', connectionId: 'typed', teacherUserId: 'joy', studentIds: [], orgId: 'joys', projectId: 'joys-class' })
+  await w.projects.insertOne({ _id: 'joys-class', orgId: 'joys', ownerId: 'joy', rootId: 'joys-class', parentId: null, roster: { classId: 'cj' } })
+  assert.equal(await w.ask('joy', { projectId: 'joys-class' }), null, 'she teaches it')
+  const mine = { userId: 'joy' }
+  const closed = {
+    copied: { ...mine, classCopy: true }, 'copied-there': { ...mine, ...(await w.copyMark(science.at)) },
+    touched: { ...mine, studentTouched: true }, written: mine, 'out-of-class': { ...mine, projectId: science.projectId },
+  }
+  for (const [id, more] of Object.entries(closed)) await w.slate(id, more)
+  for (const id of ['written', 'out-of-class']) await w.wrote(id, student)
+  await move('out-of-class', null)
+  for (const id of Object.keys(closed)) {
+    assert.equal(await w.ask('joy', { slateId: id }), STUDENTS_WORDS_APPS_WORDS, `${id}: before`)
+    await move(id, 'joys-class')
+    assert.equal(await w.ask('joy', { slateId: id }), STUDENTS_WORDS_APPS_WORDS, `${id}: in her class`)
+    const copy = await w.slate(`${id}-again`, { ...mine, projectId: 'joys-class', ...(await w.copyMark({ slateId: id })) })
+    assert.equal(await w.ask('joy', copy), STUDENTS_WORDS_APPS_WORDS, `${id}: a copy of it`)
+  }
+  // given out as an assignment of hers it stays closed too, and her team's slates that are in no class's project
+  await w.posts.insertOne({ _id: 'pj', userId: 'joy', target: 'share-note' })
+  const note = await w.slate('note', mine)
+  await w.wrote('note', 'joy')
+  assert.equal(await w.ask('joy', note), null)
+  await w.wrote('note', student)
+  assert.equal(await w.ask('joy', note), STUDENTS_WORDS_APPS_WORDS)
+  // an open one of her own
+  const own = await w.slate('own', mine)
+  await w.wrote('own', 'joy')
+  await move('own', 'joys-class')
+  assert.equal(await w.ask('joy', own), null)
+  assert.equal((await w.slates.findOne({ _id: 'own' })).classCopy, undefined)
+  // what her own class's student writes there is her class's
+  await w.wrote('own', student)
+  assert.equal(await w.ask('joy', own), null)
+})
+
+test('a teacher who was a student once: their class\'s words are theirs on a copy and in their next class, until they no longer teach it', async () => {
+  const [bio, science] = [await inClass('k-bio-3'), await inClass('k-sci7-1')]
+  const [teacher, student] = [await w.accountOf('t1'), await w.accountOf('u1')]
+  await w.joinedElsewhere(teacher)
+  await w.stores.classes.updateOne({ connectionId: w.connectionId, externalId: 'k-sci7-1' }, { $set: { teacherUserId: teacher } })
+  await w.wrote('k-bio-3', student)
+  const copy = await w.slate('copy', { projectId: science.projectId, orgId: science.orgId, ...(await w.copyMark(bio.at)) })
+  await move('k-bio-3', science.projectId)
+  for (const where of [copy, bio.at]) assert.equal(await w.ask(teacher, where), null)
+  assert.deepEqual((await w.slates.findOne({ _id: 'k-bio-3' })).classCopyFrom, [bio.projectId])
+  // a student wrote on it between two classes: whose words those are nobody can tell
+  const home = await w.slate('home', { ...(await w.copyMark(bio.at)) })
+  await w.wrote('home', student)
+  await move('home', science.projectId)
+  assert.equal(await w.ask(teacher, home), STUDENTS_WORDS_APPS_WORDS)
+  // moved on, it is of both classes
+  await move('k-bio-3', null)
+  assert.deepEqual((await w.slates.findOne({ _id: 'k-bio-3' })).classCopyFrom, [bio.projectId, science.projectId])
+  await w.stores.classes.updateOne({ connectionId: w.connectionId, externalId: 'k-bio-3' }, { $set: { teacherUserId: 'somebody' } })
+  assert.equal(await w.ask(teacher, copy), STUDENTS_WORDS_APPS_WORDS)
+  // an assignment forgotten here: a slate in a class keeps whose it is, any other cannot say
+  await w.slate('given', { classCopy: true, classCopyFrom: [science.projectId] })
+  await w.leaving.postsEnd([{ target: 'share-k-sci7-1' }, { target: 'share-given' }])
+  assert.deepEqual((await w.slates.find({ _id: { $in: ['k-sci7-1', 'given'] } }).toArray()).map((row) => [row._id, row.classCopy, row.classCopyFrom]), [['k-sci7-1', true, [science.projectId]], ['given', true, undefined]])
+})
+
 test('a class that is no project here: an LMS\'s team and an assignment know their teacher, and nobody makes themselves one', async () => {
   await w.organizations.insertOne({ _id: 'lms-team', classroom: { classes: true } })
   await w.collection('ltiClasses').insertOne({ _id: 'l1', orgId: 'lms-team', teacherIds: ['lena'] })
   for (const _id of ['lena', 'joy']) await w.stores.users.insertOne({ _id, teams: [{ orgId: 'elsewhere', role: 'student' }] })
   const lesson = await w.slate('lesson', { orgId: 'lms-team' })
   const given = await w.slate('given', { userId: 'lena', orgId: 'office' })
+  // (one kept with a classes team, in a project of another: of which class it is cannot be told)
+  await w.organizations.insertOne({ _id: 'other-lms', classroom: { classes: true } })
+  await w.projects.insertOne({ _id: 'shared', orgId: 'other-lms', rootId: 'shared' })
+  const between = await w.slate('between', { orgId: 'lms-team', projectId: 'shared' })
+  assert.deepEqual([await w.copyMark(lesson), await w.copyMark(between)], [{ classCopy: true, classCopyFrom: ['lms-team'] }, { classCopy: true }])
   await w.posts.insertOne({ _id: 'p1', userId: 'lena', target: 'share-given' })
   // the member gives the class's slates out again, in a course of their own
   for (const target of ['share-given', 'share-lesson']) await w.posts.insertOne({ _id: `again-${target}`, userId: 'joy', target })

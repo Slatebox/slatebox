@@ -3,6 +3,8 @@
 //   true       made from a class slate
 //   'unsure'   made from something nobody can tell this of any more
 //   false      (items only) asked when it was saved, and it was not
+// slates.classCopyFrom beside a true: of which classes the words are (class-slates.mjs placeOf), where all of them are known. Whoever
+// teaches those is their teacher (outside-apps.mjs); with none named nobody is.
 // Pure.
 
 // The writers (the save log's source) that put something on a slate which stood somewhere else before. Each asks for the mark of what

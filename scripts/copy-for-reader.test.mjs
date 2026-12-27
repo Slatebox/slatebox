@@ -188,11 +188,19 @@ test('a copy of a class slate says so for the server alone, and so does a copy o
       assert.equal('studentTouched' in slate, false, way)
       assert.equal(await agentPicturesRefusal({ userId: 'owner', shareId: slate.shareId }), UNASKED_CLASS_WORDS, way)
     }
-    assert.deepEqual(await classCopyMark({ shareId: second.shareId }), { classCopy: true })
+    // of which class, where that is known
+    const mark = { classCopy: true, ...(way === 'project' && { classCopyFrom: ['class'] }) }
+    assert.deepEqual([first.classCopyFrom, second.classCopyFrom], [mark.classCopyFrom, mark.classCopyFrom], way)
+    assert.deepEqual(await classCopyMark({ shareId: second.shareId }), mark)
     // no page is given it
     const { Slates } = await import('../web/app/imports/api/common/models.js')
-    const page = await Slates.findOneAsync({ _id: second._id }); assert.equal(page.shareId, second.shareId); assert.equal('classCopy' in page, false)
+    const page = await Slates.findOneAsync({ _id: second._id }); assert.equal(page.shareId, second.shareId); assert.deepEqual(['classCopy' in page, 'classCopyFrom' in page], [false, false])
   }
+  // words of a class that is known, and a student's of nobody knows where: the copy names none
+  await seed(); await db.slates.updateOne({ _id: 'open' }, { $set: { classCopy: true, classCopyFrom: ['class'], studentTouched: true } })
+  const both = await copied('share-open'); assert.deepEqual([both.classCopy, both.classCopyFrom], [true, undefined])
+  const { copyDocument } = await import('../web/app/server/actions/slate-copy.mjs')
+  assert.equal('classCopyFrom' in copyDocument({ options: {}, classCopyFrom: ['class'] }, { id: 'n', shareId: 'n', user: { _id: 'owner' }, now: 1 }), false)
   assert.deepEqual(await classCopyMark({ shareId: 'nowhere' }), { classCopy: 'unsure' }, 'one that is gone')
   // the new term's copy (rosters.copyForward) is made the same way
   const forward = readFileSync(new URL('../web/app/server/roster/meteor.js', import.meta.url), 'utf8')
@@ -227,7 +235,7 @@ test('a smart component made from a class slate: every slate it lands on, by eve
     await seed()
     const why = (shareId, userId = 'owner') => agentPicturesRefusal({ userId, shareId })
     const built = ofClass ? 'build' : 'plain' // (who edited a slate is remembered for a minute)
-    await db.slates.insertMany([row(built, { library: { mode: 'build', boardId: 'main' }, creative: { revision: 1, model: { kind: 'workshop', version: 1, workshop: cards } } }), row('mine'), row('other')])
+    await db.slates.insertMany([row(built, { library: { mode: 'build', boardId: 'main' }, creative: { revision: 1, model: { kind: 'workshop', version: 1, workshop: cards } } }), row('mine'), row('other', ofClass ? { classCopy: true, classCopyFrom: ['class'] } : {})])
     if (ofClass) await db.slateEvents.insertOne({ _id: 'build:1', slateId: built, revision: 1, actor: { kind: 'person', userId: 'student' } })
     const { itemId } = await ask(owner, 'library.saveDraft', { shareId: `share-${built}`, title: 'Volcanoes', summary: 'What we know' })
     const branched = await ask(owner, 'library.branch', { itemId })
@@ -252,7 +260,7 @@ test('a smart component made from a class slate: every slate it lands on, by eve
     const said = {}
     for (const [way, shareId] of Object.entries(ways)) {
       const slate = await db.slates.findOne({ shareId }); assert.ok(slate, way)
-      said[way] = [await why(shareId, slate.userId), slate.classCopy]
+      said[way] = [await why(shareId, slate.userId), slate.classCopy]; assert.equal(slate.classCopyFrom, undefined, `${way}: of which class, nobody can tell`)
     }
     assert.deepEqual(said, Object.fromEntries(Object.keys(ways).map((way) => [way, [want, ofClass || undefined]])))
     // (a file is anyone's to read: it says only that no pictures are looked for)
@@ -299,7 +307,16 @@ test('a workshop room\'s private copy, and a slate a guest wrote on in a class, 
   await db.slateEvents.insertMany(['guests', 'elsewhere'].map((slateId) => ({ _id: `${slateId}:2`, slateId, revision: 2, source: 'autosave', actor: { kind: 'guest', userId: 'gus' } })))
   for (const [slateId, want] of [['guests', true], ['teachers', undefined], ['elsewhere', undefined]]) {
     await projectsCore.moveSlate(person('owner'), `share-${slateId}`, null)
-    const moved = await db.slates.findOne({ _id: slateId }); assert.deepEqual([moved.projectId, moved.classCopy], [null, want], slateId)
+    const moved = await db.slates.findOne({ _id: slateId }); assert.deepEqual([moved.projectId, moved.classCopy, moved.classCopyFrom], [null, want, want && ['class']], slateId)
+  }
+  // and one that comes into a class with a student's words of before, which are no words of that class
+  await db.rosterClasses.insertOne({ _id: 'c1', connectionId: 'school', projectId: 'class', teacherUserId: 'owner' })
+  await db.rosterIdentities.insertOne({ _id: 'i1', connectionId: 'school', externalId: 't1', userId: 'owner', role: 'teacher' })
+  await db.slates.insertMany([row('written'), row('hers')])
+  await db.slateEvents.insertMany([['written', 'student'], ['hers', 'owner']].map(([slateId, userId]) => ({ _id: `${slateId}:2`, slateId, revision: 2, source: 'autosave', actor: { kind: 'person', userId } })))
+  for (const [slateId, to, want] of [['written', 'drive', undefined], ['hers', 'class', undefined], ['written', 'class', true]]) {
+    await projectsCore.moveSlate(person('owner'), `share-${slateId}`, to)
+    const moved = await db.slates.findOne({ _id: slateId }); assert.deepEqual([moved.projectId, moved.classCopy, moved.classCopyFrom], [to, want, undefined], `${slateId} to ${to}`)
   }
 })
 

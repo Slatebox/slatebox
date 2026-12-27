@@ -28,6 +28,16 @@ export function createClassPeople({ identities, classes, ltiClasses = null, proj
     /** The rows a school's or a teacher's class lists hold of this person now. */
     listsOf: async (userId) => (await identities.find({ userId }, ROW).toArray()).filter((row) => !row.archivedAt && !row.tombstone),
 
+    /** Whether they teach every one of these classes now (class-slates.mjs placeOf); one that is gone has no teacher. */
+    async teachesAll(person, places) {
+      for (const id of places) {
+        const roster = (await projects.findOne({ _id: id }, DRIVE))?.roster
+        const row = roster?.classId ? await classes.findOne({ _id: roster.classId }, CLASS) : null
+        if (!(row ? teachesRow(person, row) : !roster && await isClassesTeam({ organizations, ltiPlatforms }, id) && await teachesIn(person, id))) return false
+      }
+      return true
+    },
+
     /**
      * person: { userId, teams, lists: listsOf(userId) }. place: a slate's row, or { projectId } → 'teacher', 'student' (its class's
      * list names them, whatever account they use) or null: neither, or it is of no class (class-slates.mjs).

@@ -183,7 +183,7 @@ export function createProjectsCore({
   saveCore = null,
   audit = { record: async () => null },
   deleteOwnedSlate = async () => {},
-  // a slate about to leave its project keeps what only its class told (classroom/outside-search-meteor.js keepClassMark)
+  // a slate about to leave its project, or to come into another (to), keeps what only its class told (classroom/outside-search-meteor.js keepClassMark)
   keepClassMark = async () => {},
   // the same for all of a project about to be deleted (its folders' ids), what is in the trash included
   keepClassMarksIn = async () => {},
@@ -829,7 +829,7 @@ export function createProjectsCore({
       throw problem(409, 'course_step', `This slate is ${steps.length === 1 ? 'a step' : steps.length + ' steps'} of the course "${course.title}". Moving it out of the project takes ${steps.length === 1 ? 'that step' : 'those steps'} out of the course. Move it with removeCourseStep to go ahead.`,
         { details: { course: course.title, steps: steps.map((step) => ({ stepId: step.stepId, kind: step.kind, title: step.title || '' })) } })
     }
-    if (leaving) await keepClassMark(slate._id)
+    if (!sameDrive) await keepClassMark(slate._id, to)
     const result = await slates.updateOne({ _id: slate._id, projectId: from }, { $set: { projectId: to }, $inc: { sharingRevision: 1 } })
     if (result && result.matchedCount === 0) throw problem(409, 'slate_changed', 'The slate moved while this was asked. Retry.')
     await record(movedEntry(slate, from, to, fromDrive, toDrive))

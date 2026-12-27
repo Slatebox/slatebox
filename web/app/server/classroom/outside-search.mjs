@@ -83,14 +83,14 @@ export const askedForIcon = (said, words) => wordsIn(said).some((word) => ICON.t
  *   asks for it in these words, read by the server (askedForIcon), never said by an agent: it lifts the unknown origin alone. outside: an agent outside the app asks, which may name any slate.
  *   deck: for a presentation that is there already, so its slate was saved once: none there is a slate that is gone.
  *   libraryItems   the library's items
- * { classCopy({ slateId, shareId }) } what a copy of this slate carries (class-mark.mjs): true, 'unsure' or false. When it cannot be
- *   read just now it throws (try_again): nothing is copied, and nothing wrong is kept for good.
+ * { copyMark({ slateId, shareId }) } what a copy of this slate carries (class-mark.mjs): { classCopy }, true or 'unsure', with
+ *   classCopyFrom where the classes are known, or {}. When it cannot be read just now it throws (try_again): nothing is copied, and nothing wrong is kept for good.
  * { classWords(slateId, slate) } whether a guest or a student wrote on it while it is a class's: out of the class nobody could tell
  *   a guest from anybody else's, nor one who joined the class with an account of their own.
  *   slate: the slate itself, for one in the trash.
  */
 export function createOutsideSearch({ users, slates, slateAccess, projects, organizations, ltiPlatforms = null, posts = null, events = null, libraryItems = null }) {
-  const { slateAt, onClassSlate } = createClassSlates({ users, slates, slateAccess, projects, organizations, ltiPlatforms, posts })
+  const { slateAt, onClassSlate, placeOf } = createClassSlates({ users, slates, slateAccess, projects, organizations, ltiPlatforms, posts })
 
   // Of these teams, whether one's admins turned the searches off.
   const turnedOff = async (teams) => {
@@ -147,6 +147,20 @@ export function createOutsideSearch({ users, slates, slateAccess, projects, orga
     if (origins.size > 500) origins.delete(origins.keys().next().value)
     return unknown
   }
+  // Whether somebody whose account is a student's wrote on it, or one who had such an account.
+  async function studentWrote(slate) {
+    if (slate.studentTouched === true) return true
+    const people = await editorsOf(slate)
+    return people.length > 0 && Boolean(await users.findOne({ _id: { $in: people }, 'classroom.student': true }, { projection: { _id: 1 } }))
+  }
+  // Of which classes the students' words on it are (class-slates.mjs placeOf), or null: not all of them can be told. In a class what
+  // carries no mark was written there: a slate that comes in with students' words is marked first (class-leaving.mjs slateMoves).
+  async function wordsFrom(slate) {
+    const kept = slate.classCopy === true ? slate.classCopyFrom ?? null : []
+    const here = kept && await placeOf(slate)
+    if (here) return [...new Set([...kept, here])]
+    return kept?.length && !(await studentWrote(slate)) ? kept : null
+  }
   const holdsStudentsWords = async (slate) => slate.classCopy === true || await onClassSlate(slate) || studentEdited(slate)
 
   const rule = {
@@ -171,24 +185,23 @@ export function createOutsideSearch({ users, slates, slateAccess, projects, orga
         return say.unsure
       }
     },
-    async classCopy({ slateId = null, shareId = null } = {}) {
-      if (!slateId && !shareId) return false
+    async copyMark({ slateId = null, shareId = null } = {}) {
+      if (!slateId && !shareId) return {}
       try {
         const slate = await slates.findOne(slateId ? { _id: slateId } : { shareId }, SLATE)
         // (one that is gone: nobody can tell any more)
-        if (!slate) return 'unsure'
-        return await holdsStudentsWords(slate) || (await originUnknown(slate) && 'unsure')
+        if (!slate) return { classCopy: 'unsure' }
+        if (!(await holdsStudentsWords(slate))) return await originUnknown(slate) ? { classCopy: 'unsure' } : {}
+        const from = await wordsFrom(slate)
+        return { classCopy: true, ...(from && { classCopyFrom: from }) }
       } catch (error) {
         console.error('[outside-search]', error?.message)
         throw problem(503, 'try_again', 'This slate could not be read just now. Try again in a moment.')
       }
     },
     /** Whether it keeps students' words wherever it is: by its mark, or by a change a student account saved. */
-    async studentsWords(slate) {
-      if (slate.classCopy === true || slate.studentTouched === true) return true
-      const people = await editorsOf(slate)
-      return people.length > 0 && Boolean(await users.findOne({ _id: { $in: people }, 'classroom.student': true }, { projection: { _id: 1 } }))
-    },
+    studentsWords: async (slate) => slate.classCopy === true || studentWrote(slate),
+    wordsFrom,
     async classWords(slateId, kept = null) {
       const slate = kept ?? await slates.findOne({ _id: slateId }, SLATE)
       if (!slate || slate.classCopy === true || !(await onClassSlate(slate))) return false

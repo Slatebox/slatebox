@@ -5,7 +5,8 @@
 //   2. a person who joined a class with an account of their own does not from a class's slate or project, nor from one that
 //      keeps students' words out of the class (a copy, or a slate that left it); elsewhere they do
 //   3. somebody a class's list names as its student, whatever account they use, does not on that class's slates; elsewhere they do
-//   4. whoever teaches the class of a slate or project does there, whatever they are in another class
+//   4. whoever teaches the class of a slate or project does there, whatever they are in another class; for a person of rule 2 that
+//      holds for the words of classes they teach, so a slate closed to them stays closed when it is put into a class of theirs
 //   5. everyone else may, as before (what a guest may not do, the services refuse themselves)
 // Signing in to Slatebox with Google, Microsoft, ClassLink or Clever, and a class's roster, are not outside apps.
 import { isStudentAccount, isStudentAnywhere, STUDENT_LOCKS } from '../../imports/api/common/classroom.mjs'
@@ -16,9 +17,9 @@ export const NOT_THERE_WORDS = 'That is not on this slate or in this project.'
 
 /**
  * users: a collection; classSlates: createClassSlates (class-slates.mjs); classPeople: createClassPeople (class-people.mjs).
- * studentsWords(slate) → whether it keeps students' words, in a class or not (outside-search.mjs).
+ * studentsWords(slate) → whether it keeps students' words, in a class or not (outside-search.mjs); wordsFrom(slate) → of which classes.
  */
-export function createOutsideApps({ users, classSlates, classPeople, studentsWords }) {
+export function createOutsideApps({ users, classSlates, classPeople, studentsWords, wordsFrom }) {
   const personOf = (userId) => (typeof userId === 'string' && userId
     ? users.findOne({ _id: userId }, { projection: { 'classroom.student': 1, 'teams.orgId': 1, 'teams.role': 1, 'teams.disabled': 1 } }) : null)
 
@@ -50,7 +51,11 @@ export function createOutsideApps({ users, classSlates, classPeople, studentsWor
       const projects = places.map((place) => place.projectId).filter((id) => typeof id === 'string' && id)
       for (const slate of slates.filter(Boolean)) {
         const role = await classPeople.roleAt(me, slate)
-        if (role === 'teacher') continue
+        if (role === 'teacher') {
+          const from = joined ? await wordsFrom(slate) : []
+          if (from ? await classPeople.teachesAll(me, from) : !(await studentsWords(slate))) continue
+          return STUDENTS_WORDS_APPS_WORDS
+        }
         if (role === 'student' || (joined && await classSlates.onClassSlate(slate))) return CLASS_SLATE_APPS_WORDS
         if (joined && await studentsWords(slate)) return STUDENTS_WORDS_APPS_WORDS
       }
