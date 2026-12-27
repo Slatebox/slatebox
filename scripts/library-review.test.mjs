@@ -24,10 +24,12 @@ const team = validateWorkshop({ ...catalogPreset('team-board'), cards: [
 const copy = value => JSON.parse(JSON.stringify(value))
 const save = (stored, next, extra = {}) => replaceWorkshop(stored, next, { revision: 4, current: 4, userId: 'tim', actor: { by: 'Tim' }, ...extra })
 
-test('finding 1: a whole save cannot remove the rules and break them at once; the server stamps the audit line', () => {
-  const broken = { ...copy(team), behaviour: { version: 1, rev: 99, rules: [] } }
-  broken.cards.find(card => card.id === 'search').laneId = 'done'
-  assert.equal(save(team, broken).refused.reason, 'Change the rules on their own, then move cards.')
+// (Until 2026-12-27 a save that changed the rules could change nothing else. One request may do both now, the cards judged by
+// the rules as it leaves them: board-rule-and-cards.test.mjs. What it still can't do is break the rules it keeps.)
+test('finding 1: a whole save cannot change the rules and break them at once; the server stamps the audit line', () => {
+  const broken = copy(say(team, 'Review holds 1').workshop)
+  for (const id of ['search', 'export']) broken.cards.find(card => card.id === id).laneId = 'review'
+  assert.match(save(team, broken).refused.reason, /^The rules are fine, the rest is not: .+ Nothing was saved\.$/)
   // A rule edit kept from the chat is made again on the server, with the saver's audit line, whatever the page sent.
   const kept = say(team, 'Review holds 2').workshop
   const forged = copy(kept)

@@ -44,7 +44,8 @@ const RULE_KINDS = new Set(['add_rule', 'set_rule', 'remove_rule'])
 /** Whether a change is a rule control's: edits that are all canvas rule edits, at least one of them a rule or a column's limit. */
 export const isRuleChange = change => Array.isArray(change?.edits) && change.edits.length > 0 &&
   change.edits.every(edit => CANVAS_RULE_EDITS.includes(edit?.kind))
-/** What a request that mixes a change of the rules with any other change is told (the same sentence a whole save says). */
+/** What a canvas request that mixes a change of the rules with any other change is told: the page sends each by itself. A kept
+ * change from the board's chat may hold both (workshop-replace.mjs). */
 export const RULES_ALONE = 'Change the rules on their own, then move cards.'
 
 /** The changes of one request, in the order they were made. Throws on anything else. */

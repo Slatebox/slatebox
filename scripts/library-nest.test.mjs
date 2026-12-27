@@ -211,10 +211,11 @@ test('every phrase offered on a nested board is kept by the server’s whole sav
     }
   }
   assert.ok(kept >= 30, kept + ' kept')
-  // A whole save that moves a card where the rules refuse it is still refused, rules changed in it or not.
+  // A whole save that moves a card where the rules refuse it is still refused, rules changed in it or not
+  // (since 2026-12-27 a change of both says which half was refused).
   const board = tree()
   const bad = { ...board, cards: board.cards.map(card => card.id === 'csv-import' ? { ...card, parentId: 'outcome' } : card) }
   assert.equal(replaceWorkshop(board, bad, { revision: 1, current: 1, userId: 'u1', actor: tim }).refused.reason, 'Solutions sit under an opportunity.')
   const capped = { ...bad, behaviour: { ...board.behaviour, rules: board.behaviour.rules.map(rule => rule.kind === 'children' ? { ...rule, max: 3 } : rule) } }
-  assert.equal(replaceWorkshop(board, capped, { revision: 1, current: 1, userId: 'u1', actor: tim }).refused.reason, 'Solutions sit under an opportunity.')
+  assert.equal(replaceWorkshop(board, capped, { revision: 1, current: 1, userId: 'u1', actor: tim }).refused.reason, 'The rules are fine, the rest is not: Solutions sit under an opportunity. Nothing was saved.')
 })

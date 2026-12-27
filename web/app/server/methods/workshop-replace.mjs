@@ -21,8 +21,10 @@ const editsBetween = (before, after) => kitFor(before.kind).editsBetween?.(befor
 // again here as the edits it amounts to, by the reducer every surface uses, on the board as saved.
 //
 // A board's rulebook (lane boards and pipelines) is written only here: a save that changes no rule
-// keeps the rules as stored, audit lines included; a save that changes the rules changes nothing
-// else, and its rule edits are made again by the reducer with the saver's own audit line.
+// keeps the rules as stored, audit lines included; a save that changes the rules has its rule edits
+// made again by the reducer with the saver's own audit line. One request may change both ("let Doing
+// hold three and move Search there"): the rules first, then everything else, held to the rules as they
+// then stand, in one save. Nothing is saved when either half is refused.
 
 export const notTheBoards = 'That change is not one the board makes. Make it on the board.'
 
@@ -51,6 +53,14 @@ const sameBoard = (a, b) => canonical({ ...a, cards: places(a.cards).sort((x, y)
 // What the rules say, without who set them or the revision: what a page may propose.
 const said = behaviour => canonical((behaviour?.rules ?? []).map(({ set: _set, ...rule }) => rule).sort((a, b) => a.id < b.id ? -1 : 1))
 const withoutRules = board => { const { behaviour: _behaviour, ...rest } = board; return rest }
+
+// A change of the rules and of the rest, refused: which half it was.
+const rulesRefused = reason => `The rules could not be changed: ${reason} Nothing was saved.`
+const restRefused = reason => `The rules are fine, the rest is not: ${reason} Nothing was saved.`
+/** Whether a board that does not stand would, with the rules as stored, and changes more than its rules. */
+function onlyTheRules(saved, next) {
+  try { return !sameBoard(withoutRules(saved), withoutRules(validateWorkshop({ ...next, behaviour: saved.behaviour }))) } catch { return false }
+}
 
 /** The stored rulebook once the lanes `next` removed have taken their rules with them. */
 function rulesKept(stored, next) {
@@ -86,10 +96,10 @@ export function replaceWorkshop(stored, next, { undo = null, revision, current =
   let board
   try { board = validateWorkshop(next) } catch {
     const kept = checkWorkshopReplacement(stored, next)
-    return { refused: { reason: kept ?? notTheBoards } }
+    return { refused: { reason: kept ? (onlyTheRules(saved, next) ? rulesRefused(kept) : kept) : notTheBoards } }
   }
   const rules = rulesKept(saved, board)
-  if (said(rules) !== said(board.behaviour)) return changeRules(saved, board, actor)
+  if (said(rules) !== said(board.behaviour)) return changeRules(saved, board, actor, undoing ? { moves: undo?.moves, userId } : null)
   // No rule changed: the rules are the stored ones (a lane removed takes its own).
   if (rules) board = { ...board, behaviour: rules }
   else delete board.behaviour
@@ -140,26 +150,40 @@ function changeBoard(saved, board, who = null, back = new Set()) {
   return sameBoard(result, board) ? { workshop: board } : { refused: { reason: notTheBoards } }
 }
 
-/**
- * A save that changes the rules: it changes nothing else, and is made again as its rule edits, by
- * the reducer, with this person's audit line (whatever the page sent as `set`).
- */
-function changeRules(saved, board, actor) {
-  // A nested board's chat changes a rule and the cards in one sentence ("Group Pricing and Billing into Money"
-  // raises the depth rule, then nests the piles): the rules are made first, then the cards, each by the
-  // reducer, the cards held to the rules as they now stand.
-  const reshapes = saved.kind === 'nest'
-  if (!reshapes && !sameBoard(withoutRules(saved), withoutRules(board))) {
-    const moved = saved.cards.length !== board.cards.length || board.cards.some(card => saved.cards.find(item => item.id === card.id)?.laneId !== card.laneId)
-    return { refused: { reason: moved ? 'Change the rules on their own, then move cards.' : notTheBoards } }
-  }
-  const edits = behaviourEditsBetween(saved, board)
+/** `start` with the rules of `board`, made by the reducer as rule edits with this person's audit line; or { refused }. */
+function withRulesOf(start, board, actor) {
+  const edits = behaviourEditsBetween(start, board)
   if (!edits?.length) return { refused: { reason: notTheBoards } }
-  const made = applyWorkshopEdits(saved, edits, { actor: { by: actor?.by || 'Someone', via: 'chat' } })
+  const made = applyWorkshopEdits(start, edits, { actor: { by: actor?.by || 'Someone', via: 'chat' } })
   if ('refused' in made) return { refused: { reason: made.refused.reason, laneId: made.refused.laneId ?? null } }
-  if (said(made.workshop.behaviour) !== said(board.behaviour)) return { refused: { reason: notTheBoards } }
-  if (sameBoard(withoutRules(saved), withoutRules(board))) return { workshop: made.workshop }
-  return changeBoard(made.workshop, { ...board, behaviour: made.workshop.behaviour })
+  return said(made.workshop.behaviour) === said(board.behaviour) ? { workshop: made.workshop } : { refused: { reason: notTheBoards } }
+}
+
+/**
+ * A save that changes the rules: its rule edits are made again by the reducer, with this person's audit line (whatever the
+ * page sent as `set`). What else it changes comes after them, held to the rules as they now stand: a pile a new depth
+ * allows, a card into a column that now takes one more. A new column is there before a rule may name it. An undo or a redo
+ * (`step`: { moves, userId }) may need it the other way round, the cards first and then the rules, as when a task was
+ * unlocked and moved in one. Either way each half is one this person could have saved by itself. A refusal says which half
+ * it is about, when there are two.
+ */
+function changeRules(saved, board, actor, step) {
+  const both = !sameBoard(withoutRules(saved), withoutRules(board))
+  const about = (half, { reason, ...more }) => ({ refused: { ...more, reason: both && reason !== notTheBoards ? half(reason) : reason } })
+  const who = { by: actor?.by || 'Someone', at: new Date().toISOString() }
+  const back = step ? cardsPutBack(step.moves, saved, board, step.userId) : undefined
+  const rest = start => changeBoard(start, workshopStampOverrides(start, { ...board, behaviour: start.behaviour }, who), who, back)
+  if (both && step) {
+    const cards = rest({ ...saved, behaviour: rulesKept(saved, board) })
+    const made = cards.workshop && withRulesOf(cards.workshop, board, actor)
+    if (made?.workshop) return made
+  }
+  const added = businessKind(saved) ? [] : board.lanes.filter(lane => !saved.lanes.some(item => item.id === lane.id))
+  const made = withRulesOf(added.length ? { ...saved, lanes: [...saved.lanes, ...added] } : saved, board, actor)
+  if (made.refused) return about(rulesRefused, made.refused)
+  if (!both) return made
+  const kept = rest(made.workshop)
+  return kept.refused ? about(restRefused, kept.refused) : kept
 }
 
 /**
