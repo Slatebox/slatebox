@@ -196,7 +196,8 @@ test('a line without spaces, or a long word, partly under a card: only what is s
   const paper = PAGES.resume.slate.nodes.find(({ options }) => options.page).options, cases = Object.keys(LINES).flatMap((kind) => [0, -30].map((angle) => ({ kind, angle, fontSize: 14 })))
   await page.goto(`${origin}/`)
   const widths = await page.evaluate(async (lines) => {
-    await document.fonts.load('14px Roboto')
+    await Promise.all([...document.fonts].map((font) => font.load()))
+    if (!document.fonts.check('14px Roboto') || ![...document.fonts].some(({ family, status }) => /Roboto/.test(family) && status === 'loaded')) throw new Error('Roboto is not here to measure with')
     const ink = document.createElement('canvas').getContext('2d'); ink.font = '14px Roboto'
     return lines.map((line) => { let text = ''; return Array.from(new Intl.Segmenter().segment(line), ({ segment }) => ink.measureText(text += segment).width) })
   }, cases.map(({ kind }) => LINES[kind]))

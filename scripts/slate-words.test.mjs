@@ -13,7 +13,7 @@ import { slatePicture } from '../web/app/server/common/slate-picture.mjs'
 import { MOST_TILES_WITH_WORDS, MOST_WORDS, pictureWords } from '../web/app/server/common/slate-words.mjs'
 import { designSheets } from '../web/app/imports/api/common/design/page-file.mjs'
 import { readPages } from '../web/app/imports/api/common/design/pages.mjs'
-import { around, seenIn, wordTurns } from '../web/app/imports/api/common/design/page-words.mjs'
+import { around, barsOf, seenIn, wordTurns } from '../web/app/imports/api/common/design/page-words.mjs'
 import { COUNT, covered, coveredParts, LINES, SAID, told } from './fixtures/design-pdf/covered.mjs'
 import * as PAGES from './fixtures/design-pdf/pages.mjs'
 import { readPdf } from './pdf-words-read.mjs'
@@ -84,6 +84,15 @@ test('a word nobody can see is not in the file: under a card, in the color of th
   for (const words of ['Turn me over', 'Small print', 'Crème brûlée']) assert.ok(text.includes(words), `"${words}" in "${text}"`)
   for (const words of ['Answer', 'forty-two', 'Keywords', 'photo']) assert.ok(!text.includes(words), `"${words}" is in "${text}"`)
 })
+test('a heading that runs past the edge of its page, level and turned: only the letters on the page are in the file', async () => {
+  for (const rotationAngle of [0, 8]) {
+    const { slate } = structuredClone(PAGES.accents)
+    slate.nodes.push(like('long', { text: 'Opening night with Somebodyfamous Unannouncedguest', xPos: 1650, yPos: 1330, width: 2400, height: 90, fontSize: 44, rotate: { rotationAngle } }))
+    const { read: [page] } = await made(`edge-${rotationAngle}`, slate), text = said(page)
+    assert.ok(text.includes('Opening') && !text.includes('guest'), text)
+    for (const { at, wide, text: word } of page.runs) assert.ok(at[4] >= -1 && at[4] + at[0] * wide <= page.size[0] + 12, `"${word}" ends ${Math.round(at[4] + at[0] * wide)} of ${page.size[0]}`)
+  }
+})
 // (a wide slate is looked over at a fraction of its size: there a dot of the word beside or above stood in the covered word's box)
 for (const [kind, angle] of [...Object.keys(SAID).map((one) => [one, 0]), ['the second line', -30]]) {
   test(`${kind} of a note is covered${angle ? ', the note turned' : ''}: not in the file on a slate of any width, and every word that is seen is`, async () => {
@@ -131,16 +140,13 @@ test('headings that lean over one another are all in the file; words nobody coul
   assert.ok(heap.read[0].runs.length > 0)
   assert.ok(heap.warnings.includes('Some words in this PDF are part of the picture: they cannot be selected, searched or read aloud.'), heap.warnings.join())
 })
-test('a word is there by its own ink: a neighbor\'s never speaks for it, and where nobody can tell it is left out and said', () => {
-  const run = (text, x, y) => ({ text, x, y, width: 40, height: 12.5, size: 10, base: 10, angle: 0 }), wide = 60, tall = 60, scale = 1
-  const dots = (rows) => { const data = new Uint8Array(wide * tall * 3); for (const [y, long = 38] of rows.map((row) => [row].flat())) data.fill(255, (y * wide + 11) * 3, (y * wide + 11 + long) * 3); return { data, width: wide, height: tall } }
-  const look = (lines, rows) => { const { turns: [turn] } = wordTurns([{ id: 'n', lines }]), { seen, doubt } = seenIn(turn, dots([]), dots(rows), { wide, tall, scale }); return [seen.flatMap(([, note]) => note.lines.flat().map(({ text }) => text)), doubt] }
-  const under = (step) => [[run('upper', 10, 10)], [run('lower', 10, 10 + step)]]
-  assert.deepEqual(look(under(12), [12, 15, 17, 18]), [['upper'], false])
-  assert.deepEqual(look(under(12), [12, 15, 17, 18, [22, 5], [23, 4]]), [['upper'], false], 'a tail of the line above, in the box of the line below')
-  assert.deepEqual(look(under(12), [15, 17, 27, 29]), [['upper', 'lower'], false])
-  // lines set half over one another: the ink may be either's
-  assert.deepEqual(look(under(3), [12, 13, 14, 15, 16, 17, 18, 19, 20]), [[], true])
+test('a word is in the file by as much of its bar as is seen: all of it, the letters on one side of what covers it, or nothing', () => {
+  const run = { text: 'covered', x: 10, y: 10, width: 70, height: 12.5, size: 10, base: 10, angle: 0 }, wide = 90, tall = 30, view = { x: 0, y: 0, scale: 1 }
+  const dots = (from, to) => { const data = new Uint8Array(wide * tall * 3); for (let y = 14; y < 20; y += 1) data.fill(255, (y * wide + from) * 3, (y * wide + to) * 3); return { data, width: wide, height: tall } }
+  const look = (...bar) => { const { turns: [turn] } = wordTurns([{ id: 'n', lines: [[run]] }]); return seenIn(turn, dots(...bar), dots(0, 0), view).seen.flatMap(([, note]) => note.lines.flat().map(({ text }) => text)) }
+  assert.deepEqual([look(10, 80), look(10, 50), look(50, 80), look(0, 0), look(0, 9)], [['covered'], ['cove'], ['red'], [], []])
+  // (bars stand where nearly every letter has ink, in the color of the letters)
+  assert.deepEqual(barsOf([run, { ...run, text: ' ' }, { ...run, fill: '#fff', x: 0, y: 0, angle: 90 }]).map(({ angle, fill, d }) => [angle, fill, d]), [[0, null, 'M10 14.5h70v5h-70z'], [90, '#fff', 'M0 4.5h70v5h-70z']])
 })
 test('pages are counted, not the runs of them', () => {
   assert.equal(pagesSaid([1, 3, 4, 6, 7, 8]), '1, 3, 4, 6 to 8')

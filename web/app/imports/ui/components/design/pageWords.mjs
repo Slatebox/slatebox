@@ -2,7 +2,7 @@
 // stand. Read from the very drawing the picture is made of, never from the slate: what a picture leaves out (a note a board
 // hides, a suggestion that waits, the words of an empty place) is not in the file's words either. What is in the drawing and
 // still cannot be seen (an answer under a card, words cut off by a frame, white on white) is not either (seenWords).
-import { across, around, laidWords, lettersIn, readsFromRight, seenWords } from '../../../api/common/design/page-words.mjs'
+import { across, around, barsOf, laidWords, lettersIn, readsFromRight, seenWords } from '../../../api/common/design/page-words.mjs'
 
 const SVG = 'http://www.w3.org/2000/svg'
 const KEPT = new Set(['svg', 'g', 'a', 'text', 'tspan', 'textPath'])
@@ -10,6 +10,9 @@ const FACTS = ['viewBox', 'preserveAspectRatio', 'transform', 'x', 'y', 'dx', 'd
   'dominant-baseline', 'alignment-baseline', 'baseline-shift', 'direction', 'unicode-bidi', 'writing-mode', 'textLength', 'lengthAdjust', 'startOffset', 'xml:space', 'data-node-id']
 const LOOKS = ['font', 'font-family', 'font-size', 'font-weight', 'font-style', 'font-stretch', 'font-variant', 'font-feature-settings', 'font-variant-numeric', 'letter-spacing', 'word-spacing', 'text-anchor', 'dominant-baseline',
   'direction', 'unicode-bidi', 'writing-mode', 'white-space', 'transform']
+
+// What places a text's letters, which its bars are not placed by.
+const PLACES = new Set(['x', 'y', 'dx', 'dy', 'rotate', 'textLength', 'lengthAdjust', 'id'])
 
 const unseen = (el) => el.getAttribute('display') === 'none' || el.getAttribute('visibility') === 'hidden' || el.getAttribute('opacity') === '0' ||
   el.style?.display === 'none' || el.style?.visibility === 'hidden' || el.style?.opacity === '0'
@@ -40,6 +43,7 @@ function wordsAlone(from, doc, root) {
     if (kept) to.appendChild(kept)
   }
   if (from.localName === 'text') to.drawnAs = from
+  if (words) to.paint = from.getAttribute('fill') || from.style?.fill || null
   if (from.localName === 'text' && to.wordsLine) { const both = doc.createElementNS(SVG, 'g'); both.append(to.wordsLine, to); return both }
   return to
 }
@@ -54,6 +58,9 @@ const lettersAt = (word, stand, left, right) => () => {
     return boxes.length ? { text, from: (Math.min(...boxes.map(([from]) => from)) - left) / (right - left), to: (Math.max(...boxes.map(([, to]) => to)) - left) / (right - left) } : { text, from: 0, to: 0 }
   })
 }
+
+/** The color a part of a text is drawn in when it says one itself, or null for the text's own. */
+const paintOf = (part) => { for (let at = part; at && at.localName !== 'text'; at = at.parentNode) if (at.paint) return at.paint; return null }
 
 /** The runs of one drawn text (a word, or the space after it), each at its own place: [{ text, x, y, width, height, angle }] in the page's own units. */
 function runsOf(text, home) {
@@ -81,7 +88,10 @@ function runsOf(text, home) {
       const matrix = home.multiply(text.getScreenCTM()), lean = text.getRotationOfChar(first)
       let size = bottom - top, corner = { x: left, y: top }, far = { x: right, y: top }, base = text.getStartPositionOfChar(first).y - top
       if (lean) {
-        const a = text.getStartPositionOfChar(first), b = text.getEndPositionOfChar(last), up = { x: Math.sin((lean * Math.PI) / 180), y: -Math.cos((lean * Math.PI) / 180) }
+        const a = text.getStartPositionOfChar(first), b = text.getEndPositionOfChar(last), long = Math.hypot(b.x - a.x, b.y - a.y) || 1, along = (p) => ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / long
+        for (const i of stand.keys()) if (stand[i]) stand[i] = [along(text.getStartPositionOfChar(start + index + i)), along(text.getEndPositionOfChar(start + index + i))].sort((one, other) => one - other)
+        left = 0; right = long
+        const up = { x: Math.sin((lean * Math.PI) / 180), y: -Math.cos((lean * Math.PI) / 180) }
         size = Number.parseFloat(getComputedStyle(text).fontSize) || size
         base = size * 0.8
         corner = { x: a.x + up.x * size * 0.8, y: a.y + up.y * size * 0.8 }; far = { x: corner.x + b.x - a.x, y: corner.y + b.y - a.y }
@@ -89,7 +99,7 @@ function runsOf(text, home) {
       const one = turned(matrix, corner.x, corner.y), other = turned(matrix, far.x, far.y), width = Math.hypot(other.x - one.x, other.y - one.y)
       if (!(width > 0)) continue
       const k = Math.hypot(matrix.c, matrix.d), set = Number.parseFloat(getComputedStyle(part).fontSize) || size / 1.25
-      runs.push({ text: /^\s+$/u.test(run) ? ' ' : run, x: one.x, y: one.y, width, height: size * k, size: set * k, base: base * k, letters: lean ? null : lettersAt(run, stand, left, right), angle: (Math.atan2(other.y - one.y, other.x - one.x) * 180) / Math.PI })
+      runs.push({ text: /^\s+$/u.test(run) ? ' ' : run, x: one.x, y: one.y, width, height: size * k, size: set * k, base: base * k, fill: paintOf(part), letters: lettersAt(run, stand, left, right), angle: (Math.atan2(other.y - one.y, other.x - one.x) * 180) / Math.PI })
     }
     if (!runs.some((run) => run.text !== ' ')) continue
     // a line with words read from the right lies in the file as it lies on the page, and its reader turns it round
@@ -142,22 +152,29 @@ export async function pageWords(svg, size, { linkOf = () => null, background = '
     for (const text of root.querySelectorAll('text')) {
       const id = text.closest('[data-node-id]')?.getAttribute('data-node-id') ?? null
       const inside = runsOf(text, home).filter((runs) => across(around(runs), { x: 0, y: 0, width: wide, height: tall }))
-      if (inside.length) notes.push({ id, drawnAs: text.drawnAs, lines: inside })
+      const { a, b, c, d, e, f } = home.multiply(text.getScreenCTM()).inverse()
+      if (inside.length) notes.push({ id, drawnAs: text.drawnAs, back: [a, b, c, d, e, f], lines: inside })
     }
   } finally {
     root.remove()
   }
-  // (the tree the words were measured in holds nothing of the page but them: what covers them, cuts them off or colors them is not in it)
-  const byThemselves = (some) => {
-    const these = new Set(some.map(({ drawnAs }) => drawnAs)), out = root.cloneNode(true), all = [...root.querySelectorAll('text')]
-    out.removeAttribute('style')
-    out.querySelectorAll('text').forEach((text, i) => { if (!these.has(all[i].drawnAs)) text.remove() })
-    for (const style of drawing.querySelectorAll('style')) out.prepend(style.cloneNode(true))
+  // (a bar stands where its text stood in the drawing, under the same turns, cuts and fades: only what lies over it can hide it)
+  const barred = ({ drawnAs, back, lines }) => {
+    const all = drawing.ownerDocument, out = all.createElementNS(SVG, 'g'), inner = all.createElementNS(SVG, 'g')
+    for (const { name, value } of drawnAs.attributes) if (!PLACES.has(name) && !name.startsWith('xmlns')) out.setAttribute(name, value)
+    inner.setAttribute('transform', `matrix(${back.join(' ')})`)
+    for (const { angle, fill, d } of barsOf(lines.flat())) {
+      const bar = all.createElementNS(SVG, 'path')
+      bar.setAttribute('d', d); if (angle) bar.setAttribute('transform', `rotate(${angle})`)
+      if (fill) { bar.setAttribute('fill', fill); bar.style.setProperty('fill', fill) }
+      inner.appendChild(bar)
+    }
+    out.appendChild(inner)
     return out
   }
-  const { notes: seen, doubt } = await seenWords(notes, { wide, tall, draw: async (without, view) => {
-    const places = without.map(({ drawnAs }) => { const mark = drawing.ownerDocument.createComment(''); drawnAs.replaceWith(mark); return mark })
-    try { return await dotsOf(drawing, view, background) } finally { places.forEach((mark, i) => mark.replaceWith(without[i].drawnAs)) }
-  }, alone: (some, view) => dotsOf(byThemselves(some), view, '#ffffff') })
+  const { notes: seen, doubt } = await seenWords(notes, { wide, tall, draw: async (some, view) => {
+    const these = new Set(some), places = notes.map((note) => { const mark = these.has(note) ? barred(note) : drawing.ownerDocument.createComment(''); note.drawnAs.replaceWith(mark); return mark })
+    try { return await dotsOf(drawing, view, background) } finally { places.forEach((mark, i) => mark.replaceWith(notes[i].drawnAs)) }
+  } })
   return { ...laidWords(seen, { wide, tall, place: { x: 0, y: 0, width: size[0], height: size[1] }, linkOf }), ...(doubt && { partly: true }) }
 }

@@ -362,12 +362,12 @@ function hebrewOf(text, { x, y, size, fill, family, weight, italic, spacing }) {
 }
 
 /** A note's words as paths, where the canvas draws them. A letter no bundled font holds is left as text (lacks: those letters). */
-function textFor(node, shared, lacks, around, ink = null) {
+function textFor(node, shared, lacks, around) {
   const laid = node.text ? layoutOf(node) : null
   if (!laid || node.textOpacity === 0) return ''
   let out = ''
   for (const line of laid.lines) {
-    const fill = ink || line.color || node.color || '#000000'
+    const fill = line.color || node.color || '#000000'
     const { d, missing, whole, failed } = line.font.draw(line.text, node.x + line.x, node.y + line.y, line.size, node.letterSpacing || 0, shared)
     if (failed) wordlessItems.set(node, failed)
     // A face with no bold of its own is thickened, as the browser does.
@@ -384,7 +384,7 @@ function textFor(node, shared, lacks, around, ink = null) {
   const { shrink } = laid
   const move = shrink ? { x: node.x + shrink.x, y: node.y + shrink.y, k: Math.round(shrink.scale * 1e4) / 1e4 } : null
   const transform = move ? `translate(${f(move.x)} ${f(move.y)}) scale(${move.k}) translate(${f(-move.x)} ${f(-move.y)})` : null
-  const opacity = ink ? null : faint(node.textOpacity)
+  const opacity = faint(node.textOpacity)
   return transform || opacity ? `<g${attrs({ transform, opacity })}>${out}</g>` : out
 }
 
@@ -411,13 +411,8 @@ export function sharesLetters(picture) {
   return many.get(picture)
 }
 
-/** The words of these notes and lines (items: a Set of them) where the picture draws them, black on white, and nothing else of it. */
-export function wordsSvg(picture, items, { frame, width, height }) {
-  const around = () => writtenIn(picture), ink = '#000000', lines = new Map([...items].map((item) => [item.id, item]))
-  const notes = (picture.nodes || []).filter((node) => items.has(node)).map((node) => `<g${attrs({ transform: node.rotate ? `rotate(${f(node.rotate)} ${f(node.x + node.w / 2)} ${f(node.y + node.h / 2)})` : null })}>${textFor(node, null, new Set(), around, ink)}</g>`)
-  const labels = lineGeometry(picture).filter(({ id, labelAt }) => labelAt && lines.has(id)).map(({ id, labelAt, labelSize, labelWidth, routed }) => labelWords(lines.get(id), labelAt.x, routed ? labelAt.y + labelSize * 0.36 : labelAt.y - 4, labelSize, labelWidth, ink, null, around))
-  return `<svg xmlns="http://www.w3.org/2000/svg"${attrs({ viewBox: `${f(frame.x)} ${f(frame.y)} ${f(frame.width)} ${f(frame.height)}`, width: f(width), height: f(height), preserveAspectRatio: 'xMidYMid meet' })}><rect${attrs({ x: f(frame.x), y: f(frame.y), width: f(frame.width), height: f(frame.height), fill: '#ffffff' })}/>${notes.join('')}${labels.join('')}</svg>`
-}
+/** The bars in place of an item's words, to see which of them its picture shows (slate-words.mjs), or ''. */
+const barsSvg = ({ bars, textOpacity }) => (bars?.length ? `<g${attrs({ opacity: faint(textOpacity) })}>${bars.map(({ angle, fill, d }) => `<path${attrs({ transform: angle ? `rotate(${f(angle)})` : null, d, fill })}/>`).join('')}</g>` : '')
 
 /**
  * One note of a picture, turned as it is on the canvas: its drawing, or its shape and words. Kept while the note is.
@@ -434,7 +429,7 @@ export function noteSvg(node, picture = {}) {
   const inside = typeof node.drawing === 'string'
     ? node.drawing.replace('<svg', () => `<svg${attrs({ x: f(node.x), y: f(node.y), width: f(node.w), height: f(node.h) })}`)
     : shapeFor(node) + textFor(node, letters, lacks, () => writtenIn(picture))
-  const svg = atPageEdge(node, `<g${attrs({ transform: turn, 'data-note': node.id })}>${inside}</g>`)
+  const svg = atPageEdge(node, `<g${attrs({ transform: turn, 'data-note': node.id })}>${inside}</g>${barsSvg(node)}`)
   return keep(drawnNotes, node, { h: node.h, share, svg, letters, lacks }, picture)
 }
 
@@ -484,6 +479,7 @@ export async function lettersNote(picture, { svg = false, letters = serverLetter
 }
 /** A label's words, their middle at x and their baseline at y. shared: the outlines of a picture of many words (see noteSvg). */
 function labelWords(line, x, y, size, width, fill, shared = null, around = null) {
+  if (line.hushed) return barsSvg(line)
   const { label } = line
   const failed = (error) => wordlessItems.set(line, String(error?.message ?? error))
   if (!shared && LATIN.test(label)) return ogCardText({ text: label, x: r(x - width / 2), y: r(y), size, family: 'Roboto', weight: 'normal', fill, failed })
