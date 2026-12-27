@@ -75,7 +75,9 @@ test('the crop of a phone covers what is under it, and what is pressed shows no 
 })
 
 test('on a phone the bar of something on a page goes before a card that only suggests something', () => {
-  assert.match(ui('components/stylebar/StyleBar.jsx'), /useBottomTurn\('barInUse', Boolean\(phone && what && at && \(ofDesign \|\| window\.innerHeight <= 500\)\)\)/)
+  // (restated 2026-12-27: it asked for the bar's place too, `at`, which the bar loses as soon as what waits moves the canvas:
+  // scripts/phone-bar-stays-render.test.mjs)
+  assert.match(ui('components/stylebar/StyleBar.jsx'), /useBottomTurn\('barInUse', Boolean\(phone && what && !spoken && \(ofDesign \|\| window\.innerHeight <= 500\)\)\)/)
 })
 
 test('words on a page are told from a note, a page, a photo and a drawing', () => {
@@ -124,7 +126,9 @@ test('a photo added while a page is worked on lands on that page, also when the 
 test('the bar is out of sight under its own sheet and stays mounted: what was opened in the sheet stays open when the view moves', () => {
   const src = ui('components/stylebar/StyleBar.jsx')
   assert.match(src, /const covered = phone && ofDesign && Boolean\(phoneSheet\)/)
-  assert.match(src, /\{what && \(covered \|\| !\(hidden && frame\?\.moving\)\) && \(/)
+  // (restated 2026-12-27: the bar stays under every sheet of a phone, not only under a design's; phone-bar-stays-render.test.mjs)
+  assert.match(src, /const stays = phone && Boolean\(phoneSheet\)/)
+  assert.match(src, /\{what && \(stays \|\| !\(hidden && frame\?\.moving\)\) && \(/)
   assert.match(src, /visibility: hidden \|\| covered \? 'hidden' : 'visible'/)
   assert.match(src, /if \(!layer \|\| !bar \|\| !what \|\| spoken\) \{ call\?\.bar\(null\); set\(null\); return \}/)
 })

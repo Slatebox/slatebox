@@ -162,8 +162,10 @@ export default function StyleBar({
   const spoken = talking && what === 'note' && Boolean(nodes[0]?.options?.page || (onPage && !nodes[0].options.image && !nodes[0].options.artwork))
   // a page, or something on one, that is wholly out of view has no bar left behind at the edge
   const ofDesign = designHere() && what === 'note' && nodes.length > 0 && nodes.every((n) => n.options?.page || n.options?.pageId)
-  // On a phone a card in the corner would lie over this bar: it waits (bottom-popups.mjs barInUse).
-  useBottomTurn('barInUse', Boolean(phone && what && at && (ofDesign || window.innerHeight <= 500)))
+  // On a phone a card in the corner would lie over this bar: it waits (bottom-popups.mjs barInUse) for as long as this is selected,
+  // not only while the bar has its place. What waits may move the canvas, a moving canvas takes the bar's place away, and a wish
+  // that ended with the place brought everything back: 3 to 4 new bars a second, none of which a finger could press.
+  useBottomTurn('barInUse', Boolean(phone && what && !spoken && (ofDesign || window.innerHeight <= 500)))
   const cardModel = what === 'card' ? cardBar({
     workshop: workshop.visible ?? workshop.model,
     cardId: selectedCard,
@@ -358,11 +360,13 @@ export default function StyleBar({
   // A phone's sheet about something of a design does the bar's work: the bar would lie over the page shown above it. It is
   // hidden and stays (taken down while the view moves for a taller sheet, it took the fonts just opened in the sheet with it).
   const covered = phone && ofDesign && Boolean(phoneSheet)
+  // A sheet is part of its bar and makes the foot of the screen wait: it stays, whatever moves the canvas under it.
+  const stays = phone && Boolean(phoneSheet)
   const style = { left: at?.left ?? -9999, top: at?.top ?? -9999, visibility: hidden || covered ? 'hidden' : 'visible' }
   return (
     <div ref={layerRef} className="sb-style-layer" style={vars} data-tick={tick}>
       {crumb}
-      {what && (covered || !(hidden && frame?.moving)) && (
+      {what && (stays || !(hidden && frame?.moving)) && (
         <div style={{ position: 'absolute', ...style }} className="sb-style-anchor" data-placement-ready={at ? 'true' : 'false'}>
           {OfDesign ? (
             <React.Suspense fallback={null}>

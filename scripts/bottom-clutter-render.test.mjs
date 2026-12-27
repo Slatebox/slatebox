@@ -130,6 +130,11 @@ test('the order of the foot of the screen: an open Send feedback dialog, Pro off
   // the bar of what is selected, on a phone: what only suggests waits, the photo's own question does not
   assert.equal(bottomTurn(['saveCard', 'cookie', 'barInUse']), 'barInUse')
   assert.equal(mayShow('photos', ['barInUse']), true)
+  for (const card of ['saveCard', 'archBar', 'madeWith']) assert.equal(mayShow(card, ['barInUse']), false, card)
+  // the cookie notice has its own strip under the canvas, so a bar in the canvas doesn't send it away; a sheet over it does
+  assert.equal(mayShow('cookie', ['barInUse']), true)
+  assert.equal(mayShow('cookie', ['barInUse', 'saveCard']), false)
+  assert.equal(mayShow('cookie', ['barInUse', 'inHand']), false)
   assert.equal(mayShow('saveCard', ['proOffer']), false)
   assert.equal(mayShow('other', ['proOffer']), true, 'a popup outside the list is never held back')
 })
