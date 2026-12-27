@@ -4,22 +4,14 @@
 // backoff (up to ~5 min) and does nothing when the browser says it is back online, so a sign-in can arrive long
 // after the network returns — worst after a reload while offline.
 //
-// This module imports ONLY Meteor so it can sit on the first-load path without pulling connectionWatch.js /
-// connection-notice.mjs in with it. It starts just the two things that shorten the wait: the tamed RETRY backoff
+// This module leaves connectionWatch.js out and is part of the first load itself: once the connection is gone it could
+// not be fetched any more. It starts just the two things that shorten the wait: the tamed RETRY backoff
 // and a reconnect the instant the browser fires 'online'. Where the full watch DOES run it stands down by itself
 // (connectionWatch calls fullWatchTookOver), so there is never a second 'online' handler.
 //
-// RETRY/retryDelay are kept in step with connection-notice.mjs on purpose (duplicated, ~8 lines) rather than
-// imported, so this stays self-contained and first-load stays tiny. Keep the two copies equal.
+// The pace is the app's own (connection-notice.mjs, in the first load as well).
 import { Meteor } from 'meteor/meteor'
-
-const STEADY_TRIES = 10
-export function retryDelay(count, random = Math.random) {
-  if (count < 2) return 500
-  if (count < 2 + STEADY_TRIES) return 1000 * (0.9 + 0.2 * random())
-  return Math.min(30000, 1000 * 1.6 ** (count - 1 - STEADY_TRIES)) * (0.75 + 0.5 * random())
-}
-export const RETRY = Object.freeze({ minCount: 2, minTimeout: 500, maxTimeout: 30000, _timeout: (count) => retryDelay(count) })
+import { RETRY } from '../common/connection-notice.mjs'
 
 let started = false
 let stoodDown = false

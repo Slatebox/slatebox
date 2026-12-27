@@ -55,12 +55,12 @@ test('the word shown never decides the sign-in: the scan and the connection itse
 })
 
 test('a page outside the app tries again at the same pace as the app itself', () => {
-  const read = (file) => readFileSync(new URL(`../web/app/imports/api/${file}`, import.meta.url), 'utf8')
-  // semicolons, brackets around one name: written differently, the same pace
-  const pace = (text) => ['STEADY_TRIES = ', 'export function retryDelay', 'export const RETRY = '].map((from) => {
-    const at = text.indexOf(from)
-    assert.ok(at >= 0, from)
-    return text.slice(at, text.indexOf(from.startsWith('export function') ? '\n}' : '\n', at)).replace(/[()\s]/g, '')
-  })
-  assert.deepEqual(pace(read('client/quick-reconnect.mjs')), pace(read('common/connection-notice.mjs')))
+  const read = (file) => readFileSync(new URL(`../web/app/imports/api/client/${file}`, import.meta.url), 'utf8')
+  // one pace, not two copies of it: both set the retry of connection-notice.mjs, and neither has one of its own
+  for (const file of ['quick-reconnect.mjs', 'connectionWatch.js']) {
+    const code = read(file)
+    assert.match(code, /import \{[^}]*\bRETRY\b[^}]*\} from '\.\.\/common\/connection-notice\.mjs'/, file)
+    assert.match(code, /Object\.assign\([^\n]*, RETRY\)/, file)
+    assert.doesNotMatch(code, /(const|function|let) (RETRY|retryDelay)\b/, file)
+  }
 })
