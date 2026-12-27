@@ -327,7 +327,14 @@ async function withWords(picture, pictures, pages, drawn, { render, deadline, no
       for (const half of [sheet.at.slice(0, middle), sheet.at.slice(middle)]) for (const part of sheetsOf(half, { mostBytes })) await takeSheet(part, take)
     }
   }
-  const words = await wordsOfPages(picture, pages, { linkOf, pause, draw: async (looks, take) => {
+  const measured = async (svg, { width, height }) => {
+    const left = until - now()
+    if (!(left > 500)) throw tooSlow()
+    const out = await render(svg, { density: 72, timeoutMs: left, waitMs: left, maxInputBytes: MAX_DRAWN_BYTES, limitInputPixels: MAX_PICTURE_PIXELS, mostWork: MOST_WORK, raw: true, background: '#ffffff' })
+    if (out.width !== width || out.height !== height) throw new Error('The words came back in another size.')
+    return { data: out.png, width, height }
+  }
+  const words = await wordsOfPages(picture, pages, { linkOf, pause, render: measured, draw: async (looks, take) => {
     let waiting = [] // (no more than one sheet and one drawing: a photo in the slate is in every one of them)
     for (const [index, { picture: shown, frame, width, height }] of looks.entries()) {
       if (!(until - now() > 500)) break

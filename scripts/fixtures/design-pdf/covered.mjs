@@ -1,8 +1,16 @@
 // Notes some of whose words lie under a card, as a teacher covers the answers: shown and hidden words side by side and in lines
 // one above the other, for a file made by the server and by the page's own Download. Every shown word begins with Shown, every
 // hidden one with Hidden.
-import { pictureWords } from '../../../web/app/server/common/slate-words.mjs'
+import { renderSvgToPng } from '../../../web/app/server/common/render-svg.mjs'
+import { pictureWords, wordsPlacedBy } from '../../../web/app/server/common/slate-words.mjs'
 import { slatePicture } from '../../../web/app/server/common/slate-picture.mjs'
+
+/** Every word of these notes where the server draws it, letters of its own fonts measured. */
+export async function wordsOf(nodes) {
+  const picture = await slatePicture({ shareId: 'C', options: {}, nodes: structuredClone(nodes) })
+  const how = await wordsPlacedBy(picture, async (svg) => { const { png, width, height } = await renderSvgToPng(svg, { density: 72, raw: true }); return { data: png, width, height } })
+  return pictureWords(picture, { x: 0, y: 0, width: 99_999, height: 99_999 }, how)
+}
 
 export const SAID = {
   'the last word': (i) => `Shown${i}a Shown${i}gypsy Hidden${i}`,
@@ -16,7 +24,7 @@ const note = (id, text, x, y, more) => ({ options: { id, text, xPos: x, yPos: y,
 export async function covered(kind, { fontSize = 14, angle = 0, name = 'q', more = {}, x = 0, y = 0 } = {}) {
   const lean = angle ? { rotate: { rotationAngle: angle } } : {}
   const nodes = Array.from({ length: COUNT }, (_, i) => note(`${name}${i}`, SAID[kind](i), x + (i % 4) * 350 + i * 0.37, y + Math.floor(i / 4) * (angle ? 330 : 150) + i * 0.61, { fontSize, textAlign: 'left', textXAlign: 'left', ...lean, ...more }))
-  const words = pictureWords(await slatePicture({ shareId: 'C', options: {}, nodes: structuredClone(nodes) }), { x: 0, y: 0, width: 99_999, height: 99_999 })
+  const words = await wordsOf(nodes)
   const turn = (angle * Math.PI) / 180, cos = Math.cos(turn), sin = Math.sin(turn)
   return [...nodes, ...words.map(({ id, lines }) => {
     const hidden = lines.flat().filter(({ text }) => text.startsWith('Hidden')).map((run) => ({ u: run.x * cos + run.y * sin, v: run.y * cos - run.x * sin, ...run }))
@@ -44,7 +52,7 @@ const lettersIn = (text) => Array.from(new Intl.Segmenter().segment(text), ({ se
 export async function coveredParts(text, { fontSize = 14, angle = 0, name = 'q', more = {}, x = 0, y = 0, widths = null } = {}) {
   const lean = angle ? { rotate: { rotationAngle: angle } } : {}, letters = lettersIn(text), k = Math.floor(letters.length / 3), all = letters.length
   const nodes = [0, 1, 2].map((i) => note(`${name}${i}`, text, x + i * 520 + i * 0.37, y + i * 0.61, { width: 500, fontSize, textAlign: 'left', textXAlign: 'left', ...lean, ...more }))
-  const words = pictureWords(await slatePicture({ shareId: 'C', options: {}, nodes: structuredClone(nodes) }), { x: 0, y: 0, width: 99_999, height: 99_999 })
+  const words = await wordsOf(nodes)
   const cuts = [[0, k], [k, 2 * k], [2 * k, all]], cos = Math.cos((angle * Math.PI) / 180), sin = Math.sin((angle * Math.PI) / 180)
   const cards = words.map(({ id, lines: [[run]] }, i) => {
     const at = (letter) => (widths ? (letter ? widths[letter - 1] : 0) : (letter < all ? run.letters()[letter].from : 1) * run.width)

@@ -334,7 +334,7 @@ export function layoutOf(node) {
 
 const written = new WeakMap()
 /** The language a slate's Chinese characters are written in, when anything on it tells ('ja', 'ko', 'zh-Hans', 'zh-Hant'), found once. */
-function writtenIn(picture) {
+export function writtenIn(picture) {
   if (!written.has(picture)) written.set(picture, hanLanguage([...(picture.nodes || []).map((node) => node.text), ...(picture.lines || []).map((line) => line.label)].filter(Boolean).join('\n')))
   return written.get(picture)
 }
@@ -360,6 +360,15 @@ function hebrewOf(text, { x, y, size, fill, family, weight, italic, spacing }) {
     return null
   }
 }
+/** How wide the words of such a line are in the font it is outlined in: (text) => em, or null for a line that stays text. */
+export function outlinedWidths(text, { family, weight, italic, spacing }) {
+  const fonts = spacing ? null : pictureFonts()
+  if (!fonts) return null
+  const widthOf = (part) => { try { return fonts.line({ text: part, size: 1, family: family || 'Roboto', weight, italic })?.width ?? null } catch { return null } }
+  return widthOf(text) !== null && !fonts.lacks.size ? widthOf : null
+}
+/** What a line of a note that is all text is set by: the side it is aligned to, and how wide it may be at most. */
+export const wholeLine = (node, laid, line) => ({ anchor: ANCHORS[node.alignX] ?? 'middle', x: node.x + line.x + (node.alignX === 'left' ? 0 : node.alignX === 'right' ? line.width : line.width / 2), room: Math.max(line.width, (node.w - 10) / (laid.shrink?.scale || 1)) })
 
 /** A note's words as paths, where the canvas draws them. A letter no bundled font holds is left as text (lacks: those letters). */
 function textFor(node, shared, lacks, around) {
@@ -379,7 +388,7 @@ function textFor(node, shared, lacks, around) {
     for (const gap of missing) out += runOf(gap.text, { ...type, x: gap.x + gap.width / 2, room: gap.width })
     // A line that reads right to left, or holds only such letters, is one run set by the note's own alignment.
     if (drawn) out += drawn
-    else if (whole) out += runOf(line.text, { ...type, anchor: ANCHORS[node.alignX] ?? 'middle', x: node.x + line.x + (node.alignX === 'left' ? 0 : node.alignX === 'right' ? line.width : line.width / 2), room: Math.max(line.width, (node.w - 10) / (laid.shrink?.scale || 1)) })
+    else if (whole) out += runOf(line.text, { ...type, ...wholeLine(node, laid, line) })
   }
   const { shrink } = laid
   const move = shrink ? { x: node.x + shrink.x, y: node.y + shrink.y, k: Math.round(shrink.scale * 1e4) / 1e4 } : null

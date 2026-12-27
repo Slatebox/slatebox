@@ -32,7 +32,7 @@ async function drawn(engine, page, { format, twice, pictures, onDrawing }) {
 /** The page's words and links, for its PDF. One whose words cannot be read is still a page: it has its picture. */
 async function wordsOn(engine, svg, size) {
   try {
-    return await pageWords(svg, size, { background: engine.options?.containerStyle?.backgroundColor || '#ffffff', linkOf: (id) => noteAddress(engine.nodes?.one?.(id)?.options) })
+    return await pageWords(svg, size, { background: engine.options?.containerStyle?.backgroundColor || '#ffffff', linkOf: (id) => noteAddress(engine.nodes?.one?.(id)?.options), textOf: (id) => engine.nodes?.one?.(id)?.options?.text })
   } catch (error) {
     console.warn('The words of this page could not be laid into its PDF.', error)
     return {}

@@ -2,7 +2,7 @@
 // stand. Read from the very drawing the picture is made of, never from the slate: what a picture leaves out (a note a board
 // hides, a suggestion that waits, the words of an empty place) is not in the file's words either. What is in the drawing and
 // still cannot be seen (an answer under a card, words cut off by a frame, white on white) is not either (seenWords).
-import { across, around, barsOf, laidWords, lettersIn, readsFromRight, seenWords } from '../../../api/common/design/page-words.mjs'
+import { across, around, barsOf, laidWords, lettersIn, markAddresses, readsFromRight, seenWords } from '../../../api/common/design/page-words.mjs'
 
 const SVG = 'http://www.w3.org/2000/svg'
 const KEPT = new Set(['svg', 'g', 'a', 'text', 'tspan', 'textPath'])
@@ -134,9 +134,9 @@ async function dotsOf(drawing, { x, y, width, height, scale }, background) {
 
 /**
  * svg: the page's drawing (engine.svg with its frame); size: [width, height] the words are placed on, in points;
- * linkOf(noteId): the address a note opens, or null; background: what the picture is drawn on. → { words, links } for picturesToPdf
+ * linkOf(noteId): the address a note opens, or null; textOf(noteId): its text, to tell an address from a part of one; background: what the picture is drawn on. → { words, links } for picturesToPdf
  */
-export async function pageWords(svg, size, { linkOf = () => null, background = '#ffffff', doc = document } = {}) {
+export async function pageWords(svg, size, { linkOf = () => null, textOf = () => undefined, background = '#ffffff', doc = document } = {}) {
   const drawing = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement
   const [, , wide, tall] = (drawing.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number)
   const root = wide > 0 && tall > 0 ? wordsAlone(drawing, doc, drawing) : null
@@ -151,7 +151,7 @@ export async function pageWords(svg, size, { linkOf = () => null, background = '
     // (measured in one go: nothing of it is on the page when the browser next draws)
     for (const text of root.querySelectorAll('text')) {
       const id = text.closest('[data-node-id]')?.getAttribute('data-node-id') ?? null
-      const inside = runsOf(text, home).filter((runs) => across(around(runs), { x: 0, y: 0, width: wide, height: tall }))
+      const inside = markAddresses(runsOf(text, home), id === null ? undefined : textOf(id)).filter((runs) => across(around(runs), { x: 0, y: 0, width: wide, height: tall }))
       const { a, b, c, d, e, f } = home.multiply(text.getScreenCTM()).inverse()
       if (inside.length) notes.push({ id, drawnAs: text.drawnAs, back: [a, b, c, d, e, f], lines: inside })
     }

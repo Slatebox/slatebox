@@ -2,12 +2,13 @@
 // every line out itself (note-fonts.mjs), so a word's place is known without a browser. Which of them are seen, their order
 // and their links are the browser's rules (imports/api/common/design/page-words.mjs).
 import { validBox } from '../../imports/api/common/export-layout.mjs'
-import { across, around, barsOf, seenIn, wordSteps, wordTurns, wordViews } from '../../imports/api/common/design/page-words.mjs'
-import { lettersOf, mayRunWide, RIGHT_TO_LEFT } from './letters.mjs'
+import { across, around, barsOf, markAddresses, seenIn, wordSteps, wordTurns, wordViews } from '../../imports/api/common/design/page-words.mjs'
+import { inColor, lettersOf, mayRunWide, RIGHT_TO_LEFT } from './letters.mjs'
 import { noteFont } from './note-fonts.mjs'
 import { visualPieces } from './set-text.mjs'
 import { inTurns } from './turns.mjs'
-import { layoutOf, lineGeometry } from './slate-export-svg.mjs'
+import { layoutOf, lineGeometry, outlinedWidths, wholeLine, writtenIn } from './slate-export-svg.mjs'
+import { measure, styleOf, textWidths } from './text-widths.mjs'
 
 // A page is drawn again at most this large to look for its words, smaller the more pages there are (from eight on, half), so a
 // long file does not take a third longer for them.
@@ -35,26 +36,113 @@ function lettersIn(word, widthOf) {
   let pen = 0
   return letters.map(({ text, wide }) => { const from = pen / all; pen += wide; const to = pen / all; return right ? { text, from: 1 - to, to: 1 - from } : { text, from, to } })
 }
-/** One line's runs: its first letter's left edge at x, its baseline at y. put(x, y): where a point of the note is on the slate. */
-function runsOf(text, font, { x, y, size, spacing = 0, wide = null, put, k = 1, angle = 0, fill }) {
+
+// Letters no bundled font holds are drawn by the server's own fonts, and only measuring says how wide those come out (text-widths.mjs):
+// all but Chinese and Japanese ones, which are as wide as they are tall in every font.
+const SQUARE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303f\u30fb\u30fc\uff01-\uff60]/u
+const guessed = (letters) => letters.some((letter) => letter.trim() && !inColor(letter) && !SQUARE.test(letter))
+// Alphabets whose letters stand beside one another, each as wide in a word as alone. In the others (Arabic, Hindi, Burmese …) a word is one piece.
+const APART = /^[\p{Script=Hebrew}\p{Script=Thai}\p{Script=Lao}\p{Script=Hangul}\p{Script=Armenian}\p{Script=Georgian}\p{Script=Ethiopic}\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Common}\p{Script=Inherited}]+$/u
+const wordsIn = (text) => text.replaceAll('\u200f', '').split(/( )/).filter(Boolean)
+const known = (value) => value !== null && value !== undefined
+
+/**
+ * A text the renderer sets by its own fonts, as it sets it (set-text.mjs): { parts: [{ text, x, width, letters | one }], left, right }, from the left, or
+ * null while a width in it is not known. x: where its `anchor` stands; room: how wide it may be; em(text): how wide in sizes; one: only the whole word's place is known.
+ */
+function setBy(text, { anchor, x, size, spacing, room, em, late = false }) {
+  const pieces = visualPieces(text), long = (one, count) => { const wide = em(one); return known(wide) ? wide * size + spacing * count : null }
+  const wides = pieces.map(({ emoji, space, text: words }) => long(emoji || words || ' '.repeat(space), [...(emoji ? ' ' : words || ' '.repeat(space))].length))
+  if (!wides.every(known)) return null
+  const all = wides.reduce((sum, wide) => sum + wide, 0), narrow = room && all > room ? room / all : 1
+  if (narrow < 1 && late) return null // (so many that the renderer may leave them as wide as they are)
+  const from = x - (anchor === 'end' ? all : anchor === 'middle' ? all / 2 : 0), parts = [], on = (at) => x + (at - x) * narrow
+  let pen = from
+  for (const [i, { emoji, space, text: words }] of pieces.entries()) {
+    const wide = wides[i]
+    if (emoji || space) { parts.push({ text: emoji ?? ' ', x: pen, width: wide, one: true }); pen += wide; continue }
+    const inside = wordsIn(words), single = inside.length === 1, own = inside.map((word) => (word === ' ' ? 0 : single ? wide : long(word, [...word].length)))
+    const gap = single ? 0 : (wide - own.reduce((sum, one) => sum + (one ?? 0), 0)) / inside.filter((word) => word === ' ').length
+    // (words and spaces that do not come to the line they make stand somewhere else in it)
+    if (!own.every(known) || (!single && !(gap > 0.08 * size && gap < 0.7 * size + spacing))) return null
+    const run = inside.map((word, n) => {
+      if (word === ' ') return { text: ' ', width: gap }
+      const letters = APART.test(word) ? lettersOf(word).map((letter) => em(letter)) : [null], bare = own[n] - spacing * [...word].length
+      const true_ = letters.every(known) && Math.abs(letters.reduce((sum, one) => sum + one, 0) * size - bare) < 0.02 * bare + 0.04 * size
+      return { text: word, width: own[n], ...(true_ ? { letters: () => lettersIn(word, (letter) => em(letter) * size + spacing * [...letter].length) } : { one: true }) }
+    })
+    for (const part of RIGHT_TO_LEFT.test(words) ? run.reverse() : run) { parts.push({ ...part, x: pen }); pen += part.width }
+  }
+  for (const part of parts) { part.x = on(part.x); part.width *= narrow }
+  return { parts, left: on(from), right: on(pen) }
+}
+/** Asks for every width setBy needs. */
+function askFor(text, style, widths) {
+  widths.drawn += text.length
+  const pieces = visualPieces(text), words = pieces.flatMap(({ text: some }) => (some ? wordsIn(some).filter((word) => word !== ' ') : []))
+  for (const { emoji, space, text: some } of pieces) widths.ask(style, emoji || some || ' '.repeat(space))
+  for (const word of words) widths.ask(style, word)
+  widths.later.push(() => { for (const word of words) if (APART.test(word)) for (const letter of lettersOf(word)) widths.ask(style, letter) })
+}
+
+/**
+ * One line's runs: its first letter's left edge at x, its baseline at y. put(x, y): where a point of the note is on the slate. type: what sets its
+ * font; whole(): what a line that is all text is set by; widths: textWidths(), or null. A run whose place is not known is `lost`: nothing says whether it is seen.
+ */
+function runsOf(text, font, { x, y, size, spacing = 0, wide = null, put, k = 1, angle = 0, fill, type, whole, widths, asking = false }) {
   const parts = asTheyLie(text), loose = Boolean(spacing)
   const widthOf = (part) => (part === ' ' ? font.space + spacing : font.width(part, loose) + lettersOf(part).length * spacing) * size
-  const widths = new Map(parts.map((part) => [part, widthOf(part)]))
-  const stretch = wide ? wide / parts.reduce((sum, part) => sum + widths.get(part), 0) : 1
+  const sums = new Map(parts.map((part) => [part, widthOf(part)]))
+  const stretch = wide ? wide / parts.reduce((sum, part) => sum + sums.get(part), 0) : 1
   let pen = x
-  return parts.map((part) => {
-    const width = widths.get(part) * stretch, at = put(pen, y - size)
-    pen += width
-    return { text: part, x: at.x, y: at.y, width: width * k, height: size * 1.25 * k, size: size * k, base: size * k, angle, fill, about: mayRunWide(part), letters: () => lettersIn(part, (letter) => font.width(letter, loose) + spacing) }
+  let placed = parts.map((part) => {
+    const one = { text: part, x: pen, width: sums.get(part) * stretch, letters: () => lettersIn(part, (letter) => font.width(letter, loose) + spacing) }
+    pen += one.width
+    return one
+  })
+  const right = RIGHT_TO_LEFT.test(text)
+  if (right || guessed(font.lacks(text))) {
+    const set = font.draw(text, x, y, size, spacing), outlined = right ? outlinedWidths(text, { ...type, spacing }) : null
+    const own = { size, spacing: spacing * size, late: (widths?.drawn ?? 0) > MOST_SET }
+    const by = (some, how) => {
+      const style = styleOf(type, some)
+      if (asking) askFor(some, style, widths)
+      return widths && !asking ? setBy(some, { ...own, ...how, room: mayRunWide(some) ? how.room : null, em: (one) => widths.em(style, one) }) : null
+    }
+    if (set.whole) {
+      const at = outlined ? setBy(text, { ...own, anchor: 'start', x, room: null, em: (one) => outlined(one) ?? (one.trim() ? font.width(one) : font.space * one.length) }) : by(text, whole())
+      placed = at ? at.parts : placed.map((run) => ({ ...run, lost: true }))
+    } else {
+      const gaps = set.missing.filter((gap) => guessed(lettersOf(gap.text))).map((gap) => ({ ...gap, words: gap.text.split(' '), next: 0, at: by(gap.text, { anchor: 'middle', x: gap.x + gap.width / 2, room: gap.width }) }))
+      placed = placed.map((run) => {
+        const mine = run.text === ' ' ? [] : gaps.filter((gap) => gap.x < run.x + run.width - 0.01 * size && gap.x + gap.width > run.x + 0.01 * size)
+        if (!mine.length) return run
+        const [gap] = mine, j = gap.next, full = mine.length === 1 && gap.words[j] === run.text
+        if (full) gap.next += 1
+        if (mine.some(({ at }) => !at)) return { ...run, lost: true }
+        if (full) return gap.at.parts.filter((part) => part.text !== ' ')[j] ?? { ...run, lost: true }
+        // (a word of letters of both kinds is one piece, as wide as either comes out)
+        const left = Math.min(run.x, ...mine.map(({ at }) => at.left)), end = Math.max(run.x + run.width, ...mine.map(({ at }) => at.right))
+        return { text: run.text, x: left, width: end - left, one: true }
+      })
+      // (a space is what lies between the words beside it)
+      for (const [i, run] of placed.entries()) if (run.text === ' ' && i > 0 && i < placed.length - 1) { const from = placed[i - 1].x + placed[i - 1].width; Object.assign(run, { x: from, width: Math.max(0.05 * size, placed[i + 1].x - from) }) }
+    }
+  }
+  return placed.map(({ x: from, width, ...run }) => {
+    const at = put(from, y - size)
+    return { ...run, x: at.x, y: at.y, width: width * k, height: size * 1.25 * k, size: size * k, base: size * k, angle, fill }
   }).filter((run) => run.width > 0)
 }
+// Past this many letters set apart in one picture the renderer may leave a line as wide as it is (set-text.mjs MOST_APART).
+const MOST_SET = 40_000
 
 // A note's words lie where they lie on every page of a file that shows it, and it is silent in the same way.
 const linesOf = new WeakMap(), quiet = new WeakMap(), barred = new WeakMap()
 const kept = (map, node, make) => { if (!map.has(node)) map.set(node, make(node)); return map.get(node) }
 const hushed = (item) => ('label' in item && !('text' in item) ? { ...item, hushed: true } : { ...item, text: '' })
 
-function noteLines(node) {
+function noteLines(node, how) {
   if (!node.text || node.textOpacity === 0 || typeof node.drawing === 'string') return []
   const laid = layoutOf(node)
   if (!laid) return []
@@ -64,16 +152,34 @@ function noteLines(node) {
     const px = shrink ? node.x + shrink.x + (x - node.x - shrink.x) * k : x, py = shrink ? node.y + shrink.y + (y - node.y - shrink.y) * k : y
     return { x: cx + (px - cx) * cos - (py - cy) * sin, y: cy + (px - cx) * sin + (py - cy) * cos }
   }
-  return laid.lines.map((line) => runsOf(line.text, line.font, { x: node.x + line.x, y: node.y + line.y, size: line.size, spacing: node.letterSpacing || 0, put, k, angle, fill: line.color || node.color || '#000000' }))
+  return markAddresses(laid.lines.map((line) => runsOf(line.text, line.font, { x: node.x + line.x, y: node.y + line.y, size: line.size, spacing: node.letterSpacing || 0, put, k, angle, fill: line.color || node.color || '#000000', ...how,
+    type: { family: node.fontFamily, weight: line.weight ?? node.weight ?? (node.bold ? 700 : 400), italic: Boolean(node.italic), around: how.around }, whole: () => wholeLine(node, laid, line) })), node.text)
 }
 
 /** The lines of a picture with a label: [[line, () => its words]]. */
-function labelsOf(picture) {
+function labelsOf(picture, how) {
   const lines = new Map((picture.lines ?? []).map((line) => [line.id, line]))
-  return lineGeometry(picture).filter(({ label, labelAt }) => label && labelAt).map(({ id, label, labelAt, labelSize, labelWidth, routed }) => [lines.get(id), () => kept(linesOf, lines.get(id), () => [runsOf(label, noteFont({ family: 'Roboto' }), { x: labelAt.x - labelWidth / 2, y: routed ? labelAt.y + labelSize * 0.36 : labelAt.y - 4, size: labelSize, wide: labelWidth, put: (x, y) => ({ x, y }), fill: routed ? '#333333' : '#374151' })])])
+  return lineGeometry(picture).filter(({ label, labelAt }) => label && labelAt).map(({ id, label, labelAt, labelSize, labelWidth, routed }) => [lines.get(id), () => kept(linesOf, lines.get(id), () => [runsOf(label, noteFont({ family: 'Roboto' }), { x: labelAt.x - labelWidth / 2, y: routed ? labelAt.y + labelSize * 0.36 : labelAt.y - 4, size: labelSize, wide: labelWidth, put: (x, y) => ({ x, y }), fill: routed ? '#333333' : '#374151', ...how, type: { family: 'Roboto', around: how.around }, whole: () => ({ anchor: 'middle', x: labelAt.x, room: labelWidth }) })])])
 }
+
+// Letters every bundled font holds: nothing of these is measured.
+const PLAIN = /^[\t\n\r\u0020-\u007e\u00a0-\u00ff\u2010-\u2027\u20ac\u2122]*$/
+/** What the words of this picture are placed by: the widths of those no bundled font holds, measured by render (text-widths.mjs). Without a render such words are `lost`. */
+export async function wordsPlacedBy(picture, render = null, pause = async () => {}) {
+  const how = { around: () => writtenIn(picture), widths: null }
+  const notes = (picture.nodes ?? []).filter(({ text }) => text && !PLAIN.test(text)), some = (picture.lines ?? []).some(({ label }) => label && !PLAIN.test(label))
+  for (const item of [...notes, ...(some ? picture.lines : [])]) { linesOf.delete(item); barred.delete(item) }
+  if (!render || (!notes.length && !some)) return how
+  const widths = textWidths(), asking = { ...how, widths, asking: true }
+  for (const node of notes) { try { noteLines(node, asking) } catch { /* left out of each page, as pictureWords says */ } await pause() }
+  if (some) for (const [line, read] of labelsOf(picture, asking)) { try { read() } catch { /* the same */ } linesOf.delete(line) }
+  for (const more of widths.later) more()
+  if (widths.asked.size) await measure(widths, render, pause)
+  return { ...how, widths }
+}
+
 /** Every word of the picture that reaches into the frame: [{ id, item, lines }], measured from the frame's corner. One whose font cannot be read is left out, as it is from the picture. */
-export function pictureWords(picture, frame) {
+export function pictureWords(picture, frame, how = { around: () => writtenIn(picture), widths: null }) {
   const page = { x: 0, y: 0, width: frame.width, height: frame.height }, out = []
   const add = (id, item, read) => {
     let lines
@@ -81,8 +187,8 @@ export function pictureWords(picture, frame) {
     lines = lines.map((runs) => runs.map((run) => ({ ...run, x: run.x - frame.x, y: run.y - frame.y }))).filter((runs) => runs.some((run) => run.text !== ' ') && across(around(runs), page))
     if (lines.length) out.push({ id, item, lines })
   }
-  for (const node of picture.nodes ?? []) add(node.id, node, () => kept(linesOf, node, noteLines))
-  for (const [line, read] of labelsOf(picture)) add(null, line, read)
+  for (const node of picture.nodes ?? []) add(node.id, node, () => kept(linesOf, node, (one) => noteLines(one, how)))
+  for (const [line, read] of labelsOf(picture, how)) add(null, line, read)
   return out
 }
 
@@ -95,21 +201,21 @@ function barredPicture(picture, items) {
 /**
  * The words and links of a file's pages: [{ words, links, partly }], {} for a page whose words cannot be read or looked for (it then has
  * its picture, as before); partly: some of its words may be seen and are not among them. pages: slatePages' (frame, place). draw(looks, take): every look at the pages, { picture, frame, width,
- * height }, drawn in its order, take(i, { data, width, height }) as each comes. pause: turns() of this server. linkOf(noteId): what a note opens.
+ * height }, drawn in its order, take(i, { data, width, height }) as each comes. render(svg, { width, height }): the dots of a drawing, to measure words by. pause: turns() of this server. linkOf(noteId): what a note opens.
  */
-export async function wordsOfPages(picture, pages, { draw, linkOf, pause = async () => {} }) {
-  const looks = [], read = [], largest = largestOf(pages.length)
+export async function wordsOfPages(picture, pages, { draw, render, linkOf, pause = async () => {} }) {
+  const looks = [], read = [], largest = largestOf(pages.length), how = await wordsPlacedBy(picture, render, pause)
   let room = MOST_WORDS
   const readOne = (page) => {
     try {
       const { frame } = page
       if (!validBox(frame)) return null
-      const { width: wide, height: tall } = frame, notes = pictureWords(picture, frame)
+      const { width: wide, height: tall } = frame, notes = pictureWords(picture, frame, how)
       const count = notes.reduce((sum, { lines }) => sum + lines.reduce((all, runs) => all + runs.length, 0), 0)
       if (count > room) return null
       room -= count
       const { views, over } = wordViews(notes, { wide, tall, most: largest })
-      const one = { page, notes, wide, tall, seen: new Map(), doubt: over.length > 0, views: [] }
+      const one = { page, notes, wide, tall, seen: new Map(), doubt: over.length > 0 || notes.some(({ lines }) => lines.some((runs) => runs.some((run) => run.lost))), views: [] }
       for (const { notes: some, ...at } of views) {
         const size = { width: Math.max(1, Math.round(at.width * at.scale)), height: Math.max(1, Math.round(at.height * at.scale)) }
         const view = { one, size, bare: null, found: [], left: 0, at: { ...at, wide, tall } }, { turns, over: late } = wordTurns(some)
@@ -126,7 +232,7 @@ export async function wordsOfPages(picture, pages, { draw, linkOf, pause = async
   }
   // (every note once, before the first page: a long file's words laid out in one go held the server for most of a second)
   for (const node of picture.nodes ?? []) {
-    try { kept(linesOf, node, noteLines) } catch { /* left out of each page, as pictureWords says */ }
+    try { kept(linesOf, node, (one) => noteLines(one, how)) } catch { /* left out of each page, as pictureWords says */ }
     await pause()
   }
   for (const page of pages) { read.push(readOne(page)); await pause() }

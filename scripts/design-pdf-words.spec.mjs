@@ -194,17 +194,28 @@ test('small words on a poster, some of them covered: beside, under or above the 
 
 test('a line without spaces, or a long word, partly under a card: only what is seen of it is in the file, in one piece', async ({ page }) => {
   const paper = PAGES.resume.slate.nodes.find(({ options }) => options.page).options, cases = Object.keys(LINES).flatMap((kind) => [0, -30].map((angle) => ({ kind, angle, fontSize: 14 })))
-  await page.goto(`${origin}/`)
-  const widths = await page.evaluate(async (lines) => {
-    await Promise.all([...document.fonts].map((font) => font.load()))
-    if (!document.fonts.check('14px Roboto') || ![...document.fonts].some(({ family, status }) => /Roboto/.test(family) && status === 'loaded')) throw new Error('Roboto is not here to measure with')
-    const ink = document.createElement('canvas').getContext('2d'); ink.font = '14px Roboto'
-    return lines.map((line) => { let text = ''; return Array.from(new Intl.Segmenter().segment(line), ({ segment }) => ink.measureText(text += segment).width) })
-  }, cases.map(({ kind }) => LINES[kind]))
+  // (how wide each line comes out in the fonts of this very page: a card laid by any others stands beside its letters)
+  const poster = (id, x) => ({ options: { ...structuredClone(paper), id, page: { unit: 'in', w: 24, h: 36 }, xPos: x, yPos: 0, width: 2304, height: 3456 } })
+  await made(page, 'lines', { options: { name: 'C' }, nodes: [poster('l', 0), ...Object.values(LINES).map((text, i) => ({ options: { ...structuredClone(paper), page: undefined, pageName: undefined, id: `l${i}`, pageId: 'l', text, xPos: 200, yPos: 300 + i * 100, width: 500, height: 60, fontSize: 14, fontFamily: 'Roboto', textAlign: 'left', textXAlign: 'left' } }))] })
+  const byLine = await page.evaluate((lines) => lines.map((line) => {
+    const text = [...document.querySelectorAll('#c text')].find((one) => one.textContent.trim() === line)
+    if (!text) throw new Error(`"${line}" is not on the slate in one line`)
+    let to = 0
+    return Array.from(new Intl.Segmenter().segment(line), ({ segment }) => text.getSubStringLength(0, to += segment.length))
+  }), Object.values(LINES)), widths = cases.map(({ kind }) => byLine[Object.keys(LINES).indexOf(kind)])
   const parts = await Promise.all(cases.map(({ kind, angle, fontSize }, i) => coveredParts(LINES[kind], { angle, fontSize, widths: widths[i], name: `c${i}-`, x: i * 3000 + 200, y: 600, more: { pageId: `p${i}` } })))
-  const nodes = parts.flatMap((part, i) => [{ options: { ...structuredClone(paper), id: `p${i}`, page: { unit: 'in', w: 24, h: 36 }, xPos: i * 3000, yPos: 0, width: 2304, height: 3456 } }, ...part.nodes])
+  const nodes = parts.flatMap((part, i) => [poster(`p${i}`, i * 3000), ...part.nodes])
   const { read } = await made(page, 'covered-parts', { options: { name: 'C' }, nodes }), name = ({ kind, angle }) => `${kind} ${angle}`
   expect(read.map(({ runs }, i) => [name(cases[i]), runs.map(({ text }) => text.normalize('NFC')).filter((text) => text.trim()).sort()])).toEqual(cases.map((one, i) => [name(one), parts[i].seen.flat().map((text) => text.normalize('NFC')).sort()]))
+})
+
+test('an address broken over two lines opens the whole of it, one half under a card nothing', async ({ page }) => {
+  const { slate } = structuredClone(PAGES.accents), like = structuredClone(slate.nodes[1].options), whole = 'https://forms.example.com/pages/response.aspx?id=abc123'
+  const at = (id, text, xPos, more) => ({ options: { ...like, id, text, xPos, yPos: 1340, width: 200, height: 160, fontSize: 14, ...more } })
+  slate.nodes.push(at('open', whole, 1000), at('half', whole.replace('forms', 'plans'), 1300), at('card', '', 1300, { yPos: 1420, height: 80, backgroundColor: '#ffd54a', backgroundOpacity: 1 }))
+  const { read: [one] } = await made(page, 'broken-address', slate), links = one.links.map(({ url }) => url).filter((url) => /example\.com/.test(url))
+  expect(links.length).toBeGreaterThan(1)
+  expect([...new Set(links)]).toEqual([whole])
 })
 
 test('a heading that runs past the edge of its page: the words on the page are in the file, those cut off are not', async ({ page }) => {

@@ -9,12 +9,13 @@ import { test } from 'node:test'
 import { exportSlateFile, pagesSaid } from '../web/app/server/common/slate-export.mjs'
 import exportSlate, { makeSlateFile } from '../web/app/server/actions/slate-export.mjs'
 import { createRegistry } from '../web/app/server/actions/registry.mjs'
+import { renderSvgToPng } from '../web/app/server/common/render-svg.mjs'
 import { slatePicture } from '../web/app/server/common/slate-picture.mjs'
 import { MOST_TILES_WITH_WORDS, MOST_WORDS, pictureWords } from '../web/app/server/common/slate-words.mjs'
 import { designSheets } from '../web/app/imports/api/common/design/page-file.mjs'
 import { readPages } from '../web/app/imports/api/common/design/pages.mjs'
-import { around, barsOf, seenIn, wordTurns } from '../web/app/imports/api/common/design/page-words.mjs'
-import { COUNT, covered, coveredParts, LINES, SAID, told } from './fixtures/design-pdf/covered.mjs'
+import { around, barsOf, markAddresses, seenIn, wordTurns } from '../web/app/imports/api/common/design/page-words.mjs'
+import { COUNT, covered, coveredParts, LINES, SAID, told, wordsOf } from './fixtures/design-pdf/covered.mjs'
 import * as PAGES from './fixtures/design-pdf/pages.mjs'
 import { readPdf } from './pdf-words-read.mjs'
 
@@ -111,18 +112,76 @@ for (const [kind, line] of Object.entries(LINES)) for (const angle of [0, -30]) 
       const { nodes, seen } = await coveredParts(line, { fontSize, angle, y: 300 }), far = like('far', { text: 'far', xPos: wide - 100, yPos: 0, width: 100, height: 40, fontSize: 14, pageId: undefined, rotate: undefined, link: undefined })
       const { read, warnings } = await made(`parts-${kind}-${angle}-${fontSize}-${wide}`, { options: { name: 'C' }, nodes: [...nodes, far] })
       const there = read.flatMap(({ runs }) => runs.map(({ text }) => text.normalize('NFC'))).filter((text) => text.trim() && text !== 'far').sort(), want = seen.flat().map((text) => text.normalize('NFC')).sort(), at = `size ${fontSize}, ${wide} wide`
-      if (kind !== 'Thai') { assert.deepEqual(there, want, at); assert.ok(!warnings.some((one) => /part of the picture/.test(one)), at); continue }
-      // (the server only knows about how wide Thai letters are drawn: the one beside the card stays out with it, and that is said)
-      const letters = (text) => Array.from(new Intl.Segmenter().segment(text), ({ segment }) => segment), left = [...want]
-      assert.equal(there.length, want.length, `${at}: ${there.join(' | ')}`)
-      for (const text of there) {
-        const whole = left.findIndex((one) => one.includes(text) && letters(one).length - letters(text).length <= 1)
-        assert.ok(whole >= 0, `${at}: "${text}" is one of ${left.join(' | ')}`); left.splice(whole, 1)
-      }
-      assert.ok(warnings.some((one) => /^Some words .*part of the picture/.test(one)), at)
+      assert.deepEqual(there, want, at)
+      assert.ok(!warnings.some((one) => /part of the picture/.test(one)), at)
     }
   })
 }
+// (the server lays letters out that only its own fonts hold by a guess of how wide they are: words stood up to a third of their line beside their ink)
+const GUESSED = { Kannada: 'ಸರಿಯಾದ ಉತ್ತರ ಯಾವುದು ಮೈಸೂರು', Burmese: 'ကျောင်းသားများ စာကြည့်တိုက်သို့ သွားကြသည် ရန်ကုန်', Armenian: 'Այսօրվա հանդիպմանը կքննարկենք Երևան', Tamil: 'இன்றைய கூட்டத்தில் புதிய திட்டத்தை', Korean: '오늘 회의에서 새로운 서울', Arabic: 'ما هي عاصمة فرنسا الجواب باريس', Hebrew: 'מהי בירת צרפת התשובה פריז', mixed: 'Plan B ಸರಿಯಾದ ಉತ್ತರ 2027' }
+const plainNote = (id, text, more) => ({ options: { id, text, xPos: 0, yPos: 0, width: 900, height: 60, vectorPath: 'rectangle', fontFamily: 'Roboto', fontSize: 24, backgroundColor: '#ffffff', foregroundColor: '#000000', borderWidth: 0, ...more } })
+/** The columns of a picture where two slates of the same size differ, in the slate's units: [from, to] or null. */
+async function between(one, other) {
+  const [a, b] = await Promise.all([one, other].map(async (nodes) => sharp((await makeSlateFile({ shareId: 'G', options: { name: 'G' }, nodes: structuredClone(nodes) }, { format: 'png', scale: 2 })).bytes).removeAlpha().raw().toBuffer({ resolveWithObject: true })))
+  assert.deepEqual([a.info.width, a.info.height], [b.info.width, b.info.height])
+  let from = Infinity, to = -1
+  for (let i = 0; i < a.data.length; i += 3) if (Math.abs(a.data[i] - b.data[i]) + Math.abs(a.data[i + 1] - b.data[i + 1]) + Math.abs(a.data[i + 2] - b.data[i + 2]) > 24) { const x = (i / 3) % a.info.width; from = Math.min(from, x); to = Math.max(to, x + 1) }
+  return to < 0 ? null : [from / 2 - 40, to / 2 - 40]
+}
+for (const [kind, line] of Object.entries(GUESSED)) test(`${kind}: words lie on their ink, all are in the file, and one under a card is not`, async () => {
+  for (const textXAlign of ['left', 'middle', 'right']) {
+    const note = plainNote('a', line, { textXAlign, textAlign: textXAlign }), [ink, words] = await Promise.all([between([note], [plainNote('a', '', {})]), wordsOf([note])])
+    const runs = words[0].lines.flat().filter(({ text }) => text !== ' '), name = `${textXAlign}`
+    const ends = [Math.min(...runs.map(({ x }) => x)), Math.max(...runs.map(({ x, width }) => x + width))]
+    assert.ok(Math.abs(ends[0] - ink[0]) < 5 && Math.abs(ends[1] - ink[1]) < 5, `${name}: words ${ends.map(Math.round)}, ink ${ink.map(Math.round)}`)
+    const said = async (nodes) => { const { read, warnings } = await made(`guessed-${kind}-${textXAlign}`, { options: { name: 'G' }, nodes }); return { there: read.flatMap((page) => page.runs.map(({ text }) => text.normalize('NFC'))).filter((text) => text.trim()), told: warnings.some((one) => /part of the picture/.test(one)) } }
+    const whole = await said([note])
+    assert.deepEqual([whole.there.length, whole.told], [runs.length, false], name)
+    for (const i of runs.keys()) {
+      const { x, width } = runs[i], { there, told: named } = await said([note, plainNote('card', '', { xPos: x - 2, width: width + 4, backgroundColor: '#ffd54f' })])
+      assert.deepEqual([there, named], [whole.there.filter((text) => text !== whole.there[i]), false], `${name}, word ${i} covered`)
+    }
+  }
+})
+test('a renderer that cannot measure letters of its own fonts: their words stay out, their page is named, and the others are there', async () => {
+  const nodes = [plainNote('a', GUESSED.Kannada), plainNote('b', 'Plan B', { yPos: 100 }), plainNote('c', 'Plan C ಸರಿಯಾದ', { yPos: 200 })]
+  const render = async (svg, how) => { if (svg.includes('#ff0000')) throw new Error('no'); return renderSvgToPng(svg, how) }
+  const { bytes, warnings } = await makeSlateFile({ shareId: 'G', options: { name: 'G' }, nodes }, { format: 'pdf', render }), [page] = await readPdf(bytes)
+  assert.deepEqual(page.runs.map(({ text }) => text).filter((text) => text.trim()), ['Plan', 'B', 'Plan', 'C'])
+  assert.ok(warnings.some((one) => /^Some words .*part of the picture/.test(one)), warnings.join())
+})
+test('an address broken over lines opens the whole of it; where a part of it is not seen, nothing', async () => {
+  const whole = 'https://forms.example.com/pages/responsepage.aspx?id=abc123', note = (id, text, more) => plainNote(id, text, { width: 170, height: 160, fontSize: 14, ...more })
+  const links = async (nodes) => (await made('addresses', { options: { name: 'G' }, nodes })).read.flatMap((page) => page.links.map(({ url }) => url))
+  const open = await links([note('a', whole)])
+  assert.ok(open.length > 1 && open.every((url) => url === whole), open.join())
+  assert.deepEqual(await links([note('a', whole), plainNote('card', '', { yPos: 100, width: 170, backgroundColor: '#ffd54f' })]), [])
+  // (a line that ends where its author ended it is an address of its own)
+  assert.deepEqual(await links([plainNote('a', 'https://a.example.com/x\nnext', { height: 90 })]), ['https://a.example.com/x'])
+  // (whose text nobody knows: the end of a line may be half of an address)
+  const line = (text) => [{ text }], [[half], [rest], [own]] = markAddresses([line('https://www.example.com'), line('/plans'), line('Yours')], undefined)
+  assert.deepEqual([half.opens, rest.opens, own.opens, markAddresses([line('https://www.example.com')], undefined)[0][0].opens], [null, undefined, undefined, undefined])
+  assert.deepEqual((await links([plainNote('a', '(see https://en.example.org/wiki/Mercury_(planet)).')])).map(decodeURIComponent), ['https://en.example.org/wiki/Mercury_(planet)'])
+})
+test('a long low row of notes: every word is found, and one under a card is not', async () => {
+  for (const [count, fontSize, width, height, gap] of [[22, 110, 770, 120, 110], [12, 100, 700, 110, 100], [27, 32, 208, 120, 20]]) {
+    const row = Array.from({ length: count }, (_, i) => plainNote(`r${i}`, `Step${i} go`, { xPos: i * (width + gap), width, height, fontSize, textXAlign: 'left', textAlign: 'left' })), words = (read) => read.flatMap((page) => page.runs.map(({ text }) => text)).filter((text) => text.trim())
+    assert.equal(words((await made(`row-${count}`, { options: { name: 'R' }, nodes: row })).read).length, 2 * count, `${count} notes`)
+    const [{ lines: [[, , go]] }] = await wordsOf([row[0]])
+    const { read } = await made(`row-${count}-card`, { options: { name: 'R' }, nodes: [...row, plainNote('card', '', { xPos: go.x - 1, width: go.width + 2, height, backgroundColor: '#ffd54f' })] })
+    assert.deepEqual([words(read).length, words(read).filter((text) => text === 'go').length], [2 * count - 1, count - 1], `${count} notes, one word covered`)
+  }
+})
+test('a letter goes with what covers it: the last of a word, a narrow one inside it, and all of which only the feet are seen', async () => {
+  for (const [text, from, to, want] of [['code7391', 7, 8, ['code739']], ['Answer:B', 7, 8, ['Answer:']], ['Kennwill', 6, 7, ['Kennwi', 'l']], ['x=5', 2, 3, ['x=']]]) for (const fontSize of [14, 24, 48]) {
+    const note = plainNote('a', text, { fontSize, textXAlign: 'left', textAlign: 'left' }), [{ lines: [[run]] }] = await wordsOf([note]), letters = run.letters()
+    const card = plainNote('card', '', { xPos: run.x + letters[from].from * run.width, width: (letters[to - 1].to - letters[from].from) * run.width, backgroundColor: '#ffd54f' })
+    const { read: [page] } = await made(`last-${fontSize}`, { options: { name: 'L' }, nodes: [note, card] })
+    assert.deepEqual(page.runs.map(({ text: some }) => some), want, `${text} at ${fontSize}`)
+    const feet = await made(`feet-${fontSize}`, { options: { name: 'L' }, nodes: [note, plainNote('card', '', { height: run.y + run.base - 0.22 * fontSize, backgroundColor: '#ffd54f' })] })
+    assert.deepEqual(feet.read.flatMap((one) => one.runs), [], `the feet of ${text} at ${fontSize}`)
+  }
+})
 test('marks, single letters and an emoji are words like others, in narrow letters and small on a wide slate', async () => {
   const say = ['one - two \u2022 four', 'a . b , c ! d', 'x_y _ z * w', 'l i ; Ship 🎉! now'], nodes = ['Roboto', 'Great Vibes', 'Oswald', 'Dancing Script'].flatMap((fontFamily, f) => say.map((text, i) => like(`m${f}-${i}`, { text, fontFamily, fontSize: 14, xPos: i * 340 + f * 0.3, yPos: f * 100 + i * 0.7, width: 330, height: 80, pageId: undefined, rotate: undefined, link: undefined })))
   for (const wide of [1400, 9000]) {
