@@ -11,7 +11,7 @@ import { Slatebox } from 'slateboxjs'
 import { Random } from 'meteor/random'
 import CONSTANTS from './constants'
 import defaultShapes from '../../ui/components/node/defaultShapes'
-import pathAtOrigin from '../../ui/components/node/pathAtOrigin'
+import pathAtOrigin, { drawsSomething } from '../../ui/components/node/pathAtOrigin'
 import utils from './utils'
 import { drawnFont } from './drawn-font.mjs'
 import { pictureCreditOf } from './picture-credit.mjs'
@@ -395,6 +395,12 @@ async function createAIConversationNode(
     let offsetX = nodeWidth + spacing // Start positioning after the main node
 
     for (const nounPath of additionalNouns) {
+      const iconPath = pathAtOrigin(
+        Slatebox.utils._transformPath(nounPath, `T${xPos + offsetX},${yPos} s.4,.4`)
+      )
+      // An icon note only for an icon that draws something: a search that found nothing gave a note with no icon,
+      // only the word "Node" (stored 'M0,0').
+      if (!drawsSomething(iconPath)) continue
       const smallNodeWidth = 90
       const smallNodeHeight = 90
       const smallNodeOpts = {
@@ -404,9 +410,7 @@ async function createAIConversationNode(
         yPos,
         width: smallNodeWidth,
         height: smallNodeHeight,
-        vectorPath: pathAtOrigin(
-          Slatebox.utils._transformPath(nounPath, `T${xPos + offsetX},${yPos} s.4,.4`)
-        ),
+        vectorPath: iconPath,
         shapeHint: 'custom',
         backgroundColor: bgColor,
         opacity: nopts.opacity,
