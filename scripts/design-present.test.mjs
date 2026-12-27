@@ -244,6 +244,22 @@ test('with a room open a design still plays by its pages, and the join card come
   } finally { globalThis.__realPlayer = null }
 })
 
+test('a room that ends while its join card is on the screen goes on to page 1, and what plays by itself plays on', async () => {
+  globalThis.__realPlayer = BasePresent
+  const slate = withRoom(await finished('business-card', 'long-leash')), page = await present(slate, { room: 'room1' }), card = slate.nodes.map(({ options }) => String(options.id)).filter((id) => isJoinCard({ id }))
+  const lit = () => globalThis.__stage.deck.steps[Math.max(0, page.now().currentView)].lit.map(String)
+  try {
+    await act(async () => page.store.set(currentPresentation, (prev) => ({ ...prev, currentView: 0, isPlaying: true }))); await settle()
+    assert.ok(lit().some((id) => card.includes(id)), 'on the card')
+    await act(async () => { page.store.set(openRoom, null) }); await settle()
+    assert.equal(globalThis.__stage.deck.steps.length, 2)
+    assert.ok(lit().length && !lit().some((id) => card.includes(id)), 'page 1, without the card')
+    assert.deepEqual([page.now().currentView, page.now().isPlaying], [0, true])
+    await act(async () => { page.store.set(openRoom, 'room1') }); await settle()
+    assert.deepEqual([globalThis.__stage.deck.steps.length, page.now().currentView, page.now().isPlaying], [3, 1, true], 'opened again: still page 1')
+  } finally { globalThis.__realPlayer = null; await page.close() }
+})
+
 test('More and the settings leave what plays as it is, so a step that plays by itself keeps its time', async () => {
   const page = await present(await finished('business-card', 'long-leash'))
   try {

@@ -521,7 +521,8 @@ const BasePresent = forwardRef(
         handleNavigate,
         startPresentation,
         handleRestart,
-        goToStep: (view) => (view > 0 ? goToView(view) : showCover()),
+        // (the way back to the start stops what plays by itself: a jump goes on playing)
+        goToStep: (view) => (view > 0 || curPresentation.isPlaying ? goToView(Math.max(0, view)) : showCover()),
       }),
       [curPresentation, initialTransform, containerRef.current]
     )
