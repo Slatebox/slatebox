@@ -319,4 +319,6 @@ test('the app keeps through its one save core, and its Versions panel reads the 
   assert.equal(source('server/slate-save.js').match(/onWrite: logSlateWrite,/g).length, 2)
   assert.match(source('server/methods/slates.js'), /versionsSeenBy\(user\._id, opts\.slateId, hasWorkshop\(slate\), emptied\)/)
   assert.match(source('imports/ui/components/slate/SlateSnapshots.jsx'), /canRestore=\{manage && !board\}/)
+  // an editor who doesn't look after the slate is answered [], which has no list in it
+  assert.match(source('imports/ui/components/slate/SlateSnapshots.jsx'), /const allSnaps = getSnaps\.snaps \?\? \[\]/)
 })

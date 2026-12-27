@@ -76,11 +76,10 @@ export default function SlateSnapshots({
           limit: snapsPerPage,
         }
       )
-      setTotalSnaps(getSnaps.count)
+      setTotalSnaps(getSnaps.count ?? 0)
       setEmptied(getSnaps.emptied === true)
       setHeld({ board: getSnaps.board === true, cards: getSnaps.cards ?? [] })
-      // let existing = cloneDeep(snapshots);
-      const allSnaps = getSnaps.snaps // [...existing, ...getSnaps.snaps];
+      const allSnaps = getSnaps.snaps ?? [] // (somebody who may only edit is given none)
       setLoading(false)
       setCounts(countsOf(allSnaps, cardsOn(getSnaps.cards ?? [])))
       setSnapshots(allSnaps)
