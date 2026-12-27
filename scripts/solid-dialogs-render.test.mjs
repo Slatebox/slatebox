@@ -262,7 +262,7 @@ test('the card of a cylinder: its height, its shape by name, and what files hold
   assert.equal(page.at.querySelector('.sb-solid-form [role=status] [data-now]').textContent, 'Pillow shows when you present. In 3D and in files it stays flat.')
   await page.draw(of(1, { solidForm: 'glass' }))
   assert.equal(page.at.querySelector('.sb-solid-form [role=status]').textContent, 'Print and cutting files leave the surface out. GLB and USDZ keep it.')
-  assert.equal(page.at.querySelector('.sb-solid-form [data-now]'), null)
+  absent(page.at, '.sb-solid-form [data-now]')
   await page.draw(of(1))
   assert.match(page.text(), /Size and place100 × 60 units/)
   // With a real size it lies flat, and the card says why and what to choose.
