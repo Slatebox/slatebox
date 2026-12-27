@@ -121,6 +121,8 @@ export function createGoogleService({
   // async ({ buffer, slateId }) -> { url, remove() } (or a bare url): a public https address Docs and
   // Slides fetch a picture from once, at insertion (they keep their own copy); removed right after.
   publishImage = null,
+  // async (userId) -> whether another sign-in (Google Classroom's) stands on the person's one Google grant to this app
+  sharesGrant = async () => false,
   onConnected = async () => {}, // async (integration): the connector service resumes its agents on every slate
   itemsFromLayout, // translate.mjs
   audit = () => {},
@@ -244,7 +246,12 @@ export function createGoogleService({
     const tokens = tokenResult(json, now())
     if (!tokens || tokens.error) refuse(422, 'google_refused', 'Google didn\'t finish the sign-in. Try again.')
     const granted = tokens.scopes.length ? tokens.scopes : [...GOOGLE_SCOPES]
+    // A sign-in Slatebox does not keep is handed back. Google ends the person's whole grant to this app then, so only when
+    // nothing else (an earlier Drive sign-in, Google Classroom) stands on it. Not known: not handed back.
+    const existing = await integrationOf(principal.userId)
+    const stands = existing ? true : await Promise.resolve().then(() => sharesGrant(principal.userId)).catch(() => true)
     const revokeNow = async () => {
+      if (stands) return
       const params = new URLSearchParams({ token: tokens.refreshToken || tokens.accessToken })
       await fetch(`${bases().oauth}/revoke`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: params.toString() }).catch(() => {})
     }
@@ -258,7 +265,7 @@ export function createGoogleService({
     if (extra.length) {
       log.warn?.(`[google] scope_wrong: Google granted scopes Slatebox did not ask for: ${extra.join(' ')}`)
       await revokeNow()
-      refuse(422, 'scope_wrong', SCOPE_WRONG('Google'))
+      refuse(422, 'scope_wrong', stands ? 'Google granted more access than Slatebox asked for, so Slatebox did not keep it. Ask your admin to check the Google app\'s setup.' : SCOPE_WRONG('Google'))
     }
     // Lasting access (a refresh token) is what lets agents and exports work later.
     if (!tokens.refreshToken) {
@@ -282,7 +289,6 @@ export function createGoogleService({
     const email = typeof about?.user?.emailAddress === 'string' && /^[^\s@]{1,64}@[^\s@]{1,190}$/.test(about.user.emailAddress) ? about.user.emailAddress : null
     const at = new Date(now())
     const tools = driveConsent()
-    const existing = await integrationOf(principal.userId)
     let integrationId = existing?._id
     if (existing) await integrations.update(existing._id, { status: 'active', auth: { kind: 'oauth', issuer: GOOGLE_ISSUER }, scopes: granted, tools, changed: null, account: email, updatedAt: at })
     else {

@@ -5,6 +5,7 @@
 // Google credentials anywhere, and no answer, row or log ever holds a Google token.
 // Run: node --import ./scripts/enterprise-resolve.mjs --test scripts/google.test.mjs
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { after, before, test } from 'node:test'
 import { startGoogleTestServer, DRIVE_FILE } from './google-test-server.mjs'
@@ -67,7 +68,7 @@ const slateFixture = () => ({
   ],
 })
 
-function makeWorld({ enabled = true, settings = null, imageBase = 'https://images.example', writes = [], renderSlate = undefined } = {}) {
+function makeWorld({ enabled = true, settings = null, imageBase = 'https://images.example', writes = [], renderSlate = undefined, sharesGrant = undefined } = {}) {
   const slate = slateFixture()
   // lin may edit through the slate's unlisted link only: a signed-in page has that right, a token never.
   const roles = { ada: 'edit', sam: 'edit', vic: 'read', lin: 'edit' }
@@ -103,6 +104,7 @@ function makeWorld({ enabled = true, settings = null, imageBase = 'https://image
       const url = `${imageBase}/${slateId}-${published.length}.png`
       return { url, remove: async () => void unpublished.push(url) }
     },
+    ...(sharesGrant && { sharesGrant }),
     onConnected: (integration) => connectors.resumeIntegration(integration),
     // The export renderer, faked: a real PDF/PNG/SVG header, and what it was asked to draw.
     renderSlate: renderSlate === undefined
@@ -191,6 +193,33 @@ test('connect refuses less or more than drive.file, and short-lived access, revo
   await refusedWith(world.google.connect(world.ada, { code: 'unknown-code' }), 'google_refused')
   assert.equal(world.credentials.rows.size, 0)
   assert.equal(world.integrations.rows.length, 0)
+})
+
+test('a Drive sign-in that is not kept is not revoked while Google Classroom or an earlier Drive sign-in stands on the same grant', async () => {
+  const codes = { 'no-scope-code': 'scope_missing', 'too-much-code': 'scope_wrong', 'online-code': 'no_offline' }
+  const taught = []
+  for (const sharesGrant of [async (userId) => { taught.push(userId); return true }, async () => { throw new Error('no answer') }]) {
+    const world = makeWorld({ sharesGrant })
+    const revoked = google.state.revoked.length
+    for (const [code, said] of Object.entries(codes)) await refusedWith(world.google.connect(world.ada, { code }), said)
+    assert.equal(google.state.revoked.length, revoked, 'Google would end Classroom with it')
+    assert.equal(world.credentials.rows.size, 0, 'and nothing of it is kept')
+    // nothing was handed back, so the words don't say so
+    await assert.rejects(world.google.connect(world.ada, { code: 'too-much-code' }), (error) => !/handed it back/.test(error.message))
+  }
+  assert.ok(taught.length && taught.every((userId) => userId === 'ada'))
+  // connected already, then connected again with the box left empty: Drive goes on
+  const world = makeWorld()
+  await world.google.connect(world.ada, { code: 'good-code' })
+  const revoked = google.state.revoked.length
+  for (const [code, said] of Object.entries(codes)) await refusedWith(world.google.connect(world.ada, { code }), said)
+  assert.equal(google.state.revoked.length, revoked)
+  assert.ok(await world.vault.tokenFor('ada', GOOGLE_ADDRESS))
+  // alone on the grant, it is handed back as before
+  await refusedWith(world.google.connect(world.sam, { code: 'no-scope-code' }), 'scope_missing')
+  assert.equal(google.state.revoked.length, revoked + 1)
+  // the app wires it to the teachers' own Classroom rows
+  assert.match(readFileSync(new URL('../enterprise/server/meteor.js', import.meta.url), 'utf8'), /sharesGrant: async \(userId\) => Boolean\(await classroomAccountsStore\.get\(userId\)\)/)
 })
 
 test('the Google card on and a configured client are each needed, on the server; no plan is (free, owner 2026-11-26)', async () => {
@@ -531,7 +560,6 @@ test('a Doc is read with only the fields that become notes; a sheet\'s quoted ce
 })
 
 test('Google not set up on this server (no client id and secret): Save to offers no Google entries, and a Google action says it is not set up instead of Google\'s "Missing required parameter client_id"', async () => {
-  const { readFileSync } = await import('node:fs')
   const source = readFileSync(new URL('../enterprise/client/GoogleIntegration.jsx', import.meta.url), 'utf8')
   // Save to is the Agent places entries now: the googledrive card shows only where Google is usable here
   // (connectors' nativeOn is google.usable(): the card on, a client id and secret, the vault key).

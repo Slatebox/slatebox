@@ -131,6 +131,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Type "Turn the rules back on" to Slatebox** and every rule of the board that an import or a move switched off is on again.
 - **No empty page while a page loads.** The Slatebox mark stays on screen, under the header, until the page itself is drawn. A slate
   from the library stood empty for up to half a second.
+- **Google Drive's sign-in broken off half way no longer ends Google Classroom.** Both stand on one permission at Google. When Drive's box is
+  left empty, Classroom and a Drive connected earlier go on working.
 - **self-host:** a `SLATEBOX_LIBRARY_TOKEN` that is not a Slatebox Cloud token is not used, and the server's log says so at the start.
 - **Large slates no longer stand still for seconds** when the buttons in the lower right corner move.
 - **The activity log keeps a person and the agent working for them apart,** with a line for each.

@@ -633,6 +633,8 @@ export function startConnectors({ via = null, isUnlocked = () => true } = {}) {
       const url = await storeImage(png, `g_${slateId}_${randomBytes(6).toString('hex')}`)
       return { url, remove: () => deleteStoredFile(storedFileKey(url)) }
     },
+    // Google Classroom's sign-in stands on the same Google grant (sharedGrant below)
+    sharesGrant: async (userId) => Boolean(await classroomAccountsStore.get(userId)),
     onConnected: (integration) => resumeGoogle(integration),
     // The Drive agent's save (save_slate_to_drive): the slate drawn here, as Export draws it (one
     // fitted Letter page, PNG at 2x), through the export lane and the person's hourly export allowance.
