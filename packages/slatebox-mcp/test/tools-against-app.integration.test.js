@@ -118,6 +118,10 @@ const { createSlateIO } = await import(new URL("server/learn/slate-io.mjs", app)
 const { createRooms } = await import(new URL("server/rooms/core.mjs", app));
 const { roomCollections, fakeCollection: roomCollection } = await import(new URL("../../scripts/rooms-test-stores.mjs", app));
 const { createRoomAsks } = await import(new URL("server/rooms/asks.mjs", app));
+// The sound of a presentation (presentations.getSound, setSound): the real store over in-memory collections. No music
+// service is set up here, so nothing is made and nothing is paid (its rules: scripts/sound-*.test.mjs).
+const { createSlateSound } = await import(new URL("server/sound/core.mjs", app));
+const { createMemoryCollection: soundRows } = await import(new URL("../../scripts/fakes/mongo-memory.mjs", app));
 // An agent's card for its person (signoffs.request, evidence.request): the real store over an in-memory collection.
 const { createPendingCards } = await import(new URL("server/pending-cards/core.mjs", app));
 // The huddle's link (huddle.link, conversational parity U4): the real core, no call open, calls configured here.
@@ -334,6 +338,10 @@ async function instance(t) {
     remove: async ({ ids }) => { const before = linkPhotos.length; for (const id of ids) linkPhotos.splice(linkPhotos.findIndex((photo) => photo._id === id), 1); return before - linkPhotos.length; },
   };
   const pictureCredit = { id: "cma:1", title: "Lighthouse", source: "The Cleveland Museum of Art", license: "CC0 1.0", licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/", page: "https://clevelandart.org/art/1" };
+  const slateSound = createSlateSound({
+    sounds: soundRows(), tracks: soundRows(), parts: soundRows(), uses: soundRows(),
+    newId: () => "track", factsOf: (_slate, user) => ({ user, owner: user, classId: null, teamHasClasses: false }),
+  });
   const registry = createAppRegistry({ infographics: true, rooms: true, photoLinks: true, deps: {
     photoLinks,
     photoAllowed: (url) => /^(\/files\/|https:\/\/files\.example\/)/.test(url),
@@ -535,6 +543,12 @@ async function instance(t) {
     createPresentation: async (request) => {
       planned.push(request);
       return { row: { ...deckRow, _id: request.preview ? null : "deck2", version: request.preview ? null : 2 }, automatic: false, reason: "" };
+    },
+    slateSound: {
+      read: (slate, userId) => slateSound.read(slate, { _id: userId }),
+      set: (slate, userId, change) => slateSound.set(slate, { _id: userId }, change),
+      make: (slate, userId, asked, how) => slateSound.make(slate, { _id: userId }, asked, how),
+      choices: (slate, userId, may) => slateSound.choices(slate, { _id: userId }, may),
     },
     instance: describer,
     accounts,
@@ -934,6 +948,20 @@ return slatebox.presence.step({ shareId: "canvas", index: 0, status: "done" })`)
   assert.ok(restyled.steps.length <= deck.steps.length + 1);
   assert.deepEqual([restyled.steps[0].layout, restyled.steps.at(-1).layout], [deck.steps[0].layout, deck.steps.at(-1).layout]);
   assert.deepEqual(restyles, [["deck1", { id: "neon" }]]);
+  // Music and sounds: off until somebody turns them on; set, and read back as it was set. Only what is named changes.
+  const quiet = await ok(`return slatebox.presentations.getSound({ shareId: "canvas" })`);
+  assert.deepEqual([quiet.on, quiet.music, quiet.level, quiet.canDescribe], [false, "own", 0, false]);
+  const { mode, ...sounding } = await ok(`return slatebox.presentations.setSound({ shareId: "canvas", on: true, piece: "morning-walk", level: -1, effects: { set: "tape", soft: 1 } })`);
+  assert.equal(mode, "save");
+  assert.deepEqual([sounding.on, sounding.piece, sounding.name, sounding.level, sounding.effects.set, sounding.effects.soft], [true, "morning-walk", "Morning walk", -1, "tape", 1]);
+  assert.deepEqual(await ok(`return slatebox.presentations.getSound({ shareId: "canvas" })`), sounding);
+  const softer = await ok(`await slatebox.presentations.setSound({ shareId: "canvas", level: -3 }); return slatebox.presentations.getSound({ shareId: "canvas", bank: true })`);
+  assert.deepEqual([softer.on, softer.piece, softer.level, softer.effects], [true, "morning-walk", -3, sounding.effects]);
+  assert.ok(softer.bank.fits.length > 0 && softer.bank.pieces.some(({ id }) => id === "morning-walk"));
+  const soundRefused = async (change) => { const out = await exec(`return slatebox.presentations.setSound({ shareId: "canvas", ${change} })`); return [out.status, out.error?.status, out.error?.code]; };
+  assert.deepEqual(await soundRefused(`piece: "no-such-piece"`), ["failed", 400, "no_piece"]);
+  assert.deepEqual(await soundRefused(`describe: "warm and slow"`), ["failed", 403, "music_off"]);
+  assert.equal((await ok(`await slatebox.presentations.setSound({ shareId: "canvas", on: false }); return slatebox.presentations.getSound({ shareId: "canvas" })`)).on, false);
   // Export (new): a slate as a PDF, PNG or SVG and its presentation as a PDF, each at a download address.
   const pdf = await ok(`return slatebox.exports.slate({ shareId: "canvas", format: "pdf", layout: "tiled", paper: "a4" })`);
   assert.equal(pdf.mimeType, "application/pdf");
