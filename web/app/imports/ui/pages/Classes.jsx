@@ -31,7 +31,7 @@ import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
 import { signedInName } from '../classes/signed-in-name.mjs'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
-import { JOINING_NOTE, bothTookNote, deleteBothNote, saidNewNote, CARD_STOPPED_LINE, LINK_RENAMED, renumberedStaffNote, sameStaffNote, CONFIRM_GONE_QUESTION, REMOVE_STOPPED_QUESTION, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, unattendedNote, cardsBeforeNote, goneNote, notPrintedNote, printQuestion, printOpenNote, PRINT_OPEN_RELOAD, heldSlatesNote, namesWaitLine, namesWaitNote, renumberedNote, sameStudentNote, madePrivateNote, PRINT_BLOCKED, PRINT_STOPPED, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
+import { JOINING_NOTE, bothTookNote, deleteBothNote, saidNewNote, CARD_STOPPED_LINE, LINK_RENAMED, renumberedStaffNote, sameStaffNote, CONFIRM_GONE_QUESTION, DISCONNECT_QUESTION, REMOVE_STOPPED_QUESTION, WORK_GOES_FOR_ALL, removeFromClassQuestion, studentSlatesLine, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, unattendedNote, cardsBeforeNote, goneNote, notPrintedNote, printQuestion, printOpenNote, PRINT_OPEN_RELOAD, heldSlatesNote, namesWaitLine, namesWaitNote, renumberedNote, sameStudentNote, madePrivateNote, PRINT_BLOCKED, PRINT_STOPPED, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
 import { plainInputAttrs, secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const ATTEST = 'My school has authorized using Slatebox for my class.'
@@ -541,7 +541,7 @@ function ClassCard({ cls, classes = [], onChanged }) {
               </Box>
               <Typography variant="caption" color="text.secondary">{s.ownAccount ? 'Has their own account' : s.joined ? 'Joined' : 'Not joined yet'}</Typography>
               {!s.ownAccount && <Button size="small" disabled={asking} onClick={() => run(() => print({ studentId: s.studentId }))}>Card</Button>}
-              {detail.source === 'manual' && <Button size="small" color="error" onClick={() => run(() => Meteor.callAsync('classes.removeStudent', { classId: cls.classId, studentId: s.studentId }))}>Remove</Button>}
+              {detail.source === 'manual' && <Button size="small" color="error" onClick={() => { if (window.confirm(removeFromClassQuestion(s.name, s))) run(() => Meteor.callAsync('classes.removeStudent', { classId: cls.classId, studentId: s.studentId })) }}>Remove</Button>}
             </Box>
           ))}
           {detail.source === 'manual' && <AddNames classId={cls.classId} onAdded={() => run(async () => {})} />}
@@ -646,6 +646,7 @@ function DeleteStudentDialog({ connectionId, student, onClose, onDeleted }) {
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{rosterStudentLine(student)}</Typography>
         <Typography variant="body2" sx={{ mb: 1 }}>{student.accounts > 1 ? deleteBothNote(student) : <>{student.name} loses access now, and their Slatebox class account, slates and answers are deleted. Certificates they earned are kept. This can&apos;t be undone.</>}</Typography>
+        <Typography variant="body2" sx={{ mb: 1 }} data-roster-delete-slates="">{studentSlatesLine(student.name, student.slates)}</Typography>
         <Typography variant="body2">The next sync does not add them again, even if your roster still lists them.</Typography>
         {problem && <Alert severity="error" sx={{ mt: 2 }}>{problem}</Alert>}
       </DialogContent>
@@ -887,7 +888,7 @@ function HeldOwnLists() {
     const note = {
       title: `${one.lists} class lists wait for you`,
       text: `${one.lists} teachers deleted their accounts ${first === last ? `on ${first}` : `between ${first} and ${last}`}. Their own class lists have ${one.students} students.`,
-      after: 'When the lists end, their students can no longer sign in, and are deleted 30 days later. Nothing ends until you say so.',
+      after: `When the lists end, their students can no longer sign in, and are deleted 30 days later. ${WORK_GOES_FOR_ALL} Nothing ends until you say so.`,
     }
     return (
       <Box key={one.key} sx={{ mb: 2 }} data-held-own-lists="">
@@ -952,7 +953,7 @@ function RosterCard({ row, onChanged }) {
           <FormControlLabel sx={rosterSwitch} control={<Switch size="small" checked={row.policy.groupWork} onChange={(e) => act('policy', () => Meteor.callAsync('rosters.setPolicy', { connectionId: row.connectionId, groupWork: e.target.checked }))} />} label="Allow group work" />
           <FormControlLabel sx={rosterSwitch} control={<Switch size="small" checked={row.policy.locked} onChange={(e) => act('policy', () => Meteor.callAsync('rosters.setPolicy', { connectionId: row.connectionId, locked: e.target.checked }))} />} label="Teachers cannot loosen this" />
           {row.scope === 'district' && <FormControlLabel sx={rosterSwitch} control={<Switch size="small" checked={row.policy.studentSignIn === true} onChange={(e) => act('policy', () => Meteor.callAsync('rosters.setPolicy', { connectionId: row.connectionId, studentSignIn: e.target.checked }))} />} label="Students 13 and over may link Google or Microsoft sign-in" />}
-          <Button size="small" color="error" sx={{ ml: '-5px' }} onClick={() => { if (window.confirm('Disconnect this roster? Its students lose access now, and their accounts, classes and work are deleted in 30 days. Teacher accounts stay.')) act('disconnect', () => Meteor.callAsync('rosters.disconnect', { connectionId: row.connectionId })) }}>Disconnect</Button>
+          <Button size="small" color="error" sx={{ ml: '-5px' }} onClick={() => { if (window.confirm(DISCONNECT_QUESTION)) act('disconnect', () => Meteor.callAsync('rosters.disconnect', { connectionId: row.connectionId })) }}>Disconnect</Button>
         </Box>
       )}
       {problem && <Alert severity="error" sx={{ mt: 1 }}>{problem}</Alert>}

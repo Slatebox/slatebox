@@ -175,6 +175,10 @@ test('an answer that is missing or incomplete is unread, never 0 slates', () => 
   assert.doesNotMatch(removalPlan(null, { reason: 'Mongo exploded', error: 500 }).message, /Mongo/)
   assert.equal(slatesLine(0, 'Design'), 'They own no slates in Design.')
   assert.match(slatesLine(1, 'Design'), /^The 1 slate they own in Design is deleted/)
+  // a student's: whoever worked on them
+  assert.equal(slatesLine(1, 'Design', 'student'), 'The 1 slate they own in Design is deleted for everyone, also the notes classmates added.')
+  assert.equal(slatesLine(3, 'Design', 'student'), 'The 3 slates they own in Design are deleted for everyone, also the notes classmates added.')
+  assert.equal(slatesLine(0, 'Design', 'student'), 'They own no slates in Design.')
   assert.match(accountLine('deleted'), /permanently deleted/)
   assert.equal(accountLine('kept', 'Design'), 'Their Slatebox account stays, and so do the slates they made outside Design.')
   // a self-hosted server: one that is turned off stays off

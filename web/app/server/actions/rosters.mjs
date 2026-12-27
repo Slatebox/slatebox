@@ -385,7 +385,7 @@ export const rostersStudents = defineAction({
     type: 'object',
     properties: {
       total: { type: 'integer' },
-      students: { type: 'array', items: { type: 'object', properties: { studentId: { type: 'string' }, name: { type: 'string' }, grade: { type: ['string', 'null'] }, classes: { type: 'array', items: { type: 'string' } }, archived: { type: 'boolean' }, accounts: { type: 'integer', description: 'Only for a student who has more than one account: how many go when they are deleted.' }, slates: { type: 'integer', description: 'How many slates are in those accounts.' } }, required: ['studentId', 'name'] } },
+      students: { type: 'array', items: { type: 'object', properties: { studentId: { type: 'string' }, name: { type: 'string' }, grade: { type: ['string', 'null'] }, classes: { type: 'array', items: { type: 'string' } }, archived: { type: 'boolean' }, accounts: { type: 'integer', description: 'Only for a student who has more than one account: how many go when they are deleted.' }, slates: { type: 'integer', description: 'How many slates they own, in all their accounts: these go with the student.' } }, required: ['studentId', 'name'] } },
     },
     required: ['total', 'students'],
   },

@@ -198,6 +198,9 @@ test('whoever oversees a roster finds its students by name and deletes one; nobo
   const at = new URL(card.link)
   const { cardId, secret } = readClassLink(at.pathname, at.hash)
   const { userId } = await w.roster.service.signInWithCard({ cardId, secret })
+  // how many slates go with them, for the window that asks
+  for (const _id of ['m1', 'm2']) await w.roster.stores.slates.insertOne({ _id, shareId: _id, userId, options: { name: 'Mine' } })
+  assert.deepEqual((await list()).students.map((s) => [s.name, s.slates]), [['Ann B.', 2], ['Bo C.', 0]])
   assert.deepEqual(await w.as('rosters.deleteStudent', { connectionId: w.connectionId, studentId: w.studentId }), { deleted: true, mode: 'save' })
   assert.deepEqual(w.roster.deleted, [userId])
   assert.deepEqual((await list()).students.map((s) => s.name), ['Bo C.'])

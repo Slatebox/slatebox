@@ -7,7 +7,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, classLine, copyTargets, itNote, newVerifier, readClassLink, readFragment, signInProblem, startUrl, SIGNIN_PROBLEMS } from '../web/app/imports/ui/classes/school-signin.mjs'
+import { DISCONNECT_QUESTION, removeFromClassQuestion, studentSlatesLine, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, classLine, copyTargets, itNote, newVerifier, readClassLink, readFragment, signInProblem, startUrl, SIGNIN_PROBLEMS } from '../web/app/imports/ui/classes/school-signin.mjs'
+import { CLASSES_END } from '../web/app/imports/ui/components/teams/team-settings-model.mjs'
 import { createSchoolSignIn, redirectUriOf, schoolProviders } from '../web/app/server/roster/school-signin.mjs'
 import { cleverEnabled, isCleverEnabled, setCleverEnabled, setRosterVendorApps, rosterVendorApps } from '../web/app/server/roster/vendor-apps.mjs'
 
@@ -181,9 +182,28 @@ test('the delete question says what goes and what stays: certificates are kept',
   const page = read('web/app/imports/ui/pages/Classes.jsx')
   const dialog = page.slice(page.indexOf('function DeleteStudentDialog'))
   assert.match(dialog, /slates and answers are deleted\. Certificates they earned are kept\. This can&apos;t be undone\./)
+  assert.match(dialog, /\{studentSlatesLine\(student\.name, student\.slates\)\}/)
   // the steps of the removal name no certificate store
   assert.doesNotMatch(read('web/app/server/roster/student-removal.mjs').replace(/^\/\/.*$/gm, ''), /certificate/i)
   assert.doesNotMatch(read('web/app/server/methods/account-rows.js'), /certificate/i)
+})
+
+test('every button that deletes a student, now or in 30 days, says that the slates they own go for everyone', () => {
+  assert.equal(studentSlatesLine('Maya R.', 3), 'The 3 slates Maya R. owns are deleted for everyone, also the notes classmates added.')
+  assert.equal(studentSlatesLine('Maya R.', 1), 'The 1 slate Maya R. owns is deleted for everyone, also the notes classmates added.')
+  assert.equal(studentSlatesLine('Maya R.', 0), 'Maya R. owns no slates.')
+  assert.equal(studentSlatesLine('Maya R.'), 'Slates Maya R. owns are deleted for everyone, also the notes classmates added.', 'a server that does not say how many')
+  const words = /A slate (a student owns|they own) is deleted for everyone then, also the notes classmates added\./
+  for (const said of [DISCONNECT_QUESTION, stoppedNote({ people: 1, of: 2 }).after, missingNote({ sourceLabel: 'ClassLink', count: 1, of: 2 }).after,
+    waitingNote({ on: '2026-12-04T10:00:00Z', peopleCount: 1, people: ['Maya R'] }).after, removeFromClassQuestion('Maya R.', { joined: true })]) assert.match(said, words)
+  // a teacher who deletes their account, and this server's administrator who lets such classes end
+  assert.match(CLASSES_END, words)
+  assert.match(read('web/app/imports/ui/pages/Classes.jsx'), /deleted 30 days later\. \$\{WORK_GOES_FOR_ALL\} Nothing ends until you say so\./)
+  // nothing of theirs is deleted here
+  for (const student of [{ ownAccount: true, joined: true }, { joined: false }]) assert.doesNotMatch(removeFromClassQuestion('Maya R.', student), /deleted/)
+  const page = read('web/app/imports/ui/pages/Classes.jsx')
+  assert.match(page, /window\.confirm\(removeFromClassQuestion\(s\.name, s\)\)\) run\(\(\) => Meteor\.callAsync\('classes\.removeStudent'/)
+  assert.match(page, /window\.confirm\(DISCONNECT_QUESTION\)\) act\('disconnect'/)
 })
 
 test('a stopped sync: the card says how many people and which classes, that it is normal at the end of a term, that nothing happens until confirmed, and what confirming does', () => {

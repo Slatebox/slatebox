@@ -104,6 +104,22 @@ export function rosterStudentLine({ grade = null, classes = [], archived = false
   return [grade && `Grade ${String(grade).replace(/^0(?=\d)/, '')}`, classes.join(', '), archived && 'Left the class'].filter(Boolean).join(' · ') || 'Not in a class'
 }
 
+/** In the window that deletes a student now. slates: how many they own; not a number from a server that does not say yet. */
+export function studentSlatesLine(name, slates) {
+  if (slates === 0) return `${name} owns no slates.`
+  const which = !Number.isInteger(slates) ? 'Slates' : `The ${howMany(slates, 'slate', 'slates')}`
+  return `${which} ${name} owns ${slates === 1 ? 'is' : 'are'} deleted for everyone, also the notes classmates added.`
+}
+/** Where students are deleted 30 days after someone confirms: how many they own by then, nobody knows yet. */
+export const WORK_GOES_FOR_ALL = 'A slate a student owns is deleted for everyone then, also the notes classmates added.'
+export const DISCONNECT_QUESTION = `Disconnect this roster? Its students lose access now, and their accounts, classes and work are deleted in 30 days. ${WORK_GOES_FOR_ALL} Teacher accounts stay.`
+/** A student taken out of a class the teacher typed. ownAccount: the account is their own, not one the class made. */
+export function removeFromClassQuestion(name, { ownAccount = false, joined = true } = {}) {
+  if (ownAccount) return `Remove ${name} from this class? They lose access to it now. Their account and their slates stay.`
+  if (!joined) return `Remove ${name} from this class? They have not joined it yet.`
+  return `Remove ${name} from this class? They lose access now, and their account and work are deleted in 30 days. A slate they own is deleted for everyone then, also the notes classmates added.`
+}
+
 /** Said after a print that made no card for people with their own account (classes.cards skipped), or ''. */
 export function ownAccountNote(skipped = []) {
   if (!skipped.length) return ''
@@ -266,7 +282,7 @@ export function stoppedNote({ people = 0, of = 0, recent = 0, classCount = 0, cl
   return {
     title: `Your roster no longer lists ${people} of ${howMany(of, 'person', 'people')}${classCount ? ` in ${howMany(classCount, 'class', 'classes')}` : ''}`,
     text: `${recent ? `${howMany(recent, 'more person', 'more people')} left in the last 7 days. ` : ''}This is normal at the end of a term. Everyone${recent ? ' else' : ''} still has their place, and nothing is removed or deleted until you confirm. New people and classes still come in.`,
-    after: 'When you confirm, they leave these classes at once. Students left with no class, and classes that are gone, are deleted with their work 30 days later, unless the roster lists them again. Teachers keep their accounts. If the term is not over, leave this: it clears when your roster lists them again.',
+    after: `When you confirm, they leave these classes at once. Students left with no class, and classes that are gone, are deleted with their work 30 days later, unless the roster lists them again. ${WORK_GOES_FOR_ALL} Teachers keep their accounts. If the term is not over, leave this: it clears when your roster lists them again.`,
     classes: classes.map((cls) => `${cls.name}: ${howMany(cls.people, 'person', 'people')}`),
     more: Math.max(0, classCount - classes.length),
   }
@@ -278,7 +294,7 @@ export const REMOVE_STOPPED_QUESTION = 'Confirm that your roster is right? They 
 export const missingNote = ({ sourceLabel, count, of, names = [] }) => ({
   title: `${sourceLabel} no longer lists ${count} of ${howMany(of, 'district', 'districts')}`,
   text: 'They are still connected. If they come back on the list, this clears by itself.',
-  after: 'When you confirm, they are disconnected: their students lose access now, and their accounts, classes and work are deleted in 30 days. Teachers keep their accounts.',
+  after: `When you confirm, they are disconnected: their students lose access now, and their accounts, classes and work are deleted in 30 days. ${WORK_GOES_FOR_ALL} Teachers keep their accounts.`,
   lines: names,
   more: Math.max(0, count - names.length),
 })
@@ -294,7 +310,7 @@ export function waitingNote(waiting, { disconnected = false } = {}, dayOf = dayT
   return {
     title: disconnected ? `This roster is disconnected: ${whoAnd(waiting)}` : `No longer in your roster: ${whoAnd(waiting)}`,
     text: `They have had no access since ${dayOf(waiting.on)}. Their accounts and work are kept, and nothing is deleted until you confirm.`,
-    after: `When you confirm, they are deleted with their work 30 days later. Teachers keep their accounts. Anyone who had an account of their own keeps it. If they went by mistake, put them back: they have their places and work again at once.${sharesNote(waiting)}`,
+    after: `When you confirm, they are deleted with their work 30 days later. ${WORK_GOES_FOR_ALL} Teachers keep their accounts. Anyone who had an account of their own keeps it. If they went by mistake, put them back: they have their places and work again at once.${sharesNote(waiting)}`,
     ...namesOf(waiting),
   }
 }

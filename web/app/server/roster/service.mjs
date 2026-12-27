@@ -2079,17 +2079,18 @@ export function createRosterService({ stores: allStores, io: server }) {
       .sort((a, b) => a.name.localeCompare(b.name) || String(a.row.externalId).localeCompare(String(b.row.externalId)))
     const shown = found.slice(0, STUDENTS_SHOWN)
     const list = shown.length ? await classes.find({ connectionId: connection._id, studentIds: { $in: shown.map(({ row }) => row.externalId) } }).toArray() : []
-    // what goes with a student who has two accounts, said before they are deleted
+    // what goes with a student, said before they are deleted (deleteStudent): how many slates they own, and their accounts when
+    // they have more than one
     const others = await afterAll.others(connection, shown.map(({ row }) => row))
-    const goes = new Map()
-    for (const { row } of shown) {
-      const ids = [row.userId, ...(others.get(row._id) || [])].filter(Boolean)
-      if (ids.length > 1) goes.set(row._id, { accounts: ids.length, slates: await slates.countDocuments({ userId: { $in: ids } }) })
-    }
+    const accounts = new Map(shown.map(({ row }) => [row._id, [row.userId, ...(others.get(row._id) || [])].filter(Boolean)]))
+    const owners = [...new Set([...accounts.values()].flat())]
+    const owned = new Map()
+    if (slates && owners.length) for (const { userId } of await slates.find({ userId: { $in: owners } }, { projection: { _id: 0, userId: 1 } }).toArray()) owned.set(userId, (owned.get(userId) || 0) + 1)
     return {
       total: found.length,
       students: shown.map(({ row, name }) => ({
-        ...goes.get(row._id),
+        ...(accounts.get(row._id).length > 1 && { accounts: accounts.get(row._id).length }),
+        ...(slates && { slates: accounts.get(row._id).reduce((sum, id) => sum + (owned.get(id) || 0), 0) }),
         studentId: row.externalId, name, grade: row.grade || null, archived: Boolean(row.archivedAt),
         classes: list.filter((cls) => !cls.archivedAt && (cls.studentIds || []).includes(row.externalId)).map((cls) => cls.name).sort(),
       })),

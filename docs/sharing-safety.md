@@ -86,7 +86,7 @@ If the server stops while someone is being removed or is leaving, it finishes th
 of being back. Until a removal has ended their membership, they are still in the member list.
 
 Two kinds of account are deleted with the removal: a student account a school made, with the slates it owns in the
-team, and an account the team's invitation or its company directory made that nobody ever signed in to and that owns
+team (for everyone, also the notes classmates added to them), and an account the team's invitation or its company directory made that nobody ever signed in to and that owns
 nothing. An account from before Slatebox kept track of this always stays. The dialog says so, and that can't be undone.
 
 Someone who was removed can be invited again with the same address. They sign in to the account they have and accept the
