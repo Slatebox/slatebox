@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import test from 'node:test'
+import { slateNamesWritten } from './slate-names.mjs'
 import { leftOut, listedFields, listedSlate } from '../web/app/server/team-export/fields.mjs'
 import { slateContent } from '../web/app/server/team-export/format.mjs'
 
@@ -124,4 +125,17 @@ test('every setting the server stores on a slate is one an import takes, sets ag
     return false
   }
   assert.deepEqual([...names].filter((name) => !said(name) && !refused.has(name) && !notes.has(name)), [], 'add it to server/team-export/fields.mjs, or a team that moves loses it')
+})
+
+test('every name the server writes at the top of a slate is one an import takes, sets again, or refuses on purpose', () => {
+  // who holds it here, the library's and the class's own marks, and what an agent already did: this server trusts them, so no file may say them
+  const refused = new Set(['library', 'classCopy', 'held', 'heldOwnerId', 'formerOwnerId', 'leftFrom', 'lastNativeCanvasProposal'])
+  const names = slateNamesWritten(new URL('../web/app/server/', import.meta.url))
+  for (const known of ['nodes', 'options', 'lastSaved', 'projectId', 'previewHid', 'solidGone', 'roomTime']) assert.ok(names.has(known), `the search finds ${known}`)
+  const said = (name) => ['x', true, 1, {}, []].some((value) => {
+    const left = leftOut()
+    return name in listedFields('slates', { [name]: value }, left.add) || !left.list().length
+  })
+  assert.deepEqual([...names].filter((name) => !said(name) && !refused.has(name)).sort(), [], `decide in server/team-export/fields.mjs what an import does with it. If it is this server's own and no part of what
+the slate holds, it goes into NOT_IN_A_FILE (format.mjs) too, never into another list there: a server from before counts it in the slate's hash and leaves the slate out`)
 })

@@ -98,6 +98,9 @@ server does not know, is refused with "update this server to the latest Slatebox
 again" (`version_unknown`, `section_unknown`). A file older than the server reads is refused with
 `version_too_old`. Slatebox Cloud is updated first, so it reads files from any older server.
 
+Files exported by 2.71.0 up to 2.82.0 aren't read whole by servers older than 2.71.0: slates are left out. Update that
+server first, or export the team again with a newer one.
+
 ## Teams with student accounts
 
 A team with student accounts, or with accounts made by a school's roster, can't be moved yet. Neither end takes it, and

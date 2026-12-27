@@ -156,13 +156,18 @@ export const createHashHex = (text) => createHash('sha256').update(text).digest(
 
 export const canonicalJson = (value) => JSON.stringify(canonical(value ?? null))
 
+// This server's own names for a slate, which every import drops: the project it sits in (an export carries no projects), and
+// what this server remembers of removed notes and of its room (common/older-page-saves.mjs). An export leaves them out
+// (export-core.mjs): a server from before one of them was made counts it in the slate's hash, finds another hash than the file
+// says, and leaves the slate out. A name from after 2.82 is kept out by SLATE_HIDDEN (presentation-private.mjs) instead, and stays
+// in the hash: a server put back to an older version still counts it. Neither goes into another list below.
+export const NOT_IN_A_FILE = ['projectId', 'solidGone', 'roomTime']
 // What a slate holds, apart from who owns it, where it lives and when it was saved: the part an
 // export and an import must keep the same. Files are named by their content, so a slate whose
-// pictures moved to new addresses hashes the same.
-// projectId: the project a slate sits in is this server's (an export carries no projects).
-export const IDENTITY_FIELDS = ['_id', 'shareId', 'userId', 'orgId', 'created', 'lastSaved', 'revision', 'recentTouches', 'solidGone', 'roomTime', 'teamImportId', 'importedVisibility', 'importedFrom', 'projectId']
+// pictures moved to new addresses hashes the same. These lists stay as they are: servers people run count by them.
+export const IDENTITY_FIELDS = ['_id', 'shareId', 'userId', 'orgId', 'created', 'lastSaved', 'revision', 'recentTouches', 'teamImportId', 'importedVisibility', 'importedFrom', ...NOT_IN_A_FILE]
 // options.shareId repeats the slate's share address, which a move changes.
-const OPTION_IDENTITY = ['id', 'shareId', 'isPrivate', 'isPublic', 'isUnlisted', 'searchName', 'searchText', 'searchDescription']
+export const OPTION_IDENTITY = ['id', 'shareId', 'isPrivate', 'isPublic', 'isUnlisted', 'searchName', 'searchText', 'searchDescription']
 
 // Every string in value, passed through fn, at any depth.
 export function mapStrings(value, fn, depth = 0) {
@@ -202,9 +207,9 @@ export const OPTION_FLAGS = ['isTemplate', 'templateApproved', 'isFeatured', 'is
 // A link to another slate is content, but its address is not: it changes when the slate moves.
 const canvasLink = (url) => url.replace(/\/canvas\/[A-Za-z0-9_-]{1,80}(?=$|[/?#])/, '/canvas/*')
 
-export function slateContent(slate, fileName = (url) => url, { keepOptionShareId = false } = {}) {
+export function slateContent(slate, fileName = (url) => url, { keepOptionShareId = false, keep = [] } = {}) {
   const rest = { ...slate }
-  for (const field of [...IDENTITY_FIELDS, ...SLATE_FLAGS]) delete rest[field]
+  for (const field of [...IDENTITY_FIELDS, ...SLATE_FLAGS]) if (!keep.includes(field)) delete rest[field]
   if (rest.options && typeof rest.options === 'object') {
     rest.options = { ...rest.options }
     for (const field of [...OPTION_IDENTITY, ...OPTION_FLAGS]) if (!(keepOptionShareId && field === 'shareId')) delete rest.options[field]
@@ -218,11 +223,12 @@ export function contentHash(slate, fileName) {
   return createHashHex(canonicalJson(slateContent(slate, fileName)))
 }
 
-// Does a slate as received match the hash its exporter wrote? A server whose exporter kept
-// options.shareId in the content wrote that hash; it is taken too, so an archive from either reads.
+// Does a slate as received match the hash its exporter wrote? Two other ways of counting are taken too, so an archive from
+// any server reads: with options.shareId in the content, as the first ones did, and with the names that came in 2.71, as a
+// server put back to a version from before them does (its slates still hold them).
 export function matchesContentHash(slate, fileName, hash) {
-  if (contentHash(slate, fileName) === hash) return true
-  return createHashHex(canonicalJson(slateContent(slate, fileName, { keepOptionShareId: true }))) === hash
+  return [{}, { keepOptionShareId: true }, { keep: ['solidGone', 'roomTime'] }]
+    .some((how) => createHashHex(canonicalJson(slateContent(slate, fileName, how))) === hash)
 }
 
 

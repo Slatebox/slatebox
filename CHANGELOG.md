@@ -41,6 +41,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **On a phone, Ask Slatebox shows the ways to go on when something needs Slatebox Pro or a balance.** The buttons are in sight as soon as
   it says so, and the welcome line gives its room to the conversation once you have said something.
 - **What is made from a class slate follows the class slate's rules for pictures,** as a copy of the slate already did.
+- **An export of your team can be imported by an older server again.** Files exported by 2.71.0 up to the version before this one
+  aren't read whole by servers older than 2.71.0: slates are left out. Update that server first, or export the team again.
 - **No empty page while a page loads.** The Slatebox mark stays on screen, under the header, until the page itself is drawn. A slate
   from the library stood empty for up to half a second.
 - **self-host:** a `SLATEBOX_LIBRARY_TOKEN` that is not a Slatebox Cloud token is not used, and the server's log says so at the start.

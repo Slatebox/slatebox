@@ -9,7 +9,7 @@
 import { itemMark } from '../classroom/class-mark.mjs'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
-import { LIMITS, ROSTER_STAYS, STUDENTS_STAY, canonicalJson, contentHash, scrubSecrets, uploadKey, urlsIn } from './format.mjs'
+import { LIMITS, NOT_IN_A_FILE, ROSTER_STAYS, STUDENTS_STAY, canonicalJson, contentHash, scrubSecrets, uploadKey, urlsIn } from './format.mjs'
 import { decodeUseKeys } from '../methods/ai/connection-store.mjs'
 import { activeMemberships, asMemberOf, withMembers } from '../teams/memberships.mjs'
 import { isClassesTeamDoc } from '../teams/classes-team.mjs'
@@ -199,6 +199,7 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
       const slate = await db.slates.findOne({ _id: id }, { projection: SLATE_HIDDEN })
       if (!slate) continue
       const doc = scrubSecrets(slate)
+      for (const name of NOT_IN_A_FILE) delete doc[name]
       Object.assign(doc, await searchOff({ slateId: id }))
       if (jsonBytes(doc) > limits.slateBytes) {
         skipped.push({ s: 'slates', id, reason: 'too_large' })

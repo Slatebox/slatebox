@@ -8,12 +8,12 @@ import assert from 'node:assert/strict'
 import { projectWorld } from './project-test-stores.mjs'
 import { Buffer } from 'node:buffer'
 import { createRequire } from 'node:module'
-import { generateKeyPairSync } from 'node:crypto'
+import { createHash, generateKeyPairSync } from 'node:crypto'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import express from 'express'
 import { memoryDb } from './team-export-store.mjs'
 import { readArchive, writeArchive } from '../web/app/server/team-export/archive.mjs'
-import { LIMITS, contentHash } from '../web/app/server/team-export/format.mjs'
+import { IDENTITY_FIELDS, LIMITS, NOT_IN_A_FILE, OPTION_FLAGS, OPTION_IDENTITY, SLATE_FLAGS, contentHash } from '../web/app/server/team-export/format.mjs'
 import { createTeamExporter } from '../web/app/server/team-export/export-core.mjs'
 import { createTeamImporter, isPublicEndpoint } from '../web/app/server/team-export/import-core.mjs'
 import { createTeamTransfer, createTicketStore } from '../web/app/server/team-export/transfer.mjs'
@@ -308,6 +308,68 @@ test('an export holds everything the team owns and no secret', async () => {
   // The sections come in the order the format lists.
   const order = records.filter((record) => record.t === 'doc').map((record) => record.s)
   assert.deepEqual([...new Set(order)], ['team', 'members', 'index', 'slates', 'versions', 'events', 'comments', 'presentations', 'presentationChats', 'links', 'settings', 'ai', 'tokens'])
+})
+
+// A slate's hash as a server from before 2.71 counts it, copied from its format.mjs (projectId left out of the list too, as
+// before 2.2). Such servers run at people's own places and leave out each slate whose hash they don't find again, so this
+// copy never changes with the code.
+function hashOfAnOlderServer(slate, fileName) {
+  const top = ['_id', 'shareId', 'userId', 'orgId', 'created', 'lastSaved', 'revision', 'recentTouches', 'teamImportId', 'importedVisibility', 'importedFrom',
+    'isTemplate', 'isFeatured', 'featured', 'featuredOn', 'templateApproved', 'isCommunity', 'library', 'libraryOrigin']
+  const settings = ['id', 'shareId', 'isPrivate', 'isPublic', 'isUnlisted', 'searchName', 'searchText', 'searchDescription', 'isTemplate', 'templateApproved', 'isFeatured', 'isCommunity']
+  const without = (value, names) => Object.fromEntries(Object.entries(value).filter(([name]) => !names.includes(name)))
+  const rest = Object.fromEntries(Object.entries(without(slate, top)).filter(([name]) => !/^search[A-Z]/.test(name)))
+  if (rest.options) rest.options = without(rest.options, settings)
+  const address = (url) => fileName(url).replace(/\/canvas\/[A-Za-z0-9_-]{1,80}(?=$|[/?#])/, '/canvas/*')
+  const sorted = (value) => {
+    if (typeof value === 'string') return value.replace(/https?:\/\/[^\s"'<>()\\]+/g, address)
+    if (Array.isArray(value)) return value.map(sorted)
+    if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map((name) => [name, sorted(value[name])]))
+    return value
+  }
+  return createHash('sha256').update(JSON.stringify(sorted(rest))).digest('hex')
+}
+
+test('a server from before a name was made takes every slate: the file holds none of this server\'s own names, and the hash is the one that server counts', async () => {
+  const world = seed()
+  const full = world.db.slates.rows.get('slateA1')
+  // every name a list here leaves out of the hash, so one added to a list later is in it as well
+  for (const name of [...IDENTITY_FIELDS, ...SLATE_FLAGS]) full[name] ??= name === 'solidGone' ? [{ id: 'n9', solidKind: 'cut', solidDepth: 6 }] : 5
+  for (const name of [...OPTION_IDENTITY, ...OPTION_FLAGS]) full.options[name] ??= 'x'
+  const { bytes } = await exportBytes(world, world.A)
+  const { records } = await lines(bytes)
+  const files = new Map(records.filter((record) => record.t === 'file').map((record) => [record.d.url, 'sbx-file:' + record.d.sha256]))
+  const slates = records.filter((record) => record.s === 'slates')
+  assert.equal(slates.length, 2)
+  for (const { d, h } of slates) {
+    assert.deepEqual(NOT_IN_A_FILE.filter((name) => name in d), [], d.options.name)
+    assert.equal(hashOfAnOlderServer(d, (url) => files.get(url) ?? url), h, `${d.options.name}: an older server would leave it out. This server's own names go into NOT_IN_A_FILE (format.mjs)`)
+  }
+  assert.deepEqual([slates[0].d.nodes, slates[0].d.creative], [full.nodes, full.creative], 'what the slate holds is all there')
+})
+
+test('a file from a server put back to a version from before 2.71, comes in whole; one changed word and the slate is refused', async () => {
+  const world = seed()
+  Object.assign(world.db.slates.rows.get('slateA1'), { projectId: 'theirs', roomTime: 1766000000000, solidGone: [{ id: 'n9', solidKind: 'cut' }] })
+  const exporter = createTeamExporter({ db: world.db, cloudUrl: CLOUD, readFile: async () => null })
+  const file = async (change = (d) => d) => {
+    async function* records() {
+      for await (const record of exporter.records(world.A)) {
+        if (record.s !== 'slates') { yield record; continue }
+        const d = { ...record.d, ...(record.d._id === 'slateA1' && { roomTime: 1766000000000, solidGone: [{ id: 'n9', solidKind: 'cut' }] }) }
+        yield { ...record, d: change(structuredClone(d)), h: hashOfAnOlderServer(d, (url) => url) }
+      }
+    }
+    return collect(writeArchive(records(), { head: { createdAt: 'now', source: { instance: APP, team: 'x' } } }))
+  }
+  const whole = seed()
+  const { report } = await importerFor(whole).importArchive(readArchive(from(await file())), { actorUserId: whole.root })
+  assert.deepEqual([report.sections.slates, report.skipped.filter((row) => row.section === 'slates')], [{ created: 2, skipped: 0 }, []])
+  const landed = [...whole.db.slates.rows.values()].filter((row) => row.teamImportId)
+  assert.deepEqual(landed.filter((row) => NOT_IN_A_FILE.some((name) => name in row)), [], 'and none of that server\'s own names is stored here')
+  const touched = seed()
+  const other = await importerFor(touched).importArchive(readArchive(from(await file((d) => { if (d._id === 'slateA1') d.nodes[0].options.text = d.nodes[0].options.text.replace('Ship', 'Skip'); return d }))), { actorUserId: touched.root })
+  assert.deepEqual([other.report.sections.slates, other.report.skipped.filter((row) => row.section === 'slates')], [{ created: 1, skipped: 1 }, [{ section: 'slates', id: 'slateA1', reason: 'hash_mismatch' }]])
 })
 
 test('isolation: one team\'s export never holds another team\'s slates, comments, files, people or keys', async () => {
