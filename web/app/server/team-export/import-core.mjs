@@ -112,6 +112,10 @@ export function isPublicEndpoint(baseUrl) {
   return true
 }
 
+const originOf = (address) => {
+  try { return new URL(address).origin } catch { return null }
+}
+
 // How long to wait before a file is tried again when the server was too busy to read it.
 const FILE_RETRY_MS = [2000, 10_000, 30_000]
 
@@ -119,6 +123,7 @@ const FILE_RETRY_MS = [2000, 10_000, 30_000]
  * db: driver collections { organizations, users, permissions, slates, events, snapshots, comments,
  *     presentations, presentationChats, slateAccess, orgSettings, providerKeys, aiChoices,
  *     imports, importMap }
+ * home(): this server's own address (https://host), which links between the imported slates get.
  * createSlate(row, actor): stores a new slate (the save core's create).
  * classifyFile(bytes, ext) → { body, ext, type } | null. storeFile({ body, ext, type, ownerUserId })
  * → { url, key }. deleteFile(key).
@@ -135,6 +140,7 @@ const FILE_RETRY_MS = [2000, 10_000, 30_000]
  */
 export function createTeamImporter({
   db,
+  home,
   newId,
   newShareId,
   newAccessKey,
@@ -156,6 +162,7 @@ export function createTeamImporter({
   joining = async () => {},
   now = Date.now,
 }) {
+  if (typeof home !== 'function') throw new Error('createTeamImporter needs home(), the address its slates are opened at')
   const TAGGED = ['organizations', 'users', 'permissions', 'slates', 'snapshots', 'comments', 'presentations', 'presentationChats', 'slateAccess', 'orgSettings', 'providerKeys', 'aiChoices', ...(db.libraryItems ? ['libraryItems'] : [])]
 
   async function removeWritten(importId) {
@@ -264,14 +271,53 @@ export function createTeamImporter({
             report.links.rewritten += 1
             return moved
           }
-          const canvas = /\/canvas\/([A-Za-z0-9_-]{1,80})(?=$|[/?#])/.exec(url)
-          if (canvas && shareIds.has(canvas[1])) {
+          // a slate of this archive, at the address of the server it came from: it is opened here now
+          const canvas = /^(https?:\/\/[^/?#]+)\/canvas\/([A-Za-z0-9_-]{1,80})(?=$|[/?#])/i.exec(url)
+          if (canvas && shareIds.has(canvas[2]) && originOf(canvas[1]) === originOf(head?.source?.instance)) {
+            const shareId = shareIds.get(canvas[2])
+            const here = `${originOf(home())}/canvas/${shareId}${url.slice(canvas[0].length)}`
+            linked.set(here, { url, shareId })
             report.links.rewritten += 1
-            return url.replace('/canvas/' + canvas[1], '/canvas/' + shareIds.get(canvas[1]))
+            return here
           }
           return undefined
         })
       })
+    // Which slates came is known at the end. A link to one that was left out is again what it was: it opens the copy on the
+    // server it came from. A slate under one that was left out stands on its own.
+    const linked = new Map() // an address written here -> { url, shareId }: what it was, and the slate it opens
+    const unlinkLeftOut = async () => {
+      const from = originOf(head?.source?.instance)
+      const gone = new Map([...shareIds].filter(([, shareId]) => !arrived.has(shareId)).map(([was, shareId]) => [shareId, was]))
+      if (!gone.size) return
+      const back = (value, depth = 0) => {
+        if (depth > 80) return value
+        if (typeof value === 'string') return replaceUrls(value, (url) => {
+          const link = linked.get(url)
+          if (!link || !gone.has(link.shareId)) return undefined
+          report.links.rewritten -= 1
+          return link.url
+        })
+        if (Array.isArray(value)) return value.map((item) => back(item, depth + 1))
+        if (!isPlain(value)) return value
+        if (value.type === 'externalSlate' && gone.has(value.data)) return { ...value, type: 'url', data: from ? `${from}/canvas/${gone.get(value.data)}` : '', ...(!from && { show: false }) }
+        return Object.fromEntries(Object.entries(value).filter(([key, item]) => !(key === 'up' && isPlain(item) && gone.has(item.shareId))).map(([key, item]) => [key, back(item, depth + 1)]))
+      }
+      const names = [...gone.keys()]
+      for (const name of ['slates', 'snapshots', 'comments', 'presentations', 'presentationChats', 'orgSettings', ...(db.libraryItems ? ['libraryItems'] : [])]) {
+        for await (const row of db[name].find({ teamImportId: importId })) {
+          const set = {}
+          for (const [key, value] of Object.entries(row)) {
+            const text = typeof value === 'string' ? value : isPlain(value) || Array.isArray(value) ? JSON.stringify(value) : ''
+            if (!names.some((shareId) => text.includes(shareId))) continue
+            if (name !== 'snapshots' || key !== 'snapshot') { set[key] = back(value); continue }
+            // a version is a whole slate kept as one string (versions, below)
+            try { set[key] = JSON.stringify(back(JSON.parse(value))) } catch { set[key] = back(value) }
+          }
+          if (Object.keys(set).length) await db[name].updateOne({ _id: row._id }, { $set: set })
+        }
+      }
+    }
     const checkDoc = (sectionName, doc, maxBytes = limits.docBytes) => {
       if (!isPlain(doc)) return 'invalid'
       if (Buffer.byteLength(JSON.stringify(doc), 'utf8') > maxBytes) return 'too_large'
@@ -748,6 +794,7 @@ export function createTeamImporter({
           digest = typeof verified.end?.digest === 'string' ? verified.end.digest : null
           if (!report.team) throw new ImportError(422, 'team_missing', 'The archive has no team.')
           await settleOwner()
+          await unlinkLeftOut()
           report.source = {
             instance: shortText(head?.source?.instance, 300),
             team: shortText(head?.source?.team, 120),

@@ -160,7 +160,9 @@ The file is treated as hostile.
     how many quizzes arrived without them. Ask an agent on the old server for them (`learn.getKey`), have
     it set them on the new slate (`learn.setKey`), and switch the rules on. It needs someone who can edit
     both slates.
-  - Links between imported slates and to imported files are rewritten.
+  - Links between imported slates open them on this server, and links to imported files its own copies.
+    A link to a slate that was left out keeps its address, so it opens the slate on the server it came
+    from. Links to other sites stay as they are.
   - Versions are read as slates: the ids and links inside them are rewritten, and each names its
     new slate and share address. Restoring a version keeps the open slate's own id and share
     address.

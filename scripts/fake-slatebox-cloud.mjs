@@ -104,6 +104,7 @@ export async function startFakeCloud({ port = 0, signer = testSigner(), trialDay
   let n = 0
   const importer = createTeamImporter({
     db,
+    home: () => origin,
     newId: () => 'C' + String(++n).padStart(16, '0'),
     newShareId: async () => 'c' + String(++n).padStart(9, '0'),
     newAccessKey: async () => 'k' + String(++n).padStart(9, '0'),

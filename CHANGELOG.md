@@ -98,6 +98,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A quiz you can edit shows its question.** Only its columns and answer cards were on the slate, and nothing said what was asked. The
   question now stands in a strip above the board, with what each column means.
 - The label of a note that opens another slate no longer says "0 notes" for a slate with only a quiz or another board.
+- **After a team is moved or imported, a link from one of its slates to another opens that slate on the new server.** It pointed to the
+  old server, at an address that isn't there.
 - **An agent adds an icon beside a heading only when it found one that draws.** Before, an icon search that found nothing
   still left a small note with no icon, showing only the word "Node". A heading whose icon was not found takes the slate's
   shape, or a plain rounded box, instead of no outline at all.

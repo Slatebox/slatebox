@@ -166,7 +166,7 @@ function selfHostedServer() {
   const closed = new Set() // slates the administrator may not open now
   const transfer = createTeamTransfer({
     exporter: createTeamExporter({ classCopyMark: async () => ({}), db, cloudUrl: `${origin}/files`, readFile: async (key) => files.get(key) ?? null }),
-    importer: createTeamImporter({ db, newId: () => 'S' + String(++n).padStart(16, '0'), newShareId: async () => 's' + String(++n).padStart(9, '0'), newAccessKey: async () => 'k' + String(++n), createSlate: (row) => db.slates.insertOne(row), classifyFile: (bytes, ext) => classifyUpload(bytes, 'file.' + ext), storeFile: async () => ({}), deleteFile: async () => {}, validateBoard: validateWorkshop, teamClaims: ['admin'], aiProviders: [] }),
+    importer: createTeamImporter({ db, home: () => origin, newId: () => 'S' + String(++n).padStart(16, '0'), newShareId: async () => 's' + String(++n).padStart(9, '0'), newAccessKey: async () => 'k' + String(++n), createSlate: (row) => db.slates.insertOne(row), classifyFile: (bytes, ext) => classifyUpload(bytes, 'file.' + ext), storeFile: async () => ({}), deleteFile: async () => {}, validateBoard: validateWorkshop, teamClaims: ['admin'], aiProviders: [] }),
     tickets: createTicketStore({ collection: db.tickets }),
     loadUser: (id) => db.users.findOne({ _id: id }),
     isTeamAdmin: async (user) => db.permissions.docs().some((row) => row.userId === user._id && row.orgId === user.orgId && row.claimId === 'admin'),
@@ -463,10 +463,14 @@ async function movedWithout(t, setUp = () => {}) {
 
 test('slates left out of a move are sent again: into the same team, by its mover, with nobody added and nothing paid twice', async (t) => {
   const w = await movedWithout(t, ({ self }) => Promise.all([
+    self.db.slates.rows.get('slateA1').nodes.push({ options: { id: 'to', text: 'See notes', link: { show: true, type: 'url', data: `${self.origin}/canvas/aaaa000002` } } }),
     self.db.comments.insertOne({ _id: 'c1', slateId: 'slateA2', text: 'Nice', createdByUserId: 'bob', createdByUserName: 'Bob B' }),
     self.db.slateAccess.insertOne({ _id: 'g1', slateId: 'slateA2', owningUserId: 'bob', orgId: 'orgA', type: 'private', userId: 'alice', slateAccessPermissionId: 'edit', endedAt: null }),
   ]))
   assert.deepEqual(w.there(), ['Roadmap'])
+  // (as SendSlates.jsx says: a link to it on a slate that moved opens the copy here)
+  const links = () => JSON.stringify(w.cloud.db.slates.docs().find((slate) => slate.options.name === 'Roadmap').nodes).match(/https:[^"]*\/canvas\/\w+/g)
+  assert.deepEqual(links(), [`${w.self.origin}/canvas/aaaa000002`])
   const left = await w.service.leftSlates('alice')
   assert.deepEqual([left.total, left.known, left.slates, left.more, left.flow], [1, true, [{ _id: 'slateA2', name: 'Notes' }], false, null])
   assert.equal(left.notice, false, 'the panel said it when it moved: no notice too')
@@ -489,6 +493,7 @@ test('slates left out of a move are sent again: into the same team, by its mover
   await w.until(review._id, ['moved'])
 
   assert.deepEqual(w.there(), ['Notes', 'Roadmap'])
+  assert.deepEqual(links(), [`${w.self.origin}/canvas/aaaa000002`])
   assert.equal(w.cloud.db.organizations.docs().length, 1, 'the same team')
   assert.equal(w.cloud.db.users.docs().length, people, 'nobody was added')
   assert.equal(w.cloud.db.orgSettings.docs().length, settings)

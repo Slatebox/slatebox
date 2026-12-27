@@ -51,7 +51,7 @@ function receiver() {
     collection.insertOne = (row) => { writes.push(name); return insert(row) }
   }
   const importer = createTeamImporter({
-    db, newId: () => id('N'), newShareId: async () => id('f'), newAccessKey: async () => id('k'), createSlate: (row) => db.slates.insertOne({ ...row, revision: 1 }),
+    db, home: () => 'https://boards.test', newId: () => id('N'), newShareId: async () => id('f'), newAccessKey: async () => id('k'), createSlate: (row) => db.slates.insertOne({ ...row, revision: 1 }),
     classifyFile: () => null, storeFile: async () => null, teamClaims: ['admin'], aiProviders: [],
   })
   return { db, writes, importer }

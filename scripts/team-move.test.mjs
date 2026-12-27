@@ -57,6 +57,7 @@ function server(name, origin, files) {
   const importer = (overrides = {}) =>
     createTeamImporter({
       db,
+      home: () => origin,
       newId: () => tag + String(++n).padStart(16, '0'),
       newShareId: async () => name[0] + String(++share).padStart(9, '0'),
       newAccessKey: async () => 'k' + String(++share).padStart(9, '0'),
@@ -203,9 +204,10 @@ async function sentHashes(bytes, passphrase = null) {
 
 // A slate on the receiving server, hashed the way the exporter hashed it: files by their
 // content, board rules on again (an import switches them off until reviewed).
-function arrivedHash(srv, slate) {
+function arrivedHash(srv, slate, from) {
   const copy = structuredClone(slate)
   const names = (url) => {
+    if (url.startsWith(srv.origin + '/canvas/')) return from + url.slice(srv.origin.length) // a link to a slate that came along
     const key = url.startsWith(srv.origin + '/files/') ? url.slice(srv.origin.length + 7) : null
     return key && srv.files.has(key) ? 'sbx-file:' + sha(srv.files.get(key)) : url
   }
@@ -257,13 +259,13 @@ test('self-host to Cloud: the moved team arrives with identical slates, its file
   // Identical slates: every slate's content hashes to what the self-hosted server sent.
   const slates = sky.db.slates.docs().filter((slate) => slate.orgId === team._id)
   assert.deepEqual(slates.map((slate) => slate.options.name).sort(), ['Notes', 'Roadmap'])
-  for (const slate of slates) assert.equal(arrivedHash(sky, slate), sent[slate.options.name], slate.options.name)
+  for (const slate of slates) assert.equal(arrivedHash(sky, slate, self.origin), sent[slate.options.name], slate.options.name)
   const roadmap = slates.find((slate) => slate.options.name === 'Roadmap')
   const notes = slates.find((slate) => slate.options.name === 'Notes')
   assert.equal(roadmap.userId, sky.alice)
   assert.equal(notes.userId, placeholders[0]._id)
   assert.deepEqual([roadmap.options.isUnlisted, roadmap.options.isPrivate], [true, false], 'visibility comes back on confirm')
-  assert.equal(roadmap.nodes[1].options.link, `https://boards.acme.test/canvas/${notes.shareId}`)
+  assert.equal(roadmap.nodes[1].options.link, `${sky.origin}/canvas/${notes.shareId}`, 'a link to another slate of the team opens it on the server they are on now')
   assert.ok(roadmap.nodes[0].options.image.startsWith('https://app.slatebox.test/files/'))
   const comment = sky.db.comments.docs().find((row) => row.slateId === roadmap._id)
   assert.deepEqual([comment.createdByUserId, comment.mentionedTeamMembers], [placeholders[0]._id, [sky.alice]])
@@ -363,7 +365,7 @@ test('Cloud to self-host: the same format goes back, and a round trip keeps ever
   const done = await home.transfer.confirmMove(admin, home.result.importId)
   const slates = fresh.db.slates.docs().filter((slate) => slate.orgId === done.teamId)
   assert.deepEqual(slates.map((slate) => slate.options.name).sort(), ['Notes', 'Roadmap'])
-  for (const slate of slates) assert.equal(arrivedHash(fresh, slate), original[slate.options.name], slate.options.name)
+  for (const slate of slates) assert.equal(arrivedHash(fresh, slate, self.origin), original[slate.options.name], slate.options.name)
   assert.equal(fresh.db.libraryItems.docs().length, 2)
   assert.ok(fresh.db.orgSettings.docs().some((row) => row.type === 'logo' && row.value.url.startsWith('https://boards.fresh.test/files/')))
 })

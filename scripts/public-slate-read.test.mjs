@@ -135,6 +135,7 @@ function importerFor(world, overrides = {}) {
   let share = 0
   return createTeamImporter({
     db: world.db,
+    home: () => APP,
     newId: () => 'N' + String(++n).padStart(16, '0'),
     newShareId: async () => 'f' + String(++share).padStart(9, '0'),
     newAccessKey: async () => 'k' + String(++share).padStart(9, '0'),

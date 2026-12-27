@@ -140,6 +140,7 @@ function importerFor(world, overrides = {}) {
   let share = 0
   return createTeamImporter({
     db: world.db,
+    home: () => APP,
     newId: () => 'N' + String(++n).padStart(16, '0'),
     newShareId: async () => 'f' + String(++share).padStart(9, '0'),
     newAccessKey: async () => 'k' + String(++share).padStart(9, '0'),
@@ -439,6 +440,49 @@ test('what belongs to a slate that was left out is left out with it, and counted
   assert.deepEqual(report.skipped.filter((row) => row.reason === 'slate_missing').map((row) => row.section).sort(), ['comments', 'links', 'presentationChats', 'presentations', 'versions'])
   // (the other slate's own sharing came)
   for (const [name, count] of Object.entries(before)) assert.equal(world.db[name].docs().length, count + (name === 'slateAccess' ? 1 : 0), name)
+})
+
+test('links between the slates of a team open here after an import; one to a slate that was left out opens the copy it came from', async () => {
+  const HERE = 'https://here.example.test'
+  const linked = async ({ without = null, source = APP } = {}) => {
+    const world = seed()
+    const nodes = [
+      `${APP}/canvas/aaaa000002`, `${APP}/canvas/aaaa000002?note=n1`, 'https://else.example.test/canvas/aaaa000002', `${APP}/canvas/bbbbbbbbbb`,
+    ].map((data, i) => ({ options: { id: 'l' + i, text: 'See notes', link: { show: true, type: 'url', data } } }))
+    nodes.push({ options: { id: 'in', text: `Read ${APP}/canvas/aaaa000002 first`, link: { show: true, type: 'externalSlate', data: 'aaaa000002' } } })
+    const roadmap = world.db.slates.rows.get('slateA1')
+    Object.assign(roadmap, { nodes, options: { ...roadmap.options, up: { shareId: 'aaaa000002' } } })
+    world.db.snapshots.rows.set('vLinks', { _id: 'vLinks', slateId: 'slateA1', userId: roadmap.userId, created: new Date(5), snapshot: JSON.stringify({ options: { id: 'slateA1' }, nodes }) })
+    const records = []
+    for await (const record of exporterFor(world).records(world.A)) records.push(structuredClone(record))
+    if (without) records.find((record) => record.t === 'doc' && record.s === 'slates' && record.d._id === without).d.options.description = 'changed on the way'
+    const { report, importId } = await importerFor(world, { home: () => HERE }).importArchive(readArchive(from(await craft(records, { head: { createdAt: 'now', source: { instance: source } } }))), { actorUserId: world.root })
+    const [row, notes] = ['Roadmap', 'Notes'].map((name) => world.db.slates.docs().find((slate) => slate.teamImportId === importId && slate.options.name === name))
+    const version = world.db.snapshots.docs().map((one) => one.teamImportId === importId && JSON.parse(one.snapshot)).find((one) => one?.nodes?.length === nodes.length)
+    return { report, row, notes, was: nodes, version }
+  }
+  const linksOf = (slate) => slate.nodes.map(({ options }) => options.link.data)
+
+  const whole = await linked()
+  const there = `${HERE}/canvas/${whole.notes.shareId}`
+  const arrived = [there, `${there}?note=n1`, 'https://else.example.test/canvas/aaaa000002', `${APP}/canvas/bbbbbbbbbb`, whole.notes.shareId]
+  assert.deepEqual(linksOf(whole.row), arrived, 'another site and a slate of nobody here keep their address')
+  assert.deepEqual(linksOf(whole.version), arrived)
+  assert.equal(whole.row.nodes.at(-1).options.text, `Read ${there} first`)
+  assert.equal(whole.row.options.up.shareId, whole.notes.shareId)
+
+  // a file that names another server as its source: its links stay
+  assert.deepEqual(linksOf((await linked({ source: 'https://else2.example.test' })).row).slice(0, 2), linksOf({ nodes: whole.was.slice(0, 2) }))
+
+  const part = await linked({ without: 'slateA2' })
+  assert.equal(part.notes, undefined)
+  const kept = [...linksOf({ nodes: part.was.slice(0, 4) }), `${APP}/canvas/aaaa000002`]
+  assert.deepEqual(linksOf(part.row), kept, 'as they were: never an address with nothing at it')
+  assert.deepEqual(linksOf(part.version), kept)
+  assert.deepEqual([part.row.nodes.at(-1).options.link.type, part.row.nodes.at(-1).options.text], ['url', `Read ${APP}/canvas/aaaa000002 first`])
+  assert.equal(part.row.options.up, undefined, 'no slate above it here')
+  assert.ok(part.row.importedVisibility && part.row.created && part.row.shareId, 'nothing else of it changed')
+  assert.equal(part.report.links.rewritten, whole.report.links.rewritten - 6)
 })
 
 test('what is left out keeps its name in the report: a changed slate, the presentation of a slate that is not there, and one too large to export', async () => {

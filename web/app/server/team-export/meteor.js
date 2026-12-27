@@ -133,6 +133,7 @@ let knownSigners = []
 const importer = createTeamImporter({
   joining: namedAccess.membershipStarting,
   db,
+  home: () => Meteor.settings.public.baseUrl || Meteor.absoluteUrl(),
   newId: () => Random.id(),
   newShareId: generateSlateShareId,
   newAccessKey: generateSlateShareId,
