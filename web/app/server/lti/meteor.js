@@ -12,7 +12,7 @@
 // set any address. A teacher's new account joins the LMS's Slatebox team (via 'lti'). A student
 // waits for classroom mode (seams.mjs).
 import { Meteor } from 'meteor/meteor'
-import { teamExists } from '../teams/store'
+import { joinAfterAll, madeInTeam, teamExists } from '../teams/store'
 import { WebApp } from 'meteor/webapp'
 import { Accounts } from 'meteor/accounts-base'
 import { Mongo } from 'meteor/mongo'
@@ -133,7 +133,10 @@ async function forLaunch(launch, platform) {
   const found = await Meteor.users.findOneAsync({ 'services.lti.ids': key }, { fields: { 'services.lti': 1 } })
   if (found) {
     const ask = await launchNames.asks(found, launch, platform)
-    return ask ? { ask } : found._id
+    if (ask) return { ask }
+    // made while its team was being deleted, which stands after all: in now
+    if (platform.orgId && !(await joinAfterAll(found._id, platform.orgId, { via: 'lti' }))) throw new Meteor.Error(410, TEAM_GONE)
+    return found._id
   }
   const ended = await endedFor(key)
   return ended ? { ended: ended._id } : makeAccount(launch, platform)
@@ -182,6 +185,7 @@ async function makeAccount(launch, platform) {
   const { userId, made } = await firstAccount(ltiAccountKey(platform, launch), (_id) =>
     withTrustedFields({ ...(platform.orgId && { orgId: platform.orgId }) }, () => Accounts.insertUserDoc({ profile }, { _id, ...doc })))
   if (!made) return userId
+  if (platform.orgId && !(await madeInTeam(userId, platform.orgId, { waits: true }))) throw new Meteor.Error(410, TEAM_GONE)
   log(`account ${userId} made at a first launch from ${platform.name}${platform.orgId ? `, a member of team ${platform.orgId}` : ''}`)
   if (platform.orgId) membersChanged(platform.orgId)
   return userId

@@ -178,8 +178,15 @@ const MUTATIONS = [
   ['join-while-deleting', 'server/teams/deleting-mark.mjs', '{ _id: orgId, deletionBegunAt: null, $or', '{ _id: orgId, $or'],
   ['join-while-deleting', 'server/methods/organizations.js', 'stillInIt(await cancellationImplications(user)) || deleteTeamOnly', 'deleteTeamOnly'],
   ['join-while-deleting', 'server/methods/organizations.js', 'out = await putOutOfTeam(Meteor.users.rawCollection(), orgId, { session })', 'out = []'],
-  ['join-while-deleting', 'server/teams/gone-teams.mjs', ' || !await wasDeleted(orgId)', ''],
-  ['join-while-deleting', 'server/teams/gone-teams.mjs', "{ $in: ['accepted', 'withdrawn'] }", "'accepted'"],
+  ['join-while-deleting', 'server/methods/organizations.js', "distinct('scope', { action: 'team.deleted' })", "distinct('scope', {})"],
+  ['join-every-door', 'server/teams/store.js', 'if (await intoTeam(orgId, () => true)) return true', 'return true'],
+  ['join-every-door', 'server/join-requests/meteor.js', 'await intoTeam(orgId, (session) => Meteor.users.rawCollection().updateOne(inNoTeam, member, { session }))', 'await Meteor.users.rawCollection().updateOne(inNoTeam, member)'],
+  ['join-every-door', 'server/teams/store.js', ", 'formerTeams.orgId': { $ne: orgId }", ''],
+  ['join-every-door', 'server/teams/store.js', '{ _id: userId, notYetIn: orgId,', '{ _id: userId,'],
+  ['join-every-door', 'server/scim/service.mjs', "if (joined === null) throw teamDeleted()", ''],
+  ['join-every-door', 'server/sso/index.js', 'const inTeam = Boolean(orgId) && await madeInTeam(userId, orgId)', 'const inTeam = Boolean(orgId)'],
+  ['join-every-door', 'server/roster/service.mjs', "still.length ? { $set: { placesWait: still } } : {", '{'],
+  ['join-every-door', 'server/roster/service.mjs', "{ $set: { moving: true }, $addToSet: { placesWait: row._id } }", '{ $set: { moving: true } }'],
   ['team-delete-once', 'server/teams/picture-search.mjs', "{ $set: { pictureSearch: 'off' } })", "{ $set: { pictureSearch: 'off' } }, { upsert: true })"],
 ]
 

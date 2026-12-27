@@ -4,7 +4,7 @@
 // rule SCIM adds (a disabled account signs in no way at all). Everything it calls is a plain
 // module, unit-tested in scripts/scim.test.mjs.
 import { confirmAddress } from '../confirm-address/host.mjs'
-import { teamExists } from '../teams/store'
+import { intoTeam, madeInTeam, teamExists } from '../teams/store'
 import express from 'express'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
@@ -111,7 +111,7 @@ const store = {
     const userId = await createTrustedUser({ email, profile: { firstName: givenName, lastName: familyName } }, { orgId, madeBy: 'directory' })
     // No password: the person signs in with SSO, which links this account by its verified address.
     await users().updateOne({ _id: userId }, { $set: { 'emails.0.verified': true, scim } })
-    return userId
+    return await madeInTeam(userId, orgId) ? userId : null
   },
   updateUser: (userId, modifier) => users().updateOne({ _id: userId }, modifier),
   async attachUser(userId, orgId, modifier) {
@@ -119,11 +119,12 @@ const store = {
     const member = await users().updateOne({ $and: [{ _id: userId, isAnonymous: { $ne: true } }, inTeam(orgId)] }, modifier)
     if (member.matchedCount === 1) return true
     // in no team: this one becomes their team
-    const result = await users().updateOne(
+    const result = await intoTeam(orgId, (session) => users().updateOne(
       { _id: userId, isAnonymous: { $ne: true }, $or: [{ orgId: { $in: [null, ''] } }, { orgId: { $exists: false } }] },
       { ...modifier, $set: { ...modifier.$set, orgId } },
-    )
-    return result.matchedCount === 1
+      { session },
+    ))
+    return result && result.matchedCount === 1
   },
   async endCredentials(userId) {
     await confirmAddress.endWaysIn(userId)
@@ -162,7 +163,7 @@ const store = {
     async enableMembership(userId, orgId) {
       const user = await users().findOne({ _id: userId }, { projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
       const update = user && membershipDisabledUpdate(user, orgId, false)
-      if (update) await users().updateOne(update.selector, update.modifier)
+      return !update || Boolean(await intoTeam(orgId, (session) => users().updateOne(update.selector, update.modifier, { session })))
     },
     // a person in other teams too: only this team's membership goes off (their other teams stay theirs)
     async disableMembership(userId, orgId) {

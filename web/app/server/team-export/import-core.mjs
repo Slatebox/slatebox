@@ -169,9 +169,12 @@ export function createTeamImporter({
   recordDeleted = async () => {},
   // someone in no team is about to join one: names on its slates from an earlier membership end (sharing/named-access.mjs)
   joining = async () => {},
+  // every membership is written by it: join(session)'s answer, or null while the team is being deleted (teams/store.js intoTeam)
+  intoTeam = (orgId, join) => join(),
   now = Date.now,
 }) {
   if (typeof home !== 'function') throw new Error('createTeamImporter needs home(), the address its slates are opened at')
+  const teamDeleting = () => new ImportError(409, 'team_deleting', 'This team is being deleted, so nobody can join it.')
   const TAGGED = ['organizations', 'users', 'permissions', 'slates', 'snapshots', 'comments', 'presentations', 'presentationChats', 'slateAccess', 'orgSettings', 'providerKeys', 'aiChoices', ...(db.libraryItems ? ['libraryItems'] : [])]
 
   async function removeWritten(importId) {
@@ -1124,7 +1127,9 @@ export function createTeamImporter({
 
     let settings = 'imported'
     if (into) {
-      for (const name of ['users', 'permissions', 'slates', 'presentations', 'slateAccess'])
+      const moved = await intoTeam(into, (session) => db.users.updateMany({ teamImportId: importId, orgId: staging }, { $set: { orgId: into } }, { session }))
+      if (!moved) throw teamDeleting()
+      for (const name of ['permissions', 'slates', 'presentations', 'slateAccess'])
         await db[name].updateMany({ teamImportId: importId, orgId: staging }, { $set: { orgId: into } })
       // The team's own brand kit and agent choices win; the moved ones are left out.
       if (await db.orgSettings.findOne({ orgId: into, teamImportId: { $ne: importId } }, { projection: { _id: 1 } })) {
@@ -1200,9 +1205,11 @@ export function createTeamImporter({
     const user = await db.users.findOne({ _id: userId })
     if (!user || user.isAnonymous) throw new ImportError(403, 'forbidden', 'Sign in to accept.')
     if (user.orgId && user.orgId !== team) throw new ImportError(409, 'in_another_team', 'You are in another team on this server. Leave it first, then open the invitation again.')
+    // asked before anything is handed over, and once more by the membership itself
+    if (!(await intoTeam(team, () => true))) throw teamDeleting()
     await refuseSeatInUse(importId, placeholder._id)
     await takeSeat(importId, placeholder._id, userId, { keepRoles: !user.orgId, before: async () => { if (!user.orgId) await joining(userId, team) } })
-    if (!user.orgId) await db.users.updateOne({ _id: userId }, { $set: { orgId: team } })
+    if (!user.orgId && !(await intoTeam(team, (session) => db.users.updateOne({ _id: userId }, { $set: { orgId: team } }, { session })))) throw teamDeleting()
     const email = placeholder.importPlaceholder.email
     await db.imports.updateOne({ _id: importId }, { $set: { updatedAt: new Date(now()), 'invited.asked': (record.invited?.asked || []).filter((other) => other !== email), 'invited.joined': [...new Set([...(record.invited?.joined || []), email])] } })
     const org = await db.organizations.findOne({ _id: team }, { projection: { name: 1 } })

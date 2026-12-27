@@ -26,6 +26,7 @@ import { projectAccess } from '../projects/access-meteor'
 import { growth } from '../growth/meteor'
 import { JoinRequestError, createJoinRequests } from './core.mjs'
 import { namedAccess } from '../sharing/named-access-meteor'
+import { intoTeam } from '../teams/store'
 
 const db = () => MongoInternals.defaultRemoteCollectionDriver().mongo.db
 const requestsCollection = () => db().collection('teamJoinRequests')
@@ -63,10 +64,10 @@ export const joinRequests = createJoinRequests({
       const now = await Meteor.users.rawCollection().findOne({ _id: person._id }, { projection: { orgId: 1 } })
       if (!now || now.orgId) return false
       await namedAccess.membershipStarting(person._id, orgId)
-      const done = await Meteor.users.rawCollection().updateOne(
-        { _id: person._id, $or: [{ orgId: { $exists: false } }, { orgId: null }, { orgId: '' }] },
-        { $set: { orgId, isOrgOwner: false } },
-      )
+      const inNoTeam = { _id: person._id, $or: [{ orgId: { $exists: false } }, { orgId: null }, { orgId: '' }] }
+      const member = { $set: { orgId, isOrgOwner: false } }
+      const done = await intoTeam(orgId, (session) => Meteor.users.rawCollection().updateOne(inNoTeam, member, { session }))
+      if (!done) throw new JoinRequestError('team-deleting', 'This team is being deleted, so nobody can join it.')
       if (!done.modifiedCount) return false
       membersChanged(orgId, { recordedFirst: true })
       return true

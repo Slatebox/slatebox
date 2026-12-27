@@ -39,7 +39,7 @@ import { keepPublishedDecks } from './published-deck-meteor'
 import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { markTouchedBy } from '../roster/student-marks-meteor'
 import { MAX_TEAMS, TEAM_LIMIT_MESSAGE, activeMemberships, joinUpdate, leaveUpdate, ownerSelector, withMembers } from '../teams/memberships.mjs'
-import { leftTeam, multiTeam, teamInvitations } from '../teams/store'
+import { leftTeam, multiTeam } from '../teams/store'
 import { singleton } from '../singleton'
 import { isBeingDeleted, isDeletionUnfinished, takeDeletion, whileDeleting } from '../teams/deleting-mark.mjs'
 import { GONE_TEAMS_EVERY_MS, createLeaveGoneTeams, putOutOfTeam } from '../teams/gone-teams.mjs'
@@ -237,8 +237,8 @@ async function endTeamAccess(userId, orgId) {
 
 /** People in a team this server deleted before (teams/gone-teams.mjs): by its own line in the activity log. */
 export const leaveGoneTeams = createLeaveGoneTeams({
-  users: Meteor.users.rawCollection(), organizations: Organizations.rawCollection(), invitations: teamInvitations(),
-  wasDeleted: async (orgId) => Boolean(await MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('auditEvents').findOne({ scope: orgId, action: 'team.deleted' }, { projection: { _id: 1 } })),
+  users: Meteor.users.rawCollection(), organizations: Organizations.rawCollection(),
+  deletedTeams: () => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('auditEvents').distinct('scope', { action: 'team.deleted' }),
   endAccess: endTeamAccess,
   log: (line) => console.log(`[teams] ${line}`), // eslint-disable-line no-console
 })
@@ -331,7 +331,7 @@ async function deleteTeamOnly(user, { invocation = null, signInAfter = null } = 
     const person = await Meteor.users.rawCollection().findOne({ _id: user._id }, { session, projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
     leave = leaveUpdate(person, orgId)
     await Meteor.users.rawCollection().updateOne({ _id: user._id }, leave.modifier, { session })
-    // whoever came into it meanwhile another way than by an invitation: nobody stays in a team that is gone
+    // and nobody else stays in a team that is gone, however they came into it
     out = await putOutOfTeam(Meteor.users.rawCollection(), orgId, { session })
   }))
   for (const userId of out) await endTeamAccess(userId, orgId)

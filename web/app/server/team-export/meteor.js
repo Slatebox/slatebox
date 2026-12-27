@@ -41,6 +41,7 @@ import { openSlateRole } from '../common/slate-open-role.mjs'
 import { createTeamExporter } from './export-core.mjs'
 import { createTeamImporter } from './import-core.mjs'
 import { namedAccess } from '../sharing/named-access-meteor'
+import { intoTeam } from '../teams/store'
 import { deletedSlates } from '../deleted-slates/meteor'
 import { createPlaceholderInvite, hashJoinToken, JOIN_DAYS } from './invite.mjs'
 import { emailLogoUrl } from '../email/setup'
@@ -141,6 +142,7 @@ const teamClaims = Object.values(CONSTANTS.claims)
 let knownSigners = []
 const importer = createTeamImporter({
   joining: namedAccess.membershipStarting,
+  intoTeam,
   db,
   home: () => Meteor.settings.public.baseUrl || Meteor.absoluteUrl(),
   embeds: Meteor.settings.public.env === 'selfhost',

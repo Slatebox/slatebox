@@ -75,7 +75,7 @@ import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { waitingChange } from '../../imports/api/common/confirm-address.mjs'
 import { ADDRESS_TAKEN, ADDRESS_TAKEN_REASON, addressTaken } from '../common/address-taken.mjs'
 import { activeMemberships, ownsTeam, withMembers } from '../teams/memberships.mjs'
-import { multiTeam, teamsCore } from '../teams/store'
+import { madeInTeam, multiTeam, teamsCore } from '../teams/store'
 import { adminAddressRefusal, secondAddress } from '../confirm-address/core.mjs'
 import { confirmAddress } from '../confirm-address/host.mjs'
 import { UNVERIFIED_REFUSALS, teamAllows } from '../../imports/ui/components/teams/team-verify.mjs'
@@ -516,7 +516,9 @@ async function inviteTeam(opts = {}, resend) {
         byEmail: email => Accounts.findUserByEmail(email, { fields }),
         create: async (teamId, { email, firstName, lastName }) => {
           await refresh()
-          return createTrustedUser({ email, profile: { firstName, lastName } }, { orgId: teamId, madeBy: 'invitation' })
+          const id = await createTrustedUser({ email, profile: { firstName, lastName } }, { orgId: teamId, madeBy: 'invitation' })
+          if (!(await madeInTeam(id, teamId))) throw new Meteor.Error('team-unavailable', 'The team is unavailable.')
+          return id
         },
         send: async (id, email) => {
           await refresh()

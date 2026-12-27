@@ -114,7 +114,7 @@ test('whoever came in another way meanwhile is put out with the team\'s end; the
   assert.deepEqual([(await db.slates.findOne({ _id: 'new' }))?.userId, (await db.slates.findOne({ _id: 'own' })).orgId], ['nia', 'H'])
 })
 
-test('people in a team deleted before are put out by the job, never out of one that stands or that this server did not delete', async () => {
+test('people in a team deleted before are put out by the job, whichever way they came, never out of one that stands or that this server did not delete', async () => {
   const T = { orgId: 'T', owner: false }
   await db.organizations.deleteOne({ _id: 'T' })
   await db.organizations.insertOne({ _id: 'S', name: 'Stands' })
@@ -126,11 +126,11 @@ test('people in a team deleted before are put out by the job, never out of one t
     { _id: 'sam', orgId: 'S', teams: [{ orgId: 'S' }, { orgId: 'X' }] },
   ])
   await db.slates.insertOne({ _id: 'new', shareId: 'new', userId: 'nia', orgId: 'T', options: { name: 'New' } })
-  await db.teamInvitations.deleteMany({})
-  await db.teamInvitations.insertMany(['T', 'S', 'X'].map((orgId) => ({ _id: orgId, orgId, userId: 'nia', status: 'accepted' })))
   const slates = await db.slates.find({}).toArray()
   assert.equal(await leaveGoneTeams(), 0, 'without the line in the activity log nothing is guessed')
   await db.auditEvents.insertOne({ _id: 'a', scope: 'T', seq: 1, action: 'team.deleted', at: new Date() })
+  // (a line of its own on a team that stands changes nothing)
+  await db.auditEvents.insertMany([{ _id: 'b', scope: 'S', seq: 1, action: 'team.deleted', at: new Date() }, { _id: 'c', scope: 'X', seq: 1, action: 'team.created', at: new Date() }])
   assert.equal(await leaveGoneTeams(), 2)
   assert.deepEqual(await inTeams(), ['H', ['H']])
   assert.equal((await gus()).isOrgOwner, true)

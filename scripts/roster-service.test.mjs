@@ -544,6 +544,24 @@ test('a teacher\'s class from typed names: the under-13 attestation, sign-in car
   await assert.rejects(w.service.cards({ kind: 'person', userId: 'other' }, made.classId), /no such class/)
 })
 
+test('a class whose team is being deleted: its code does not work, nobody is put in, and the name is free again', async () => {
+  const w = world()
+  await seedPerson(w, 'teacher')
+  const made = await w.service.createClass({ kind: 'person', userId: 'teacher' }, { name: 'AP Bio', namesText: 'Ava Ng\nSam Ortiz', ages: '13+' })
+  const { names: [{ studentId }] } = await w.service.lookupCode(made.code)
+  // making the class put its students into the team: this one is out of it again, so the code has somebody to put in
+  await w.stores.users.updateMany({ 'teams.role': 'student' }, { $set: { teams: [], orgId: null } })
+  const asked = []
+  w.io.intoTeam = async (orgId) => { asked.push(orgId); return null }
+  await assert.rejects(w.service.claimSeat({ code: made.code, studentId }), { status: 404, message: 'That class code does not work. Check it with your teacher.' })
+  await assert.rejects(w.service.claimSeat({ code: made.code, secret: made.link.split('#k=')[1], studentId }), { status: 404, message: 'That class link does not work. Ask your teacher for the new one.' })
+  assert.equal(await w.stores.users.countDocuments({ 'teams.role': 'student' }), 0)
+  assert.equal(asked.length, 2, 'the team is asked each time')
+  delete w.io.intoTeam
+  const { userId } = await w.service.claimSeat({ code: made.code, studentId })
+  assert.equal((await w.stores.users.findOne({ _id: userId })).teams.length, 1)
+})
+
 test('a 13-and-over class: a student picks their name once with the class code; the QR secret must match', async () => {
   const w = world()
   await seedPerson(w, 'teacher')

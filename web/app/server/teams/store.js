@@ -11,7 +11,7 @@ import { audit } from '../audit/recorder.mjs'
 import { createTeamsCore } from './teams-core.mjs'
 import { whileItStands } from './deleting-mark.mjs'
 import { createRemovals } from './removals.mjs'
-import { multiTeamOn, ownerSelector } from './memberships.mjs'
+import { MAX_TEAMS, MEMBERSHIP_FIELDS, activeMemberships, joinUpdate, leaveUpdate, membershipsOf, multiTeamOn, ownerSelector } from './memberships.mjs'
 import { isClassesTeam } from './classes-team.mjs'
 import { endTeamSignOn, rememberTeam } from './leave-traces.mjs'
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
@@ -27,6 +27,39 @@ export async function together(work) {
   let answer
   await MongoInternals.defaultRemoteCollectionDriver().mongo.client.withSession((session) => session.withTransaction(async () => { answer = await work(session) }))
   return answer
+}
+
+/** Every way into a team writes the membership here: join(session). → its answer, or null, nothing written: the team is gone or is being deleted. */
+export const intoTeam = (orgId, join) => whileItStands({ organizations: Organizations.rawCollection(), together }, orgId, join)
+
+/**
+ * An account the server has just made as a member of a team (Accounts writes it by itself, outside a transaction): it stays one
+ * only when the team stands. → false: it does not, and the account is in no team. waits: written on the account (notYetIn), so
+ * that it comes in later if the team stands after all (joinAfterAll).
+ */
+export async function madeInTeam(userId, orgId, { waits = false } = {}) {
+  if (await intoTeam(orgId, () => true)) return true
+  const users = Meteor.users.rawCollection()
+  const update = leaveUpdate(await users.findOne({ _id: userId }, { projection: MEMBERSHIP_FIELDS }), orgId)
+  if (update) await users.updateOne(update.selector, { ...update.modifier, ...(waits && { $set: { ...update.modifier.$set, notYetIn: orgId } }) })
+  return false
+}
+
+/**
+ * An account that was made for a team and not let in, because the team was being deleted just then: in, now that it stands.
+ * Only by that mark, and only while it was never in the team: whoever was taken out of it, turned off in it or left it stays
+ * out. → false: the team is being deleted still
+ */
+export async function joinAfterAll(userId, orgId, { via }) {
+  const users = Meteor.users.rawCollection()
+  const user = await users.findOne({ _id: userId, notYetIn: orgId, 'formerTeams.orgId': { $ne: orgId } }, { projection: MEMBERSHIP_FIELDS })
+  if (!user || membershipsOf(user).some((one) => one.orgId === orgId)) return true
+  if (activeMemberships(user).length >= (multiTeam() ? MAX_TEAMS : 1)) return true
+  await namedAccess.membershipStarting(userId, orgId)
+  const { selector, modifier } = joinUpdate(user, { orgId, via })
+  const done = await intoTeam(orgId, (session) => users.updateOne({ ...selector, notYetIn: orgId }, { ...modifier, $unset: { notYetIn: '' } }, { session }))
+  if (done?.matchedCount) membersChanged(orgId)
+  return Boolean(done)
 }
 
 /** Whether people may be in more than one team on this server (SLATEBOX_MULTI_TEAM=1 or settings.teams.multi). */
@@ -106,7 +139,7 @@ const coreNow = () => core || (core = createTeamsCore({
     adminAskedAgain: projectsCore.adminAskedAgain,
     keepPublished: keepPublishedDecks,
     membershipStarting: namedAccess.membershipStarting,
-    whileItStands: (orgId, join) => whileItStands({ organizations: Organizations.rawCollection(), together }, orgId, join),
+    whileItStands: intoTeam,
     newId: () => Random.id(),
     now: () => Date.now(),
   },

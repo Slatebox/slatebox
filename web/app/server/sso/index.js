@@ -71,7 +71,7 @@ import { membersChanged } from '../methods/business'
 import { clearSetupCookie, completeSetupWith, defaultTeamId, pendingSsoSetup } from '../self-host-setup/meteor'
 import { audit } from '../audit/recorder.mjs'
 import { activeMemberships, asMemberOf, isMemberOf, memberSelector } from '../teams/memberships.mjs'
-import { hasOpenInvitation, joinInvitedTeam, setSwitchRefusal, teamInvitations, teamExists } from '../teams/store'
+import { hasOpenInvitation, intoTeam, joinInvitedTeam, madeInTeam, setSwitchRefusal, teamInvitations, teamExists } from '../teams/store'
 import { namedAccess } from '../sharing/named-access-meteor'
 import { departedHolds } from '../roster/departed-meteor'
 import { shownName } from '../../imports/api/common/person-name.mjs'
@@ -239,7 +239,9 @@ async function joinDefaultTeam(user) {
   // back in a team they were in before: names from then do not return (sharing/named-access.mjs)
   await namedAccess.membershipStarting(user._id, orgId)
   const { selector, modifier } = joinTeamUpdate(user._id, orgId)
-  if (await Meteor.users.updateAsync(selector, modifier)) {
+  // (a default team that is being deleted takes nobody in: they are signed in, in no team)
+  const joined = await intoTeam(orgId, (session) => Meteor.users.rawCollection().updateOne(selector, modifier, { session }))
+  if (joined?.matchedCount) {
     log(`account ${user._id} joined the default team as a member`)
     membersChanged(orgId)
   }
@@ -267,8 +269,9 @@ async function managedAccountFor(claims, refreshToken) {
     const orgId = teamToJoin({}, { defaultRole: sso.defaultRole, defaultTeamId: await defaultTeamId(sso) })
     const doc = newUserDocument(identity, refreshToken, Date.now(), { orgId })
     const userId = await withTrustedFields(orgId ? { orgId } : {}, () => Accounts.insertUserDoc({ profile: doc.profile }, doc))
-    log(`account ${userId} created at first sign-in${orgId ? ', a member of the default team' : ''}`)
-    if (orgId) membersChanged(orgId)
+    const inTeam = Boolean(orgId) && await madeInTeam(userId, orgId)
+    log(`account ${userId} created at first sign-in${inTeam ? ', a member of the default team' : ''}`)
+    if (inTeam) membersChanged(orgId)
     return userId
   }
   if (decision.action === 'link') {
@@ -323,7 +326,9 @@ async function joinTeam(userId, orgId, { second = false } = {}) {
   // back in a team they were in before: names from then do not return (sharing/named-access.mjs)
   await namedAccess.membershipStarting(userId, orgId)
   const { selector, modifier } = joinTeamUpdate(userId, orgId)
-  if (await Meteor.users.updateAsync(selector, modifier)) {
+  const joined = await intoTeam(orgId, (session) => Meteor.users.rawCollection().updateOne(selector, modifier, { session }))
+  if (!joined) throw new SsoError('no-connection', 'the connection\'s team is being deleted')
+  if (joined.matchedCount) {
     log(`account ${userId} joined team ${orgId} as a member at single sign-on`)
     membersChanged(orgId)
   }
@@ -335,6 +340,7 @@ async function teamAccountFor(connection, claims, refreshToken) {
   if (decision.action === 'create') {
     const doc = newUserDocument(identity, refreshToken, Date.now(), { orgId: connection.orgId })
     const userId = await withTrustedFields({ orgId: connection.orgId }, () => Accounts.insertUserDoc({ profile: doc.profile }, doc))
+    if (!(await madeInTeam(userId, connection.orgId))) throw new SsoError('no-connection', 'the connection\'s team is being deleted')
     log(`account ${userId} created at first sign-in, a member of team ${connection.orgId}`)
     membersChanged(connection.orgId)
     return userId

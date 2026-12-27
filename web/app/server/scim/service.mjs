@@ -135,6 +135,8 @@ export function scimLink({ orgId, input, now, created }) {
   }
 }
 
+const teamDeleted = () => new ScimError(404, 'This team is being deleted, so nobody can join it.')
+
 /**
  * store: see scripts/scim.test.mjs memoryStore for every call and its contract. gate(org) → whether
  * the team's security features are on (imports/api/common/team-security.mjs): reads always answer,
@@ -229,7 +231,7 @@ export function createScimService({ store, gate = () => true, onEvent = () => {}
     // only this team's membership was off (the person is in other teams too): it comes back on
     if (user.membershipDisabled) {
       await store.forgetLeft?.(team._id, user._id)
-      await store.deprovision.enableMembership(user._id, team._id)
+      if (await store.deprovision.enableMembership(user._id, team._id) === false) throw teamDeleted()
       await store.membersChanged(team._id)
       await applyRoles(team._id, [user._id])
       event({ action: 'scim.userReactivated', orgId: team._id, userId: user._id })
@@ -287,6 +289,7 @@ export function createScimService({ store, gate = () => true, onEvent = () => {}
       // back after they left or were removed: names from then do not return
       if ((existing.scimRemovedAt && existing.isDisabled) || !membershipsOf(existing).some((m) => m.orgId === orgId && !m.disabled)) await store.membershipStarting(orgId, existing._id)
       const joined = await store.attachUser(existing._id, orgId, { $set: set, $unset: { scimRemovedAt: '' } })
+      if (joined === null) throw teamDeleted()
       if (!joined) throw new ScimError(409, 'This address already belongs to another Slatebox team.', 'uniqueness')
       userId = existing._id
       event({ action: 'scim.userAttached', orgId, userId })
@@ -298,6 +301,7 @@ export function createScimService({ store, gate = () => true, onEvent = () => {}
         orgId,
         scim: scimLink({ orgId, input, now: at, created: true }),
       })
+      if (!userId) throw teamDeleted()
       event({ action: 'scim.userCreated', orgId, userId })
     }
     let user = await store.userById(orgId, userId)
