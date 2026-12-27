@@ -20,6 +20,28 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Changed
+
+- **You present a design the way its link shows it.** Present on an invitation, a flyer or a post went through every size of it. Now each
+  piece plays once, and a design of one page has no counter and nothing to play. The other sizes are on the slate as before, and a page
+  you added, a page put in 3D and steps you changed by hand play as you made them.
+- **An empty photo place is named before a design goes out.** At Publish and at Download, Slatebox says which one, for example "The photo
+  place on page 2 is still empty.", with one press that goes there and one that goes on anyway. It never stops you.
+- **More, in a presentation, is tidier.** The four share buttons stand in one row, and the window no longer lies over the counter.
+
+### Fixed
+
+- **A color you pick is kept when an agent changes the same note at that moment.** The open pages showed it, but it was not
+  saved, so the old color could come back later. One Undo now takes such a color back too.
+- **On a phone, a slate you build a component on keeps a name you can read** beside the Builder button.
+- **On a phone, a board is fitted to the screen again** when Ask Slatebox closes after it added a card.
+- **On a phone, Ask Slatebox shows the ways to go on when something needs Slatebox Pro or a balance.** The buttons are in sight as soon as
+  it says so, and the welcome line gives its room to the conversation once you have said something.
+- **What is made from a class slate follows the class slate's rules for pictures,** as a copy of the slate already did.
+- **No empty page while a page loads.** The Slatebox mark stays on screen, under the header, until the page itself is drawn. A slate
+  from the library stood empty for up to half a second.
+- **self-host:** a `SLATEBOX_LIBRARY_TOKEN` that is not a Slatebox Cloud token is not used, and the server's log says so at the start.
+
 ## [2.82.0] - 2026-12-27
 
 ### Highlights
