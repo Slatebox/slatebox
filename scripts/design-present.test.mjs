@@ -283,3 +283,15 @@ test('the card a sentence ends in, and the page bar, ask the same before they do
   assert.equal(bar.match(/empty\.ask\(pages, /g).length, 2, 'Send and Download')
   assert.match(bar, /quiet photos=\{false\}/)
 })
+
+test('More: the four share buttons stand in one row of four, and the window over the whole bar', async () => {
+  const page = await present(await finished('invitation', 'reef-knot'))
+  try {
+    const bar = page.find('.sb-presentation-controls')
+    bar.getBoundingClientRect = () => ({ x: 200, y: 700, left: 200, top: 700, right: 800, bottom: 760, width: 600, height: 60 })
+    await page.press('[data-present-more]')
+    const row = page.find('[data-share-buttons]')
+    assert.deepEqual([row.querySelectorAll('[data-share]').length, getComputedStyle(row).gridTemplateColumns.replace(/\s+/g, ' ')], [4, 'repeat(4, minmax(0, 1fr))'])
+    assert.equal(getComputedStyle(page.find('[aria-label="More presenter options"][role], .MuiPopover-paper')).maxHeight, '676px', 'it ends over the bar, however much it holds')
+  } finally { await page.close() }
+})

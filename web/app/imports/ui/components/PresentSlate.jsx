@@ -159,6 +159,9 @@ function slateCopy(slate) {
   }
 }
 
+/** The presenter's bar a button stands in, or the button itself. */
+const barOf = (button) => button?.closest?.('.sb-presentation-controls') ?? button
+
 function getDominantColor(image) {
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d')
@@ -2022,10 +2025,12 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   )
   // the slate's sound: for people who may edit, Music & sounds beside it; for everybody else only the speaker, where the slate has sound
   const soundButton = talkSound && <SoundButton talk={talkSound} color={barColor} wide={liveDeck ? 'md' : 'lg'} />
-  const deckTools = (
+  // In More (sheet) they stand in rows of one even grid; in a bar they follow each other.
+  const deckTools = (sheet = false) => (
     <>
             <Tooltip title="Presentation Settings">
               <IconButton
+                aria-label="Presentation settings"
                 onClick={handleSettingsClick}
                 sx={{
                   color:
@@ -2054,6 +2059,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
                 })}
                 variant="outlined"
                 size="small"
+                fullWidth={sheet}
                 startIcon={<HistoryIcon />}
               >
                 Version {currentVersion} of {slatePresentations.length}
@@ -2063,8 +2069,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
             {mayPublish && <Tooltip
               title={offer.tooltip}
             >
-              <span>
-                {' '}
+              <Box component="span" sx={sheet ? { gridColumn: { xs: '1 / -1', sm: 'auto' } } : undefined}>
+                {!sheet && ' '}
                 {/* Wrapper needed for disabled Tooltip */}
                 <Button
                   aria-description={`Anyone with the presentation link or an embed can view this version after publication.${photosSaid && ` ${photosSaid}`}`}
@@ -2072,17 +2078,18 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
                   onClick={pressPublish}
                   disabled={planning || (currentPublished && !offer.again) || !presentationId}
                   size="small"
+                  fullWidth={sheet}
                   startIcon={<PublishIcon />}
-                  sx={toolColor(curPresentation?.presentationControlsColorKey)}
+                  sx={{ ...toolColor(curPresentation?.presentationControlsColorKey), ...(sheet && { minHeight: 36, whiteSpace: 'nowrap' }) }}
                 >
                   {offer.label}
                 </Button>
-              </span>
+              </Box>
             </Tooltip>}
 
-            {/* Sharing the published link: on wider screens, where the bar has room. Until a version
+            {/* Sharing the published link: in More, and in a bar on wider screens, where it has room. Until a version
                 is published there is no public link, so the controls are disabled. */}
-            {mayPublish && <Box sx={{ display: { xs: 'none', sm: 'contents' } }}>
+            {mayPublish && <Box data-share-buttons="" sx={sheet ? { gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 1 } : { display: { xs: 'none', sm: 'contents' } }}>
               {[
                 { key: 'copy', label: 'Copy presentation link', bg: '#2196f3', icon: <ContentCopyIcon sx={{ fontSize: 15 }} /> },
                 { key: 'facebook', label: 'Share on Facebook', bg: '#3b5998', path: 'M18.77 7.46H14.5v-1.9c0-.9.6-1.1 1-1.1h3V.5h-4.33C10.24.5 9.5 3.44 9.5 5.32v2.15h-3v4h3v12h5v-12h3.85l.42-4z' },
@@ -2097,7 +2104,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
                 }
                 return (
                   <Tooltip key={key} title={shareLinks ? label : 'Publish to share'}>
-                    <span>
+                    <Box component="span" sx={sheet ? { display: 'grid' } : undefined}>
                       <IconButton
                         aria-label={label}
                         data-share={key}
@@ -2105,11 +2112,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
                         onClick={key === 'copy' ? handleCopyShareLink : undefined}
                         {...linkProps}
                         sx={{
-                          width: 25,
-                          height: 25,
-                          p: '5px',
-                          ml: i === 0 ? 1 : 0.5,
-                          borderRadius: '4px',
+                          ...(sheet ? { width: '100%', height: 40, borderRadius: '10px' } : { width: 25, height: 25, p: '5px', ml: i === 0 ? 1 : 0.5, borderRadius: '4px' }),
                           color: '#fff',
                           backgroundColor: bg,
                           '&:hover': { backgroundColor: bg, opacity: 0.85 },
@@ -2122,7 +2125,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
                           </SvgIcon>
                         )}
                       </IconButton>
-                    </span>
+                    </Box>
                   </Tooltip>
                 )
               })}
@@ -2250,7 +2253,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
             {styleButton}
             {soundButton}
             {notesButton}
-            {deckTools}
+            {deckTools()}
           </>
           )
         ) : (livePlanning || readyPlan) ? () => <>{planStatus}{soundButton}</> : talkSound?.sound.on ? () => soundButton : undefined}
@@ -2435,11 +2438,12 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
 
       <Popover
         open={Boolean(moreAnchorEl)}
-        anchorEl={moreAnchorEl}
+        // (over the whole bar, never over its counter: the bar is taller than the button that opens this)
+        anchorEl={barOf(moreAnchorEl)}
         onClose={() => setMoreAnchorEl(null)}
-        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+        anchorOrigin={{ vertical: -8, horizontal: 'center' }}
         transformOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-        slotProps={{ paper: { 'aria-label': 'More presenter options', sx: { bgcolor: 'rgba(18,18,24,.94)', color: '#fff', backdropFilter: 'blur(14px)', borderRadius: '18px', p: 1.5, maxWidth: 'min(560px, calc(100vw - 24px))' } } }}
+        slotProps={{ paper: { 'aria-label': 'More presenter options', sx: { bgcolor: 'rgba(18,18,24,.94)', color: '#fff', backdropFilter: 'blur(14px)', borderRadius: '18px', p: 1.5, width: 'min(480px, calc(100vw - 32px))', maxWidth: 'none', maxHeight: Math.max(200, (barOf(moreAnchorEl)?.getBoundingClientRect().top ?? 9999) - 24) } } }}
       >
         {talkSound && <Box sx={{ mb: 1, pb: 1, borderBottom: '1px solid rgba(255,255,255,.16)' }}><SoundOptions talk={talkSound} color="common.white" row onLeave={() => setMoreAnchorEl(null)} /></Box>}
         {planNotice && (
@@ -2449,8 +2453,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
             {!planRefusal && planRetryable(planNotice) && <>{' '}{planRetry}</>}
           </Typography>
         )}
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
-          {deckTools}
+        <Box data-more-tools="" sx={{ display: 'grid', gridTemplateColumns: { xs: '40px minmax(0, 1fr)', sm: '40px minmax(0, 1fr) minmax(0, 1.4fr)' }, alignItems: 'center', gap: 1 }}>
+          {deckTools(true)}
         </Box>
         {photosSaid && <Typography variant="caption" component="p" data-photos-not-shown="" sx={{ opacity: 0.85, mt: 1, mx: 0.5, lineHeight: 1.35 }}>{photosSaid}</Typography>}
         {lifting && <LiftOptions state={liftsNow} disabled={planning} onAsk={handleLiftAsk} />}
