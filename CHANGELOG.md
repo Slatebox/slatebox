@@ -20,6 +20,31 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Your own clicks in Linear cards save.** Adding an issue, making one from a card, unbinding and Sync now were refused, and an
+  issue you made could be in Linear although its card was not linked.
+- **What you add or make in Linear cards is recorded as yours,** in the activity log and in who changed a slate before a
+  sign-off, not as an agent's. What **Sync now** brings in from Linear is still recorded as an agent's, for you.
+- **An agent can check its design before you keep it.** On a slate you share, an agent's new design waits for you to keep it. Asked to
+  check that design, Slatebox said there was none, and asked to start one, it said it was there already. Now the agent checks its own
+  waiting pages, puts right what is wrong, and tells you how to download them once they are kept.
+- **Music & sounds, a few small things.** "Another one" is always another piece; on a server with only our four it could play the same
+  one again. "Change the music" in the chat plays the next piece, also where no new one can be made. Two people can change the sound in the same
+  moment and both changes stay. Opened from the menu it no longer lies on top of the menu, and the list says that a press on a piece's name
+  is what gives it to the presentation.
+- **The card that asks a guest to save waits.** It could come up right where you were about to press. Now it waits until you have
+  paused for a moment.
+- **self-host:** ten settings the documentation names no longer stop the container with "Unknown setting": `SLATEBOX_PRESENTATION_SOUND` and
+  `SLATEBOX_MUSIC_GOOGLE_KEY` for music in presentations, and those for share of voice, the library's account, Canva and AWS.
+
+### Changed
+
+- **A design's link shows each piece once.** Whoever opens the link of an invitation, a flyer or a post sees it in one size, not every
+  size of it after the other. On a phone held upright that is the story, when it says everything the main size does. The back of a card,
+  a page you added and any page with words or a picture of its own are still pages. A design that is published already changes when you
+  publish it again, if its other sizes were made with this version.
+
 ## [2.80.1] - 2026-12-27
 
 ### Highlights
