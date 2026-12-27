@@ -588,11 +588,14 @@ const BasePresent = forwardRef(
       if (curPresentation.currentView === goingTo.current) started.current = true
     }, [svgHasLoaded, curPresentation.viewpoints, curPresentation.currentView])
 
+    const wasPlayed = useRef(Boolean(played))
     // The deck got shorter under one of its last steps (Revert to original takes a style's own steps along): the last
     // step it has now, never "7 / 4". A follower is moved by the presenter.
     useEffect(() => {
       const last = (curPresentation.viewpoints?.length || 0) - 1
-      if (viewIndex === undefined && svgHasLoaded && started.current && last >= 0 && curPresentation.currentView > last) goToView(last)
+      const turned = wasPlayed.current !== Boolean(played)
+      wasPlayed.current = Boolean(played)
+      if (!turned && viewIndex === undefined && svgHasLoaded && started.current && last >= 0 && curPresentation.currentView > last) goToView(last)
     }, [svgHasLoaded, curPresentation.viewpoints])
 
     // A plan opens on its overview: at the start (and after a restart) the presenter moves to it,
@@ -662,6 +665,7 @@ const BasePresent = forwardRef(
         return
       }
 
+      if (played && curPresentation.currentView >= curPresentation.viewpoints.length) return // (moved to its page in the same breath)
       if (!curPresentation.viewpoints[curPresentation.currentView]?.duration) {
         // If there's no duration for the current viewpoint, move to the first one
         setCurPresentation((prev) => ({ ...prev, currentView: 0 }))

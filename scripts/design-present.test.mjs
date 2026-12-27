@@ -13,12 +13,12 @@ import { absent } from './dom-assert.mjs'
 
 const STAND_INS = {
   './presentations/prepareSlateSurface': 'exports.default = async () => globalThis.__surface; exports.retakeStage = async () => {}; exports.stageFollowsHidden = () => () => {}',
-  './presentations/BasePresent': "const React = globalThis.__react; exports.default = React.forwardRef((props, ref) => { React.useImperativeHandle(ref, () => ({ handleRestart() { globalThis.__moves.push('start') }, setInitTransform() {}, handleNavigate() {}, goToStep(at) { globalThis.__moves.push(at) } })); globalThis.__player = props; return React.createElement('div', { ref: props.containerRef, className: 'sb-presentation-controls' }, props.renderCustomControls?.()) })",
+  './presentations/BasePresent': "const React = globalThis.__react; exports.default = React.forwardRef((props, ref) => { if (globalThis.__realPlayer) return React.createElement(globalThis.__realPlayer, { ...props, ref }); React.useImperativeHandle(ref, () => ({ handleRestart() { globalThis.__moves.push('start') }, setInitTransform() {}, handleNavigate() {}, goToStep(at) { globalThis.__moves.push(at) } })); globalThis.__player = props; return React.createElement('div', { ref: props.containerRef, className: 'sb-presentation-controls' }, props.renderCustomControls?.()) })",
   './presentations/liftLoader.mjs': 'exports.drawsSolids = () => true; exports.flatWords = String; exports.loadLift = async () => null',
   'meteor/react-meteor-data': 'exports.useTracker = () => ({})', // (the room's own state: none is asked for)
   './PayNotice': 'exports.default = () => null',
   './library/PublishStatus': 'exports.default = () => null',
-  './LiveStage': "const React = globalThis.__react; exports.default = React.forwardRef((props, ref) => { React.useImperativeHandle(ref, () => ({ goTo() {} })); React.useEffect(() => { props.onReady?.() }, []); globalThis.__stage = props; return null })",
+  './LiveStage': "const React = globalThis.__react; exports.default = React.forwardRef((props, ref) => { React.useImperativeHandle(ref, () => ({ goTo(at) { globalThis.__at = at } })); React.useEffect(() => { props.onReady?.() }, []); globalThis.__stage = props; return null })",
 }
 registerHooks({
   resolve: (spec, context, next) => (Object.hasOwn(STAND_INS, spec) && (spec === 'meteor/react-meteor-data' ? context.parentURL?.endsWith('/RoomChrome.jsx') : /\/(PresentSlate|BasePresent)\.jsx$/.test(context.parentURL ?? '')) ? { url: `stand-in:${spec}`, shortCircuit: true, format: 'commonjs' } : next(spec, context)),
@@ -31,6 +31,7 @@ const { JSDOM } = appRequire('jsdom')
 const dom = new JSDOM('<!doctype html><div id="host"></div>', { pretendToBeVisual: true, url: 'http://localhost/canvas/abc123' })
 for (const k of ['window', 'document', 'navigator', 'sessionStorage', 'localStorage', 'requestAnimationFrame', 'cancelAnimationFrame', 'getComputedStyle', 'getSelection', ...Object.getOwnPropertyNames(dom.window).filter((k) => /^[A-Z]/.test(k) && !(k in globalThis))]) Object.defineProperty(globalThis, k, { value: k === 'window' ? dom.window : dom.window[k], configurable: true, writable: true })
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
+for (const k of ['CustomEvent', 'Event']) Object.defineProperty(globalThis, k, { value: dom.window[k], configurable: true, writable: true }) // (Node has its own, which jsdom refuses)
 globalThis.ResizeObserver = class { observe() {} disconnect() {} }
 let phone = false
 dom.window.matchMedia = (media) => ({ matches: phone && media.includes('599.95px'), media, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} })
@@ -148,6 +149,35 @@ test('3D pressed on a page is kept with the step that shows it, and the presente
     assert.ok(Number.isInteger(at) && page.now().viewpoints[at].nodeIds.every((id) => its.has(String(id))), `on a step of the back, not ${at}`)
     assert.ok(lifted.includes(at) && saved[1].scenes.some(({ step }) => step === at), 'and that one is kept in 3D')
   } finally { await page.close() }
+})
+
+/** The slate's pages as a plan with an overview and three steps for each page. */
+const longPlan = (slate) => {
+  const ids = pagesOn(slate).map((page) => [page.id, ...page.parts.map(({ id }) => id)])
+  return { presentationId: 'p1', version: 1, name: 'A card', viewpoints: [ids.flat(), ...ids.flatMap((all) => [all, [all[1]], [all[2]]])].map((nodeIds) => ({ nodeIds, narrative: 'Look', duration: 3000 })) }
+}
+for (const playing of [false, true]) test(`from the steps back to the pages: the page whose step was on the screen (${playing ? 'playing' : 'standing still'}, with the real player)`, async () => {
+  globalThis.__realPlayer = BasePresent
+  const slate = await finished('business-card', 'long-leash'), page = await present(slate, { plan: Promise.resolve(longPlan(slate)) })
+  try {
+    await settle()
+    const pageOf = new Map(pagesOn(slate).flatMap(({ id, name, parts }) => [id, ...parts.map((part) => part.id)].map((of) => [String(of), name])))
+    const seen = () => { const step = globalThis.__stage.deck.steps[Math.max(0, globalThis.__at)]; return [...new Set((step.lit ?? step.nodeIds).map((id) => pageOf.get(String(id))))].join(' + ') }
+    const counter = () => page.find('.sb-presentation-steps')?.textContent
+    if (!page.find('[aria-label="Presentation settings"]')) await page.press('[data-present-more]')
+    await page.press('[aria-label="Presentation settings"]')
+    const boundaries = async () => { await act(async () => { [...document.querySelectorAll('input[type=checkbox]')].find((el) => /Scene Boundaries/i.test(el.closest('label')?.textContent ?? '')).click() }); await settle() }
+    for (const name of ['Front', 'Back']) {
+      await boundaries()
+      const steps = page.now().viewpoints, last = steps.findLastIndex(({ nodeIds }) => nodeIds.length && nodeIds.every((id) => pageOf.get(String(id)) === name))
+      assert.ok(last >= 2 && counter()?.endsWith(`/ ${steps.length - 1}`), `THE SETUP IS WRONG: step ${last}, ${counter()}`) // (the overview is 0)
+      await page.at(last)
+      if (playing) await act(async () => page.store.set(currentPresentation, (prev) => ({ ...prev, isPlaying: true })))
+      await boundaries()
+      assert.deepEqual([seen(), counter()], [name, `${pagesOn(slate).findIndex((one) => one.name === name) + 1} / 2`])
+      await act(async () => page.store.set(currentPresentation, (prev) => ({ ...prev, isPlaying: false })))
+    }
+  } finally { globalThis.__realPlayer = null; await page.close() }
 })
 
 test('"Show join card here" puts the card on the step of the page that is on the screen', async () => {
