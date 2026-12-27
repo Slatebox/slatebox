@@ -90,6 +90,14 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
     window.addEventListener(SWAP_EVENT, heard)
     return () => window.removeEventListener(SWAP_EVENT, heard)
   }, [swappable, id, phone]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Escape in the crop is Cancel: the engine puts the crop back, and a shape chosen meanwhile goes back with it
+  const putBackNow = React.useRef(null)
+  React.useEffect(() => {
+    if (!crop) return undefined
+    const key = (event) => { if (event.key === 'Escape') { const held = cropOf(v2), { was } = held; setTimeout(() => { if (!held.was) putBackNow.current?.(was) }) } } // (only once the crop has really closed)
+    window.addEventListener('keydown', key, true)
+    return () => window.removeEventListener('keydown', key, true)
+  }, [crop, v2])
   if (!fits) return fallback
   const { kind, page } = picked
   const cuts = kind === 'photo' && cutOutHere() && canCutOut(picked.notes[0])
@@ -137,8 +145,13 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
   }
   /** Cancel puts back what the photo was when its crop was opened: a shape chosen meanwhile, and the turn and mirror that were kept with it. */
   function cancelCrop() {
-    const { was } = cropOf(v2), o = picked.notes[0]
+    const { was } = cropOf(v2)
     crop.cancel()
+    putBack(was)
+  }
+  putBackNow.current = putBack
+  function putBack(was) {
+    const o = picked.notes[0]
     if (!was || asItWas(o, was)) return
     carry({ say: 'The photo is as it was.', ops: [{ kind: 'update_nodes', target: { ids: [id] }, changes: { x: was.x ?? was.xPos, y: was.y ?? was.yPos, width: was.width, height: was.height, shape: shapeAgain(was), design: { crop: was.imageCrop ?? null } } }] })
   }
