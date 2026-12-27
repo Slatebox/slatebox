@@ -2,6 +2,7 @@
 // Every change is an ordinary slate package; the canvas page sends it through updateNode or
 // updateLine (packageUp, collab.invoke, collab.send), so it is saved, shared and undoable as before.
 
+import { olderFill } from 'slateboxjs/operations'
 import { offeredFont } from './offered-font.mjs'
 import { plainColor } from './svg-values.mjs'
 import { citeWithPicture, hasPictureCredit } from './picture-credit.mjs'
@@ -188,11 +189,10 @@ export const LINE_SWATCHES = [
   { name: 'Orange', colour: '#c25100' }, { name: 'Brown', colour: '#795548' },
 ]
 
-/** A note's fill: both colours of a gradient ("#a-#b"), and the one shown on the swatch. */
+/** A note's fill: every colour of an older gradient ("#a-#b", "90-#a-#b"), and the one shown on the swatch. */
 export function fillOf(options = {}) {
-  const raw = String(options.backgroundColor ?? '#ffffff')
-  const parts = raw.includes('-#') ? raw.split('-').filter(Boolean) : [raw]
-  const colours = parts.map((p) => toHex(p) ?? plainColor(p, '#ffffff'))
+  const { stops } = olderFill(String(options.backgroundColor || '#ffffff'))
+  const colours = (stops.length ? stops : [{ color: '#ffffff' }]).map(({ color }) => toHex(color) ?? plainColor(color, '#ffffff'))
   return { colours, colour: colours[colours.length - 1] }
 }
 

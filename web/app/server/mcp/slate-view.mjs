@@ -17,7 +17,7 @@
 // tool call (and the same checks, holds and audit) an agent makes.
 import { createHash, randomBytes } from 'node:crypto'
 import { associationsOf, labelFontSizeOf, slateLineLayout } from 'slateboxjs/lines'
-import { TYPE_LIMITS } from 'slateboxjs/operations'
+import { olderFill, TYPE_LIMITS } from 'slateboxjs/operations'
 import { isCustomShapeOptions, shapeTextBox } from 'slateboxjs/shapes'
 import { stickyOutlineOf, withStickyOutlines } from '../../imports/api/common/sticky-shape.mjs'
 import { oldPageEdge } from '../../imports/api/common/design/page-edge.mjs'
@@ -218,7 +218,7 @@ function textBoxOf(o, left) {
   const sides = box && [box.x, box.y, box.w, box.h]
   return sides?.every((n) => within(n, 0, 1)) ? sides : [0.25, 0.25, 0.5, 0.5]
 }
-/** A note's gradient fill: its own (fillGradient), or the two colors of an older "a-b" background. */
+/** A note's gradient fill: its own (fillGradient), or the colors of an older "90-a-b" background, read as the canvas reads it. */
 function gradientOf(o) {
   const g = o.fillGradient
   if (g && typeof g === 'object' && Array.isArray(g.stops)) {
@@ -227,9 +227,9 @@ function gradientOf(o) {
       ? { type: 'radial', x: num(g.center?.x, 0.5, -2, 3), y: num(g.center?.y, 0.5, -2, 3), radius: num(g.radius, 0.5, 0.01, 4), stops }
       : { type: 'linear', angle: num(g.angle, 90, -3600, 3600), stops }
   }
-  const [from, ...rest] = typeof o.backgroundColor === 'string' ? o.backgroundColor.split('-').filter(Boolean).map(safeColor) : []
-  const to = rest.at(-1)
-  return from && to ? { type: 'linear', angle: 0, stops: [{ offset: 0, color: from }, { offset: 1, color: to }] } : null
+  const older = olderFill(typeof o.backgroundColor === 'string' ? o.backgroundColor : '')
+  const stops = older.stops.slice(0, 16).map((stop) => ({ offset: stop.offset, color: safeColor(stop.color) })).filter((stop) => stop.color)
+  return stops.length > 1 ? { type: 'linear', angle: older.angle, stops } : null
 }
 /** Shapes whose top right corner holds a link's badge: the words keep clear of it (slateboxjs core/Node.ts linkBadgeRoom). */
 const CORNERED = new Set(['rectangle', 'roundedrectangle', 'stickynote'])
@@ -422,7 +422,7 @@ export function* viewModelSteps(slate, { maxText = MAX_TEXT, measure = MAX_MEASU
       shape,
       path: path || null,
       ...(sticky && { sticky: true, ...(o.filters?.vect === 'postItNote' && num(o.opacity, 1) > 0 && { shadow: true }) }),
-      fill: paint ? safeColor(o.backgroundColor) : 'none',
+      fill: paint ? safeColor(o.backgroundColor) || safeColor(olderFill(String(o.backgroundColor ?? '')).stops[0]?.color) : 'none',
       stroke: paint ? safeColor(o.borderColor) : 'none',
       strokeWidth: !paint || oldPageEdge(o) ? 0 : o.borderWidth === undefined ? null : num(o.borderWidth, 1, 0, 100),
       dash: dashOf(o.borderStyle, own),

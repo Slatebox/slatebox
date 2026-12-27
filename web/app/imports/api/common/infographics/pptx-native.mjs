@@ -135,7 +135,30 @@ export function infographicPptxBuilder() {
 
   // ---- fills ----------------------------------------------------------------------------------
 
-  /** The engine's NoteGradient (or a legacy "a-b" fill) as { type, angle, center, stops }, or null. */
+  /**
+   * An older fill as text ("a-b", "90-a-b:20-c") taken apart: the engine's own olderFill (slateboxjs/operations), copied so
+   * this builder stays self-contained; scripts/older-fills.test.mjs keeps the copy equal to the engine's.
+   */
+  function olderFill(fill) {
+    const short = fill.length < 99
+    let colors = (short ? fill.split(/-(?![^()]*\))/) : fill.split('-')).filter(Boolean)
+    const turn = colors.length > 1 && /^\s*\d+(\.\d+)?\s*$/.test(colors[0]) ? Number(colors.shift()) : 0
+    if (!short) colors = colors.slice(0, 1)
+    const last = colors.length - 1
+    const places = colors.map((color) => /:(\d+(?:\.\d+)?)\s*$/.exec(color)?.[1])
+    const at = places.map((place, i) => (place ? Math.min(1, Number(place) / 100) : i === last && i ? 1 : i ? NaN : 0))
+    const stops = colors.map((color, i) => {
+      if (i) {
+        let next = i
+        while (!(at[next] >= 0)) next++
+        at[i] = Math.max(at[i - 1], Math.min(1, at[i - 1] + (at[next] - at[i - 1]) / (next - i + 1)))
+      }
+      return { offset: at[i], color: places[i] ? color.slice(0, color.lastIndexOf(':')) : color }
+    })
+    return { angle: (360 - (turn % 360)) % 360, stops }
+  }
+
+  /** The engine's NoteGradient (or an older fill's) as { type, angle, center, stops }, or null. */
   function gradientOf(o) {
     const g = o.fillGradient
     if (g && typeof g === 'object' && Array.isArray(g.stops) && g.stops.length >= 2) {
@@ -145,10 +168,9 @@ export function infographicPptxBuilder() {
       if (stops.length >= 2)
         return { type: g.type === 'radial' ? 'radial' : 'linear', angle: num(g.angle, 90), center: { x: clamp(num(g.center?.x, 0.5), 0, 1), y: clamp(num(g.center?.y, 0.5), 0, 1) }, stops }
     }
-    const legacy = typeof o.backgroundColor === 'string' && o.backgroundColor.includes('-') && !/^(rgb|hsl)/i.test(o.backgroundColor.trim()) ? o.backgroundColor.split('-').map(colorOf) : null
-    if (legacy && legacy.length >= 2 && legacy.every(Boolean))
-      return { type: 'linear', angle: 90, center: { x: 0.5, y: 0.5 }, stops: legacy.map((color, i) => ({ offset: i / (legacy.length - 1), color, opacity: 1 })) }
-    return null
+    const older = olderFill(typeof o.backgroundColor === 'string' ? o.backgroundColor : '')
+    const stops = older.stops.map((stop) => ({ offset: stop.offset, color: colorOf(stop.color), opacity: 1 })).filter((stop) => stop.color)
+    return stops.length >= 2 ? { type: 'linear', angle: older.angle, center: { x: 0.5, y: 0.5 }, stops } : null
   }
   function gradFill(gradient, extraAlpha = 1) {
     const stops = gradient.stops.map((stop) => `<a:gs pos="${int(stop.offset * 100000)}">${srgb(stop.color, stop.opacity * extraAlpha)}</a:gs>`).join('')
@@ -164,7 +186,8 @@ export function infographicPptxBuilder() {
     const alpha = clamp(num(o.opacity, 1), 0, 1)
     const gradient = gradientOf(o)
     if (gradient) return gradFill(gradient, alpha)
-    const color = colorOf(o.backgroundColor ?? DEFAULTS.backgroundColor)
+    // (an older fill may be one color with an angle: "90-#fff")
+    const color = colorOf(olderFill(String(o.backgroundColor ?? DEFAULTS.backgroundColor)).stops[0]?.color)
     return color ? `<a:solidFill>${srgb(color, alpha)}</a:solidFill>` : '<a:noFill/>'
   }
   function lineOf(o) {
@@ -778,7 +801,7 @@ export function infographicPptxBuilder() {
     return { bytes, shapes: drawn.length, lines: lineCount, pictures: pictureCount, warnings: [...warnings], width: slideW, height: slideH }
   }
 
-  return { PPTX_MIME, ELEVATION_LAYERS, POLYGONS, colorOf, pathSegments, geometryOf, gradientOf, slateToEditablePptx }
+  return { PPTX_MIME, ELEVATION_LAYERS, POLYGONS, colorOf, olderFill, pathSegments, geometryOf, gradientOf, slateToEditablePptx }
 }
 
 /** The editable PPTX of an infographic slate (see infographicPptxBuilder's slateToEditablePptx). */

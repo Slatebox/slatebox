@@ -33,6 +33,7 @@ import { OPEN_ON_PAD, openOnRegion } from '../../imports/api/common/open-on.mjs'
 import { lanesPerRow, workshopOrigin } from '../../imports/api/common/workshop-look.mjs'
 import { KIT_BOARD_KINDS, PHONE_VIEW, fitWidthView, phoneBoardRegion } from '../../imports/api/common/workshop-phone-view.mjs'
 import * as engineModel from 'slateboxjs/workshops/model'
+import { olderFill } from 'slateboxjs/operations'
 
 /** The engine's framing (slateboxjs PanZoom.fit) and the bounds of what the HTML carries. */
 export const SHELL_BOARD = Object.freeze({
@@ -131,11 +132,11 @@ const sizeOf = (o) => ({
 const plainWords = (value, max) => [...String(value ?? '').replace(/\r\n?/g, '\n')]
   .filter((ch) => ch === '\n' || (ch.charCodeAt(0) >= 32 && ch.charCodeAt(0) !== 127)).join('').slice(0, max)
 
-// A note's fill: a plain color, or a gradient's first color (the engine stores a gradient as "a-b").
+// A note's fill: a plain color, or an older gradient's first color ("a-b", "90-a-b").
 function fillOf(value) {
   if (typeof value !== 'string') return null
   if (/^(none|transparent)$/i.test(value.trim())) return 'transparent'
-  return safeColor(value) || safeColor(value.split('-')[0]) || null
+  return safeColor(value) || safeColor(olderFill(value).stops[0]?.color) || null
 }
 
 const clear = (color) => color === 'none' || color === 'transparent'

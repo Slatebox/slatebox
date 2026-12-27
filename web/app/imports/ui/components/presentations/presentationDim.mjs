@@ -8,7 +8,7 @@
 // Both the live stage (livePresenter.mjs) and the SVG player (BasePresent.jsx) use it.
 
 import { withoutTags } from '../../../api/common/mermaid/text-scan.mjs'
-import { notePos } from 'slateboxjs/operations'
+import { notePos, olderFill } from 'slateboxjs/operations'
 import { roomDrawingKey } from '../../../api/common/rooms/layout.mjs'
 
 const EDGE = 1
@@ -122,7 +122,7 @@ export function readableFloor(options, background) {
   const ground = rgbOf(background)
   if (!ink || !ground) return 0
   const fillRaw = String(o.backgroundColor ?? '').trim().toLowerCase()
-  const fill = fillRaw && fillRaw !== 'transparent' && fillRaw !== 'none' && Number(o.opacity) !== 0 ? rgbOf(fillRaw) : null
+  const fill = fillRaw && fillRaw !== 'transparent' && fillRaw !== 'none' && Number(o.opacity) !== 0 ? rgbOf(olderFill(fillRaw).stops[0]?.color) : null
   const behind = fill || ground
   const lit = contrastRatio(ink, behind)
   if (!lit) return 0
