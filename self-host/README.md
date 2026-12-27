@@ -289,8 +289,8 @@ studio, still being built, which the link is part of.
 ## Cutting out photos
 
 **Cut out** takes a photo's background away, in the person's own browser. It is part of the design
-studio, and it needs files that are not in the image: 152 MB, measured on 2026-12-27. Without them, cut out is
-simply not offered, and nothing is ever downloaded for it by itself.
+studio, and it needs files that are not in the image: about 160 MB on the server (2026-12-27). Without
+`SLATEBOX_CUTOUT_DIR`, cut out is not offered, and nothing is ever downloaded for it by itself.
 
 1. Get the files once, on any computer with the Slatebox source and Node.js:
    `node scripts/cutout-files.mjs ./cutout --models <where the two model files are>`. The script
@@ -300,10 +300,15 @@ simply not offered, and nothing is ever downloaded for it by itself.
    npm and the licenses from GitHub. See [Cut out a photo](../docs/cut-out.md).
 2. Copy the folder to the server and start the container with it, read only, and with the studio on:
    `-v /srv/slatebox/cutout:/srv/slatebox/cutout:ro -e SLATEBOX_CUTOUT_DIR=/srv/slatebox/cutout
-   -e SLATEBOX_SETTINGS='{"design":{"on":true}}'`.
+   -e SLATEBOX_SETTINGS='{"design":{"on":true}}'`. The container does not run as root, so every file must be
+   readable by every user (mode 644).
 
-The server hands the files to browsers itself. A person's browser downloads 85 MB once (66 MB without
-a graphics card) after it has said so, and never asks another site for anything.
+If the folder is empty or a file is not whole, the card says so and the server's log names the files.
+`node scripts/cutout-files.mjs <folder> --check` tells you too.
+
+The server hands the files to browsers itself. A person's browser downloads 61 MB once (54 MB without
+a graphics card; 66 MB where Slatebox is on a plain http address), after it has said so, and never asks
+another site for anything.
 
 ## The Slatebox library on your server
 
