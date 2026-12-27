@@ -13,6 +13,7 @@ import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
 import { noteLeast } from '../../imports/api/common/solids/flag.mjs'
 import { withOwnGhosts } from '../agents/suggestions.mjs'
 import { canvasEditRoute, refuseWhilePaused, suggestToCanvas } from './slate-operations.mjs'
+import { receiptWith, undoRecord } from './slate-undo-record.mjs'
 
 // The slate the caller may add to. A token is checked as every token write is (slate-access.mjs);
 // a person in the app as the canvas checks them (resolveSlateForUser).
@@ -118,11 +119,17 @@ export function refuseOwnDrawing(slate, what) {
 
 /**
  * The plans saved onto a slate, and one run per plan, in order: open canvases draw each
- * (SlateOperationListener) as an agent's edit. warnings: the import's own, which also say what could not be kept. → { revision }
+ * (SlateOperationListener) as an agent's edit. The last run keeps what the whole import changed (undoable), as an
+ * edit's run does, so slates.undo takes it back in one step: a diagram synced onto its slate removes the notes it
+ * dropped at once, and that is how they come back. savedAtOnce: it saves for an agent whose edits are suggested too (a
+ * diagram kept up to date on its person's own slate), so its undo does as well (slate-undo.mjs). warnings: the import's own, which also say what could not be kept.
+ * → { revision, skipped: [{ id, kind }] }: the notes an operation of that kind left alone because they were locked by
+ * the time it was saved.
  */
-export async function saveIntoSlate(principal, slate, plans, { deps, now, idempotencyKey, source, userMessage, warnings = [] }) {
+export async function saveIntoSlate(principal, slate, plans, { deps, now, idempotencyKey, source, userMessage, warnings = [], savedAtOnce = false }) {
   let result
   let saved
+  let undoable = null
   try {
     saved = await deps.saveCore.save({
       slateId: slate._id,
@@ -133,6 +140,8 @@ export async function saveIntoSlate(principal, slate, plans, { deps, now, idempo
       conditions: { userId: slate.userId, orgId: slate.orgId ?? null, ...sharedSaveConditions(slate, principal.userId) },
       async build(current) {
         result = await applyAllInTurns(deps, current, plans, userMessage)
+        // (slates.undo is an agent's: what a person imports in the app is a step of their own canvas history)
+        if (principal.kind === 'agent') undoable = undoRecord(current, result.slate)
         return { set: { nodes: result.slate.nodes } }
       },
     })
@@ -145,7 +154,7 @@ export async function saveIntoSlate(principal, slate, plans, { deps, now, idempo
   if (left) warnings.push(left)
   const at = now()
   for (const [index, { materializedPlan, report, slate: drawn }] of result.applied.entries()) {
-    await deps.operationRuns.insertAsync({
+    await deps.operationRuns.insertAsync(receiptWith({
       userId: principal.userId,
       tokenId: principal.tokenId,
       slateId: slate._id,
@@ -157,9 +166,10 @@ export async function saveIntoSlate(principal, slate, plans, { deps, now, idempo
       report,
       createdAt: at + index,
       expiresAt: runExpiry(at + index),
-    })
+    }, index === result.applied.length - 1 ? undoable : null, savedAtOnce ? { savedAtOnce } : {}))
   }
-  return { revision: saved.revision }
+  const skipped = result.applied.flatMap(({ report }) => (report.skipped ?? []).map(({ id, operation }) => ({ id, kind: report.operations?.[operation - 1]?.kind })))
+  return { revision: saved.revision, skipped }
 }
 
 /**

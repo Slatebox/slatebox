@@ -26,10 +26,11 @@ import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
 import { noteLeast } from '../../imports/api/common/solids/flag.mjs'
 import { fieldsDiff, realSizeSentence, solidsRefusal, space3dOf } from '../common/solid-fields.mjs'
 import { choreography, publicAction, withOwnGhosts } from '../agents/suggestions.mjs'
-import { undoRecord } from './slate-undo-record.mjs'
+import { partsOf, receiptWith, undoRecord } from './slate-undo-record.mjs'
+import { putBackFor, putExact } from './slate-put-back.mjs'
 import { conflictWords, SlateSaveConflict } from '../slate-save-core.mjs'
 import { drawingsIn, TOO_MUCH } from '../common/plain-stored.mjs'
-import { normalizePlan } from 'slateboxjs/operations'
+import { normalizePlan, toStoredSlate } from 'slateboxjs/operations'
 import { stickyPlan } from '../../imports/api/common/sticky-plan.mjs'
 import { withIconLooks } from '../../imports/api/common/icon-plan.mjs'
 import { forgivePlan, teachPlanError } from './plan-grammar.mjs'
@@ -46,6 +47,7 @@ import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { PHOTOS_OFF } from './studio-gate.mjs'
 import { withWholeLook } from '../../imports/api/common/design-art/look.mjs'
 import { MAIN_BOARD, slateAsBoard } from '../../imports/api/common/slate-boards.mjs'
+import { plansOf } from '../../imports/api/common/infographics/compile.mjs'
 
 // Where update_slate's keys are stored: the fields the engine applier writes on
 // the slate's options (slateboxjs/operations SLATE_KEYS). The line colour also
@@ -310,6 +312,58 @@ function refuseLeftOut(refused, base, after) {
   throw problem(400, 'invalid_operation_plan', `Nothing was suggested: ${what}${whys.includes(TOO_MUCH) ? USE_LESS : ''}`)
 }
 
+// How applyPlanTo takes what was there before: as it was, whatever may be new on a slate today.
+const AS_IT_WAS = Object.freeze({ unset: true, back: true, asWas: true })
+
+/**
+ * An undo or redo made on the slate as stored: `rest` by the engine's own applier, then what goes back exactly as it was
+ * stored. An operation the engine refuses never stops the others: its parts join `left`. Answers
+ *   result  as an applied plan answers (the whole step as its operations)
+ *   runs    what each receipt holds: a plan of at most 50 operations an open canvas draws (the engine's own limit), those
+ *           that draw what came back first, with `putBack`, which says exactly what that was
+ */
+function applyStep(deps, target, step, { message, userMessage, direction }) {
+  const planned = (operations) => ({ message, operations })
+  const nothing = { created: [], updated: [], deleted: [], connected: [], disconnected: [], connectionsUpdated: [], operations: [], skipped: [], warnings: [], unchanged: false }
+  const asIs = { slate: toStoredSlate({ options: target.options, nodes: target.nodes }), materializedPlan: planned([]), report: nothing }
+  let made = asIs
+  if (step.rest.length) {
+    try {
+      made = applyPlanTo(deps, target, planned(step.rest), userMessage, true, AS_IT_WAS)
+    } catch (error) {
+      if (!(error?.status < 500)) throw error
+      const operations = []
+      for (const operation of step.rest) {
+        try {
+          made = applyPlanTo(deps, made.slate, planned([operation]), userMessage, true, AS_IT_WAS)
+          operations.push(...made.materializedPlan.operations)
+        } catch (refusal) {
+          if (!(refusal?.status < 500)) throw refusal
+          step.left.push(...partsOf(operation))
+        }
+      }
+      made = { slate: made.slate, materializedPlan: planned(operations), report: { ...nothing, updated: operations.flatMap((op) => (op.kind === 'update_nodes' ? op.target.ids : [])) } }
+    }
+  }
+  putExact(made.slate, step.exact, direction)
+  const others = [...step.redrawn, ...made.materializedPlan.operations]
+  const operations = [...step.drawing, ...others]
+  const back = { created: step.exact.notes.map(([id]) => id), connected: step.exact.lines.map(([id]) => id), updated: step.exact.changedNotes.map(([id]) => id), connectionsUpdated: step.exact.changedLines.map(([id]) => id) }
+  const report = { ...made.report }
+  for (const [key, ids] of Object.entries(back)) report[key] = [...new Set([...ids, ...(report[key] ?? [])])]
+  const putBack = putBackFor(made.slate, step.exact)
+  const drawing = plansOf(step.drawing, message)
+  if (putBack && !drawing.length) drawing.push(planned([]))
+  return {
+    result: { slate: made.slate, materializedPlan: planned(operations), report },
+    runs: [
+      ...drawing.map((part, index) => ({ plan: part, ...(putBack && { putBack: index === 0 ? putBack : {} }) })),
+      ...plansOf(others, message).map((part) => ({ plan: part })),
+      ...(operations.length || putBack ? [] : [{ plan: planned([]) }]),
+    ],
+  }
+}
+
 export const rebasedWords = (message, expected, revision) =>
   `${message ? `${message} ` : ''}Applied on top of newer changes: the slate was at revision ${revision}, not ${expected}, and none of those changes touched what this edit changes.`.trim()
 
@@ -318,8 +372,10 @@ export const rebasedWords = (message, expected, revision) =>
 // source: the writer the save log names. A step that puts other people's words or drawings on the slate names itself
 // ('reveal', 'library', 'brand'), and so does an undo or redo (it puts back what was there, whoever made it), so a
 // sign-off never takes them for the caller's own work (server/attestations/core.mjs ownWorkOnly).
+// savedAtOnce: this action saves for an agent whose edits are only suggested too, so its undo does as well.
 // stepOf: an undo or redo (slates.undo/redo) names the edit it takes back or makes again (see slate-undo.mjs).
-export async function applyToCanvas(principal, input, { deps, mode, now, idempotencyKey, resource: slate, attribution = null, onApplied = null, stepOf = null, recordWrite = false, source = stepOf ? 'undo' : 'operations', ownPage = false, classChecked = false }) {
+// step(current): what that undo or redo does to the slate as stored (slate-undo-record.mjs stepPlan), in place of a plan.
+export async function applyToCanvas(principal, input, { deps, mode, now, idempotencyKey, resource: slate, attribution = null, onApplied = null, stepOf = null, recordWrite = false, source = stepOf ? 'undo' : 'operations', ownPage = false, classChecked = false, savedAtOnce = false, step = null }) {
   const { plan, userMessage = '', expectedRevision } = input
   if (expectedRevision === undefined)
     throw problem(400, 'invalid_request', EXPECTED_REVISION_REQUIRED, { details: { field: 'expectedRevision' } })
@@ -330,7 +386,12 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
     throw problem(403, 'infographic_record', 'An infographic changes through infographics.update (update_infographic), not update_slate.')
   // (what was stored or suggested while 3D or the studio was on still goes back, or lands, with it off)
   if (!attribution && !stepOf) refuseWhileOff(plan)
-  const apply = (target) => applyPlanTo(deps, target, plan, userMessage, mode !== 'preview', { unset: Boolean(stepOf), back: Boolean(stepOf || attribution?.undo), kept: Boolean(attribution?.kept), asWas: Boolean(attribution || stepOf), ownPage })
+  let taken = null
+  const apply = (target) => {
+    if (!step) return applyPlanTo(deps, target, plan, userMessage, mode !== 'preview', { unset: Boolean(stepOf), back: Boolean(stepOf || attribution?.undo), kept: Boolean(attribution?.kept), asWas: Boolean(attribution || stepOf), ownPage })
+    taken = applyStep(deps, target, step(target), { message: plan.message, userMessage, direction: stepOf.undo ? 'undo' : 'redo' })
+    return taken.result
+  }
   // built: the revision the plan was applied on, when newer than the one the caller read.
   // refused: the drawings that can't be read, which the save leaves out (common/plain-stored.mjs).
   const respond = (result, revision, built = expectedRevision, refused = null) => ({
@@ -417,27 +478,38 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
     throw error
   }
   const response = respond(result, saved.revision, saved.saved ? saved.revision - 1 : expectedRevision, saved.refused)
-  await deps.operationRuns.insertAsync({
+  // An open canvas draws a run of at most 50 operations (the engine's own limit): a longer undo or redo is sent as
+  // several, in order, as an import is (slate-import-core.mjs saveIntoSlate).
+  const [first, ...more] = taken
+    ? taken.runs.map(({ plan: made, ...part }) => ({ ...splitRun(made, result.slate), ...part }))
+    : [{ ...splitRun(result.materializedPlan, result.slate) }]
+  await deps.operationRuns.insertAsync(receiptWith({
     userId: principal.userId,
     tokenId: principal.tokenId,
     slateId: slate._id,
     slateShareId: slate.shareId,
     idempotencyKey: idempotencyKey || null,
     revision: saved.revision,
-    ...splitRun(result.materializedPlan, result.slate),
+    ...first,
     userMessage,
     report: result.report,
     response: { ...response, mode },
     ...(attribution && { agent: attribution }),
     // what it replaced, as fingerprints: the live room may still hold it (server/replaced-values.mjs)
     ...deps.replaced?.of(slate._id, before?.nodes, result.slate.nodes),
-    // slates.undo and slates.redo: an edit of the caller's own keeps what it changed; an undo or redo
-    // names the edit it took back or made again, and is not an edit to undo itself.
-    ...(undoable ? { undoable, undoneBy: null } : {}),
+    // an undo or redo names the edit it took back or made again, and is not an edit to undo itself
     ...(stepOf ? { stepOf } : {}),
     createdAt: now(),
     expiresAt: runExpiry(now()),
-  })
+    // slates.undo and slates.redo: an edit of the caller's own keeps what it changed
+  }, undoable, savedAtOnce ? { savedAtOnce } : {}))
+  for (const [index, part] of more.entries()) {
+    const at = now() + index + 1
+    await deps.operationRuns.insertAsync({
+      userId: principal.userId, tokenId: principal.tokenId, slateId: slate._id, slateShareId: slate.shareId, idempotencyKey: null,
+      revision: saved.revision, ...part, userMessage, report: {}, stepOf, createdAt: at, expiresAt: runExpiry(at),
+    })
+  }
   if (onApplied) await onApplied({ before, after: result.slate, revision: saved.revision })
   return { status: 201, body: response }
 }

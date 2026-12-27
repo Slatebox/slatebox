@@ -11,6 +11,8 @@
 //     kept and listed in kept; a touched note the diagram drops stays and is listed in kept
 //     a note the person deleted (touched 'deleted') that the diagram still names is not drawn again:
 //     it is listed in kept, and lines to it are left out
+//   - a locked note is never changed or deleted, and no line is drawn from it: it is listed in kept and in locked,
+//     and a warning says it stayed. One the diagram drops keeps its lines too
 // Plans keep to the public limits (50 operations each). A diagram that already matches the slate
 // gives no plans at all: import, canonical export and sync import is zero operations.
 import { notePos } from 'slateboxjs/operations'
@@ -58,7 +60,7 @@ const SLATE_TO_MERMAID = {
 /**
  * Plans that bring a slate in line with a desired canonical graph.
  * options: { current: slate JSON, base?: canonical graph as last synced, touched?: Map|object, direction? }
- * → { kind, plans, created, updated, deleted, connected, disconnected, kept, warnings, ids: { [desiredId]: noteId } }
+ * → { kind, plans, created, updated, deleted, connected, disconnected, kept, locked, warnings, ids: { [desiredId]: noteId } }
  */
 export function syncPlans(desired, { current, base = null, touched = null, direction = 'LR' } = {}) {
   const now = canonicalGraph(current)
@@ -76,7 +78,29 @@ export function syncPlans(desired, { current, base = null, touched = null, direc
   const connects = []
   const disconnects = []
   const edgeUpdates = []
-  const out = { created: [], updated: [], deleted: [], connected: [], disconnected: [], kept: [] }
+  const out = { created: [], updated: [], deleted: [], connected: [], disconnected: [], kept: [], locked: [] }
+  const lockedNotes = new Map(slateNodes.filter((n) => n?.options?.isLocked === true).map((n) => [`${n.options.id ?? ''}`, n.options]))
+  // A locked note the diagram would have changed or removed: it stays, and the answer says so.
+  const stays = (id) => {
+    if (!lockedNotes.has(id)) return false
+    if (!out.locked.includes(id)) {
+      out.kept.push(id)
+      out.locked.push(id)
+      warnings.push(lockedWords(id, lockedNotes.get(id).text))
+    }
+    return true
+  }
+
+  // The stored lines a line of the diagram stands for, the one it was read from first. The diagram writes one line for
+  // each way between two notes, and a plan that names both ends would take the lines of the other way too.
+  const slateLines = slateNodes.flatMap((n) => n?.relationships?.associations ?? [])
+  const readFrom = new Set(now.edges.map((e) => e.ends.join('\n')))
+  const linesOf = ({ ends: [from, to] }) => {
+    const [ahead, back] = [[from, to], [to, from]].map(([a, b]) => slateLines.filter((line) => `${line?.parentId}` === a && `${line?.childId}` === b))
+    const found = [...ahead, ...(readFrom.has(`${to}\n${from}`) ? [] : back)]
+    return found.length && found.every((line) => typeof line.id === 'string' && line.id) ? [...new Set(found.map((line) => line.id))] : null
+  }
+  const named = (have, ids) => (ids ? { connectionIds: ids } : { from: { ids: [have.ends[0]] }, to: { ids: [have.ends[1]] } })
 
   // Ids for what the diagram adds: its own name where a note may carry it and it is free.
   const ids = {}
@@ -121,7 +145,7 @@ export function syncPlans(desired, { current, base = null, touched = null, direc
       else changes.text = node.text.slice(0, 10000)
     }
     if (mermaidShapeOf(have.shape) !== mermaidShapeOf(node.shape) && !person.has('shape')) changes.shape = node.shape
-    if (Object.keys(changes).length) {
+    if (Object.keys(changes).length && !stays(node.id)) {
       updates.push({ kind: 'update_nodes', target: { ids: [node.id] }, changes })
       out.updated.push(node.id)
     }
@@ -145,7 +169,7 @@ export function syncPlans(desired, { current, base = null, touched = null, direc
     }
     if (have.text !== frame.text) {
       if (touchedSet(touched, frame.id).has('text')) out.kept.push(frame.id)
-      else {
+      else if (!stays(frame.id)) {
         updates.push({ kind: 'update_nodes', target: { ids: [frame.id] }, changes: { text: frame.text.slice(0, 10000) } })
         out.updated.push(frame.id)
       }
@@ -153,16 +177,21 @@ export function syncPlans(desired, { current, base = null, touched = null, direc
   }
 
   // Dropped notes and frames: only what the last sync knew, and never what a person touched.
+  const dropped = []
   for (const id of baseIds) {
     if (desiredIds.has(id) || !(nowNodes.has(id) || nowFrames.has(id))) continue
     if (touchedSet(touched, id).size) {
       out.kept.push(id)
       continue
     }
+    if (stays(id)) {
+      dropped.push(id)
+      continue
+    }
     deletes.push(id)
     out.deleted.push(id)
   }
-  const deleted = new Set(deletes)
+  const deleted = new Set([...deletes, ...dropped])
 
   // Lines.
   // A new frame is drawn round its new notes (and new frames) only. One that would hold none of them,
@@ -195,6 +224,10 @@ export function syncPlans(desired, { current, base = null, touched = null, direc
         warnings.push(`The line ${edge.from} → ${edge.to} names a step that is not drawn; it is left out.`)
         continue
       }
+      if (lockedNotes.has(edge.from)) {
+        warnings.push(`The line ${edge.from} → ${edge.to} was not drawn: ${edge.from} is locked.`)
+        continue
+      }
       connects.push(edge)
       continue
     }
@@ -203,7 +236,7 @@ export function syncPlans(desired, { current, base = null, touched = null, direc
     if (have.label !== edge.label && edge.stroke !== 'invisible') changes.label = edge.label
     if (have.arrow !== edge.arrow) Object.assign(changes, arrowStyle(edge.arrow))
     if (Object.keys(changes).length) {
-      edgeUpdates.push({ kind: 'update_connections', from: { ids: [have.ends[0]] }, to: { ids: [have.ends[1]] }, changes })
+      edgeUpdates.push({ kind: 'update_connections', ...named(have, linesOf(have)?.slice(0, 1)), changes })
       out.updated.push(have.id)
     }
   }
@@ -215,7 +248,7 @@ export function syncPlans(desired, { current, base = null, touched = null, direc
       out.kept.push(id)
       continue
     }
-    disconnects.push({ kind: 'disconnect_nodes', from: { ids: [have.ends[0]] }, to: { ids: [have.ends[1]] } })
+    disconnects.push({ kind: 'disconnect_nodes', ...named(have, linesOf(have)) })
     out.disconnected.push(id)
   }
 
@@ -251,7 +284,7 @@ export function syncPlans(desired, { current, base = null, touched = null, direc
       rowHeight = Math.max(rowHeight, size.height)
       bottom = Math.max(bottom, y + size.height + 30)
     }
-    if (bottom > frameBox.y + frameBox.height) {
+    if (bottom > frameBox.y + frameBox.height && !lockedNotes.has(frameId)) {
       updates.push({ kind: 'update_nodes', target: { ids: [frameId] }, changes: { height: Math.min(5000, Math.round(bottom - frameBox.y)) } })
       warnings.push(`The frame ${frameId} grew taller to hold its new notes.`)
     }
@@ -290,7 +323,14 @@ export function syncPlans(desired, { current, base = null, touched = null, direc
   return { kind: 'flowchart', sync: true, plans, ...out, kept: [...new Set(out.kept)], warnings, ids }
 }
 
-function syncMessage(out) {
+/** What a sync says of a locked note it left alone. */
+export function lockedWords(id, text) {
+  const words = `${text ?? ''}`.replace(/\s+/g, ' ').trim()
+  return `${words ? `"${words.length > 60 ? `${words.slice(0, 59)}…` : words}" (${id})` : id} is locked, so it stayed as it is.`
+}
+
+/** The sentence a sync's edit is saved under and answers with. */
+export function syncMessage(out) {
   const parts = []
   const n = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`
   if (out.created.length) parts.push(`${n(out.created.length, 'note')} added`)
@@ -298,6 +338,7 @@ function syncMessage(out) {
   if (out.deleted.length) parts.push(`${n(out.deleted.length, 'note')} removed`)
   if (out.connected.length) parts.push(`${n(out.connected.length, 'line')} added`)
   if (out.disconnected.length) parts.push(`${n(out.disconnected.length, 'line')} removed`)
+  if (out.locked.length) parts.push(`${n(out.locked.length, 'locked note')} stayed`)
   return `Synced a Mermaid diagram: ${parts.join(', ') || 'no changes'}.`
 }
 

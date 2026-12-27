@@ -14,7 +14,7 @@ import { LAYOUTS } from '../../imports/ui/components/presentations/presentationC
 import { wearDeckOnSlate, wornSlateSet } from '../methods/presentationDeck.mjs'
 import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
 import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
-import { undoRecord } from './slate-undo-record.mjs'
+import { receiptWith, undoRecord } from './slate-undo-record.mjs'
 import { showAgent } from './slate-operations.mjs'
 import { picturedCaptions, playableDeck } from '../../imports/ui/components/presentations/presentationBake.mjs'
 import { slateForFile } from './slate-view.mjs'
@@ -592,12 +592,12 @@ async function wearOnSlate(principal, ctx, row, directionOf, styleRef, { message
   }
   const now = ctx.now ? ctx.now() : Date.now()
   if (deps.operationRuns?.insertAsync && undoable) {
-    await deps.operationRuns.insertAsync({
+    await deps.operationRuns.insertAsync(receiptWith({
       userId: principal.userId, tokenId: principal.tokenId, slateId: slate._id, slateShareId: slate.shareId, idempotencyKey: null,
       revision: saved.revision, plan: { message, operations: [] }, userMessage: message, report: {},
       response: { ok: true, shareId: slate.shareId, revision: saved.revision, message, operations: [], report: {}, mode: 'save' },
-      undoable, undoneBy: null, ...deps.replaced?.of(slate._id, before?.nodes, worn.slate.nodes), createdAt: now, expiresAt: runExpiry(now),
-    })
+      ...deps.replaced?.of(slate._id, before?.nodes, worn.slate.nodes), createdAt: now, expiresAt: runExpiry(now),
+    }, undoable))
   }
   if (extra.onApplied) await extra.onApplied({ before, after: worn.slate, revision: saved.revision })
   await showAgent(principal, slate, { message, report: { targets: worn.deck.steps[0]?.nodeIds || [] } }, deps)

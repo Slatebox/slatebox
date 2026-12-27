@@ -202,6 +202,8 @@ export const UPDATE_WORDS = Object.freeze({
   boardsStay: 'Boards the agent added stay on the slate, emptied of its cards.',
   recapSaved: 'The agent added the recap: a summary and a Recap board.',
   busy: 'The agent is saving another update from this call. Try again in a moment.',
+  undoTooLarge: 'The agent\'s last update is too large to take back, so its notes stay on the slate.',
+  undoTooLargeAfter: (n) => `The agent took back ${n} ${n === 1 ? 'update' : 'updates'}, newest first, and stopped at one that is too large to take back: its notes stay on the slate.`,
   undoMismatch: 'The slate changed while the agent took back its update, so it stopped there. Look at the slate, then try again.',
 })
 

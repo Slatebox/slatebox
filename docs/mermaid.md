@@ -116,6 +116,24 @@ with `slates:write` imports onto slates it may edit, and one with `slates:read` 
 token without edit access to the slate gets `403 forbidden` (or `404` when it can't see the
 slate), and nothing is written.
 
+A sync (`sync: true` with the exported text as `base`) reads a flowchart back onto its slate at once, with no
+question: notes the diagram changed are updated, and notes it dropped are deleted with their lines.
+
+A locked note is never changed or deleted. When the diagram changes or drops it, it stays as it was, and the answer
+says so. Its lines are not locked:
+
+- The diagram drops the locked note: its lines stay with it.
+- The diagram keeps the locked note, and changes or drops one of its lines: that line is changed or removed. The answer
+  counts it and does not mention the lock.
+- The diagram drops the note at a line's other end: that note goes, and the line with it.
+- The diagram adds a line that starts at a locked note: it is not drawn, and the answer says so. A new line that ends at
+  a locked note is drawn.
+
+`undo_my_edit` (`slates.undo`) from the same connection takes a sync back in one step, for 90 days. The deleted notes and
+lines come back exactly as they were stored. What somebody changed since stays as they left it, and the answer
+lists it. When the last sync has nothing left to take back, the answer says so and nothing changes; the next undo takes
+back the edit before it.
+
 ## Mermaid files in your repository
 
 Any recipe can keep its slates in a GitHub repository as Mermaid files (with a page GitHub draws for

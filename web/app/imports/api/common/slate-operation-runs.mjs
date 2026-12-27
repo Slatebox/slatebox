@@ -41,6 +41,8 @@ export const runPlan = (run) => run?.fullPlan ?? run?.plan
 /** Whether a saved run is a canvas plan the canvas applier should draw. */
 export function appliesToCanvas(run) {
   if (!run || typeof run._id !== 'string' || run._id.startsWith('workshop-')) return false
+  // An undo or redo of an edit (slates.undo) says what it put back beside its plan (api/client/drawPutBack.mjs).
+  if (run.putBack) return true
   const operations = runPlan(run)?.operations
   return Array.isArray(operations) && operations.length > 0 && !operations.some((op) => workshopKinds.has(op?.kind))
 }
@@ -60,7 +62,10 @@ export function runsSince(shareId, since, now = Date.now) {
 /** How the server ends the feed of a page that is to open the slate again first (server/publications.js); details: { behind }. */
 export const OPENED_BEFORE = 'opened-before'
 
-/** What a canvas is sent of a run. Someone who may only read the slate is not sent the words the person gave the agent. */
+/**
+ * What a canvas is sent of a run. Someone who may only read the slate is not sent the words the person gave the agent,
+ * nor the notes an undo put back as they were stored (putBack): its plan draws what a reader sees.
+ */
 export function runFields(canEdit) {
   return {
     slateShareId: 1,
@@ -68,7 +73,7 @@ export function runFields(canEdit) {
     fullPlan: 1,
     revision: 1,
     createdAt: 1,
-    ...(canEdit ? { userMessage: 1 } : {}),
+    ...(canEdit ? { userMessage: 1, putBack: 1 } : {}),
   }
 }
 

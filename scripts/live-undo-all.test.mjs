@@ -123,3 +123,46 @@ test('live.undoAll: only the person who started the session; refused while agent
   assert.equal(done.body.count, (await r.store.receipts.list(r.sessionId)).length)
   assert.equal(r.app.slate.nodes.length, 0)
 })
+
+test('a save somebody took back by hand stops nothing: every other save of the call still goes, each in its own turn', async () => {
+  const r = await liveRig()
+  await r.playTo(16 * 15_000)
+  const receipts = await r.store.receipts.list(r.sessionId)
+  // the newest save, and one in the middle, were taken back on the slate already
+  const middle = receipts[Math.floor(receipts.length / 2)].operationRunIds.at(-1)
+  r.app.gone = new Set([receipts.at(-1).operationRunIds.at(-1), middle].filter(Boolean))
+  const out = await r.pipeline.undoAll({ sessionId: r.sessionId, userId: 'ana' })
+  assert.deepEqual([out.ok, out.count, out.stoppedAt], [true, receipts.length, null])
+  for (const run of r.app.runs) assert.ok(run.undoneBy, run._id)
+})
+
+test('an update too large to take back: the person hears it in a sentence, during the call and after it, and it stays', async () => {
+  const r = await liveRig()
+  await r.playTo(9 * 15_000 - 1)
+  const receipts = await r.store.receipts.list(r.sessionId)
+  const large = receipts.filter((x) => x.operationRunIds?.length).at(-3)
+  const newer = receipts.filter((x) => x.windowSeq > large.windowSeq).length
+  r.app.tooLarge = new Set(large.operationRunIds)
+  const said = () => r.emitted.filter((e) => e.type === 'undone').at(-1)
+  // everything: the newer ones go, and it says where it stopped
+  const all = await r.sink.undoAll()
+  assert.deepEqual([all.ok, all.count, all.code, all.stoppedAt], [true, newer, 'edit_too_large', null])
+  assert.equal(all.message, UPDATE_WORDS.undoTooLargeAfter(newer))
+  assert.equal(said().message, all.message)
+  // the last one, during the call and by the action after it
+  const notes = JSON.stringify(r.app.slate.nodes)
+  const last = await r.sink.undo()
+  assert.deepEqual([last.ok, last.code, last.message], [false, 'edit_too_large', UPDATE_WORDS.undoTooLarge])
+  assert.deepEqual([said().ok, said().message], [false, UPDATE_WORDS.undoTooLarge])
+  const undo = liveActions(() => ({ undo: r.pipeline.undo })).find((a) => a.id === 'live.undo')
+  const after = await undo.handler({ kind: 'person', userId: 'ana' }, { sessionId: r.sessionId })
+  assert.equal(after.body.message, UPDATE_WORDS.undoTooLarge)
+  assert.equal(JSON.stringify(r.app.slate.nodes), notes, 'it stays, and no older update goes in its place')
+  for (const x of await r.store.receipts.list(r.sessionId)) assert.equal(Boolean(x.undoneAt), x.windowSeq > large.windowSeq, x._id)
+  // the newest one of a call: nothing went, and it says so
+  const other = await liveRig()
+  await other.playTo(4 * 15_000 - 1)
+  other.app.tooLarge = new Set(other.app.runs.map((run) => run._id))
+  const none = await other.pipeline.undoAll({ sessionId: other.sessionId, userId: 'ana' })
+  assert.deepEqual([none.ok, none.count, none.message], [false, 0, UPDATE_WORDS.undoTooLarge])
+})

@@ -7,6 +7,7 @@ import executeSlateOperations from '../../api/client/executeSlateOperations'
 import { drawBubble } from '../../api/client/drawBubble.mjs'
 import { bubbleOfPlan } from '../../api/common/comment-bubble.mjs'
 import { knowsFonts } from '../../api/client/planFonts.mjs'
+import { drawPutBack } from '../../api/client/drawPutBack.mjs'
 import { waitForRun } from '../../api/client/waitForRun.mjs'
 import { appliesToCanvas, askWhileOpen, runPlan, runsSince } from '../../api/common/slate-operation-runs.mjs'
 import { exportForSave } from '../../api/client/saveSlateLite'
@@ -87,7 +88,7 @@ export default function SlateOperationListener({ slate, revision = 0, projectKey
           const own = !bubble && await isOwnRun(slate, run)
           // (a font from after this page was opened: the plan kept without it)
           const plan = await knowsFonts(runPlan(run)) ? runPlan(run) : run.plan
-          if (!plan.operations.length) return
+          if (!plan.operations.length && !run.putBack) return
           // The page as it is right before the drawing (not before those waits, which can take seconds: what the person
           // changed meanwhile is theirs to save), and of its settings only those the run's plan changes (an
           // infographic's record, a background), so a setting the person changes while it is drawn is still sent.
@@ -96,7 +97,9 @@ export default function SlateOperationListener({ slate, revision = 0, projectKey
           const settingsBefore = slate.saveBase && settings.size ? exportForSave(slate).options || {} : null
           let drawing
           try {
-            drawing = bubble ? drawBubble(slate, bubble) : executeSlateOperations({
+            // What an undo put back is drawn as it was stored, in place of its plan.
+            if (run.putBack) drawing = drawPutBack({ slate, putBack: run.putBack, as: own ? 'own' : 'others' })
+            else drawing = bubble ? drawBubble(slate, bubble) : executeSlateOperations({
               as: own ? 'own' : 'others',
               slate,
               plan,

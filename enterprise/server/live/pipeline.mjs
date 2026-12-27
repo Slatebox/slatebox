@@ -478,9 +478,14 @@ export function createLivePipeline({ slates, presence = null, ai, store, config,
       const gone = back.map((item) => inverse.find((e) => e.kind === 'add_card' && e.key === item.key)?.was).filter(Boolean)
       await store.notes.saveBoard(session.id, session.slateId, saved.key, updates, gone)
     }
-    for (const runId of [...(receipt.operationRunIds || [])].reverse()) {
+    const ids = [...(receipt.operationRunIds || [])].reverse()
+    // one ask for each save, and one more for each edit somebody took back already by other means: undo names that one,
+    // changes nothing, and reaches the edit before it when it is asked again
+    for (let k = 0, asks = 0; k < ids.length && asks < ids.length + 20; asks += 1) {
+      const runId = ids[k]
       try {
         const body = await slates.undo(principal, shareId)
+        k += 1
         // the save core takes back the agent's newest run: one that is not this receipt's is never marked as it
         if (body?.undone && body.undone !== runId) {
           log.error?.(`[live] ${session.id}: undo took back ${body.undone}, not ${runId}`)
@@ -489,6 +494,12 @@ export function createLivePipeline({ slates, presence = null, ai, store, config,
       } catch (error) {
         const code = codeOf(error)
         if (code === 'agents_paused') return { ok: false, code: 'agents_paused', message: UPDATE_WORDS.undoPaused }
+        // its receipt could not hold what it changed (slate-undo-record.mjs receiptWith): it stays, whoever asks
+        if (code === 'edit_too_large') return { ok: false, code, message: UPDATE_WORDS.undoTooLarge }
+        if (code === 'nothing_to_undo' && error?.details?.edit) {
+          if (error.details.edit === runId) k += 1
+          continue
+        }
         if (code === 'nothing_to_undo') break
         throw error
       }
@@ -550,6 +561,7 @@ export function createLivePipeline({ slates, presence = null, ai, store, config,
     if (count && audit?.undone) await Promise.resolve(audit.undone({ slate: { _id: session.shareId || session.slateId }, orgId: session.orgId, count, actor: { kind: 'person', userId } })).catch(() => {})
     if (code === 'agents_paused') return { ok: count > 0, count, stoppedAt: null, code, message: count ? `${UPDATE_WORDS.undoneSome(count)} ${UPDATE_WORDS.undoPaused}` : UPDATE_WORDS.undoPaused }
     if (code === 'mismatch') return { ok: count > 0, count, stoppedAt: null, code, message: UPDATE_WORDS.undoMismatch }
+    if (code === 'edit_too_large') return { ok: count > 0, count, stoppedAt: null, code, message: count ? UPDATE_WORDS.undoTooLargeAfter(count) : UPDATE_WORDS.undoTooLarge }
     if (!count && !code) return { ok: false, count: 0, stoppedAt: null, code: 'nothing_to_undo', message: UPDATE_WORDS.nothingToUndo }
     const words = code === 'changed' ? UPDATE_WORDS.undoneSome(count) : UPDATE_WORDS.undoneAll(count)
     return { ok: count > 0, count, stoppedAt, ...(code && { code }), message: boards ? `${words} ${UPDATE_WORDS.boardsStay}` : words }

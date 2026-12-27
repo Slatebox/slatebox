@@ -133,6 +133,13 @@ export function fakeLiveApp({ name = 'Atlas standup', slateId = SLATE, shareId =
       if (id === 'slates.undo') {
         const run = [...app.runs].reverse().find((r) => r.tokenId === principal.tokenId && !r.undoneBy)
         if (!run) throw problem(409, 'nothing_to_undo', 'Nothing to undo.')
+        // a run somebody took back by hand: named, and nothing changes (slate-undo.mjs)
+        if (app.gone?.has(run._id)) {
+          run.undoneBy = 'gone'
+          throw problem(409, 'nothing_to_undo', 'Your last edit has nothing left to take back.', { details: { edit: run._id } })
+        }
+        // one whose receipt could not hold what it changed: refused each time it is asked, and nothing changes
+        if (app.tooLarge?.has(run._id)) throw problem(409, 'edit_too_large', 'Your last edit on this slate was too large to take back.', { details: { edit: run._id } })
         const was = notesOf(run.before)
         const became = notesOf(run.after)
         const now = clone(app.slate.nodes)

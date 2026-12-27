@@ -4,11 +4,13 @@ import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { applyToCanvas, showAgent } from './slate-operations.mjs'
-import { stepPlan } from './slate-undo-record.mjs'
+import { changesSlate, restated, stepPlan, waits } from './slate-undo-record.mjs'
+import { chunkedApply } from '../infographics/land.mjs'
 
 // The caller's own: their account, and the token they call with (an agent's token is that agent's).
 const own = (principal, slate) => ({ slateId: slate._id, userId: principal.userId ?? null, tokenId: principal.tokenId ?? null })
-const newest = { sort: { createdAt: -1, revision: -1 } }
+// By the slate's own numbering: a long import's receipts are dated one after another, past the moment it was saved.
+const newest = { sort: { revision: -1, createdAt: -1 } }
 // An undo or redo holds the edit it takes back while it saves, so two calls at once never pick the same
 // edit. A hold older than this (a server that stopped mid-save) is free again.
 const CLAIM_MS = 60000
@@ -31,27 +33,33 @@ async function nextToRedo(runs, principal, slate, at) {
     { sort: { undoneAt: -1 } }
   )
   if (!undone) return null
-  const later = await runs.findOneAsync({ ...own(principal, slate), undoable: { $exists: true }, createdAt: { $gt: undone.undoneAt } }, newest)
+  const later = await runs.findOneAsync({ ...own(principal, slate), _id: { $ne: undone._id }, undoable: { $exists: true }, createdAt: { $gt: undone.undoneAt } }, newest)
   return later ? null : undone
 }
 
 /**
  * An agent undoes and redoes by the rules its edits meet (slates.applyOperations): not while people paused
  * the slate's agents, and only straight to the slate when a person lets it edit directly. Its undo is then
- * filed as one action, so its Undo chip and the activity list stay in step. Answers the save's extra context.
+ * filed as one action, so its Undo chip and the activity list stay in step. An edit saved
+ * with no such yes (savedAtOnce: a diagram kept up to date on its person's own slate, and a note's new shape) needs
+ * none to be taken back either, and is not filed as an action. Answers a function of the edit to take back (null: there is none),
+ * which gives the save's extra context or refuses.
  */
 async function asAgent(principal, slate, ctx, message) {
   const store = ctx.deps.suggestions
-  if (!store || principal.kind !== 'agent') return {}
+  if (!store || principal.kind !== 'agent') return () => ({})
   if ((await store.controlsOf(slate._id)).paused)
     throw problem(423, 'agents_paused', 'People on this slate paused its agents. Ask one of them to resume agents, then retry.')
-  if (principal.builtin === 'slatebox' || !ctx.deps.presence?.identify) return {}
+  if (principal.builtin === 'slatebox' || !ctx.deps.presence?.identify) return () => ({})
   const who = await ctx.deps.presence.identify(principal, slate)
   const direct = (await store.modeOf(slate._id, who.agentId, Boolean(ctx.deps.agentOptions?.editDirectly?.()))) === 'direct'
-  if (!direct)
-    throw problem(409, 'needs_direct_edit', 'This agent\'s edits on this slate are suggestions, so undo and redo do not apply to them. To take back a suggestion a person kept, use decide_suggestions with decision "undo" and its actionId (POST /slates/{shareId}/suggestions/decide); the person is asked to agree first. A suggestion still waiting is not undone: discard it with decision "discard".')
-  return {
-    onApplied: ({ before, after, revision }) => store.applied(principal, slate, { before, after, revision, message, identity: who }),
+  return (target) => {
+    if (target?.savedAtOnce) return {}
+    if (!direct)
+      throw problem(409, 'needs_direct_edit', 'This agent\'s edits on this slate are suggestions, so undo and redo do not apply to them. To take back a suggestion a person kept, use decide_suggestions with decision "undo" and its actionId (POST /slates/{shareId}/suggestions/decide); the person is asked to agree first. A suggestion still waiting is not undone: discard it with decision "discard".')
+    return {
+      onApplied: ({ before, after, revision }) => store.applied(principal, slate, { before, after, revision, message, identity: who }),
+    }
   }
 }
 
@@ -110,19 +118,24 @@ function stepAction(direction) {
       const at = ctx.now()
       const target = undo ? await nextToUndo(runs, principal, slate, at) : await nextToRedo(runs, principal, slate, at)
       if (!target) return null
-      return { edit: target._id, removes: removals(stepPlan(target.undoable, slate, direction).operations) }
+      if (target.undoable.tooLarge) return { edit: target._id, removes: 0 }
+      return { edit: target._id, removes: removals(stepPlan(target.undoable, slate, direction).rest) }
     },
     async handler(principal, input, ctx) {
       const slate = ctx.resource
       const runs = ctx.deps.operationRuns
       const said = undo ? 'Undid your last edit.' : 'Redid your last undo.'
-      const extra = await asAgent(principal, slate, ctx, said)
-      // An edit someone took back by other means (a person's Undo on the agent's action) has nothing left
-      // to undo or redo: it is marked gone and the next one is taken, so it never blocks older edits.
+      const allowed = await asAgent(principal, slate, ctx, said)
+      // Taking an edit back can put back more notes and lines than one plan holds: still one save, one step.
+      const long = { ...ctx, deps: { ...ctx.deps, applySlateOperationPlanToJSON: chunkedApply(ctx.deps.applySlateOperationPlanToJSON) } }
       for (let tries = 0; tries < 20; tries += 1) {
         const at = ctx.now()
         const target = undo ? await nextToUndo(runs, principal, slate, at) : await nextToRedo(runs, principal, slate, at)
         if (!target) break
+        const extra = allowed(target)
+        // Its receipt could not hold what it changed (slate-undo-record.mjs receiptWith). An older edit never goes in its place.
+        if (target.undoable.tooLarge)
+          throw problem(409, 'edit_too_large', 'Your last edit on this slate was too large to take back. Nothing was changed. If the slate has an earlier version, that can be restored instead (versions.list).', { details: { edit: target._id } })
         // Taken for this call alone; a call that lost the race moves on to the next edit.
         // It must still be as it was read (not undone, or redone, meanwhile).
         const claimed = count(await runs.updateAsync(
@@ -131,31 +144,58 @@ function stepAction(direction) {
         ))
         if (!claimed) continue
         try {
-          const { operations, left } = stepPlan(target.undoable, slate, direction)
-          if (!operations.length && !left.length) {
+          const step = stepPlan(target.undoable, slate, direction)
+          const nothing = !changesSlate(step) && !step.left.length
+          if (nothing && !waits(target.undoable)) {
+            // Somebody took it back already, by other means (a person's Undo on the agent's action, or by hand). It is
+            // marked gone, so it never blocks an older edit, and the caller is told: an older edit is taken back only
+            // when they ask again, never in this one's place.
             await runs.updateAsync({ _id: target._id }, { $set: { undoneBy: 'gone-' + at, undoneAt: at, gone: true, claimedAt: null } })
-            continue
+            throw undo
+              ? problem(409, 'nothing_to_undo', 'Your last edit on this slate has nothing left to take back: the slate is already as it was before that edit. Nothing was changed. Call again to take back the edit before it.', { details: { edit: target._id } })
+              : problem(409, 'nothing_to_redo', 'Your last undo has nothing left to make again: the slate already has that edit. Nothing was changed.', { details: { edit: target._id } })
           }
-          let body = { ok: true, shareId: slate.shareId, revision: slate.revision ?? 0, message: said, operations: [], left }
-          if (operations.length) {
+          let body = { ok: true, shareId: slate.shareId, revision: slate.revision ?? 0, message: said, operations: [], left: step.left }
+          // A line the step before could not put back (its other note is gone) is still this edit's: the step is made with
+          // nothing to save, so the next one the other way finds the edit and brings the line back once its note is there.
+          if (nothing) body.message = undo ? 'Nothing was changed: the slate is already as it was before that edit.' : 'Nothing was changed: the slate already has that edit.'
+          // (kept when nothing is saved too: what this step found gone is somebody else's from here on)
+          let undoable = restated(target.undoable, slate, slate, direction)
+          let made = step
+          if (changesSlate(step)) {
+            // What the save writes, on the slate as it is when it is saved.
             const saved = await applyToCanvas(principal, {
-              plan: { message: said, operations },
+              plan: { message: said, operations: [] },
               // What the person asked for when the edit was made goes with its undo: a background they asked
               // to change (a style worn) may be put back.
               userMessage: (undo ? 'Undo' : 'Redo') + (target.userMessage ? `: ${String(target.userMessage).slice(0, 200)}` : ''),
               expectedRevision: slate.revision ?? 0,
-            }, { ...ctx, ...extra, mode: 'save', stepOf: { [direction]: target._id } })
-            body = { ...body, revision: saved.body.revision, operations: saved.body.operations }
+            }, {
+              ...long,
+              mode: 'save',
+              stepOf: { [direction]: target._id },
+              step: (current) => (made = stepPlan(target.undoable, current, direction)),
+              async onApplied(change) {
+                undoable = restated(target.undoable, change.before, change.after, direction)
+                await extra.onApplied?.(change)
+              },
+            })
+            body = { ...body, revision: saved.body.revision, operations: saved.body.operations, left: made.left }
             await showAgent(principal, slate, saved.body, ctx.deps)
-          } else {
-            body.message = undo
-              ? 'Someone else changed everything that edit changed since, so there was nothing of yours to take back.'
-              : 'Someone else changed everything that edit changed since, so there was nothing of yours to make again.'
+          }
+          if (body.left.length) {
+            const some = body.left.length === 1 ? 'One part was left as it is now: see left.' : `${body.left.length} parts were left as they are now: see left.`
+            if (changesSlate(made)) body.message = `${said} ${some}`
+            else if (body.left.every((part) => /since/.test(part.reason)))
+              body.message = undo
+                ? 'Someone else changed everything that edit changed since, so there was nothing of yours to take back.'
+                : 'Someone else changed everything that edit changed since, so there was nothing of yours to make again.'
+            else body.message = `Nothing was changed. ${some}`
           }
           const done = ctx.now()
           await runs.updateAsync(
             { _id: target._id },
-            undo ? { $set: { undoneBy: 'undo-' + done, undoneAt: done, claimedAt: null } } : { $set: { undoneBy: null, redoneAt: done, claimedAt: null } }
+            undo ? { $set: { undoable, undoneBy: 'undo-' + done, undoneAt: done, claimedAt: null } } : { $set: { undoable, undoneBy: null, redoneAt: done, claimedAt: null } }
           )
           return { status: 200, body: { ...body, [undo ? 'undone' : 'redone']: target._id } }
         } catch (error) {
@@ -163,6 +203,7 @@ function stepAction(direction) {
           throw error
         }
       }
+      allowed(null)
       throw undo
         ? problem(409, 'nothing_to_undo', 'There is no canvas edit of yours on this slate left to undo.')
         : problem(409, 'nothing_to_redo', 'There is nothing of yours on this slate to redo.')

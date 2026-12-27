@@ -262,7 +262,7 @@ export const shapesApply = defineAction({
       userMessage: `Shape: ${input.shape}`.slice(0, 200),
       expectedRevision: input.expectedRevision ?? slate.revision ?? 0,
       // a shape a teammate may have drawn: the save log says it came from the library
-    }, resolved.shared ? { ...ctx, source: 'library', classChecked: true } : ctx) // (a shape is an outline alone: it brings nobody's words)
+    }, { ...ctx, ...(resolved.shared && { source: 'library', classChecked: true }), ...(!asEdit && { savedAtOnce: true }) }) // (a shape is an outline alone: it brings nobody's words)
     if (asEdit && ctx.mode === 'save' && result.status === 201) await showAgent(principal, slate, result.body, deps)
     // (a suggestion is not used yet, and its legend not made: a person may discard it)
     const waits = asEdit && result.body.outcome === 'suggested'

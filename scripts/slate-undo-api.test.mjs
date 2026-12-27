@@ -416,20 +416,20 @@ test("a deleted icon comes back with its outline; an icon the caller added goes 
   assert.equal(await optionsOf(env, "c"), undefined);
 });
 
-test("an outline no edit takes is said and left, and never stops the rest of the undo", async (t) => {
+test("an outline no edit takes comes back as it was stored; from an older receipt it is said and left, and never stops the rest", async (t) => {
   const env = await seeded(t);
   // an old note's raw line: not a closed shape
   const raw = { shape: "custom", vectorPath: "M0,0 L100,40" };
   await env.slates.updateOne({ _id: "s1" }, { $set: { nodes: (await stored(env)).map((n) => (n.options.id === "b" ? { ...n, options: { ...n.options, ...raw } } : n)) } });
   await edit(env, "owner", shaped("ellipse", { text: "Shipped" }));
-  assert.deepEqual(ok(await undo(env, "owner")).left, [{ kind: "note", id: "b", key: "shape", reason: "its outline cannot be put back" }]);
-  assert.equal(await textOf(env, "b"), "Beta");
-  // the same for an edit saved before this, which kept the name alone (receipts are kept for 90 days)
+  assert.deepEqual(ok(await undo(env, "owner")).left, []);
+  assert.deepEqual([await textOf(env, "b"), (await optionsOf(env, "b")).vectorPath], ["Beta", raw.vectorPath]);
+  // an edit saved before this kept the name alone, and no stored values (receipts are kept for 90 days)
   const old = await seeded(t);
   await edit(old, "peer", shaped(ROCKET));
   await edit(old, "owner", shaped("ellipse", { text: "Shipped" }));
   const run = old.runs.docs().at(-1);
-  await old.runs.updateOne({ _id: run._id }, { $set: { "undoable.notes.b.before.shape": "custom:rocket" } });
+  await old.runs.updateOne({ _id: run._id }, { $set: { "undoable.notes.b.before.shape": "custom:rocket" }, $unset: { "undoable.notes.b.change": "" } });
   assert.ok(ok(await undo(old, "owner")).left.some((one) => one.key === "shape" && /cannot be put back/.test(one.reason)));
   assert.equal(await textOf(old, "b"), "Beta");
   // and one that added an icon: it is still the note the edit made, so it goes
@@ -447,4 +447,34 @@ test("a step keeps an outline only where it changed", async (t) => {
   assert.doesNotMatch(JSON.stringify(env.runs.docs().at(-1).undoable), /M50/);
   ok(await undo(env, "owner"));
   assert.equal((await optionsOf(env, "b")).xPos, 400);
+});
+
+test("a photo, a video, a pen stroke and a drawn outline an edit removed come back as what they were, on the slate and on open canvases", async (t) => {
+  const env = await seeded(t);
+  await edit(env, "owner",
+    { kind: "add_nodes", count: 1, ids: ["photo"], x: 0, y: 600, photo: { url: "https://example.test/board.png", width: 800, height: 600, alt: "The board" } },
+    { kind: "add_nodes", count: 1, ids: ["film"], x: 400, y: 600, media: { url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ", title: "Demo" } },
+    { kind: "add_nodes", count: 1, ids: ["stroke"], ink: { points: [[800, 600], [850, 640], [900, 600]], tool: "pen", color: "#cc0000", size: 4 } },
+    { kind: "add_nodes", count: 1, ids: ["mark"], text: "Mark", x: 0, y: 900, shape: { name: "chip", d: "M0 0H100V60H0Z" } });
+  const was = structuredClone(await stored(env));
+  await edit(env, "owner", { kind: "delete_nodes", target: { ids: ["photo", "film", "stroke", "mark"] } });
+  const canvas = { options: {}, nodes: structuredClone(await stored(env)) };
+  const undone = await undo(env, "owner");
+  assert.equal(undone.status, 200, JSON.stringify(undone.body));
+  assert.deepEqual(undone.body.left, []);
+  assert.deepEqual(await stored(env), was);
+  const drawn = applyPlanToJSON(canvas, env.runs.docs().at(-1).plan, { replay: true }).slate.nodes;
+  for (const id of ["photo", "film", "stroke", "mark"]) {
+    const [saved, shown] = [was, drawn].map((nodes) => nodes.find((n) => n.options.id === id).options);
+    for (const key of ["text", "photo", "media", "ink", "vectorPath", "xPos", "yPos"]) assert.deepEqual(shown[key], saved[key], `${id} ${key}`);
+  }
+});
+
+test("a note someone locked since keeps what the edit changed, and the undo says so", async (t) => {
+  const env = await seeded(t);
+  await edit(env, "owner", { kind: "update_nodes", target: { ids: ["b"] }, changes: { text: "Shipped" } });
+  await edit(env, "peer", { kind: "update_nodes", target: { ids: ["b"] }, changes: { locked: true } });
+  const undone = await undo(env, "owner");
+  assert.deepEqual([undone.body.operations, undone.body.left], [[], [{ kind: "note", id: "b", reason: "locked since" }]]);
+  assert.equal(await textOf(env, "b"), "Shipped");
 });

@@ -3,7 +3,7 @@ import { problem } from './errors.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { mermaidProblem } from './slate-mermaid-export.mjs'
 import { applyAllInTurns, createImportedSlate, editableSlate, importRoute, placementOn, refuseOwnDrawing, saveIntoSlate, suggestInto } from './slate-import-core.mjs'
-import { canonicalFromModel, diagramPlans, importOrigin, parseMermaid, KIND_NAME, MERMAID_MAX_LENGTH } from '../../imports/api/common/mermaid/index.mjs'
+import { canonicalFromModel, diagramPlans, importOrigin, lockedWords, parseMermaid, syncMessage, KIND_NAME, MERMAID_MAX_LENGTH } from '../../imports/api/common/mermaid/index.mjs'
 import { parseOutline } from '../../imports/api/common/mermaid/outline.mjs'
 import { boardSlateContent, checkedBoard, saveBoardInto } from './mermaid-board.mjs'
 import { isLarge } from '../apart/diagrams.mjs'
@@ -82,8 +82,26 @@ const syncSummary = (drawn) => ({
   disconnected: drawn.disconnected,
   kept: drawn.kept,
   warnings: drawn.warnings,
-  message: drawn.plans[0]?.message ?? 'The slate already says what the diagram says.',
+  message: drawn.plans.length || drawn.locked.length ? syncMessage(drawn) : 'The slate already says what the diagram says.',
 })
+
+// Notes somebody locked between the read and the save: they stayed, so the answer says so, as it does for one that was
+// locked before (mermaid/sync.mjs).
+function withStayed(drawn, skipped, slate) {
+  const ids = [...new Set((skipped ?? []).filter(({ kind }) => kind === 'update_nodes' || kind === 'delete_nodes').map(({ id }) => id))]
+  if (!ids.length) return drawn
+  const stayed = new Set(ids)
+  const changed = (list) => list.filter((id) => !stayed.has(id))
+  const textOf = (id) => slate.nodes?.find((node) => node?.options?.id === id)?.options.text
+  return {
+    ...drawn,
+    updated: changed(drawn.updated),
+    deleted: changed(drawn.deleted),
+    kept: [...new Set([...drawn.kept, ...ids])],
+    locked: [...new Set([...drawn.locked, ...ids])],
+    warnings: [...drawn.warnings, ...ids.map((id) => lockedWords(id, textOf(id)))],
+  }
+}
 
 // Sync: the diagram read back onto this slate, changing only what it changed (mermaid/sync.mjs).
 // Notes named in base (the diagram as last synced) that the diagram drops are deleted; nothing is moved.
@@ -136,8 +154,8 @@ async function importInto(principal, input, model, ctx) {
     const body = told(drawn)
     return { status: 202, body: { ...body, shareId: slate.shareId, url, revision: slate.revision ?? 0, outcome: 'suggested', suggestions, message: `${body.message} Suggested on the slate for a person to keep or discard: nothing is saved until then.` } }
   }
-  const saved = await saveIntoSlate(principal, slate, drawn.plans, { deps, now, idempotencyKey, source: 'mermaid', userMessage: USER_MESSAGE, warnings: drawn.warnings })
-  return { status: 201, body: { ...told(drawn), shareId: slate.shareId, url, revision: saved.revision } }
+  const saved = await saveIntoSlate(principal, slate, drawn.plans, { deps, now, idempotencyKey, source: 'mermaid', userMessage: USER_MESSAGE, warnings: drawn.warnings, savedAtOnce: Boolean(route) && !asked })
+  return { status: 201, body: { ...told(input.sync ? withStayed(drawn, saved.skipped, slate) : drawn), shareId: slate.shareId, url, revision: saved.revision } }
 }
 
 async function importNew(principal, input, model, { deps, mode, now }) {
