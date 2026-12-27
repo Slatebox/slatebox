@@ -145,7 +145,7 @@ function GoogleMark() {
  * after their first pan or click on that copy (copiedCounts, ViewerCopyCard marks the copy); or when the slate reaches
  * 5 notes; or a few seconds after a guest came back to a slate of theirs made on an earlier visit (returnCounts, once a
  * day per slate). Never beside the viewer card. Never under the guest's hand (a press held, a drag,
- * a key pressed in the last TYPING_QUIET_MS: quietNow). At most once a browser session (NUDGE_SESSION_KEY), plus once
+ * a press let go or a key pressed in the last TYPING_QUIET_MS: quietNow). At most once a browser session (NUDGE_SESSION_KEY), plus once
  * more after a later meaningful moment (a Keep, a share tried, leaving); once per slate otherwise. On a phone only after
  * a Keep, a share tried, the guest's own changes, a copy from the viewer card or coming back (PHONE_RULES); never over the conversation (under the canvas below
  * 1000px wide), the Listening UI or the Save your work dialog.
@@ -193,8 +193,8 @@ export default function GuestSaveNudge() {
   const lastShown = useRef(0)
   // the slate whose card is on its way (the free allowance asked about, or the guest typing again meanwhile)
   const coming = useRef(null)
-  // the guest's hands: a press held (a drag, a resize) and the last key pressed (quietNow)
-  const hands = useRef({ pressed: false, lastKeyAt: 0 })
+  // the guest's hands: a press held (a drag, a resize), the last one let go and the last key pressed (quietNow)
+  const hands = useRef({ pressed: false, lastKeyAt: 0, lastPressAt: 0 })
   // the card as it is now, for the page leaving (reportOutcome 'left') and for a pointer or focus over it (touched)
   const cardNow = useRef(null)
   const touched = useRef(false)
@@ -289,7 +289,7 @@ export default function GuestSaveNudge() {
     const down = () => { hands.current.pressed = true; inputNow.current = { shareId: opened.current.shareId, at: Date.now() } }
     // a wheel or trackpad pan or zoom: asked again once the guest pauses
     const wheel = () => { inputNow.current = { shareId: opened.current.shareId, at: Date.now() }; clearTimeout(pause); pause = setTimeout(again, EDIT_PAUSE_MS + 50) }
-    const up = () => { if (hands.current.pressed) { hands.current.pressed = false; clearTimeout(pause); pause = setTimeout(again, EDIT_PAUSE_MS + 50) } }
+    const up = () => { if (hands.current.pressed) { hands.current.pressed = false; hands.current.lastPressAt = Date.now(); clearTimeout(pause); pause = setTimeout(again, EDIT_PAUSE_MS + 50) } }
     const key = () => { hands.current.lastKeyAt = Date.now() }
     window.addEventListener('resize', again)
     window.addEventListener(AGENT_KEPT_EVENT, onKept)
@@ -354,7 +354,9 @@ export default function GuestSaveNudge() {
     createdAt: slate.createdAt, openedAt: opened.current.at, visitAt: visitAt(), now, notes, today: today(), askedDay: read(returnAskedKey(shareId)),
     inputAt: inputNow.current.shareId === shareId ? inputNow.current.at : 0,
   })
-  const busy = !quietNow({ ...hands.current, now })
+  // (on the way out nothing is waited for but a press still held and typing: they are gone in a moment)
+  const handsNow = () => ({ ...hands.current, lastPressAt: leaving ? 0 : hands.current.lastPressAt })
+  const busy = !quietNow({ ...handsNow(), now })
   const state = loaded ? {
     guest,
     own: Boolean(user?.id && slate.userId === user.id),
@@ -397,7 +399,7 @@ export default function GuestSaveNudge() {
     const show = (allowance) => {
       if (opened.current.shareId !== shownFor || coming.current !== shownFor) return
       // the answer came late and the guest is at it again: once their hands are off
-      if (!quietNow({ ...hands.current, now: Date.now() })) {
+      if (!quietNow({ ...handsNow(), now: Date.now() })) {
         copyTimers.current.push(setTimeout(() => show(allowance), hands.current.pressed ? 400 : TYPING_QUIET_MS))
         return
       }

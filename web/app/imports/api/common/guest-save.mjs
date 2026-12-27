@@ -206,8 +206,14 @@ export function editTally(tally = { count: 0, lastAt: 0 }, at = 0, openedAt = 0)
 
 /** A key pressed this recently means the guest is typing (in a note, the conversation, a field): the card waits. */
 export const TYPING_QUIET_MS = 2500
-/** Whether the guest's hands are off: no press held (a drag, a resize) and no key pressed in the last TYPING_QUIET_MS. */
-export const quietNow = ({ pressed = false, lastKeyAt = 0, now = 0 } = {}) => !pressed && !(lastKeyAt > 0 && now - lastKeyAt < TYPING_QUIET_MS)
+/**
+ * Whether the guest's hands are off: no press held (a drag, a resize), none let go and no key pressed in the last
+ * TYPING_QUIET_MS. Someone pressing one note after the other is at work: the card would come up under the next press.
+ */
+export const quietNow = ({ pressed = false, lastKeyAt = 0, lastPressAt = 0, now = 0 } = {}) => {
+  const last = Math.max(Number(lastKeyAt) || 0, Number(lastPressAt) || 0)
+  return !pressed && !(last > 0 && now - last < TYPING_QUIET_MS)
+}
 
 /** This browser session's showings (session storage: a new tab or a later visit starts again). */
 export const NUDGE_SESSION_KEY = 'slatebox:guest-save-nudge:session'

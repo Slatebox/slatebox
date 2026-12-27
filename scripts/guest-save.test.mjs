@@ -357,8 +357,11 @@ test('every showing of the nudge is counted by the rule that showed it, and its 
   assert.match(nudge, /pause = setTimeout\(again, EDIT_PAUSE_MS \+ 50\)/)
   assert.match(nudge, /editCounts\(\{ openedAt: opened\.current\.at, editedAt: edits\.current\.lastAt, now, edits: edits\.current\.count \}\)/)
   assert.match(nudge, /\n    edited,\n    kept,\n    shared,\n    leaving,\n    copied,\n    returned,\n  \} : null/)
-  // never under the guest's hand: a press held or a key just pressed waits, then asks again
-  assert.match(nudge, /const busy = !quietNow\(\{ \.\.\.hands\.current, now \}\)/)
+  // never under the guest's hand: a press held or just let go, or a key just pressed, waits, then asks again
+  assert.match(nudge, /const busy = !quietNow\(\{ \.\.\.handsNow\(\), now \}\)/)
+  assert.match(nudge, /if \(!quietNow\(\{ \.\.\.handsNow\(\), now: Date\.now\(\) \}\)\) \{/, 'and once more when the allowance has been asked for')
+  assert.match(nudge, /hands\.current\.pressed = false; hands\.current\.lastPressAt = Date\.now\(\)/)
+  assert.match(nudge, /lastPressAt: leaving \? 0 : hands\.current\.lastPressAt/, 'someone on the way out is asked at once')
   assert.match(nudge, /const reason = !card && state \? nudgeReason\(\{ \.\.\.state, busy \}\) : null/)
   assert.match(nudge, /window\.addEventListener\('pointerdown', down, true\)/)
   assert.match(nudge, /window\.addEventListener\('keydown', key, true\)/)
@@ -430,6 +433,11 @@ test('one-click save: never mid-drag or while typing', () => {
   assert.equal(quietNow({ pressed: true, now }), false, 'a press held: a drag, a resize')
   assert.equal(quietNow({ lastKeyAt: now - 100, now }), false, 'typing')
   assert.equal(quietNow({ lastKeyAt: now - TYPING_QUIET_MS, now }), true)
+  // one note pressed after the other: the card would come up under the next press
+  assert.equal(quietNow({ lastPressAt: now - 100, now }), false, 'a press just let go')
+  assert.equal(quietNow({ lastPressAt: now - TYPING_QUIET_MS, now }), true)
+  assert.equal(quietNow({ lastKeyAt: now - 100, lastPressAt: now - TYPING_QUIET_MS, now }), false, 'the later of the two counts')
+  assert.equal(quietNow({ lastKeyAt: now - TYPING_QUIET_MS, lastPressAt: now - 100, now }), false)
   for (const reason of ['kept', 'share', 'edit']) {
     const state = { guest: true, own: true, kept: reason === 'kept', shared: reason === 'share', edited: reason === 'edit' }
     assert.equal(nudgeReason(state), reason)
