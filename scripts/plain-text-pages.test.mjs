@@ -131,6 +131,15 @@ test('a slate at another server is asked for here first, in a tab opened at once
     assert.deepEqual(await follow(old, async (address) => address === old && '/canvas/0123456789?note=1'), ['about:blank', 'https://app.slatebox.com/canvas/0123456789?note=1'])
     assert.equal(page.opener, null)
     for (const answer of [async () => null, async () => { throw new Error('offline') }, () => { throw new Error('offline') }, async () => 'https://evil.example/canvas/0123456789', async () => '//evil.example']) assert.deepEqual(await follow(old, answer), ['about:blank', old])
+    // closed before the answer: nothing more is opened, and nothing fails unheard
+    const failures = []
+    const heard = (error) => failures.push(error)
+    process.on('unhandledRejection', heard)
+    movedHere.ask = async () => null
+    followWebLink({ type: 'url', data: old }, { location: win.location, open: () => ({ opener: {}, closed: true, location: null }) })
+    await new Promise((done) => { setTimeout(done, 20) })
+    process.off('unhandledRejection', heard)
+    assert.deepEqual(failures, [])
     const never = () => assert.fail('asked')
     for (const data of ['https://example.com/', 'https://app.slatebox.com/canvas/0123456789', 'https://slates.acme.test/canvas/0123456789a', 'https://slates.acme.test/present/0123456789']) assert.deepEqual(await follow(data, never), [data])
   } finally { movedHere.ask = null }

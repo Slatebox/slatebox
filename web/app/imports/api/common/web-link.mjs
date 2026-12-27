@@ -26,6 +26,7 @@ async function openMoved(address, win, patience = 3000) {
   if (!page) return
   page.opener = null
   const path = await Promise.race([Promise.resolve(address).then(movedHere.ask).catch(() => null), new Promise((done) => { setTimeout(done, patience, null) })])
+  if (page.closed) return // (the person closed it before the answer)
   page.location.replace(typeof path === 'string' && path.startsWith('/canvas/') ? new URL(path, win.location.href).href : address)
 }
 
