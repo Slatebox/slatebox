@@ -76,6 +76,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **You present a design the way its link shows it.** Present on an invitation, a flyer or a post went through every size of it. Now each
   piece plays once, and a design of one page has no counter and nothing to play. The other sizes are on the slate as before, and a page
   you added, a page put in 3D and steps you changed by hand play as you made them.
+- **A presentation gets pictures only when you ask for them.** An agent could look for photos, or make some, for steps nobody wanted a
+  picture on. Now it does so when you say it, such as "add photos to steps 2 to 5", and "no pictures" always holds.
 - **An empty photo place is named before a design goes out.** At Publish and at Download, Slatebox says which one, for example "The photo
   place on page 2 is still empty.", with one press that goes there and one that goes on anyway. It never stops you.
 - **More, in a presentation, is tidier.** The four share buttons stand in one row, and the window no longer lies over the counter.
