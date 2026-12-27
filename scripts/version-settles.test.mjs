@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
-import { automatic, button, closeAll, layout, nodes, options, present, press, settle, until } from './lib/presenter-page.mjs'
+import { act, automatic, button, closeAll, layout, nodes, options, present, press, settle, until } from './lib/presenter-page.mjs'
 
 await import('../web/app/server/methods/presentations.js')
 const { db } = meteor, LIST = 'presentations.forPlayer', ana = { userId: 'ana' }
@@ -14,7 +14,8 @@ const published = () => rows().filter((row) => row.isPublished).map((row) => row
 const row = (version, more = {}) => ({ _id: `v${version}`, slateShareId: 'abc123', userId: 'ana', version, automatic: false, name: `Version ${version}`, showNarrative: true, layoutKey: 'k', presentationData: JSON.stringify(layout),
   viewpoints: automatic.viewpoints, direction: automatic.direction, style: automatic.style, speakerNotes: [], ...more })
 // lists: every reading of the list; answers: how long each takes to arrive, one after another (the last holds for the rest)
-let lists = 0, answers = [], analyze = null
+// held: what every answer waits for as well, where a test says when
+let lists = 0, answers = [], analyze = null, held = null
 afterEach(closeAll)
 beforeEach(async () => {
   meteor.resetDb()
@@ -23,10 +24,12 @@ beforeEach(async () => {
     const got = await quiet(() => meteor.call(name, ana, input))
     if (name !== LIST) return got
     lists += 1
+    const until = held
     await later(answers.length > 1 ? answers.shift() : answers[0])
+    await until
     return got
   } })
-  lists = 0; answers = [25]; analyze = async () => ({ ...rows().at(-1), presentationId: rows().at(-1)._id })
+  lists = 0; answers = [25]; held = null; analyze = async () => ({ ...rows().at(-1), presentationId: rows().at(-1)._id })
   await db.users.insertMany([{ _id: 'ana' }, { _id: 'ben' }])
   await db.slates.insertMany([{ _id: 's1', shareId: 'abc123', userId: 'ana', options: { id: 's1', ...options }, nodes }])
 })
@@ -61,6 +64,22 @@ test('answers that come in the wrong order: the later question is the one that c
   answers = [160, 120, 90, 10]
   analyze = async () => { await later(12); await db.slatePresentations.insertMany([row(2)]); return { ...rows()[1], presentationId: 'v2' } }
   const talk = await present()
+  await settled()
+  await tool('Publish presentation')
+  assert.deepEqual(shown(), [2, 2])
+  await talk.close()
+})
+
+test('a late answer that comes before the page has drawn the new version counts as little', async () => {
+  await db.slatePresentations.insertMany([row(1)])
+  let answer = null, plan = null
+  held = new Promise((done) => { answer = done })
+  const planned = new Promise((done) => { plan = done })
+  analyze = async () => { await planned; await db.slatePresentations.insertMany([row(2)]); return { ...rows()[1], presentationId: 'v2' } }
+  const talk = await present()
+  await settle(60)
+  // (nothing is drawn inside one act: the plan is in, and right after it what was asked before there was one)
+  await act(async () => { plan(); await later(20); held = null; answer(); await later(20) })
   await settled()
   await tool('Publish presentation')
   assert.deepEqual(shown(), [2, 2])

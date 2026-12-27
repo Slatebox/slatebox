@@ -200,9 +200,10 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   const slateBackground = useAtomValue(slateBackgroundColorAtom)
   const [transform, setTransform] = useState('')
   const [presentationId, setPresentationId] = useState(null)
-  const [currentVersion, setCurrentVersion] = useState(null)
-  const versionNow = useRef(currentVersion)
-  versionNow.current = currentVersion
+  const [currentVersion, showVersion] = useState(null)
+  // (the version set last, known at once: the page is drawn a moment later)
+  const versionNow = useRef(null)
+  const setCurrentVersion = (version) => { versionNow.current = version; showVersion(version) }
   const [
     slateHasChangedSincePresentationWasCreated,
     setSlateHasChangedSincePresentationWasCreated,
