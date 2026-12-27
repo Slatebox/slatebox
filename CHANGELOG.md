@@ -44,6 +44,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Changed
 
+- **What you add in the first moment of a slate shows at once for everyone who has it open.** A note you added right as a slate opened was
+  saved, but a page that was already open did not show it until it was loaded again. Words you change in that moment stay as you
+  wrote them, and Undo takes back only your last step.
 - **A class sign-in card asks for a new scan when its page was loaded again or was offline for more than two minutes,** instead of saying the
   card does not work. Opened offline, it says so, and signs the student in as soon as the connection is back.
 - **Picking your name from a class link asks you to try again when you're offline or it takes too long,** instead of looking stuck.
