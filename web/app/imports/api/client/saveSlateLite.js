@@ -16,13 +16,21 @@ import { engineLoadGuard } from './engineMarks'
 import { hasLoadGuard } from '../common/keep-lines.mjs'
 import { undrawable } from '../common/readable-slate.mjs'
 
+// The slate as the engine exports it, without a color that is only tried on (tryOn.mjs). What a save is named by, and what tells
+// whether the page changed, is read here too: a color that is kept is a change, though the canvas showed it before.
+export function savedJson(slate) {
+  const json = slate.exportJSON(), tried = (slate.v2 ?? slate).triedOn
+  if (!tried?.size) return json
+  const held = JSON.parse(json)
+  for (const without of tried) without(held)
+  return JSON.stringify(held)
+}
+
 // The slate as a save sends it: what the engine exports, with where its workshop sits.
-export function exportForSave(slate, json = slate.exportJSON()) {
+export function exportForSave(slate, json = savedJson(slate)) {
   const exportedSlate = JSON.parse(json)
   exportedSlate.shareId ||= slate.shareId
   if (slate.workshopOrigin) exportedSlate.options.workshopOrigin = slate.workshopOrigin
-  // (a color that is only tried on is not in it: tryOn.mjs)
-  for (const without of (slate.v2 ?? slate).triedOn ?? []) without(exportedSlate)
   return exportedSlate
 }
 
@@ -94,7 +102,7 @@ function saveRequest({
 }) {
   stillOpen(slate)
   const engine = slate.v2 ?? slate
-  const json = slate.exportJSON()
+  const json = savedJson(slate)
   const exportedSlate = exportForSave(slate, json)
   // The server builds the search fields when it saves (server/slate-search-fields.mjs).
   // Don't overwrite the exportedSlate userId created and those that modify it

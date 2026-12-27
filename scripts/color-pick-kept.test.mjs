@@ -21,7 +21,14 @@ registerHooks({
   },
 })
 meteor.mock('imports/api/common/models', { SlateOperationRuns: { find: () => ({ observe: (observer) => { runs = observer; return { stop() {} } } }) } })
-Object.assign(meteor.Meteor, { userId: () => 'ben', loggingIn: () => false, status: () => ({ connected: true }), subscribe: () => ({ stop() {}, ready: () => true }) })
+// what this device keeps, by the page's key
+const kept = new Map()
+let online = true
+meteor.mock('imports/api/client/offlineDevice', {
+  deviceSlates: { async keepPending({ key, slate }) { kept.set(key, JSON.parse(JSON.stringify(slate))); return true }, async refuse() { return [] }, async waits() { return [] }, async pending() { return null }, async entries() { return [] } },
+  deviceUserId: () => 'ben', forgetOwnName() {}, getOpenPage: () => null, setOpenPage() {}, hasIndexedDB: () => true, signingOut: () => false,
+})
+Object.assign(meteor.Meteor, { userId: () => 'ben', user: () => null, loggingIn: () => false, status: () => ({ connected: online }), subscribe: () => ({ stop() {}, ready: () => true }) })
 
 const { JSDOM } = createRequire(new URL('../web/app/package.json', import.meta.url))('jsdom')
 const dom = new JSDOM('<!doctype html><body></body>', { pretendToBeVisual: true, url: 'http://localhost/' })
@@ -35,12 +42,19 @@ dom.window.SVGElement.prototype.getComputedTextLength = () => 50
 dom.window.HTMLCanvasElement.prototype.getContext = () => ({ font: '', measureText: (text) => ({ width: String(text).length * 7 }) })
 
 const { Slatebox } = await import('slateboxjs')
-const { exportForSave, rememberSaveBase } = await import('../web/app/imports/api/client/saveSlateLite.js')
-const { tryBackground, tryOn } = await import('../web/app/imports/api/client/tryOn.mjs')
-const { savePatch } = await import('../web/app/imports/api/common/slate-save-patch.mjs')
+const { default: saveSlateLite, exportForSave, leaveSaveOf, rememberSaveBase } = await import('../web/app/imports/api/client/saveSlateLite.js')
+const { notesNow, tryBackground, tryOn } = await import('../web/app/imports/api/client/tryOn.mjs')
+const { applySavePatch, savePatch } = await import('../web/app/imports/api/common/slate-save-patch.mjs')
 const { borderChange, fillPackages, linePackage, textColourPackage } = await import('../web/app/imports/api/common/note-style.mjs')
 const { setSlateBackground } = await import('../web/app/imports/ui/components/presentations/presentationBake.mjs')
 const { default: SlateOperationListener } = await import('../web/app/imports/ui/components/SlateOperationListener.jsx')
+const { keepWhileOffline } = await import('../web/app/imports/api/client/offlineCanvas.js')
+const { default: executeSlateOperations } = await import('../web/app/imports/api/client/executeSlateOperations.js')
+const { livePick } = await import('../web/app/imports/api/client/livePick.mjs')
+const { replaceInOwnStep } = await import('../web/app/imports/api/client/replaceSlate.mjs')
+const { createSlateSaveCore } = await import('../web/app/server/slate-save-core.mjs')
+const { memoryMongo } = await import('./memory-mongo.mjs')
+const wait = (ms) => new Promise((done) => { setTimeout(done, ms) })
 
 const note = (id, xPos, more = {}, associations = []) => ({ options: { id, text: `Note ${id}`, xPos, yPos: 40, width: 120, height: 60, vectorPath: 'rectangle', backgroundColor: '#ffffff', foregroundColor: '#222222', fontColor: '#222222', borderColor: '#333333', borderWidth: 2, ...more }, relationships: { associations } })
 const { pageId, groupId, xPos, yPos, ...BIRD } = pageAndNotes().find(({ options }) => options.id === 'inv-bird').options
@@ -201,5 +215,154 @@ for (const [what, value] of [['color', { color: '#101010' }], ['gradient', { gra
     const { changed, options } = savePatch(page.slate.saveBase, { ...exportForSave(page.slate), ...doc })
     assert.ok(options.containerStyle, 'chosen: it is saved')
     assert.ok(changed.some(({ id, paths }) => id === 'words' && paths.includes('options.fontColor')), 'with its ink')
+  })
+}
+
+// What stays of a color that is kept, when a save went out, or the connection was gone, while it was only tried on.
+// (One case is left as it is: a color kept or taken back while an agent sets that very color at that very moment. Nothing tells whose it is.)
+const WAYS = {
+  ...Object.fromEntries(Object.entries(PICKS).map(([what, { notes, make }]) => [what, (page) => {
+    const look = tryOn(page.slate), all = () => notes.flatMap((id) => make(page, '#aa1111', id))
+    return { show: () => look.show(all), keep: () => { look.back(); page.draw(all()) } }
+  }])),
+  "the slate's background": (page) => {
+    const look = tryBackground(page.slate, setSlateBackground), value = { color: '#aa1111' }
+    return { show: () => look.show(value), keep: () => { look.rest(); return replaceInOwnStep(page.slate.v2, setSlateBackground(page.slate.exportJSON(), value), 'style-background') } }
+  },
+}
+const holds = (doc) => JSON.stringify(doc).toLowerCase().includes('#aa1111')
+const typed = [{ type: 'onNodeTextChanged', data: { id: 'b', text: 'typed just before' } }]
+/** The page's saves, none answered until the test does. */
+function line(t) {
+  const sent = [], answers = [], was = meteor.Meteor.callAsync
+  meteor.Meteor.callAsync = (name, request) => { sent.push(JSON.parse(JSON.stringify(request))); return new Promise((done) => { answers.push(done) }) }
+  t.after(() => { meteor.Meteor.callAsync = was })
+  return { sent, answers }
+}
+
+for (const [what, way] of Object.entries(WAYS)) {
+  test(`${what}: a save goes out while it is tried on, then it is kept as it was: the second save is not taken for the first`, async (t) => {
+    const page = await open(t), { sent } = line(t)
+    page.draw(typed)
+    const pick = way(page)
+    pick.show()
+    saveSlateLite({ slate: page.slate })
+    await wait(20)
+    await pick.keep()
+    saveSlateLite({ slate: page.slate })
+    await wait(20)
+    assert.equal(sent.length, 2)
+    assert.deepEqual(sent.map(({ patch }) => holds(patch)), [false, true])
+    assert.notEqual(sent[0].saveId, sent[1].saveId)
+  })
+}
+
+test('with no connection, a color that was tried on for some seconds and then kept as it was is on the device', async (t) => {
+  const pages = []
+  for (const [what, way] of Object.entries(WAYS)) { const page = await open(t); pages.push({ what, page, pick: way(page) }) } // eslint-disable-line no-await-in-loop
+  online = false; kept.clear()
+  t.after(() => { online = true })
+  const stops = pages.map(({ what, page }) => keepWhileOffline(what, () => page.slate))
+  for (const { page, pick } of pages) { page.draw(typed); pick.show() }
+  await wait(2300)
+  assert.deepEqual(pages.map(({ what }) => holds(kept.get(what))), pages.map(() => false), 'the words are kept, a color that is only tried on is not')
+  for (const { pick } of pages) await pick.keep() // eslint-disable-line no-await-in-loop
+  await wait(2300)
+  const there = pages.filter(({ what }) => holds(kept.get(what))).map(({ what }) => what)
+  stops.forEach((stop) => stop())
+  assert.deepEqual(there, Object.keys(WAYS))
+})
+
+for (const slow of ['the save before is not answered yet, and the page closes', 'both saves go by themselves on a slow connection', 'the save before was answered']) {
+  test(`${slow}: the server stores the color that was kept`, async (t) => {
+    const page = await open(t), { make } = PICKS['a fill'], slates = memoryMongo(), { sent, answers } = line(t)
+    const core = createSlateSaveCore({ slates, events: memoryMongo(), now: () => Date.now() }), actor = { kind: 'person', userId: 'ben' }
+    await core.create({ row: { _id: 's', shareId: 'share', userId: 'ben', ...JSON.parse(JSON.stringify(exportForSave(page.slate))) }, actor, source: 'create' })
+    const take = ({ saveId, covers, patch }) => core.save({ slateId: 's', actor, source: 'autosave', saveId, covers, build: (stored) => ({ set: { nodes: applySavePatch(stored.nodes, patch) } }) })
+    page.draw(typed)
+    const pick = livePick({ win: dom.window }), look = tryOn(page.slate)
+    pick.move('#aa1111', '#ffffff', () => ({ ...look, show: (hex) => look.show(() => make(page, hex, 'a')), keep: (hex) => { look.back(); page.draw(make(page, hex, 'a')) } }))
+    await wait(60)
+    assert.equal(page.one('a').options.backgroundColor.toLowerCase(), '#aa1111', 'it is tried on')
+    saveSlateLite({ slate: page.slate })
+    await wait(20)
+    if (slow === 'the save before was answered') { await take(sent[0]); answers[0](true); await wait(20) }
+    pick.end()
+    if (slow.endsWith('closes')) sent.push(JSON.parse(JSON.stringify(leaveSaveOf({ slate: page.slate }).input)))
+    else { saveSlateLite({ slate: page.slate }); await wait(20) }
+    for (const one of slow === 'the save before was answered' ? sent.slice(1) : sent) await take(one) // eslint-disable-line no-await-in-loop
+    const at = (id, { nodes }) => nodes.find(({ options }) => options.id === id).options, stored = await slates.findOne({ _id: 's' })
+    assert.equal(at('b', stored).text, 'typed just before')
+    assert.equal(at('a', stored).backgroundColor.toLowerCase(), '#aa1111')
+  })
+}
+
+test("the page closes as a design's color is kept: its last save has it", async (t) => {
+  const page = await open(t)
+  await executeSlateOperations({ slate: page.slate, plan: { message: 'x', operations: [update('b', { text: 'warm' })] }, userMessage: 'x', as: 'own' })
+  await wait(50)
+  rememberSaveBase(page.slate)
+  const look = tryOn(page.slate), operations = [update('a', { backgroundColor: '#aa1111' })]
+  look.plan(operations, notesNow(page.slate))
+  executeSlateOperations({ slate: page.slate, plan: { message: 'x', operations }, userMessage: 'x', as: 'own', before: look.back })
+  for (let i = 0; i < 60; i += 1) await Promise.resolve() // eslint-disable-line no-await-in-loop
+  assert.ok(page.says().includes('a options.backgroundColor'))
+})
+
+test('Undo while a color is tried on takes back the step before it, and nobody in the room is told the tried color', async (t) => {
+  const page = await open(t), { make, seen } = PICKS['a fill'], engine = page.slate.v2, { undoRedo, broadcast } = engine, said = []
+  engine.broadcast = (...all) => { if (!(engine._applyingRemote > 0)) said.push(all); return broadcast?.apply(engine, all) }
+  page.edit(make(page, '#00ff00', 'b')); await wait(700)
+  page.edit(make(page, '#0000ff', 'a')); await wait(700)
+  rememberSaveBase(page.slate)
+  const look = tryOn(page.slate)
+  look.show(() => make(page, '#aa1111', 'a'))
+  await page.agent(update('a', { text: 'By an agent' }))
+  undoRedo.undo(); await undoRedo.whenRestored(); await wait(100)
+  assert.equal(holds(said), false)
+  look.show(() => make(page, '#bb2222', 'a'))
+  look.leave()
+  assert.deepEqual([seen(page, 'a').toLowerCase(), seen(page, 'b').toLowerCase(), page.one('a').options.text], ['#ffffff', '#00ff00', 'By an agent'])
+  assert.ok(page.says().includes('a options.backgroundColor'), 'what was undone is saved')
+  undoRedo.redo(); await undoRedo.whenRestored(); await wait(100)
+  assert.deepEqual([seen(page, 'a').toLowerCase(), page.one('a').options.text], ['#0000ff', 'By an agent'])
+})
+
+test('Undo of a color while another one is tried on: nothing of either stays', async (t) => {
+  const page = await open(t), { make, seen } = PICKS['a fill'], { undoRedo } = page.slate.v2
+  page.edit(make(page, '#aa1111', 'a')); await wait(700)
+  const look = tryOn(page.slate)
+  look.show(() => make(page, '#bb2222', 'a'))
+  undoRedo.undo(); await undoRedo.whenRestored(); await wait(100)
+  look.show(() => make(page, '#cc3333', 'a'))
+  look.back()
+  page.edit(make(page, '#cc3333', 'a')); await wait(700)
+  undoRedo.undo(); await undoRedo.whenRestored(); await wait(100)
+  assert.equal(seen(page, 'a').toLowerCase(), '#ffffff')
+})
+
+test('an agent deletes the note whose color is being picked: nothing of it is left to save', async (t) => {
+  const page = await open(t), look = tryOn(page.slate)
+  look.show(() => PICKS['a fill'].make(page, '#aa1111', 'b'))
+  await page.agent({ kind: 'delete_nodes', target: { ids: ['b'] } })
+  assert.deepEqual(page.says(), [])
+  look.leave()
+  assert.deepEqual(page.says(), [])
+})
+
+for (const [what, changes] of [['the fill, and the letters with it', { backgroundColor: '#101010' }], ['the letters', { foregroundColor: '#00aa00' }], ['the shape', { shape: 'ellipse' }], ['the fill to one that is tried on', { backgroundColor: '#aa1111' }]]) {
+  test(`an agent changes ${what} while a color is tried on and taken back: the note is as without the pick`, async (t) => {
+    for (const hex of ['#aa1111', '#0a0a20', '#ffffaa']) {
+      if (hex === changes.backgroundColor) continue // (the case named above)
+      const page = await open(t), look = tryOn(page.slate) // eslint-disable-line no-await-in-loop
+      look.show(() => PICKS['a fill'].make(page, hex, 'a'))
+      await page.agent(update('a', changes)) // eslint-disable-line no-await-in-loop
+      look.leave()
+      const plain = await open(t) // eslint-disable-line no-await-in-loop
+      await plain.agent(update('a', changes)) // eslint-disable-line no-await-in-loop
+      const looks = (one) => ['backgroundColor', 'fontColor', 'opacity', 'vectorPath', 'borderColor'].map((key) => one.one('a').options[key])
+      assert.deepEqual(looks(page), looks(plain), hex)
+      assert.deepEqual(page.says(), [], hex)
+    }
   })
 }

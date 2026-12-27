@@ -30,7 +30,7 @@ import { slateAgain } from '../common/role-change.mjs'
 import { savesWaiting } from './connectionWatch'
 import { deviceSlates, deviceUserId, forgetOwnName, getOpenPage, hasIndexedDB, setOpenPage, signingOut } from './offlineDevice'
 import { replaceInOwnStep } from './replaceSlate.mjs'
-import { drewSaves, exportForSave, nameSave, unansweredFor } from './saveSlateLite'
+import { drewSaves, exportForSave, nameSave, unansweredFor, savedJson } from './saveSlateLite'
 import { engineLoadGuard } from './engineMarks'
 
 // Before anything kept on this device is opened or sent, all of which this file does.
@@ -320,7 +320,7 @@ export function keepWhileOffline(key, pageSlate) {
     if (place.mayWrite && !place.mayWrite()) return
     if (ownerLeft(place)) return
     let json
-    try { json = slate.exportJSON() } catch { return }
+    try { json = savedJson(slate) } catch { return }
     if (json === last) return
     const exported = exportForSave(slate)
     const userId = whose(place)
@@ -523,7 +523,7 @@ export function saveUnsaved(key, { getSlate: pageSlate, save, look, mayWrite, te
   const keepOwn = async (userId, slate, own, extra) => {
     const keeps = []
     const keep = (entry) => keeps.push(quietly(deviceSlates.keepPending({ key, userId, access: place.access, loadGuard: engineLoadGuard(), ...fieldsOf(slate), ...entry })))
-    if (own && changesContent(own)) keep({ slate: own.slate, saveBase: own.saveBase, page: PAGE, takes: takesOf(place), ...nameSave(slate, slate.exportJSON()) })
+    if (own && changesContent(own)) keep({ slate: own.slate, saveBase: own.saveBase, page: PAGE, takes: takesOf(place), ...nameSave(slate, savedJson(slate)) })
     if (extra.length) {
       const exported = exportForSave(slate)
       const saveId = newSaveName()
