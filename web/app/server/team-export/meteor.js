@@ -49,6 +49,8 @@ import { mountTeamTransfer } from './routes.mjs'
 import { singleton } from '../singleton'
 import { departedHolds } from '../roster/departed-meteor.js'
 import { classCopyMark } from '../classroom/outside-search-meteor.js'
+import { addRemovalHooks } from '../removal-hooks.mjs'
+import { createNeverArrived } from './never-arrived.mjs'
 
 const TeamImports = new Mongo.Collection('teamImports')
 const TeamImportMap = new Mongo.Collection('teamImportMap')
@@ -79,6 +81,10 @@ const db = {
   // read only: whether the team has a school's LMS connected (teams/classes-team.mjs)
   ltiPlatforms: Organizations.rawDatabase().collection('ltiPlatforms'),
 }
+
+// A team or an account that ends takes along what an older import kept of slates that never came.
+const neverArrived = createNeverArrived({ db: { ...db, slateTrash: Organizations.rawDatabase().collection('slateTrash'), deletedSlates: Organizations.rawDatabase().collection('deletedSlates') } })
+addRemovalHooks({ teamRemoved: neverArrived.teamGone, accountRemoved: (userId) => neverArrived.accountGone(userId) })
 
 // Uploads live in the file store: the S3 bucket when one is set, else the database (fileStore.js).
 const cloudUrl = () => storedFileBase()

@@ -3,7 +3,7 @@
 // insertOne (a duplicate _id answers code 11000), updateOne and updateMany ($set, $unset,
 // $setOnInsert, $push (with $each), $pull (a matching element), upsert), deleteMany, countDocuments.
 // Selectors: dotted paths (through arrays of documents too), equality (an array field matches an
-// element), $ne, $in, $exists, $gt, $gte, $lt, $lte, $size, $regex with $options, $type ('string',
+// element), $ne, $in, $nin, $exists, $gt, $gte, $lt, $lte, $size, $regex with $options, $type ('string',
 // 'array'), $elemMatch (an element matching every condition), and top-level $or / $and.
 // A path through an array of documents (emails.address) gives each element's value, as MongoDB does.
 const get = (doc, path) =>
@@ -29,6 +29,7 @@ function test(have, want) {
       if (op === '$eq') return Array.isArray(have) && !Array.isArray(arg) ? have.some((item) => same(item, arg)) : same(have, arg)
       if (op === '$ne') return Array.isArray(have) ? !have.some((item) => same(item, arg)) : !(same(have, arg) || (arg === null && have === undefined))
       if (op === '$in') return arg.some((item) => (Array.isArray(have) ? have.some((h) => same(h, item)) : same(have, item) || (item === null && have === undefined)))
+      if (op === '$nin') return !(Array.isArray(have) ? have.some((item) => arg.some((one) => same(item, one))) : arg.some((one) => same(have, one)))
       if (op === '$exists') return (have !== undefined) === Boolean(arg)
       if (op === '$size') return Array.isArray(have) && have.length === arg
       if (op === '$elemMatch') return Array.isArray(have) && have.some((item) => item && typeof item === 'object' && matches(item, arg))

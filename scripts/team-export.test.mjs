@@ -442,6 +442,54 @@ test('what belongs to a slate that was left out is left out with it, and counted
   for (const [name, count] of Object.entries(before)) assert.equal(world.db[name].docs().length, count + (name === 'slateAccess' ? 1 : 0), name)
 })
 
+test('what an older import kept of a slate that never came goes with the team, and a person\'s comments with their account', async () => {
+  const { createNeverArrived } = await import('../web/app/server/team-export/never-arrived.mjs')
+  const DAY = 86400000
+  const setUp = async ({ skipped = 1, listed = true, confirmed = Date.now() - DAY } = {}) => {
+    const db = { ...memoryDb(), slateTrash: memoryDb().slates, deletedSlates: memoryDb().slates }
+    const add = (name, rows) => Promise.all(rows.map((row) => db[name].insertOne(row)))
+    await add('imports', [{ _id: 'I1', orgId: 'org', state: 'confirmed', confirmedAt: new Date(confirmed), report: { sections: { slates: { created: 2, skipped } } } }, { _id: 'I2', orgId: 'other', state: 'confirmed', confirmedAt: new Date(confirmed), report: { sections: { slates: { created: 0, skipped: 1 } } } }])
+    await add('importMap', [{ _id: 'm1', importId: 'I1', section: 'slates', newId: 'here' }, ...(listed ? [{ _id: 'm2', importId: 'I1', section: 'slates', newId: 'deleted' }] : []), { _id: 'm3', importId: 'I1', section: 'members', newId: 'never' }])
+    await add('slates', [{ _id: 'here', shareId: 'share-here' }])
+    await add('deletedSlates', [{ _id: 'deleted', shareId: 'share-deleted' }])
+    await add('slateTrash', [{ _id: 'binned', shareId: 'share-binned' }])
+    for (const name of ['snapshots', 'comments', 'slateAccess'])
+      await add(name, ['here', 'deleted', 'never'].flatMap((slateId) => ['ann', 'ben'].map((who) => ({ _id: `${slateId}-${who}`, slateId, teamImportId: 'I1', createdByUserId: who }))))
+    await add('comments', [{ _id: 'own', slateId: 'gone too', createdByUserId: 'ann' }, { _id: 'elsewhere', slateId: 'never2', teamImportId: 'I2', createdByUserId: 'ben' }])
+    for (const name of ['presentations', 'presentationChats'])
+      await add(name, [...['here', 'deleted', 'binned', 'never'].map((one) => ({ _id: one, slateShareId: 'share-' + one, teamImportId: 'I1' })), { _id: 'own', slateShareId: 'share-nowhere' }])
+    const left = (name) => db[name].docs().map((row) => row._id).sort()
+    return { db, left, rows: createNeverArrived({ db }) }
+  }
+
+  const team = await setUp()
+  assert.equal(await team.rows.teamGone('org'), 8)
+  for (const name of ['snapshots', 'slateAccess']) assert.deepEqual(team.left(name), ['deleted-ann', 'deleted-ben', 'here-ann', 'here-ben'], name)
+  assert.deepEqual(team.left('comments'), ['deleted-ann', 'deleted-ben', 'elsewhere', 'here-ann', 'here-ben', 'own'], 'another team\'s, and one no import wrote, stay')
+  for (const name of ['presentations', 'presentationChats']) assert.deepEqual(team.left(name), ['binned', 'deleted', 'here', 'own'], name)
+  assert.equal(await team.rows.teamGone('org'), 0, 'told again: nothing more')
+
+  const person = await setUp()
+  assert.equal(await person.rows.accountGone('ann'), 1)
+  assert.equal(person.left('comments').includes('never-ann'), false)
+  assert.equal(person.left('comments').length, 7, 'only theirs, only there')
+  assert.equal(person.left('snapshots').length, 6)
+
+  // no slate was left out, or the list is not whole: nothing goes
+  for (const how of [{ skipped: 0 }, { listed: false }]) {
+    const { rows } = await setUp(how)
+    assert.deepEqual([await rows.teamGone('org'), await rows.accountGone('ann')], [0, 0], JSON.stringify(how))
+  }
+  // a slate deleted longer ago than deleted slates are remembered can't be told from one that never came: its presentations stay
+  const old = await setUp({ confirmed: Date.now() - 400 * DAY })
+  assert.equal(await old.rows.teamGone('org'), 6)
+  assert.equal(old.left('presentations').length, 5)
+  // both ends hear of it: a team deleted, and an account that ends on any path (removal-hooks.mjs)
+  const { readFileSync } = await import('node:fs')
+  const wired = readFileSync(new URL('../web/app/server/team-export/meteor.js', import.meta.url), 'utf8')
+  assert.match(wired, /addRemovalHooks\(\{ teamRemoved: neverArrived\.teamGone, accountRemoved: \(userId\) => neverArrived\.accountGone\(userId\) \}\)/)
+})
+
 test('links between the slates of a team open here after an import; one to a slate that was left out opens the copy it came from', async () => {
   const HERE = 'https://here.example.test'
   const linked = async ({ without = null, source = APP } = {}) => {

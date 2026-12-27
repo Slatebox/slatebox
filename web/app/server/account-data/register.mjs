@@ -83,7 +83,7 @@ export const ACCOUNT_DATA = Object.freeze({
   togetherCards: row('"add them to your team" already shown on a slate', ['ownerId'], expires('400 days (at)')),
   joinedSlateHistory: row('slates they joined', ['_id'], goes(LISTENER.accountRows, 'JoinedSlates.removeAsync(userId)')),
   guestViews: row('a guest who opened a slate', ['guestCollaboratorId', 'joinedUserId'], stays('counts a slate\'s guests; removed when the team is deleted; ' + IF_PART)),
-  comments: row('comments on a slate', ['createdByUserId', 'mentionedTeamMembers'], withSlate(PART + '. Theirs on others\' slates stay with the slate')),
+  comments: row('comments on a slate', ['createdByUserId', 'mentionedTeamMembers'], withSlate(PART + '. Theirs on others\' slates stay with the slate; on a slate an import had left out they go with the account (team-export/never-arrived.mjs)')),
   messages: row('notifications, and a slate\'s chat', ['userId'], ownRows()),
   transcripts: row('what was said on a slate, before Slatebox Live', ['userId'], withSlate(PART)),
   collaboration: row('live edits of a slate, before 2025', ['userId'], stays('its slate\'s; ' + IF_PART + '; nothing writes it any more')),
