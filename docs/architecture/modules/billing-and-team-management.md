@@ -13,17 +13,17 @@ Maintains payment checkouts, pricing tiers, organization invitations, and team-s
 ```mermaid
 flowchart LR
   subgraph ga_d7qvupqkk36a["Billing and team management"]
-    ga_fadeibw5ybfa["Billing interface<br>Checkout, balance and credits panels"]
-    ga_hp62acemjl54("Business catalog<br>Business tier catalog management")
-    ga_qkwppkqgfwng["Billing<br>Next-step billing process handling"]
-    ga_yu3vyi5wamvn["Pro pricing<br>Pro tier pricing management"]
+    ga_fadeibw5ybfa["Billing interface<br>UI components for billing and teams"]
+    ga_hp62acemjl54("Business catalog<br>Serves catalog for business tiers")
+    ga_qkwppkqgfwng["Billing<br>Manages payment checkout flow steps"]
+    ga_yu3vyi5wamvn["Pro pricing<br>Provides prices for Pro tier"]
   end
   ga_fadeibw5ybfa -->|"uses"| ga_hp62acemjl54
   ga_fadeibw5ybfa -->|"uses"| ga_qkwppkqgfwng
   ga_fadeibw5ybfa -->|"uses"| ga_yu3vyi5wamvn
 ```
 
-As of Slatebox/slatebox @ 5e23c78.
+As of Slatebox/slatebox @ 858f78e.
 
 Billing and team management: Maintains payment checkouts, pricing tiers, organization invitations, and team-specific configuration panels. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 
