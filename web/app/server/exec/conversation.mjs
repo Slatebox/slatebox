@@ -402,7 +402,8 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
 
   // Keep saves as the person's agent: everyone on the slate sees "{first name}'s agent" do it,
   // with the plan the preview's script set (presence.plan is one of the writes), and then end.
-  async function keep({ principal, writes, execId }) {
+  // ownPage: the writes are a design's page this server laid out and showed: saved as it was shown.
+  async function keep({ principal, writes, execId, ownPage = false }) {
     const subject = principal.tokenId || principal.userId
     const saved = []
     let outcome = 'stopped'
@@ -412,7 +413,7 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
           { ...principal, runId: execId },
           write.method,
           { ...write.input, mode: 'save' },
-          { idempotencyKey: deriveKey(subject, execId, write.n) }
+          { idempotencyKey: deriveKey(subject, execId, write.n), ownPage }
         )
         saved.push({ n: write.n, method: write.method, status: result.status, replayed: Boolean(result.meta?.replayed), body: result.body })
       }

@@ -78,6 +78,21 @@ test("the direct path previews today's drawing as one plan, saves nothing, and K
   assert.equal(world.runs.length, 1);
 });
 
+test("a design's page is saved as it was shown: no note grows and pushes the ones below it", async (t) => {
+  // three words of 40 in a box as tall as they are, a line right under them, and a thin rule: what the page's own layout measured
+  const at = (id, y, height, text, fontSize) => ({ kind: "add_nodes", count: 1, ids: [id], shape: "rectangle", text, x: 900, y, width: 300, height, style: { fontSize } });
+  const operations = [at("w-title", 100, 46, "Church bake sale on the green", 40), at("w-day", 150, 24, "Saturday, 10 to 2", 18), at("w-rule", 180, 2, "", 18)];
+  for (const ownPage of [true, false]) {
+    const { world, conversation, principal } = setup(t);
+    const writes = [{ n: 1, method: "slates.applyOperations", input: { shareId: "demo", plan: { message: "A page", operations: structuredClone(ownPage ? operations : operations.slice(0, 2)) }, userMessage: "", expectedRevision: world.slate("demo").revision ?? 0 } }];
+    await conversation.keep({ principal, writes, execId: `exec-${ownPage}`, ownPage });
+    const boxes = world.slate("demo").nodes.filter((n) => n.options.id.startsWith("w-")).map(({ options: o }) => [o.xPos, o.yPos, o.height]);
+    if (ownPage) assert.deepEqual(boxes, [[900, 100, 46], [900, 150, 24], [900, 180, 2]]);
+    // (a model's own drawing is still made to fit its words)
+    else assert.ok(boxes[0][2] > 46 && boxes[1][1] > 150);
+  }
+});
+
 test("Keep refuses a link whose parent has gone, and the digest changes when the drawing does", async (t) => {
   const { world, conversation, principal } = setup(t);
   const board = structuredClone(world.slate("demo"));

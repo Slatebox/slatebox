@@ -196,7 +196,8 @@ export const EXPECTED_REVISION_REQUIRED =
 // back: an undo or redo, made from this server's own record of what the slate showed: a picture that was on a note comes back
 // with it, wherever it is from (one chosen from a picture search is another site's), and never stops the rest coming back.
 // asWas: what was made earlier (an undo, a redo, a kept suggestion): notes as small as they were then (noteLeast).
-function applyPlanTo(deps, target, plan, userMessage, requireMatches, { unset = false, back = unset, kept = false, asWas = back || kept } = {}) {
+// ownPage: a design's page this server laid out and showed, being kept (exec/conversation.mjs): its thin lines stay thin.
+function applyPlanTo(deps, target, plan, userMessage, requireMatches, { unset = false, back = unset, kept = false, asWas = back || kept, ownPage = false } = {}) {
   // Another picture on a note that is there is the design studio's (studio-gate.mjs): off, no plan may set one. What was on
   // the slate while it was on still comes back with an undo, and a kept suggestion still lands.
   if (!back && !kept && !designHere() && setsPicture(plan)) throw problem(501, 'not_available', PHOTOS_OFF)
@@ -220,7 +221,7 @@ function applyPlanTo(deps, target, plan, userMessage, requireMatches, { unset = 
     const seen = asWas ? plan : withIconLooks(target?.nodes, plan, { named })
     const whole = !unset && designHere() ? withWholeLook(target?.nodes, seen, { named }) : seen
     // A save refuses an operation that matched nothing (409 no_match); a preview reports it.
-    const settings = { ...(asWas ? {} : noteLeast()), userMessage, requireMatches }
+    const settings = { ...(asWas || ownPage ? {} : noteLeast()), userMessage, requireMatches }
     const applied = deps.applySlateOperationPlanToJSON(target, whole, { ...settings, ...(unset && { unset: true }) })
     // the pictures' credits change with the pictures they name, in the same edit (an undo puts back what was there)
     const credits = !unset && (target?.nodes || []).some((node) => isPictureCredits(node?.options?.id)) ? pictureCreditFollow(applied.slate?.nodes) : []
@@ -318,7 +319,7 @@ export const rebasedWords = (message, expected, revision) =>
 // ('reveal', 'library', 'brand'), and so does an undo or redo (it puts back what was there, whoever made it), so a
 // sign-off never takes them for the caller's own work (server/attestations/core.mjs ownWorkOnly).
 // stepOf: an undo or redo (slates.undo/redo) names the edit it takes back or makes again (see slate-undo.mjs).
-export async function applyToCanvas(principal, input, { deps, mode, now, idempotencyKey, resource: slate, attribution = null, onApplied = null, stepOf = null, recordWrite = false, source = stepOf ? 'undo' : 'operations' }) {
+export async function applyToCanvas(principal, input, { deps, mode, now, idempotencyKey, resource: slate, attribution = null, onApplied = null, stepOf = null, recordWrite = false, source = stepOf ? 'undo' : 'operations', ownPage = false }) {
   const { plan, userMessage = '', expectedRevision } = input
   if (expectedRevision === undefined)
     throw problem(400, 'invalid_request', EXPECTED_REVISION_REQUIRED, { details: { field: 'expectedRevision' } })
@@ -329,7 +330,7 @@ export async function applyToCanvas(principal, input, { deps, mode, now, idempot
     throw problem(403, 'infographic_record', 'An infographic changes through infographics.update (update_infographic), not update_slate.')
   // (what was stored or suggested while 3D or the studio was on still goes back, or lands, with it off)
   if (!attribution && !stepOf) refuseWhileOff(plan)
-  const apply = (target) => applyPlanTo(deps, target, plan, userMessage, mode !== 'preview', { unset: Boolean(stepOf), back: Boolean(stepOf || attribution?.undo), kept: Boolean(attribution?.kept), asWas: Boolean(attribution || stepOf) })
+  const apply = (target) => applyPlanTo(deps, target, plan, userMessage, mode !== 'preview', { unset: Boolean(stepOf), back: Boolean(stepOf || attribution?.undo), kept: Boolean(attribution?.kept), asWas: Boolean(attribution || stepOf), ownPage })
   // built: the revision the plan was applied on, when newer than the one the caller read.
   // refused: the drawings that can't be read, which the save leaves out (common/plain-stored.mjs).
   const respond = (result, revision, built = expectedRevision, refused = null) => ({
@@ -611,6 +612,9 @@ export default defineAction({
     // on the same slate, so it saves what the preview showed. On a slate with boards, the drawing lands beside them.
     const canvas = async (inputs) => {
       // A sticky note an agent or a chat asks for is the one a person makes here (sticky-plan.mjs).
+      // A design's page being kept is saved as it was shown: its words are fitted already, and grown notes would push what stands
+      // below them down the page.
+      if (principal.modelPlans && ctx.ownPage) return canvasEdit(principal, inputs, ctx)
       if (!principal.modelPlans) return canvasEdit(principal, { ...inputs, plan: stickyPlan(inputs.plan) }, ctx)
       // Its words and notes land as the model meant them: line breaks it escaped twice read as line
       // breaks, and each note it places is as tall as its words, the notes below flowed down so none

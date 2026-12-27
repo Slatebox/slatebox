@@ -577,7 +577,7 @@ Meteor.methods({
     const principal = sessionPrincipal(this.userId, this.connection.id)
     let saved
     try {
-      saved = await conversation.keep({ principal, writes: p.writes, execId: p.execId })
+      saved = await conversation.keep({ principal, writes: p.writes, execId: p.execId, ownPage: Boolean(design) })
     } catch (error) {
       // The same Keep a moment ago is still saving: it stays the one that counts.
       if (design && error?.code === 'request_in_progress') throw new Meteor.Error('busy', DESIGN_LANDING)
