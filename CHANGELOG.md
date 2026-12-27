@@ -138,7 +138,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Presenting a quiz shows its questions,** one step each, with its own answers under it, also in a published presentation and in a PDF or
   PowerPoint file. Before, the answer cards of every question lay together and no question was on the screen.
 - **On a phone, nothing lies over a quiz's question,** and the question is the heading of its board.
-- **A graded question on a line no longer shows readers where its author put the marker.** Whoever may edit the slate sees it as before.
+- **On a shared slate, a graded question on a line no longer shows readers where its author put the marker.** Whoever may edit the slate sees it as before.
 - **A timeline from the library arrives with its events on the line.** Readers and their copies got them all beside it.
 - **A new note no longer lands under the question of a quiz** at the top of the slate.
 - **On a narrow phone the 3D button is whole on a slate with a design.** The picture of who is here covered its left side.

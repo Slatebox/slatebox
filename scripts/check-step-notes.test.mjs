@@ -171,6 +171,7 @@ test('nor does anything a learner\'s page can ask for answer with a word of it',
       let answer
       try { answer = (await registry.run(caller(userId), id, { shareId: 'sharequiz', ...input }, { inPage: true })).body } catch (error) { answer = `${error.message} ${JSON.stringify(error.details ?? '')}` }
       const whole = inside(answer) + await files(), said = WORD.test(whole)
+      // (that it is there to be found: an editor's page and its boards say it, in 'a learner starts with every chip in the tray')
       if (userId !== 'editor' && /Reason beside it/.test(whole)) gave.push(`${id} ${JSON.stringify(input)} ${userId}: the reason`)
       asked.add(id)
       if (said) { if (userId === 'editor') read.add(id); else gave.push(`${id} ${JSON.stringify(input)} ${userId}`) }
