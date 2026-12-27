@@ -24,6 +24,17 @@ import { matchesSearch } from '../../imports/api/common/library-search-words.mjs
 
 export const CLOUD_LIBRARY_ORIGIN = 'https://app.slatebox.com'
 export const CLOUD_SOURCE_LIMITS = Object.freeze({ listBytes: 2 * 1024 * 1024, packageBytes: 8 * 1024 * 1024, timeoutMs: 15000, maxAgeMs: 7 * 24 * 3600 * 1000, retryAfterMs: 60 * 1000, memoryLists: 64, keptPages: 40 })
+/** What a Slatebox Cloud API token looks like. */
+export const TOKEN_SHAPE = /^sb[xo]_[A-Za-z0-9_-]{8,200}$/
+/**
+ * The operator's token (SLATEBOX_LIBRARY_TOKEN) → { token } or { token: null, problem }. Anything else than a token is never
+ * sent, and the sentence about it doesn't repeat the value.
+ */
+export function operatorToken(env = {}) {
+  const value = String(env.SLATEBOX_LIBRARY_TOKEN ?? '').trim()
+  if (!value) return { token: null }
+  return TOKEN_SHAPE.test(value) ? { token: value } : { token: null, problem: 'SLATEBOX_LIBRARY_TOKEN is not a Slatebox Cloud API token and is not used.' }
+}
 export const CLOUD_SIGN_IN_WORDS = 'Sign in to Slatebox Cloud to copy this course.'
 const BROWSE_KINDS = new Set(['component', 'slate', 'presentation', 'infographic', 'course'])
 export const SYNC_SETTING_ID = 'library-sync'

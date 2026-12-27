@@ -507,7 +507,7 @@ listener that writes edits back, and no reflow that puts back a deleted note or 
   `infographic`, `pinnedVersion` (the version served when none is asked for: posters and `og.png` keep it until the
   pin is bumped).
 - Version content: `{ kind: 'slate', slate, deck?, sources: [{ title, url? }] }`.
-- `SLATEBOX_INFOGRAPHICS` (flag.mjs) gates only the paid generation pipeline; it never hides or changes a slate.
+- `settings.infographics.on` (`SLATEBOX_INFOGRAPHICS=1` for an app started from source; flag.mjs) gates only the paid generation pipeline; it never hides or changes a slate.
 
 ### I3. Methods
 - `library.get({ itemId | slug, version? })`: unchanged; serves `pinnedVersion` when no version is given.

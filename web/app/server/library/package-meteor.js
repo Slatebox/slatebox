@@ -11,7 +11,7 @@ import { safeFetch } from '../common/safe-fetch.mjs'
 import { newUploadKey, readStoredObject, storedFileKey, storeFile } from '../common/fileStore'
 import { issuerDid, ownDidDocument, packageSigner } from '../credentials/meteor'
 import { last4, loadMasterKey, open as openSealed, seal } from '../metering/vault.mjs'
-import { CLOUD_LIBRARY_ORIGIN, SYNC_SETTING_ID, createCloudSource, librarySyncState } from './cloud-source.mjs'
+import { CLOUD_LIBRARY_ORIGIN, SYNC_SETTING_ID, TOKEN_SHAPE, createCloudSource, librarySyncState, operatorToken } from './cloud-source.mjs'
 import { setLibraryPackageHooks } from './package-hooks.mjs'
 import { PACKAGE_LIMITS } from './package.mjs'
 
@@ -76,17 +76,17 @@ const storedSync = () => SystemSettings.findOneAsync({ _id: SYNC_SETTING_ID }, {
 // (SLATEBOX_KEY_ENCRYPTION_KEY, as every saved key is). Never sent for anything else, never shown again.
 const ACCOUNT_ID = `${SYNC_SETTING_ID}:account`
 const ACCOUNT_OWNER = { ownerType: 'server', ownerId: 'library', provider: 'slatebox-cloud' }
-const TOKEN_SHAPE = /^sb[xo]_[A-Za-z0-9_-]{8,200}$/
 const master = loadMasterKey(process.env)
+if (operatorToken(process.env).problem) console.warn(`[library] ${operatorToken(process.env).problem}`) // eslint-disable-line no-console
 async function cloudToken() {
-  const fromEnv = String(process.env.SLATEBOX_LIBRARY_TOKEN || '').trim()
-  if (fromEnv) return fromEnv
+  const { token } = operatorToken(process.env)
+  if (token) return token
   const row = await SystemSettings.findOneAsync({ _id: ACCOUNT_ID })
   if (!row?.cipher || !master) return null
   try { return openSealed({ master, owner: ACCOUNT_OWNER, cipher: row.cipher }) } catch { return null }
 }
 async function accountState() {
-  if (String(process.env.SLATEBOX_LIBRARY_TOKEN || '').trim()) return { set: true, locked: true, by: 'env' }
+  if (operatorToken(process.env).token) return { set: true, locked: true, by: 'env' }
   const row = await SystemSettings.findOneAsync({ _id: ACCOUNT_ID }, { fields: { last4: 1, at: 1 } })
   return row ? { set: true, locked: false, by: 'admin' } : { set: false, locked: false, canSave: Boolean(master) }
 }

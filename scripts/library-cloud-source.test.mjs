@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { matchesSearch, searchPattern, searchPhrases } from "../web/app/imports/api/common/library-search-words.mjs";
-import { CLOUD_SIGN_IN_WORDS, CLOUD_SOURCE_LIMITS, createCloudSource, librarySyncState, listQuery, snapshotList } from "../web/app/server/library/cloud-source.mjs";
+import { CLOUD_SIGN_IN_WORDS, CLOUD_SOURCE_LIMITS, createCloudSource, librarySyncState, listQuery, operatorToken, snapshotList } from "../web/app/server/library/cloud-source.mjs";
 
 const INDEX = { builtAt: "2026-12-05T00:00:00.000Z", items: [
   { id: "builtin-course-security-awareness", kind: "course", title: "Security awareness basics", summary: "Phishing and more", version: 3 },
@@ -212,4 +212,19 @@ test("the list cache is bounded: a search is kept in memory only (least recently
   assert.deepEqual(newest.items.map((entry) => entry.id), [`s${CLOUD_SOURCE_LIMITS.memoryLists + 29}`]);
   const oldest = await w.source.list({ q: "search 0" });
   assert.equal(oldest.source, "snapshot", "the least recently used search left the memory");
+});
+
+test("the operator's token is used only when it is one: anything else is never sent, and never said", async () => {
+  const good = "sbx_abcd1234_ok";
+  assert.deepEqual(operatorToken({ SLATEBOX_LIBRARY_TOKEN: ` ${good}\n` }), { token: good });
+  for (const env of [undefined, {}, { SLATEBOX_LIBRARY_TOKEN: "  " }]) assert.deepEqual(operatorToken(env), { token: null });
+  for (const wrong of ["sbx_abcd1234\nsecond-line", "sbx_abcd1234 ok", "not-a-token", "sbx_short", "sbx_abcd1234\u00e9"]) {
+    const said = operatorToken({ SLATEBOX_LIBRARY_TOKEN: wrong });
+    assert.equal(said.token, null, JSON.stringify(wrong));
+    assert.match(said.problem, /^SLATEBOX_LIBRARY_TOKEN is not a Slatebox Cloud API token and is not used\.$/);
+  }
+  // the server asks nothing else for it
+  const server = readFileSync(new URL("../web/app/server/library/package-meteor.js", import.meta.url), "utf8");
+  assert.doesNotMatch(server, /process\.env\.SLATEBOX_LIBRARY_TOKEN/);
+  assert.match(server, /const \{ token \} = operatorToken\(process\.env\)\n {2}if \(token\) return token\n/);
 });
