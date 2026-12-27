@@ -61,6 +61,14 @@ export function shapeOn(o) {
 }
 /** A note's shape as an operation takes it back: what it wore before. */
 export const shapeAgain = (o) => (o.shape === 'custom' && o.vectorPath ? { name: o.shapeRef?.name || 'custom', d: o.vectorPath, ...(o.fillRule && { fillRule: o.fillRule }), ...(o.shapeRef?.id && { ref: { id: o.shapeRef.id, ...(o.shapeRef.name && { name: o.shapeRef.name }) } }) } : o.shape || 'rectangle')
+/** Whether a photo is still all that it was before a crop was opened: its shape, its box and the part of it that shows, turn and mirror too. */
+export const asItWas = (o, was) => { const all = (one) => JSON.stringify([one.shape, one.vectorPath, one.x ?? one.xPos, one.y ?? one.yPos, one.width, one.height, one.imageCrop ?? null]); return all(o) === all(was) }
+/**
+ * The box the next shape is worked out from. A circle in a wide photo is smaller than it, so a person trying one shape after another
+ * would end with a small photo. last: { id, from, now }, what the last shape was made from and the box it left; while the photo still
+ * stands there, that is `from` again. Moved, resized or undone since: the box it has.
+ */
+export const shapedFrom = (last, id, box) => (last?.id === id && ['x', 'y', 'width', 'height'].every((key) => Math.abs(last.now[key] - box[key]) < 0.5) ? last.from : box)
 /** A shape whose own proportions are the point of it: never stretched to fill a place, as other photos are. */
 export const keepsSides = (o) => ['circle', 'heart'].includes(shapeOn(o))
 /** The outline a photo needs in a box of other proportions, or null when the one it has is right. */

@@ -9,11 +9,13 @@ import { cropIn, flip, turnTo, viewOf, cropOf } from 'slateboxjs/design/content'
 import { matchDesignAction, runDesignAction, sentencesFor } from '../web/app/imports/api/common/design/actions.mjs'
 import { boxOf, optionsOf, readPages, readSelected } from '../web/app/imports/api/common/design/pages.mjs'
 import { smallPage } from '../web/app/imports/api/common/design/shown.mjs'
-import { shapeValue } from '../web/app/imports/api/common/design/photo-shapes.mjs'
+import * as shapes from '../web/app/imports/api/common/design/photo-shapes.mjs'
 import { replacePackages } from '../web/app/imports/api/common/photos/photos.mjs'
 import { picturePackages } from '../web/app/imports/api/common/note-style.mjs'
 import { pictureChange } from '../web/app/server/actions/photos.mjs'
 import { DESIGN_FONTS_HERE, invitation, story } from './fixtures/design-page.mjs'
+
+const { shapeValue } = shapes
 
 const applied = (nodes, operations) => applyPlanToJSON({ options: { id: 'slate' }, nodes: structuredClone(nodes) }, { message: 'Done.', operations }, { fonts: DESIGN_FONTS_HERE }).slate.nodes
 const photoIn = (nodes) => optionsOf(nodes).find((o) => o.id === 'sto-photo')
@@ -63,7 +65,7 @@ test('"Straighten it a little" turns the photo in its frame, and the frame stays
 test('every way to say it leads to its shape', () => {
   for (const [text, shape] of Object.entries({
     'put the photo in a circle': 'circle', 'make it round': 'circle', 'put it in an arch': 'arch', 'cut the picture into a heart': 'heart', 'make this photo a heart': 'heart', 'give it rounded corners': 'rounded', 'round the corners': 'rounded',
-    'give it torn edges': 'torn', 'tear the edges': 'torn', 'give the photo straight edges': 'plain', 'take the circle off': 'plain', 'remove the shape': 'plain',
+    'give it torn edges': 'torn', 'tear the edges': 'torn', 'give the photo straight edges': 'plain',
   })) assert.deepEqual([read(text)?.id, read(text)?.input.shape], ['photoShape', shape], text)
   for (const [text, input] of Object.entries({ 'straighten the photo 3 degrees to the left': { by: -3 }, 'straighten it by 1.5 degrees': { by: 1.5 }, 'turn it 5 degrees in its frame': { by: 5 } })) assert.deepEqual([read(text)?.id, read(text)?.input], ['straighten', input], text)
 })
@@ -228,4 +230,53 @@ test('a photo swapped by an agent: the same note, its shape, its place and its m
   for (const key of ['id', 'width', 'height', 'x', 'y', 'xPos', 'yPos', 'shape', 'vectorPath', 'pageId', 'rotate']) assert.deepEqual(o[key], was[key], key)
   mirroredOnly(o.imageCrop, o)
   assert.equal(photoIn(applied(story(), [pictureChange(photoIn(story()), OTHER)])).imageCrop, undefined)
+})
+
+// ---- found by a second reader
+
+test('a shape, a mirror or a turn an agent aims at the page, a drawing or words changes none of them', () => {
+  const nodes = [...invitation(), ...story()], words = optionsOf(nodes).find((o) => o.pageId === 'inv' && o.text)
+  const aimed = (id, ids) => runDesignAction(id, { shape: 'circle' }, { slate: { nodes }, target: { ids, page: ids[0].slice(0, 3) } })
+  for (const id of ['photoShape', 'mirror', 'straighten']) {
+    for (const one of ['sto', 'inv', 'inv-bird', words.id]) { const out = aimed(id, [one]); assert.equal(out.ops, undefined, `${id} on ${one}`); assert.match(out.say, /Choose a photo first/) }
+    // the page named beside its photo: the photo is what is meant
+    assert.deepEqual(aimed(id, ['sto', 'sto-photo']).ops.map(({ target }) => target.ids), [['sto-photo']], id)
+  }
+})
+
+test('one shape after another from a phone\'s sheet, where no crop is open, is as large as the photo was', () => {
+  const first = boxOf(photoIn(story()))
+  let nodes = story(), last = null
+  const pick = (shape) => {
+    const box = boxOf(photoIn(nodes)), from = shapes.shapedFrom(last, 'sto-photo', box), { out, nodes: after } = press('photoShape', { shape, from }, nodes)
+    nodes = after
+    if (out.ops) last = { id: 'sto-photo', from, now: boxOf(out.ops[0].changes) }
+    return boxOf(photoIn(nodes))
+  }
+  for (const shape of ['circle', 'arch', 'heart', 'arch', 'circle', 'torn']) pick(shape)
+  assert.deepEqual(pick('plain'), first)
+  // moved, or made another size, by hand meanwhile: the box it has now counts; and so for another photo
+  pick('arch')
+  const box = boxOf(photoIn(nodes))
+  for (const by of [{ x: box.x + 40 }, { width: box.width / 2 }]) assert.deepEqual(shapes.shapedFrom(last, 'sto-photo', { ...box, ...by }), { ...box, ...by })
+  assert.equal(shapes.shapedFrom(last, 'another', box), box)
+  const bar = readFileSync(new URL('../web/app/imports/ui/components/design/ThingBar.jsx', import.meta.url), 'utf8')
+  assert.match(bar, /<ShapeRow named [^\n]*carry\(shaped\(what, input, stored\)\)/, 'the sheet goes this way')
+})
+
+test('Cancel knows a photo whose shape is back but whose turn is not', () => {
+  const was = photoIn(ask('give it straight edges', ask('put it in an arch').nodes).nodes), same = structuredClone(was)
+  assert.equal(shapes.asItWas(same, was), true)
+  assert.equal(shapes.asItWas({ ...same, imageCrop: { ...same.imageCrop, rotate: 5 } }, was), false)
+  assert.equal(shapes.asItWas({ ...same, imageCrop: { ...same.imageCrop, flipX: true } }, was), false)
+  assert.equal(shapes.asItWas({ ...same, shape: 'circle' }, was), false)
+  assert.match(readFileSync(new URL('../web/app/imports/ui/components/design/ThingBar.jsx', import.meta.url), 'utf8'), /if \(!was \|\| asItWas\(o, was\)\) return/)
+})
+
+test('"remove the circle" is about the photo only while the photo is in one', () => {
+  for (const text of ['remove the circle', 'take the circle off', 'remove the heart', 'remove the shape', 'remove the rounded corners']) for (const on of [['sto-photo'], ['sto'], null]) assert.notEqual(read(text, story(), on)?.id, 'photoShape', `${text}, ${on}`)
+  const round = ask('crop to a circle').nodes
+  assert.equal(photoIn(round).shape, 'circle')
+  for (const on of [['sto-photo'], ['sto'], null]) for (const text of ['remove the circle', 'remove the shape']) assert.deepEqual([read(text, round, on)?.id, read(text, round, on)?.input], ['photoShape', { shape: 'plain' }], text)
+  assert.notEqual(read('remove the heart', round)?.id, 'photoShape')
 })

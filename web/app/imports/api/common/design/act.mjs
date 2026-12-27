@@ -47,6 +47,9 @@ function called(notes) {
 }
 const open = (notes) => notes.filter((o) => !o.isLocked)
 const lockedOn = (page) => [page.options, ...page.parts].filter((o) => o.isLocked)
+const NOT_A_PHOTO = { say: 'Choose a photo first: only a photo takes a shape, a mirror or a turn in its frame.' }
+/** The photo among the notes a change is aimed at: never the page it is on, a drawing or words (an agent names what it likes). */
+const photoOf = (notes) => notes.find((o) => kindOf(o) === 'photo')
 const NO_PHOTO = { say: 'There is no photo in that place yet. Add one first.' }
 const LOCKED = { say: 'That is locked, so I left it. Unlock it first.' }
 
@@ -803,8 +806,9 @@ const ACTS = {
   },
   // from: the box it had when its crop was opened, so that one shape after another is each as large as it can be
   photoShape({ input, notes }) {
-    const [o] = notes, one = photoShape(input.shape)
-    if (!o || o.isLocked) return LOCKED
+    const o = photoOf(notes), one = photoShape(input.shape)
+    if (!o) return NOT_A_PHOTO
+    if (o.isLocked) return LOCKED
     if (!one) return null
     const box = boxOf(o), next = boxFor(one.id, input.from ?? box), moved = ['x', 'y', 'width', 'height'].some((key) => Math.abs(next[key] - box[key]) > 0.1)
     if (shapeOn(o) === one.id && !moved) return { say: `The photo ${one.is} already.` }
@@ -812,17 +816,19 @@ const ACTS = {
     return { ops: [update([o.id], { x: round(next.x), y: round(next.y), width: round(next.width), height: round(next.height), shape: shapeValue(one.id, next), ...(crop && { design: { crop } }) })], say: `The photo ${one.is} now.` }
   },
   mirror({ input, notes }) {
-    const [o] = notes, down = input.way === 'down'
-    if (!o || o.isLocked) return LOCKED
+    const o = photoOf(notes), down = input.way === 'down'
+    if (!o) return NOT_A_PHOTO
+    if (o.isLocked) return LOCKED
     if (!o.image) return NO_PHOTO
     const crop = mirrored(o.imageCrop ?? coverCrop(o, boxOf(o)) ?? { x: 0, y: 0, w: 1, h: 1 }, down), on = crop[down ? 'flipY' : 'flipX']
     return { ops: [update([o.id], { design: { crop } })], say: on ? `Mirrored the photo, ${down ? 'top to bottom' : 'left to right'}.` : `The photo is not mirrored ${down ? 'top to bottom ' : ''}any more.` }
   },
   // the photo turns inside its frame, and the frame stays as it is; a frame that is itself turned is put straight first
   straighten({ input, notes }) {
-    const [o] = notes
-    if (!o || o.isLocked) return LOCKED
-    if (input.plain && Number(o.rotate?.rotationAngle ?? o.rotationAngle ?? 0)) return ACTS.turn({ input: { to: 0 }, notes })
+    const o = photoOf(notes)
+    if (!o) return NOT_A_PHOTO
+    if (o.isLocked) return LOCKED
+    if (input.plain && Number(o.rotate?.rotationAngle ?? o.rotationAngle ?? 0)) return ACTS.turn({ input: { to: 0 }, notes: [o] })
     if (!o.image) return NO_PHOTO
     const box = boxOf(o), now = turnOf(o.imageCrop?.rotate ?? 0), next = round(within(input.to ?? now + (input.by ?? 2), -45, 45))
     if (next === now) return { say: now ? 'That is as far as it turns.' : 'It is level with its frame already.' }

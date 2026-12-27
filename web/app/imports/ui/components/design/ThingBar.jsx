@@ -13,11 +13,11 @@ import { BarButton, Pop, Sheet, useRoving } from '../stylebar/parts'
 import { drawingsHere } from '../../../api/common/design/parts.mjs'
 import { lazyQuiet as lazy } from '../../common/guarded'
 import { act, colorWord } from '../../../api/common/design/act.mjs'
-import { shapeAgain, shapeOn } from '../../../api/common/design/photo-shapes.mjs'
+import { asItWas, shapeAgain, shapedFrom, shapeOn } from '../../../api/common/design/photo-shapes.mjs'
 import { plainColor } from '../../../api/common/svg-values.mjs'
 import { colorsOf } from '../../../api/common/design/palettes.mjs'
 import { designDrawingOf } from '../../../api/common/design-art/brief.mjs'
-import { readPages, readSelected } from '../../../api/common/design/pages.mjs'
+import { boxOf, readPages, readSelected } from '../../../api/common/design/pages.mjs'
 import executeSlateOperations from '../../../api/client/executeSlateOperations'
 import { notesNow, tryOn } from '../../../api/client/tryOn.mjs'
 import ColorInput from '../../common/ColorInput'
@@ -38,9 +38,9 @@ CropBar.what = ShapeRow.what = 'Crop'
 
 // What was before a slate's crop, kept beside the bar: while a phone's view moves the bar is taken down, and comes back to a crop
 // that is still open. was: the photo as it was when its crop was opened; changing: another shape is being put on, so the crop
-// closes and opens again.
+// closes and opens again; last: what the last shape was made from (photo-shapes.mjs shapedFrom).
 const crops = new WeakMap()
-const cropOf = (v2) => { if (!crops.has(v2)) crops.set(v2, { was: null, changing: false }); return crops.get(v2) }
+const cropOf = (v2) => { if (!crops.has(v2)) crops.set(v2, { was: null, changing: false, last: null }); return crops.get(v2) }
 
 const reason = (error) => error?.reason || error?.message || 'That did not work. Try again.'
 
@@ -115,12 +115,18 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
       if (!openCrop(v2.getNode(id))) { setLook(null); setProblem('That picture cannot be cropped here.') }
     } catch (error) { setLook(null); setProblem(reason(error)) }
   }
-  // A shape is on the slate at once, with the crop as far as it has come, one step to undo; then the crop goes on. Each shape is as
-  // large as the photo was when its crop was opened.
+  // Each shape is as large as the photo was before the first one, in the crop's bar and in a phone's sheet alike.
+  function shaped(what, input, nodes) {
+    const held = cropOf(v2), from = shapedFrom(held.last, id, boxOf(picked.notes[0]))
+    const out = act(what, { ...input, from }, { slate: { nodes }, target: { page: page.id, ids: [id] }, pages }), now = out?.ops?.[0]?.changes
+    if (now) held.last = { id, from, now: boxOf(now) }
+    return out
+  }
+  // A shape is on the slate at once, with the crop as far as it has come, one step to undo; then the crop goes on.
   async function pickShape(what, input) {
-    const held = cropOf(v2), { was } = held, from = was && { x: was.x ?? was.xPos, y: was.y ?? was.yPos, width: was.width, height: was.height }, part = crop?.crop()
+    const held = cropOf(v2), part = crop?.crop()
     const nodes = stored.map((node) => (node.options.id === id && part ? { options: { ...node.options, imageCrop: part } } : node))
-    const out = act(what, { ...input, ...(from && { from }) }, { slate: { nodes }, target: { page: page.id, ids: [id] }, pages })
+    const out = shaped(what, input, nodes)
     if (!crop || !out?.ops?.length) { carry(out); return }
     held.changing = true
     crop.cancel()
@@ -129,11 +135,11 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
     // (somebody may have taken the photo away or locked it meanwhile: then no crop opens again)
     setTimeout(() => { if (held.changing) { held.changing = false; held.was = null; setLook(null) } }, 1500)
   }
-  /** Cancel puts back what the photo was when its crop was opened, a shape chosen meanwhile too. */
+  /** Cancel puts back what the photo was when its crop was opened: a shape chosen meanwhile, and the turn and mirror that were kept with it. */
   function cancelCrop() {
     const { was } = cropOf(v2), o = picked.notes[0]
     crop.cancel()
-    if (!was || (o.shape === was.shape && o.vectorPath === was.vectorPath && o.width === was.width && o.height === was.height)) return
+    if (!was || asItWas(o, was)) return
     carry({ say: 'The photo is as it was.', ops: [{ kind: 'update_nodes', target: { ids: [id] }, changes: { x: was.x ?? was.xPos, y: was.y ?? was.yPos, width: was.width, height: was.height, shape: shapeAgain(was), design: { crop: was.imageCrop ?? null } } }] })
   }
   const close = (refocus) => { const was = open; setOpen(null); if (refocus && was) anchors.current[was]?.focus() }
@@ -146,7 +152,7 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
   const faint = Number(picked.notes[0].opacity ?? 1) < 1
   const panel = {
     crop: () => <>
-      <React.Suspense fallback={<p className="sb-page-words" role="status">Opening…</p>}><ShapeRow named now={shapeOn(picked.notes[0])} onPick={(what, input) => { shut(); run(what, input) }} /></React.Suspense>
+      <React.Suspense fallback={<p className="sb-page-words" role="status">Opening…</p>}><ShapeRow named now={shapeOn(picked.notes[0])} onPick={(what, input) => { shut(); carry(shaped(what, input, stored)) }} /></React.Suspense>
       <div className="sb-menu sb-plain-rows" role="group" aria-label="Crop">{[
         row('by-hand', 'Move, straighten or mirror', startCrop), row('closer', 'Closer', () => run('crop', {})), row('wider', 'Wider', () => run('crop', { by: 'wider' })),
       ]}</div>

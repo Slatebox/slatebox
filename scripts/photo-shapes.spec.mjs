@@ -109,12 +109,24 @@ test('Cancel puts back the shape, the size and the crop there were', async ({ br
   await bar(page).getByRole('button', { name: /^Put the crop back/ }).click()
   await expect(bar(page)).toHaveCount(0)
   await expect.poll(async () => { const { shape, width, height, crop } = await photo(page); return [shape || 'rectangle', Math.round(width), Math.round(height), Boolean(crop?.flipX)] }).toEqual([first.shape || 'rectangle', Math.round(first.width), Math.round(first.height), false])
+  // turned, put in a shape and back in the one it had: the turn was kept with the shape, and Cancel takes that back too
+  await select(page, first.id)
+  const before = await photo(page)
+  await page.locator('[data-thing-crop]').click()
+  await expect(page.locator('[data-crop-straighten]')).toBeEnabled({ timeout: 30000 })
+  await page.locator('[data-crop-straighten]').fill('9')
+  for (const shape of ['circle', 'plain']) { await page.locator(`[data-photo-shape="${shape}"]`).click(); await expect(page.locator(`[data-photo-shape="${shape}"]`)).toHaveAttribute('aria-pressed', 'true'); await expect(page.locator('[data-crop-keep]')).toBeEnabled() }
+  expect((await photo(page)).crop?.rotate).toBe(9)
+  await bar(page).getByRole('button', { name: /^Put the crop back/ }).click()
+  await expect(bar(page)).toHaveCount(0)
+  await expect.poll(async () => { const { width, height, crop } = await photo(page); return [width, height, crop?.rotate ?? 0] }).toEqual([before.width, before.height, 0])
+  await shot(page, '21-cancelled-1440')
   expect(errors).toEqual([])
   await context.close()
 })
 
 for (const width of [390, 320]) test(`a finger on a phone, ${width}: a shape, a mirror, a turn`, async ({ browser }) => {
-  const { context, page, errors } = await opened(browser, phone(width))
+  const { context, page, errors, first } = await opened(browser, phone(width))
   const crop = page.locator('[data-thing-bar="photo"]').getByRole('button', { name: 'Crop' })
   await crop.tap()
   await expect(page.locator('#sb-sheet-crop [data-photo-shape="heart"]')).toBeVisible({ timeout: 30000 })
@@ -125,6 +137,14 @@ for (const width of [390, 320]) test(`a finger on a phone, ${width}: a shape, a 
   await expect.poll(async () => (await photo(page)).named).toBe('Heart')
   await expect(crop).toBeVisible()
   await shot(page, `31-heart-${width}`)
+  // one after another from the sheet: the photo is as large at the end as it was
+  for (const shape of ['circle', 'arch', 'plain', 'heart']) {
+    await crop.tap()
+    await page.locator(`#sb-sheet-crop [data-photo-shape="${shape}"]`).tap()
+    await expect(page.locator('#sb-sheet-crop')).toHaveCount(0)
+    await expect.poll(async () => { const o = await photo(page); return o.named ?? (o.shape === 'circle' ? 'Circle' : 'Straight') }).toBe({ circle: 'Circle', arch: 'Arch', plain: 'Straight', heart: 'Heart' }[shape])
+    if (shape === 'plain') expect(await photo(page).then(({ width: w, height: h }) => [Math.round(w), Math.round(h)])).toEqual([Math.round(first.width), Math.round(first.height)])
+  }
   await crop.tap()
   await page.locator('[data-thing-row="by-hand"]').tap()
   await expect(bar(page)).toBeVisible({ timeout: 30000 })
