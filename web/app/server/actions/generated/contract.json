@@ -20386,7 +20386,7 @@
     {
       "id": "versions.list",
       "title": "Recent versions",
-      "description": "A slate's recent versions, newest first. A version is kept when somebody undoes or redoes on the canvas, and when all or most of the notes are removed at once, for three days. For the slate's owner, or a manager or owner of its project; each sees the versions they made and those kept before notes were removed, as the Versions panel shows them. Paged (skip, limit up to 50). 403 forbidden for anyone else; On a workshop slate, only the versions kept before notes were removed; 409 workshop_slate while it has none (its history is its workshop's revisions).",
+      "description": "A slate's recent versions, newest first. A version is kept when somebody undoes or redoes on the canvas, and when all or most of the notes are removed at once, for three days. For the slate's owner, or a manager or owner of its project; each sees the versions they made and those kept before notes were removed, as the Versions panel shows them. Paged (skip, limit up to 50). 403 forbidden for anyone else. On a workshop slate, only the versions kept before notes were removed; 409 workshop_slate while it has none (its history is its workshop's revisions).",
       "action": "versions.list",
       "toolset": "signoffs",
       "readOnly": true,
@@ -20596,7 +20596,7 @@
     {
       "id": "versions.restore",
       "title": "Restore a version",
-      "description": "Put an earlier version back. The slate's notes and settings become what they were then, or, for a version kept because notes were removed at once, only those notes come back and nothing else changes. Saved as one edit (the revision goes up and every open canvas shows it; the version kept before it stays in the list). The slate keeps its owner, team, sharing and visibility. It replaces the notes there now, so it waits for a person's OK. The same people as versions.list. An agent restores by the rules its edits meet: 423 agents_paused while people paused agents, 409 needs_direct_edit unless a person lets it edit directly. On a workshop slate the board stays as it is; 409 workshop_slate while it has no version.",
+      "description": "Put an earlier version back. The slate's notes and settings become what they were then, saved as one edit (the revision goes up and every open canvas shows it; the version kept before it stays in the list). The slate keeps its owner, team, sharing and visibility. It replaces the notes there now, so it waits for a person's OK. The same people as versions.list. An agent restores by the rules its edits meet: 423 agents_paused while people paused agents, 409 needs_direct_edit unless a person lets it edit directly. A version kept because notes were removed at once is put back by a person in the app: 409 put_back_in_the_app. 409 workshop_slate for a workshop slate that has no version.",
       "action": "versions.restore",
       "toolset": "signoffs",
       "readOnly": false,

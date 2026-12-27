@@ -25,6 +25,7 @@ export const VERSION_WORDS = Object.freeze({
   notManaged: 'Only the slate\'s owner, or a manager of its project, can see and restore its versions.',
   workshop: 'A workshop slate keeps its history as its workshop\'s revisions; it has no versions to restore.',
   broken: 'That version could not be read, so it cannot be restored.',
+  inTheApp: 'This version holds notes that were removed at once. A person puts them back in the app, where everybody who has the slate open sees them: open the slate, then Versions, then Recent.',
 })
 
 const fail = (status, code, message) => Object.assign(new Error(message), { status, code })
@@ -90,9 +91,12 @@ export function createSlateVersions({ snapshots, projectRoleOf, projectCan, save
     return { shareId: slate.shareId, versionId: row._id, created: iso(row.created), slate: { options: version.options ?? {}, nodes: version.nodes } }
   }
 
-  async function restore(principal, slate, { versionId }) {
+  // `emptied`: a version kept before notes went, too. Pages that are open don't hear of what the server puts back: the notes would go again
+  // with one of their next saves, so for now only the panel does it, which draws them on every page.
+  async function restore(principal, slate, { versionId, emptied = false }) {
     await checked(principal, slate)
     const row = await find(principal, slate, versionId)
+    if (row.kept === EMPTIED && !emptied) throw fail(409, 'put_back_in_the_app', VERSION_WORDS.inTheApp)
     const version = parseVersion(row)
     if (!version) throw fail(422, 'version_unreadable', VERSION_WORDS.broken)
     // The version's settings, never the slate's identity, sharing or visibility (protectedOptions).

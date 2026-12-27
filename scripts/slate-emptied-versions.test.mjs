@@ -120,7 +120,11 @@ test('on a real MongoDB', { skip: mongoUnavailable() }, async (t) => {
     await assert.rejects(versions.list(manager, stored), { status: 403 })
     role.value = 'manager'
     for (const who of [owner, manager]) assert.deepEqual((await versions.list(who, stored)).versions.map((one) => one.notes), [3])
-    assert.equal((await versions.restore(manager, stored, { versionId: row._id })).notes, 3)
+    // (from outside the app nobody puts one of these back yet: open pages would not hear of it, and the notes would go again)
+    const before = await read(stored._id)
+    for (const who of [manager, { kind: 'agent', userId: manager.userId }]) await assert.rejects(versions.restore(who, stored, { versionId: row._id }), { status: 409, code: 'put_back_in_the_app' }) // eslint-disable-line no-await-in-loop
+    assert.deepEqual(await read(stored._id), before)
+    assert.equal((await versions.restore(manager, stored, { versionId: row._id, emptied: true })).notes, 3)
     assert.deepEqual(await texts('plain'), ['one', 'two', 'three'])
     assert.equal((await read('plain')).options.isPublic, true)
   })
@@ -148,7 +152,7 @@ test('on a real MongoDB', { skip: mongoUnavailable() }, async (t) => {
     const stored = await read('board')
     const { versions: list } = await versions.list(owner, stored)
     assert.deepEqual(list.map((one) => one.notes), [3], 'not the one an undo kept')
-    await versions.restore(owner, stored, { versionId: list[0].versionId })
+    await versions.restore(owner, stored, { versionId: list[0].versionId, emptied: true })
     const after = await read('board')
     assert.deepEqual([await texts('board'), after.creative, after.options.name], [['one', 'two', 'later'], moved, 'Renamed'])
     await assert.rejects(versions.restore(owner, after, { versionId: 'undo' }), { status: 404 })
@@ -192,7 +196,7 @@ test('on a real MongoDB', { skip: mongoUnavailable() }, async (t) => {
     assert.equal(await kept, true)
     const rows = await snapshots.find({ slateId: 'burst' }).toArray()
     assert.deepEqual([rows.length, rows[0].gone.length, rows[0].created.valueOf()], [1, 201, clock - 5000])
-    await versions.restore(owner, await read('burst'), { versionId: rows[0]._id })
+    await versions.restore(owner, await read('burst'), { versionId: rows[0]._id, emptied: true })
     assert.equal((await read('burst')).nodes.length, 201)
     // half of them, and the other half right after: all of them
     await make('halves', many(10))
@@ -233,7 +237,7 @@ test('on a real MongoDB', { skip: mongoUnavailable() }, async (t) => {
       // (n6 was deleted by hand afterwards: it stays away)
       await slates.updateOne({ _id: id }, { $set: { nodes: newer, 'options.name': 'Renamed', ...(creative && { creative }) } })
       const [row] = await snapshots.find({ slateId: id }).toArray()
-      await versions.restore(owner, await read(id), { versionId: row._id })
+      await versions.restore(owner, await read(id), { versionId: row._id, emptied: true })
       const after = await read(id)
       assert.deepEqual(after.nodes.map((one) => one.options.id).sort(), notes.map((one) => one.options.id).filter((one) => one !== 'n6').sort(), id)
       assert.deepEqual(after.nodes.filter((one) => newer.some((each) => each.options.id === one.options.id)), newer, id)
@@ -258,7 +262,7 @@ test('on a real MongoDB', { skip: mongoUnavailable() }, async (t) => {
     await kept
     const row = await snapshots.findOne({ slateId: 'room' })
     assert.doesNotMatch(row.snapshot, /Ann/)
-    await versions.restore(owner, await read('room'), { versionId: row._id })
+    await versions.restore(owner, await read('room'), { versionId: row._id, emptied: true })
     assert.deepEqual(await texts('room'), ['one', 'Ann: yes'])
   })
 
