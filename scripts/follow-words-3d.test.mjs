@@ -9,13 +9,15 @@ import './meteor-stubs.mjs'
 import { React } from './jsx-render.mjs'
 
 const STAND_INS = {
-  './liveDeckStack.mjs': 'exports.mountPresentation = async (o) => { const it = { deck: o.deck, words: null }; globalThis.__stage = it; return { setInset() {}, setWords(list) { it.words = list }, setLifts() {}, goTo: async (i) => { it.at = i }, destroy() {}, resize() {} } }',
+  './liveDeckStack.mjs': 'export const mountPresentation = async (o) => { const it = { deck: o.deck, words: null }; globalThis.__stage = it; return { setInset() {}, setWords(list) { it.words = list }, setLifts() {}, goTo: async (i) => { it.at = i }, destroy() {}, resize() {} } }',
   './prepareSlateSurface': "exports.default = async () => ({ svg: '<svg width=\"1000\" height=\"200\"><g data-node-id=\"a\"><rect/></g></svg>', orient: null, layout: { nodes: ['a', 'b'].map((id, k) => ({ nodeId: id, metrics: { bbox: { x: k * 400, y: 0, width: 200, height: 100 }, rotation: 0 } })) } }); exports.stageFollowsHidden = () => () => {}",
   'meteor/react-meteor-data': 'exports.useTracker = (read) => read()',
 }
+// a stand-in is the kind of module it stands in for (jsx-render.mjs keeps an .mjs file an import)
+const kind = (name) => (name.endsWith('.mjs') ? 'module' : 'commonjs')
 registerHooks({
-  resolve: (spec, context, next) => (Object.hasOwn(STAND_INS, spec) && /\/(FollowPresentation|LiveStage)\.jsx$/.test(context.parentURL ?? '') ? { url: `stand-in:${spec}`, shortCircuit: true, format: 'commonjs' } : next(spec, context)),
-  load: (url, context, next) => (url.startsWith('stand-in:') ? { format: 'commonjs', shortCircuit: true, source: STAND_INS[url.slice(9)] } : next(url, context)),
+  resolve: (spec, context, next) => (Object.hasOwn(STAND_INS, spec) && /\/(FollowPresentation|LiveStage)\.jsx$/.test(context.parentURL ?? '') ? { url: `stand-in:${spec}`, shortCircuit: true, format: kind(spec) } : next(spec, context)),
+  load: (url, context, next) => (url.startsWith('stand-in:') ? { format: kind(url), shortCircuit: true, source: STAND_INS[url.slice(9)] } : next(url, context)),
 })
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))

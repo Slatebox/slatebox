@@ -17,9 +17,9 @@ const appRequire = createRequire(new URL('../web/app/package.json', import.meta.
 // which is the one copy the .jsx files require)
 const muiStyles = pathToFileURL(appRequire.resolve('@mui/material/styles')).href
 registerHooks({
-  resolve: (spec, context, next) => (spec.endsWith('/liveDeckStack.mjs') ? { url: 'stand-in:deck', shortCircuit: true, format: 'commonjs' }
+  resolve: (spec, context, next) => (spec.endsWith('/liveDeckStack.mjs') ? { url: 'stand-in:deck', shortCircuit: true, format: 'module' }
     : spec === '@mui/material/styles' ? { url: muiStyles, shortCircuit: true, format: 'commonjs' } : next(spec, context)),
-  load: (url, context, next) => (url === 'stand-in:deck' ? { format: 'commonjs', shortCircuit: true, source: 'exports.mountPresentation = async ({ deck }) => { globalThis.playedDeck = deck; return { setInset() {}, goTo: async () => {}, destroy() {}, resize() {} } }' } : next(url, context)),
+  load: (url, context, next) => (url === 'stand-in:deck' ? { format: 'module', shortCircuit: true, source: 'export const mountPresentation = async ({ deck }) => { globalThis.playedDeck = deck; return { setInset() {}, goTo: async () => {}, destroy() {}, resize() {} } }' } : next(url, context)),
 })
 
 const { JSDOM } = appRequire('jsdom')

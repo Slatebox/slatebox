@@ -14,16 +14,18 @@ import { absent, none } from './dom-assert.mjs'
 const STAND_INS = {
   './presentations/prepareSlateSurface': 'exports.default = async () => globalThis.__surface; exports.retakeStage = async () => {}; exports.stageFollowsHidden = () => () => {}',
   './presentations/BasePresent': "const React = require('react'); exports.default = React.forwardRef((props, ref) => { React.useImperativeHandle(ref, () => ({ handleRestart() {}, setInitTransform() {}, handleNavigate() {} })); globalThis.__player = props; return React.createElement('div', { ref: props.containerRef }, props.renderCustomControls ? props.renderCustomControls() : null) })",
-  './presentations/liftLoader.mjs': 'exports.drawsSolids = () => true; exports.flatWords = String; exports.loadLift = async () => null',
+  './presentations/liftLoader.mjs': 'export const drawsSolids = () => true; export const flatWords = String; export const loadLift = async () => null',
   './PayNotice': 'exports.default = () => null',
   './library/PublishStatus': 'exports.default = () => null',
-  './liveDeckStack.mjs': 'exports.mountPresentation = async (o) => { const it = { deck: o.deck, lifts: null, at: null }; globalThis.__stage = it; return { setInset() {}, setWords() {}, setLifts(list) { it.lifts = list }, goTo: async (i) => { it.at = i }, destroy() { it.gone = true }, resize() {} } }',
+  './liveDeckStack.mjs': 'export const mountPresentation = async (o) => { const it = { deck: o.deck, lifts: null, at: null }; globalThis.__stage = it; return { setInset() {}, setWords() {}, setLifts(list) { it.lifts = list }, goTo: async (i) => { it.at = i }, destroy() { it.gone = true }, resize() {} } }',
 }
 const HERE = createRequire(import.meta.url).resolve('../web/app/package.json')
+// a stand-in is the kind of module it stands in for (jsx-render.mjs keeps an .mjs file an import)
+const kind = (name) => (name.endsWith('.mjs') ? 'module' : 'commonjs')
 registerHooks({
-  resolve: (spec, context, next) => (Object.hasOwn(STAND_INS, spec) && /\/(PresentSlate|LiveStage)\.jsx$/.test(context.parentURL ?? '') ? { url: `stand-in:${spec}`, shortCircuit: true, format: 'commonjs' }
+  resolve: (spec, context, next) => (Object.hasOwn(STAND_INS, spec) && /\/(PresentSlate|LiveStage)\.jsx$/.test(context.parentURL ?? '') ? { url: `stand-in:${spec}`, shortCircuit: true, format: kind(spec) }
     : spec === 'react' && context.parentURL?.startsWith('stand-in:') ? next(createRequire(HERE).resolve('react'), context) : next(spec, context)),
-  load: (url, context, next) => (url.startsWith('stand-in:') ? { format: 'commonjs', shortCircuit: true, source: STAND_INS[url.slice(9)].replace("require('react')", 'globalThis.__react') } : next(url, context)),
+  load: (url, context, next) => (url.startsWith('stand-in:') ? { format: kind(url), shortCircuit: true, source: STAND_INS[url.slice(9)].replace("require('react')", 'globalThis.__react') } : next(url, context)),
 })
 globalThis.__react = React
 
