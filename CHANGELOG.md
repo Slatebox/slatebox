@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Added
+## [2.81.0] - 2026-12-27
+
+### Highlights
+
+#### Added
 
 - **A team's admins can turn picture and icon search off.** The switch is in Manage team, and is on by default. Off, nobody in
   the team, and nobody on the team's slates, can search for pictures or icons.
@@ -28,18 +32,35 @@ shipped early. The next release is 2.0.0, which is above both lines.
   (`pictureSearch` in the settings, or `SLATEBOX_PICTURE_SEARCH=on`). `SLATEBOX_PICTURE_SEARCH=off` turns every picture search off.
   See "Finding pictures" in the self-host guide.
 
-### Fixed
+#### Fixed
 
 - **A presentation on a server without https no longer looks for pictures it cannot keep.** They were copied, or generated, and then
   left out.
 - **The panels of a note's toolbar are never under the zoom controls.** In a low window a panel scrolls inside and shows that there is more below.
 
-### Changed
+#### Changed
 
 - On a class slate, the agent draws with built-in shapes and icons and does not look for pictures on the web. You can still search
   for one yourself. An infographic there gets no generated picture. You can upload one.
 - **A picture search that finds nothing, or fails, costs nothing.**
 - **The museums' pictures no longer come with the design studio.** They have a switch of their own, with the studio or without it.
+
+### Added
+
+- **classes:** on a class slate the agent draws with built-in shapes and icons ([b52af185](https://github.com/Slatebox/slatebox/commit/b52af1852b7f29e53918c207924ced71d0611c2e))
+- **classes:** on a class slate no picture is made for an infographic either ([9b759c6e](https://github.com/Slatebox/slatebox/commit/9b759c6e94a2353d7d1a309d733319cd1a965dbb))
+- **pictures:** free museum pictures with their own switch, and a team's switch for picture and icon search ([bec17cdd](https://github.com/Slatebox/slatebox/commit/bec17cdd7d2ff0a6940f2c065a448a69e87d8ceb))
+- **pictures:** picture search is listed for agents only where it is on for them ([7f40386d](https://github.com/Slatebox/slatebox/commit/7f40386d32ff48cf4ff464f26d53765f3b9265e8))
+- **pictures:** the style sheet says when a server without https can keep none ([994e98b7](https://github.com/Slatebox/slatebox/commit/994e98b7a3a310391b81200997f7d67b9ef90aca))
+- **pictures:** a presentation has the museums' pictures when it is asked to, or by a setting of its own ([fb67cf3a](https://github.com/Slatebox/slatebox/commit/fb67cf3aa39961d7a1730018954cc088393e026d))
+
+### Fixed
+
+- **classes:** a new term's copy leaves behind whose its slate was held for, and a deck whose slate is gone gets no other picture ([abb2216e](https://github.com/Slatebox/slatebox/commit/abb2216ef96f760d4e3f4abeb1a8e69e2f583236))
+- **pictures:** a found picture's own address stays on the server ([98c72c33](https://github.com/Slatebox/slatebox/commit/98c72c33eaf1b26b4e1d6092637841a78317473c))
+- **pictures:** a presentation on a server without https looks for no pictures it cannot keep ([fc9f7dbc](https://github.com/Slatebox/slatebox/commit/fc9f7dbc76c5836938e313c2effb49c423c4ca09))
+- **presentations:** a player is sent the pictures shown, not where the ones before were from ([4387912e](https://github.com/Slatebox/slatebox/commit/4387912ecfa626119192d52468728e18208edb98))
+- **pictures:** asking for a picture in Ask Slatebox works with the museums on and the studio off ([60cc3707](https://github.com/Slatebox/slatebox/commit/60cc37077b2ed6993ef1b58288a257bd0b26f3f5))
 
 ## [2.80.2] - 2026-12-27
 
@@ -6919,7 +6940,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.80.2...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.81.0...HEAD
+[2.81.0]: https://github.com/Slatebox/slatebox/compare/v2.80.2...v2.81.0
 [2.80.2]: https://github.com/Slatebox/slatebox/compare/v2.80.1...v2.80.2
 [2.80.1]: https://github.com/Slatebox/slatebox/compare/v2.80.0...v2.80.1
 [2.80.0]: https://github.com/Slatebox/slatebox/compare/v2.79.2...v2.80.0
