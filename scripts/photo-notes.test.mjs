@@ -419,6 +419,41 @@ test("refusals: too large (413), not a JPEG, PNG or WebP (415), not base64 (400)
   assert.equal(await status(add(limited, ada, { photo: small, mode: "preview" })), 200, "an hour later");
 });
 
+test("a photo that finds the server busy counts once, however often it comes again with its key", async (t) => {
+  const w = world();
+  t.after(() => w.close());
+  const ada = await viewerPrincipal(w);
+  const one = b64(await png(false)), other = b64(await png(true));
+  assert.notEqual(one, other);
+  const real = w.photos.service.clean;
+  let refuse = null;
+  w.photos.service.clean = async (bytes) => { if (refuse) throw Object.assign(new Error("no"), { name: "PhotoRefused", ...refuse }); return real(bytes); };
+  w.photos.service.limit = createHourlyLimit({ perHour: 2, now: () => w.clock });
+  w.clock = 0;
+  const send = (photo, key) => status(w.registry.run(ada, "slates.addPhoto", { shareId: "demo", photo }, { idempotencyKey: key }));
+  const busy = { status: 503, code: "busy" };
+  refuse = busy;
+  for (let i = 0; i < 5; i++) assert.equal(await send(one, "photo-key-1"), 503);
+  // Another photo does not come in under that key: it is counted, and so is the same photo under another key.
+  assert.equal(await send(other, "photo-key-1"), 503);
+  assert.equal(await send(one, "photo-key-2"), 429);
+  // One that was read and refused has used up its free try.
+  refuse = { status: 415, code: "unsupported_photo" };
+  assert.equal(await send(one, "photo-key-1"), 415);
+  assert.equal(await send(one, "photo-key-1"), 429);
+  refuse = null;
+  assert.equal(await send(other, "photo-key-1"), 201, "added on its free try");
+  // The free tries end some minutes after the first.
+  refuse = busy;
+  w.clock = 61 * 60 * 1000;
+  assert.equal(await send(one, "photo-key-3"), 503);
+  w.clock += 6 * 60 * 1000;
+  assert.equal(await send(one, "photo-key-3"), 503);
+  w.clock += 5 * 60 * 1000;
+  assert.equal(await send(one, "photo-key-3"), 503, "counted again");
+  assert.equal(await send(one, "photo-key-4"), 429);
+});
+
 test("who may add: the slate's editors only, the same check as every other write", async (t) => {
   const w = world({ grants: [
     { slateId: "slate-5", type: "public", userId: "reader", slateAccessPermissionId: "READ" },

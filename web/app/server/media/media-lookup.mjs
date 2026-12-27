@@ -121,10 +121,24 @@ export function createMemoryCache({ entries = MEDIA_FETCH_LIMITS.cacheEntries, m
 }
 
 /** At most `perHour` lookups that reach a video host, per person, in any hour. */
-export function createHourlyLimit({ perHour = MEDIA_FETCH_LIMITS.perHour, now = Date.now } = {}) {
+export function createHourlyLimit({ perHour = MEDIA_FETCH_LIMITS.perHour, againMs = 10 * 60 * 1000, now = Date.now } = {}) {
   const seen = new Map()
+  const turnedAway = new Map() // one that found this server busy → { at: when it was counted, free: whether it may come again }
   return {
-    take(subject) {
+    /** `same` found the server too busy: it may come once more without being counted, until againMs after it was counted. */
+    mayComeAgain(same) {
+      turnedAway.set(same, { at: turnedAway.get(same)?.at ?? now(), free: true })
+      if (turnedAway.size > 10000) turnedAway.delete(turnedAway.keys().next().value)
+    },
+    take(subject, same) {
+      const before = same && turnedAway.get(same)
+      if (before) {
+        if (before.free && now() - before.at < againMs) {
+          before.free = false
+          return true
+        }
+        turnedAway.delete(same)
+      }
       const since = now() - 60 * 60 * 1000
       const times = (seen.get(subject) || []).filter((t) => t > since)
       if (times.length >= perHour) {

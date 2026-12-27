@@ -171,11 +171,14 @@ export const slatesAddPhoto = defineAction({
       if (!held) throw problem(409, 'no_photo', 'That note shows no photo to describe. Send one with url.')
       photo = { url: held.url, width: held.width, height: held.height, ...(alt && { alt }) }
     } else {
-      if (!photos.limit.take(principal.userId)) throw problem(429, 'rate_limited', 'Too many photos added in the last hour. Try again later.')
+      // Counted once, however often this same photo comes again because the server was busy.
+      const same = ctx.idempotencyKey && ctx.fingerprint ? JSON.stringify([principal.userId, ctx.idempotencyKey, ctx.fingerprint]) : null
+      if (!photos.limit.take(principal.userId, same)) throw problem(429, 'rate_limited', 'Too many photos added in the last hour. Try again later.')
       let cleaned
       try {
         cleaned = await photos.clean(bytes ?? (await fetchedPhoto(input, deps)), { who: principal.userId })
       } catch (error) {
+        if (same && error?.status === 503) photos.limit.mayComeAgain?.(same)
         if (error?.name === 'PhotoRefused') throw problem(error.status, error.code, error.message, error.status === 503 ? { retryAfter: 5 } : {})
         throw error
       }
