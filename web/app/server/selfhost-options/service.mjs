@@ -260,6 +260,7 @@ export function createMoveService({
       ...(report?.warnings?.length && { warnings: report.warnings }),
       ...(report?.rulesSwitchedOff && { rulesSwitchedOff: report.rulesSwitchedOff }),
       ...(report?.quizzesWithoutAnswers && { quizzesWithoutAnswers: report.quizzesWithoutAnswers }),
+      ...(report?.links?.withKey && { links: { withKey: report.links.withKey } }),
       ...(unfinished(report).length && { unfinished: unfinished(report) }),
     }
     return { ok: !importLeftOut(checked) && !toFinish(checked)?.quizzes, ...checked }

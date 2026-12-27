@@ -445,10 +445,10 @@ test('what belongs to a slate that was left out is left out with it, and counted
 test('rows of a slate that is nowhere go with their team, and a person\'s comments with their account; the rest stays', async () => {
   const { createSlatelessRows } = await import('../web/app/server/team-export/slateless-rows.mjs')
   const DAY = 86400000
-  const setUp = async ({ skipped = 1, created = Date.now() - DAY } = {}) => {
+  const setUp = async ({ skipped = 1, created = Date.now() - DAY, came = ['share-here', 'share-forgotten'], named = came } = {}) => {
     const db = { ...memoryDb(), slateTrash: memoryDb().slates, deletedSlates: memoryDb().slates }
     const add = (name, rows) => Promise.all(rows.map((row) => db[name].insertOne(row)))
-    await add('imports', [['I1', 'org'], ['I2', 'other']].map(([_id, orgId]) => ({ _id, orgId, state: 'confirmed', createdAt: new Date(created), report: { sections: { slates: { created: 2, skipped } } } })))
+    await add('imports', [['I1', 'org'], ['I2', 'other']].map(([_id, orgId]) => ({ _id, orgId, state: 'confirmed', createdAt: new Date(created), report: { sections: { slates: { created: came.length, skipped } }, slates: named.map((shareId) => ({ shareId })) } })))
     await add('slates', [{ _id: 'here', shareId: 'share-here' }])
     await add('slateTrash', [{ _id: 'binned', shareId: 'share-binned' }])
     await add('deletedSlates', [{ _id: 'deleted', shareId: 'share-deleted' }])
@@ -457,7 +457,7 @@ test('rows of a slate that is nowhere go with their team, and a person\'s commen
     await add('comments', [{ _id: 'elsewhere', slateId: 'never2', teamImportId: 'I2', createdByUserId: 'ben' }, { _id: 'no slate said', teamImportId: 'I1', createdByUserId: 'ann' }])
     await add('slateAccess', [{ _id: 'team here', slateId: 'here', orgId: 'org' }, { _id: 'team never', slateId: 'never', orgId: 'org' }, { _id: 'other never', slateId: 'never', orgId: 'other' }])
     for (const name of ['presentations', 'presentationChats'])
-      await add(name, [...['here', 'binned', 'deleted', 'never'].map((one) => ({ _id: one, slateShareId: 'share-' + one, orgId: 'org', teamImportId: 'I1' })), { _id: 'own', slateShareId: 'share-nowhere', orgId: 'org' }])
+      await add(name, [...['here', 'binned', 'deleted', 'forgotten', 'never'].map((one) => ({ _id: one, slateShareId: 'share-' + one, orgId: 'org', teamImportId: 'I1' })), { _id: 'own', slateShareId: 'share-nowhere', orgId: 'org' }])
     return { db, left: (name) => db[name].docs().map((row) => row._id).sort(), rows: createSlatelessRows({ db }) }
   }
   const STAY = ['binned-ann', 'binned-ben', 'here-ann', 'here-ben']
@@ -467,8 +467,9 @@ test('rows of a slate that is nowhere go with their team, and a person\'s commen
   assert.deepEqual(team.left('snapshots'), STAY)
   assert.deepEqual(team.left('comments'), [...STAY, 'elsewhere', 'no slate said'].sort(), "another team's stay, and one that names no slate")
   assert.deepEqual(team.left('slateAccess'), [...STAY, 'other never', 'team here'].sort())
-  // a presentation outlives its slate on purpose: one of a deleted slate, and one no import brought, stay
-  for (const name of ['presentations', 'presentationChats']) assert.deepEqual(team.left(name), ['binned', 'deleted', 'here', 'own'], name)
+  // a presentation outlives its slate on purpose: one of a deleted slate (also of one deleted before that was remembered: the
+  // report names it), and one no import brought, stay
+  for (const name of ['presentations', 'presentationChats']) assert.deepEqual(team.left(name), ['binned', 'deleted', 'forgotten', 'here', 'own'], name)
   assert.equal(await team.rows.teamGone('org'), 0, 'told again: nothing more')
 
   const person = await setUp()
@@ -476,11 +477,12 @@ test('rows of a slate that is nowhere go with their team, and a person\'s commen
   assert.deepEqual(person.left('comments'), [...STAY, 'elsewhere', 'never-ben', 'no slate said'].sort(), 'only theirs, only there')
   assert.equal(person.left('snapshots').length, 6)
 
-  // an import that left no slate out, or one so old that a deleted slate is forgotten: its presentations stay
-  for (const how of [{ skipped: 0 }, { created: Date.now() - 400 * DAY }]) {
+  // an import that left no slate out, one so old that a deleted slate is forgotten, or one whose report doesn't name all that
+  // came: its presentations stay
+  for (const how of [{ skipped: 0 }, { created: Date.now() - 400 * DAY }, { named: ['share-here'] }]) {
     const w = await setUp(how)
     assert.equal(await w.rows.teamGone('org'), 7)
-    assert.equal(w.left('presentations').length, 5)
+    assert.equal(w.left('presentations').length, 6)
   }
   // both ends hear of it: a team deleted, and an account that ends on any path (removal-hooks.mjs)
   const { readFileSync } = await import('node:fs')
@@ -539,8 +541,9 @@ test('every place a link can stand, and every way its address is written', async
     const to = `${APP}/canvas/${T}`
     const words = [
       to, `HTTPS://${new URL(APP).host.toUpperCase()}/canvas/${T}`, `${APP}:443/canvas/${T}/n1`, `see ${to}. Then (${to}), ${to}!`, `${APP}/present/${T}`, `${APP}/embed/${T}`, `/canvas/${T}#n1`,
+      `${to}/-/embed?x=1`, `/ see ${to}`, `/canvas/${T}/n1?and=${to}`,
       // never these
-      `https://else.example.test/canvas/${T}`, `${APP}:8443/canvas/${T}`, `${APP}@else.example.test/canvas/${T}`, `${APP}/canvas/${T}9`, `${APP}/canvas/LINKKEYSECRET1`, `${APP}/library/${T}`,
+      `https://else.example.test/canvas/${T}`, `${APP}:8443/canvas/${T}`, `${APP}@else.example.test/canvas/${T}`, `${APP}/canvas/${T}9`, `${APP}/canvas/LINKKEYSECRET1`, `${APP}/library/${T}`, `${APP}/canvas/Kp7hWq3x`,
     ]
     const roadmap = world.db.slates.rows.get('slateA1')
     roadmap.nodes = words.map((text, i) => ({ options: { id: 'w' + i, text } }))
@@ -571,20 +574,22 @@ test('every place a link can stand, and every way its address is written', async
   const whole = await bring()
   const to = `${HERE}/canvas/${whole.id}`
   assert.deepEqual(whole.texts, [
-    to, to, `${to}/n1`, `see ${to}. Then (${to}), ${to}!`, `${HERE}/present/${whole.id}`, `${HERE}/embed/${whole.id}`, `/canvas/${whole.id}#n1`, ...whole.words.slice(7),
+    to, to, `${to}/n1`, `see ${to}. Then (${to}), ${to}!`, `${HERE}/present/${whole.id}`, `${HERE}/embed/${whole.id}`, `/canvas/${whole.id}#n1`, `${to}/-/embed?x=1`, `/ see ${to}`, `/canvas/${whole.id}/n1?and=${to}`, ...whole.words.slice(10),
   ])
   assert.deepEqual(whole.rest, [`Read ${to}`, `Compare ${to}`, `From ${to}`, `Now ${to}`, to, `Use ${to}`, `Ours ${to}`, `Item ${to}`, JSON.stringify({ nodes: [{ options: { id: 'a', text: to } }] })])
   assert.equal(whole.report.warnings, undefined)
   assert.equal(whole.item.sourceShareId, whole.id)
-  // Slatebox Cloud draws no /embed pages: the same presentation, where it plays
+  assert.equal(whole.report.links.withKey, 1, 'a link with a key from the Share window: counted, never changed')
+  // /embed/<shareId> is a self-hosted server's picture of the presentation: on Slatebox Cloud the same one, where it plays
   const cloud = await bring({ embeds: false })
   assert.equal(cloud.texts[5], `${HERE}/present/${cloud.id}`)
+  assert.equal(cloud.texts[7], `${HERE}/canvas/${cloud.id}/-/embed?x=1`, 'a slate in a frame stays one')
 
   // the slate was left out: everything as it was (a bare path names the server it stood on)
   const was = `${APP}/canvas/${T}`
   const REST = [`Read ${was}`, `Compare ${was}`, `From ${was}`, `Now ${was}`, was, `Use ${was}`, `Ours ${was}`, `Item ${was}`, JSON.stringify({ nodes: [{ options: { id: 'a', text: was } }] })]
   const out = await bring({ without: ['slateA2'] })
-  assert.deepEqual(out.texts, out.words.map((text, i) => (i === 1 ? was : text.startsWith('/') ? APP + text : text)), 'two spellings of one place come back as the first')
+  assert.deepEqual(out.texts, out.words.map((text, i) => (i === 1 ? was : i === 2 ? `${was}/n1` : text.startsWith('/canvas') ? APP + text : text)), 'two spellings of one place come back as the first')
   assert.deepEqual(out.rest, REST)
   assert.equal('sourceShareId' in out.item, false, 'made from a slate that is not here')
   // only its presentation was: the slate opens here, the presentation there
@@ -597,6 +602,34 @@ test('every place a link can stand, and every way its address is written', async
   assert.deepEqual(unsaid.texts, unsaid.words)
   assert.deepEqual(unsaid.rest, REST)
   assert.deepEqual(unsaid.report.warnings, ["The file doesn't say which server it came from, so links between its slates keep their old addresses."])
+})
+
+test('however many slates a file leaves out, the server is never held for longer', async () => {
+  // Two slates came. Three versions of 1.8 MB, the last with a link to a slate that was named and never sent.
+  const longestStop = async (named) => {
+    const world = seed()
+    const records = []
+    for await (const record of exporterFor(world).records(world.A)) records.push(structuredClone(record))
+    const { slates } = records.find((record) => record.s === 'index').d
+    for (let n = 0; n < named; n += 1) slates.push({ id: `gone${n}`, shareId: `gone-share-${n}` })
+    const nodes = Array.from({ length: 36000 }, (_, n) => ({ options: { id: 'n' + n, text: 'words' } }))
+    const link = { options: { id: 'z', text: `${APP}/canvas/gone-share-1` } }
+    const at = records.findLastIndex((record) => record.s === 'versions') + 1
+    records.splice(at, 0, ...[[], [], [link]].map((more, n) => ({ t: 'doc', s: 'versions', d: { _id: 'long' + n, slateId: 'slateA1', userId: world.alice, created: new Date(5), snapshot: JSON.stringify({ nodes: [...nodes, ...more] }) } })))
+    const file = await craft(records, { head: { createdAt: 'now', source: { instance: APP } } })
+    const importer = importerFor(world, { home: () => 'https://here.example.test' })
+    let longest = 0
+    let before = performance.now()
+    const watch = () => { const now = performance.now(); longest = Math.max(longest, now - before); before = now; next = setImmediate(watch) }
+    let next = setImmediate(watch)
+    const { importId, report } = await importer.importArchive(readArchive(from(file)), { actorUserId: world.root }).finally(() => clearImmediate(next))
+    assert.equal(report.sections.versions.skipped, 0)
+    const last = world.db.snapshots.docs().filter((row) => row.teamImportId === importId).map((row) => row.snapshot).find((text) => text.includes('"z"'))
+    assert.ok(last.includes(`${APP}/canvas/gone-share-1"`), 'the link opens the copy it came from')
+    return longest
+  }
+  const [few, many] = [await longestStop(2), await longestStop(19998)]
+  assert.ok(many < few * 5 + 500, `the longest stop: ${Math.round(few)} ms with 2 left out, ${Math.round(many)} ms with 19,998`)
 })
 
 test('what is left out keeps its name in the report: a changed slate, the presentation of a slate that is not there, and one too large to export', async () => {

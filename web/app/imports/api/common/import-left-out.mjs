@@ -110,12 +110,14 @@ export const unfinished = (report) => [[report?.slates, ''], [report?.library, N
 
 /**
  * What came and still needs somebody, or null: quizzes without their answers (a file never holds them) and board rules, which
- * arrive switched off. report: an import's report, or a move's check with its `unfinished` rows; where: the server it came to.
- * → { quizzes, rules }, each null or { line: said first, names: where, todo }
+ * arrive switched off. And links with a key from a Share window: a file never holds one, so they still open the old server.
+ * report: an import's report, or a move's check with its `unfinished` rows; where: the server it came to.
+ * → { quizzes, rules, links? }, each null or { line: said first, names: where, todo }
  */
 export function toFinish(report, where = 'here') {
   const { quizzesWithoutAnswers: quizzes = 0, rulesSwitchedOff: rules = 0 } = report || {}
-  if (!quizzes && !rules) return null
+  const keyed = report?.links?.withKey || 0
+  if (!quizzes && !rules && !keyed) return null
   const rows = Array.isArray(report.unfinished) ? report.unfinished : unfinished(report)
   const on = (field) => rows.filter((row) => row[field]).map((row) => `${row.name || 'Untitled slate'}${row[field] > 1 ? ` (${row[field]})` : ''}`)
   const one = quizzes === 1
@@ -130,6 +132,13 @@ export function toFinish(report, where = 'here') {
       names: on('rulesSwitchedOff'),
       todo: `To turn a board's rules on, open its slate and type "${RULES_BACK_ON}" to Slatebox.`,
     } : null,
+    ...(keyed && {
+      links: {
+        line: `${plural(keyed, ['link', 'links'])} with a key still ${keyed === 1 ? 'opens' : 'open'} the old server`,
+        names: [],
+        todo: `Copy ${keyed === 1 ? 'it' : 'them'} again from the slate's Share window ${where}.`,
+      },
+    }),
   }
 }
 

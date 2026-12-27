@@ -282,7 +282,8 @@ export const deps = {
     planDeckPoints: (request) => planDeckPointsFor(request),
     deckRequest: (userId, fn) => deckRequestFor(userId, fn),
     async copyPresentation(presentation, { shareId, sourceShareId, user, now, whole = false }) {
-      const { isFeatured: _retired, speakerNotes, [SOURCE_OWNER]: _theirs, ...deck } = structuredClone(presentation)
+      // (a copy is nobody's import: team-export/slateless-rows.mjs)
+      const { isFeatured: _retired, speakerNotes, [SOURCE_OWNER]: _theirs, teamImportId: _import, importedVisibility: _shown, ...deck } = structuredClone(presentation)
       // The author's speaker notes go with the copy only when the author copies it.
       if (presentation.userId === user._id && speakerNotes) deck.speakerNotes = speakerNotes
       // So do the words a published one keeps from its visitors while a board hides its answer (hidden-decks.mjs), with the whole slate.

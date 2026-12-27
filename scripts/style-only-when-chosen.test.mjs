@@ -267,8 +267,9 @@ test('control, copied: the copy and its presentation play the style', async () =
   await wear(suggested === 'neon' ? 'calm' : 'neon')
   const { _id: _s, shareId: _h, ...doc } = await slate()
   await db.slates.insertOne({ ...doc, _id: 'copy', shareId: 'copyShare', options: { ...doc.options, styleOriginal: undefined } })
-  await deps.copyPresentation(await latest(), { shareId: 'copyShare', sourceShareId: 'planShare', user: { _id: 'own' }, now: Date.now() })
+  await deps.copyPresentation({ ...(await latest()), teamImportId: 'I1', importedVisibility: { isPublic: true } }, { shareId: 'copyShare', sourceShareId: 'planShare', user: { _id: 'own' }, now: Date.now() })
   const copy = await db.slatePresentations.findOne({ slateShareId: 'copyShare' })
+  assert.deepEqual([copy.teamImportId, copy.importedVisibility], [undefined, undefined], 'a copy is nobody\'s import')
   assert.equal(playsWornStyle(copy, await db.slates.findOne({ _id: 'copy' })), true)
 })
 

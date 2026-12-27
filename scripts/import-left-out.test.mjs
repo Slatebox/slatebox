@@ -87,6 +87,8 @@ test('quizzes without their answers and rules switched off are said with where t
   // a move keeps the rows only (service.mjs verify), and says the same
   assert.deepEqual(toFinish({ rulesSwitchedOff: 5, quizzesWithoutAnswers: 1, slates: { sent: 3, arrived: 3 }, unfinished: unfinished(report) }), { quizzes, rules })
   assert.match(toFinish({ quizzesWithoutAnswers: 2 }).quizzes.line, /^2 quizzes came without their answers, so they can't/)
+  assert.deepEqual(toFinish({ links: { withKey: 3 } }), { quizzes: null, rules: null, links: { line: '3 links with a key still open the old server', names: [], todo: "Copy them again from the slate's Share window here." } })
+  assert.equal(toFinish({ links: { withKey: 1 } }, 'on Slatebox Cloud').links.line, '1 link with a key still opens the old server')
 })
 
 // what chat and an agent build a component from, one for each kind they can
