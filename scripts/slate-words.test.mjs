@@ -142,6 +142,18 @@ test('a design of thirty pages has the words of each', async () => {
   assert.equal(warnings.filter((line) => line.includes('part of the picture')).length, 0)
   assert.ok(read.every((page) => said(page).includes('Maya Okafor')))
 })
+test('a long design\'s words are laid out once, not once more for every page', async () => {
+  const reads = async (pages) => {
+    const nodes = Array.from({ length: pages }, (_, k) => structuredClone(PAGES.resume.slate.nodes).map(({ options: o }) => ({ options: { ...o, id: `${o.id}-${k}`, xPos: o.xPos + k * 1000, ...(o.page ? {} : { pageId: `${o.pageId}-${k}` }) } }))).flat()
+    const picture = await slatePicture(slateOf({ options: { name: 'R' }, nodes })), { renderSvgToPng } = await import('../web/app/server/common/render-svg.mjs')
+    let read = 0
+    for (const node of picture.nodes) { const { textOpacity } = node; Object.defineProperty(node, 'textOpacity', { enumerable: true, get: () => { read += 1; return textOpacity } }) }
+    await exportSlateFile(picture, { format: 'pdf', sheets: designSheets(nodes).sheets, render: renderSvgToPng })
+    return read / picture.nodes.length
+  }
+  const [few, many] = [await reads(4), await reads(16)]
+  assert.ok(many < few * 1.5, `${few} looks at a note in 4 pages, ${many} in 16`)
+})
 test('one page the renderer refuses does not cost the others their words', async () => {
   const picture = await slatePicture(slateOf(twoPages())), { sheets } = designSheets(twoPages().nodes), { renderSvgToPng } = await import('../web/app/server/common/render-svg.mjs')
   const refused = [], render = async (svg, options) => {

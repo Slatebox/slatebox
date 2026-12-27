@@ -2,7 +2,8 @@
 // (ui/components/design/pageWords.mjs) and one made on the server (server/common/slate-words.mjs): which of them somebody can
 // see, the order they are read in, and what they open. Each brings notes: [{ id, lines: [[run]] }], a run being a word or the
 // space after it: { text, x, y, width, height, size, angle }, on a page `wide` by `tall`, and says how the page is drawn.
-import { inReadingOrder } from './reading-order.mjs'
+import { finish } from '../steps.mjs'
+import { readingSteps } from './reading-order.mjs'
 
 const RIGHT = /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}]/u
 const ADDRESS = /^(?:https?:\/\/|www\.)[^\s]+\.[^\s]+$/i
@@ -85,12 +86,12 @@ export function addressIn(run) {
 /** The address a note opens, by its options, or null. */
 export const noteAddress = ({ link } = {}) => (link?.show && link.type === 'url' && typeof link.data === 'string' ? link.data.trim() : null)
 
-/** The notes' words and links for picturesToPdf, in the order they are read. place: where the picture lies on the sheet, in points. */
-export function laidWords(notes, { wide, tall, place, linkOf = () => null }) {
+/** The notes' words and links for picturesToPdf, in the order they are read, as steps (steps.mjs). place: where the picture lies on the sheet, in points. */
+export function* wordSteps(notes, { wide, tall, place, linkOf = () => null }) {
   const blocks = notes.map((note) => ({ ...around(note.lines.flat()), note, line: Math.min(...note.lines.map((runs) => around(runs).height)), right: readsFromRight(note.lines.flat().map((run) => run.text).join('')) }))
   const share = [place.width / wide, place.height / tall]
   const words = [], links = [], area = ({ x, y, width, height }) => ({ x: place.x + x * share[0], y: place.y + y * share[1], width: width * share[0], height: height * share[1] })
-  for (const { note } of inReadingOrder(blocks, { room: wide / 100 })) {
+  for (const { note } of yield* readingSteps(blocks, { room: wide / 100 })) {
     const own = note.id === null ? null : linkOf(note.id)
     if (own) links.push({ url: own, ...area(around(note.lines.flat())) })
     for (const runs of note.lines) for (const run of runs) {
@@ -101,3 +102,4 @@ export function laidWords(notes, { wide, tall, place, linkOf = () => null }) {
   }
   return { words, links }
 }
+export const laidWords = (notes, page) => finish(wordSteps(notes, page))

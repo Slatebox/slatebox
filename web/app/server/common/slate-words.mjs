@@ -2,10 +2,11 @@
 // every line out itself (note-fonts.mjs), so a word's place is known without a browser. Which of them are seen, their order
 // and their links are the browser's rules (imports/api/common/design/page-words.mjs).
 import { validBox } from '../../imports/api/common/export-layout.mjs'
-import { across, around, laidWords, seenIn, seenScale, wordTurns } from '../../imports/api/common/design/page-words.mjs'
+import { across, around, seenIn, seenScale, wordSteps, wordTurns } from '../../imports/api/common/design/page-words.mjs'
 import { lettersOf, RIGHT_TO_LEFT } from './letters.mjs'
 import { noteFont } from './note-fonts.mjs'
 import { visualPieces } from './set-text.mjs'
+import { inTurns } from './turns.mjs'
 import { layoutOf, lineGeometry } from './slate-export-svg.mjs'
 
 // A page is drawn again at most this large to look for its words, smaller the more pages there are (from eight on, half), so a
@@ -42,6 +43,11 @@ function runsOf(text, font, { x, y, size, spacing = 0, wide = null, put, k = 1, 
   }).filter((run) => run.width > 0)
 }
 
+// A note's words lie where they lie on every page of a file that shows it, and it is silent in the same way.
+const linesOf = new WeakMap(), quiet = new WeakMap()
+const kept = (map, node, make) => { if (!map.has(node)) map.set(node, make(node)); return map.get(node) }
+const silentNote = (node) => ({ ...node, text: '' })
+
 function noteLines(node) {
   if (!node.text || node.textOpacity === 0 || typeof node.drawing === 'string') return []
   const laid = layoutOf(node)
@@ -64,7 +70,7 @@ export function pictureWords(picture, frame) {
     lines = lines.map((runs) => runs.map((run) => ({ ...run, x: run.x - frame.x, y: run.y - frame.y }))).filter((runs) => runs.some((run) => run.text !== ' ') && across(around(runs), page))
     if (lines.length) out.push({ id, item, lines })
   }
-  for (const node of picture.nodes ?? []) add(node.id, node, () => noteLines(node))
+  for (const node of picture.nodes ?? []) add(node.id, node, () => kept(linesOf, node, noteLines))
   const lines = new Map((picture.lines ?? []).map((line) => [line.id, line]))
   for (const { id, label, labelAt, labelSize, labelWidth, routed } of lineGeometry(picture)) {
     if (label && labelAt) add(null, lines.get(id), () => [runsOf(label, noteFont({ family: 'Roboto' }), { x: labelAt.x - labelWidth / 2, y: routed ? labelAt.y + labelSize * 0.36 : labelAt.y - 4, size: labelSize, wide: labelWidth, put: (x, y) => ({ x, y }) })])
@@ -75,7 +81,7 @@ export function pictureWords(picture, frame) {
 /** The picture with these notes and lines silent: drawn as they are, without their words. */
 function silent(picture, items) {
   if (!items.size) return picture
-  return { ...picture, nodes: picture.nodes.map((node) => (items.has(node) ? { ...node, text: '' } : node)), lines: (picture.lines ?? []).map((line) => (items.has(line) ? { ...line, label: '' } : line)) }
+  return { ...picture, nodes: picture.nodes.map((node) => (items.has(node) ? kept(quiet, node, silentNote) : node)), lines: (picture.lines ?? []).map((line) => (items.has(line) ? { ...line, label: '' } : line)) }
 }
 
 /**
@@ -105,6 +111,11 @@ export async function wordsOfPages(picture, pages, { draw, linkOf, pause = async
       return null
     }
   }
+  // (every note once, before the first page: a long file's words laid out in one go held the server for most of a second)
+  for (const node of picture.nodes ?? []) {
+    try { kept(linesOf, node, noteLines) } catch { /* left out of each page, as pictureWords says */ }
+    await pause()
+  }
   for (const page of pages) { read.push(readOne(page)); await pause() }
   await draw(looks, (i, drawn) => {
     const { one, turn } = looks[i], { size } = one, each = drawn?.data?.length / (size.width * size.height)
@@ -115,17 +126,17 @@ export async function wordsOfPages(picture, pages, { draw, linkOf, pause = async
     one.left -= 1
     if (!one.left) one.whole = null
   })
-  const laid = (one) => {
+  const laid = async (one) => {
     // (a page one of whose looks is missing goes without: nobody knows which of its words are seen)
     if (!one || one.left) return {}
     try {
       const { page, at: { wide, tall } } = one
-      return laidWords(one.notes.filter((note) => one.seen.has(note)).map((note) => one.seen.get(note)), { wide, tall, place: page.place ?? { x: 0, y: 0, width: page.size[0], height: page.size[1] }, linkOf })
+      return await inTurns(wordSteps(one.notes.filter((note) => one.seen.has(note)).map((note) => one.seen.get(note)), { wide, tall, place: page.place ?? { x: 0, y: 0, width: page.size[0], height: page.size[1] }, linkOf }), pause)
     } catch {
       return {}
     }
   }
   const out = []
-  for (const one of read) { out.push(laid(one)); await pause() }
+  for (const one of read) { out.push(await laid(one)); await pause() }
   return out
 }

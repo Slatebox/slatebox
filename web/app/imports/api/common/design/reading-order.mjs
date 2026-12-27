@@ -1,6 +1,8 @@
 // The order a page's blocks of words are read in, from where they stand: top to bottom, and where a page has columns
 // (a resume with a side column) one column to its end before the next. Rows of a list whose two halves stand side by side
 // (a year and what was done in it, a dish and its price) are read across. Pure.
+import { finish } from '../steps.mjs'
+
 const NEAR = 0.35 // blocks overlapping by less than this share of the smaller are one under the other
 
 const end = (box, side) => (side === 'y' ? box.y + box.height : box.x + box.width)
@@ -31,26 +33,45 @@ function apart(columns) {
   return beside / least.length < 0.45
 }
 
-/** blocks: [{ x, y, width, height, line?, right? }] (line: how tall one of its lines is; right: read right to left) → the same, in order. */
-export function inReadingOrder(blocks, { room = 8 } = {}) {
+// The search for columns looks at the blocks of ever shorter runs of rows, which a long list has very many of. Past this many looks
+// the rows still left are read across, one after the other. (A page never comes near it: a slate of 1,500 notes, 30 side by side, does.)
+const MOST_LOOKS = 1_000_000
+
+/**
+ * blocks: [{ x, y, width, height, line?, right? }] (line: how tall one of its lines is; right: read right to left) → the same, in order.
+ * Written as steps (steps.mjs): a server gives way to others between them.
+ */
+export function* readingSteps(blocks, { room = 8 } = {}) {
   if (blocks.length < 2) return [...blocks]
   const right = blocks.filter((box) => box.right).length * 2 > blocks.length
   const across = (columns) => (right ? [...columns].reverse() : columns)
-  const read = (some) => {
+  let looks = 0
+  function* each(parts) { const out = []; for (const part of parts) for (const box of yield* read(part)) out.push(box); return out }
+  function* read(some) {
     if (some.length < 2) return some
     const columns = groups(some, 'x', room)
-    if (apart(columns)) return across(columns).flatMap(read)
+    if (apart(columns)) return yield* each(across(columns))
     const rows = groups(some, 'y')
-    if (rows.length < 2) return columns.length > 1 ? across(columns).flatMap(read) : [...some].sort((a, b) => a.y - b.y || (right ? b.x - a.x : a.x - b.x))
+    if (rows.length < 2) return columns.length > 1 ? yield* each(across(columns)) : [...some].sort((a, b) => a.y - b.y || (right ? b.x - a.x : a.x - b.x))
+    yield
     const out = []
     for (let i = 0; i < rows.length;) {
       // the longest run of rows from here that are columns together: a heading over two columns stands alone, the columns stay whole
       let to = rows.length
-      while (to > i + 1 && !(to - i < rows.length && apart(groups(rows.slice(i, to).flat(), 'x', room)))) to -= 1
-      out.push(...read(rows.slice(i, to).flat()))
+      for (; to > i + 1; to -= 1) {
+        if (to - i === rows.length) continue
+        if (looks > MOST_LOOKS) { to = i + 1; break }
+        const run = rows.slice(i, to).flat()
+        looks += run.length
+        if (apart(groups(run, 'x', room))) break
+        yield
+      }
+      for (const box of yield* read(rows.slice(i, to).flat())) out.push(box)
       i = to
     }
     return out
   }
-  return read(blocks)
+  return yield* read(blocks)
 }
+
+export const inReadingOrder = (blocks, options) => finish(readingSteps(blocks, options))

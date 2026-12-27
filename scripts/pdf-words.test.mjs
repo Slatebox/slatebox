@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { picturesToPdf } from '../web/app/imports/api/common/export-pdf.mjs'
-import { inReadingOrder } from '../web/app/imports/api/common/design/reading-order.mjs'
+import { inReadingOrder, readingSteps } from '../web/app/imports/api/common/design/reading-order.mjs'
 import { shapelessFont } from '../web/app/imports/api/common/pdf-words.mjs'
 import { readPdf } from './pdf-words-read.mjs'
 
@@ -75,4 +75,11 @@ test('blocks that lie over one another, and many of them, end in one order', () 
   const many = Array.from({ length: 400 }, (_, i) => block(i, (i * 37) % 900, (i * 91) % 1200, 60, 14)), started = performance.now()
   assert.equal(new Set(inReadingOrder(many).map((one) => one.id)).size, 400)
   assert.ok(performance.now() - started < 2000, 'a full page is put in order at once')
+})
+test('a list of 1,500 notes in three columns is put in order in few steps, each a short one', () => {
+  const list = Array.from({ length: 1500 }, (_, i) => ({ id: i, x: (i % 3) * 220, y: Math.floor(i / 3) * 120, width: 180, height: 80, line: 18 }))
+  let steps = 0, out
+  for (const work = readingSteps(list, { room: 20 }); ;) { const { done, value } = work.next(); if (done) { out = value; break } steps += 1; assert.ok(steps < 5000, 'one step for every run of rows was 125,000 of them: 17 seconds') }
+  assert.ok(steps > 100)
+  assert.deepEqual(out.map(({ id }) => id), list.map(({ id }) => id), 'read across, row after row')
 })
