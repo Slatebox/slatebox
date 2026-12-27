@@ -20,11 +20,15 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Security
+## [2.83.1] - 2026-12-27
+
+### Highlights
+
+#### Security
 
 - Security fixes: update as soon as you can.
 
-### Changed
+#### Changed
 
 - **A class sign-in card asks for a new scan when its page was loaded again or was offline for more than two minutes,** instead of saying the
   card does not work. Opened offline, it says so, and signs the student in as soon as the connection is back.
@@ -37,6 +41,14 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A photo an app sends again because the server was busy counts once** toward the 60 an hour.
 - **A company's own server that restarts more than once a day renews its license and keeps its seats up to date.** Both now
   also happen ten minutes after a start, still once a day in all.
+
+### Fixed
+
+- **pictures:** what a slate was stays known when its project or an assignment goes ([421cc401](https://github.com/Slatebox/slatebox/commit/421cc4019f6f526b46fbdbeedbd4dcdac2f8227d))
+- **jobs:** the daily license refresh and the hub's daily expiry run soon after a start ([866ae23b](https://github.com/Slatebox/slatebox/commit/866ae23bf4e24d6b4ed51f163150acc8ab63d5a9))
+- **photos:** a photo sent again because the server was busy counts once ([541e8a10](https://github.com/Slatebox/slatebox/commit/541e8a10061d6808faba7fdf7bcd55efbd9577b6))
+- **classes:** a sign-in card, a class code and a picked name say what happens when the page is offline or loaded again ([f00c5486](https://github.com/Slatebox/slatebox/commit/f00c548617e2fc98e425e20ed227e7aa18221d67))
+- **router:** the browser's copy of React Router holds Outlet, which the pages outside the editor now use ([5410ae61](https://github.com/Slatebox/slatebox/commit/5410ae613ce159a405861f166064b8b6247a84b8))
 
 ## [2.83.0] - 2026-12-27
 
@@ -7132,7 +7144,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.83.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.83.1...HEAD
+[2.83.1]: https://github.com/Slatebox/slatebox/compare/v2.83.0...v2.83.1
 [2.83.0]: https://github.com/Slatebox/slatebox/compare/v2.82.0...v2.83.0
 [2.82.0]: https://github.com/Slatebox/slatebox/compare/v2.81.0...v2.82.0
 [2.81.0]: https://github.com/Slatebox/slatebox/compare/v2.80.2...v2.81.0
