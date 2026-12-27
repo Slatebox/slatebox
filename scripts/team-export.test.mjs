@@ -25,6 +25,8 @@ import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { LEFT_OUT } from '../web/app/imports/api/common/left-out.mjs'
 import { OVER, UNDER } from './drawing-samples.mjs'
 import { memoryCollection } from './sharing-test-stores.mjs'
+import { catalog } from 'slateboxjs/catalog'
+import { builtinContent } from '../web/app/server/library/builtins.mjs'
 import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
@@ -370,6 +372,33 @@ test('a file from a server put back to a version from before 2.71, comes in whol
   const touched = seed()
   const other = await importerFor(touched).importArchive(readArchive(from(await file((d) => { if (d._id === 'slateA1') d.nodes[0].options.text = d.nodes[0].options.text.replace('Ship', 'Skip'); return d }))), { actorUserId: touched.root })
   assert.deepEqual([other.report.sections.slates, other.report.skipped.filter((row) => row.section === 'slates')], [{ created: 1, skipped: 1 }, [{ section: 'slates', id: 'slateA1', reason: 'hash_mismatch' }]])
+})
+
+test('a slate and a library item with any board of the catalog come in, one with a poll, a quiz or a ranking on it too; a check that doesn\'t fit its board does not', async () => {
+  const world = seed()
+  const boards = new Map(catalog.map((entry) => [entry.id, builtinContent(entry).workshop]))
+  const ids = [...boards.keys()]
+  const checks = ids.filter((id) => boards.get(id).quiz)
+  assert.ok(checks.length >= 5, `boards with a check: ${checks.join(', ')}`)
+  const put = (id, model) => {
+    world.db.slates.rows.set('s-' + id, { _id: 's-' + id, shareId: 'share-' + id, userId: world.alice, orgId: world.A, options: { id: 's-' + id, name: id }, nodes: [], creative: { model, revision: 1 } })
+    world.db.libraryItems.rows.set('i-' + id, { _id: 'i-' + id, kind: 'component', origin: 'user', authorId: world.alice, title: id, summary: 'x', status: 'draft', draft: { kind: 'component', workshop: model } })
+  }
+  for (const [id, board] of boards) put(id, board)
+  const wrong = structuredClone(boards.get(checks[0]))
+  wrong.quiz.questions[0].cards = ['not-on-the-board']
+  put('wrong', wrong)
+  // what looks like a question, with no board that asks it, is a board like any other
+  put('alone', boards.get(ids[0]))
+  world.db.slates.rows.get('s-alone').creative.quiz = { questions: [{ qid: 'q1', version: 1, title: 'x', lanes: [{ id: 'a', label: 'A' }], cards: [{ id: 'c', label: 'C', laneId: 'nowhere' }] }] }
+  const { bytes } = await exportBytes(world, world.A)
+  const { report } = await importerFor(world).importArchive(readArchive(from(bytes)), { actorUserId: world.root })
+  assert.deepEqual(report.skipped.filter((row) => ['slates', 'library'].includes(row.section)), [{ section: 'slates', id: 's-wrong', reason: 'invalid_board' }, { section: 'slates', id: 's-alone', reason: 'invalid_board' }, { section: 'library', id: 'i-wrong', reason: 'invalid_board' }])
+  assert.deepEqual([report.sections.slates.created, report.sections.library.created], [ids.length + 2, ids.length + 1])
+  const landed = [...world.db.slates.rows.values()].find((row) => row.teamImportId && row.options.name === checks[0])
+  assert.deepEqual(landed.creative.model.quiz, boards.get(checks[0]).quiz, 'the check is there as it was')
+  // its rules are off, and it can still be opened: a ranking keeps the limit its column needs
+  for (const row of world.db.slates.rows.values()) if (row.teamImportId && row.creative) validateWorkshop(structuredClone(row.creative.model))
 })
 
 test('isolation: one team\'s export never holds another team\'s slates, comments, files, people or keys', async () => {

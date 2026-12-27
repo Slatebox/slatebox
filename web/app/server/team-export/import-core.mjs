@@ -43,7 +43,7 @@ import { addressQuery, isOwnAccount } from './invite.mjs'
 import { encodeUseKeys } from '../methods/ai/connection-store.mjs'
 import { USE_KEYS } from '../methods/ai/connections.mjs'
 import { leftOut, listedFields, listedSlate } from './fields.mjs'
-import { LIMITS, MAY_HOLD_STUDENTS, SECTIONS, UPDATE_THIS_SERVER, contentHash, eachObject, matchesContentHash, mapStrings, mayBeStudent, replaceUrls } from './format.mjs'
+import { LIMITS, MAY_HOLD_STUDENTS, SECTIONS, UPDATE_THIS_SERVER, contentHash, holdsBrokenBoard, matchesContentHash, mapStrings, mayBeStudent, replaceUrls, switchRulesOff } from './format.mjs'
 import { SETTING_TYPES, plainSetting } from '../../imports/api/common/team-style.mjs'
 import { DrawingUnreadable, drawingsLeft, newReading, plainDeckInTurns, plainSetInTurns, plainValueInTurns } from '../common/plain-stored.mjs'
 import { LEFT_OUT, leftOutOf } from '../../imports/api/common/left-out.mjs'
@@ -360,34 +360,14 @@ export function createTeamImporter({
         if ((d.options !== undefined && !isPlain(d.options)) || (d.nodes !== undefined && !Array.isArray(d.nodes))) return skip('slates', d._id, 'invalid')
         // The hash the exporter wrote, of the content as it left: a slate that differs was changed.
         if (typeof record.h === 'string' && !matchesContentHash(d, (url) => fileNames.get(url) ?? url, record.h)) return skip('slates', d._id, 'hash_mismatch')
-        if (validateBoard) {
-          let broken = false
-          eachObject(d, (item) => {
-            if (!broken && Array.isArray(item.lanes) && Array.isArray(item.cards)) {
-              try {
-                validateBoard(item)
-              } catch {
-                broken = true
-              }
-            }
-          })
-          if (broken) return skip('slates', d._id, 'invalid_board')
-        }
+        if (validateBoard && holdsBrokenBoard(d, validateBoard)) return skip('slates', d._id, 'invalid_board')
         const id = slateIds.get(d._id)
         const shareId = (isId(d.shareId) && shareIds.get(d.shareId)) || slateShares.get(d._id) || (await newShareId())
         slateShares.set(d._id, shareId)
         const row = listedSlate(owned(rewrite(d)), left.add, { aboveCame: aboveCame(d) })
         const options = { ...(row.options || {}) }
         const visibility = { isPublic: d.options?.isPublic === true, isUnlisted: d.options?.isUnlisted === true }
-        let off = 0
-        eachObject(row, (item) => {
-          if (isPlain(item.behaviour) && Array.isArray(item.behaviour.rules))
-            for (const rule of item.behaviour.rules)
-              if (isPlain(rule) && rule.on !== false) {
-                rule.on = false
-                off += 1
-              }
-        })
+        const off = switchRulesOff(row, validateBoard)
         const owner = (isId(d.userId) && members.get(d.userId)?.newId) || ownerId
         slateOwners.set(d._id, owner)
         const at = now()
@@ -591,25 +571,9 @@ export function createTeamImporter({
         if (!isId(d._id) || done.has('library:' + d._id)) return skip('library', d._id, 'duplicate')
         done.add('library:' + d._id)
         if (!LIBRARY_KINDS.includes(d.kind) || typeof d.title !== 'string' || !isPlain(d.content) || d.content.kind !== d.kind) return skip('library', d._id, 'invalid')
-        if (validateBoard) {
-          let broken = false
-          eachObject(d.content, (item) => {
-            if (!broken && Array.isArray(item.lanes) && Array.isArray(item.cards)) {
-              try {
-                validateBoard(item)
-              } catch {
-                broken = true
-              }
-            }
-          })
-          if (broken) return skip('library', d._id, 'invalid_board')
-        }
+        if (validateBoard && holdsBrokenBoard(d.content, validateBoard)) return skip('library', d._id, 'invalid_board')
         const content = listedFields('library', owned(rewrite(structuredClone(d.content))), left.add)
-        if (isPlain(content.slate)) {
-          eachObject(content, (item) => {
-            if (isPlain(item.behaviour) && Array.isArray(item.behaviour.rules)) for (const rule of item.behaviour.rules) if (isPlain(rule)) rule.on = false
-          })
-        }
+        if (isPlain(content.slate)) switchRulesOff(content, validateBoard)
         if (isPlain(content.slate)) content.slate = await reading((read) => plainSetInTurns(listedSlate(content.slate, left.add, { aboveCame: aboveCame(d.content.slate) }), { read }))
         if (isPlain(content.deck)) content.deck = await readable(reading((read) => plainDeckInTurns(listedFields('presentations', content.deck, left.add), read)))
         if (content.deck === null && isPlain(d.content.deck)) return skip('library', d._id, 'drawing_unreadable')

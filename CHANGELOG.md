@@ -43,6 +43,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **What is made from a class slate follows the class slate's rules for pictures,** as a copy of the slate already did.
 - **An export of your team can be imported by an older server again.** Files exported by 2.71.0 up to the version before this one
   aren't read whole by servers older than 2.71.0: slates are left out. Update that server first, or export the team again.
+- **A slate with a poll, a quiz or a ranking on it comes along when a team is imported or moved to Slatebox Cloud.** It was left out.
 - **No empty page while a page loads.** The Slatebox mark stays on screen, under the header, until the page itself is drawn. A slate
   from the library stood empty for up to half a second.
 - **self-host:** a `SLATEBOX_LIBRARY_TOKEN` that is not a Slatebox Cloud token is not used, and the server's log says so at the start.

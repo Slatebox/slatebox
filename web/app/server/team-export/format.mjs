@@ -189,6 +189,59 @@ export function eachObject(value, fn, depth = 0) {
   for (const item of Array.isArray(value) ? value : Object.values(value)) eachObject(item, fn, depth + 1)
 }
 
+const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+/**
+ * Whether value holds a board (an object with lanes and cards) that validate refuses. A knowledge check's questions name
+ * their own lanes and cards by id: they are part of their board, which validate reads with them, never boards themselves.
+ */
+export function holdsBrokenBoard(value, validate) {
+  let broken = false
+  const questions = new Set()
+  eachObject(value, (item) => {
+    if (broken || questions.has(item) || !Array.isArray(item.lanes) || !Array.isArray(item.cards)) return
+    try {
+      validate(item)
+    } catch {
+      broken = true
+      return
+    }
+    // a board comes before what is in it (eachObject), so its questions are known by the time they are reached
+    if (Array.isArray(item.quiz?.questions)) for (const question of item.quiz.questions) questions.add(question)
+  })
+  return broken
+}
+
+/** The most rules a board may have (the engine's maxBehaviourRules): one with more can't be read, whatever is on. */
+export const MAX_RULES = 12
+
+/**
+ * Switches off every rule of every board in value (changed in place). → how many were switched off. A board that can't
+ * be read without a limit (a top 3 ranking's column holds 3) keeps that limit: only a limit, and only where validate
+ * refuses the board without it. A pipeline (a board with stations) keeps its slots' limits and its answer rule, which
+ * only says where each answer is kept: the app has no way to switch a rule on there.
+ */
+export function switchRulesOff(value, validate = null) {
+  let off = 0
+  eachObject(value, (item) => {
+    if (!isObject(item.behaviour) || !Array.isArray(item.behaviour.rules)) return
+    const many = item.behaviour.rules.length > MAX_RULES
+    const pipeline = !many && Array.isArray(item.lanes) && item.lanes.some((lane) => lane?.station)
+    const on = item.behaviour.rules.filter((rule) => isObject(rule) && rule.on !== false && !(pipeline && ['capacity', 'answer'].includes(rule.kind)))
+    for (const rule of on) rule.on = false
+    off += on.length
+    // each limit put back reads the board again, so never for more rules than a board may have
+    if (many || !validate || !on.length || !Array.isArray(item.lanes) || !Array.isArray(item.cards)) return
+    const reads = () => { try { validate(item); return true } catch { return false } }
+    if (reads()) return
+    for (const rule of on.filter((entry) => entry.kind === 'capacity')) {
+      rule.on = true
+      off -= 1
+      if (reads()) return
+    }
+  })
+  return off
+}
+
 const URL_PATTERN = /https?:\/\/[^\s"'<>()\\]+/g
 export const replaceUrls = (text, fn) => (text.includes('://') ? text.replace(URL_PATTERN, (url) => fn(url) ?? url) : text)
 export function urlsIn(value, found = new Set()) {
