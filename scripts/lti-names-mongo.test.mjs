@@ -139,7 +139,7 @@ test('a new person: the account from before keeps no class and no grade link of 
 
 test('the server: every launch is asked before it opens an account, and the question is found by an index', () => {
   const meteor = readFileSync(new URL('../web/app/server/lti/meteor.js', import.meta.url), 'utf8')
-  assert.match(meteor, /\{ fields: \{ 'services\.lti': 1 \} \}\)\n  if \(found\) \{\n    const ask = await launchNames\.asks\(found, launch, platform\)\n    return ask \? \{ ask \} : found\._id\n  \}/)
+  assert.match(meteor, /\{ fields: \{ 'services\.lti': 1 \} \}\)\n  if \(found\) \{\n    const ask = await launchNames\.asks\(found, launch, platform\)\n    if \(ask\) return \{ ask \}\n    \/\/ .*\n    if \(platform\.orgId && !\(await joinAfterAll\(.*\)\)\) throw .*\n    return found\._id\n  \}/)
   assert.match(meteor, /accounts: \{ forLaunch, rejoin, startAnew, launched, asks: launchNames\.list, answer: launchNames\.answer \}/)
   assert.match(meteor, /leave: createLeave\(\{ grades: LtiGradeLinks\.rawCollection\(\), classes: LtiClasses\.rawCollection\(\) \}\)/)
   assert.ok(ALL_INDEXES.some(([collection, key]) => collection === 'users' && key?.['services.lti.asks.ask']))

@@ -10,8 +10,9 @@ import { fileURLToPath } from 'node:url'
 import { meteor, packages } from './meteor-stubs.mjs'
 import { fakeIdp } from './fixtures/sso/fake-idp.mjs'
 import { createStubPlatform } from './lti-stub-platform.mjs'
-import { feedWorld, has, rosterOf } from './fixtures/roster/school.mjs'
 
+// after the stand-ins: the roster's own code loads through them (meteor-mutations-3.test.mjs takes guards out of it)
+const { feedWorld, has, rosterOf } = await import('./fixtures/roster/school.mjs')
 const { db } = meteor
 const { Accounts } = packages['accounts-base']
 const express = createRequire(new URL('../web/app/package.json', import.meta.url))('express')
@@ -104,7 +105,12 @@ test('made for a team that was being deleted and stands after all: in at the nex
   await db.users.updateOne({ _id: 'elsewhere' }, { $set: { orgId: 'H', teams: [{ orgId: 'H' }] } })
   // and one taken out before anything of this was written on an account
   await db.users.updateOne({ _id: 'before' }, { $set: { orgId: null, teams: [] } })
+  // whose slates shared by name end: of whoever comes in, never of the others (somebody may have named them since)
+  await db.slates.insertOne({ _id: 's1', shareId: 's1', userId: 'owner', orgId: 'A', options: {} })
+  await db.slateAccess.insertMany(['first', 'taken', 'before'].map((userId) => ({ _id: `named-${userId}`, slateId: 's1', orgId: 'A', userId, slateAccessPermissionId: 'READ' })))
   for (const _id of ['first', 'taken', 'off', 'elsewhere', 'before']) assert.equal(await launch(_id), true)
+  const role = async (userId) => (await db.slateAccess.findOne({ _id: `named-${userId}` })).slateAccessPermissionId
+  assert.deepEqual([await role('first'), await role('taken'), await role('before')], ['NONE', 'READ', 'READ'])
   assert.deepEqual(await Promise.all(['first', 'taken', 'off', 'elsewhere', 'before'].map((_id) => teamsOf({ _id }))), [['A', ['A']], NONE, NONE, ['H', ['H', 'A']], NONE])
   // the mark is used once: taken out after that, they stay out
   assert.equal((await db.users.findOne({ _id: 'first' })).notYetIn, undefined)
