@@ -15,12 +15,13 @@ const STAND_INS = {
   './presentations/prepareSlateSurface': 'exports.default = async () => globalThis.__surface; exports.retakeStage = async () => {}; exports.stageFollowsHidden = () => () => {}',
   './presentations/BasePresent': "const React = globalThis.__react; exports.default = React.forwardRef((props, ref) => { React.useImperativeHandle(ref, () => ({ handleRestart() { globalThis.__moves.push('start') }, setInitTransform() {}, handleNavigate() {}, goToStep(at) { globalThis.__moves.push(at) } })); globalThis.__player = props; return React.createElement('div', { ref: props.containerRef, className: 'sb-presentation-controls' }, props.renderCustomControls?.()) })",
   './presentations/liftLoader.mjs': 'exports.drawsSolids = () => true; exports.flatWords = String; exports.loadLift = async () => null',
+  'meteor/react-meteor-data': 'exports.useTracker = () => ({})', // (the room's own state: none is asked for)
   './PayNotice': 'exports.default = () => null',
   './library/PublishStatus': 'exports.default = () => null',
   './LiveStage': "const React = globalThis.__react; exports.default = React.forwardRef((props, ref) => { React.useImperativeHandle(ref, () => ({ goTo() {} })); React.useEffect(() => { props.onReady?.() }, []); globalThis.__stage = props; return null })",
 }
 registerHooks({
-  resolve: (spec, context, next) => (Object.hasOwn(STAND_INS, spec) && /\/(PresentSlate|BasePresent)\.jsx$/.test(context.parentURL ?? '') ? { url: `stand-in:${spec}`, shortCircuit: true, format: 'commonjs' } : next(spec, context)),
+  resolve: (spec, context, next) => (Object.hasOwn(STAND_INS, spec) && (spec === 'meteor/react-meteor-data' ? context.parentURL?.endsWith('/RoomChrome.jsx') : /\/(PresentSlate|BasePresent)\.jsx$/.test(context.parentURL ?? '')) ? { url: `stand-in:${spec}`, shortCircuit: true, format: 'commonjs' } : next(spec, context)),
   load: (url, context, next) => (url.startsWith('stand-in:') ? { format: 'commonjs', shortCircuit: true, source: STAND_INS[url.slice(9)] } : next(url, context)),
 })
 globalThis.__react = React
@@ -92,7 +93,7 @@ async function present(slate, { live = null, changed = null, plan = null, uprigh
   const find = (selector) => document.querySelector(selector), names = new Map(pagesOn(slate).map((page) => [page.id, page.name]))
   const press = async (selector) => { const el = find(selector); assert.ok(el, `there is ${selector}`); await act(async () => { el.click() }); await settle() }
   return {
-    calls, picked, find, press, engine, open: () => store.get(isPresentOpen), now: () => store.get(currentPresentation), played: () => globalThis.__player.played ?? null, moves: () => globalThis.__moves,
+    calls, picked, find, press, engine, store, open: () => store.get(isPresentOpen), now: () => store.get(currentPresentation), played: () => globalThis.__player.played ?? null, moves: () => globalThis.__moves,
     pages: () => globalThis.__player.played?.steps.map(({ nodeIds }) => names.get(nodeIds[0])) ?? null, sent: () => calls.filter(([name]) => name === 'presentations.publish'),
     at: (view) => act(async () => store.set(currentPresentation, (prev) => ({ ...prev, currentView: view }))),
     publish: async () => { if (!find('[data-more-tools], [data-share-buttons]')) await press('[data-present-more]'); await press('[aria-label="Publish presentation"]') },
@@ -147,6 +148,31 @@ test('3D pressed on a page is kept with the step that shows it, and the presente
     assert.ok(Number.isInteger(at) && page.now().viewpoints[at].nodeIds.every((id) => its.has(String(id))), `on a step of the back, not ${at}`)
     assert.ok(lifted.includes(at) && saved[1].scenes.some(({ step }) => step === at), 'and that one is kept in 3D')
   } finally { await page.close() }
+})
+
+test('"Show join card here" puts the card on the step of the page that is on the screen', async () => {
+  const { default: RoomChrome } = await import(`${ui}rooms/RoomChrome.jsx`)
+  const slate = await finished('business-card', 'long-leash'), ids = pagesOn(slate).map((page) => [page.id, ...page.parts.map(({ id }) => id)])
+  const viewpoints = [ids.flat(), ...ids].map((nodeIds) => ({ nodeIds, narrative: 'Look', duration: 3000 })), plan = { presentationId: 'p1', version: 1, name: 'A card', viewpoints }
+  for (const [at, name] of [[1, 'Back'], [0, 'Front']]) {
+    const page = await present(slate, { plan: Promise.resolve(plan) }), root = createRoot(document.body.appendChild(document.createElement('div'))), cards = []
+    try {
+      await page.at(at)
+      Meteor.callAsync = async (method, input) => {
+        if (method === 'rooms.showJoinCard') cards.push(input.stepIndex)
+        return method === 'rooms.open' ? { room: { roomId: `r${at}` }, code: 'ABC-DEF', link: 'https://example.com/j' } : { asks: [], people: [] }
+      }
+      await act(async () => { root.render(React.createElement(Provider, { store: page.store }, React.createElement(RoomChrome, { shareId: 'abc123' }))) })
+      await settle()
+      assert.deepEqual(cards, [0], 'a new room draws its card on the first step')
+      await page.press('.sb-room-badge')
+      const here = [...document.querySelectorAll('button')].find((button) => button.textContent === 'Show join card here')
+      await act(async () => { here.click() }); await settle()
+      const step = 1 + pagesOn(slate).findIndex((page) => page.name === name)
+      assert.deepEqual(page.now().viewpoints[step].nodeIds, viewpoints[step].nodeIds, 'THE SETUP IS WRONG: the plan is not the presentation')
+      assert.deepEqual(cards, [0, step], `on the step of the ${name}`)
+    } finally { await act(async () => root.unmount()); await page.close() }
+  }
 })
 
 test('the agent\'s plan arriving on the second page moves nobody and asks nothing', async () => {

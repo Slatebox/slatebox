@@ -103,6 +103,8 @@ export const currentPresentation = atom({
   presentationData: null,
   presentationName: '',
   viewpoints: [],
+  // A design presented page by page: the step of the presentation each page stands for (designPlay.mjs), else null.
+  stepsOfPages: null,
   autoplayOnPublish: false,
   isEmbedded: false,
   playOnHover: false,

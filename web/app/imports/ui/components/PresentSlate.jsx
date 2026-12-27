@@ -280,6 +280,11 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   const stepsPlayed = paged?.steps.length ?? curPresentation.viewpoints?.length ?? 0
   // the presentation's own step that is on the screen: 3D and the speaker notes are kept with it
   const stepHere = paged ? nearestStep(paged.steps[Math.max(0, curPresentation.currentView)], curPresentation.viewpoints) : curPresentation.currentView
+  // (a room's cards are kept with a step too: RoomChrome.jsx)
+  useEffect(() => {
+    const stepsOfPages = paged ? paged.steps.map((step) => nearestStep(step, curPresentation.viewpoints)) : null
+    setCurPresentation((prev) => (JSON.stringify(prev.stepsOfPages ?? null) === JSON.stringify(stepsOfPages) ? prev : { ...prev, stepsOfPages }))
+  }, [paged])
   const pagedBefore = useRef(null)
   useLayoutEffect(() => {
     const before = pagedBefore.current, { currentView, viewpoints } = curPresentation

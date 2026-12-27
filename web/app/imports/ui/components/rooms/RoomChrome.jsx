@@ -74,7 +74,7 @@ function FloatingReactions({ roomId }) {
   </Box>, document.body)
 }
 
-function RoomPanel({ open, onClose, room, tally, questions, code, busy, act, asks, view, steps, people, onPeople }) {
+function RoomPanel({ open, onClose, room, tally, questions, code, busy, act, asks, view, keptStep, steps, people, onPeople }) {
   const count = liveCount(room, tally)
   // not presenting: the slate's first question, so a slate with no presentation can still open its poll; presenting,
   // the one the step shown frames (a poll asked before the deck was made sits on the step the deck put it in)
@@ -96,7 +96,7 @@ function RoomPanel({ open, onClose, room, tally, questions, code, busy, act, ask
     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, mb: 2 }}>
       <Button size="small" variant="outlined" disabled={busy} onClick={() => act(room?.status === 'locked' ? 'rooms.unlock' : 'rooms.lock')}>{room?.status === 'locked' ? 'Unlock' : 'Lock'}</Button>
       <Button size="small" variant="outlined" disabled={busy} onClick={() => act('rooms.rotateCode')}>New code</Button>
-      <Button size="small" variant="outlined" disabled={busy || !code} onClick={() => act('rooms.showJoinCard', { stepIndex: Math.max(0, view) })}>Show join card here</Button>
+      <Button size="small" variant="outlined" disabled={busy || !code} onClick={() => act('rooms.showJoinCard', { stepIndex: Math.max(0, keptStep) })}>Show join card here</Button>
       <Button size="small" color="error" variant="outlined" disabled={busy} onClick={() => act('rooms.end')}>End room</Button>
     </Box>
     <Divider />
@@ -154,6 +154,8 @@ export default function RoomChrome({ shareId, adopt = null, onClose }) {
   const [people, setPeople] = useState([])
   const playing = useAtomValue(currentPresentation)
   const view = playing?.currentView ?? -1
+  // (a design is presented page by page: the presentation's own step that page stands for)
+  const keptStep = playing?.stepsOfPages?.[Math.max(0, view)] ?? view
   const steps = playing?.viewpoints
   const { roomId, code, link } = state
   // the corner it rests in (badgeBottom), and what it takes from the window's foot while presenting, so the voice chip
@@ -296,7 +298,7 @@ export default function RoomChrome({ shareId, adopt = null, onClose }) {
     </Box>, document.body)}
     {roomId && room?.settings?.reactions !== false && <FloatingReactions roomId={roomId} />}
     <RoomPanel open={panel} onClose={() => setPanel(false)} room={room} tally={tally} questions={questions} code={code} busy={busy} act={act}
-      asks={asks} view={view} steps={steps} people={people} onPeople={loadPeople} />
+      asks={asks} view={view} keptStep={keptStep} steps={steps} people={people} onPeople={loadPeople} />
   </>
 }
 
