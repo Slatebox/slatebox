@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { changeWords } from '../enterprise/common/change-words.mjs'
 import { cardFor, GALLERY, INVITE_CARDS, RETIRED } from '../enterprise/common/gallery.mjs'
 import { checkAgentPlan, checkFollow, matchWrite, nestArgs } from '../enterprise/server/agent-plans.mjs'
 import { createConnectorService, memoryStore, slateContent } from '../enterprise/server/service.mjs'
@@ -554,8 +555,15 @@ test('a wait lost to a restart (nothing asks after it any more): once past the l
   clock.at += 60000
   await w.service.outsideList(w.ada, { shareId: 'shareG' })
   assert.equal(w.outside.rows.find((r) => r._id === card._id).result.following, true)
+  // what a page is sent, and the words its lists say: the note's, never "Done" for something nobody has seen made
+  const shown = async () => (await w.service.outsideList(w.ada, { shareId: 'shareG' })).cards[0]
+  const making = await shown()
+  assert.deepEqual([making.state, making.following, making.stopped, changeWords(making)], ['done', true, undefined, 'Making it in Gamma...'])
   clock.at += 6 * 60000
-  await w.service.outsideList(w.ada, { shareId: 'shareG' })
+  const given = await shown()
+  assert.deepEqual([given.state, given.following, given.link], ['done', undefined, undefined])
+  assert.equal(given.stopped, 'Slatebox stopped checking on it before Gamma finished it. Look for it in Gamma.')
+  assert.equal(changeWords(given), 'Stopped waiting')
   const stored = w.outside.rows.find((r) => r._id === card._id)
   assert.deepEqual(stored.result, { link: null, following: false, reason: 'Slatebox stopped checking on it before Gamma finished it. Look for it in Gamma.' })
   assert.match(cardText(stored), /^Stopped waiting · Make Gamma presentation: Q3 launch/)
@@ -584,4 +592,5 @@ test('the wait is given up while another server gets its answer: that link stays
   const { cards } = await w.service.outsideList(w.ada, { shareId: 'shareG' })
   assert.deepEqual(w.outside.rows.find((r) => r._id === row._id).result, made)
   assert.equal(cards[0].result?.link ?? cards[0].link, made.link)
+  assert.deepEqual([cards[0].following, cards[0].stopped, changeWords(cards[0])], [undefined, undefined, 'Done'])
 })

@@ -35,6 +35,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { McpConnections } from './collections'
 import InviteWalkthrough from './InviteWalkthrough'
+import { changeWords } from '../common/change-words.mjs'
 import { rememberRemovedAgentCard } from '/imports/ui/components/presence/removedAgentCards.mjs'
 import { agentColor, inviteAvailableAtom, inviteRequestAtom, openAgentAtom, removedAgentsAtom, removedIntegrationsAtom, rosterExtrasAtom } from '/imports/ui/components/agentPresenceAtoms.mjs'
 import { askableAgentsAtom, conversationOpen, openChatWithAtom } from '/imports/ui/jotai/atoms'
@@ -289,12 +290,6 @@ export function InvitePanel({ open, anchorEl, onClose, shareId, readView, integr
   )
 }
 
-/**
- * agents.chip: an invited agent's own part of its roster chip's popover: what it adds and sees, how to
- * ask it (Ask in chat opens Ask Slatebox replying to it), and Sign in again, Remove.
- */
-const CARD_WORDS = { waiting: 'Waiting', running: 'Sending', done: 'Done', failed: 'Failed', unclear: 'Not sure it was made', declined: 'Declined' }
-
 /** An invited agent's changes outside Slatebox on this slate, and how they are approved. */
 export function AgentChanges({ c, shareId, canEdit, waiting }) {
   const [state, setState] = useState(null)
@@ -328,7 +323,7 @@ export function AgentChanges({ c, shareId, canEdit, waiting }) {
       {cards.length > 0 && <Typography variant="overline" component="div">Changes outside Slatebox</Typography>}
       {cards.map((card) => (
         <Box key={card.cardId} sx={{ py: 0.5, borderTop: '1px solid', borderColor: 'divider' }} data-agent-change={card.state}>
-          <Typography variant="body2"><b>{CARD_WORDS[card.state] || card.state}</b> · {card.label}{card.preview?.item ? ` ${card.preview.item}` : ''}{card.preview?.title ? `: ${card.preview.title}` : ''}</Typography>
+          <Typography variant="body2"><b>{changeWords(card)}</b> · {card.label}{card.preview?.item ? ` ${card.preview.item}` : ''}{card.preview?.title ? `: ${card.preview.title}` : ''}</Typography>
           {card.preview?.target && <Typography variant="caption" color="text.secondary" component="div">{card.preview.target}</Typography>}
           {/* Everything approving it sends, in full, while it waits. */}
           {(card.state === 'waiting' || card.state === 'failed') && card.preview?.body && <Typography variant="caption" component="div" sx={{ whiteSpace: 'pre-wrap' }} data-agent-change-body="">{card.preview.body}</Typography>}
@@ -336,6 +331,7 @@ export function AgentChanges({ c, shareId, canEdit, waiting }) {
           {card.destructive && card.state === 'waiting' && <Typography variant="caption" color="error" component="div">Deletes, closes or merges something; Slatebox cannot undo it.</Typography>}
           {(card.state === 'failed' || card.state === 'unclear') && <Typography variant="caption" component="div">{card.error}</Typography>}
           {card.state === 'unclear' && <Typography variant="caption" color="text.secondary" component="div">Look in {card.system} first: it may already be there.</Typography>}
+          {card.stopped && <Typography variant="caption" component="div" data-agent-change-stopped="">{card.stopped}</Typography>}
           {card.link && <Typography variant="caption" component="div"><a href={card.link} target="_blank" rel="noopener noreferrer">{card.link}</a></Typography>}
           {card.actedWithoutAsking && <Typography variant="caption" color="text.secondary" component="div">Done without asking.</Typography>}
           {['waiting', 'failed', 'unclear'].includes(card.state) && canEdit && (
@@ -372,6 +368,10 @@ export function AgentChanges({ c, shareId, canEdit, waiting }) {
   )
 }
 
+/**
+ * agents.chip: an invited agent's own part of its roster chip's popover: what it adds and sees, how to
+ * ask it (Ask in chat opens Ask Slatebox replying to it), and Sign in again, Remove.
+ */
 export function InvitedAgentControls({ agentId, shareId, canEdit = false, paused = false, waiting = 0 }) {
   const connections = useConnections(shareId)
   const c = connections.find((doc) => doc.agentId === agentId)

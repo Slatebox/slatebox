@@ -159,6 +159,12 @@ export function notesContent(notes = []) {
   return { text: parts.join('\n\n'), notes: parts.length }
 }
 
+/** Once the wait for a started change is over without a link: why (the server's reason), or where to look. Else null. */
+const whyStopped = (card) =>
+  card.state === 'done' && card.follow && !card.result?.following && !card.result?.link
+    ? card.result?.reason || `No link came back from ${card.system}: look for it in ${card.system}.`
+    : null
+
 /**
  * The words on a card's note, for its state, one line per part (plainText folds new lines away, so
  * each part is cleaned on its own). options: { inviter (first name of who approves), approvers, decidedBy (who approved it, as the note says it) }.
@@ -173,11 +179,8 @@ export function cardText(card, options) {
     // on the slate when it is made (or the wait ends with why).
     parts.push(`Making it in ${card.system}... · ${what}`, p.target, `It lands on the slate when ${card.system} finishes it.`, approved)
   } else if (card.state === 'done') {
-    // Once the wait is over without a link: why (the server's reason), or where to look.
-    const making = card.result?.link ? null
-      : card.follow ? (card.result?.reason || `No link came back from ${card.system}: look for it in ${card.system}.`)
-      : null
-    parts.push(`${card.follow && !card.result?.link ? 'Stopped waiting' : 'Done'} · ${what}`, p.target, card.result?.link, making, approved)
+    const making = whyStopped(card)
+    parts.push(`${making ? 'Stopped waiting' : 'Done'} · ${what}`, p.target, card.result?.link, making, approved)
   } else if (card.state === 'running') parts.push(`Sending · ${what}`, p.target)
   else if (card.state === 'failed') parts.push(`Couldn't do · ${what}`, card.error || 'The server refused it.', 'Approve to try again, Decline to drop it.')
   else if (card.state === 'unclear')
@@ -258,6 +261,7 @@ export function failureOf(raw) {
 
 /** What anyone who can read the slate sees of a card: no account ids; its arguments in full (what approving it sends). */
 export function publicCard(doc, viewerId = null) {
+  const stopped = whyStopped(doc)
   return {
     cardId: doc._id,
     connectionId: doc.connectionId,
@@ -272,6 +276,9 @@ export function publicCard(doc, viewerId = null) {
     destructive: Boolean(doc.destructive),
     state: doc.state,
     ...(doc.result?.link && { link: doc.result.link }),
+    // Started, not made yet; or no longer waited for, and why: neither is a change that is done.
+    ...(doc.state === 'done' && doc.result?.following && { following: true }),
+    ...(stopped && { stopped }),
     ...(doc.error && { error: doc.error }),
     // What approving spends elsewhere ("Approving uses your Gamma credits"), said before it is approved.
     ...(doc.cost && { cost: doc.cost }),

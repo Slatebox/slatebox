@@ -141,6 +141,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   left empty, Classroom and a Drive connected earlier go on working.
 - **A Gamma presentation whose making was cut short by a restart says so.** Its card and its note said "Making it..." forever. Now they
   say that Slatebox stopped checking, and where to look for it.
+- **A Gamma presentation still being made is no longer called done.** The list on Gamma's chip, and the card in the menu it was started
+  from, said "Done" as soon as you approved it. They now say that it is being made, or that Slatebox stopped waiting, and why.
 - **The first diagram link opened after an update is as quick to edit as the ones after it.** The server stopped for about 3 seconds to
   find and pack the canvas's code. The image has it packed already.
 - **A font that can't be loaded is named.** The canvas says which one, and which font its words are shown in, for example "Poppins could not

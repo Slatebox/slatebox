@@ -195,6 +195,12 @@ export function firstStep(entry) {
   return { step: 'making' }
 }
 
+/** Carried out: made, still being made (read again until it is), or no longer waited for, with why and where to look. */
+const afterDone = (state, card) => {
+  if (card.stopped) return { ...state, step: 'failed', card, message: card.stopped }
+  return { ...state, step: card.following && !card.link ? 'sending' : 'done', card }
+}
+
 /**
  * The next step of an entry's card. events:
  *   choose { sees }   pick what it may see (never chosen for the person: sees starts null)
@@ -214,7 +220,7 @@ export function nextStep(state, event) {
     case 'allow':
       return state.step === 'see' && state.sees ? { ...state, step: 'making' } : state
     case 'carded':
-      return { ...state, step: event.card?.state === 'done' ? 'done' : 'card', card: event.card }
+      return event.card?.state === 'done' ? afterDone(state, event.card) : { ...state, step: 'card', card: event.card }
     case 'result':
       return { ...state, step: 'done', result: event.result }
     case 'approve':
@@ -222,7 +228,7 @@ export function nextStep(state, event) {
     case 'card': {
       const card = event.card
       if (!card) return state
-      if (card.state === 'done' && (card.link || !card.following)) return { ...state, step: 'done', card }
+      if (card.state === 'done') return afterDone(state, card)
       if (card.state === 'failed' || card.state === 'unclear') return { ...state, step: 'failed', card, message: card.error || 'It did not go through.' }
       if (card.state === 'declined') return { ...state, step: 'declined', card }
       return { ...state, card }
