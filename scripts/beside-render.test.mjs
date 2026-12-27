@@ -413,7 +413,7 @@ test('where the guards are: every part of the canvas page and the app\'s shell t
   }
   const canvas = read('pages/Canvas.jsx')
   for (const part of ['<SlateWelcome slate', '<SlateTrail trail', '<StyleBar slate', '<MadeWithSlatebox surface', '<ViewerCopyCard key', '<OwnSlateCard key', '<JoinerKeepCard key',
-    '<SharedArrivalLine key', '<AgentStarters shareId', '<ArchitectureViewerBar share', '<DrillHint canvas', '<LazyFactsPanel share', '<CanvasCornerDock hidden']) assert.equal(guard(canvas, part), 'quiet', part)
+    '<SharedArrivalLine key', '<AgentStarters shareId', '<ArchitectureViewerBar share', '<DrillHint canvas', '<LazyFactsPanel share', '<CanvasCornerDock hidden', '<EmbedOpening key']) assert.equal(guard(canvas, part), 'quiet', part)
   // Ask Slatebox has words of its own (AskStopped)
   for (const part of ['<StartTalkPanel key', '<WorkshopConversation key', '<NativeCanvasConversation key']) assert.ok(guard(canvas, part), part)
   // what a person asked for, or needs, never goes without a word

@@ -2926,7 +2926,9 @@ export default function Canvas() {
             {/* and past its limit (start-wait.mjs), over the loading mark: what happened, and Try again */}
             {!boardDrawn && !asEmbed && openStalled && <StartStalled fill={false} {...(openStalled !== true && { line: openStalled })} />}
             {/* an embed: the same two, until its first note can be seen */}
+            <Beside again={id}>
             {asEmbed && !overlayKind && <EmbedOpening key={`opening-${id}`} canvas={canvasRef} drawn={boardDrawn && !boardSettling} stalled={openStalled} />}
+            </Beside>
             {/* and a board still being drawn says so, until its lanes and cards land */}
             {boardSettling && !asEmbed && <SlateLoading fill={false} label={BOARD_SETTLING_LINE} />}
             {/* Dot voting and the shared timer, and a private round of ideas, at the top of the canvas while either is on
