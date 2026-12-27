@@ -2,7 +2,7 @@
 // stand. Read from the very drawing the picture is made of, never from the slate: what a picture leaves out (a note a board
 // hides, a suggestion that waits, the words of an empty place) is not in the file's words either. What is in the drawing and
 // still cannot be seen (an answer under a card, words cut off by a frame, white on white) is not either (seenWords).
-import { across, around, laidWords, readsFromRight, seenScale, seenWords } from '../../../api/common/design/page-words.mjs'
+import { across, around, laidWords, readsFromRight, seenWords } from '../../../api/common/design/page-words.mjs'
 
 const SVG = 'http://www.w3.org/2000/svg'
 const KEPT = new Set(['svg', 'g', 'a', 'text', 'tspan', 'textPath'])
@@ -68,16 +68,17 @@ function runsOf(text, home) {
       }
       if (first === null || !(right > left)) continue
       const matrix = home.multiply(text.getScreenCTM()), lean = text.getRotationOfChar(first)
-      let size = bottom - top, corner = { x: left, y: top }, far = { x: right, y: top }
+      let size = bottom - top, corner = { x: left, y: top }, far = { x: right, y: top }, base = text.getStartPositionOfChar(first).y - top
       if (lean) {
         const a = text.getStartPositionOfChar(first), b = text.getEndPositionOfChar(last), up = { x: Math.sin((lean * Math.PI) / 180), y: -Math.cos((lean * Math.PI) / 180) }
         size = Number.parseFloat(getComputedStyle(text).fontSize) || size
+        base = size * 0.8
         corner = { x: a.x + up.x * size * 0.8, y: a.y + up.y * size * 0.8 }; far = { x: corner.x + b.x - a.x, y: corner.y + b.y - a.y }
       }
       const one = turned(matrix, corner.x, corner.y), other = turned(matrix, far.x, far.y), width = Math.hypot(other.x - one.x, other.y - one.y)
       if (!(width > 0)) continue
       const k = Math.hypot(matrix.c, matrix.d), set = Number.parseFloat(getComputedStyle(part).fontSize) || size / 1.25
-      runs.push({ text: /^\s+$/u.test(run) ? ' ' : run, x: one.x, y: one.y, width, height: size * k, size: set * k, angle: (Math.atan2(other.y - one.y, other.x - one.x) * 180) / Math.PI })
+      runs.push({ text: /^\s+$/u.test(run) ? ' ' : run, x: one.x, y: one.y, width, height: size * k, size: set * k, base: base * k, angle: (Math.atan2(other.y - one.y, other.x - one.x) * 180) / Math.PI })
     }
     if (!runs.some((run) => run.text !== ' ')) continue
     // a line with words read from the right lies in the file as it lies on the page, and its reader turns it round
@@ -87,19 +88,26 @@ function runsOf(text, home) {
   return lines
 }
 
-/** The drawing's dots, small: enough to see whether a word is there. */
-async function dotsOf(drawing, wide, tall, scale, background) {
-  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(drawing)], { type: 'image/svg+xml;charset=utf-8' }))
+/** The dots of a part of the drawing, `scale` to a unit: enough to see whether a word is there. */
+async function dotsOf(drawing, { x, y, width, height, scale }, background) {
+  const across = Math.max(1, Math.round(width * scale)), down = Math.max(1, Math.round(height * scale)), asked = { width: across, height: down }
+  const box = drawing.getAttribute('viewBox'), [left, top] = box.trim().split(/[\s,]+/).map(Number), was = Object.keys(asked).map((name) => [name, drawing.getAttribute(name)])
+  drawing.setAttribute('viewBox', [left + x, top + y, width, height].join(' '))
+  for (const [name, value] of Object.entries(asked)) drawing.setAttribute(name, value)
+  const written = new XMLSerializer().serializeToString(drawing)
+  drawing.setAttribute('viewBox', box)
+  for (const [name, value] of was) if (value === null) drawing.removeAttribute(name); else drawing.setAttribute(name, value)
+  const url = URL.createObjectURL(new Blob([written], { type: 'image/svg+xml;charset=utf-8' }))
   try {
     const image = new Image()
     await new Promise((resolve, reject) => { image.onload = resolve; image.onerror = () => reject(new Error('The page could not be drawn again.')); image.src = url })
     await image.decode?.().catch(() => {})
-    const canvas = Object.assign(document.createElement('canvas'), { width: Math.ceil(wide * scale), height: Math.ceil(tall * scale) })
+    const canvas = Object.assign(document.createElement('canvas'), { width: across, height: down })
     const ink = canvas.getContext('2d', { willReadFrequently: true })
     ink.fillStyle = background
-    ink.fillRect(0, 0, canvas.width, canvas.height)
-    ink.drawImage(image, 0, 0, wide * scale, tall * scale)
-    return ink.getImageData(0, 0, canvas.width, canvas.height)
+    ink.fillRect(0, 0, across, down)
+    ink.drawImage(image, 0, 0, across, down)
+    return ink.getImageData(0, 0, across, down)
   } finally { URL.revokeObjectURL(url) }
 }
 
@@ -128,10 +136,9 @@ export async function pageWords(svg, size, { linkOf = () => null, background = '
   } finally {
     root.remove()
   }
-  const scale = seenScale(wide, tall)
-  const seen = await seenWords(notes, { wide, tall, scale, draw: async (without) => {
+  const { notes: seen, doubt } = await seenWords(notes, { wide, tall, draw: async (without, view) => {
     const places = without.map(({ drawnAs }) => { const mark = drawing.ownerDocument.createComment(''); drawnAs.replaceWith(mark); return mark })
-    try { return await dotsOf(drawing, wide, tall, scale, background) } finally { places.forEach((mark, i) => mark.replaceWith(without[i].drawnAs)) }
+    try { return await dotsOf(drawing, view, background) } finally { places.forEach((mark, i) => mark.replaceWith(without[i].drawnAs)) }
   } })
-  return laidWords(seen, { wide, tall, place: { x: 0, y: 0, width: size[0], height: size[1] }, linkOf })
+  return { ...laidWords(seen, { wide, tall, place: { x: 0, y: 0, width: size[0], height: size[1] }, linkOf }), ...(doubt && { partly: true }) }
 }

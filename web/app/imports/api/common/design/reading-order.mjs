@@ -33,9 +33,27 @@ function apart(columns) {
   return beside / least.length < 0.45
 }
 
-// The search for columns looks at the blocks of ever shorter runs of rows, which a long list has very many of. Past this many looks
-// the rows still left are read across, one after the other. (A page never comes near it: a slate of 1,500 notes, 30 side by side, does.)
+// The search for columns looks at the blocks of ever shorter runs of rows that have a space between them from top to bottom; a plain
+// list has none. Past this many looks the rows still left are read across, one after the other. (A slate of 1,500 notes in columns
+// comes to it.)
 const MOST_LOOKS = 1_000_000
+
+/** For rows i, i + 1, …: how many groups the rows from i on stand in, side by side, as `groups` counts them: [of 1 row, of 2, …]. */
+function* standing(rows, i, room) {
+  const taken = [], counts = [] // what the blocks so far take of the page's width, from the left: [from, to]
+  for (let at = i; at < rows.length; at += 1) {
+    for (const box of rows[at]) {
+      let [from, to] = [box.x, box.x + box.width], first = 0
+      while (first < taken.length && from - taken[first][1] >= room) first += 1
+      let past = first
+      while (past < taken.length && taken[past][0] - to < room) { from = Math.min(from, taken[past][0]); to = Math.max(to, taken[past][1]); past += 1 }
+      taken.splice(first, past - first, [from, to])
+    }
+    counts.push(taken.length)
+    if (at % 500 === 499) yield
+  }
+  return counts
+}
 
 /**
  * blocks: [{ x, y, width, height, line?, right? }] (line: how tall one of its lines is; right: read right to left) → the same, in order.
@@ -58,8 +76,10 @@ export function* readingSteps(blocks, { room = 8 } = {}) {
     for (let i = 0; i < rows.length;) {
       // the longest run of rows from here that are columns together: a heading over two columns stands alone, the columns stay whole
       let to = rows.length
+      const sideBySide = looks > MOST_LOOKS ? [] : yield* standing(rows, i, room)
+      if (sideBySide.length) yield
       for (; to > i + 1; to -= 1) {
-        if (to - i === rows.length) continue
+        if (to - i === rows.length || sideBySide[to - i - 1] < 2) continue
         if (looks > MOST_LOOKS) { to = i + 1; break }
         const run = rows.slice(i, to).flat()
         looks += run.length

@@ -6,14 +6,15 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { exportSlateFile } from '../web/app/server/common/slate-export.mjs'
+import { exportSlateFile, pagesSaid } from '../web/app/server/common/slate-export.mjs'
 import exportSlate, { makeSlateFile } from '../web/app/server/actions/slate-export.mjs'
 import { createRegistry } from '../web/app/server/actions/registry.mjs'
 import { slatePicture } from '../web/app/server/common/slate-picture.mjs'
 import { MOST_TILES_WITH_WORDS, MOST_WORDS, pictureWords } from '../web/app/server/common/slate-words.mjs'
 import { designSheets } from '../web/app/imports/api/common/design/page-file.mjs'
 import { readPages } from '../web/app/imports/api/common/design/pages.mjs'
-import { around } from '../web/app/imports/api/common/design/page-words.mjs'
+import { around, seenIn, wordTurns } from '../web/app/imports/api/common/design/page-words.mjs'
+import { COUNT, covered, SAID, told } from './fixtures/design-pdf/covered.mjs'
 import * as PAGES from './fixtures/design-pdf/pages.mjs'
 import { readPdf } from './pdf-words-read.mjs'
 
@@ -82,6 +83,49 @@ test('a word nobody can see is not in the file: under a card, in the color of th
   const { read: [page] } = await made('unseen', slate), text = said(page)
   for (const words of ['Turn me over', 'Small print', 'Crème brûlée']) assert.ok(text.includes(words), `"${words}" in "${text}"`)
   for (const words of ['Answer', 'forty-two', 'Keywords', 'photo']) assert.ok(!text.includes(words), `"${words}" is in "${text}"`)
+})
+// (a wide slate is looked over at a fraction of its size: there a dot of the word beside or above stood in the covered word's box)
+for (const [kind, angle] of [...Object.keys(SAID).map((one) => [one, 0]), ['the second line', -30]]) {
+  test(`${kind} of a note is covered${angle ? ', the note turned' : ''}: not in the file on a slate of any width, and every word that is seen is`, async () => {
+    for (const fontSize of [14, 20]) for (const wide of [1500, 3500, 4500, 6000, 8000, 11_000, 14_000]) {
+      const nodes = [...await covered(kind, { fontSize, angle }), like('far', { text: 'far', xPos: wide - 100, yPos: 0, width: 100, height: 40, fontSize: 14, pageId: undefined, rotate: undefined, link: undefined })]
+      const { read, warnings } = await made(`covered-${kind}-${angle}-${fontSize}-${wide}`, { options: { name: 'C' }, nodes })
+      assert.deepEqual(told(read), [2 * COUNT, []], `size ${fontSize}, ${wide} wide`)
+      assert.ok(!warnings.some((one) => /part of the picture/.test(one)), 'nothing is said of words nobody sees')
+    }
+  })
+}
+test('marks, single letters and an emoji are words like others, in narrow letters and small on a wide slate', async () => {
+  const say = ['one - two \u2022 four', 'a . b , c ! d', 'x_y _ z * w', 'l i ; Ship 🎉! now'], nodes = ['Roboto', 'Great Vibes', 'Oswald', 'Dancing Script'].flatMap((fontFamily, f) => say.map((text, i) => like(`m${f}-${i}`, { text, fontFamily, fontSize: 14, xPos: i * 340 + f * 0.3, yPos: f * 100 + i * 0.7, width: 330, height: 80, pageId: undefined, rotate: undefined, link: undefined })))
+  for (const wide of [1400, 9000]) {
+    const { read: [page] } = await made(`marks-${wide}`, { options: { name: 'M' }, nodes: [...nodes, like('far', { ...nodes[0].options, id: 'far', text: 'far', xPos: wide - 100 })] })
+    assert.equal(page.runs.filter(({ text }) => text.trim() && text !== 'far').length, 4 * say.join(' ').split(' ').length, `${wide} wide: ${said(page)}`)
+  }
+})
+test('headings that lean over one another are all in the file; words nobody could look for are named', async () => {
+  const heading = (i, more) => like(`h${i}`, { text: `Heading${i} customer onboarding and support`, xPos: i * 30, yPos: 0, width: 300, height: 24, fontSize: 14, pageId: undefined, link: undefined, rotate: { rotationAngle: -45 }, ...more })
+  const { read: [page], warnings } = await made('leaning', { options: { name: 'H' }, nodes: Array.from({ length: 12 }, (_, i) => heading(i)) })
+  assert.equal(page.runs.filter(({ text }) => text.startsWith('Heading')).length, 12, said(page))
+  assert.ok(!warnings.some((one) => /part of the picture/.test(one)))
+  // (nine texts through one another: six are looked for in turns)
+  const heap = await made('heap', { options: { name: 'H' }, nodes: Array.from({ length: 9 }, (_, i) => heading(i, { xPos: i * 3, yPos: i * 3, rotate: undefined, backgroundOpacity: 0 })) })
+  assert.ok(heap.read[0].runs.length > 0)
+  assert.ok(heap.warnings.includes('Some words in this PDF are part of the picture: they cannot be selected, searched or read aloud.'), heap.warnings.join())
+})
+test('a word is there by its own ink: a neighbor\'s never speaks for it, and where nobody can tell it is left out and said', () => {
+  const run = (text, x, y) => ({ text, x, y, width: 40, height: 12.5, size: 10, base: 10, angle: 0 }), wide = 60, tall = 60, scale = 1
+  const dots = (rows) => { const data = new Uint8Array(wide * tall * 3); for (const [y, long = 28] of rows.map((row) => [row].flat())) data.fill(255, (y * wide + 12) * 3, (y * wide + 12 + long) * 3); return { data, width: wide, height: tall } }
+  const look = (lines, rows) => { const { turns: [turn] } = wordTurns([{ id: 'n', lines }]), { seen, doubt } = seenIn(turn, dots([]), dots(rows), { wide, tall, scale }); return [seen.flatMap(([, note]) => note.lines.flat().map(({ text }) => text)), doubt] }
+  const under = (step) => [[run('upper', 10, 10)], [run('lower', 10, 10 + step)]]
+  assert.deepEqual(look(under(12), [12, 15, 17, 18]), [['upper'], false])
+  assert.deepEqual(look(under(12), [12, 15, 17, 18, [22, 5], [23, 4]]), [['upper'], false], 'a tail of the line above, in the box of the line below')
+  assert.deepEqual(look(under(12), [15, 17, 27, 29]), [['upper', 'lower'], false])
+  // lines set half over one another: the ink may be either's
+  assert.deepEqual(look(under(3), [12, 13, 14, 15, 16, 17, 18, 19, 20]), [[], true])
+})
+test('pages are counted, not the runs of them', () => {
+  assert.equal(pagesSaid([1, 3, 4, 6, 7, 8]), '1, 3, 4, 6 to 8')
+  assert.equal(pagesSaid([1, 3, 5, 7, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]), '1, 3, 5, 7, 9 and 10 more')
 })
 test('a line\'s label is among the words of a drawing without pages', async () => {
   const box = (id, xPos, text) => ({ options: { id, text, xPos, yPos: 0, width: 160, height: 80, vectorPath: 'rectangle', fontSize: 16 }, relationships: { associations: id === 'a' ? [{ id: 'l1', childId: 'b', parentId: 'a', lineLabel: 'sends', labelText: 'sends', label: 'sends' }] : [] } })
@@ -193,6 +237,15 @@ test('a design\'s PDF has its own pages, each at its true size, in the order the
   assert.ok(Math.abs(name.at[4] - 305 * 0.75) < 2, 'where it is on the page')
   assert.equal(warnings[0], 'This PDF has the design\'s 2 pages, each at its true size: 8.5 x 11 in.')
   assert.deepEqual(designSheets(two.nodes).sheets.map(({ frame }) => frame.x), readPages(two.nodes).map(({ box }) => box.x))
+})
+test('a poster is larger than one picture may be: it comes a little less sharp, alone or beside another', async () => {
+  const paper = PAGES.resume.slate.nodes.find(({ options }) => options.page).options
+  for (const [w, h] of [[18, 24], [24, 36]]) for (const count of [1, 2]) {
+    const nodes = Array.from({ length: count }, (_, i) => [{ options: { ...structuredClone(paper), id: `p${i}`, page: { unit: 'in', w, h }, xPos: i * 4000, yPos: 0, width: w * 96, height: h * 96 } }, like(`t${i}`, { text: `Poster ${i}`, fontSize: 40, xPos: i * 4000 + 200, yPos: 200, width: 900, height: 120, pageId: `p${i}`, rotate: undefined, link: undefined })]).flat()
+    const { read, pages, width, height } = await made(`poster-${w}x${h}-${count}`, { options: { name: 'P' }, nodes })
+    assert.deepEqual([pages, width, height], [count, w * 72, h * 72])
+    read.forEach((page, i) => assert.equal(said(page), `Poster ${i}`))
+  }
 })
 test('one loose note beside a design leaves its pages as they are, and the answer names what is not in the file', async () => {
   const two = twoPages(), beside = await made('beside', { ...two, nodes: [...two.nodes, loose('sticky', 'Ask Ana first', 3000)] })

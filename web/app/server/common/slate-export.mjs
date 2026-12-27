@@ -204,8 +204,11 @@ export function drawableScale(bounds, scale) {
 /** The file name's size word for the scale actually drawn: '' at 1x (or a size between), '2x', '4x'. */
 export const scaleSuffix = (s) => (Number.isInteger(s) && s > 1 ? `${s}x` : '')
 
-/** Pages whose pictures together stay inside PDF_PIXEL_BUDGET: each drawn a little less sharp if not. */
-export function withinPixelBudget(pages, budget = PDF_PIXEL_BUDGET) {
+/** Pages whose pictures are each no larger than one may be, and together stay inside PDF_PIXEL_BUDGET: drawn a little less sharp if not. */
+export function withinPixelBudget(asked, budget = PDF_PIXEL_BUDGET) {
+  const most = MAX_PICTURE_PIXELS * 0.999 // (a side is rounded to whole pixels)
+  const over = ({ frame, pixelScale }) => frame.width * frame.height * pixelScale ** 2 > most
+  const pages = asked.some(over) ? asked.map((page) => (over(page) ? { ...page, pixelScale: Math.sqrt(most / (page.frame.width * page.frame.height)) } : page)) : asked
   const total = pages.reduce((sum, page) => sum + page.frame.width * page.pixelScale * page.frame.height * page.pixelScale, 0)
   if (total <= budget) return pages
   const k = Math.sqrt(budget / total)
@@ -266,27 +269,33 @@ async function drawPages(drawn, pages, opts) {
   return pictures
 }
 
+const numbersOf = (pages, which) => pages.flatMap((page, i) => (which(page) ? [i + 1] : []))
 /**
  * The file with its words, or as it is without them when they cannot be written or make it too large → { bytes, without: the
- * numbers of the pages that have their picture alone }.
+ * numbers of the pages that have their picture alone, partly: of those that hold some of their words }.
  */
 async function wordedPdf(worded, pictures, about) {
   if (worded.some(({ words, links }) => words?.length || links?.length)) {
-    try { return { bytes: sized(await picturesToPdf(worded, about)), without: worded.flatMap(({ words }, i) => (words ? [] : [i + 1])) } } catch { /* without them, then */ }
+    try { return { bytes: sized(await picturesToPdf(worded, about)), without: numbersOf(worded, ({ words }) => !words), partly: numbersOf(worded, ({ words, partly }) => words && partly) } } catch { /* without them, then */ }
   }
-  const every = worded.every(({ words }) => words && !words.length) // (nothing on them to read)
-  return { bytes: sized(await picturesToPdf(pictures, about)), without: every ? [] : pictures.map((_, i) => i + 1) }
+  const every = worded.every(({ words, partly }) => words && !words.length && !partly) // (nothing on them to read)
+  return { bytes: sized(await picturesToPdf(pictures, about)), without: every ? [] : numbersOf(pictures, () => true), partly: [] }
 }
 
-/** What a PDF says of its pages whose words are only in their picture: a file nobody can search or hear read is never handed over in silence. */
-function pictureWarnings(without, pages, picture) {
-  const read = (picture.nodes ?? []).some((node) => node.text && node.textOpacity !== 0) || (picture.lines ?? []).some(({ label }) => label)
-  if (!without.length || !read) return []
+/** The pages of a list, as they are said: "2, 5 to 9 and 4 more", the pages counted. */
+export function pagesSaid(pages) {
   const runs = []
-  for (const page of without) { if (runs.at(-1)?.[1] === page - 1) runs.at(-1)[1] = page; else runs.push([page, page]) }
-  const names = runs.map(([from, to]) => (from === to ? `${from}` : to === from + 1 ? `${from}, ${to}` : `${from} to ${to}`))
-  const where = without.length === pages ? 'in this PDF' : `on page${without.length > 1 ? 's' : ''} ${some(names)}`
-  return [`The words ${where} are part of the picture: they cannot be selected, searched or read aloud.`]
+  for (const page of pages) { if (runs.at(-1)?.[1] === page - 1) runs.at(-1)[1] = page; else runs.push([page, page]) }
+  const names = runs.slice(0, 5).map(([from, to]) => (from === to ? `${from}` : to === from + 1 ? `${from}, ${to}` : `${from} to ${to}`))
+  const more = runs.slice(5).reduce((sum, [from, to]) => sum + to - from + 1, 0)
+  return `${names.join(', ')}${more ? ` and ${more} more` : ''}`
+}
+/** What a PDF says of its pages whose words, or some of them, are only in their picture: a file nobody can search or hear read is never handed over in silence. */
+function pictureWarnings({ without = [], partly = [] }, pages, picture) {
+  const read = (picture.nodes ?? []).some((node) => node.text && node.textOpacity !== 0) || (picture.lines ?? []).some(({ label }) => label)
+  if (!read) return []
+  const where = (some) => (some.length === pages ? 'in this PDF' : `on page${some.length > 1 ? 's' : ''} ${pagesSaid(some)}`)
+  return [[without, 'The words'], [partly, 'Some words']].flatMap(([some, which]) => (some.length ? [`${which} ${where(some)} are part of the picture: they cannot be selected, searched or read aloud.`] : []))
 }
 
 /**
@@ -371,8 +380,8 @@ export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layo
     const pictures = await drawPages(drawn, budgeted, { ...draw, over: bounds })
     warnings.push(...wordlessWarnings(picture))
     const worded = !design && pages.length > MOST_TILES_WITH_WORDS ? pictures : await withWords(picture, pictures, pages, drawn, { render, deadline, now, over: bounds, linkOf })
-    const { bytes, without } = await wordedPdf(worded, pictures, { title: name || 'Slate', date })
-    return { bytes, mimeType: MIME.pdf, fileName: exportFileName(name, shareId, 'pdf'), pages: pages.length, width: pages[0].size[0], height: pages[0].size[1], warnings: [...warnings, ...slowWarnings(drawn), ...pictureWarnings(without, pages.length, picture), ...leftOutWarnings(picture, link, { slow: drawn.left })] }
+    const { bytes, ...wordless } = await wordedPdf(worded, pictures, { title: name || 'Slate', date })
+    return { bytes, mimeType: MIME.pdf, fileName: exportFileName(name, shareId, 'pdf'), pages: pages.length, width: pages[0].size[0], height: pages[0].size[1], warnings: [...warnings, ...slowWarnings(drawn), ...pictureWarnings(wordless, pages.length, picture), ...leftOutWarnings(picture, link, { slow: drawn.left })] }
   } catch (error) {
     throw renderProblem(error)
   }

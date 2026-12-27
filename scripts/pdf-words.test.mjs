@@ -76,6 +76,14 @@ test('blocks that lie over one another, and many of them, end in one order', () 
   assert.equal(new Set(inReadingOrder(many).map((one) => one.id)).size, 400)
   assert.ok(performance.now() - started < 2000, 'a full page is put in order at once')
 })
+test('two columns under a long plain list are read one after the other, however long the list is', () => {
+  const box = (id, x, y, width) => ({ id, x, y, width, height: 18, line: 18 })
+  for (const rows of [150, 200, 1480]) {
+    const under = [...Array.from({ length: 8 }, (_, i) => box(`L${i}`, 0, rows * 30 + i * 40, 250)), ...Array.from({ length: 6 }, (_, i) => box(`R${i}`, 320, rows * 30 + 13 + i * 52, 250))]
+    const order = inReadingOrder([...Array.from({ length: rows }, (_, i) => box(`r${i}`, 0, i * 30, 600)), ...under]).map(({ id }) => id)
+    assert.deepEqual(order.slice(rows), under.map(({ id }) => id), `after ${rows} rows`)
+  }
+})
 test('a list of 1,500 notes in three columns is put in order in few steps, each a short one', () => {
   const list = Array.from({ length: 1500 }, (_, i) => ({ id: i, x: (i % 3) * 220, y: Math.floor(i / 3) * 120, width: 180, height: 80, line: 18 }))
   let steps = 0, out

@@ -3,6 +3,7 @@
 // gradient) means the same thing in each.
 const ACROSS = 2000 // the renderer goes through its letters again for each square of this many points (set-text.mjs passesOver)
 const MOST_DOTS = 12e6
+const HEAVY = 1.5e6 // with more letters of SVG than this, going through all of them again takes longer than starting once more: such a sheet is one square high
 
 /** Drawings by the sheet they go on, in their order: [{ width, height, at: [{ ...drawing, x, y }] }]. */
 export function sheetsOf(drawings, { mostBytes }) {
@@ -11,7 +12,8 @@ export function sheetsOf(drawings, { mostBytes }) {
   for (const drawing of drawings) {
     const { svg, width, height } = drawing
     if (x && x + width > ACROSS) { x = 0; y += tall; tall = 0 }
-    if (!sheet || Math.max(sheet.width, x + width) * Math.max(sheet.height, y + height) > MOST_DOTS || bytes + svg.length > mostBytes) {
+    const again = sheet?.at.length && y + height > ACROSS && bytes + svg.length > HEAVY
+    if (!sheet || again || Math.max(sheet.width, x + width) * Math.max(sheet.height, y + height) > MOST_DOTS || bytes + svg.length > mostBytes) {
       sheet = { width: 0, height: 0, at: [] }
       sheets.push(sheet)
       x = 0; y = 0; tall = 0; bytes = 0

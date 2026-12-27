@@ -15,6 +15,7 @@ import { extname, join, normalize, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DESIGN_STARTERS } from '../web/app/imports/api/common/library-designs/index.mjs'
 import { librarySlateContent } from '../web/app/server/library/slate-pack.mjs'
+import { COUNT, covered, SAID, told } from './fixtures/design-pdf/covered.mjs'
 import * as PAGES from './fixtures/design-pdf/pages.mjs'
 import { readPdf } from './pdf-words-read.mjs'
 
@@ -179,6 +180,16 @@ test('a word nobody can see is not in the file: an answer under a card, words in
   expect(text).not.toContain('forty-two')
   expect(text).not.toContain('Answer')
   expect(text).not.toContain('Keywords')
+})
+
+test('small words on a poster, some of them covered: beside, under or above the words that are seen, level and turned', async ({ page }) => {
+  const paper = PAGES.resume.slate.nodes.find(({ options }) => options.page).options, cases = [...Object.keys(SAID).map((kind) => [kind, 0]), ['the second line', -30]].flatMap(([kind, angle]) => [14, 8].map((fontSize) => ({ kind, angle, fontSize })))
+  const nodes = (await Promise.all(cases.map(async ({ kind, angle, fontSize }, i) => [
+    { options: { ...structuredClone(paper), id: `p${i}`, page: { unit: 'in', w: 24, h: 36 }, xPos: i * 3000, yPos: 0, width: 2304, height: 3456 } },
+    ...await covered(kind, { angle, fontSize, name: `c${i}-`, x: i * 3000 + 200, y: 300, more: { pageId: `p${i}` } }),
+  ]))).flat()
+  const { read } = await made(page, 'covered', { options: { name: 'C' }, nodes })
+  expect(read.map((one, i) => [Object.values(cases[i]).join(' '), ...told([one])])).toEqual(cases.map((one) => [Object.values(one).join(' '), 2 * COUNT, []]))
 })
 
 test('a heading that runs past the edge of its page: the words on the page are in the file, those cut off are not', async ({ page }) => {

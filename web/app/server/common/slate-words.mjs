@@ -2,7 +2,7 @@
 // every line out itself (note-fonts.mjs), so a word's place is known without a browser. Which of them are seen, their order
 // and their links are the browser's rules (imports/api/common/design/page-words.mjs).
 import { validBox } from '../../imports/api/common/export-layout.mjs'
-import { across, around, seenIn, seenScale, wordSteps, wordTurns } from '../../imports/api/common/design/page-words.mjs'
+import { across, around, seenIn, wordSteps, wordTurns, wordViews } from '../../imports/api/common/design/page-words.mjs'
 import { lettersOf, RIGHT_TO_LEFT } from './letters.mjs'
 import { noteFont } from './note-fonts.mjs'
 import { visualPieces } from './set-text.mjs'
@@ -39,7 +39,7 @@ function runsOf(text, font, { x, y, size, spacing = 0, wide = null, put, k = 1, 
   return parts.map((part) => {
     const width = widths.get(part) * stretch, at = put(pen, y - size)
     pen += width
-    return { text: part, x: at.x, y: at.y, width: width * k, height: size * 1.25 * k, size: size * k, angle }
+    return { text: part, x: at.x, y: at.y, width: width * k, height: size * 1.25 * k, size: size * k, base: size * k, angle }
   }).filter((run) => run.width > 0)
 }
 
@@ -85,8 +85,8 @@ function silent(picture, items) {
 }
 
 /**
- * The words and links of a file's pages: [{ words, links }], {} for a page whose words cannot be read or looked for (it then has
- * its picture, as before). pages: slatePages' (frame, place). draw(looks, take): every look at the pages, { picture, frame, width,
+ * The words and links of a file's pages: [{ words, links, partly }], {} for a page whose words cannot be read or looked for (it then has
+ * its picture, as before); partly: some of its words may be seen and are not among them. pages: slatePages' (frame, place). draw(looks, take): every look at the pages, { picture, frame, width,
  * height }, drawn in its order, take(i, { data, width, height }) as each comes. pause: turns() of this server. linkOf(noteId): what a note opens.
  */
 export async function wordsOfPages(picture, pages, { draw, linkOf, pause = async () => {} }) {
@@ -96,15 +96,20 @@ export async function wordsOfPages(picture, pages, { draw, linkOf, pause = async
     try {
       const { frame } = page
       if (!validBox(frame)) return null
-      const { width: wide, height: tall } = frame, scale = seenScale(wide, tall, largest), notes = pictureWords(picture, frame)
+      const { width: wide, height: tall } = frame, notes = pictureWords(picture, frame)
       const count = notes.reduce((sum, { lines }) => sum + lines.reduce((all, runs) => all + runs.length, 0), 0)
       if (count > room) return null
       room -= count
-      const size = { width: Math.max(1, Math.round(wide * scale)), height: Math.max(1, Math.round(tall * scale)) }
-      const one = { page, notes, size, seen: new Map(), whole: null, left: 0, at: { wide, tall, scale } }
-      for (const turn of notes.length ? [null, ...wordTurns(notes)] : []) {
-        looks.push({ one, turn, picture: turn ? silent(picture, new Set(turn.map(({ note }) => note.item))) : picture, frame, ...size })
-        one.left += 1
+      const { views, over } = wordViews(notes, { wide, tall, most: largest })
+      const one = { page, notes, wide, tall, seen: new Map(), doubt: over.length > 0, views: [] }
+      for (const { notes: some, ...at } of views) {
+        const size = { width: Math.max(1, Math.round(at.width * at.scale)), height: Math.max(1, Math.round(at.height * at.scale)) }
+        const view = { one, size, whole: null, found: [], left: 0, at: { ...at, wide, tall } }, { turns, over: late } = wordTurns(some)
+        const part = { x: frame.x + at.x, y: frame.y + at.y, width: at.width, height: at.height }
+        for (const turn of [null, ...turns]) looks.push({ view, turn, picture: turn ? silent(picture, new Set(turn.map(({ note }) => note.item))) : picture, frame: part, ...size })
+        view.left = turns.length + 1
+        one.doubt ||= late.length > 0
+        one.views.push(view)
       }
       return one
     } catch {
@@ -118,20 +123,27 @@ export async function wordsOfPages(picture, pages, { draw, linkOf, pause = async
   }
   for (const page of pages) { read.push(readOne(page)); await pause() }
   await draw(looks, (i, drawn) => {
-    const { one, turn } = looks[i], { size } = one, each = drawn?.data?.length / (size.width * size.height)
+    const { view, turn } = looks[i], { one, size } = view, each = drawn?.data?.length / (size.width * size.height)
     if (drawn?.width !== size.width || drawn?.height !== size.height || (each !== 3 && each !== 4)) return
-    if (!turn) one.whole = drawn
-    else if (one.whole) for (const [note, left] of seenIn(turn, one.whole, drawn, one.at)) one.seen.set(note, left)
-    else return
-    one.left -= 1
-    if (!one.left) one.whole = null
+    if (!turn) view.whole = drawn
+    else if (view.whole) {
+      const { seen, doubt } = seenIn(turn, view.whole, drawn, view.at)
+      view.found.push(...seen)
+      one.doubt ||= doubt
+    } else return
+    view.left -= 1
+    if (view.left) return
+    for (const [note, left] of view.found) one.seen.set(note, left)
+    view.whole = null
   })
   const laid = async (one) => {
-    // (a page one of whose looks is missing goes without: nobody knows which of its words are seen)
-    if (!one || one.left) return {}
+    // (where a look is missing nobody knows which of the words are seen: they stay out, and the page goes without when that is all of them)
+    const missing = one?.views.filter((view) => view.left).length
+    if (!one || (one.notes.length && missing === one.views.length)) return {}
     try {
-      const { page, at: { wide, tall } } = one
-      return await inTurns(wordSteps(one.notes.filter((note) => one.seen.has(note)).map((note) => one.seen.get(note)), { wide, tall, place: page.place ?? { x: 0, y: 0, width: page.size[0], height: page.size[1] }, linkOf }), pause)
+      const { page, wide, tall } = one
+      const words = await inTurns(wordSteps(one.notes.filter((note) => one.seen.has(note)).map((note) => one.seen.get(note)), { wide, tall, place: page.place ?? { x: 0, y: 0, width: page.size[0], height: page.size[1] }, linkOf }), pause)
+      return { ...words, ...((one.doubt || missing > 0) && { partly: true }) }
     } catch {
       return {}
     }

@@ -1138,13 +1138,12 @@ test('others are answered between the pages of a file too', async () => {
 })
 
 test('others are answered while a large slate is drawn, and the drawing is the one made at once', async () => {
-  const picture = longSlate(200)
+  const picture = longSlate(400) // (200 are drawn within one turn by a machine that is warm)
   let answered = 0
   let over = false
   const others = () => { answered += 1; if (!over) setImmediate(others) }
   setImmediate(others)
-  const made = await exportSlateFile(picture, { format: 'svg' })
-  over = true
+  const made = await exportSlateFile(picture, { format: 'svg' }).finally(() => { over = true })
   assert.ok(answered > 1, `${answered} others answered`)
   assert.equal(Buffer.from(made.bytes).toString(), slateSvg(picture, { frame: pictureBounds(picture) }))
 })
