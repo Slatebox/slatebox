@@ -21,6 +21,7 @@ import { loadSlate } from './slate-access.mjs'
 import { boardIdInput, shareIdInput } from './slate-schemas.mjs'
 import { slateTarget } from '../audit/action-specs.mjs'
 import { MAIN_BOARD, slateAsBoard } from '../../imports/api/common/slate-boards.mjs'
+import { forEqualWords } from '../../imports/api/common/learn/opaque-chips.mjs'
 import { scoreText } from '../../imports/api/common/learn/quiz.mjs'
 import { learnerOf } from '../learn/attempts.mjs'
 
@@ -250,7 +251,7 @@ export const learnSubmit = defineAction({
         const { keys, rev } = await learn.keys.boardKeys(slate._id, boardId)
         const missing = rule.questions.filter((question) => !keys[question.keyRef])
         if (missing.length) throw problem(409, 'no_key', 'This check has no answers kept for ' + missing.length + (missing.length === 1 ? ' question' : ' questions') + ' yet. Ask someone who can edit the slate to set them.')
-        const grade = asInvalid(() => gradeQuiz(board, attempt.placements ?? [], keys))
+        const grade = asInvalid(() => gradeQuiz(board, attempt.placements ?? [], forEqualWords(board, keys, attempt.placements)))
         return { ...grade, keyRev: rev }
       })
       // a check that is a course step counts toward the learner's progress (Learn U3)

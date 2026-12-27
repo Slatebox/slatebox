@@ -21,6 +21,7 @@
 import { axisAnswerCards, axisFraction, gradeResponse as engineGrade, readResponse as engineRead } from 'slateboxjs/workshops/model'
 import { rankTally } from 'slateboxjs/workshops/rules'
 import { forClient } from '../../imports/api/common/learn/course-compile.mjs'
+import { forEqualWords } from '../../imports/api/common/learn/opaque-chips.mjs'
 import { LearnError } from './keys.mjs'
 
 const fail = (status, code, message, details) => new LearnError(status, code, message, details)
@@ -219,10 +220,11 @@ export function gradeComponent(component, clean, grade = {}) {
   if (!graded(component)) return null
   if (!component.keys) throw fail(409, 'no_key', 'This question can’t be graded just now. Try again later.')
   const response = clean.response || { t: 'placements', placements: clean.placements || [] }
+  const keys = response.t === 'placements' ? forEqualWords(component.model, component.keys, response.placements) : component.keys
   let out
   try {
-    if (response.t === 'placements' && component.model.quiz && grade.quiz && !grade.gradeResponse && !needsResponseGrader(component.model)) out = grade.quiz(component.model, response.placements, component.keys)
-    else out = (grade.gradeResponse || engineGrade)(component.model, response, component.keys)
+    if (response.t === 'placements' && component.model.quiz && grade.quiz && !grade.gradeResponse && !needsResponseGrader(component.model)) out = grade.quiz(component.model, response.placements, keys)
+    else out = (grade.gradeResponse || engineGrade)(component.model, response, keys)
   } catch (error) {
     throw fail(400, 'invalid_request', error?.message || 'That answer can’t be graded on this component.')
   }

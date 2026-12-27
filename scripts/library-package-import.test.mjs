@@ -9,6 +9,8 @@ import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-cou
 import { COURSE_PACK_PREFIX, createCourseStarter, seedCoursePack } from '../web/app/server/learn/course-pack.mjs'
 import { cleanEntry, createCourseImporter, createCourseSource } from '../web/app/server/learn/course-import.mjs'
 import { coursePackContent } from '../web/app/server/learn/course-pack.mjs'
+import { quizBoardByPlace } from '../web/app/imports/api/common/learn/quiz.mjs'
+import { GROUP_TYPES } from '../web/app/imports/api/common/learn/course-script.mjs'
 import { buildPackage, canonicalDigest } from '../web/app/server/library/package.mjs'
 import { packageOpenToAnyone } from '../web/app/server/library/package-import.mjs'
 import { LEFT_OUT } from '../web/app/imports/api/common/left-out.mjs'
@@ -201,6 +203,58 @@ test('a course goes out only as the source of the version published: never a bui
   plainEdited.steps[0].title = 'An unpublished change'
   assert.ok(await createCourseSource({ secrets: none, drafts: draftOf(plainEntry), courses: [] })(item, plainVersion))
   assert.equal(await createCourseSource({ secrets: none, drafts: draftOf(plainEdited), courses: [] })(item, plainVersion), null)
+})
+
+// a course version as servers stored it while a check's chips were named by their place: [content, answers]
+function storedBefore(entry) {
+  const { content, secrets } = structuredClone(coursePackContent(entry))
+  for (const step of entry.steps) {
+    const questions = step.kind === 'check' ? step.questions.filter((q) => !Object.hasOwn(GROUP_TYPES, String(q.type))).map(({ factId: _f, ...q }) => q) : []
+    if (!questions.length) continue
+    const { workshop, keys } = quizBoardByPlace({ title: step.title, mode: 'graded', questions })
+    content.steps[step.stepId].slate.creative.model.workshop = workshop
+    secrets.keys[step.stepId] = keys
+  }
+  return [content, secrets]
+}
+
+test('a course brought in before its chips were named by their words still goes out as a package; one changed since does not', async () => {
+  const slug = 'mine', item = { _id: 'c1', kind: 'course', origin: 'imported', slug, provenance: { draftId: 'd1' } }
+  const source = (doc, draft) => createCourseSource({ secrets: { findOne: async () => doc }, drafts: draft && { findOne: async () => ({ entry: draft }) }, courses: [] })
+  let changed = 0
+  for (const course of LIBRARY_COURSES) {
+    const entry = cleanEntry(course), [content, secrets] = storedBefore({ ...entry, slug }), version = { n: 1, content }, today = coursePackContent({ ...entry, slug })
+    if (JSON.stringify(content) !== JSON.stringify(today.content)) changed++
+    assert.ok(await source({ ...secrets, entry })(item, version), `${course.slug}: as it was brought in`)
+    assert.ok(await source({ ...today.secrets, entry })(item, { n: 1, content: today.content }), `${course.slug}: brought in today`)
+  }
+  assert.ok(changed >= 15, `${changed} were stored otherwise`)
+  // the author's draft, edited after it was published: told apart by its words, by its answers, whichever way it was stored
+  const entry = cleanEntry(LIBRARY_COURSES.find((one) => one.steps.some((step) => step.kind === 'check' && step.questions.some((q) => q.type === 'order'))))
+  const edited = (change) => { const draft = structuredClone(entry); change(draft.steps.flatMap((step) => (step.kind === 'check' ? step.questions : []))); return draft }
+  const drafts = {
+    'another turn': edited((all) => all.find((q) => q.type === 'order').items.reverse()),
+    'another word': edited((all) => { all.find((q) => q.type === 'order').items[0] += ' again' }),
+    'another right choice': edited((all) => { const q = all.find((one) => one.type === 'single'); q.answer = q.choices.find((c, i) => c !== q.answer && i !== q.answer) }),
+  }
+  const now = coursePackContent({ ...entry, slug }), before = storedBefore({ ...entry, slug })
+  for (const [when, content, secrets] of [['before', ...before], ['now', now.content, now.secrets]]) {
+    assert.ok(await source(secrets, entry)(item, { n: 1, content }), `${when}: the draft as published`)
+    for (const [what, draft] of Object.entries(drafts)) assert.equal(await source(secrets, draft)(item, { n: 1, content }), null, `${when}: ${what}`)
+  }
+})
+
+test('two chips of the same words, or of words that differ in capitals only, never make a course look changed', async () => {
+  const entry = cleanEntry(LIBRARY_COURSES.find((one) => one.steps.some((step) => step.kind === 'check' && step.questions.some((q) => q.type === 'match'))))
+  const q = entry.steps.flatMap((step) => (step.kind === 'check' ? step.questions : [])).find((one) => one.type === 'match')
+  const [x, y] = q.targets, slug = 'mine', item = { _id: 'c1', kind: 'course', origin: 'user', slug, provenance: { draftId: 'd1' } }
+  for (const words of [['Lab', 'Lab'], ['Lab', 'lab']]) {
+    q.pairs = [{ item: words[0], target: x }, { item: words[1], target: y }]
+    for (let i = 0; i < 12; i++) {
+      const { content, secrets } = coursePackContent({ ...entry, slug })
+      assert.ok(await createCourseSource({ secrets: { findOne: async () => secrets }, drafts: { findOne: async () => ({ entry }) }, courses: [] })(item, { n: 1, content }), `${words}, time ${i + 1}`)
+    }
+  }
 })
 
 test('an import too large is refused before any of its pictures is stored, and spends nothing', async () => {

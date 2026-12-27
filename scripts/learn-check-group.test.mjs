@@ -42,11 +42,10 @@ const COMPONENTS = Object.fromEntries(Object.entries(PACKED).map(([slug, p]) => 
 const eraChecks = (slug) => [...COMPONENTS[slug].values()].filter((c) => c.kind === 'eraCheck')
 const gateOf = (slug, componentId) => PACKED[slug].content.tour.steps.find((s) => s.gate?.component === componentId).gate
 
-async function world() {
+async function world(courses = Object.values(COURSES)) {
   const now = () => Date.parse('2026-12-04T12:00:00Z')
   const items = libraryCollection(); const versions = libraryCollection(); const events = libraryCollection(); const secrets = libraryCollection()
   let n = 0
-  const courses = Object.values(COURSES)
   await seedCoursePack({ items, versions, events, secrets, newId: () => 'e' + (n += 1), now, courses })
   const svc = createEnrollments({
     enrollments: libraryCollection(), responses: libraryCollection(), items, versions, secrets,
@@ -214,6 +213,20 @@ for (const ec of eraChecks('security-awareness')) {
 for (const ec of eraChecks('ai-2010-2026')) {
   test(`owner's sequence on the AI course ${ec.stepId}: wrong, Submit, Try again, all right, Next unlocks`, () => ownerSequence('ai-2010-2026', ec))
 }
+
+test('an era check with two chips of the same words is passed whichever lies in which of their columns', async () => {
+  const course = structuredClone(entry('security-awareness')), same = { type: 'match', prompt: 'Match each.', targets: ['X', 'Y'], pairs: [{ item: 'Lab', target: 'X' }, { item: 'Lab', target: 'Y' }] }
+  course.steps.find((step) => step.stepId === 'check-phishing').questions = [same]
+  const { content, secrets } = packCompiled(compiled(course)), ec = [...componentsOf(content, secrets).values()].find((c) => c.stepId === 'ec-check-phishing')
+  const svc = await world([course]), itemId = ITEM('security-awareness'), [one, two] = ec.model.quiz.questions[0].cards
+  for (const [who, lanes, correct] of [['ada', ['c1', 'c2'], true], ['ben', ['c2', 'c1'], true], ['cy', ['c1', 'c1'], false]]) {
+    const person = { kind: 'person', userId: who, tokenId: null, scopes: [] }
+    await svc.enroll(person, { itemId })
+    const placements = [one, two].map((cardId, i) => ({ cardId, laneId: lanes[i], index: 0 }))
+    const out = await svc.respond(person, { itemId, stepId: ec.stepId, componentId: ec.id, answer: { placements } })
+    assert.equal(out.result?.correct ?? out.correct, correct, `${lanes}: ${JSON.stringify(out).slice(0, 300)}`)
+  }
+})
 
 test('the AI and Security era checks are the ones the owner named', () => {
   assert.deepEqual(eraChecks('ai-2010-2026').map((c) => c.stepId), ['c-check-era-1', 'c-check-era-2', 'c-check-era-3'])

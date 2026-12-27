@@ -30,6 +30,7 @@
 // the learner opens the course in the player (migratedFrom), and the copy stays the learner's own project.
 import { deriveProgress, percentOf, passMarkOf, MOMENT_READ_SECONDS } from '../../imports/api/common/learn/course-model.mjs'
 import { ANSWER_KINDS, gradeAnswer, readAnswer, resultsSummary, scriptFromCourse } from '../../imports/api/common/learn/course-script.mjs'
+import { forEqualWords } from '../../imports/api/common/learn/opaque-chips.mjs'
 import { LearnError } from './keys.mjs'
 import { learnerOf } from './attempts.mjs'
 import { mergeFacts } from './progress.mjs'
@@ -318,7 +319,7 @@ export function createEnrollments({
     if (!placements) throw fail(400, 'invalid_request', 'Answer every question you can, then submit.')
     let checked
     try { checked = grade.read(board, placements) } catch (error) { throw fail(400, 'invalid_request', error?.message || 'Those answers don’t fit this check.') }
-    return recordCheckAttempt({ item, version, course, doc, learner, via, at, pathStepId, placements: checked, grader: (attempt) => grade.quiz(board, attempt.placements, keys) })
+    return recordCheckAttempt({ item, version, course, doc, learner, via, at, pathStepId, placements: checked, grader: (attempt) => grade.quiz(board, attempt.placements, forEqualWords(board, keys, attempt.placements)) })
   }
 
   // One graded attempt at a path check (learnAttempts, slot '<itemId>.<stepId>'), then the learner's best on their

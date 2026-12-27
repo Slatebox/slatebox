@@ -69,7 +69,7 @@ export function opaqueChips(workshop, keys = {}, { inTurn = (ids) => ids, tray =
     let k = 0
     cards = cards.map((one) => (mine.has(one.id) ? { ...card.get(names[k]), id: names[k++] } : one))
   }
-  const same = cards.every((one, i) => one.id === workshop.cards[i].id) && [...sorted].every(([stage, names]) => names.every((name, i) => name === stage.cards[i]))
+  const same = [...rename].every(([id, name]) => id === name) && cards.every((one, i) => one.id === workshop.cards[i].id) && [...sorted].every(([stage, names]) => names.every((name, i) => name === stage.cards[i]))
   if (!named.length || same) return { workshop, keys }
   const nameOf = (id) => rename.get(id) ?? id, out = {}
   for (const [ref, key] of Object.entries(keys)) {
@@ -79,4 +79,48 @@ export function opaqueChips(workshop, keys = {}, { inTurn = (ids) => ids, tray =
   }
   const questions = workshop.quiz.questions.map((stage) => (sorted.has(stage) ? { ...stage, cards: sorted.get(stage) } : stage))
   return { workshop: { ...workshop, cards, quiz: { ...workshop.quiz, questions } }, keys: out }
+}
+
+/**
+ * The answers to grade one learner's placements by. Two chips of a question that look the same are one to whoever answers, so
+ * the columns the two belong in are dealt out as the learner filled them. The same keys when no two look the same.
+ */
+export function forEqualWords(workshop, keys, placements) {
+  const lies = new Map((placements || []).map((one) => [one.cardId, one.laneId])), out = { ...keys }
+  const face = new Map((workshop?.cards || []).map(({ id, laneId: _lane, ...card }) => [id, JSON.stringify(card)]))
+  let dealt = false
+  for (const question of (workshop?.behaviour?.rules || []).find((rule) => rule.kind === 'answer')?.questions || []) {
+    const key = keys?.[question.keyRef], field = question.type === 'match' ? 'pairs' : question.type === 'sort' ? 'lanes' : null
+    if (!field || !key?.[field]) continue
+    const lanes = { ...key[field] }, ids = [...face.keys()].filter((id) => Object.hasOwn(lanes, id))
+    for (const look of new Set(ids.map((id) => face.get(id)))) {
+      const same = ids.filter((id) => face.get(id) === look), left = same.map((id) => lanes[id])
+      if (new Set(left).size < 2) continue
+      // first every chip that lies in one of their columns, then the others in turn
+      const rest = same.filter((id) => {
+        const at = left.indexOf(lies.get(id))
+        if (at < 0) return true
+        lanes[id] = left.splice(at, 1)[0]
+        return false
+      })
+      rest.forEach((id, i) => { lanes[id] = left[i] })
+      dealt = true
+    }
+    out[question.keyRef] = { ...key, [field]: lanes }
+  }
+  return dealt ? out : keys
+}
+
+/**
+ * A check's board and its answers with nothing left of how its chips came to be named, so that two of them can be compared:
+ * the board under names made of its words alone, and each answer in the words of its chips.
+ */
+export function inWords(workshop, keys = {}) {
+  const label = new Map((workshop?.cards || []).map((card) => [card.id, String(card.label || '')])), of = (id) => label.get(id) ?? id
+  const byWords = (a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1)
+  const answers = Object.fromEntries(Object.entries(keys).map(([ref, key]) => {
+    if (Array.isArray(key?.order)) return [ref, { ...key, order: key.order.map(of) }]
+    return [ref, key?.pairs ? { ...key, pairs: Object.entries(key.pairs).map(([id, lane]) => [of(id), lane]).sort(byWords) } : key]
+  }))
+  return { workshop: opaqueChips(workshop, {}, { inTurn: (ids) => [...ids].sort((a, b) => byWords(of(a), of(b))) }).workshop, answers }
 }

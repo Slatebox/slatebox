@@ -12,7 +12,8 @@ import { createLearnAttempts } from '../web/app/server/learn/attempts.mjs'
 import { answerKeysOf } from '../web/app/server/learn/split.mjs'
 import { createComponentDrafts } from '../web/app/server/library/component-draft.mjs'
 import { buildQuizBoard, splitAnswerKeys } from '../web/app/imports/api/common/learn/quiz.mjs'
-import { fingerprint } from '../web/app/imports/api/common/learn/opaque-chips.mjs'
+import { fingerprint, forEqualWords } from '../web/app/imports/api/common/learn/opaque-chips.mjs'
+import { gradeComponent } from '../web/app/server/learn/component-answers.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
 const { validateWorkshop, readQuizKey, gradeQuiz } = appRequire('slateboxjs/workshops/model')
@@ -278,6 +279,36 @@ test('a learner\'s attempt: private placements, graded on the server, marks and 
   assert.equal(retry.n, 2)
   assert.deepEqual(retry.placements, [])
   assert.deepEqual((await t.run(ben, 'learn.attempts', {})).attempts.map((a) => [a.n, a.state]), [[1, 'submitted'], [2, 'open']])
+})
+
+test('two chips of the same words are graded alike: whichever lies in which of their columns, the answer is right', async () => {
+  const targets = ['X', 'Y', 'Z'], pairs = [{ item: 'Lab', target: 'X' }, { item: 'Lab', target: 'Y' }, { item: 'Firm', target: 'Z' }]
+  const { workshop, keys } = buildQuizBoard({ title: 'Check', questions: [{ type: 'match', prompt: 'Match each.', targets, pairs }] })
+  const [one, two] = workshop.cards.filter((card) => card.label === 'Lab').map((card) => card.id), firm = workshop.cards.find((card) => card.label === 'Firm').id
+  // where the two of the same words and the third lie → the points, and the marks of the two
+  const plays = [
+    [['c1', 'c2', 'c3'], 3, [true, true]], [['c2', 'c1', 'c3'], 3, [true, true]],
+    [['c1', 'c1', 'c3'], 2, [true, false]], [['c3', 'c1', 'c2'], 1, [false, true]], [['c3', 'c3', 'c1'], 0, [false, false]], [[null, 'c1', 'c3'], 2, [undefined, true]], [['c2', null, 'c3'], 2, [true, undefined]],
+  ]
+  const placed = (lanes) => [one, two, firm].flatMap((cardId, i) => (lanes[i] ? [{ cardId, laneId: lanes[i], index: 0 }] : []))
+  const t = world(), { w } = t, slate = t.slate()
+  slate.creative.model.workshop = workshop
+  await w.deps.learn.keys.set(slate._id, 'main', keys)
+  const ben = t.person('ben')
+  for (const [lanes, score, marks] of plays) {
+    const started = await t.run(ben, 'learn.startAttempt', {})
+    await t.run(ben, 'learn.answer', { attemptId: started.attemptId, rev: started.rev, placements: placed(lanes) })
+    const done = await t.run(ben, 'learn.submit', { attemptId: started.attemptId })
+    assert.deepEqual([done.score, done.max, done.perQuestion[0].marks[one], done.perQuestion[0].marks[two]], [score, 3, ...marks], `on a slate: ${lanes}`)
+    // and in a course: an era check's board
+    const inCourse = gradeComponent({ kind: 'eraCheck', graded: true, model: workshop, keys }, { placements: placed(lanes) }, { quiz: gradeQuiz })
+    assert.deepEqual([inCourse.score, inCourse.perQuestion[0].marks[one], inCourse.perQuestion[0].marks[two]], [score, ...marks], `in a course: ${lanes}`)
+  }
+  // chips that only look alike in part keep their own answers
+  const other = structuredClone(workshop)
+  other.cards.find((card) => card.id === two).label = 'lab'
+  const swapped = forEqualWords(other, keys, placed([keys['k-q1'].pairs[two], keys['k-q1'].pairs[one], 'c3']))
+  assert.equal(gradeQuiz(other, placed([keys['k-q1'].pairs[two], keys['k-q1'].pairs[one], 'c3']), swapped).score, 1)
 })
 
 test('an agent submits over MCP: marks and sentences come back, and the attempt is marked as an agent\'s', async () => {

@@ -15,6 +15,7 @@ import { LIBRARY_COURSES, WALKED_LIBRARY_VERSIONS } from '../../imports/api/comm
 import { checkSize, contentHash } from '../library/snapshot.mjs'
 import { canonicalJson } from '../team-export/format.mjs'
 import { unsafeKeyPath } from '../common/document-keys.mjs'
+import { inWords } from '../../imports/api/common/learn/opaque-chips.mjs'
 import { compiledCourse, compiledRecord, coursePackContent } from './course-pack.mjs'
 import { answerableRecord } from './component-answers.mjs'
 
@@ -22,12 +23,26 @@ const fail = libraryError
 const ENTRY_FIELDS = ['title', 'summary', 'description', 'course', 'steps', 'script']
 // Whether an entry makes exactly a published version: its whole course content (path, steps, slates, script), as the
 // course pack writes it, equal to the version's (its compiled boards aside). Never the script alone: a course with no
-// script, or a builder draft edited since it was published, would otherwise go out as the published version.
-const sameContent = (entry, slug, version) => {
+// script, or a builder draft edited since it was published, would otherwise go out as the published version. The checks
+// are compared in their words (opaque-chips.mjs inWords), since a version may have been stored while their chips had other
+// names, and with their answers where the version's are kept (`keys`, by step): a board says nothing of those.
+const inWordsOf = (content, keys) => {
+  const answers = {}, steps = { ...content.steps }
+  for (const [stepId, step] of Object.entries(steps)) {
+    const board = step?.slate?.creative?.model?.workshop
+    if (!board?.quiz) continue
+    const said = inWords(board, keys?.[stepId])
+    steps[stepId] = { ...step, slate: { ...step.slate, creative: { ...step.slate.creative, model: { ...step.slate.creative.model, workshop: said.workshop } } } }
+    if (keys) answers[stepId] = said.answers
+  }
+  return canonicalJson({ content: { ...content, steps }, answers })
+}
+const sameContent = (entry, slug, version, keys = null) => {
   if (!version?.content) return false
   try {
     const { compiled: _compiled, ...published } = version.content
-    return canonicalJson(coursePackContent({ ...entry, slug }).content) === canonicalJson(published)
+    const now = coursePackContent({ ...entry, slug })
+    return inWordsOf(now.content, keys && now.secrets.keys) === inWordsOf(published, keys)
   } catch {
     return false
   }
@@ -53,7 +68,7 @@ export function createCourseSource({ secrets, drafts = null, courses = [...LIBRA
     if (item?.kind !== 'course' || !version) return null
     const candidates = []
     if (item.origin === 'builtin') candidates.push(...courses.filter((entry) => entry.slug === item.slug))
-    const kept = await secrets.findOne({ _id: `${item._id}:${version.n}` }, { projection: { entry: 1 } })
+    const kept = await secrets.findOne({ _id: `${item._id}:${version.n}` }, { projection: { entry: 1, keys: 1 } })
     if (kept?.entry) candidates.push(kept.entry)
     if (!kept?.entry && drafts && item.provenance?.draftId) {
       const draft = await drafts.findOne({ _id: item.provenance.draftId }, { projection: { entry: 1 } })
@@ -61,7 +76,7 @@ export function createCourseSource({ secrets, drafts = null, courses = [...LIBRA
     }
     for (const entry of candidates) {
       for (const slug of [entry.slug, item.slug, 'draft'].filter(Boolean)) {
-        if (sameContent(entry, slug, version)) return cleanEntry(entry)
+        if (sameContent(entry, slug, version, entry === kept?.entry ? null : kept?.keys)) return cleanEntry(entry)
       }
     }
     return null

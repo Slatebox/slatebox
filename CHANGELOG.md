@@ -206,6 +206,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A picture or a PDF of an older slate no longer has a black background.** When the slate's own background was saved as such a
   gradient, the slate is white, but its picture and its PDF came out black, and a presentation of it stood on the dark page behind
   it. They are white now, like the slate.
+- **In a quiz, two answers with the same words count the same.** When a question had two cards that read alike and belong in different
+  columns, it could be graded wrong although each column had the right card.
 
 ### Added
 
