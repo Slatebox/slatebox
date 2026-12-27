@@ -42,8 +42,9 @@ export function designSheets(nodes) {
   const held = new Set(pages.flatMap((page) => [page.id, ...page.parts.map((part) => part.id)]))
   // (what holds a set of sizes together is not drawn; a note that lies on a page is drawn with it)
   const beside = optionsOf(nodes).filter((o) => !o.isComment && !o.set && !held.has(o.id) && !pages.some((page) => middleIn(o, page.box))).length
-  if (pages.length > MOST_SHEETS || beside > Math.max(REMARKS, held.size - pages.length))
-    return { sheets: null, says: 'This PDF shows the whole slate, with its design. To have the design alone at its true size, choose its page on the slate and press Download.' }
+  const many = pages.length > MOST_SHEETS
+  if (many || beside > Math.max(REMARKS, held.size - pages.length))
+    return { sheets: null, says: `${many ? `This design has ${pages.length} pages, more than the ${MOST_SHEETS} a PDF made here can have, so this PDF shows the whole slate.` : 'This PDF shows the whole slate, with its design.'} To have the design alone at its true size, choose its page on the slate and press Download.` }
   const sizes = [...new Set(pages.map((page) => sizeWords(page.size)))].join(', ')
   return {
     sheets: pages.map((page) => { const [width, height] = pagePoints(page); return { size: [width, height], frame: { ...page.box }, place: { x: 0, y: 0, width, height }, pixelScale: pageScale(page) } }),

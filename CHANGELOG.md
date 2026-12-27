@@ -168,7 +168,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **The PDF of a design holds its words.** They can be selected, searched, copied and read aloud, in the order you read them and in every
   alphabet, and links open. A site that reads resumes finds the text of yours. The page looks as it did.
 - **The PDF an agent makes of a slate holds its words too,** the one you ask Ask Slatebox for and the one saved to Drive. A word
-  that cannot be seen on the page is not in the file.
+  that cannot be seen on the page is not in the file. If a very large file has pages without them, the answer says which.
 - **The PDF you get from Ask Slatebox or an agent has a page for each page of your design,** at its true size. Before, they were all on
   one sheet of paper. Notes beside the design are not in it, and the answer says how many: ask for the whole slate to have everything.
   When the design is only a small part of a slate, the PDF shows the whole slate, and says how to have the design alone.

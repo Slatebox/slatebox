@@ -266,12 +266,27 @@ async function drawPages(drawn, pages, opts) {
   return pictures
 }
 
-/** The file with its words, or as it is without them when they cannot be written or make it too large. */
+/**
+ * The file with its words, or as it is without them when they cannot be written or make it too large → { bytes, without: the
+ * numbers of the pages that have their picture alone }.
+ */
 async function wordedPdf(worded, pictures, about) {
   if (worded.some(({ words, links }) => words?.length || links?.length)) {
-    try { return sized(await picturesToPdf(worded, about)) } catch { /* without them, then */ }
+    try { return { bytes: sized(await picturesToPdf(worded, about)), without: worded.flatMap(({ words }, i) => (words ? [] : [i + 1])) } } catch { /* without them, then */ }
   }
-  return sized(await picturesToPdf(pictures, about))
+  const every = worded.every(({ words }) => words && !words.length) // (nothing on them to read)
+  return { bytes: sized(await picturesToPdf(pictures, about)), without: every ? [] : pictures.map((_, i) => i + 1) }
+}
+
+/** What a PDF says of its pages whose words are only in their picture: a file nobody can search or hear read is never handed over in silence. */
+function pictureWarnings(without, pages, picture) {
+  const read = (picture.nodes ?? []).some((node) => node.text && node.textOpacity !== 0) || (picture.lines ?? []).some(({ label }) => label)
+  if (!without.length || !read) return []
+  const runs = []
+  for (const page of without) { if (runs.at(-1)?.[1] === page - 1) runs.at(-1)[1] = page; else runs.push([page, page]) }
+  const names = runs.map(([from, to]) => (from === to ? `${from}` : to === from + 1 ? `${from}, ${to}` : `${from} to ${to}`))
+  const where = without.length === pages ? 'in this PDF' : `on page${without.length > 1 ? 's' : ''} ${some(names)}`
+  return [`The words ${where} are part of the picture: they cannot be selected, searched or read aloud.`]
 }
 
 /**
@@ -356,8 +371,8 @@ export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layo
     const pictures = await drawPages(drawn, budgeted, { ...draw, over: bounds })
     warnings.push(...wordlessWarnings(picture))
     const worded = !design && pages.length > MOST_TILES_WITH_WORDS ? pictures : await withWords(picture, pictures, pages, drawn, { render, deadline, now, over: bounds, linkOf })
-    const bytes = await wordedPdf(worded, pictures, { title: name || 'Slate', date })
-    return { bytes, mimeType: MIME.pdf, fileName: exportFileName(name, shareId, 'pdf'), pages: pages.length, width: pages[0].size[0], height: pages[0].size[1], warnings: [...warnings, ...slowWarnings(drawn), ...leftOutWarnings(picture, link, { slow: drawn.left })] }
+    const { bytes, without } = await wordedPdf(worded, pictures, { title: name || 'Slate', date })
+    return { bytes, mimeType: MIME.pdf, fileName: exportFileName(name, shareId, 'pdf'), pages: pages.length, width: pages[0].size[0], height: pages[0].size[1], warnings: [...warnings, ...slowWarnings(drawn), ...pictureWarnings(without, pages.length, picture), ...leftOutWarnings(picture, link, { slow: drawn.left })] }
   } catch (error) {
     throw renderProblem(error)
   }

@@ -22,6 +22,7 @@ const SHOTS = process.env.SLATEBOX_SHOTS || ''
 if (SHOTS) mkdirSync(SHOTS, { recursive: true })
 process.env.SLATEBOX_DESIGN = '1'
 const RIGHT = /[\u0590-\u08ff]/
+const ALONE = 'The words in this PDF are part of the picture: they cannot be selected, searched or read aloud.'
 const said = ({ runs }) => [...Map.groupBy(runs, (run) => run.line).values()].map((line) => line.map(({ text }) => text).join('')).join('\n')
 const slateOf = (slate, shareId = 'W1') => ({ shareId, ...structuredClone(slate) })
 const made = async (name, slate, options = {}) => {
@@ -92,16 +93,22 @@ test('a file is never refused for its words: a renderer that is slow, fails or k
   for (const second of [async () => { throw new Error('no') }, async (svg, options) => renderSvgToPng(svg, { ...options, raw: false })]) {
     const file = await exportSlateFile(picture, { format: 'pdf', render: (svg, options) => (options.raw ? second(svg, options) : renderSvgToPng(svg, options)) }), [page] = await readPdf(file.bytes)
     assert.equal(page.text, '')
-    assert.deepEqual(file.warnings, [])
+    assert.deepEqual(file.warnings, [ALONE], 'and says so')
   }
   // two pages, and a renderer that takes its time: the file waits once for all of them, and goes
   let clock = 0, drawn = 0
-  const two = [0, 1].map((i) => ({ size: [300, 200], frame: { x: i * 600, y: 0, width: 600, height: 400 }, place: { x: 0, y: 0, width: 300, height: 200 }, pixelScale: 1 }))
+  const two = [0, 1].map((i) => ({ size: [300, 200], frame: { x: 1050, y: 580 + i * 360, width: 960, height: 640 }, place: { x: 0, y: 0, width: 300, height: 200 }, pixelScale: 1 }))
   const late = await exportSlateFile(picture, { format: 'pdf', sheets: two, now: () => clock, render: async (svg, options) => { if (options.raw) { drawn += 1; assert.ok(options.timeoutMs <= 10_000); clock += 6000 } return renderSvgToPng(svg, { ...options, timeoutMs: 20_000, waitMs: 20_000 }) } })
   assert.equal(late.pages, 2)
+  assert.deepEqual([(await readPdf(late.bytes)).every((page) => page.text), late.warnings], [true, []], 'one drawing was enough for both')
   assert.ok(drawn <= 2 && clock <= 12_000, `${drawn} more drawings, ${clock} ms`)
+  // no time left at all: the pages come, and the answer says what they lack
+  let spent = 0
+  const none = await exportSlateFile(picture, { format: 'pdf', sheets: two, now: () => spent, render: async (svg, options) => { const out = await renderSvgToPng(svg, { ...options, timeoutMs: 20_000, waitMs: 20_000 }); if (!options.raw) spent += 29_800; return out } })
+  assert.deepEqual([(await readPdf(none.bytes)).map((page) => page.text), none.warnings], [['', ''], [ALONE]])
   const wide = { options: { name: 'W' }, nodes: [like('one', { text: 'Left', xPos: 0, yPos: 0 }), like('two', { text: 'Right', xPos: 9000, yPos: 4000 })] }
-  const { read } = await made('tiles', wide, { layout: 'tiled' })
+  const { read, warnings } = await made('tiles', wide, { layout: 'tiled' })
+  assert.ok(warnings.includes(ALONE))
   assert.ok(read.length > MOST_TILES_WITH_WORDS)
   assert.ok(read.every((page) => page.text === ''))
 })
@@ -126,11 +133,13 @@ test('a slate of very many words has its file: with them up to a bound, and neve
   const more = await made('more', slate(1100, 12))
   assert.equal(more.pages, 1)
   assert.equal(more.read[0].text, '')
+  assert.ok(more.warnings.includes(ALONE) && !many.warnings.includes(ALONE))
 })
 test('a design of thirty pages has the words of each', async () => {
   const nodes = Array.from({ length: 30 }, (_, k) => structuredClone(PAGES.resume.slate.nodes).map(({ options: o }) => ({ options: { ...o, id: `${o.id}-${k}`, xPos: o.xPos + k * 1000, ...(o.page ? {} : { pageId: `${o.pageId}-${k}` }) } }))).flat()
-  const { read } = await made('thirty', { options: { name: 'T' }, nodes })
+  const { read, warnings } = await made('thirty', { options: { name: 'T' }, nodes })
   assert.equal(read.length, 30)
+  assert.equal(warnings.filter((line) => line.includes('part of the picture')).length, 0)
   assert.ok(read.every((page) => said(page).includes('Maya Okafor')))
 })
 test('one page the renderer refuses does not cost the others their words', async () => {
@@ -140,10 +149,15 @@ test('one page the renderer refuses does not cost the others their words', async
     if (options.raw && svg.includes(`viewBox="${sheets[1].frame.x} `)) { refused.push(svg.length); throw new Error('no') }
     return renderSvgToPng(svg, options)
   }
-  const read = await readPdf((await exportSlateFile(picture, { format: 'pdf', sheets, render })).bytes)
+  const file = await exportSlateFile(picture, { format: 'pdf', sheets, render }), read = await readPdf(file.bytes)
   assert.ok(refused.length > 1)
   assert.ok(said(read[0]).includes('Maya Okafor'))
   assert.equal(read[1].text, '')
+  assert.deepEqual(file.warnings, ['The words on page 2 are part of the picture: they cannot be selected, searched or read aloud.'])
+  // nothing to read, nothing to say
+  const bare = { ...picture, nodes: picture.nodes.map((node) => ({ ...node, text: '' })) }
+  assert.deepEqual((await exportSlateFile(bare, { format: 'pdf', sheets, render })).warnings, [])
+  assert.match(designSheets(Array.from({ length: 49 }, (_, i) => like(`p${i}`, { ...PAGES.resume.slate.nodes.find(({ options }) => options.page).options, id: `p${i}`, xPos: i * 1000 }))).says, /^This design has 49 pages, more than the 48 a PDF made here can have, so this PDF shows the whole slate\. To have/)
 })
 test('other alphabets the server draws by its own fonts: Hindi, Japanese, Arabic beside an emoji, read back as they were written', async () => {
   const slate = { options: { name: 'Words' }, nodes: [['hindi', 'नमस्ते दुनिया'], ['japanese', '春の遠足のお知らせ'], ['arabic', 'مرحبا 🚀 2026'], ['chinese', '计划会议 Plan B']].map(([id, text], i) => like(id, { text, fontFamily: 'Inter', fontSize: 40, xPos: 0, yPos: i * 140, width: 900, height: 110, pageId: undefined, rotate: undefined, rotation: undefined })) }

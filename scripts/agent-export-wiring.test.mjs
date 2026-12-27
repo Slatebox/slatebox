@@ -99,7 +99,7 @@ test('nothing else on the server makes a picture of its own: the Drive save and 
   const using = (name) => files.filter((file) => new RegExp(`\\b${name}\\b`).test(code[file]))
   assert.deepEqual(using('slateViewModel').sort(), Object.keys(PLAIN_VIEW).sort())
   assert.deepEqual(using('exportSlateFile').sort(), Object.keys(MAKES_FILES).sort())
-  assert.match(code['web/app/server/actions/slate-export.mjs'], /exportSlateFile\(await slatePicture\(slateForFile\(slate\), undefined, \{ pause: exportTurns\(\{ deadline \}\) \}\)/)
+  assert.match(code['web/app/server/actions/slate-export.mjs'], /const picture = await slatePicture\(slateForFile\(slate\), undefined, \{ pause: exportTurns\(\{ deadline \}\) \}\)\n[\s\S]{0,900}exportSlateFile\(picture, \{/)
   // (the slate as it is drawn, less the waiting words of an empty photo place)
   assert.match(code['web/app/server/actions/slate-view.mjs'], /export const slateForFile = \(slate\) => withoutPlaceWords\(drawnSlate\(slate\)\)/)
   assert.match(code['enterprise/server/meteor.js'], /renderSlate:[\s\S]{0,250}makeSlateFile\(slate, \{/)

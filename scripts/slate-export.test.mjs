@@ -1242,7 +1242,9 @@ test('words the font code cannot draw are left out alone: the export says in whi
         said.length = 0
         const picture = await read(row)
         const made = await make(picture)
-        assert.deepEqual(made.warnings, ['Some words could not be drawn and were left out, in 2 notes or lines (bad, l).'])
+        // (this renderer's one dot is no look at a page: its PDF has no words to select, and says that too)
+        const alone = made.mimeType === 'application/pdf' && !/presentation/.test(made.fileName) ? ['The words in this PDF are part of the picture: they cannot be selected, searched or read aloud.'] : []
+        assert.deepEqual(made.warnings, ['Some words could not be drawn and were left out, in 2 notes or lines (bad, l).', ...alone])
         assert.equal(said.length, 1, 'one line in the log for one export')
         assert.match(said[0], /"bad": no such glyph/)
         assert.doesNotMatch(said[0], /Secret/)
