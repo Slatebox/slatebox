@@ -14,17 +14,17 @@ Meteor server boot routines, core business logic methods, and primary server act
 flowchart LR
   subgraph ga_wbw7k6mtdy5v["Core server and methods"]
     ga_2fj2smmqri6b["Tips<br>Personalized tips and engagement"]
-    ga_5wsmkd5fkuwi["Design<br>Design runs and generation logic"]
-    ga_65yqnd6r36cv["Core server<br>Boot routines and primary actions"]
+    ga_5wsmkd5fkuwi["Design<br>Design generation and configuration logic"]
+    ga_65yqnd6r36cv["Server core routines<br>Boot routines and core server actions"]
     ga_djsavcbrnuw3["+50 more folders"]
-    ga_ftfk23lupnrw("First load<br>Initial page loading shells")
-    ga_hd7f5svoyckn["Growth<br>Growth tracking and adoption"]
-    ga_mukiwp2qtj4t["Shared utilities<br>Shared helpers and common logic"]
-    ga_ohcxs42cvpdi("Indexes<br>Database indexes setup")
-    ga_xezkghfutgyk["Teams<br>Teams and collaboration features"]
-    ga_xyfvrpjttnm6["Sound<br>Slate sound tracks management"]
-    ga_yciwpmsgod5l[/"Business methods<br>Core business logic methods"/]
-    ga_yzzmkkfehe3i["Server actions<br>Primary server actions and routes"]
+    ga_ftfk23lupnrw("First load<br>Initial page shell loading")
+    ga_hd7f5svoyckn["Growth<br>Growth analytics and adoption tracking"]
+    ga_mukiwp2qtj4t["Shared code<br>Shared utilities and common helpers"]
+    ga_ohcxs42cvpdi("Indexes<br>Database index definitions")
+    ga_xezkghfutgyk["Teams<br>Team membership and handover"]
+    ga_xyfvrpjttnm6["Sound<br>Sound tracks and audio processing"]
+    ga_yciwpmsgod5l[/"Methods<br>Core business logic methods"/]
+    ga_yzzmkkfehe3i["Actions<br>Primary server actions and routes"]
   end
   ga_65yqnd6r36cv -->|"uses"| ga_ftfk23lupnrw
   ga_65yqnd6r36cv -->|"uses"| ga_mukiwp2qtj4t
