@@ -53,7 +53,8 @@ async function askToLeave(message) {
   }
   const [{ default: confirmService }, { default: theme }] = dialog
   return await confirmService.show({ theme, title: 'Sign out?', message,
-    actionItems: [{ key: 'stay', label: 'Stay signed in', return: false }, { key: 'signout', label: 'Sign out', return: true }] }) === true
+    // Staying leads: it is the filled (contained) button; Sign out is outlined, the quieter of the two.
+    actionItems: [{ key: 'stay', label: 'Stay signed in', return: false, variant: 'contained' }, { key: 'signout', label: 'Sign out', return: true }] }) === true
 }
 
 // The conversations with Slatebox are kept only in this browser (no copy on the server): signing out removes them.

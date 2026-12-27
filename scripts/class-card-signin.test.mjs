@@ -110,12 +110,12 @@ test('ClassJoin asks first, signs nobody out for a bad card, and goes straight o
   // waits for a silently resuming login to settle before deciding
   assert.match(src, /Tracker\.autorun[\s\S]*?Meteor\.loggingIn\(\)/, 'it waits out a resuming login')
   // the decision to sign out is made on an id (what signInAs acts on), never on the account, which may not have loaded
-  assert.match(src, /if \(!Meteor\.userId\(\)\) \{ setChecking\(false\); cardSignIn\(\); return \}/, 'no id signed in: one step')
+  assert.match(src, /if \(!Meteor\.userId\(\)\) \{ if \(atCurrent\(scan\)\) setChecking\(false\); cardSignIn\(scan\); return \}/, 'no id signed in: one step')
   assert.match(src, /classes\.lookupCard/, 'it looks up the card student for the confirm')
   // the student's own card again: straight on, no sign-out, no question
-  assert.match(src, /if \(out\?\.mine\) \{ navigate\('\/classes', \{ replace: true \}\); return \}/, 'own card goes straight on')
+  assert.match(src, /if \(out\?\.mine\) \{ if \(cur\) navigate\('\/classes', \{ replace: true \}\); return \}/, 'own card goes straight on')
   // a card that fails the lookup only shows a message — it never offers a switch, which would sign the person out first
-  assert.match(src, /\.catch\(\(error\) => \{\s*\n\s*setChecking\(false\)[\s\S]*?setProblem\(/, 'a failed lookup sets a problem, stays signed in')
+  assert.match(src, /\.catch\(\(error\) => \{\s*\n\s*if \(!atCurrent\(scan\)\) return\n\s*setChecking\(false\)[\s\S]*?setProblem\(/, 'a failed lookup sets a problem, stays signed in')
   assert.ok(src.indexOf('setConfirm({ you') > src.indexOf('if (out?.mine)'), 'the confirm is only reached when the lookup succeeded')
   assert.match(src, /Sign in as \{confirm\.student\} instead\?/)
   // which button leads is decided by the signed-in account's own mark, not its name
@@ -163,5 +163,5 @@ test('the question names the person who is signed in, never a made-up username',
   assert.equal(signedInName(null), 'your account')
   assert.equal(signedInName({ username: 'class-jw3dthzwhsqx' }), 'your account') // a roster's teacher with neither name nor address
   assert.equal(signedInName({ username: 'ada' }), 'ada')
-  assert.match(readFileSync(new URL('../web/app/imports/ui/pages/ClassJoin.jsx', import.meta.url), 'utf8'), /const you = signedInName\(current\)/)
+  assert.match(readFileSync(new URL('../web/app/imports/ui/pages/ClassJoin.jsx', import.meta.url), 'utf8'), /setConfirm\(\{ you: signedInName\(current\)/)
 })

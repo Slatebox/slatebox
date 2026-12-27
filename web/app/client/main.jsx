@@ -9,7 +9,8 @@ import React, { Suspense, lazy, startTransition, use, useEffect, useRef } from '
 import { Meteor } from 'meteor/meteor'
 import { createRoot } from 'react-dom/client'
 import { Provider, useAtom } from 'jotai'
-import { BrowserRouter as Router, Navigate, Routes, Route, useLocation } from '../imports/ui/router'
+import { BrowserRouter as Router, Navigate, Outlet, Routes, Route, useLocation } from '../imports/ui/router'
+import { startQuickReconnect } from '../imports/api/client/quick-reconnect.mjs'
 import { ThemeProvider, useColorScheme } from '@mui/material/styles'
 import { CacheProvider } from '@emotion/react'
 // The app's styles go through its own copy of Emotion's cache, which runs stylis without Meteor's live-binding setters
@@ -191,6 +192,15 @@ function HomeStart({ children }) {
 }
 
 // New AppWrapper component
+// Starts the small reconnect helper once for every route outside <App/> (quick-reconnect.mjs), then renders the
+// matched route. These pages have no ConnectionStatus/full watch; without it a page loaded offline would fall back to
+// Meteor's default backoff (up to ~5 min) and ignore 'online', so a sign-in could arrive long after the network is
+// back. It stands down by itself wherever the full watch runs, so there is never a duplicate 'online' handler.
+function OutsideShell() {
+  useEffect(() => startQuickReconnect(), [])
+  return <Outlet />
+}
+
 function AppWrapper() {
   const [message, setGlobalMessage] = useAtom(globalMessage)
   const { mode, setMode } = useColorScheme()
@@ -279,6 +289,11 @@ function AppWrapper() {
         <HomeStart>
         <Suspense fallback={<RouteLoading />}>
         <Routes>
+          {/* Every route OUTSIDE <App/> lives here, so the small reconnect helper starts in ONE place (quick-reconnect.mjs):
+              these pages have no ConnectionStatus/full watch, which otherwise leaves a card or sign-in stuck "offline"
+              long after the network is back. It stands down by itself wherever the full watch runs, and /* (App) is left
+              out — App has its own watch. Embeds live under /canvas inside App, so they are not here. */}
+          <Route element={<OutsideShell />}>
           <Route path="/workshops" element={<Workshops />} />
           <Route path="/present/:slateShareId" element={<Present />} />
           {/* Play on a library item: a course plays as its course slate (learn mode), a presentation as a published one plays. */}
@@ -304,6 +319,7 @@ function AppWrapper() {
           <Route path="/c" element={<ClassJoin />} />
           <Route path="/classes/signed-in" element={<ClassesSignedIn />} />
           <Route path="/schools/sign-in" element={<SchoolSignInProblem />} />
+          </Route>
           <Route path="/*" element={<App />} />
         </Routes>
         </Suspense>

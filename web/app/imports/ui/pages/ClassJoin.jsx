@@ -6,7 +6,7 @@
 //   /classes/signed-in#ticket=  the end of a Clever or ClassLink sign-in (#link=1: link the school to an account)
 //   /schools/sign-in?problem=   a school sign-in that could not finish, in plain words
 // Shared classroom devices: a card, a name or a school sign-in replaces whoever was signed in.
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { Tracker } from 'meteor/tracker'
@@ -21,15 +21,28 @@ import Typography from '@mui/material/Typography'
 import { LINK_KEY, PROVIDER_NAMES, VERIFIER_KEY, itNote, readClassLink, readFragment, signInProblem } from '../classes/school-signin.mjs'
 import { isStudentAccount } from '../../api/common/classroom.mjs'
 import { signedInName } from '../classes/signed-in-name.mjs'
+import { cardConnectState } from '../classes/card-connect.mjs'
 
 const frame = { maxWidth: 480, mx: 'auto', p: 3, mt: 6 }
 const reasonOf = (error, fallback) => error?.reason || error?.message || fallback
+const RESCAN = 'Scan your card again.'
+// A sign-in card's secret lives only in the address and in this page's memory; nothing stores it, so a sign-in is
+// only ever sent while the scan is fresh. The page waits at most this long from the scan for the connection to come
+// back, then drops the secret and asks for a fresh scan.
+const CARD_WINDOW_MS = 2 * 60 * 1000
 
 // Whoever was signed in on this device first goes (their unsaved changes are saved, or they are asked about them, first); then the
 // student signs in.
 const STILL_HERE = { reason: 'Someone is still signed in here, with changes that are not saved yet. Save them first, then start again.' }
-function signInAs(slateboxClass, done) {
-  const go = () => Accounts.callLoginMethod({ methodArguments: [{ slateboxClass }], userCallback: done })
+// validate runs on the server's answer before the client is logged in (and on the answer Meteor replays on a late
+// reconnect); throwing there logs nobody in. guard runs again just before the login is sent, after any sign-out of
+// whoever was here first, so a drop or an expiry during that sign-out cannot leave the login queued.
+function signInAs(slateboxClass, done, validate, guard) {
+  const go = () => {
+    // never sent (the gate stopped it): nothing was started on the connection, so this is NOT a late answer
+    if (guard && !guard()) { done({ error: 'card-not-ready', reason: RESCAN }); return }
+    Accounts.callLoginMethod({ methodArguments: [{ slateboxClass }], validateResult: validate, userCallback: done })
+  }
   if (Meteor.userId()) signOutHere({ forget: true }).then(out => (out ? go() : done(STILL_HERE)))
   else {
     // nobody signed in (the last session ended by itself): the words this device keeps with no name in them go before the student
@@ -51,51 +64,174 @@ export default function ClassJoin() {
   const [confirm, setConfirm] = useState(null)
   // a card link: while the login settles and the card is looked up, say "Signing you in…" as before
   const [checking, setChecking] = useState(false)
-
-  function cardSignIn() {
-    setConfirm(null)
-    setBusy(true)
-    signInAs({ kind: 'card', cardId: link.cardId, secret: link.secret }, (error) => {
-      setBusy(false)
-      if (error) setProblem(reasonOf(error, 'That sign-in card does not work. Ask your teacher for a new one.'))
-      else navigate('/classes', { replace: true })
+  // the "try again" message to show: a card page with no usable secret (a reload dropped it, or the wait ran out)
+  // asks for a fresh scan; a name tap that could not be sent or finished asks the child to pick again. '' = none.
+  // Never call the server with no secret, never say a card is bad when nothing was refused.
+  const [rescan, setRescan] = useState('')
+  // With no connection a scanned card waits for one (runCardFlow, for two minutes): say so instead of "Signing you in…".
+  // A slow FIRST connect stays "Signing you in…"; only a real lack of connection is called out. The derived WORD is kept,
+  // not Meteor.status(): that hands back the same object changed in place, so keeping it would never render again. `lost`
+  // remembers a drop, so a retry does not flash "Signing you in…" (card-connect.mjs).
+  const [connState, setConnState] = useState('working')
+  useEffect(() => {
+    let lost = false
+    const comp = Tracker.autorun(() => {
+      const s = Meteor.status()
+      const online = typeof navigator !== 'undefined' ? navigator.onLine : true
+      if (s.status === 'connected') lost = false
+      else if (online === false || s.status === 'waiting' || s.status === 'offline' || s.status === 'failed') lost = true
+      setConnState(cardConnectState(s.status, online, lost))
     })
+    return () => comp.stop()
+  }, [])
+
+  const linkRef = useRef(link)     // the current scan's link; a fresh scan in this tab replaces it
+  const scanRef = useRef(null)     // the current scan: { at, givenUp, comp }. One object per scan, never reset in place,
+                                   // so a scan a newer one replaced still reads its OWN state when its late answer lands.
+  const deadlineRef = useRef(null) // the single two-minute timer, for the scan in hand
+
+  const atCurrent = (scan) => scanRef.current === scan
+  // This scan may still be sent: there is something to send (ready), the scan has not been given up, the connection is
+  // up, and it is within the window — measured on the clock, not a timer, so a tablet that slept through is still caught.
+  const canSend = (scan, ready) => Boolean(ready) && Boolean(scan) && !scan.givenUp &&
+    Meteor.status().connected && Date.now() - scan.at < CARD_WINDOW_MS
+  const canSendNow = (scan) => canSend(scan, linkRef.current.secret) // a card sends its secret
+  const expiredFor = (scan) => !scan || scan.givenUp || Date.now() - scan.at >= CARD_WINDOW_MS
+  const clearDeadline = () => { if (deadlineRef.current) { clearTimeout(deadlineRef.current); deadlineRef.current = null } }
+  // the scan is good for CARD_WINDOW_MS from the scan; arm the timer only while something is actually waiting (the
+  // connection to come back, or a login already sent), and clear it once a question or a problem is on the page so it
+  // cannot wipe them. At the deadline giveUp shows `msg` and marks the scan given up, so a late answer is refused.
+  const armDeadline = (scan, msg) => {
+    clearDeadline()
+    deadlineRef.current = setTimeout(() => { if (scan.comp) scan.comp.stop(); giveUp(scan, msg) }, Math.max(0, CARD_WINDOW_MS - (Date.now() - scan.at)))
+  }
+  // only the scan in hand may change the page; a scan a newer one replaced still marks itself given up
+  const giveUp = (scan, msg) => { if (scan) scan.givenUp = true; if (!scan || atCurrent(scan)) { clearDeadline(); setChecking(false); setBusy(false); setConfirm(null); setRescan(msg) } }
+
+  // A late answer to a scan we gave up: the server may have signed THIS connection in and armed a reconnect login
+  // with its token. End it WITHOUT clearing the shared sign-in token — signOutHere would sign out a
+  // child signed in in another tab. Stop the reconnect login, then drop the session so the server ends it at once (it
+  // keeps a dropped session ~15 s with its account, so a plain reconnect could bring it back), then reconnect clean.
+  // _reconnectStopper is private to accounts-base; the test guards this path.
+  const endLateLogin = () => {
+    try { if (Accounts._reconnectStopper) Accounts._reconnectStopper.stop() } catch (e) { /* private: best effort */ }
+    Meteor.disconnect()
+    Meteor.reconnect()
   }
 
-  useEffect(() => {
-    // a secret stays out of the history and of anything that reads the address
-    if (window.location.hash) window.history.replaceState(null, '', window.location.pathname)
-    if (link.kind === 'code') { look(link.code); return undefined }
-    if (link.kind !== 'card') return undefined
+  // The one sign-in under the common rule — used by the card AND the name pick. Don't send while offline or past the
+  // window (nothing is queued); end a login whose answer lands too late; let only the scan in hand change the page.
+  // `ready` is what there is to send; msgOffline shows when nothing was sent (the gate stopped it), msgExpired when a
+  // sent login times out or is refused late, fallback when the server itself refuses.
+  function guardedSignIn(scan, ready, params, msgOffline, msgExpired, fallback, onSuccess) {
+    if (!canSend(scan, ready)) { giveUp(scan, msgOffline); return }
+    if (atCurrent(scan)) { setConfirm(null); setBusy(true) }
+    armDeadline(scan, msgExpired) // a button/tap comes after the question cleared the timer; cover the login in flight
+    signInAs(
+      params,
+      (error) => {
+        const cur = atCurrent(scan) // an older scan's answer must not touch the page OR the timer the newer scan is on
+        if (cur) { clearDeadline(); setBusy(false) }
+        if (!error) {
+          // Meteor can replay the login by itself after the answer but before its data — no validateResult runs on
+          // that replay, and it reports success here. If the scan is by now given up or old, undo it. signOutHere (this
+          // page stays, with its sentence) clears the shared sign-in, which the replay used; if that was another tab's
+          // child they are signed out and sign in again — the safe way to fail.
+          if (expiredFor(scan)) { signOutHere(); if (cur) setRescan(msgExpired); return }
+          if (cur) onSuccess()
+          return
+        }
+        if (error.error === 'card-expired') { endLateLogin(); if (cur) setRescan(msgExpired); return } // sent, refused late
+        // never sent: offline → try again when online; connected but past the window → ask for a fresh card
+        if (error.error === 'card-not-ready') { if (cur) setRescan(Meteor.status().connected ? msgExpired : msgOffline); return }
+        // given up while connected: the deadline already set the right sentence; a late server error must not overwrite it
+        if (scan.givenUp) return
+        if (cur) setProblem(reasonOf(error, fallback))
+      },
+      () => { // refuse a late/given-up answer before the client is logged in
+        if (!expiredFor(scan)) return
+        // stop the reconnect login here, before the throw: Meteor runs its failure hooks between the throw and the
+        // callback, and a drop in that gap would otherwise run the reconnect step with this token
+        try { if (Accounts._reconnectStopper) Accounts._reconnectStopper.stop() } catch (e) { /* private: best effort */ }
+        throw new Meteor.Error('card-expired', msgExpired)
+      },
+      () => canSend(scan, ready),
+    )
+  }
+
+  // Both roads — the automatic sign-in and the "Sign in as … instead?" button — go through the common gate, so a
+  // press while offline is not queued and a press after the window does nothing. A card shows RESCAN either way.
+  function cardSignIn(scan) {
+    const { cardId, secret } = linkRef.current
+    guardedSignIn(scan, secret, { kind: 'card', cardId, secret }, RESCAN, RESCAN,
+      'That sign-in card does not work. Ask your teacher for a new one.', () => navigate('/classes', { replace: true }))
+  }
+
+  // Start (or, on a fresh scan, restart) the card flow: decide and sign in only once the connection is up and a
+  // silently resuming login has settled, within CARD_WINDOW_MS of the scan; past that drop the secret and ask for a
+  // fresh scan. Nothing is sent while offline. Returns a cleanup for this attempt.
+  function runCardFlow() {
+    if (scanRef.current) scanRef.current.givenUp = true // a fresh scan gives up the one before it
+    const scan = { at: Date.now(), givenUp: false, comp: null }
+    scanRef.current = scan
+    setProblem(''); setConfirm(null); setRescan('')
+    if (!linkRef.current.secret) { setChecking(false); setRescan(RESCAN); return () => { scan.givenUp = true } }
     setChecking(true)
-    // Wait for a silently resuming login to settle before deciding: Meteor restores a session with no visible step, so
-    // a check on mount alone could miss a signed-in person and sign them out without asking.
-    const comp = Tracker.autorun((c) => {
-      if (Meteor.loggingIn()) return
+    armDeadline(scan, RESCAN)
+    scan.comp = Tracker.autorun((c) => {
+      if (Meteor.loggingIn() || !Meteor.status().connected) return
       c.stop()
+      if (expiredFor(scan)) { giveUp(scan, RESCAN); return }
       // decide by the same thing signInAs signs out on — an id. An id whose account has not loaded yet must NOT be taken
       // for "nobody is signed in" and signed out unasked; the account is read only for the name shown.
-      if (!Meteor.userId()) { setChecking(false); cardSignIn(); return } // nobody signed in: one step, as before
-      Meteor.callAsync('classes.lookupCard', { cardId: link.cardId, secret: link.secret })
+      if (!Meteor.userId()) { if (atCurrent(scan)) setChecking(false); cardSignIn(scan); return } // nobody signed in
+      Meteor.callAsync('classes.lookupCard', { cardId: linkRef.current.cardId, secret: linkRef.current.secret })
         .then((out) => {
-          setChecking(false)
-          // the same student scanning their own card again: no sign-out, no question
-          if (out?.mine) { navigate('/classes', { replace: true }); return }
+          const cur = atCurrent(scan)
+          if (cur) setChecking(false)
+          if (expiredFor(scan)) { if (cur) setRescan(RESCAN); return } // the window ran out while the card was looked up
+          if (out?.mine) { if (cur) navigate('/classes', { replace: true }); return } // the same student scanning their own card
+          if (!cur) return
+          clearDeadline() // a question is up now, with its own buttons; the timer must not wipe it
           const current = Meteor.user()
-          const you = signedInName(current)
           // decided by the account's own mark, never its name: a school-made student account (how class cards sign in)
           // almost always means the next child's turn, so switching leads; any other account keeps the safe default
-          setConfirm({ you, student: out?.name || 'a different student', youStudent: isStudentAccount(current) })
+          setConfirm({ you: signedInName(current), student: out?.name || 'a different student', youStudent: isStudentAccount(current) })
         })
         .catch((error) => {
+          if (!atCurrent(scan)) return
           setChecking(false)
+          clearDeadline() // a problem is on the page; the timer must not add the rescan sentence on top of it
           // the card could not be checked: say so and leave the person signed in, with no offer to switch
           setProblem(error?.error === 'too-many'
             ? 'Too many tries. Wait a minute and scan the card again.'
             : reasonOf(error, 'That sign-in card does not work. Ask your teacher for a new one.'))
         })
     })
-    return () => comp.stop()
+    return () => { clearDeadline(); if (scan.comp) scan.comp.stop() }
+  }
+
+  useEffect(() => {
+    // a secret stays out of the history and of anything that reads the address
+    if (window.location.hash) window.history.replaceState(null, '', window.location.pathname)
+    // code or a typed-code page (/c): look up a code link, and either way give the scan up on leave
+    if (link.kind !== 'card') { if (link.kind === 'code') look(link.code); return () => { if (scanRef.current) scanRef.current.givenUp = true } }
+    let cleanup = runCardFlow()
+    // A fresh scan in the SAME tab: the camera reopens /c/card/<id>#s=… over this page, and because only the hash
+    // differs the browser does not load the page again — it just fires 'hashchange'. Pick up the new secret, take it
+    // out of the address, and start a new scan with its own two minutes (what "Scan your card again." asks for). The
+    // same lets a child scan again while the page is still waiting or already showing a problem.
+    const onHash = () => {
+      const next = readClassLink(window.location.pathname, window.location.hash)
+      if (next.kind !== 'card' || !next.secret) return
+      window.history.replaceState(null, '', window.location.pathname)
+      linkRef.current = next
+      cleanup()
+      cleanup = runCardFlow()
+    }
+    window.addEventListener('hashchange', onHash)
+    // leaving the page gives the current scan up, so a login still in flight is refused when its answer lands
+    return () => { window.removeEventListener('hashchange', onHash); if (scanRef.current) scanRef.current.givenUp = true; cleanup() }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function look(value) {
@@ -106,19 +242,32 @@ export default function ClassJoin() {
       setProblem(reasonOf(error, 'That class code does not work. Check it with your teacher.'))
     }
   }
+  // A name tap is a scan, like a card: it goes through the same gate and window. Tapped offline it sends nothing and
+  // asks the child to pick again when they are back; sent but not finished in time, it cannot promise the name is
+  // still free (the server gives a name out once), so it points them at the sign-in card, which works for a taken name.
   function pick(studentId) {
-    setBusy(true)
-    signInAs({ kind: 'name', code, secret: link.kind === 'code' ? link.secret || null : null, studentId }, (error) => {
-      setBusy(false)
-      if (error) setProblem(reasonOf(error, 'That did not work. Ask your teacher.'))
-      else navigate('/classes', { replace: true })
-    })
+    if (scanRef.current) scanRef.current.givenUp = true // a fresh tap gives up the one before it
+    const scan = { at: Date.now(), givenUp: false, comp: null }
+    scanRef.current = scan
+    clearDeadline(); setProblem(''); setRescan('')
+    const secret = link.kind === 'code' ? (link.secret || null) : null
+    guardedSignIn(scan, true, { kind: 'name', code, secret, studentId },
+      "You're offline. Pick your name again when you're back online.",
+      "We couldn't finish signing you in. Ask your teacher for a sign-in card.",
+      'That did not work. Ask your teacher.', () => navigate('/classes', { replace: true }))
   }
 
   return (
     <Box component="main" sx={frame} data-class-join="">
       <Typography variant="h5" sx={{ mb: 2 }}>{found ? `Join ${found.className}` : 'Join your class'}</Typography>
-      {link.kind === 'card' && (busy || checking) && !confirm && !problem && <Typography role="status">Signing you in…</Typography>}
+      {link.kind === 'card' && (busy || checking) && !confirm && !problem && !rescan && (
+        connState === 'working'
+          ? <Typography role="status">Signing you in…</Typography>
+          : connState === 'failed'
+            ? <Typography role="status" data-class-join-failed="">We couldn&rsquo;t reach Slatebox. Close this page and scan your card again.</Typography>
+            : <Typography role="status" data-class-join-offline="">You&rsquo;re offline. We&rsquo;ll sign you in as soon as you&rsquo;re back online.</Typography>
+      )}
+      {rescan && <Alert severity="info" sx={{ mt: 2 }} data-class-rescan="">{rescan}</Alert>}
       {confirm && (
         <Box data-class-card-confirm="" sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
           <Typography>You&rsquo;re signed in as {confirm.you}. Sign in as {confirm.student} instead?</Typography>
@@ -129,7 +278,7 @@ export default function ClassJoin() {
             {(() => {
               const stayBtn = <Button key="stay" fullWidth sx={{ minHeight: 44 }} variant={confirm.youStudent ? 'outlined' : 'contained'} onClick={() => navigate('/classes', { replace: true })} data-class-card-stay="">Stay signed in as {confirm.you}</Button>
               // eslint-disable-next-line jsx-a11y/no-autofocus
-              const switchBtn = <Button key="switch" fullWidth sx={{ minHeight: 44 }} variant={confirm.youStudent ? 'contained' : 'outlined'} autoFocus={confirm.youStudent} onClick={cardSignIn} disabled={busy} data-class-card-switch="">Sign in as {confirm.student}</Button>
+              const switchBtn = <Button key="switch" fullWidth sx={{ minHeight: 44 }} variant={confirm.youStudent ? 'contained' : 'outlined'} autoFocus={confirm.youStudent} onClick={() => cardSignIn(scanRef.current)} disabled={busy} data-class-card-switch="">Sign in as {confirm.student}</Button>
               return confirm.youStudent ? [switchBtn, stayBtn] : [stayBtn, switchBtn]
             })()}
           </Box>

@@ -2315,7 +2315,18 @@ export function createRosterService({ stores: allStores, io: server }) {
     }
     const out = []
     for (const row of [...teaching, ...coteaching]) out.push({ ...(await classView(row._id, user._id)), role: row.teacherUserId === user._id ? 'teacher' : 'coteacher' })
-    for (const row of learning) out.push({ classId: row._id, projectId: row.projectId, name: row.name, sourceLabel: SOURCE_LABELS[row.source], role: 'student', lastTerm: row.readOnly === true })
+    for (const row of learning) {
+      // A student sees how their class arrived, but never "Added by you" — they did not add it. For a hand-made class
+      // (source 'manual') name the teacher when we can ("Added by <teacher>"), otherwise show nothing; the real roster
+      // sources (Clever, ClassLink, SIS) keep their labels.
+      let sourceLabel = SOURCE_LABELS[row.source]
+      if (row.source === 'manual') {
+        const teacher = row.teacherUserId ? await users.findOne({ _id: row.teacherUserId }, { projection: { profile: 1, emails: 1, username: 1 } }) : null
+        const name = teacher ? shownName(teacher) : ''
+        sourceLabel = name ? `Added by ${name}` : null
+      }
+      out.push({ classId: row._id, projectId: row.projectId, name: row.name, sourceLabel, role: 'student', lastTerm: row.readOnly === true })
+    }
     const seen = new Set()
     const teamsFull = mine.some((id) => id.teamsFull) && activeMemberships(user).length >= MAX_TEAMS
     return { classes: out.filter((c) => (seen.has(c.classId) ? false : seen.add(c.classId))), student: user.classroom?.student === true, ...(teamsFull && { teamsFull: TEAMS_FULL }), ...(principal.kind === 'person' && { moved: await movedClasses(user._id) }) }

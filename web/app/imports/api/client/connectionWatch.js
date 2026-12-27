@@ -19,6 +19,7 @@ import {
   connectionNotice, probeReach, afterReconnect, disconnectCause, RETRY,
   PROBE_EVERY_MS, SAVED_SHOW_MS, COLLAB_WAIT_MS, QUIET_MS, OFFLINE_AFTER_MS, LATE_SAVE_MS,
 } from '../common/connection-notice.mjs'
+import { fullWatchTookOver } from './quick-reconnect.mjs'
 
 const now = () => Date.now()
 // what a disconnect is reported as: the most it showed
@@ -229,6 +230,9 @@ function tick() {
 export function startConnectionWatch() {
   if (started || !Meteor.isClient) return
   started = true
+  // the small outside-shell helper (quick-reconnect.mjs) covers RETRY + 'online' on pages without this watch; once
+  // this watch is up it serves the whole page, so the small one stands down (drops its 'online' handler).
+  fullWatchTookOver()
   const retry = Meteor.connection?._stream?._retry // eslint-disable-line no-underscore-dangle
   if (retry) Object.assign(retry, RETRY)
   Tracker.autorun(() => {

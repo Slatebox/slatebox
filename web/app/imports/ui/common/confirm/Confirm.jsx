@@ -487,7 +487,7 @@ class Confirm extends Component {
                   <Button
                     key={a.key}
                     id={`btn${a.key}`}
-                    variant="outlined"
+                    variant={a.variant || 'outlined'}
                     color="secondary"
                     onClick={() => {
                       this.handleAction(a)

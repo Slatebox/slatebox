@@ -74,6 +74,17 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Where you export, import or move a team you read what stays behind,** such as quiz answers, projects, recipes and classes. The
   export page said the file holds everything your team owns. It doesn't, so keep the old server until you no longer need those.
 - **Type "Turn the rules back on" to Slatebox** and every rule of the board that an import or a move switched off is on again.
+- **A class sign-in card asks for a new scan when its page was loaded again or was offline for more than two minutes,** instead of saying the
+  card does not work. Opened offline, it says so, and signs the student in as soon as the connection is back.
+- **Picking your name from a class link asks you to try again when you're offline or it takes too long,** instead of looking stuck.
+- **Sign-in, presenting and the other pages outside the editor connect again at once when you're back online.** Before, it could take minutes.
+- **On a shared school device it is clear who is signed in.** A student's class page names them and leads back to their slates, says which teacher
+  added a class, and "Stay signed in" is the filled button when signing out would lose changes.
+- **Deleting a student's account that stopped halfway says so,** and to press Delete again to finish. Before, it said only
+  "The request could not be completed."
+- **A photo an app sends again because the server was busy counts once** toward the 60 an hour.
+- **A company's own server that restarts more than once a day renews its license and keeps its seats up to date.** Both now
+  also happen ten minutes after a start, still once a day in all.
 - **No empty page while a page loads.** The Slatebox mark stays on screen, under the header, until the page itself is drawn. A slate
   from the library stood empty for up to half a second.
 - **self-host:** a `SLATEBOX_LIBRARY_TOKEN` that is not a Slatebox Cloud token is not used, and the server's log says so at the start.

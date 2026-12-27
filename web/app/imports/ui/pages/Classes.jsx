@@ -29,6 +29,7 @@ import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import AppPage from '../common/AppPage'
+import { signedInName } from '../classes/signed-in-name.mjs'
 import { qrSvg } from '../../api/common/qr-svg.mjs'
 import { JOINING_NOTE, bothTookNote, deleteBothNote, saidNewNote, CARD_STOPPED_LINE, LINK_RENAMED, renumberedStaffNote, sameStaffNote, CONFIRM_GONE_QUESTION, REMOVE_STOPPED_QUESTION, deletingNote, missingNote, partialNote, unplacedNote, unsureNote, waitingNote, removeStoppedLabel, stoppedNote, SCHOOL_AGES, movedNote, schoolAgesNote, unattendedNote, cardsBeforeNote, goneNote, notPrintedNote, printQuestion, printOpenNote, PRINT_OPEN_RELOAD, heldSlatesNote, namesWaitLine, namesWaitNote, renumberedNote, sameStudentNote, madePrivateNote, PRINT_BLOCKED, PRINT_STOPPED, teachersFullNote, LINK_KEY, classLine, copyTargets, itNote, linkQuestion, mayUseCode, noCodeNote, ownAccountNote, rosterStudentLine, schoolLink } from '../classes/school-signin.mjs'
 import { plainInputAttrs, secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
@@ -973,9 +974,13 @@ export default function Classes() {
   }
 
   const student = data?.student === true
+  // who is signed in here, for a person to recognize on a shared device: a student's first name, never class-…
+  const me = signedInName(Meteor.user())
   const teaching = (data?.classes || []).filter((c) => c.role !== 'student')
   const learning = (data?.classes || []).filter((c) => c.role === 'student')
-  const actions = student ? null : (
+  const actions = student ? (
+    <Button variant="outlined" component={RouterLink} to="/" data-classes-my-slates="">Back to my slates</Button>
+  ) : (
     <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
       <Button variant="contained" onClick={() => setAdding(true)}>Add a class</Button>
       <Button variant="outlined" onClick={() => setConnecting(true)}>Connect your school</Button>
@@ -984,6 +989,8 @@ export default function Classes() {
   return (
     <AppPage title={student ? 'My classes' : 'Classes'} subtitle={student ? 'The classes your teachers added you to.' : 'Each class is a project in your own team. Students see only their classes, their teachers, and classmates by first name when you turn on group work.'} actions={actions}>
       {failed && <Alert severity="error" sx={{ mb: 2 }}>{failed}</Alert>}
+      {/* only when we actually have a name to show; signedInName falls back to 'your account', which we leave out */}
+      {student && me && me !== 'your account' && <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }} data-classes-whoami="">Signed in as {me}</Typography>}
       {toLink && (
         <Alert severity="info" sx={{ mb: 2 }} data-link-school="">
           {linkQuestion(toLink.school)}
