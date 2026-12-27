@@ -180,6 +180,63 @@ test('live, 30 moves: each landing is heard 0 to 30 ms after the stage is there'
   await tab.context().close()
 })
 
+test('live, with music, a lift and the move after it pressed by hand off the beat (the second soon after the first): each landing is heard after the first picture of it, at most 30 ms after it was due', { skip, timeout: 200000 }, async (t) => {
+  const tab = await open()
+  const seen = await tab.evaluate(async (talk) => {
+    const { room } = window
+    await room.open(['ours'])
+    const { node, kept } = await room.recorder(room.ctx), player = room.createPlayer({ ctx: room.ctx, out: node }), clock = room.pageClock(room.ctx)
+    room.player = player
+    // the music plays and decides where a landing goes, but is not recorded: what is heard first after a press is its hit
+    const { music } = room.ready.ours, away = room.ctx.createGain()
+    away.connect(room.ctx.destination)
+    const unheard = new Proxy(music, { get: (to, key) => (key === 'connect' ? () => to.connect(away) : typeof to[key] === 'function' ? to[key].bind(to) : to[key]) })
+    player.use({ music: unheard, effects: room.hitsOnly(room.ctx, room.ready.ours.effects) })
+    const one = structuredClone(talk)
+    one.deck.steps[1].lift = { move: 'follow', turn: -24, tilt: 38, set: true }; one.deck.steps[2].lift = { move: 'follow', turn: 30, tilt: 52, set: true }
+    await window.start(one)
+    player.begin()
+    await window.rest(1500)
+    const out = []
+    let drawn = [], on = true
+    const each = (now) => { setTimeout(() => { const { stage } = room.view ?? {}; if (stage?.moving) drawn.push([now, stage.clock / stage.moving.ms]) }); if (on) requestAnimationFrame(each) }
+    requestAnimationFrame(each)
+    const { LANDS } = room.grid
+    // pressed at a time a person picked: the first while the music is calm and has no beat yet, 1.37 s on; the second 0.71 of a
+    // beat after a beat of the walk the first one began, as soon after that landing as a person goes on
+    for (const [to, past] of [[1, 1.37], [2, 0.71]]) {
+      const beat = to === 1 ? null : music.grid(room.ctx.currentTime)
+      if (to === 2 && !beat) throw new Error('the music has no beat after the first lift')
+      const press = beat ? clock.page(beat.first + (Math.ceil((room.ctx.currentTime + 0.1 - beat.first) / beat.beat) + past) * beat.beat) : performance.now() + past * 1000
+      await window.until(() => performance.now() >= press, 10000)
+      drawn = []; kept.length = 0
+      let began = 0
+      room.onMove = () => { began = room.view.stage.moving.start }
+      const { length } = room.moves
+      void room.presenter.goTo(to)
+      await window.until(() => room.moves.length > length)
+      const move = room.moves.at(-1), told = player.last.at, by = player.last.by
+      await window.rest(move.ms + 350)
+      const share = LANDS[move.kind], landed = began + share * move.ms, frame = drawn.find(([, u]) => u >= share)?.[0]
+      const loud = kept.flatMap(({ at, left }) => { if (at < told - 0.1) return []; const n = left.findIndex((v) => Math.abs(v) > 0.01); return n < 0 ? [] : [at + n / room.ctx.sampleRate] })[0]
+      out.push({ kind: move.kind, ms: move.ms, by, ...(beat && { pressedOff: +(((press - clock.page(beat.first)) / 1000 / beat.beat) % 1).toFixed(2) }), late: clock.page(loud) - landed, frame: clock.page(loud) - frame })
+    }
+    on = false
+    return out
+  }, FIXTURES.system())
+  facts.byHand = seen.map((one) => ({ ...one, late: +one.late.toFixed(1), frame: +one.frame.toFixed(1) }))
+  t.diagnostic(JSON.stringify(facts.byHand))
+  assert.equal(seen.length, 2)
+  // (from the flat page into 3D is a lift; on from one lifted step to the next, a move)
+  assert.deepEqual(seen.map(({ kind }) => kind), ['lift', 'move'], JSON.stringify(facts.byHand))
+  for (const one of seen) {
+    assert.ok(one.frame >= 0, `heard ${one.frame.toFixed(1)} ms before the first picture of its landing: ${JSON.stringify(facts.byHand)}`)
+    assert.ok(one.late >= 0 && one.late <= 30, `heard ${one.late.toFixed(1)} ms after it was due: ${JSON.stringify(facts.byHand)}`)
+  }
+  assert.deepEqual(tab.errors, [])
+  await tab.context().close()
+})
+
 test('live, scenes somebody timed: each takes as long as it was given, and its landing is heard within 60 ms of the picture being there', { skip: skip || (!timed && 'the stage has no scenes with a time of their own'), timeout: 200000 }, async (t) => {
   const tab = await open()
   const seen = await tab.evaluate(async (talk) => {
