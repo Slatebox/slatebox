@@ -151,7 +151,7 @@ test('a Gamma doc: the card waits while Gamma makes it, speaks of no new tab, an
   try {
     const card = await mount(h(PlaceCard, { entry: readEntry(GAMMA_DOC), shareId: 'shareX', inline: true, onClose: () => {} }))
     const step = () => card.q('[data-place-card]').getAttribute('data-place-card')
-    now = { ...waiting, state: 'done', following: true }
+    now = { ...waiting, state: 'done', following: 'Gamma is still making it, so it isn\'t finished yet. Look again in a minute.' }
     await click(card.q('[data-place-approve]'))
     await look(now)
     assert.equal(step(), 'sending', 'still being made')

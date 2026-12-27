@@ -558,7 +558,8 @@ test('a wait lost to a restart (nothing asks after it any more): once past the l
   // what a page is sent, and the words its lists say: the note's, never "Done" for something nobody has seen made
   const shown = async () => (await w.service.outsideList(w.ada, { shareId: 'shareG' })).cards[0]
   const making = await shown()
-  assert.deepEqual([making.state, making.following, making.stopped, changeWords(making)], ['done', true, undefined, 'Making it in Gamma...'])
+  assert.deepEqual([making.state, making.stopped, changeWords(making)], ['done', undefined, 'Making it in Gamma...'])
+  assert.equal(making.following, 'Gamma is still making it, so it isn\'t finished yet. Look again in a minute.', 'an agent is told in words')
   clock.at += 6 * 60000
   const given = await shown()
   assert.deepEqual([given.state, given.following, given.link], ['done', undefined, undefined])

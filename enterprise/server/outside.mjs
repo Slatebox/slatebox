@@ -276,8 +276,9 @@ export function publicCard(doc, viewerId = null) {
     destructive: Boolean(doc.destructive),
     state: doc.state,
     ...(doc.result?.link && { link: doc.result.link }),
-    // Started, not made yet; or no longer waited for, and why: neither is a change that is done.
-    ...(doc.state === 'done' && doc.result?.following && { following: true }),
+    // Started, not made yet; or no longer waited for, and why: neither is a change that is done. Sentences, for an agent
+    // that reads the state alone; the page asks only whether they are there.
+    ...(doc.state === 'done' && doc.result?.following && { following: `${doc.system} is still making it, so it isn't finished yet. Look again in a minute.` }),
     ...(stopped && { stopped }),
     ...(doc.error && { error: doc.error }),
     // What approving spends elsewhere ("Approving uses your Gamma credits"), said before it is approved.
