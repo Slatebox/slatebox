@@ -4,7 +4,8 @@
 // real registry and save core (the exec world) with the versions in memory. The slate's owner, or a
 // manager of its project, lists, reads and restores their own versions; an agent gets exactly what its
 // person gets. A restore replaces the notes, so it is destructive and held for a person's OK; an agent
-// restores only by the rules its edits meet. Never on a workshop slate.
+// restores only by the rules its edits meet. On a workshop slate only the versions kept before its notes were taken away
+// (scripts/slate-emptied-versions.test.mjs).
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { makeExecWorld } from "./exec-test-world.mjs";
@@ -32,7 +33,8 @@ async function makeWorld(t, { role = null } = {}) {
     { _id: "vw", slateId: "slate-4", userId: "owner", snapshot: JSON.stringify(OLD), created: new Date("2026-11-30T11:00:00Z") },
     { _id: "vbad", slateId: "slate-1", userId: "owner", snapshot: "{not json", created: new Date("2026-11-28T10:00:00Z") },
   ];
-  const match = (query) => (row) => Object.entries(query).every(([key, value]) => row[key] === value);
+  // (null in a query is also a field the row lacks, as MongoDB reads it)
+  const match = (query) => (row) => Object.entries(query).every(([key, value]) => (value?.$in ?? [value]).includes(row[key] ?? null));
   const roles = [];
   world.deps.slateVersions = createSlateVersions({
     snapshots: {

@@ -3235,7 +3235,8 @@ export default function Canvas() {
           )}
           <Guarded what="Version history" again={snapshotOpen} onClose={() => setSnapshotOpen(false)}>
           <SlateSnapshots
-            manage={Boolean(manageNow && !workshop?.model)}
+            manage={Boolean(manageNow)}
+            boards={workshop?.model ? boards.map(board => board.model) : null}
             canReview={Boolean(Meteor.user() && !Meteor.user().isAnonymous)}
             slate={slate.current}
             open={snapshotOpen}

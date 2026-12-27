@@ -1,15 +1,22 @@
 // The real stores behind slates.versions.* (server/slate-versions/core.mjs): the versions the canvas
 // keeps (SlateSnapshots, written by slates.createSnapshot), the project rule and the save core.
 import { Meteor } from 'meteor/meteor'
-import { SlateSnapshots } from '../../imports/api/common/models'
+import { Comments, SlateSnapshots } from '../../imports/api/common/models'
 import { slateProjectRoleOf } from '../projects/access-meteor'
 import { projectCan } from '../../imports/api/common/project-roles.mjs'
 import { slateSaveCore } from '../slate-save'
 import { createSlateVersions } from './core.mjs'
+import { createVersionReader } from './erased.mjs'
 
 const raw = () => SlateSnapshots.rawCollection()
 
+/** The versions of one slate, without what people erased since. */
+export const readableVersions = createVersionReader({
+  commented: async (slateId, ids) => (await Comments.rawCollection().find({ slateId, nodeId: { $in: ids } }, { projection: { nodeId: 1 } }).toArray()).map(({ nodeId }) => nodeId),
+})
+
 export const slateVersions = createSlateVersions({
+  readable: readableVersions,
   snapshots: {
     find: (query, { skip, limit }) => raw().find(query, { sort: { created: -1 }, skip, limit }).toArray(),
     count: (query) => raw().countDocuments(query),

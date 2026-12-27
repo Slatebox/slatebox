@@ -7,12 +7,16 @@
 // A version is the whole slate as it was. Putting one back keeps the open slate's own id, share
 // id, team, owner, sharing and visibility (as the canvas's versionOnto does), saves through the
 // save core (one revision, one activity entry, every open canvas shows it) and is never offered on
-// a workshop slate, whose history is its workshop's revisions.
+// a workshop slate, whose history is its workshop's revisions: there only the versions kept before a save took the notes
+// away (emptied.mjs) are listed, and one put back brings its ordinary notes and leaves the board as it is.
 import { leftOutOf } from '../../imports/api/common/left-out.mjs'
 import { hasWorkshop } from '../../imports/api/common/workshop-notes.mjs'
+import { cardIds, notesPutBack, withAnswersOf } from '../../imports/api/common/notes-back.mjs'
+import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { protectedOptions } from '../../imports/api/common/protected-options.mjs'
 import { restoredMarker } from '../common/older-page-saves.mjs'
 import { sharedSaveConditions, validOptionKey } from '../methods/native-slate-save.mjs'
+import { versionsSeenBy } from './emptied.mjs'
 
 export const VERSION_LIMITS = Object.freeze({ page: 50 })
 export const VERSION_WORDS = Object.freeze({
@@ -41,10 +45,11 @@ function parseVersion(row) {
  *   projectRoleOf(slate, principal) → the caller's role in the slate's project (an agent's is its person's), or null
  *   projectCan(role, right) → boolean (imports/api/common/project-roles.mjs)
  *   saveCore: the slate save core
+ *   readable(rows) → the rows without what people erased since (erased.mjs)
  *   now: the clock (a restore is later than every undo before it)
  * }
  */
-export function createSlateVersions({ snapshots, projectRoleOf, projectCan, saveCore, now = Date.now }) {
+export function createSlateVersions({ snapshots, projectRoleOf, projectCan, saveCore, readable = async (rows) => rows, now = Date.now }) {
   // The rule slates.createSnapshot uses: the slate's owner, or a manager or owner of its project.
   async function manages(slate, principal) {
     if (!principal?.userId || !slate) return false
@@ -54,14 +59,14 @@ export function createSlateVersions({ snapshots, projectRoleOf, projectCan, save
   async function checked(principal, slate) {
     if (!slate) throw fail(404, 'not_found', VERSION_WORDS.notFound)
     if (!await manages(slate, principal)) throw fail(403, 'forbidden', VERSION_WORDS.notManaged)
-    if (hasWorkshop(slate)) throw fail(409, 'workshop_slate', VERSION_WORDS.workshop)
+    if (hasWorkshop(slate) && !await snapshots.count(own(principal, slate))) throw fail(409, 'workshop_slate', VERSION_WORDS.workshop)
   }
-  // The person's own versions of this slate, as the Versions panel lists them (slates.getSnapshots).
-  const own = (principal, slate) => ({ slateId: slate._id, userId: principal.userId })
+  // The versions this person sees of this slate, as the Versions panel lists them (slates.getSnapshots).
+  const own = (principal, slate) => versionsSeenBy(principal.userId, slate._id, hasWorkshop(slate))
   async function find(principal, slate, versionId) {
     const row = await snapshots.findOne({ _id: versionId, ...own(principal, slate) })
     if (!row) throw fail(404, 'version_not_found', VERSION_WORDS.versionNotFound)
-    return row
+    return (await readable([row]))[0]
   }
 
   async function list(principal, slate, { skip = 0, limit = 20 } = {}) {
@@ -96,6 +101,7 @@ export function createSlateVersions({ snapshots, projectRoleOf, projectCan, save
     if (slate.options?.space3d) fields['options.space3d'] = null
     for (const [key, value] of Object.entries(version.options ?? {}))
       if (validOptionKey(key) && !protectedOptions.has(key) && key !== 'collabBaseline') fields['options.' + key] = value
+    let put = version.nodes
     try {
       const saved = await saveCore.save({
         slateId: slate._id,
@@ -104,12 +110,17 @@ export function createSlateVersions({ snapshots, projectRoleOf, projectCan, save
         conditions: { userId: slate.userId ?? null, ...sharedSaveConditions(slate, principal.userId) },
         build: (current) => {
           // A slate that became a workshop since it was read is not restored over.
-          if (hasWorkshop(current)) throw fail(409, 'workshop_slate', VERSION_WORDS.workshop)
-          return { set: { nodes: version.nodes, ...fields, 'options.collabBaseline': restoredMarker(current, slate._id, now()) } }
+          if (hasWorkshop(current) !== hasWorkshop(slate)) throw fail(409, 'workshop_slate', VERSION_WORDS.workshop)
+          if (hasWorkshop(current)) {
+            put = notesPutBack(current.nodes ?? [], version.nodes, cardIds(slateBoards(current).map((board) => board.model.workshop)))
+            return { set: { nodes: put, 'options.collabBaseline': restoredMarker(current, slate._id, now()) } }
+          }
+          put = withAnswersOf(current.nodes ?? [], version.nodes)
+          return { set: { nodes: put, ...fields, 'options.collabBaseline': restoredMarker(current, slate._id, now()) } }
         },
       })
       const left = leftOutOf(saved.refused)
-      return { ok: true, shareId: slate.shareId, versionId: row._id, revision: saved.revision, notes: version.nodes.length, ...(left && { warnings: [left] }) }
+      return { ok: true, shareId: slate.shareId, versionId: row._id, revision: saved.revision, notes: put.length, ...(left && { warnings: [left] }) }
     } catch (error) {
       if (error?.code === 'save_refused') throw fail(404, 'not_found', VERSION_WORDS.notFound)
       throw error

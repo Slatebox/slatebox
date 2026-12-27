@@ -72,7 +72,7 @@ export const ACCOUNT_DATA = Object.freeze({
   slates: row('their slates', ['userId', 'formerOwnerId', 'heldOwnerId'], goes('web/app/server/methods/users.js', 'deleteSlatesForGood(owner)')),
   slateTrash: row('their deleted slates', ['userId', 'slate.formerOwnerId', 'heldOwnerId'], goes('web/app/server/methods/users.js', 'purgeTrashOf(user._id)')),
   deletedSlates: row('ids of slates deleted for good, so none is made again', [], expires('365 days (deletedAt)')),
-  slateSnapshots: row('versions of a slate, and who made each', ['userId'], goes('web/app/server/methods/users.js', 'SlateSnapshots.removeAsync(owner)')),
+  slateSnapshots: row('versions of a slate, and who made each (one kept before a save took the notes away names nobody, and goes after three days or with the slate)', ['userId'], goes('web/app/server/methods/users.js', 'SlateSnapshots.removeAsync(owner)')),
   slateEvents: row('who saved a slate, and which cards moved', ['actor'], stays('a team\'s record of a slate; ' + IF_PART)),
   slateAccess: row('who a slate is shared with', ['userId', 'owningUserId', 'email'], goes(LISTENER.accountRows, 'namedAccess.accountGone(userId)')),
   slateLinkSecrets: row('a password on a slate\'s link (hash)', [], withSlate(PART)),

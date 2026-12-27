@@ -1,0 +1,103 @@
+// The slate as it was before a save that took away all of its notes, or most of them: kept as a version for three days
+// (server/indexes/sweeps.mjs), so whoever looks after the slate can put it back (core.mjs). Without Meteor
+// (server/slate-save.js wires the real stores and calls keep() after such a save is written).
+//
+// A kept version is the slate's, not a person's: it names nobody, everyone who may see the slate's versions sees it
+// whoever took the notes away, and it goes with the slate when that is deleted for good (trash/core.mjs purgeSelectors).
+// It never holds what people sent from their phones (rooms: the results and the questions), so taking those off the
+// slate stays final. Nor its maker's own words to the agent (makers-words.mjs), which not everyone who sees the versions
+// may read. Keeping never holds up a save and never fails one.
+import { randomUUID } from 'node:crypto'
+import { inTurns } from '../common/turns.mjs'
+import { cardIds } from '../../imports/api/common/notes-back.mjs'
+import { MAKERS_WORDS } from '../../imports/api/common/makers-words.mjs'
+import { protectedOptions } from '../../imports/api/common/protected-options.mjs'
+import { isAnswersNote } from '../../imports/api/common/rooms/layout.mjs'
+import { SEARCH_FIELDS } from '../slate-search-fields.mjs'
+
+/** `kept` on a version made here. */
+export const EMPTIED = 'emptied'
+/** All the notes, or at least `least` of them and this share; one version of a slate in `everyMs`, `most` at a time. */
+export const EMPTIED_LIMITS = Object.freeze({ share: 0.5, least: 5, everyMs: 60_000, most: 50 })
+
+/** The versions a person sees of a slate they look after: their own, and those kept here. On a slate with a board, only these. */
+export const versionsSeenBy = (userId, slateId, board = false) =>
+  (board ? { slateId, userId: null, kept: EMPTIED } : { slateId, userId: { $in: [userId, null] } })
+
+// A comment bubble is no note of the slate's: it goes when the person who started it takes back their words (comments.remove).
+const idsOf = (notes) => new Set((Array.isArray(notes) ? notes : []).filter((note) => note?.options?.isComment !== true).map((note) => note?.options?.id)
+  .filter((id) => typeof id === 'string' && !isAnswersNote(id)))
+
+// The boards a save stores, wherever it names them (creative.model, boards.b2.model.workshop, a whole record).
+function boardsIn(value, depth = 0) {
+  if (!value || typeof value !== 'object' || depth > 4) return []
+  if (Array.isArray(value.cards)) return [value]
+  return Object.values(value).flatMap((one) => boardsIn(one, depth + 1))
+}
+
+/** Whether a save (slate-save-core.mjs onWrite) took away all the slate's notes or most of them. A note that became a card is still there. */
+export function tookMost({ kind, slate, set }) {
+  if (kind !== 'saved' || !Array.isArray(set?.nodes)) return false
+  const before = idsOf(slate?.nodes)
+  if (!before.size) return false
+  const after = idsOf(set.nodes)
+  let gone = [...before].filter((id) => !after.has(id))
+  if (gone.length !== before.size && (gone.length < EMPTIED_LIMITS.least || gone.length < before.size * EMPTIED_LIMITS.share)) return false
+  const cards = cardIds(Object.entries(set).filter(([path]) => /^(creative|boards)\b/.test(path)).flatMap(([, value]) => boardsIn(value)))
+  if (!cards.size) return true
+  gone = gone.filter((id) => !cards.has(id))
+  return gone.length > 0 && (gone.length === before.size || (gone.length >= EMPTIED_LIMITS.least && gone.length >= before.size * EMPTIED_LIMITS.share))
+}
+
+/** The slate as a version holds it, note by note, as steps (imports/api/common/steps.mjs). */
+export function* versionText(slate) {
+  const options = Object.fromEntries(Object.entries(slate.options ?? {})
+    .filter(([key]) => key === 'id' || (!protectedOptions.has(key) && !SEARCH_FIELDS.includes(key) && !MAKERS_WORDS.includes(key) && key !== 'collabBaseline')))
+  const notes = []
+  for (const note of slate.nodes ?? []) {
+    if (!note || isAnswersNote(note.options?.id)) continue
+    notes.push(JSON.stringify(note))
+    yield
+  }
+  return `{"options":${JSON.stringify(options)},"shareId":${JSON.stringify(slate.shareId ?? '')},"nodes":[${notes.join(',')}]}`
+}
+
+/** snapshots, slates: raw collections. → keep(change), told of every save; what it answers is for tests, and it never rejects. */
+export function createEmptiedKeeper({ snapshots, slates, now = Date.now, onError = () => {} }) {
+  const keeping = new Set()
+  async function keepNow(slate) {
+    const mine = { slateId: slate._id, userId: null, kept: EMPTIED }
+    const last = await snapshots.findOne(mine, { sort: { created: -1 } })
+    if (last && now() - last.created.valueOf() < EMPTIED_LIMITS.everyMs) return false
+    const snapshot = await inTurns(versionText(slate))
+    // the very same slate emptied again: the version it has stays for its three days from now (not one that is only alike,
+    // as keep.mjs asks: of 2,500 notes 125 can have new words and still be alike)
+    if (last?.snapshot === snapshot) {
+      await snapshots.updateOne({ _id: last._id }, { $set: { created: new Date(now()) } })
+      return true
+    }
+    const insertedId = randomUUID()
+    await snapshots.insertOne({ _id: insertedId, slateId: slate._id, kept: EMPTIED, snapshot, created: new Date(now()) })
+    // deleted for good meanwhile: nothing of it stays
+    if (!await slates.findOne({ _id: slate._id }, { projection: { _id: 1 } })) {
+      await snapshots.deleteOne({ _id: insertedId })
+      return false
+    }
+    const old = await snapshots.find({ ...mine, _id: { $ne: insertedId } }, { sort: { created: -1 }, skip: EMPTIED_LIMITS.most - 1, projection: { _id: 1 } }).toArray()
+    if (old.length) await snapshots.deleteMany({ _id: { $in: old.map(({ _id }) => _id) } })
+    return true
+  }
+  return async function keep(change) {
+    const id = change?.slate?._id
+    if (!id || keeping.has(id)) return false
+    keeping.add(id)
+    try {
+      return tookMost(change) && await keepNow(change.slate)
+    } catch (error) {
+      onError(error, id)
+      return false
+    } finally {
+      keeping.delete(id)
+    }
+  }
+}

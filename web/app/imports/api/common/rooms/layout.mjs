@@ -198,6 +198,8 @@ export function resultsPlan({ activity, results, area = null, nodes = [] } = {})
 // ── Questions ──────────────────────────────────────────────────────────────────────────────────────────
 
 export const questionsPrefix = (roomId) => `rq${shortKey(roomId)}-`
+/** Whether a note holds what people sent from their phones: a result (resultsPrefix) or the questions (questionsPrefix). */
+export const isAnswersNote = (id) => typeof id === 'string' && /^r[rq][0-9a-z]{7}-/.test(id)
 
 /**
  * The questions the host showed or answered, as a list. questions: [{ id, text, status, upvotes }] (pending and

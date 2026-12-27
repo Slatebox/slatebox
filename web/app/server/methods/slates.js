@@ -36,6 +36,10 @@ import { outsideAppsOffered } from '../classroom/outside-apps-meteor.js'
 import { boardEmbed } from '../../imports/api/common/slate-embed.mjs'
 import { keepVersion } from '../slate-versions/keep.mjs'
 import { openAnswerFor } from '../../imports/api/common/makers-words.mjs'
+import { versionsSeenBy } from '../slate-versions/emptied.mjs'
+import { withoutAnswers } from '../slate-versions/erased.mjs'
+import { readableVersions } from '../slate-versions/meteor'
+import { hasWorkshop } from '../../imports/api/common/workshop-notes.mjs'
 import { audit, withAuditContext } from '../audit/recorder.mjs'
 import { principalFromUser } from '../actions/principal.mjs'
 import { API_TOKEN_SCOPES } from '../api-token-core.mjs'
@@ -367,12 +371,13 @@ method[CONSTANTS.methods.slates.createSnapshot] = async (opts) => {
     const slate = await Slates.findOneAsync(opts.slateId)
     // a slate not saved yet (undefined) keeps none
     if (!await keepsVersions(slate, await Meteor.userAsync())) return false
-    await keepVersion(opts.slateId, opts.snapshot, {
-      last: async () => (await SlateSnapshots.findOneAsync({ slateId: opts.slateId }, { sort: { created: -1 } }))?.snapshot,
+    const snapshot = withoutAnswers(opts.snapshot)
+    await keepVersion(opts.slateId, snapshot, {
+      last: async () => (await SlateSnapshots.findOneAsync({ slateId: opts.slateId, kept: null }, { sort: { created: -1 } }))?.snapshot,
       insert: () => SlateSnapshots.insertAsync({
         slateId: opts.slateId,
         userId: Meteor.userId(),
-        snapshot: opts.snapshot,
+        snapshot,
         created: new Date(),
       }),
     })
@@ -385,8 +390,9 @@ method[CONSTANTS.methods.slates.createSnapshot] = async (opts) => {
 method[CONSTANTS.methods.slates.getSnapshots] = async (opts) => {
   check(opts, Match.ObjectIncluding({ slateId: String }))
   const user = await Meteor.userAsync()
-  if (user && await keepsVersions(await Slates.findOneAsync(opts.slateId, { fields: { userId: 1, orgId: 1, projectId: 1 } }), user)) {
-    const q = { slateId: opts.slateId, userId: user._id }
+  const slate = user && await Slates.findOneAsync(opts.slateId, { fields: { userId: 1, orgId: 1, projectId: 1, 'creative.model.kind': 1 } })
+  if (user && await keepsVersions(slate, user)) {
+    const q = versionsSeenBy(user._id, opts.slateId, hasWorkshop(slate))
     const cnt = await rawMongoSearch(SlateSnapshots, q, 'count')
     const all = await rawMongoSearch(
       SlateSnapshots,
@@ -396,7 +402,7 @@ method[CONSTANTS.methods.slates.getSnapshots] = async (opts) => {
       opts.skip,
       opts.limit
     )
-    return { count: cnt, snaps: all }
+    return { count: cnt, snaps: await readableVersions(all) }
   }
   return []
 }

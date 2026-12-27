@@ -28,6 +28,8 @@ import '../../../api/client/stickyShape'
 import CONSTANTS from '../../../api/common/constants'
 import { followWebLink } from '../../../api/common/web-link.mjs'
 import { mirrorLoadedOptions, versionOnto } from '../../../api/client/slate-load-slices.mjs'
+import { cardIds, notesPutBack, withAnswersOf } from '../../../api/common/notes-back.mjs'
+import { exportForSave } from '../../../api/client/saveSlateLite'
 import { replaceInOwnStep } from '../../../api/client/replaceSlate.mjs'
 
 export default function SlateSnapshots({
@@ -37,10 +39,13 @@ export default function SlateSnapshots({
   onRestored,
   mayEdit,
   manage = false,
+  // the workshops of a slate with a board: its versions bring back the ordinary notes only, and the board stays as it is
+  boards = null,
   canReview = false,
 }) {
-  // Versions: the signed-off versions (everyone who can open the slate), and the versions kept when this person undid or
-  // redid in the last three days (the slate's owner and its project's managers, who can restore them).
+  // Versions: the signed-off versions (everyone who can open the slate), and the versions kept in the last three days,
+  // when this person undid or redid and before a save took all or most of the notes away (the slate's owner and its
+  // project's managers, who can restore them).
   const [tab, setTab] = React.useState('signed')
   const openSignOff = useSetAtom(signOffDialog)
   const reloadKey = useAtomValue(signOffCount)
@@ -139,7 +144,7 @@ export default function SlateSnapshots({
   // One step of this person's own, as a style is: here, in the room for everyone who has the slate open, and in the next save.
   // One at a time: true once it is drawn, false for a click while another is under way. The server is asked first whether they
   // may still edit the slate: a version drawn without that would stand on this page alone.
-  const restore = async (json) => {
+  const restore = async (doc) => {
     if (restoring.current) return false
     restoring.current = true
     try {
@@ -147,7 +152,7 @@ export default function SlateSnapshots({
       const may = Meteor.status().connected ? await mayEdit().catch((error) => { if (error?.error !== 'invocation-failed') throw error; return null }) : null
       if (may === null) throw new Error('You are offline. Restore this version once you are back online.')
       if (!may) throw new Error('You can no longer edit this slate, so the version was not restored.')
-      await replaceInOwnStep(slate.v2, versionOnto(slate, json), 'restored')
+      await replaceInOwnStep(slate.v2, doc(), 'restored')
       slate.restored = true // (once it is drawn: its save, a moment later, says what could not be kept: saveSlateLite.js)
       mirrorLoadedOptions(slate, slate.v2)
       onRestored()
@@ -156,10 +161,16 @@ export default function SlateSnapshots({
       restoring.current = false
     }
   }
-  const restoreRecent = async (json) => {
+  const docOf = ({ snapshot }) => {
+    const now = exportForSave(slate)
+    if (boards) return { ...now, nodes: notesPutBack(now.nodes, JSON.parse(snapshot).nodes, cardIds(boards)) }
+    const doc = versionOnto(slate, snapshot)
+    return { ...doc, nodes: withAnswersOf(now.nodes, doc.nodes) }
+  }
+  const restoreRecent = async (version) => {
     setFailed('')
     try {
-      await restore(json)
+      await restore(() => docOf(version))
     } catch (error) {
       setFailed(error.reason || error.message || 'This version could not be restored. Reload the page and try again.')
     }
@@ -220,7 +231,9 @@ export default function SlateSnapshots({
           title="Versions"
           description={tab === 'signed'
             ? 'Versions someone reviewed and signed off. Free for everyone.'
-            : 'A version is kept when you undo or redo, for three days. Click one to go back to it: changes made since are lost.'}
+            : boards
+              ? 'A version is kept when all or most of the notes beside the board are removed at once, for three days. Click one to put its notes back. The board stays as it is.'
+              : 'A version is kept when you undo or redo, and when all or most of the notes are removed at once, for three days. Click one to go back to it: changes made since are lost.'}
         />
         {manage && (
           <Tabs value={tab} onChange={(e, next) => setTab(next)} sx={{ px: 3 }} aria-label="Versions">
@@ -232,9 +245,9 @@ export default function SlateSnapshots({
           <SignedOffVersions
             open={open}
             shareId={slate?.shareId}
-            canRestore={manage}
+            canRestore={manage && !boards}
             reloadKey={reloadKey}
-            onRestore={restore}
+            onRestore={(json) => restore(() => versionOnto(slate, json))}
             onMarkReviewed={canReview ? () => openSignOff('review') : undefined}
           />
         )}
@@ -270,14 +283,14 @@ export default function SlateSnapshots({
                       <SlateSnap
                         slateSnapshot={ssnap.snapshot}
                         onSlateClicked={() => {
-                          restoreRecent(ssnap.snapshot)
+                          restoreRecent(ssnap)
                         }}
                       />
                       <ImageListItemBar
                         sx={{ height: '40px' }}
                         title={
                           <Typography variant="body2">
-                            {new Date(ssnap?.created).toLocaleString()}
+                            {new Date(ssnap?.created).toLocaleString()}{ssnap?.kept ? ' · before notes were removed' : ''}
                           </Typography>
                         }
                       />

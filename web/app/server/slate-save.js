@@ -2,9 +2,10 @@
 // log it appends to. Every server writer of slate content imports `slateSaveCore` from here.
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
-import { Slates } from '../imports/api/common/models'
+import { SlateSnapshots, Slates } from '../imports/api/common/models'
 import { createSlateSaveCore } from './slate-save-core.mjs'
 import { growthAgentSlateMade, growthFormatMade, growthMade, growthSaved, growthStep } from './growth/meteor'
+import { createEmptiedKeeper } from './slate-versions/emptied.mjs'
 import { isOutsideAgent } from './growth/adoption-core.mjs'
 import { agentMadeName, withAgentMade } from '../imports/api/common/agent-made.mjs'
 import { audit, auditContext, viaOf } from './audit/recorder.mjs'
@@ -15,10 +16,19 @@ import { recipeHooks } from './recipes-hooks.mjs'
 // One row per save: { _id: slateId:revision, slateId, revision, at, source, actor, notes, fields }.
 export const SlateEvents = new Mongo.Collection('slateEvents')
 
+// A save that took away all of a slate's notes, or most of them: the slate as it was stays as a version for three days.
+const keepEmptied = createEmptiedKeeper({
+  snapshots: SlateSnapshots.rawCollection(),
+  slates: Slates.rawCollection(),
+  onError: (error, slateId) => console.error('slate not kept before it was emptied', slateId, error?.message ?? error),
+})
+
 // The activity log: a slate created, copied, renamed or edited, whichever door it came through.
 // A save inside a transaction is written only once the action that ran it succeeds (deferred).
 // Not awaited: the save answers without waiting for the log.
 const logSlateWrite = (change) => {
+  // Not awaited either, and it never rejects.
+  keepEmptied(change)
   for (const [entry, options] of slateWriteEntries(change)) {
     audit.record(entry, { ...options, deferred: Boolean(change.session) })
   }

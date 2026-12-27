@@ -20,6 +20,7 @@ import { chainOf, createAttestations, LIST_READS_BYTES, recordHash, verifyRecord
 import { verifyPage } from '../web/app/server/attestations/verify-page.mjs'
 import { readZip, writeZip } from '../web/app/server/diagram-import/zip.mjs'
 import { createSlateVersions } from '../web/app/server/slate-versions/core.mjs'
+import { createEmptiedKeeper } from '../web/app/server/slate-versions/emptied.mjs'
 import { createAttestationStore } from '../web/app/server/attestations/store.mjs'
 
 const MARK = 'only my own agent may know we close the Oslo office'
@@ -419,7 +420,7 @@ test('version history: a slate’s versions are its owner’s and a project mana
   const slate = made({ projectId: 'p1' })
   const rows = [['v-owner', 'owner'], ['v-manager', 'manager']].map(([_id, userId]) => ({ _id, userId, slateId: slate._id, created: new Date(0),
     snapshot: JSON.stringify({ options: { ...(userId === 'owner' && words()), name: 'Then' }, nodes: slate.nodes }) }))
-  const match = (q) => (row) => Object.entries(q).every(([key, value]) => row[key] === value)
+  const match = (q) => (row) => Object.entries(q).every(([key, value]) => (value?.$in ? value.$in.includes(row[key] ?? null) : (row[key] ?? null) === value))
   const versions = createSlateVersions({
     snapshots: { find: async (q) => rows.filter(match(q)), count: async (q) => rows.filter(match(q)).length, findOne: async (q) => rows.find(match(q)) ?? null },
     projectRoleOf: async (_slate, who) => ({ manager: 'manager', editor: 'editor' })[who.userId] ?? null, projectCan: (role) => role === 'manager', saveCore: {},
@@ -434,6 +435,16 @@ test('version history: a slate’s versions are its owner’s and a project mana
     if (id === 'manager') assert.equal(says([await versions.list(who, slate, {}), await versions.get(who, slate, { versionId: 'v-manager' })]), false, name)
     else await assert.rejects(versions.list(who, slate, {}), name)
   }
+})
+
+test('a slate kept before its notes were taken away: a manager of its project opens it too, and none of it is in it', async () => {
+  const rows = []
+  const slate = made({ projectId: 'p1' })
+  const keep = createEmptiedKeeper({ slates: { findOne: async () => slate }, onError: (error) => { throw error },
+    snapshots: { findOne: async () => null, insertOne: async (row) => { rows.push(row) }, find: () => ({ toArray: async () => [] }) } })
+  assert.equal(await keep({ kind: 'saved', slate, set: { nodes: [] } }), true)
+  assert.equal(says(rows), false)
+  assert.deepEqual(JSON.parse(rows[0].snapshot).nodes, slate.nodes)
 })
 
 // ---------- the list itself ----------
