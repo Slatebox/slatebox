@@ -38,18 +38,18 @@ test('what no index finds by person is read once for everybody', async () => {
   for (const name of BY_READING) assert.ok(COMES_ALONG[name], name)
   const indexed = new Set(ALL_INDEXES.map(([name, key]) => `${name}.${Object.keys(key)[0]}`))
   for (const name of BY_READING) assert.ok(!indexed.has(`${name}.${COMES_ALONG[name].field}`), `${name} has an index now: take it off BY_READING`)
-  await w.collection('comments').insertOne({ _id: 'c1', createdByUserId: 'now1' })
-  await w.collection('comments').insertOne({ _id: 'c2', createdByUserId: 'other' })
+  await w.collection('slateSnapshots').insertOne({ _id: 'c1', userId: 'now1' })
+  await w.collection('slateSnapshots').insertOne({ _id: 'c2', userId: 'other' })
   const seen = await w.lookOnce(['now1', 'now2'])
-  assert.deepEqual([...seen.get('comments')], ['now1'])
+  assert.deepEqual([...seen.get('slateSnapshots')], ['now1'])
   let reads = 0
-  const own = w.all.comments.updateMany
-  w.all.comments.updateMany = (...args) => { reads += 1; return own(...args) }
+  const own = w.all.slateSnapshots.updateMany
+  w.all.slateSnapshots.updateMany = (...args) => { reads += 1; return own(...args) }
   await w.join('now2', 'was2', { seen })
   assert.equal(reads, 0)
   await w.join('now1', 'was1', { seen })
   assert.equal(reads, 1)
-  assert.deepEqual(w.all.comments.all().map((row) => row.createdByUserId), ['was1', 'other'])
+  assert.deepEqual(w.all.slateSnapshots.all().map((row) => row.userId), ['was1', 'other'])
 })
 
 test('what was made in the new account is the one from before\'s; nobody else\'s moves', async () => {

@@ -30,7 +30,7 @@ export const COMES_ALONG = Object.freeze({
   courseResources: byUser(),
 })
 /** The ones no index finds by person: read once for everybody an answer is about (lookOnce). */
-export const BY_READING = Object.freeze(['courseResources', 'slateSnapshots', 'slatePresentations', 'slatePresentationConversations', 'comments', 'shapeGenerations', 'iconPacks'])
+export const BY_READING = Object.freeze(['courseResources', 'slateSnapshots', 'slatePresentations', 'slatePresentationConversations', 'shapeGenerations', 'iconPacks'])
 /** What only adults, teams, agents and services have: a class account never writes it. */
 export const NOT_A_STUDENTS = Object.freeze([
   'passkeys', 'slateApiTokens', 'ssoDomainClaims', 'ssoConnections', 'scimTokens', 'scimGroups', 'providerKeys', 'aiChoices', 'personalizedTips', 'tipCampaignSettings', 'teamImports', 'teamAddresses', 'teamAddressFlags', 'teamAddressBlocklist',
