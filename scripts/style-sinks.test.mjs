@@ -86,6 +86,7 @@ const SAFE = {
     'enterprise/client/live/ZoomInviteEntry.jsx | css | sx | dockLinkSx(dark)',
   ],
   'a picture or a sound by its address, which a slate, a kit or a search may have': [
+    'web/app/imports/ui/components/chat-cards/CutOutCard.jsx | address | src | pictureOnly(photo.image)',
     'web/app/imports/ui/components/chat-cards/PicturesCard.jsx | address | src | picture.preview',
     'web/app/imports/ui/components/photos/LinkPhotos.jsx | address | src | photo.url',
     'web/app/imports/ui/components/photos/PhotoLayer.jsx | address | src | picture',

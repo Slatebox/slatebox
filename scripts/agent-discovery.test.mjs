@@ -73,10 +73,11 @@ test("below or beside the paths: 404 JSON or 405, never the app's page", async (
 
 test("the served OpenAPI document names this server's absolute API base", async (t) => {
   // with every part turned on: a server leaves the routes of the design studio and of the museums' pictures out while they are off (studio-gate.test.mjs)
+  // (cutting out a photo is on where its files have a folder)
   t.after(picturesOn());
-  for (const [name, on] of [["SLATEBOX_DESIGN", "1"], ["SLATEBOX_PHOTO_LINKS", "1"]]) {
+  for (const [name, value] of [["SLATEBOX_DESIGN", "1"], ["SLATEBOX_PHOTO_LINKS", "1"], ["SLATEBOX_CUTOUT_DIR", "/srv/cutout"]]) {
     const was = process.env[name];
-    process.env[name] = on;
+    process.env[name] = value;
     t.after(() => { if (was === undefined) delete process.env[name]; else process.env[name] = was; });
   }
   const registry = createAppRegistry();

@@ -8,7 +8,6 @@
 // (server/common/upload-removal.mjs) reads any address a note names, this one too.
 const MARK = '#cut-from='
 const MAX_ADDRESS = 2000
-const SPARE = `https://${'x'.repeat(200)}` // as long as a stored cut-out's own address gets
 
 /** The picture's own address, without what is kept after '#'. */
 export const pictureOnly = (address) => String(address ?? '').split('#')[0]

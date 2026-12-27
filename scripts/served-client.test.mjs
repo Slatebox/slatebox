@@ -32,7 +32,7 @@ test('a server serves its own exec client: every bound action, enterprise ones t
   // Restated (the studio's switch, 2026-12-23): what is off on a server is not in its client, so every switch is on here;
   // off, it is the same list without the studio's, and nothing else is missing.
   const studio = process.env.SLATEBOX_DESIGN
-  t.after(() => { if (studio === undefined) delete process.env.SLATEBOX_DESIGN; else process.env.SLATEBOX_DESIGN = studio })
+  t.after(() => { if (studio === undefined) delete process.env.SLATEBOX_DESIGN; else process.env.SLATEBOX_DESIGN = studio; delete process.env.SLATEBOX_CUTOUT_DIR })
   delete process.env.SLATEBOX_DESIGN
   const without = createAppRegistry({ extraActions: enterprise() })
   const fewer = (await (await serve(t, without, async () => null))('/api/v1/client.json')).body.methods.map((method) => method.name)
@@ -41,6 +41,7 @@ test('a server serves its own exec client: every bound action, enterprise ones t
   assert.deepEqual(fewer, all.filter((name) => !studios.test(name)))
   process.env.SLATEBOX_DESIGN = '1'
   t.after(picturesOn())
+  process.env.SLATEBOX_CUTOUT_DIR = '/srv/cutout' // (cutting a photo out is on where its files have a folder, 2026-12-26)
   const registry = createAppRegistry({ extraActions: enterprise(), photoLinks: true })
   const call = await serve(t, registry, async () => null)
   const answer = await call('/api/v1/client.json')
