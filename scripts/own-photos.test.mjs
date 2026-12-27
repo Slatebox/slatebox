@@ -354,3 +354,20 @@ test('a photo added to a page goes behind the words it would cover', () => {
   assert.deepEqual(places.words, ['names'])
   assert.deepEqual(photosPlan(photos, places).operations.at(-1), { kind: 'update_nodes', target: { ids: ['names'] }, changes: { order: 'front' } })
 })
+
+test('"swap it for another" said about a photo: the card\'s button asks for the picture of that photo, not for one more', async () => {
+  const { default: PhotosCard } = await import('../web/app/imports/ui/components/chat-cards/PhotosCard.jsx')
+  const { PHOTOS_EVENT } = await import('../web/app/imports/ui/components/photos/photoBus.js')
+  const all = (one) => (Array.isArray(one) ? one.flatMap(all) : one?.props ? [one, ...all(one.props.children)] : one ? [one] : [])
+  const asked = [], had = globalThis.window
+  globalThis.window = { dispatchEvent: ({ type, detail }) => { if (type === PHOTOS_EVENT) asked.push(detail) } }
+  try {
+    const press = (args) => { const parts = all(PhotosCard({ intent: { intent: 'design.photos', card: 'photos', args } })); parts.find((one) => one.props && 'data-choose-photos' in one.props).props.onClick(); return parts.filter((one) => typeof one === 'string').join(' ') }
+    const words = press({ note: 'n1' })
+    assert.deepEqual(asked.pop(), { noteId: 'n1' })
+    assert.match(words, /one photo/i); assert.doesNotMatch(words, /30 photos/)
+    press({}); assert.deepEqual(asked.pop(), {}, 'photos to add, as ever')
+    press({ logo: true, note: 'n2' }); assert.deepEqual(asked.pop(), { one: true, noteId: 'n2' })
+    press({ logo: true, page: 'p1' }); assert.deepEqual(asked.pop(), { one: true, logoOn: 'p1' })
+  } finally { globalThis.window = had }
+})

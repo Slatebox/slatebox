@@ -244,6 +244,43 @@ for (const [name, view] of [['1440', desk(1440, 900)], ['390', phone]]) test(`a 
   await context.close()
 })
 
+for (const [name, view] of [['1440', desk(1440, 900)], ['390', phone]]) test(`"swap it for another" said about a photo: the new one takes its place, ${name}`, async ({ browser }) => {
+  const context = await browser.newContext(view), page = await context.newPage(), errors = errorsOf(page)
+  let sent = 0
+  await page.route('**/files/e2e-photo-*.svg', (route) => route.fulfill({ contentType: 'image/svg+xml', headers: { 'access-control-allow-origin': '*' }, body: /-1\./.test(route.request().url()) ? PHOTO : PHOTO.replace('#8fc3d9', '#e8a06a') }))
+  await page.route('**/sbupload/photo', (route) => { sent += 1; return route.fulfill({ json: { ok: true, url: `/files/e2e-photo-${sent}.svg`, width: 1600, height: 1067 } }) })
+  const { front } = await opened(page)
+  const photos = () => page.evaluate(() => window.slate.v2.getAllNodes().map(({ options: o }) => o).filter((o) => o.image).map((o) => ({ id: o.id, image: o.image, x: Math.round(o.x ?? o.xPos), y: Math.round(o.y ?? o.yPos), width: Math.round(o.width), height: Math.round(o.height), shape: o.shape ?? null })))
+  const choose = async () => {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 30000 }), page.locator('[data-chat-card="photos"] button').last().click()])
+    await chooser.setFiles({ name: 'dog.png', mimeType: 'image/png', buffer: png(300, 200) })
+    return chooser.isMultiple()
+  }
+  await select(page, front.id)
+  await say(page, 'add my photo')
+  expect(await choose(), 'photos to add').toBe(true)
+  await expect.poll(async () => (await photos()).length, { timeout: 30000 }).toBe(1)
+  await select(page, (await photos())[0].id)
+  if (!(await box(page).isVisible())) await page.locator('[data-conversation-toggle]').first().click()
+  await say(page, 'put the photo in a circle')
+  await expect.poll(async () => (await photos())[0].shape, { timeout: 30000 }).toBe('circle')
+  await page.waitForTimeout(1500) // it moves to the middle of its old place
+  const [was] = await photos(), cards = await page.locator('[data-chat-card="photos"]').count()
+  await say(page, 'swap it for another')
+  await expect(page.locator('[data-chat-card="photos"]')).toHaveCount(cards + 1, { timeout: 30000 })
+  await expect(page.locator('[data-chat-card="photos"]').last()).toContainText('takes the place of the one you have')
+  await shot(page, `talk-swap-photo-${name}`)
+  expect(await choose(), 'one photo').toBe(false)
+  await expect.poll(async () => (await photos())[0].image, { timeout: 30000 }).not.toBe(was.image)
+  await page.waitForTimeout(1200)
+  expect(await photos(), 'the same note, with another picture').toEqual([{ ...was, image: expect.stringContaining('e2e-photo-2') }])
+  await shot(page, `talk-swapped-photo-${name}`)
+  await page.evaluate(() => window.slate.v2.undo())
+  await expect.poll(photos, 'one Undo').toEqual([was])
+  expect(errors).toEqual([])
+  await context.close()
+})
+
 test('with no agent on, another look is ready-made ones to choose from, and a board asked for beside a page is a board', async ({ page }) => {
   const errors = errorsOf(page)
   const { front, all } = await opened(page)
