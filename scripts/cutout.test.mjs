@@ -490,6 +490,16 @@ test('a file this server may not read counts as missing: the page is told, the l
   assert.equal(script.status, 200)
   assert.equal(script.headers.get('content-encoding'), null)
   assert.ok(Buffer.from(await script.arrayBuffer()).equals(code))
+  // a folder it may not enter: every file is named as not readable, never as missing
+  await chmod(join(folder, 'm.bin'), 0o644)
+  await chmod(folder, 0o000)
+  t.after(() => chmod(folder, 0o755).catch(() => {}))
+  warned.length = 0
+  const closed = await (await fetch(`${at}/cutout/files.json`)).json()
+  await chmod(folder, 0o755)
+  assert.equal(closed.ready, false)
+  assert.equal(warned.length, 1)
+  assert.match(warned[0], /m\.bin \(not readable by this server\), r\.mjs \(not readable by this server\)/)
 })
 
 test('with it off, or with no folder, nothing is served and the page is told', async (t) => {

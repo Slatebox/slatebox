@@ -301,7 +301,7 @@ studio, and it needs files that are not in the image: about 160 MB on the server
 2. Copy the folder to the server and start the container with it, read only, and with the studio on:
    `-v /srv/slatebox/cutout:/srv/slatebox/cutout:ro -e SLATEBOX_CUTOUT_DIR=/srv/slatebox/cutout
    -e SLATEBOX_SETTINGS='{"design":{"on":true}}'`. The container does not run as root, so every file must be
-   readable by every user (mode 644).
+   readable by every user (mode 644), and the folder must be open to every user (mode 755).
 
 If the folder is empty, or a file is not whole or not readable, the card says so and the server's log names
 the files and why.

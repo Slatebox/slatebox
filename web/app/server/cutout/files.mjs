@@ -20,7 +20,7 @@ export function createCutoutFiles({ on, folder, manifest = CUTOUT_FILES, log = c
   // → { size } of a file this server can read, else { size: null, why }. Only asked of the file system: nothing is read.
   const look = async (path) => {
     let info
-    try { info = await stat(path) } catch { return { size: null, why: 'missing' } }
+    try { info = await stat(path) } catch (error) { return { size: null, why: ['EACCES', 'EPERM'].includes(error?.code) ? 'not readable by this server' : 'missing' } }
     if (!info.isFile()) return { size: null, why: 'not a file' }
     try { await access(path, constants.R_OK) } catch { return { size: null, why: 'not readable by this server' } }
     return { size: info.size }
