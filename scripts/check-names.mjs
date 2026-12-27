@@ -48,16 +48,10 @@ export const GIVEN = [
 export const JOINED = { 'web/app/private/rooms/phone-client.js': 'web/app/private/rooms/phone-logic.mjs' }
 
 /**
- * Missing already when this check was written (2026-12-23), each with its reason. Nothing may be added: the list only gets
- * shorter, and an entry that is no longer missing has to go (scripts/check-names.test.mjs).
+ * Missing already when this check was written (2026-12-23), each with its reason: four calls left from the first AI flow,
+ * taken out 2026-12-24. Nothing may be added: a missing name is repaired, never listed (scripts/check-names.test.mjs).
  */
-const OLD_AI = 'from the first AI flow: common/ai.js stopped exporting it, and what still calls it throws. Take the call out, or give it back its function'
-export const KNOWN_MISSING = [
-  { file: 'web/app/imports/api/client/createSlate.js', name: 'createAINodes', why: OLD_AI },
-  { file: 'web/app/imports/ui/components/ai/AIContentListener.jsx', name: 'createAINodes', why: OLD_AI },
-  { file: 'web/app/imports/ui/components/ai/AIContentListener.jsx', name: 'createAISticky', why: OLD_AI },
-  { file: 'web/app/imports/ui/components/ai/AIContentListener.jsx', name: 'updateAINode', why: OLD_AI },
-]
+export const KNOWN_MISSING = []
 
 const fromApp = createRequire(join(ROOT, 'web/app/package.json'))
 const { parse } = fromApp('@babel/parser')

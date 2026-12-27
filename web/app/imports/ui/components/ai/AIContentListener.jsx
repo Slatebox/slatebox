@@ -5,7 +5,6 @@
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useAtom, useSetAtom, useAtomValue, useStore } from 'jotai'
-import uniq from 'lodash.uniq'
 import { useTracker } from 'meteor/react-meteor-data'
 import { dailyCall } from '../huddle/daily-call.mjs'
 import { Slatebox } from 'slateboxjs'
@@ -19,15 +18,9 @@ import {
   outstandingAIRequests,
   slateDrawing,
 } from '../../jotai/atoms'
-import {
-  updateAINode,
-  createAINodes,
-  createAISticky,
-  createAIConversationNode,
-} from '../../../api/common/ai'
+import { createAIConversationNode } from '../../../api/common/ai'
 import executeSlateOperations from '../../../api/client/executeSlateOperations'
 
-import defaultShapes from '../node/defaultShapes'
 import { AIContent } from '../../../api/common/models'
 import CONSTANTS from '../../../api/common/constants'
 import { summarizeSlate } from 'slateboxjs/operations'
@@ -218,70 +211,11 @@ export default function AIContentListener({
             }
             break
           }
-          case CONSTANTS.ai.role.attribute: {
-            if (doc.ideaPlan) {
-              // build out the ideaPlan (an array of ideas nested deep)
-              const nodesToCreate = doc.ideaPlan.map((i) => {
-                const gs = i.replace(/sub_idea_/gi, '')
-                let gid = gs.substring(0, gs.lastIndexOf('.'))
-                gid = gid === '' ? gs : gid // top level sub ideas should stay in their own lane
-
-                const d = [...i.matchAll(/\.|sub/gi)].length
-                let m = 0.8
-                if (d > 0) {
-                  m = 0.7
-                } else if (d > 1) {
-                  m = 0.5
-                }
-                return {
-                  id: i,
-                  depth: d,
-                  multiplier: m,
-                  groupId: gid,
-                }
-              })
-              const uq = uniq(nodesToCreate.map((n) => n.groupId)).length
-              // console.log(
-              //   'creating all nodes',
-              //   nodesToCreate,
-              //   slate.options.containerStyle.backgroundColor,
-              //   Slatebox.utils.whiteOrBlack(
-              //     slate.options.containerStyle.backgroundColor
-              //   )
-              // )
-
-              const availableVects =
-                doc.nouns?.length > 0
-                  ? doc.nouns
-                  : [defaultShapes.find((vx) => vx.key === 'star').path]
-
-              createAINodes(
-                nodesToCreate,
-                currentAIContext,
-                1,
-                slate,
-                Slatebox.utils.whiteOrBlack(
-                  slate?.options.containerStyle.backgroundColor
-                ),
-                availableVects
-              )
-              redoLayout(uq >= 3)
-            }
-            break
-          }
+          // (The first AI flow's idea plans, stickies and scratch nodes are gone: the server writes no such rows any more,
+          // and common/ai.js no longer has the functions that drew them.)
           case CONSTANTS.ai.role.node:
           default: {
             switch (doc.type) {
-              case CONSTANTS.ai.types.template: {
-                // console.log('make sticky', doc, currentAIContext)
-                await createAISticky(
-                  doc,
-                  slate,
-                  currentAIContext,
-                  collaboratorInstanceId
-                )
-                break
-              }
               case CONSTANTS.ai.types.conversation: {
                 //
                 const drawing = store.get(slateDrawing)
@@ -355,71 +289,6 @@ export default function AIContentListener({
                   }
                 }
                 break
-              }
-              case CONSTANTS.ai.types.scratch:
-              default: {
-                if (doc.nodeId === 'main_idea') {
-                  if (doc.title && doc.description) {
-                    const pkgs = [
-                      {
-                        type: 'onSlateNameChanged',
-                        data: { name: doc.title },
-                      },
-                      {
-                        type: 'onSlateDescriptionChanged',
-                        data: { description: doc.description },
-                      },
-                    ]
-
-                    pkgs.forEach((p) => {
-                      slate?.collab.exe(p)
-                    })
-                  }
-
-                  // go and create a background image
-                  // `main_idea_img`
-                  // if (doc.imageSearch || doc.description) {
-                  //   setTimeout(() => {
-                  //     Meteor.call(
-                  //       CONSTANTS.methods.stabilityai.generate,
-                  //       {
-                  //         prompts: [doc.imageSearch || doc.description],
-                  //         slateShareId: slate.shareId,
-                  //       },
-                  //       (err, res) => {
-                  //         // console.log('got images ', err, res)
-                  //         if (err) {
-                  //           console.log('unable to create image for node', err)
-                  //         } else {
-                  //           // remove the text
-                  //           const textPkg = {
-                  //             type: 'onNodeTextChanged',
-                  //             data: {
-                  //               id: `main_idea_img`,
-                  //               instanceId: collaboratorInstanceId,
-                  //               text: '',
-                  //             },
-                  //           }
-                  //           slate?.collab.exe(textPkg)
-
-                  //           slate?.collab.exe({
-                  //             type: 'onNodeImageChanged',
-                  //             data: {
-                  //               id: `main_idea_img`,
-                  //               instanceId: collaboratorInstanceId,
-                  //               img: res[0],
-                  //               w: 768,
-                  //               h: 768,
-                  //             },
-                  //           })
-                  //         }
-                  //       }
-                  //     )
-                  //   }, 10000)
-                  // }
-                }
-                await updateAINode(doc, slate, collaboratorInstanceId)
-                redoLayout(slate.options.useLayoutQuandrants)
               }
             }
           }

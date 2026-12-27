@@ -21,7 +21,7 @@ test('every name the app uses is declared, imported and exported', () => {
 })
 
 test('the list of names missing from before only gets shorter', () => {
-  assert.ok(KNOWN_MISSING.length <= 4, 'repair the name instead of listing it')
+  assert.equal(KNOWN_MISSING.length, 0, 'repair the name instead of listing it')
   assert.ok(KNOWN_MISSING.every((one) => one.why))
 })
 

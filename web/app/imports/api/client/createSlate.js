@@ -9,8 +9,6 @@ import './stickyTyping.mjs'
 import saveSlateLite from './saveSlate'
 import { Organizations, OrganizationSettings } from '../common/models'
 import CONSTANTS from '../common/constants'
-import { createAINodes } from '../common/ai'
-import defaultShapes from '../../ui/components/node/defaultShapes'
 import { presetNoteStyle } from '../../ui/common/noteStyle.mjs'
 import { wearNoteStyle } from '../../ui/common/newNote.mjs'
 import { DEFAULT_PRESET_QUERY, defaultPreset as teamStyle } from '../common/brandSettings.mjs'
@@ -225,17 +223,6 @@ async function createSlate(
   slate.shareId = newSlate.shareId
 
   if (isNew) {
-    if (currentAIContext?.aid) {
-      const nodesToCreate = [{ id: 'main_idea', depth: 0, multiplier: 1 }]
-      await createAINodes(
-        nodesToCreate,
-        currentAIContext,
-        0,
-        slate,
-        Slatebox.utils.whiteOrBlack(bgColors[0]), // Use calculated bgColor
-        [defaultShapes.find((vx) => vx.key === 'star').path]
-      )
-    }
     // A plain new slate starts empty: the canvas shows its welcome (ui/components/SlateWelcome.jsx)
     // until the first note or board, so every slate is not one more lone note.
     // "Add a slate" in a project (/new?projectId=): the first save files it there (pendingProject.mjs).
