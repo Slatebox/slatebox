@@ -549,6 +549,8 @@ test('every place a link can stand, and every way its address is written', async
     Object.assign(world.db.presentations.rows.get('pr1'), { description: `From ${to}`, viewpoints: [{ id: 's1', narrative: `Now ${to}`, caption: to }] })
     world.db.presentations.rows.set('pr2', { _id: 'pr2', slateShareId: T, userId: world.alice, orgId: world.A, name: 'Notes', viewpoints: [] })
     world.db.presentationChats.rows.get('pc1').prompt.content = `Use ${to}`
+    world.db.orgSettings.rows.get('s1').note = `Ours ${to}`
+    world.db.libraryItems.rows.set('lib', { _id: 'lib', kind: 'slate', origin: 'user', authorId: world.alice, title: 'Lib', summary: 'x', status: 'draft', sourceShareId: T, draft: { kind: 'slate', slate: { options: { name: 'lib' }, nodes: [{ options: { id: 'q', text: `Item ${to}` } }] } } })
     world.db.snapshots.rows.set('v3', { _id: 'v3', slateId: 'slateA1', userId: world.alice, created: new Date(5), snapshot: JSON.stringify({ nodes: [{ options: { id: 'a', text: to } }] }) })
     const records = []
     for await (const record of exporterFor(world).records(world.A)) records.push(structuredClone(record))
@@ -562,8 +564,8 @@ test('every place a link can stand, and every way its address is written', async
     const slate = mine('slates').find((row) => row.options.name === 'Roadmap')
     const deck = mine('presentations').find((row) => row.name === 'Roadmap talk')
     return {
-      report, words, texts: slate.nodes.map((node) => node.options.text), id: mine('slates').find((row) => row.options.name === 'Notes')?.shareId,
-      rest: [slate.creative.model.cards[0].title, mine('comments')[0].text, deck.description, deck.viewpoints[0].narrative, deck.viewpoints[0].caption, mine('presentationChats')[0].prompt.content, ...mine('snapshots').map((row) => row.snapshot).filter((text) => text.includes('/canvas/'))],
+      report, words, item: mine('libraryItems')[0], texts: slate.nodes.map((node) => node.options.text), id: mine('slates').find((row) => row.options.name === 'Notes')?.shareId,
+      rest: [slate.creative.model.cards[0].title, mine('comments')[0].text, deck.description, deck.viewpoints[0].narrative, deck.viewpoints[0].caption, mine('presentationChats')[0].prompt.content, mine('orgSettings')[0].note, mine('libraryItems')[0].draft.slate.nodes[0].options.text, ...mine('snapshots').map((row) => row.snapshot).filter((text) => text.includes('/canvas/'))],
     }
   }
   const whole = await bring()
@@ -571,18 +573,20 @@ test('every place a link can stand, and every way its address is written', async
   assert.deepEqual(whole.texts, [
     to, to, `${to}/n1`, `see ${to}. Then (${to}), ${to}!`, `${HERE}/present/${whole.id}`, `${HERE}/embed/${whole.id}`, `/canvas/${whole.id}#n1`, ...whole.words.slice(7),
   ])
-  assert.deepEqual(whole.rest, [`Read ${to}`, `Compare ${to}`, `From ${to}`, `Now ${to}`, to, `Use ${to}`, JSON.stringify({ nodes: [{ options: { id: 'a', text: to } }] })])
+  assert.deepEqual(whole.rest, [`Read ${to}`, `Compare ${to}`, `From ${to}`, `Now ${to}`, to, `Use ${to}`, `Ours ${to}`, `Item ${to}`, JSON.stringify({ nodes: [{ options: { id: 'a', text: to } }] })])
   assert.equal(whole.report.warnings, undefined)
+  assert.equal(whole.item.sourceShareId, whole.id)
   // Slatebox Cloud draws no /embed pages: the same presentation, where it plays
   const cloud = await bring({ embeds: false })
   assert.equal(cloud.texts[5], `${HERE}/present/${cloud.id}`)
 
   // the slate was left out: everything as it was (a bare path names the server it stood on)
   const was = `${APP}/canvas/${T}`
-  const REST = [`Read ${was}`, `Compare ${was}`, `From ${was}`, `Now ${was}`, was, `Use ${was}`, JSON.stringify({ nodes: [{ options: { id: 'a', text: was } }] })]
+  const REST = [`Read ${was}`, `Compare ${was}`, `From ${was}`, `Now ${was}`, was, `Use ${was}`, `Ours ${was}`, `Item ${was}`, JSON.stringify({ nodes: [{ options: { id: 'a', text: was } }] })]
   const out = await bring({ without: ['slateA2'] })
   assert.deepEqual(out.texts, out.words.map((text, i) => (i === 1 ? was : text.startsWith('/') ? APP + text : text)), 'two spellings of one place come back as the first')
   assert.deepEqual(out.rest, REST)
+  assert.equal('sourceShareId' in out.item, false, 'made from a slate that is not here')
   // only its presentation was: the slate opens here, the presentation there
   const deckOut = await bring({ without: ['pr2'] })
   assert.deepEqual(deckOut.texts.slice(4, 6), deckOut.words.slice(4, 6))

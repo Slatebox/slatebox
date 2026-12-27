@@ -671,7 +671,7 @@ export function createTeamImporter({
         const author = (isId(d.authorId) && members.get(d.authorId)) || null
         const title = shortText(d.title, 200).trim() || 'Imported item'
         const at = new Date(now())
-        const sourceShareId = typeof d.sourceShareId === 'string' && shareIds.has(d.sourceShareId) ? shareIds.get(d.sourceShareId) : null
+        const sourceShareId = typeof d.sourceShareId === 'string' && shareCame(d.sourceShareId) ? shareIds.get(d.sourceShareId) : null
         await db.libraryItems.insertOne({
           _id: id,
           kind: d.kind,
