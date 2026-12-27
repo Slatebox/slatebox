@@ -6,13 +6,12 @@ import { test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 
 const utils = {
-  createMultiLineText: (text) => text, getTextWidth: () => ({ width: 100, height: 20 }), getBBox: () => ({ width: 100, height: 100 }),
+  createMultiLineText: (text) => text, getTextWidth: () => ({ width: 100, height: 20 }), getBBox: () => ({ x: 0, y: 0, width: 100, height: 100 }),
   _transformPath: (path) => path, whiteOrBlack: () => '#000', randomInt: () => 0,
 }
 const made = []
 meteor.mock('slateboxjs', { Slatebox: { utils, node: class { constructor(options) { this.options = options; made.push(options) } } } })
 meteor.mock('imports/api/common/utils', { default: { pause: async () => {} } })
-meteor.mock('imports/ui/components/node/pathAtOrigin', { default: (path) => path })
 const { createAIConversationNode } = await import('../web/app/imports/api/common/ai.js')
 const { default: shapes } = await import('../web/app/imports/ui/components/node/defaultShapes.js')
 const { citeWithPicture } = await import('../web/app/imports/api/common/picture-credit.mjs')
