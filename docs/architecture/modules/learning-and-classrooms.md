@@ -20,7 +20,6 @@ flowchart LR
     ga_of7bgdsbnlon[/"Roster<br>Class rosters, accounts, codes and logins"/]
   end
   ga_2jzb4ce3brw3 -->|"uses"| ga_b7ftzzxlom3m
-  ga_5jsjkwvhdxqx -->|"reads and writes"| ga_2jzb4ce3brw3
   ga_kpddbv6aqv4z -->|"uses"| ga_b7ftzzxlom3m
   ga_of7bgdsbnlon -->|"reads and writes"| ga_5jsjkwvhdxqx
 ```

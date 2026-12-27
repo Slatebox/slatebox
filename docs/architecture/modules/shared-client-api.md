@@ -37,8 +37,6 @@ flowchart LR
   ga_tam6svpexuc5 -->|"uses"| ga_znvkkdhj5u5n
   ga_x65tspiyyxm3 <-->|"uses"| ga_lsrrbxg7equa
   ga_x65tspiyyxm3 -->|"uses"| ga_lzdnfkpridmz
-  ga_x65tspiyyxm3 <-->|"uses"| ga_y7hekhht5bmv
-  ga_y7hekhht5bmv -->|"uses"| ga_lsrrbxg7equa
 ```
 
 As of Slatebox/slatebox @ 858f78e.
