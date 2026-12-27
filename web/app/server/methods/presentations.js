@@ -48,7 +48,7 @@ import { carryImages, composeDeck, deckQuality, normalizeDirection, pendingImage
 import { cleanStyleRef } from '../../imports/ui/components/presentations/presentationStyles.mjs'
 import { stampQuality } from '../../imports/api/common/presentation-quality.mjs'
 import { isHiddenLine, marksOf, stillBlank } from '../../imports/api/common/hidden-lines.mjs'
-import { deckPicturesAsked } from './deck-pictures-asked.mjs'
+import { PICTURES_HINT, PLACES_HINT, deckPicturesAsked, namesPictures, pictureWishField, picturesDecided } from './deck-pictures-asked.mjs'
 import { refinementWithout, typedWords } from '../../imports/api/common/refinement-words.mjs'
 import { pushInDeckRecord } from '../../imports/ui/components/presentations/presentationPushIns.mjs'
 import { storedSlateLayout } from './presentationLayout.mjs'
@@ -221,25 +221,70 @@ async function picturesFoundToday(slateShareId, userId) {
  * for reuse, copied into Slatebox's storage), else generated, within `timeLimitMs`. One counted
  * action covers them, pre-checked by the meter at what they may cost at most; a refusal (no
  * credits) or no image service leaves the style's own art. A picture that arrives late goes to
- * `onLate`. asked: the words of whoever wants the presentation ask for pictures (deck-pictures-asked.mjs); without them the open
- * collections are left alone unless the operator turned them on for this (pictureSearch.presentations). → { direction, found }
+ * `onLate`. asked: the words of whoever wants the presentation ask for pictures (deck-pictures-asked.mjs); without them none is
+ * searched for or generated, unless the operator turned them on for every presentation (pictureSearch.presentations). → { direction, found }
  */
-export async function deckPictures(direction, { user, slateShareId, earlier = [], timeLimitMs, onLate, inApp = false, asked = false }) {
-  const carried = carryImages(direction, earlier)
+/** Whether a deck shows any picture of its own (found, copied or generated), not only its style's drawn art. */
+const hasPictures = (direction) => [direction?.cover, ...(direction?.steps ?? []).flatMap((step) => [step?.image, ...(step?.images ?? [])])].some((one) => one?.url)
+
+/**
+ * A direction whose pictures still to find are only those `places` allow: 'cover', or the notes of a step (a list of ids). Pictures
+ * it has (found, copied, carried from before) all stay. Only what is searched for is held back: the deck keeps every slot the
+ * planner wrote (picturesFoundAt), so a person's own press for a picture there still has its query (presentationDeck pictureChange).
+ */
+export function picturesOnlyAt(direction, places) {
+  if (!direction) return direction
+  const out = structuredClone(direction)
+  const open = (image) => Boolean(image?.url)
+  if (out.cover && !open(out.cover) && !places.includes('cover')) delete out.cover
+  for (const step of out.steps ?? []) {
+    const ids = [step?.nodeIds ?? []].flat().map(String)
+    if (places.some((place) => Array.isArray(place) && place.some((id) => ids.includes(id)))) continue
+    if (step.image && !open(step.image)) delete step.image
+    if (Array.isArray(step.images)) {
+      step.images = step.images.filter(open)
+      if (!step.images.length) delete step.images
+    }
+  }
+  return out
+}
+
+/** The pictures found for the slots picturesOnlyAt left, put back into the whole direction. */
+function picturesFoundAt(whole, found) {
+  const out = structuredClone(whole)
+  const fill = (mine, theirs) => (theirs?.url && mine && !mine.url ? theirs : mine)
+  if (out.cover) out.cover = fill(out.cover, found?.cover)
+  ;(out.steps ?? []).forEach((step, at) => {
+    const there = found?.steps?.[at]
+    if (step.image) step.image = fill(step.image, there?.image)
+    if (Array.isArray(step.images) && step.images.length === there?.images?.length) step.images = step.images.map((one, k) => fill(one, there.images[k]))
+  })
+  return out
+}
+
+export async function deckPictures(direction, { user, slateShareId, earlier = [], timeLimitMs, onLate, inApp = false, asked = false, places = null }) {
+  const kept = carryImages(direction, earlier)
+  // Nobody asked for pictures, and the operator has not turned them on for every presentation: none is searched for, from Google or
+  // the open collections, and none is generated (the owner's rule); the slots stay, showing their art, for a person's own press.
+  // Those carried from the version before stay.
+  if (!asked && !openPicturesUnasked()) return { direction: kept, found: 0 }
+  // asked for on particular steps ("I think step 4 needs a photo"): found for those only, put back into the whole deck
+  const only = asked && places
+  const carried = only ? picturesOnlyAt(kept, places) : kept
+  const whole = (result) => (only ? { ...result, direction: picturesFoundAt(kept, result.direction) } : result)
   // a presentation shows an https picture only (presentationCompose.mjs stepImageUrl): on a server whose own files have another
   // address none is searched for, copied or generated, as none could be kept
-  if (!storedFileBase().startsWith('https://')) return { direction: carried, found: 0 }
+  if (!storedFileBase().startsWith('https://')) return { direction: kept, found: 0 }
   const room = Math.min(MAX_DECK_IMAGES, MAX_DECK_IMAGES_PER_DAY - await picturesFoundToday(slateShareId, user._id))
   const wanted = Math.min(pendingImages(carried), Math.max(0, room))
-  if (!wanted || !timeLimitMs) return { direction: carried, found: 0 }
+  if (!wanted || !timeLimitMs) return { direction: kept, found: 0 }
   // a student's deck, and any of a class slate, keeps the style's own art: no picture is searched for or generated from the words there
-  if (await agentPicturesRefusal({ userId: user._id, shareId: slateShareId })) return { direction: carried, found: 0 }
+  if (await agentPicturesRefusal({ userId: user._id, shareId: slateShareId })) return { direction: kept, found: 0 }
   const searchMs = Math.max(800, Math.round(timeLimitMs * 0.6))
   // made in the app by a registered person who is no student: from the open collections, which cost nothing. Only a picture that is
   // generated is a counted action, each its own, so a person with nothing left still has the free ones.
   const who = { userId: user._id, shareId: slateShareId }
-  const open = asked || openPicturesUnasked()
-  const own = inApp && open && await ownPicturesOpen(who)
+  const own = inApp && await ownPicturesOpen(who)
   const free = () => {
     const estimateMicros = imageEstimateMicros(1, { prices: { search: 0, generate: FIXED_PRICES.imageGeneration } })
     return resolveDirectionImages(carried, {
@@ -252,18 +297,18 @@ export async function deckPictures(direction, { user, slateShareId, earlier = []
       onLate,
     }).catch((error) => {
       console.warn('Presentation pictures were not found:', error?.reason || error?.message)
-      return { direction: carried, found: 0 }
+      return { direction: kept, found: 0 }
     })
   }
   // Google's first, for who has them today, while it answers (methods/images.js googlePicturesFirst)
-  if (own && !(await googlePicturesFirst(who))) return free()
+  if (own && !(await googlePicturesFirst(who))) return whole(await free())
   const estimateMicros = imageEstimateMicros(wanted, { prices: { search: FIXED_PRICES.imageSearch, generate: FIXED_PRICES.imageGeneration } })
   return runAIAction({ feature: 'image-search', kind: 'imageSearch', estimateMicros, userId: user._id }, () => resolveDirectionImages(carried, {
     timeLimitMs,
     max: wanted,
-    // Google's, unless the operator turned the open collections on for presentations (methods/images.js); time is left for the copying
+    // Google's, and the open collections where the operator turned them on (methods/images.js); time is left for the copying
     search: (query) => {
-      const given = { query, limit: 5, filter: LICENCE_FILTER, strict: true, careful: true, withinMs: searchMs, ...(!open && { withoutOpen: true }) }
+      const given = { query, limit: 5, filter: LICENCE_FILTER, strict: true, careful: true, withinMs: searchMs }
       return own ? searchGoogleThenOwn(given) : searchPictures(given)
     },
     copy: (link, item) => copyPicture(link, user._id, item),
@@ -275,7 +320,7 @@ export async function deckPictures(direction, { user, slateShareId, earlier = []
     if (own) return free()
     console.warn('Presentation pictures were not found:', error?.reason || error?.message)
     return { direction: carried, found: 0 }
-  })
+  }).then(whole)
 }
 
 // A picture that arrived after its deck was saved: kept in the deck (never an orphaned file).
@@ -1056,12 +1101,14 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     throw new Meteor.Error('presentation-too-long', 'This presentation\'s conversation is too long to refine. Close the presenter and press Present to plan it again.')
   }
 
+  // What the person typed (never the slate's notes or names): where it names pictures, the planner is asked whether it wants any
+  const pictureWords = refining ? typedWords(refinementMessage) : [brief, topic].filter(Boolean).join('. ')
   // One model, within the plan's time: no second model after the first (there is no time for
   // it), every attempt stopped at the deadline, and the answer capped at what a plan needs.
   const reqOpts = {
     system: systemPrompt,
     prompts: promptsToSend,
-    functions: planFunctions(),
+    functions: planFunctions(undefined, { wish: pictureWishField(pictureWords) }),
     function_call: { name: 'createPresentation' },
     feature: 'presentation',
     // Named, so a plan made outside a Meteor method (presentations.create) is the person's too.
@@ -1127,6 +1174,21 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   // Pictures for every styled deck a signed-in person makes, the AI's or Slatebox's own: the
   // pictures this person's last deck found are reused; the rest are found within the time left.
   const imageTime = pictureTime(Date.now() - started)
+  // Whether the words of whoever wants it ask for pictures: only then are any searched for or generated (deckPictures). The word
+  // rule reads them, the planner's answer may point at the words that ask, and code decides (deck-pictures-asked.mjs picturesDecided).
+  const ruleAsked = refining ? deckPicturesAsked(pictureWords) : deckPicturesAsked(brief, { kind: 'brief' }) || deckPicturesAsked(topic, { kind: 'subject' })
+  const pictureChoice = picturesDecided({ words: pictureWords, rule: ruleAsked, answer: automatic ? null : plan?.pictureWish })
+  const picturesAsked = pictureChoice.asked
+  // what was decided, before any search, for a preview as for a saved plan: no words of the person's and no quote in it
+  if (namesPictures(pictureWords)) {
+    const answered = automatic ? null : plan?.pictureWish
+    console.info('[presentations] pictures', JSON.stringify({ by: user._id, refining, planned: !automatic, wants: answered?.wants ?? null, held: Boolean(pictureChoice.held),
+      steps: Array.isArray(answered?.steps) ? answered.steps.filter(Number.isInteger) : null, rule: ruleAsked, asked: picturesAsked, hint: Boolean(pictureChoice.hint), places: pictureChoice.places, unplaced: Boolean(pictureChoice.unplaced) }))
+  }
+  // the steps a wish names, as the notes of the planner's segments for them (-1: the title card)
+  const picturePlaces = pictureChoice.places && pictureChoice.places
+    .map((at) => (at === -1 ? 'cover' : [plan?.segments?.[at]?.nodeIds ?? []].flat().map(String)))
+    .filter((place) => place === 'cover' || place.length)
   let foundImages = 0
   const late = { id: null, hits: [] }
   if (persist && styled && record.direction && !user.isAnonymous) {
@@ -1136,7 +1198,8 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
       earlier: latestDeck?.direction ? [latestDeck.direction] : [],
       timeLimitMs: imageTime,
       inApp,
-      asked: refining ? deckPicturesAsked(typedWords(refinementMessage)) : deckPicturesAsked(brief, { kind: 'brief' }) || deckPicturesAsked(topic, { kind: 'subject' }),
+      asked: picturesAsked,
+      places: picturePlaces,
       onLate: (hit) => {
         late.hits.push(hit)
         if (late.id) keepLatePicture(late.id, hit).catch(() => {})
@@ -1306,6 +1369,9 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     // a refusal by the meter says which, with the pay sheet's action (the banner offers it)
     ...(automatic && { reason: planned.reason, ...(planned.pay && { code: planned.code, pay: planned.pay }) }),
     ...(planned.trivial && { trivial: true }),
+    // words that speak of pictures, read as no wish for any, on a presentation without pictures: one line on how to get some
+    // pictures asked for on steps that could not be told: never silence (PLACES_HINT)
+    ...(persist && (pictureChoice.unplaced ? { picturesHint: PLACES_HINT } : pictureChoice.hint && !hasPictures(direction) && { picturesHint: PICTURES_HINT })),
   }
 }
 
@@ -1395,7 +1461,7 @@ export async function createPresentationFor({ userId, shareId, brief = '', style
       row = { ...row, ...change }
     }
   }
-  return { row, automatic: made.automatic, trivial: Boolean(made.trivial), reason: made.reason || '', wears: slate.options?.style?.id ?? null }
+  return { row, automatic: made.automatic, trivial: Boolean(made.trivial), reason: made.reason || '', wears: slate.options?.style?.id ?? null, ...(made.picturesHint && { picturesHint: made.picturesHint }) }
 }
 
 /**

@@ -179,7 +179,8 @@ const imageSchemaWith = (text) => ({
  * overviews (the server adds their notes: the AI never lists every note twice). text(id) gives a
  * prompt's text: the published one for a request (planFunctions()), the built-in for PLAN_FUNCTIONS.
  */
-export function planFunctions(text = promptText, { solids = solidsHere() } = {}) {
+export function planFunctions(text = promptText, { solids = solidsHere(), wish = null } = {}) {
+  // (wish: the one question about the person's words on pictures, deck-pictures-asked.mjs pictureWishField; null asks nothing)
   const imageSchema = imageSchemaWith(text)
   return [
   {
@@ -238,6 +239,7 @@ export function planFunctions(text = promptText, { solids = solidsHere() } = {})
         subtitle: { type: 'string', description: 'One line under the title, 14 words or less' },
         cta: { type: 'string', description: 'The call to action on the finale, 4 words or less' },
         cover: imageSchema,
+        ...(wish && { pictureWish: wish }),
       },
       required: ['name', 'description', 'opening', 'segments', 'closing', 'style', 'title'],
     },

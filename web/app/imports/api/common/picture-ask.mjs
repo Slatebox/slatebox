@@ -26,7 +26,7 @@ const TOPIC = re(
 const TOPIC_ENDS = re(`\\b(?:start|begin|end)\\s+with\\s+(?:[\\w'-]+\\s+){0,2}?${PICTURES}\\b`) // (of a new talk; one that is there may be asked to)
 
 // What may stand between a verb and its pictures ("the two old"): never another wish, a comma or a place
-const VERBS = 'add|adding|insert|include|including|use|using|find|get|generate|put|make|making|show|showing|give|move|keep|leave|change|then|but|instead'
+const VERBS = 'add|adding|insert|include|including|use|using|find|fetch|grab|pull|get|generate|put|make|making|show|showing|give|move|keep|leave|change|then|but|instead'
 const PLACES = 'except|besides|without|nor|not|about|on|onto|to|of|for|from|in|into|by|is|are|was|were|that|over|under|at|with|as|where|when|between|behind|beside|around|if|so|how|what|which|why|know'
 const PART_OF = '(?:that\\s+|(?:all\\s+but\\s+(?:one|two|three|\\d+)|half|(?:the\\s+)?rest|all|both|one|any|some|each|none|most|lots|plenty|(?:a\\s+)?(?:couple|few|set|row|bunch|pair|lot))\\s+of\\s+)?'
 const gap = (not = '', apart = '\\s+') => `${apart}${PART_OF}(?:(?!(?:${VERBS}|${PLACES}${not && `|${not}`})\\b)[\\w'-]+${apart}){0,5}?`
@@ -42,7 +42,7 @@ const KEEP = re(`\\b${NOT}\\s${ON}\\b${HANDS_ON}\\w*${gap()}${PICTURES}\\b`, `\\
 // Asked to have them back
 const BACK = re(`\\b(?:bring|get|put|add|want|give)\\s+(?:me\\s+|us\\s+)?(?:[\\w'-]+\\s+){0,3}?${PICTURES}\\s+back\\b(?!\\s+(?:on|to|in|at)\\b)`, `\\b(?:bring\\s+back|restore|undo\\s+removing|undo\\s+the\\s+removal\\s+of)${gap()}${PICTURES}\\b`)
 // Asked for no new ones; NONE: and for none at all
-const NO_NEW = re(`\\b(?:no|without|minus|skip|zero)\\s+(?:[\\w'-]+\\s+){0,2}?${PICTURES}\\b`, `\\b${NOT}\\s+(?:(?!and\\b)[\\w'-]+\\s+){0,5}?(?:add|us|want|need|includ|show|put|hav|like|search|find|get|giv|generat|mak|insert|bring)\\w*${gap()}${PICTURES}\\b`)
+const NO_NEW = re(`\\b(?:no|without|minus|skip|zero)\\s+(?:[\\w'-]+\\s+){0,2}?${PICTURES}\\b`, `\\b${NOT}\\s+(?:(?:go|going|try|trying)\\s+and\\s+|(?!and\\b)[\\w'-]+\\s+){0,5}?(?:add|us|want|need|includ|show|put|hav|like|search|find|fetch|grab|pull\\s+in|get|giv|generat|mak|insert|bring)\\w*${gap()}${PICTURES}\\b`)
 const NONE = new RegExp(`^(?:(?:no|without|minus|skip|zero)|(?:don'?t|do\\s+not|never|avoid|stop)\\s+(?:us|want|need|includ|show|hav)\\w*)\\s+(?:(?:any|the|all|of|these|those|such)\\s+){0,3}${PICTURES}$`, 'i')
 // "Not the pictures" speaks of leaving them out of a change
 const NOT_THESE = re(`\\bnot\\s+(?:(?:the|these|those|any|all|of|my|our|your)\\s+){0,3}${PICTURES}\\b`)
@@ -61,8 +61,8 @@ const CHANGE = re(`\\b${OTHERS_FOR}${gap()}${PICTURES}\\b${WHICH}(?:\\s+(?:to|in
 const WHOLE_TALK = '\\s+(?:from|in|on|of)\\s+(?:(?:the|this|my|our|all|whole|entire)\\s+)*(?:talk|presentation|deck|slide\\s?show|slides|steps|show|everything)'
 // ---- a plain command: only then do all of a talk's pictures go. Whatever else stands near one, nothing goes and one sentence asks.
 const STARTS = /[.,;:!?\n()–—]|\s-\s|\b(?:and|but|then|so|also)\b/i
-const COURTESY = "(?:(?:please|just|now|ok|okay|first|kindly|maybe|instead|hey|hi|hello|actually|simply|finally|slatebox)\\s+)*"
-const COMMAND = new RegExp(`^\\s*${COURTESY}(?:(?:can|could|would|will)\\s+(?:you|we)\\s+|(?:i|we)(?:\\s+(?:want|need|would\\s+like|would\\s+love)|'d\\s+(?:like|love))\\s+(?:you\\s+)?to\\s+|let'?s\\s+)?${COURTESY}$`, 'i')
+const COURTESY = "(?:(?:please|pls|plz|just|now|ok|okay|first|kindly|maybe|instead|hey|hi|hello|actually|simply|finally|slatebox)\\s+)*"
+const COMMAND = new RegExp(`^\\s*${COURTESY}(?:(?:can|could|would|will)\\s+(?:you|u|we)\\s+|(?:i|we)(?:\\s+(?:want|need|would\\s+like|would\\s+love)|'d\\s+(?:like|love))\\s+(?:you\\s+)?to\\s+|let'?s\\s+)?${COURTESY}$`, 'i')
 const CONDITION = /\b(?:if|when|whenever|unless|where|wherever|whether|once|until)\b/i
 const DONE = /^\s*(?:(?:please|now|too|entirely|completely|altogether|again|as\s+well|for\s+now|thanks|thank\s+you|instead|this\s+time|at\s+all|everywhere)\b\s*)*(?=$|[.,;:!?\n()–—]|-\s|(?:and|but|then|because|since)\b)/i
 const NTH = 'first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|\\d+(?:st|nd|rd|th)?'
@@ -120,12 +120,12 @@ const TALK = '(?:it|this|the\\s+(?:talk|deck|presentation|slides|story)|(?:each|
 const HOW_MANY = '(?:(?:an?|some|any|more|another|new|other|different|better|a\\s+few|few|many|several|lots\\s+of|plenty\\s+of|one|two|three|four|five|\\d+)\\s+){0,2}'
 const KIND = '(?:(?:real|nice|good|great|beautiful|stock|color|colou?rful|black-and-white|warm|clear|striking|historic|historical|old|modern|simple|matching|fitting|relevant|suitable)\\s+){0,2}'
 const NEW_ONES = `${HOW_MANY}${KIND}${PICTURES}\\b`
-const ADDS = '(?:add|insert|include|generate|create|find|search\\s+for|look\\s+for|bring\\s+in|put\\s+in|throw\\s+in)'
+const ADDS = '(?:add|insert|include|generate|create|find|fetch|grab|pull\\s+in|search\\s+for|look\\s+for|bring\\s+in|put\\s+in|throw\\s+in)'
 const SHOWS = '(?:use|show|put|get|have)'
-const WANTS = `(?:(?:i|we)(?:\\s+(?:want|need|would\\s+like|would\\s+love)|'d\\s+(?:like|love))(?:\\s+to\\s+(?:see|have))?|(?:we|${TALK})\\s+could\\s+use|${TALK}\\s+(?:needs?|(?:should|must)\\s+have)|(?:can|could|may)\\s+(?:i|we|you|${TALK})\\s+(?:please\\s+)?(?:have|get|show|include|use)|give\\s+(?:me|us|them|${TALK}))`
-const WISH = re(`\\b(?:${WANTS}|${ADDS}|${SHOWS})\\s+${NEW_ONES}`, `\\b(?:make|do|tell|show|present|keep)\\s+${TALK}\\s[^.,;:!?\\n]*?\\bwith\\s+${NEW_ONES}`, `\\b(?:with|plus)\\s+${NEW_ONES}`, `(?<![\\w'-])${NEW_ONES}`)
+const WANTS = `(?:(?:i|we)(?:\\s+(?:want|need|would\\s+like|would\\s+love)|'d\\s+(?:like|love))(?:\\s+to\\s+(?:see|have))?|(?:we|${TALK})\\s+could\\s+use|${TALK}\\s+(?:needs?|(?:should|must)\\s+have)|(?:can|could|may)\\s+(?:i|we|you|u|${TALK})\\s+(?:please\\s+)?(?:have|get|show|include|use)|give\\s+(?:me|us|them|${TALK})|it\\s+would\\s+be\\s+(?:nice|good|great|lovely|helpful|better)\\s+to\\s+(?:have|see|get|add))`
+const WISH = re(`\\b(?:${WANTS}|${ADDS}|${SHOWS})\\s+(?:(?:me|us)\\s+)?${NEW_ONES}`, `\\b(?:make|do|tell|show|present|keep)\\s+${TALK}\\s[^.,;:!?\\n]*?\\bwith\\s+${NEW_ONES}`, `\\b(?:with|plus)\\s+${NEW_ONES}`, `(?<![\\w'-])${NEW_ONES}`)
 const ON_STEPS = '(?:to|on|in|for)\\s+(?:(?:each|every|all|more|most|some|both|the|its|first|second|third|last|other|opening|next|\\d+|one|two|three)\\s+){0,3}(?:it|this|them|steps?|slides?|title|cover|talk|deck|presentation)\\b(?:\\s+\\d+)?'
-const WISH_ENDS = new RegExp(`^(?:\\s*(?:$|[.,;:!?\\n)–—])|\\s+-\\s|\\s+(?:(?:please|here|now|too|instead|again|as\\s+well|if\\s+(?:possible|you\\s+can)|where\\s+(?:they|it)\\s+fits?|from\\s+the\\s+(?:web|internet)|(?:that|which)\\s+shows?|showing|about|per\\s+(?:step|slide)|and|but|then|so|for|of(?!\\s+(?:my|me|us|mine)\\b))\\b|${ON_STEPS}))`, 'i')
+const WISH_ENDS = new RegExp(`^(?:\\s*(?:$|[.,;:!?\\n)–—])|\\s+-\\s|\\s+in(?=\\s*(?:$|[.,;:!?\\n]))|\\s+(?:(?:please|pls|plz|thanks|thx|here|now|too|instead|again|as\\s+well|if\\s+(?:possible|you\\s+can)|where\\s+(?:they|it)\\s+fits?|from\\s+the\\s+(?:web|internet)|(?:that|which)\\s+shows?|showing|about|per\\s+(?:step|slide)|and|but|then|so|for|of(?!\\s+(?:my|me|us|mine)\\b))\\b|${ON_STEPS}))`, 'i')
 const AT_STEPS = new RegExp(`^\\s+${ON_STEPS}`, 'i')
 // "Show photos and text side by side" arranges those there; "use photos and make it bolder" asks
 const AND_THINGS = new RegExp(`^\\s+and\\b(?!\\s+${DOES})`, 'i')
@@ -154,10 +154,13 @@ const APART = '(?:^|[.,;:!?\\n(–—]\\s*|\\s-\\s+)(?:(?:and|but|also|please)\\
 const WISHED = `${PLAIN}${PICTURES}\\b(?=\\s*(?:$|[.,;:!?\\n)])|\\s+(?:of|and|for|per|please|showing|on\\s+(?:each|every))\\b)`
 const ASKS_SUBJECT = new RegExp(`${APART}(?:with|plus|add|include|use)\\s+${WISHED}`, 'i')
 const ASKS_BRIEF = new RegExp([
-  `${APART}(?:(?:with|plus|add|include|insert|use|find|show)|(?:i|we)(?:\\s+would|'d)\\s+(?:like|love)|i\\s+(?:want|need)|(?:can|could)\\s+(?:you|we|it)\\s+(?:please\\s+)?(?:add|include|use|have|find)|${TALK}\\s+(?:should|must|could)\\s+(?:have|use|include|show)|${TALK}\\s+needs)\\s+${WISHED}`,
+  `${APART}(?:(?:with|plus|add|include|insert|use|find|fetch|grab|pull\\s+in|show)|(?:i|we)(?:\\s+would|'d)\\s+(?:like|love)|i\\s+(?:want|need)|(?:can|could)\\s+(?:you|we|it)\\s+(?:please\\s+)?(?:add|include|use|have|find|fetch|grab|pull\\s+in)|${TALK}\\s+(?:should|must|could)\\s+(?:have|use|include|show)|${TALK}\\s+needs)\\s+${WISHED}`,
   // "Keep it short and add images", "Make it short with photos"
   `${APART}(?:keep|make|give|do|tell|show|present|start|end|focus|be)\\b[^.;:!?\\n]*?\\band\\s+(?:please\\s+)?(?:add|include|use)\\s+${WISHED}`,
   `${APART}(?:keep|make|do|tell|show|present)\\s+${TALK}\\b[^.;:!?\\n]*?\\bwith\\s+${WISHED}`,
+  `\\band\\s+(?:please\\s+)?(?:add|include|use|find|fetch|grab|pull\\s+in)\\s+${WISHED}`,
+  // "We need images in the intro", "it would be nice to see photos of the city"
+  `${APART}(?:(?:i|we)\\s+(?:want|need)|it\\s+would\\s+be\\s+(?:nice|good|great|lovely|helpful)\\s+to\\s+(?:have|see|get))\\s+${PLAIN}${PICTURES}\\b`,
   `^\\s*${PICTURES}\\s*(?::|[.!]*\\s*$)`,
 ].join('|'), 'i')
 // ---- the same in a few other languages people write to the agent in. "My" and "the" pictures are no wish for new ones.
@@ -171,7 +174,7 @@ const POR = '(?:agrega|agregar|añade|añadir|incluye|incluir|pon|poner|con|adic
 const AVEC = "(?:ajoute[rz]?|inclus|incluez|avec|mets|mettre|mettez|veux|voudrais|voulons)"
 const ENDS_ABROAD = "(?=\\s*(?:$|[.,;:!?])|\\s+(?:del?|da|do|dos|das|des|du|d'\\S+|von|vom|di|della|y|und|et|e|en\\s+cada|auf\\s+jede\\S*|sur\\s+chaque|hinzu|dazu|por\\s+favor|bitte|s'il)(?=$|[\\s.,;:!?]))"
 const WISH_ABROAD = `(?:${POR}\\s+${between}${FOTOS}|${AVEC}\\s+${between}${PHOTOS_FR})${ENDS_ABROAD}`
-const ELSEWHERE = new RegExp(`(?:^|\\s)${WISH_ABROAD}|(?:^|\\s)(?:bilder|fotos)\\s+(?:hinzufügen|einfügen|dazu)${END}|(?:^|[.,;:!?])\\s*(?:(?:mehr|noch|ein|paar)\\s+)*(?:bilder|fotos)\\s+bitte${END}`, 'iu')
+const ELSEWHERE = new RegExp(`(?:^|\\s)${WISH_ABROAD}|(?:^|\\s)(?:bilder|fotos)\\s+(?:hinzufügen|einfügen|dazu)${END}|(?:^|[.,;:!?])\\s*(?:(?:mehr|noch|ein|paar|más|mas|più)\\s+)*(?:bilder|fotos|imágenes|immagini)\\s*,?\\s*(?:bitte|por\\s+favor|per\\s+favore)${END}`, 'iu')
 const ELSEWHERE_APART = new RegExp(`(?:^|[.,;:!?\\n])\\s*(?:(?:bitte|por\\s+favor|per\\s+favore)\\s+)?${WISH_ABROAD}`, 'iu')
 const NONE_ABROAD = new RegExp(`^(.*?)(?:(?:^|\\s)(?:sin|ohne|sans|senza|sem|kein\\S*|pas\\s+de|no(?=\\s+${FOTOS}))\\s+)((?:[^\\s]+\\s+)?)${ANY_FOTOS}(.*)$`, 'iu')
 const NOT_ABROAD = new RegExp(`(?:^|\\s)(?:ne|n'\\S+|pas|nicht|não|non|nie|niemals|jamais|nunca)(?=\\s|$)|(?:^|\\s)no\\s+(?:\\S+\\s+){1,3}?${FOTOS}${END}`, 'iu')
@@ -255,7 +258,7 @@ export function pictureWish(words, { kind = 'change' } = {}) {
       const which = into ? said.slice(0, -into.length).replace(/\s+(?:to|into|with)\s+$/i, '') : said
       const also = into ? '' : AND_ANOTHER.exec(after)?.[0] || ''
       if (into ? LOOKS.test(into) : LOOKS_AFTER.test(after)) return into ? 0 : clauseAfter(after).length
-      if (/^(?:swap|switch|exchange)/i.test(said) && (also || EACH_OTHER.test(into || ''))) return also.length
+      if (/^(?:swap|switch|exchange)/i.test(said) && (also || EACH_OTHER.test(into || '') || (!into && /\band\b/i.test(said)))) return also.length
       const every = everyOne(which)
       if (every && commanded(before) && (into ? !TAKEN_BACK.test(after) && !EXCEPTION.test(after) : ends(after)) && !wonders(before, said, after)) swap = true
       else {

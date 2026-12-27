@@ -258,6 +258,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   }, [planning])
   // Why the presentation playing is the automatic one and not the AI's plan.
   const [planNotice, setPlanNotice] = useState(null)
+  const [picturesHint, setPicturesHint] = useState(null)
   // A plan the meter refused (no Pro, the included amount used up): the pay sheet's action beside
   // the notice, and a count that asks for the plan again once paid.
   const [planRefusal, setPlanRefusal] = useState(null)
@@ -840,6 +841,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       // A refined deck is this person's kept deck, planned from the slate as it is now.
       if (result) {
         keptDeck.current = true
+        // (words that spoke of pictures without asking for any: one line on how to get some)
+        setPicturesHint(result.picturesHint || null)
         analyzedChange.current = false
         setSlateHasChangedSincePresentationWasCreated(false)
       }
@@ -1951,6 +1954,13 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
             onClick={(event) => setMoreAnchorEl(event.currentTarget)}
             sx={{ display: { xs: 'none', sm: 'inline-flex' }, color: plainColor(curPresentation?.presentationControlsColorKey) || 'common.white', bgcolor: 'rgba(255,255,255,.14)', flexShrink: 0 }} />
         </Tooltip>
+      )}
+      {picturesHint && !planning && (
+        <Typography variant="caption" aria-live="polite" className="sb-presentation-pictures-hint"
+          sx={{ maxWidth: { xs: '100%', sm: 360 }, flexBasis: { xs: '100%', sm: 'auto' }, textAlign: 'center', lineHeight: 1.3,
+            color: plainColor(curPresentation?.presentationControlsColorKey) || 'common.white' }}>
+          {picturesHint}
+        </Typography>
       )}
       {planNotice && !planning && !curPresentation.deckLook && (
         <Typography variant="caption" aria-live="polite" className="sb-presentation-plan-notice"

@@ -437,7 +437,7 @@ async function makeDeck(principal, input, { deps, mode, now }) {
     url: shareId ? (source?.url ?? new URL('/canvas/' + encodeURIComponent(shareId), deps.appOrigin()).href) : null,
     ...(source && { drawn: source.counts }),
     automatic: Boolean(made.automatic),
-    reason: [made.reason, unwornStyle(made)].filter(Boolean).join(' '),
+    reason: [made.reason, unwornStyle(made), made.picturesHint].filter(Boolean).join(' '),
   }
 }
 

@@ -1,7 +1,7 @@
-// A presentation has pictures from the open collections only where somebody asks for them, or the operator turned them on for
-// every presentation (pictureSearch.presentations). Each way one is planned: Present, Present again, Ask Slatebox's own, an
-// agent's create_presentation. Without either, it does what a server with no collections does: the same searches at Google,
-// the same pictures, the same generated ones.
+// A presentation never pulls in searched or generated pictures by itself (the owner's rule): only where a person or their agent
+// asks for them in plain words, or the operator turned them on for every presentation (pictureSearch.presentations). Each way one
+// is planned: Present, Present again, a refinement, Ask Slatebox's own, an agent's create_presentation. Without either: no search at
+// Google, none in the open collections, none generated. Pictures it already had stay.
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
@@ -40,7 +40,7 @@ const quiet = async (fn) => { const { log, error, warn, info } = console; consol
 const note = (id, text, x, y) => ({ options: { id, text, xPos: x, yPos: y, width: 160, height: 80 }, relationships: { associations: [] } })
 const NOTES = [note('a', 'Lighthouse', 0, 0), note('b', 'Harbor', 300, 0), note('c', 'Volcano', 0, 300), note('d', 'Next steps', 300, 300)]
 // what the planner answers: a picture on the cover and on a step, as it does unasked
-const plan = () => ({ json: { content: [{ type: 'tool_use', id: 't1', input: {
+const plan = (more = {}) => ({ json: { content: [{ type: 'tool_use', id: 't1', input: { ...more,
   name: 'Coast', description: 'The coast', opening: 'All of it', closing: 'That is all', style: 'editorial', title: 'Our coast', cover: { query: 'lighthouse', why: 'the topic' },
   segments: [{ nodeIds: ['a', 'b'], narrative: 'Why', duration: 3000, layout: 'split', image: { query: 'harbor', why: 'where it is' } }, { nodeIds: ['c', 'd'], narrative: 'What next', duration: 3000, layout: 'group' }],
 } }] } })
@@ -53,8 +53,8 @@ async function fresh(pictureSearch) {
 }
 const kept = () => db.slatePresentations.findOne({ slateShareId: 'coast' }, { sort: { version: -1 } })
 const layout = (moved = 0) => ({ nodes: NOTES.map(({ options: o }) => ({ nodeId: o.id, description: o.text, metrics: { rotation: 0, bbox: { x: o.xPos + moved, y: o.yPos, width: 160, height: 80 } }, childrenNodes: [] })) })
-const present = (more = {}) => { answers.push(plan()); return meteor.call('presentations.analyze', { userId: 'ana' }, { slate: { shareId: 'coast', name: 'Coast' }, presentationData: JSON.stringify(layout()), ...more }) }
-const create = (more = {}) => { answers.push(plan()); return createPresentationFor({ userId: 'ana', shareId: 'coast', ...more }) }
+const present = (more = {}, answer = plan()) => { answers.push(answer); return meteor.call('presentations.analyze', { userId: 'ana' }, { slate: { shareId: 'coast', name: 'Coast' }, presentationData: JSON.stringify(layout()), ...more }) }
+const create = (more = {}, answer = plan()) => { answers.push(answer); return createPresentationFor({ userId: 'ana', shareId: 'coast', ...more }) }
 
 // each door, without a word about pictures, then with the wish in plain words
 const DOORS = {
@@ -77,15 +77,14 @@ async function run(door, step, settings) {
 }
 
 for (const [name, door] of Object.entries(DOORS)) {
-  for (const keys of [true, false]) test(`${name}, nobody asked for pictures, ${keys ? 'with' : 'without'} Google's keys: as on a server without the collections, and theirs only on the operator's word`, async () => {
+  for (const keys of [true, false]) test(`${name}, nobody asked for pictures, ${keys ? 'with' : 'without'} Google's keys: none searched or generated, unless the operator turned them on for every presentation`, async () => {
     googleKey = keys
-    const today = await run(door, 'plain', null)
-    assert.deepEqual(today.museums, [])
-    assert.ok(keys ? today.google.length > 0 : today.made > 0, 'this presentation wants pictures')
-    for (const more of [{}, OPENVERSE, { wikipedia: true }, { studentsAndAgents: true }, { presentations: false }, { presentations: 'true' }]) {
-      assert.deepEqual(await run(door, 'plain', { museums: true, ...more }), today, JSON.stringify(more))
+    const none = { museums: [], google: [], made: 0 }
+    for (const settings of [null, { museums: true }, { museums: true, ...OPENVERSE }, { museums: true, wikipedia: true }, { museums: true, studentsAndAgents: true }, { museums: true, presentations: false }, { museums: true, presentations: 'true' }, { wikipedia: true }]) {
+      const today = await run(door, 'plain', settings)
+      assert.deepEqual({ museums: today.museums, google: today.google, made: today.made }, none, JSON.stringify(settings))
+      assert.ok(today.pictures.every((one) => !one?.url), `no picture in it: ${JSON.stringify(settings)}`)
     }
-    assert.deepEqual(await run(door, 'plain', { wikipedia: true }), today, 'Wikipedia alone')
     const on = await run(door, 'plain', { museums: true, presentations: true, studentsAndAgents: true, ...OPENVERSE })
     assert.ok(on.museums.length > 0 && on.google.length === 0, 'on for every presentation')
   })
@@ -97,6 +96,87 @@ for (const [name, door] of Object.entries(DOORS)) {
     if (door.agent) assert.deepEqual((await run(door, 'wish', { museums: true, ...OPENVERSE })).museums, [], 'an agent only where they are on for agents')
   })
 }
+
+test('pictures a presentation already has stay when a later change asks for none, and nothing new is searched for', async () => {
+  googleKey = true
+  await fresh({ museums: true, ...OPENVERSE }); await quiet(() => present({ refinementMessage: 'Make it bolder and add a picture of a lighthouse' }))
+  const had = (await kept()).direction
+  const urls = (direction) => [direction?.cover, ...(direction?.steps ?? []).map((one) => one.image)].map((one) => one?.url).filter(Boolean)
+  assert.ok(urls(had).length > 0, 'it was asked for pictures and has some')
+  clear(); await quiet(() => present({ refinementMessage: 'Make it bolder' }))
+  assert.deepEqual({ museums: asked.museums, google: asked.google, made: asked.made }, { museums: [], google: [], made: [] })
+  assert.deepEqual(urls((await kept()).direction), urls(had))
+})
+
+test('the planner may point at the words that ask for pictures; code takes them only where they stand in what the person typed', async () => {
+  googleKey = true
+  const said = 'I think step 2 would love some pictures of the harbor'
+  await fresh(null); await quiet(() => present()); clear()
+  const pointed = await quiet(() => present({ refinementMessage: said }, plan({ pictureWish: { wants: 'yes', quote: 'would love some pictures of the harbor' } })))
+  assert.ok(asked.google.length > 0, 'its quote stands in the person\'s words: searched')
+  assert.equal(pointed.picturesHint, undefined)
+  await fresh(null); await quiet(() => present()); clear()
+  const made = await quiet(() => present({ refinementMessage: said }, plan({ pictureWish: { wants: 'yes', quote: 'add pictures of the harbor' } })))
+  assert.deepEqual({ google: asked.google, made: asked.made }, { google: [], made: [] }, 'a quote of its own words: nothing')
+  assert.match(made.picturesHint ?? '', /add photos/, 'and the person is told how to get some')
+  await fresh(null); await quiet(() => present()); clear()
+  const no = await quiet(() => present({ refinementMessage: 'add photos, or rather don\'t bother with photos' }, plan({ pictureWish: { wants: 'no' } })))
+  assert.deepEqual({ google: asked.google, made: asked.made }, { google: [], made: [] }, 'the planner\'s no stands')
+  assert.equal(no.picturesHint, undefined, 'nobody who wants none is told how to get some')
+  for (const words of ['Make it bolder', 'no pictures please']) {
+    await fresh(null); await quiet(() => present())
+    assert.equal((await quiet(() => present({ refinementMessage: words }, plan({ pictureWish: { wants: 'unclear' } })))).picturesHint, undefined, words)
+  }
+  await fresh(null); await quiet(() => present())
+  assert.match((await quiet(() => present({ refinementMessage: 'pictures maybe?' }, plan({ pictureWish: { wants: 'unclear' } })))).picturesHint ?? '', /add photos/, 'unclear')
+})
+
+test('a wish for one step finds a picture for that step only; a no finds none, and the slots stay for a person\'s own press', async () => {
+  googleKey = true
+  const said = 'I think step 2 needs a photo of the harbor'
+  // which of the plan's pictures were searched for (a query may be searched more than once, with words of its own added)
+  const searched = () => [...new Set(asked.google.map((url) => new URL(url).searchParams.get('q')).map((q) => ['harbor', 'lighthouse'].find((one) => q.includes(one)) ?? q))].sort()
+  await fresh(null); await quiet(() => present()); clear()
+  await quiet(() => present({ refinementMessage: said }, plan({ pictureWish: { wants: 'yes', quote: 'step 2 needs a photo of the harbor', steps: [0] } })))
+  assert.deepEqual(searched(), ['harbor'], 'its step only, not the cover')
+  await fresh(null); await quiet(() => present()); clear()
+  await quiet(() => present({ refinementMessage: said }, plan({ pictureWish: { wants: 'yes', quote: 'step 2 needs a photo of the harbor', steps: [0, -1] } })))
+  assert.deepEqual(searched(), ['harbor'], 'never more steps than the words name')
+  await fresh(null); await quiet(() => present()); clear()
+  await quiet(() => present({ refinementMessage: said }, plan({ pictureWish: { wants: 'yes', quote: 'step 2 needs a photo of the harbor' } })))
+  assert.deepEqual(searched(), [], 'one plain step and none told: code places it on step 2, which has no picture planned')
+  await fresh(null); await quiet(() => present()); clear()
+  const lost = await quiet(() => present({ refinementMessage: 'add photos to steps 1 to 2' }, plan({ pictureWish: { wants: 'yes', quote: 'add photos to steps 1 to 2' } })))
+  assert.deepEqual(searched(), [], 'steps meant and none told: nothing new')
+  assert.match(lost.picturesHint ?? '', /couldn't tell which steps/, 'and the person hears it')
+  await fresh(null); await quiet(() => present()); clear()
+  await quiet(() => present({ refinementMessage: 'add photos to steps 1 to 2' }, plan({ pictureWish: { wants: 'yes', quote: 'add photos to steps 1 to 2', steps: [0, 1, -1] } })))
+  assert.deepEqual(searched(), ['harbor', 'lighthouse'], 'a stretch: every step the planner names')
+  await fresh(null); await quiet(() => present()); clear()
+  await quiet(() => present({ refinementMessage: 'add photos of the coast' }, plan({ pictureWish: { wants: 'yes', quote: 'add photos of the coast' } })))
+  assert.deepEqual(searched(), ['harbor', 'lighthouse'], 'no step named: wherever the plan puts them')
+  await fresh(null); await quiet(() => present()); clear()
+  await quiet(() => present({ refinementMessage: 'photos? nah, leave them out' }, plan({ pictureWish: { wants: 'no' } })))
+  const direction = (await kept())?.direction
+  assert.deepEqual(searched(), [])
+  assert.ok(direction?.cover?.query && !direction.cover.url, 'the cover keeps its query, unfound: "another picture" can still find one')
+  assert.ok((direction?.steps ?? []).some((step) => step.image?.query === 'harbor' && !step.image.url), 'and the step\'s')
+})
+
+test('what was decided is logged before any search, for a preview too, without the person\'s words', async () => {
+  const said = []
+  const spy = (fn) => quiet(() => { console.info = (...line) => { said.push(line.join(' ')) }; return fn() })
+  await fresh(null); await quiet(() => present())
+  await spy(() => create({ brief: 'I think step 2 needs a photo of the harbor', preview: true }, plan({ pictureWish: { wants: 'yes', quote: 'step 2 needs a photo of the harbor', steps: [0] } })))
+  const line = said.find((one) => one.startsWith('[presentations] pictures'))
+  assert.ok(line, 'logged')
+  const told = JSON.parse(line.slice('[presentations] pictures '.length))
+  assert.deepEqual({ wants: told.wants, held: told.held, steps: told.steps, asked: told.asked, places: told.places }, { wants: 'yes', held: true, steps: [0], asked: true, places: [0] })
+  assert.ok(!line.includes('harbor'), 'no words of theirs')
+  said.length = 0
+  await spy(() => present({ refinementMessage: 'Make it bolder' }))
+  assert.ok(!said.some((one) => one.startsWith('[presentations] pictures')), 'no picture words: nothing logged')
+})
 
 test('"another picture" is a person\'s own press: from the museums, whatever the setting says', async () => {
   googleKey = true
@@ -117,17 +197,18 @@ test('what counts as asking', () => {
   }
 })
 
-test('Ask Slatebox hands the wish on with the request, only where the museums are on; everything else is sent as before', async () => {
+test('Ask Slatebox hands the wish on with the request, wherever it runs; everything else is sent as before', async () => {
   const brief = (words) => matchSharePresent(words)?.params?.brief
-  const WISHES = { 'make a presentation with pictures': 'with pictures', 'create slides with photos of foxes': 'with photos of foxes', 'make a presentation with photos about foxes': 'foxes, with pictures', 'make a presentation about foxes with pictures': 'foxes with pictures' }
+  const WISHES = { 'make a presentation with pictures': 'with pictures', 'create slides with photos of foxes': 'with photos of foxes', 'make a presentation with photos about foxes': 'foxes, with pictures', 'make a presentation about foxes with pictures': 'foxes with pictures', 'create slides about our trip and add photos': 'our trip and add photos', 'make a presentation, and find pictures for it': 'make a presentation, and find pictures for it', 'make a presentation, please fetch some photos': 'make a presentation, please fetch some photos' }
   const OTHERS = ['make a presentation', 'make a presentation about foxes', 'make a presentation in the neon style', 'make a presentation about working with photos']
   globalThis.Meteor = Meteor // (the page's own words are read with the page's settings)
   Meteor.settings = PLAIN
-  const before = [...Object.keys(WISHES), ...OTHERS].map(brief)
-  assert.deepEqual(before.slice(0, 2), [undefined, undefined])
-  Meteor.settings = { ...PLAIN, pictureSearch: { museums: true } }
-  for (const [words, sent] of Object.entries(WISHES)) { assert.equal(brief(words), sent, words); assert.equal(deckPicturesAsked(sent, { kind: 'brief' }), true, sent) }
-  assert.deepEqual(OTHERS.map(brief), before.slice(4))
+  const before = OTHERS.map(brief)
+  for (const settings of [PLAIN, { ...PLAIN, pictureSearch: { museums: true } }]) {
+    Meteor.settings = settings
+    for (const [words, sent] of Object.entries(WISHES)) { assert.equal(brief(words), sent, words); assert.equal(deckPicturesAsked(sent, { kind: 'brief' }), true, sent) }
+    assert.deepEqual(OTHERS.map(brief), before)
+  }
   assert.equal(withPictures('never with pictures'), '')
 })
 beforeEach(() => { googleKey = true })

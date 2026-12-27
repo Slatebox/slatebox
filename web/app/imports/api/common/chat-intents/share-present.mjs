@@ -24,8 +24,10 @@
 import { liftAsk } from '../lift-ask.mjs'
 import { NEW_PRESENTATION, styleAsked } from '../presentation-style-words.mjs'
 import { soundAsk } from '../slate-sound.mjs'
-import { museumPicturesHere } from '../design/parts.mjs'
 import { withPictures } from '../with-pictures.mjs'
+
+// Words that name pictures: the server alone says whether they ask for any (server/methods/deck-pictures-asked.mjs)
+const NAMES_PICTURES = /\b(?:pictures?|photos?|photographs?|images?|pics|illustrations?|imagery|fotos?|imágenes|imagen|bilder|bild|immagini)(?=$|[\s.,;:!?)'"])/iu
 
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,24}/
 // "draw a sharing diagram", "map our presentation flow": a drawing about sharing, not a share
@@ -204,9 +206,11 @@ export const SHARE_PRESENT_ROWS = Object.freeze([
     read: (text, _original, asked) => {
       const about = String(text).match(/\b(?:about|on|focus(?:ing)? on|for)\s+(.{3,200})$/i)
       const brief = about ? about[1].trim() : asked?.unknown ? `in ${/^[aeiou]/i.test(asked.unknown) ? 'an' : 'a'} ${asked.unknown} style` : ''
-      // ("make a presentation with photos about foxes": the wish goes along, as only a presentation asked to have pictures gets the museums')
-      const pictured = museumPicturesHere() && !withPictures(brief) ? withPictures(text) : ''
-      const said = pictured ? [brief, brief ? 'with pictures' : pictured].filter(Boolean).join(', ') : brief
+      // ("make a presentation with photos about foxes": the wish goes along, as only a presentation asked to have pictures gets any.)
+      // Other words that speak of pictures go along whole ("make a presentation, please fetch some photos"), never cut: the server
+      // reads them by the whole rule (server/methods/deck-pictures-asked.mjs).
+      const whole = String(text).trim(), pictured = NAMES_PICTURES.test(brief) ? '' : withPictures(whole)
+      const said = pictured ? [brief, brief ? 'with pictures' : pictured].filter(Boolean).join(', ') : !NAMES_PICTURES.test(brief) && NAMES_PICTURES.test(whole) ? whole : brief
       return { ...(said && { brief: said }), ...styleParams(asked) }
     },
   },
