@@ -68,7 +68,7 @@ const call = async (page, method, input) => {
   await page.waitForFunction(() => typeof window.Package?.meteor?.Meteor?.callAsync === 'function', null, { timeout: 60_000 })
   return callNow(page, method, input)
 }
-const callNow = (page, method, input) => page.evaluate(([m, i]) => window.Package.meteor.Meteor.callAsync(m, i, { idempotencyKey: `${Date.now()}${Math.random()}`.replace('.', '') }), [method, input])
+const callNow = (page, method, input) => page.evaluate(([m, i]) => window.Package.meteor.Meteor.callAsync(m, i, { idempotencyKey: `${Date.now()}${Math.random()}`.replace('.', '') }).catch((error) => { throw new Error(`${m}: ${error.reason || error.message}`) }), [method, input])
 
 /** Walk `tour` on the server's clock: each stop opened, a lesson read past the dwell with heartbeats, each board right. */
 async function walk(page, { itemId, tour, stepIds, answered, read }) {

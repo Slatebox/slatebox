@@ -115,9 +115,10 @@ test('a restart that takes 12 s: "Reconnecting…" only after 5 s, never "offlin
   const key = await newGuestSlate(page)
   const from = (await notices(page)).length
 
+  // the moment the page itself lost its connection, waited for from before the cut
+  const down = page.waitForFunction(() => !window.Meteor.status().connected && performance.now())
   line.cut()
-  await page.waitForFunction(() => !window.Meteor.status().connected)
-  const cutAt = await page.evaluate(() => performance.now())
+  const cutAt = await (await down).jsonValue()
   await addNote(page, 'long-cut', 'Made during a long restart', 0)
   await expect(page.locator('[data-connection-status="reconnecting"]')).toBeVisible({ timeout: 9000 })
   await expect(page.locator('[data-connection-status="reconnecting"]')).toHaveText(/^Reconnecting…/)

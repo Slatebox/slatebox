@@ -3,8 +3,9 @@
 // a line's ends showing between the numbers, and titles that would not open for typing). A fresh visitor with no
 // login token, asserted before anything is done (AGENTS.md: a reused session silently resumes a login):
 //   1. the library item's read-only view shows no plug dots and no line ends;
-//   2. Open a copy: the engine's stylesheet is in, so no line end shows until its line is hovered, and hovering a
-//      step line shows only that line's two ends;
+//   2. on a page of this person's own, laid out from the same facts as a numbered path (the library's own is drawn as
+//      a poster, with no step lines): the engine's stylesheet is in, so no line end shows until its line is hovered,
+//      and hovering a step line shows only that line's two ends;
 //   3. one click on a title selects its group; a double-click goes inside on that title with its editor open, the
 //      chip at the top names it, and the words typed are saved (they survive a reload); Exit group steps out;
 //      a description edits the same way;
@@ -12,13 +13,16 @@
 //      section card and the page show none; outside the group its members show none;
 //   5. a line added, deleted and added again leaves the dots and the line ends as they were.
 //
-// Against a running app (a local Meteor run, never TEST or PROD for this walk; TEST only after a ship):
+// Against a running app that makes infographics (SLATEBOX_INFOGRAPHICS=1; a local Meteor run, never TEST or PROD for
+// this walk; TEST only after a ship):
 //   cd scripts && SLATEBOX_ORIGIN=http://127.0.0.1:3991 npx playwright test -c playwright.config.mjs group-edit.spec.mjs
 // SLATEBOX_ITEM names the library item (default soc-2-path-in-8-steps); SLATEBOX_SHOTS a folder for screenshots;
 // SLATEBOX_CHROMIUM a Chromium executable.
 import { expect, test } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { randomBytes } from 'node:crypto'
+import { SOC2_PATH } from '../web/app/imports/api/common/library-infographics/index.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3991'
 const ITEM = process.env.SLATEBOX_ITEM || 'soc-2-path-in-8-steps'
@@ -141,11 +145,17 @@ test('1. the read-only library view shows no plug dots and no line ends', async 
   await shot(page, '1-library-view')
 })
 
-test('2. on the copy no line end shows until its line is hovered, and then only that line\'s two', async () => {
+test('2. on their own page no line end shows until its line is hovered, and then only that line\'s two', async () => {
   const { page } = shared
-  await page.locator('[data-library-use]').first().click()
-  await page.waitForURL(/\/canvas\/[A-Za-z0-9_-]+/, { timeout: 90000 })
-  shared.shareId = page.url().match(/\/canvas\/([A-Za-z0-9_-]+)/)[1]
+  await page.goto(`${ORIGIN}/login?probe=1`)
+  await page.waitForFunction(() => Boolean(window.Accounts), null, { timeout: 60000 })
+  await page.evaluate(({ email, password }) => new Promise((resolve, reject) => window.Accounts.createUser({ email, password, profile: { firstName: 'Group', lastName: 'Editor' } }, (err) => (err ? reject(err) : resolve()))),
+    { email: `group-edit-${randomBytes(4).toString('hex')}@slatebox.invalid`, password: randomBytes(12).toString('hex') + 'A1!' })
+  await page.waitForFunction(() => Boolean(window.Meteor.userId() && window.Meteor.user()), null, { timeout: 30000 })
+  const made = await page.evaluate((input) => window.Meteor.callAsync('infographics.create', input).catch((e) => ({ outcome: e.reason || e.message })), { content: SOC2_PATH.content, ...SOC2_PATH.look })
+  expect(made.outcome).toBe('saved')
+  shared.shareId = made.shareId
+  await page.goto(`${ORIGIN}/canvas/${shared.shareId}`)
   await page.waitForFunction(() => window.slate?.v2?.nodes?.allNodes?.length > 20 && window.Package?.meteor?.Meteor?.userId(), null, { timeout: 90000 })
   await page.waitForTimeout(2500)
   await page.mouse.move(4, 896)

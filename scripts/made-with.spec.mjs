@@ -1,9 +1,9 @@
 // The "Made with Slatebox" mark in a real browser, each person in a fresh context (no cookies, no storage, the
 // guest state asserted first), against one running app (a local database: the slate is made public there):
 //   1. a guest makes a slate: no mark on their own canvas;
-//   2. another guest opens it from its link: the mark is in the canvas's bottom-left corner, inside the canvas,
-//      reads "Made with Slatebox · free and open source" and links to slatebox.com (?ref=made-with&from=share)
-//      in a new tab with rel noopener; light and dark both keep it readable (its own background);
+//   2. another guest opens it from its link: once the cookie notice is answered the mark is in the canvas's bottom-left
+//      corner, inside the canvas, reads "Made with Slatebox · Make your own" and links to a new slate on Slatebox Cloud
+//      (/new?ref=made-with&from=share) in a new tab with rel noopener; light and dark both keep it readable (its own background);
 //   3. on a self-hosted server its administrator hides it (madeWith.setHidden), a member cannot, and the second
 //      guest no longer sees it; shown again, it is back;
 //   4. a published library item shows it under the item.
@@ -32,6 +32,14 @@ const freshGuest = async (browser, viewport = { width: 1440, height: 900 }) => {
 }
 const call = (page, name, ...args) => page.evaluate(([n, a]) => window.Meteor.callAsync(n, ...a).then((v) => ({ ok: v }), (e) => ({ error: e.error || String(e) })), [name, args])
 
+/** The cookie notice has the foot of the screen first (bottom-popups.mjs): seen, then answered. */
+const answerCookies = async (page) => {
+  const ok = page.getByRole('button', { name: 'Got it' })
+  await expect(ok).toBeVisible({ timeout: 90000 })
+  await expect(mark(page), 'the mark waits for the cookie notice').toHaveCount(0)
+  await ok.click()
+}
+
 const shared = {}
 
 test('the owner\'s own canvas has no mark', async ({ browser }) => {
@@ -57,12 +65,13 @@ for (const scheme of ['light', 'dark']) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme })
     const page = await context.newPage()
     await page.goto(ORIGIN + '/canvas/' + shared.shareId)
-    expect(await page.evaluate(() => window.Meteor?.userId() !== undefined)).toBe(true)
+    await page.waitForFunction(() => Boolean(window.Meteor?.userId) && window.Meteor.userId() !== undefined, null, { timeout: 60000 })
     const link = mark(page)
+    await answerCookies(page)
     await expect(link).toBeVisible({ timeout: 90000 })
     expect(await page.evaluate(() => window.Meteor.userId())).not.toBe(shared.ownerId)
-    await expect(link).toHaveText('Made with Slatebox · free and open source')
-    await expect(link).toHaveAttribute('href', 'https://slatebox.com/?ref=made-with&from=share')
+    await expect(link).toHaveText('Made with Slatebox · Make your own')
+    await expect(link).toHaveAttribute('href', 'https://app.slatebox.com/new?ref=made-with&from=share')
     await expect(link).toHaveAttribute('target', '_blank')
     await expect(link).toHaveAttribute('rel', 'noopener')
     await expect(link).toHaveAttribute('data-made-with', 'share')
@@ -100,6 +109,7 @@ test('a self-hosted administrator hides it and shows it again; a member cannot',
   const { context, page } = await freshGuest(browser)
   await page.goto(ORIGIN + '/canvas/' + shared.shareId)
   await expect(page.locator('#slateCanvas svg').first()).toBeVisible({ timeout: 90000 })
+  await answerCookies(page)
   await page.waitForTimeout(4000)
   await expect(mark(page)).toHaveCount(0)
   await shot(page, 'made-with-04-hidden')
@@ -115,13 +125,15 @@ test('a self-hosted administrator hides it and shows it again; a member cannot',
 test('a published library item shows it under the item', async ({ browser }) => {
   const { context, page } = await freshGuest(browser)
   await page.goto(ORIGIN + '/library')
-  const first = page.locator('a[href^="/library/"]').filter({ hasNotText: /^Library$/ }).first()
-  await expect(first).toBeVisible({ timeout: 90000 })
-  await first.click()
+  await expect(page.locator('a[href^="/library/"]').filter({ hasNotText: /^Library$/ }).first()).toBeVisible({ timeout: 90000 })
+  // an item's own page (the first link at the top is a course's quick run, which plays at once)
+  const items = await page.locator('a[href^="/library/"]').evaluateAll(all => all.map(a => a.getAttribute('href')).filter(href => /^\/library\/[^/?#]+$/.test(href)))
+  expect(items.length).toBeGreaterThan(0)
+  await page.locator(`a[href="${items[0]}"]`).first().click()
   await page.waitForURL(/\/library\/[^/]+$/)
   const link = mark(page)
   await expect(link).toBeVisible({ timeout: 60000 })
-  await expect(link).toHaveAttribute('href', 'https://slatebox.com/?ref=made-with&from=library')
+  await expect(link).toHaveAttribute('href', 'https://app.slatebox.com/new?ref=made-with&from=library')
   await shot(page, 'made-with-03-library')
   await context.close()
 })

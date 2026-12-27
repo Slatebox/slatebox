@@ -18,6 +18,7 @@
 // SLATEBOX_PLAY_PATH overrides the page (default /library/ai-2010-2026/play; `step` is added per stop).
 // SLATEBOX_CHROMIUM names a Chromium executable (else the installed Chrome).
 import { expect, test } from '@playwright/test'
+import { boardAhead, courseNotes, courseSlug, expectDrawnOnTheWay } from './lib/course-notes.mjs'
 import { answerCutOff } from '../web/app/imports/api/common/learn/course-play.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
@@ -31,6 +32,7 @@ test.setTimeout(420000)
 test.describe.configure({ mode: 'serial' })
 
 const CULLED = 'data-sb-culled'
+const COURSE = courseNotes(courseSlug(PLAY, 'ai-2010-2026'))
 
 async function open(page, step = null) {
   const path = PLAY.replace('{uid}', 'vc-' + Math.random().toString(36).slice(2, 10))
@@ -103,10 +105,15 @@ test('the course is culled at a stop: most notes set aside, every note in view l
     const s = document.querySelector('.sbp-host').sbpSlate
     return { notes: s.nodes.allNodes.length, enabled: s.viewCull.enabled(), stats: s.viewCull.stats(), marked: document.querySelectorAll('[data-sb-culled]').length }
   })
-  expect(at.notes).toBeGreaterThanOrEqual(1000)
+  // The course is a really big one, read from its own data: until 2026-12-13 every board was drawn at the start and its notes
+  // counted here. Since then (0a2c190024, a quicker first stop) a board is drawn when a move needs it, so the page holds
+  // every note of the slate's own from the start, and the boards' only as they are reached (the test after this one). For
+  // the same reason what must be set aside, here and below, is a share of the notes that are there and not a count.
+  expect(COURSE.notes, 'the notes of the whole course').toBeGreaterThan(1000)
+  expect(at.notes, 'every note of the slate\'s own is on the page').toBeGreaterThanOrEqual(COURSE.own)
   expect(at.enabled).toBe(true)
-  expect(at.stats.culled).toBeGreaterThan(1000)
-  expect(at.marked).toBeGreaterThan(1000)
+  expect(at.stats.culled).toBeGreaterThan(at.notes * 0.8)
+  expect(at.marked).toBeGreaterThan(at.notes * 0.8)
   const whole = await viewWhole(page)
   expect(whole.inView).toBeGreaterThan(0)
   expect(whole.missing).toEqual([])
@@ -115,6 +122,11 @@ test('the course is culled at a stop: most notes set aside, every note in view l
     const steps = window.__h?.state?.slates?.tour?.steps
     return steps ? steps.map((s) => ({ id: s.id, box: s.box, gate: s.gate?.component || null })) : null
   })
+})
+
+test('a board not yet reached is drawn when its move needs it', async ({ page }) => {
+  await open(page, boardAhead(COURSE).before)
+  await expectDrawnOnTheWay(page, COURSE)
 })
 
 for (const [vw, vh] of [[1440, 900], [390, 844]]) for (const pick of ['overview', 'first-board', 'predict', 'late']) {
@@ -212,9 +224,9 @@ test('measuring after the cull is on: measure(), a text fit on a set-aside note,
       return { culled: g.hasAttribute('data-sb-culled'), left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: r.width, h: r.height }
     }
     const rects = [box(ids.prompt), box(ids.reveal)].filter(Boolean)
-    const stats = s.viewCull.stats()
+    const stats = s.viewCull.stats(), notes = s.nodes.allNodes.length
     s.canvas.viewbox(vb.x, vb.y, vb.width, vb.height)
-    return { rects, frame: { left: frame.left, right: frame.right, top: frame.top, bottom: frame.bottom }, stats }
+    return { rects, frame: { left: frame.left, right: frame.right, top: frame.top, bottom: frame.bottom }, stats, notes }
   }, ids)
   expect(guard.rects.length).toBeGreaterThanOrEqual(1)
   for (const r of guard.rects) {
@@ -223,7 +235,7 @@ test('measuring after the cull is on: measure(), a text fit on a set-aside note,
   }
   // the player's own guard, on what it reads (CourseSlatePlayer frameAnswer: the notes' and the host's screen rects)
   expect(answerCutOff(guard.rects, guard.frame)).toBe(true)
-  expect(guard.stats.culled).toBeGreaterThan(1000)
+  expect(guard.stats.culled).toBeGreaterThan(guard.notes * 0.8)
 })
 
 test('accessibility: every note in view is laid out; a Tab in the canvas turns the cull off for keyboard users', async ({ page }) => {
@@ -242,10 +254,12 @@ test('accessibility: every note in view is laid out; a Tab in the canvas turns t
   })
   expect(named?.shown).toBe(true)
   expect(named?.label || '').not.toBe('')
+  await expect(page.getByRole('group', { name: 'Answer by keyboard' }).getByRole('button').first(), 'the way to answer with the keyboard').toBeVisible()
+  // (a course board is answered from its keyboard row, so its notes leave the tab order; one still takes the focus)
   const id = await page.evaluate(() => {
     const s = document.querySelector('.sbp-host').sbpSlate
     const vb = s.canvas.viewbox()
-    const n = s.nodes.allNodes.find((x) => x.options.x > vb.x && x.options.x + x.options.width < vb.x + vb.width && x.options.y > vb.y && x.options.y + x.options.height < vb.y + vb.height && x.svgGroup?.node?.getAttribute('tabindex') === '0')
+    const n = s.nodes.allNodes.find((x) => x.options.x > vb.x && x.options.x + x.options.width < vb.x + vb.width && x.options.y > vb.y && x.options.y + x.options.height < vb.y + vb.height && x.svgGroup?.node?.hasAttribute('tabindex'))
     return n ? String(n.options.id) : null
   })
   expect(id).not.toBeNull()

@@ -6,7 +6,8 @@
 //   cd scripts && SLATEBOX_ORIGIN=https://test.slatebox.com npx playwright test shared-link-signup.spec.mjs
 //
 // It makes one probe member (an @probe.invalid address, ?probe=1) with two slates (a view link and an edit link) and
-// removes that account and its slates at the end. SLATEBOX_CHROMIUM names a Chromium executable (else installed Chrome).
+// removes that account and its slates at the end. The viewer card is Slatebox Cloud's only: a local app needs
+// public.edition "cloud" in its settings. SLATEBOX_CHROMIUM names a Chromium executable (else installed Chrome).
 import { expect, test } from '@playwright/test'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
@@ -41,7 +42,8 @@ test.beforeAll(async ({ browser }) => {
   await page.fill('input[name=email]', email, { timeout: 60000 })
   await page.fill('input[name=password]', `Pw-${Math.random().toString(36).slice(2)}X9!`)
   await page.click('button[type=submit]:has-text("Create account")')
-  await page.waitForFunction(() => window.Package?.meteor?.Meteor?.userId?.(), null, { timeout: 60000 })
+  // the member's own account, by its address: a visitor to this page is a guest with an id already
+  await page.waitForFunction((address) => window.Package?.meteor?.Meteor?.user?.()?.emails?.[0]?.address === address, email, { timeout: 60000 })
   owner = await page.evaluate(() => window.Package.meteor.Meteor.userId())
   console.log('probe member:', owner)
   for (const [label, permission] of [['view', 'READ'], ['edit', 'EDIT']]) {

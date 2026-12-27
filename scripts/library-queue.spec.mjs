@@ -43,7 +43,7 @@ async function person(browser, { first, last, reviewer = false, viewport = DESK 
   const id = await page.evaluate(() => window.Meteor.userId())
   execFileSync(PROMOTE, [id, first, last, ...(reviewer ? ['reviewer'] : [])], { stdio: 'inherit' })
   await page.reload()
-  await expect.poll(() => page.evaluate(() => window.Meteor.user()?.isAnonymous === false), { timeout: 30000 }).toBe(true)
+  await expect.poll(() => page.evaluate(() => window.Meteor?.user()?.isAnonymous === false), { timeout: 30000 }).toBe(true)
   await page.getByRole('button', { name: 'Got it' }).click({ timeout: 3000 }).catch(() => {})
   return { context, page, errors, id, slate: page.url() }
 }
@@ -178,9 +178,10 @@ test('a slate is published from Share, refined and moved on the review canvas, a
   expect(submitted, 'the submitted version has the board').toContain('Launch plan')
   const before = await note.boundingBox()
   await page.mouse.click(1300, 860)
-  await page.mouse.move(before.x + Math.min(20, before.width / 2), before.y + before.height / 2)
+  // By its middle (a bar's ends change its dates) and along its own row (dropped off the board, a card leaves it as a note).
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2)
   await page.mouse.down()
-  for (let i = 1; i <= 14; i++) await page.mouse.move(before.x + Math.min(20, before.width / 2) + i * 12, before.y + before.height / 2 + i * 8)
+  for (let i = 1; i <= 14; i++) await page.mouse.move(before.x + before.width / 2 + i * 8, before.y + before.height / 2)
   await page.mouse.up()
   await expect.poll(async () => (await page.locator(`[data-node-id="${noteId}"]`).first().boundingBox()).x, { timeout: 15000 }).toBeGreaterThan(before.x + 60)
   await page.waitForTimeout(2500) // the slate saves

@@ -28,6 +28,15 @@ test.use({ ...(process.env.SLATEBOX_CHROMIUM && { launchOptions: { executablePat
 
 const panel = page => page.locator('aside[aria-label="Ask Slatebox"]')
 const bar = page => page.locator('[data-build-bar]')
+/** Where Save is: the bar in the header, or below 1000px the sheet its one Builder button opens. */
+async function builderControls(page) {
+  const folded = bar(page).getByRole('button', { name: 'Builder', exact: true })
+  if (!(await folded.isVisible().catch(() => false))) return bar(page)
+  const details = page.locator('[data-build-details]')
+  if (!(await details.isVisible().catch(() => false))) await folded.click()
+  await expect(details).toBeVisible()
+  return details
+}
 const aiRequests = () => (AI_LOG && existsSync(AI_LOG) ? readFileSync(AI_LOG, 'utf8').split('\n').filter(line => line.includes('"POST"')).length : 0)
 const mongo = script => execFileSync('mongosh', ['--quiet', MONGO, '--eval', script], { encoding: 'utf8' }).trim()
 async function say(page, text) {
@@ -92,9 +101,10 @@ for (const size of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'phon
     const asked = aiRequests()
     await openPanel(page)
     await say(page, 'can you make the columns in impact x effort more pronounced?')
-    await expect(panel(page).getByText('The board now has stronger column borders, bolder headers and deeper column colors.').first()).toBeVisible({ timeout: 30000 })
+    await expect(panel(page).getByText('The board would have stronger column borders, bolder headers and deeper column colors. Keep it?').first()).toBeVisible({ timeout: 30000 })
     await shot(page, '02-owner-sentence-preview')
     await panel(page).getByRole('button', { name: 'Keep changes' }).click()
+    await expect(panel(page).getByText('The board now has stronger column borders, bolder headers and deeper column colors.').first()).toBeVisible({ timeout: 30000 })
     await expect(panel(page).getByText('Saved to the board.').last()).toBeVisible({ timeout: 30000 })
     await closePanelOnPhone(page, phone)
     await expect.poll(() => strokeOf(page, 'column-q-plan'), { timeout: 30000 }).toBeGreaterThan(square)
@@ -119,8 +129,9 @@ for (const size of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'phon
     await expect(panel(page).locator('[data-look-choice="Both"]')).toBeInViewport({ ratio: 1, timeout: 10000 })
     await shot(page, '05-choices')
     await say(page, 'color Do now green')
-    await expect(panel(page).getByText('The board now has Do now in green.').first()).toBeVisible({ timeout: 30000 })
+    await expect(panel(page).getByText('The board would have Do now in green. Keep it?').first()).toBeVisible({ timeout: 30000 })
     await panel(page).getByRole('button', { name: 'Keep changes' }).click()
+    await expect(panel(page).getByText('The board now has Do now in green.').first()).toBeVisible({ timeout: 30000 })
     await expect(panel(page).getByText('Saved to the board.').last()).toBeVisible({ timeout: 30000 })
     await closePanelOnPhone(page, phone)
     await expect.poll(() => fillOf(page, 'column-q-do-now'), { timeout: 30000 }).not.toBe(doNowBefore)
@@ -155,12 +166,12 @@ for (const size of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'phon
 
     // 3c. Saved to the library, the look is in a fork (Branch off the item) and in its still picture (My library).
     const name = 'Bold bets ' + size.name + ' ' + Date.now().toString(36)
-    await bar(page).getByRole('button', { name: 'Save', exact: true }).click()
+    await (await builderControls(page)).getByRole('button', { name: 'Save', exact: true }).click({ timeout: 30000 })
     const sheet = page.locator('[data-build-sheet="save"]')
     await sheet.getByLabel('Name').fill(name)
     await sheet.getByLabel('What it does, in one line').fill('Impact × effort with its quadrants made to stand out')
     await sheet.getByRole('button', { name: 'Save', exact: true }).click()
-    await expect(bar(page).locator('[data-build-status="draft"]')).toBeVisible({ timeout: 30000 })
+    await expect((await builderControls(page)).locator('[data-build-status="draft"]')).toBeVisible({ timeout: 30000 })
     const itemId = mongo(`print(db.libraryItems.findOne({ title: '${name}' })._id)`)
     expect(itemId).toMatch(/^[A-Za-z0-9]+$/)
     await page.goto(ORIGIN + '/new#build=' + itemId)

@@ -31,6 +31,24 @@ async function keep(page) {
 }
 const canvasText = page => page.evaluate(() => [...document.querySelectorAll('svg text')].map(t => t.textContent).join(' | '))
 const box = (page, id) => page.locator(`[data-node-id="${id}"]`).first().boundingBox()
+/** A note's place once the board stands still (a rule's chip can wrap onto a second row and move everything under it). */
+async function settledBox(page, id) {
+  let last = null, since = Date.now()
+  await expect.poll(async () => {
+    const now = JSON.stringify(await box(page, id))
+    if (now !== last) { last = now; since = Date.now() }
+    return Date.now() - since > 800
+  }, { timeout: 15000, intervals: [100] }).toBe(true)
+  return JSON.parse(last)
+}
+/** A drop a rule refuses is asked about in the rule's words, and Cancel leaves the board as it was. */
+async function cancelRefused(page, title, sentence) {
+  const refused = page.locator('[data-move-anyway-dialog]')
+  await expect(refused).toContainText(title, { timeout: 15000 })
+  await expect(refused).toContainText(sentence)
+  await refused.getByRole('button', { name: 'Cancel' }).click()
+  await expect(refused).toHaveCount(0)
+}
 /** Whether the page says `sentence` (a rule's words beside a bar wrap onto lines, so spaces are not compared). */
 const says = (page, sentence) => expect.poll(async () => (await page.evaluate(() => document.body.innerText + ' ' + [...document.querySelectorAll('svg text')].map(t => t.textContent).join(' ')))
   .replace(/\s+/g, ''), { timeout: 10000 }).toMatch(new RegExp(sentence.source.replace(/\\s\+|\\s\*| /g, '')))
@@ -38,8 +56,8 @@ const says = (page, sentence) => expect.poll(async () => (await page.evaluate(()
 // The plan starts on the next Monday (UTC), as the server dates it; a day's name as the plan says it.
 const DAY = 864e5
 const origin = (() => { const now = new Date(); const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()); return today + ((8 - new Date(today).getUTCDay()) % 7) * DAY })()
-const name = offset => { const at = new Date(origin + offset * DAY); return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][at.getUTCDay()] + ' ' + at.getUTCDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][at.getUTCMonth()] }
-const short = offset => name(offset).slice(4).replace(/^(\d+) (\w+)$/, '$2 $1')
+const name = offset => { const at = new Date(origin + offset * DAY); return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][at.getUTCDay()] + ', ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][at.getUTCMonth()] + ' ' + at.getUTCDate() }
+const short = offset => name(offset).slice(5)
 
 /** A real mouse drag of a note by (dx, dy), in small steps, released there. */
 async function drag(page, id, dx, dy = 0, steps = 14) {
@@ -47,7 +65,8 @@ async function drag(page, id, dx, dy = 0, steps = 14) {
   await page.mouse.click(700, 760)
   await page.waitForTimeout(300)
   const b = await box(page, id)
-  const x = b.x + Math.min(20, b.width / 2), y = b.y + b.height / 2
+  // by its middle, as a person takes it: its two ends are grips now, and change when it starts or how long it takes
+  const x = b.x + b.width / 2, y = b.y + b.height / 2
   await page.mouse.move(x, y)
   await page.mouse.down()
   for (let i = 1; i <= steps; i++) await page.mouse.move(x + dx * i / steps, y + dy * i / steps)
@@ -91,31 +110,32 @@ test('launch plan: a slip pushes and stops at the line; chat makes the line soft
 
   // 1. Drag Design five days later: Build and QA follow (push), and the bar stops at the hard line, saying why.
   await drag(page, 'card-design', dayW * 5)
-  await says(page, new RegExp('QA would run until \\w{3}\\d+\\w{3}; launch is ' + name(18) + '\\.'))
+  await says(page, new RegExp('QA would run until \\w{3},\\w{3}\\d+; launch is ' + name(18) + '\\.'))
   await expect.poll(() => canvasText(page)).toContain('Done ' + name(17) + ' · launch ' + name(18))
   expect((await box(page, 'card-build')).x).toBeGreaterThan(design.x + design.width + dayW * 1.5)
 
   // 2. "Let things slip past launch but show them in red": the same drag now crosses the line, in red.
   await say(page, 'Let things slip past launch but show them in red')
   await expect(panel(page).getByText(/Rules \(rev \d+ → \d+\)/)).toBeVisible()
+  await expect(panel(page).getByRole('region', { name: 'Rules' }).last()).toContainText('Launch is a soft line: a task may slip past it, shown in red.')
   await keep(page)
-  await expect.poll(() => canvasText(page)).toContain('Launch is a soft line: a task may slip past it, shown in red.')
+  await expect.poll(() => canvasText(page)).toContain('Launch is a soft line: a task may slip past…')
   await drag(page, 'card-design', dayW * 3)
   await expect.poll(() => canvasText(page)).toContain('Done ' + name(22) + ' · launch ' + name(18))
   await expect.poll(() => page.evaluate(() => window.slate?.nodes?.one?.('card-qa')?.options?.backgroundColor)).toBe('#fde3d7')
 
   // 3. Undo the slip; "Stop me instead of pushing dependent tasks": the same drag now refuses at Build, in the rule's words.
-  await page.getByRole('button', { name: 'Undo last change' }).click()
+  await page.getByRole('group', { name: 'Undo and redo' }).getByRole('button', { name: 'Undo' }).click()
   await expect.poll(() => canvasText(page)).toContain('Done ' + name(17) + ' · launch ' + name(18))
   await say(page, 'Stop me instead of pushing dependent tasks')
   await expect(panel(page).getByText(/Rules \(rev \d+ → \d+\)/)).toBeVisible()
   await keep(page)
-  await expect.poll(() => canvasText(page)).toContain('A slip stops at the tasks that wait on it.')
-  const build = await box(page, 'card-build')
+  await expect.poll(() => canvasText(page)).toContain('A slip stops at the tasks that wait on it')
+  const build = await settledBox(page, 'card-build')
   const designNow = await box(page, 'card-design')
   // Design ends the day before Build starts: any later start is refused, and Build stays put.
   await drag(page, 'card-design', dayW * 2)
-  await says(page, /Design would end after Build starts on \w{3}\d+\w{3}\. Build waits on it, and a slip stops at the tasks that wait on it\./)
+  await cancelRefused(page, /Move Design to start \w{3}, \w{3} \d+ anyway\?/, /Design would end after Build starts on \w{3}, \w{3} \d+\. Build waits on it, and a slip stops at the tasks that wait on it\./)
   await page.waitForTimeout(1000)
   expect(Math.abs((await box(page, 'card-build')).x - build.x)).toBeLessThan(2)
   expect(Math.abs((await box(page, 'card-design')).x - designNow.x)).toBeLessThan(2)
@@ -125,17 +145,17 @@ test('launch plan: a slip pushes and stops at the line; chat makes the line soft
   await say(page, 'Push dependent tasks when I slip something')
   await expect(panel(page).getByText(/Rules \(rev \d+ → \d+\)/)).toBeVisible()
   await keep(page)
-  await expect.poll(() => canvasText(page)).toContain('A slip pushes the tasks that wait on it.')
+  await expect.poll(() => canvasText(page)).toContain('A slip pushes what waits')
   await say(page, 'Nothing ships in code freeze, ' + short(3) + ' to ' + short(4))
   await expect(panel(page).getByText(/Rules \(rev \d+ → \d+\)/)).toBeVisible()
   await keep(page)
   await expect.poll(() => canvasText(page)).toContain('Nothing ships in code freeze')
-  const copy = await box(page, 'card-copy')
+  const copy = await settledBox(page, 'card-copy')
   // A day as drawn now (the canvas may have zoomed since): Copy is two days, Monday and Tuesday.
   const day = copy.width / 2
   // Dropped into the band (its third and fourth days), Copy lands on a legal side and the freeze says why.
   await drag(page, 'card-copy', day * 3.4)
-  await says(page, /Copy would run into code freeze \(\d+\w{3}–\d+\w{3}\)\./)
+  await says(page, /Copy would run into code freeze \(\w{3}\d+–\w{3}\d+\)\./)
   const dropped = await box(page, 'card-copy')
   // In calendar days: one working day later (Tue), or past the band to the next Monday (7).
   expect([1, 7]).toContain(Math.round((dropped.x - copy.x) / day))
@@ -154,7 +174,7 @@ test('hiring plan: a drag moves runway; a runway floor refuses a hire that takes
   await say(page, 'Never let runway drop below 15 months')
   await expect(panel(page).getByText(/Rules \(rev \d+ → \d+\)/)).toBeVisible()
   await keep(page)
-  await expect.poll(() => canvasText(page)).toContain('Runway stays above 15 months.')
+  await expect.poll(() => canvasText(page)).toContain('Runway stays above 15 months')
 
   // 2. Drag AE #2 to the plan's start: it stops where runway would go under the floor, and says so.
   const ae = await box(page, 'card-ae-2')

@@ -171,7 +171,7 @@ test('a new email is said as it was typed, in bold', async ({ page }) => {
   const field = page.locator('#email')
   await field.fill('<u>new</u>@probe.invalid', { timeout: 60000 })
   await field.locator('xpath=ancestor::*[.//button][1]').getByRole('button').first().click()
-  const dialog = await says(page, { title: 'Confirm Email Change', text: 'You are changing your email to <u>new</u>@probe.invalid. Your new address will need verification.', strong: true })
+  const dialog = await says(page, { title: 'Confirm Email Change', text: 'You are changing your email to <u>new</u>@probe.invalid. We send a link to it, and your current address stays in use until you open that link.', strong: true })
   await expect(dialog.locator('strong')).toHaveText('<u>new</u>@probe.invalid')
   await expect(dialog.locator('u')).toHaveCount(0)
   await shot(page, 'email')

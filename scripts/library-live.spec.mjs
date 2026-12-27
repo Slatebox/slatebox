@@ -50,6 +50,13 @@ test('Keep adds a board and keeps a rule live on every open page; Undo and the n
   await expect(panel(page)).toBeVisible()
   await page.waitForTimeout(1500)
 
+  // A note of this person's own, which the board has to be put beside (an empty slate starts with none).
+  await page.getByRole('button', { name: /^(Slatebox - quickly add a node|\+ Add|Add)$/ }).first().click({ timeout: 15000 })
+  await page.locator('[aria-label="stickyNote"],[title="stickyNote"]').first().click({ timeout: 10000 })
+  await expect(page.locator('[data-node-id]')).toHaveCount(1, { timeout: 15000 })
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(1500)
+
   // A second page of the same slate (the same person on another device), opened before the board exists.
   const two = await browser.newContext({ storageState: await one.storageState() })
   const other = await two.newPage()
@@ -75,7 +82,8 @@ test('Keep adds a board and keeps a rule live on every open page; Undo and the n
   const notes = all.filter(f => !/^(lane|card|caption|column|rules|handle|gauge|preview)-/.test(f.id))
   const board = all.filter(f => /^(lane|rules)-/.test(f.id))
   expect(notes.length).toBeGreaterThan(0)
-  expect(board.length).toBe(6)
+  // its five columns (the rules are chips in the board's own head now, never a note beside it)
+  expect(board.map(part => part.id.split('-')[0])).toEqual(Array(5).fill('lane'))
   for (const note of notes) for (const part of board) expect(overlap(note, part), note.id + ' under ' + part.id).toBe(false)
 
   // 2. This page's own note saves still go through (the revision it saves on moved with the board).
@@ -103,7 +111,7 @@ test('Keep adds a board and keeps a rule live on every open page; Undo and the n
   await doingHolds(other, 1)
 
   // 4. Undo puts the rule back on both pages.
-  await page.getByRole('button', { name: 'Undo last change' }).click()
+  await page.getByRole('group', { name: 'Undo and redo' }).getByRole('button', { name: 'Undo' }).click()
   await doingHolds(page, 3)
   await doingHolds(other, 3)
 
@@ -123,11 +131,17 @@ test('Keep adds a board and keeps a rule live on every open page; Undo and the n
         card.y + card.height / 2 + (lane.y + lane.height + 60 - card.y - card.height / 2) * i / 12)
     }
     await on.mouse.up()
-    // Refused in the rule's words, and Billing is still in To do (the card says where it is).
-    await expect(on.getByText("Billing can't move to Doing. Doing holds 1. It has 1.")).toBeVisible()
+    // Refused in the rule's words; not moved anyway, Billing is still in To do (the card says where it is).
+    const refused = on.locator('[data-move-anyway-dialog]')
+    await expect(refused).toContainText('Move Billing to Doing anyway?')
+    await expect(refused).toContainText('Doing holds 1. It has 1.')
+    await refused.getByRole('button', { name: 'Cancel' }).click()
+    await expect(refused).toHaveCount(0)
     await expect(on.locator('[aria-label="Billing, in To do"]')).toHaveCount(1)
     await expect(on.locator('[aria-label="Billing, in Doing"]')).toHaveCount(0)
-    await expect(on.locator('[aria-label="Doing, 1 of 1"]')).toHaveCount(1)
+    // (on the lane and on its counter)
+    await expect(on.locator('g[aria-label="Doing, 1 of 1"]').first()).toBeVisible()
+    await expect(on.locator('[aria-label^="Doing, 2"]')).toHaveCount(0)
   }
   await dragBillingToDoing(page)
   await dragBillingToDoing(other)
@@ -189,7 +203,7 @@ test.describe('on a phone', () => {
     await keep(page)
     await expect(page.locator('[data-creative-revision]')).toBeVisible({ timeout: 60000 })
     // The sheet gives the screen to the board, as it does after a reload.
-    await expect(panel(page)).toHaveCount(0)
+    await expect(panel(page)).toBeHidden()
     await page.locator('[data-conversation-toggle]').first().click()
     await say(page, 'Add a card called Search to Doing')
     await keep(page)

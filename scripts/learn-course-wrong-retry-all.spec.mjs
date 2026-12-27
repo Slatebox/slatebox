@@ -6,8 +6,9 @@
 //              Check again." said aloud, no Try again, the truth's spots on the line; one moment dragged on -> the
 //              truth comes off and the answer is open; all placed -> Check -> full score
 //   timeline1  (AI 2010-2026, one moment, on its drop): wrong -> "Not quite. Drag the marker again."; dragged on -> right
-//   tree       (Incident response, a check group's tree, Submit): wrong -> "Not quite. Move the cards, then Submit
-//              again."; one card moved -> open; fixed -> full score
+//   tree       (Security awareness, Check): wrong -> "Not quite. Move the cards, then Check again."; one card moved ->
+//              open; fixed -> full score. In a check group (Incident response, question 1 of 3, Submit): answered, never
+//              graded or given away before the group is whole, and changed by Change answer
 //   flow       (AI 2010-2026, Check): wrong -> "Not quite. Move a piece back to Pieces to swap it, then Check again.";
 //              a piece back to Pieces -> the truth's captions come off, open; all placed -> full score
 //   estimate   (Incident response, one marker) and range (AI 2010-2026): answered once by design, the truth is the
@@ -158,12 +159,8 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
     await ctx.close()
   })
 
-  test(`${w}: a tree answered wrong has a card moved again, then submitted right`, async ({ browser }) => {
-    const ctx = await context(browser)
-    const page = await ctx.newPage()
-    const b = boardFor('incident-response', 'c-check-incidents')
-    await open(page, 'incident-response', b.stop)
-    const k = kit(page, b, narrow)
+  // A tree on its own is checked at once, and answered again by a move.
+  const treeKit = (b, k) => {
     const parent = b.key.parent
     const cards = Object.keys(parent)
     const ordered = [...cards].sort((x, y) => (cards.includes(parent[x]) ? 1 : 0) - (cards.includes(parent[y]) ? 1 : 0))
@@ -171,14 +168,49 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
     const a = fixed[0]
     const other = fixed.find((c) => parent[c] !== parent[a])
     const wrong = { ...parent, [a]: parent[other], [other]: parent[a] }
-    for (const c of ordered) await k.under(c, wrong[c])
+    return { parent, a, other, placeWrong: async () => { for (const c of ordered) await k.under(c, wrong[c]) } }
+  }
+  test(`${w}: a tree answered wrong has a card moved again, then checked right`, async ({ browser }) => {
+    const ctx = await context(browser)
+    const page = await ctx.newPage()
+    const b = boardFor('security-awareness', 'q-spot-tells')
+    await open(page, 'security-awareness', b.stop)
+    const k = kit(page, b, narrow)
+    const { parent, a, other, placeWrong } = treeKit(b, k)
+    await placeWrong()
     await k.submit()
-    await notQuite(page, 'Not quite. Move the cards, then Submit again.')
+    await notQuite(page, 'Not quite. Move the cards, then Check again.')
     await k.under(a, parent[a])
     await openAgain(page)
     await k.under(other, parent[other])
     await k.submit()
     await fullScore(page)
+    await ctx.close()
+  })
+
+  // In a check of several questions nothing is graded, or given away, before the last one is answered; an answer can be changed.
+  test(`${w}: a check group's tree is kept as answered, not graded, and can be changed until the group is whole`, async ({ browser }) => {
+    const ctx = await context(browser)
+    const page = await ctx.newPage()
+    const b = boardFor('incident-response', 'c-check-incidents')
+    await open(page, 'incident-response', b.stop)
+    const k = kit(page, b, narrow)
+    const { parent, a, other, placeWrong } = treeKit(b, k)
+    const keptUngraded = async () => {
+      await expect(page.locator('[data-check-status]')).toHaveText(/Question 1 of 3 · Answered · 1 of 3 questions answered/)
+      await expect(page.locator('[data-check-status]')).not.toHaveText(/Score|Not quite|Correct/i)
+      await expect(page.locator('[data-check-wrong]')).toHaveCount(0)
+      expect(await k.truth(), 'no truth on the board').toBe(0)
+    }
+    await placeWrong()
+    await k.submit()
+    await keptUngraded()
+    await page.getByRole('button', { name: 'Change answer' }).click()
+    await expect(page.locator('[data-check-submit]')).toHaveCount(1)
+    await k.under(a, parent[a])
+    await k.under(other, parent[other])
+    await k.submit()
+    await keptUngraded()
     await ctx.close()
   })
 

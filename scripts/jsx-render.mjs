@@ -2,16 +2,17 @@
 // with no bundler. Imported for its side effect (node:module registerHooks): a .jsx file is turned
 // into a module here, its JSX into React.createElement calls (with @babel/core from the app's
 // node_modules and a small plugin below), and its imports into require() from the file's own folder,
-// so @mui/* load their CommonJS builds and React is the app's one copy.
+// so @mui/* load their CommonJS builds and React is the app's one copy; an .mjs file stays an import.
 // Only for components that import packages and .mjs files (no Meteor, no router): see
 // scripts/selfhost-reasons.test.mjs.
 import { createRequire, registerHooks } from 'node:module'
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const appPackage = fileURLToPath(new URL('../web/app/package.json', import.meta.url))
 const appDir = fileURLToPath(new URL('../web/app', import.meta.url))
 const appRequire = createRequire(appPackage)
+const ROOT_PATH = /^\/(imports|server|client)\// // how the app names its own files
 const babel = appRequire('@babel/core')
 
 // React's rule for text between tags: lines trimmed where they meet a line break, joined by a space.
@@ -51,6 +52,12 @@ function jsxToCreateElement({ types: t }) {
     visitor: {
       ImportDeclaration(path) {
         const { source, specifiers } = path.node
+        // A .mjs file stays an import: it is a real module, the same copy the test imports. (Playwright 1.66 loads what
+        // is asked for with require() as CommonJS, which such a file is not.)
+        if (source.value.endsWith('.mjs')) {
+          if (ROOT_PATH.test(source.value)) source.value = pathToFileURL(appDir + source.value).href
+          return
+        }
         const ns = path.scope.generateUidIdentifier('module')
         const lines = [t.variableDeclaration('const', [t.variableDeclarator(ns, req(source.value))])]
         for (const s of specifiers) {

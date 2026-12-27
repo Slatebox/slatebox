@@ -6,9 +6,11 @@
 //   3. another person branches off it: the branch keeps Track, locked (the server answers 409 to another
 //      category), and adds the published component to a slate of their own;
 //   4. the author publishes a slate from Share and a presentation from the presentation's settings; the
-//      reviewer approves both; another person opens a copy of each;
-//   5. with no AI to draft it, a board described in the builder is answered with the reason, never drawn as a
-//      note of the prompt; someone with no name is asked how to credit them as they submit, and is credited.
+//      reviewer approves the slate and finds the presentation, public at once, under New; another person opens
+//      a copy of each;
+//   5. with no AI to draft it, a board described in the builder is answered with a plain starter to keep or
+//      discard and the reason, never drawn as a note of the prompt; someone with no name is asked how to credit
+//      them as they submit, and is credited.
 // Throughout: the version said on approval is the stored publishedVersion (the item page's, a branch's), the
 // item page's chat examples never rename a column to a name another column has, and the old first-visit
 // welcome dialog never opens (on /signup or anywhere).
@@ -80,7 +82,7 @@ async function person(browser, { first, last, reviewer = false, start = '/new?em
   if (beforePromote) await beforePromote(page)
   execFileSync(PROMOTE, [id, first, last, ...(reviewer ? ['reviewer'] : [])], { stdio: 'inherit' })
   await page.reload()
-  await expect.poll(() => page.evaluate(() => window.Meteor.user()?.isAnonymous === false), { timeout: 30000 }).toBe(true)
+  await expect.poll(() => page.evaluate(() => window.Meteor?.user()?.isAnonymous === false), { timeout: 30000 }).toBe(true)
   await page.getByRole('button', { name: 'Got it' }).click({ timeout: 3000 }).catch(() => {})
   return { context, page, errors, id, slate: page.url() }
 }
@@ -296,7 +298,7 @@ test('3. another person branches off it (the branch keeps Track, locked) and add
   expect(other.errors).toEqual([])
 })
 
-test('4. a slate and a presentation go through the queue, and another person opens a copy of each', async ({ browser, playwright }) => {
+test('4. a slate goes through the queue, a presentation is public at once, and another person opens a copy of each', async ({ browser, playwright }) => {
   const { page } = shared.author
   // A slate with a board on it, published from Share.
   await page.goto(ORIGIN + '/new?empty=1')
@@ -337,13 +339,18 @@ test('4. a slate and a presentation go through the queue, and another person ope
   await expect(library.getByTestId('publish-done')).toBeVisible({ timeout: 30000 })
   await expect(dialog).toBeHidden()
 
-  // The reviewer approves both.
+  // The reviewer approves the slate. The presentation is public at once: it never waits, and stands under New.
   const reviewer = shared.reviewer
-  for (const title of [SLATE, DECK]) {
-    await openFromQueue(reviewer.page, title)
-    shared.published = { ...(shared.published || {}), [title]: await approve(reviewer.page) }
-  }
-  await shot(reviewer.page, '17-presentation-approved')
+  await openFromQueue(reviewer.page, SLATE)
+  shared.published = { [SLATE]: await approve(reviewer.page), [DECK]: 1 }
+  await reviewer.page.goto(ORIGIN + '/admin/library')
+  await expect(reviewer.page.getByTestId('queue-list')).toContainText('Nothing here.', { timeout: 30000 })
+  await reviewer.page.getByTestId('queue-tab-auto_published').click()
+  const fresh = reviewer.page.getByTestId('queue-row').filter({ hasText: DECK })
+  await expect(fresh).toBeVisible({ timeout: 30000 })
+  await expect(fresh.getByRole('link', { name: 'See it' })).toBeVisible()
+  await expect(fresh.getByTestId('queue-open')).toHaveCount(0)
+  await shot(reviewer.page, '17-presentation-under-new')
   const visitor = await playwright.request.newContext()
   const stats = await api(visitor, '/library/stats')
   expect(stats.body.slates).toBe(shared.before.slates + 1)
@@ -352,7 +359,7 @@ test('4. a slate and a presentation go through the queue, and another person ope
   const slate = await find('slate', SLATE)
   const deck = await find('presentation', DECK)
   expect(slate && deck).toBeTruthy()
-  // Each served at the version its approval said.
+  // Each served at the version its approval said, the presentation at its first.
   for (const [row, title] of [[slate, SLATE], [deck, DECK]]) expect((await api(visitor, `/library/${row.id}`)).body.item.publishedVersion).toBe(shared.published[title])
   await visitor.dispose()
 
@@ -373,14 +380,18 @@ test('4. a slate and a presentation go through the queue, and another person ope
   for (const who of [shared.author, reviewer, other]) await who.context.close()
 })
 
-test('5. with no AI, a described board gets the reason; someone with no name is asked how to credit them, and is credited', async ({ browser }) => {
-  // A guest has no AI to draft with: describing a board says so, and draws nothing.
+test('5. with no AI, a described board gets a starter and the reason; someone with no name is asked how to credit them, and is credited', async ({ browser }) => {
+  // A guest has no AI to draft with: describing a board offers a plain starter as a preview, says so and what signing in
+  // brings, and leaves nothing on the slate once it is discarded.
   const nia = await person(browser, { first: '', last: '', start: '/new#build', beforePromote: async page => {
     await expect(bar(page)).toBeVisible({ timeout: 60000 })
     await openPanel(page)
     const notes = await page.locator('[data-node-id]').count()
     await say(page, 'A board where ideas go in piles of five')
-    await expect(panel(page).getByText(/Sign in|signed-in members/)).toBeVisible({ timeout: 30000 })
+    await expect(panel(page).getByText('This is a starter from your words: sign in and the agent drafts the whole component for you.')).toBeVisible({ timeout: 30000 })
+    await expect(panel(page).getByText('Nothing is added until you keep it.')).toBeVisible()
+    await shot(page, '19-no-ai-starter')
+    await panel(page).getByRole('button', { name: 'Discard preview' }).click()
     await expect(panel(page).getByRole('button', { name: 'Keep changes' })).toHaveCount(0)
     await page.waitForTimeout(1500)
     expect(await page.locator('[data-node-id]').count()).toBe(notes)

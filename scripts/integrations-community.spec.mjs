@@ -15,7 +15,9 @@
 // SLATEBOX_PROMOTE names a command, run as `<cmd> <userId> <first> <last> [reviewer]`, that turns a guest into a
 // signed-in account on that local app (a local database only). SLATEBOX_CLOUD_CARD names a Community card the app's
 // Slatebox Cloud lists (a self-hosted install), checked when given. SLATEBOX_MCP is the origin of
-// scripts/mcp-test-servers.mjs, listed in the app's connectors.devOrigins. SLATEBOX_SHOTS is a folder for screenshots.
+// scripts/mcp-test-servers.mjs, listed in the app's connectors.devOrigins (read in development only: a finished build needs
+// NODE_ENV=development in its environment); test 3 needs SLATEBOX_KEY_ENCRYPTION_KEY there too (openssl rand -base64 32).
+// Once per database: test 2 leaves the server's address in the library. SLATEBOX_SHOTS is a folder for screenshots.
 import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
 
@@ -53,7 +55,7 @@ async function person(browser, { first, last, reviewer = false, viewport = DESK 
   const id = await page.evaluate(() => window.Meteor.userId())
   execFileSync(PROMOTE, [id, first, last, ...(reviewer ? ['reviewer'] : [])], { stdio: 'inherit' })
   await page.reload()
-  await expect.poll(() => page.evaluate(() => window.Meteor.user()?.isAnonymous === false), { timeout: 30000 }).toBe(true)
+  await expect.poll(() => page.evaluate(() => window.Meteor?.user?.()?.isAnonymous === false), { timeout: 30000 }).toBe(true)
   return { context, page, errors, id }
 }
 

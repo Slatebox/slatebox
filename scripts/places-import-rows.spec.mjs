@@ -42,7 +42,7 @@ test('the + menu shows a connected tool\'s import ("From Canva") and a Connect r
   const recipes = tab.locator('[data-place-list="library.recipe"] [data-place-row]')
   await expect(recipes).toHaveCount(3)
   await expect(recipes.nth(0).getByRole('button')).toHaveText(/^set up$/i, { useInnerText: true })
-  await expect(recipes.nth(2).getByRole('button', { name: 'Connect Slack' })).toHaveText(/^connect$/i, { useInnerText: true })
+  await expect(recipes.nth(2).getByRole('button', { name: 'Connect Slack', exact: true })).toHaveText(/^connect$/i, { useInnerText: true })
   expect(await tab.evaluate(() => document.body.innerText)).not.toMatch(/\bAI\b/)
   if (SHOTS) await tab.screenshot({ path: `${SHOTS}/places-import-rows-desktop.png`, fullPage: true })
 })

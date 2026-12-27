@@ -1,7 +1,8 @@
 // A guest while a release is going out: their page from one version of the server and its connection, or the save it sends
 // as it goes (/sb/leave-save), on the other. Two builds run on one database, and a small proxy here is the load balancer.
 // They edit, press Join and keep their edits, and nothing is lost; a page that switches version with a reload goes on too.
-// What the browser keeps secret reaches the older server beside what that server reads, and is stored by neither.
+// Both versions keep the guest's secret (every version since 2.68.1 does): it is there from the first page, and it is the
+// same one after each change of version, never inside the cookie that goes to the room.
 //
 // Both apps local, on one database and one AUTOUPDATE_VERSION (or each page reloads for the other's client):
 //   cd scripts && GUEST_ROLLOUT_NEW=http://localhost:3896 GUEST_ROLLOUT_OLD=http://localhost:3886 npx playwright test guest-rollout.spec.mjs
@@ -82,7 +83,7 @@ for (const pages of ['new', 'old']) for (const socket of ['new', 'old']) {
     const has = (id) => expect.poll(async () => (await stored(owner.page, owner.shareId))[id], { timeout: 20000, message: `the note "${id}" is on the slate` }).toBe(id)
     await opened(page, `${at.origin}/canvas/${owner.key}`)
     const secret = await cookie(context, SECRET)
-    expect(Boolean(secret), 'only the new page has a secret').toBe(pages === 'new')
+    expect(Boolean(secret), 'the page has a secret, whichever version it is').toBe(true)
     await add(page, 'one', 'one', 320)
     await has('one')
     await expect.poll(async () => call(page, 'slates.canKeepNativeEdit', owner.key, await proofOf(page)), { timeout: 10000 }).toBe(true)
@@ -97,15 +98,16 @@ for (const pages of ['new', 'old']) for (const socket of ['new', 'old']) {
     // back on the other version of the page, and of the server
     Object.assign(at.to, { pages: other[pages], socket: other[socket], leave: socket })
     await opened(page, `${at.origin}/canvas/${owner.key}`)
+    expect(await cookie(context, SECRET), 'the other version goes on with the same secret').toBe(secret)
     expect(await page.evaluate(() => window.slate.v2.collab.getRole?.() ?? 'write')).toBe('write')
     await add(page, 'three', 'three', 600)
     await has('three')
     const proof = await proofOf(page)
     await expect.poll(() => call(page, 'slates.canKeepNativeEdit', owner.key, proof), { timeout: 10000 }).toBe(true)
-    // and on the first again: a guest whose browser has the secret is that guest still
+    // and on the first again: that guest still
     Object.assign(at.to, { pages, socket, leave: other[socket] })
     await opened(page, `${at.origin}/canvas/${owner.key}`)
-    if (secret) expect(await cookie(context, SECRET)).toBe(secret)
+    expect(await cookie(context, SECRET)).toBe(secret)
     const earlier = await cookie(context, EARLIER)
     expect(String(earlier).startsWith('gs_'), 'the cookie older pages send to the room never holds the secret').toBe(false)
     await add(page, 'four', 'four', 740)

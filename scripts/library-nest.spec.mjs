@@ -29,8 +29,6 @@ async function keep(page) {
 }
 const canvasText = page => page.evaluate(() => [...document.querySelectorAll('svg text')].map(t => t.textContent).join(' | '))
 const box = (page, id) => page.locator(`[data-node-id="${id}"]`).first().boundingBox()
-const says = (page, sentence) => expect.poll(async () => (await page.evaluate(() => document.body.innerText + ' ' + [...document.querySelectorAll('svg text')].map(t => t.textContent).join(' ')))
-  .replace(/\s+/g, ''), { timeout: 10000 }).toContain(sentence.replace(/\s+/g, ''))
 
 /** A real mouse drag: press a note near its top-left corner, move in small steps to `to` (a screen point), let go. */
 async function dragTo(page, id, to, steps = 16) {
@@ -77,16 +75,21 @@ test('discovery tree: a solution dragged onto the outcome is refused; chat chang
   const outcome = await box(page, 'card-outcome')
   const opportunity = await box(page, 'card-slow-onboarding')
 
-  // 1. Onto the outcome: refused, in the rule's words, and CSV import goes back where it was.
+  // 1. Onto the outcome: refused, in the rule's words; not moved anyway, CSV import goes back where it was.
   await dragTo(page, 'card-csv-import', { x: outcome.x + outcome.width / 2, y: outcome.y + outcome.height / 2 })
-  await says(page, 'Solutions sit under an opportunity')
+  const refused = page.locator('[data-move-anyway-dialog]')
+  await expect(refused).toContainText('Solutions sit under an opportunity', { timeout: 10000 })
+  await refused.getByRole('button', { name: 'Cancel' }).click()
+  await expect(refused).toHaveCount(0)
   await expect.poll(async () => Math.abs((await box(page, 'card-csv-import')).y - csv.y)).toBeLessThan(3)
 
   // 2. "Let solutions sit under the outcome for now": a rules diff, kept; nothing moved.
   await say(page, 'Let solutions sit under the outcome for now')
   await expect(panel(page).getByText(/Rules \(rev \d+ → \d+\)/)).toBeVisible({ timeout: 30000 })
+  await expect(panel(page).getByRole('region', { name: 'Rules' }).last()).toContainText('Solutions sit under an opportunity or an outcome')
   await keep(page)
-  await expect.poll(() => canvasText(page)).toContain('Solutions sit under an opportunity or an outcome.')
+  // (a chip on the board cuts a long rule short)
+  await expect.poll(() => canvasText(page)).toContain('Solutions sit under an opportunity or an…')
   expect(Math.abs((await box(page, 'card-csv-import')).y - csv.y)).toBeLessThan(3)
 
   // 3. The same drag lands: CSV import now sits under the outcome, on the opportunities' row.
@@ -98,7 +101,7 @@ test('discovery tree: a solution dragged onto the outcome is refused; chat chang
   // 4. Saved: a reload draws it there, under the kept rule.
   await page.waitForTimeout(1500)
   await page.reload()
-  await expect.poll(() => canvasText(page), { timeout: 60000 }).toContain('Solutions sit under an opportunity or an outcome.')
+  await expect.poll(() => canvasText(page), { timeout: 60000 }).toContain('Solutions sit under an opportunity or an…')
   const after = await box(page, 'card-csv-import'), row = await box(page, 'card-slow-onboarding')
   expect(Math.abs(after.y - row.y)).toBeLessThan(4)
   expect(errors).toEqual([])
@@ -128,7 +131,7 @@ test('sort the evidence: a note carried to another pile, a far drop starts a pil
   await say(page, 'Weight by ARR')
   await expect(panel(page).getByText(/Rules \(rev \d+ → \d+\)/)).toBeVisible({ timeout: 30000 })
   await keep(page)
-  await expect.poll(() => canvasText(page)).toContain('Piles rank by ARR.')
+  await expect.poll(() => canvasText(page)).toContain('Piles rank by ARR')
   await expect.poll(() => canvasText(page)).toContain('ARR')
   expect(errors).toEqual([])
   await context.close()
@@ -146,7 +149,7 @@ test('sort the evidence by chat: "Group … into Money" and a merge are kept, dr
   await expect(panel(page).getByText(/Rules \(rev \d+ → \d+\)/)).toBeVisible({ timeout: 30000 })
   await keep(page)
   await expect(page.getByText('Your change was not saved')).toHaveCount(0)
-  await expect.poll(() => canvasText(page)).toContain('Cards nest up to 2 levels deep.')
+  await expect.poll(() => canvasText(page)).toContain('Cards nest up to 2 levels deep')
   await expect.poll(async () => (await box(page, 'card-pricing'))?.x - (await box(page, 'card-card-1'))?.x, { timeout: 15000 }).toBeGreaterThan(4)
   await expect.poll(async () => Math.abs((await box(page, 'card-pricing')).x - (await box(page, 'card-reporting')).x), { timeout: 15000 }).toBeLessThan(2)
 
@@ -160,7 +163,7 @@ test('sort the evidence by chat: "Group … into Money" and a merge are kept, dr
   // 3. Saved: a reload draws the same board.
   await page.waitForTimeout(1500)
   await page.reload()
-  await expect.poll(() => canvasText(page), { timeout: 60000 }).toContain('Cards nest up to 2 levels deep.')
+  await expect.poll(() => canvasText(page), { timeout: 60000 }).toContain('Cards nest up to 2 levels deep')
   expect(await page.locator('[data-node-id="card-onboarding"]').count()).toBe(0)
   expect((await box(page, 'card-pricing')).x).toBeGreaterThan((await box(page, 'card-card-1')).x + 4)
   expect((await box(page, 'card-invites')).x).toBeGreaterThan((await box(page, 'card-pricing')).x + 4)

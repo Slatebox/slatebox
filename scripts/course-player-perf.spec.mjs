@@ -11,6 +11,7 @@
 // SLATEBOX_PERF_SCALE scales the time budgets for a slower machine (default 1: an Apple M-series, headless Chrome).
 // SLATEBOX_CHROMIUM names a Chromium executable (else the installed Chrome).
 import { expect, test } from '@playwright/test'
+import { boardAhead, courseNotes, courseSlug, expectDrawnOnTheWay } from './lib/course-notes.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
 const host = new URL(ORIGIN).hostname
@@ -59,7 +60,9 @@ function probe(reach) {
     const roll = h?.querySelector('.sbp-roll')
     if (roll && s && roll.style.visibility !== 'hidden' && !m.seen) { m.seen = now; m.culledAtSeen = s.viewCull?.stats?.().culled ?? 0 }
     if (P.on) {
-      const vb = h?.querySelector('svg')?.getAttribute('viewBox') || ''
+      // a flight moves the layer around the canvas, or its viewBox (common/gpuCamera.mjs)
+      const svg = h?.querySelector('.sbp-canvas svg')
+      const vb = (svg?.getAttribute('viewBox') || '') + '|' + (svg?.parentNode?.style?.transform || '')
       P.frames.push([t, vb !== last])
       last = vb
     }
@@ -68,17 +71,18 @@ function probe(reach) {
   requestAnimationFrame(frame)
 }
 
-async function open(page) {
+async function open(page, step = STEP) {
   await page.addInitScript(probe, REACH)
   const cdp = await page.context().newCDPSession(page)
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: CPU })
   const path = PLAY.replace('{uid}', 'cp-' + Math.random().toString(36).slice(2, 10))
-  await page.goto(ORIGIN + path + (path.includes('?') ? '&' : '?') + `step=${encodeURIComponent(STEP)}&probe=1`, { timeout: 240000 })
+  await page.goto(ORIGIN + path + (path.includes('?') ? '&' : '?') + `step=${encodeURIComponent(step)}&probe=1`, { timeout: 240000 })
   await page.waitForFunction(() => window.__cp?.marks?.seen && window.__cp.marks.cull, null, { timeout: 240000, polling: 250 })
   await page.waitForTimeout(3000)
   return cdp
 }
 
+const COURSE = courseNotes(courseSlug(PLAY, 'gpt-from-scratch'))
 let opened = null
 
 test('the cull is on before the first stop shows, and the first stop shows within the load budget', async ({ page }) => {
@@ -86,10 +90,20 @@ test('the cull is on before the first stop shows, and the first stop shows withi
   const m = await page.evaluate(() => ({ ...window.__cp.marks, notes: document.querySelector('.sbp-host').sbpSlate.nodes.allNodes.length }))
   opened = m
   console.log(`course load at ${CPU}x: engine ${Math.round(m.engine)} ms, cull ${Math.round(m.cull)} ms, first stop ${Math.round(m.seen)} ms (${Math.round(m.seen - m.engine)} ms after the engine), ${m.culledAtSeen} of ${m.notes} set aside`)
-  expect(m.notes).toBeGreaterThanOrEqual(1000)
+  // The course is a really big one, read from its own data: until 2026-12-13 every board was drawn at the start and its notes
+  // counted here. Since then (0a2c190024, a quicker first stop) a board is drawn when a move needs it, so the page holds
+  // every note of the slate's own from the start, and the boards' only as they are reached (the test after this one).
+  expect(COURSE.notes, 'the notes of the whole course').toBeGreaterThan(1000)
+  expect(m.notes, 'every note of the slate\'s own is on the page').toBeGreaterThanOrEqual(COURSE.own)
   expect(m.cull).toBeLessThanOrEqual(m.seen)
   expect(m.culledAtSeen).toBeGreaterThan(500)
+  expect(m.culledAtSeen).toBeGreaterThan(m.notes * 0.7)
   expect(m.seen - m.engine).toBeLessThanOrEqual(LOAD_MS)
+})
+
+test('a board not yet reached is drawn when its move needs it', async ({ page }) => {
+  await open(page, boardAhead(COURSE).before)
+  await expectDrawnOnTheWay(page, COURSE)
 })
 
 test('Next flights: no size read per frame, no whole-canvas walk per redraw, a frames-a-second floor, a long-task cap', async ({ page }) => {

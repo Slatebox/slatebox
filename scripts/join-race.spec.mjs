@@ -42,10 +42,12 @@ function watchDock() {
   const sample = () => {
     // The dock's corner, from the first frame its + is drawn whole (it grows in from nothing, 56 px): one a person can
     // press. The dock is fixed by its right and bottom edges (opening grows it up and to the left, and the + grows a
-    // little under the pointer). A frame read here comes before the browser lays the page out for it.
-    const box = document.querySelector('.sb-add-dock')?.getBoundingClientRect()
+    // little under the pointer). Its first 0.4 s it is hidden on purpose, while Ask Slatebox takes its place (main.css,
+    // sb-zoom-wait): nobody sees or presses it then. A frame read here comes before the browser lays the page out for it.
+    const dock = document.querySelector('.sb-add-dock')
+    const box = dock?.getBoundingClientRect()
     const plus = document.querySelector('.sb-add-dock .MuiSpeedDial-fab')?.getBoundingClientRect().width ?? 0
-    if (plus >= 48) seen.whole = true
+    if (plus >= 48 && getComputedStyle(dock).visibility !== 'hidden') seen.whole = true
     if (box && box.width && seen.whole) {
       const at = { right: Math.round(box.right), bottom: Math.round(box.bottom) }
       if (seen.frames.length < 12) seen.frames.push({ ...at, t: Math.round(performance.now()), plus: Math.round(plus) })

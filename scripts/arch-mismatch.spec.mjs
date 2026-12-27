@@ -18,7 +18,6 @@ const PAGE_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36
 
 test.use({
   ...(process.env.SLATEBOX_CHROMIUM ? { launchOptions: { executablePath: process.env.SLATEBOX_CHROMIUM } } : { channel: 'chrome' }),
-  userAgent: PAGE_UA,
   viewport: { width: 1440, height: 900 },
 })
 test.setTimeout(240000)
@@ -33,6 +32,11 @@ test('a page fetched through the worker with another User-Agent opens /projects,
       .catch(error => { throw new Error(`${name} did not open; page errors: ${JSON.stringify(failures)}\n${error.message}`) })
     expect(failures, name).toEqual([])
   }
+
+  // The page alone claims the other browser. (Playwright's own userAgent option names it for the service worker too
+  // since 1.66, and then the two would be the same.)
+  const devtools = await page.context().newCDPSession(page)
+  await devtools.send('Emulation.setUserAgentOverride', { userAgent: PAGE_UA })
 
   // First visit: a fresh guest with a blank slate; the worker installs and takes the page over.
   await page.goto(ORIGIN + '/new?empty=1&probe=1')

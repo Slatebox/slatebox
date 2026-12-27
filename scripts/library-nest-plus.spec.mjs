@@ -4,7 +4,7 @@
 //     is a rules diff, kept; the same drag lands; a reload keeps it.
 //   - Reorg: someone dragged under an open role is refused; a manager dragged under another VP brings the team.
 //   - Goals & owners: a key result dropped on another team lands, flagged cross-team; "bring its initiatives along" is
-//     kept, and the next drop on a team carries what is under the card.
+//     kept, and the next drop on a team carries what is under the card, after a reload as well.
 //   - "What can this do?" answers on each board with phrases that work there.
 //
 // Against a running app (a fresh guest per run: no cookies, no storage):
@@ -31,6 +31,16 @@ async function keep(page) {
 }
 const canvasText = page => page.evaluate(() => [...document.querySelectorAll('svg text')].map(t => t.textContent).join(' | '))
 const box = (page, id) => page.locator(`[data-node-id="${id}"]`).first().boundingBox()
+/** A note's place once the board stands still (a rule's chip can wrap onto a second row and move everything under it). */
+async function settledBox(page, id) {
+  let last = null, since = Date.now()
+  await expect.poll(async () => {
+    const now = JSON.stringify(await box(page, id))
+    if (now !== last) { last = now; since = Date.now() }
+    return Date.now() - since > 800
+  }, { timeout: 15000, intervals: [100] }).toBe(true)
+  return JSON.parse(last)
+}
 const flat = text => text.replace(/\s+/g, '')
 const says = (page, sentence) => expect.poll(async () => flat(await page.evaluate(() => document.body.innerText + ' ' + [...document.querySelectorAll('svg text')].map(t => t.textContent).join(' '))),
   { timeout: 15000 }).toContain(flat(sentence))
@@ -68,7 +78,7 @@ async function freshSlate(browser, viewport) {
 // Board polish: `line` is read from the board's chrome (its title or a rule's chip), not a rules note.
 async function addFromLibrary(page, message, line) {
   await say(page, message)
-  await expect(panel(page).getByRole('region', { name: 'Rules' }).first()).toBeVisible({ timeout: 60000 })
+  await expect(panel(page).getByText(/^Preview · /).first()).toBeVisible({ timeout: 60000 })
   await panel(page).getByRole('button', { name: 'Keep changes' }).click()
   await expect(page.locator('[data-creative-revision]')).toBeVisible({ timeout: 60000 })
   await expect.poll(() => canvasText(page), { timeout: 30000 }).toContain(line)
@@ -96,20 +106,21 @@ test('impact × effort: a fourth idea into Do now is refused; "Do now holds 4" i
   // 2. "Do now holds 4": a rules diff, kept; nothing moved.
   await say(page, 'Do now holds 4')
   await expect(panel(page).getByText(/Rules \(rev \d+ → \d+\)/)).toBeVisible({ timeout: 30000 })
+  await expect(panel(page).getByRole('region', { name: 'Rules' }).last()).toContainText('Do now holds 4')
   await keep(page)
-  await expect.poll(() => canvasText(page)).toContain('Do now holds 4.')
+  await says(page, 'Do now · 3 / 4')
 
   // 3. The same drag lands: Rewrite billing is in Do now, and the square counts it.
   const squareNow = await box(page, 'column-q-do-now')
   await dragTo(page, 'card-billing', { x: squareNow.x + squareNow.width * 0.3, y: squareNow.y + squareNow.height * 0.35 })
   await expect.poll(async () => inside(await box(page, 'card-billing'), await box(page, 'column-q-do-now')), { timeout: 15000 }).toBe(true)
-  await says(page, 'Do now · 4 of 4')
+  await says(page, 'Do now · 4 / 4')
   await expect(page.getByText('Your change was not saved')).toHaveCount(0)
 
   // 4. Saved: a reload draws it there.
   await page.waitForTimeout(1500)
   await page.reload()
-  await expect.poll(() => canvasText(page), { timeout: 60000 }).toContain('Do now holds 4.')
+  await expect.poll(() => canvasText(page), { timeout: 60000 }).toContain('Do now · 4 / 4')
   expect(inside(await box(page, 'card-billing'), await box(page, 'column-q-do-now'))).toBe(true)
   expect(errors).toEqual([])
   await context.close()
@@ -142,13 +153,13 @@ test('reorg sandbox: a drag under an open role is refused; a manager dragged und
   // 3. "Engineers don’t manage": kept, and on the note.
   await say(page, 'Engineers don’t manage')
   await keep(page)
-  await expect.poll(() => canvasText(page)).toContain('Engineers don’t manage.')
+  await expect.poll(() => canvasText(page)).toContain('Engineers don’t manage')
 
   // 4. "Stop me when a manager has no designer": Lena (Jo's only designer) dragged under Kai is refused, and goes back.
   await say(page, 'Stop me when a manager has no designer')
   await keep(page)
-  await expect.poll(() => canvasText(page)).toContain('Every manager has a designer under them.')
-  const lenaAt = await box(page, 'card-lena')
+  await expect.poll(() => canvasText(page)).toContain('Every manager has a designer under them')
+  const lenaAt = await settledBox(page, 'card-lena')
   const kaiAt = await box(page, 'card-kai')
   await dragTo(page, 'card-lena', { x: kaiAt.x + kaiAt.width / 2, y: kaiAt.y + kaiAt.height / 2 })
   await says(page, 'Every manager has a designer under them. Jo Park, Growth would have none.')
@@ -171,32 +182,39 @@ test('goals & owners: a key result dropped on another team is flagged cross-team
   const { context, page, errors } = await freshSlate(browser)
   await addFromLibrary(page, 'Add a goals & owners board', 'Initiatives sit under a key result')
   await whatCanThisDo(page, 'When I move a key result, bring its initiatives along')
-  await says(page, 'Platform 3 cards')
+  await says(page, 'Platform 3 Sales 1')
 
   // 1. Self-serve upgrades onto Platform: it lands, Platform's, flagged cross-team; its initiative stays Growth's.
   const platform = await box(page, 'caption-owner-platform')
   await dragTo(page, 'card-self-serve', { x: platform.x + platform.width / 2, y: platform.y + platform.height / 2 })
   await says(page, 'Platform · cross-team')
-  await says(page, 'Platform 4 cards')
+  await says(page, 'Platform 4 Sales 1')
   await expect(page.getByText('Your change was not saved')).toHaveCount(0)
 
   // 2. "When I move a key result, bring its initiatives along": a rules diff, kept.
   await say(page, 'When I move a key result, bring its initiatives along')
   await expect(panel(page).getByText(/Rules \(rev \d+ → \d+\)/)).toBeVisible({ timeout: 30000 })
+  await expect(panel(page).getByRole('region', { name: 'Rules' }).last()).toContainText('brings what is under it along')
   await keep(page)
-  await expect.poll(() => canvasText(page)).toContain('brings what is under it along')
 
   // 3. Onboarding under 10 min onto Platform: it and its two initiatives go.
   const tile = await box(page, 'caption-owner-platform')
   await dragTo(page, 'card-fast-onboarding', { x: tile.x + tile.width / 2, y: tile.y + tile.height / 2 })
-  await says(page, 'Platform 7 cards')
+  await says(page, 'Platform 7 Sales 1')
   await expect(page.getByText('Your change was not saved')).toHaveCount(0)
 
   // 4. Saved: a reload draws the same teams.
   await page.waitForTimeout(1500)
   await page.reload()
-  await expect.poll(() => canvasText(page), { timeout: 60000 }).toContain('brings what is under it along')
-  await says(page, 'Platform 7 cards')
+  await expect.poll(() => canvasText(page), { timeout: 60000 }).toContain('Goals & owners')
+  await says(page, 'Platform 7 Sales 1')
+
+  // 5. The rule was saved too: dropped on Sales now, the key result still brings its two initiatives (alone it would be 6 and 2).
+  await expect(page.locator('[data-creative-revision]')).toBeVisible({ timeout: 60000 })
+  const sales = await settledBox(page, 'caption-owner-sales')
+  await dragTo(page, 'card-fast-onboarding', { x: sales.x + sales.width / 2, y: sales.y + sales.height / 2 })
+  await says(page, 'Platform 4 Sales 4')
+  await expect(page.getByText('Your change was not saved')).toHaveCount(0)
   expect(errors).toEqual([])
   await context.close()
 })
@@ -227,9 +245,16 @@ test('on a phone (390) Impact × effort is a square that fits, with every scored
   const left = Math.min(...squares.map(b => b.x)), right = Math.max(...squares.map(b => b.x + b.width))
   const top = Math.min(...squares.map(b => b.y)), bottom = Math.max(...squares.map(b => b.y + b.height))
   expect(Math.abs((right - left) - (bottom - top))).toBeLessThan(2)
+  // The card itself, without its border: a card at a score of 9 stands flush with the square's side, its border on the line.
+  const outline = id => page.evaluate(id => {
+    const group = document.querySelector(`[data-node-id="${id}"]`).instance, own = group.noteBox(), at = group.node.getScreenCTM()
+    const from = new DOMPoint(own.x, own.y).matrixTransform(at), to = new DOMPoint(own.x + own.width, own.y + own.height).matrixTransform(at)
+    return { x: from.x, y: from.y, width: to.x - from.x, height: to.y - from.y }
+  }, id)
   for (const id of ['search', 'sso', 'exports', 'mobile', 'summaries', 'dark-mode', 'billing']) {
-    const b = await box(page, 'card-' + id)
-    expect(b.x >= left - 1 && b.x + b.width <= right + 1 && b.y >= top - 1 && b.y + b.height <= bottom + 1, id).toBe(true)
+    const b = await outline('card-' + id)
+    expect(b.width).toBeGreaterThan(60)
+    expect(b.x >= left - 0.5 && b.x + b.width <= right + 0.5 && b.y >= top - 0.5 && b.y + b.height <= bottom + 0.5, `${id} at ${JSON.stringify(b)} inside ${JSON.stringify({ left, right, top, bottom })}`).toBe(true)
   }
   expect(errors).toEqual([])
   await context.close()

@@ -129,7 +129,7 @@ for (const size of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'phon
     const line = control(page, 'capacity:lane-2')
     if (size.name === 'desktop') {
       // + gives Doing a limit; the limit line appears; a pointer drag on it, then a key, change it.
-      await control(page, 'capacity-plus:lane-2').click()
+      await control(page, 'capacity-plus:lane-2').locator('[data-rule-hit]').click()
       await expect(line).toHaveAttribute('aria-label', /Doing holds \d+/, { timeout: 30000 })
       const before = await line.getAttribute('aria-label')
       const hit = await line.locator('[data-rule-hit]').boundingBox()

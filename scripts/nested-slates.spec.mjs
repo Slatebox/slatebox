@@ -59,6 +59,27 @@ async function openCanvas(page, shareId) {
 
 const note = (page, id) => page.locator(`svg [data-node-id="${ids[id] || id}"]`)
 
+// A real press on the pile where it shows: its cards lie under the note, so only their right and lower edges can be
+// pressed (the middle of the pile is the note itself, and half way down the edge is the dot a line starts from).
+async function pressPile(badge, options = {}) {
+  const { width, height } = await badge.boundingBox()
+  await badge.click({ ...options, timeout: 15000, position: { x: width - 3, y: height * 0.8 } })
+}
+
+// Where a note is drawn once the opening zoom is over: the same place for half a second. While it still grows, "30 to the
+// right, 20 down" of its corner is its "… ›" line, which opens the slate.
+async function stillBox(locator) {
+  let last = null
+  let since = 0
+  await expect.poll(async () => {
+    const box = JSON.stringify(await locator.boundingBox())
+    if (box !== last) { last = box; since = Date.now() }
+    return box !== 'null' && Date.now() - since
+  }, { timeout: 15000, intervals: [50] }).toBeGreaterThanOrEqual(500)
+  return JSON.parse(last)
+}
+const selected = (page) => page.evaluate(() => window.slate.v2.getSelectedNodes().map((n) => n.options.id))
+
 const slates = {}
 let guestState = null
 const at = (s) => `${ORIGIN}/canvas/${s}`
@@ -127,12 +148,13 @@ test('linked slates open in place, the trail goes back, and what you may not ope
   await expect(page.getByText('Secret plans')).toHaveCount(0)
   await page.keyboard.press('Escape')
 
-  // L1 → L2 by the badge (a stack glyph, named for the slate)
+  // L1 → L2 by the badge (a pile of cards, named for the slate)
   const badge = note(page, 'n-l1-child').locator('.node-link-badge')
   await expect(badge).toHaveAttribute('role', 'link')
   await expect(badge).toHaveAttribute('aria-label', /^Open slate/)
-  await expect(badge.locator('text')).toHaveText('⧉')
-  await badge.click()
+  await expect(badge).toHaveAttribute('data-link-stack', /^[123]$/)
+  expect(await badge.locator('.node-link-stack-card').count()).toBeGreaterThan(0)
+  await pressPile(badge)
   await landed(page, l2, 'n-l2-child')
   await expect(trail(page).locator('[aria-current="page"]')).toBeVisible()
   await expect(trail(page).getByRole('button', { name: /^Back to / })).toBeVisible()
@@ -141,9 +163,10 @@ test('linked slates open in place, the trail goes back, and what you may not ope
 
   // L2 → L3: select the note by its name (only that note; its "… ›" line would open it on the click).
   // The guest edits here, so plain Enter types in the note and stays; Cmd/Ctrl+Enter opens the slate.
-  const box = await note(page, 'n-l2-child').boundingBox()
+  const box = await stillBox(note(page, 'n-l2-child'))
   await page.mouse.click(box.x + 30, box.y + 20)
   await page.waitForTimeout(400)
+  expect(await selected(page)).toEqual([ids['n-l2-child'] || 'n-l2-child'])
   expect(page.url()).toBe(at(l2))
   await page.keyboard.press('Enter')
   await page.waitForTimeout(600)
@@ -157,7 +180,7 @@ test('linked slates open in place, the trail goes back, and what you may not ope
   await expect(trail(page).locator('li')).toHaveCount(3, { timeout: 20000 })
 
   // an ordinary note (no slate link): plain Enter still edits it, nothing opens
-  const plain = await note(page, 'n-l3-note').boundingBox()
+  const plain = await stillBox(note(page, 'n-l3-note'))
   await page.mouse.click(plain.x + 30, plain.y + 20)
   await expect.poll(() => page.evaluate((nid) => window.slate.v2.getSelectedNodes().map((n) => n.options.id).includes(nid), ids['n-l3-note'] || 'n-l3-note'), { timeout: 10000 }).toBe(true)
   await page.keyboard.press('Enter')
@@ -203,7 +226,7 @@ test('Cmd/Ctrl-click on a slate badge opens it in a new tab and this tab stays',
   await expect(badge).toBeVisible({ timeout: 30000 })
   const [tab] = await Promise.all([
     context.waitForEvent('page', { timeout: 30000 }),
-    badge.click({ modifiers: [process.platform === 'darwin' ? 'Meta' : 'Control'] }),
+    pressPile(badge, { modifiers: [process.platform === 'darwin' ? 'Meta' : 'Control'] }),
   ])
   await tab.waitForURL(at(l2), { timeout: 30000 })
   await expect(tab.locator(`nav[data-trail-for="${l2}"]`)).toBeVisible({ timeout: 90000 })
@@ -222,9 +245,20 @@ test('on a phone a tapped linked note opens a sheet whose Open dives; reduced mo
   // the trail collapses
   await openCanvas(page, l2)
   await expect(trail(page).getByRole('button', { name: 'Slate trail and linked slates' })).toBeVisible({ timeout: 30000 })
-  const phoneBox = await note(page, 'n-l2-plain').boundingBox()
-  await page.touchscreen.tap(phoneBox.x + 20, phoneBox.y + 20)
+  const tapNote = async () => {
+    const box = await stillBox(note(page, 'n-l2-plain'))
+    await page.touchscreen.tap(box.x + 20, box.y + 20)
+  }
   const open = page.getByRole('button', { name: 'Open', exact: true })
+  // someone's own slate opens editing on a phone (since 2026-12-03): there a tap selects the note, and stays
+  await tapNote()
+  await expect(page.getByRole('button', { name: 'Delete', exact: true })).toBeVisible({ timeout: 10000 })
+  await expect(open).toHaveCount(0)
+  expect(page.url()).toBe(at(l2))
+  // Done: the slate is viewed, and a tap offers the linked one
+  await page.locator('[data-phone-mode="edit"]').tap({ timeout: 10000 })
+  await expect(page.locator('[data-phone-mode="view"]')).toBeVisible({ timeout: 10000 })
+  await tapNote()
   await expect(open).toBeVisible({ timeout: 10000 })
   expect((await open.boundingBox()).height).toBeGreaterThanOrEqual(44)
   await expect(page.url()).toBe(at(l2))
@@ -236,7 +270,7 @@ test('on a phone a tapped linked note opens a sheet whose Open dives; reduced mo
   // reduced motion (a desktop page): going in still works (a crossfade)
   const desk = await guestPage(browser, { reducedMotion: 'reduce' })
   await openCanvas(desk.page, l1)
-  await note(desk.page, 'n-l1-child').locator('.node-link-badge').click()
+  await pressPile(note(desk.page, 'n-l1-child').locator('.node-link-badge'))
   await landed(desk.page, l2, 'n-l2-child')
   expect(desk.errors).toEqual([])
   await desk.context.close()

@@ -1,6 +1,7 @@
 // What is written about a slate reaches those who may open it, in the running app:
 //   1. a teammate who cannot read a slate's comments is marked in the "@" list; naming them says they were not told, and their bell
-//      stays empty. Once the slate is shared with them the mark goes with no reload, and the next mention tells them.
+//      stays empty. Once the slate is shared with them the mark goes with no reload, and the next mention tells them; the first
+//      one is not in their bell then either: nothing was written for them.
 //   2. someone who came by a project's edit link goes on at the slate's own address, without the key: they write and comment
 //      there. Once the link is off, neither the page nor the server takes more.
 // The accounts and their team are deleted when the pages close (spec-cleanup.mjs). Test 1 needs SLATEBOX_MULTI_TEAM=1.
@@ -139,6 +140,14 @@ test('a mention tells who can read the comments, and the writer sees who was not
   await expect.poll(async () => (await bell()).filter((text) => text.includes('after sharing')).length, { timeout: 20000 }).toBe(1)
   expect(JSON.stringify(await bell())).not.toContain('before sharing')
   await expect(notTold).toHaveCount(0)
+
+  // Nothing was written for Ben the first time, not only kept from his page: he may read the comments now, so a message stored for
+  // him then would be in his bell when the page asks for it anew.
+  await ben.page.reload()
+  await ben.page.waitForFunction(() => window.Meteor?.user?.() && window.Meteor.status().connected, null, { timeout: 60000 })
+  await expect.poll(async () => (await bell()).filter((text) => text.includes('after sharing')).length, { timeout: 30000 }).toBe(1)
+  await ben.page.waitForTimeout(2000)
+  expect(await bell()).toHaveLength(1)
 
   // Ben first: Ada's account goes with the team she made
   await deleteAccountOn(ben.page)

@@ -131,7 +131,16 @@ test('a dropped chip stays put: while its answer is on the way, after a redraw a
     expect(await columnOf(page, first)).toBe('c1')
     expect(await columnOf(page, second)).toBe('c2')
 
-    // 5. Submit: graded, the strip says the score.
+    // 5. Submit with a question left: nothing is graded, the strip opens that question and says so.
+    await page.locator('[data-check-submit]').click()
+    await expect(page.locator('[data-check-status]')).toContainText('Answer question 2', { timeout: 30000 })
+    await page.waitForFunction(() => document.querySelectorAll('#slateCanvas [data-node-id^="card-q2-"]').length > 0, null, { timeout: 15000 })
+    await page.waitForTimeout(800)
+    const [guess] = await page.evaluate(() => [...document.querySelectorAll('#slateCanvas [data-node-id^="card-q2-"]')].map((e) => e.getAttribute('data-node-id')))
+    await drag(page, await box(page, guess), await target('c1'))
+    await expect(page.locator('[data-check-status]')).not.toContainText('Answer question 2', { timeout: 15000 })
+    expect(await columnOf(page, guess)).toBe('c1')
+    // Everything answered: graded, the strip says the score.
     await page.locator('[data-check-submit]').click()
     await expect(page.locator('[data-check-status]')).toContainText('Score', { timeout: 30000 })
   } finally {

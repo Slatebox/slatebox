@@ -56,6 +56,8 @@ const stored = (page, shareId) => page.evaluate(async (s) => (await window.Meteo
 async function middle(page, id) {
   await page.evaluate((one) => window.slate.v2.camera.flyTo({ nodeIds: [one], fill: 0.12 }, { arc: 'cut', reduced: true }), id)
   await page.waitForTimeout(600)
+  // "2 people worked on this together" shows once to an owner without a team, and on a phone it lies over the bubble
+  await page.locator('[data-together-card]').getByRole('button', { name: 'Dismiss' }).click({ timeout: 1000 }).catch(() => {})
   const at = await page.locator(`#slateCanvas [data-node-id="${id}"]`).boundingBox()
   return { x: at.x + at.width / 2, y: at.y + at.height / 2 }
 }

@@ -1,7 +1,7 @@
 // The canvas "+" menu reads (WCAG 2.2 AA): every word in it at 4.5:1 or more against what is really behind it, and
 // every control's edge and icon at 3:1, in the light and the dark canvas and on a phone.
 //   - Desktop: the dock that opens from the round + button: "Boards and starters", "See all ›", the
-//     Custom Shape / Add Text / Comment buttons (words and outlines), the shapes' outlines, the close (×) button,
+//     Custom Shape / Add Text / Draw buttons (words and icons), the shapes' outlines, the close (×) button,
 //     and the zoom pill beside it.
 //   - Phone: the "Add to the slate" sheet: its labels, its buttons' words and edges, and its shapes.
 // Colours are measured as drawn: each layer's background and opacity composited over what is under the panel.
@@ -140,8 +140,10 @@ for (const colorScheme of ['light', 'dark']) {
     await expect(page.getByText('See all ›')).toBeVisible({ timeout: 15000 })
     await page.waitForTimeout(600)
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/desktop-1440-${colorScheme}.png` })
-    const buttons = await dial.locator('.MuiButtonGroup-root button').count()
-    expect(buttons).toBeGreaterThanOrEqual(2)
+    // the tools at the menu's foot (since 2026-12-22 an icon over a word, with no outline); a guest has no Comment
+    const tools = dial.locator('.sb-add-tools button')
+    expect(await tools.evaluateAll((all) => all.map((one) => one.getAttribute('aria-label')))).toEqual(['Custom Shape', 'Add Text', 'Draw'])
+    const buttons = await tools.count()
     const items = [
       ['"Boards and starters" words', '[aria-label="Boards and starters"] .MuiTypography-caption', 'text'],
       ['"See all ›" words', '[aria-label="Boards and starters"] button:last-of-type', 'text'],
@@ -149,12 +151,12 @@ for (const colorScheme of ['light', 'dark']) {
       // Under the open dock the zoom pill is either readable on top or out of the way, never a dim ghost.
       ['zoom pill words', '.slatebox-zoom-slider span', 'text', null, 'may hide'],
       ['zoom pill fit icon', '.slatebox-zoom-slider button', 'icon', 0, 'may hide'],
-      // (the first shape is the line: no height)
-      ['shape outline stroke', '.MuiSpeedDial-actions svg path', 'stroke', 1],
+      // (the square, by its name: the sticky note and the line stand before it, and a line has no height)
+      ['shape outline stroke', '.MuiSpeedDial-actions [aria-label="rect"] svg path', 'stroke'],
     ]
     for (let i = 0; i < buttons; i++) {
-      items.push([`action button ${i + 1} words`, '.MuiSpeedDial-root .MuiButtonGroup-root button', 'text', i])
-      items.push([`action button ${i + 1} border`, '.MuiSpeedDial-root .MuiButtonGroup-root button', 'border', i])
+      items.push([`action button ${i + 1} words`, '.MuiSpeedDial-root .sb-add-tools button .MuiTypography-root', 'text', i])
+      items.push([`action button ${i + 1} icon`, '.MuiSpeedDial-root .sb-add-tools button svg', 'icon', i])
     }
     await report(page, items, `desktop ${colorScheme}`)
 

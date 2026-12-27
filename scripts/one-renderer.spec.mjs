@@ -4,6 +4,9 @@
 //     kept board have the same notes in the same arrangement and the same named parts (the month header, the bars,
 //     the edges), the draft only see-through and framed; screenshots of each region are kept for review;
 //   - Present and the exported picture carry the real board (its header row and bars), not generic columns;
+//   - both are compared at the SAME zoom (sameZoom, atSameZoom below), on a phone too, where a preview is shown whole and so
+//     smaller than the kept board: below 30% the engine leaves the rule chips out on purpose, and a browser rounds the height
+//     of words a pixel or two differently at every zoom. Nothing else is let through: notes, places, sizes and parts are equal;
 //   - My slates: the slate's card draws both boards as the canvas does: the plan's month header and its bars.
 //
 // Against a running app (scripts/playwright.config.mjs: Playwright 1.57, its Chromium installed once with
@@ -65,6 +68,48 @@ function structureOf(page, scope, exclude = []) {
   }, { scope, exclude, draftOnly: DRAFT_ONLY.source, editOnly: EDIT_ONLY.source })
 }
 
+/** The zoom both boards are measured and read at: a preview that can be read is shown at 60% (conversation-preview.mjs). */
+const SAME_ZOOM = 0.6
+/**
+ * Every height of words in this page is measured with the canvas at SAME_ZOOM, whatever zoom it is at when a board is drawn
+ * (a phone's canvas changes size while a preview arrives). A note grows to the height measured as it is drawn and never
+ * shrinks (Node.fitHeightToText), so without this the draft and the kept board differ by the browser's rounding alone.
+ */
+const sameZoom = page => page.addInitScript(zoom => {
+  const measured = SVGGraphicsElement.prototype.getBBox
+  SVGGraphicsElement.prototype.getBBox = function (...args) {
+    const svg = this.localName === 'text' ? document.querySelector('#slateCanvas svg') : null
+    const view = svg?.contains(this) ? svg.getAttribute('viewBox') : null
+    const size = view && svg.getBoundingClientRect()
+    if (!size?.width || !size.height) return measured.apply(this, args)
+    const [x, y] = view.split(/[ ,]+/)
+    svg.setAttribute('viewBox', [x, y, size.width / zoom, size.height / zoom].join(' '))
+    try { return measured.apply(this, args) } finally { svg.setAttribute('viewBox', view) }
+  }
+}, SAME_ZOOM)
+/**
+ * Read a board with the canvas at SAME_ZOOM, its tags and chips drawn for that zoom, then give the view back. The page brings a
+ * board into view by itself some time after it is kept or loaded, so the zoom is set again until it stays.
+ */
+async function atSameZoom(page, read) {
+  let view
+  await expect(async () => {
+    view = await page.evaluate(zoom => {
+      const canvas = (window.slate?.v2 ?? window.slate).canvas, view = canvas.viewbox()
+      const size = document.querySelector('#slateCanvas svg').getBoundingClientRect()
+      const width = size.width / zoom, height = size.height / zoom
+      canvas.viewbox(view.x + view.width / 2 - width / 2, view.y + view.height / 2 - height / 2, width, height)
+      return { x: view.x, y: view.y, width: view.width, height: view.height }
+    }, SAME_ZOOM)
+    await page.waitForTimeout(1200)
+    const zoom = await page.evaluate(() => document.querySelector('#slateCanvas svg').getScreenCTM().a)
+    expect(zoom, 'the zoom the board is read at').toBeCloseTo(SAME_ZOOM, 2)
+  }).toPass({ timeout: 30000 })
+  const board = await read()
+  await page.evaluate(v => (window.slate?.v2 ?? window.slate).canvas.viewbox(v.x, v.y, v.width, v.height), view)
+  return board
+}
+
 /** The box of a board's notes on screen (with a margin), for a screenshot of its region. */
 async function regionOf(page, scope, exclude = []) {
   const box = await page.evaluate(({ scope, exclude }) => {
@@ -91,21 +136,21 @@ const keptIds = page => page.evaluate(() => [...new Set([...document.querySelect
 
 async function previewAndKeep(page, { message, kind, width }) {
   const before = await keptIds(page)
-  const baseline = (await structureOf(page, 'none')).parts
+  const baseline = (await atSameZoom(page, () => structureOf(page, 'none'))).parts
   const less = parts => Object.fromEntries(Object.entries(parts).map(([k, n]) => [k, n - (baseline[k] ?? 0)]).filter(([, n]) => n > 0).sort(([a], [b]) => a.localeCompare(b)))
   await say(page, message)
   // The draft: drawn by the board renderer in the scope pv, dashed and see-through, tagged as a preview.
   await expect(page.locator('#slateCanvas [data-board-layer="draft-tag"]')).toBeAttached({ timeout: 60000 })
   await expect.poll(() => page.locator('#slateCanvas [data-node-id^="pv:"]').count(), { timeout: 30000 }).toBeGreaterThan(3)
   await page.waitForTimeout(800)
-  const draft = await structureOf(page, 'pv')
-  draft.parts = less(draft.parts)
   // The draft is brought into view (a board kept a moment ago does not take the view back): its tag is on screen.
   const tag = await page.locator('#slateCanvas [data-board-layer="draft-tag"]').boundingBox()
   expect(tag.x).toBeGreaterThanOrEqual(-1)
   expect(tag.x + tag.width).toBeLessThanOrEqual(width + 1)
   expect(await page.locator('#slateCanvas [data-node-id^="pv:"]:not([data-workshop-draft])').count()).toBe(0)
   await shot(page, kind + '-preview-' + width, 'pv')
+  const draft = await atSameZoom(page, () => structureOf(page, 'pv'))
+  draft.parts = less(draft.parts)
   await panel(page).getByRole('button', { name: 'Keep changes' }).click()
   await expect(page.locator('#slateCanvas [data-board-layer="draft-tag"]')).toHaveCount(0, { timeout: 60000 })
   // The kept board's notes: the ones that were not there before, in one scope ('' for a slate's first board, b2… after).
@@ -115,7 +160,7 @@ async function previewAndKeep(page, { message, kind, width }) {
   expect(scopes.length).toBe(1)
   const scope = scopes[0]
   await page.waitForTimeout(800)
-  const kept = await structureOf(page, scope, before)
+  const kept = await atSameZoom(page, () => structureOf(page, scope, before))
   kept.parts = less(kept.parts)
   await shot(page, kind + '-kept-' + width, scope, before)
   return { draft, kept, scope, before, less }
@@ -125,6 +170,7 @@ for (const width of [1440, 390]) {
   test(`at ${width}: a hiring plan and a launch plan preview as they are kept; Present, the export and My slates draw the real boards`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width, height: width > 600 ? 900 : 844 } })
     const page = await context.newPage()
+    await sameZoom(page)
     const errors = []
     page.on('pageerror', e => errors.push(e.message))
     await page.goto(ORIGIN + '/new?empty=1')
@@ -210,6 +256,7 @@ for (const width of [1440, 390]) {
     test(`${id} at ${width}: the preview is the kept board, and the slate's card draws it`, async ({ browser }) => {
       const context = await browser.newContext({ viewport: { width, height: width > 600 ? 900 : 844 } })
       const page = await context.newPage()
+      await sameZoom(page)
       const errors = []
       page.on('pageerror', e => errors.push(e.message))
       await page.goto(ORIGIN + '/new?empty=1')
@@ -227,7 +274,7 @@ for (const width of [1440, 390]) {
       await page.reload()
       await expect.poll(async () => (await structureOf(page, scope, before)).ids.length, { timeout: 60000 }).toBe(kept.ids.length)
       await page.waitForTimeout(1500)
-      const cold = await structureOf(page, scope, before)
+      const cold = await atSameZoom(page, () => structureOf(page, scope, before))
       cold.parts = less(cold.parts)
       expect(cold.places).toEqual(kept.places)
       expect(cold.parts).toEqual(kept.parts)

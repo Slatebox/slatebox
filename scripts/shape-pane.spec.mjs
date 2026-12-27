@@ -1,16 +1,22 @@
 // The canvas "Custom shape" pane (the + menu's Custom Shape), at 1440, 1024 and 390 wide:
-//   - the pane is wholly in the viewport (a side panel; a bottom sheet on a phone), its close button too;
+//   - the pane is wholly in the viewport (a side panel; a bottom sheet in a narrow window), its close button too;
 //   - typing searches icons (a stand-in for The Noun Project here) and shows them as tiles, with the credit;
 //   - clicking an icon puts it on a new note whose outline is stored normalised (a 0..100 box, never the
 //     canvas coordinates of where the note landed);
 //   - "Create a custom shape with the agent" draws exactly one shape (a stand-in model answers), and Your shapes keeps it.
-//   - every tile draws only its outline: no grey bar for the note's text (it read as a stray dash).
+//   - every tile draws only its outline: no grey bar for the note's text (it read as a stray dash);
+//   - a touch phone's "+ Add" has notes, text and the plain shapes, says the rest is on a larger screen, and has no
+//     Custom shape (phones keep the simple tools since 2026-12-03).
 //
 // The app must be started with settings that point the icon search and the shape model at the stand-in this
 // spec serves on SLATEBOX_SHAPE_MOCK_PORT (3929 unless set):
 //   "nounProject": { "key": "test-key", "secret": "test-secret", "apiOrigin": "http://127.0.0.1:3929" },
-//   "ai": { "connections": { "mock": { "type": "openai-compatible", "baseUrl": "http://127.0.0.1:3929/v1", "model": "mock-shape" } },
+//   "ai": { "connections": { "mock": { "type": "openai-compatible", "baseUrl": "http://127.0.0.1:3929/v1", "model": "mock-shape", "apiKey": "test-key" } },
 //           "use": { "shape": "mock" } }
+//   "public": { "env": "selfhost", "edition": "selfhost" }
+// (a self-hosted server may use a model on this computer; Slatebox Cloud refuses such an address), with an empty database
+// whose systemSettings say it is set up ({ _id: 'selfHostSetup', completedAt }): the first start moves that model and its
+// key into AI control, where a connection with no key is left out. SLATEBOX_KEY_ENCRYPTION_KEY keeps the key.
 // then:
 //   cd scripts && SLATEBOX_ORIGIN=http://127.0.0.1:3931 npx playwright test shape-pane.spec.mjs
 // SLATEBOX_SHOTS=<dir> also saves a picture of the pane at each width.
@@ -90,8 +96,8 @@ test.beforeAll(async () => {
 test.afterAll(async () => { await new Promise((resolve) => server?.close(resolve)) })
 
 // ---- helpers ---------------------------------------------------------------------------------
-async function freshSlate(browser, viewport, { register = false } = {}) {
-  const context = await browser.newContext({ viewport, hasTouch: viewport.width < 600, isMobile: viewport.width < 600 })
+async function freshSlate(browser, viewport, { register = false, touch = false } = {}) {
+  const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch })
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -118,13 +124,14 @@ async function freshSlate(browser, viewport, { register = false } = {}) {
   return { context, page, errors }
 }
 
-async function openPane(page, phone) {
-  if (phone) {
+async function openPane(page, narrow) {
+  if (narrow) {
     await page.locator('button.sb-add').click()
     await page.locator('#sb-add-sheet').getByRole('button', { name: 'Custom shape' }).click()
   } else {
-    await page.locator('.MuiSpeedDial-fab').hover()
-    await page.locator('.MuiSpeedDial-root .MuiButtonGroup-root button', { hasText: 'Custom Shape' }).click({ timeout: 15000 })
+    // pressed, not hovered: hover opens the menu only for a pointer seen to come to the +, never just after a press elsewhere
+    await page.locator('.MuiSpeedDial-fab').click()
+    await page.locator('.MuiSpeedDial-root').getByRole('button', { name: 'Custom Shape', exact: true }).click({ timeout: 15000 })
   }
   const pane = page.locator('[data-shape-maker]')
   await expect(pane).toBeVisible()
@@ -168,14 +175,14 @@ function expectOutlineOnly(drawings, where) {
 const SIZES = [
   { name: 'desktop', viewport: { width: 1440, height: 900 } },
   { name: 'tablet', viewport: { width: 1024, height: 768 } },
-  { name: 'phone', viewport: { width: 390, height: 844 } },
+  { name: 'narrow', viewport: { width: 390, height: 844 } },
 ]
 
 for (const { name, viewport } of SIZES) {
   test(`${name} ${viewport.width}: the pane fits, searches icons by default, and an icon goes on a note normalised`, async ({ browser }) => {
-    const phone = viewport.width < 600
+    const narrow = viewport.width < 600
     const { context, page, errors } = await freshSlate(browser, viewport)
-    const pane = await openPane(page, phone)
+    const pane = await openPane(page, narrow)
     expect(await inViewport(page, pane), 'the pane is wholly in the viewport').toBe(true)
     const close = pane.getByRole('button', { name: 'Close' })
     await expect(close).toBeVisible()
@@ -196,7 +203,7 @@ for (const { name, viewport } of SIZES) {
     expect(seen.signed, 'the API request is signed (OAuth 1.0a)').toBeGreaterThan(0)
     await expect(pane.getByRole('link', { name: 'Icons from Noun Project' })).toBeVisible()
     await expect(pane.getByRole('button', { name: 'Create a custom shape with the agent' })).toBeEnabled()
-    expect(await inViewport(page, tiles.last()) || phone, 'the results are in view').toBe(true)
+    expect(await inViewport(page, tiles.last()) || narrow, 'the results are in view').toBe(true)
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/after-${name}-${viewport.width}-search.png` })
 
     // Keyboard: arrow down from the field goes to the first icon, right to the next.
@@ -225,6 +232,26 @@ for (const { name, viewport } of SIZES) {
     await context.close()
   })
 }
+
+test('phone 390: + Add has the simple tools and says where the others are', async ({ browser }) => {
+  const { context, page, errors } = await freshSlate(browser, { width: 390, height: 844 }, { touch: true })
+  await page.locator('button.sb-add').tap()
+  const sheet = page.locator('#sb-add-sheet')
+  await expect(sheet).toBeVisible()
+  expect(await inViewport(page, sheet), 'the sheet is wholly in the viewport').toBe(true)
+  await expect(sheet.getByRole('group', { name: 'Add', exact: true }).getByRole('button')).toHaveText(['Note', 'Text'])
+  expect(await sheet.getByRole('group', { name: 'Shapes' }).getByRole('button').count()).toBeGreaterThanOrEqual(18)
+  await expect(sheet.getByRole('button', { name: 'Custom shape' })).toHaveCount(0)
+  await expect(sheet.getByText('More tools on a larger screen.')).toBeVisible()
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/after-phone-390-add.png` })
+  // a shape from the sheet lands on the slate
+  const count = (await newestNoteOutline(page))?.count ?? 0
+  await sheet.getByRole('button', { name: 'Triangle', exact: true }).tap()
+  await expect(sheet).toBeHidden()
+  expect((await newestNoteOutline(page))?.count).toBe(count + 1)
+  expect(errors).toEqual([])
+  await context.close()
+})
 
 test('AI create draws exactly one shape, and Your shapes keeps it and the icon picked', async ({ browser }) => {
   const { context, page, errors } = await freshSlate(browser, { width: 1440, height: 900 }, { register: true })

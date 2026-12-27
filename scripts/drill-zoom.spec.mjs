@@ -165,7 +165,8 @@ test('at 1440: piles for drill-ins, two levels in and back out with the zoom, a 
   await page.evaluate(() => sessionStorage.clear())
   await page.goto(P(`${ORIGIN}/canvas/${S.top}`))
   await page.waitForFunction(() => window.slate?.v2 && window.Package?.meteor?.Meteor?.userId(), null, { timeout: 90000 })
-  expect(await page.evaluate(() => sessionStorage.getItem('sb-slate-trail')), 'the top slate starts its trail').toContain(S.top)
+  // (written once the slate's notes are loaded, a moment after the canvas is there)
+  await expect.poll(() => page.evaluate(() => sessionStorage.getItem('sb-slate-trail') ?? ''), { message: 'the top slate starts its trail', timeout: 30000 }).toContain(S.top)
   await settled(page, N.toMiddle)
   await expect(page.locator('[data-slate-trail]')).toBeVisible({ timeout: 30000 })
 
