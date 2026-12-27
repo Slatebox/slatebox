@@ -224,13 +224,14 @@ for (const name of ['selfhost.startMove', 'selfhost.resumeMove', 'selfhost.confi
 
 Meteor.startup(async () => {
   await MoveFlows.rawCollection().createIndex({ kind: 1, createdAt: -1 }).catch(() => {})
-  // An upgraded server keeps its license current (renewals) and its seats in step with its people, daily.
+  // An upgraded server keeps its license current (renewals) and its seats in step with its people, daily. Soon after a
+  // start too: a server updated more often than daily never reaches its 24th hour (still once a day in all, singleton.js)
   if (!onCloud() && upgradeOn(Meteor.settings)) {
     singleton('selfhostUpgrade.refresh', 24 * 60 * 60_000, async () => {
       const service = upgradeNow()
       if (!(await service.plan())) return
       await service.syncPeople().catch((error) => console.error('[selfhost-upgrade] seats', error?.code || error?.message))
       await service.refresh().catch((error) => console.error('[selfhost-upgrade] refresh', error?.code || error?.message))
-    })
+    }, { firstAfterMs: 10 * 60_000 })
   }
 })

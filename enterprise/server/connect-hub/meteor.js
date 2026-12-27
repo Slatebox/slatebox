@@ -157,10 +157,11 @@ export function startHub({ connectors }) {
     collections.installs.createIndex({ orgId: 1, status: 1 }),
     collections.grants.createIndex({ installId: 1, subject: 1 }),
   ]).catch((error) => console.error('[connect-hub] indexes', error?.message))
-  // servers not seen for 90 days end, once a day
+  // servers not seen for 90 days end, once a day; soon after a start too: a server updated more often than daily never
+  // reaches its 24th hour (still once a day in all, singleton.js)
   singleton('connectHub.expireStale', 24 * 60 * 60_000, async () => {
     if (hubOn()) await hub.installs.expireStale().catch((error) => console.error('[connect-hub] expiry', error?.message))
-  })
+  }, { firstAfterMs: 10 * 60_000 })
   if (hubOn()) console.log('[connect-hub] Slatebox Cloud Connect is on')
   return hub
 }
