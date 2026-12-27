@@ -1,6 +1,6 @@
 import React, { memo, useLayoutEffect, useRef, useState } from 'react'
 import DrawingImage from '../shapes/DrawingImage'
-import { plainColor } from '../../../api/common/svg-values.mjs'
+import { loadsNothing, plainColor } from '../../../api/common/svg-values.mjs'
 import { cssUrl } from '../presentations/presentationBackground.mjs'
 import { fallbackOf, fontStack, onPage } from '../../../api/common/library-designs/kit.mjs'
 
@@ -19,7 +19,8 @@ const Drawing = memo(function Drawing({ note }) {
 /** A photo in its frame: the part of it that shows (crop, 0 to 1), or all it takes to cover the frame. */
 function Photo({ note: { x, y, width, height, photo: { src, crop, clip } } }) {
   const part = crop ?? { x: 0, y: 0, w: 1, h: 1 }, left = (-Number(part.x) * width) / part.w, top = (-Number(part.y) * height) / part.h, turned = part.rotate || part.flipX || part.flipY
-  return <div style={{ position: 'absolute', left: x, top: y, width, height, overflow: 'hidden', clipPath: clip }}>
+  const frame = clip && loadsNothing(clip) ? clip : undefined // the shape it wears (photo-shapes.mjs clipFor)
+  return <div style={{ position: 'absolute', left: x, top: y, width, height, overflow: 'hidden', clipPath: frame }}>
     <div style={{ position: 'absolute', width: width / Number(part.w), height: height / Number(part.h), left, top,
       ...(turned && { transformOrigin: `${width / 2 - left}px ${height / 2 - top}px`, transform: `rotate(${Number(part.rotate) || 0}deg) scale(${part.flipX ? -1 : 1}, ${part.flipY ? -1 : 1})` }),
       backgroundImage: cssUrl(src), backgroundSize: crop ? '100% 100%' : 'cover', backgroundPosition: 'center' }} />

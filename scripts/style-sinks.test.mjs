@@ -131,6 +131,9 @@ const SAFE = {
   'loadsNothing tests it on the line above, and it is set through CSSOM': [
     'web/app/imports/ui/components/presentations/livePresenter.mjs | style | \'--slatebox-board-display-font\' | display',
   ],
+  'loadsNothing tests it on the line above, and photo-shapes.mjs clipFor wrote it from numbers': [
+    'web/app/imports/ui/components/make/StarterPage.jsx | style | clipPath | frame',
+  ],
   'the person\'s color, checked by plainColor above it in the same component; colors.ring (CallCorner.jsx) only mixes white into it': [
     'web/app/imports/ui/components/VideoParticipant.jsx | css | boxShadow | rings(size, colors.ring?.(color) ?? color, colors, speaking)',
   ],

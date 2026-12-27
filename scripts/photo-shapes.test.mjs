@@ -155,7 +155,7 @@ test('the page drawn small shows the same shape, turn and mirror', () => {
   assert.match(small(ask('give it torn edges').nodes).clip, /^path\("M[\d .L-]+Z"\)$/)
   assert.equal(small(ask('mirror it').nodes).crop.flipX, true)
   const page = readFileSync(new URL('../web/app/imports/ui/components/make/StarterPage.jsx', import.meta.url), 'utf8')
-  assert.match(page, /clipPath: clip/)
+  assert.match(page, /loadsNothing\(clip\) \? clip/)
   assert.match(page, /rotate\(\$\{Number\(part\.rotate\) \|\| 0\}deg\) scale/)
 })
 
