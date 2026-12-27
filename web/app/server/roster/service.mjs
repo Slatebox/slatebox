@@ -289,6 +289,8 @@ export function createRosterService({ stores: allStores, io: server }) {
       // in the team again: names from before do not return (sharing/named-access.mjs)
       if (attempt === 0 && (!mine || mine.disabled)) await io.membershipStarting(userId, orgId)
       const update = joinUpdate(user, { orgId, owner: true, via: 'roster', now: now() })
+      // theirs already: asked all the same, so no class goes to a team that is being deleted
+      if (!update && io.intoTeam && !(await io.intoTeam(orgId, () => true))) return false
       if (!update) break
       if (activeMemberships(user).length >= MAX_TEAMS) refuse(409, 'team_limit', TEAM_LIMIT_MESSAGE)
       const written = await writeMembership(orgId, update)

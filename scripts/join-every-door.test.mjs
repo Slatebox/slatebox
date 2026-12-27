@@ -5,11 +5,11 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { randomBytes } from 'node:crypto'
-import { readFileSync } from 'node:fs'
 import { after, beforeEach, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { meteor, packages } from './meteor-stubs.mjs'
 import { fakeIdp } from './fixtures/sso/fake-idp.mjs'
+import { createStubPlatform } from './lti-stub-platform.mjs'
 import { feedWorld, has, rosterOf } from './fixtures/roster/school.mjs'
 
 const { db } = meteor
@@ -34,7 +34,12 @@ idp.state.token = async (body) => {
   return { body: { id_token: await idp.sign(idp.claims(nonce, { sub, email: `${sub}@acme.test` })), access_token: 'at', refresh_token: 'rt', token_type: 'Bearer' } }
 }
 const realFetch = globalThis.fetch
-globalThis.fetch = (url, init) => (String(url?.href ?? url?.url ?? url).startsWith(idp.issuer) ? idp.fetch(url, init) : realFetch(url, init))
+const lms = await createStubPlatform()
+globalThis.fetch = (url, init) => {
+  const to = String(url?.href ?? url?.url ?? url)
+  if (to.startsWith(lms.issuer)) return lms.fetch(url, init)
+  return to.startsWith(idp.issuer) ? idp.fetch(url, init) : realFetch(url, init)
+}
 after(() => { globalThis.fetch = realFetch })
 packages.meteor.Meteor.settings.public.baseUrl = 'https://app.test'
 packages.meteor.Meteor.settings.sso = { enabled: true, ...idp.endpoints, clientId: idp.clientId, clientSecret: 'secret', redirectUri: 'https://app.test/sso/callback', stateKey: 'k'.repeat(64), defaultRole: 'member', defaultTeamId: 'A' }
@@ -46,6 +51,7 @@ const { relaySeats } = await import('../web/app/server/common/relay-seats-meteor
 relaySeats.stop()
 const { scimService } = await import('../web/app/server/scim/meteor.js')
 const { joinRequests } = await import('../web/app/server/join-requests/meteor.js')
+const { ltiService } = await import('../web/app/server/lti/meteor.js')
 const { intoTeam, joinAfterAll, leftTeam, madeInTeam } = await import('../web/app/server/teams/store.js')
 const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)) })
 after(() => new Promise((resolve) => { server.closeAllConnections(); server.close(resolve) }))
@@ -107,10 +113,32 @@ test('made for a team that was being deleted and stands after all: in at the nex
   assert.deepEqual(await teamsOf({ _id: 'first' }), NONE)
 })
 
-test('a learning system\'s launch: the first one marks who was not let in, the next one asks for them', () => {
-  const lti = readFileSync(new URL('../web/app/server/lti/meteor.js', import.meta.url), 'utf8')
-  assert.match(lti, /if \(platform\.orgId && !\(await madeInTeam\(userId, platform\.orgId, \{ waits: true \}\)\)\) throw new Meteor\.Error\(410, TEAM_GONE\)/)
-  assert.match(lti, /if \(ask\) return \{ ask \}\n.*\n\s*if \(platform\.orgId && !\(await joinAfterAll\(found\._id, platform\.orgId, \{ via: 'lti' \}\)\)\)/)
+test('a learning system\'s launch: refused while the team is being deleted, in at the next one when it stands; taken out stays out', async () => {
+  await db.ltiPlatforms.insertOne({ ...lms.platform, _id: 'lms', orgId: 'A', enabled: true })
+  const launch = async (sub) => {
+    const { url, cookie } = await ltiService.login({ iss: lms.issuer, login_hint: 'h', target_link_uri: 'https://app.test/lti/launch', client_id: lms.clientId })
+    const asked = new URL(url).searchParams
+    return ltiService.launch({ idToken: await lms.idToken({ nonce: asked.get('nonce'), claims: { sub, given_name: 'Lee', family_name: 'Kim', name: 'Lee Kim' } }), state: asked.get('state'), cookie })
+  }
+  const people = () => db.users.find({ 'services.lti': { $exists: true } }).toArray()
+  // the deletion begins between the look at the team and the account
+  made = deleting
+  await assert.rejects(launch('lee'), { error: 410 })
+  made = async () => {}
+  const [lee, ...others] = await people()
+  assert.deepEqual([others.length, lee.notYetIn, await teamsOf({ _id: lee._id })], [0, 'A', NONE])
+  await assert.rejects(launch('lee'), { error: 410 }, 'and still')
+  await stands()
+  const { kind, userId } = await launch('lee')
+  assert.deepEqual([kind, userId, await teamsOf({ _id: lee._id })], ['signIn', lee._id, ['A', ['A']]])
+  assert.equal((await db.users.findOne({ _id: lee._id })).notYetIn, undefined)
+  // taken out of the team afterwards: a launch opens the account and puts them in nowhere
+  await db.users.updateOne({ _id: lee._id }, { $set: { orgId: null, teams: [] } })
+  assert.equal((await launch('lee')).userId, lee._id)
+  assert.deepEqual(await teamsOf({ _id: lee._id }), NONE)
+  // a team that stands: in at once
+  await launch('mia')
+  assert.deepEqual((await people()).map((one) => one.orgId ?? null).sort(), ['A', null].sort())
 })
 
 test('a request to join, answered with yes: the admin reads why not, and the request still waits', async () => {
@@ -179,4 +207,18 @@ test('a school\'s roster: a class whose team is being deleted takes nobody new i
   assert.equal(await has(w, 'k-bio-3', 'u1'), 'viewer')
   const row = await w.stores.identities.findOne({ externalId: 'u1' })
   assert.deepEqual([row.moving, row.placesWait], [undefined, undefined])
+})
+
+test('a class new on the school\'s list never goes to a team that is being deleted, also when its teacher owns that team', async () => {
+  const w = await feedWorld()
+  const bio = await w.stores.classes.findOne({ externalId: 'k-bio-3' })
+  const roster = rosterOf()
+  roster.classes.push({ externalId: 'k-new', title: 'Genetics', courseId: null, schoolId: 's2', termIds: ['fall'], period: null, status: 'active' })
+  roster.enrollments.push({ externalId: 'e-new', classId: 'k-new', userId: 't1', role: 'teacher', primary: true, status: 'active' })
+  w.io.intoTeam = async (id, join) => (id === bio.orgId ? null : join())
+  assert.equal((await w.sync(roster)).ok, true)
+  const made = await w.stores.classes.findOne({ externalId: 'k-new' })
+  assert.equal(made.teacherUserId, bio.teacherUserId)
+  assert.ok(made.orgId && made.orgId !== bio.orgId, 'a team of its own')
+  assert.equal((await w.stores.classes.findOne({ externalId: 'k-bio-3' })).orgId, bio.orgId, 'the class that is there stays where it is')
 })

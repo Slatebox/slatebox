@@ -1109,8 +1109,6 @@ export function createTeamImporter({
     const { orgId: staging, move } = await claim(importId, 'confirming')
     const into = move.intoOrgId || null
     const team = into || staging
-    await restoreVisibility(importId, staging)
-
     const placeholders = await db.users.find({ orgId: staging, 'importPlaceholder.importId': importId }).toArray()
     const email = typeof actor.email === 'string' ? actor.email.trim().toLowerCase() : null
     const seat = (email && placeholders.find((user) => user.importPlaceholder?.email === email)) || placeholders.find((user) => user.isOrgOwner) || null
@@ -1124,11 +1122,15 @@ export function createTeamImporter({
         const member = await db.users.findOne({ orgId: into, ...addressQuery(address) }, { projection: { _id: 1 } })
         if (member) existing.set(user._id, member._id)
       }
+    // the people first: refused, nothing has changed yet, and the move waits as before (confirmed later, or discarded)
+    if (into && !(await intoTeam(into, (session) => db.users.updateMany({ teamImportId: importId, orgId: staging }, { $set: { orgId: into } }, { session })))) {
+      await db.imports.updateOne({ _id: importId, state: 'confirming' }, { $set: { state: 'pending', updatedAt: new Date(now()) } })
+      throw teamDeleting()
+    }
+    await restoreVisibility(importId, staging)
 
     let settings = 'imported'
     if (into) {
-      const moved = await intoTeam(into, (session) => db.users.updateMany({ teamImportId: importId, orgId: staging }, { $set: { orgId: into } }, { session }))
-      if (!moved) throw teamDeleting()
       for (const name of ['permissions', 'slates', 'presentations', 'slateAccess'])
         await db[name].updateMany({ teamImportId: importId, orgId: staging }, { $set: { orgId: into } })
       // The team's own brand kit and agent choices win; the moved ones are left out.
@@ -1205,11 +1207,15 @@ export function createTeamImporter({
     const user = await db.users.findOne({ _id: userId })
     if (!user || user.isAnonymous) throw new ImportError(403, 'forbidden', 'Sign in to accept.')
     if (user.orgId && user.orgId !== team) throw new ImportError(409, 'in_another_team', 'You are in another team on this server. Leave it first, then open the invitation again.')
-    // asked before anything is handed over, and once more by the membership itself
+    // asked before the seat is held, and once more by the membership itself, before anything of the seat is theirs
     if (!(await intoTeam(team, () => true))) throw teamDeleting()
     await refuseSeatInUse(importId, placeholder._id)
-    await takeSeat(importId, placeholder._id, userId, { keepRoles: !user.orgId, before: async () => { if (!user.orgId) await joining(userId, team) } })
-    if (!user.orgId && !(await intoTeam(team, (session) => db.users.updateOne({ _id: userId }, { $set: { orgId: team } }, { session })))) throw teamDeleting()
+    const becomeMember = async () => {
+      if (user.orgId) return
+      await joining(userId, team)
+      if (!(await intoTeam(team, (session) => db.users.updateOne({ _id: userId }, { $set: { orgId: team } }, { session })))) throw teamDeleting()
+    }
+    await takeSeat(importId, placeholder._id, userId, { keepRoles: !user.orgId, before: becomeMember })
     const email = placeholder.importPlaceholder.email
     await db.imports.updateOne({ _id: importId }, { $set: { updatedAt: new Date(now()), 'invited.asked': (record.invited?.asked || []).filter((other) => other !== email), 'invited.joined': [...new Set([...(record.invited?.joined || []), email])] } })
     const org = await db.organizations.findOne({ _id: team }, { projection: { name: 1 } })

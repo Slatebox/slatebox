@@ -187,6 +187,11 @@ const MUTATIONS = [
   ['join-every-door', 'server/sso/index.js', 'const inTeam = Boolean(orgId) && await madeInTeam(userId, orgId)', 'const inTeam = Boolean(orgId)'],
   ['join-every-door', 'server/roster/service.mjs', "still.length ? { $set: { placesWait: still } } : {", '{'],
   ['join-every-door', 'server/roster/service.mjs', "{ $set: { moving: true }, $addToSet: { placesWait: row._id } }", '{ $set: { moving: true } }'],
+  ['join-every-door', 'server/roster/service.mjs', "if (!update && io.intoTeam && !(await io.intoTeam(orgId, () => true))) return false", ''],
+  ['join-every-door', 'server/lti/meteor.js', "!(await madeInTeam(userId, platform.orgId, { waits: true }))", 'false'],
+  ['team-move', 'server/team-export/import-core.mjs', "{ _id: importId, state: 'confirming' }, { $set: { state: 'pending'", "{ _id: importId, state: 'confirming' }, { $set: { state: 'confirming'"],
+  ['team-move', 'server/team-export/import-core.mjs', "before: becomeMember", 'before: async () => { if (!user.orgId) await joining(userId, team) }'],
+  ['join-every-door', 'server/lti/meteor.js', "!(await joinAfterAll(found._id, platform.orgId, { via: 'lti' }))", 'false'],
   ['team-delete-once', 'server/teams/picture-search.mjs', "{ $set: { pictureSearch: 'off' } })", "{ $set: { pictureSearch: 'off' } }, { upsert: true })"],
 ]
 
