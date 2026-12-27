@@ -194,7 +194,8 @@ export function drillHint(entry, text = '') {
   if (entry?.state === 'trash') return 'This slate is in the trash.'
   const name = trailLabel({ name: entry?.name || text, level: entry?.level }) || 'Linked slate'
   const parts = []
-  if (Number.isFinite(entry?.notes)) parts.push(count(entry.notes, 'note', 'notes'))
+  // a board is no note, so a slate with only a quiz counts none: then no count is said
+  if (entry?.notes > 0) parts.push(count(entry.notes, 'note', 'notes'))
   if (Number.isFinite(entry?.inside) && entry.inside > 0) parts.push(`${count(entry.inside, 'slate', 'slates')} inside`)
   return `${name}${parts.length ? ` — ${parts.join(', ')}` : ''} ›`
 }

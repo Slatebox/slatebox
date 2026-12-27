@@ -39,6 +39,8 @@ test('drillHint: the level and name, how many notes and slates are inside, in pl
   assert.equal(drillHint({ state: 'open', name: 'API', level: 'Components', notes: 14, inside: 3 }), 'Components · API — 14 notes, 3 slates inside ›')
   assert.equal(drillHint({ state: 'open', name: 'Web app', notes: 1, inside: 1 }), 'Web app — 1 note, 1 slate inside ›')
   assert.equal(drillHint({ state: 'open', name: 'Leaf', notes: 6, inside: 0 }), 'Leaf — 6 notes ›')
+  assert.equal(drillHint({ state: 'open', name: 'Safety check', notes: 0, inside: 0 }), 'Safety check ›', 'a slate with only a quiz is not "0 notes"')
+  assert.equal(drillHint({ state: 'open', name: 'Hub', notes: 0, inside: 2 }), 'Hub — 2 slates inside ›')
   assert.equal(drillHint(undefined, 'App server'), 'App server ›', 'before the server answers: the note\'s words')
   assert.equal(drillHint({ state: 'none' }, 'Secret'), 'Not shared with you', 'never the name of a slate the viewer cannot open')
   assert.equal(drillHint({ state: 'trash' }), 'This slate is in the trash.')
