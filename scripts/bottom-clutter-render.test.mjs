@@ -104,7 +104,7 @@ const VIEW = (join) => ({ repo: 'Slatebox/slatebox', team: { id: 't1', name: 'sl
 test('the order of the foot of the screen: an open Send feedback dialog, Pro offer, save card, cookie notice, architecture bar, Made with mark; one at a time', () => {
   // Restated (2026-12-18): Send feedback, while a person has it open, goes over all of them, so one popup shows.
   // Restated (2026-12-22): the card of photos the person just added goes before everything that only suggests.
-  assert.deepEqual([...BOTTOM_POPUPS], ['stopped', 'feedback', 'photos', 'sizes', 'agentMove', 'proOffer', 'saveCard', 'cookie', 'archBar', 'madeWith'])
+  assert.deepEqual([...BOTTOM_POPUPS], ['stopped', 'feedback', 'inHand', 'photos', 'sizes', 'agentMove', 'proOffer', 'barInUse', 'saveCard', 'cookie', 'archBar', 'madeWith'])
   // owner 2026-12-17: a first visit saw the cookie notice beside the architecture bar; the notice shows first and the
   // bar (and everything else at the foot) waits until it is answered
   assert.equal(bottomTurn(['cookie', 'archBar']), 'cookie')
@@ -124,6 +124,12 @@ test('the order of the foot of the screen: an open Send feedback dialog, Pro off
   assert.equal(mayShow('archBar', ['madeWith']), true)
   assert.equal(bottomTurn(['saveCard', 'cookie', 'photos']), 'photos')
   assert.equal(bottomTurn(['photos', 'feedback']), 'feedback')
+  // a crop, Swap, Cut out or a phone's sheet comes before what waits for the person; what went wrong still shows over it
+  assert.equal(bottomTurn(['saveCard', 'photos', 'sizes', 'cookie', 'inHand']), 'inHand')
+  assert.equal(bottomTurn(['inHand', 'stopped']), 'stopped')
+  // the bar of what is selected, on a phone: what only suggests waits, the photo's own question does not
+  assert.equal(bottomTurn(['saveCard', 'cookie', 'barInUse']), 'barInUse')
+  assert.equal(mayShow('photos', ['barInUse']), true)
   assert.equal(mayShow('saveCard', ['proOffer']), false)
   assert.equal(mayShow('other', ['proOffer']), true, 'a popup outside the list is never held back')
 })

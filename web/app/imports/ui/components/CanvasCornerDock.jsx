@@ -22,6 +22,7 @@ import { DOCK_BOTTOM, DOCK_FOOT_VAR, DOCK_LEFT_VAR, DOCK_MAX_WIDTH, DOCK_MOVE, D
 import { canvasReserve } from '../../api/client/canvas-reserve.mjs'
 import { useBottomTurn } from '../../api/client/bottom-popups.mjs'
 import { onHandsOff } from '../../api/client/hands.mjs'
+import useDialogOpen from '../common/useDialogOpen'
 
 export { DOCK_ORDER }
 
@@ -217,7 +218,9 @@ export function CornerDockItem({ order, fallback = null, growth = null, maxWidth
     }
   }, [growth])
   const queued = Boolean(growth) && !visibleCards({ cards: up }).includes(growth)
-  const covered = useOverDesign(Boolean(growth) && !queued, dock)
+  // and never while a dialog is open: it would lie under its backdrop, or beside it on a small screen
+  const dialog = useDialogOpen(Boolean(growth) && !queued)
+  const covered = useOverDesign(Boolean(growth) && !queued, dock) || dialog
   const unseen = useDockHidden() && Boolean(dock)
   // a growth card is the foot of the screen's save card (bottom-popups.mjs saveCard): it waits while a Pro offer is up,
   // and the architecture bar and the Made with mark wait for it

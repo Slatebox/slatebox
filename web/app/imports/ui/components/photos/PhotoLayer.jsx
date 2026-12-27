@@ -36,6 +36,7 @@ export default function PhotoLayer({ slate, body, phone = false, updateNode, onA
   const [work, setWork] = React.useState(null)
   const [said, setSaid] = React.useState(null) // { words: [], bad }
   const [asking, setAsking] = React.useState(null) // { ids: [], at, alike? }
+  const typed = React.useRef({}) // what is written for a photo and not saved yet: the card may wait for a crop or a sheet, and come back
 
   // Where new photos go when nobody pointed: the middle of what is on screen.
   const middle = () => {
@@ -59,6 +60,7 @@ export default function PhotoLayer({ slate, body, phone = false, updateNode, onA
     if (!photos.length) { if (words.length) setSaid({ words: [...new Set(words)], bad: true }); return }
     setSaid(null)
     setAsking(null)
+    typed.current = {}
     const chosen = noteId ? photos.slice(0, 1) : photos
     const control = new AbortController()
     stop.current = control
@@ -217,7 +219,7 @@ export default function PhotoLayer({ slate, body, phone = false, updateNode, onA
     event.target.value = '' // eslint-disable-line no-param-reassign
     if (files.length) run(files, { noteId: wanted.current.noteId ?? null, logoOn: wanted.current.logoOn ?? null, onDone: wanted.current.done ?? null })
   }
-  const next = () => setAsking((held) => (held && held.at + 1 < held.ids.length ? { ...held, at: held.at + 1 } : null))
+  const next = () => { typed.current = {}; setAsking((held) => (held && held.at + 1 < held.ids.length ? { ...held, at: held.at + 1 } : null)) }
   const describe = (id, words) => {
     // (one logo on every size of a design is described once)
     const notes = (asking.alike ?? [id]).map(byId).filter((note) => note && !note.options.isLocked)
@@ -225,6 +227,7 @@ export default function PhotoLayer({ slate, body, phone = false, updateNode, onA
     next()
   }
   const later = () => {
+    typed.current = {}
     try { sessionStorage.setItem(NO_ALT, '1') } catch { /* asked again next time */ }
     setAsking(null)
   }
@@ -264,12 +267,13 @@ export default function PhotoLayer({ slate, body, phone = false, updateNode, onA
         </Paper>
       )}
       <span role="status" data-photo-said="" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clipPath: 'inset(50%)', whiteSpace: 'nowrap' }}>{said && !said.bad ? said.words.join(' ') : ''}</span>
-      {!over && turn && !work && !said?.bad && asked && <WordsCard key={asking.ids[asking.at]} place={place} picture={asked.options.image} held={altOf(asked.options)} at={asking.at} of={asking.ids.length} onSave={(words) => describe(asking.ids[asking.at], words)} onClose={later} />}
+      {!over && turn && !work && !said?.bad && asked && <WordsCard key={asking.ids[asking.at]} place={place} picture={asked.options.image} held={typed.current[asking.ids[asking.at]] ?? altOf(asked.options)} onType={(words) => { typed.current[asking.ids[asking.at]] = words }} at={asking.at} of={asking.ids.length} onSave={(words) => describe(asking.ids[asking.at], words)} onClose={later} />}
     </>
   )
 }
 
-export function WordsCard({ place, picture, held, at, of, onSave, onClose }) {
+/** held: the words it opens with; onType(words): what is written so far. */
+export function WordsCard({ place, picture, held, at, of, onSave, onClose, onType }) {
   const [words, setWords] = React.useState(held)
   const id = React.useId()
   return (
@@ -281,7 +285,7 @@ export function WordsCard({ place, picture, held, at, of, onSave, onClose }) {
       <img src={picture} alt="" style={{ width: 44, height: 44, objectFit: 'cover', borderRadius: 6, display: 'block' }} />
       <div style={{ minWidth: 0 }}>
         <label htmlFor={id} style={{ display: 'block', fontSize: 12, lineHeight: 1.4 }}>What does it show?{of > 1 ? ` (${at + 1} of ${of})` : ''}</label>
-        <InputBase id={id} value={words} onChange={(event) => setWords(event.target.value)} placeholder="For screen readers" fullWidth inputProps={{ maxLength: PHOTO_RULES.altLength, style: { padding: '2px 0', fontSize: 16 } }} />
+        <InputBase id={id} value={words} onChange={(event) => { setWords(event.target.value); onType?.(event.target.value) }} placeholder="For screen readers" fullWidth inputProps={{ maxLength: PHOTO_RULES.altLength, style: { padding: '2px 0', fontSize: 16 } }} />
       </div>
       <Button type="submit" size="small" sx={{ minHeight: 44 }}>{words.trim() ? 'Save' : 'Skip'}</Button>
       <IconButton aria-label="Not now" sx={{ width: 44, height: 44 }} onClick={onClose}><CloseIcon fontSize="small" /></IconButton>

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import Tooltip from '@mui/material/Tooltip'
 import CloseIcon from '@mui/icons-material/Close'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
+import { useBottomTurn } from '../../../api/client/bottom-popups.mjs'
 import { designHere } from '../../../api/common/design/flag.mjs'
 import { placePop } from './pop-place.mjs'
 
@@ -222,6 +223,7 @@ export function Pop({ id, open, onClose, anchor, layer, note, label, children, c
 /** A phone sheet from the bottom edge. */
 export function Sheet({ title, onClose, children, id, style }) {
   const ref = React.useRef(null)
+  useBottomTurn('inHand')
   React.useLayoutEffect(() => { groupStops(ref.current) })
   // Focus goes to the sheet's first control, or to the one marked data-autofocus (a text box that already took the
   // keyboard in the tap that opened it: moving focus to Close would put the phone's keyboard away again).

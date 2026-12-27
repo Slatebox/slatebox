@@ -12,11 +12,21 @@
 /* in a phone's sheet: two rows of four, each with its name */
 .sb-photo-shapes.sb-named { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding-bottom: 8px; }
 .sb-photo-shapes.sb-named .sb-btn { flex-direction: column; gap: 4px; height: 60px; font-size: 12px; font-weight: 600; }
-/* a phone: each slider has a line of its own, from edge to edge */
-.sb-crop-bar[data-mode='phone'] { width: calc(100vw - 16px); max-width: 440px; }
+/* a phone: a sheet from the screen's edge, over the bar under the canvas; each slider has a line of its own, from edge to edge */
+.sb-crop-sheet { padding-top: 10px; }
+.sb-crop-sheet .sb-style-bar.sb-crop-bar { position: static; width: auto; max-width: none; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; }
+/* (what the sheet lies over is away, for the eye and for the keyboard) */
+body:has(> .sb-crop-sheet) :is(.sb-canvas-bar, .slatebox-zoom-slider, .sb-undo-redo, [data-corner-presence]) { visibility: hidden; }
 .sb-crop-bar[data-mode='phone'] .sb-photo-shapes .sb-btn { height: 44px; }
 .sb-crop-bar[data-mode='phone'] .sb-crop-tools { flex-direction: column; align-items: stretch; gap: 0; }
 .sb-crop-bar[data-mode='phone'] .sb-thing-zoom { display: grid; grid-template-columns: 68px 1fr 38px; min-height: 44px; }
 .sb-crop-bar[data-mode='phone'] .sb-thing-zoom input { width: 100%; min-height: 44px; }
 .sb-crop-bar[data-mode='phone'] .sb-crop-ends { margin: 0; }
 .sb-crop-bar[data-mode='phone'] .sb-crop-ends .sb-btn { height: 44px; flex: 1; justify-content: center; }
+/* held on its side: the shapes, then all the rest in one row, so the photo keeps its room */
+@media (max-height: 500px) and (min-width: 600px) {
+  .sb-crop-bar[data-mode='phone'] .sb-crop-tools { flex-direction: row; align-items: center; gap: 12px; }
+  .sb-crop-bar[data-mode='phone'] .sb-thing-zoom { flex: 1; min-width: 0; padding: 0; grid-template-columns: auto 1fr auto; }
+  .sb-crop-bar[data-mode='phone'] .sb-crop-ends { flex: none; }
+  .sb-crop-bar[data-mode='phone'] .sb-crop-ends .sb-btn { min-width: 68px; }
+}

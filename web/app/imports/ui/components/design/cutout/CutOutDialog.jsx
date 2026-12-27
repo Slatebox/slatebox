@@ -24,6 +24,7 @@ import UndoIcon from '@mui/icons-material/Undo'
 import ZoomInIcon from '@mui/icons-material/ZoomIn'
 import ZoomOutIcon from '@mui/icons-material/ZoomOut'
 import { CUT_BYTES, closesEasily, cutSize, downloadBytes, originalOf, pictureOnly, problemWords, sizeWords } from '../../../../api/common/design/cutout.mjs'
+import { useBottomTurn } from '../../../../api/client/bottom-popups.mjs'
 import uploadImage from '../../../../api/client/uploadImage'
 import { createCutter, readPhoto } from './engine.mjs'
 import { createEditor } from './editor.mjs'
@@ -40,6 +41,7 @@ const codeOf = (error) => (typeof error?.code === 'string' ? error.code : 'faile
 export default function CutOutDialog({ picture, alt = '', what = '', onClose, onSave, onOriginal, cutter: given = null, store = uploadImage }) {
   const small = useMediaQuery('(max-width: 640px)')
   const short = useMediaQuery('(max-height: 520px)') // a phone on its side: the picture keeps its height and the card scrolls
+  useBottomTurn('inHand')
   const from = originalOf(picture)
   const source = from ?? pictureOnly(picture)
   const [step, setStep] = React.useState('looking') // looking | ask | loading | cutting | edit | saving

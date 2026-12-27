@@ -11,6 +11,9 @@
  *             did not come, and the line says so, with Try again
  *   feedback  the Send feedback dialog (FeedbackDialog.jsx), while the person has it open: they asked for it, so every
  *             popup at the foot, the cookie notice too, waits behind it and comes back when it closes
+ *   inHand    somebody is in a crop (PhotoShapes.jsx), Swap (SwapPanel.jsx), Cut out (CutOutDialog.jsx) or a phone's sheet
+ *             (stylebar/parts.jsx Sheet): one thing at a time, so everything below waits until they are done, and comes back
+ *             as it was, with what was typed in it. It draws nothing here
  *   photos    the photo layer's one small card (PhotoLayer.jsx): how far the person's own photos are, what went wrong with
  *             them, or what they show. They just added them, so a suggestion never lies over it
  *   sizes     a line of a design changed by hand, and its other sizes still say the old one (SizesCard.jsx): it is about the
@@ -19,6 +22,8 @@
  *             moved 'Book the hill' to Done", with Undo. It goes by itself; what the person did just now comes first
  *   proOffer  the note right after this person's own cancelled or refused Pro checkout (ProNudge.jsx): it answers what
  *             they just did, so nothing below talks over it
+ *   barInUse  the bar of what is selected, on a phone, where a card in the corner would lie over it: something on a page of a
+ *             design, and anything on a phone held on its side (StyleBar.jsx). It draws nothing here either
  *   saveCard  a guest's growth card in the canvas's corner dock (save your work, keep what you made, make it your own,
  *             worked together, bring a teammate: corner-dock.mjs GROWTH_CARDS). Never on arrival, only once they have done
  *             something, so it goes before a cookie notice nobody pressed: behind it, a guest who left the notice alone was never asked
@@ -33,7 +38,7 @@
  *   madeWith  the "Made with Slatebox · Make your own" mark (MadeWithSlatebox.jsx): the quietest, and the bar says the
  *             same thing
  */
-export const BOTTOM_POPUPS = Object.freeze(['stopped', 'feedback', 'photos', 'sizes', 'agentMove', 'proOffer', 'saveCard', 'cookie', 'archBar', 'madeWith'])
+export const BOTTOM_POPUPS = Object.freeze(['stopped', 'feedback', 'inHand', 'photos', 'sizes', 'agentMove', 'proOffer', 'barInUse', 'saveCard', 'cookie', 'archBar', 'madeWith'])
 
 /** The popup whose turn it is among those that want one (any list or Set of names), or null. Unknown names never win. */
 export function bottomTurn(wanting) {

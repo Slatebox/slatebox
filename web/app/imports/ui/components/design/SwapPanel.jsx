@@ -9,6 +9,7 @@ import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
 import { SlateOperations } from 'slateboxjs'
 import { paintedSvg } from 'slateboxjs/art'
 import { sanitizeArtwork } from 'slateboxjs/operations'
+import { useBottomTurn } from '../../../api/client/bottom-popups.mjs'
 import executeSlateOperations from '../../../api/client/executeSlateOperations'
 import { designDrawingOf } from '../../../api/common/design-art/brief.mjs'
 import { placeArt } from '../../../api/common/design-art/plan.mjs'
@@ -67,6 +68,7 @@ export default function SwapPanel({ slate, note, paper, sheet = false, asked = n
   const v2 = slate?.v2 ?? slate, id = note.id, shareId = slate?.shareId ?? slate?.options?.shareId
   const swap = React.useRef(null), root = React.useRef(null), use = React.useRef(null), within = React.useRef(false)
   const [state, setState] = React.useState(null)
+  useBottomTurn('inHand')
   React.useEffect(() => {
     const over = inPlace(v2), notes = () => v2.getAllNodes().filter((node) => !String(node.options.id).startsWith('preview-')).map((node) => ({ options: node.options }))
     const here = () => v2.getNode?.(id)?.options

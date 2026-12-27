@@ -16,6 +16,7 @@ import BoardGear from './BoardGear'
 import MaintainedBar from './MaintainedBar'
 import { PHOTO_CARD_MOVED } from '../photos/photoBus'
 import { groupCrumbName } from '../../../api/common/group-edit.mjs'
+import { useBottomTurn } from '../../../api/client/bottom-popups.mjs'
 import { conversationOpen, maintainedNoteIds } from '../../jotai/atoms'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
 import held from '../../../api/common/design/held.mjs'
@@ -161,6 +162,8 @@ export default function StyleBar({
   const spoken = talking && what === 'note' && Boolean(nodes[0]?.options?.page || (onPage && !nodes[0].options.image && !nodes[0].options.artwork))
   // a page, or something on one, that is wholly out of view has no bar left behind at the edge
   const ofDesign = designHere() && what === 'note' && nodes.length > 0 && nodes.every((n) => n.options?.page || n.options?.pageId)
+  // On a phone a card in the corner would lie over this bar: it waits (bottom-popups.mjs barInUse).
+  useBottomTurn('barInUse', Boolean(phone && what && at && (ofDesign || window.innerHeight <= 500)))
   const cardModel = what === 'card' ? cardBar({
     workshop: workshop.visible ?? workshop.model,
     cardId: selectedCard,

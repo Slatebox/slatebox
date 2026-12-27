@@ -202,7 +202,7 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
   </>
   const what = kind === 'photo' ? 'photo' : 'drawing'
   if (look) {
-    return <><React.Suspense fallback={null}><CropBar crop={crop} look={look} now={shapeOn(picked.notes[0])} mode={mode} barRef={barRef} onPick={pickShape} onCancel={cancelCrop} onReady={onReady} /></React.Suspense>{lines}</>
+    return <React.Suspense fallback={null}><CropBar crop={crop} look={look} now={shapeOn(picked.notes[0])} mode={mode} barRef={barRef} phoneSheet={phoneSheet} setPhoneSheet={setPhoneSheet} onPick={pickShape} onCancel={cancelCrop} onReady={onReady}>{lines}</CropBar></React.Suspense>
   }
   if (phone) {
     const key = (name, label, icon, press) => <BarButton key={name} label={label} tip={false} className="sb-phone-btn" expanded={phoneSheet === name} onClick={press ?? (() => toggle(name))}>{icon}{label}</BarButton>

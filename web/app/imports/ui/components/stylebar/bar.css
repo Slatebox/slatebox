@@ -7,6 +7,8 @@
   pointer-events: none;
   z-index: 6;
 }
+/* What is pressed shows the app's own green, never a browser's blue square over it. */
+.sb-style-layer, .sb-sheet { -webkit-tap-highlight-color: transparent; }
 .sb-style-layer > * { pointer-events: auto; }
 /* An open popover lies over the small map in the corner (z-index 100), never under it. */
 .sb-style-layer:has(.sb-pop) { z-index: 101; }

@@ -1,8 +1,10 @@
 // The shapes a photo can wear, and the bar while it is cropped: closer, straighter, mirrored. ThingBar.jsx loads it when a crop or a
 // phone's Crop sheet opens, and does what is pressed; what each press comes to is act.mjs'.
 import React from 'react'
+import { createPortal } from 'react-dom'
 import FlipIcon from '@mui/icons-material/Flip'
 import { BarButton, useRoving } from '../stylebar/parts'
+import { useBottomTurn } from '../../../api/client/bottom-popups.mjs'
 import { PHOTO_SHAPES, outlineOf } from '../../../api/common/design/photo-shapes.mjs'
 import './photo-shapes.css'
 
@@ -30,12 +32,20 @@ export function ShapeRow({ now, onPick, named = false, disabled = false }) {
 }
 
 const within = (n, low, high) => Math.min(high, Math.max(low, n))
-/** crop: the engine's crop, null for the moment in which another shape is put on; look: { zoom, turn, mirrored }, as it was last. */
-export default function CropBar({ crop, look, now, mode, barRef, onPick, onCancel, onReady }) {
-  const off = !crop, turn = Math.round(look.turn * 10) / 10
+/**
+ * crop: the engine's crop, null for the moment in which another shape is put on; look: { zoom, turn, mirrored }, as it was last.
+ * On a phone it is a sheet from the screen's edge, over the bar under the canvas (one Done), and says so to the style bar
+ * (phoneSheet 'cropping'), which shows the photo above it and gives the view back afterwards. children: what is said under it.
+ */
+export default function CropBar({ crop, look, now, mode, barRef, phoneSheet = null, setPhoneSheet, onPick, onCancel, onReady, children = null }) {
+  const off = !crop, turn = Math.round(look.turn * 10) / 10, phone = mode === 'phone'
+  useBottomTurn('inHand')
+  // (the style bar closes its sheet when what is selected is told anew: a crop that is still open says it again)
+  React.useEffect(() => { if (phone && phoneSheet !== 'cropping') setPhoneSheet?.('cropping') }, [phone, phoneSheet]) // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => () => setPhoneSheet?.((was) => (was === 'cropping' ? null : was)), []) // eslint-disable-line react-hooks/exhaustive-deps
   useRoving(barRef, [mode])
   React.useLayoutEffect(() => { onReady?.() }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  return <div ref={barRef} className="sb-style-bar sb-crop-bar" data-mode={mode} role="toolbar" aria-label="Crop the photo" data-crop-bar="">
+  const bar = <div ref={barRef} className="sb-style-bar sb-crop-bar" data-mode={mode} role="toolbar" aria-label="Crop the photo" data-crop-bar="">
     <ShapeRow now={now} onPick={onPick} disabled={off} />
     <div className="sb-crop-tools">
       <label className="sb-thing-zoom">Closer<input type="range" min="1" max="4" step="0.02" disabled={off} value={within(look.zoom, 1, 4)} onChange={(event) => crop.zoomTo(Number(event.target.value))} aria-label="Closer" /></label>
@@ -49,4 +59,5 @@ export default function CropBar({ crop, look, now, mode, barRef, onPick, onCance
       </div>
     </div>
   </div>
+  return phone ? createPortal(<div className="sb-sheet sb-crop-sheet">{bar}{children}</div>, document.body) : <>{bar}{children}</>
 }
