@@ -41,7 +41,9 @@ const MONO = /courier|mono|consolas|menlo/i
 // The @fontsource files a character may be in, the likeliest first.
 const subsetOf = (code) => {
   if (code < 0x100 || (code >= 0x2000 && code <= 0x206f) || code === 0x20ac || code === 0x2122) return ['latin', 'latin-ext']
-  if (code < 0x250 || (code >= 0x1e00 && code <= 0x1eff)) return ['latin-ext', 'latin', 'vietnamese'] // (ı and œ stand in the plain file)
+  // (ı Œ œ and the accents that stand alone are in the files of the plain letters)
+  if (code === 0x131 || code === 0x152 || code === 0x153 || (code >= 0x2c6 && code <= 0x2dc)) return ['latin', 'latin-ext']
+  if (code < 0x250 || (code >= 0x1e00 && code <= 0x1eff)) return ['latin-ext', 'latin', 'vietnamese']
   if (code >= 0x370 && code < 0x400) return ['greek']
   if (code >= 0x400 && code < 0x530) return ['cyrillic', 'cyrillic-ext']
   if (code >= 0x900 && code < 0x980) return ['devanagari']

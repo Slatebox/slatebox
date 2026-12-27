@@ -225,3 +225,18 @@ test('a font in somebody\'s hands writes on after its file was let go, and what 
   assert.equal(held.draw('a new word', 0, 0, 40).d, noteFont({ family: mine }).draw('a new word', 0, 0, 40).d)
   assert.doesNotMatch(readFileSync(new URL('../web/app/server/common/note-fonts.mjs', import.meta.url), 'utf8'), /\[\{ glyph[,:]/, 'a letter kept is an outline, never the glyph, which holds its whole font')
 })
+
+test('ı, Œ and œ, which the ranges of two files name and only one file holds, are drawn as letters in every font, the studio on or off', () => {
+  const dirs = { Inter: 'inter/', ...Object.fromEntries(STUDIO.map((font) => [font.name, `lib/${font.slug}/`])) }
+  for (const on of ['0', '1']) {
+    process.env.SLATEBOX_DESIGN = on
+    for (const family of ['Roboto', 'Arial', ...Object.keys(dirs)]) assert.deepEqual(noteFont({ family }).lacks('Şanlıurfa cœur Œuvre'), [], `${family}, the studio ${on}`)
+  }
+  for (const [family, dir] of Object.entries(dirs)) {
+    const files = readdirSync(new URL(dir, FONTS)).filter((file) => file.endsWith('.woff2') && !/italic/.test(file)).map((file) => fontkit.create(readFileSync(new URL(`${dir}${file}`, FONTS))))
+    for (const letter of 'ıŒœ') {
+      const code = letter.codePointAt(0), there = files.filter((font) => font.hasGlyphForCodePoint(code)).map((font) => strokes(font.layout(letter).glyphs[0].path.toSVG()))
+      if (there.length) assert.ok(there.includes(own(inkOf(letter, { family }).d)), `${letter} in ${family}`)
+    }
+  }
+})
