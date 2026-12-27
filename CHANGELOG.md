@@ -20,6 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+## [2.80.1] - 2026-12-27
+
 ### Highlights
 
 #### Fixed
@@ -28,7 +30,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   of the person who linked it, whoever moves it. Make issue sends exactly the title you saw.
 - Security fixes: update as soon as you can.
 
-### Fixed
+#### Fixed
 
 - **Music & sounds without an account.** On a slate you made as a guest you can now choose Slatebox's own four pieces and the sounds between
   steps. A press used to change nothing, and the reason stood at the foot of the list, out of sight.
@@ -63,6 +65,46 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A cover for a presentation is as wide as a screen.** Ask for a title slide or a cover for your presentation and it comes out at 16:9.
 - **A finished design from the library needs no credit, and its page says so.** The library page of Slatebox's own designs asked you
   to credit Slatebox. Use them for your business and in print; [what you may use a design for](docs/design-rights.md) has it all.
+
+### Added
+
+- **self-host:** the image brings the library's presentations ready, a first start only stores them ([9427d49c](https://github.com/Slatebox/slatebox/commit/9427d49cb142488282290a9844234f75b18fbf4d))
+- **boards:** a person is told who changed a board's cards, with Undo ([1135e1bf](https://github.com/Slatebox/slatebox/commit/1135e1bfbf80b6508e14e65c5f169fe82738539a))
+
+### Fixed
+
+- **slatebox:** install the signed 2.80.0 image ([3e3f197e](https://github.com/Slatebox/slatebox/commit/3e3f197e78e494ce8d12e2a1a10135f7e85d6405))
+- **self-host:** the image makes its own library snapshot, and one 503 no longer ends a build ([6409fc98](https://github.com/Slatebox/slatebox/commit/6409fc98b89a33bab2efa9918d80bf39ab11018c))
+- **self-host:** a release whose library snapshot is not of its own build day is refused ([b16ea910](https://github.com/Slatebox/slatebox/commit/b16ea91012f2fe8923eaaa1795150a00ae7f3c89))
+- **library:** a first start that was ended is carried on by the next one at once ([5c14194c](https://github.com/Slatebox/slatebox/commit/5c14194c6050928a601ef2d4173850d847ec0249))
+- **library:** a first start gives memory back while it fills the library ([c59afb1c](https://github.com/Slatebox/slatebox/commit/c59afb1c328418996f0974ffab85b3b2978b7fde))
+- **library:** the number of the server before may belong to somebody else after a restart ([82894cf2](https://github.com/Slatebox/slatebox/commit/82894cf27f6243abba74d52bf415147d0318fee6))
+- **library:** an update ended half way no longer stops the library at every later start ([efce7a35](https://github.com/Slatebox/slatebox/commit/efce7a35da23e4ae8baa618b7b57901cc401b031))
+- **library:** the pictures' first look through a new library reads a few documents at a time ([1d291a37](https://github.com/Slatebox/slatebox/commit/1d291a37c30e30c1af201a272fbec1b1ca6d455e))
+- **library:** a course whose published version was never written gets it at the next start ([0ad5474c](https://github.com/Slatebox/slatebox/commit/0ad5474c38b3afb4cc1513b2038a3be9ed705a1a))
+- **library:** only a server with a database of its own carries an ended start on at once ([9b9d5857](https://github.com/Slatebox/slatebox/commit/9b9d5857e660b3e3ec3fe5dd4fff3471a7f4970c))
+- **library:** a presentation that came damaged with the image is drawn, and those after it are stored ([d8102ce8](https://github.com/Slatebox/slatebox/commit/d8102ce82fd2c15cff9828feff7f0850a79f6316))
+- **server:** servers that start together on a new database write its first rows once, and none ends over them ([8fb5ed33](https://github.com/Slatebox/slatebox/commit/8fb5ed33072c2becb0ec79d1099331256d7dff90))
+- **server:** a first start ended in the middle leaves no short list of categories or guides: the next one writes the rest ([711bebdf](https://github.com/Slatebox/slatebox/commit/711bebdf98827d51e2bf56e4c510ad69199a6cc2))
+- **3d:** a server too small for an agent's 3D work says its size at once, and not to try again later ([8f05cbb8](https://github.com/Slatebox/slatebox/commit/8f05cbb870820ffe34e4c145690534644901d1b1))
+- **presentations:** a slate wears a style only when someone chose it ([d86885ae](https://github.com/Slatebox/slatebox/commit/d86885ae5536cec398dd914a2f921fabe9630d4e))
+- **presentations:** what a person changed by hand on a styled slate stays ([d67256dd](https://github.com/Slatebox/slatebox/commit/d67256dd5f570cc76b522f18b89ac30442d52aa5))
+- **boards:** a viewer is sent no board changes, and outside the team the agent is named without its owner ([5d9b5d83](https://github.com/Slatebox/slatebox/commit/5d9b5d83f3b43888d74def676ca3250e0e7e9e85))
+- **boards:** the board changes a person is sent end once they may not edit ([18a60783](https://github.com/Slatebox/slatebox/commit/18a60783e3f4393dc368dbfb2ec82e16c6adc1c2))
+- **design:** the agent's designs lose the gray strips at the edge, keep even frames and say each line once ([52e55a8e](https://github.com/Slatebox/slatebox/commit/52e55a8ebd79d3314891c9b28f229bcafb33bfc8))
+- **design:** a badge, a ribbon and hills made of shapes stay whole, and a cover paid at a door is no slide ([7e7c0226](https://github.com/Slatebox/slatebox/commit/7e7c02264c886f3d70b42f9ce65e1b60e705d0bd))
+- **design:** nothing drawn or written is ever left out, and words set against a side are measured where they stand ([3e5638dc](https://github.com/Slatebox/slatebox/commit/3e5638dc3fc0875c18b34979923039c0b237a0bf))
+- **design:** a line is moved off a shape only where it can still be read ([28818ca1](https://github.com/Slatebox/slatebox/commit/28818ca1bd44e6404e9f06d838e16cf46849d93f))
+- **tests:** a test database that never answers is stopped, and a test file over its limit is ended and red by name ([0853a272](https://github.com/Slatebox/slatebox/commit/0853a272fe4d19e32112cde352f6269630b26f40))
+- **tests:** the file over its limit is found anywhere below its suite, and named rightly ([144983ca](https://github.com/Slatebox/slatebox/commit/144983ca2a381c96493679b9d7dcfb618a6a7c54))
+- **library:** a finished design of Slatebox's own needs no credit, and its page says so ([dd9b27cb](https://github.com/Slatebox/slatebox/commit/dd9b27cb3f8141aaec0613f9fc3e06a7a4dd7252))
+- **linear:** make an issue with exactly the title the person saw ([0f1c186c](https://github.com/Slatebox/slatebox/commit/0f1c186c3a03de84f258236dfdd964d60142daa9))
+- **linear:** say whose connection a linked card uses ([09e0550b](https://github.com/Slatebox/slatebox/commit/09e0550be62172d50e586faf267348cb88edd925))
+- **linear:** leave issues of teams that were not picked unnamed on the cycle board ([3abca30e](https://github.com/Slatebox/slatebox/commit/3abca30eb5f4e01f8367108ac6dafc8344bd62a4))
+- **sound:** a guest chooses among Slatebox's own pieces, and what the sheet has to say stands at its top ([775c7b22](https://github.com/Slatebox/slatebox/commit/775c7b22bee869169f1b9d5426600aaf2294080d))
+- **import:** counting a PDF's pages reads each part of the file once ([6a043349](https://github.com/Slatebox/slatebox/commit/6a0433499a241e9fe6ea1d568d75edef375cddb7))
+- **import:** a PDF whose stream lengths are kept in objects of their own says how many pages it has ([a605ede7](https://github.com/Slatebox/slatebox/commit/a605ede7af0e25ac1b4203def70423eca7dc5242))
+- **presentations:** a style chosen again dresses the whole slate ([2f97e9ff](https://github.com/Slatebox/slatebox/commit/2f97e9ffce87780953984cf3c4ec8fa34a57cbfb))
 
 ## [2.80.0] - 2026-12-26
 
@@ -6812,7 +6854,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.80.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.80.1...HEAD
+[2.80.1]: https://github.com/Slatebox/slatebox/compare/v2.80.0...v2.80.1
 [2.80.0]: https://github.com/Slatebox/slatebox/compare/v2.79.2...v2.80.0
 [2.79.2]: https://github.com/Slatebox/slatebox/compare/v2.79.1...v2.79.2
 [2.79.1]: https://github.com/Slatebox/slatebox/compare/v2.79.0...v2.79.1
