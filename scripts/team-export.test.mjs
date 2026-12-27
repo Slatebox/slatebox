@@ -231,6 +231,22 @@ test('a copy of a class slate, and an item made from one, stay so on the server 
   const landed = (rows) => [...rows.values()].filter((row) => row.teamImportId === olderId)
   assert.deepEqual(Object.fromEntries(landed(older.db.slates.rows).map((row) => [row.options.name, row.classCopy])), { Roadmap: true, Notes: 'unsure' })
   assert.deepEqual(Object.fromEntries(landed(older.db.libraryItems.rows).map((row) => [row.title, row.fromClassSlate])), { kept: true, said: 'unsure' })
+
+  // a word this server doesn't know, from a newer one, is no promise either
+  for (const word of ['unknown', 'on', 'later', null, '']) {
+    const newer = seed()
+    newer.db.libraryItems.rows.set('said', item('said', { fromClassSlate: false }))
+    for (const slate of newer.db.slates.rows.values()) slate.nodes = []
+    const said = []
+    for await (const record of exporterFor(newer).records(newer.A)) said.push(structuredClone(record))
+    for (const record of said) if (record.t === 'doc' && ['slates', 'library'].includes(record.s)) {
+      record.d.pictureSearch = word
+      if (record.s === 'slates') record.h = contentHash(record.d) // (that server's own checksum)
+    }
+    const { importId: id } = await importerFor(newer).importArchive(readArchive(from(await craft(said, { head: { createdAt: 'now', source: { instance: APP }, classMarks: true } }))), { actorUserId: newer.root })
+    const came = (name, mark) => [...newer.db[name].rows.values()].filter((row) => row.teamImportId === id).map((row) => row[mark])
+    assert.deepEqual([came('slates', 'classCopy'), came('libraryItems', 'fromClassSlate')], [['unsure', 'unsure'], ['unsure']], String(word))
+  }
 })
 
 test('a wrong passphrase, a changed byte, a cut-off end and a changed line are each refused', async () => {

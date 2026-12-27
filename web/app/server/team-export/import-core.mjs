@@ -83,8 +83,9 @@ const owned = (row) => {
   return row
 }
 // Whether pictures are looked for by its words without being asked (classroom/class-mark.mjs). asked: the file's head says that every
-// slate and item in it was asked (classMarks). A file from before that says nothing of one nobody could tell of: unknown.
-const markIn = (d, asked) => (d.pictureSearch === 'off' ? true : (!asked || d.pictureSearch === 'unknown') && 'unsure')
+// slate and item in it was asked (classMarks), and says nothing only of one that isn't from a class. Every other word than 'off', and
+// a file from before that, is unknown.
+const markIn = (d, asked) => (d.pictureSearch === 'off' ? true : (!asked || d.pictureSearch !== undefined) && 'unsure')
 const toDate = (value, fallback) => {
   const date = value instanceof Date ? value : new Date(value)
   return Number.isNaN(date.valueOf()) ? fallback : date
