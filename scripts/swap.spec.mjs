@@ -80,6 +80,7 @@ for (const dark of [false, true]) test(`Swap opens choices beside what is there,
   expect(await hidden(page, pop.id)).toBe(true)
   const [now, next] = [await page.locator('[data-swap-side="now"]').boundingBox(), await page.locator('[data-swap-side="new"]').boundingBox()]
   expect(Math.abs(now.width - next.width) < 1 && now.width >= 190 && Math.abs(now.y - next.y) < 1).toBe(true)
+  await page.waitForTimeout(400)
   const [seen, box, tools] = [await placeOf(page, pop.id), await panel(page).boundingBox(), await page.locator('.slatebox-zoom-slider').boundingBox()]
   expect(seen.left >= 0 && (seen.right <= box.x || seen.left >= box.x + box.width), `the whole drawing beside the panel: ${JSON.stringify([seen, box])}`).toBe(true)
   expect(box.y + box.height <= tools.y || box.x + box.width <= tools.x || box.x >= tools.x + tools.width, `and nothing over the panel: ${JSON.stringify([box, tools])}`).toBe(true)
@@ -181,6 +182,11 @@ test('the whole of it with the keyboard', async ({ browser }) => {
   await expect(page.locator('[data-swap-done]')).toBeFocused()
   await page.locator('[data-swap-undo]').click()
   await expect.poll(async () => (await drawings(page)).find(({ id }) => id === pop.id).svg).toBe(pop.svg)
+  // taken back, the panel goes, and the drawing is still the one selected, with the keyboard at its Swap
+  await expect(panel(page)).toHaveCount(0)
+  await expect(button).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-swap-side="now"]')).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(panel(page)).toHaveCount(0)
   await expect(button).toBeFocused()

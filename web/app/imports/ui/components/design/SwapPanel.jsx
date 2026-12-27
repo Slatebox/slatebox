@@ -39,6 +39,20 @@ const drawnOf = (options) => {
 }
 const checked = (list) => (list ?? []).filter((one) => sanitizeArtwork(one.svg).ok)
 
+/** An Undo draws the slate anew with nothing selected, and this panel goes with the selection: the drawing is selected again, and with `keys` the keyboard is at its Swap button. */
+async function backAt(v2, id, keys) {
+  await v2.undoRedo?.whenRestored?.()
+  const node = v2.getNode?.(id)
+  if (!node || v2.getSelectedNodes?.().length) return
+  v2.selectNodes?.([node])
+  for (let i = 0; keys && i < 30; i += 1) {
+    await new Promise((resolve) => { requestAnimationFrame(resolve) })
+    const button = document.querySelector('[data-thing-swap]'), at = document.activeElement
+    if (at && at !== document.body) return
+    if (button?.checkVisibility?.({ visibilityProperty: true }) ?? button) { button.focus({ preventScroll: true }); return }
+  }
+}
+
 /** One drawing on the page's own color, as the page shows it. */
 function Pic({ art, paper }) {
   const painted = React.useMemo(() => paintedSvg(art.svg, art.tokens) ?? art.svg, [art.svg, art.tokens])
@@ -51,7 +65,7 @@ function Pic({ art, paper }) {
  */
 export default function SwapPanel({ slate, note, paper, sheet = false, asked = null, canDraw = true, onClose }) {
   const v2 = slate?.v2 ?? slate, id = note.id, shareId = slate?.shareId ?? slate?.options?.shareId
-  const swap = React.useRef(null), root = React.useRef(null), use = React.useRef(null)
+  const swap = React.useRef(null), root = React.useRef(null), use = React.useRef(null), within = React.useRef(false)
   const [state, setState] = React.useState(null)
   React.useEffect(() => {
     const over = inPlace(v2), notes = () => v2.getAllNodes().filter((node) => !String(node.options.id).startsWith('preview-')).map((node) => ({ options: node.options }))
@@ -76,7 +90,13 @@ export default function SwapPanel({ slate, note, paper, sheet = false, asked = n
         mark = looks()
         if (art.candidateId) Meteor.callAsync('designDrawings.keep', art.candidateId).catch(() => null)
       },
-      undo() { if (mark !== looks()) return false; v2.undo?.(); return true },
+      undo() {
+        if (mark !== looks()) return false
+        const keys = within.current
+        v2.undo?.()
+        backAt(v2, id, keys)
+        return true
+      },
       tell: (line) => tellChat({ shareId, userId: Meteor.userId(), line }),
     }, { change: setState, kept: before.get(id) })
     swap.current = machine
@@ -84,6 +104,14 @@ export default function SwapPanel({ slate, note, paper, sheet = false, asked = n
     machine.open()
     return () => { before.set(id, machine.leave()); machine.close(); over.end() }
   }, [v2, id, shareId])
+  // What had the keyboard may go with a press (Cancel, Undo, the line for the words): it stays in the panel, or the next Escape
+  // would be the canvas's and take the selection.
+  React.useEffect(() => {
+    const stay = () => { const at = document.activeElement; if (within.current && (!at || at === document.body)) root.current?.querySelector('[data-swap-done], [data-swap-side][aria-checked="true"]:enabled')?.focus({ preventScroll: true }) }
+    stay()
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(stay) }) // (a button switched off loses it only when the page is drawn next)
+    return () => cancelAnimationFrame(frame)
+  })
   // asked for in words: it was said, so it starts
   React.useEffect(() => { if (asked?.nonce && canDraw && swap.current) swap.current.draw(asked.words ?? '') }, [asked?.nonce])
   const picked = state?.picked, done = state?.done, ready = Boolean(state?.old)
@@ -124,7 +152,8 @@ export default function SwapPanel({ slate, note, paper, sheet = false, asked = n
     onClose()
   }
   const title = done ? done.line : 'Swap the drawing'
-  return <div ref={root} className="sb-swap" data-swap-panel={done ? 'done' : run ? 'drawing' : picked ? 'choice' : 'open'} data-sheet={sheet ? '' : undefined}>
+  return <div ref={root} className="sb-swap" data-swap-panel={done ? 'done' : run ? 'drawing' : picked ? 'choice' : 'open'} data-sheet={sheet ? '' : undefined}
+    onFocus={() => { within.current = true }} onBlur={() => { within.current = false }}>
     {(!sheet || done) && <div className="sb-swap-head"><h2 data-swap-title="">{title}</h2>
       {!sheet && <button type="button" className="sb-swap-x" aria-label="Close" onClick={onClose}><CloseIcon aria-hidden /></button>}</div>}
     <div className="sb-swap-two" role="radiogroup" aria-label="What the page shows" onKeyDown={arrows}>

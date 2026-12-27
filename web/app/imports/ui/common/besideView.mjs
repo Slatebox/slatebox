@@ -20,13 +20,15 @@ export function besideView({ view, canvas, thing, need }) {
 }
 
 const centre = (v) => v && { x: v.x + v.width / 2, y: v.y + v.height / 2, width: v.width, height: 0 }
+// (the engine says nothing of a view set from outside: its bars and panels are placed again when it does)
+const show = (engine, view) => { engine.fitToWidth(view, 0, Infinity); engine.frameViewChanged?.() }
 /** Makes the room for a panel `need` wide beside a note of the slate; what it gives back puts the view back, unless somebody has moved it since. */
 export function roomBeside(engine, options, need) {
   const box = engine?.element?.getBoundingClientRect?.(), from = viewOf(engine)
   const thing = options && { x: Number(options.x ?? options.xPos), y: Number(options.y ?? options.yPos), width: Number(options.width), height: Number(options.height) }
   const to = box && besideView({ view: from, canvas: box, thing, need })
   if (!to || typeof engine.fitToWidth !== 'function') return () => {}
-  engine.fitToWidth(to, 0, Infinity)
+  show(engine, to)
   const shown = viewOf(engine)
-  return () => { if (sameView(centre(shown), centre(viewOf(engine)), 1)) engine.fitToWidth(from, 0, Infinity) }
+  return () => { if (sameView(centre(shown), centre(viewOf(engine)), 1)) show(engine, from) }
 }

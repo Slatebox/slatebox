@@ -29,10 +29,10 @@ test('nothing moves where there is room on a side, or none to be had', () => {
 
 test('closed, the view is the one it was, unless somebody has moved it', () => {
   let view = at(0.4713, 293, 60); const from = { ...view }
-  const engine = { element: { getBoundingClientRect: () => canvas }, canvas: { viewbox: () => view }, fitToWidth: (next) => { view = { ...next } } }
+  const engine = { element: { getBoundingClientRect: () => canvas }, canvas: { viewbox: () => view }, fitToWidth: (next) => { view = { ...next } }, frameViewChanged: () => { told += 1 } }; let told = 0
   const thing = { x: 0, y: 590, width: 1080, height: 760 }
   const back = roomBeside(engine, thing, need)
-  assert.notDeepEqual(view, from); back(); assert.deepEqual(view, from)
+  assert.notDeepEqual(view, from); assert.equal(told, 1, 'the panel is placed again'); back(); assert.deepEqual(view, from); assert.equal(told, 2)
   const again = roomBeside(engine, thing, need); view = { ...view, x: view.x + 90 }; const theirs = view
   again(); assert.equal(view, theirs)
 })
