@@ -22,7 +22,7 @@ const spot = (presentationId, step) => `${presentationId} ${step}`
 /** The held words without those at `key`. */
 const without = (key) => (all) => Object.fromEntries(Object.entries(all).filter(([at]) => at !== key))
 
-export default function SpeakerNotes({ shareId, presentationId, viewpoints, currentView, live = false, onClose }) {
+export default function SpeakerNotes({ shareId, presentationId, viewpoints, currentView, live = false, page = null, onClose }) {
   const [row, setRow] = useState(null)
   const [loaded, setLoaded] = useState(false)
   const [draft, setDraft] = useState('')
@@ -66,7 +66,7 @@ export default function SpeakerNotes({ shareId, presentationId, viewpoints, curr
     return () => clearInterval(timer)
   }, [])
 
-  const view = presenterView({ row, viewpoints, currentView, presentationId, loaded, live })
+  const view = presenterView({ row, viewpoints, currentView, presentationId, loaded, live, page })
   const said = view.editable ? notesForSteps(row.viewpoints, row.speakerNotes) : []
   const current = view.editable ? said[currentView] || '' : ''
   const hidden = Boolean(view.editable && hiddenNotes(row.viewpoints, row.speakerNotes)[currentView])

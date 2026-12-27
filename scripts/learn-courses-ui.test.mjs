@@ -93,7 +93,8 @@ test('learn mode on the canvas: the course bar, a lesson\'s dwell, an overview\'
   assert.match(bar, /data-learn-back/)
   assert.match(bar, /data-learn-next/)
   const present = ui('components/PresentSlate.jsx')
-  assert.match(present, /new CustomEvent\('slatebox:present-view', \{ detail: \{ shareId: slate\.shareId, index: step, count: curPresentation\?\.viewpoints\?\.length \?\? 0 \} \}\)/)
+  assert.match(present, /new CustomEvent\('slatebox:present-view', \{ detail: \{ shareId: slate\.shareId, index: step, count: stepsPlayed \} \}\)/)
+  assert.match(present, /const stepsPlayed = paged\?\.steps\.length \?\? curPresentation\.viewpoints\?\.length \?\? 0\n/, 'the steps that are played: a design in a lesson has fewer than are kept, and its last page is the last slide')
   assert.match(present, /live\?\.onViewChange\?\.\(step\)/, 'presenting to everyone still follows the presenter')
 })
 

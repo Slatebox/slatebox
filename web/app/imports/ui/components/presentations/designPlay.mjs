@@ -5,6 +5,8 @@ import { notePos } from 'slateboxjs/operations'
 import { isDecoration, playableDeck } from './presentationBake.mjs'
 import { changedByHand } from './presentationPlan.mjs'
 import { liftedStep } from '../../../api/common/presentation-lift.mjs'
+import { designHere } from '../../../api/common/design/flag.mjs'
+import { piecesIn } from '../../../api/common/design/piece.mjs'
 
 const pageOf = (options) => Boolean(options?.page && typeof options.page === 'object')
 
@@ -53,4 +55,28 @@ export function pageDeck(row, screen) {
   // (the sizes nobody sees here are out of sight too, or one would look in at the edge of the screen)
   const all = [...new Set([...deck.steps.flatMap(({ lit }) => lit), ...pagesInCopy(row.slateJSON).flatMap(({ nodeIds }) => nodeIds)])]
   return { ...deck, pages: true, steps: deck.steps.map((step) => ({ ...step, hide: all.filter((id) => !step.lit.includes(id)) })) }
+}
+
+/**
+ * What somebody presents of the design on their canvas: what a visitor of its link gets, by the same rule, from the slate as it is now.
+ * viewpoints, deck: the presentation's own steps; changed: which of them somebody changed. Null as pageSteps: those steps play.
+ */
+export function ownPageDeck({ viewpoints, deck, changed, slateJSON }, screen) {
+  if (!slateJSON) return null
+  const slate = typeof slateJSON === 'string' ? JSON.parse(slateJSON) : slateJSON
+  if (!slate.nodes?.some(({ options }) => pageOf(options))) return null
+  const pieces = designHere() ? piecesIn(slate.nodes) : []
+  return pageDeck({ viewpoints, deck, viewpointsManuallyChanged: changed, slateJSON: JSON.stringify({ ...slate, options: { ...slate.options, pieces } }) }, screen)
+}
+
+const notesOf = (step) => (step?.nodeIds ?? step?.lit ?? []).map(String)
+/**
+ * Which of these steps shows most nearly the notes of this one, or -1: the kept step a page stands for, and the page a step is on. One
+ * that shows nothing else comes first: an overview has all of a page too.
+ */
+export function nearestStep(step, steps) {
+  const mine = new Set(notesOf(step))
+  const near = (steps ?? []).map((one) => { const its = notesOf(one), both = its.filter((id) => mine.has(id)).length; return both && (both === its.length ? 1 : 0) + (2 * both) / (mine.size + its.length) })
+  const most = Math.max(0, ...near)
+  return most ? near.indexOf(most) : -1
 }

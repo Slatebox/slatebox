@@ -88,7 +88,9 @@ const BasePresent = forwardRef(
       showFooter = false,
       showControls = true,
       // a published design: how many pages it has. It counts them, and its name is not over it (designPlay.mjs)
-      pages = 0,
+      pages: pageCount = 0,
+      // the same, played for whoever makes it: its pages as steps in place of the presentation's own, which stay as they are (designPlay.mjs ownPageDeck)
+      played = null,
       viewIndex,
       isEditable = false,
       onViewChange,
@@ -123,7 +125,9 @@ const BasePresent = forwardRef(
     const [slideMs, setSlideMs] = useState(SLIDE_MS)
     const [svgHasLoaded, setSVGHasLoaded] = useState(false)
     const [baseUrl, setBaseUrl] = useState(Meteor.settings.public.baseUrl)
-    const [curPresentation, setCurPresentation] = useAtom(currentPresentation)
+    const [kept, setCurPresentation] = useAtom(currentPresentation)
+    const curPresentation = useMemo(() => (played ? { ...kept, viewpoints: played.steps, deckLook: { ...kept.deckLook, deck: played }, showNarrative: false } : kept), [kept, played])
+    const pages = played?.steps.length ?? pageCount
     const slateJSON = stageJSON === undefined ? curPresentation.slateJSON : stageJSON
     const isMobile = useAtomValue(isMobileOrTouchDevice)
     // A phone-wide screen (below MUI's sm, presenterBar.mjs PHONE_BAR): its asks fold into one chip (PresentPublishedSlate).
@@ -516,6 +520,7 @@ const BasePresent = forwardRef(
         handleNavigate,
         startPresentation,
         handleRestart,
+        goToStep: (view) => (view > 0 ? goToView(view) : showCover()),
       }),
       [curPresentation, initialTransform, containerRef.current]
     )
@@ -1014,8 +1019,8 @@ const BasePresent = forwardRef(
                   </Box>
                 )}
 
-                {/* Play/Pause Button */}
-                <Tooltip
+                {/* Play/Pause Button (one page alone has nothing to play) */}
+                {pages !== 1 && <Tooltip
                   title={
                     !curPresentation.isPlaying
                       ? 'Play presentation'
@@ -1047,7 +1052,7 @@ const BasePresent = forwardRef(
                       <PauseIcon />
                     )}
                   </Button>
-                </Tooltip>
+                </Tooltip>}
 
                 {/* Navigation Controls - Only show when not playing */}
                 {!curPresentation.isPlaying && (

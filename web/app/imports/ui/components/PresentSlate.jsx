@@ -4,7 +4,7 @@
 /* eslint-disable consistent-return */
 /* eslint-disable no-underscore-dangle */
 /* eslint-disable no-restricted-syntax */
-import React, { useState, useEffect, useRef, useCallback } from 'react'
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react'
 import { Meteor } from 'meteor/meteor'
 import TextField from '@mui/material/TextField'
 import { useAtom, useAtomValue } from 'jotai'
@@ -48,7 +48,8 @@ import CONSTANTS from '../../api/common/constants'
 import calculateViewpointMetrics from './presentations/calculateViewpointMetrics'
 import { presentationEmbed } from './presentations/presentationEmbed.mjs'
 import { presentationShareUrl, presentationShareLinks } from './presentations/presentationShare.mjs'
-import { refineButtonSx, toolColor } from './presentations/presenterBar.mjs'
+import { PHONE_QUERY, refineButtonSx, toolColor } from './presentations/presenterBar.mjs'
+import { nearestStep, ownPageDeck } from './presentations/designPlay.mjs'
 import buildFallbackPresentation, { reconcileViewpoints } from './presentations/buildFallbackPresentation.mjs'
 import { workshopScenes, workshopScenesKey } from './presentations/workshopScenes.mjs'
 import prepareSlateSurface, { retakeStage, stageFollowsHidden } from './presentations/prepareSlateSurface'
@@ -255,10 +256,28 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   // Slatebox's plan, arrived while the person is past the start of the local one: theirs to use.
   const [readyPlan, setReadyPlan] = useState(null)
   // Where the person is now, for a plan that arrives later (see planArrival).
-  const nowShowing = useRef({ view: -1, viewpoints: [] })
+  const nowShowing = useRef({ view: -1, viewpoints: [], staysPaged: () => false })
   // Whether the deck playing is a kept one (saved, edited, published), not the automatic sequence.
   const keptDeck = useRef(false)
-  nowShowing.current = { view: curPresentation.currentView, viewpoints: curPresentation.viewpoints }
+  // A design is presented as its link plays it: page by page, each piece once (designPlay.mjs). Only what is played: the presentation's
+  // own steps are the ones that are kept, changed and published. They play themselves while their scenes are shown for editing, and
+  // once somebody changed one or put one in 3D, as they then do for a visitor.
+  const stageJSON = useCleanStage(curPresentation.slateJSON, slate)
+  const [upright] = useState(() => Boolean(window.matchMedia?.(`${PHONE_QUERY} and (orientation: portrait)`)?.matches))
+  const pagesFor = (viewpoints, look) => (live || showViewpointBorders || !look ? null : ownPageDeck({ viewpoints, deck: look.deck, changed: manualViewpointChanges, slateJSON: stageJSON }, { upright }))
+  const paged = useMemo(() => pagesFor(curPresentation.viewpoints, curPresentation.deckLook),
+    [Boolean(live), showViewpointBorders, curPresentation.viewpoints, curPresentation.deckLook, manualViewpointChanges, stageJSON])
+  const stepsPlayed = paged?.steps.length ?? curPresentation.viewpoints?.length ?? 0
+  // the presentation's own step that is on the screen: 3D and the speaker notes are kept with it
+  const stepHere = paged ? nearestStep(paged.steps[Math.max(0, curPresentation.currentView)], curPresentation.viewpoints) : curPresentation.currentView
+  const pagedBefore = useRef(null)
+  useLayoutEffect(() => {
+    const before = pagedBefore.current, { currentView, viewpoints } = curPresentation
+    pagedBefore.current = paged
+    if (Boolean(before) === Boolean(paged) || currentView < 0) return
+    refMethods.current?.goToStep?.(paged ? nearestStep(viewpoints[currentView], paged.steps) : nearestStep(before.steps[currentView], viewpoints))
+  }, [paged])
+  nowShowing.current = { view: curPresentation.currentView, viewpoints: curPresentation.viewpoints, staysPaged: (deck) => Boolean(paged && pagesFor(deck.viewpoints, deck.look)) }
   // The slate could not be drawn for presenting: said to everyone, whatever their role.
   const [surfaceFailed, setSurfaceFailed] = useState(false)
 
@@ -342,11 +361,11 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   const asPlanned = (layout) => ownLayout(layout, (noteId) => (slate.v2 || slate).nodes?.one?.(noteId)?.options,
     { worn: Boolean((slate.v2 || slate).options?.style?.id) })
 
-  // A deck replaces the one being played, from its start (the overview).
-  const applyDeck = (deck) => {
+  // A deck replaces the one being played, from its start (the overview). stay: the same pages play on, so nobody is moved.
+  const applyDeck = (deck, { stay = false } = {}) => {
     keptDeck.current = Boolean(deck.kept)
     setReadyPlan(null)
-    refMethods.current?.handleRestart()
+    if (!stay) refMethods.current?.handleRestart()
     // A styled deck plays on the live canvas, over a copy of the slate (a slate with boards has none
     // until a kept style arrives: its automatic sequence plays over the slate's drawing).
     setCurPresentation((prev) => ({ ...prev, presentationName: deck.name || prev.presentationName, viewpoints: deck.viewpoints, ...(deck.look ? { deckLook: deck.look, slateJSON: prev.slateJSON ?? stageCopy(slate) } : {}) }))
@@ -355,7 +374,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   // the start the person is never moved: the plan waits for them to use it ("Use it"). A live
   // presenter has not started the session yet, so the deck is theirs at once.
   const arrive = (deck, { live: leading = false } = {}) => {
-    if (leading || planArrival(nowShowing.current.view, nowShowing.current.viewpoints) === 'swap') applyDeck(deck)
+    if (!leading && nowShowing.current.staysPaged(deck)) applyDeck(deck, { stay: true })
+    else if (leading || planArrival(nowShowing.current.view, nowShowing.current.viewpoints) === 'swap') applyDeck(deck)
     else setReadyPlan(deck)
   }
 
@@ -900,7 +920,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   // 3D (docs/3d.md): this step rises or settles where it is, or the whole talk does. Which steps go into 3D is chosen here,
   // with no agent (liftPlan.mjs, fetched on the first press); only the steps' lift is saved.
   const lifting = solidsHere()
-  const lifts = liftState(curPresentation.viewpoints, curPresentation.currentView)
+  const lifts = liftState(curPresentation.viewpoints, stepHere)
   const [liftSays, setLiftSays] = useState({ up: false, failed: false })
   const [liftNext, setLiftNext] = useState(null)
   useEffect(() => {
@@ -943,7 +963,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     try {
       const { applyLiftHere, carryLifts, liftToSay, missingWords, sameSteps } = await import('./presentations/liftApply.mjs')
       const drawn = typeof saved === 'string' ? JSON.parse(saved) : saved
-      const { viewpoints, currentView } = curPresentation
+      const { viewpoints } = curPresentation, currentView = stepHere
       const deck = playableDeck({ deck: look.deck, viewpoints, slateJSON: saved })
       const row = { viewpoints, deck: look.deck, direction: look.direction }
       const steps = deck.steps.map((step, k) => ({ ...step, lift: viewpoints[k]?.lift }))
@@ -954,7 +974,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       if (!done.lifts.length) { if (done.refused) sayLift(done.say); return }
       if (liftToSay({ ask, here: here ? currentView : null, done })) sayLift(done.say)
       const next = withLifts(row, done.lifts)
-      setCurPresentation((prev) => ({ ...prev, viewpoints: next.viewpoints, deckLook: { ...prev.deckLook, ...(next.deck && { deck: next.deck }), ...(next.direction && { direction: next.direction }) } }))
+      // (pressed on the first page: its step is gone to, once the steps play in place of the pages)
+      setCurPresentation((prev) => ({ ...prev, ...(here && paged && prev.currentView < 0 && { currentView: 0 }), viewpoints: next.viewpoints, deckLook: { ...prev.deckLook, ...(next.deck && { deck: next.deck }), ...(next.direction && { direction: next.direction }) } }))
       // each step is named by its notes as the server has them (one that was deleted since may be missing here)
       const kept = slatePresentations.find((one) => one._id === presentationId)
       const named = kept && sameSteps(kept, steps, done.lifts, drawn.nodes) ? kept : row
@@ -1620,8 +1641,6 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     </Popover>
   )
 
-  const stageJSON = useCleanStage(curPresentation.slateJSON, slate)
-
   // Publish: this version is published; or another one is (offered: publish this version in its place); or none yet.
   const offer = publishOffer(slatePresentations, currentVersion, { isPublic: curPresentation.isPublic })
   const currentPublished = offer.published
@@ -2139,6 +2158,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         holdAtStart={livePlanning && planning}
         containerRef={containerRef}
         stageJSON={stageJSON}
+        played={paged}
         captions={Boolean(curPresentation.deckLook?.stage)}
         // (a small talk's scenes are edited over the slate's drawing, where their numbers are)
         onDrawing={showViewpointBorders && Boolean(curPresentation.deckLook?.stage)}
@@ -2161,9 +2181,9 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         isEditable
         onViewChange={(step) => {
           live?.onViewChange?.(step)
-          soundStep(step, curPresentation?.viewpoints?.length ?? 0)
+          soundStep(step, stepsPlayed)
           // learn mode (LearnBar.jsx) counts an overview's last slide
-          window.dispatchEvent(new CustomEvent('slatebox:present-view', { detail: { shareId: slate.shareId, index: step, count: curPresentation?.viewpoints?.length ?? 0 } }))
+          window.dispatchEvent(new CustomEvent('slatebox:present-view', { detail: { shareId: slate.shareId, index: step, count: stepsPlayed } }))
         }}
         startAt={resume?.step}
         onLift={({ up, failed, late, why, again }) => {
@@ -2218,7 +2238,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           shareId={slate?.shareId}
           presentationId={presentationId}
           viewpoints={curPresentation.viewpoints}
-          currentView={curPresentation.currentView}
+          currentView={stepHere}
+          page={paged && { at: Math.max(0, curPresentation.currentView), total: stepsPlayed }}
           live={liveDeck}
           onClose={() => setNotesOpen(false)}
         />
