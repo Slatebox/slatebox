@@ -674,7 +674,10 @@ test('download link: revoking the token that asked turns a live link off (404)',
   const minted = await world.mint()
   const file = await exportAndFetch(call, minted.token)
   await world.service.revokeApiToken('owner', minted.id)
-  assert.equal((await call(file)).status, 404)
+  const gone = await call(file)
+  assert.equal(gone.status, 404)
+  // (it may have been turned off long before its 15 minutes are over)
+  assert.equal(gone.body.toString(), 'This download address no longer works. Export the slate again.\n')
 })
 
 test('download link: a turned-off account, or one signed out of single sign-on, turns its links off (404)', async (t) => {

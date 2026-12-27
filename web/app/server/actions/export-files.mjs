@@ -173,7 +173,7 @@ export function mountExportFiles(app, files) {
     } catch {
       file = null
     }
-    if (!file) return res.status(404).type('text/plain').send('This download address has expired. Export the slate again.\n')
+    if (!file) return res.status(404).type('text/plain').send('This download address no longer works. Export the slate again.\n')
     const ext = file.fileName.split('.').pop()
     res.setHeader('Content-Type', EXPORT_FILE_TYPES[ext] || 'application/octet-stream')
     res.setHeader('Content-Disposition', `attachment; filename="${file.fileName}"`)
