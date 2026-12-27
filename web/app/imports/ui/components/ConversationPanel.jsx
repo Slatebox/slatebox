@@ -197,6 +197,9 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
   const placed = inline ? {zIndex:'auto',width:'100%',height:'min(70dvh, 640px)',maxHeight:'none',border:1,borderColor:'divider',borderRadius:2,[wide]:{width:'100%'}} : {}
   const asked = !previewRoom && UNDER_CANVAS_ROOM[room]
   const underHeight = `min(${asked || (previewRoom ? UNDER_CANVAS_PREVIEW_SHARE : UNDER_CANVAS_SHARE)}, max(130px, calc(100dvh - 250px - var(--sb-cookie-room, 0px))))`
+  // A phone held sideways: with nothing shown on the canvas to keep or check, the canvas keeps a strip and the conversation has the rest,
+  // or what is said, and a card to press in it, had 8px.
+  const sideways = previewRoom || checking ? underHeight : 'max(130px, calc(100dvh - 160px - var(--sb-cookie-room, 0px)))'
   return <Paper ref={panel} component="aside" square={!inline} elevation={inline ? 0 : 3} aria-label={title} data-preview-room={previewRoom ? '' : undefined}
     data-over-keyboard={keyboard ? '' : undefined} style={keyboard ? {bottom:keyboard.lift,maxHeight:keyboard.room} : undefined} sx={{position:'relative',zIndex:1200,flexShrink:0,boxSizing:'border-box',
     display:'flex',flexDirection:'column',minHeight:0,width:'auto',borderTop:1,borderColor:'divider',
@@ -205,7 +208,7 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
     // 130px itself, for the reason and Keep and Discard. A preview on the canvas gets more of the screen (previewRoom).
     maxHeight:underHeight,
     // Held sideways, it takes all of that, and the conversation gets what the message box leaves.
-    '@media (max-height:500px) and (max-width:999.98px)':{height:underHeight},
+    '@media (max-height:500px) and (max-width:999.98px)':{height:sideways,maxHeight:sideways},
     // the room asked for is taken whole, so what is in it does not jump as it changes
     ...(asked && {'@media (max-width:599.95px) and (min-height:500.05px)':{height:underHeight}}),
     [wide]:{width:344,maxHeight:'none',borderTop:0},...placed}}>
@@ -231,7 +234,9 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
     {composer && <Box data-conversation-composer="" data-steady={steady ? '' : undefined} sx={{flex:'none',borderTop:1,borderColor:'divider',px:2.5,pt:1.5,pb:'max(12px, env(safe-area-inset-bottom))',[wide]:{pb:2},
       [under]:inline ? {} : {flex:'0 1 auto',minHeight:0,overflowY:'auto',overscrollBehavior:'contain',...(underRoom && {display:'flex',flexDirection:'column','& > form':{display:'flex',flexDirection:'column',flex:'0 1 auto',minHeight:0,'& > *:not([data-composer-around])':{flex:'none'}}})},
       // On a short screen (a phone held sideways) the message box scrolls rather than push the panel past its height.
-      [short]:{flex:'0 1 auto',minHeight:0,overflowY:'auto',pt:1,pb:'max(8px, env(safe-area-inset-bottom))'},
+      [short]:{flex:'0 1 auto',minHeight:0,overflowY:'auto',pt:1,pb:'max(8px, env(safe-area-inset-bottom))',
+        // the box and its button are one row there
+        [under]:{'& > form':{display:'flex',flexFlow:'row wrap',alignItems:'flex-end',columnGap:1},'& > form > *':{flex:'1 1 100%'},'& > form > [data-composer-box]':{flex:'1 1 200px'},'& > form > [data-composer-send]':{flex:'0 1 auto'}}},
       ...(steady && {[tall]:{position:'relative',flex:'none',overflowY:'visible'}})}}>{composer}</Box>}
   </Paper>
 }
@@ -240,7 +245,7 @@ export default function ConversationPanel({ onClose, children, composer, anchor 
 const onTheBox = {[tall]:{'[data-steady] &':{position:'absolute',left:0,right:0,bottom:'100%',boxSizing:'border-box',m:0,px:2.5,pt:1.5,pb:0,borderTop:1,borderColor:'divider',bgcolor:'background.paper',backgroundImage:'var(--Paper-overlay)',overflowY:'auto'}}}
 function Around({ held, children }) {
   if (!designHere()) return children
-  return <Box data-composer-around={held ? 'held' : ''} sx={held ? onTheBox : {...onTheBox,[under]:{flex:'0 1 auto',minHeight:0,overflowY:'auto',overscrollBehavior:'contain',mx:-1,px:1,mb:1,pb:.5,'[data-over-keyboard] &':{display:'none'}}}}>{children}</Box>
+  return <Box data-composer-around={held ? 'held' : ''} sx={held ? onTheBox : {...onTheBox,[under]:{flex:'0 1 auto',minHeight:0,overflowY:'auto',overscrollBehavior:'contain',mx:-1,px:1,mb:1,pb:.5,[short]:{mb:.5,pb:0},'[data-over-keyboard] &':{display:'none'}}}}>{children}</Box>
 }
 
 /**
@@ -393,7 +398,7 @@ export function ConversationComposer({ shareId, inputRef, value, onChange, onSub
     {extra && <Box data-composer-extra sx={{ mb: 1.5 }}>{extra}</Box>}
     {notice && <Box data-composer-notice="" sx={{ mb: 1.5 }}>{notice}</Box>}
     </Around>}
-    <Box ref={boxRef}>
+    <Box ref={boxRef} data-composer-box="">
     <TextField inputRef={inputRef} label="Message Slatebox" multiline minRows={isShort ? 1 : 2} maxRows={6} fullWidth size="small" value={value}
       // On a short screen the box is left out while it is off, so the reason and Keep and Discard fit; under the canvas
       // too when there is something to check.
@@ -423,7 +428,7 @@ export function ConversationComposer({ shareId, inputRef, value, onChange, onSub
     </Box>
     {error && <Typography role="alert" color="error" variant="body2" sx={{mt:.5}}>{error}</Typography>}
     {/* Where designs are on, the button waits with the box, so neither moves. */}
-    {(!held || voiceOn || designHere()) && <Box sx={{display:'flex',alignItems:'flex-start',justifyContent:'flex-end',gap:1,mt:.5}}>
+    {(!held || voiceOn || designHere()) && <Box data-composer-send="" sx={{display:'flex',alignItems:'flex-start',justifyContent:'flex-end',gap:1,mt:.5}}>
       {voiceOn && <Box data-composer-voice="" sx={{flex:'1 1 auto',minWidth:0}}>
         <Suspense fallback={null}><VoiceControl surface={voice.surface} shareId={voice.shareId ?? null} run={voice.run} status={voiceStatus} /></Suspense>
       </Box>}

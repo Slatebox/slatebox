@@ -232,7 +232,9 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
     // (once it is being kept the button is off, not gone: the line over the message box keeps its height)
     hold: waiting ? { reason: designStepWords(choice.step), actions: null } : finishing ? { reason: designStepWords(choice.step), actions: <Button size="small" disabled={choice.step === 'keep'} onClick={() => talk.current?.enough()}>Keep it as it is</Button> } : null,
     /** The sentences and the tag above the message box. card: a card stands under the newest reply, and on a phone it needs the room. */
-    above: (send, card = false) => (selected && !choice ? <Box data-design-about="" sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: 'minmax(0, 1fr)' }}>
+    above: (send, card = false) => (selected && !choice ? <Box data-design-about="" sx={{ display: 'grid', gap: 1.25, gridTemplateColumns: 'minmax(0, 1fr)',
+      // a phone held on its side: one row that goes by sideways, or nothing was left for what is said
+      '@media (max-height:500px) and (max-width:999.98px)': { display: 'flex', alignItems: 'center', overflowX: 'auto', scrollbarWidth: 'none', '& > *': { flex: 'none' } } }}>
       {selected.sentences.length > 0 && !(phone && card) && <Box role="group" aria-label="Changes to try" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, '@media (max-width:599.95px)': { flexWrap: 'nowrap', overflowX: 'auto', scrollbarWidth: 'none', mx: -2.5, px: 2.5 } }}>
         {selected.sentences.map(({ label, ask }) => <Button key={label} size="small" variant="outlined" disabled={busy || working} data-design-sentence={ask} onClick={() => send(ask)}
           sx={{ flex: 'none', borderRadius: 5, px: 1.25, py: 0.25, minHeight: 32, fontWeight: 400, textTransform: 'none', color: 'text.primary', borderColor: 'divider' }}>{label}</Button>)}

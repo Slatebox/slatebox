@@ -315,6 +315,13 @@ html[data-sb-add-open] .slatebox-zoom-slider{visibility:hidden}
 /* From a tablet up the zoom controls sit beside the add button, centred on it, not under it. (left:auto: the engine's
    own wide layout pins the pill to the left edge; with both edges set it would stretch across the canvas.) */
 @media(min-width:600px){#slateCanvas .slatebox-zoom-slider{left:auto!important;right:76px!important;bottom:21px!important}}
+/* A phone held on its side has its + in the bar underneath: the zoom control is in the corner itself, with Undo's row a finger high as it is. */
+@media(min-width:600px) and (max-height:599.95px) and (pointer:coarse){#slateCanvas .slatebox-zoom-slider{right:16px!important;bottom:15px!important}
+  #slateCanvas .slatebox-zoom-slider input{display:none!important}
+  #slateCanvas .sb-undo-redo{bottom:15px!important;padding:2px!important}
+  #slateCanvas :is(.slatebox-zoom-slider,.sb-undo-redo) button{width:44px!important;height:44px!important}
+  /* and none of it in the strip that is left over the conversation */
+  body[data-talking] :is(.slatebox-zoom-slider,.sb-undo-redo,[data-corner-presence],.slateboxjs-birdseye){visibility:hidden}}
 /* A note drawn with no fill (a text note) stays clear while it is presented: the presenter's highlight sets every
    shape's opacity, which would otherwise show its hidden white box. */
 .sb-presentation-camera [data-node-background-path][opacity="0"]{opacity:0!important}

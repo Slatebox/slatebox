@@ -44,6 +44,30 @@ test('under 390 px Fit gives its place in that row to who is here, with the 3D b
   }
 })
 
+/** The rules of a style sheet that stand in the media query `query`, as one string. */
+const inMedia = (css, query) => css.split(query).slice(1).map((rest) => { let depth = 0; for (let i = 0; i < rest.length; i += 1) { if (rest[i] === '{') depth += 1; if (rest[i] === '}' && (depth -= 1) === 0) return rest.slice(0, i + 1) } return rest }).join('\n')
+
+test('a phone held on its side: the zoom buttons and Undo are in their corners, a finger high, and no slider', () => {
+  const rules = inMedia(ui('common/main.css'), '@media(min-width:600px) and (max-height:599.95px) and (pointer:coarse)')
+  const right = Number(rules.match(/\.slatebox-zoom-slider\{right:(\d+)px!important/)?.[1])
+  assert.ok(right <= 16, `in the corner itself, not beside a + that is not there: ${right}`)
+  assert.match(rules, /\.slatebox-zoom-slider input\{display:none!important\}/)
+  assert.match(rules, /:is\(\.slatebox-zoom-slider,\.sb-undo-redo\) button\{width:44px!important;height:44px!important\}/)
+  // and in the strip that is left over Ask Slatebox there is none of them, half cut off
+  assert.match(rules, /body\[data-talking\] :is\(\.slatebox-zoom-slider,\.sb-undo-redo,\[data-corner-presence\],\.slateboxjs-birdseye\)\{visibility:hidden\}/)
+  assert.match(ui('pages/Canvas.jsx'), /toggleAttribute\('data-talking', Boolean\(conversationVisible\)\)/)
+})
+
+test('the crop of a phone covers what is under it, and what is pressed shows no color of the browser', () => {
+  const crop = ui('components/design/photo-shapes.css'), hidden = crop.match(/body:has\(> \.sb-crop-sheet\) :is\(([^)]*)\) \{ visibility: hidden; \}/)?.[1] ?? ''
+  for (const under of ['.sb-canvas-bar', '.slatebox-zoom-slider', '.sb-undo-redo', '[data-corner-presence]']) assert.ok(hidden.includes(under), under)
+  assert.match(ui('components/stylebar/bar.css'), /\.sb-style-layer, \.sb-sheet \{ -webkit-tap-highlight-color: transparent; \}/)
+})
+
+test('on a phone the bar of something on a page goes before a card that only suggests something', () => {
+  assert.match(ui('components/stylebar/StyleBar.jsx'), /useBottomTurn\('barInUse', Boolean\(phone && what && at && \(ofDesign \|\| window\.innerHeight <= 500\)\)\)/)
+})
+
 test('words on a page are told from a note, a page, a photo and a drawing', () => {
   const words = { id: 'a', pageId: 'p', text: 'Wren' }
   assert.equal(wordsOnPage([words, { ...words, id: 'b' }]), true)

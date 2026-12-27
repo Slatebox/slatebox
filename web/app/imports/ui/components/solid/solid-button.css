@@ -20,6 +20,9 @@
 /* A phone's column: one more 40px button at its foot. */
 .sb-solid-switch[data-phone] { flex-direction: column; }
 .slatebox-zoom-slider > .sb-solid-switch[data-phone]::before { width: 20px; height: 1px; margin: 2px 0; }
+/* Where the control is a row (a slate with a page, or a phone held on its side) it is that row's last button. */
+@media (min-width: 600px) { .slatebox-zoom-slider > .sb-solid-switch[data-phone]::before { display: none; } }
+#slateCanvas[data-has-page] .slatebox-zoom-slider > .sb-solid-switch[data-phone]::before { display: none; }
 .sb-solid-switch[data-phone] .sb-solid-side.sb-solid-side { width: 40px; height: 40px; padding: 0; font-size: 13px; color: var(--sb-ink, #193c2f); }
 
 /* In 3D the control is 3D's, and the tools that draw in 2D are out of the way. */

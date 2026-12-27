@@ -50,3 +50,18 @@
 @container (max-width: 300px) { .sb-swap-cap i { flex: 1 0 100%; margin: 0; order: 3; } .sb-swap-wait { grid-template-columns: minmax(0, 1fr) auto; } .sb-swap-wait > svg { display: none; } }
 @media (pointer: coarse) { .sb-swap-btn, .sb-swap-say input { min-height: 44px; height: auto; } .sb-swap-say input { font-size: 16px; } .sb-swap-x { width: 44px; height: 44px; margin: -8px -12px -8px 0; } }
 @media (prefers-reduced-motion: reduce) { .sb-swap-wait path { animation: none; } }
+/* A phone held on its side: the two and what is pressed next lie in one low row that stays in sight; the choices go by under it. */
+@media (max-height: 500px) {
+  #sb-sheet-swap .sb-sheet-grip { display: none; }
+  #sb-sheet-swap .sb-sheet-head { margin: 0; }
+  .sb-swap[data-sheet] { grid-template-columns: minmax(0, 1fr) auto; }
+  .sb-swap[data-sheet] > * { grid-column: 1 / -1; }
+  .sb-swap[data-sheet] > :is(.sb-swap-two, .sb-swap-foot) { position: sticky; top: 0; z-index: 1; padding: 6px 0; background: var(--sb-surface); }
+  .sb-swap[data-sheet] > .sb-swap-two:has(~ .sb-swap-foot) { grid-column: 1; }
+  .sb-swap[data-sheet] > .sb-swap-foot { grid-column: 2; grid-template-columns: 160px; gap: 8px; align-content: center; }
+  .sb-swap[data-sheet] .sb-swap-side { grid-template: 92px / 112px minmax(0, 1fr); }
+  .sb-swap[data-sheet] .sb-swap-side .sb-swap-pic { aspect-ratio: auto; min-height: 0; height: 92px; }
+  .sb-swap[data-sheet] .sb-swap-none { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .sb-swap[data-sheet] .sb-swap-cap i { flex: 1 0 100%; margin: 0; order: 3; }
+  .sb-swap[data-sheet] .sb-swap-row { grid-template-columns: repeat(auto-fill, 88px); }
+}

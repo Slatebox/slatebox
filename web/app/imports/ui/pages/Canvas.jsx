@@ -2784,6 +2784,8 @@ export default function Canvas() {
     if (flipped && Number.isFinite(top) && Number.isFinite(now) && top !== now) drawing.panBy?.({ x: 0, y: top - now })
   }
   React.useLayoutEffect(() => { keepBoardStill(() => slate.current?.v2?.resizePanZoom?.()) }, [conversationVisible, slateDrawerOpen])
+  // Ask Slatebox is in sight (main.css data-talking: on a phone held on its side the canvas's own buttons give way to it).
+  React.useLayoutEffect(() => { document.body.toggleAttribute('data-talking', Boolean(conversationVisible)); return () => document.body.removeAttribute('data-talking') }, [conversationVisible])
   React.useLayoutEffect(() => { sheetBefore.current = { open: nativeChatOpen, minimised } })
   // The style bar edits only for someone who may edit; the tool dock (on a phone, "+ Add") likewise.
   const barEditable = Boolean(!viewOnly && !commentOnly && !asEmbed)
