@@ -20,6 +20,18 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Changed
+
+- **Notes removed by mistake can be put back.** When all or most of a slate's notes are removed at once, they stay in Versions
+  for three days. The slate's owner and its project's managers can put them back; whatever is on the slate now, a board too,
+  stays as it is. On class slates, only the teacher can bring them back.
+- **An earlier version no longer brings back what was removed on purpose.** That's answers people sent from their phones, and the
+  bubble of a comment that was taken back. Answers that are on the slate when you restore a version stay.
+
+### Security
+
+- Security fixes: update as soon as you can.
+
 ## [2.84.0] - 2026-12-27
 
 ### Highlights
@@ -243,11 +255,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Changed
 
-- **Notes removed by mistake can be put back.** When all or most of a slate's notes are removed at once, they stay in Versions
-  for three days. The slate's owner and its project's managers can put them back; whatever is on the slate now, a board too,
-  stays as it is. On class slates, only the teacher can bring them back.
-- **An earlier version no longer brings back what was removed on purpose.** That's answers people sent from their phones, and the
-  bubble of a comment that was taken back. Answers that are on the slate when you restore a version stay.
 - **You present a design the way its link shows it.** Present on an invitation, a flyer or a post went through every size of it. Now each
   piece plays once, and a design of one page has no counter and nothing to play. The other sizes are on the slate as before, and a page
   you added, a page put in 3D and steps you changed by hand play as you made them.
