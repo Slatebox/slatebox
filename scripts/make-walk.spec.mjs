@@ -613,7 +613,7 @@ test('by hand: every change to a page and what is on it', async ({ page, browser
     await hand('swap', P, async () => { await addPhoto(page, thing.getByRole('button', { name: /^Swap/ })) }, (all) => all.some((o) => o.image), { undo: false })
     await hand('crop', P, async () => {
       if (PHONE) { await press(thing.getByRole('button', { name: 'Crop' })); await press(page.locator('[data-thing-row="closer"]')); return }
-      await press(page.locator('[data-thing-crop]')); await expect(page.locator('[data-crop-bar]')).toBeVisible({ timeout: 20000 }); await page.locator('[data-crop-bar] input[aria-label="How close"]').fill('2'); await shot(page, 'hand-crop'); await press(page.locator('[data-crop-keep]'))
+      await press(page.locator('[data-thing-crop]')); await expect(page.locator('[data-crop-bar]')).toBeVisible({ timeout: 20000 }); await page.locator('[data-crop-bar] input[aria-label="Closer"]').fill('2'); await shot(page, 'hand-crop'); await press(page.locator('[data-crop-keep]'))
     }, (all) => (all.find((o) => o.image).imageCrop?.w ?? 1) < 0.9)
     await hand('fillPage', P, () => thingMore('fill'), (all) => { const o = all.find((one) => one.image), p = of(all, front.id); return round(o.width) >= round(p.width) })
     await shot(page, 'hand-photo')

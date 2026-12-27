@@ -72,7 +72,7 @@ export function SizesDiffer({ slate, pageId, children = null }) {
         <ErrorOutlineIcon color="warning" sx={{ fontSize: 18, mt: '1px' }} aria-hidden />
         <Box component="span" sx={{ overflowWrap: 'anywhere' }}>{differWords(page, line)}</Box>
         <Box sx={{ gridColumn: 2, display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
-          {wordings(line).map((text) => <Button key={text} size="small" variant="outlined" disabled={busy} onClick={press([line.o.id], text)} aria-label={`Say “${text}” on every page`} title={`Say “${text}” on every page`} sx={small} data-sizes-say="">Use “{short(text)}”</Button>)}
+          {wordings(line).map((text) => <Button key={text} size="small" variant="outlined" disabled={busy} onClick={press([line.o.id], text)} aria-label={`Use “${text}” on every page`} title={`Use “${text}” on every page`} sx={small} data-sizes-say="">Use “{short(text)}”</Button>)}
         </Box>
       </Box>)}
       {lines.length > 2 && <Box component="li"><Button size="small" variant="outlined" disabled={busy} onClick={press(lines.map(({ o }) => o.id))} sx={small} data-sizes-all="">Make them all say what this page says</Button></Box>}

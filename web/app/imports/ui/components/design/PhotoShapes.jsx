@@ -38,14 +38,14 @@ export default function CropBar({ crop, look, now, mode, barRef, onPick, onCance
   return <div ref={barRef} className="sb-style-bar sb-crop-bar" data-mode={mode} role="toolbar" aria-label="Crop the photo" data-crop-bar="">
     <ShapeRow now={now} onPick={onPick} disabled={off} />
     <div className="sb-crop-tools">
-      <label className="sb-thing-zoom">Closer<input type="range" min="1" max="4" step="0.02" disabled={off} value={within(look.zoom, 1, 4)} onChange={(event) => crop.zoomTo(Number(event.target.value))} aria-label="How close" /></label>
+      <label className="sb-thing-zoom">Closer<input type="range" min="1" max="4" step="0.02" disabled={off} value={within(look.zoom, 1, 4)} onChange={(event) => crop.zoomTo(Number(event.target.value))} aria-label="Closer" /></label>
       <label className="sb-thing-zoom">Straighten<input type="range" min="-45" max="45" step="0.5" disabled={off} value={within(turn, -45, 45)} onChange={(event) => crop.turnTo(Number(event.target.value))}
         aria-label="Straighten the photo in its frame" aria-valuetext={`${turn} degrees`} data-crop-straighten="" /><output aria-hidden>{turn}°</output></label>
       <div className="sb-crop-ends">
         <BarButton label="Mirror the photo" tip={false} pressed={look.mirrored} disabled={off} onClick={() => crop.flip(true)} data-crop-mirror=""><FlipIcon aria-hidden />Mirror</BarButton>
         <span className="sb-sep" aria-hidden />
-        <BarButton label="Put the crop back as it was" tip={false} disabled={off} onClick={onCancel}>Cancel</BarButton>
-        <BarButton label="Keep this crop" tip={false} className="sb-ask" disabled={off} onClick={() => crop.keep()} data-crop-keep="">Done</BarButton>
+        <BarButton label="Cancel: the photo as it was" tip={false} disabled={off} onClick={onCancel}>Cancel</BarButton>
+        <BarButton label="Done: keep this crop" tip={false} className="sb-ask" disabled={off} onClick={() => crop.keep()} data-crop-keep="">Done</BarButton>
       </div>
     </div>
   </div>

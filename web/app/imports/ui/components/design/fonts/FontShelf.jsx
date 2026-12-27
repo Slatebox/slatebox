@@ -115,7 +115,7 @@ export default function FontShelf({ current, onFont, onPair, sizes = [], base = 
             {pairs.map((p) => (
               <li key={`${p.heading}/${p.text}`} className="fs-pair">
                 {[['heading', 34], ['text', 22]].map(([as, size]) => (
-                  <button key={as} type="button" className="fs-half" aria-label={`Use ${p[as]}, the ${as}`} onClick={() => onFont(p[as])}>
+                  <button key={as} type="button" className="fs-half" aria-label={`${p[as]}: use it for the ${as}`} onClick={() => onFont(p[as])}>
                     <Name font={fontNamed(p[as])} names={names} size={size} />
                   </button>
                 ))}

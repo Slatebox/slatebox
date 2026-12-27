@@ -195,7 +195,7 @@ test('the page bar: size, exact size, look, name, another page, files, delete, a
   }
   await page.keyboard.press('Escape')
   // another, and gone again by its More
-  await bar.getByRole('button', { name: 'Add a page' }).click()
+  await bar.getByRole('button', { name: 'Add page' }).click()
   await expect.poll(async () => (await notes(page)).filter((n) => n.page).length).toBe(2)
   // (what is done within half a second is one step to undo: a person takes longer than that between the two)
   await page.waitForTimeout(800)

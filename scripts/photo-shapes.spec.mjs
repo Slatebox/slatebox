@@ -106,7 +106,7 @@ test('Cancel puts back the shape, the size and the crop there were', async ({ br
   await expect.poll(async () => (await photo(page)).shape).toBe('circle')
   await expect(page.locator('[data-crop-mirror]')).toBeEnabled()
   await page.locator('[data-crop-mirror]').click()
-  await bar(page).getByRole('button', { name: /^Put the crop back/ }).click()
+  await bar(page).getByRole('button', { name: /^Cancel/ }).click()
   await expect(bar(page)).toHaveCount(0)
   await expect.poll(async () => { const { shape, width, height, crop } = await photo(page); return [shape || 'rectangle', Math.round(width), Math.round(height), Boolean(crop?.flipX)] }).toEqual([first.shape || 'rectangle', Math.round(first.width), Math.round(first.height), false])
   // turned, put in a shape and back in the one it had: the turn was kept with the shape, and Cancel takes that back too
@@ -117,7 +117,7 @@ test('Cancel puts back the shape, the size and the crop there were', async ({ br
   await page.locator('[data-crop-straighten]').fill('9')
   for (const shape of ['circle', 'plain']) { await page.locator(`[data-photo-shape="${shape}"]`).click(); await expect(page.locator(`[data-photo-shape="${shape}"]`)).toHaveAttribute('aria-pressed', 'true'); await expect(page.locator('[data-crop-keep]')).toBeEnabled() }
   expect((await photo(page)).crop?.rotate).toBe(9)
-  await bar(page).getByRole('button', { name: /^Put the crop back/ }).click()
+  await bar(page).getByRole('button', { name: /^Cancel/ }).click()
   await expect(bar(page)).toHaveCount(0)
   await expect.poll(async () => { const { width, height, crop } = await photo(page); return [width, height, crop?.rotate ?? 0] }).toEqual([before.width, before.height, 0])
   await shot(page, '21-cancelled-1440')

@@ -49,7 +49,7 @@ export default function PageFindings({ slate, pageId, quiet: calm = false, name 
         <ErrorOutlineIcon color={one.level === 'stop' ? 'error' : 'warning'} sx={{ fontSize: 18, mt: '1px' }} aria-hidden />
         <Box component="span" sx={{ overflowWrap: 'anywhere' }}>{one.message}{one.fix && !one.fix.operations.length ? ` ${one.fix.label}` : ''}</Box>
         {one.fix?.operations.length
-          ? <Button size="small" variant="outlined" disabled={busy !== null} onClick={() => fix(one, i)} aria-label={`${one.fix.label} ${one.message}`} title={one.fix.label} sx={{ minHeight: 32, minWidth: 0, px: 1.25, py: 0, borderRadius: 4, textTransform: 'none' }} data-page-fix="">Fix</Button>
+          ? <Button size="small" variant="outlined" disabled={busy !== null} onClick={() => fix(one, i)} aria-label={`Fix: ${one.message}`} title={one.fix.label} sx={{ minHeight: 32, minWidth: 0, px: 1.25, py: 0, borderRadius: 4, textTransform: 'none' }} data-page-fix="">Fix</Button>
           : <Button size="small" onClick={() => show(one)} aria-label={`Show ${one.message}`} sx={{ minHeight: 32, minWidth: 0, px: 1.25, py: 0, borderRadius: 4, textTransform: 'none' }} data-page-show="">Show</Button>}
       </Box>)}
     </Box>}

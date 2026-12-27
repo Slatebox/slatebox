@@ -254,7 +254,7 @@ export default function PageBar({ slate, nodes, mode, layer, barRef, noteRect, p
   if (phone) {
     return <>
       <div ref={barRef} className="sb-style-bar" data-mode="phone" role="toolbar" aria-label={`Page: ${page.name}, ${sizeWords(page.size)}`} data-page-bar={page.id}>
-        {PHONE_KEYS.map((key) => <BarButton key={key} label={TITLES[key]} tip={false} className="sb-phone-btn" expanded={phoneSheet === key} onClick={() => toggle(key)}>{icons[key]}{key === 'size' ? 'Size' : TITLES[key]}</BarButton>)}
+        {PHONE_KEYS.map((key) => <BarButton key={key} label={key === 'size' ? 'Size of the page' : TITLES[key]} tip={false} className="sb-phone-btn" expanded={phoneSheet === key} onClick={() => toggle(key)}>{icons[key]}{key === 'size' ? 'Size' : TITLES[key]}</BarButton>)}
         <BarButton label="Delete the page and what is on it" tip={false} className="sb-phone-btn sb-danger" onClick={() => run('removePage')}><DeleteOutlineIcon aria-hidden />Delete</BarButton>
         <BarButton label="More" tip={false} className="sb-phone-btn" expanded={phoneSheet === 'more'} onClick={() => toggle('more')}>{icons.more}More</BarButton>
       </div>
@@ -266,10 +266,10 @@ export default function PageBar({ slate, nodes, mode, layer, barRef, noteRect, p
   const button = (key, label, content, more = {}) => <BarButton ref={(el) => { anchors.current[key] = el }} label={label} tip={!wide} caret={key !== 'name'} expanded={open === key} controls={`sb-pop-${key}`} onClick={() => toggle(key)} {...more}>{content}</BarButton>
   return <>
     <div ref={barRef} className="sb-style-bar" data-mode={mode} role="toolbar" aria-label={`Page: ${page.name}, ${sizeWords(page.size)}`} data-page-bar={page.id}>
-      {wide && button('name', `Page name: ${page.name}`, <span className="sb-page-title">{page.name}</span>)}
-      {button('size', `Page size: ${sizeWords(page.size)}`, <>{!wide && icons.size}<span className="sb-page-size-words">{sizeWords(page.size)}</span></>)}
+      {wide && button('name', `${page.name}: page name`, <span className="sb-page-title">{page.name}</span>)}
+      {button('size', `${sizeWords(page.size)}: page size`, <>{!wide && icons.size}<span className="sb-page-size-words">{sizeWords(page.size)}</span></>)}
       <span className="sb-sep" aria-hidden />
-      <BarButton label="Add a page" tip={!wide} onClick={() => another('addPage')} data-page-add=""><AddIcon aria-hidden />{wide && 'Add page'}</BarButton>
+      <BarButton label="Add page" tip={!wide} onClick={() => another('addPage')} data-page-add=""><AddIcon aria-hidden />{wide && 'Add page'}</BarButton>
       {button('look', 'Look: colors and fonts', <>{icons.look}{wide && 'Look'}</>)}
       {button('download', 'Download the page', <>{icons.download}{wide && 'Download'}</>)}
       {button('more', 'More', icons.more, { tip: true, caret: false })}
