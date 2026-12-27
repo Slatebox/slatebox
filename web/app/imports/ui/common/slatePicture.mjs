@@ -468,6 +468,26 @@ export const slatePictures = ({ pages = false, wait = null } = {}) => createPict
 export const withPictures = (svg, slate, { frame, scale = 2, pictures = slatePictures() } = {}) =>
   pictures.write(svg, { sizes: pictureSizes(engineOf(slate), frame), scale })
 
+/** What the export dialog says when the engine's export modes cannot be fetched: never a plain drawing in their place. */
+export const EXPORT_MODES_MISSING = 'This export could not load what it needs to finish the file (check the connection), so nothing was saved. Try again, or reload the page.'
+const inMode = (opts) => Boolean(opts?.a11y) || (typeof opts?.mode === 'string' && opts.mode !== 'canvas')
+const engineModes = () => import('slateboxjs').then((m) => m.loadExportModes)
+/**
+ * A file in a mode (portable, design tools, an a11y title) is finished by the engine's export modes, a file of their own
+ * (slateboxjs exportModes): they are waited for before it is drawn, so a file is never the plain drawing without notice.
+ * Where they cannot be fetched this throws EXPORT_MODES_MISSING (error.reason), which the dialog says; asked again, it
+ * fetches them again. load: the engine's loadExportModes (a test's stand-in).
+ */
+export async function exportModesReady(opts, { load = engineModes } = {}) {
+  if (!inMode(opts)) return
+  try {
+    const wait = await load()
+    if (typeof wait === 'function') await wait()
+  } catch {
+    throw Object.assign(new Error(EXPORT_MODES_MISSING), { reason: EXPORT_MODES_MISSING })
+  }
+}
+
 /**
  * The slate as SVG text, its faces in it (Download SVG, its hosted link). Same options as the engine's
  * Slate.svg; the canvas is copied at once (forExport), the faces are added after. For design tools
@@ -475,6 +495,7 @@ export const withPictures = (svg, slate, { frame, scale = 2, pictures = slatePic
  * picked: opts.nodes are the notes a person picked, not a page's or a step's own list.
  */
 export async function slateSvg(slate, opts = {}, { doc, fetcher, picked } = {}) {
+  await exportModesReady(opts)
   if (opts?.mode === 'designTools') return (await (await import('./designSvg.mjs')).designSvg(slate, opts)).svg
   const engine = engineOf(slate)
   const drawn = forExport(() => engine.svg(opts), { slate: engine, picked, nodes: notesOnly(opts) })
@@ -501,6 +522,7 @@ export async function slatePng(slate, options = {}, callback, { pictures, picked
   const engine = engineOf(slate)
   // Where no picture can be drawn here (no page: a test's stand-in engine, a worker), the engine's own.
   if (typeof document === 'undefined' || typeof engine?.svg !== 'function') return forExport(() => engine.png(opts, callback), { slate: engine, picked, lines, nodes: notesOnly(opts) })
+  await exportModesReady(opts)
   const empty = opts.asBinary ? new Blob() : ''
   let result = empty
   const fewer = {}
