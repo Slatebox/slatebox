@@ -270,7 +270,7 @@ test('courses.fromSlate (builder): the slate becomes a resource with modules, no
 })
 
 test('courses.fromSlate (builder): a course made from a class slate, or from one its links open, says so for the server alone', async () => {
-  for (const [ofClass, want] of [[[ARCH_SHARE_ID], true], [[COMPONENTS_SHARE_ID], true], [[], undefined]]) {
+  for (const [ofClass, want] of [[[ARCH_SHARE_ID], true], [[COMPONENTS_SHARE_ID], true], [[], false]]) {
     const w = slateWorld({ ofClass })
     const started = await w.builder.fromSlate(ada, { shareId: ARCH_SHARE_ID })
     assert.equal((await w.drafts.findOne({ _id: started.draftId })).fromClassSlate, want, String(ofClass))

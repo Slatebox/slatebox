@@ -28,7 +28,7 @@ export const ORIGIN = 'https://app.example'
 /** A model answer: a forced tool call's input. */
 export const toolAnswer = (input) => ({ json: { content: [{ type: 'tool_use', name: 'tool', input }] } })
 
-export async function learnWorld() {
+export async function learnWorld(given = {}) {
   const w = projectWorld({ users: [{ _id: 'gina', isAnonymous: true }] })
   let t = Date.parse('2026-12-03T10:00:00Z')
   const clock = { now: () => t, add: (ms) => { t += ms } }
@@ -70,6 +70,7 @@ export async function learnWorld() {
     newId: () => `sg${(n += 1)}`,
     now: () => new Date(clock.now()),
     appOrigin: () => ORIGIN,
+    ...given,
   })
   const sessions = createLearnSessions({ collection: fakeCollection(), now: clock.now, newId: () => `run${(n += 1)}` })
   const learn = { keys, attempts, progress, courses, builder, sessions, moveCounts: (slateId, since) => moveCountsSince(events, slateId, since) }

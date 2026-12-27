@@ -28,7 +28,7 @@ const forward = () => quiet(() => rosters.copyForward({ kind: 'person', userId: 
 test('copy forward, run for real: each copy is marked and has no agent picture, also once it is out of the class', async () => {
   const out = await forward(); assert.equal(out.copied, 2)
   const copies = await db.slates.find({ projectId: 'p2' }).toArray(); assert.equal(copies.length, 2)
-  for (const c of copies) { assert.equal(c.classCopy, true, c.options.name); await db.slates.updateOne({ _id: c._id }, { $set: { projectId: null } }); assert.match(String(await agentPicturesRefusal({ userId: 'tess', shareId: c.shareId })), /class slates/) }
+  for (const c of copies) { assert.equal(c.classCopy, true, c.options.name); await db.slates.updateOne({ _id: c._id }, { $set: { projectId: null } }); assert.match(String(await agentPicturesRefusal({ userId: 'tess', shareId: c.shareId })), /I didn't look for pictures here/) }
 })
 test('a forward copy does not carry the source\'s other server marks', async () => {
   await forward()

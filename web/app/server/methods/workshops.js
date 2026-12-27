@@ -10,6 +10,7 @@ import { WorkshopRooms } from '../../imports/api/common/workshopRooms'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Slates } from '../../imports/api/common/models'
 import { deletedSlates } from '../deleted-slates/meteor'
+import { classCopyMark } from '../classroom/outside-search-meteor.js'
 import { runAIAction, showsAnswer } from '../metering/context.mjs'
 import { aiRefusal, canStartAI } from '../metering/meteor'
 import req from './ai/req'
@@ -340,7 +341,7 @@ Meteor.methods({
     return runAIAction({ feature: 'workshop', allOrNothing: true }, () => draftWorkshop.call(this, brief, format, currentDraft))
   },
 
-  async 'workshops.saveCanvas'(draft, requestId) {
+  async 'workshops.saveCanvas'(draft, requestId, from) {
     const user = await Meteor.userAsync()
     if (!user) throw new Meteor.Error('sign-in', 'Open a guest account or sign in to save a slate.')
     if (typeof requestId !== 'string' || !/^[a-zA-Z0-9]{17}$/.test(requestId)) {
@@ -359,11 +360,13 @@ Meteor.methods({
     // a retried call after the slate was deleted for good (server/deleted-slates) never makes it again
     if (await deletedSlates.holds({ id })) throw new Meteor.Error('save-denied', 'This slate was deleted.')
     const snapshot = workshopToSlate(model)
+    // the slate whose room it is a copy of; a page from before it said so: unknown (classroom/class-mark.mjs)
+    const mark = typeof from === 'string' && from ? await classCopyMark({ shareId: from }).catch((error) => { throw new Meteor.Error('try-again', error.message) }) : { classCopy: 'unsure' }
     const shareId = await Meteor.callAsync(CONSTANTS.methods.slates.generateShareId)
     const now = Date.now()
     const slate = {
       ...snapshot, _id: id, userId: user._id, shareId, created: now, lastSaved: now,
-      workshop: model, ...(user.orgId ? { orgId: user.orgId } : {}),
+      workshop: model, ...(user.orgId ? { orgId: user.orgId } : {}), ...mark,
       options: {
         ...snapshot.options, id, name: model.title, isPrivate: true, isPublic: false, isUnlisted: false,
       },

@@ -161,10 +161,10 @@ export default defineAction({
     // (a new slate's message names its theme background: the engine changes a background only when the words ask)
     const message = slate ? `${MESSAGE}: ${content.title}` : `${MESSAGE}: ${content.title}, on its theme background`
     // a plan made from a class slate's notes lands on another slate: that one holds their words from then on
-    if (slate && ofClassSlate && ofClassSlate !== slate.shareId && ctx.mode !== 'preview') await ctx.deps.markClassCopy?.(slate._id)
+    if (slate && ofClassSlate && ofClassSlate.shareId !== slate.shareId && ctx.mode !== 'preview') await ctx.deps.markClassCopy?.(slate._id, ofClassSlate.mark)
     const landed = slate
       ? await landOnSlate(principal, slate, operations, ctx, { message, propose: ctx.mode === 'propose', suggestOnly: !person && Boolean(input.approve?.length) })
-      : await landOnNewSlate(principal, user, operations, ctx, { name: input.name || content.title, message, projectId: input.projectId, ...(ofClassSlate && { extra: { classCopy: true } }) })
+      : await landOnNewSlate(principal, user, operations, ctx, { name: input.name || content.title, message, projectId: input.projectId, ...(ofClassSlate && { extra: { classCopy: ofClassSlate.mark } }) })
     const url = landed.body.shareId ? new URL('/canvas/' + landed.body.shareId, ctx.deps.appOrigin()).href : null
     const notes = notesIn(operations)
     const said = landed.body.outcome === 'suggested'

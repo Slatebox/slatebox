@@ -26,6 +26,7 @@
 //                                no infographic is taken, listed, counted or opened (404 infographics_off)
 //   infographicsHidden()       → whether the one switch hid them (flag.mjs infographicsHiddenHere): then their refusals
 //                                say they are coming back (404 infographics_hidden), the page shows that, not a 404
+import { itemMark, strongest } from '../classroom/class-mark.mjs'
 import {
   BUILTIN_AUTHOR, INTEGRATION_CATEGORIES, KIND_LABELS, LIBRARY_CATEGORIES, LIBRARY_KINDS, LIBRARY_LICENSE, LIBRARY_LIMITS, LISTED_KINDS, QUEUE_STATUSES, QUEUE_WAITING,
   UNNAMED_AUTHOR, canReadItem, categoryLabel, categoryLockSentence, libraryError, readIntegrationFields, readMessage, readMeta, reviewStateOf, slugify, transition,
@@ -591,9 +592,14 @@ export function createLibraryCore(deps) {
   // project is its team's. libraryRef: what a project holds it as (projects.items.add).
   // An item made from a class slate, and every copy of it, say so for the server alone (classroom/outside-search.mjs classCopy). The
   // item keeps it from when it was sent; one sent before that is known by its slate, while that is there.
-  const fromClass = async (item) => (item?.fromClassSlate === true ? { classCopy: true } : (item?.sourceShareId && await classCopyMark?.({ shareId: item.sourceShareId })) || {})
+  const fromClass = async (item) => { const classCopy = await itemMark(item, classCopyMark); return classCopy ? { classCopy } : {} }
   // (the slate a component is added to holds its words from then on)
-  const markSlate = async (slate, item) => { if ((await fromClass(item)).classCopy) await slates.updateOne({ _id: slate._id }, { $set: { classCopy: true } }) }
+  const markSlate = async (slate, item) => {
+    const mark = await fromClass(item)
+    if (mark.classCopy) await slates.updateOne({ _id: slate._id, ...(mark.classCopy !== true && { classCopy: { $ne: true } }) }, { $set: mark })
+  }
+  // What an item says of itself, asked of its slate whenever its content is taken from there (a class slate's stays one).
+  const slateMark = async (shareId, item = null) => ({ fromClassSlate: strongest(item?.fromClassSlate === true, (await classCopyMark?.({ shareId }))?.classCopy) })
   async function newSlate(principal, content, { name, libraryOrigin, library, placement = null, libraryRef = null, item = null } = {}) {
     const user = await loadUser(principal.userId)
     if (!user) throw fail(404, 'not_found', 'Your account could not be found.')
@@ -937,6 +943,7 @@ export function createLibraryCore(deps) {
     if (!content && item.sourceShareId) {
       const source = await resolveSlateForUser(item.sourceShareId, principal.userId)
       if (source?.canRead) content = { kind: item.kind, slate: snapshotSlate(source.canEdit || source.slate.userId === principal.userId ? source.slate : contentForCopy({ slate: source.slate }).slate) }
+      if (content) await items.updateOne({ _id: item._id }, { $set: await slateMark(item.sourceShareId, item) })
     }
     if (!content) throw fail(409, 'no_board', 'There is nothing saved to share yet. Save it first.')
     if (item.kind === 'recipe') content = snapshotRecipe(content.spec, recipeHooks().validate)
@@ -965,7 +972,7 @@ export function createLibraryCore(deps) {
     await spend(principal, 'saveDraft')
     const ref = input.itemId || slate.library.itemId
     const actor = await authorActor(principal)
-    const ofClass = (await classCopyMark?.({ shareId: slate.shareId }))?.classCopy === true && { fromClassSlate: true }
+    const ofClass = await slateMark(slate.shareId)
     if (ref) {
       const item = await authoredItem(principal, ref)
       if (item.kind !== 'component') throw fail(400, 'invalid_request', 'That item is not a smart component.', { field: 'itemId' })
@@ -974,7 +981,7 @@ export function createLibraryCore(deps) {
       // A published item's details are what the public reads: a draft's details wait beside them
       // (draftMeta) and reach the public only through a submitted update a reviewer approves.
       const details = item.status === 'published' ? { draftMeta: meta } : meta
-      await items.updateOne({ _id: item._id }, { $set: { ...details, categoryLocked: locked || Boolean(item.categoryLocked), draft, sourceShareId: slate.shareId, sourceBoardId: board.id, ...ofClass, updatedAt: at() } })
+      await items.updateOne({ _id: item._id }, { $set: { ...details, categoryLocked: locked || Boolean(item.categoryLocked), draft, sourceShareId: slate.shareId, sourceBoardId: board.id, ...(item.fromClassSlate !== true && ofClass), updatedAt: at() } })
       await log(item, 'draft_saved', actor)
       if (slate.library.itemId !== item._id) await slates.updateOne({ _id: slate._id }, { $set: { 'library.itemId': item._id } })
       return { itemId: item._id, slug: item.slug, status: item.status }
@@ -1019,7 +1026,7 @@ export function createLibraryCore(deps) {
         ...(tile ? { madeFor: { kind: 'tile', tileId: madeFor.tileId.slice(0, 64) } } : madeFor && { madeFor: { kind: 'for-you', ideaId: String(madeFor).slice(0, 64) } }),
         ...(source && { source: { from: source.from, ...(source.from === 'tool' && { ref: source.ref, name: source.name, subject: source.subject }) } }),
       },
-      draft, versionCount: 0, counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0,
+      draft, versionCount: 0, counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, fromClassSlate: false,
       license: LIBRARY_LICENSE, preview: previewOf(draft), createdAt: at(), updatedAt: at(),
     }
     await items.insertOne(item)
@@ -1097,7 +1104,10 @@ export function createLibraryCore(deps) {
       // The board as it stands on the author's builder slate, when it is still there; otherwise the saved draft.
       const source = item.sourceShareId ? await slates.findOne({ shareId: item.sourceShareId }) : null
       const board = source && source.userId === principal.userId && source.library?.mode === 'build' && !source.archivedDate ? boardOn(source, item.sourceBoardId) : null
-      if (board) content = { kind: 'component', workshop: snapshotWorkshop(board.model.workshop) }
+      if (board) {
+        content = { kind: 'component', workshop: snapshotWorkshop(board.model.workshop) }
+        await items.updateOne({ _id: item._id }, { $set: await slateMark(source.shareId, item) })
+      }
       else if (item.draft) content = item.draft
       else if (item.pendingVersion || item.publishedVersion) content = (await versionOf(item, item.pendingVersion ?? item.publishedVersion))?.content
       if (!content) throw fail(409, 'no_board', 'There is no board to submit yet. Save it first.')
@@ -1131,8 +1141,8 @@ export function createLibraryCore(deps) {
         if (sent) content.deck = snapshotDeck(sent)
       }
       item = await items.findOne({ kind: input.kind, sourceShareId: slate.shareId, authorId: principal.userId })
-      const ofClass = Boolean((await classCopyMark?.({ shareId: slate.shareId }))?.classCopy)
-      if (item && ofClass && !item.fromClassSlate) await items.updateOne({ _id: item._id }, { $set: { fromClassSlate: true } })
+      const ofClass = await slateMark(slate.shareId, item)
+      if (item && item.fromClassSlate !== ofClass.fromClassSlate) await items.updateOne({ _id: item._id }, { $set: ofClass })
       if (!item) {
         const id = newId()
         const title = input.title ?? slate.options?.name ?? ''
@@ -1144,7 +1154,7 @@ export function createLibraryCore(deps) {
           categoryLocked: false, synonyms: [], authorId: principal.userId, authorName: actor.name,
           provenance: origin?.itemId ? { forkedFrom: { itemId: origin.itemId, version: origin.version, title: origin.title } } : {},
           sourceShareId: slate.shareId, versionCount: 0, counts: { copies: 0, adds: 0, branches: 0 }, popularity: 0, license: licenseOnCopy(parent?.license),
-          ...(ofClass && { fromClassSlate: true }),
+          ...ofClass,
           ...(parent?.provenance?.upstream && { attribution: { author: parent.provenance.upstream.author, chain: [...(parent.attribution?.chain || [])], credits: [] } }),
           createdAt: at(), updatedAt: at(),
         }

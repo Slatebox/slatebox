@@ -193,7 +193,7 @@ test('a copy of a class slate says so for the server alone, and so does a copy o
     const { Slates } = await import('../web/app/imports/api/common/models.js')
     const page = await Slates.findOneAsync({ _id: second._id }); assert.equal(page.shareId, second.shareId); assert.equal('classCopy' in page, false)
   }
-  assert.deepEqual(await classCopyMark({ shareId: 'nowhere' }), {})
+  assert.deepEqual(await classCopyMark({ shareId: 'nowhere' }), { classCopy: 'unsure' }, 'one that is gone')
   // the new term's copy (rosters.copyForward) is made the same way
   const forward = readFileSync(new URL('../web/app/server/roster/meteor.js', import.meta.url), 'utf8')
   assert.match(forward, /const row = \{ \.\.\.copyDocument\(slateWithoutServerFields\(source\), [^\n]*, \.\.\.\(await classCopyMark\(\{ slateId: source\._id \}\)\) \}\n\s*await slateSaveCore\.create\(\{ row,/)
@@ -212,6 +212,7 @@ test('a library item made from a class slate marks every copy of it, also once t
   classSlates = []
   assert.equal((await copy(ofClass)).classCopy, true, 'the item keeps it')
   // one sent before items kept it is known by its slate, while that is there
+  await lib.items.updateOne({ _id: other }, { $unset: { fromClassSlate: '' } })
   classSlates = ['p']; assert.equal((await copy(other)).classCopy, true)
 })
 
@@ -257,6 +258,48 @@ test('a smart component made from a class slate: every slate it lands on, by eve
     // (a file is anyone's to read: it says only that no pictures are looked for)
     assert.equal(file.item.pictureSearch, ofClass ? 'off' : undefined); assert.doesNotMatch(JSON.stringify(file), /class|student/i)
     assert.equal(await why(`share-${built}`), want)
+  }
+})
+
+test('a component sent for review from a builder slate, and items from before items said it', async () => {
+  const cards = { version: 1, title: 'Volcanoes', lanes: [{ id: 'a', label: 'Know' }, { id: 'b', label: 'Ask' }], cards: [{ id: 'c1', label: 'Lava is hot', laneId: 'a' }] }
+  const owner = { ...person('owner'), scopes: [...person('owner').scopes, 'slates:share'] }
+  const ask = async (action, input) => (await registry.run(owner, action, input, { inPage: true })).body
+  await db.slates.insertOne({ _id: 'sent', shareId: 'share-sent', userId: 'owner', orgId: 'A', revision: 1, nodes: [], options: { id: 'sent', name: 'Mine', isPrivate: true }, nativeCanvasDrawing: true, library: { mode: 'build', boardId: 'main' }, creative: { revision: 1, model: { kind: 'workshop', version: 1, workshop: cards } } })
+  const { itemId } = await ask('library.saveDraft', { shareId: 'share-sent', title: 'Volcanoes', summary: 'What we know' })
+  const item = () => db.libraryItems.findOne({ _id: itemId })
+  const branchMark = async () => (await db.slates.findOne({ shareId: (await ask('library.branch', { itemId })).shareId })).classCopy
+  assert.equal((await item()).fromClassSlate, false); assert.equal(await branchMark(), undefined)
+  // a student works on it after it was saved: what is sent is the board as it stands
+  await db.slates.updateOne({ _id: 'sent' }, { $set: { studentTouched: true } })
+  await ask('library.submit', { kind: 'component', itemId, category: 'learn' })
+  assert.equal((await item()).fromClassSlate, true); assert.equal(await branchMark(), true)
+  // saved before items said it: its slate is asked while it is there, and after that nobody can tell
+  await db.libraryItems.updateOne({ _id: itemId }, { $unset: { fromClassSlate: '' } }); assert.equal(await branchMark(), true)
+  await db.slates.updateOne({ _id: 'sent' }, { $unset: { studentTouched: '' } }); assert.equal(await branchMark(), undefined)
+  await db.slates.deleteOne({ _id: 'sent' }); assert.equal(await branchMark(), 'unsure')
+  await db.libraryItems.updateOne({ _id: itemId }, { $set: { origin: 'builtin' } }); assert.equal(await branchMark(), undefined)
+})
+
+test('a workshop room\'s private copy, and a slate a guest wrote on in a class, once it is out of the class', async () => {
+  const board = { version: 1, title: 'Volcanoes', lanes: [{ id: 'a', label: 'Know' }, { id: 'b', label: 'Ask' }], cards: [{ id: 'c1', label: 'Lava is hot', laneId: 'a' }] }
+  await db.projects.insertMany([{ _id: 'class', rootId: 'class', parentId: null, ownerId: 'owner', orgId: 'A', name: 'Biology', roster: { classId: 'c1' } }])
+  const row = (id, more) => ({ _id: id, shareId: `share-${id}`, userId: 'owner', orgId: 'A', revision: 2, nodes: [], options: { id, name: 'S', isPrivate: true }, ...more })
+  await db.slates.insertMany([row('room', { projectId: 'class' }), row('calm'), row('guests', { projectId: 'class' }), row('teachers', { projectId: 'class' }), row('elsewhere', { projectId: 'drive' })])
+  let n = 0
+  for (const [from, want] of [['share-room', true], ['share-calm', undefined], [undefined, 'unsure']]) {
+    const shareId = await meteor.call('workshops.saveCanvas', { userId: 'owner' }, board, `room${(n += 1)}`.padEnd(17, 'x'), ...(from ? [from] : []))
+    assert.equal((await db.slates.findOne({ shareId })).classCopy, want, String(from))
+  }
+  // a course is outlined from a slate and those its links open (learn.build.propose)
+  const { readSlateSource } = await import('../web/app/server/learn/slate-source-read.js')
+  await db.slates.updateOne({ _id: 'calm' }, { $set: { nodes: [note('n', 'Lava is hot', 0, 0)] } })
+  const read = async (id) => (await readSlateSource(person('owner'), `share-${id}`)).classCopy
+  assert.deepEqual([await read('room'), await read('calm')], [true, false])
+  await db.slateEvents.insertMany(['guests', 'elsewhere'].map((slateId) => ({ _id: `${slateId}:2`, slateId, revision: 2, source: 'autosave', actor: { kind: 'guest', userId: 'gus' } })))
+  for (const [slateId, want] of [['guests', true], ['teachers', undefined], ['elsewhere', undefined]]) {
+    await projectsCore.moveSlate(person('owner'), `share-${slateId}`, null)
+    const moved = await db.slates.findOne({ _id: slateId }); assert.deepEqual([moved.projectId, moved.classCopy], [null, want], slateId)
   }
 })
 

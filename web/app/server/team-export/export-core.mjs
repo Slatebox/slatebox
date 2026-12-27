@@ -6,6 +6,7 @@
 // the slates whose orgId is the team, and what hangs off those slates. An uploaded file is the
 // team's when a member uploaded it or it is a picture of one of the team's slates; a slate that
 // shows another team's file keeps its address and the file stays where it is.
+import { itemMark } from '../classroom/class-mark.mjs'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { LIMITS, ROSTER_STAYS, STUDENTS_STAY, canonicalJson, contentHash, scrubSecrets, uploadKey, urlsIn } from './format.mjs'
@@ -29,12 +30,13 @@ const jsonBytes = (value) => Buffer.byteLength(JSON.stringify(value), 'utf8')
  *       libraryItems?, libraryVersions? }
  * readFile(key, maxBytes) → Buffer | null: an uploaded file's bytes (null when it is gone).
  * classCopyMark({ slateId } | { shareId }): { classCopy: true } for a class slate or a copy of one: it, and a library item made
- * from it, travel with pictureSearch 'off', as a team that turned the search off does.
+ * from it, travel with pictureSearch 'off', as a team that turned the search off does ('unknown' where nobody can tell).
  * cloudUrl: where uploads are served from. adminClaims: the claim ids a role may be.
  */
 export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, now = Date.now, uberClaim = 'uberMensch', classCopyMark = async () => ({}) }) {
-  const searchOff = async (of) => (await classCopyMark(of))?.classCopy === true && { pictureSearch: 'off' }
-  const itemSearchOff = (item) => (item.fromClassSlate === true ? { pictureSearch: 'off' } : item.sourceShareId && searchOff({ shareId: item.sourceShareId }))
+  const said = (mark) => mark && { pictureSearch: mark === true ? 'off' : 'unknown' }
+  const searchOff = async (of) => said((await classCopyMark(of))?.classCopy)
+  const itemSearchOff = async (item) => said(await itemMark(item, classCopyMark))
   // the team's members, whichever team is each one's current one, as the team sees them (owner by
   // their membership of it); never which other teams they are in (server/teams)
   async function members(orgId) {

@@ -19,6 +19,7 @@
 // A library version is read by everyone (library.get, the gallery, exports), so it holds no answer and no inject: the
 // answers sit in the secrets store and reach the key store of the person who starts the course, where only the
 // course's editors read them.
+import { itemMark } from '../classroom/class-mark.mjs'
 import { tabletopEntry } from './team-tabletops.mjs'
 import { createHash } from 'node:crypto'
 import { BUILTIN_AUTHOR, LIBRARY_LICENSE } from '../../imports/api/common/library-model.mjs'
@@ -433,11 +434,12 @@ export function createCourseStarter({ projectsCore, courses, keys, buildStore, s
     const projectId = made.projectId
     const slates = {}
     try {
+      const ofClass = await itemMark(item)
       for (const step of content.course.path) {
         const own = content.steps[step.stepId]
         const slate = structuredClone(own.slate)
         slate.options = { ...slate.options, name: step.title }
-        const out = await projectsCore.createSlate(principal, projectId, { name: step.title, source: 'library', content: { ...slate, libraryOrigin: origin, ...(item.fromClassSlate === true && { classCopy: true }) } })
+        const out = await projectsCore.createSlate(principal, projectId, { name: step.title, source: 'library', content: { ...slate, libraryOrigin: origin, ...(ofClass && { classCopy: ofClass }) } })
         slates[step.stepId] = { _id: out.slateId, shareId: out.shareId, revision: out.revision, projectId }
       }
       for (const step of content.course.path) {

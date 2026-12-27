@@ -20,6 +20,7 @@ const rule = createOutsideSearch({
   ltiPlatforms: collection('ltiPlatforms'),
   posts: collection('classroomPosts'),
   events: collection('slateEvents'),
+  libraryItems: collection('libraryItems'),
 })
 
 /** Why this person may not search outside from this slate (words for them), or null. */
@@ -39,10 +40,12 @@ export const agentPicturesRefusal = (who) => rule.unasked({ ...who, pictures: no
 export const agentIconsRefusal = (who) => rule.unasked({ ...who, icons: true })
 /** The same for a picture that is made from what stands on the slate (an infographic's hero picture). */
 export const agentMakingRefusal = (who) => rule.unasked({ ...who, making: true })
-/** What a copy of this slate carries: { classCopy: true } when it is a class slate's, else nothing. of: { slateId } or { shareId } */
-export const classCopyMark = async (of) => (await rule.classCopy(of) ? { classCopy: true } : {})
-/** A slate that takes in what was made from a class slate says so from then on. */
-export const markClassCopy = (slateId) => collection('slates').updateOne({ _id: slateId }, { $set: { classCopy: true } })
+/** What a copy of this slate carries: { classCopy } (class-mark.mjs: true or 'unsure'), or nothing. of: { slateId } or { shareId } */
+export const classCopyMark = async (of) => { const classCopy = await rule.classCopy(of); return classCopy ? { classCopy } : {} }
+/** A slate that takes in what carries a mark carries it from then on (unknown never stands in for a class slate's). */
+export const markClassCopy = (slateId, classCopy = true) => collection('slates').updateOne({ _id: slateId, ...(classCopy !== true && { classCopy: { $ne: true } }) }, { $set: { classCopy } })
+/** Before a slate leaves its class: one a guest wrote on carries the mark along. */
+export const keepClassMark = async (slateId) => { if (await rule.guestsWords(slateId)) await markClassCopy(slateId) }
 
 /** The same as a method's refusal: throws where they may not. */
 const refuse = (rule) => async (who) => { // eslint-disable-line no-shadow

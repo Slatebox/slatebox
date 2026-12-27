@@ -571,12 +571,13 @@ test('learn.build.slates: an agent-built course is compiled by the one compiler 
   ])
   const audits = []
   let p1Role = 'editor'
+  const marks = {}
   const builder = createCourseBuilder({
     suggestions, buildStore, projects, slates: w.slates,
     projectsCore: { caller: async (p) => ({ user: { _id: p.userId, isAnonymous: false } }), withRole: async (_who, id) => ({ drive: { _id: id }, role: p1Role }) },
     courses: {}, keys: w.keys, slateIO: {}, request: async () => { throw new Error('no agent request') }, run: async (fn) => fn(),
     audit: { record: async (entry) => audits.push(entry) }, newId: () => 'id', now: () => new Date('2026-12-04T08:00:00Z'), appOrigin: () => 'https://app.test',
-    publisher: w.publisher,
+    publisher: w.publisher, classCopyMark: async ({ slateId }) => (marks[slateId] ? { classCopy: marks[slateId] } : {}),
   })
   const out = await builder.slates(person('olga'), { projectId: 'p1' })
   assert.equal(out.version, 1)
@@ -600,6 +601,11 @@ test('learn.build.slates: an agent-built course is compiled by the one compiler 
   const again = await builder.slates(person('olga'), { projectId: 'p1' })
   assert.equal(again.version, 2)
   assert.notEqual(again.root, out.root, 'a new version gets slates of its own; the earlier ones stay')
+  // a step made from a class slate, or from one nobody can tell this of: every slate of the course says so, for the server alone
+  const madeFrom = async () => { const { version, ...said } = await builder.slates(person('olga'), { projectId: 'p1' }); assert.doesNotMatch(json(said), /classCopy|unsure/); return [...new Set(w.slates.docs.filter((d) => d.options.learn?.itemId === 'project-p1' && d.options.learn.version === version).map((d) => d.classCopy))] }
+  assert.deepEqual(await madeFrom(), [undefined])
+  marks.s2 = 'unsure'; assert.deepEqual(await madeFrom(), ['unsure'])
+  marks.s3 = true; assert.deepEqual(await madeFrom(), [true])
   // only an editor; never a viewer; a course with nothing to play is refused in words
   p1Role = 'viewer'
   await assert.rejects(builder.slates(person('vic'), { projectId: 'p1' }), { status: 403 })

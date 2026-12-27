@@ -40,6 +40,7 @@
 //   { _id, userId, entry: { title, summary, description, course: { title, summary, level, minutes, completion, badge,
 //     recertMonths }, steps, script (the full script: check phrases, verifiedAt and cites still in it) },
 //     minutes, policy: { sensitive: [] }, rubric: { scores } | null, suggested: { topic, tags }, itemId?, publishedAt? }
+import { draftMark, strongest } from '../classroom/class-mark.mjs'
 import { createHash } from 'node:crypto'
 import { BUILTIN_AUTHOR, LIBRARY_LICENSE, libraryError, slugify } from '../../imports/api/common/library-model.mjs'
 import { courseQuality, failingItems, qualityBar, QUALITY_LIMITS, RUBRIC_KEYS, scriptArtifacts, teachItem } from '../../imports/api/common/learn/course-quality.mjs'
@@ -345,7 +346,7 @@ export function createPublicCoursePublisher(deps) {
     const listing = listingOf({ bar, asked: choices.visibility, rubric: draft.rubric, existing, input, changed, now: at() })
     const id = existing?._id || newId()
     // made from a class slate: the course, its slates and every copy of it say so, for the server alone (classroom/outside-search.mjs)
-    const ofClass = (draft.fromClassSlate === true || existing?.fromClassSlate === true) && { fromClassSlate: true }
+    const ofClass = { fromClassSlate: strongest(draftMark(draft), existing?.fromClassSlate) }
     const n = changed ? (existing?.versionCount || 0) + 1 : existing.publishedVersion
     const sources = scriptSources(entry.script).map(({ kind, stepId, value }) => ({ kind, stepId, ...value }))
     if (changed) {
@@ -356,7 +357,7 @@ export function createPublicCoursePublisher(deps) {
       // a course hidden while it is checked: the new version's slates are made private, never readable for a moment
       let published
       try {
-        published = await slates.publish({ compiled, itemId: id, version: n, owner: { userId: principal.userId }, name: entry.title, readable: existing?.status !== 'hidden', classCopy: Boolean(ofClass) })
+        published = await slates.publish({ compiled, itemId: id, version: n, owner: { userId: principal.userId }, name: entry.title, readable: existing?.status !== 'hidden', classCopy: ofClass.fromClassSlate })
       } catch (error) {
         throw drawRefusal(error)
       }

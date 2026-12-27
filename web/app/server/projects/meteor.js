@@ -2,6 +2,7 @@
 // code already holds (host.mjs), the claim of address invitations at sign-in, and the 'projects'
 // publication the sidebar and the project page read. Everything else is in core.mjs, tested without
 // Meteor (scripts/project-core.test.mjs).
+import { keepClassMark } from '../classroom/outside-search-meteor.js'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { MongoInternals } from 'meteor/mongo'
@@ -44,6 +45,7 @@ export const projectsCore = createProjectsCore({
   saveCore: slateSaveCore,
   audit,
   deleteOwnedSlate,
+  keepClassMark,
   hooks: projectsHost.hooks,
   withTransaction: (action) =>
     MongoInternals.defaultRemoteCollectionDriver().mongo.client.withSession((session) => session.withTransaction(() => action(session))),

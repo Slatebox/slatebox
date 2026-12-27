@@ -82,6 +82,8 @@ const owned = (row) => {
   for (const key of OWNERSHIP) delete row[key]
   return row
 }
+// whether pictures are looked for by its words without being asked (classroom/class-mark.mjs)
+const markIn = (d) => (d.pictureSearch === 'off' ? true : d.pictureSearch === 'unknown' && 'unsure')
 const toDate = (value, fallback) => {
   const date = value instanceof Date ? value : new Date(value)
   return Number.isNaN(date.valueOf()) ? fallback : date
@@ -400,7 +402,7 @@ export function createTeamImporter({
           options: { ...options, id, isPrivate: true, isPublic: false, isUnlisted: false },
           importedVisibility: visibility,
           teamImportId: importId,
-          ...(d.pictureSearch === 'off' && { classCopy: true }),
+          ...(markIn(d) && { classCopy: markIn(d) }),
         }
         tell((await createSlate(slate, { kind: 'person', userId: owner }))?.refused)
         await remember('slates', d._id, id)
@@ -633,7 +635,7 @@ export function createTeamImporter({
           authorName: author?.name || '',
           provenance: {},
           ...(sourceShareId && { sourceShareId }),
-          ...(d.pictureSearch === 'off' && { fromClassSlate: true }),
+          fromClassSlate: markIn(d),
           draft: content,
           versionCount: 0,
           counts: { copies: 0, adds: 0, branches: 0 },

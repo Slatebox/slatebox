@@ -12,6 +12,7 @@ import { createShapeService } from '../web/app/server/shapes/shape-service.mjs'
 import { world as courseWorld } from './public-builder-fixture.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
 import { createPictureSearchSwitch } from '../web/app/server/teams/picture-search.mjs'
+import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
 
 const asked = { pictures: [], icons: [], made: [] }
 const PICTURE = { link: 'https://example.org/a.jpg', title: 'A', displayLink: 'example.org', image: { width: 200, height: 100, thumbnailLink: 'https://example.org/t.jpg', contextLink: 'https://example.org' } }
@@ -417,9 +418,59 @@ test('a search nobody typed: none on a class\'s slate, none where a student ever
     db.slateEvents.distinct = async () => { throw new Error('not now') }
     await db.slates.updateOne({ _id: 's6' }, { $set: { revision: 6 } })
     assert.equal(await quiet(() => why('plain')), UNASKED_UNSURE_WORDS)
-    assert.deepEqual(await quiet(() => classCopyMark({ slateId: 's6' })), { classCopy: true }, 'and a copy is marked')
+    await assert.rejects(quiet(() => classCopyMark({ slateId: 's6' })), { status: 503, code: 'try_again' }, 'and nothing is copied: no mark that stays for good')
+    assert.equal((await db.slates.findOne({ _id: 's6' })).classCopy, undefined)
   } finally { db.slateEvents.distinct = distinct }
   assert.equal(await outsideSearchRefusal({ userId: 'tess', shareId: 'in-class' }), null, 'a search a teacher types stays')
+})
+
+test('a slate made from something else before the log said whether that was a class\'s: no picture nobody typed, its icons stay', async () => {
+  const actor = { kind: 'person', userId: 'tess' }
+  const core = createSlateSaveCore({ slates: db.slates, events: db.slateEvents })
+  const why = (shareId) => agentPicturesRefusal({ userId: 'tess', shareId })
+  let n = 0
+  // rows: [revision, source, what the row says more]
+  const made = async (rows, more = {}) => {
+    const id = `old${(n += 1)}`
+    await db.slates.insertOne({ _id: id, shareId: id, userId: 'tess', orgId: 'other-team', revision: 9, options: { id, name: 'S' }, ...more })
+    for (const [revision, source, says] of rows) await db.slateEvents.insertOne({ _id: `${id}:${revision}`, slateId: id, revision, source, actor, ...says })
+    return id
+  }
+  for (const source of ['copy', 'library', 'infographic', 'learn-build', 'learn-publish', 'import']) {
+    const old = await made([[1, source]])
+    assert.equal(await why(old), UNASKED_CLASS_WORDS, source)
+    assert.equal(await agentIconsRefusal({ userId: 'tess', shareId: old }), null, 'icons stay'); assert.equal(await outsideSearchRefusal({ userId: 'tess', shareId: old }), null, 'a search somebody types stays')
+    // and a copy of it is no more known than it is, never taken for a class slate's
+    assert.deepEqual(await classCopyMark({ slateId: old }), { classCopy: 'unsure' })
+    // the same maker today: its row says it was asked
+    await core.create({ row: { _id: `new-${source}`, shareId: `new-${source}`, userId: 'tess', nodes: [], options: { name: 'S' } }, actor, source })
+    assert.equal(await why(`new-${source}`), null, `${source}, now`); assert.deepEqual(await classCopyMark({ slateId: `new-${source}` }), {})
+  }
+  const later = await made([[1, 'create'], [2, 'library']])
+  assert.equal(await why(later), UNASKED_CLASS_WORDS, 'a component added later')
+  for (const rows of [[], [[1, 'create'], [2, 'autosave']], [[1, 'mermaid'], [2, 'operations']]]) assert.equal(await why(await made(rows)), null, `their own: ${JSON.stringify(rows)}`)
+  // a copy whose first row is gone, and one of something of Slatebox's own
+  await db.libraryItems.insertMany([{ _id: 'own', origin: 'builtin' }, { _id: 'theirs', origin: 'user' }])
+  for (const [rows, itemId, want] of [[[], 'theirs', UNASKED_CLASS_WORDS], [[], 'own', null], [[[1, 'library']], 'own', null], [[[1, 'library'], [2, 'library']], 'own', UNASKED_CLASS_WORDS], [[[1, 'copy']], 'own', UNASKED_CLASS_WORDS], [[[1, 'library']], 'theirs', UNASKED_CLASS_WORDS]]) {
+    assert.equal(await why(await made(rows, { libraryOrigin: { itemId } })), want, JSON.stringify([rows, itemId]))
+  }
+  assert.equal(await why(await made([], { teamImportId: 'i1' })), UNASKED_CLASS_WORDS)
+  assert.equal(await why(await made([[1, 'create']], { classCopy: 'unsure' })), UNASKED_CLASS_WORDS)
+  // asked once for a slate, by the log's index, and by nobody who typed their search
+  const { find } = db.slateEvents, asked = []
+  db.slateEvents.find = (selector, ...rest) => { asked.push(selector); return find(selector, ...rest) }
+  try {
+    const old = await made([[1, 'copy']])
+    await outsideSearchRefusal({ userId: 'tess', shareId: old }); await agentIconsRefusal({ userId: 'tess', shareId: old }); assert.equal(asked.length, 0)
+    for (let i = 0; i < 4; i += 1) await why(old)
+    assert.deepEqual(asked.map((one) => one.slateId), [old])
+    db.slateEvents.find = () => { throw new Error('not now') }
+    const other = await made([[1, 'create']])
+    assert.equal(await quiet(() => why(other)), UNASKED_UNSURE_WORDS); await assert.rejects(quiet(() => classCopyMark({ slateId: other })), { code: 'try_again' })
+    db.slateEvents.find = find
+    assert.equal(await why(other), null, 'a moment later it is asked again')
+  } finally { db.slateEvents.find = find }
+  for (const words of [UNASKED_CLASS_WORDS, UNASKED_UNSURE_WORDS]) assert.doesNotMatch(words, /class|student|school/i)
 })
 
 // Both switches for the open collections do not matter here: the rule holds always, Google's search included. A class slate's notes

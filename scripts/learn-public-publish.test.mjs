@@ -116,14 +116,14 @@ test('the published course IS compileCourse() slates: real slate docs the author
 })
 
 test('a course made from a class slate: the course and every slate of it say so, also when it is published again; another one does not', async () => {
-  for (const want of [true, undefined]) {
-    const w = world({ drafts: [{ ...fixtureDraft('ann'), ...(want && { fromClassSlate: true }) }] })
+  for (const want of [true, 'unsure', undefined]) {
+    const w = world({ drafts: [{ ...fixtureDraft('ann'), ...(want && { fromClassSlate: want }) }] })
     const out = await w.publisher.publish(ANN, { draftId: 'draft-ann' })
     assert.doesNotMatch(JSON.stringify(out), /fromClassSlate|classCopy/)
-    assert.equal((await w.items.findOne({ _id: out.itemId })).fromClassSlate, want)
+    assert.equal((await w.items.findOne({ _id: out.itemId })).fromClassSlate, want ?? false)
     const rows = await w.course.slates.find({}).toArray()
     assert.ok(rows.length); assert.deepEqual([...new Set(rows.map((row) => row.classCopy))], [want])
-    await w.publisher.publish(ANN, { draftId: 'draft-ann' }); assert.equal((await w.items.findOne({ _id: out.itemId })).fromClassSlate, want)
+    await w.publisher.publish(ANN, { draftId: 'draft-ann' }); assert.equal((await w.items.findOne({ _id: out.itemId })).fromClassSlate, want ?? false)
   }
 })
 

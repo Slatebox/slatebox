@@ -21,6 +21,7 @@
 //
 // The write is one conditional update on the revision the core read, so the touch record and
 // the content change together; a concurrent save makes the core read again and rebuild.
+import { askedRow } from './classroom/class-mark.mjs'
 import { createHash } from 'node:crypto'
 import { SEARCH_FIELDS, searchDescription, searchFieldsOf, searchName, searchText } from './slate-search-fields.mjs'
 import { moveAnnotation } from './workshop-move-log.mjs'
@@ -518,7 +519,7 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
         let moved = {}
         try { moved = moveAnnotation(current, set, actor?.userId ?? null) } catch { /* Not a board the log can read. */ }
         await append(
-          { _id: `${slateId}:${next}`, slateId, revision: next, at, source, actor: actorRow(actor), notes, properties: diff.properties, fields: diff.fields, ...(saves.length && { saves }), ...moved },
+          { _id: `${slateId}:${next}`, slateId, revision: next, at, source, ...askedRow(source), actor: actorRow(actor), notes, properties: diff.properties, fields: diff.fields, ...(saves.length && { saves }), ...moved },
           session
         )
         if (touchedSomething || Object.keys(inc).length) await told({ kind: 'saved', slate: current, set, actor, source, notes, fields: diff.fields, session })
@@ -559,7 +560,7 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
     }
     await append(
       {
-        _id: `${doc._id}:1`, slateId: doc._id, revision: 1, at, source, actor: actorRow(actor),
+        _id: `${doc._id}:1`, slateId: doc._id, revision: 1, at, source, ...askedRow(source), actor: actorRow(actor),
         notes: [...byId(doc.nodes).keys()], fields: [],
       },
       session

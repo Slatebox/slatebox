@@ -160,6 +160,41 @@ test('apply_course_suggestion and undo_course_suggestion round-trip: the project
   await assert.rejects(t.run(t.person('ana'), 'learn.build.undo', { suggestionId: proposed.suggestionId }), { status: 409, code: 'not_applied' })
 })
 
+test('a course made from a class slate: every step and moment slate says so, for the server alone; one made from another does not', async () => {
+  const w = {}
+  const classCopyMark = async ({ slateId }) => { const { classCopy } = await w.t.w.slates.findOne({ _id: slateId }); return classCopy ? { classCopy } : {} }
+  const readSlateSource = async (principal, shareId) => ({ ok: true, text: '# Notes', title: 'Notes', address: `${ORIGIN}/canvas/${shareId}`, notes: [], modules: [], children: [], classCopy: { classslate: true, oldcopy: 'unsure' }[shareId] ?? false })
+  const t = w.t = await learnWorld({ classCopyMark, readSlateSource })
+  const ana = t.person('ana')
+  const drive = await t.run(ana, 'projects.create', { name: 'AI' })
+  const said = []
+  const outline = async (slateId, later) => {
+    t.answers.push(toolAnswer(OUTLINE))
+    const proposed = await t.run(ana, 'learn.build.propose', { projectId: drive.projectId, ...(slateId ? { slateId } : { topic: 'AI' }) })
+    await later?.(proposed.suggestionId)
+    const kept = await t.run(ana, 'learn.build.apply', { suggestionId: proposed.suggestionId })
+    said.push(proposed, kept, await t.run(ana, 'learn.build.list', { projectId: drive.projectId }))
+    const { applied } = await t.suggestions.findOne({ _id: proposed.suggestionId })
+    // a lesson drafted afterwards: its moments are slates too
+    const { stepId } = applied.steps.find((step) => step.ref === 'imagenet')
+    t.answers.push(toolAnswer({ notes: [{ text: 'A deep network won.', factIds: [`${stepId}-f1`] }], moments: [{ title: 'Why GPUs mattered', text: 'Days, not months.', factIds: [`${stepId}-f1`] }] }))
+    const lesson = await t.run(ana, 'learn.build.draftStep', { projectId: drive.projectId, stepId })
+    const { applied: added } = await t.run(ana, 'learn.build.apply', { suggestionId: lesson.suggestionId })
+    said.push(lesson, added)
+    const marks = await Promise.all([...applied.steps, ...added.added].map(async ({ shareId }) => (await t.w.slates.findOne({ shareId })).classCopy))
+    assert.equal(marks.length, OUTLINE.modules[0].steps.length + 1)
+    return [...new Set(marks)]
+  }
+  assert.deepEqual(await outline('plainslate'), [undefined])
+  assert.deepEqual(await outline('oldcopy'), ['unsure'])
+  assert.deepEqual(await outline('classslate'), [true])
+  // another outline into the same course: its own steps are what they are
+  assert.deepEqual(await outline(null), [undefined])
+  // an outline proposed before outlines kept it
+  assert.deepEqual(await outline('plainslate', (_id) => t.suggestions.updateOne({ _id }, { $unset: { classCopy: '' } })), ['unsure'])
+  assert.doesNotMatch(JSON.stringify(said), /classCopy|unsure/)
+})
+
 test('an outline with no project makes one when kept; its undo takes the project away while it holds nothing else', async () => {
   const t = await learnWorld()
   t.answers.push(toolAnswer(OUTLINE))

@@ -56,7 +56,7 @@ function applier(slate, plan) {
 // strict: the stores as the server keeps them (a save names the revision it was made on and is refused on any other;
 // a run receipt is unique per token and key), and the registry's own idempotency record.
 // apply: the engine's applier to use (default the stand-in above); relayout: the compiler's re-layout to use.
-function world({ answers = [], suggestions = false, slateOptions = {}, nodes = [], priced = null, strict = false, direct = false, paused = false, apply = applier, relayout = null, classSlates = [] } = {}) {
+function world({ answers = [], suggestions = false, slateOptions = {}, nodes = [], priced = null, strict = false, direct = false, paused = false, apply = applier, relayout = null, classSlates = [], classMark = true } = {}) {
   const slate = { _id: 'slate-1', shareId: 'board', userId: ANA, revision: 3, options: { name: 'Board', ...slateOptions }, nodes }
   const other = { _id: 'slate-2', shareId: 'other', userId: ANA, revision: 1, options: { name: 'Other' }, nodes: [] }
   const marked = []
@@ -97,8 +97,8 @@ function world({ answers = [], suggestions = false, slateOptions = {}, nodes = [
     newId: () => 'slateid',
     appOrigin: () => 'https://app.example',
     resolveSlateForUser: async (shareId, userId) => (shareId === 'board' ? { slate, canEdit: userId === ANA } : shareId === 'other' ? { slate: other, canEdit: userId === ANA } : null),
-    classCopyMark: async ({ slateId }) => (classSlates.includes(slateId) ? { classCopy: true } : {}),
-    markClassCopy: async (slateId) => { marked.push(slateId) },
+    classCopyMark: async ({ slateId }) => (classSlates.includes(slateId) ? { classCopy: classMark } : {}),
+    markClassCopy: async (slateId, mark) => { marked.push(slateId, mark) },
     authorizeTokenForSlate: async (_token, shareId) => (shareId === 'board' ? { slate, authorized: true, access: { canEdit: true } } : { slate: null, authorized: false }),
     saveCore: {
       create: async ({ row, source }) => { made.push({ row, source }); return { revision: 1 } },
@@ -162,17 +162,17 @@ test('plan: the fact sheet, the numbers to ask about, three looks; kept for crea
 
 test('an infographic planned from the notes of a class slate: the slate it lands on says so, for the server alone; planned from anything else, it does not', async () => {
   const notes = [{ options: { id: 'a', text: SURVEY } }]
-  for (const [classSlates, input, want] of [[['slate-1'], { shareId: 'board', fromSlate: true }, true], [[], { shareId: 'board', fromSlate: true }, undefined], [['slate-1'], { shareId: 'board', text: SURVEY }, undefined]]) {
-    const w = world({ answers: [sheetAnswer, planAnswer()], nodes: notes, classSlates })
+  for (const classMark of [true, 'unsure']) for (const [classSlates, input, of] of [[['slate-1'], { shareId: 'board', fromSlate: true }, true], [[], { shareId: 'board', fromSlate: true }, undefined], [['slate-1'], { shareId: 'board', text: SURVEY }, undefined]]) {
+    const w = world({ answers: [sheetAnswer, planAnswer()], nodes: notes, classSlates, classMark }), want = of && classMark
     const { body: plan } = await w.registry.run(ana, 'infographics.plan', input)
     const create = async (more) => (await w.registry.run(ana, 'infographics.create', { planId: plan.planId, approve: ['f1', 'f2', 'f3', 'f4'], ...more })).body
     const out = await create({})
     assert.equal(w.made[0].row.classCopy, want)
     assert.doesNotMatch(JSON.stringify([plan, out]), /ofClassSlate|classCopy/)
     await create({ shareId: 'other', mode: 'preview' }); assert.deepEqual(w.marked, [])
-    await create({ shareId: 'other' }); assert.deepEqual(w.marked, want ? ['slate-2'] : [])
+    await create({ shareId: 'other' }); assert.deepEqual(w.marked, want ? ['slate-2', want] : [])
     // back on the class slate itself there is nothing to say
-    await create({ shareId: 'board' }); assert.deepEqual(w.marked, want ? ['slate-2'] : [])
+    await create({ shareId: 'board' }); assert.deepEqual(w.marked, want ? ['slate-2', want] : [])
   }
 })
 

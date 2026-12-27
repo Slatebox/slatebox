@@ -11,11 +11,14 @@
 //   5. everyone else may, as before
 // A search nobody typed (the icons and pictures the agent looks for, for a drawing or a presentation) has one rule more: none on a
 // class slate, nor where a student ever edited the slate, nor on a copy of such a slate, whoever asks (unasked). It takes its
-// words from the notes, and those may be a student's. An infographic's hero picture is under it too: its prompt is written from the
+// words from the notes, and those may be a student's. Nor does it look for pictures on a slate made from something else before the
+// save log said whether that was a class's (originUnknown); its icons stay. An infographic's hero picture is under it too: its prompt is written from the
 // slate, so on a class slate it keeps its drawn one.
 // Built-in shapes and icons call nobody and stay for everyone. Pure: outside-search-meteor.js gives the collections.
 import { isStudentAccount, isStudentAnywhere, STUDENT_LOCKS } from '../../imports/api/common/classroom.mjs'
 import { isClassesTeam } from '../teams/classes-team.mjs'
+import { problem } from '../actions/errors.mjs'
+import { MADE_FROM } from './class-mark.mjs'
 
 export const CLASS_SLATE_WORDS = 'Searching for pictures and icons is off on class slates. Use the built-in shapes and icons.'
 export const STUDENT_PICTURE_WORDS = 'Searching for pictures is off for students. Upload a picture instead.'
@@ -26,8 +29,8 @@ export const TEAM_SLATE_OFF_WORDS = 'Picture and icon search is off on this team
 /** The code a refusal goes out with, by its words. */
 export const refusalCode = (words) => ([TEAM_OFF_WORDS, TEAM_SLATE_OFF_WORDS].includes(words) ? 'team_blocked' : 'classroom_blocked')
 
-export const UNASKED_CLASS_WORDS = 'I don\'t add found pictures on class slates. You can search for one yourself.'
-export const UNASKED_UNSURE_WORDS = 'I can\'t tell whether this is a class slate, so I didn\'t look for pictures. You can search for one yourself.'
+export const UNASKED_CLASS_WORDS = 'I didn\'t look for pictures here. You can search for one yourself.'
+export const UNASKED_UNSURE_WORDS = 'I couldn\'t check this slate just now, so I didn\'t look for pictures. You can search for one yourself.'
 // (an agent outside that names none, or one that is not there)
 export const UNASKED_NO_SLATE_WORDS = 'Say which slate the pictures are for (shareId): class slates have none.'
 export const DECK_SLATE_GONE_WORDS = 'This slate is no longer here, so I didn\'t look for another picture.'
@@ -42,7 +45,7 @@ const UNASKED = Object.freeze({
   making: { inClass: CLASS_SLATE_MAKING_WORDS, unsure: UNASKED_MAKING_UNSURE_WORDS, none: UNASKED_MAKING_UNSURE_WORDS },
 })
 
-const SLATE = { projection: { shareId: 1, userId: 1, orgId: 1, projectId: 1, revision: 1, studentTouched: 1, classCopy: 1 } }
+const SLATE = { projection: { shareId: 1, userId: 1, orgId: 1, projectId: 1, revision: 1, studentTouched: 1, classCopy: 1, 'libraryOrigin.itemId': 1, teamImportId: 1 } }
 
 /**
  * → { refusal({ userId, shareId, making, pictures }) } the words that say why this person may not, or null. shareId: what the slate's
@@ -53,10 +56,12 @@ const SLATE = { projection: { shareId: 1, userId: 1, orgId: 1, projectId: 1, rev
  * { unasked({ userId, shareId, pictures, icons, outside }) } the same for a search nobody typed. Whatever cannot be told is a no.
  *   icons, making: for icons, or a picture that is made (an infographic's), not for found pictures. outside: an agent outside the app asks, which may name any slate.
  *   deck: for a presentation that is there already, so its slate was saved once: none there is a slate that is gone.
- * { classCopy({ slateId, shareId }) } whether a copy of this slate is marked as one of a class slate (its classCopy, the server's
- *   alone); when it cannot be told, it is.
+ *   libraryItems   the library's items
+ * { classCopy({ slateId, shareId }) } what a copy of this slate carries (class-mark.mjs): true, 'unsure' or false. When it cannot be
+ *   read just now it throws (try_again): nothing is copied, and nothing wrong is kept for good.
+ * { guestsWords(slateId) } whether a guest wrote on it while it is a class's: out of the class nobody could tell any more.
  */
-export function createOutsideSearch({ users, slates, slateAccess, projects, organizations, ltiPlatforms = null, posts = null, events = null }) {
+export function createOutsideSearch({ users, slates, slateAccess, projects, organizations, ltiPlatforms = null, posts = null, events = null, libraryItems = null }) {
   // The slate an address names, as the canvas reads it (common/slate-open-role.mjs): its share id, its name or an invitation.
   async function slateAt(key) {
     const slate = await slates.findOne({ $or: [{ shareId: key }, { 'options.url_name': key }] }, SLATE)
@@ -115,6 +120,26 @@ export function createOutsideSearch({ users, slates, slateAccess, projects, orga
     const people = await editorsOf(slate)
     return people.length > 0 && Boolean(await users.findOne({ _id: { $in: people }, $or: [{ 'classroom.student': true }, { 'teams.role': 'student' }] }, { projection: { _id: 1 } }))
   }
+  // Whether it was made from something else, or took something in, that nobody can tell a class slate's from any other's: rows of
+  // the save log written before that was asked (class-mark.mjs), or a copy whose first row is gone. Read by the log's index, once
+  // a minute at most for a slate; an unknown one stays so.
+  const origins = new Map()
+  async function originUnknown(slate) {
+    if (slate.classCopy === 'unsure') return true
+    const kept = origins.get(slate._id)
+    if (kept && Date.now() < kept.until) return kept.unknown
+    let rows = await events.find({ slateId: slate._id, source: { $in: MADE_FROM }, classChecked: { $ne: true } }, { projection: { revision: 1, source: 1 }, limit: 2 }).toArray()
+    const from = slate.libraryOrigin?.itemId
+    if (!rows.length && (from || slate.teamImportId) && !(await events.findOne({ slateId: slate._id, revision: 1 }, { projection: { _id: 1 } }))) rows = [{ revision: 1, source: 'library' }]
+    // (a copy of something of Slatebox's own, and nothing else: nobody's words)
+    const own = rows.length === 1 && rows[0].revision === 1 && rows[0].source === 'library' && from && !slate.teamImportId
+      && Boolean(await libraryItems?.findOne({ _id: from, origin: 'builtin' }, { projection: { _id: 1 } }))
+    const unknown = rows.length > 0 && !own
+    origins.delete(slate._id)
+    origins.set(slate._id, { unknown, until: unknown ? Infinity : Date.now() + 60_000 })
+    if (origins.size > 500) origins.delete(origins.keys().next().value)
+    return unknown
+  }
   const holdsStudentsWords = async (slate) => slate.classCopy === true || await onClassSlate(slate) || studentEdited(slate)
 
   const rule = {
@@ -132,7 +157,8 @@ export function createOutsideSearch({ users, slates, slateAccess, projects, orga
         const slate = await slateAt(shareId)
         // in the app it is a slate not saved yet: nobody but whoever asks has written on it
         if (!slate) return deck ? DECK_SLATE_GONE_WORDS : outside ? say.none : null
-        return await holdsStudentsWords(slate) ? say.inClass : null
+        if (await holdsStudentsWords(slate)) return say.inClass
+        return !icons && !making && await originUnknown(slate) ? say.inClass : null
       } catch (error) {
         console.error('[outside-search]', error?.message)
         return say.unsure
@@ -142,11 +168,17 @@ export function createOutsideSearch({ users, slates, slateAccess, projects, orga
       if (!slateId && !shareId) return false
       try {
         const slate = await slates.findOne(slateId ? { _id: slateId } : { shareId }, SLATE)
-        return Boolean(slate && await holdsStudentsWords(slate))
+        // (one that is gone: nobody can tell any more)
+        if (!slate) return 'unsure'
+        return await holdsStudentsWords(slate) || (await originUnknown(slate) && 'unsure')
       } catch (error) {
         console.error('[outside-search]', error?.message)
-        return true
+        throw problem(503, 'try_again', 'This slate could not be read just now. Try again in a moment.')
       }
+    },
+    async guestsWords(slateId) {
+      const slate = await slates.findOne({ _id: slateId }, SLATE)
+      return Boolean(slate && slate.classCopy !== true && await onClassSlate(slate) && await events.findOne({ slateId, 'actor.kind': 'guest' }, { projection: { _id: 1 } }))
     },
     async refusal({ userId, shareId, making = false, pictures = false } = {}) {
       const user = typeof userId === 'string' && userId

@@ -29,10 +29,12 @@
 //   slateIO        { addNotes(principal, slate, items), setBoard(principal, slate, workshop), restore(principal, slate, snapshot),
 //                    remove(principal, slate), setParent(childShareId, parentShareId), present?(principal, slate) }
 //   readSource     (url, principal) → { ok, text, address, reason? }   a named site, read as outside data
+//   classCopyMark  ({ slateId }) → { classCopy? }: what is made from this slate carries (classroom/class-mark.mjs)
 //   readSlateSource (principal, shareId) → slate-source.mjs slateCourseSource() | null   a slate the person may open,
 //                  with the child slates its drill links open that they may open too (make a course from a slate)
 //   request, run   the model call (feature course-build) and the meter
 //   publisher      course-publish.mjs createCoursePublisher (learn.build.slates); without one, slates is not available
+import { strongest } from '../classroom/class-mark.mjs'
 import { problem } from '../actions/errors.mjs'
 import { citeNoteFacts, TOO_MANY_FOR_A_COURSE } from './slate-source.mjs'
 import { atLeast } from '../../imports/api/common/project-roles.mjs'
@@ -201,7 +203,7 @@ const asProblem = (error) => (error instanceof BuildError || error?.name === 'Le
   : error)
 
 export function createCourseBuilder({
-  suggestions, buildStore, projects, slates, projectsCore, courses, keys, slateIO, readSource = null, readSlateSource = null,
+  suggestions, buildStore, projects, slates, projectsCore, courses, keys, slateIO, readSource = null, readSlateSource = null, classCopyMark = null,
   request, run, audit = { record: async () => null }, newId, now = () => new Date(), appOrigin = () => '', publisher = null,
 }) {
   const record = (entry) => Promise.resolve(audit.record(entry)).catch(() => null)
@@ -379,7 +381,8 @@ export function createCourseBuilder({
       let outline = cleanOutline(readToolInput(asked.response, ['modules', 'title']), { minutes: input.minutes, audience: input.audience })
       // from a slate: each fact that cites a note keeps that note's id, so its exhibit points back at the real note
       if (slate) outline = { ...citeNoteFacts(outline, slate, appOrigin()).outline, from: { kind: 'slate', shareId: slateId, address: slate.address } }
-      await suggestions.updateOne({ _id: id }, { $set: { status: 'proposed', outline, usage } })
+      // (kept beside the outline, for the server alone: the slates made from it carry it)
+      await suggestions.updateOne({ _id: id }, { $set: { status: 'proposed', outline, usage, ...(slate && { classCopy: strongest(slate.classCopy) }) } })
       return view(await suggestions.findOne({ _id: id }))
     } catch (error) {
       await failed(id, error, usage)
@@ -455,9 +458,11 @@ export function createCourseBuilder({
     const prior = drive?.course ? structuredClone(drive.course) : null
     const priorBuild = await buildStore.findOne({ _id: driveId })
     const made = []
+    // (an outline made from a slate before outlines kept it: unknown)
+    const mark = row.classCopy ?? (row.outline.from?.kind === 'slate' ? 'unsure' : false)
     try {
       for (const step of steps) {
-        const slate = await projectsCore.createSlate(principal, driveId, { name: step.title, source: 'learn-build' })
+        const slate = await projectsCore.createSlate(principal, driveId, { name: step.title, source: 'learn-build', ...(mark && { content: { classCopy: mark } }) })
         made.push({ ref: step.ref, slateId: slate.slateId, shareId: slate.shareId })
       }
       const { path, stepIds } = outlinePath(steps, Object.fromEntries(made.map((item) => [item.ref, item.slateId])), (prior?.path || []).map((step) => step.stepId))
@@ -660,8 +665,9 @@ export function createCourseBuilder({
   // slate, and a drill-in step under the step. → [{ stepId, slateId, shareId, title, when }]
   async function makeMoments(principal, ctx, moments, taken) {
     const out = []
+    const mark = moments.length ? (await classCopyMark?.({ slateId: ctx.slate._id }))?.classCopy : false
     for (const [i, moment] of moments.entries()) {
-      const made = await projectsCore.createSlate(principal, ctx.drive._id, { name: moment.title, source: 'learn-build' })
+      const made = await projectsCore.createSlate(principal, ctx.drive._id, { name: moment.title, source: 'learn-build', ...(mark && { content: { classCopy: mark } }) })
       const child = await slates.findOne({ _id: made.slateId })
       let stepId = `${ctx.step.stepId}-m${i + 1}`.slice(0, 64)
       for (let n = 2; taken.has(stepId); n += 1) stepId = `${ctx.step.stepId}-m${i + 1}-${n}`.slice(0, 64)
@@ -838,7 +844,7 @@ export function createCourseBuilder({
     }
     const version = (Number(build.slates?.version) || 0) + 1
     const owner = { userId: drive.ownerId, ...(drive.orgId && { orgId: drive.orgId }) }
-    const published = await publisher.publish({ compiled, itemId: courseItemOf(drive._id), version, owner, name: drive.course.title, readable: true })
+    const published = await publisher.publish({ compiled, itemId: courseItemOf(drive._id), version, owner, name: drive.course.title, readable: true, classCopy: await courseMark(drive.course) })
     const stats = { slates: compiled.stats.slates.map(({ key, notes, boards, steps }) => ({ key, notes, boards, steps })), split: compiled.stats.split }
     await buildStore.updateOne(
       { _id: drive._id },
@@ -855,6 +861,13 @@ export function createCourseBuilder({
   /** What the course's build record keeps for an exercise step (its injects stay here until a session reveals them). */
   async function exerciseOf(driveId, stepId) {
     return (await readBuild(driveId)).steps?.[stepId]?.exercise || null
+  }
+
+  /** What the course's slates carry: what its steps' slates do. */
+  async function courseMark(course) {
+    let mark = false
+    for (const step of course.path || []) if (step.slateId) mark = strongest(mark, (await classCopyMark?.({ slateId: step.slateId }))?.classCopy)
+    return mark
   }
 
   return Object.freeze({ propose, list, apply, discard, undo, draftStep, revise, review, slates: courseSlates, exerciseOf, factsFor, view })

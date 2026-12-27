@@ -183,6 +183,8 @@ export function createProjectsCore({
   saveCore = null,
   audit = { record: async () => null },
   deleteOwnedSlate = async () => {},
+  // a slate about to leave its project keeps what only its class told (classroom/outside-search-meteor.js keepClassMark)
+  keepClassMark = async () => {},
   hooks = { deleted: [], accessLost: [], holds: [] },
   withTransaction = (fn) => fn(undefined),
   hasClaim = async () => false,
@@ -478,6 +480,7 @@ export function createProjectsCore({
     const { ids, own, others } = await driveDeletion(drive)
     // The owner's slates first, each by the Slates page's delete (its sharing, comments and log entry).
     for (const slate of own) await deleteOwnedSlate(slate)
+    for (const slate of others) await keepClassMark(slate._id)
     await withTransaction(async (session) => {
       if (others.length) await slates.updateMany({ projectId: { $in: ids } }, { $set: { projectId: null }, $inc: { sharingRevision: 1 } }, { session })
       await projectAccess.deleteMany({ projectId: drive._id }, { session })
@@ -824,6 +827,7 @@ export function createProjectsCore({
       throw problem(409, 'course_step', `This slate is ${steps.length === 1 ? 'a step' : steps.length + ' steps'} of the course "${course.title}". Moving it out of the project takes ${steps.length === 1 ? 'that step' : 'those steps'} out of the course. Move it with removeCourseStep to go ahead.`,
         { details: { course: course.title, steps: steps.map((step) => ({ stepId: step.stepId, kind: step.kind, title: step.title || '' })) } })
     }
+    if (leaving) await keepClassMark(slate._id)
     const result = await slates.updateOne({ _id: slate._id, projectId: from }, { $set: { projectId: to }, $inc: { sharingRevision: 1 } })
     if (result && result.matchedCount === 0) throw problem(409, 'slate_changed', 'The slate moved while this was asked. Retry.')
     await record(movedEntry(slate, from, to, fromDrive, toDrive))
@@ -1151,7 +1155,9 @@ export function createProjectsCore({
     }
     const takeOutside = async (drive) => {
       const ids = (await driveTree(drive._id)).map((row) => row._id)
-      await slates.updateMany({ projectId: { $in: ids }, userId, orgId: { $ne: orgId } }, { $set: { projectId: null }, $inc: { sharingRevision: 1 } })
+      const theirs = { projectId: { $in: ids }, userId, orgId: { $ne: orgId } }
+      for (const slate of await slates.find(theirs, { projection: { _id: 1 } }).toArray()) await keepClassMark(slate._id)
+      await slates.updateMany(theirs, { $set: { projectId: null }, $inc: { sharingRevision: 1 } })
     }
     const owned = await projects.find({ ownerId: userId, parentId: null, orgId }).toArray()
     let handedOver = 0

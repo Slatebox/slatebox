@@ -65,7 +65,7 @@ export default function SharedWorkshopRoom({ shareId }) {
   }
   async function openCopy() {
     if (copyRequest.current?.revision !== room.revision) copyRequest.current = { id: Random.id(), revision: room.revision }
-    const copy = await Meteor.callAsync('workshops.saveCanvas', room.model, copyRequest.current.id)
+    const copy = await Meteor.callAsync('workshops.saveCanvas', room.model, copyRequest.current.id, shareId)
     navigate('/canvas/' + copy)
   }
   return <main className="workshops" data-mode={mode === 'system' ? systemMode : mode}>
