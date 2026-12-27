@@ -13,13 +13,23 @@ release's highlights.
 
 ## [Unreleased]
 
-- New installs get Slatebox 2.83.1 (`ghcr.io/slatebox/slatebox@sha256:97fe1f74…`, built and signed by GitHub from the
-  v2.83.1 tag), in place of 2.82.0. Its settings and commands are the same.
+## [0.9.26] - 2026-12-27
 
 ### Highlights
 
+- New installs get Slatebox 2.83.1 (`ghcr.io/slatebox/slatebox@sha256:97fe1f74…`, built and signed by GitHub from the
+  v2.83.1 tag), in place of 2.82.0. Its settings and commands are the same.
+
+#### Highlights
+
 - `slatebox status` names the backup an upgrade made as the last backup too. Where it finds none, it says in which folder it
   looked, as `slatebox backup --to` can write anywhere.
+
+### Fixed
+
+- **slatebox:** status names the backup an upgrade made, and says where it looked when it finds none ([b47e6749](https://github.com/Slatebox/slatebox/commit/b47e6749b55c22bcec0abaae936d1f52f3547156))
+- **team-export:** the page, the docs and the command say what a team's file does not hold ([40c3a9bf](https://github.com/Slatebox/slatebox/commit/40c3a9bf0e7d483bc506555ff5722dd3a4219b98))
+- **slatebox:** install the signed 2.83.1 image ([2a58c20b](https://github.com/Slatebox/slatebox/commit/2a58c20b624bad3b08e9e65a3e728bd0bf18cf33))
 
 ## [0.9.25] - 2026-12-27
 
@@ -1120,7 +1130,8 @@ First release of `npx slatebox`. Installs the self-host image 0.1.0, pinned by d
 
 _Not tagged:_ `0.0.0-stage` (2026-11-24) only reserved the package name on npm.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.25...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.26...HEAD
+[0.9.26]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.25...slatebox%400.9.26
 [0.9.25]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.24...slatebox%400.9.25
 [0.9.24]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.23...slatebox%400.9.24
 [0.9.23]: https://github.com/Slatebox/slatebox/compare/slatebox%400.9.22...slatebox%400.9.23
