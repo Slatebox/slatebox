@@ -326,10 +326,10 @@ async function withWords(picture, pictures, pages, drawn, { render, deadline, no
   }
   const words = await wordsOfPages(picture, pages, { linkOf, pause, draw: async (looks, take) => {
     let waiting = [] // (no more than one sheet and one drawing: a photo in the slate is in every one of them)
-    for (const [index, { picture: shown, frame, width, height }] of looks.entries()) {
+    for (const [index, { picture: shown, frame, width, height, svg }] of looks.entries()) {
       if (!(until - now() > 500)) break
       try {
-        waiting.push({ index, width, height, svg: await slateSvgInTime(shown, { frame, width, height, over }, { deadline: until, now, maxBytes: MAX_DRAWN_BYTES, pause }) })
+        waiting.push({ index, width, height, svg: svg?.() ?? await slateSvgInTime(shown, { frame, width, height, over }, { deadline: until, now, maxBytes: MAX_DRAWN_BYTES, pause }) })
       } catch { continue }
       const [full, next] = sheetsOf(waiting, { mostBytes })
       if (next) { waiting = next.at; await takeSheet(full, take) }

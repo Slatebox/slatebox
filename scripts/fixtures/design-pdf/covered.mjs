@@ -30,3 +30,26 @@ export const told = (pages) => {
   const words = pages.flatMap(({ runs }) => runs.map(({ text }) => text)).filter((text) => text.trim())
   return [words.filter((text) => text.startsWith('Shown')).length, words.filter((text) => text.startsWith('Hidden'))]
 }
+
+// Lines written without spaces, and long words: a card over their first, middle or last third.
+export const LINES = {
+  Chinese: '春天花園計劃由我們全部同學完成', Japanese: '新しい庭のけいかくは来週はじまります', Thai: 'แผนงานสวนใหม่เริ่มสัปดาห์หน้า',
+  'Japanese and Latin': '新機能Slatebox公開は来週', 'an address': 'plan.example.com/budget-2027/yours', 'a German word': 'Donaudampfschifffahrtsgesellschaft',
+}
+const lettersIn = (text) => Array.from(new Intl.Segmenter().segment(text), ({ segment }) => segment)
+/**
+ * Three notes of a line, a third of it under a card in each: { nodes, seen: [[piece]] (what is seen of each note), under: [text] }.
+ * widths: how wide the line's first 1, 2, 3 … letters are at this size, where the page draws them by other fonts than the server.
+ */
+export async function coveredParts(text, { fontSize = 14, angle = 0, name = 'q', more = {}, x = 0, y = 0, widths = null } = {}) {
+  const lean = angle ? { rotate: { rotationAngle: angle } } : {}, letters = lettersIn(text), k = Math.floor(letters.length / 3), all = letters.length
+  const nodes = [0, 1, 2].map((i) => note(`${name}${i}`, text, x + i * 520 + i * 0.37, y + i * 0.61, { width: 500, fontSize, textAlign: 'left', textXAlign: 'left', ...lean, ...more }))
+  const words = pictureWords(await slatePicture({ shareId: 'C', options: {}, nodes: structuredClone(nodes) }), { x: 0, y: 0, width: 99_999, height: 99_999 })
+  const cuts = [[0, k], [k, 2 * k], [2 * k, all]], cos = Math.cos((angle * Math.PI) / 180), sin = Math.sin((angle * Math.PI) / 180)
+  const cards = words.map(({ id, lines: [[run]] }, i) => {
+    const at = (letter) => (widths ? (letter ? widths[letter - 1] : 0) : (letter < all ? run.letters()[letter].from : 1) * run.width)
+    const [left, right] = cuts[i].map(at), u = (left + right) / 2, v = run.height / 2, width = right - left, height = run.height
+    return note(`card-${id}`, '', run.x + u * cos - v * sin - width / 2, run.y + u * sin + v * cos - height / 2, { width, height, backgroundColor: '#ffd54f', ...lean, ...more })
+  })
+  return { nodes: [...nodes, ...cards], seen: cuts.map(([from, to]) => [letters.slice(0, from).join(''), letters.slice(to).join('')].filter(Boolean)), under: cuts.map(([from, to]) => letters.slice(from, to).join('')) }
+}

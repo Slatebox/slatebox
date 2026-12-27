@@ -15,7 +15,7 @@ import { extname, join, normalize, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DESIGN_STARTERS } from '../web/app/imports/api/common/library-designs/index.mjs'
 import { librarySlateContent } from '../web/app/server/library/slate-pack.mjs'
-import { COUNT, covered, SAID, told } from './fixtures/design-pdf/covered.mjs'
+import { COUNT, covered, coveredParts, LINES, SAID, told } from './fixtures/design-pdf/covered.mjs'
 import * as PAGES from './fixtures/design-pdf/pages.mjs'
 import { readPdf } from './pdf-words-read.mjs'
 
@@ -190,6 +190,20 @@ test('small words on a poster, some of them covered: beside, under or above the 
   ]))).flat()
   const { read } = await made(page, 'covered', { options: { name: 'C' }, nodes })
   expect(read.map((one, i) => [Object.values(cases[i]).join(' '), ...told([one])])).toEqual(cases.map((one) => [Object.values(one).join(' '), 2 * COUNT, []]))
+})
+
+test('a line without spaces, or a long word, partly under a card: only what is seen of it is in the file, in one piece', async ({ page }) => {
+  const paper = PAGES.resume.slate.nodes.find(({ options }) => options.page).options, cases = Object.keys(LINES).flatMap((kind) => [0, -30].map((angle) => ({ kind, angle, fontSize: 14 })))
+  await page.goto(`${origin}/`)
+  const widths = await page.evaluate(async (lines) => {
+    await document.fonts.load('14px Roboto')
+    const ink = document.createElement('canvas').getContext('2d'); ink.font = '14px Roboto'
+    return lines.map((line) => { let text = ''; return Array.from(new Intl.Segmenter().segment(line), ({ segment }) => ink.measureText(text += segment).width) })
+  }, cases.map(({ kind }) => LINES[kind]))
+  const parts = await Promise.all(cases.map(({ kind, angle, fontSize }, i) => coveredParts(LINES[kind], { angle, fontSize, widths: widths[i], name: `c${i}-`, x: i * 3000 + 200, y: 600, more: { pageId: `p${i}` } })))
+  const nodes = parts.flatMap((part, i) => [{ options: { ...structuredClone(paper), id: `p${i}`, page: { unit: 'in', w: 24, h: 36 }, xPos: i * 3000, yPos: 0, width: 2304, height: 3456 } }, ...part.nodes])
+  const { read } = await made(page, 'covered-parts', { options: { name: 'C' }, nodes }), name = ({ kind, angle }) => `${kind} ${angle}`
+  expect(read.map(({ runs }, i) => [name(cases[i]), runs.map(({ text }) => text.normalize('NFC')).filter((text) => text.trim()).sort()])).toEqual(cases.map((one, i) => [name(one), parts[i].seen.flat().map((text) => text.normalize('NFC')).sort()]))
 })
 
 test('a heading that runs past the edge of its page: the words on the page are in the file, those cut off are not', async ({ page }) => {

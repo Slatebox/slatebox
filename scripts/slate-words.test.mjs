@@ -14,7 +14,7 @@ import { MOST_TILES_WITH_WORDS, MOST_WORDS, pictureWords } from '../web/app/serv
 import { designSheets } from '../web/app/imports/api/common/design/page-file.mjs'
 import { readPages } from '../web/app/imports/api/common/design/pages.mjs'
 import { around, seenIn, wordTurns } from '../web/app/imports/api/common/design/page-words.mjs'
-import { COUNT, covered, SAID, told } from './fixtures/design-pdf/covered.mjs'
+import { COUNT, covered, coveredParts, LINES, SAID, told } from './fixtures/design-pdf/covered.mjs'
 import * as PAGES from './fixtures/design-pdf/pages.mjs'
 import { readPdf } from './pdf-words-read.mjs'
 
@@ -95,6 +95,25 @@ for (const [kind, angle] of [...Object.keys(SAID).map((one) => [one, 0]), ['the 
     }
   })
 }
+// (a line in Chinese, Japanese or Thai is one word to the file: a card over a part of it hid nothing of it there)
+for (const [kind, line] of Object.entries(LINES)) for (const angle of [0, -30]) {
+  test(`${kind}: a part of a line without spaces is covered${angle ? ', the note turned' : ''}: that part is not in the file, and what is seen stands in it in one piece`, async () => {
+    for (const fontSize of [14, 20]) for (const wide of [1600, 4500, 14_000]) {
+      const { nodes, seen } = await coveredParts(line, { fontSize, angle, y: 300 }), far = like('far', { text: 'far', xPos: wide - 100, yPos: 0, width: 100, height: 40, fontSize: 14, pageId: undefined, rotate: undefined, link: undefined })
+      const { read, warnings } = await made(`parts-${kind}-${angle}-${fontSize}-${wide}`, { options: { name: 'C' }, nodes: [...nodes, far] })
+      const there = read.flatMap(({ runs }) => runs.map(({ text }) => text.normalize('NFC'))).filter((text) => text.trim() && text !== 'far').sort(), want = seen.flat().map((text) => text.normalize('NFC')).sort(), at = `size ${fontSize}, ${wide} wide`
+      if (kind !== 'Thai') { assert.deepEqual(there, want, at); assert.ok(!warnings.some((one) => /part of the picture/.test(one)), at); continue }
+      // (the server only knows about how wide Thai letters are drawn: the one beside the card stays out with it, and that is said)
+      const letters = (text) => Array.from(new Intl.Segmenter().segment(text), ({ segment }) => segment), left = [...want]
+      assert.equal(there.length, want.length, `${at}: ${there.join(' | ')}`)
+      for (const text of there) {
+        const whole = left.findIndex((one) => one.includes(text) && letters(one).length - letters(text).length <= 1)
+        assert.ok(whole >= 0, `${at}: "${text}" is one of ${left.join(' | ')}`); left.splice(whole, 1)
+      }
+      assert.ok(warnings.some((one) => /^Some words .*part of the picture/.test(one)), at)
+    }
+  })
+}
 test('marks, single letters and an emoji are words like others, in narrow letters and small on a wide slate', async () => {
   const say = ['one - two \u2022 four', 'a . b , c ! d', 'x_y _ z * w', 'l i ; Ship 🎉! now'], nodes = ['Roboto', 'Great Vibes', 'Oswald', 'Dancing Script'].flatMap((fontFamily, f) => say.map((text, i) => like(`m${f}-${i}`, { text, fontFamily, fontSize: 14, xPos: i * 340 + f * 0.3, yPos: f * 100 + i * 0.7, width: 330, height: 80, pageId: undefined, rotate: undefined, link: undefined })))
   for (const wide of [1400, 9000]) {
@@ -114,7 +133,7 @@ test('headings that lean over one another are all in the file; words nobody coul
 })
 test('a word is there by its own ink: a neighbor\'s never speaks for it, and where nobody can tell it is left out and said', () => {
   const run = (text, x, y) => ({ text, x, y, width: 40, height: 12.5, size: 10, base: 10, angle: 0 }), wide = 60, tall = 60, scale = 1
-  const dots = (rows) => { const data = new Uint8Array(wide * tall * 3); for (const [y, long = 28] of rows.map((row) => [row].flat())) data.fill(255, (y * wide + 12) * 3, (y * wide + 12 + long) * 3); return { data, width: wide, height: tall } }
+  const dots = (rows) => { const data = new Uint8Array(wide * tall * 3); for (const [y, long = 38] of rows.map((row) => [row].flat())) data.fill(255, (y * wide + 11) * 3, (y * wide + 11 + long) * 3); return { data, width: wide, height: tall } }
   const look = (lines, rows) => { const { turns: [turn] } = wordTurns([{ id: 'n', lines }]), { seen, doubt } = seenIn(turn, dots([]), dots(rows), { wide, tall, scale }); return [seen.flatMap(([, note]) => note.lines.flat().map(({ text }) => text)), doubt] }
   const under = (step) => [[run('upper', 10, 10)], [run('lower', 10, 10 + step)]]
   assert.deepEqual(look(under(12), [12, 15, 17, 18]), [['upper'], false])

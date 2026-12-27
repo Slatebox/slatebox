@@ -362,12 +362,12 @@ function hebrewOf(text, { x, y, size, fill, family, weight, italic, spacing }) {
 }
 
 /** A note's words as paths, where the canvas draws them. A letter no bundled font holds is left as text (lacks: those letters). */
-function textFor(node, shared, lacks, around) {
+function textFor(node, shared, lacks, around, ink = null) {
   const laid = node.text ? layoutOf(node) : null
   if (!laid || node.textOpacity === 0) return ''
   let out = ''
   for (const line of laid.lines) {
-    const fill = line.color || node.color || '#000000'
+    const fill = ink || line.color || node.color || '#000000'
     const { d, missing, whole, failed } = line.font.draw(line.text, node.x + line.x, node.y + line.y, line.size, node.letterSpacing || 0, shared)
     if (failed) wordlessItems.set(node, failed)
     // A face with no bold of its own is thickened, as the browser does.
@@ -384,7 +384,7 @@ function textFor(node, shared, lacks, around) {
   const { shrink } = laid
   const move = shrink ? { x: node.x + shrink.x, y: node.y + shrink.y, k: Math.round(shrink.scale * 1e4) / 1e4 } : null
   const transform = move ? `translate(${f(move.x)} ${f(move.y)}) scale(${move.k}) translate(${f(-move.x)} ${f(-move.y)})` : null
-  const opacity = faint(node.textOpacity)
+  const opacity = ink ? null : faint(node.textOpacity)
   return transform || opacity ? `<g${attrs({ transform, opacity })}>${out}</g>` : out
 }
 
@@ -409,6 +409,14 @@ const many = new WeakMap()
 export function sharesLetters(picture) {
   if (!many.has(picture)) many.set(picture, [...(picture.nodes || []), ...(picture.lines || [])].reduce((sum, item) => sum + ((item.text || item.label)?.length || 0), 0) > MANY_LETTERS)
   return many.get(picture)
+}
+
+/** The words of these notes and lines (items: a Set of them) where the picture draws them, black on white, and nothing else of it. */
+export function wordsSvg(picture, items, { frame, width, height }) {
+  const around = () => writtenIn(picture), ink = '#000000', lines = new Map([...items].map((item) => [item.id, item]))
+  const notes = (picture.nodes || []).filter((node) => items.has(node)).map((node) => `<g${attrs({ transform: node.rotate ? `rotate(${f(node.rotate)} ${f(node.x + node.w / 2)} ${f(node.y + node.h / 2)})` : null })}>${textFor(node, null, new Set(), around, ink)}</g>`)
+  const labels = lineGeometry(picture).filter(({ id, labelAt }) => labelAt && lines.has(id)).map(({ id, labelAt, labelSize, labelWidth, routed }) => labelWords(lines.get(id), labelAt.x, routed ? labelAt.y + labelSize * 0.36 : labelAt.y - 4, labelSize, labelWidth, ink, null, around))
+  return `<svg xmlns="http://www.w3.org/2000/svg"${attrs({ viewBox: `${f(frame.x)} ${f(frame.y)} ${f(frame.width)} ${f(frame.height)}`, width: f(width), height: f(height), preserveAspectRatio: 'xMidYMid meet' })}><rect${attrs({ x: f(frame.x), y: f(frame.y), width: f(frame.width), height: f(frame.height), fill: '#ffffff' })}/>${notes.join('')}${labels.join('')}</svg>`
 }
 
 /**

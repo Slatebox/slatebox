@@ -3,11 +3,11 @@
 // and their links are the browser's rules (imports/api/common/design/page-words.mjs).
 import { validBox } from '../../imports/api/common/export-layout.mjs'
 import { across, around, seenIn, wordSteps, wordTurns, wordViews } from '../../imports/api/common/design/page-words.mjs'
-import { lettersOf, RIGHT_TO_LEFT } from './letters.mjs'
+import { lettersOf, mayRunWide, RIGHT_TO_LEFT } from './letters.mjs'
 import { noteFont } from './note-fonts.mjs'
 import { visualPieces } from './set-text.mjs'
 import { inTurns } from './turns.mjs'
-import { layoutOf, lineGeometry } from './slate-export-svg.mjs'
+import { layoutOf, lineGeometry, wordsSvg } from './slate-export-svg.mjs'
 
 // A page is drawn again at most this large to look for its words, smaller the more pages there are (from eight on, half), so a
 // long file does not take a third longer for them.
@@ -29,6 +29,12 @@ function asTheyLie(text) {
   })
 }
 
+/** Where the letters of a word stand in it, as shares of its width from the left: what is read from the right begins there. */
+function lettersIn(word, widthOf) {
+  const letters = lettersOf(word).map((text) => ({ text, wide: widthOf(text) })), all = letters.reduce((sum, { wide }) => sum + wide, 0) || 1, right = RIGHT_TO_LEFT.test(word)
+  let pen = 0
+  return letters.map(({ text, wide }) => { const from = pen / all; pen += wide; const to = pen / all; return right ? { text, from: 1 - to, to: 1 - from } : { text, from, to } })
+}
 /** One line's runs: its first letter's left edge at x, its baseline at y. put(x, y): where a point of the note is on the slate. */
 function runsOf(text, font, { x, y, size, spacing = 0, wide = null, put, k = 1, angle = 0 }) {
   const parts = asTheyLie(text), loose = Boolean(spacing)
@@ -39,7 +45,7 @@ function runsOf(text, font, { x, y, size, spacing = 0, wide = null, put, k = 1, 
   return parts.map((part) => {
     const width = widths.get(part) * stretch, at = put(pen, y - size)
     pen += width
-    return { text: part, x: at.x, y: at.y, width: width * k, height: size * 1.25 * k, size: size * k, base: size * k, angle }
+    return { text: part, x: at.x, y: at.y, width: width * k, height: size * 1.25 * k, size: size * k, base: size * k, angle, about: mayRunWide(part), letters: () => lettersIn(part, (letter) => font.width(letter, loose) + spacing) }
   }).filter((run) => run.width > 0)
 }
 
@@ -87,7 +93,7 @@ function silent(picture, items) {
 /**
  * The words and links of a file's pages: [{ words, links, partly }], {} for a page whose words cannot be read or looked for (it then has
  * its picture, as before); partly: some of its words may be seen and are not among them. pages: slatePages' (frame, place). draw(looks, take): every look at the pages, { picture, frame, width,
- * height }, drawn in its order, take(i, { data, width, height }) as each comes. pause: turns() of this server. linkOf(noteId): what a note opens.
+ * height }, or with svg() in place of the picture, drawn in its order, take(i, { data, width, height }) as each comes. pause: turns() of this server. linkOf(noteId): what a note opens.
  */
 export async function wordsOfPages(picture, pages, { draw, linkOf, pause = async () => {} }) {
   const looks = [], read = [], largest = largestOf(pages.length)
@@ -122,12 +128,15 @@ export async function wordsOfPages(picture, pages, { draw, linkOf, pause = async
     await pause()
   }
   for (const page of pages) { read.push(readOne(page)); await pause() }
+  const right = (drawn, { width, height }) => drawn?.width === width && drawn.height === height && [3, 4].includes(drawn.data?.length / (width * height))
+  const asked = []
   await draw(looks, (i, drawn) => {
-    const { view, turn } = looks[i], { one, size } = view, each = drawn?.data?.length / (size.width * size.height)
-    if (drawn?.width !== size.width || drawn?.height !== size.height || (each !== 3 && each !== 4)) return
+    const { view, turn, frame } = looks[i], { one, size } = view
+    if (!right(drawn, size)) return
     if (!turn) view.whole = drawn
     else if (view.whole) {
-      const { seen, doubt } = seenIn(turn, view.whole, drawn, view.at)
+      const { seen, doubt, ask } = seenIn(turn, view.whole, drawn, view.at)
+      if (ask) asked.push({ one, ask, view, frame, ...size })
       view.found.push(...seen)
       one.doubt ||= doubt
     } else return
@@ -136,6 +145,20 @@ export async function wordsOfPages(picture, pages, { draw, linkOf, pause = async
     for (const [note, left] of view.found) one.seen.set(note, left)
     view.whole = null
   })
+  // (where a part of a word may be covered, those words by themselves)
+  const answer = ({ one, ask, view }, drawn) => {
+    const { seen, doubt } = ask.take(drawn)
+    one.doubt ||= doubt
+    if (!view.left) for (const [note, left] of seen) one.seen.set(note, left)
+  }
+  if (asked.length) {
+    const waiting = new Set(asked)
+    await draw(asked.map(({ ask, frame, width, height }) => ({ frame, width, height, svg: () => wordsSvg(picture, new Set(ask.notes.map((note) => note.item)), { frame, width, height }) })), (i, drawn) => {
+      if (!right(drawn, asked[i])) return
+      waiting.delete(asked[i]); answer(asked[i], drawn)
+    })
+    for (const one of waiting) answer(one, null)
+  }
   const laid = async (one) => {
     // (where a look is missing nobody knows which of the words are seen: they stay out, and the page goes without when that is all of them)
     const missing = one?.views.filter((view) => view.left).length
