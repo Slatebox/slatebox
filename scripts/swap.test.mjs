@@ -153,11 +153,11 @@ test('ours that fit the page are there at once, at most four, never the one that
 // ---- the panel ------------------------------------------------------------------------------------------------------------
 
 const some = (art, candidateId) => ({ ...art, candidateId, width: 100, height: 75 })
-function panel({ progress = [], ours = [], start = async () => ({ id: 'r1', free: true }), use = async () => {}, undo = () => true, kept = null } = {}) {
+function panel({ progress = [], ours = [], start = async () => ({ id: 'r1', free: true }), use = async () => {}, undo = () => true, kept = null, old = () => some(pop(40), 'now') } = {}) {
   const calls = [], shown = [], told = [], states = []
   let step = 0
   const swap = createSwap({
-    old: () => some(pop(40), 'now'), ours: async () => ours, start: async (words) => { calls.push(['start', words]); return start(words) },
+    old, ours: async () => ours, start: async (words) => { calls.push(['start', words]); return start(words) },
     progress: async (id, seen) => { calls.push(['progress', seen]); const next = progress[Math.min(step, progress.length - 1)]; step += 1; return typeof next === 'function' ? next() : next },
     stop: async (id) => { calls.push(['stop', id]) }, show: (one) => shown.push(one?.title ?? null), use: async (one) => { calls.push(['use', one.title]); return use(one) }, undo, tell: (line) => told.push(line),
   }, { kept, change: (state) => states.push(state), wait: () => new Promise((resolve) => { setTimeout(resolve, 1) }) })
@@ -208,6 +208,27 @@ test('what comes later never takes the place of what they chose meanwhile', asyn
   await w.swap.draw('a cone')
   assert.equal(w.state().picked.id, 'ours:a:b')
   assert.equal(w.state().note, SWAP_SAYS.left)
+})
+
+test('changed by somebody else meanwhile: Now is what is there now, and the choice stays in its place', async () => {
+  let there = some(pop(40), 'now')
+  const w = panel({ ours, old: () => there })
+  await w.swap.open()
+  w.swap.choose('ours:a:b')
+  w.swap.changed()
+  assert.equal(w.shown.length, 1, 'nothing changed, nothing is drawn anew')
+  there = { ...there, tokens: { main: '#0b57d0' } }
+  w.swap.changed()
+  assert.deepEqual([w.state().old.tokens, w.state().picked.id, w.shown], [{ main: '#0b57d0' }, 'ours:a:b', [tub.title, tub.title]])
+  w.swap.look('now')
+  there = { ...there, ...some(cone, 'now') }
+  w.swap.changed()
+  assert.deepEqual([w.state().old.svg, w.shown.at(-1)], [cone.svg, null], 'looking back, it is theirs that is seen')
+  await w.swap.use()
+  assert.equal(w.state().done.line, 'The double scoop cone is a tub of pistachio ice cream now.')
+  there = some(tub, 'now')
+  w.swap.changed()
+  assert.equal(w.state().old.svg, cone.svg, 'what they used themselves is no change of somebody else')
 })
 
 test('Cancel stops it at once, also before it has begun; the old one stays', async () => {

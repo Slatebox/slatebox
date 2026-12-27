@@ -68,6 +68,14 @@ export function createSwap(host, { change = () => {}, kept = null, wait = host.w
       set({ looking: at })
       show(at === 'new' ? state.picked : null)
     },
+    /** Somebody else changed the drawing meanwhile: Now is what is there now, and the choice stands in its place. */
+    changed() {
+      if (state.busy || state.done) return
+      const now = host.old()
+      if (!now || JSON.stringify(now) === JSON.stringify(state.old)) return
+      set({ old: now })
+      if (state.picked && state.looking === 'new') show(state.picked)
+    },
     type: (words) => set({ words: String(words).slice(0, SWAP_WORDS) }),
     /** Three from the agent. Nothing is drawn, and nothing counts, when it is refused. */
     async draw(words = state.words) {

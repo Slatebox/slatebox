@@ -104,6 +104,9 @@ export default function SwapPanel({ slate, note, paper, sheet = false, asked = n
     machine.open()
     return () => { before.set(id, machine.leave()); machine.close(); over.end() }
   }, [v2, id, shareId])
+  // (the bar is drawn anew when anybody changes its note)
+  const there = JSON.stringify(drawnOf(note) ?? null)
+  React.useEffect(() => { swap.current?.changed() }, [there])
   // What had the keyboard may go with a press (Cancel, Undo, the line for the words): it stays in the panel, or the next Escape
   // would be the canvas's and take the selection.
   React.useEffect(() => {

@@ -250,7 +250,7 @@ for (const [name, view] of [['1440', desk(1440, 900)], ['390', phone]]) test(`"s
   await page.route('**/files/e2e-photo-*.svg', (route) => route.fulfill({ contentType: 'image/svg+xml', headers: { 'access-control-allow-origin': '*' }, body: /-1\./.test(route.request().url()) ? PHOTO : PHOTO.replace('#8fc3d9', '#e8a06a') }))
   await page.route('**/sbupload/photo', (route) => { sent += 1; return route.fulfill({ json: { ok: true, url: `/files/e2e-photo-${sent}.svg`, width: 1600, height: 1067 } }) })
   const { front } = await opened(page)
-  const photos = () => page.evaluate(() => window.slate.v2.getAllNodes().map(({ options: o }) => o).filter((o) => o.image).map((o) => ({ id: o.id, image: o.image, x: Math.round(o.x ?? o.xPos), y: Math.round(o.y ?? o.yPos), width: Math.round(o.width), height: Math.round(o.height), shape: o.shape ?? null })))
+  const photos = () => page.evaluate(() => window.slate.v2.getAllNodes().map(({ options: o }) => o).filter((o) => o.image).map((o) => ({ id: o.id, image: o.image, x: Math.round(o.x ?? o.xPos), y: Math.round(o.y ?? o.yPos), width: Math.round(o.width), height: Math.round(o.height), shape: o.shape ?? null, mirrored: Boolean(o.imageCrop?.flipX) })))
   const choose = async () => {
     const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 30000 }), page.locator('[data-chat-card="photos"] button').last().click()])
     await chooser.setFiles({ name: 'dog.png', mimeType: 'image/png', buffer: png(300, 200) })
@@ -264,6 +264,8 @@ for (const [name, view] of [['1440', desk(1440, 900)], ['390', phone]]) test(`"s
   if (!(await box(page).isVisible())) await page.locator('[data-conversation-toggle]').first().click()
   await say(page, 'put the photo in a circle')
   await expect.poll(async () => (await photos())[0].shape, { timeout: 30000 }).toBe('circle')
+  await say(page, 'mirror it')
+  await expect.poll(async () => (await photos())[0].mirrored, { timeout: 30000 }).toBe(true)
   await page.waitForTimeout(1500) // it moves to the middle of its old place
   const [was] = await photos(), cards = await page.locator('[data-chat-card="photos"]').count()
   await say(page, 'swap it for another')
@@ -273,7 +275,7 @@ for (const [name, view] of [['1440', desk(1440, 900)], ['390', phone]]) test(`"s
   expect(await choose(), 'one photo').toBe(false)
   await expect.poll(async () => (await photos())[0].image, { timeout: 30000 }).not.toBe(was.image)
   await page.waitForTimeout(1200)
-  expect(await photos(), 'the same note, with another picture').toEqual([{ ...was, image: expect.stringContaining('e2e-photo-2') }])
+  expect(await photos(), 'the same note, circle and mirror, with another picture').toEqual([{ ...was, image: expect.stringContaining('e2e-photo-2') }])
   await shot(page, `talk-swapped-photo-${name}`)
   await page.evaluate(() => window.slate.v2.undo())
   await expect.poll(photos, 'one Undo').toEqual([was])
