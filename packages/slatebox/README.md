@@ -278,20 +278,16 @@ nobody without `--invite`). Later: `npx slatebox migrate invite <move id> --to c
 who already has an account on the other side accepts an invitation to join there. Passwords,
 keys, access tokens and connected agents never move.
 
-Not in a move yet: what people answered in a quiz, course progress and certificates, projects and
+Not in a move: the answers of quizzes, what people answered in them, course progress and certificates, projects and
 folders, recipes, integrations, synced cards, classes and assignments, sign-offs, votes, recorded
 walkthroughs, slates in the trash, chat on slates, call transcripts, the activity log, icon packs, single
 sign-on setup, courses, recipes and integrations you published in the library, and pictures used only in
 older versions of a slate. They stay where they are, so
 keep the old side until you no longer need them. Board rules arrive switched off; the report says how to switch them on.
 
-Quiz answers and people's quiz scores move only when both servers are new enough. Server 2.70.11 and older leave them
-behind, and list a slate with a quiz on it as left out. They travel only in an encrypted file. `migrate` always encrypts; `export` does when you give
-`--passphrase`, and says so when it leaves answers out. A server older than quiz answers refuses such a
-file and asks to be updated first. The report counts any quiz that still needs answers.
-
-Each score goes to its own person. `slatebox` 0.9.4 and older keep the passphrase next to
-the file, so a server leaves the scores out for them and the report says so.
+A quiz arrives without its answers on every server so far. The report counts those quizzes: ask an agent connected to the
+old side for the answers and have it set them on the new slate. Servers up to 2.82.0 leave a slate with a quiz, a poll or a
+ranking on it out, and the report lists it: update the receiving server first.
 
 You see the report before anything is visible on the other side, and nothing goes live until
 you confirm. The team stays where it was until you remove it there.

@@ -392,7 +392,7 @@ export function brandUses(kit = {}) {
       what: 'The whole kit is included when an admin exports everything.',
       from: 'Everything here',
       state: 'on',
-      link: { to: '/team/settings?section=data', label: 'Export everything' },
+      link: { to: '/team/settings?section=data', label: 'Export your team' },
     },
   ]
 }

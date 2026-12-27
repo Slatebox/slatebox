@@ -1,4 +1,4 @@
-// Team settings › Export everything: a team admin downloads everything the team owns as one
+// Team settings › Export your team: a team admin downloads the team as one
 // archive (server/team-export). The server hands out a one-time address; the browser posts the
 // passphrase to it in a plain form, so the download streams to disk instead of into memory.
 import React from 'react'
@@ -10,6 +10,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { AccountActions, AccountPanel, AccountSection, FinePrint, SPACE } from '../../common/AccountLayout'
 import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
+import { STAYS_BEHIND } from '/imports/api/common/team-move-words.mjs'
 
 const MIN = 12
 // The server's rule (server/team-export/archive.mjs passphraseProblem): a passphrase that starts or
@@ -67,13 +68,20 @@ export default function ExportEverything() {
 
   return (
     <AccountPanel>
-      <AccountSection title="Export everything" data-testid="export-everything">
+      <AccountSection title="Export your team" data-testid="export-everything">
         <Typography>
-          Download everything your team owns as one file: every slate with its boards and smart components, recent
+          Download your team as one file: every slate with its boards and smart components, recent
           versions, comments, presentations, uploaded files, people and their roles, sharing settings, team settings,
           your team&apos;s AI connections and the names of your API tokens. Any Slatebox server can import it,
           including one you run yourself.
         </Typography>
+        <Box data-testid="export-stays">
+          <Typography variant="subtitle2">Not in the file</Typography>
+          <Box component="ul" sx={{ m: 0, pl: 3 }}>
+            {STAYS_BEHIND.map((item) => <li key={item}>{item}</li>)}
+          </Box>
+          <Typography variant="body2" sx={{ mt: 1 }}>Keep the team here until you no longer need them.</Typography>
+        </Box>
         <FinePrint>
           Never included: passwords, sign-in sessions, API token secrets, AI keys and link keys. Imported board rules
           start switched off until someone reviews them.
@@ -106,7 +114,7 @@ export default function ExportEverything() {
         </Box>
         <AccountActions sx={{ pt: 0 }}>
           <Button variant="contained" disabled={!ready} onClick={start} data-testid="export-start">
-            {busy ? 'Preparing…' : 'Export everything'}
+            {busy ? 'Preparing…' : 'Export your team'}
           </Button>
         </AccountActions>
         {result && (

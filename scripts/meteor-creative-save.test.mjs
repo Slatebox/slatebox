@@ -10,6 +10,12 @@ import { meteor } from './meteor-stubs.mjs'
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
 await import('../web/app/server/methods/creative-slates.js')
 const { creativeSlates } = await import('../web/app/imports/api/common/creativeSlates.mjs')
+const { catalogPreset } = await import('slateboxjs/catalog')
+const { catalogSamples } = await import('slateboxjs/workshops/samples')
+const { validateWorkshop } = await import('slateboxjs/workshops/model')
+const { proposeBoardChange } = await import('../web/app/imports/api/common/board-chat.mjs')
+const { RULES_BACK_ON } = await import('../web/app/imports/api/common/team-move-words.mjs')
+const { switchRulesOff } = await import('../web/app/server/team-export/format.mjs')
 const { db } = meteor
 
 let shares = 0
@@ -157,4 +163,29 @@ test('a workshop board still saves through its own rules (the fix leaves the boa
   assert.equal(after.model.workshop.cards.find((card) => card.id === 'card-1').laneId, 'done')
   assert.equal(after.revision, 1)
   await assert.rejects(meteor.call('creativeSlates.save', { userId: 'viewer' }, 'board2', 1, { version: 1, kind: 'workshop', workshop }), refusedAs('unavailable'))
+})
+
+test('"Turn the rules back on" is typed by anybody and kept only for whoever may edit the slate', async () => {
+  const held = { workshop: structuredClone(catalogPreset('quick-poll', undefined, catalogSamples)) }
+  switchRulesOff(held, validateWorkshop)
+  await db.slates.insertOne({
+    _id: 'rules1', shareId: 'rules1', userId: 'owner', orgId: null, lastSaved: 1, options: { name: 'Poll', isPrivate: true }, nodes: [],
+    creative: { revision: 0, model: { version: 1, kind: 'workshop', workshop: validateWorkshop(held.workshop) } },
+  })
+  const slate = { _id: 'rules1', shareId: 'rules1', userId: 'owner' }
+  await grant(slate, 'editor', 'EDIT')
+  await grant(slate, 'viewer', 'READ')
+  const rules = async () => (await stored(slate)).model.workshop.behaviour.rules
+  assert.ok((await rules()).length && (await rules()).every((rule) => rule.on === false))
+  // what the sentence makes in the page, sent as the page sends it
+  const draft = { version: 1, kind: 'workshop', workshop: proposeBoardChange((await stored(slate)).model.workshop, RULES_BACK_ON).workshop }
+  const change = [{ edits: (await rules()).map((rule) => ({ kind: 'set_rule', rule: rule.id, on: true })) }]
+  const before = meteor.snapshot()
+  for (const userId of ['viewer', 'stranger', null]) {
+    await assert.rejects(meteor.call('creativeSlates.save', { userId }, 'rules1', 0, draft), refusedAs('unavailable'), String(userId))
+    await assert.rejects(meteor.call('creativeSlates.play', { userId }, 'rules1', change), refusedAs('unavailable'), String(userId))
+  }
+  assert.equal(meteor.snapshot(), before)
+  assert.equal(await meteor.call('creativeSlates.save', { userId: 'editor' }, 'rules1', 0, draft), 1)
+  assert.ok((await rules()).every((rule) => rule.on === true))
 })

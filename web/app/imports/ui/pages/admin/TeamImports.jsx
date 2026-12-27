@@ -1,5 +1,5 @@
 // Admin tools › Import a team export: an administrator of this server uploads a team's export
-// (from Team settings › Export everything, here or on another Slatebox server). It becomes a new
+// (from Team settings › Export your team, here or on another Slatebox server). It becomes a new
 // hidden team; the report says what came across and what did not, and the administrator confirms
 // it (the team goes live) or discards it (everything the import wrote is deleted).
 import React from 'react'
@@ -12,6 +12,7 @@ import FormControlLabel from '@mui/material/FormControlLabel'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { AccountActions, AccountNote, AccountPanel, AccountSection, COLUMN_WIDTH, FinePrint, SPACE } from '../../common/AccountLayout'
+import { STAYS_BEHIND } from '/imports/api/common/team-move-words.mjs'
 import LeftOut, { ToFinish } from '../../common/LeftOut'
 import { importLeftOut, leftOutLine, toFinish } from '/imports/api/common/import-left-out.mjs'
 import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
@@ -75,6 +76,12 @@ function Report({ report, state }) {
         {report.leftOut?.length > 0 && (
           <li>Fields this server does not take from a file, left out: {report.leftOut.map(({ name, count }) => `${name} (${count})`).join(', ')}</li>
         )}
+      </Box>
+      <Box data-testid="import-stays">
+        <Typography variant="subtitle2" sx={{ mt: SPACE.tight }}>Still where the team came from (no file holds these)</Typography>
+        <Box component="ul" sx={{ m: 0, pl: 3 }}>
+          {STAYS_BEHIND.map((item) => <li key={item}>{item}</li>)}
+        </Box>
       </Box>
       {report.people?.length > 0 && (
         <>
@@ -250,7 +257,7 @@ export default function TeamImports() {
     <AccountPanel sx={{ maxWidth: COLUMN_WIDTH }}>
       <AccountSection title="Import a team export" data-testid="team-imports">
         <Typography>
-          Upload a file from Team settings › Export everything. It becomes a new team that only administrators can
+          Upload a file from Team settings › Export your team. It becomes a new team that only administrators can
           see, with new addresses for everything. Confirm it to make the team live, or discard it.
         </Typography>
         <FinePrint>

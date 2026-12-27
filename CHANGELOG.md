@@ -47,6 +47,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **When an import or a move to Slatebox Cloud leaves something out, you read which slate and why,** where it still is and what to do.
   Until now the move could say "Everything arrived" all the same, and the import showed only a code. It also says how many board
   rules arrived switched off and how many quizzes need their answers.
+- **Where you export, import or move a team you read what stays behind,** such as quiz answers, projects, recipes and classes. The
+  export page said the file holds everything your team owns. It doesn't, so keep the old server until you no longer need those.
 - **Type "Turn the rules back on" to Slatebox** and every rule of the board that an import or a move switched off is on again.
 - **No empty page while a page loads.** The Slatebox mark stays on screen, under the header, until the page itself is drawn. A slate
   from the library stood empty for up to half a second.

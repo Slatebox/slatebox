@@ -101,7 +101,7 @@ const MOVE_PURPOSE = {
   tokenSeconds: 60 * 60,
   actions: MOVE_ACTIONS,
   grants: Object.freeze({
-    'team:export': 'move your team: export everything your team owns here, if you are its admin',
+    'team:export': 'move your team: export your team here (its slates, people, files and settings), if you are its admin',
     'team:move': 'move your team: bring a team here from another Slatebox server, waiting for your confirmation',
   }),
   cannot: 'It can do nothing else: it will not be able to open, change or share your slates one by one, and the sign-in ends after an hour.',

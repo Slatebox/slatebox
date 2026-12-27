@@ -14,7 +14,7 @@ import { proposeBoardChange } from '../web/app/imports/api/common/board-chat.mjs
 import { SPEC_KINDS, specBoard } from '../web/app/imports/api/common/component-add.mjs'
 import { EXERCISE_TEMPLATE_IDS, buildExerciseBoard } from '../web/app/imports/api/common/learn/exercises.mjs'
 import { proposeDirectMapEdit } from '../web/app/imports/api/common/map-direct-edits.mjs'
-import { RULES_BACK_ON } from '../web/app/imports/api/common/team-move-words.mjs'
+import { RULES_BACK_ON, STAYS_BEHIND } from '../web/app/imports/api/common/team-move-words.mjs'
 import { switchRulesOff } from '../web/app/server/team-export/format.mjs'
 import { LEFT_OUT } from '../web/app/imports/api/common/left-out.mjs'
 import { importLeftOut, leftOutLine, toFinish, unfinished } from '../web/app/imports/api/common/import-left-out.mjs'
@@ -127,6 +127,18 @@ test('"Turn the rules back on" switches on every rule an import switched off, on
   for (const text of ['Turn the rules off', 'turn off the rules', 'Turn the rules']) assert.equal(proposeBoardChange(poll.workshop, text)?.workshop, undefined, text)
 })
 
+test('nothing says that an export holds everything a team has: the page, the docs and the command name what stays behind', () => {
+  const page = read('web/app/imports/ui/components/teams/ExportEverything.jsx')
+  assert.doesNotMatch(page, /everything your team owns/i)
+  assert.match(page, /STAYS_BEHIND\.map/)
+  assert.match(read('web/app/imports/ui/components/selfhost/MoveToCloudPanel.jsx'), /What stays on this server for now[\s\S]{0,80}STAYS_BEHIND\.join/)
+  const docs = read('docs/team-export.md')
+  for (const stays of STAYS_BEHIND) assert.ok(docs.includes(`- ${stays}.`), stays)
+  assert.doesNotMatch(read('packages/slatebox/README.md'), /quiz scores move/)
+  // the words a token, and the sign-in of a move, are allowed with
+  for (const path of ['web/app/imports/api/common/token-permissions.mjs', 'web/app/server/oauth/device.mjs']) assert.doesNotMatch(read(path), /everything (?:my|your) team owns/i, path)
+})
+
 const SHOTS = process.env.PHONE_SHOTS || ''
 const SIZES = [['390', { width: 390, height: 844 }], ['1440', { width: 1440, height: 900, touch: false }]]
 const REPORT = {
@@ -156,6 +168,7 @@ test('the import page names what was left out, why, where it is and what to do, 
       assert.match(words, /2 slates and 1 presentation weren't imported\./, size)
       for (const said of ["Roadmap 2027: It didn't arrive whole", 'Untitled slate: It is too large', 'Quarterly review: Its slate', 'still in the team it came from', 'update this server and import the file again', 'info@slatebox.com']) assert.ok(words.includes(said), `${size}: ${said}`)
       for (const said of ['2 quizzes came without their answers', 'Board 1, Board 2. The answers', '12 board rules are switched off here: Board 1, ', 'Board 8 and 4 more.', 'Turn the rules back on']) assert.ok(words.includes(said), `${size}: ${said}`)
+      for (const stays of STAYS_BEHIND) assert.ok(words.includes(stays), `${size}: ${stays}`)
       assert.doesNotMatch(words, CODE, size)
       assert.ok(await fits(page), `${size}: nothing runs past the edge`)
       const [file] = await Promise.all([page.waitForEvent('download'), page.getByTestId('left-out-report').click()])
@@ -178,6 +191,8 @@ test('the move says how many were skipped, their names behind one press, before 
       assert.match(await box.innerText(), /2 slates were skipped\./, where)
       assert.doesNotMatch(await box.innerText(), /Everything arrived|a few items|Roadmap 2027/, where)
       assert.equal(await box.locator('.MuiAlert-colorSuccess, .MuiAlert-standardSuccess').count(), 0, `${where}: no success`)
+      const [result, stays] = await Promise.all([box.getByTestId('left-out').boundingBox(), page.getByTestId('move-stays').boundingBox()])
+      assert.ok(stays.y > result.y, `${where}: what was skipped is read before what never moves`)
       await shot(page, `move-${state}-${size}`)
       await page.getByTestId('left-out-show').click()
       const words = await box.innerText()
@@ -206,6 +221,22 @@ test('the move says how many were skipped, their names behind one press, before 
       await shot(one.page, `move-${name}-${state}-${size}`)
       assert.deepEqual(one.errors, [])
       await one.close()
+    }
+  } finally { await app.close() }
+})
+
+test('the page a team is exported from names what the file does not hold', { skip: browserSkip(missing), timeout: 240000 }, async () => {
+  if (SHOTS) mkdirSync(SHOTS, { recursive: true })
+  const app = await phonePage('left-out.jsx')
+  try {
+    for (const [size, at] of SIZES) {
+      const { page, errors, close } = await app.open({ ...at, world: { exports: true } })
+      const words = await page.getByTestId('export-stays').innerText()
+      await shot(page, `export-${size}`)
+      for (const stays of STAYS_BEHIND) assert.ok(words.includes(stays), `${size}: ${stays}`)
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${size}: nothing runs past the edge`)
+      assert.deepEqual(errors, [])
+      await close()
     }
   } finally { await app.close() }
 })

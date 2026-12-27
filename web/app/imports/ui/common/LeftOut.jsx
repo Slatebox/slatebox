@@ -31,7 +31,7 @@ function Unfinished({ part: { line, names, todo } }) {
     <Typography variant="body2" component="div" sx={{ overflowWrap: 'anywhere' }}>
       <b>{line}{names.length ? ': ' : '.'}</b>{said.join(', ')}
       {said.length < names.length ? (
-        <>{' '}<Button size="small" color="inherit" onClick={() => setAll(true)} sx={{ minWidth: 0, p: 0, verticalAlign: 'baseline', textTransform: 'none', textDecoration: 'underline', font: 'inherit' }}>and {names.length - said.length} more</Button>.</>
+        <>{' '}<Button size="small" color="inherit" onClick={() => setAll(true)} sx={{ minWidth: 0, '&&': { minHeight: 0 }, p: 0, verticalAlign: 'baseline', textTransform: 'none', textDecoration: 'underline', font: 'inherit' }}>and {names.length - said.length} more</Button>.</>
       ) : names.length > 0 && '.'} {todo}
     </Typography>
   )
