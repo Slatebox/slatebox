@@ -260,6 +260,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   background from this photo". The background goes, and you tidy the edge with a brush. One undo, or Show the original, brings the
   photo back. It all happens in your browser: the photo is sent nowhere to be cut out. The first time, it says how much it downloads
   before it starts. Anyone who can open the slate can still find the original photo, and the card says so.
+  A self-hosted server names the folder of those files with `SLATEBOX_CUTOUT_DIR`.
 
 #### Fixed
 

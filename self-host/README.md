@@ -108,6 +108,7 @@ Every setting is optional and is given with `-e NAME=value`.
 | `SLATEBOX_LIBRARY_TOKEN` | A Slatebox Cloud API token (read only is enough), to copy the library's courses that need an account there. An administrator can add one in Admin › Library instead. |
 | `SLATEBOX_CANVA_CLIENT_ID`, `SLATEBOX_CANVA_CLIENT_SECRET` | Your own Canva integration, both or neither. An administrator can enter them in Admin › AI control › Integration apps instead. See [Canva](../docs/canva.md). |
 | `SLATEBOX_AWS_PRINCIPAL_ARN`, `SLATEBOX_AWS_ACCESS_KEY_ID`, `SLATEBOX_AWS_SECRET_ACCESS_KEY` | The reader in your own AWS account, for architecture slates drawn from it. See [AWS](../docs/infra-aws.md). |
+| `SLATEBOX_CUTOUT_DIR` | The folder inside the container that holds the files for cutting out a photo, for example `/srv/slatebox/cutout`, mounted read only. It needs the design studio on. See [Cutting out photos](#cutting-out-photos). |
 | `SLATEBOX_REPO_MAP` | `on` turns on maps of public GitHub repositories at `/map`, for anyone who can open this server. Default `off`. Making one reads github.com from this server; with no internet access the page says so. `SLATEBOX_REPO_MAP_BLOCKED` names repositories (`owner/repo`) or owners with no map, separated by commas. See [docs/repo-maps.md](../docs/repo-maps.md). |
 
 A misspelled setting, or one in lower case, stops the container with the list
@@ -284,6 +285,25 @@ studio, still being built, which the link is part of.
   hash: one that changes every day, for the limit, and one with each report, which goes with the link.
 - Whoever has the link can add photos, so send it only to people you want photos from. You decide what
   is kept on your server: nothing checks what a photo shows.
+
+## Cutting out photos
+
+**Cut out** takes a photo's background away, in the person's own browser. It is part of the design
+studio, and it needs files that are not in the image: about 151 MB in all. Without them, cut out is
+simply not offered, and nothing is ever downloaded for it by itself.
+
+1. Get the files once, on any computer with the Slatebox source and Node.js:
+   `node scripts/cutout-files.mjs ./cutout --models <where the two model files are>`. The script
+   checks every file against its checksum. The two model files are not on npm or in git:
+   `scripts/cutout-model/export.py` makes them from the published model, and `--models` (or
+   `SLATEBOX_CUTOUT_MODELS`, on that computer) says where they are. The browser's runtime comes from
+   npm and the licenses from GitHub. See [Cut out a photo](../docs/cut-out.md).
+2. Copy the folder to the server and start the container with it, read only, and with the studio on:
+   `-v /srv/slatebox/cutout:/srv/slatebox/cutout:ro -e SLATEBOX_CUTOUT_DIR=/srv/slatebox/cutout
+   -e SLATEBOX_SETTINGS='{"design":{"on":true}}'`.
+
+The server hands the files to browsers itself. A person's browser downloads 61 MB once (54 MB without
+a graphics card) after it has said so, and never asks another site for anything.
 
 ## The Slatebox library on your server
 

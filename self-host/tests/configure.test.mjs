@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { IMAGE, ok } from './lib.mjs'
-import { PASSED_ON } from '../rootfs/opt/slatebox/lib/settings.mjs'
+import { FOLDER, PASSED_ON } from '../rootfs/opt/slatebox/lib/settings.mjs'
 
 const LIB = fileURLToPath(new URL('../rootfs/opt/slatebox/lib', import.meta.url))
 const SEP = '\u001e'
@@ -64,7 +64,7 @@ test('SLATEBOX_PICTURE_SEARCH reaches the app as it was set, and only when it wa
 })
 
 test('the settings the app reads itself (PASSED_ON) reach it as they were set, only when they were, and what is the operator\'s own is never printed', async () => {
-  const given = Object.fromEntries(Object.entries(PASSED_ON).map(([name, words]) => [name, words ? words[1] : `own-${randomBytes(12).toString('hex')} it's "$HOME"`]))
+  const given = Object.fromEntries(Object.entries(PASSED_ON).map(([name, words]) => [name, words === FOLDER ? '/srv/slatebox/own folder' : words ? words[1] : `own-${randomBytes(12).toString('hex')} it's "$HOME"`]))
   const run = await configure(given)
   assert.equal(run.code, 0, run.log)
   for (const [name, value] of Object.entries(given)) {
@@ -403,6 +403,21 @@ test('the design studio is off, SLATEBOX_SETTINGS turns it on and names the font
     assert.notEqual(refused.code, 0)
     assert.match(refused.log, new RegExp(`Unknown setting ${name}`))
   }
+})
+
+test('cutting out a photo: SLATEBOX_CUTOUT_DIR reaches the app beside the studio, a folder not from / stops the start, and the fetch\'s own name is no setting', async () => {
+  const on = await configure({ SLATEBOX_SETTINGS: '{"design":{"on":true}}', SLATEBOX_CUTOUT_DIR: '/srv/slatebox/cutout' })
+  assert.equal(on.code, 0, on.log)
+  assert.equal(on.app.named.SLATEBOX_CUTOUT_DIR, '/srv/slatebox/cutout')
+  assert.deepEqual(appSettings(on).design, { on: true })
+  assert.equal((await configure({})).app.named.SLATEBOX_CUTOUT_DIR, undefined, 'left out, the app is told nothing of it')
+  const relative = await configure({ SLATEBOX_CUTOUT_DIR: 'srv/own-folder-name' })
+  assert.notEqual(relative.code, 0)
+  assert.match(relative.log, /SLATEBOX_CUTOUT_DIR is a folder inside the container, starting with \//)
+  assert.doesNotMatch(relative.log, /own-folder-name/)
+  const models = await configure({ SLATEBOX_CUTOUT_MODELS: 'https://example.test/models' })
+  assert.notEqual(models.code, 0)
+  assert.match(models.log, /Unknown setting SLATEBOX_CUTOUT_MODELS/)
 })
 
 test('SLATEBOX_MOBILE=off and SLATEBOX_SIGNUP=open win on a team address; SLATEBOX_SETTINGS may name the app but not switch phones on', async () => {

@@ -9,15 +9,21 @@ has them. Without them nothing of it shows, and in the chat Ask Slatebox says it
 
 ## Turn it on
 
-1. Get the files the browser needs (about 151 MB, checked against the checksums in
-   `web/app/imports/api/common/design/cutout-files.mjs`):
+1. Get the files the browser needs once (about 151 MB, checked against the checksums in
+   `web/app/imports/api/common/design/cutout-files.mjs`), on any computer with the Slatebox source:
 
    ```
    node scripts/cutout-files.mjs /srv/slatebox/cutout --models <folder or https address holding gpu-1024.bin and cpu-512.bin>
    ```
 
-2. Start the app with the design studio on (`SLATEBOX_DESIGN=1`, or `design.on` in the settings) and
-   `SLATEBOX_CUTOUT_DIR=/srv/slatebox/cutout` (or `design.cutout.dir`). Every copy of the app needs the folder, read only.
+2. Turn the design studio on and name the folder. Every copy of the app needs the folder, read only.
+   - In the container: mount the folder read only and set `SLATEBOX_CUTOUT_DIR` to where it is inside, with
+     `SLATEBOX_SETTINGS='{"design":{"on":true}}'`. The self-host guide's
+     [Cutting out photos](../self-host/README.md#cutting-out-photos) shows the whole command.
+   - For an app started from source: `SLATEBOX_DESIGN=1` (or `design.on` in the settings) and
+     `SLATEBOX_CUTOUT_DIR=/srv/slatebox/cutout` (or `design.cutout.dir`).
+
+Without the folder, nothing of cut out is offered, and nothing is downloaded for it by itself.
 
 `design.cutout.on: false` leaves it out of a studio that is on.
 
@@ -26,7 +32,8 @@ works on a server with no way out. When a file is missing or not whole, the card
 `--check` says whether a folder is whole.
 
 The two model files are not on npm and not in git. `scripts/cutout-model/export.py` makes them from the published
-weights. Keep them where your servers can fetch them, and name that place with `--models` or `SLATEBOX_CUTOUT_MODELS`.
+weights. Keep them where the computer that fetches the files can reach them, and name that place with `--models` or
+`SLATEBOX_CUTOUT_MODELS` there. The container does not read that name.
 
 ## What a person gets
 

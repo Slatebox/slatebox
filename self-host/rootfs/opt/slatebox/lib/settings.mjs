@@ -53,12 +53,16 @@ export const SETTINGS = Object.freeze([
   // This server's own Canva integration (docs/canva.md) and its own AWS account's reader (docs/infra-aws.md).
   'SLATEBOX_CANVA_CLIENT_ID', 'SLATEBOX_CANVA_CLIENT_SECRET',
   'SLATEBOX_AWS_PRINCIPAL_ARN', 'SLATEBOX_AWS_ACCESS_KEY_ID', 'SLATEBOX_AWS_SECRET_ACCESS_KEY',
+  // Cutting out a photo (docs/cut-out.md): the folder inside the container that holds its files, mounted read only. Without it
+  // nothing of cut out is offered; nothing is ever downloaded for it by itself.
+  'SLATEBOX_CUTOUT_DIR',
 ])
 /**
  * The settings the app reads from its environment by the same name, and that nothing else here needs: the words a switch may
- * be, or null for a value of the operator's own, a key or a token among them. Such a value goes into app.env (0600) alone: it
- * is never printed, not even when it is refused.
+ * be, FOLDER for a folder inside the container, or null for a value of the operator's own, a key or a token among them. Such a
+ * value goes into app.env (0600) alone: it is never printed, not even when it is refused.
  */
+export const FOLDER = 'a folder inside the container'
 export const PASSED_ON = Object.freeze({
   SLATEBOX_PRESENTATION_SOUND: Object.freeze(['on', 'off', '1', '0', 'true', 'false']),
   SLATEBOX_MUSIC_GOOGLE_KEY: null,
@@ -70,6 +74,7 @@ export const PASSED_ON = Object.freeze({
   SLATEBOX_AWS_PRINCIPAL_ARN: null,
   SLATEBOX_AWS_ACCESS_KEY_ID: null,
   SLATEBOX_AWS_SECRET_ACCESS_KEY: null,
+  SLATEBOX_CUTOUT_DIR: FOLDER,
 })
 /** → { env } for app.env, only what was set, or { problem } (the sentence configure.mjs stops with). */
 export function passedOn(setting) {
@@ -77,7 +82,9 @@ export function passedOn(setting) {
   for (const [name, words] of Object.entries(PASSED_ON)) {
     const value = setting(name)
     if (value === undefined) continue
-    if (words && !words.includes(value.toLowerCase())) return { problem: `${name} is on or off` }
+    if (words === FOLDER) {
+      if (!/^\/[^\n\0]*$/.test(value)) return { problem: `${name} is ${FOLDER}, starting with /` }
+    } else if (words && !words.includes(value.toLowerCase())) return { problem: `${name} is on or off` }
     env[name] = value
   }
   return { env }

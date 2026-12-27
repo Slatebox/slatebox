@@ -22,6 +22,7 @@ const CLOUD = 'on Slatebox Cloud, by the people who run it'
 const TESTS = 'on a machine that tests, builds or releases Slatebox'
 const SOURCE = 'for an app started from source; the page says how the container is told'
 const COMPOSE = 'in compose.yaml; the image sets the address of its own relay'
+const FETCH = 'on the computer that fetches the files for cutting out a photo (scripts/cutout-files.mjs), never in the container'
 const ELSEWHERE = {
   SLATEBOX_API_TOKEN: CALLER, SLATEBOX_TOKEN: CALLER, SLATEBOX_CLOUD_TOKEN: CALLER,
   SLATEBOX_HOOK_SECRET: CALLER, SLATEBOX_HOOK_URL: CALLER,
@@ -30,6 +31,7 @@ const ELSEWHERE = {
   SLATEBOX_RELEASE_KEY: TESTS, SLATEBOX_RELEASE_KEY_ID: TESTS,
   SLATEBOX_3D: SOURCE, SLATEBOX_DESIGN: SOURCE, SLATEBOX_DESIGN_STARTERS: SOURCE, SLATEBOX_FONTS_URL: SOURCE, SLATEBOX_INFOGRAPHICS: SOURCE,
   SLATEBOX_RELAY_CONTROL_URL: COMPOSE,
+  SLATEBOX_CUTOUT_MODELS: FETCH,
 }
 const named = new Map()
 for (const page of pages) for (const [name] of read(page).matchAll(NAME)) named.set(name, new Set([...(named.get(name) ?? []), page]))
@@ -55,7 +57,8 @@ test('what is said to belong elsewhere is still named, and still no setting of t
 test('a setting passed on to the app is a setting of the image, is read by the app and stands in the guide', () => {
   const guide = read('self-host/README.md')
   const app = ['web/app/imports/api/common/talk-sound-flag.mjs', 'web/app/server/sound/gate.mjs', 'web/app/server/agent-reach/sov-meteor.js',
-    'web/app/server/library/package-meteor.js', 'enterprise/server/canva/canva.mjs', 'enterprise/server/infra/providers/aws.mjs'].map(read).join('\n')
+    'web/app/server/library/package-meteor.js', 'enterprise/server/canva/canva.mjs', 'enterprise/server/infra/providers/aws.mjs',
+    'web/app/imports/api/common/design/parts.mjs'].map(read).join('\n')
   for (const name of Object.keys(PASSED_ON)) {
     assert.ok(SETTINGS.includes(name), `${name} is in SETTINGS`)
     assert.match(app, new RegExp(`\\b${name}\\b`), `${name} is read by the app`)
