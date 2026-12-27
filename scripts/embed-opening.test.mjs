@@ -12,6 +12,7 @@ const dom = new JSDOM('<!doctype html><div id="root"></div>', { pretendToBeVisua
 globalThis.window = dom.window
 globalThis.document = dom.window.document
 globalThis.MutationObserver = dom.window.MutationObserver
+globalThis.HTMLElement = dom.window.HTMLElement // (the styles' library looks for it as it loads)
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 const React = (await import('app:react')).default
 const { act } = await import('app:react')
