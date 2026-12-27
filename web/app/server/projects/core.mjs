@@ -185,6 +185,8 @@ export function createProjectsCore({
   deleteOwnedSlate = async () => {},
   // a slate about to leave its project keeps what only its class told (classroom/outside-search-meteor.js keepClassMark)
   keepClassMark = async () => {},
+  // the same for all of a project about to be deleted (its folders' ids), what is in the trash included
+  keepClassMarksIn = async () => {},
   hooks = { deleted: [], accessLost: [], holds: [] },
   withTransaction = (fn) => fn(undefined),
   hasClaim = async () => false,
@@ -478,9 +480,9 @@ export function createProjectsCore({
 
   async function deleteDrive(drive) {
     const { ids, own, others } = await driveDeletion(drive)
+    await keepClassMarksIn(ids)
     // The owner's slates first, each by the Slates page's delete (its sharing, comments and log entry).
     for (const slate of own) await deleteOwnedSlate(slate)
-    for (const slate of others) await keepClassMark(slate._id)
     await withTransaction(async (session) => {
       if (others.length) await slates.updateMany({ projectId: { $in: ids } }, { $set: { projectId: null }, $inc: { sharingRevision: 1 } }, { session })
       await projectAccess.deleteMany({ projectId: drive._id }, { session })

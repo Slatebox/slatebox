@@ -77,7 +77,7 @@ function stubGoogle({ granted = [CLASSES], refresh = true, me = 'g-teacher', tea
   return { google, fetch, calls, made, patched, state }
 }
 
-function world({ scopes = null, importer = null, rows = null, passback = false, students = [], google: options = {}, student = false } = {}) {
+function world({ scopes = null, importer = null, rows = null, passback = false, keepAssignedMarks, students = [], google: options = {}, student = false } = {}) {
   const stub = stubGoogle({ students, ...options })
   const links = collection(scopes ? [{ _id: 'ana', scopes, googleId: null, connectedAt: new Date(0) }] : [])
   const imports = collection()
@@ -91,6 +91,7 @@ function world({ scopes = null, importer = null, rows = null, passback = false, 
     rosterImporter: () => importer,
     scores: () => (rows ? async () => rows : null),
     gradePassback: () => passback,
+    keepAssignedMarks,
     newId: () => `id${(n += 1)}`,
     now: () => Date.UTC(2026, 11, 3),
   })
@@ -296,6 +297,18 @@ test('disconnect forgets the grant, the classes brought in and the posts; revoke
   w = world({ scopes: [CLASSES], google: { drive: true } })
   await w.service.disconnect(ana)
   assert.deepEqual(w.stub.state.removed, { userId: 'ana', revoke: false })
+})
+
+test('disconnect marks the slates its posts give out before anything goes; when it cannot, nothing goes', async () => {
+  const seen = []
+  let fails = true
+  const w = world({ scopes: [CLASSES, COURSEWORK], keepAssignedMarks: async (rows) => { if (fails) throw new Error('not now'); seen.push(rows.map((row) => row.target), w.posts.docs.length, w.links.docs.length) } })
+  for (const [_id, userId, target] of [['p1', 'ana', 's1'], ['p2', 'ana', 'course'], ['p3', 'ben', 's9']]) await w.posts.insertOne({ _id, userId, courseId: 'c1', target })
+  await assert.rejects(w.service.disconnect(ana), /not now/)
+  assert.deepEqual([w.posts.docs.length, w.links.docs.length], [3, 1])
+  fails = false
+  assert.equal((await w.service.disconnect(ana)).posts, 2)
+  assert.deepEqual(seen, [['s1', 'course'], 3, 1])
 })
 
 // ---------- every surface ----------

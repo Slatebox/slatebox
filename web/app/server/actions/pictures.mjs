@@ -91,7 +91,7 @@ export const picturesSearch = defineAction({
     required: ['pictures', 'more'],
   },
   async handler(principal, input, { deps }) {
-    const found = await said(() => service(deps).search(principal, { query: input.q, page: input.page ?? 0, shareId: input.shareId ?? null }))
+    const found = await said(() => service(deps).search(principal, { query: input.q, page: input.page ?? 0, shareId: slateFor(principal, input) }))
     return {
       pictures: found.items.map((item) => ({
         id: item.id, title: item.title || 'Untitled', credit: item.credit,
@@ -103,6 +103,9 @@ export const picturesSearch = defineAction({
     }
   },
 })
+
+// In the app's chat the slate is the one the chat is on, whatever the agent's program names (exec/conversation.mjs asked).
+const slateFor = (principal, input) => principal.asked?.shareId ?? input.shareId ?? null
 
 // Refused before anything is fetched: half a position, or a position for a note that has one.
 function askedPlace(input) {
@@ -166,7 +169,7 @@ export const slatesAddPicture = defineAction({
     const pictures = service(deps)
     const preview = ctx.mode === 'preview'
     const into = input.noteId ? pictureNote(slate, input.noteId) : null
-    const picture = await said(() => pictures.take(principal, { id: input.pictureId, shareId: input.shareId, dryRun: preview }))
+    const picture = await said(() => pictures.take(principal, { id: input.pictureId, shareId: slateFor(principal, input), dryRun: preview }))
     const { url, width, height, credit } = picture
     const photo = { url, width, height, alt: credit.title.slice(0, 300) }
     const size = photoNoteSize(width, height)

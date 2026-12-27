@@ -7,6 +7,7 @@ import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { museumPicturesOn } from '../../imports/api/common/design/parts.mjs'
+import { createClassLeaving } from './class-leaving.mjs'
 import { createOutsideSearch, refusalCode } from './outside-search.mjs'
 
 const collection = (name) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection(name)
@@ -44,8 +45,9 @@ export const agentMakingRefusal = (who) => rule.unasked({ ...who, making: true }
 export const classCopyMark = async (of) => { const classCopy = await rule.classCopy(of); return classCopy ? { classCopy } : {} }
 /** A slate that takes in what carries a mark carries it from then on (unknown never stands in for a class slate's). */
 export const markClassCopy = (slateId, classCopy = true) => collection('slates').updateOne({ _id: slateId, ...(classCopy !== true && { classCopy: { $ne: true } }) }, { $set: { classCopy } })
-/** Before a slate leaves its class: one a guest wrote on carries the mark along. */
-export const keepClassMark = async (slateId) => { if (await rule.guestsWords(slateId)) await markClassCopy(slateId) }
+const leaving = createClassLeaving({ slates: collection('slates'), slateTrash: collection('slateTrash'), projects: collection('projects'), guestsWords: rule.guestsWords })
+/** Before a slate leaves its class, a project is deleted, and assignments are forgotten: what carries the mark along (class-leaving.mjs). */
+export const { slateLeaves: keepClassMark, projectEnds: keepClassMarksIn, postsEnd: keepAssignedMarks } = leaving
 
 /** The same as a method's refusal: throws where they may not. */
 const refuse = (rule) => async (who) => { // eslint-disable-line no-shadow

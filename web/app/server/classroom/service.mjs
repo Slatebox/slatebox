@@ -58,6 +58,8 @@ export function createClassroomService({
   rosterImporter = () => null,
   scores = () => null,
   gradePassback = () => false,
+  // before posts are forgotten: the slates they give out keep that they were a class's (class-leaving.mjs postsEnd)
+  keepAssignedMarks = async () => {},
   base = () => CLASSROOM_BASE,
   newId,
   audit = () => {},
@@ -319,6 +321,7 @@ export function createClassroomService({
    */
   async function disconnect(principal) {
     await person(principal)
+    await keepAssignedMarks(await posts.find({ userId: principal.userId }, { projection: { target: 1 } }).toArray())
     const brought = await imports.find({ userId: principal.userId }).toArray()
     const importer = rosterImporter()
     if (brought.length && importer?.forget) await importer.forget(principal, brought.map((row) => row.courseId))

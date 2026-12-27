@@ -41,3 +41,16 @@ test('a guest has none by either way, however they come', async () => {
   for (const kind of ['agent', 'person']) for (const run of [search, add]) await assert.rejects(run(by(kind, 'guest')), (error) => error.status === 403)
   assert.deepEqual([seen.searched, seen.taken], [[], []])
 })
+
+test('in the app\'s chat the pictures are for the slate the chat is on, whatever slate the agent\'s program names', async () => {
+  await db.projects.insertOne({ _id: 'class-1', rootId: 'class-1', roster: { classId: 'c1' } })
+  await db.slates.insertOne({ _id: 'lesson', shareId: 'lesson', userId: 'ada', projectId: 'class-1', revision: 1, nodes: [], options: { id: 'lesson', name: 'S' } })
+  const chat = (shareId) => ({ ...by('agent', 'ada'), asked: { shareId, words: 'add a lighthouse' } })
+  const refused = (error) => error.status === 403 && /didn't look for pictures/.test(error.message)
+  for (const run of [search, add]) await assert.rejects(run(chat('lesson')), refused)
+  await assert.rejects(registry.run(chat('lesson'), 'pictures.search', { q: 'lighthouse' }), refused)
+  assert.deepEqual([seen.searched, seen.taken], [[], []])
+  // and on an ordinary slate it need not name one
+  await registry.run(chat('of-ada'), 'pictures.search', { q: 'lighthouse' })
+  assert.deepEqual(seen.searched, [true])
+})

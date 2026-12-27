@@ -152,6 +152,7 @@ export function projectWorld({ users: extraUsers = [], access: more = {}, clock 
   const access = createProjectAccess({ projects, projectAccess, users, isTeamAdmin, arrivals, ...more })
   const recorded = []
   const deleted = []
+  const leaving = [] // the folders whose slates are asked for the class mark, and how many slates were still there
   const hookCalls = { deleted: [], accessLost: [] }
   const hooks = { deleted: [(id) => hookCalls.deleted.push(id)], accessLost: [(event) => hookCalls.accessLost.push(event)] }
   let n = 0
@@ -161,6 +162,7 @@ export function projectWorld({ users: extraUsers = [], access: more = {}, clock 
     stores: { projects, projectAccess, slates, users, viewPrefs, arrivals: arrivalRows },
     access,
     audit: { record: async (entry) => recorded.push(entry) },
+    keepClassMarksIn: async (ids) => { leaving.push({ ids, slates: slates.rows.size, deleted: deleted.length }) },
     deleteOwnedSlate: async (slate) => {
       deleted.push(slate.shareId)
       await slates.deleteOne({ _id: slate._id })
@@ -188,5 +190,5 @@ export function projectWorld({ users: extraUsers = [], access: more = {}, clock 
     await slates.insertOne(doc)
     return doc
   }
-  return { arrivals, arrivalRows, users, projects, projectAccess, slates, viewPrefs, claims, access, core, recorded, deleted, hookCalls, created, person, token, slate }
+  return { arrivals, arrivalRows, users, projects, projectAccess, slates, viewPrefs, claims, access, core, recorded, deleted, leaving, hookCalls, created, person, token, slate }
 }

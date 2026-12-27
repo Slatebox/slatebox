@@ -18,6 +18,7 @@ import { generalGrantSelector } from '../methods/general-slate-link.mjs'
 import { addRemovalHooks } from '../removal-hooks.mjs'
 import { learn } from '../learn/meteor'
 import { createClassroomService } from './service.mjs'
+import { keepAssignedMarks } from './outside-search-meteor.js'
 import { classroomRosterImporter, setClassroomLinks, setClassroomService } from './hub.mjs'
 
 export const ClassroomLinks = new Mongo.Collection('classroomLinks')
@@ -47,6 +48,7 @@ Meteor.startup(async () => {
 // An account deleted: what Classroom kept about it goes too (its grant is the vault's, removed with the account).
 addRemovalHooks({
   async accountRemoved(userId) {
+    await keepAssignedMarks(await ClassroomPosts.rawCollection().find({ userId }, { projection: { target: 1 } }).toArray())
     await ClassroomLinks.rawCollection().deleteOne({ _id: userId })
     await ClassroomImports.rawCollection().deleteMany({ userId })
     await ClassroomPosts.rawCollection().deleteMany({ userId })
@@ -83,6 +85,7 @@ export function startClassroom({ google, fetch, base = null, audit = () => {} })
       return report.learners || []
     } : null),
     gradePassback: () => settings().gradePassback === true,
+    keepAssignedMarks,
     newId: () => Random.id(),
     audit,
   })

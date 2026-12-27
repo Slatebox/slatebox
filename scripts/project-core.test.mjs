@@ -211,6 +211,7 @@ test('deleting a drive: the owner only; their slates are deleted, everyone else\
   assert.equal(done.deleted, true)
   assert.deepEqual([done.deletedSlates, done.returnedSlates], [2, 1])
   assert.deepEqual(w.deleted.sort(), ['s-a1', 's-a2'])
+  assert.deepEqual(w.leaving, [{ ids: [drive.projectId, folder.projectId], slates: 4, deleted: 0 }], 'what a class told of its slates is kept first, of every folder')
   const ben = await w.slates.findOne({ _id: 'b1' })
   assert.equal(ben.projectId, null)
   assert.equal(ben.userId, 'ben')

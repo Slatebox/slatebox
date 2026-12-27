@@ -51,10 +51,21 @@ const CODES = new Map([[TEAM_OFF_WORDS, 'team_blocked'], [TEAM_SLATE_OFF_WORDS, 
 export const refusalCode = (words) => CODES.get(words) ?? 'classroom_blocked'
 
 const wordsIn = (text) => String(text ?? '').normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
-/** Whether these words stand in what a person said, one after the other as they are: then they typed the search themselves. */
+const ODD = { child: 'children', foot: 'feet', goose: 'geese', man: 'men', mouse: 'mice', person: 'people', tooth: 'teeth', woman: 'women' }
+/** A word's plurals as they are written: bridge, bridges; box, boxes; city, cities; leaf, leaves. */
+const pluralsOf = (word) => [
+  ...(word.length > 2 ? [`${word}s`] : []),
+  ...(/(?:s|x|z|ch|sh|o)$/.test(word) ? [`${word}es`] : []),
+  ...(/[^aeiou]y$/.test(word) ? [word.replace(/y$/, 'ies')] : []),
+  ...(/fe?$/.test(word) ? [word.replace(/fe?$/, 'ves')] : []),
+  ...(Object.hasOwn(ODD, word) ? [ODD[word]] : []),
+]
+const sameWord = (one, other) => one === other || pluralsOf(one).includes(other) || pluralsOf(other).includes(one)
+/** Whether these words stand in what a person said, one after the other (one or several of a thing is the same word): then they typed
+ *  the search themselves. */
 export function typedBy(said, words) {
   const all = wordsIn(said), its = wordsIn(words)
-  return its.length > 0 && all.some((_, i) => its.every((word, k) => all[i + k] === word))
+  return its.length > 0 && all.some((_, i) => i + its.length <= all.length && its.every((word, k) => sameWord(all[i + k], word)))
 }
 const ICON = /^(?:icons?|symbols?|pictograms?)$/
 const NO_ICONS = /\b(?:no|not|without|never|don['’]?t)\s+(?:[\w'’-]+\s+){0,3}?(?:icons?|symbols?|pictograms?)\b/i
@@ -76,7 +87,8 @@ const SLATE = { projection: { shareId: 1, userId: 1, orgId: 1, projectId: 1, rev
  *   libraryItems   the library's items
  * { classCopy({ slateId, shareId }) } what a copy of this slate carries (class-mark.mjs): true, 'unsure' or false. When it cannot be
  *   read just now it throws (try_again): nothing is copied, and nothing wrong is kept for good.
- * { guestsWords(slateId) } whether a guest wrote on it while it is a class's: out of the class nobody could tell any more.
+ * { guestsWords(slateId, slate) } whether a guest wrote on it while it is a class's: out of the class nobody could tell any more.
+ *   slate: the slate itself, for one in the trash.
  */
 export function createOutsideSearch({ users, slates, slateAccess, projects, organizations, ltiPlatforms = null, posts = null, events = null, libraryItems = null }) {
   // The slate an address names, as the canvas reads it (common/slate-open-role.mjs): its share id, its name or an invitation.
@@ -193,8 +205,8 @@ export function createOutsideSearch({ users, slates, slateAccess, projects, orga
         throw problem(503, 'try_again', 'This slate could not be read just now. Try again in a moment.')
       }
     },
-    async guestsWords(slateId) {
-      const slate = await slates.findOne({ _id: slateId }, SLATE)
+    async guestsWords(slateId, kept = null) {
+      const slate = kept ?? await slates.findOne({ _id: slateId }, SLATE)
       return Boolean(slate && slate.classCopy !== true && await onClassSlate(slate) && await events.findOne({ slateId, 'actor.kind': 'guest' }, { projection: { _id: 1 } }))
     },
     async refusal({ userId, shareId, making = false, pictures = false } = {}) {

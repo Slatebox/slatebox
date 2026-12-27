@@ -9,7 +9,7 @@ import { beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 import CONSTANTS from '../web/app/imports/api/common/constants.js'
 import { STUDENT_LOCKS, isStudentAnywhere } from '../web/app/imports/api/common/classroom.mjs'
-import { CLASS_SLATE_MAKING_WORDS, CLASS_SLATE_WORDS, SCHOOL_ACCOUNT_ICONS_WORDS, STUDENT_PICTURE_WORDS, DECK_SLATE_GONE_WORDS, TEAM_OFF_WORDS, TEAM_SLATE_OFF_WORDS, UNASKED_CLASS_WORDS, UNASKED_ICONS_NO_SLATE_WORDS, UNASKED_MAKING_UNSURE_WORDS, UNASKED_NO_SLATE_WORDS, UNASKED_UNSURE_WORDS, UNASKED_ICONS_UNKNOWN_WORDS, UNASKED_ICONS_UNSURE_WORDS, UNASKED_MAKING_UNKNOWN_WORDS, refusalCode } from '../web/app/server/classroom/outside-search.mjs'
+import { CLASS_SLATE_MAKING_WORDS, CLASS_SLATE_WORDS, SCHOOL_ACCOUNT_ICONS_WORDS, STUDENT_PICTURE_WORDS, DECK_SLATE_GONE_WORDS, TEAM_OFF_WORDS, TEAM_SLATE_OFF_WORDS, UNASKED_CLASS_WORDS, UNASKED_ICONS_NO_SLATE_WORDS, UNASKED_MAKING_UNSURE_WORDS, UNASKED_NO_SLATE_WORDS, UNASKED_UNSURE_WORDS, UNASKED_ICONS_UNKNOWN_WORDS, UNASKED_ICONS_UNSURE_WORDS, UNASKED_MAKING_UNKNOWN_WORDS, refusalCode, typedBy } from '../web/app/server/classroom/outside-search.mjs'
 import { createShapeService } from '../web/app/server/shapes/shape-service.mjs'
 import { world as courseWorld } from './public-builder-fixture.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
@@ -46,7 +46,7 @@ await import('../web/app/server/methods/nounProject.js')
 const { deckPictures } = await import('../web/app/server/methods/presentations.js')
 await import('../web/app/server/methods/stabilityai.js')
 await import('../web/app/server/methods/slates.js')
-const { agentIconsRefusal, agentMakingRefusal, agentPicturesRefusal, classCopyMark, outsideSearchRefusal } = await import('../web/app/server/classroom/outside-search-meteor.js')
+const { agentIconsRefusal, agentMakingRefusal, agentPicturesRefusal, classCopyMark, keepAssignedMarks, keepClassMarksIn, outsideSearchRefusal } = await import('../web/app/server/classroom/outside-search-meteor.js')
 const { createInfographicsService } = await import('../web/app/server/infographics/meteor.js')
 const { makeHero } = await import('../web/app/server/infographics/pipeline.mjs')
 const { installMeter } = await import('../web/app/server/metering/context.mjs')
@@ -579,6 +579,40 @@ test('asked for pictures there, the agent is told what to say; elsewhere it is o
   assert.ok((await sent('tess', 'plain')).includes('"imageSearch":'))
   const student = await sent('sam', 'plain')
   assert.equal(student.includes('"imageSearch":') || student.includes('search for one yourself'), false, 'a student cannot search either')
+})
+
+test('what made a slate a class\'s goes: it stays one for the searches nobody typed, back from the trash as well', async () => {
+  const why = (shareId) => agentPicturesRefusal({ userId: 'tess', shareId })
+  const slate = (id, more) => ({ _id: id, shareId: id, userId: 'tess', orgId: 'other-team', options: { id, name: 'S' }, ...more })
+  // the class's project is deleted: a guest wrote on two of its slates, one of them in the trash, and on one of another project
+  await db.slates.insertMany([slate('kept', { projectId: 'class-1' }), slate('quiet', { projectId: 'unit-1' }), slate('elsewhere', { projectId: 'work' })])
+  await db.slateTrash.insertMany([['binned', 'unit-1'], ['binned-quiet', 'class-1']].map(([id, projectId]) => ({ _id: id, shareId: id, userId: 'tess', projectId, slate: slate(id, { projectId }) })))
+  for (const id of ['kept', 'binned', 'elsewhere']) await save(id, 1, null, 'guest')
+  for (const id of ['quiet', 'binned-quiet']) await save(id, 1, 'tess')
+  await keepClassMarksIn(['class-1', 'unit-1'])
+  await db.projects.deleteMany({ rootId: 'class-1' })
+  await db.slates.updateMany({ projectId: { $in: ['class-1', 'unit-1'] } }, { $set: { projectId: null } })
+  for (const { slate: { projectId: _, ...back } } of await db.slateTrash.find({}).toArray()) await db.slates.insertOne(back)
+  for (const id of ['kept', 'binned']) assert.equal(await why(id), UNASKED_CLASS_WORDS, id)
+  for (const id of ['quiet', 'binned-quiet', 'elsewhere']) assert.equal(await why(id), null, id)
+
+  // assignments are forgotten here and stay in Google Classroom: students still open them, so whoever wrote so far does not matter
+  await db.projects.insertMany([{ _id: 'course', orgId: 'other-team', rootId: 'course' }, { _id: 'part', orgId: 'other-team', rootId: 'course' }])
+  await db.slates.insertMany([slate('step', { projectId: 'course' }), slate('step-2', { projectId: 'part' })])
+  await db.slateTrash.deleteMany({})
+  await db.slateTrash.insertMany([['given', {}], ['old-step', { projectId: 'part' }], ['other', {}]].map(([id, more]) => ({ _id: id, shareId: id, userId: 'tess', projectId: null, ...more, slate: slate(id, more) })))
+  await keepAssignedMarks([{ target: 'assigned' }, { target: 'given' }, { target: 'course' }, {}])
+  await db.classroomPosts.deleteMany({})
+  for (const id of ['assigned', 'step', 'step-2']) assert.equal(await why(id), UNASKED_CLASS_WORDS, id)
+  for (const id of ['quiet', 'elsewhere']) assert.equal(await why(id), null, id)
+  assert.deepEqual(Object.fromEntries((await db.slateTrash.find({}).toArray()).map((row) => [row._id, row.slate.classCopy])), { given: true, 'old-step': true, other: undefined })
+  // what a person types is searched there as before
+  assert.equal(await outsideSearchRefusal({ userId: 'tess', shareId: 'kept' }), null)
+})
+
+test('one or several of a thing is the same word, whichever of them the person typed', () => {
+  for (const [said, words] of [['find an icon of a bridge', 'bridges'], ['icons of bridges', 'bridge'], ['a box icon', 'boxes'], ['cities, as icons', 'city'], ['icons of leaves', 'leaf'], ['an icon for children', 'child'], ['red buses', 'red bus'], ['do not add notes', 'note']]) assert.equal(typedBy(said, words), true, `${said}: ${words}`)
+  for (const [said, words] of [['it is a plan', 'its plan'], ['draw a car', 'care'], ['a bridge', 'bridge at night'], ['the business', 'bus'], ['a song and a bird', 'songbird'], ['', 'bridge'], ['a bridge', '']]) assert.equal(typedBy(said, words), false, `${said}: ${words}`)
 })
 
 test('an agent outside, where agents have pictures: none for a class slate or for one that is not there', async (t) => {
