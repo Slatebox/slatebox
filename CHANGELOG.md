@@ -20,6 +20,27 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Added
+
+- **A team's admins can turn picture and icon search off.** The switch is in Manage team, and is on by default. Off, nobody in
+  the team, and nobody on the team's slates, can search for pictures or icons.
+- **Settings for picture search on a server you run.** Free museum pictures are a choice of the administrator and are off
+  (`pictureSearch` in the settings, or `SLATEBOX_PICTURE_SEARCH=on`). `SLATEBOX_PICTURE_SEARCH=off` turns every picture search off.
+  See "Finding pictures" in the self-host guide.
+
+### Fixed
+
+- **A presentation on a server without https no longer looks for pictures it cannot keep.** They were copied, or generated, and then
+  left out.
+- **The panels of a note's toolbar are never under the zoom controls.** In a low window a panel scrolls inside and shows that there is more below.
+
+### Changed
+
+- On a class slate, the agent draws with built-in shapes and icons and does not look for pictures on the web. You can still search
+  for one yourself. An infographic there gets no generated picture. You can upload one.
+- **A picture search that finds nothing, or fails, costs nothing.**
+- **The museums' pictures no longer come with the design studio.** They have a switch of their own, with the studio or without it.
+
 ## [2.80.2] - 2026-12-27
 
 ### Highlights
