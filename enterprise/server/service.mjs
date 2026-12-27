@@ -2046,6 +2046,9 @@ export function createConnectorService({
     if (card?.state === 'done' && card.result?.following) {
       const since = new Date(card.decidedAt || card.updatedAt || 0).getTime()
       if (now() - since < FOLLOW_LIMITS.maxMs + FOLLOW_LIMITS.firstMs + 60000) return card
+      // (read again: another server may have had its answer since this card was read, and that link stands)
+      const fresh = await outside.findOne({ _id: card._id }).catch(() => null)
+      if (!fresh?.result?.following) return Object.assign(card, fresh)
       const system = plainText(card.system, 32) || 'the service'
       const result = { link: null, following: false, reason: plainText(`Slatebox stopped checking on it before ${system} finished it. Look for it in ${system}.`, CARD_LIMITS.reason) }
       await outside.update(card._id, { result, updatedAt: new Date(now()) }).catch(() => {})

@@ -564,3 +564,24 @@ test('a wait lost to a restart (nothing asks after it any more): once past the l
   const notes = (await w.live.store.list('slateG')).flatMap((a) => a.items).filter((i) => i.kind === 'add' && i.nodeId === stored.nodeId)
   assert.ok(notes.length && notes.every((i) => /^Stopped waiting/.test(i.node.options.text)), JSON.stringify(notes.map((i) => i.node.options.text)))
 })
+
+test('the wait is given up while another server gets its answer: that link stays, never replaced by "stopped checking"', async () => {
+  const clock = { at: Date.UTC(2026, 11, 2) }
+  const w = gammaWorld({ clock })
+  await w.service.call(w.ada, { connectionId: 'cg', request: 'turn this slate into a Gamma deck' })
+  const row = w.outside.rows.find((r) => r.kind === 'card')
+  await w.service.approve(w.ada, { cardId: row._id })
+  w.queued.length = 0
+  clock.at += 7 * 60000
+  // the list was read a moment before the other server saved what it found
+  const made = { link: 'https://gamma.app/docs/abc123', following: false }
+  const find = w.outside.find
+  w.outside.find = async (...asked) => {
+    const rows = structuredClone(await find(...asked))
+    Object.assign(w.outside.rows.find((r) => r._id === row._id), { result: made })
+    return rows
+  }
+  const { cards } = await w.service.outsideList(w.ada, { shareId: 'shareG' })
+  assert.deepEqual(w.outside.rows.find((r) => r._id === row._id).result, made)
+  assert.equal(cards[0].result?.link ?? cards[0].link, made.link)
+})
