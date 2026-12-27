@@ -33,8 +33,8 @@ export const PAGE_JPEG_QUALITY = 85
 // One export, from its turn to its file, takes at most this long; one page at most PAGE_TIMEOUT_MS.
 export const EXPORT_BUDGET_MS = 60 * 1000
 const PAGE_TIMEOUT_MS = 20 * 1000
-// One drawing of a page to look for its words has at most this long, and never more than half of what is left.
-const WORDS_MS = 8 * 1000
+// A file waits at most this long for its words, all its pages together, and never more than half of what is left.
+const WORDS_MS = 10 * 1000
 export const FORMATS = Object.freeze(['pdf', 'png', 'svg'])
 export const MIME = Object.freeze({ pdf: 'application/pdf', png: 'image/png', svg: 'image/svg+xml', pptx: PPTX_MIME })
 // A presentation leaves as a PDF or a PowerPoint file (its speaker notes on each slide's notes page).
@@ -271,10 +271,11 @@ async function drawPages(drawn, pages, opts) {
  */
 async function withWords(picture, pictures, pages, drawn, { render, deadline, now, over, linkOf }) {
   if (drawn.small || drawn.left || pages.length > MOST_PAGES_WITH_WORDS) return pictures
+  const until = now() + Math.min(WORDS_MS, (deadline - now()) / 2)
   const dots = async (shown, { frame, width, height }) => {
-    const left = Math.min(WORDS_MS, (deadline - now()) / 2)
+    const left = until - now()
     if (!(left > 500)) throw tooSlow()
-    const svg = await slateSvgInTime(shown, { frame, width, height, over }, { deadline, now, maxBytes: MAX_DRAWN_BYTES, pause: turns() })
+    const svg = await slateSvgInTime(shown, { frame, width, height, over }, { deadline: until, now, maxBytes: MAX_DRAWN_BYTES, pause: turns() })
     const out = await render(svg, { density: 72, timeoutMs: left, waitMs: left, maxInputBytes: MAX_DRAWN_BYTES, limitInputPixels: MAX_PICTURE_PIXELS, mostWork: MOST_WORK, raw: true, background: picture?.background || '#ffffff' })
     return { data: out.png, width: out.width, height: out.height }
   }

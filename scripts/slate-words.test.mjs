@@ -91,6 +91,12 @@ test('a file is never refused for its words: a renderer that is slow, fails or k
     assert.equal(page.text, '')
     assert.deepEqual(file.warnings, [])
   }
+  // two pages, and a renderer that takes its time: the file waits once for all of them, and goes
+  let clock = 0, drawn = 0
+  const two = [0, 1].map((i) => ({ size: [300, 200], frame: { x: i * 600, y: 0, width: 600, height: 400 }, place: { x: 0, y: 0, width: 300, height: 200 }, pixelScale: 1 }))
+  const late = await exportSlateFile(picture, { format: 'pdf', sheets: two, now: () => clock, render: async (svg, options) => { if (options.raw) { drawn += 1; assert.ok(options.timeoutMs <= 10_000); clock += 6000 } return renderSvgToPng(svg, { ...options, timeoutMs: 20_000, waitMs: 20_000 }) } })
+  assert.equal(late.pages, 2)
+  assert.ok(drawn <= 2 && clock <= 12_000, `${drawn} more drawings, ${clock} ms`)
   const wide = { options: { name: 'W' }, nodes: [like('one', { text: 'Left', xPos: 0, yPos: 0 }), like('two', { text: 'Right', xPos: 9000, yPos: 4000 })] }
   const { read } = await made('tiles', wide, { layout: 'tiled' })
   assert.ok(read.length > MOST_PAGES_WITH_WORDS)
