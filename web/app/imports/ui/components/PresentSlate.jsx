@@ -43,7 +43,7 @@ import CloseIcon from '@mui/icons-material/Close' // Add this import at the top 
 import { Slatebox } from 'slateboxjs'
 import '../../api/client/stickyShape'
 import BasePresent from './presentations/BasePresent'
-import { currentPresentation, isPresentOpen, slateBackgroundColorAtom } from '../jotai/atoms'
+import { currentPresentation, isPresentOpen, openRoom, presenterWindowOpen, slateBackgroundColorAtom } from '../jotai/atoms'
 import CONSTANTS from '../../api/common/constants'
 import calculateViewpointMetrics from './presentations/calculateViewpointMetrics'
 import { presentationEmbed } from './presentations/presentationEmbed.mjs'
@@ -275,9 +275,10 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   // once somebody changed one or put one in 3D, as they then do for a visitor.
   const stageJSON = useCleanStage(curPresentation.slateJSON, slate)
   const [upright] = useState(() => Boolean(window.matchMedia?.(`${PHONE_QUERY} and (orientation: portrait)`)?.matches))
-  const pagesFor = (viewpoints, look) => (live || showViewpointBorders || !look ? null : ownPageDeck({ viewpoints, deck: look.deck, changed: manualViewpointChanges, slateJSON: stageJSON }, { upright }))
+  const room = useAtomValue(openRoom)
+  const pagesFor = (viewpoints, look) => (live || showViewpointBorders || !look ? null : ownPageDeck({ viewpoints, deck: look.deck, changed: manualViewpointChanges, slateJSON: stageJSON, room }, { upright }))
   const paged = useMemo(() => pagesFor(curPresentation.viewpoints, curPresentation.deckLook),
-    [Boolean(live), showViewpointBorders, curPresentation.viewpoints, curPresentation.deckLook, manualViewpointChanges, stageJSON])
+    [Boolean(live), showViewpointBorders, curPresentation.viewpoints, curPresentation.deckLook, manualViewpointChanges, stageJSON, room])
   const stepsPlayed = paged?.steps.length ?? curPresentation.viewpoints?.length ?? 0
   // the presentation's own step that is on the screen: 3D and the speaker notes are kept with it
   const stepHere = paged ? nearestStep(paged.steps[Math.max(0, curPresentation.currentView)], curPresentation.viewpoints) : curPresentation.currentView
@@ -286,12 +287,17 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     const stepsOfPages = paged ? paged.steps.map((step) => nearestStep(step, curPresentation.viewpoints)) : null
     setCurPresentation((prev) => (JSON.stringify(prev.stepsOfPages ?? null) === JSON.stringify(stepsOfPages) ? prev : { ...prev, stepsOfPages }))
   }, [paged])
+  // (while one of the bar's windows is open, a room's badge makes room for it in a narrow window: room-chrome.mjs badgeAway)
+  const barWindow = Boolean(drawerOpen || moreAnchorEl || styleAnchorEl || refinementAnchorEl || settingsAnchorEl || versionAnchorEl)
+  const setWindowOpen = useSetAtom(presenterWindowOpen)
+  useEffect(() => { setWindowOpen(barWindow); return () => setWindowOpen(false) }, [barWindow])
   const pagedBefore = useRef(null)
   useLayoutEffect(() => {
     const before = pagedBefore.current, { currentView, viewpoints } = curPresentation
     pagedBefore.current = paged
-    if (Boolean(before) === Boolean(paged) || currentView < 0) return
-    refMethods.current?.goToStep?.(paged ? nearestStep(viewpoints[currentView], paged.steps) : nearestStep(before.steps[currentView], viewpoints))
+    // (a room's join card that comes before the pages moves them on by one)
+    if ((Boolean(before) === Boolean(paged) && (before?.before ?? 0) === (paged?.before ?? 0)) || currentView < 0) return
+    refMethods.current?.goToStep?.(nearestStep((before?.steps ?? viewpoints)[currentView], paged?.steps ?? viewpoints))
   }, [paged])
   nowShowing.current = { view: curPresentation.currentView, viewpoints: curPresentation.viewpoints, staysPaged: (deck) => Boolean(paged && pagesFor(deck.viewpoints, deck.look)) }
   // The slate could not be drawn for presenting: said to everyone, whatever their role.
@@ -668,13 +674,15 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   useEffect(() => {
     let gone = false
     const onDrawn = async (event) => {
-      const { shareId, noteIds } = event?.detail || {}
+      const { shareId, noteIds, show } = event?.detail || {}
       if (shareId && slate?.shareId && shareId !== slate.shareId) return
       if (!(await whenDrawn(slate?.v2 ?? slate, noteIds, { alive: () => !gone }))) return
       // The same save's changes (the results area losing its placeholder) land with the notes.
       await new Promise((resolve) => { setTimeout(resolve, 250) })
       if (gone) return
       await retakeStage(slate, setCurPresentation, { drawn: workshopScenes(workshop).map((scene) => scene.nodeIds[0]), alive: () => !gone })
+      // (a room's join card asked for while a design's pages play: it stands before them)
+      if (show && !gone) setTimeout(() => { if (!gone) refMethods.current?.goToStep?.(0) }, 0)
     }
     window.addEventListener('slatebox:room-drawn', onDrawn)
     return () => {
@@ -2280,7 +2288,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           presentationId={presentationId}
           viewpoints={curPresentation.viewpoints}
           currentView={stepHere}
-          page={paged && { at: Math.max(0, curPresentation.currentView), total: stepsPlayed }}
+          page={paged && { at: Math.max(0, curPresentation.currentView) - (paged.before ?? 0), total: stepsPlayed - (paged.before ?? 0) }}
           live={liveDeck}
           onClose={() => setNotesOpen(false)}
         />

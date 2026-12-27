@@ -376,6 +376,6 @@ test('the reserve the dock covers reaches those that rest above it on their own 
   // the three that read it carry it themselves: the Pen, a room's badge stack and its alert, the architecture bar
   assert.match(read('web/app/imports/ui/components/ink/InkTools.jsx'), /className=\{'sb-ink sb-ink--open'[^>]*style=\{reserve\}/)
   const room = read('web/app/imports/ui/components/rooms/RoomChrome.jsx')
-  assert.equal(room.match(/style=\{reserve\} sx=\{\{ position: 'fixed', left: 16, bottom: badgeBottom\(presenting\)/g)?.length, 2)
+  assert.equal(room.match(/style=\{reserve\} sx=\{\{ position: 'fixed', left: 16, bottom: badgeBottom\(presenting, bar\.height\)/g)?.length, 2)
   assert.match(read('web/app/imports/ui/components/ArchitectureViewerBar.jsx'), /data-arch-viewer-bar="" style=\{reserve\}/)
 })

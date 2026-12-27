@@ -12,7 +12,7 @@ import { React } from './jsx-render.mjs'
 import { absent } from './dom-assert.mjs'
 
 const STAND_INS = {
-  './presentations/prepareSlateSurface': 'exports.default = async () => globalThis.__surface; exports.retakeStage = async () => {}; exports.stageFollowsHidden = () => () => {}',
+  './presentations/prepareSlateSurface': 'exports.default = async () => globalThis.__surface; exports.retakeStage = async (slate, set) => { const slateJSON = globalThis.__stageCopy(slate); set((prev) => ({ ...prev, slateJSON })) }; exports.stageFollowsHidden = () => () => {}',
   './presentations/BasePresent': "const React = globalThis.__react; exports.default = React.forwardRef((props, ref) => { if (globalThis.__realPlayer) return React.createElement(globalThis.__realPlayer, { ...props, ref }); React.useImperativeHandle(ref, () => ({ handleRestart() { globalThis.__moves.push('start') }, setInitTransform() {}, handleNavigate() {}, goToStep(at) { globalThis.__moves.push(at) } })); globalThis.__player = props; return React.createElement('div', { ref: props.containerRef, className: 'sb-presentation-controls' }, props.renderCustomControls?.()) })",
   './presentations/liftLoader.mjs': 'exports.drawsSolids = () => true; exports.flatWords = String; exports.loadLift = async () => null',
   'meteor/react-meteor-data': 'exports.useTracker = () => ({})', // (the room's own state: none is asked for)
@@ -43,10 +43,12 @@ globalThis.Meteor = Meteor
 const ui = '../web/app/imports/ui/components/', design = '../web/app/imports/api/common/design/'
 const { default: PresentSlate } = await import(`${ui}PresentSlate.jsx`)
 const { default: BasePresent } = await import(`${ui}presentations/BasePresent.jsx`)
-const { pageDeck } = await import(`${ui}presentations/designPlay.mjs`)
+const { isJoinCard, pageDeck } = await import(`${ui}presentations/designPlay.mjs`)
+const { joinCardPlan } = await import('../web/app/imports/api/common/rooms/layout.mjs')
 const { presenterView } = await import(`${ui}presentations/speakerNotesView.mjs`)
 const { stageCopy } = await import(`${ui}presentations/stageCopy.mjs`)
-const { currentPresentation, isPresentOpen } = await import('../web/app/imports/ui/jotai/atoms.js')
+globalThis.__stageCopy = stageCopy
+const { currentPresentation, isPresentOpen, openRoom, presentersOnScreen } = await import('../web/app/imports/ui/jotai/atoms.js')
 const { runDesignAction } = await import(`${design}actions.mjs`)
 const { readPages } = await import(`${design}pages.mjs`)
 const { piecesIn } = await import(`${design}piece.mjs`)
@@ -74,7 +76,7 @@ const layoutOf = ({ nodes }) => ({ nodes: nodes.map(({ options: o }) => ({ nodeI
 const settle = async (times = 4) => { for (let i = 0; i < times; i += 1) await act(async () => { await new Promise((done) => { setTimeout(done, 15) }) }) }
 
 /** Present on this design. changed: what somebody changed of its steps; plan: a promise of the agent's plan. → the page */
-async function present(slate, { live = null, changed = null, plan = null, upright = false } = {}) {
+async function present(slate, { live = null, changed = null, plan = null, upright = false, room = null } = {}) {
   phone = upright
   globalThis.__moves = []
   globalThis.__surface = { svg: '<svg width="1000" height="200"/>', rawSvg: '<svg/>', orient: { left: 0, top: 0, width: 1000, height: 200 }, layout: layoutOf(slate) }
@@ -89,6 +91,7 @@ async function present(slate, { live = null, changed = null, plan = null, uprigh
   const engine = { shareId: 'abc123', options: slate.options, nodes: { allNodes, one }, getNode: one, selectNodes: (nodes) => picked.push(...nodes.map(({ options }) => options.id)), exportJSON: () => JSON.stringify(slate) }
   const store = createStore(), host = document.getElementById('host'), root = createRoot(host)
   store.set(isPresentOpen, true)
+  store.set(openRoom, room)
   await act(async () => { root.render(React.createElement(Provider, { store }, React.createElement(PresentSlate, { slate: engine, canAuthor: true, workshop: null, live }))) })
   await settle()
   const find = (selector) => document.querySelector(selector), names = new Map(pagesOn(slate).map((page) => [page.id, page.name]))
@@ -195,6 +198,16 @@ test('"Show join card here" puts the card on the step of the page that is on the
       await act(async () => { root.render(React.createElement(Provider, { store: page.store }, React.createElement(RoomChrome, { shareId: 'abc123' }))) })
       await settle()
       assert.deepEqual(cards, [0], 'a new room draws its card on the first step')
+      await act(async () => { page.store.set(presentersOnScreen, 1) }) // (the presenter's frame says so)
+      const wide = window.innerWidth, hides = () => getComputedStyle(page.find('[data-room-badge-stack]')).visibility === 'hidden'
+      for (const width of [wide, 390]) {
+        window.innerWidth = width; await act(async () => { window.dispatchEvent(new Event('resize')) })
+        const before = hides(); await page.press('[data-present-more]')
+        assert.deepEqual([before, hides()], [false, width === 390], `${width}: the badge and the open More`)
+        await act(async () => { document.querySelector('.MuiBackdrop-root').click() }); await settle(20)
+        assert.equal(hides(), false, `${width}: back again`)
+      }
+      window.innerWidth = wide; await act(async () => { window.dispatchEvent(new Event('resize')) })
       await page.press('.sb-room-badge')
       const here = [...document.querySelectorAll('button')].find((button) => button.textContent === 'Show join card here')
       await act(async () => { here.click() }); await settle()
@@ -206,6 +219,71 @@ test('"Show join card here" puts the card on the step of the page that is on the
       assert.deepEqual(cards, [0, step, 0], 'nobody presents any more: on the first step')
     } finally { await act(async () => root.unmount()) }
   }
+})
+
+/** The slate with a room's join card beside its pages, as rooms.showJoinCard draws it. */
+const withRoom = (slate) => run(slate, joinCardPlan({ roomId: 'room1', code: 'ABC-DEF', shortLink: 'https://example.com/j/ABCDEF', qr: { url: 'https://example.com/qr.png', width: 300, height: 300 }, nodes: slate.nodes }).operations)
+
+test('with a room open a design still plays by its pages, and the join card comes before them and is none of them', async () => {
+  globalThis.__realPlayer = BasePresent
+  try {
+    for (const [kind, name, wide] of [['business-card', 'long-leash', ['Front', 'Back']], ['invitation', 'reef-knot', ['Invitation']]]) {
+      const drawn = await finished(kind, name), slate = withRoom(drawn), card = slate.nodes.map(({ options }) => String(options.id)).filter((id) => !drawn.nodes.some(({ options }) => String(options.id) === id))
+      assert.equal(card.length, 5, 'THE SETUP IS WRONG: no join card')
+      assert.ok(card.every((id) => isJoinCard({ id })) && !drawn.nodes.some(({ options }) => isJoinCard(options)), 'its notes are known, and no others')
+      const page = await present(slate, { room: 'room1' }), steps = () => globalThis.__stage.deck.steps, names = new Map(pagesOn(drawn).map((one) => [one.id, one.name])), counter = () => page.find('.sb-presentation-steps')?.textContent ?? null
+      try {
+        assert.deepEqual([...steps()[0].lit].map(String).sort(), [...card].sort(), 'the card first')
+        assert.deepEqual(steps().slice(1).map(({ lit }) => names.get(lit[0])), wide, 'then each page once')
+        assert.ok(steps().every(({ lit, hide }) => !lit.some((id) => hide.includes(id))) && steps().slice(1).every(({ hide }) => card.every((id) => hide.map(String).includes(id))) && [...names.keys()].every((id) => steps()[0].hide.includes(id)), 'and nothing of the one beside the other')
+        await page.at(0); assert.equal(counter(), null, 'no page yet')
+        for (const [i] of wide.entries()) { await page.press('[aria-label="Next"]'); assert.equal(counter(), wide.length > 1 ? `${i + 1} / ${wide.length}` : null) }
+        assert.equal(page.find('[aria-label="Next"]'), null, 'and that was the last')
+      } finally { await page.close() }
+    }
+  } finally { globalThis.__realPlayer = null }
+})
+
+test('More and the settings leave what plays as it is, so a step that plays by itself keeps its time', async () => {
+  const page = await present(await finished('business-card', 'long-leash'))
+  try {
+    await act(async () => page.store.set(currentPresentation, (prev) => ({ ...prev, currentView: 0, isPlaying: true }))); await settle()
+    const playing = page.now()
+    await page.press('[data-present-more]')
+    assert.equal(page.now(), playing, 'opened')
+    await act(async () => { document.querySelector('.MuiBackdrop-root').click() }); await settle(20)
+    assert.equal(page.now(), playing, 'and closed') // (BasePresent.jsx starts a step's time again when this changes)
+  } finally { await page.close() }
+})
+
+test('a note of the person\'s own beside the pages, or a question for the room, still plays the steps', async () => {
+  const drawn = await finished('business-card', 'long-leash')
+  for (const id of ['mine', 'ra0000001-q', 'rj-card']) {
+    const page = await present(run(drawn, [{ kind: 'add_nodes', count: 1, ids: [id], shape: 'rectangle', text: 'Bring ten', x: 4000, y: 0, width: 200, height: 80 }]))
+    try { assert.equal(page.played(), null, id) } finally { await page.close() }
+  }
+})
+
+test('a join card drawn while page 2 is on the screen leaves page 2 there; asked for, it is shown', async () => {
+  const drawn = await finished('business-card', 'long-leash'), slate = withRoom(drawn), page = await present(drawn, { room: 'room1' })
+  try {
+    await page.at(1)
+    const before = page.moves().length, card = slate.nodes.map(({ options }) => String(options.id)).filter((id) => isJoinCard({ id }))
+    page.engine.nodes.allNodes = slate.nodes; page.engine.exportJSON = () => JSON.stringify(slate)
+    page.engine.nodes.one = page.engine.getNode = (id) => slate.nodes.find(({ options }) => String(options.id) === String(id)) ?? null
+    const drawnNow = async (more) => { await act(async () => { window.dispatchEvent(new CustomEvent('slatebox:room-drawn', { detail: { shareId: 'abc123', noteIds: card, ...more } })); await new Promise((done) => { setTimeout(done, 500) }) }); await settle() }
+    await drawnNow({})
+    assert.equal(page.played().before, 1, 'the card is before the pages now')
+    assert.deepEqual(page.moves().slice(before), [2], 'and page 2 is one further on')
+    await drawnNow({ show: true })
+    assert.equal(page.moves().at(-1), 0)
+    const view = presenterView({ row: null, viewpoints: page.now().viewpoints, currentView: 0, presentationId: 'p1', loaded: true, page: { at: -1, total: 2 } })
+    assert.deepEqual([view.heading, view.next, view.editable], ['Join by phone', 'Page 1', false], 'the notes beside it say so too')
+    await page.at(2)
+    await act(async () => { page.store.set(openRoom, null) }); await settle()
+    assert.deepEqual([page.pages().length, page.played().before ?? 0, page.moves().at(-1)], [2, 0, 1], 'the room has ended: its card is gone from the pages, and page 2 stays')
+    assert.ok(page.played().steps.every(({ hide }) => card.every((id) => hide.map(String).includes(id))), 'and it stands beside none of them')
+  } finally { await page.close() }
 })
 
 test('the agent\'s plan arriving on the second page moves nobody and asks nothing', async () => {

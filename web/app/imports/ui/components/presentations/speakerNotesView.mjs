@@ -18,7 +18,7 @@ const words = (point) => [point?.kicker, point?.narrative].map((part) => String(
  * screen (-1 before the first). → { editable, heading, message, next }. The notes of a step can be
  * written once the deck is saved and the steps playing are the saved deck's (a plan still arriving
  * plays other steps for a moment). page: { at, total } where a design plays page by page: currentView is then the step kept
- * for that page, or -1.
+ * for that page, or -1. page.at is -1 on a room's join card, which comes before the pages.
  */
 export function presenterView({ row, viewpoints, currentView, presentationId, loaded, live = false, page = null }) {
   const steps = Array.isArray(viewpoints) ? viewpoints : []
@@ -30,7 +30,8 @@ export function presenterView({ row, viewpoints, currentView, presentationId, lo
   // live stage (live: a deck with a look) the first step is the start.
   const counted = stepOf(at, steps, { live })
   const said = at >= 0 && at < total && words(steps[at]) ? `: ${words(steps[at])}` : ''
-  const heading = page ? (page.total > 1 ? `Page ${page.at + 1} of ${page.total}` : 'The page') : at >= 0 && at < total && counted.step > 0 ? `Step ${counted.step} of ${counted.total}${said}` : `The whole slate${said}`
+  const heading = page?.at < 0 ? 'Join by phone' : page ? (page.total > 1 ? `Page ${page.at + 1} of ${page.total}` : 'The page') : at >= 0 && at < total && counted.step > 0 ? `Step ${counted.step} of ${counted.total}${said}` : `The whole slate${said}`
+  if (page?.at < 0) return { editable: false, heading, next, message: 'People join the room with this code. Next shows the design.' }
   const saved = Array.isArray(row?.viewpoints) ? row.viewpoints : null
   if (!presentationId || (loaded && !row))
     return { editable: false, heading, next, message: 'Speaker notes are kept with a saved presentation. They show here once Slatebox has planned this one.' }

@@ -127,7 +127,8 @@ const BasePresent = forwardRef(
     const [baseUrl, setBaseUrl] = useState(Meteor.settings.public.baseUrl)
     const [kept, setCurPresentation] = useAtom(currentPresentation)
     const curPresentation = useMemo(() => (played ? { ...kept, viewpoints: played.steps, deckLook: { ...kept.deckLook, deck: played }, showNarrative: false } : kept), [kept, played])
-    const pages = played?.steps.length ?? pageCount
+    // (a room's join card before the pages is none of them)
+    const before = played?.before ?? 0, pages = played ? played.steps.length - before : pageCount
     const slateJSON = stageJSON === undefined ? curPresentation.slateJSON : stageJSON
     const isMobile = useAtomValue(isMobileOrTouchDevice)
     // A phone-wide screen (below MUI's sm, presenterBar.mjs PHONE_BAR): its asks fold into one chip (PresentPublishedSlate).
@@ -1109,7 +1110,7 @@ const BasePresent = forwardRef(
                 {renderViewerControls?.()}
 
                 {/* Progress indicator: only when there are steps to take ("0 / 0" reads as broken). */}
-                {total > 0 && (
+                {(before ? pages > 1 && step >= before : total > 0) && (
                 <Tooltip title={pages ? 'Pages' : 'Presentation steps'}>
                   <Box
                     className="sb-presentation-steps"
@@ -1129,7 +1130,7 @@ const BasePresent = forwardRef(
                       justifyContent: 'center',
                     }}
                   >
-                    {pages ? `${step + 1} / ${total + 1}` : `${step} / ${total}`}
+                    {pages ? `${step + 1 - before} / ${total + 1 - before}` : `${step} / ${total}`}
                   </Box>
                 </Tooltip>
                 )}

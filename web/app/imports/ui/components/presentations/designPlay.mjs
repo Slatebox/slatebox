@@ -4,6 +4,7 @@
 import { notePos } from 'slateboxjs/operations'
 import { isDecoration, playableDeck } from './presentationBake.mjs'
 import { changedByHand } from './presentationPlan.mjs'
+import { roomDrawingKey, shortKey } from '../../../api/common/rooms/layout.mjs'
 import { liftedStep } from '../../../api/common/presentation-lift.mjs'
 import { designHere } from '../../../api/common/design/flag.mjs'
 import { piecesIn } from '../../../api/common/design/piece.mjs'
@@ -57,16 +58,29 @@ export function pageDeck(row, screen) {
   return { ...deck, pages: true, steps: deck.steps.map((step) => ({ ...step, hide: all.filter((id) => !step.lit.includes(id)) })) }
 }
 
+/** A note of the card people join a room with: the room's, not something beside the pages. */
+export const isJoinCard = (options) => Boolean(roomDrawingKey(options?.id)?.startsWith('join:'))
 /**
- * What somebody presents of the design on their canvas: what a visitor of its link gets, by the same rule, from the slate as it is now.
+ * What somebody presents of the design on their canvas: what a visitor of its link gets, by the same rule, from the slate as it is now,
+ * but for a room's join card on it (a link published with one on its slate plays its steps).
  * viewpoints, deck: the presentation's own steps; changed: which of them somebody changed. Null as pageSteps: those steps play.
+ * room: the id of the room people can join right now, or null. Its join card is shown first, by itself, and is no page (before: 1); the
+ * card of a room that has ended, whose code opens nothing, is not shown.
  */
-export function ownPageDeck({ viewpoints, deck, changed, slateJSON }, screen) {
+export function ownPageDeck({ viewpoints, deck, changed, slateJSON, room = null }, screen) {
   if (!slateJSON) return null
   const slate = typeof slateJSON === 'string' ? JSON.parse(slateJSON) : slateJSON
   if (!slate.nodes?.some(({ options }) => pageOf(options))) return null
-  const pieces = designHere() ? piecesIn(slate.nodes) : []
-  return pageDeck({ viewpoints, deck, viewpointsManuallyChanged: changed, slateJSON: JSON.stringify({ ...slate, options: { ...slate.options, pieces } }) }, screen)
+  const card = slate.nodes.filter(({ options }) => isJoinCard(options)).map(({ options }) => String(options.id)), nodes = slate.nodes.filter(({ options }) => !isJoinCard(options))
+  const pieces = designHere() ? piecesIn(nodes) : []
+  const pages = pageDeck({ viewpoints, deck, viewpointsManuallyChanged: changed, slateJSON: JSON.stringify({ ...slate, nodes, options: { ...slate.options, pieces } }) }, screen)
+  if (!pages || !card.length) return pages
+  const joins = room ? card.filter((id) => roomDrawingKey(id) === `join:${shortKey(room)}`) : [], steps = pages.steps.map((step) => ({ ...step, hide: [...step.hide, ...card] }))
+  if (!joins.length) return { ...pages, steps }
+  // (played by itself it stays long enough to take out a phone and scan it)
+  const [first] = playableDeck({ viewpoints: [{ nodeIds: joins, narrative: '', duration: 15000, camera: { fitFrame: true } }], slateJSON: slate }).steps
+  const others = [...new Set(pages.steps.flatMap(({ lit, hide }) => [...lit, ...hide]))]
+  return { ...pages, before: 1, steps: [{ ...first, hide: [...others, ...card.filter((id) => !joins.includes(id))] }, ...steps] }
 }
 
 const notesOf = (step) => (step?.nodeIds ?? step?.lit ?? []).map(String)

@@ -9,7 +9,7 @@ import { createPortal } from 'react-dom'
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
 import { useTracker } from 'meteor/react-meteor-data'
-import { useAtomValue } from 'jotai'
+import { useAtomValue, useSetAtom } from 'jotai'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import ButtonBase from '@mui/material/ButtonBase'
@@ -26,8 +26,8 @@ import Switch from '@mui/material/Switch'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
-import { currentPresentation, presentersOnScreen } from '../../jotai/atoms'
-import { ROOM_BADGE_RISE_VAR, answerArrived, askForStep, askInPanel, asksInPanel, badgeBottom, badgeRise, badgeText, drawnOnSlate, floatsFor, liveCount, opensOnArrival, questionQueue, personLabel } from './room-chrome.mjs'
+import { currentPresentation, openRoom, presenterWindowOpen, presentersOnScreen } from '../../jotai/atoms'
+import { ROOM_BADGE_RISE_VAR, answerArrived, askForStep, askInPanel, asksInPanel, badgeAway, badgeBottom, badgeRise, badgeText, drawnOnSlate, floatsFor, liveCount, opensOnArrival, questionQueue, personLabel } from './room-chrome.mjs'
 import { rememberRoomCode, roomForPresenter } from './room-codes.mjs'
 import { HostRooms } from './host-rooms'
 import { cheerEverywhere } from '../../delight/cheer'
@@ -45,8 +45,27 @@ const reason = (err) => err?.reason || err?.message || 'Something went wrong. Tr
 
 // A join card drawn again with a new code: a running presentation plays a copy of the slate made when it started, so
 // it is told to take a new one (PresentSlate, slatebox:room-drawn), or the screen would show the old code.
-const cardDrawn = (shareId, card) => {
-  if (card?.noteIds?.length) window.dispatchEvent(new CustomEvent('slatebox:room-drawn', { detail: { shareId, noteIds: card.noteIds.map(String) } }))
+const cardDrawn = (shareId, card, show = false) => {
+  if (card?.noteIds?.length) window.dispatchEvent(new CustomEvent('slatebox:room-drawn', { detail: { shareId, noteIds: card.noteIds.map(String), ...(show && { show }) } }))
+}
+
+/** What the presenter's bar takes of the window's foot, and whether the window is narrow: the badge stands clear of it. */
+function useBarFoot(presenting, playing) {
+  const [foot, setFoot] = useState({ height: 0, narrow: false })
+  // (looked for again as the presentation moves on: the bar comes with the stage)
+  useEffect(() => {
+    const bar = presenting ? document.querySelector('.sb-presentation-controls') : null
+    const measure = () => {
+      const box = bar?.getBoundingClientRect(), next = { height: box?.height ? Math.max(0, Math.round(window.innerHeight - box.top)) : 0, narrow: window.innerWidth < 600 }
+      setFoot((was) => (was.height === next.height && was.narrow === next.narrow ? was : next))
+    }
+    measure()
+    const watch = bar && typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null
+    watch?.observe(bar)
+    window.addEventListener('resize', measure)
+    return () => { watch?.disconnect(); window.removeEventListener('resize', measure) }
+  }, [presenting, playing])
+  return foot
 }
 
 function FloatingReactions({ roomId }) {
@@ -162,21 +181,22 @@ export default function RoomChrome({ shareId, adopt = null, onClose }) {
   const { roomId, code, link } = state
   // the corner it rests in (badgeBottom), and what it takes from the window's foot while presenting, so the voice chip
   // rests above it rather than under it
-  const presenting = useAtomValue(presentersOnScreen) > 0
+  const presenting = useAtomValue(presentersOnScreen) > 0, windowOpen = useAtomValue(presenterWindowOpen), setOpenRoom = useSetAtom(openRoom)
+  const bar = useBarFoot(presenting, playing)
   const stack = useRef(null)
   useEffect(() => {
     const node = stack.current
     if (!node || typeof document === 'undefined') return undefined
     const root = document.documentElement
-    const place = () => root.style.setProperty(ROOM_BADGE_RISE_VAR, `${badgeRise(presenting, node.getBoundingClientRect().height)}px`)
-    place()
-    const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null
+    const rise = () => root.style.setProperty(ROOM_BADGE_RISE_VAR, `${badgeRise(presenting, node.getBoundingClientRect().height, bar.height)}px`)
+    rise()
+    const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(rise) : null
     watch?.observe(node)
     return () => {
       watch?.disconnect()
       root.style.removeProperty(ROOM_BADGE_RISE_VAR)
     }
-  }, [presenting, roomId])
+  }, [presenting, roomId, bar.height])
 
   // The slate's questions for the room, listed again when the panel opens (a poll added while the room is open, or a
   // deck made since, is found there).
@@ -236,6 +256,10 @@ export default function RoomChrome({ shareId, adopt = null, onClose }) {
     if (noteId) cheerEverywhere('phone-answer', 'arrive', String(noteId))
   }, [room?.activity?.id, room?.activity?.status, tally?.counts?.responders, asks])
 
+  // A design presented meanwhile shows this room's join card before its pages, for as long as people can join.
+  const joinable = roomId && room?.status !== 'ended' ? roomId : null
+  useEffect(() => { setOpenRoom(joinable); return () => setOpenRoom(null) }, [joinable])
+
   // A reveal (from this panel, another device or an agent) draws on the slate: a running presentation plays a copy of
   // the slate made when it started, so it is told to take a new one (PresentSlate, slatebox:room-drawn). What was
   // drawn before this panel opened is in the copy already.
@@ -275,6 +299,8 @@ export default function RoomChrome({ shareId, adopt = null, onClose }) {
         setState((s) => ({ ...s, code: answer.code, link: answer.link }))
         cardDrawn(shareId, answer.card)
       }
+      // a design's pages have the card before them, not on one: it is shown there
+      if (name === 'rooms.showJoinCard' && playing?.stepsOfPages) cardDrawn(shareId, answer, true)
       if (name === 'rooms.end') onClose?.()
       if (name === 'rooms.removeSeat') await loadPeople()
     } catch (err) {
@@ -284,11 +310,11 @@ export default function RoomChrome({ shareId, adopt = null, onClose }) {
 
   const label = useMemo(() => badgeText(code, room?.seatCount), [code, room?.seatCount])
   if (error && !roomId) {
-    return createPortal(<Box role="alert" style={reserve} sx={{ position: 'fixed', left: 16, bottom: badgeBottom(presenting), zIndex: OVER_FRAME, bgcolor: 'error.main', color: 'error.contrastText', px: 2, py: 1, borderRadius: 1 }}>
+    return createPortal(<Box role="alert" style={reserve} sx={{ position: 'fixed', left: 16, bottom: badgeBottom(presenting, bar.height), zIndex: OVER_FRAME, bgcolor: 'error.main', color: 'error.contrastText', px: 2, py: 1, borderRadius: 1 }}>
       {error} <Button color="inherit" size="small" onClick={onClose}>Close</Button></Box>, document.body)
   }
   return <>
-    {createPortal(<Box ref={stack} data-room-badge-stack="" style={reserve} sx={{ position: 'fixed', left: 16, bottom: badgeBottom(presenting), zIndex: OVER_FRAME, display: 'flex', flexDirection: 'column', gap: .5, alignItems: 'flex-start', pointerEvents: 'none' }}>
+    {createPortal(<Box ref={stack} data-room-badge-stack="" style={reserve} sx={{ position: 'fixed', left: 16, bottom: badgeBottom(presenting, bar.height), visibility: badgeAway(presenting, bar.narrow, windowOpen) ? 'hidden' : 'visible', zIndex: OVER_FRAME, display: 'flex', flexDirection: 'column', gap: .5, alignItems: 'flex-start', pointerEvents: 'none' }}>
       {error && <Box role="alert" className="sb-room-error" sx={{ display: 'flex', alignItems: 'center', gap: .5, maxWidth: 'min(420px, calc(100vw - 32px))', bgcolor: 'error.main', color: 'error.contrastText', pl: 1.5, pr: .5, py: .25, borderRadius: 1, pointerEvents: 'none' }}>
         <Typography variant="body2" sx={{ pointerEvents: 'none' }}>{error}</Typography>
         <IconButton size="small" color="inherit" aria-label="Dismiss" onClick={() => setError('')} sx={{ pointerEvents: 'auto' }}><CloseIcon fontSize="small" /></IconButton>

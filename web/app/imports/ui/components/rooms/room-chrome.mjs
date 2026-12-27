@@ -8,15 +8,18 @@ import { stepHolding } from '../../../api/common/rooms/layout.mjs'
  * and who's here, and above them the corner dock (Listen to a call, the Listening bar, Action items, the recipe row:
  * CanvasCornerDock), which says how much of the canvas's foot it covers in --sb-corner-reserve. Off a presentation the
  * badge rests above all of it (2026-12-06: at 16px it sat over Undo/Redo and who's here, and the Listening bar and
- * Live's notes ran into it). Presenting, the full-screen frame covers the corner, and the badge rests at its foot.
+ * Live's notes ran into it). Presenting, the full-screen frame covers the corner, and the badge rests above the presenter's
+ * bar (bar: how much of the window's foot it takes): over the bar it hid the title, and in a narrow window Play and Next.
  */
-export function badgeBottom(presenting) {
-  return presenting ? '16px' : 'calc(var(--sb-canvas-bottom, 0px) + var(--sb-corner-reserve, 67px) + 8px)'
+export function badgeBottom(presenting, bar = 0) {
+  return presenting ? `${Math.max(16, Math.ceil(bar) + 8)}px` : 'calc(var(--sb-canvas-bottom, 0px) + var(--sb-corner-reserve, 67px) + 8px)'
 }
+/** Whether it steps aside: More and the bar's other windows open right above the bar, as wide as a narrow window, and it lies over them. */
+export const badgeAway = (presenting, narrow, windowOpen) => Boolean(presenting && narrow && windowOpen)
 
 /** What the badge's stack takes from the window's foot while it rests there (presenting): its top, plus a gap. */
 export const ROOM_BADGE_RISE_VAR = '--sb-room-badge-rise'
-export const badgeRise = (presenting, height) => (presenting && Number.isFinite(height) && height > 0 ? Math.ceil(16 + height + 8) : 0)
+export const badgeRise = (presenting, height, bar = 0) => (presenting && Number.isFinite(height) && height > 0 ? Math.ceil(Math.max(16, bar + 8) + height + 8) : 0)
 
 /** The badge's words: the code people type and how many are in. */
 export function badgeText(code, seats) {

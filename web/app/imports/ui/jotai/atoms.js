@@ -36,6 +36,11 @@ export const isPresentOpen = atom(false)
 // How many presenter frames are on screen (a presentation, a live one, a walkthrough): the app's
 // own offers (installing Slatebox) wait while one is.
 export const presentersOnScreen = atom(0)
+// Whether one of the presenter's own windows (More, settings) is open. By itself: what the presentation plays by starts its clock again
+// with every change.
+export const presenterWindowOpen = atom(false)
+// The room people can join by phone right now, on this presenter's screen (RoomChrome.jsx): its id, or null.
+export const openRoom = atom(null)
 
 export const callObj = atom(null)
 export const canManageHuddleTranscription = atom(false)
