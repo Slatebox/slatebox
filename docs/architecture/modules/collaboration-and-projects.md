@@ -13,18 +13,18 @@ Manages user projects, collaborative rooms, voice communication relays, and work
 ```mermaid
 flowchart LR
   subgraph ga_sdldgrobz22a["Collaboration and projects"]
-    ga_3vqzdnpuku35["Voice<br>Agent voice sessions via external providers"]
-    ga_hj3ld4ucrw2u["Library<br>Shared boards, decks, and component drafts"]
-    ga_i5qsojihsyzw[/"Projects<br>Project access, organization, hosting, and…"/]
-    ga_mbdy4qvvugob["Rooms<br>Collaborative room joining, questions, and…"]
-    ga_n65hrkfy6kzr("Profile<br>Profile sources, storage, and import…")
-    ga_nfcfosb4hhqn["Team export<br>Workspace export, import, and transfer…"]
+    ga_3vqzdnpuku35["Voice<br>Voice sessions via external providers"]
+    ga_hj3ld4ucrw2u["Library<br>Shared boards, briefs, and components"]
+    ga_i5qsojihsyzw[/"Projects<br>User project creation and access"/]
+    ga_mbdy4qvvugob["Rooms<br>Collaborative rooms, asks, and seats"]
+    ga_n65hrkfy6kzr("Profile<br>Profile sources and archive import")
+    ga_nfcfosb4hhqn["Team export<br>Workspace export and import packages"]
   end
   ga_3vqzdnpuku35 -->|"uses"| ga_n65hrkfy6kzr
   ga_hj3ld4ucrw2u <-->|"reads and writes"| ga_nfcfosb4hhqn
 ```
 
-As of Slatebox/slatebox @ 858f78e.
+As of Slatebox/slatebox @ b0f30ef.
 
 Collaboration and projects: Manages user projects, collaborative rooms, voice communication relays, and workspace export packages. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 
