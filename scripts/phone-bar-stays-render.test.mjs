@@ -2,7 +2,8 @@
 // may give its place back to the canvas; the canvas grows, the engine says the view moves, and a bar has no place while it does. A bar that
 // let the card come back then was taken down and made again 3 to 4 times a second, and nobody could press it (2026-12-27: the cookie
 // notice, on every design somebody opened on a phone for the first time). Counted here over time, for each thing that can be selected and
-// each card that can stand at the foot. The app's own JSX, React and MUI under jsdom; the canvas and the engine's words are modeled.
+// each card that can stand at the foot, and at every width for what holds the foot of the screen itself (a crop, Swap): on a computer the
+// crop's bar turned the same wheel. The app's own JSX, React and MUI under jsdom; the canvas and the engine's words are modeled.
 // Run: node --import ./scripts/one-engine.mjs --test scripts/phone-bar-stays-render.test.mjs
 import './pay-sheet-render-hooks.mjs'
 import test, { afterEach } from 'node:test'
@@ -74,11 +75,11 @@ let undo = []
 afterEach(async () => { for (const back of undo.splice(0).reverse()) await back(); document.body.replaceChildren(); localStorage.clear() })
 
 /**
- * A phone's canvas with `cards` at its foot. Each of them takes its room from the canvas while it shows (as the cookie notice does; the
+ * A canvas with `cards` at its foot, a phone's unless `width` says more. Each of them takes its room from the canvas while it shows (as the cookie notice does; the
  * others don't today, and are tried as if they did), and a canvas that changes its size is told as the engine tells it: the view moves,
  * and rests a moment later.
  */
-async function phone({ cards, height = 844 }) {
+async function phone({ cards, height = 844, width: wide = 390 }) {
   const real = win.Element.prototype.getBoundingClientRect, tallWindow = win.innerHeight
   const taken = () => cards.some((kind) => shown(document.querySelector(CARDS[kind][1])))
   let size = SHORT, middle = TALL / 2, sheetTop = 640, ids = [], tell = () => {}, timer = null
@@ -90,14 +91,14 @@ async function phone({ cards, height = 844 }) {
     return { kind: 'node', ids, moving, rect: box(x, y - up, x + width, y - up + tall) }
   }
   win.innerHeight = height
-  win.Element.prototype.getBoundingClientRect = function rect() { return this.matches('.sb-style-layer, body') ? box(0, 0, 390, size) : this.matches('.sb-sheet') ? box(0, sheetTop, 390, 844) : this.matches('.sb-style-bar') ? box(0, 0, 300, 52) : real.call(this) }
+  win.Element.prototype.getBoundingClientRect = function rect() { return this.matches('.sb-style-layer, body') ? box(0, 0, wide, size) : this.matches('.sb-sheet') ? box(0, sheetTop, wide, 844) : this.matches('.sb-style-bar') ? box(0, 0, 300, 52) : real.call(this) }
   const v2 = { options: { events: {} }, nodes: { allNodes: NODES }, element: document.body, getAllNodes: () => NODES, getNode: node, getSelectedNodes: () => ids.map(node), governanceOf: () => null, capabilitiesOf: () => ({ canEdit: true }), getZoom: () => 1,
-    canvas: { viewbox: () => ({ x: 0, y: top(), width: 390, height: size }) }, worldToClient: ({ x, y }) => ({ x, y: y - top() }), panBy: ({ y }) => moved(middle + y), fitToWidth: ({ y, height: tall }) => moved(y + tall / 2) }
+    canvas: { viewbox: () => ({ x: 0, y: top(), width: wide, height: size }) }, worldToClient: ({ x, y }) => ({ x, y: y - top() }), panBy: ({ y }) => moved(middle + y), fitToWidth: ({ y, height: tall }) => moved(y + tall / 2) }
   const tellMove = () => { clearTimeout(timer); timer = setTimeout(() => tell(frame(false)), RESTS); tell(frame(true)) }
   const moved = (to) => { middle = to; tellMove() }
   function Page() {
     const [is, set] = React.useState(() => frame(false)); tell = set
-    return h('div', null, h(StyleBar, { slate: { v2, options: { id: 's' } }, frame: is, editable: true, simple: true, conversation: true, updateNode() {}, updateLine() {}, onAsk() {} }), cards.map((kind) => h(React.Fragment, { key: kind }, CARDS[kind][0]())))
+    return h('div', null, h(StyleBar, { slate: { v2, options: { id: 's' } }, frame: is, editable: true, simple: wide < 600, conversation: true, updateNode() {}, updateLine() {}, onAsk() {} }), cards.map((kind) => h(React.Fragment, { key: kind }, CARDS[kind][0]())))
   }
   const host = document.body.appendChild(document.createElement('div')), root = createRoot(host), bars = new Set()
   let sizes = 0, laid = 0
@@ -118,7 +119,7 @@ async function phone({ cards, height = 844 }) {
   root.render(h(Page))
   await wait(60)
   return {
-    bar: now, card: (kind) => shown(document.querySelector(CARDS[kind][1])),
+    bar: now, v2, card: (kind) => shown(document.querySelector(CARDS[kind][1])),
     select: async (id) => { ids = id ? [id] : []; bars.clear(); sizes = 0; tell(frame(false)); await wait(20) },
     // the sheet says more than at first, and is higher; where the foot of what is selected is on the screen; the view's middle
     grow: async (to) => { sheetTop = to; resized(document.querySelector('.sb-sheet')) }, foot: () => frame(false).rect.bottom, middle: () => middle,
@@ -224,4 +225,85 @@ test('a sheet that grows after the notice gave its strip back still leaves what 
   await wait(160)
   assert.equal(on.middle(), TALL / 2, 'the view is the one it was')
   assert.equal(on.card('cookie'), true)
+})
+
+/** The engine's crop of the photo, as far as the bar knows it: it says what changed, and that it is over. */
+function cropOn({ v2 }) {
+  const told = new Set(), now = { flipX: false }, kept = []
+  const over = () => v2.options.events.onPictureCrop(null)
+  v2.options.events.onPictureCrop({ id: 'photo', zoom: () => 1, crop: () => ({ ...now }), onChange: (tell) => { told.add(tell); return () => told.delete(tell) }, zoomTo() {}, turnTo() {},
+    flip: () => { now.flipX = !now.flipX; told.forEach((tell) => tell()) }, keep: () => { kept.push({ ...now }); over() }, cancel: over })
+  return kept
+}
+const CROP = '[data-crop-bar]', SWAP = '[data-swap-panel]'
+async function came(query) { for (let i = 0; i < 200 && !document.querySelector(query); i += 1) await wait(20); assert.ok(document.querySelector(query), `${query} comes`) }
+/** What `query` finds is the very same one for a while, and nothing under it moves. */
+async function staysOne(on, query, what) {
+  const seen = new Set(), before = on.counts()
+  for (let i = 0; i < 60; i += 1) { seen.add(document.querySelector(query)); await wait(5) }
+  assert.ok(!seen.has(null) && seen.size === 1, `${what}: made ${[...seen].filter(Boolean).length} times${seen.has(null) ? ', and away in between' : ''}`)
+  assert.equal(on.counts().sizes, before.sizes, `${what}: the canvas rests`)
+}
+for (const width of [390, 768, 1024, 1440]) {
+  test(`with the cookie notice there, ${width} wide: the crop's bar comes once, Mirror and Done can be pressed, and the notice is back`, async () => {
+    // (the crop's own part is fetched the first time: what is counted afterward is only the bar)
+    await fetched('photo', { width })
+    const first = await phone({ cards: [], width })
+    await first.select('photo'); await wait(60); cropOn(first); await came(CROP)
+    for (const back of undo.splice(0).reverse()) await back()
+    document.body.replaceChildren()
+
+    const on = await phone({ cards: ['cookie'], width })
+    await on.select('photo'); await wait(200)
+    assert.equal(on.card('cookie'), true, 'the notice is there just before')
+    await rests(on, 'the bar of the photo')
+    const kept = cropOn(on)
+    await came(CROP); await wait(200)
+    await staysOne(on, CROP, 'the crop')
+    assert.equal(on.card('cookie'), false, 'one thing at a time')
+    assert.equal(on.counts().sizes, 1, 'the canvas has the strip of the notice, once')
+    if (width >= 600) assert.ok(shown(document.querySelector(CROP).closest('.sb-style-anchor')), 'and it is in sight')
+    const bar = document.querySelector(CROP)
+    press(bar.querySelector('[data-crop-mirror]')); await wait(20)
+    same(document.querySelector(CROP), bar, 'the very same bar after Mirror')
+    assert.equal(bar.querySelector('[data-crop-mirror]').getAttribute('aria-pressed'), 'true')
+    press(bar.querySelector('[data-crop-keep]')); await wait(200)
+    assert.deepEqual(kept, [{ flipX: true }], 'Done keeps it')
+    absent(document, CROP)
+    assert.equal(on.card('cookie'), true, 'and the notice is back')
+    await rests(on, 'after the crop')
+  })
+
+  test(`with the cookie notice there, ${width} wide: Swap comes once, and the notice is back after it`, async () => {
+    await fetched('drawing', { width })
+    for (const cards of [[], ['cookie']]) {
+      const on = await phone({ cards, width })
+      await on.select('drawing'); await wait(200)
+      assert.equal(on.card('cookie'), cards.length > 0, 'the notice is there just before')
+      press(width < 600 ? [...on.bar().querySelectorAll('button')].find((el) => el.textContent === 'Swap') : on.bar().querySelector('[data-thing-swap]'))
+      await came(SWAP); await wait(200)
+      if (cards.length) {
+        assert.equal(on.card('cookie'), false, 'one thing at a time')
+        await staysOne(on, SWAP, 'Swap')
+        await staysOne(on, '.sb-style-bar', 'the bar under it')
+        await on.select(null); await wait(200)
+        absent(document, SWAP)
+        assert.equal(on.card('cookie'), true, 'and the notice is back')
+      }
+      for (const back of undo.splice(0).reverse()) await back()
+      document.body.replaceChildren()
+    }
+  })
+}
+
+test('on a computer nothing at the foot goes for a bar alone, and the bar of each thing is the very same one', async () => {
+  for (const width of [768, 1024, 1440]) for (const id of ['photo', 'drawing', 'words', PAGE, 'note']) {
+    await fetched(id, { width })
+    const on = await phone({ cards: ['cookie'], width }), what = `${id}, ${width}`
+    await on.select(id); await wait(120)
+    await rests(on, what)
+    assert.deepEqual([on.card('cookie'), on.counts().sizes], [true, 0], what)
+    for (const back of undo.splice(0).reverse()) await back()
+    document.body.replaceChildren()
+  }
 })
