@@ -26,8 +26,8 @@ export function takesCheck({ board, canEdit = false, learnStepKind = null } = {}
   return learnStepKind === 'check' || !canEdit
 }
 
-/** Whether a stored slate's own board is a quiz that somebody who opens it takes. */
-export const asksQuestions = (slate) => takesCheck({ board: slate?.creative?.model?.kind === 'workshop' ? slate.creative.model.workshop : null })
+/** Whether one of a stored slate's boards (slateBoards) is a quiz that somebody who opens it takes. */
+export const asksQuestions = (boards) => boards.some(({ model }) => takesCheck({ board: model?.workshop }))
 
 /** What a visitor with nobody signed in is offered on a quiz: to answer as a guest, or (a class's slate, a server without guests) to sign in. */
 export const VISITOR_WORDS = Object.freeze({ guest: 'Answer this quiz', signIn: 'Sign in', why: 'Sign in to answer.', first: 'Choose Answer this quiz first.', refused: 'That did not go through. Try again, or sign in.' })

@@ -93,7 +93,7 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
         await view.waitForTimeout(1500)
         await picture(view, `visitor-${width}-2`)
         expect.soft((await read(view, [QUESTIONS[1].prompt]))[0], 'the second question is read').toBe(true)
-        await view.locator('[data-check-prev]').click()
+        if (phone) await view.locator('[data-check-prev]').click()
       }
       const answer = view.getByRole('button', { name: 'Answer this quiz' })
       await expect(answer, 'one clear button to answer').toBeVisible({ timeout: 3000 })
@@ -101,11 +101,31 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
       await expect(view.locator('[data-check-submit]')).toBeVisible({ timeout: 30000 })
       await picture(view, `visitor-${width}-3`)
       expect.soft(await view.evaluate(() => Boolean(window.Meteor.user()?.isAnonymous)), 'a guest now').toBe(true)
-      expect.soft((await read(view, [QUESTIONS[0].prompt]))[0], 'the question still stands').toBe(true)
+      await view.waitForTimeout(1500)
+      expect.soft((await read(view, [QUESTIONS[phone ? 0 : 1].prompt]))[0], 'the question they were on still stands').toBe(true)
       expect.soft(RAW.test(await body())).toBe(false)
     } finally { try { await guest.close() } finally { await quiz.end() } }
   })
 }
+
+test('a visitor whose stored sign-in is out of date is told how to answer, and nothing else', async ({ browser }) => {
+  const quiz = await sharedQuiz(browser), guest = await browser.newContext({ viewport: { width: 1440, height: 900 } }), view = await guest.newPage()
+  try {
+    await view.addInitScript(() => {
+      if (localStorage.getItem('Meteor.loginToken')) return
+      localStorage.setItem('Meteor.loginToken', 'a-token-from-long-ago'); localStorage.setItem('Meteor.userId', 'nobodyNobody12345')
+      localStorage.setItem('Meteor.loginTokenExpires', new Date(Date.now() + 86400000).toString())
+    })
+    await view.goto(`${ORIGIN}/canvas/${quiz.shareId}?probe=1`)
+    await view.locator('#slateCanvas [data-node-id="column-answers"]').waitFor({ timeout: 90000 })
+    await view.waitForTimeout(8000)
+    await picture(view, 'visitor-old-sign-in')
+    const bar = await view.locator('[data-check-bar]').innerText()
+    say(`SHARED old sign-in ${JSON.stringify(bar)}`)
+    await expect(view.getByRole('button', { name: 'Answer this quiz' })).toBeVisible({ timeout: 3000 })
+    expect.soft(/sign in to do this|API token/i.test(bar), 'no refusal beside the button').toBe(false)
+  } finally { try { await guest.close() } finally { await quiz.end() } }
+})
 
 /** What eight steps of a presentation show, each read once it stands. */
 async function played(page, name) {

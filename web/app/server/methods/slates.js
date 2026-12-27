@@ -32,6 +32,7 @@ import { replacedValues } from '../replaced-values-meteor'
 import CONSTANTS from '../../imports/api/common/constants'
 import { classSlate, outsideSearchOffered, pictureSearchOffered } from '../classroom/outside-search-meteor.js'
 import { asksQuestions } from '../../imports/api/common/learn/check-taking.mjs'
+import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { pictureSwitches } from '../pictures/choice.mjs'
 import { outsideAppsOffered } from '../classroom/outside-apps-meteor.js'
 import { boardEmbed } from '../../imports/api/common/slate-embed.mjs'
@@ -213,7 +214,7 @@ method[CONSTANTS.methods.slates.open] = async function openSlates(opts) {
   const [outsideSearch, makePictures, freePictures, outsideApps] = await Promise.all([outsideSearchOffered(who), outsideSearchOffered({ ...who, making: true }), museums && pictureSearchOffered(who), outsideAppsOffered(who)])
   // guestAnswers: whether someone signed out may answer this slate's quiz as a guest. Not on a class's slate, where the teacher
   // must see whose answers they are, nor on a server that signs in with single sign-on only.
-  const guestAnswers = !user && theirs.slateBase && asksQuestions(answer.slateBase)
+  const guestAnswers = !user && theirs.slateBase && asksQuestions(slateBoards(answer.slateBase))
     ? !(await import('../sso')).ssoOnlyServer() && !(await classSlate(opts.shareId)) : null
   // freePictures: the chat's picture card, only where this server has the open collections on (pictures/choice.mjs); else the agent answers
   return { ...theirs, ...(opening && { opening }), outsideSearch, makePictures, freePictures, outsideApps, ...(guestAnswers !== null && { guestAnswers }) }

@@ -24,7 +24,7 @@ const { workshop } = buildQuizBoard({ title: 'Mill Street quiz', mode: 'graded',
   { type: 'single', prompt: PROMPTS[0], choices: ['The bread oven', 'The blue door'], answer: 'The blue door' },
   { type: 'single', prompt: PROMPTS[1], choices: ['The baker', 'The miller'], answer: 'The baker' },
 ] })
-let calls = [], userId = null, refuse = null
+let calls = [], userId = null, refuse = null, late = null, resuming = false
 const watchers = new Set(), changed = () => watchers.forEach((tell) => tell())
 globalThis.__paySheetTest = {
   settings: { public: {} }, userId: () => userId, user: () => (userId ? { _id: userId, isAnonymous: true } : null), subscribe: () => ({ ready: () => true }),
@@ -35,7 +35,7 @@ globalThis.__paySheetTest = {
     calls.push(name)
     if (refuse && name === 'users.createGuestFromLink') throw refuse
     if (name === 'users.createGuestFromLink') return { token: 'guest-token' }
-    if (name === 'learn.startAttempt') { if (!userId) throw Object.assign(new Error('no'), { error: 'unauthorized', reason: 'A sentence for a program' }); return { attemptId: 'a1', state: 'open', rev: 1, placements: [] } }
+    if (name === 'learn.startAttempt') { if (late) await late; if (!userId) throw Object.assign(new Error('no'), { error: 'unauthorized', reason: 'A sentence for a program' }); return { attemptId: 'a1', state: 'open', rev: 1, placements: [] } }
     throw new Error(`no answer for ${name}`)
   },
 }
@@ -46,7 +46,7 @@ const { MemoryRouter, useLocation } = await import('../web/app/imports/ui/router
 const { default: useComponentTaking } = await import('../web/app/imports/ui/components/learn/useComponentTaking.js')
 const { default: CheckBar } = await import('../web/app/imports/ui/components/learn/CheckBar.jsx')
 const { Meteor } = await import('meteor/meteor')
-Meteor.loggingIn ??= () => false
+Meteor.loggingIn = () => resuming
 const h = React.createElement
 let taken = null, at = null
 function Page({ guestAnswers }) {
@@ -64,7 +64,7 @@ async function open(guestAnswers) {
   await act(async () => { root.render(h(MemoryRouter, null, h(Page, { guestAnswers }))) })
   await settle()
 }
-beforeEach(async () => { if (root) await act(async () => { root.unmount() }); document.body.innerHTML = ''; calls = []; userId = null; refuse = null; phone = false })
+beforeEach(async () => { if (root) await act(async () => { root.unmount() }); document.body.innerHTML = ''; calls = []; userId = null; refuse = null; phone = false; late = null; resuming = false })
 
 test('opened signed out: the questions are read and turned, and nothing is asked of the server', async () => {
   await open(true)
@@ -89,6 +89,23 @@ test('one press makes one guest, and their attempt starts at the question they a
   assert.equal($('[data-check-visitor]'), null)
   assert.ok($('[data-check-submit]'))
   assert.equal(taken.index, 1)
+})
+
+test('a stored sign-in that is out of date: the attempt asked for meanwhile is refused late, and the visitor hears nothing of it', async () => {
+  let refused = null
+  late = new Promise((resolve) => { refused = resolve })
+  resuming = true
+  await open(true)
+  assert.deepEqual(calls, ['learn.startAttempt'], 'asked while they were being signed in')
+  resuming = false
+  await act(async () => { changed() })
+  await settle()
+  assert.equal($('[data-check-visitor]').textContent, VISITOR_WORDS.guest)
+  refused()
+  await settle()
+  assert.equal($('[data-check-said]')?.textContent ?? '', '')
+  assert.equal($('[data-check-visitor]').textContent, VISITOR_WORDS.guest)
+  assert.equal($('[data-check-submit]'), null)
 })
 
 test('a chip dropped before that goes back, and the strip says what to press', async () => {

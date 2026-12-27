@@ -55,7 +55,7 @@ const ROUND2_HINT = Object.freeze({
  * presenter fills the reveal notes with `changes` for this learner alone, and hands a round 2 board its truth);
  * `onAnswered(result, sent)`: every answer, with what was sent; `onEarlier(values)`: a paired spectrum's own earlier
  * answer, by this board's chip ids (the presenter's board draws how far they moved). `guestAnswers`: someone signed out may
- * answer this slate's quiz as a guest (slates.open); false where they sign in first.
+ * answer this slate's quiz as a guest (the server says so as the slate opens); false where they sign in first.
  */
 export default function useComponentTaking({ source = null, shareId = null, boardId = MAIN_BOARD, enabled = true, learnStepKind = null, onSubmitted, onAnswered, onRelease, onEarlier, engine = null, passMark = null, host = false, guestAnswers = false } = {}) {
   const from = source || (shareId ? { kind: 'slate', shareId } : null)
@@ -257,13 +257,21 @@ export default function useComponentTaking({ source = null, shareId = null, boar
   }, [transport, sync, sourceKey])
 
   // The learner's answer so far, or a new one: read when the component is first shown, and again after a refusal.
+  // (asked while a stored sign-in was still being tried, and that sign-in was out of date: they are a visitor by now, who is
+  // told how to answer, and what comes back of this attempt is not theirs)
+  const visiting = React.useRef(visitor)
+  visiting.current = visitor
   const start = React.useCallback(async (fresh = false) => {
     try {
       if (course) sync.reset(courseAttempt(from.componentId, boardRef.current, fresh ? null : from.saved ?? null))
-      else sync.reset(await once('learn.startAttempt', { shareId: slateId, ...on }))
+      else {
+        const attempt = await once('learn.startAttempt', { shareId: slateId, ...on })
+        if (visiting.current) return
+        sync.reset(attempt)
+      }
       setSaid('')
       setWrong(null)
-    } catch (error) { refused(error) }
+    } catch (error) { if (!visiting.current) refused(error) }
   }, [sourceKey, sync])
   React.useEffect(() => {
     sync.reset(null)

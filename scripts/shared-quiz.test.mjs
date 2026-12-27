@@ -41,6 +41,14 @@ test('a public quiz: a visitor may answer it as a guest, and only a visitor is t
   assert.equal((await opened('open', 'gus')).guestAnswers, undefined)
 })
 
+test('a quiz beside another board, whichever came first: a visitor may answer it too', async () => {
+  const retro = { revision: 1, model: { kind: 'workshop', workshop: { ...workshop, quiz: undefined } } }
+  await db.slates.insertOne(quiz('beside', { creative: retro, boards: { b2: { revision: 1, origin: { x: 900, y: 0 }, model: { kind: 'workshop', workshop } } } }))
+  await db.slates.insertOne(quiz('two', { creative: retro, boards: { b2: retro } }))
+  assert.equal((await opened('beside')).guestAnswers, true)
+  assert.equal('guestAnswers' in (await opened('two')), false)
+})
+
 test('a class\'s slate and a student\'s own: sign in', async () => {
   assert.equal((await opened('lesson')).guestAnswers, false)
   assert.equal((await opened('sams')).guestAnswers, false)
@@ -69,9 +77,11 @@ test('the phone\'s notice about view mode stays away from a quiz', () => {
 })
 
 test('a poll asks nothing that is graded', () => {
-  assert.equal(asksQuestions({ creative: { model: { kind: 'workshop', workshop } } }), true)
-  assert.equal(asksQuestions({ creative: { model: { kind: 'workshop', workshop: { ...workshop, quiz: undefined } } } }), false)
-  assert.equal(asksQuestions({}), false)
+  const plain = { model: { kind: 'workshop', workshop: { ...workshop, quiz: undefined } } }
+  assert.equal(asksQuestions([{ model: { kind: 'workshop', workshop } }]), true)
+  assert.equal(asksQuestions([plain, { model: { kind: 'workshop', workshop } }]), true)
+  assert.equal(asksQuestions([plain]), false)
+  assert.equal(asksQuestions([]), false)
 })
 
 test('a new note lands beside the strip that asks the question, never under it', () => {
