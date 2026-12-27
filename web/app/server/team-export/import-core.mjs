@@ -265,8 +265,8 @@ export function createTeamImporter({
     let section = -1
     let head = null
     let file = null // the file being read: { meta, parts, size }
-    // Where a file named by this address is now, a cut-out photo's with the photo it was made from; undefined when neither came.
     const fileOf = (url) => url.split(/[?#]/)[0]
+    // Where a file named by this address is now, a cut-out photo's with the photo it was made from; undefined when neither came.
     const movedFile = (url) => {
       const from = originalOf(url)
       const at = fileUrls.get(url) ?? fileUrls.get(fileOf(url))

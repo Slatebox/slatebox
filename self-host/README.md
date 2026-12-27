@@ -410,6 +410,11 @@ live when you say so. This server needs outbound https to `app.slatebox.com`
 for it. This server keeps its copy; you can show everyone here a banner
 pointing to Slatebox Cloud.
 
+To move the team to another server of your own, use **Team settings › Export
+your team** here and **Admin tools › Import a team export** there. Update the
+server you move to first: an older one leaves cut-out photos pointing at this
+server.
+
 ## Slatebox Cloud Connect (not yet available)
 
 The other path keeps this server where it is: pair it with a team on Slatebox

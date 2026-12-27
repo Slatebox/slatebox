@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import * as options from '../web/app/imports/api/common/selfhost-options.mjs'
 import { buildQuizBoard } from '../web/app/imports/api/common/learn/quiz.mjs'
+import { originalOf, pictureOnly, withOriginal } from '../web/app/imports/api/common/design/cutout-address.mjs'
 import { importLeftOut, leftOutLine } from '../web/app/imports/api/common/import-left-out.mjs'
 import { createCloudClient, CloudError } from '../web/app/server/selfhost-options/cloud-client.mjs'
 import * as cloudClient from '../web/app/server/selfhost-options/cloud-client.mjs'
@@ -174,7 +175,7 @@ function selfHostedServer() {
     mayOpen: async (userId, slateId) => !closed.has(slateId),
     instance: { origin, name: 'Acme boards' },
   })
-  return { origin, db, transfer, closed }
+  return { origin, db, transfer, closed, files }
 }
 
 // One clock for both sides: the service's waits move it, so a five-second poll interval passes at once.
@@ -510,6 +511,47 @@ test('slates left out of a move are sent again: into the same team, by its mover
   const after = await w.service.leftSlates('alice')
   assert.deepEqual([after.total, after.slates, after.flow.state], [0, [], 'moved'], 'nothing is left')
   assert.equal((await w.service.latest('alice'))._id, w.move, 'the move is still the move')
+})
+
+test('a slate with a cut-out photo that is sent again: the photo and the one it was made from are both on Cloud, and its links too', async (t) => {
+  const cut = '2026/12/21/u_bob_cut.png'
+  const CUT = Buffer.concat([PNG, Buffer.from('cut out')])
+  const lost = '2026/12/21/u_bob_lost.png'
+  const w = await movedWithout(t, ({ self }) => {
+    const at = (key) => `${self.origin}/files/${key}`
+    self.files.set(cut, CUT)
+    const { nodes } = self.db.slates.rows.get('slateA2')
+    // cut out of the picture the other slate shows, which has moved by now; and one whose photo is gone here too
+    Object.assign(nodes[0].options, { image: withOriginal(at(cut), at('2026/11/01/u_alice_pic.png')), text: `${self.origin}/canvas/aaaa000002 is this slate, ${self.origin}/canvas/aaaa000001 the other` })
+    nodes[1].options.image = withOriginal(at(cut), at(lost))
+  })
+  const roadmap = () => w.cloud.db.slates.docs().find((slate) => slate.options.name === 'Roadmap')
+  const before = structuredClone(roadmap()), filesBefore = [...w.cloud.files.keys()]
+  assert.equal(filesBefore.length, 1, 'the move brought the other slate\'s picture')
+  delete w.self.db.slates.rows.get('slateA2').creative
+
+  // taken back before it is live: what the move brought stays
+  const first = await w.send(['slateA2'])
+  assert.equal(first.state, 'review', JSON.stringify(first.failure))
+  await w.service.cancel('alice', first._id)
+  assert.deepEqual([...w.cloud.files.keys()], filesBefore)
+
+  const review = await w.send(['slateA2'])
+  assert.deepEqual([review.state, review.verify.slates, review.verify.files], ['review', { sent: 1, arrived: 1 }, 2], JSON.stringify(review))
+  assert.deepEqual(review.verify.skipped.map(({ section, id, reason }) => [section, id, reason]), [['files', `${w.self.origin}/files/${lost}`, 'missing']], 'the photo that is gone is counted')
+  await w.service.confirmMove('alice', review._id, { invite: false })
+  await w.until(review._id, ['moved'])
+
+  const notes = w.cloud.db.slates.docs().find((slate) => slate.options.name === 'Notes')
+  const bytesAt = (url) => w.cloud.files.get(url.slice(`${w.cloud.origin}/files/`.length))
+  const [one, two] = notes.nodes.map((node) => node.options)
+  assert.ok(bytesAt(pictureOnly(one.image))?.equals(CUT) && bytesAt(originalOf(one.image))?.equals(PNG), one.image)
+  assert.equal(pictureOnly(two.image), pictureOnly(one.image), 'one file, however many notes show it')
+  assert.equal(originalOf(two.image), `${w.self.origin}/files/${lost}`)
+  // its link to itself is the slate there; the one to a slate that moved earlier opens there when it is pressed (moved-links.mjs)
+  assert.equal(one.text, `${w.cloud.origin}/canvas/${notes.shareId} is this slate, ${w.self.origin}/canvas/aaaa000001 the other`)
+  assert.deepEqual(roadmap(), before, 'the slate that moved earlier is as it was')
+  assert.ok(filesBefore.every((key) => w.cloud.files.has(key)))
 })
 
 test('a slate one may not open is neither named nor sent, and it is asked again when the slates leave', async (t) => {
