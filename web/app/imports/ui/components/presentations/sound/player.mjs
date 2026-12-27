@@ -10,8 +10,16 @@ import { LANDS, landsAt, meet, nearest, reaches, stretch, wayOf } from './grid.m
 import { Level } from './kit.mjs'
 import { placeOf } from './places.mjs'
 
-/** Seconds a sound is heard after the camera is there: a screen shows a picture up to a frame later. Late is forgiven, early is not. */
-export const AFTER = 0.02
+/** One picture of a 60 Hz screen, and one block of sound (128 samples at 48 kHz), in seconds. */
+const FRAME = 1 / 60, BLOCK = 128 / 48000
+/** How much sooner than asked a landing may be heard against the page's clock (sound-live saw 3.8 ms), in seconds. */
+const SOONER = 0.004
+/**
+ * Seconds a sound is heard after the camera is there: the first picture that shows it can come a whole frame later, and the sound
+ * starts in a block of its own, so the landing waits for both, and for what the browser may take off. Late is forgiven, early is not.
+ * Never "on the first picture that shows it": a slow picture would drag the beat.
+ */
+export const AFTER = FRAME + BLOCK + SOONER
 /** Two bars with a beat, then standing still thins the music out. */
 const WALKS = 2
 /** Two presses closer than this, in seconds, are somebody looking for a place: air, but no hit and no new bar. */

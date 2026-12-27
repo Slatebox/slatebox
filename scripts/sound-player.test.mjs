@@ -104,7 +104,9 @@ test('a rise nobody presses for has a whole bar before it, and lands on the mome
   const { ctx, player, effects, press, loops } = await stage(scoreMusic(FIRST_LIGHT))
   player.begin(0)
   ctx.currentTime = 5; player.coming(7500)
-  assert.ok(near(effects.breaths[0].seconds, 2.5, 0.021) && near(effects.breaths[0].at + effects.breaths[0].seconds, 7.5 + AFTER))
+  // the wait after a landing in numbers, not by its own name: never before the first picture that shows it, never late
+  assert.ok(AFTER > 0.0203 && AFTER <= 0.0234, `${AFTER}`)
+  assert.ok(near(effects.breaths[0].seconds, 2.5, 0.0244) && near(effects.breaths[0].at + effects.breaths[0].seconds, 7.5 + AFTER))
   const count = loops().length, up = press(6650, 'lift')
   assert.ok(near(up.lands, 7.5 + AFTER, 1e-6), `${up.lands}`)
   assert.equal(loops().length, count, 'its bar was planned already')
