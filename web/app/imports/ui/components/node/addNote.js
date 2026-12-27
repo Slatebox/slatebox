@@ -8,7 +8,7 @@ import { hasIconOutline, isLineShape, lineLook, newIconLook } from '../../../api
 import pathAtOrigin from './pathAtOrigin'
 import { BUBBLE_SIZE, bubbleOptions } from '../../../api/common/comment-bubble.mjs'
 import { withoutSolid } from '../../../api/common/solids/note-options.mjs'
-import { freeSpot, noteBoxes, spotInCall, spotInSight } from './freeSpot.mjs'
+import { freeSpot, takenBoxes, spotInCall, spotInSight } from './freeSpot.mjs'
 import { STICKY_OUTLINE, isStickyShape, stickySize } from '../../../api/common/sticky-shape.mjs'
 
 /**
@@ -69,7 +69,7 @@ export function visibleCenter(slate) {
 
 /** Where a new comment bubble goes: the middle of the view, or a free spot beside what is there. Its top left corner. */
 export function bubblePlace(slate) {
-  const at = freeSpot({ center: visibleCenter(slate), ...BUBBLE_SIZE, notes: noteBoxes(slate), view: visibleView(slate) })
+  const at = freeSpot({ center: visibleCenter(slate), ...BUBBLE_SIZE, notes: takenBoxes(slate), view: visibleView(slate) })
   showSpot(slate, { ...at, ...BUBBLE_SIZE })
   return at
 }
@@ -235,7 +235,7 @@ export default function addNote(slate, shape) {
   // While a call is on: where it leaves room, also for the slate's first note.
   const called = spotInCall(slate, nodeOpts)
   if (called || (center && Number.isFinite(nodeOpts.width) && Number.isFinite(nodeOpts.height))) {
-    const at = called ?? freeSpot({ center, width: nodeOpts.width, height: nodeOpts.height, notes: noteBoxes(slate), view: visibleView(slate) })
+    const at = called ?? freeSpot({ center, width: nodeOpts.width, height: nodeOpts.height, notes: takenBoxes(slate), view: visibleView(slate) })
     nodeOpts.xPos = at.x
     nodeOpts.yPos = at.y
     placed = true

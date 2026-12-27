@@ -146,6 +146,7 @@ BoardSourceCard.what = 'Where these cards come from'
 const QuestionStrip = lazy(() => import('../components/learn/QuestionStrip'))
 QuestionStrip.what = 'The question'
 import useComponentTaking, { useFurtherChecks } from '../components/learn/useComponentTaking'
+import { questionsToShow } from '../../api/common/learn/check-taking.mjs'
 import { SHEET_SETTLE_MS, drillHint, linkOrigins, slateLinkOf, stackFor, trailFocusAllows, trailKey, trailLabel } from '../../api/common/slate-links.mjs'
 import { followWebLink } from '../../api/common/web-link.mjs'
 import { askOfLink } from '../../api/common/ask-links.mjs'
@@ -405,6 +406,8 @@ export default function Canvas() {
   // What the server said of such a page ({ mayEdit }), and the notes it was given: null for a slate that came whole.
   const checkCopy = React.useRef(null)
   const [copyMayEdit, setCopyMayEdit] = React.useState(false)
+  // whether somebody signed out may answer this slate's quiz as a guest (slates.open)
+  const [guestAnswers, setGuestAnswers] = React.useState(false)
   const [possibleInitialPrompt, setPossibleInitialPrompt] = React.useState(() =>
     searchparams.get('prompt')
   )
@@ -1713,6 +1716,7 @@ export default function Canvas() {
       let drawOn = null
       checkCopy.current = getSlate?.checkCopy ? { had: new Set(getSlate.slateBase.nodes?.map((node) => node?.options?.id)) } : null
       setCopyMayEdit(Boolean(getSlate?.checkCopy?.mayEdit))
+      setGuestAnswers(getSlate?.guestAnswers === true)
       // (what waits here for this slate is saved when it is opened to be edited, never through a page that lacks notes)
       if (getSlate?.slateBase && !asEmbed && !checkCopy.current) {
         const kept = await sendKept(id, getSlate.slateBase.nativeConversationRevision, {
@@ -2173,7 +2177,7 @@ export default function Canvas() {
   // the facilitation bars go under a course strip they would cover (a phone: the exercise strip under its private round)
   // The canvas's engine, for the check's delight effects (a ripple as a chip lands, a glow on a right answer).
   const getCheckEngine = React.useCallback(() => slate.current?.v2 ?? null, [])
-  const checkOptions = { shareId: id, enabled: Boolean(workshopSlate && !asEmbed), engine: getCheckEngine,
+  const checkOptions = { shareId: id, enabled: Boolean(workshopSlate && !asEmbed), engine: getCheckEngine, guestAnswers,
     // answered: the notes the board kept back come now, for this learner's page
     onSubmitted: () => {
       setChecksAnswered((n) => n + 1)
@@ -2398,7 +2402,9 @@ export default function Canvas() {
   // not while editing, not on a course's step, and saying "Tap Edit" only where Edit is offered. Leaving the slate
   // takes it away (My slates, the pay sheet and a 404 have no slate, so no banner).
   const setPhoneViewSlate = useSetAtom(phoneViewSlate)
-  const bannerSlate = phoneBannerSlate({ phone: onPhone, loaded: boardLoaded, embedded: Boolean(asEmbed), learning: Boolean(learnMode.projectId), mode: phoneMode, settling: boardSettling })
+  // Whether a board here asks a question: its strip is fetched only then, and no notice lies over it on a phone.
+  const asksHere = questionsToShow(boards.map(board => board.model)).length > 0
+  const bannerSlate = phoneBannerSlate({ phone: onPhone, loaded: boardLoaded, embedded: Boolean(asEmbed), learning: Boolean(learnMode.projectId), quiz: checksTaken.length > 0 || asksHere, mode: phoneMode, settling: boardSettling })
   const bannerOfferEdit = bannerSlate ? bannerSlate.offerEdit : null
   React.useEffect(() => { setPhoneViewSlate(bannerOfferEdit === null ? null : { offerEdit: bannerOfferEdit }) }, [bannerOfferEdit])
   React.useEffect(() => () => setPhoneViewSlate(null), [])
@@ -2899,7 +2905,7 @@ export default function Canvas() {
               <React.Suspense fallback={null}><CheckStrip shareId={id} checks={checksTaken} canvas={canvasRef.current} top={trailOn && (slateTrail.trail.length > 1 || slateTrail.links.length > 0) ? 52 : 12} /></React.Suspense>
             )}
             {/* The same check opened by someone who edits it: what it asks (its board shows the columns alone). */}
-            {boardLoaded && workshopSlate && !asEmbed && !overlayKind && slate.current && !learnMode.projectId && !checksTaken.length && !nativeBoard?.library?.mode && (
+            {boardLoaded && workshopSlate && asksHere && !asEmbed && !overlayKind && slate.current && !learnMode.projectId && !checksTaken.length && !nativeBoard?.library?.mode && (
               <React.Suspense fallback={null}><QuestionStrip shareId={id} canvas={canvasRef.current} top={trailOn && (slateTrail.trail.length > 1 || slateTrail.links.length > 0) ? 52 : 12} /></React.Suspense>
             )}
             <Beside again={id}>

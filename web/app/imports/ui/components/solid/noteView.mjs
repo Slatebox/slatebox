@@ -47,7 +47,7 @@ export function noteView({ note, seen, left = seen, size, free = size, covered =
 }
 
 /** What stands over the canvas in 2D. (In 3D some of it is out of sight, and still where it will be.) */
-const OVER = '[data-corner-dock-item], [data-corner-presence], [aria-label="Huddle"][data-canvas-chrome], .sb-undo-redo, .slatebox-zoom-slider, .sb-add-dock .MuiSpeedDial-fab, .sb-ink, .slateboxjs-birdseye, [data-slate-trail], [data-learn-bar], [data-check-bar], [data-facilitation-bars] > *'
+const OVER = '[data-corner-dock-item], [data-corner-presence], [aria-label="Huddle"][data-canvas-chrome], .sb-undo-redo, .slatebox-zoom-slider, .sb-add-dock .MuiSpeedDial-fab, .sb-ink, .slateboxjs-birdseye, [data-slate-trail], [data-learn-bar], [data-check-bar], [data-question-strip], [data-facilitation-bars] > *'
 /** The most a phone's keyboard takes of the screen: it is not there yet when the note is given its place. */
 const KEYBOARD = { share: 0.55, most: 400 }
 

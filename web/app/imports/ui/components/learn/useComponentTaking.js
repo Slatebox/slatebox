@@ -6,10 +6,12 @@ import useMediaQuery from '@mui/material/useMediaQuery'
 import { workshopNodeIds } from 'slateboxjs/workshops/model'
 import { CreativeStates } from '../../../api/client/creativeSlateStates'
 import { LANE_DROP_KINDS, delightContext, delightFor, delightKindOf, dropDelight, gradedDelight, gradedInteractionDelight, rankClassOf, rankNeed, revealDelight } from '../../../api/common/delight.mjs'
-import { answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, nextQuestionIndex, placementsAfterMove, PRACTICE_WORDS, questionDone, questionsLeft, questionsLeftWords, questionType, startingBoard, submitWord, takesCheck } from '../../../api/common/learn/check-taking.mjs'
+import { VISITOR_WORDS, answeredCount, checkErrorWords, checkQuestions, checkStageView, createAnswerSync, nextQuestionIndex, placementsAfterMove, PRACTICE_WORDS, questionDone, questionsLeft, questionsLeftWords, questionType, startingBoard, submitWord, takesCheck } from '../../../api/common/learn/check-taking.mjs'
 import { answeredOnce, answerShape, answersWhenWhole, applyResponse, componentErrorWords, courseAttempt, courseTransport, earlierOnBoard, isGraded, isRound2, responseAnswered, responseOfBoard, reopenedAttempt, retriesOnMove, revealChanges, round2Qid, ONCE_WORDS, wantsTally, withoutTruth, withTally, withTruth, writeRule, wrongWords } from '../../../api/common/learn/component-taking.mjs'
 import { hintShape, practiceHint, shuffledForAttempt } from '../../../api/common/learn/assessment.mjs'
 import { callKept, watchLeave } from '../../../api/client/leaveSave'
+import createAnonymousUser from '../../../api/client/createAnonymousUser'
+import { guestRefusal } from '../../../api/common/guest-refusal.mjs'
 // The delight kit loads the first time something celebrates, never with the page.
 const kit = () => import('../../delight')
 const MAIN_BOARD = 'main'
@@ -52,9 +54,10 @@ const ROUND2_HINT = Object.freeze({
  * percentage), for the celebration; `onRelease(release, changes)`: the server released a reveal or explanations (the
  * presenter fills the reveal notes with `changes` for this learner alone, and hands a round 2 board its truth);
  * `onAnswered(result, sent)`: every answer, with what was sent; `onEarlier(values)`: a paired spectrum's own earlier
- * answer, by this board's chip ids (the presenter's board draws how far they moved).
+ * answer, by this board's chip ids (the presenter's board draws how far they moved). `guestAnswers`: someone signed out may
+ * answer this slate's quiz as a guest (slates.open); false where they sign in first.
  */
-export default function useComponentTaking({ source = null, shareId = null, boardId = MAIN_BOARD, enabled = true, learnStepKind = null, onSubmitted, onAnswered, onRelease, onEarlier, engine = null, passMark = null, host = false } = {}) {
+export default function useComponentTaking({ source = null, shareId = null, boardId = MAIN_BOARD, enabled = true, learnStepKind = null, onSubmitted, onAnswered, onRelease, onEarlier, engine = null, passMark = null, host = false, guestAnswers = false } = {}) {
   const from = source || (shareId ? { kind: 'slate', shareId } : null)
   const course = from?.kind === 'course'
   const slateId = course ? null : from?.shareId ?? null
@@ -74,6 +77,10 @@ export default function useComponentTaking({ source = null, shareId = null, boar
   // a round 2 board (a timeline, an estimate, a spectrum, a ranking, a tree, a flow) answers in its own shape
   const round2 = course && isRound2(board)
   const taking = course ? Boolean(enabled && board && (questions || write || round2)) : Boolean(record && takesCheck({ board, canEdit: Boolean(record.canEdit), learnStepKind }))
+  // Someone who opened a shared quiz signed out: they read and turn its questions, and an attempt starts once they choose to
+  // answer (the strip's one button). Opening it makes no guest and asks the server for nothing.
+  const signedOut = useTracker(() => !Meteor.userId() && !Meteor.loggingIn(), [])
+  const visitor = !course && taking && signedOut
   // a course board graded for feedback that counts toward nothing (course-play.mjs practiceBoard): checked, not submitted
   const practice = Boolean(course && from.practice)
   // a badge check (assessment.mjs: an era check's board, `assessment` its attempt window from the server): no hints,
@@ -271,9 +278,22 @@ export default function useComponentTaking({ source = null, shareId = null, boar
     // another component: its own released reveal and words (or none), never the last component's
     if (course) { setRelease(from.saved?.release ?? null); setWords(from.saved?.text ?? '') }
     if (!taking) return
+    if (visitor) return
     start()
     if (course) readTally(Boolean(from.saved))
   }, [taking, sourceKey])
+  // They signed in, or became a guest, on this page: their attempt starts at the question they are on. Signed out here: theirs goes.
+  const wasVisitor = React.useRef(visitor)
+  React.useEffect(() => {
+    if (wasVisitor.current === visitor) return
+    wasVisitor.current = visitor
+    if (visitor) { sync.reset(null); setSaid('') } else if (taking) start()
+  }, [visitor])
+  const answerAsGuest = React.useCallback(async () => {
+    setBusy(true)
+    setSaid('')
+    try { await createAnonymousUser() } catch (error) { setSaid(guestRefusal(error) ?? VISITOR_WORDS.refused) } finally { setBusy(false) }
+  }, [])
 
   const count = questions?.length ?? (round2 ? 1 : 0)
   const at = Math.min(index, Math.max(0, count - 1))
@@ -300,11 +320,10 @@ export default function useComponentTaking({ source = null, shareId = null, boar
 
   // A slate's check: a question must be read whole, and a board's name is cut to its room (a few words on a phone, about 90
   // characters on a wide screen). So on a phone, and in a check with a long question, the strip asks each question
-  // (`question`) and the board is named by its number.
+  // (`question`), and the board's own heading, the same question cut short, is not drawn (boardChromeStyles.js).
   const phone = useMediaQuery('(max-width:599.95px)')
   const asks = !course && (phone || questions?.some((one) => one.prompt.length > NAME_HOLDS))
   const question = asks ? questions?.[at]?.prompt ?? null : null
-  const numbered = React.useCallback((workshop) => ({ ...view(workshop), title: `Question ${at + 1}` }), [view, at])
 
   // A chip moved on the canvas: the learner's placements for this question as the canvas now has them. They are
   // theirs at once (drawn where they let go) and go to their answer in turn. False puts the chip back (a right answer,
@@ -330,6 +349,7 @@ export default function useComponentTaking({ source = null, shareId = null, boar
     setWrong(null)
     if (!now || now.state !== 'open' || !whole || !qid) {
       if (course && answeredOnce(now, whole, { release: releaseRef.current })) setSaid(ONCE_WORDS.moved)
+      else if (visitor) setSaid(guestAnswers ? VISITOR_WORDS.first : VISITOR_WORDS.why)
       else if (now?.state === 'submitted') setSaid(course ? 'You answered this one. Choose Try again to answer again.' : 'This attempt is submitted. Choose Try again to answer again.')
       // the chip goes back where the answer has it: the board is drawn again from the learner's answer
       setVersion((n) => n + 1)
@@ -377,7 +397,7 @@ export default function useComponentTaking({ source = null, shareId = null, boar
       moment(dropDelight(kind, { cardId: landed.cardId, orderChanged: order(now.placements ?? []) !== order(next) }), SETTLE_MS)
     }
     return moved
-  }, [qid, at, count, sync, delight, moment, course, stopAdvance])
+  }, [qid, at, count, sync, delight, moment, course, stopAdvance, visitor, guestAnswers])
 
   // A reflection: the learner's words in their own card (the write rule), kept for them alone (learn.respond { text }).
   const onWrite = React.useCallback(async (text) => {
@@ -492,8 +512,10 @@ export default function useComponentTaking({ source = null, shareId = null, boar
     boardId,
     taking,
     // for useWorkshopOnCanvas: the learner's view, their moves and words; `version` redraws the board when any changes
-    check: taking ? { view: question ? numbered : view, onMove, ...(write && { onWrite, written: words }), version: `${version}:${question ? 'n' : ''}${qid}:${tally?.total ?? ''}:${release?.truth ? 't' : ''}:${tries >= 3 ? 'r' : ''}` } : null,
+    check: taking ? { view, onMove, ...(write && { onWrite, written: words }), version: `${version}:${question ? 'n' : ''}${qid}:${tally?.total ?? ''}:${release?.truth ? 't' : ''}:${tries >= 3 ? 'r' : ''}` } : null,
     attempt,
+    // nobody is signed in: the one button of the strip ({ guest: answers as a guest, else signs in })
+    visitor: visitor ? { guest: guestAnswers, answer: answerAsGuest, shareId: slateId } : null,
     // the whole board, for answering by keyboard (CheckKeys.jsx)
     board,
     index: at,

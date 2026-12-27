@@ -1,0 +1,108 @@
+// A quiz that is shared can be taken: someone who opens its link signed out reads the question, turns all questions, and
+// answers after one press; no notice lies over it on a phone.
+//   cd scripts && SLATEBOX_ORIGIN=http://127.0.0.1:3911 npx playwright test -c playwright.config.mjs shared-quiz.spec.mjs
+// SLATEBOX_CHROMIUM names a Chromium executable. SLATEBOX_SHOTS=<dir> saves pictures.
+import { randomBytes } from 'node:crypto'
+import { appendFileSync } from 'node:fs'
+import { expect, test } from '@playwright/test'
+import { buildQuizBoard } from '../web/app/imports/api/common/learn/quiz.mjs'
+import { removeDisposable, signUpDisposable } from './spec-public-slate.mjs'
+
+const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911', SHOTS = process.env.SLATEBOX_SHOTS
+test.skip(!['localhost', '127.0.0.1', 'test.slatebox.com'].includes(new URL(ORIGIN).hostname), 'Disposable accounts: a local app or test only.')
+if (process.env.SLATEBOX_CHROMIUM) test.use({ launchOptions: { executablePath: process.env.SLATEBOX_CHROMIUM } })
+test.setTimeout(400000)
+
+const QUESTIONS = [
+  { type: 'single', prompt: 'Which came first in the shop on Mill Street?', choices: ['The bread oven', 'The blue door'], answer: 'The blue door' },
+  { type: 'single', prompt: 'Who painted the door?', choices: ['The baker', 'The miller'], answer: 'The baker' },
+]
+const RAW = /API token/i
+const say = (line) => { console.log(line); if (SHOTS) appendFileSync(`${SHOTS}/said.txt`, `${line}\n`) }
+const picture = (page, name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png` }) : null)
+
+/**
+ * Which of these words a person can read now: drawn on the screen, and at their middle and near both ends nothing opaque lies
+ * over them. Words under a notice are not read. → [boolean]
+ */
+const read = (page, words) => page.evaluate((wanted) => {
+  const flat = (text) => String(text).replace(/\s+/g, '').toLowerCase()
+  const opaque = (el) => {
+    const style = getComputedStyle(el), alpha = /rgba\([^)]*,\s*([\d.]+)\)/.exec(style.backgroundColor)
+    return style.backgroundColor !== 'transparent' && Number(style.opacity) > 0.5 && (alpha ? Number(alpha[1]) > 0.5 : true)
+  }
+  const open = (el, x, y) => {
+    for (const over of document.elementsFromPoint(x, y)) {
+      if (over === el || el.contains(over) || over.contains(el)) return true
+      if (opaque(over)) return false
+    }
+    return true
+  }
+  const shown = (el) => {
+    const box = el.getBoundingClientRect(), y = box.top + box.height / 2
+    if (box.width < 4 || box.height < 4 || box.left < -1 || box.right > innerWidth + 1 || box.top < -1 || box.bottom > innerHeight + 1 || box.height > innerHeight * 0.6) return false
+    let seen = 1
+    for (let up = el; up instanceof Element; up = up.parentElement) seen *= Number(getComputedStyle(up).opacity)
+    return seen > 0.5 && getComputedStyle(el).visibility !== 'hidden' && [0.1, 0.5, 0.9].every((part) => open(el, box.left + box.width * part, y))
+  }
+  const all = [...document.querySelectorAll('p, span, div, h1, h2, h3, text, button')]
+  // the line that says it, never a box round it: the strip's middle was free while a notice lay over its question
+  const says = (el, one) => flat(el.textContent).includes(flat(one))
+  return wanted.map((one) => all.some((el) => says(el, one) && ![...el.children].some((inner) => says(inner, one)) && shown(el)))
+}, words)
+
+async function sharedQuiz(browser) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } }), page = await context.newPage()
+  await signUpDisposable(page, ORIGIN, 'sharedquiz')
+  const { workshop, keys } = buildQuizBoard({ title: 'Mill Street quiz', mode: 'graded', questions: QUESTIONS })
+  const call = (method, ...input) => page.evaluate(([m, a]) => window.Meteor.callAsync(m, ...a), [method, input])
+  const made = await call('creativeSlates.create', 'workshop', `draft:${JSON.stringify(workshop)}`, randomBytes(9).toString('hex').slice(0, 17))
+  const shareId = typeof made === 'string' ? made : made.shareId
+  await call('learn.setKey', { shareId, keys })
+  await page.goto(`${ORIGIN}/canvas/${shareId}?probe=1`)
+  await page.locator('#slateCanvas [data-node-id="column-answers"]').waitFor({ timeout: 90000 })
+  await page.waitForFunction(() => Boolean(window.slate?.v2?.options?.id), null, { timeout: 60000 })
+  await page.evaluate(() => window.Meteor.callAsync('slateAccess.configureLink', { slateId: window.slate.v2.options.id, type: 'public', permission: 'READ' }))
+  return { page, shareId, end: async () => { try { await removeDisposable(page) } finally { await context.close() } } }
+}
+
+for (const [width, height] of [[1440, 900], [390, 844]]) {
+  test(`a visitor reads and answers it at ${width} by ${height}`, async ({ browser }) => {
+    const quiz = await sharedQuiz(browser)
+    const phone = width < 600, guest = await browser.newContext({ viewport: { width, height }, ...(phone && { isMobile: true, hasTouch: true }) }), view = await guest.newPage()
+    try {
+      const sent = []
+      view.on('websocket', (socket) => socket.on('framesent', ({ payload }) => { if (/learn\.startAttempt|createAnonymous/.test(String(payload))) sent.push(String(payload).slice(0, 120)) }))
+      await view.goto(`${ORIGIN}/canvas/${quiz.shareId}?probe=1`)
+      await view.locator('#slateCanvas [data-node-id="column-answers"]').waitFor({ timeout: 90000 })
+      await view.waitForTimeout(6000)
+      await picture(view, `visitor-${width}-1`)
+      const body = () => view.evaluate(() => document.body.innerText)
+      const first = await read(view, [QUESTIONS[0].prompt, 'Next question', 'Question 1'])
+      say(`SHARED visitor ${width} opened ${JSON.stringify({ question: first[0], next: first[1], raw: RAW.test(await body()), sent: sent.length })}`)
+      expect.soft(RAW.test(await body()), 'no sentence meant for a program').toBe(false)
+      expect.soft(first[0], 'the question is read, nothing over it').toBe(true)
+      expect.soft(first[1], 'its Next question button is free').toBe(true)
+      expect.soft(sent, 'opening it makes no guest and no attempt').toEqual([])
+      const title = await view.evaluate(() => [...document.querySelectorAll('#slateCanvas text')].map((el) => el.textContent.trim()).filter((words) => /^Question \d+$/.test(words)))
+      expect.soft(title, 'the heading is the question, not its number').toEqual([])
+      const next = view.locator('[data-check-next]')
+      expect.soft(await next.isEnabled(), 'the questions turn without an account').toBe(true)
+      if (await next.isEnabled()) {
+        await next.click()
+        await view.waitForTimeout(1500)
+        await picture(view, `visitor-${width}-2`)
+        expect.soft((await read(view, [QUESTIONS[1].prompt]))[0], 'the second question is read').toBe(true)
+        await view.locator('[data-check-prev]').click()
+      }
+      const answer = view.getByRole('button', { name: 'Answer this quiz' })
+      await expect(answer, 'one clear button to answer').toBeVisible({ timeout: 3000 })
+      await answer.click()
+      await expect(view.locator('[data-check-submit]')).toBeVisible({ timeout: 30000 })
+      await picture(view, `visitor-${width}-3`)
+      expect.soft(await view.evaluate(() => Boolean(window.Meteor.user()?.isAnonymous)), 'a guest now').toBe(true)
+      expect.soft((await read(view, [QUESTIONS[0].prompt]))[0], 'the question still stands').toBe(true)
+      expect.soft(RAW.test(await body())).toBe(false)
+    } finally { try { await guest.close() } finally { await quiz.end() } }
+  })
+}

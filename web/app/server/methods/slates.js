@@ -30,7 +30,8 @@ import { saveNativeSlate } from './native-slate-save.mjs'
 import { slateSaveCore } from '../slate-save'
 import { replacedValues } from '../replaced-values-meteor'
 import CONSTANTS from '../../imports/api/common/constants'
-import { outsideSearchOffered, pictureSearchOffered } from '../classroom/outside-search-meteor.js'
+import { classSlate, outsideSearchOffered, pictureSearchOffered } from '../classroom/outside-search-meteor.js'
+import { asksQuestions } from '../../imports/api/common/learn/check-taking.mjs'
 import { pictureSwitches } from '../pictures/choice.mjs'
 import { outsideAppsOffered } from '../classroom/outside-apps-meteor.js'
 import { boardEmbed } from '../../imports/api/common/slate-embed.mjs'
@@ -210,8 +211,12 @@ method[CONSTANTS.methods.slates.open] = async function openSlates(opts) {
   const who = { userId: user?._id, shareId: opts.shareId }
   const { museums } = pictureSwitches({ settings: Meteor.settings, env: process.env })
   const [outsideSearch, makePictures, freePictures, outsideApps] = await Promise.all([outsideSearchOffered(who), outsideSearchOffered({ ...who, making: true }), museums && pictureSearchOffered(who), outsideAppsOffered(who)])
+  // guestAnswers: whether someone signed out may answer this slate's quiz as a guest. Not on a class's slate, where the teacher
+  // must see whose answers they are, nor on a server that signs in with single sign-on only.
+  const guestAnswers = !user && theirs.slateBase && asksQuestions(answer.slateBase)
+    ? !(await import('../sso')).ssoOnlyServer() && !(await classSlate(opts.shareId)) : null
   // freePictures: the chat's picture card, only where this server has the open collections on (pictures/choice.mjs); else the agent answers
-  return { ...theirs, ...(opening && { opening }), outsideSearch, makePictures, freePictures, outsideApps }
+  return { ...theirs, ...(opening && { opening }), outsideSearch, makePictures, freePictures, outsideApps, ...(guestAnswers !== null && { guestAnswers }) }
 }
 
 // inPage: a person asks from a page, so the project link they came by before counts too (projects/arrivals.mjs).

@@ -21,9 +21,10 @@ import Tooltip from '@mui/material/Tooltip'
 import VolumeUpIcon from '@mui/icons-material/VolumeUp'
 import VolumeOffIcon from '@mui/icons-material/VolumeOff'
 import { onSoundsChange, setSoundsOn, soundsOn } from '../../delight/sounds'
-import { checkStripWords, firstHint, PRACTICE_WORDS, questionHint, questionSentence } from '../../../api/common/learn/check-taking.mjs'
+import { checkStripWords, firstHint, PRACTICE_WORDS, questionHint, questionSentence, VISITOR_WORDS } from '../../../api/common/learn/check-taking.mjs'
 import { ONCE_WORDS } from '../../../api/common/learn/component-taking.mjs'
 import { assessmentWords, nextAttemptWord } from '../../../api/common/learn/assessment.mjs'
+import { useNavigate } from '../../router'
 import CheckKeys from './CheckKeys'
 import Round2Keys from './Round2Keys'
 import { checkQuestionId } from './learnStripsClear.mjs'
@@ -102,6 +103,14 @@ export function onceLine(graded = '') {
   return rest ? `${ONCE_WORDS.line} ${rest.charAt(0).toUpperCase()}${rest.slice(1)}` : ONCE_WORDS.line
 }
 
+/** Nobody is signed in: the strip's one strong button, to answer as a guest, or to sign in and come back to this slate. */
+function VisitorButton({ visitor, busy, sx }) {
+  const navigate = useNavigate()
+  return visitor.guest
+    ? <Button size="small" variant="contained" disableElevation disabled={busy} sx={sx} data-check-visitor="guest" onClick={visitor.answer}>{VISITOR_WORDS.guest}</Button>
+    : <Button size="small" variant="contained" disableElevation sx={sx} data-check-visitor="sign-in" onClick={() => navigate(`/login?slate=${encodeURIComponent(visitor.shareId)}`)}>{VISITOR_WORDS.signIn}</Button>
+}
+
 // keys: the keyboard answer row may show (false while the camera is still on an approach beat, before the board).
 // name: which quiz this is, on a slate of several boards.
 export default function CheckBar({ check, name = '', top = 12, palette = null, docked = false, onHeight = null, keys = true }) {
@@ -120,7 +129,7 @@ export default function CheckBar({ check, name = '', top = 12, palette = null, d
   // board graded for feedback that counts toward nothing (it is checked, never submitted for a grade)
   const { attempt, index, count, qid, answered, busy, said, left = null, done = false, note = '', board = null, group = null, practice = false, wrong = null, retry = false, once = false } = check
   // a practice board's hint after a wrong try (with Review), or a badge check's attempt window (assessment.mjs)
-  const { tip = null, assessment = null } = check
+  const { tip = null, assessment = null, visitor = null } = check
   const verdict = assessment ? assessmentVerdict(attempt) : null
   const submitted = attempt?.state === 'submitted'
   const open = attempt?.state === 'open'
@@ -139,14 +148,14 @@ export default function CheckBar({ check, name = '', top = 12, palette = null, d
   if (assessment) line = verdict || assessment.locked || (open && answered === 0) ? assessmentWords(assessment, { graded: verdict }) : graded
   else if (wrong) line = wrongLine(wrong, graded)
   else if (once) line = onceLine(graded)
-  const sentence = line || note || hint || (open && answered === 0 ? firstHint(practice) : '')
+  const sentence = line || note || hint || (visitor && !visitor.guest ? VISITOR_WORDS.why : '') || (open && answered === 0 ? firstHint(practice) : '')
   // said aloud once per answer (the role=status region below): the not-quite words, or the answered-once line
   let spoken = null
   if (wrong) spoken = <span key={wrong.n}>{wrong.text}</span>
   else if (once) spoken = <span>{ONCE_WORDS.line}</span>
   // on a phone the how-to line is left out: the board's own instruction line says it, and the strip's second and third
   // rows pushed the stop down a quarter of the screen. A grade, a turn just made or a refusal still shows.
-  const hintOnly = !said && !graded && !note && !(assessment && line)
+  const hintOnly = !visitor && !said && !graded && !note && !(assessment && line)
   const phoneLine = { '@media (max-width: 599.95px)': { display: 'none' } }
   // a course stop (the docked strip) at any width: its board says how to answer right under the question, so the strip
   // keeps the how-to line for a screen reader only and never shows the instruction twice
@@ -167,15 +176,16 @@ export default function CheckBar({ check, name = '', top = 12, palette = null, d
         ...(palette?.bg2 && worn(palette)) }}>
       {name && <Box component="span" dir="auto" data-check-name="" sx={{ flexBasis: '100%', px: 0.5, pt: 0.25, fontSize: 13, color: 'text.secondary', overflowWrap: 'anywhere' }}>{name}</Box>}
       {check.question && (
-        <Box component="p" id={checkQuestionId(check.boardId)} dir="auto" data-check-question="" sx={{ flexBasis: '100%', m: 0, px: 0.5, pt: 0.5, fontSize: 16, fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}>
+        <Box component="p" role="heading" aria-level={2} id={checkQuestionId(check.boardId)} dir="auto" data-check-question="" sx={{ flexBasis: '100%', m: 0, px: 0.5, pt: 0.5, fontSize: 16, fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}>
           {check.question}
         </Box>
       )}
-      {several && <Button size="small" variant="outlined" sx={turnSx} disabled={busy || !attempt || index === 0} aria-label="Previous question" data-check-prev="" onClick={() => check.turn(-1)}>‹ Previous question</Button>}
+      {several && <Button size="small" variant="outlined" sx={turnSx} disabled={busy || (!attempt && !visitor) || index === 0} aria-label="Previous question" data-check-prev="" onClick={() => check.turn(-1)}>‹ Previous question</Button>}
       <Box component="span" aria-live="polite" sx={{ fontSize: docked ? { xs: 14, sm: 15 } : 13, fontWeight: docked ? 600 : 400, mx: 0.5 }} data-check-status="">
         {checkStripWords({ index, count, attempt, answered, left, group, practice, once })}
       </Box>
-      {several && <Button size="small" variant={nextLeads ? 'contained' : 'outlined'} disableElevation sx={turnSx} disabled={busy || !attempt || last} aria-label="Next question" data-check-next="" onClick={() => check.turn(1)}>Next question ›</Button>}
+      {several && <Button size="small" variant={nextLeads ? 'contained' : 'outlined'} disableElevation sx={turnSx} disabled={busy || (!attempt && !visitor) || last} aria-label="Next question" data-check-next="" onClick={() => check.turn(1)}>Next question ›</Button>}
+      {visitor && <VisitorButton visitor={visitor} busy={busy} sx={{ ...turnSx, height: docked ? 36 : 30 }} />}
       {attempt && !submitted && (
         <Button {...control} sx={{ ...control.sx, px: 1.5, height: docked ? 36 : 28, fontWeight: 600 }} variant={ready ? 'contained' : 'outlined'} disableElevation data-check-submit="" data-check-ready={ready ? 'yes' : 'no'} data-check-practice={practice ? '' : undefined} onClick={check.submit}>{practice ? PRACTICE_WORDS.button : 'Submit'}</Button>
       )}
@@ -201,10 +211,10 @@ export default function CheckBar({ check, name = '', top = 12, palette = null, d
       <Box component="span" role="status" aria-live="polite" aria-atomic="true" sx={HIDDEN} data-check-wrong-said="">
         {spoken}
       </Box>
-      {!attempt && !said && <Box component="span" sx={{ fontSize: 13, color: 'text.secondary' }} data-check-wait="">Opening your attempt…</Box>}
+      {!attempt && !visitor && !said && <Box component="span" sx={{ fontSize: 13, color: 'text.secondary' }} data-check-wait="">Opening your attempt…</Box>}
       {/* answering by keyboard: shows itself while it has focus (CheckKeys.jsx; a timeline, an estimate, a spectrum or a
           tree: Round2Keys.jsx, its markers along the line or its cards under the card they belong to) */}
-      {keys && (round2KeyMode(check.board) ? <Round2Keys check={check} /> : <CheckKeys check={check} />)}
+      {keys && !visitor && (round2KeyMode(check.board) ? <Round2Keys check={check} /> : <CheckKeys check={check} />)}
     </Box>
   )
 }

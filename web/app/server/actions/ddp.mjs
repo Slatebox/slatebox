@@ -3,6 +3,7 @@
 // Meteor is passed in (methods, Error, user lookup) so this module loads without it.
 import { toActionError } from './errors.mjs'
 import { principalFromUser } from './principal.mjs'
+import { NO_CALLER } from './registry.mjs'
 import { withAuditContext } from '../audit/recorder.mjs'
 import { cleanProjectKey } from '../../imports/api/common/project-link-key.mjs'
 
@@ -15,6 +16,9 @@ export function mountDdp(registry, options) {
 // Methods that let the same tab's other calls go on beside them: Meteor answers a connection's calls one after another,
 // and a tab that emptied its trash showed nothing on any other page until the last slate was gone.
 const BESIDE_OTHERS = new Set(['trash.purge', 'trash.purgeAll'])
+
+// Who is refused here is a person on a page with nobody signed in. The registry's own words are for a program with a token.
+const NOBODY_SIGNED_IN = 'Sign in to do this.'
 
 // The Meteor methods for the registry's actions (mountDdp, at start).
 export function ddpMethodsFor(registry, actions, { makeError, loadUser, scopes }) {
@@ -38,7 +42,7 @@ export function ddpMethodsFor(registry, actions, { makeError, loadUser, scopes }
         return result.body
       } catch (error) {
         const failure = toActionError(error, action.failure)
-        throw makeError(failure.code, failure.message, {
+        throw makeError(failure.code, !user && failure.message === NO_CALLER ? NOBODY_SIGNED_IN : failure.message, {
           status: failure.status,
           ...(failure.details !== undefined && { details: failure.details }),
           ...(failure.retryAfter !== undefined && { retryAfter: failure.retryAfter }),

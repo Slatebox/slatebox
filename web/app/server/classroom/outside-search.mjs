@@ -199,6 +199,16 @@ export function createOutsideSearch({ users, slates, slateAccess, projects, orga
         throw problem(503, 'try_again', 'This slate could not be read just now. Try again in a moment.')
       }
     },
+    /** Whether a slate is a class's. true too when it is gone or cannot be read: nobody can tell then. */
+    async ofClass(shareId) {
+      try {
+        const slate = await slateAt(shareId)
+        return !slate || slate.classCopy === true || await onClassSlate(slate)
+      } catch (error) {
+        console.error('[class-slate]', error?.message)
+        return true
+      }
+    },
     /** Whether it keeps students' words wherever it is: by its mark, or by a change a student account saved. */
     studentsWords: async (slate) => slate.classCopy === true || studentWrote(slate),
     wordsFrom,

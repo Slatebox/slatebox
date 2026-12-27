@@ -13,6 +13,9 @@ import { slateTarget, specProblem } from '../audit/action-specs.mjs'
 import { APPS } from '../mcp/slate-view.mjs'
 import { agentPolicyRefusal, isOutsideClient, policyProblem } from '../agent-policy/hooks.mjs'
 
+/** What a call with no token and nobody signed in is told: a program's words. A page says its own (ddp.mjs). */
+export const NO_CALLER = 'A valid Slatebox API token or sign-in is required.'
+
 export const CONTRACT_VERSION = '1.0'
 export const PRINCIPAL_KINDS = ['person', 'guest', 'agent', 'visitor']
 // A Join by phone seat (principalFromSeat) is never one of an action's principals: no action may declare it, and
@@ -359,7 +362,7 @@ export function createRegistry({
     // No session and no token: a read open to visitors runs as one (over HTTP, http.mjs has
     // already made one that carries the address it is counted by).
     const principal = caller || (action.principals.includes('visitor') ? principalFromVisitor(null) : null)
-    if (!principal) throw problem(401, 'unauthorized', 'A valid Slatebox API token or sign-in is required.')
+    if (!principal) throw problem(401, 'unauthorized', NO_CALLER)
     if (principal.kind === 'seat') throw problem(403, 'seat_not_allowed', SEAT_REFUSAL)
     if (!action.principals.includes(principal.kind)) {
       if (principal.kind === 'guest')

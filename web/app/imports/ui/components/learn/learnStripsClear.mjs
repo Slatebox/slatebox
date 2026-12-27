@@ -30,7 +30,7 @@ export function barsTopClear(strips, areaWidth, barsWidth, base = 12) {
 
 /**
  * The question as a check's strip asks it (CheckBar): it names the board on the canvas for a screen reader, whose own
- * name is then only "Question 2" (useWorkshopOnCanvas).
+ * heading is not drawn then (useWorkshopOnCanvas, boardChromeStyles.js).
  */
 export const checkQuestionId = (boardId = 'main') => (boardId === 'main' ? 'check-question' : `check-question-${boardId}`)
 

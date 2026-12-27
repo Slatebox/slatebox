@@ -44,7 +44,7 @@ for (const size of [{ viewport: { width: 1440, height: 900 } }, { viewport: { wi
         // clear of 3D's own controls and the zoom control, and inside the canvas
         const at = await line.boundingBox(), canvas = await page.locator('.sb-solid-stage').boundingBox()
         expect(at.x >= canvas.x && at.y >= canvas.y && at.x + at.width <= canvas.x + canvas.width && at.y + at.height <= canvas.y + canvas.height, JSON.stringify({ at, canvas })).toBe(true)
-        for (const other of ['.slatebox-zoom-slider', '.sb-solid-switch', '.sb-solid-views', '.sb-undo-redo', '[data-canvas-chrome]', '[data-corner-dock]', '[data-corner-presence]', '[data-made-with-chip]', '[data-cookie-notice]', '[data-slate-trail]', '[data-check-bar]']) for (const el of await page.locator(other).all()) {
+        for (const other of ['.slatebox-zoom-slider', '.sb-solid-switch', '.sb-solid-views', '.sb-undo-redo', '[data-canvas-chrome]', '[data-corner-dock]', '[data-corner-presence]', '[data-made-with-chip]', '[data-cookie-notice]', '[data-slate-trail]', '[data-check-bar]', '[data-question-strip]']) for (const el of await page.locator(other).all()) {
           const box = await el.isVisible() ? await el.boundingBox() : null
           if (box) expect(box.x < at.x + at.width && at.x < box.x + box.width && box.y < at.y + at.height && at.y < box.y + box.height, `${other} ${JSON.stringify({ at, box })}`).toBe(false)
         }

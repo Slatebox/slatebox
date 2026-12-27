@@ -12,7 +12,7 @@
  * was the middle until 2026-12-27: on a phone the tenth note hid the ninth, and the eleventh hid both.
  *
  * @param {{ center: {x: number, y: number}, width: number, height: number,
- *   notes?: Array<{x: number, y: number, width: number, height: number}>,
+ *   notes?: Array<{x: number, y: number, width: number, height: number, over?: boolean}>,
  *   view?: {x: number, y: number, width: number, height: number} | null, gap?: number, rings?: number }} spot
  * @returns {{x: number, y: number}} the new note's top-left corner, in canvas coordinates
  */
@@ -23,8 +23,8 @@ export function freeSpot({ center, width, height, notes = [], view = null, gap =
     (n) => n && [n.x, n.y, n.width, n.height].every(Number.isFinite) && n.width > 0 && n.height > 0
   )
   // A note at least twice as wide and tall that holds the spot whole is a frame or a background the new note sits
-  // in, not one it would hide.
-  const holds = (n, at) => n.width >= 2 * width && n.height >= 2 * height &&
+  // in, not one it would hide. What lies over the slate (`over`) never is: a note would be under it.
+  const holds = (n, at) => !n.over && n.width >= 2 * width && n.height >= 2 * height &&
     at.x >= n.x && at.y >= n.y && at.x + width <= n.x + n.width && at.y + height <= n.y + n.height
   const clear = (at) => boxes.every(
     (n) => at.x >= n.x + n.width || at.x + width <= n.x || at.y >= n.y + n.height || at.y + height <= n.y || holds(n, at)
@@ -103,6 +103,14 @@ export function noteBoxes(slate) {
   })
 }
 
+/** What a new note keeps clear of: the notes, and the strip that asks a quiz's question over them (learn/QuestionStrip.jsx). */
+export function takenBoxes(slate, doc = globalThis.document) {
+  const strip = doc?.querySelector?.('[data-question-strip]')?.getBoundingClientRect(), world = slate?.v2?.clientToWorld
+  if (!strip?.width || !strip.height || typeof world !== 'function') return noteBoxes(slate)
+  const from = slate.v2.clientToWorld({ x: strip.left, y: strip.top }), to = slate.v2.clientToWorld({ x: strip.right, y: strip.bottom })
+  return [...noteBoxes(slate), { x: from.x, y: from.y, width: to.x - from.x, height: to.y - from.y, over: true }]
+}
+
 /**
  * The same while the slate's call is on: in the room the call leaves (huddle/useWordsInSight.js), or null when it is not
  * on. Where that room holds no clear spot, the nearest clear one: the view then moves to the note being written.
@@ -111,7 +119,7 @@ export function spotInCall(slate, { width, height }) {
   const on = [width, height].every(Number.isFinite) ? slate?.duringCall?.spot({ width, height }) : null
   if (!on) return null
   const [center, from, to] = [on, { x: on.room.left, y: on.room.top }, { x: on.room.right, y: on.room.bottom }].map((at) => slate.v2.clientToWorld(at))
-  const notes = noteBoxes(slate)
+  const notes = takenBoxes(slate)
   const at = freeSpot({ center, width, height, notes, view: { x: from.x, y: from.y, width: to.x - from.x, height: to.y - from.y } })
   const covers = notes.some((n) => at.x < n.x + n.width && at.x + width > n.x && at.y < n.y + n.height && at.y + height > n.y)
   return covers ? freeSpot({ center, width, height, notes }) : at

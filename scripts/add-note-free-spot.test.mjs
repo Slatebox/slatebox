@@ -112,7 +112,7 @@ test('noteBoxes reads the live place of each note', () => {
 
 test('addNote places the note by freeSpot and keeps it where collaborators were told it is', () => {
   const src = readFileSync(new URL('../web/app/imports/ui/components/node/addNote.js', import.meta.url), 'utf8')
-  assert.match(src, /freeSpot\(\{ center, width: nodeOpts\.width, height: nodeOpts\.height, notes: noteBoxes\(slate\), view: visibleView\(slate\) \}\)/)
+  assert.match(src, /freeSpot\(\{ center, width: nodeOpts\.width, height: nodeOpts\.height, notes: takenBoxes\(slate\), view: visibleView\(slate\) \}\)/)
   // the local note is not re-centred over the one already there after the collab package went out
   assert.match(src, /if \(placed\) node\.position\(\{ x: nodeOpts\.xPos, y: nodeOpts\.yPos \}\)/)
   assert.doesNotMatch(src.slice(src.indexOf('slate?.collab.send(pkg)')), /^\s*node\.position\('center'\)\s*$/m)

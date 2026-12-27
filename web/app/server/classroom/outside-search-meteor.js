@@ -54,6 +54,8 @@ export const agentPicturesRefusal = (who) => rule.unasked({ ...who, pictures: no
 export const agentIconsRefusal = (who) => rule.unasked({ ...who, icons: true })
 /** The same for a picture that is made from what stands on the slate (an infographic's hero picture). */
 export const agentMakingRefusal = (who) => rule.unasked({ ...who, making: true })
+/** Whether this slate is a class's: a page with nobody signed in offers no guest account there. */
+export const classSlate = (shareId) => rule.ofClass(shareId)
 /** What a copy of this slate carries: { classCopy } (class-mark.mjs: true or 'unsure'), with classCopyFrom where that is known, or nothing. of: { slateId } or { shareId } */
 export const classCopyMark = rule.copyMark
 /** A slate that takes in what carries a mark carries it from then on (unknown never stands in for a class slate's). */

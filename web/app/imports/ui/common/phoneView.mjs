@@ -21,12 +21,13 @@ export {
  *   embedded  the slate is shown inside something else (an embed, a presentation)
  *   learning  the slate is a course's step (?learn=)
  *   mode      phoneCanvasMode's answer ({ locked, offerEdit })
+ *   quiz      the slate is a quiz this person takes: its questions and their buttons stand where the banner would lie
  *   settling  a board still being drawn (Canvas.jsx boardSettling): read-only only until its cards land, which is not
  *             view mode; the canvas says "Drawing the board…" then (feat/activation-1213)
  *   → { offerEdit } (Canvas.jsx hands it to PhoneAppBanner through the phoneViewSlate atom) | null
  */
-export function phoneBannerSlate({ phone, loaded, embedded, learning, mode, settling = false } = {}) {
-  if (!phone || !loaded || embedded || learning || settling || !mode?.locked) return null
+export function phoneBannerSlate({ phone, loaded, embedded, learning, quiz = false, mode, settling = false } = {}) {
+  if (!phone || !loaded || embedded || learning || quiz || settling || !mode?.locked) return null
   return { offerEdit: Boolean(mode.offerEdit) }
 }
 
