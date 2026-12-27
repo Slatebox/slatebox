@@ -24,6 +24,8 @@ meteor.mock('server/agents/suggestions-removal', { removeSuggestionsOfSlates: as
 meteor.mock('server/projects/meteor', { projectsCore: { personLeftTeam: record('personLeftTeam'), personGone: record('personGone'), teamAskedAgain: async () => {}, adminAskedAgain: async () => {} } })
 meteor.mock('server/trash/meteor', { purgeTrashOf: record('purgeTrashOf'), handOverTrash: async (orgId, memberId) => { calls.push(['handOverTrash', memberId]) } })
 await import('../web/app/server/methods/team-member-slates.js')
+// learn/meteor.js says how in the app (learn-certificate-erase.test.mjs); nobody here has a certificate
+;(await import('../web/app/server/learn/student-certificates.mjs')).setCertificateEraser(async () => {})
 const { loginRefusal } = await import('../web/app/server/sso/policy.mjs')
 const { disabledLoginRefusal } = await import('../web/app/server/scim/deprovision.mjs')
 const { countServerSeats } = await import('../web/app/server/selfhost-options/upgrade.mjs')

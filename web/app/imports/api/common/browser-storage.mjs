@@ -46,6 +46,8 @@ export const BROWSER_STORAGE = Object.freeze([
   e('slatebox.sso.verifier', 'session', 'device', false, ['taken']),
   e('slatebox.school.verifier', 'session', 'device', false, ['taken']),
   e('slatebox.school.link', 'local', 'device', false, ['taken']),
+  // the step of a certificate move this tab holds, through a Sign out and the other sign-in (projects/certificateMoveSteps.mjs): 15 minutes, no words
+  e('slatebox:certificate-move', 'session', 'device', false, ['taken', 'expiry', 'tab']),
   e('sb.guestStart', 'session', 'person', false, ['taken']),
   // the agent sign-in window's answer, for browsers without BroadcastChannel (enterprise/client/signin.js CHANNEL): a sign-in's
   // answer is nobody's to keep, so it goes at any end of a session (forgetAtSessionEnd)

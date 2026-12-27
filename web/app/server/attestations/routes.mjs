@@ -18,7 +18,8 @@
 import { randomBytes } from 'node:crypto'
 import { principalFromVisitor } from '../actions/principal.mjs'
 import { noteRefusal } from '../limit-refusals.mjs'
-import { expiredDownloadPage, notFoundPage, verifyHeaders, verifyPage } from './verify-page.mjs'
+import { ERASED_WORDS, erasedPage, expiredDownloadPage, movedPage, notFoundPage, verifyHeaders, verifyPage } from './verify-page.mjs'
+import { MOVED_WORDS } from '../learn/certificate-move.mjs'
 import { badgeSvg } from '../learn/certificate-render.mjs'
 import { bakePng, bakeSvg } from '../credentials/bake.mjs'
 import { createShareCards, liveBadgeSvg } from '../learn/badge-images.mjs'
@@ -75,6 +76,10 @@ export function mountAttestationRoutes(app, deps) {
   const log = deps.log || ((message, detail) => console.error(message, detail)) // eslint-disable-line no-console
   const visitor = (req) => principalFromVisitor(addressOf(req))
   const certificateOf = async (id) => (deps.certificates ? deps.certificates.publicRecord(id) : null)
+  // a certificate erased with its school account: /verify says it no longer exists (410), with no name and no course
+  const erasedOf = async (id) => Boolean(deps.certificates?.erased && await deps.certificates.erased(id))
+  // moved to its holder's own account: /verify says only that (410), with no link, no name and no course
+  const movedOf = async (id) => Boolean(deps.certificates?.movedAway && await deps.certificates.movedAway(id))
   const badgeOf = (record) => badgeSvg({ name: record.badge?.name || record.course?.title, color: record.badge?.color, issuer: record.issuer, expired: record.expired })
   const cards = deps.certificates?.forPicture && deps.sharePng ? createShareCards({ pictures: deps.certificates, render: deps.sharePng, coverFor: deps.coverFor, faces: deps.faces ?? null }) : null
   // the live README badges, read again after a minute (a README shown often asks often: the record is read once a minute)
@@ -179,6 +184,8 @@ export function mountAttestationRoutes(app, deps) {
     try {
       const certificate = await certificateOf(req.params.id)
       if (certificate) return res.status(200).json(certificate)
+      if (await erasedOf(req.params.id)) return res.status(410).json({ error: { code: 'gone', message: `${ERASED_WORDS.title}.` } })
+      if (await movedOf(req.params.id)) return res.status(410).json({ error: { code: 'moved', message: `${MOVED_WORDS.title}. ${MOVED_WORDS.lead}` } })
       const record = await attestations.get(visitor(req), { attestationId: req.params.id })
       const { downloads: _hidden, ...open } = record
       return res.status(200).json(record.access === 'full' ? record : open)
@@ -197,6 +204,14 @@ export function mountAttestationRoutes(app, deps) {
         // "Made with Slatebox · Make your own" at the certificate's foot, as this server shows it (off when unreadable)
         const madeWith = deps.madeWith ? await Promise.resolve().then(deps.madeWith).then((on) => on === true, () => false) : false
         return res.status(200).send(verifyPage(certificate, { nonce, badge: badgeOf(certificate), shareCard: Boolean(cards), madeWith, cloud: deps.madeWithCloud !== false }))
+      }
+      if (await erasedOf(req.params.id)) {
+        res.set(verifyHeaders(nonce))
+        return res.status(410).send(erasedPage())
+      }
+      if (await movedOf(req.params.id)) {
+        res.set(verifyHeaders(nonce))
+        return res.status(410).send(movedPage())
       }
       const record = await attestations.get(visitor(req), { attestationId: req.params.id })
       res.set(verifyHeaders(nonce))

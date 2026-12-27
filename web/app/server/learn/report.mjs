@@ -93,6 +93,8 @@ export function createLearnReport({ projectsCore, progress, assignments, certifi
         issuedAt: cert?.issuedAt ?? null,
         expiresAt: cert?.expiresAt ?? null,
         revoked: Boolean(cert?.revoked),
+        // moved to the student's own account (certificate-move.mjs): that it did, never where
+        moved: Boolean(cert?.movedAway),
       })
     }
     rows.sort((a, b) => a.name.localeCompare(b.name))

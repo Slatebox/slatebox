@@ -645,8 +645,9 @@ function DeleteStudentDialog({ connectionId, student, onClose, onDeleted }) {
       <DialogTitle>Delete {student.name}?</DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{rosterStudentLine(student)}</Typography>
-        <Typography variant="body2" sx={{ mb: 1 }}>{student.accounts > 1 ? deleteBothNote(student) : <>{student.name} loses access now, and their Slatebox class account, slates and answers are deleted. Certificates they earned are kept. This can&apos;t be undone.</>}</Typography>
+        <Typography variant="body2" sx={{ mb: 1 }}>{student.accounts > 1 ? deleteBothNote(student) : <>{student.name} loses access now, and their Slatebox class account, slates and answers are deleted, and so are the certificates and badges they earned. This can&apos;t be undone.</>}</Typography>
         <Typography variant="body2" sx={{ mb: 1 }} data-roster-delete-slates="">{studentSlatesLine(student.name, student.slates)}</Typography>
+        {student.mayMove && <Typography variant="body2" sx={{ mb: 1 }} data-roster-delete-move="">Before you delete, they can move their certificates to a personal account from My learning, on Projects.</Typography>}
         <Typography variant="body2">The next sync does not add them again, even if your roster still lists them.</Typography>
         {problem && <Alert severity="error" sx={{ mt: 2 }}>{problem}</Alert>}
       </DialogContent>
@@ -656,6 +657,11 @@ function DeleteStudentDialog({ connectionId, student, onClose, onDeleted }) {
       </DialogActions>
     </Dialog>
   )
+}
+
+/** What Disconnect asks first: with certificate moves on, that students can't move theirs once they lose access. */
+export function disconnectWords(row) {
+  return row?.policy?.certificateMoves === true ? `${DISCONNECT_QUESTION} Students can't move their certificates once they lose access. Tell them before you disconnect.` : DISCONNECT_QUESTION
 }
 
 // A small switch and a small text button draw inside their own padding (4 and 5 px): moved left by it, they line up with the
@@ -953,7 +959,11 @@ function RosterCard({ row, onChanged }) {
           <FormControlLabel sx={rosterSwitch} control={<Switch size="small" checked={row.policy.groupWork} onChange={(e) => act('policy', () => Meteor.callAsync('rosters.setPolicy', { connectionId: row.connectionId, groupWork: e.target.checked }))} />} label="Allow group work" />
           <FormControlLabel sx={rosterSwitch} control={<Switch size="small" checked={row.policy.locked} onChange={(e) => act('policy', () => Meteor.callAsync('rosters.setPolicy', { connectionId: row.connectionId, locked: e.target.checked }))} />} label="Teachers cannot loosen this" />
           {row.scope === 'district' && <FormControlLabel sx={rosterSwitch} control={<Switch size="small" checked={row.policy.studentSignIn === true} onChange={(e) => act('policy', () => Meteor.callAsync('rosters.setPolicy', { connectionId: row.connectionId, studentSignIn: e.target.checked }))} />} label="Students 13 and over may link Google or Microsoft sign-in" />}
-          <Button size="small" color="error" sx={{ ml: '-5px' }} onClick={() => { if (window.confirm(DISCONNECT_QUESTION)) act('disconnect', () => Meteor.callAsync('rosters.disconnect', { connectionId: row.connectionId })) }}>Disconnect</Button>
+          {row.scope === 'district' && <Box data-roster-moves="" sx={{ display: 'flex', flexDirection: 'column' }}>
+            <FormControlLabel sx={rosterSwitch} control={<Switch size="small" checked={row.policy.certificateMoves === true} onChange={(e) => act('policy', () => Meteor.callAsync('rosters.setCertificateMoves', { connectionId: row.connectionId, on: e.target.checked }))} />} label="Students 13 and older may move their certificates to a personal account." />
+            <Typography variant="caption" color="text.secondary">Turn this on only if your school allows it.</Typography>
+          </Box>}
+          <Button size="small" color="error" sx={{ ml: '-5px' }} onClick={() => { if (window.confirm(disconnectWords(row))) act('disconnect', () => Meteor.callAsync('rosters.disconnect', { connectionId: row.connectionId })) }}>Disconnect</Button>
         </Box>
       )}
       {problem && <Alert severity="error" sx={{ mt: 1 }}>{problem}</Alert>}

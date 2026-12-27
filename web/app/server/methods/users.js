@@ -67,6 +67,7 @@ import { membersChanged } from './business'
 import { emailLogoUrl } from '../email/setup'
 import { firstNameOf, loginLink as loginLinkEmail } from '../email/templates.mjs'
 import { removalHooks } from '../removal-hooks.mjs'
+import { eraseCertificatesWithAccount } from '../learn/student-certificates.mjs'
 import { namedAccess } from '../sharing/named-access-meteor'
 import { GRANT_FIELDS, PERSON_FIELDS, standingGrants } from '../sharing/named-access.mjs'
 import { purgeTrashOf } from '../trash/meteor'
@@ -596,6 +597,9 @@ method[CONSTANTS.methods.users.delete] = async function removeOwnAccount() {
   }).catch(error => { throw error instanceof Meteor.Error ? error : new Meteor.Error('refund-failed', error.message) })
   // a student's account: what they touched of others' says so first, with no name (roster/student-marks.mjs)
   if (isStudentAccount(user)) await markTouchedBy(user._id)
+  // a student's certificates and badges go with the account, and any account's moved ones, while it is still there
+  // (learn/student-certificates.mjs)
+  await eraseCertificatesWithAccount(user)
   // the class slates it only holds for someone who left a school's roster are not its own: never deleted with it
   await releaseHeldSlates(user._id)
   const owner = { userId: user._id }

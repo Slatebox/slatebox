@@ -12,9 +12,14 @@
 // there is no balance to refund and no Pro to end; and the roster's own activity log entry says who deleted it.
 // Nor releaseHeldSlates: a student account never holds class slates for someone who left (roster/held-slates.mjs gives
 // them only to the class's teacher, whoever oversees the roster, or the roster's holder account).
-// Certificates they earned stay (learn/meteor.js): a certificate is a record its holder still checks. So do the records of
-// versions they signed off, which markTouchedBy marks as a student's first (student-marks.mjs), and their comments on other
-// people's slates. docs/education/student-privacy.md names what stays: a change here changes that page too.
+// The certificates and badges they earned go too (owner, 2026-12-23): erased (learn/certificates.mjs eraseLearner), their
+// signed credentials revoked, and their check links then say the certificate no longer exists. A person whose roster row
+// is their own Slatebox account, not one the roster made (service.mjs ownAccount, ACCOUNT_KEPT), is never deleted here, and
+// keeps theirs. An account put back before its day 30 was never deleted, and keeps them too. (Linking Google or Microsoft
+// sign-in to a class account does not make it the student's own: it is still deleted.) Anyone's own account deleted
+// otherwise (methods/users.js) keeps its certificates, as before. The records of versions they signed off stay, which
+// markTouchedBy marks as a student's first (student-marks.mjs), and so do their comments on other people's slates.
+// docs/education/student-privacy.md names what stays: a change here changes that page too.
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 
 /** What a student whose account is being deleted reads when they try to sign in. */
@@ -27,8 +32,9 @@ export const PARTS_LEFT = 'parts_left'
 export function createStudentRemoval({
   findUser, removeIntegrationsOfAccount, releaseUploadsOfSlates, removeSuggestionsOfSlates, deleteSlatesForGood, removeSnapshots, personGone,
   purgeTrashOf, removeMessages, removePersonalData, removeAccountRows, forgetGrowthOf, removeAttempts, removeUser,
-  removeUploadsOfAccount, markTouchedBy, partsLeft = async () => [], stopSignIn = async () => {},
+  removeUploadsOfAccount, markTouchedBy, eraseCertificatesOf, partsLeft = async () => [], stopSignIn = async () => {},
 }) {
+  if (typeof eraseCertificatesOf !== 'function') throw new TypeError('createStudentRemoval needs eraseCertificatesOf.')
   // marked: the roster's daily run marked them already, with the others due that day (service.mjs sweepRows)
   // again: once more for an account deleted before (late-writes.mjs): what came to stand under its id since, and the account if it is there
   return async function deleteAccount(userId, { marked = false, again = false } = {}) {
@@ -58,6 +64,8 @@ export function createStudentRemoval({
     await removeAccountRows(userId)
     await forgetGrowthOf(userId)
     await removeAttempts(owner)
+    // while the account is there: a failure stops here, and the next run erases what is left
+    await eraseCertificatesOf(userId)
     // a part a failed write left (account-data/leftovers.mjs): the account stays, so the next run finishes it
     if ((await partsLeft(userId)).length) throw Object.assign(new Error('Part of the account is left; the next run finishes it.'), { code: PARTS_LEFT })
     if (!user) return 'gone'

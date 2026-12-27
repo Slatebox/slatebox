@@ -27,6 +27,8 @@ const uploads = await import('../web/app/server/upload-removal.js')
 meteor.mock('server/upload-removal', { ...uploads, releaseUploadsOfSlates: async (...args) => { if (stopOnce) { stopOnce = false; throw new Error('stopped') } return uploads.releaseUploadsOfSlates(...args) } })
 await import('../web/app/server/methods/organizations.js')
 await import('../web/app/server/methods/users.js')
+// learn/meteor.js says how in the app (learn-certificate-erase.test.mjs); nobody here has a certificate
+;(await import('../web/app/server/learn/student-certificates.mjs')).setCertificateEraser(async () => {})
 const { db } = meteor
 
 const as = (userId) => ({ userId, connection: { id: 'c', clientAddress: '127.0.0.1', httpHeaders: {} } })

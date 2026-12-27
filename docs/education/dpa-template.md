@@ -69,11 +69,21 @@ account is deleted: what the student added to slates that belong to someone else
 name included; the record of a version the student signed off, or changed before someone signed it off, which
 keeps their name for the slate's team for 24 months after the sign-off; a signed-off version of someone else's
 slate, which holds what was on the slate at that moment, including what the student wrote, for 24 months after
-the sign-off, or until the slate is deleted for good if that is sooner; course certificates the student earned,
-with the name on them; training reports made for a course, which name everyone in the team, also those who
-did not take it, and reports on a group exercise, which name who took part; notices to other people that name
-the student, such as "Sam P joined your slate"; copies of emails that Provider sent to other people that
-name the student, for 90 days, with the address, subject and text stored encrypted; and the team's activity log, which names who did what, for one year. [Under review.]
+the sign-off, or until the slate is deleted for good if that is sooner; training reports made for a course,
+which name everyone in the team, also those who did not take it, and reports on a group exercise, which name
+who took part; notices to other people that name the student, such as "Sam P joined your slate"; copies of
+emails that Provider sent to other people that name the student, for 90 days, with the address, subject and
+text stored encrypted; and the team's activity log, which names who did what, for one year. [Under review.]
+Course certificates and badges the student earned are deleted with the account: a certificate's check link
+then says only that it no longer exists, with no name, and anyone who checks a downloaded badge is told that
+it was revoked. Certificates of students whose accounts were deleted before this was added, in December 2026,
+stay, with the name on them. The LEA can let students aged 13 or older move their certificates to their own
+personal account while they can still sign in to the school account. This is off unless the LEA turns it on. A
+moved certificate shows the personal account's name, the course, the score and the dates, and says that it was
+earned in a school account. Provider doesn't show the LEA which account it went to. A moved certificate
+belongs to the student's own account and is deleted when that account is deleted. The LEA can't revoke it once
+the school account is gone. Certificates that were not moved are deleted with the school account. [Under
+review.]
 Provider will confirm deletion in writing on request.
 
 ## 5. Term

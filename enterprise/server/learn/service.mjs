@@ -204,6 +204,9 @@ export function createTeamLearning(deps) {
       if (!accept.includes('application/pdf')) return null
       const row = await deps.certificates.store.byId(certificateId)
       if (!row || row.kind !== 'certificate' || !row.orgId || !principal?.userId) return null
+      // moved to a student's own account (learn/certificate-move.mjs): never evidence for the school, neither the copy
+      // (it is the student's own now) nor the one that moved away
+      if (row.movedFrom || row.movedAway) return null
       const person = await deps.teamPerson(principal.userId, row.orgId)
       if (!person?.isAdmin) return null
       const view = deps.certificates.view(row)

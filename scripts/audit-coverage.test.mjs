@@ -97,3 +97,36 @@ test('every action in the catalogue is recorded somewhere', () => {
   const unused = Object.keys(AUDIT_ACTIONS).filter((id) => !text.includes(`'${id}'`))
   assert.deepEqual(unused, [])
 })
+
+// An entry whose action the catalogue doesn't know is never written: buildEntry refuses it and only the server's own
+// log says so (2026-12-23: learn.credential_erased). So every action name written beside a catalogue prefix
+// ('learn.', 'roster.', ...) on an action: line in the server's source must be in the catalogue, both sides of a
+// ternary included.
+test('every activity-log action the server writes is in the log\'s catalogue', () => {
+  const prefixes = new Set(Object.keys(AUDIT_ACTIONS).map((id) => id.split('.')[0]))
+  const files = []
+  const walk = (dir) => {
+    for (const name of readdirSync(dir)) { // eslint-disable-line no-restricted-syntax
+      if (name === 'node_modules' || name === 'generated') continue // eslint-disable-line no-continue
+      const path = join(dir, name)
+      if (statSync(path).isDirectory()) walk(path)
+      else if (/\.m?js$/.test(name)) files.push(path)
+    }
+  }
+  for (const root of ['../web/app/server', '../enterprise/server']) { // eslint-disable-line no-restricted-syntax
+    const dir = new URL(root, import.meta.url).pathname
+    try { statSync(dir) } catch { continue } // eslint-disable-line no-continue
+    walk(dir)
+  }
+  const unknown = []
+  for (const path of files) { // eslint-disable-line no-restricted-syntax
+    // every quoted name on an action: line (a ternary writes two), but not the id: or actionId: values after it
+    for (const [, rest] of readFileSync(path, 'utf8').matchAll(/\baction: ([^\n]*)/g)) {
+      for (const [, group, tail] of rest.matchAll(/(?<!\b(?:id|actionId): )'([a-z][A-Za-z]*)\.([A-Za-z_.]+)'/g)) {
+        if (prefixes.has(group) && !Object.hasOwn(AUDIT_ACTIONS, `${group}.${tail}`)) unknown.push(`${group}.${tail} (${path.replace(/^.*?\/(web\/app\/server|enterprise\/server)\//, '$1/')})`)
+      }
+    }
+  }
+  assert.ok(files.length > 500, 'the server\'s source was read')
+  assert.deepEqual(unknown, [], 'add these to AUDIT_ACTIONS (audit/events.mjs)')
+})

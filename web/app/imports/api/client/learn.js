@@ -77,6 +77,11 @@ const learnApi = {
   publish: (input) => once('learn.publishCourse', input),
   /** @param {{projectId?: string}} [input]  @returns {Promise<{certificates: object[]}>} this person's certificates */
   certificates: (input = {}) => call('learn.certificates', input),
+  // moving a class account's certificates to the student's own account (in the app only: never a tool or an API route)
+  moveStatus: () => call('learn.certificateMoveStatus'),
+  requestMove: () => call('learn.requestCertificateMove'),
+  previewMove: (token) => call('learn.previewCertificateMove', { token }),
+  confirmMove: (token) => call('learn.confirmCertificateMove', { token }),
   /** @param {{certificateId: string}} input */
   getCertificate: (input) => call('learn.getCertificate', input),
   /** @param {{projectId: string, userId?: string, email?: string, teamId?: string, dueAt?: string|null, recertMonths?: number|null}} input */

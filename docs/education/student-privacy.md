@@ -55,13 +55,21 @@ Details for every kind of data are in the [privacy policy](https://slatebox.com/
     we added this, in December 2026, others may still see the name;
   - a signed-off version of someone else's slate. It holds what was on the slate at that moment, including what the
     student wrote, for 24 months after the sign-off, or until the slate is deleted for good if that is sooner;
-  - course certificates the student earned, with the name on them;
   - training reports made for a course, which name everyone in the team, also those who did not take it, and
     reports on a group exercise, which name who took part;
   - notices to other people that name the student, such as "Sam P joined your slate";
   - copies of emails we sent to other people that name the student, for 90 days. The address, subject and text
     are stored encrypted;
   - the team's activity log, which names who did what, for a year.
+- The course certificates and badges a student earned are deleted with their account. A certificate's check link
+  then says only that it no longer exists, with no name, and anyone who checks a downloaded badge is told that it
+  was revoked. Certificates of students whose accounts were deleted before we added this, in December 2026, stay,
+  with the name on them. A school can let students aged 13 or older move their certificates to their own personal
+  account while they can still sign in to the class account. This is off unless the school turns it on. A moved
+  certificate shows the personal account's name, the course, the score and the dates, and says that it was earned
+  in a school account. Slatebox doesn't show the school which account it went to. A certificate you moved belongs
+  to your own account and is deleted when you delete that account. The school can't revoke it once the class
+  account is gone. Certificates that were not moved are deleted with the class account.
 - Anyone can delete their own slates in the app, except in a class from a past term, which is read-only.
 - Someone who is in no team and no class can delete their whole account in the app. For a student in
   a class, the teacher or the school does it, or we do when the school asks.

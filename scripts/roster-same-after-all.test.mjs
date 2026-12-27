@@ -414,7 +414,7 @@ function takesAll(w) {
   const removal = createStudentRemoval({
     findUser: w.account, removeUser: (_id) => w.stores.users.deleteOne({ _id }), deleteSlatesForGood: (owner) => w.stores.slates.deleteMany(owner),
     removeAccountRows: async (userId) => { await rows({ userId }); await w.stores.projectAccess.deleteMany({ userId }) }, removeAttempts: nothing,
-    ...Object.fromEntries(['removeIntegrationsOfAccount', 'releaseUploadsOfSlates', 'removeSuggestionsOfSlates', 'removeSnapshots', 'personGone', 'purgeTrashOf', 'removeMessages', 'removePersonalData', 'forgetGrowthOf', 'removeUploadsOfAccount', 'markTouchedBy'].map((name) => [name, nothing])),
+    ...Object.fromEntries(['removeIntegrationsOfAccount', 'releaseUploadsOfSlates', 'removeSuggestionsOfSlates', 'removeSnapshots', 'personGone', 'purgeTrashOf', 'removeMessages', 'removePersonalData', 'forgetGrowthOf', 'removeUploadsOfAccount', 'markTouchedBy', 'eraseCertificatesOf'].map((name) => [name, nothing])),
   })
   w.io.deleteAccount = (userId, how) => removal(userId, how)
   w.io.removeAgain = (userId) => removal(userId, { again: true })
@@ -599,9 +599,9 @@ test('whoever deletes reads what goes: one student in the list, both accounts, a
   await remove(w)
   assert.deepEqual(await listed(), [])
   assert.equal(deleteBothNote({ name: 'Ben I.', accounts: 2, slates: 2 }),
-    "Ben I. loses access now. Both Slatebox class accounts they have had are deleted, with the 2 slates and all the answers in them. Certificates they earned are kept. This can't be undone.")
+    "Ben I. loses access now. Both Slatebox class accounts they have had are deleted, with the 2 slates and all the answers in them, and so are the certificates and badges they earned. This can't be undone.")
   assert.match(deleteBothNote({ name: 'Ben I.', accounts: 3, slates: 1 }), /All 3 .* with the one slate and all/)
-  assert.match(deleteBothNote({ name: 'Ben I.', accounts: 2 }), /are deleted, with all the answers in them\./)
+  assert.match(deleteBothNote({ name: 'Ben I.', accounts: 2 }), /are deleted, with all the answers in them, and so are the certificates/)
 })
 
 test('an answer that can never be finished does not keep a student from being deleted, and a delete that stops is finished by the next', async () => {

@@ -37,6 +37,7 @@ import { FINISH_EVERY_MS, createFinishLeaving } from '../teams/finish-leaving.mj
 import { singleton } from '../singleton'
 import { DISABLED_BY_SCIM, enableModifier } from '../scim/deprovision.mjs'
 import { isCloudEdition } from '../../imports/api/common/edition.mjs'
+import { eraseCertificatesWithAccount } from '../learn/student-certificates.mjs'
 
 // A team member with canRemoveUsers removes another member, in one call. Never the owner, never yourself, and an admin only
 // by an admin (server/team-guard.mjs). The browser has no remove rule for accounts. An account belongs to its person:
@@ -228,6 +229,8 @@ Meteor.methods({
         await outOfTeam({ orgId, memberId, by: this.userId })
         return ids.length
       }
+      // an account that goes takes a student's certificates and badges, or the ones moved to it (learn/student-certificates.mjs)
+      await eraseCertificatesWithAccount(removed)
       // The account goes. A student's slates in the team go with it: the activity log keeps each one (there is no restore).
       await audit.record({ action: 'member.removed', orgId, target: { type: 'person', id: memberId, name: personLabel(removed) }, details: { count: ids.length } })
       for (const slate of owned) {

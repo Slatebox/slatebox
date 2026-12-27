@@ -144,7 +144,35 @@ on their own. With no signing key on the server a certificate is the record alon
 the learner gets its credential the next time they read their certificate once signing is on.
 
 A certificate never shows the learner's account id or email address. Certificates stay when a project or an account is
-deleted, because each is chained to the course's others.
+deleted, because each is chained to the course's others. A school's student account is the exception: when the school
+deletes it (on day 30, or at once), their certificates are erased. Only each one's place in the course's chain is left, so
+the others still check; its check link answers that it no longer exists (410, no name), and its signed credential is
+revoked, so a downloaded copy checks as revoked. Share pictures held in memory go within the hour.
+
+**Moving them to a personal account.** Where the school allows it (the roster's switch "Students 13 and older may move
+their certificates to a personal account", off at first, set by a person at the school in the roster settings only:
+`rosters.setCertificateMoves` is a Meteor method alone, and `rosters.setPolicy` refuses the field from a tool, an API key
+or a script with "Turn this on in the roster settings in Slatebox."; in the activity log as
+`roster.certificateMovesChanged`, naming who and which way; the move reads the roster's own switch, so turning it off
+counts at once), a
+student 13 or older moves their certificates to their own account before the class account is deleted
+(`server/learn/certificate-move.mjs`). They start in their own account (My learning › Bring certificates), sign in to
+the class account in the same tab, and confirm there; the page names the account they go to (first name, last initial,
+how it signs in). The request lasts 15 minutes; only its hash is kept. Each certificate becomes a new link in the
+course's chain for the personal account, with the same course, score, issue date and expiry, and says "Earned in a
+school account and moved to this account on <date>. The name is this account's." The old one's credential is revoked
+and its check link says only "This certificate moved to its holder's own account. Ask them for its new address." The
+school's report keeps the class account's row with "Moved to the student's own account"; nothing the school sees (the
+report, the team report, training evidence, the activity log, the old check link and its downloads) leads to the
+personal account. A revoked certificate never moves, and a school's revoke of the old one reaches the moved one at any
+step of the move. Once the class account is deleted, the school can no longer revoke a moved certificate. A moved
+certificate belongs to the personal account and is deleted with it, on every path that deletes an account
+(`learn/student-certificates.mjs`; the certificates it earned itself stay): the school's log says a certificate of the
+course was deleted, with no id and no person, and the old check link then says the certificate no longer exists. One
+that moved never moves again; one whose move the personal account's deletion interrupted may move to another account. Moving works in the app only: no
+agent, MCP tool, API key or script can ask for or confirm one (the methods `learn.requestCertificateMove`,
+`learn.previewCertificateMove`, `learn.confirmCertificateMove` and `learn.certificateMoveStatus` are on DDP alone). An
+agent may list and explain certificates.
 
 ### Badge standards
 

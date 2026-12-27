@@ -1243,6 +1243,7 @@ async function rosterWorld() {
     removeAccountRows: nothing("rows"),
     forgetGrowthOf: nothing("growth"),
     removeAttempts: nothing("attempts"),
+    eraseCertificatesOf: nothing("certificates"),
     removeUser: async (userId) => { steps.push("account"); await stores.users.deleteOne({ _id: userId }); },
     removeUploadsOfAccount: async (user) => { steps.push("uploads"); await w.removal.accountRemoved({ userId: user._id, createdAt: user.createdAt }); },
   });
@@ -1262,7 +1263,7 @@ for (const [name, remove] of [
     await remove(w);
     assert.equal(await w.stores.users.findOne({ _id: ALICE }), null);
     assert.ok(w.queue.rows.has(`account:${ALICE}`), "their uploads wait for the hourly removal");
-    assert.deepEqual(w.steps, ["marked", "integrations", "suggestions", "slates", "projects", "trash", "messages", "personal", "rows", "growth", "attempts", "uploads", "account"]);
+    assert.deepEqual(w.steps, ["marked", "integrations", "suggestions", "slates", "projects", "trash", "messages", "personal", "rows", "growth", "attempts", "certificates", "uploads", "account"]);
     const left = (await w.stores.messages.find({}).toArray()).map((row) => row._id).sort();
     assert.deepEqual(left, ["agents-line", "bobs-line", "bobs-notice"], "their own messages go; everyone else's, in the same chat too, stay");
     await w.removal.sweep();
@@ -1290,7 +1291,7 @@ test("the roster's student removal has every step an account's own delete has, o
   const wired = app("server/roster/meteor.js");
   const named = [...new Set([...own.matchAll(/await ([A-Za-z.]+)\(/g)].map((match) => match[1]))];
   // a step under another name here, and the ones that have no part in it (student-removal.mjs says why)
-  const as = { "SlateSnapshots.removeAsync": "removeSnapshots", "Messages.removeAsync": "removeMessages", "projectsCore.personGone": "personGone", "Meteor.users.removeAsync": "removeUser" };
+  const as = { "SlateSnapshots.removeAsync": "removeSnapshots", "Messages.removeAsync": "removeMessages", "projectsCore.personGone": "personGone", "Meteor.users.removeAsync": "removeUser", "eraseCertificatesWithAccount": "eraseCertificatesOf" };
   const notHere = ["Meteor.userAsync", "removeAccountAfterRefund", "this.setUserId", "audit.record", "releaseHeldSlates"];
   const missing = named.filter((name) => !notHere.includes(name) && !rows.includes(`await ${name}(`) && !steps.includes(`await ${as[name] || name}(`));
   assert.deepEqual(missing, []);

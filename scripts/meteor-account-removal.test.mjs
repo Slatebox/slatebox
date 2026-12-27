@@ -12,6 +12,8 @@ let refundFails = false
 const wallet = await import('../web/app/server/methods/wallet.js').catch((error) => { throw new Error(`wallet: ${error.message}`) })
 meteor.mock('server/methods/wallet', { ...wallet, refundBalance: async (id) => { if (refundFails) throw new Error('card gone'); refunds.push(id) } })
 await import('../web/app/server/methods/users.js')
+// learn/meteor.js says how in the app (learn-certificate-erase.test.mjs); nobody here has a certificate
+;(await import('../web/app/server/learn/student-certificates.mjs')).setCertificateEraser(async () => {})
 const { db } = meteor
 
 const PEOPLE = ['owner', 'other', 'member']

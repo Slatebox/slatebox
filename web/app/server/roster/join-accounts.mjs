@@ -63,6 +63,7 @@ export const STAYS_BEHIND = Object.freeze({
   audit: 'the log', auditEvents: 'the log', teamInvitations: 'the team\'s', teamJoinRequests: 'the team\'s', githubInstallations: 'no student has any',
   slateWalkthroughAudio: 'named by its walkthrough, which comes along', slateSounds: 'goes with its slate, which comes along', slateSoundUses: 'a count for a day', 'files.files': 'a file a slate that came along shows is kept (upload-removal.js)', linkPhotos: 'says who added a photo',
   designRuns: 'a design under way: the slate it is for comes along', libraryVersions: 'says who made a version; its item comes along', libraryEvents: 'a record of what was done',
+  learnCertificateMoves: 'the closed account\'s own move; its certificates come along as they are, a moved one still moved',
   issuedCredentials: 'its certificate comes along', courseReports: 'a report, for whoever reviews it', courseSuggestions: 'an outline, made again when asked for', learnMailOptOuts: 'by address, and a student has none',
   aiAudit: 'service records', meterEvents: 'service records', meterTotals: 'service records', wallets: 'no student has one', walletLedger: 'no student has one', pendingChatCards: 'a question in a chat that has closed',
   slateOperationRuns: 'an agent\'s change, to be undone in its chat', growthPeople: 'service records', feedback: 'sent, as the closed account', outboundMail: 'a student has no address', huddleCalls: 'service records',

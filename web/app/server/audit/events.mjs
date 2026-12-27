@@ -185,6 +185,8 @@ export const AUDIT_ACTIONS = Object.freeze({
   'roster.synced': { group: 'classes', text: 'synced the school roster {target}' },
   'roster.disconnected': { group: 'classes', text: 'disconnected the school roster {target}' },
   'roster.policyChanged': { group: 'classes', text: 'changed the classroom policy of {target}' },
+  // the switch "Students 13 and older may move their certificates to a personal account": who, and which way
+  'roster.certificateMovesChanged': { group: 'classes', text: 'turned certificate moves {mode} for {target}' },
   'roster.ageBandSet': { group: 'classes', text: 'set a school\'s age band in {target} to {to}' },
   'roster.studentDeleted': { group: 'classes', text: 'deleted a student from {target}' },
   'roster.exported': { group: 'classes', text: 'exported the school roster {target}' },
@@ -259,6 +261,10 @@ export const AUDIT_ACTIONS = Object.freeze({
   // so a certificate changed or removed later is seen on /verify
   'learn.credential_issued': { group: 'projects', text: 'earned the certificate of the course {target} ({count}%)' },
   'learn.credential_revoked': { group: 'projects', text: 'revoked a certificate of the course {target}' },
+  // a school deleted a student's account: their certificate's place in the chain stays, the person is never named
+  'learn.credential_erased': { group: 'projects', text: 'deleted a certificate of the course {target} with its account' },
+  // a student moved a certificate to their own account (learn/certificate-move.mjs): never the account it went to
+  'learn.certificate_moved': { group: 'projects', text: 'moved a certificate of the course {target} to its holder\'s own account' },
   'learn.assigned': { group: 'projects', text: 'assigned the course {target} ({mode})' },
   'learn.unassigned': { group: 'projects', text: 'took back an assignment of the course {target}' },
   // Building a course with the agent (server/learn/builder.mjs): a kept outline is learn.course_changed; an undo is its own

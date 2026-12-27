@@ -112,6 +112,9 @@ export const HASHED_FIELDS_V2 = Object.freeze([
 export const HASHED_FIELDS_CERTIFICATE = Object.freeze([
   '_id', 'kind', 'recordVersion', 'chainId', 'seq', 'previous', 'orgId', 'learner', 'course', 'badge',
   'score', 'checks', 'steps', 'issuedAt', 'expiresAt', 'issuer', 'issuedBy', 'renews',
+  // a certificate moved from a school account to its holder's own (learn/certificate-move.mjs): which one, and when.
+  // Older records have neither, and missing fields are skipped, so they keep their hash.
+  'movedFrom', 'movedAt',
 ])
 
 export function recordHash(row) {
@@ -121,13 +124,16 @@ export function recordHash(row) {
   return sha256Hex(Buffer.from(canonicalJson(covered), 'utf8'))
 }
 export const chainOf = (previous, hash) => sha256Hex(Buffer.from(`${previous}${hash}`, 'utf8'))
+// Only the links are left: nothing else may be in it (a row that still says anything is checked like any other).
+const ERASED_FIELDS = new Set(['_id', 'kind', 'recordVersion', 'chainId', 'seq', 'previous', 'entryHash', 'chain', 'issueKey', 'erasedAt'])
+export const isErased = (row) => row?.kind === 'erased' && typeof row.entryHash === 'string' && Object.keys(row).every((key) => ERASED_FIELDS.has(key))
 
 const time = (value) => (value === null || value === undefined ? null : new Date(value).getTime())
 
 /** Could the record before this one have expired by now (so this one may start the walk)? */
 export function earlierCouldExpire(row, at) {
-  // Certificates are never removed from their store: a chain of them always starts at seq 1.
-  if (row.kind === 'certificate') return false
+  // Certificates are never removed from their store (an erased one keeps its place): a chain of them starts at seq 1.
+  if (row.kind === 'certificate' || row.kind === 'erased') return false
   if (row.recordVersion === 2) {
     const before = time(row.previousExpiresAt)
     return before !== null && before <= at
@@ -153,7 +159,9 @@ export function verifyRecords(rows, { now = Date.now(), logged = null } = {}) {
   for (const row of rows) {
     const fail = (kind) => ({ ok: false, checked, headSeq: lastSeq, head: previous, problem: { seq: row.seq, kind } })
     if (lastSeq !== null && row.seq !== lastSeq + 1) return { ...fail('missing'), problem: { seq: lastSeq + 1, kind: 'missing' } }
-    if (recordHash(row) !== row.entryHash) return fail('edited')
+    // an erased certificate (a deleted school account's, learn/certificates.mjs erase) keeps only its links: its content
+    // is gone, so its hash cannot be read again, and it still has to sit exactly between the ones around it
+    if (!isErased(row) && recordHash(row) !== row.entryHash) return fail('edited')
     if (lastSeq === null && row.seq !== 1 && !earlierCouldExpire(row, now)) return { ...fail('truncated'), problem: { seq: row.seq - 1, kind: 'truncated' } }
     const before = previous ?? (row.seq === 1 ? GENESIS : row.previous)
     if (row.previous !== before || chainOf(before, row.entryHash) !== row.chain) return fail('chain')

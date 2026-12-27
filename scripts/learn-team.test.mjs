@@ -130,3 +130,21 @@ test('team report screen data: who is assigned, started and finished per course,
   assert.equal(teamReportCsv({ people: [{ userId: 'x', name: '=HYPERLINK("x")', courses: [{ projectId: 'p', title: 'T', status: 'not_started' }] }] }).split('\r\n')[1].slice(0, 3), '"\'=')
   assert.match(teamReportFileName(new Date('2026-12-03T00:00:00Z')), /^team-learning-report-2026-12-03\.csv$/)
 })
+
+test('a certificate moved to a student\'s own account: the team report and evidence show nothing that leads there', async () => {
+  const t = await team()
+  // cy is a school's student (13-17, the school allows moves); jo is cy's own account
+  await t.w.users.updateOne({ _id: 'cy' }, { $set: { classroom: { student: true, ageBand: '13-17', moves: true } } })
+  await t.w.users.insertOne({ _id: 'jo', profile: { firstName: 'Jordan', lastName: 'Park' }, emails: [{ address: 'jordan.park@example.com', verified: true }] })
+  await t.run(t.person('ana'), 'projects.share', { projectId: t.projectId, userId: 'cy', role: 'viewer' })
+  await t.read(t.person('cy'))
+  const old = (await t.submit(t.person('cy'), 2)).credential.certificateId
+  const { token } = await t.learn.certificates.move.request(t.person('jo'), { via: 'app' })
+  await t.learn.certificates.move.confirm(t.person('cy'), { token, via: 'app' })
+  const copy = t.certCollection.docs().find((row) => row.movedFrom === old)
+  assert.ok(copy)
+  const report = JSON.stringify(await t.service.report(t.person('dee'), { orgId: 't1' }))
+  for (const pattern of [/\bjo\b/, /Jordan/, /Park/, /jordan\.park/, new RegExp(copy._id)]) assert.equal(pattern.test(report), false, `${pattern} in the team report`) // eslint-disable-line no-restricted-syntax
+  assert.equal(await t.service.evidenceFor(t.person('dee'), copy._id, { accept: ['application/pdf'] }), null, 'the copy is the student\'s own')
+  assert.equal(await t.service.evidenceFor(t.person('dee'), old, { accept: ['application/pdf'] }), null, 'the one that moved away is no evidence')
+})

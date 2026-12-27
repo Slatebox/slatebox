@@ -105,6 +105,13 @@ export function fakeCollection(initial = []) {
       apply(found, update)
       return { matchedCount: 1, modifiedCount: 1 }
     },
+    // the whole document replaced, its _id kept (as the driver's replaceOne)
+    async replaceOne(selector, doc) {
+      const found = all(selector)[0]
+      if (!found) return { matchedCount: 0, modifiedCount: 0 }
+      rows.set(found._id, { ...structuredClone(doc), _id: found._id })
+      return { matchedCount: 1, modifiedCount: 1 }
+    },
     async updateMany(selector, update) {
       const found = all(selector)
       for (const doc of found) apply(doc, update)

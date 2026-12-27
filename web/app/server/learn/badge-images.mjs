@@ -147,12 +147,19 @@ export function liveBadgeSvg(record, { name = null } = {}) {
  * render(svg) → PNG bytes. coverFor(record) → the course's catalog card ({ palette, scene }) or null (a library course's,
  * public-catalog.mjs forPicture). → { card(id) → { png, etag } | null (no such certificate, or revoked) }
  */
-export function createShareCards({ pictures, render, coverFor = async () => null, faces = null, keep = 200 }) {
+export function createShareCards({ pictures, render, coverFor = async () => null, faces = null, keep = 200, keepMs = 60 * 60 * 1000, now = () => Date.now() }) {
   let loaded = faces
   const kept = new Map()
   const drawing = new Map()
   return {
     async card(id) {
+      // a card is kept an hour at most: one of a certificate erased since (or whose holder hid their name) leaves memory
+      // on every server within it (it is never served again: each ask reads the record first)
+      const old = now() - keepMs
+      for (const [key, entry] of kept) { // eslint-disable-line no-restricted-syntax
+        if (entry.at > old) break
+        kept.delete(key)
+      }
       const found = await pictures.forPicture(id)
       if (!found || found.record.revoked) return null
       const cover = await Promise.resolve(coverFor(found.record)).catch(() => null)
@@ -161,7 +168,7 @@ export function createShareCards({ pictures, render, coverFor = async () => null
       if (kept.has(key)) return kept.get(key)
       if (drawing.has(key)) return drawing.get(key)
       const job = (async () => {
-        const out = { png: await render(svg), etag: `"sc-${key}"` }
+        const out = { png: await render(svg), etag: `"sc-${key}"`, at: now() }
         kept.set(key, out)
         if (kept.size > keep) kept.delete(kept.keys().next().value)
         return out

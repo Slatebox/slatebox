@@ -19,6 +19,8 @@ await import('../web/app/server/email/outbox-meteor.js')
 await import('../web/app/server/methods/users.js')
 await import('../web/app/server/methods/organizations.js')
 await import('../web/app/server/methods/team-member-slates.js')
+// learn/meteor.js says how in the app (learn-certificate-erase.test.mjs); nobody here has a certificate
+;(await import('../web/app/server/learn/student-certificates.mjs')).setCertificateEraser(async () => {})
 const { removeAccountRows } = await import('../web/app/server/methods/account-rows.js')
 const { createSignupKeys } = await import('../web/app/server/growth/signup-keys.mjs')
 const { db } = meteor

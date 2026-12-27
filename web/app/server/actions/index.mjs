@@ -125,6 +125,7 @@ import learnCourseActions from './learn-courses.mjs'
 import learnEnrollActions from './learn-enroll.mjs'
 import coursesRetentionActions from './courses-retention.mjs'
 import learnCredentialActions from './learn-credentials.mjs'
+import learnCertificateMoveActions from './learn-certificate-move.mjs'
 import learnBuildActions from './learn-build.mjs'
 import learnExerciseActions from './learn-exercise.mjs'
 import learnPublicCapsActions from './learn-public-caps.mjs'
@@ -290,6 +291,7 @@ export const actions = [
   ...coursesRetentionActions,
   // certificates, assignments and the learners report (server/learn/certificates.mjs, assignments.mjs, report.mjs)
   ...learnCredentialActions,
+  ...learnCertificateMoveActions,
   // building a course with the agent (server/learn/builder.mjs): outlines and step drafts the author keeps or discards
   ...learnBuildActions,
   // group exercises as lessons (server/learn/sessions.mjs): the facilitator's controls and a participant's part

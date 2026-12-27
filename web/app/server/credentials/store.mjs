@@ -46,6 +46,8 @@ export function createCredentialStore({ credentials, slots, lists }, { newListId
       throw new Error('No free place in the status list was found. Try again.')
     },
     insertCredential: (row) => credentials.insertOne(row),
+    /** A credential whose certificate was erased: the stored copy goes (its place in the status list stays, revoked). */
+    removeCredential: (id) => credentials.deleteOne({ _id: id }),
     getCredential: (id) => credentials.findOne({ _id: id }),
     async findByRef(ref) {
       return credentials.find({ ref }).toArray()

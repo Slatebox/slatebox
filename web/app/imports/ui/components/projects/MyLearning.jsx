@@ -9,6 +9,7 @@ import Typography from '@mui/material/Typography'
 import MuiLink from '@mui/material/Link'
 import learnApi from '../../../api/client/learn'
 import { plainColor } from '../../../api/common/svg-values.mjs'
+import CertificateMove, { bringAsked, heldMove } from './CertificateMove'
 
 const day = (iso) => new Date(iso).toLocaleDateString('en-US', { dateStyle: 'medium', timeZone: 'UTC' })
 
@@ -17,20 +18,24 @@ export default function MyLearning({ grid }) {
   const [certificates, setCertificates] = useState([])
   // library courses taken in the guided player (enrollments: no copy of the course)
   const [taking, setTaking] = useState([])
+  // a move of a class account's certificates (CertificateMove): the list is read again after one
+  const [moved, setMoved] = useState(0)
   useEffect(() => {
     let live = true
     learnApi.mine().then((a) => { if (live) setCourses(a.courses || []) }, () => {})
     learnApi.player.mine().then((a) => { if (live) setTaking(a.courses || []) }, () => {})
     learnApi.certificates().then((a) => { if (live) setCertificates(a.certificates || []) }, () => {})
     return () => { live = false }
-  }, [])
+  }, [moved])
   // the newest certificate of each course
   const byCourse = new Map()
   for (const c of certificates) if (!byCourse.has(c.course.projectId)) byCourse.set(c.course.projectId, c)
-  if (!courses.length && !certificates.length && !taking.length) return null
+  // (a step of a certificate move this tab holds shows even before anything was started here)
+  if (!courses.length && !certificates.length && !taking.length && !bringAsked() && !heldMove()) return null
   return (
     <Box component="section" aria-labelledby="my-learning" data-my-learning="">
       <Typography id="my-learning" component="h2" variant="h6" sx={{ mb: 1 }}>My learning</Typography>
+      <Box sx={{ mb: 1 }}><CertificateMove onMoved={() => setMoved((n) => n + 1)} /></Box>
       <Box sx={grid}>
         {taking.map((c) => (
           // no step in the address: the player picks up from the enrollment itself (its stop and camera)
@@ -63,7 +68,9 @@ export default function MyLearning({ grid }) {
               <Typography variant="body2" color={cert.expired ? 'warning.main' : 'text.secondary'}>
                 {cert.expired ? `Lapsed ${day(cert.expiresAt)}: take the course again to renew it` : cert.expiresAt ? `Lapses ${day(cert.expiresAt)}` : `Earned ${day(cert.issuedAt)}`}
               </Typography>
-              <MuiLink href={cert.verifyUrl} target="_blank" rel="noopener" variant="body2">View certificate</MuiLink>
+              {cert.movedAway
+                ? <Typography variant="body2" color="text.secondary" data-certificate-moved="">Moved to your own account</Typography>
+                : <MuiLink href={cert.verifyUrl} target="_blank" rel="noopener" variant="body2">View certificate</MuiLink>}
             </Box>
           ))}
         </Box>

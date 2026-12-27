@@ -868,6 +868,40 @@ test('the district lets students 13 and over link Google or Microsoft sign-in; a
   await assert.rejects(w.service.setPolicy({ kind: 'person', userId: 'teacher' }, own.connectionId, { studentSignIn: true }), (e) => e.code === 'district_only')
 })
 
+test('the school decides whether students may move their certificates: off at first, students follow, the log names no student', async () => {
+  const w = world()
+  await seedSchoolAdmin(w)
+  const { connectionId } = await w.service.importCsv(admin, { bytes: sampleZip(), scope: 'district' })
+  const maya = (await identity(w, 'u1')).userId
+  assert.equal((await w.stores.users.findOne({ _id: maya })).classroom.moves, false, 'off until the school turns it on')
+  // never through the classroom policy (a tool, an API key or a script sends it there): refused, nothing changed
+  await assert.rejects(w.service.setPolicy(admin, connectionId, { certificateMoves: true }), (e) => e.code === 'app_only' && e.message === 'Turn this on in the roster settings in Slatebox.')
+  assert.equal((await w.stores.users.findOne({ _id: maya })).classroom.moves, false)
+  assert.notEqual((await w.stores.connections.findOne({ _id: connectionId })).policy?.certificateMoves, true)
+  const before = w.audit.length
+  const view = await w.service.setCertificateMoves(admin, connectionId, { on: true })
+  assert.equal(view.policy.certificateMoves, true)
+  assert.equal((await w.stores.users.findOne({ _id: maya })).classroom.moves, true, 'the student account follows the school')
+  const switched = w.audit.slice(before).find((e) => e.action === 'roster.certificateMovesChanged')
+  assert.deepEqual(switched.details, { mode: 'on' })
+  assert.deepEqual(switched.actor, { kind: 'person', userId: admin.userId }, 'who turned it on')
+  // as the log takes it: the catalogue knows the action and its detail
+  buildEntry({ scope: 'server', at: new Date(), via: 'app', ...switched })
+  assert.equal(JSON.stringify(switched).includes(maya), false, 'no student named')
+  const students = await w.service.studentsOf(admin, connectionId, {})
+  assert.ok(students.students.some((row) => row.mayMove === true), 'a student 13 or over who can sign in may move')
+  await w.service.setCertificateMoves(admin, connectionId, { on: false })
+  assert.equal((await w.stores.users.findOne({ _id: maya })).classroom.moves, false)
+  assert.equal(w.audit.filter((e) => e.action === 'roster.certificateMovesChanged').at(-1).details.mode, 'off')
+  // other switches leave it as it is
+  await w.service.setCertificateMoves(admin, connectionId, { on: true })
+  await w.service.setPolicy(admin, connectionId, { studentSignIn: true })
+  assert.equal((await w.stores.users.findOne({ _id: maya })).classroom.moves, true)
+  await seedPerson(w, 'teacher')
+  const own = await w.service.importCsv({ kind: 'person', userId: 'teacher' }, { bytes: sampleZip(), scope: 'teacher' })
+  await assert.rejects(w.service.setCertificateMoves({ kind: 'person', userId: 'teacher' }, own.connectionId, { on: true }), (e) => e.code === 'district_only')
+})
+
 test('a class from a past term takes no new students by any path: typed names, the class code, a later roster sync (403 read_only)', async () => {
   const w = world()
   await seedPerson(w, 'teacher')

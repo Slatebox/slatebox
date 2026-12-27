@@ -42,6 +42,7 @@ function removalOver(collection, { steps = [], queued = [], fail = () => {}, par
     removeAccountRows: step('rows'),
     forgetGrowthOf: step('growth'),
     removeAttempts: step('attempts', remove('learnAttempts')),
+    eraseCertificatesOf: step('certificates', async () => 0),
     removeUploadsOfAccount: step('uploads', async (user) => { queued.push(user._id) }),
     removeUser: step('account', (userId) => collection('users').deleteOne({ _id: userId })),
     stopSignIn: step('signin', (userId) => collection('users').updateOne({ _id: userId }, { $set: { 'classroom.deletingAt': new Date(0) } })),

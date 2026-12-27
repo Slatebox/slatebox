@@ -220,7 +220,7 @@ export function createPublicCatalog({
     let badges = []
     if (certificates && principal.kind !== 'guest') {
       const held = await certificates.find({ 'learner.userId': principal.userId }).toArray()
-      badges = held.filter((c) => !c.revokedAt).sort((a, b) => new Date(b.issuedAt) - new Date(a.issuedAt))
+      badges = held.filter((c) => !c.revokedAt && !c.movedAway).sort((a, b) => new Date(b.issuedAt) - new Date(a.issuedAt))
         .map((c) => badgeEntry(c, { appOrigin: appOrigin(), linkedInOrganizationId: linkedInOrganizationId() })).filter(Boolean).slice(0, limits.badgesSize)
     }
     return { continue: continueLearning(entries, { now: now(), limits }), badges }

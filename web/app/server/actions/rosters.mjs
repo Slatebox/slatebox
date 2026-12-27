@@ -350,6 +350,9 @@ export const rostersSetPolicy = defineAction({
   output: connectionOut,
   audit: INSIDE,
   tool: { name: 'set_classroom_policy', title: 'Set a school\'s classroom policy', description: 'Set the classroom policy for a school roster the person looks after.' },
+  // whether students may move their certificates to a personal account is set by a person at the school, in the app
+  // (rosters.setCertificateMoves, actions/learn-certificate-move.mjs): never by a tool, an API key or a script
+  refusedFields: { certificateMoves: 'Turn this on in the roster settings in Slatebox.' },
   handler: (principal, input, { deps }) => rosters(deps).setPolicy(principal, input.connectionId, input),
 })
 

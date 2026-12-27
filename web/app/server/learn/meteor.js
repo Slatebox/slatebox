@@ -10,6 +10,7 @@ import { Email } from 'meteor/email'
 import { Random } from 'meteor/random'
 import { LibraryEvents, LibraryItems, LibraryVersions, Organizations, Projects, SlateAccess, SlatePresentations, Slates } from '../../imports/api/common/models'
 import { isCloudEdition } from '../../imports/api/common/edition.mjs'
+import { createMoveStore } from './certificate-move.mjs'
 import { addRemovalHooks } from '../removal-hooks.mjs'
 import { projectAccess } from '../projects/access-meteor'
 import { projectsHost } from '../projects/host.mjs'
@@ -63,6 +64,7 @@ import { slateTrail } from '../methods/slate-trail'
 import { trash } from '../trash/meteor'
 import { moveCountsSince } from '../workshop-move-log.mjs'
 import { seededLibraryCourses } from '../../imports/api/common/learn/library-courses/index.mjs'
+import { setCertificateEraser } from './student-certificates.mjs'
 
 // Slatebox's LinkedIn page on Cloud (settings.public.linkedInOrganizationId changes it; a self-hosted server sets its own):
 // a library course's Add to LinkedIn names it (certificates, and Badges earned in the course catalog)
@@ -72,6 +74,9 @@ export const LearnKeys = new Mongo.Collection('learnKeys')
 export const LearnAttempts = new Mongo.Collection('learnAttempts')
 export const LearnProgress = new Mongo.Collection('learnProgress')
 export const LearnCertificates = new Mongo.Collection('learnCertificates')
+// requests and moves of a class account's certificates to its holder's own account (certificate-move.mjs): they link two
+// accounts, so they are never in an answer or an export, and go with either account
+export const LearnCertificateMoves = new Mongo.Collection('learnCertificateMoves')
 export const LearnAssignments = new Mongo.Collection('learnAssignments')
 // Building a course with the agent (builder.mjs): its outlines and step drafts, and each step's goal, facts and exercise
 export const CourseSuggestions = new Mongo.Collection('courseSuggestions')
@@ -150,6 +155,19 @@ const assignments = createLearnAssignments({
 courseMailRoutes({ mail: () => courseMail, addressOf: requestBucket })
   .forEach((route) => app[route.method.toLowerCase()](route.path, route.handler))
 const certificateStore = createCertificateStore({ collection: LearnCertificates.rawCollection() })
+const certificateMoves = createMoveStore({ collection: LearnCertificateMoves.rawCollection() })
+// the class account's school roster: whether it has the switch on (read from the roster itself: a switch turned off
+// half way through its students counts at once; no roster identity, not allowed), and whether the target account is
+// in it too (a teacher's or another student's): refused
+const rosterDb = () => MongoInternals.defaultRemoteCollectionDriver().mongo.db
+async function schoolOf(classId, targetId) {
+  const own = await rosterDb().collection('rosterIdentities').find({ userId: classId, role: 'student' }, { projection: { connectionId: 1 } }).toArray()
+  const ids = [...new Set(own.map((row) => row.connectionId).filter(Boolean))]
+  if (!ids.length) return { allows: false, same: false }
+  const allows = Boolean(await rosterDb().collection('rosterConnections').findOne({ _id: { $in: ids }, 'policy.certificateMoves': true }, { projection: { _id: 1 } }))
+  const same = Boolean(targetId) && Boolean(await rosterDb().collection('rosterIdentities').findOne({ userId: targetId, connectionId: { $in: ids } }, { projection: { _id: 1 } }))
+  return { allows, same }
+}
 const certificates = Object.assign(createCertificates({
   store: certificateStore,
   users: Meteor.users.rawCollection(),
@@ -187,6 +205,9 @@ const certificates = Object.assign(createCertificates({
   // the growth funnel's certificate-issued (Cloud only, once per account per course: growthStep keeps to its own rules),
   // kind: the library course's item id (a built-in or public course: drive 'lib:<itemId>'), else 'project'
   onIssued: ({ drive, userId }) => growthStep(userId, 'certificate-issued', certificateCourseKind(drive)),
+  // a class account's certificates moved to its holder's own account, where its school allows it
+  moves: certificateMoves,
+  schoolOf,
 }), { store: certificateStore })
 
 // The course builder's writes to slates: through the save core, as the person keeping a draft; a slate an undo takes
@@ -401,6 +422,13 @@ addRemovalHooks({
   },
   async accountRemoved(userId) {
     if (!/^[A-Za-z0-9_-]{1,64}$/.test(userId)) return
+    // a certificate move's requests and record go with either account; a personal account gone leaves the rest free to
+    // move to another (certificate-move.mjs)
+    await certificateMoves.forgetTarget(userId)
+    // once more, near the end of the deletion: a copy a move made while the account was being deleted goes too
+    // (learn/student-certificates.mjs ran first; nothing to do when there is nothing)
+    await certificates.eraseMovedTo(userId)
+    await certificateMoves.forgetClass(userId)
     await LearnAttempts.rawCollection().deleteMany({ $or: [{ userId }, { guestId: userId }] })
     await LearnKeys.rawCollection().updateMany({ updatedBy: userId }, { $set: { updatedBy: null } })
     await progress.removeLearner(userId)
@@ -413,7 +441,9 @@ addRemovalHooks({
   },
 })
 // Certificates stay when a project or an account goes: a certificate is a record its holder (and anyone they gave its
-// address) still checks, and each is chained to the course's others.
+// address) still checks, and each is chained to the course's others. Not a student account: every path that deletes one
+// erases theirs (learn/student-certificates.mjs, certificates.mjs eraseLearner), leaving only its links in the chain.
+setCertificateEraser((userId, { student }) => (student ? certificates.eraseLearner(userId) : certificates.eraseMovedTo(userId)))
 projectsHost.hooks.deleted.push((projectId) => progress.removeCourse(projectId))
 projectsHost.hooks.deleted.push((projectId) => assignments.removeCourse(projectId))
 projectsHost.hooks.deleted.push((projectId) => sessions.removeCourse(projectId))

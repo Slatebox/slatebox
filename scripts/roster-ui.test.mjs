@@ -178,13 +178,13 @@ test('Copy forward is offered only into the teacher\'s own current classes, and 
   assert.match(page, /\{row\.scope === 'district' && <FormControlLabel[^\n]*studentSignIn: e\.target\.checked/)
 })
 
-test('the delete question says what goes and what stays: certificates are kept', () => {
+test('the delete question says what goes: the certificates and badges too (owner, 2026-12-23)', () => {
   const page = read('web/app/imports/ui/pages/Classes.jsx')
   const dialog = page.slice(page.indexOf('function DeleteStudentDialog'))
-  assert.match(dialog, /slates and answers are deleted\. Certificates they earned are kept\. This can&apos;t be undone\./)
+  assert.match(dialog, /slates and answers are deleted, and so are the certificates and badges they earned\. This can&apos;t be undone\./)
   assert.match(dialog, /\{studentSlatesLine\(student\.name, student\.slates\)\}/)
-  // the steps of the removal name no certificate store
-  assert.doesNotMatch(read('web/app/server/roster/student-removal.mjs').replace(/^\/\/.*$/gm, ''), /certificate/i)
+  // a school's student removal erases them; anyone's own account delete (account-rows) still keeps theirs
+  assert.match(read('web/app/server/roster/student-removal.mjs'), /await eraseCertificatesOf\(userId\)/)
   assert.doesNotMatch(read('web/app/server/methods/account-rows.js'), /certificate/i)
 })
 
@@ -203,7 +203,7 @@ test('every button that deletes a student, now or in 30 days, says that the slat
   for (const student of [{ ownAccount: true, joined: true }, { joined: false }]) assert.doesNotMatch(removeFromClassQuestion('Maya R.', student), /deleted/)
   const page = read('web/app/imports/ui/pages/Classes.jsx')
   assert.match(page, /window\.confirm\(removeFromClassQuestion\(s\.name, s\)\)\) run\(\(\) => Meteor\.callAsync\('classes\.removeStudent'/)
-  assert.match(page, /window\.confirm\(DISCONNECT_QUESTION\)\) act\('disconnect'/)
+  assert.match(page, /window\.confirm\(disconnectWords\(row\)\)\) act\('disconnect'/)
 })
 
 test('a stopped sync: the card says how many people and which classes, that it is normal at the end of a term, that nothing happens until confirmed, and what confirming does', () => {

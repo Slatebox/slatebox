@@ -440,6 +440,21 @@ export function createCredentials({ keyRing, issuer, origin, store, now = () => 
     return { revoked: true, already: !changed }
   }
 
+  /**
+   * The certificate it was issued for no longer exists (a deleted school account's): revoked in the status list first, so
+   * a copy someone downloaded checks as revoked, then the stored copy goes (it carries the name). → { erased }
+   */
+  async function eraseCredential(id, { reason } = {}) {
+    const row = ID.test(String(id || '')) ? await store.getCredential(id) : null
+    if (!row) return { erased: false }
+    if (row.status) {
+      await store.revoke(id, row.status, text(reason, 500))
+      statusCache.delete(row.status.listId)
+    }
+    await store.removeCredential(id)
+    return { erased: true }
+  }
+
   async function getCredential(id) {
     if (!ID.test(String(id || ''))) return null
     const row = await store.getCredential(id)
@@ -571,6 +586,7 @@ export function createCredentials({ keyRing, issuer, origin, store, now = () => 
     verifyCredential,
     verifyLinked,
     revokeCredential,
+    eraseCredential,
     getCredential,
     hostedPage,
     statusListCredential,

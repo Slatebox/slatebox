@@ -2,6 +2,11 @@
 // builder's suggestions and the group exercises. Moved from server/learn/meteor.js, where every server made them at
 // every start.
 export default [
+  // a certificate move's requests and records (certificate-move.mjs): by target and by class account; a request goes
+  // by its expiresAt (a move record has none)
+  ['learnCertificateMoves', { targetId: 1 }],
+  ['learnCertificateMoves', { classId: 1 }],
+  ['learnCertificateMoves', { expiresAt: 1 }, { expireAfterSeconds: 0 }],
   // a learner's attempts by slate, board and learner; progress by learner and by course
   ['learnAttempts', { slateId: 1, boardId: 1, learner: 1 }],
   ['learnAttempts', { guestId: 1 }, { sparse: true }],

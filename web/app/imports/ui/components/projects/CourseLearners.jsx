@@ -148,7 +148,9 @@ export default function CourseLearners({ projectId }) {
                   })}
                   <TableCell sx={{ color: row.overdue ? 'error.main' : undefined }}>{row.dueAt ? `${day(row.dueAt)}${row.overdue ? ' (overdue)' : ''}` : ''}</TableCell>
                   <TableCell>
-                    {row.certificateUrl ? <Link href={row.certificateUrl} target="_blank" rel="noopener">{row.revoked ? 'Revoked' : row.expiresAt ? `Until ${day(row.expiresAt)}` : 'View'}</Link> : ''}
+                    {/* moved to the student's own account: that it did, never where (learn/certificate-move.mjs) */}
+                    {row.moved && <span data-certificate-moved="">{row.revoked ? 'Revoked' : 'Moved to the student\u2019s own account'}</span>}
+                    {!row.moved && row.certificateUrl ? <Link href={row.certificateUrl} target="_blank" rel="noopener">{row.revoked ? 'Revoked' : row.expiresAt ? `Until ${day(row.expiresAt)}` : 'View'}</Link> : ''}
                     {row.certificateId && !row.revoked && <Button size="small" color="error" disabled={busy} onClick={() => revoke(row)} data-revoke-certificate={row.certificateId} sx={{ ml: 1, minWidth: 0 }}>Revoke</Button>}
                   </TableCell>
                   <TableCell>

@@ -190,7 +190,7 @@ const none = async () => {}
 const rosterRemoval = (more = {}) => createStudentRemoval({
   findUser: (_id) => db.users.findOne({ _id }), removeIntegrationsOfAccount: none, releaseUploadsOfSlates: none, removeSuggestionsOfSlates: none,
   markTouchedBy: none, deleteSlatesForGood: (owner) => db.slates.deleteMany(owner), removeSnapshots: none, personGone: none, purgeTrashOf: none,
-  removeMessages: (owner) => db.messages.deleteMany(owner), removePersonalData: none, removeAccountRows, forgetGrowthOf: none, removeAttempts: none,
+  removeMessages: (owner) => db.messages.deleteMany(owner), removePersonalData: none, removeAccountRows, forgetGrowthOf: none, removeAttempts: none, eraseCertificatesOf: none,
   removeUploadsOfAccount: none, removeUser: (_id) => db.users.deleteOne({ _id }), ...more,
 })
 
@@ -410,7 +410,7 @@ test('a roster student whose guest is not whole: the account is kept until it is
   const remove = createStudentRemoval({
     findUser: (_id) => db.users.findOne({ _id }), removeIntegrationsOfAccount: none, releaseUploadsOfSlates: none, removeSuggestionsOfSlates: none,
     markTouchedBy: none, deleteSlatesForGood: (owner) => db.slates.deleteMany(owner), removeSnapshots: none, personGone: none, purgeTrashOf: none,
-    removeMessages: (owner) => db.messages.deleteMany(owner), removePersonalData: none, removeAccountRows, forgetGrowthOf: none, removeAttempts: none,
+    removeMessages: (owner) => db.messages.deleteMany(owner), removePersonalData: none, removeAccountRows, forgetGrowthOf: none, removeAttempts: none, eraseCertificatesOf: none,
     removeUploadsOfAccount: none, removeUser: (_id) => db.users.deleteOne({ _id }), partsLeft: accountPartsLeft,
   })
   failOnce('shapes', { of: 'guest' })

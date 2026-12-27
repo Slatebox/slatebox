@@ -242,8 +242,8 @@ for (const how of ['the 30-day delete', 'the Delete button'])
     w.io.deleteAccount = createStudentRemoval({
       findUser: (_id) => users.findOne({ _id }), removeIntegrationsOfAccount: none, releaseUploadsOfSlates: none, removeSuggestionsOfSlates: none,
       deleteSlatesForGood: none, removeSnapshots: none, personGone: none, purgeTrashOf: none, removeMessages: none, removePersonalData: none,
-      removeAccountRows: async () => { if (fail) throw new Error('database away') }, forgetGrowthOf: none, removeAttempts: none, removeUploadsOfAccount: none,
-      markTouchedBy: none, removeUser: (_id) => users.deleteOne({ _id }), stopSignIn: (_id) => users.updateOne({ _id }, { $set: { 'classroom.deletingAt': new Date(w.at()) } }),
+      removeAccountRows: async () => { if (fail) throw new Error('database away') }, forgetGrowthOf: none, removeAttempts: none, eraseCertificatesOf: none,
+      removeUploadsOfAccount: none, markTouchedBy: none, removeUser: (_id) => users.deleteOne({ _id }), stopSignIn: (_id) => users.updateOne({ _id }, { $set: { 'classroom.deletingAt': new Date(w.at()) } }),
     })
     const id = (await w.stores.identities.findOne({ externalId: 'u1' })).userId
     const out = rosterOf({ users: (u) => u.externalId !== 'u1', enrollments: (e) => e.userId !== 'u1' })

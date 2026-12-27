@@ -341,6 +341,8 @@ test('shelves: public shelves for a visitor; a learner also gets Continue learni
   await world.progress.insertOne({ _id: `lib:${holes}:me`, projectId: `lib:${holes}`, completedAt: new Date(NOW - 4 * DAY) })
   await world.certificates.insertOne({ _id: 'C'.repeat(24), learner: { userId: 'me', name: 'Me' }, course: { projectId: `lib:${holes}`, title: 'Black holes' }, badge: { name: 'Black holes', color: '#aa3355' }, issuer: 'Ada Lovelace', issuedAt: new Date(NOW - 4 * DAY) })
   await world.certificates.insertOne({ _id: 'R'.repeat(24), learner: { userId: 'me', name: 'Me' }, course: { projectId: 'p1', title: 'Old' }, badge: { name: 'Old' }, issuer: 'X', issuedAt: new Date(NOW - 9 * DAY), revokedAt: new Date(NOW) })
+  // moved to its holder's own account: its check page no longer shows it here
+  await world.certificates.insertOne({ _id: 'M'.repeat(24), learner: { userId: 'me', name: 'Me' }, course: { projectId: 'p2', title: 'Moved' }, badge: { name: 'Moved' }, issuer: 'X', issuedAt: new Date(NOW - 9 * DAY), movedAway: new Date(NOW) })
   await world.ratings.insertOne({ itemId: tides, stars: 5, at: new Date(NOW - DAY) })
   // a guest farm: guests finishing and rating Tides 5 stars lift nothing (only a signed-in person's completion or rating counts)
   for (const g of ['g7', 'g8', 'g9']) {
@@ -389,7 +391,7 @@ test('shelves: public shelves for a visitor; a learner also gets Continue learni
   assert.equal(mine.continue[1].resume, `/library/ai-2010-2026/play?step=${encodeURIComponent(aiSteps[1].id)}`, 'back in at the stop they left')
   assert.equal(typeof mine.continue[1].place?.text, 'string', 'the era and stop they left, in words')
   assert.equal(mine.continue[0].resume, null, 'a finished course goes to its page (the recall), not the player')
-  assert.deepEqual(mine.badges.map((b) => b.certificateId), ['C'.repeat(24)], 'a revoked certificate is not a badge')
+  assert.deepEqual(mine.badges.map((b) => b.certificateId), ['C'.repeat(24)], 'a revoked certificate is not a badge, nor one that moved away')
   assert.equal(mine.badges[0].issuer, 'Ada Lovelace')
 
   await world.enrollments.insertOne({ _id: `lib:${ai}:g1`, itemId: ai, learner: 'guest:g1', guestId: 'g1', startedAt: new Date(NOW - DAY), updatedAt: new Date(NOW - DAY), seen: [] })

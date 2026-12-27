@@ -70,6 +70,8 @@ const PERSON_DECIDES = Object.freeze({
   'connectors.approve': 'approving an outside agent\'s change is the person\'s click on its card',
   'suggestions.decide': 'Keep or Discard on an agent\'s suggestions is the person\'s click (Ask Slatebox shows the same buttons)',
   'votes.cast': 'a vote is the person\'s own',
+  'learn.requestCertificateMove': 'a student asks for their own certificates to move, in My learning',
+  'learn.confirmCertificateMove': 'and says yes from their own email',
   'infographics.sendToCanva': 'an outward write to the person\'s Canva, from their click',
 })
 // Shared client modules the slate page imports also serve other pages (the library and its review queue,

@@ -2,6 +2,8 @@
 // over the real registry, projects core and learn stores on in-memory collections, with certificates, assignments and
 // the learners report, and the /verify routes.
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
+import { buildEntry } from '../web/app/server/audit/events.mjs'
+import { completeEntry } from '../web/app/server/audit/recorder.mjs'
 import { API_TOKEN_SCOPES } from '../web/app/server/api-token-core.mjs'
 import { projectWorld, fakeCollection } from './project-test-stores.mjs'
 import { createLearnKeys } from '../web/app/server/learn/keys.mjs'
@@ -9,6 +11,7 @@ import { createLearnAttempts } from '../web/app/server/learn/attempts.mjs'
 import { createLearnProgress } from '../web/app/server/learn/progress.mjs'
 import { createCourses } from '../web/app/server/learn/courses.mjs'
 import { createCertificateStore, createCertificates } from '../web/app/server/learn/certificates.mjs'
+import { createMoveStore } from '../web/app/server/learn/certificate-move.mjs'
 import { isLibraryCourseDrive } from '../web/app/server/learn/course-pack.mjs'
 import { createLearnAssignments } from '../web/app/server/learn/assignments.mjs'
 import { createLearnReport } from '../web/app/server/learn/report.mjs'
@@ -42,6 +45,12 @@ export async function world({ signing = true, key = TEST_KEY, teams = { t1: 'Tea
   // the library's items (a Slatebox library course is a drive whose server-side flag names a built-in one)
   const libraryItems = fakeCollection()
   const store = createCertificateStore({ collection: certCollection })
+  // moving a class account's certificates to its holder's own account (certificate-move.mjs): who is in which school's roster
+  const moveCollection = fakeCollection()
+  const moves = createMoveStore({ collection: moveCollection })
+  const schools = new Map() // account id → its school roster (a student with none is in 'school-0')
+  const closedSchools = new Set() // rosters whose switch is off
+  const noRoster = new Set() // students with no roster identity
   const issued = []
   let n = 0
   let vcIds = 0
@@ -59,9 +68,12 @@ export async function world({ signing = true, key = TEST_KEY, teams = { t1: 'Tea
     store,
     users: w.users,
     attempts,
-    record: async (entry) => issued.push(entry),
+    // every entry as the log takes it (audit/events.mjs buildEntry; with no actor the sink names Slatebox, audit/meteor.js):
+    // an action or a detail the log doesn't know fails the test
+    record: async (entry) => { const full = completeEntry(entry, null); buildEntry({ scope: entry.orgId || 'server', at: new Date(clock.now()), ...full, actor: full.actor || { kind: 'system' }, via: full.via || 'system' }); issued.push(entry) },
     lastIssued: async ({ projectId }) => {
-      const entry = issued.filter((e) => e.details.projectId === projectId).at(-1)
+      // as the server's (certificates.mjs lastIssuedFrom): learn.credential_issued and learn.certificate_moved name a place in the chain
+      const entry = issued.filter((e) => ['learn.credential_issued', 'learn.certificate_moved'].includes(e.action) && e.details.projectId === projectId).at(-1)
       return entry ? { seq: entry.details.seq, chain: entry.details.chain, at: new Date(clock.now()) } : null
     },
     recertFor: (projectId, userId) => assignments.recertFor(projectId, userId),
@@ -86,6 +98,12 @@ export async function world({ signing = true, key = TEST_KEY, teams = { t1: 'Tea
     },
     // the growth funnel's certificate-issued hook (learn/meteor.js wires growthStep), when a test listens
     onIssued,
+    moves,
+    schoolOf: async (classId, targetId) => {
+      if (noRoster.has(classId)) return { allows: false, same: false }
+      const school = schools.get(classId) ?? 'school-0'
+      return { allows: !closedSchools.has(school), same: Boolean(targetId) && schools.get(targetId) === school }
+    },
     log: () => {},
   }), { store })
   const courses = createCourses({ projects: w.projects, slates: w.slates, access: w.access, keys, attempts, progress, certificates, now: clock.now, appOrigin: () => 'https://app.example' })
@@ -126,7 +144,7 @@ export async function world({ signing = true, key = TEST_KEY, teams = { t1: 'Tea
     await attempts.submit(slate, learner, { attemptId: a._id, boardId: 'main', via }, async () => ({ score, max: 2, perQuestion: [], keyRev: 1 }))
     return courses.afterSubmit(slate, principal)
   }
-  return { w, clock, learn, run, person, guest, token, projectId, read, submit, issued, certCollection, store, routes: null, credentials, vcCollections, ring, libraryItems, teams, teamDomains }
+  return { w, clock, learn, run, person, guest, token, projectId, read, submit, issued, certCollection, store, routes: null, credentials, vcCollections, ring, libraryItems, teams, teamDomains, moves, moveCollection, closedSchools, noRoster, schools }
 }
 
 export function routesFor(t) {

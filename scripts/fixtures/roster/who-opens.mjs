@@ -206,7 +206,7 @@ export async function openSchool({ client, db, from }) {
         removeAccountRows: (id) => named.accountGone(id),
         removeUploadsOfAccount: (user) => uploads.accountRemoved({ userId: user._id, createdAt: user.createdAt }),
         removeUser: (id) => users.deleteOne({ _id: id }),
-        removeIntegrationsOfAccount: nothing, removeSuggestionsOfSlates: nothing, removePersonalData: nothing, forgetGrowthOf: nothing, removeAttempts: nothing,
+        removeIntegrationsOfAccount: nothing, removeSuggestionsOfSlates: nothing, removePersonalData: nothing, forgetGrowthOf: nothing, removeAttempts: nothing, eraseCertificatesOf: nothing,
       }),
     },
   })

@@ -246,6 +246,8 @@ export function defineAction(definition) {
     peek: definition.peek || null,
     handler,
     failure: definition.failure || null,
+    // fields this action refuses by name, with the words to say (a field set in the app only, never through it)
+    refusedFields: definition.refusedFields ? Object.freeze({ ...definition.refusedFields }) : null,
     successStatus: definition.successStatus || (kind === 'write' ? 201 : 200),
     bodyLimit: definition.bodyLimit || '100kb',
     tool: definition.tool || null,
@@ -506,6 +508,8 @@ export function createRegistry({
       const { mode: _ignored, ...given } = rawInput
       // Declared defaults are filled in first, so a field left out and the same field sent
       // with its default are one request (for the idempotency comparison too).
+      const refused = Object.entries(action.refusedFields || {}).find(([field]) => given[field] !== undefined)
+      if (refused) throw problem(403, 'app_only', refused[1], { details: { field: refused[0] } })
       const input = { ...given }
       for (const [name, schema] of Object.entries(action.input.properties))
         if (input[name] === undefined && schema.default !== undefined) input[name] = schema.default

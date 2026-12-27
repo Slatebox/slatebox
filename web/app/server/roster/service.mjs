@@ -105,8 +105,9 @@ const refuse = (status, code, message, details) => {
 }
 const accessId = (userId, projectId) => `user_${userId}_${projectId}`
 // what a school's policy puts on its students' accounts: the agent features they may use, and whether
-// those 13 and over may link Google or Microsoft sign-in (classroom.mjs studentSignInRefusal)
-const studentSwitches = (policy) => ({ agents: Array.isArray(policy?.agents) ? policy.agents : [], signIn: policy?.studentSignIn === true })
+// those 13 and over may link Google or Microsoft sign-in (classroom.mjs studentSignInRefusal), and whether those 13 and
+// over may move their certificates to a personal account (learn/certificate-move.mjs; off unless the school turns it on)
+const studentSwitches = (policy) => ({ agents: Array.isArray(policy?.agents) ? policy.agents : [], signIn: policy?.studentSignIn === true, moves: policy?.certificateMoves === true })
 // a roster's student list shows at most this many at a time; the rest are found by name
 const STUDENTS_SHOWN = 50
 // a copy forward copies at most this many slates and folders
@@ -1942,7 +1943,7 @@ export function createRosterService({ stores: allStores, io: server }) {
       lastRunAt: row.lastRunAt ? new Date(row.lastRunAt).toISOString() : null,
       lastError: row.lastError || null,
       lastRun: lastRun ? { ok: lastRun.ok === true, counts: lastRun.counts || null, error: lastRun.error || null, finishedAt: lastRun.finishedAt ? new Date(lastRun.finishedAt).toISOString() : null } : null,
-      policy: { agents: row.policy?.agents || [], groupWork: row.policy?.groupWork === true, locked: row.policy?.locked !== false, studentSignIn: row.policy?.studentSignIn === true },
+      policy: { agents: row.policy?.agents || [], groupWork: row.policy?.groupWork === true, locked: row.policy?.locked !== false, studentSignIn: row.policy?.studentSignIn === true, certificateMoves: row.policy?.certificateMoves === true },
       retentionDays: row.retentionDays || RETENTION_DAYS,
       ...(row.stopped && row.status !== 'disconnected' && { stopped: { key: row.stopped.key, at: new Date(row.stopped.at).toISOString(), people: row.stopped.people, of: row.stopped.of, recent: row.stopped.recent || 0, classCount: row.stopped.classCount, classes: row.stopped.classes } }),
       ...(row.partialSince && row.status !== 'disconnected' && { partialSince: new Date(row.partialSince).toISOString() }),
@@ -2012,7 +2013,9 @@ export function createRosterService({ stores: allStores, io: server }) {
   }
 
   /** The classroom policy a district sets for its teachers' classes; locked means teachers cannot loosen it. */
-  async function setPolicy(principal, connectionId, { agents, groupWork, locked, retentionDays, studentSignIn }) {
+  async function setPolicy(principal, connectionId, { agents, groupWork, locked, retentionDays, studentSignIn, certificateMoves }) {
+    // certificate moves are a person's decision at the school, in the app (setCertificateMoves): nothing changes here
+    if (certificateMoves !== undefined) refuse(403, 'app_only', 'Turn this on in the roster settings in Slatebox.')
     const connection = await connectionFor(principal, connectionId)
     const set = {}
     if (agents !== undefined) set['policy.agents'] = [...new Set(agents)].slice(0, 20)
@@ -2037,6 +2040,23 @@ export function createRosterService({ stores: allStores, io: server }) {
       for (const row of await identityRows(connection._id)) if (row.role === 'student' && row.userId) await updateStudentAccount(row, { $set: follow })
     }
     await record({ action: 'roster.policyChanged', actor: { kind: 'person', userId: principal.userId }, target: { type: 'connection', id: connection._id, name: connection.name }, details: { scope: 'classroom' } })
+    return connectionView((await connections.findOne({ _id: connection._id })), null)
+  }
+
+  /**
+   * The school's switch "Students 13 and older may move their certificates to a personal account" (off at first),
+   * set by a person at the school in the app only (actions/learn-certificate-move.mjs rosters.setCertificateMoves): it
+   * decides that student records may leave the school's control. A teacher's own roster has no school to decide it.
+   * The move itself reads the roster's switch (learn/meteor.js schoolOf), so turning it off counts at once; the
+   * students' accounts follow it for My learning. The log names who did it and which way, never a student.
+   */
+  async function setCertificateMoves(principal, connectionId, { on }) {
+    if (typeof on !== 'boolean') refuse(400, 'invalid_request', 'on is true or false.')
+    const connection = await connectionFor(principal, connectionId)
+    if (on && (connection.scope || 'district') !== 'district') refuse(403, 'district_only', 'Only a school district\'s roster can let students move their certificates.')
+    await connections.updateOne({ _id: connection._id }, { $set: { 'policy.certificateMoves': on } })
+    for (const row of await identityRows(connection._id)) if (row.role === 'student' && row.userId) await updateStudentAccount(row, { $set: { 'classroom.moves': on } })
+    await record({ action: 'roster.certificateMovesChanged', actor: { kind: 'person', userId: principal.userId }, target: { type: 'connection', id: connection._id, name: connection.name }, details: { mode: on ? 'on' : 'off' } })
     return connectionView((await connections.findOne({ _id: connection._id })), null)
   }
 
@@ -2092,6 +2112,9 @@ export function createRosterService({ stores: allStores, io: server }) {
         ...(accounts.get(row._id).length > 1 && { accounts: accounts.get(row._id).length }),
         ...(slates && { slates: accounts.get(row._id).reduce((sum, id) => sum + (owned.get(id) || 0), 0) }),
         studentId: row.externalId, name, grade: row.grade || null, archived: Boolean(row.archivedAt),
+        // they may move their certificates to a personal account before they are deleted (the school's switch, 13 and over)
+        // (only one who can still sign in: not dropped, an account made)
+        mayMove: connection.policy?.certificateMoves === true && ['13-17', 'adult'].includes(row.ageBand) && !row.archivedAt && Boolean(row.userId),
         classes: list.filter((cls) => !cls.archivedAt && (cls.studentIds || []).includes(row.externalId)).map((cls) => cls.name).sort(),
       })),
     }
@@ -3830,7 +3853,7 @@ export function createRosterService({ stores: allStores, io: server }) {
 
   return Object.freeze({
     teacherGone, classesEndingWith,
-    run, connectOneRoster, importCsv, syncNow, status, opensFromPortal, disconnect, setPolicy, setSchoolBand, studentsOf, deleteStudent, exportAll, deletionConfirmation,
+    run, connectOneRoster, importCsv, syncNow, status, opensFromPortal, disconnect, setPolicy, setCertificateMoves, setSchoolBand, studentsOf, deleteStudent, exportAll, deletionConfirmation,
     createClass, readPhoto, listClasses, closeMoved, sameStudent, sameAfterAll, sameAfterAllOf, sameStaff, confirmRenamed, cardsPrinted, cardsNotPrinted, cardsSafe, confirmRemoval, confirmGone, putBack, unattendedRosters, missingDistricts, confirmDistricts, heldOwnLists, confirmOwnLists, rotateCode, cards, addStudents, removeStudent, setGroupWork, copyForward,
     lookupCode, claimSeat, signInWithCard, cardName, signInRostered, linkAccount, schoolOf, upsertVendorDistrict, vendorDropped,
     dueForSync, sweep, teacherTeam,

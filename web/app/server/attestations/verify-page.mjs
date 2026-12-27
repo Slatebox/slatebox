@@ -4,6 +4,7 @@
 // canonical JSON, and compared with the record. Pure HTML; the page's one script runs under a
 // nonce and reaches no address. data-cfasync="false": Cloudflare's Rocket Loader would otherwise
 // swap it for its own loader, which the page's policy refuses, and the check would never run.
+import { MOVED_WORDS } from '../learn/certificate-move.mjs'
 import { ownChangeWords, STATEMENT_NOTE } from '../../imports/api/common/sign-off-words.mjs'
 import { MADE_WITH_REF, madeWithLinkHtml } from '../../imports/api/common/made-with.mjs'
 import { SHARE_CARD_SIZE, linkedInFields, linkedInShareUrl, readmeMarkdown, shareCardUrl, suggestedPost } from '../../imports/api/common/learn/badge-share.mjs'
@@ -140,6 +141,21 @@ export function notFoundPage({ appName = 'Slatebox' } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Not found · ${esc(appName)}</title><style>${STYLE}</style></head><body><main><h1>No certificate or signed-off version here</h1><p class="lead">Check that the whole address was copied. Nothing at this address can be verified: no course certificate and no signed-off slate version has it. The record of a signed-off version is kept for at least 24 months after it was made.</p></main></body></html>`
 }
 
+/** A certificate that was erased (its school account deleted): it says only that, never whose it was, for what, or what
+ * kind of account held it. */
+export const ERASED_WORDS = Object.freeze({
+  title: 'This certificate no longer exists',
+  lead: 'Nothing at this address can be verified any more.',
+})
+export function erasedPage({ appName = 'Slatebox' } = {}) {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>No longer exists · ${esc(appName)}</title><style>${STYLE}</style></head><body><main><h1>${ERASED_WORDS.title}</h1><p class="lead">${ERASED_WORDS.lead}</p></main></body></html>`
+}
+
+/** A certificate moved to its holder's own account (learn/certificate-move.mjs): that it moved, never where or whose. */
+export function movedPage({ appName = 'Slatebox' } = {}) {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Moved · ${esc(appName)}</title><style>${STYLE}</style></head><body><main><h1>${MOVED_WORDS.title}</h1><p class="lead">${MOVED_WORDS.lead}</p></main></body></html>`
+}
+
 /** A download address past its hour, opened in a browser: the way back to the version. It names nothing about the slate. */
 export function expiredDownloadPage(id, { appName = 'Slatebox' } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Download expired · ${esc(appName)}</title><style>${STYLE}</style></head><body><main><h1>This download address has expired</h1><p class="lead">A download address works for an hour. Open the version again to get a new one.</p><p><a href="/verify/${esc(encodeURIComponent(id))}">Open the version</a></p></main></body></html>`
@@ -249,6 +265,8 @@ export function certificatePage(record, { nonce, appName = 'Slatebox', badge = '
     status && ['Signature', `<span id="vc-status" class="badge ${status.cls}">${esc(status.text)}</span>`],
     signed && ['Credential', `Open Badges 3.0 (W3C Verifiable Credential), issuer <code>${esc(record.credentialCheck.issuer)}</code>${record.credentialCheck.key ? `, key <code>${esc(record.credentialCheck.key.split('#').pop())}</code>` : ''}`],
     ['Earned by', esc(record.learner?.name)],
+    // moved here from a school account (learn/certificate-move.mjs): when, never from which account
+    record.moved?.note && ['Moved', esc(record.moved.note)],
     ['Course', `${esc(record.course?.title)}, version ${esc(record.course?.version)}`],
     ['Badge', esc(record.badge?.name)],
     record.badge?.criteria && ['What it takes', esc(record.badge.criteria)],

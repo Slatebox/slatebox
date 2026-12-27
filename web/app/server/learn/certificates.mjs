@@ -52,6 +52,7 @@ import { BADGE_NAME_MAX, checkBadge, claimedAuthority } from '../../imports/api/
 import { attributionText, cleanAlignment, cleanBasedOn, cleanLanguage } from '../../imports/api/common/learn/badge-standards.mjs'
 import { libraryBadgeStandards } from '../../imports/api/common/learn/library-courses/badges.mjs'
 import { namePart } from '../../imports/api/common/person-name.mjs'
+import { MOVED_WORDS, createCertificateMove, movedNote } from './certificate-move.mjs'
 
 export const CERTIFICATE_VERSION = 1
 export const CERTIFICATE_ID = /^[A-Za-z0-9]{17,40}$/
@@ -102,7 +103,7 @@ export function createCertificateStore({ collection }) {
     /** The signed credential issued for a certificate: { id, url } (outside the record's hash). */
     /** false when the record was revoked meanwhile (the link is then not kept). */
     async setCredential(id, credential) {
-      const result = await collection.updateOne({ _id: id, revokedAt: { $exists: false } }, { $set: { credential } })
+      const result = await collection.updateOne({ _id: id, kind: 'certificate', revokedAt: { $exists: false } }, { $set: { credential } })
       return Boolean(result?.matchedCount ?? result?.modifiedCount)
     },
     /** Marks a certificate revoked (outside the record's hash); false when it already was. */
@@ -115,28 +116,54 @@ export function createCertificateStore({ collection }) {
       const result = await collection.updateOne({ _id: id }, { $set: { share } })
       return Boolean(result?.matchedCount ?? result?.modifiedCount)
     },
+    /**
+     * Erases a certificate (a deleted school account's): only its links in the course's chain are left, so the others'
+     * still check, and nothing that says whose it was or what it was. false when it was erased already, or is not there.
+     */
+    async erase(id, erasedAt) {
+      const row = await collection.findOne({ _id: id, kind: 'certificate' })
+      if (!row) return false
+      const kept = { _id: row._id, kind: 'erased', recordVersion: row.recordVersion, chainId: row.chainId, seq: row.seq, previous: row.previous, entryHash: row.entryHash, chain: row.chain,
+        // (issueKey is unique and named the learner: one of its own)
+        issueKey: `erased:${row._id}`, erasedAt }
+      const result = await collection.replaceOne({ _id: id, kind: 'certificate' }, kept)
+      return Boolean(result?.modifiedCount)
+    },
     byIssueKey: (issueKey) => collection.findOne({ issueKey }),
     last: (chainId) => collection.findOne({ chainId }, { sort: { seq: -1 } }),
     all: (chainId) => collection.find({ chainId }, { sort: { seq: 1 } }).toArray(),
     /** A learner's certificates, newest first. */
     forLearner: async (userId) => (await collection.find({ 'learner.userId': userId }).toArray()).sort((a, b) => new Date(b.issuedAt) - new Date(a.issuedAt)),
-    /** A course's certificates, newest first. */
-    forCourse: async (projectId) => (await collection.find({ 'course.projectId': projectId }).toArray()).sort((a, b) => new Date(b.issuedAt) - new Date(a.issuedAt)),
-    /** A learner's newest certificate for a course, or null. */
-    latestFor: async (projectId, userId) => (await collection.find({ 'course.projectId': projectId, 'learner.userId': userId }).toArray())
-      .sort((a, b) => b.seq - a.seq)[0] ?? null,
+    /**
+     * A course's certificates, newest first: the ones earned in it. Never one moved to its holder's own account
+     * (certificate-move.mjs): a school's report, evidence and every other reader of a course then cannot show it.
+     */
+    forCourse: async (projectId) => (await collection.find({ 'course.projectId': projectId, movedFrom: { $exists: false } }).toArray()).sort((a, b) => new Date(b.issuedAt) - new Date(a.issuedAt)),
+    /**
+     * A learner's newest certificate for a course, or null. One they earned in this account comes first: one moved
+     * here never hides it, and a revoked moved one never counts.
+     */
+    async latestFor(projectId, userId) {
+      const rows = (await collection.find({ 'course.projectId': projectId, 'learner.userId': userId, kind: 'certificate' }).toArray()).sort((a, b) => b.seq - a.seq)
+      return rows.find((row) => !row.movedFrom) ?? rows.find((row) => !row.revokedAt) ?? null
+    },
+    /** Marks a certificate moved away to its holder's own account (outside the record's hash); false when it already was. */
+    async markMoved(id, movedAway) {
+      const result = await collection.updateOne({ _id: id, kind: 'certificate', movedAway: { $exists: false } }, { $set: { movedAway } })
+      return Boolean(result?.modifiedCount)
+    },
   }
 }
 
 /**
- * The newest learn.credential_issued entry the activity log holds for a course (its team's scope, or the server's on a
+ * The newest learn.credential_issued (or learn.certificate_moved) entry the activity log holds for a course (its team's scope, or the server's on a
  * self-hosted server for a course with no team): { seq, chain, at } or null.
  */
 export function lastIssuedFrom(auditEvents, { cloud }) {
   return async ({ projectId, orgId }) => {
     const scope = orgId || (cloud ? null : 'server')
     if (!scope || !projectId) return null
-    const rows = await auditEvents.find({ scope, action: 'learn.credential_issued', 'details.projectId': projectId }, { projection: { at: 1, details: 1 } }).sort({ at: -1 }).limit(20).toArray()
+    const rows = await auditEvents.find({ scope, action: { $in: ['learn.credential_issued', 'learn.certificate_moved'] }, 'details.projectId': projectId }, { projection: { at: 1, details: 1 } }).sort({ at: -1 }).limit(20).toArray()
     let newest = null
     for (const row of rows) {
       const seq = row?.details?.seq
@@ -304,9 +331,11 @@ export function credentialInput(row, user, { verifyUrl, description = null, host
   // the sources the course was adapted from, and that their authors neither issue nor endorse it (badge-standards.mjs)
   const attribution = attributionText(row.badge?.basedOn)
   const completion = `Finished the course "${row.course.title}" (version ${row.course.version})`
-  const summary = String(description || (checks.length
+  const finished = String(description || (checks.length
     ? `${completion} and passed its knowledge checks.`
     : `${completion}. ${row.badge?.criteria || ''}`.trim())).slice(0, 600)
+  // a certificate moved from a school account says so (certificate-move.mjs), never which account
+  const summary = row.movedAt ? `${finished} ${movedNote(row.movedAt)}` : finished
   // each knowledge check as a result the achievement may be awarded with (OB 3.0 ResultDescription: a percent, its pass
   // mark) and the learner's best passing score on it (Result)
   const resultId = (check) => `${achievementId}:check:${encodeURIComponent(check.stepId)}`
@@ -367,7 +396,7 @@ export function credentialInput(row, user, { verifyUrl, description = null, host
 /** A certificate's sharing choices as its holder reads them: the name is off unless they turned it on. */
 export const sharingOf = (row) => ({ showName: row?.share?.showName === true })
 
-export function createCertificates({ store, users, attempts, record = async () => null, lastIssued = null, recertFor = async () => null, teamName = async () => '', libraryCourse = async () => false, platformIssuer = () => PLATFORM_ISSUER, completionRecords = () => false, teamDomains = async () => [], newId = () => randomBytes(18).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, 24).padEnd(24, 'x'), now = () => Date.now(), origin = () => '', credentials = null, linkedInOrganizationId = () => null, canRevoke = async () => false, onIssued = null, log = (message, detail) => console.error(message, detail) }) { // eslint-disable-line no-console
+export function createCertificates({ store, users, attempts, record = async () => null, lastIssued = null, recertFor = async () => null, teamName = async () => '', libraryCourse = async () => false, platformIssuer = () => PLATFORM_ISSUER, completionRecords = () => false, teamDomains = async () => [], newId = () => randomBytes(18).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, 24).padEnd(24, 'x'), now = () => Date.now(), origin = () => '', credentials = null, linkedInOrganizationId = () => null, canRevoke = async () => false, onIssued = null, moves = null, schoolOf = null, log = (message, detail) => console.error(message, detail) }) { // eslint-disable-line no-console
   if (!store || !users || !attempts) throw new Error('createCertificates needs store, users and attempts')
   const verifyUrl = (id) => (origin() ? new URL(`/verify/${id}`, origin()).href : `/verify/${id}`)
 
@@ -402,6 +431,10 @@ export function createCertificates({ store, users, attempts, record = async () =
       ...(chain && { chainOk: chain.ok }),
       revoked: Boolean(row.revokedAt),
       revokedAt: iso(row.revokedAt),
+      // moved here from a school account: when, never from which (movedFrom stays out of every answer)
+      ...(row.movedAt && { moved: { at: iso(row.movedAt), note: movedNote(row.movedAt) } }),
+      // moved away to its holder's own account: that it did, never where
+      ...(row.movedAway && { movedAway: true }),
       credential: row.credential?.id
         ? { id: row.credential.id, url: row.credential.url, json: verifyUrl(row._id) + '/credential.json', png: verifyUrl(row._id) + '/credential.png', svg: verifyUrl(row._id) + '/credential.svg' }
         : null,
@@ -469,9 +502,38 @@ export function createCertificates({ store, users, attempts, record = async () =
     }
   }
 
+  /** Every credential of a record (the one linked, and any under its ref), erased with its stored signed copy. */
+  async function eraseCredentialsOf(row) {
+    if (!credentials?.eraseCredential) return
+    const ids = new Set([row.credential?.id, ...(await credentials.findByRef?.(CREDENTIAL_REF(row._id)) ?? []).map((entry) => entry.id ?? entry._id)].filter(Boolean))
+    for (const id of ids) await credentials.eraseCredential(id, { reason: 'The certificate no longer exists.' }) // eslint-disable-line no-restricted-syntax, no-await-in-loop
+  }
+
+  /**
+   * One moved certificate erased with the account it moved to: every credential under its ref (their stored signed
+   * copies too), then the record. Safe to repeat: a record erased already only loses what is left of its credentials.
+   * The school's log names the course and the place in the chain: never the new id, never the person (actor Slatebox).
+   */
+  async function eraseMovedCopy(row) {
+    if (!row?.movedFrom) return false
+    await eraseCredentialsOf(row)
+    const erased = await store.erase(row._id, new Date(now()))
+    // once more after the record is gone: one a page linked between the two steps goes too
+    await eraseCredentialsOf(row)
+    if (!erased) return false
+    await record({
+      action: 'learn.credential_erased',
+      actor: { kind: 'system' },
+      target: { type: 'project', id: row.course.projectId, name: row.course.title },
+      ...(row.orgId && { orgId: row.orgId }),
+      details: { projectId: row.course.projectId, seq: row.seq },
+    })
+    return true
+  }
+
   /** The signed credential for a record, issued now when it has none (once: by its ref). Never fails the caller. */
   async function attachCredential(row, user) {
-    if (!row || !credentials?.ready?.() || row.credential?.id || row.revokedAt) return row?.credential ?? null
+    if (!row || !credentials?.ready?.() || row.credential?.id || row.revokedAt || row.movedAway) return row?.credential ?? null
     if (!user || user.isAnonymous || !mayHoldCredential(user)) return null
     try {
       const ref = CREDENTIAL_REF(row._id)
@@ -483,7 +545,9 @@ export function createCertificates({ store, users, attempts, record = async () =
       const link = { id: found.id, url: found.url }
       // only while the record is not revoked: one revoked meanwhile gets its credential revoked as well
       if (!(await store.setCredential(row._id, link))) {
-        await credentials.revokeCredential(found.id, { reason: 'The certificate was revoked.' })
+        // erased meanwhile (its account deleted): the credential goes too, its stored signed copy with the name included
+        if ((await store.byId(row._id))?.kind === 'erased' && credentials.eraseCredential) await credentials.eraseCredential(found.id, { reason: 'The certificate no longer exists.' })
+        else await credentials.revokeCredential(found.id, { reason: 'The certificate was revoked.' })
         return null
       }
       row.credential = link
@@ -645,8 +709,12 @@ export function createCertificates({ store, users, attempts, record = async () =
     throw new LearnError(409, 'busy', 'Several certificates were issued for this course at the same moment. Try again.')
   }
 
+  // moving a class account's certificates to its holder's own account (certificate-move.mjs), where a store is given
+  const move = moves ? createCertificateMove({ store, moves, users, credentials, record, schoolOf, attachCredential, eraseCopy: eraseMovedCopy, newId, now, log }) : null
+
   return {
     certify,
+    move,
     policyOf,
     view,
     chainFor,
@@ -656,7 +724,7 @@ export function createCertificates({ store, users, attempts, record = async () =
     async publicRecord(id) {
       if (!CERTIFICATE_ID.test(String(id || ''))) return null
       const row = await store.byId(id)
-      if (!row || row.kind !== 'certificate') return null
+      if (!row || row.kind !== 'certificate' || row.movedAway) return null
       const out = { ...view(await shown(row), await chainFor(row)), credentialCheck: await credentialCheck(row) }
       out.issuedBy = { ...out.issuedBy, verifiedBy: verifiedBy(out) }
       return out
@@ -666,15 +734,81 @@ export function createCertificates({ store, users, attempts, record = async () =
     async credentialFor(id) {
       if (!CERTIFICATE_ID.test(String(id || '')) || !credentials) return null
       const row = await store.byId(id)
-      if (!row || row.kind !== 'certificate' || !row.credential?.id) return null
+      if (!row || row.kind !== 'certificate' || row.movedAway || !row.credential?.id) return null
       const credential = await credentials.getCredential(row.credential.id)
       return credential ? { record: view(row), credential } : null
+    },
+
+    /**
+     * Whether a certificate with this id was erased (its school account deleted), or moved and then deleted with the
+     * account it moved to: /verify says it no longer exists.
+     */
+    async erased(id) {
+      if (!CERTIFICATE_ID.test(String(id || ''))) return false
+      const row = await store.byId(id)
+      if (row?.kind === 'erased') return true
+      return row?.kind === 'certificate' && Boolean(row.movedAway) && !(await store.byIssueKey(`moved:${id}`))
+    },
+
+    /** Whether a certificate moved to its holder's own account (and is there): /verify says only that, no link, no name. */
+    async movedAway(id) {
+      if (!CERTIFICATE_ID.test(String(id || ''))) return false
+      const row = await store.byId(id)
+      return row?.kind === 'certificate' && Boolean(row.movedAway) && Boolean(await store.byIssueKey(`moved:${id}`))
+    },
+
+    /**
+     * A school deleted this student's account (roster/student-removal.mjs, on day 30 or at once): every certificate they
+     * earned is erased, its signed credential revoked and its stored copy removed first. A failure is thrown, so the
+     * account stays and the next run finishes it. → how many were erased.
+     */
+    async eraseLearner(userId) {
+      if (typeof userId !== 'string' || !userId) throw new TypeError('eraseLearner needs the id of one account.')
+      let count = 0
+      for (const row of await store.forLearner(userId)) { // eslint-disable-line no-restricted-syntax
+        if (row.kind !== 'certificate') continue // eslint-disable-line no-continue
+        await eraseCredentialsOf(row) // eslint-disable-line no-await-in-loop
+        const erased = await store.erase(row._id, new Date(now())) // eslint-disable-line no-await-in-loop
+        // once more after the record is gone: one a page linked between the two steps goes too
+        await eraseCredentialsOf(row) // eslint-disable-line no-await-in-loop
+        if (erased) {
+          count += 1
+          // the log names the course and the place in its chain, never the person
+          await record({ // eslint-disable-line no-await-in-loop
+            action: 'learn.credential_erased',
+            target: { type: 'project', id: row.course.projectId, name: row.course.title },
+            ...(row.orgId && { orgId: row.orgId }),
+            details: { certificateId: row._id, projectId: row.course.projectId, seq: row.seq },
+          })
+        }
+      }
+      return count
+    },
+
+    /**
+     * An account certificates were moved to is deleted (owner, 2026-12-23): the certificates moved to it go with it, on
+     * every path that deletes an account (learn/student-certificates.mjs). The ones it earned itself stay, as before.
+     * The school's log names the course and the place in the chain: never the new id, and never the person (the actor
+     * is Slatebox, not the account being deleted). A failure is thrown, so the account stays. → how many were erased.
+     */
+    async eraseMovedTo(userId) {
+      if (typeof userId !== 'string' || !userId) throw new TypeError('eraseMovedTo needs the id of one account.')
+      let count = 0
+      for (const row of await store.forLearner(userId)) { // eslint-disable-line no-restricted-syntax
+        if (row.kind === 'certificate' && row.movedFrom && (await eraseMovedCopy(row))) count += 1 // eslint-disable-line no-await-in-loop
+      }
+      return count
     },
 
     /** learn.getCertificate: anyone with its id; mine says it is the caller's own. */
     async get(principal, { certificateId }) {
       const row = CERTIFICATE_ID.test(String(certificateId || '')) ? await store.byId(certificateId) : null
-      if (!row) throw new LearnError(404, 'not_found', 'There is no certificate with this id.')
+      if (!row || row.kind !== 'certificate') throw new LearnError(404, 'not_found', 'There is no certificate with this id.')
+      if (row.movedAway) {
+        // moved, then deleted with the account it moved to: as one that no longer exists
+        if (!(await store.byIssueKey(`moved:${row._id}`))) throw new LearnError(404, 'not_found', 'There is no certificate with this id.')
+        throw new LearnError(410, 'moved', `${MOVED_WORDS.title}. ${MOVED_WORDS.lead}`)
+      }
       const mine = Boolean(principal?.userId) && row.learner?.userId === principal.userId
       // the learner reading their own: its signed credential is issued now if signing was off when they earned it
       if (mine && principal.kind !== 'guest' && !row.credential?.id && !row.revokedAt) {
@@ -695,6 +829,9 @@ export function createCertificates({ store, users, attempts, record = async () =
       const row = CERTIFICATE_ID.test(String(certificateId || '')) ? await store.byId(certificateId) : null
       if (!row || row.kind !== 'certificate') throw new LearnError(404, 'not_found', 'There is no certificate with this id.')
       if (!(await canRevoke(principal, row))) throw new LearnError(403, 'forbidden', 'Only a manager or the owner of the course\'s project, or an admin of its team, can revoke its certificates.')
+      // moved to its holder's own account: no school revokes it by its own id (while the class account is there, the
+      // school revokes the one it knows and the move carries it over; once that account is gone, nobody can)
+      if (row.movedFrom) throw new LearnError(403, 'moved', 'This certificate belongs to its holder\'s own account now. Revoke the one from the class account instead.')
       const why = typeof reason === 'string' && reason.trim() ? reason.trim().slice(0, 500) : null
       // the credential's bit first, and whether or not the server can sign now (the status list is set without the
       // key): if it fails, nothing is marked and revoking again does it all
@@ -711,6 +848,9 @@ export function createCertificates({ store, users, attempts, record = async () =
           details: { certificateId: row._id, projectId: row.course.projectId, seq: row.seq },
         })
       }
+      // moved (or moving) to its holder's own account: the copy is revoked too, even when this one was already, and even
+      // before the move marked this one (certificate-move.mjs; nothing happens when there is no copy)
+      if (move) await move.passOnRevoke(row._id)
       return { certificate: view(marked), already: !changed }
     },
 
@@ -745,7 +885,7 @@ export function createCertificates({ store, users, attempts, record = async () =
     async shareOf(id) {
       if (!CERTIFICATE_ID.test(String(id || ''))) return null
       const row = await store.byId(id)
-      if (!row || row.kind !== 'certificate' || row.revokedAt) return null
+      if (!row || row.kind !== 'certificate' || row.revokedAt || row.movedAway) return null
       const out = view(row)
       return { linkedInUrl: out.linkedInUrl, issuer: out.issuedBy.name }
     },
@@ -757,7 +897,7 @@ export function createCertificates({ store, users, attempts, record = async () =
     async forPicture(id) {
       if (!CERTIFICATE_ID.test(String(id || ''))) return null
       const row = await store.byId(id)
-      if (!row || row.kind !== 'certificate') return null
+      if (!row || row.kind !== 'certificate' || row.movedAway) return null
       const record = view(await shown(row))
       return { record, name: sharingOf(row).showName ? record.learner.name : null }
     },

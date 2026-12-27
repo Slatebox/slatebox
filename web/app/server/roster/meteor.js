@@ -126,6 +126,8 @@ const deleteAccount = createStudentRemoval({
   removeAccountRows,
   forgetGrowthOf,
   removeAttempts: (owner) => collection('learnAttempts').deleteMany(owner),
+  // their certificates and badges (learn/certificates.mjs eraseLearner; read when called: learn loads after the roster)
+  eraseCertificatesOf: async (userId) => (await import('../learn/meteor')).learn.certificates.eraseLearner(userId),
   removeUser: (userId) => Meteor.users.removeAsync({ _id: userId }),
   // a failure to queue them is thrown: the account stays, and the next try queues them
   removeUploadsOfAccount: (user) => uploadRemoval.accountRemoved({ userId: user._id, createdAt: user.createdAt }),

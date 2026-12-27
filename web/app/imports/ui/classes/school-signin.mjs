@@ -96,7 +96,7 @@ export function copyTargets(classes = [], from = null) {
 /** What is deleted with a student who has had more than one account (service.mjs studentsOf). */
 export function deleteBothNote({ name, accounts = 2, slates = 0 }) {
   const inThem = slates ? `the ${slates === 1 ? 'one slate' : `${slates} slates`} and all the answers in them` : 'all the answers in them'
-  return `${name} loses access now. ${accounts === 2 ? 'Both' : `All ${accounts}`} Slatebox class accounts they have had are deleted, with ${inThem}. Certificates they earned are kept. This can't be undone.`
+  return `${name} loses access now. ${accounts === 2 ? 'Both' : `All ${accounts}`} Slatebox class accounts they have had are deleted, with ${inThem}, and so are the certificates and badges they earned. This can't be undone.`
 }
 
 /** A roster student's line under their name: "Grade 9 · Biology 1, Art". */
