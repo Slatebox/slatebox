@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict'
 import { after, beforeEach, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { validateWorkshop } from 'slateboxjs/workshops/model'
 import { LEFT_OUT_OF_COPY } from '../web/app/imports/api/common/copy-left-out.mjs'
 import { meteor } from './meteor-stubs.mjs'
 meteor.mock('server/exec/meteor', { createMeteorExec: () => ({}), ensureExecCollections() {}, execLimits: () => ({}), readSlateByShareId: async () => null, audienceOf: async () => null })
@@ -99,7 +100,9 @@ test('a graded question on a line: each way sends it with no marker on it, witho
   if (said(await db.slates.findOne({ shareId }))) gave['a reader\'s copy'] = true
   if (said(canvasShellBoard(await checkCopies.start(slate)) ?? {})) gave['the first picture'] = true
   assert.deepEqual(gave, {})
-  assert.deepEqual((await open('gus', 'line')).slateBase.creative.model.workshop.cards, line(false).cards, 'the marker lies where every reader finds it')
+  const given = (await open('gus', 'line')).slateBase.creative.model.workshop
+  assert.deepEqual(given.cards, line(false).cards, 'the marker lies where every reader finds it')
+  assert.doesNotThrow(() => validateWorkshop(structuredClone(given)), 'and the canvas can draw the board')
   assert.deepEqual((await open('owner', 'line')).slateBase.creative, slate.creative, 'whoever may edit it has it as it is stored')
 })
 
