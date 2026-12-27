@@ -9,7 +9,6 @@ import { meteor } from './meteor-stubs.mjs'
 import { DELETING_FRESH_MS, isDeletionUnfinished, takeDeletion, whileDeleting } from '../web/app/server/teams/deleting-mark.mjs'
 import { deleteTeam } from '../web/app/imports/ui/components/teams/delete-team.mjs'
 import { createOutsideSearch } from '../web/app/server/classroom/outside-search.mjs'
-import { createPictureSearchSwitch } from '../web/app/server/teams/picture-search.mjs'
 import { deletingTeam, followBegun, markDeleting, takeDeleteOutcome } from '../web/app/imports/ui/components/teams/delete-outcome.mjs'
 import { deleteTeamState } from '../web/app/imports/ui/components/teams/team-settings-model.mjs'
 
@@ -28,6 +27,7 @@ const uploads = await import('../web/app/server/upload-removal.js')
 meteor.mock('server/upload-removal', { ...uploads, releaseUploadsOfSlates: async (...args) => { await part(); return uploads.releaseUploadsOfSlates(...args) } })
 await import('../web/app/server/methods/organizations.js')
 const { teamsCore } = await import('../web/app/server/teams/store.js')
+const { createPictureSearchSwitch } = await import('../web/app/server/teams/picture-search.mjs')
 const { db } = meteor
 
 const olga = { userId: 'olga', connection: { id: 'c', clientAddress: '127.0.0.1', httpHeaders: {} } }
