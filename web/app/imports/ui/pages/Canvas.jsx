@@ -239,6 +239,7 @@ const loadPresence = loadOnce(() => slicedImport(module, '../components/presence
 const loadComments = loadOnce(() => import('../components/CommentDrawer'))
 import CanvasCornerDock from '../components/CanvasCornerDock'
 import { hasAskDraft } from '../../api/client/ask-draft.mjs'
+import { askWasClosed, noteAsk } from '../../api/client/ask-closed.mjs'
 // Only somebody not signed in, on an edit link, who opens Ask Slatebox sees it: it brings the whole conversation panel.
 const AskAfterSignIn = lazy(() => import('../components/AskAfterSignIn'))
 AskAfterSignIn.what = 'Ask Slatebox'
@@ -437,6 +438,7 @@ export default function Canvas() {
   const askChipRef = React.useRef(null)
   const askChipClick = link => Boolean(askChipRef.current) && Boolean(askOfLink(link, linkOrigins(window.location.origin)))
   const [nativeChatOpen,setNativeChatOpen] = useAtom(conversationOpen)
+  const askSettled = React.useRef(null) // the slate whose arrival has said whether Ask Slatebox is open
   // ?card=<id>: a card an agent left for this person (signoffs.request, evidence.request) waits in Ask Slatebox: open it.
   React.useEffect(() => { if (searchparams.get('card')) setNativeChatOpen(true) }, [searchparams.get('card')])
   const [chatMinimised,setChatMinimised] = useAtom(conversationMinimised)
@@ -1485,7 +1487,9 @@ export default function Canvas() {
     // the screen until the person asks, except for a map nobody has changed yet: that one is
     // authored through the conversation.
     const authored = sBase.creative?.model?.kind === 'workshop' ? sBase.creative.model.workshop : null
-    const openConversation = authored ? window.innerWidth >= 1000 || Boolean(authored.lanes?.[0]?.station && !sBase.creative.revision) || Boolean(sBase.options?.firstRun && !sBase.creative.revision)
+    // Closed by the person before a reload, it stays closed (ask-closed.mjs).
+    const closedBefore = askWasClosed(id) && !isNew
+    const openConversation = closedBefore ? false : authored ? window.innerWidth >= 1000 || Boolean(authored.lanes?.[0]?.station && !sBase.creative.revision) || Boolean(sBase.options?.firstRun && !sBase.creative.revision)
       : !sBase.creative && Boolean(isNew || (sBase.options?.creationBrief && !agentMade) || sBase.nativeConversationRevision || !(sBase.nodes||[]).length || (sBase.options?.made && window.innerWidth >= 1000) || sBase.options?.firstRun?.welcome)
     // (a start conversation's slate, firstSlate.open, carries creationBrief: Ask Slatebox opens beside it at every width)
     // A phone's view mode opens clean: Ask Slatebox waits under the canvas until it is asked for. Editing on a phone,
@@ -1499,6 +1503,7 @@ export default function Canvas() {
     const openConversationNow = openConversation && !phoneViewRef.current && (!onPhoneRef.current || phoneOpensConversation)
     pendingConversationFit.current = openConversationNow && !sBase.creative ? slate.current : null
     setNativeChatOpen(openConversationNow)
+    askSettled.current = id
     // Opened by the slate itself: its button opens it, not closes it, until it is in sight (conversation-toggle.mjs).
     setConversationArrival(openConversationNow ? { shownAt: null } : null)
     // back from signing in with words typed before it: they wait in the box (SignInToAsk.jsx)
@@ -2676,6 +2681,12 @@ export default function Canvas() {
   // typed message), and is back when they close (side-panels.mjs). Closed by the person, it is gone.
   const panelsBefore = React.useRef({ ask: nativeChatOpen, settings: slateDrawerOpen })
   const askKeptNow = React.useRef(false)
+  // The page goes (a reload): whether Ask Slatebox was open, once this slate has said how it arrives.
+  React.useEffect(() => {
+    const leave = () => { if (askSettled.current === id) noteAsk(id, nativeChatOpen || askKeptNow.current) }
+    window.addEventListener('pagehide', leave)
+    return () => window.removeEventListener('pagehide', leave)
+  }, [id, nativeChatOpen])
   const [askKept, setAskKept] = React.useState(false)
   React.useEffect(() => {
     const was = panelsBefore.current
