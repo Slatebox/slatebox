@@ -500,6 +500,23 @@ test('a quiz in the library: whoever reads it, and a guest or a student who copi
   assert.equal(tells([await lib.library.fork(kid, { itemId: 'q-component' }), rows.at(-1)]), true)
 })
 
+test('a timeline that asks nothing is content: whoever reads it, and a guest or a student who copies it, has its events on the line', async () => {
+  const { lib, rows, tess, kid } = await library(), gus = person('gus', 'guest'), rule = (kind, more) => ({ id: 'r', kind, on: true, severity: 'warn', set: { by: 'own', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, ...more })
+  const line = (...rules) => ({ version: 1, kind: 'axis', title: 'Our releases', axis: { scale: 'linear', min: 2000, max: 2030, unit: 'year', tick: 5, mode: 'place' }, lanes: [{ id: 'line', label: 'Timeline' }, { id: 'side', label: 'To place' }],
+    cards: [{ id: 'one', label: 'First release', laneId: 'line', at: 2009 }, { id: 'two', label: 'Second release', laneId: 'line', at: 2016 }, { id: 'later', label: 'Third release', laneId: 'side' }], ...(rules.length && { behaviour: { version: 1, rev: 1, rules } }) })
+  const contents = (workshop) => ({ component: { kind: 'component', workshop }, slate: { kind: 'slate', slate: { options: { name: 'Releases' }, nodes: [note('n', 'Beside it', 0, 0)], creative: { revision: 1, model: { kind: 'workshop', version: 1, workshop } } } } })
+  const boardIn = (value) => { let found = null; const go = (one) => { if (!one || typeof one !== 'object' || found) return; if (one.kind === 'axis' && one.cards) found = one; else Object.values(one).forEach(go) }; go(value); return found }
+  const placed = (value) => { const given = boardIn(value); validateWorkshop(structuredClone(given)); return given.cards.filter(({ at }) => at !== undefined).map(({ id, at }) => [id, at]) }
+  const events = [['one', 2009], ['two', 2016]]
+  for (const [what, workshop, expected] of [['plain', line(), events], ['asked', line(rule('answer', { questions: [{ qid: 'q1', type: 'place', keyRef: 'k1' }] })), []]]) for (const [kind, content] of Object.entries(contents(workshop))) {
+    const itemId = `${what}-${kind}`; await lib.add(itemId, content.kind, content)
+    for (const who of [null, gus, kid, tess]) assert.deepEqual(placed((await lib.library.get(who, { itemId })).version), expected, `${itemId}, read`)
+    for (const who of [gus, kid]) { await lib.library.fork(who, { itemId }); assert.deepEqual(placed(rows.at(-1)), expected, `${itemId}, copied`) }
+    assert.deepEqual(placed((await lib.library.package(gus, { itemId })).content), expected, `${itemId}, as a file`)
+    await lib.library.fork(tess, { itemId }); assert.deepEqual(placed(rows.at(-1)), events, `${itemId}, copied whole`)
+  }
+})
+
 test('a library item as one file: whole for an account of one\'s own, as a reader copies it for anybody else, and it says so where it lands', async () => {
   const { lib, tess, kid } = await library(), visitor = { kind: 'visitor', userId: null, scopes: [] }
   for (const [id, make] of Object.entries(QUIZZES)) await lib.add(`q-${id}`, make().kind, make())

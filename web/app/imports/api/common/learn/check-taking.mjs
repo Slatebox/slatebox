@@ -50,12 +50,16 @@ export function submittedBoard(board) {
  */
 export const startingBoard = (board) => (isGraded(board) ? unansweredBoard(board) : board)
 
+// what makes a timeline a question: it is graded, its answers are counted, or something is shown once it is answered
+const ASKS = new Set(['answer', 'tally', 'reveal'])
 /**
  * Any board with questions, graded or not, with no answer on it yet: the chips of its questions in the tray, and on a line (a
- * timeline, an estimate) none placed. The same board when nothing has to move.
+ * timeline, an estimate) none placed. A timeline that asks nothing is content: its events stay where they are. The same board
+ * when nothing has to move.
  */
 export function unansweredBoard(board) {
   if (board?.kind === 'axis') {
+    if (board.axis?.mode === 'place' && !board.behaviour?.rules?.some(({ kind }) => ASKS.has(kind))) return board
     // (back beside the line as the engine puts one back, axis.ts axisPlace: a range or a row says where it lay too)
     const own = new Set(axisAnswerCards(board)), placed = (card) => own.has(card.id) && (card.at !== undefined || card.range !== undefined), side = board.lanes?.[1]?.id
     return board.cards?.some(placed) ? { ...board, cards: board.cards.map((card) => { if (!placed(card)) return card; const { at: _at, range: _range, row: _row, ...rest } = card; return { ...rest, ...(side && { laneId: side }) } }) } : board

@@ -12,7 +12,7 @@ import { deckForReader } from '../methods/hidden-decks.mjs'
 export const READER_FIELDS = Object.freeze({
   'content.slate.nodes.options.id': 1, 'content.slate.nodes.options.text': 1, 'content.slate.nodes.options.styleRole': 1, 'content.slate.nodes.options.sbPart': 1,
   'content.slate.nodes.options.sbCite': 1, 'content.slate.nodes.relationships.associations': 1, 'content.slate.creative.model': 1, 'content.slate.boards': 1,
-  'content.workshop.kind': 1, 'content.workshop.quiz': 1, 'content.workshop.behaviour.rules': 1,
+  'content.workshop.kind': 1, 'content.workshop.axis.mode': 1, 'content.workshop.quiz': 1, 'content.workshop.behaviour.rules': 1,
 })
 
 // Nor is what gives a quiz away, in a course, a slate or a smart component: where its author left the chips, and what is said
