@@ -14,6 +14,7 @@ import { act } from '../../../api/common/design/act.mjs'
 import { PALETTES, colorsOf } from '../../../api/common/design/palettes.mjs'
 import { plainColor } from '../../../api/common/svg-values.mjs'
 import { boxOf, kindOf, readSelected, setOf, readPages, sizeWords, stampPage, thingsSaid } from '../../../api/common/design/pages.mjs'
+import { sizesRenamed } from '../../../api/common/design/piece.mjs'
 import { SIZES, SIZE_GROUPS, UNIT_NAMES, saidSize, sizeNamed, typedSize } from '../../../api/common/design/sizes.mjs'
 import { PAGE_FORMATS, fileWords } from '../../../api/common/design/page-file.mjs'
 import { missingPicturesWords } from '../../common/slatePicture.mjs'
@@ -239,7 +240,7 @@ export default function PageBar({ slate, nodes, mode, layer, barRef, noteRect, p
     size: () => <SizePanel page={page} onSize={(input) => run('size', input).then(() => { const now = v2.getNode?.(page.id)?.options; if (now && !inSight(v2, boxOf(now))) showPage(v2, boxOf(now)) })} onSay={onSay} />,
     look: () => <LookPanel page={page} run={run} pickPaper={pickPaper} onOps={onOps} onSay={onSay} />,
     download: () => <DownloadPanel slate={slate} page={page} mates={mates} phone={phone} />,
-    name: () => <NamePanel page={page} onName={(name) => { onOps([...stampPage(page), { kind: 'update_nodes', target: { ids: [page.id] }, changes: { page: { name } } }], 'Renamed the page'); shut() }} />,
+    name: () => <NamePanel page={page} onName={(name) => { onOps([...stampPage(page), { kind: 'update_nodes', target: { ids: [page.id] }, changes: { page: { name } } }, ...sizesRenamed(pages, page, name)], 'Renamed the page'); shut() }} />,
     more: () => <div className="sb-menu" role="group" aria-label="More">{rows.map(([key, label]) => <button key={key} type="button" className={`sb-row${key === 'delete' ? ' sb-danger' : ''}`} data-page-row={key} onClick={() => onRow(key)}><span /><span>{label}</span></button>)}</div>,
   }
   const lines = <>

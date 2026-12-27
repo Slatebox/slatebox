@@ -3,6 +3,7 @@
 // however: the back of a card, a page somebody added, a program's second page. Nothing is left out by a guess.
 // Run: node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test scripts/design-one-piece.test.mjs
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { beforeEach, test } from 'node:test'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { meteor } from './meteor-stubs.mjs'
@@ -24,6 +25,7 @@ const { pageDeck } = await import('../web/app/imports/ui/components/presentation
 const { publishedLook } = await import('../web/app/imports/ui/components/presentations/libraryPlay.mjs')
 const { runDesignAction } = await import('../web/app/imports/api/common/design/actions.mjs')
 const { readPages } = await import('../web/app/imports/api/common/design/pages.mjs')
+const { sizesRenamed } = await import('../web/app/imports/api/common/design/piece.mjs')
 const { loadStarter, pagedPlans, starterNames } = await import('../web/app/imports/api/common/make/starters.mjs')
 const { db } = meteor
 const quiet = async (fn) => { const { log, error, warn } = console; console.log = console.error = console.warn = () => {}; try { return await fn() } finally { Object.assign(console, { log, error, warn }) } }
@@ -181,6 +183,45 @@ test('a phone gets the main size when the story says less, and nothing is lost',
   assert.deepEqual([seen(row, short), seen(row, short, PHONE)], [['Invitation'], ['Invitation']])
 })
 
+/** A line from one note to another, as the canvas stores it: with the note it starts from. */
+const lined = (slate, from, to, label) => { const out = structuredClone(slate), note = out.nodes.find(({ options }) => options.id === from); note.relationships = { ...note.relationships, associations: [...(note.relationships?.associations ?? []), { id: `l${from}`, parentId: from, childId: to, lineColor: '#111111', lineWidth: 3, showChildArrow: true, ...(label && { label }) }] }; return out }
+const says = (page) => page.parts.filter((o) => String(o.text).trim())
+test('words on a line, or an arrow, are never left out for a visitor', async () => {
+  const slate = await finished('invitation', 'reef-knot'), [main, story] = ['Invitation', 'Story'].map((name) => says(pageCalled(slate, name))), both = ['Invitation', 'Story'], words = 'Ring Ruth 555 0100 if lost'
+  for (const label of [words, null]) {
+    const own = lined(slate, story[0].id, story[1].id, label), row = await anew(own)
+    assert.deepEqual([seen(row, own), seen(row, own, PHONE)], [both, both], 'on the story alone')
+    const front = lined(slate, main[0].id, main[1].id, label), its = await anew(front)
+    assert.deepEqual([seen(its, front), seen(its, front, PHONE)], [['Invitation'], ['Invitation']], 'on the invitation alone: a phone gets the page that has it')
+  }
+  const across = lined(slate, main[0].id, story[0].id, words)
+  assert.deepEqual(seen(await anew(across), across), both, 'from one page to the other')
+  // a size made of a page with a line on it takes the line along
+  const alone = run(slate, [{ kind: 'delete_nodes', target: { ids: [pageCalled(slate, 'Story').id, ...pageCalled(slate, 'Story').parts.map((o) => o.id)] } }])
+  const made = acted(lined(alone, main[0].id, main[1].id, words), 'sizes', { sizes: [{ name: 'Story', page: { unit: 'px', w: 1080, h: 1920 } }] }, pageCalled(alone, 'Invitation')), copied = await anew(made)
+  assert.equal(made.nodes.flatMap((node) => node.relationships?.associations ?? []).length, 2, 'THE SETUP IS WRONG: the size has no line')
+  assert.deepEqual([seen(copied, made), seen(copied, made, PHONE)], [['Invitation'], ['Story']])
+})
+test('a page that gets another name keeps its sizes, whoever names it', async () => {
+  const slate = await finished('invitation', 'reef-knot'), main = pageCalled(slate, 'Invitation'), rename = { kind: 'update_nodes', target: { ids: [main.id] }, changes: { page: { name: 'Our big day' } } }
+  // (the page's own bar names them anew; an agent changes only the name)
+  for (const operations of [[rename, ...sizesRenamed(pagesOn(slate), main, 'Our big day')], [rename]]) {
+    const named = run(slate, operations), row = await anew(named)
+    assert.deepEqual([seen(row, named), seen(row, named, PHONE)], [['Our big day'], ['Story']])
+  }
+  assert.equal(sizesRenamed(pagesOn(slate), main, 'Our big day').length, 1)
+  assert.match(readFileSync(new URL('../web/app/imports/ui/components/design/PageBar.jsx', import.meta.url), 'utf8'), /changes: \{ page: \{ name \} \} \}, \.\.\.sizesRenamed\(pages, page, name\)\]/)
+})
+test('a link on a picture and a drawing made by hand count too, and a part name that is no text is no mark', async () => {
+  const slate = await finished('invitation', 'reef-knot'), both = ['Invitation', 'Story'], story = pageCalled(slate, 'Story'), picture = story.parts.find((o) => o.svgContent && !String(o.text).trim())
+  const linked = change(slate, picture.id, { link: 'https://example.com/map' })
+  assert.deepEqual(seen(await anew(linked), linked), both, 'a link on its picture')
+  const shapes = added(added(slate, pageCalled(slate, 'Invitation'), 'm1', { text: '' }), story, 's2', { text: '' })
+  assert.deepEqual(seen(await anew(shapes), shapes), ['Invitation'], 'the same shape on both')
+  const drawn = structuredClone(shapes); Object.assign(drawn.nodes.find(({ options }) => options.id === 's2').options, { shape: 'custom', vectorPath: 'M0 0 C 10 80 60 90 100 10 L 40 40 Z' })
+  assert.deepEqual(seen(await anew(drawn), drawn), both, 'a drawing in its place')
+  for (const partName of [7, {}, null]) { const odd = structuredClone(slate); odd.nodes.find(({ options }) => options.id === story.id).options.partName = partName; assert.deepEqual(seen(await anew(odd), odd), both, String(partName)) }
+})
 test('a design made before sizes were marked: the same words and pictures in another size are one piece, anything else stays', async () => {
   const drawn = await finished('invitation', 'reef-knot'), story = pageCalled(drawn, 'Story')
   const alone = run(drawn, [{ kind: 'delete_nodes', target: { ids: [story.id, ...story.parts.map((o) => o.id)] } }])

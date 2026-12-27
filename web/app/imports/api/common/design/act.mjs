@@ -16,7 +16,7 @@ import { asLight, colorsOf, lightOf, lighter, paletteNamed, readableStill, repai
 import { cutTo } from './behind.mjs'
 import { boxOf, isLogo, kindOf, optionsOf, readPages, setOf, sizesOf, spoken, sizeWords, stampPage, thingsSaid, wordAt, wordsOf } from './pages.mjs'
 import { differing } from './differ.mjs'
-import { PANEL, VEIL, partsChanged, pieceOf, sizeMark, sizesRenamed } from './piece.mjs'
+import { PANEL, VEIL, linesOn, partsChanged, pieceOf, sizeMark, sizesRenamed } from './piece.mjs'
 import { refit } from './refit.mjs'
 import { CONTACT, bareContacts, dayFirst, isDayFirst, pieceOn, capital, daysIn, daysOn, meantOf, pairOn, partIs, placeInside, placeOn, readFacts, isSite, replyAnew, replyOn, replyTo, same, sameKind, timeAnew, timesIn, timesOn } from './facts.mjs'
 import { gridOf, isPlain, stretchedTo } from './paint-grid.mjs'
@@ -540,7 +540,7 @@ const ACTS = {
     const stale = agreeing(pages, page, { mates: setOf(pages, page).filter((mate) => had.includes(mate.name.toLowerCase())).map(({ id }) => id) })
     const already = had.length ? `There is ${listed(had.map((name) => `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`), 'and')} of it already` : '', now = stale.texts.length ? `, and ${had.length > 1 ? 'they say' : 'it says'} ${stale.texts.length > 3 ? 'what this page says' : listed(stale.texts.map(quoted), 'and')} now too` : ''
     if (!wanted.length) return stale.ops.length ? { ops: stale.ops, say: `${already}${now}.` } : { say: `${already}. Say “copy the ${had[0]}” for another one.` }
-    const ops = [...stampPage(page), ...stale.ops], made = [], piece = pieceOf(pages, page)
+    const ops = [...stampPage(page), ...stale.ops], made = [], all = linesOn(nodes, pages), piece = pieceOf(all, all.find(({ id }) => id === page.id) ?? page)
     const set = page.set ?? page.id
     if (!page.set) ops.push(update([page.id], { page: { set: {} } }))
     let after = { ...page, box: { ...page.box } }
