@@ -89,7 +89,8 @@ export function theirsKept(was, base, now) {
   if (!was || !base || !now) return was
   const out = { ...was }
   const box = (o) => [o.x ?? o.xPos, o.y ?? o.yPos, o.width, o.height]
-  if (!box(now).every((value, i) => Math.abs(value - box(base)[i]) < 0.5)) Object.assign(out, { x: now.x ?? now.xPos, xPos: now.xPos ?? now.x, y: now.y ?? now.yPos, yPos: now.yPos ?? now.y, width: now.width, height: now.height })
+  const [x, y, width, height] = box(now)
+  if (![x, y, width, height].every((value, i) => Math.abs(value - box(base)[i]) < 0.5)) Object.assign(out, { x, xPos: x, y, yPos: y, width, height })
   if (JSON.stringify([base.shape ?? null, base.vectorPath ?? null]) !== JSON.stringify([now.shape ?? null, now.vectorPath ?? null])) {
     for (const key of ['shape', 'vectorPath', 'shapeRef', 'fillRule']) { if (key in now) out[key] = now[key]; else delete out[key] }
   }
