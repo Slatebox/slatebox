@@ -14,12 +14,12 @@ function versions() {
   return { kept, keep: (text) => keepVersion("s1", text, { last: async () => kept.at(-1), insert: async () => { await null; kept.push(text); } }) };
 }
 
-/** The longest stretch, in ms, in which nothing else was answered while the work ran. */
+/** The most work, in ms of the process's own time, done while nothing else was answered (however busy the machine is). */
 async function longestStretch(work) {
   let longest = 0;
-  let before = performance.now();
+  let before = process.cpuUsage();
   let on = true;
-  const look = () => { const now = performance.now(); longest = Math.max(longest, now - before); before = now; if (on) setImmediate(look); };
+  const look = () => { const { user, system } = process.cpuUsage(before); longest = Math.max(longest, (user + system) / 1000); before = process.cpuUsage(); if (on) setImmediate(look); };
   setImmediate(look);
   try {
     await work();
@@ -60,7 +60,9 @@ test("two large versions are compared in short turns, whatever letters they hold
   const letters = (count) => { const parts = []; for (let i = 0; i < count; i += 1) { seed = (Math.imul(seed, 48271) >>> 0) % 0x7fffffff; parts.push(String.fromCharCode(0x3000 + (seed % 0xa000))); } return parts.join(""); };
   for (const [one, other] of [[slate(90_000), slate(90_000, { 5: "x" })], [letters(3_000_000), letters(3_000_000)]]) {
     const longest = await longestStretch(() => keepVersion("s2", one, { last: async () => other, insert: async () => {} }));
-    assert.ok(longest < 100, `held for ${Math.round(longest)} ms`);
+    assert.ok(longest < 100, `held for ${Math.round(longest)} ms of work`);
+    // and one step, the least a turn can be, reads no more than 2 ** 18 letters
+    assert.ok([...likeness(one, other)].length >= (one.length + other.length) / 2 ** 18, "in small steps");
   }
 });
 

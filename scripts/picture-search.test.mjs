@@ -673,9 +673,10 @@ test('an agent on the API adds a picture as a suggestion, and a note that is not
 
 test('what a collection writes is read once from left to right, however long, and an ordinary text as before', () => {
   const record = (about) => ({ id: 'aic:1', title: 'Red barn', labels: ['barns'], words: ['painting'], titles: [], about })
+  const work = (run) => { const from = process.cpuUsage(); run(); const { user, system } = process.cpuUsage(from); return (user + system) / 1000 } // (its own work, however busy the machine is)
   for (const long of ['<'.repeat(80000), '<p '.repeat(40000), '('.repeat(80000)]) {
-    let from = performance.now(); plainText(long); assert.ok(performance.now() - from < 500, 'plainText')
-    for (const [what, more] of [['about', { about: long }], ['title', { title: long }], ['label', { labels: [long] }]]) { from = performance.now(); mayShow({ ...record(''), ...more }); assert.ok(performance.now() - from < 500, `mayShow, ${what} ${long.slice(0, 2)}`) }
+    assert.ok(work(() => plainText(long)) < 500, 'plainText')
+    for (const [what, more] of [['about', { about: long }], ['title', { title: long }], ['label', { labels: [long] }]]) assert.ok(work(() => mayShow({ ...record(''), ...more })) < 500, `mayShow, ${what} ${long.slice(0, 2)}`)
   }
   assert.equal(plainText('<em>The</em> <a href="https://example.com/x">red</a><br/>barn'), 'The red barn')
   assert.equal(mayShow(record('<p>A red barn <em>in winter</em>.</p>')), mayShow(record('A red barn in winter.')))
