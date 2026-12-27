@@ -11,7 +11,8 @@ import express from 'express'
 const engine = fileURLToPath(new URL('../web/app/node_modules/slateboxjs/', import.meta.url))
 const imports = Object.fromEntries(Object.entries(JSON.parse(readFileSync(engine + 'package.json', 'utf8')).exports).map(([name, entry]) => [`slateboxjs${name.slice(1)}`, entry?.import?.default ?? entry?.import ?? entry])
   .filter(([, file]) => typeof file === 'string' && /\.m?js$/.test(file)).map(([name, file]) => [name, '/engine' + file.slice(1)]))
-// the line's kit draws with React, which a bare page has not got: its published files, handed to the page as modules
+// the line's kit draws with React and asks process.env which build it is in: a bare page has neither (the app's build puts
+// both in), so the page gets React's published files as modules, and a production process.env
 const need = createRequire(new URL('../web/app/package.json', import.meta.url))
 const REACT = { react: 'react/cjs/react.production.js', 'react/jsx-runtime': 'react/cjs/react-jsx-runtime.production.js', 'react-dom': 'react-dom/cjs/react-dom.production.js' }
 const asModule = (name) => `${name === 'react' ? 'const react = null' : "import react from 'react'"}
@@ -25,7 +26,7 @@ try { ({ chromium } = createRequire(import.meta.url)('playwright')) } catch { /*
 
 test('a marker dragged along its line is saved by its board and told to nobody in the room; a note is', { timeout: 90000, skip: !chromium && 'playwright is not installed' }, async (t) => {
   const server = express()
-  server.get('/', (_req, res) => res.type('html').send(`<!doctype html><script type="importmap">${JSON.stringify({ imports: { ...imports, ...Object.fromEntries(Object.keys(REACT).map((name) => [name, `/${name}.js`])) } })}</script><body style="margin:0"><div id="slate" style="width:1200px;height:800px"></div>`))
+  server.get('/', (_req, res) => res.type('html').send(`<!doctype html><script>window.process = { env: { NODE_ENV: 'production' } }</script><script type="importmap">${JSON.stringify({ imports: { ...imports, ...Object.fromEntries(Object.keys(REACT).map((name) => [name, `/${name}.js`])) } })}</script><body style="margin:0"><div id="slate" style="width:1200px;height:800px"></div>`))
   for (const name of Object.keys(REACT)) server.get(`/${name}.js`, (_req, res) => res.type('js').send(asModule(name)))
   server.use('/engine', express.static(engine))
   const listener = server.listen(0, '127.0.0.1')
