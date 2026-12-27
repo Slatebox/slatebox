@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
 import { GOOGLE_PICTURES_END, openverseKeys, pictureSource } from '../web/app/server/pictures/choice.mjs'
-import { GONE, NOT_ALL_ANSWERED, NOT_ALL_ASKED, NOT_OFFERED, TOO_MANY, UNAVAILABLE, createPictureSearch } from '../web/app/server/pictures/search.mjs'
+import { GONE, MOST_WRITTEN, NOT_ALL_ANSWERED, NOT_ALL_ASKED, NOT_OFFERED, TOO_MANY, UNAVAILABLE, createPictureSearch } from '../web/app/server/pictures/search.mjs'
 import { MUSEUM_NOTICE, OPENVERSE_NOTICE, SOURCES, aicRecord, cmaRecord, metRecord, openverseRecord } from '../web/app/server/pictures/sources.mjs'
 import { plainText, searchWords } from '../web/app/server/pictures/words.mjs'
 import { mayShow, unsafeSearch } from '../web/app/server/pictures/safety.mjs'
@@ -669,6 +669,36 @@ test('an agent on the API adds a picture as a suggestion, and a note that is not
   w.deps.photoAllowed = () => false
   await assert.rejects(w.registry.run(agent, 'slates.addPicture', { shareId: 'demo', pictureId: CREDIT.id }))
   assert.equal(w.removed.length, 1)
+})
+
+const written = (letters) => 'The house stands by a river. '.repeat(Math.ceil(letters / 29)).slice(0, letters)
+
+test('a picture with more than 20,000 letters written about it is not offered, by a search or by its id: they are all read, or none', async () => {
+  assert.equal(MOST_WRITTEN, 20_000)
+  const w = world({ aic: [
+    aicWork(1, 'Lighthouse', { description: written(19_000) }),
+    aicWork(2, 'Lighthouse', { description: written(20_000) }),
+    aicWork(3, 'Lighthouse', { subject_titles: Array(2001).fill('lighthouse') }),
+    aicWork(4, 'Lighthouse', { alt_titles: [written(10_000)], thumbnail: { width: 3000, height: 2000, alt_text: written(10_000) } }),
+    aicWork(5, 'Lighthouse', { description: `${written(19_000)} A nude stands by the door.` }),
+    aicWork(6, 'Lighthouse', { description: `${written(4_000_000)} A nude stands by the door.` }),
+  ] })
+  assert.deepEqual((await w.search.search({ query: 'lighthouse' })).records.map((r) => r.id), ['aic:1'])
+  assert.equal((await w.search.take('aic:1')).credit.id, 'aic:1')
+  for (const id of ['aic:2', 'aic:3', 'aic:4', 'aic:5', 'aic:6']) await assert.rejects(w.search.take(id), { code: 'invalid', message: GONE }, id)
+})
+
+test('an answer full of long descriptions does not hold the server: others are answered between two pictures', async () => {
+  const w = world({ aic: Array.from({ length: 40 }, (_, i) => aicWork(i + 1, 'Lighthouse', { subject_titles: ['lighthouses'], classification_titles: ['painting'], description: written(19_000) })) }) // (a painting's text is read the longest)
+  let longest = 0, on = true, before = process.cpuUsage()
+  // (its own work between two looks, however busy the machine is)
+  const look = () => { const { user, system } = process.cpuUsage(before); longest = Math.max(longest, (user + system) / 1000); before = process.cpuUsage(); if (on) setImmediate(look) }
+  setImmediate(look)
+  const { records } = await w.search.search({ query: 'lighthouse' })
+  on = false
+  look() // (what ran since the last look: without a pause, all of it)
+  assert.ok(records.length > 0)
+  assert.ok(longest < 150, `held for ${Math.round(longest)} ms of work`)
 })
 
 test('what a collection writes is read once from left to right, however long, and an ordinary text as before', () => {

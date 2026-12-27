@@ -25,6 +25,7 @@ import { ARTICLES, findArticles } from './articles.mjs'
 import { MUSEUM_NOTICE, OPENVERSE_NOTICE, SOURCES } from './sources.mjs'
 import { ANY_KIND, askedKinds, heldById, mayGoOutUnasked, mayShow, unsafeSearch } from './safety.mjs'
 import { foldWords, mayGoOut, plainText, relevance, searchWords, thingAsked } from './words.mjs'
+import { turns as shortTurns } from '../common/turns.mjs'
 
 export const PICTURE_SEARCH_LIMITS = Object.freeze({
   keepMs: 60 * 60 * 1000,
@@ -80,6 +81,12 @@ export const GONE = 'That picture is no longer offered by its collection. Pick a
 // How much of a search a picture's own words must say: both of two words, two of three. Less shows things nobody asked for
 // ("team meeting" is not The Meeting of Abraham and Melchizedek); an empty answer that suggests a plainer word is better.
 const MOST = 0.6
+// The letters of all a collection writes about one picture. safety.mjs reads every one of them, so a picture with more is not
+// offered: reading only the first part could miss what must never be shown, and reading all of it would hold the server.
+export const MOST_WRITTEN = 20_000
+const written = ({ title, by, alt, about, labels, words, titles, tags }) =>
+  [title, by, alt, about, labels, words, titles, tags].flat().reduce((sum, text) => sum + (text?.length ?? 0), 0)
+const offered = (record, opts) => written(record) <= MOST_WRITTEN && mayShow(record, opts)
 
 // Openverse answers 406 to a request for its small pictures that takes images alone; what comes is checked either way.
 const PICTURE = 'image/*,*/*;q=0.8'
@@ -327,14 +334,21 @@ export function createPictureSearch(deps, given = PICTURE_SEARCH_LIMITS) {
     let notAsked = 0
     const list = searched({ careful })
     const asked = careful ? undefined : askedKinds(query)
-    const good = (records) => records.filter((record) => mayShow(record, { careful, asked }))
-      .map((record) => ({ record, ...relevance(words, record) }))
-      .filter(({ all }) => (strict ? all === 1 : all >= MOST))
-      .sort((a, b) => b.all - a.all || b.title - a.title)
+    // (other requests are answered between two pictures: an answer may hold fifty)
+    const good = async (records) => {
+      const pause = shortTurns()
+      const kept = []
+      for (const record of records) {
+        if (offered(record, { careful, asked })) kept.push({ record, ...relevance(words, record) })
+        await pause()
+      }
+      return kept.filter(({ all }) => (strict ? all === 1 : all >= MOST))
+        .sort((a, b) => b.all - a.all || b.title - a.title)
+    }
     let first
     const oneIsEnough = new Promise((resolve) => { first = resolve })
-    const all = Promise.all(list.map((source) => recordsFrom(source, query, words, signal).then((records) => {
-      const lane = good(records)
+    const all = Promise.all(list.map((source) => recordsFrom(source, query, words, signal).then(async (records) => {
+      const lane = await good(records)
       lanes.set(source.key, lane)
       if (!records.partial) whole += 1
       else if (records.partial.ours) notAsked += 1
@@ -503,7 +517,7 @@ export function createPictureSearch(deps, given = PICTURE_SEARCH_LIMITS) {
       }
       // a person picks from what their search showed: sculpture was asked for there, or it was not on the page
       // (an article's picture was judged with its article, and only what this server found itself is known here)
-      if (!record || (source !== ARTICLES && !mayShow(record, { careful, asked: ANY_KIND }))) throw new PictureRefused('invalid', GONE)
+      if (!record || (source !== ARTICLES && !offered(record, { careful, asked: ANY_KIND }))) throw new PictureRefused('invalid', GONE)
       const credit = creditOf(record)
       let unusable = false
       for (const { url, hosts, bearer } of [{ url: record.image, hosts: record.hosts }, { url: record.fallback, hosts: record.fallbackHosts ?? record.hosts, bearer: record.bearer }].filter(({ url: at }) => at)) {
