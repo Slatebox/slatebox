@@ -140,7 +140,7 @@ process.stdin.on('end', async () => {
       ? await pipeline.flatten({ background: opts.background || '#ffffff' }).jpeg({ quality: opts.jpeg, mozjpeg: false }).toBuffer()
       : await pipeline.png({ compressionLevel: opts.compressionLevel }).toBuffer()
     if (looking) look()
-    const head = Buffer.from(JSON.stringify({ width: meta.width, height: meta.height, ...(opts.raw && { bytes: png.length }) }) + '\\n')
+    const head = Buffer.from(JSON.stringify({ width: meta.width, height: meta.height, bytes: png.length }) + '\\n')
     process.stdout.write(Buffer.concat([head, png]), () => process.exit(0))
   } catch (error) {
     process.stderr.write(String((error && error.message) || error).slice(0, 500))
@@ -157,7 +157,7 @@ export function renderInChild(svg, opts, timeoutMs, most) {
   return new Promise((resolve, reject) => {
     const child = startSharp(CHILD, { heapMB: 256, most, over: OVER_BYTES, args: [JSON.stringify({ ...opts, data: dataLimit(most) })], env: { ...fontEnv(), ...LEAN }, stdio: ['pipe', 'pipe', 'pipe'] })
     const out = []
-    let outBytes = 0, about = null, dots = null, filled = 0
+    let outBytes = 0, about = null, png = null, filled = 0
     let err = ''
     let settled = false
     const finish = (error, value) => {
@@ -173,15 +173,22 @@ export function renderInChild(svg, opts, timeoutMs, most) {
     child.stdout.on('data', (chunk) => {
       outBytes += chunk.length
       if (outBytes > MAX_OUTPUT_BYTES) return finish(new SvgRenderError('too-large', 'That image is too large to draw.'))
-      // (dots are many and pass by in their thousands: they go straight to their place, and nothing is held twice)
-      if (dots) { filled += chunk.copy(dots, filled); return }
-      out.push(chunk)
-      if (!opts.raw || out.length > 1) return
-      const newline = chunk.indexOf(10)
-      try { about = JSON.parse(chunk.subarray(0, newline).toString('utf8')) } catch { return }
-      if (!(about.bytes > 0 && about.bytes <= MAX_OUTPUT_BYTES)) return
-      // (a buffer that may be resized is given back to the system as soon as nobody holds it; others of this size stay with the process for minutes)
-      dots = new Uint8Array(new ArrayBuffer(about.bytes, { maxByteLength: about.bytes }), 0, about.bytes); filled = chunk.copy(dots, 0, newline + 1)
+      // (the picture goes straight to its place as it comes, and nothing is held twice)
+      if (png) filled += chunk.copy(png, filled)
+      else {
+        out.push(chunk)
+        const head = out.length > 1 ? Buffer.concat(out) : chunk, newline = head.indexOf(10)
+        if (newline < 0) return
+        try { about = JSON.parse(head.subarray(0, newline).toString('utf8')) } catch { about = null }
+        if (!(about?.bytes > 0 && about.bytes <= MAX_OUTPUT_BYTES)) return finish(new SvgRenderError('failed', 'The image renderer gave no answer.'))
+        // (dots are many: a buffer that may be resized is given back to the system as soon as nobody holds it, others of this size stay with the process for minutes)
+        png = opts.raw ? new Uint8Array(new ArrayBuffer(about.bytes, { maxByteLength: about.bytes }), 0, about.bytes) : Buffer.allocUnsafeSlow(about.bytes)
+        filled = head.copy(png, 0, newline + 1)
+      }
+      if (filled < about.bytes) return
+      // All of it is here. Now and then the process, done, does not come to its end: it is not waited for.
+      finish(null, { png, width: about.width, height: about.height })
+      child.kill('SIGKILL')
     })
     child.stderr.on('data', (chunk) => { err = (err + chunk).slice(-1000) })
     child.on('error', (error) => finish(new SvgRenderError('failed', error.message)))
@@ -193,16 +200,7 @@ export function renderInChild(svg, opts, timeoutMs, most) {
       // it is an SVG, but drawing it took more than the process may have
       if (code === 3 || signal) return finish(spent())
       if (code !== 0) return finish(new SvgRenderError('invalid', `That image could not be drawn${err ? `: ${err.trim()}` : '.'}`))
-      if (dots) return finish(filled === dots.length ? null : new SvgRenderError('failed', 'The image renderer gave no answer.'), { png: dots, width: about.width, height: about.height })
-      const all = Buffer.concat(out)
-      const newline = all.indexOf(10)
-      if (newline < 0) return finish(new SvgRenderError('failed', 'The image renderer gave no answer.'))
-      try {
-        const meta = JSON.parse(all.subarray(0, newline).toString('utf8'))
-        finish(null, { png: all.subarray(newline + 1), width: meta.width, height: meta.height })
-      } catch (error) {
-        finish(new SvgRenderError('failed', error.message))
-      }
+      finish(new SvgRenderError('failed', 'The image renderer gave no answer.'))
     })
     child.stdin.on('error', () => {}) // the child may be killed before it has read everything
     child.stdin.end(Buffer.isBuffer(svg) ? svg : Buffer.from(String(svg), 'utf8'))

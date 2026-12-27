@@ -3,7 +3,10 @@
 // Run: node --test scripts/svg-pictures.test.mjs
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 import { renderSvgToPng } from '../web/app/server/common/render-svg.mjs'
 import { DATA_LIMIT_MB } from '../web/app/server/common/sharp-process.mjs'
@@ -96,6 +99,20 @@ test('ten SVG files one person drops at once all arrive; past that, and for one 
   const logo = (i) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="${i + 1}"/></svg>`)
   const got = await Promise.allSettled(Array.from({ length: 12 }, (_, i) => classifyUpload(logo(i), 'logo.svg', { who: 'ann' })))
   assert.deepEqual(got.map((one) => one.value?.type ?? one.reason.code), [...Array(10).fill('image/png'), 'busy', 'busy'])
+})
+
+test('a picture counts as soon as all of it is here: a process that is done and does not end is not waited for', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'never-ends-')), node = process.execPath
+  writeFileSync(join(dir, 'stay.cjs'), 'process.exit = () => { setInterval(() => {}, 1000) }')
+  writeFileSync(join(dir, 'node.sh'), `#!/bin/sh\nexec "${node}" --require "${join(dir, 'stay.cjs')}" "$@"\n`, { mode: 0o755 })
+  process.execPath = join(dir, 'node.sh')
+  try {
+    for (const raw of [false, true]) {
+      const { png, width, height } = await renderSvgToPng('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="300" height="200" fill="#c02040"/></svg>', { density: 72, raw, background: '#ffffff', timeoutMs: 15_000 })
+      const dots = raw ? png : await sharp(png).removeAlpha().raw().toBuffer()
+      assert.deepEqual([width, height, dots.length, ...dots.subarray(-3)], [300, 200, 180_000, 0xc0, 0x20, 0x40])
+    }
+  } finally { process.execPath = node; rmSync(dir, { recursive: true, force: true }) }
 })
 
 test('the process that draws has a limit on its memory that the system keeps', { skip: process.platform === 'linux' ? false : 'the system here does not keep it (Linux does)' }, async () => {
