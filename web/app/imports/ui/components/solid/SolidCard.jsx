@@ -3,7 +3,7 @@
 // and in a phone's foot, where a slider takes the place of small handles.
 import React, { useId, useState } from 'react'
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore'
-import { boxPlan, fieldPlan, formPlan, keepsWords, kindPlan, lengthWords, offered, real } from '../../../api/common/solids/page.mjs'
+import { boxPlan, fieldPlan, formPlan, formWords, kindPlan, lengthWords, offered, real, shapeGroups } from '../../../api/common/solids/page.mjs'
 import { plainBackground } from '../../../api/common/svg-values.mjs'
 import LengthBox, { slideOf } from './LengthBox'
 
@@ -40,8 +40,10 @@ function Field({ label, children, about, onAutomatic }) {
   )
 }
 
-/** Its body and surface: two lists of one size, side by side. stands: its body is one that files have too; keeps: why it has none. */
-function FormChoice({ form, stands, keeps, onPlan }) {
+const options = (list) => list.map(([word, said]) => <option key={word} value={word}>{said}</option>)
+/** Its body and surface: two lists of one size, side by side, and right under them what is not to be seen here. */
+function FormChoice({ card, onPlan }) {
+  const { form } = card
   return (
     <div className="sb-solid-form" role="group" aria-label="Shape and surface">
       {[['body', 'Shape'], ['surface', 'Surface']].map(([part, label]) => (
@@ -49,11 +51,11 @@ function FormChoice({ form, stands, keeps, onPlan }) {
           <select value={form[part] === undefined ? 'mixed' : form[part] ?? ''} onChange={(event) => onPlan(formPlan(form, part, event.target.value || null))}>
             {form[part] === undefined && <option value="mixed" disabled>Mixed</option>}
             <option value="">Automatic</option>
-            {offered(part, form[part]).map(([word, said]) => <option key={word} value={word}>{said}</option>)}
+            {part === 'body' ? shapeGroups(form.body).map(([name, list]) => <optgroup key={name} label={name}>{options(list)}</optgroup>) : options(offered(part, form[part]))}
           </select>
         </label>
       ))}
-      <p className="sb-solid-line">{keeps ? keepsWords(keeps) : stands ? 'Files hold this shape. Its surface shows when you present in 3D.' : 'Shown when you present in 3D. Files keep the flat outline.'}</p>
+      <div role="status">{formWords(card).map(({ text, now }) => <p key={text} className="sb-solid-line" data-now={now ? '' : undefined}>{text}</p>)}</div>
     </div>
   )
 }
@@ -120,7 +122,7 @@ export default function SolidCard({ card, space, editable, phone = false, title 
           {!card.depth.through && <button type="button" className="sb-solid-auto" onClick={() => set('depth')(null)}>All the way through</button>}
         </Field>
       )}
-      {kind === 'add' && <FormChoice form={card.form} stands={card.stands} keeps={card.keeps} onPlan={onPlan} />}
+      {kind === 'add' && <FormChoice card={card} onPlan={onPlan} />}
       {kind === 'flat' && <p className="sb-solid-line">It stays drawn on top, and is left out of files.</p>}
 
       {place && !phone && ids.length === 1 && card.width !== null && kind !== 'mixed' && <>

@@ -73,6 +73,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
   "Swap it for another", said about a photo, replaces that photo now; it used to add one more on top.
 - **Before and After, beside Keep.** When the agent proposes a change to what is on a slate, the canvas shows it in place, one switch
   shows the slate as it was, and a line or two say what changes.
+- **Glass, metal, glossy and glowing notes show in 3D right away.** A surface you choose under **Surface** changes the note in 3D as soon
+  as you choose it, on a computer and on a phone. Before, it showed only when you presented. You see through glass, and its words stay
+  readable, also when you present. GLB and USDZ files keep the surface; files to print or cut are the same as before. The list under
+  **Shape** now says which shapes show only when presenting, and on a phone the note you choose moves up from under its card.
 - **A presentation gets pictures only when you ask for them.** An agent could look for photos, or make some, for steps nobody wanted a
   picture on. Now it does so when you say it, such as "add photos to steps 2 to 5", and "no pictures" always holds.
 - **Taking back a synced or imported diagram gives back everything.** An agent can undo its own diagram import in one step, and every note

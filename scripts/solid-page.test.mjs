@@ -744,3 +744,31 @@ test('a long text on a note is read once from left to right, and an ordinary one
   const from = performance.now(); plain('<'.repeat(80000)); assert.ok(performance.now() - from < 500)
   assert.equal(plain('<b>Lid</b><br>12&nbsp;cm <i>wide</i>'), 'Lid 12&nbsp;cm wide')
 })
+
+test('the card names every shape it offers: those that stand on the slate and in files, and those that only show when presenting', async () => {
+  const { FORM_LISTS, formWords, shapeGroups } = await import('../web/app/imports/api/common/solids/page.mjs')
+  const [[here, stand], [later, talk]] = shapeGroups(null)
+  assert.deepEqual([here, stand.map(([, said]) => said), later, talk.map(([, said]) => said)], ['In 3D and in files', ['Flat outline', 'Cylinder', 'Box'], 'Only when presenting', ['Rounded', 'Ball', 'Gem', 'Pillow', 'Paper', 'Panel', 'Relief']])
+  assert.deepEqual(stand.concat(talk), offered('body'), 'the same words, none twice and none lost')
+  assert.ok(shapeGroups('drum')[1][1].some(([word]) => word === 'drum'), 'the older word, where a note has it')
+  const say = (body, surface = null, more = {}) => formWords({ form: { body, surface }, stands: null, keeps: null, ...more })
+  assert.deepEqual([say(null), say('slab', 'matte'), say(undefined, undefined)], [[], [], []], 'nothing to excuse where it is seen as chosen, and nothing said of notes that differ')
+  for (const word of Object.keys(FORM_LISTS.body)) {
+    const stands = ['cylinder', 'box'].includes(word) ? word : null, [first] = say(word, null, { stands })
+    assert.equal(Boolean(first?.now), !stands && word !== 'slab', word)
+  }
+  assert.deepEqual(say('ball', 'glass'), [{ text: 'Ball shows when you present. In 3D and in files it stays flat.', now: true }, { text: 'Print and cutting files leave the surface out. GLB and USDZ keep it.', now: false }])
+  assert.equal(say('drum', null, { stands: 'cylinder' })[0].text, 'Drum shows when you present. In 3D and in files it stays a cylinder.')
+})
+
+test('what 3D and files make of each shape is what the card says of it', async () => {
+  const { solidEngine } = await import('slateboxjs/solid'), engine = solidEngine({}), { shapeGroups } = await import('../web/app/imports/api/common/solids/page.mjs')
+  const [[, stand], [, talk]] = shapeGroups('drum'), words = [...stand, ...talk].map(([word]) => word)
+  const slate = stored(...words.flatMap((word, i) => [note(word, 200 * i, 0, 120, 100, { solidForm: `${word} glass` })])), { parts } = await engine.build({ slate })
+  for (const word of words) {
+    const part = parts.find(({ id }) => id === word)
+    assert.equal(part.body?.kind ?? null, ['cylinder', 'box'].includes(word) ? word : null, word)
+    assert.equal(part.surface, 'glass', 'and its surface is seen whatever its shape')
+  }
+  engine.destroy()
+})

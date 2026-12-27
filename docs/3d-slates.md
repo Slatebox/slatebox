@@ -22,7 +22,7 @@ A note with a fill color stands up as a flat part with a thickness: its outline,
 
 A note that is drawn as a cylinder (Database, Search index, Cache, Persistent volume, Data store) or as a box (Deployment node) stands as one, in the view and in every file: a cylinder is as wide as the short side of its drawing, and as high as the drawing shows it. Its diameter and its height are in the 3D card. A note you let go on it lies on its lid, and its name takes the room that is left there; with no room to read it, the name stands over it. On a slate that already has a real size it keeps its flat outline, and so does one with a hole or notes that go past its round foot, or one that lies as an icon on its own group. **Shape: Cylinder** or **Box** in the 3D card stands it up, and any other note can have them too. **Flat outline** lays it flat again. What stands when a slate gets its real size goes on standing: it is written down as chosen.
 
-An SVG drawing is flat art with a thickness, from every side: it does not become a round model. In a file, a circle is a disc. The other choices under **Shape** (a ball, a dome) and every **Surface** (glass, metal) are a look for [presenting](3d.md#bodies) and change no file.
+An SVG drawing is flat art with a thickness, from every side: it does not become a round model. In a file, a circle is a disc. The other choices under **Shape** (a ball, a gem, rounded, pillow) are a look for [presenting](3d.md#bodies): the list keeps them apart, and in 3D and in files the note stays flat. A **Surface** (glossy, glass, metal, glowing) is seen in 3D as soon as it is chosen. It changes no shape: GLB and USDZ files carry it as how metallic, how rough, how clear and how bright the part is, and every other file is byte for byte the same without it.
 
 ## Files
 
@@ -34,8 +34,8 @@ An SVG drawing is flat art with a thickness, from every side: it does not become
 | True-size drawing | SVG in millimeters | Yes | Its size and outlines read back |
 | Color 3D print | 3MF | Yes | Read back by three's 3MF reader |
 | 3D print, one color | STL | Yes | Read back, closed and with the right volume |
-| Web or game | GLB | No | Khronos glTF validator |
-| iPhone and Mac | USDZ | No | Apple's usdchecker, with its AR rules |
+| Web or game | GLB, keeps the surface | No | Khronos glTF validator |
+| iPhone and Mac | USDZ, keeps the surface | No | Apple's usdchecker, with its AR rules |
 | Older 3D tools | OBJ, a zip | No | Read back with its colors |
 
 Only what is in the last column has been done. When a file has been opened by hand in a named program, add the program, its version and the date to this table; until then no page names a program that opens it.

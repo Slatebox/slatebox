@@ -49,7 +49,10 @@ html[data-sb-solid] .sb-solid-host { pointer-events: auto; }
 .sb-solid-form label { display: grid; gap: 4px; min-width: 0; font-size: 12px; color: var(--sb-secondary-ink); }
 .sb-solid-form select { width: 100%; min-width: 0; height: 34px; box-sizing: border-box; padding: 0 8px; border: 1px solid var(--sb-edge); border-radius: 9px; background: var(--sb-surface); color: var(--sb-ink); font: 600 13px/1 'Manrope', system-ui, sans-serif; cursor: pointer; }
 .sb-solid-form select:focus-visible { outline: 2px solid var(--sb-focus); outline-offset: 1px; }
-.sb-solid-form .sb-solid-line { grid-column: 1 / -1; margin: 0; }
+.sb-solid-form [role=status] { grid-column: 1 / -1; display: grid; gap: 4px; }
+.sb-solid-form [role=status]:empty { margin-top: -6px; }
+.sb-solid-form .sb-solid-line { margin: 0; }
+.sb-solid-form .sb-solid-line[data-now] { color: var(--sb-ink); font-weight: 600; }
 .sb-solid-card[data-phone] .sb-solid-form select { height: 44px; font-size: 16px; }
 .sb-solid-auto { appearance: none; border: 0; padding: 0; background: transparent; color: var(--sb-ink); font: 600 12px/1.6 'Manrope', system-ui, sans-serif; text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--sb-edge); cursor: pointer; }
 .sb-length { position: relative; display: flex; min-width: 0; width: 100%; align-items: center; height: 34px; box-sizing: border-box; border: 1px solid var(--sb-edge); border-radius: 9px; background: var(--sb-surface); }

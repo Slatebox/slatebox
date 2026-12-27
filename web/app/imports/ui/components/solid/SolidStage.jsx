@@ -166,6 +166,18 @@ export default function SolidStage({ slate, frame, feed, editable, canExport, co
   const checkView = open === 'check' && <SolidCheck engine={solidEngine()} slate={() => session.current?.slate()} known={known} editable={editable} canExport={canExport} copyable={copyable}
     onShow={showNotes} onPlan={edit} onSize={() => setOpen('size')} onDownload={() => { setOpen(null); setOutput('solids') }} />
 
+  // On a phone the card lies over the foot of the slate: the chosen note comes up from under it, or what is chosen for
+  // it on the card could not be seen. (Held sideways it takes most of the height, and there is no room above it to move to.)
+  const footed = Boolean(settled && phone && !open && cardView)
+  useEffect(() => {
+    const view = session.current?.view, foot = footed && stage.current?.querySelector(':scope > .sb-solid-foot')
+    if (!foot || !view?.setCover || typeof ResizeObserver === 'undefined') return undefined
+    const tell = () => { const over = stage.current?.getBoundingClientRect(), at = foot.getBoundingClientRect(); view.setCover(over && at.top - over.top > over.height * 0.3 ? Math.round(over.bottom - at.top) : 0) }
+    const seen = new ResizeObserver(tell)
+    seen.observe(foot)
+    return () => { seen.disconnect(); view.setCover(0) }
+  }, [footed, key])
+
   return (
     <div className="sb-solid-stage" ref={stage} tabIndex={-1} data-settled={settled ? '' : undefined} data-phone={phone ? '' : undefined} data-card={settled && cardView && !open ? '' : undefined} onKeyDown={keys} onPointerDownCapture={(event) => pressed(event.currentTarget, event)}>
       <div ref={host} className="sb-solid-host" />

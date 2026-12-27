@@ -163,7 +163,8 @@ export function touching(notes) {
 
 /**
  * By part: the engine's words, and what the page calls each. The last part (whether it gets up) is chat's to choose. A
- * flat outline, a cylinder and a box are so on the slate and in files; the other bodies, and every surface, in a talk.
+ * flat outline, a cylinder and a box are so on the slate and in files; the other bodies in a talk. Every surface is seen on
+ * the slate and in a talk, and is in GLB and USDZ files.
  * drum is a talk's too: the older word for a cylinder, offered no more. Files of the notes that have it stay as they were.
  */
 export const FORM_LISTS = Object.freeze({
@@ -176,6 +177,22 @@ export const offered = (part, now) => Object.entries(FORM_LISTS[part]).filter(([
 const KEEPS_SAYS = { size: 'the slate has a real size', hole: 'a hole goes past its round foot', card: 'other notes lie on it, or it lies on its own group' }
 /** Why a drawn cylinder or box lies flat, and what stands it up. */
 export const keepsWords = ({ kind, why }) => `Drawn as a ${kind}, but flat because ${KEEPS_SAYS[why]}. Choose ${FORM_LISTS.body[kind]} to stand it up.`
+/** The shapes a note has on the slate and in files. */
+const STAND = ['slab', 'cylinder', 'box']
+/** The shapes a card offers, under what each is for: [name, [[word, said]]]. */
+export function shapeGroups(now) {
+  const all = offered('body', now)
+  return [['In 3D and in files', all.filter(([word]) => STAND.includes(word))], ['Only when presenting', all.filter(([word]) => !STAND.includes(word))]]
+}
+/** What is said right under the two lists, in the order it matters: { text, now }, now: it is about what was just chosen. */
+export function formWords({ form, stands, keeps }) {
+  const lines = [], add = (text, now = false) => lines.push({ text, now }), talk = Boolean(form.body) && !STAND.includes(form.body)
+  if (talk) add(`${FORM_LISTS.body[form.body]} shows when you present. In 3D and in files it stays ${stands ? `a ${stands}` : 'flat'}.`, true)
+  if (keeps) add(keepsWords(keeps))
+  else if (stands && !talk) add('Files hold this shape.')
+  if (form.surface && form.surface !== 'matte') add('Print and cutting files leave the surface out. GLB and USDZ keep it.')
+  return lines
+}
 const FORM_SAYS = { body: 'Choose its shape in 3D', surface: 'Choose what it is made of in 3D' }
 /** What notes have of each part: { each: [{ id, words }], body, surface, pose }, a part null when automatic and undefined when they differ. */
 export function formOf(notes) {
