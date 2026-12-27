@@ -217,7 +217,7 @@ export async function playedDeckOf(deps, shareId, principal, slate, { withSteps 
   const own = await deps.latestPresentation?.(shareId, principal.userId, ...(withSteps ? [{ withSteps }] : []))
   if (plays(own)) return own
   // (as it is read now, without what the slate's boards hide by now; the published talk itself stays as it is)
-  const asPublished = await deps.publishedPresentation?.(shareId, ...(withSteps ? [{ withSteps }] : [])), published = asPublished && deps.shownToReaders ? await deps.shownToReaders(asPublished) : asPublished
+  const asPublished = await deps.publishedPresentation?.(shareId, ...(withSteps ? [{ withSteps }] : [])), published = asPublished && deps.shownToReaders ? await deps.shownToReaders(asPublished, principal.userId) : asPublished
   if (published && Array.isArray(published.viewpoints) && plays(published)) {
     const author = published.userId
     if (publishedByEditor(published) || (author && slate?.userId === author)) return published

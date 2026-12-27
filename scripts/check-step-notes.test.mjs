@@ -31,12 +31,18 @@ const { readZip } = await import('../web/app/server/diagram-import/zip.mjs')
 const { db } = meteor
 // where the check's chips lie on the stored slate: in the tray, or (check-step-tried.test.mjs) where its author's own try left them
 const LIE = globalThis.chipsLieIn ?? 'tray'
+// whether the quiz is no step of its project's course: somebody only shared it (shared-quiz-notes.test.mjs)
+const ALONE = globalThis.quizAlone === true
+// a presentation that somebody who may edit a shared quiz makes of it says what they see: the notes too, once its board counts as answered
+const EDITOR_SAYS = ALONE && LIE === 'yes'
 const WORD = /quokka|zanzibar|giraffe|tripled after/i
 const board = (more = {}) => ({ version: 1, title: 'Guess', lanes: ['tray', 'yes', 'no'].map((id) => ({ id, label: id })), cards: ['chip', 'chip2'].map((id) => ({ id, label: id, laneId: LIE })),
   quiz: { mode: 'practice', tray: 'tray', questions: [{ qid: 'q', prompt: 'Well?', lanes: ['yes', 'no'], cards: ['chip', 'chip2'] }] },
   behaviour: { version: 1, rev: 1, rules: [
     { id: 'a', kind: 'answer', on: true, severity: 'warn', set: { by: 'own', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, questions: [{ qid: 'q', type: 'match', keyRef: 'k1' }] },
     { id: 'r', kind: 'reveal', on: true, severity: 'warn', set: { by: 'own', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, after: 'all-placed', notes: ['answer'], ...more }] } })
+// the same board with nothing on it that somebody answers for themselves: where its cards lie is everybody's
+const plain = () => { const { behaviour, ...rest } = board(); return { ...rest, behaviour: { ...behaviour, rules: behaviour.rules.slice(1) } } }
 const line = (id, parentId, childId, label) => ({ id, parentId, childId, label })
 const note = (id, text, associations = [], more = {}) => ({ options: { id, text, xPos: 0, yPos: 0, width: 200, height: 80, ...more }, relationships: { associations } })
 const nodes = () => [note('intro', 'Your turn', [line('l1', 'intro', 'answer', 'zanzibar line'), line('l2', 'intro', 'two', 'plain line')]), note('two', 'Second'), note('answer', 'Quokka sales tripled after the merger'),
@@ -49,11 +55,11 @@ before(async () => {
   await db.permissions.insertOne({ _id: 'p1', userId: 'owner', orgId: 'A', claimId: 'admin' })
   const person = (_id, more = {}) => ({ _id, orgId: 'A', teams: [{ orgId: 'A', via: 'invite' }], isAnonymous: false, emails: [{ address: `${_id}@x.example`, verified: true }], profile: { firstName: _id }, ...more })
   await db.users.insertMany([person('owner'), person('learner'), person('other'), person('editor'), { _id: 'gus', isAnonymous: true, profile: {} }])
-  const path = [{ stepId: 'one', kind: 'read', slateId: 'lesson', title: 'Read' }, { stepId: 'two', kind: 'check', slateId: 'quiz', title: 'Check', required: true }]
+  const path = [{ stepId: 'one', kind: 'read', slateId: 'lesson', title: 'Read' }, ...(ALONE ? [] : [{ stepId: 'two', kind: 'check', slateId: 'quiz', title: 'Check', required: true }])]
   await db.projects.insertMany([{ _id: 'drive', rootId: 'drive', parentId: null, ownerId: 'owner', orgId: null, name: 'Course', course: { title: 'Course', path } }, { _id: 'folder', rootId: 'drive', parentId: 'drive', ownerId: 'owner', name: 'Unit' },
     { _id: 'elsewhere', rootId: 'elsewhere', parentId: null, ownerId: 'owner', orgId: null, name: 'Other' }])
   await db.projectAccess.insertMany([{ _id: 'pl', projectId: 'drive', kind: 'link', role: 'viewer', accessKey: 'viewkey-0001' }, ...[['learner', 'viewer'], ['other', 'commenter'], ['editor', 'editor']].map(([userId, role]) => ({ _id: `p-${userId}`, projectId: 'drive', kind: 'user', userId, role }))])
-  await db.slates.insertMany([stored('quiz', { projectId: 'folder' }), stored('lesson', { projectId: 'drive' })])
+  await db.slates.insertMany([stored('quiz', { projectId: 'folder' }), stored('lesson', { projectId: 'drive', creative: { revision: 1, model: { kind: 'workshop', version: 1, workshop: plain() } } })])
   await db.comments.insertMany([{ _id: 'c1', slateId: 'quiz', nodeId: 'answer', text: 'giraffe words', timestamp: 1, createdByUserId: 'owner', createdByUserName: 'Ada' }, { _id: 'c2', slateId: 'quiz', nodeId: 'two', text: 'fine words', timestamp: 2, createdByUserId: 'owner', createdByUserName: 'Ada' }])
 })
 const as = (userId) => ({ userId, connection: { id: `c-${userId}`, clientAddress: '127.0.0.1' } })
@@ -72,7 +78,7 @@ const agentOf = async (userId) => {
 const all = ['chip', 'chip2'].map((cardId, index) => ({ cardId, laneId: 'yes', index }))
 
 test('whoever takes the check opens it without the notes, their lines and what a style wrote out of them', async () => {
-  for (const [who, more, level] of [['learner', {}, 'READ'], ['learner', { learn: 'drive' }, 'READ'], ['other', {}, 'COMMENT'], ['gus', { projectKey: 'viewkey-0001' }, 'READ'], [null, { projectKey: 'viewkey-0001' }, 'READ'], ['editor', { learn: 'drive' }, 'COMMENT'], ['owner', { learn: 'drive' }, 'COMMENT']]) {
+  for (const [who, more, level] of [['learner', {}, 'READ'], ['learner', { learn: 'drive' }, 'READ'], ['other', {}, 'COMMENT'], ['gus', { projectKey: 'viewkey-0001' }, 'READ'], [null, { projectKey: 'viewkey-0001' }, 'READ'], ...(ALONE ? [] : [['editor', { learn: 'drive' }, 'COMMENT'], ['owner', { learn: 'drive' }, 'COMMENT']])]) {
     const answer = await open(who, more)
     assert.ok(!says(answer), `${who} ${JSON.stringify(more)}`)
     assert.equal(answer.accessLevel, level, `${who}`)
@@ -97,7 +103,7 @@ test('no seat in the live room for a page that lacks the notes, and one for ever
   const { Meteor } = await import('meteor/meteor'), had = { ...Meteor.settings }
   Object.assign(Meteor.settings, { slateboxAPI: { publicKey: 'pk', secretKey: 'relay-secret' }, public: { ...had.public, wsUrl: 'wss://relay.test' } })
   try {
-    for (const [who, more] of [['learner', {}], ['other', {}], ['gus', { projectKey: 'viewkey-0001' }], ['editor', { learn: 'drive' }]]) {
+    for (const [who, more] of [['learner', {}], ['other', {}], ['gus', { projectKey: 'viewkey-0001' }], ...(ALONE ? [] : [['editor', { learn: 'drive' }]])]) {
       for (const door of ['init', 'refresh']) {
         const answer = await meteor.call(`collaborators.${door}`, as(who), { shareId: 'sharequiz', routeKey: 'sharequiz', ...more })
         assert.equal(answer.relayCode, 'answer-first', `${who} ${door}`)
@@ -252,12 +258,12 @@ test('nor the slate a talk stands on in 3D, or what is planned for one from the 
     const planned = await meteor.call('presentations.analyze', as('owner'), { slate: { shareId: 'sharequiz', name: 'Check' }, presentationData })
     assert.ok(planned.viewpoints.length > 0)
     const kept = await db.slatePresentations.find({}).toArray()
-    assert.ok(!says([planned, kept]), 'the plan says them')
+    assert.equal(says([planned, kept]), EDITOR_SAYS, 'the plan says them')
     // one an agent, the API or the course builder asks for is planned from the slate as it is stored
     await db.slatePresentations.deleteMany({})
     const { row } = await createPresentationFor({ userId: 'owner', shareId: 'sharequiz' })
     assert.ok(row.viewpoints.length > 0); assert.match(JSON.stringify(row.presentationData), /Your turn/)
-    assert.ok(!says([row, await db.slatePresentations.find({}).toArray()]), 'one made for an agent says them')
+    assert.equal(says([row, await db.slatePresentations.find({}).toArray()]), EDITOR_SAYS, 'one made for an agent says them')
   } finally {
     if (was === undefined) delete process.env.SLATEBOX_3D; else process.env.SLATEBOX_3D = was
     await db.slatePresentations.deleteMany({})

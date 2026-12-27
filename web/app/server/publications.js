@@ -347,8 +347,8 @@ Meteor.publish(CONSTANTS.publications.comments, async function (filter) {
   const query = { slateId: filter.slateId }
   if (filter.nodeId) query.nodeId = filter.nodeId
   const cursor = Comments.find(query, { sort: { timestamp: -1 }, limit: publicationLimit('comments', filter.limit) })
-  // A course's knowledge check: no comment on a note this person still waits for (learn/check-copy.mjs), asked as the page opens.
-  const boards = slate.projectId ? await Slates.findOneAsync({ _id: slate._id }, { fields: { creative: 1, boards: 1, projectId: 1 } }) : null
+  // A quiz: no comment on a note this person still waits for (learn/check-copy.mjs), asked as the page opens.
+  const boards = await Slates.findOneAsync({ _id: slate._id }, { fields: { creative: 1, boards: 1, projectId: 1 } })
   const held = boards && await checkCopies.hiddenFrom(boards, await Meteor.users.findOneAsync(this.userId ?? '', { fields: { isAnonymous: 1 } }), { canEdit: () => canEditSlate(this.userId, slate, byLink) })
   return publishShownComments(this, { name: 'comments', cursor, follow: (again) => followReader(this, slate, commentsReader, again),
     ...(held && { mayShow: (row) => !held.has(row.nodeId) }) })

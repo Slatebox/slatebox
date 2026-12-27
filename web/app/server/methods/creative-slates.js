@@ -455,7 +455,7 @@ async function publishPresentationState(shareId, native, opts = null) {
       while (!stopped) {
         const pass = sequence
         const state = await resolve()
-        // (a course's knowledge check: as every learner starts it, never with the chips where its author left them)
+        // (a quiz: as everybody starts it, never with the chips where its author left them)
         if (state && !state.canEdit) state.slateBase = await checkCopies.start(state.slateBase)
         // the name a board keeps of this person here: their page draws a move anyway before the server has stored it
         const nameHere = !native && userId && state?.canEdit ? await nameShownOnBoard(userId, state.slateBase) : null

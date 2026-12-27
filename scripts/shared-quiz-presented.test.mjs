@@ -6,12 +6,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { applyPlacements } from 'slateboxjs/workshops/model'
 import { buildQuizBoard } from '../web/app/imports/api/common/learn/quiz.mjs'
-import { askedBoards, askedSlate, boardNotes } from '../web/app/imports/api/common/learn/asked-boards.mjs'
+import { askedBoards, askedSlate, boardNotes, withQuestions } from '../web/app/imports/api/common/learn/asked-boards.mjs'
 import { presentedSlateLayout, storedSlateLayout } from '../web/app/imports/api/common/slate-layout.mjs'
 import { slatePreview } from '../web/app/imports/api/common/slate-preview.mjs'
 import { lanesOnCanvas, lanesToDraw, presentedBoards, workshopScenes } from '../web/app/imports/ui/components/presentations/workshopScenes.mjs'
 import buildFallbackPresentation, { reconcileViewpoints } from '../web/app/imports/ui/components/presentations/buildFallbackPresentation.mjs'
 import { workshopDeck } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
+import { hideInFiles } from '../web/app/imports/ui/common/hiddenNotes.mjs'
+import { waitingOn } from '../web/app/imports/api/common/waiting-notes.mjs'
+import { stageCopy } from '../web/app/imports/ui/components/presentations/stageCopy.mjs'
 import { presentationNodeParts } from '../web/app/imports/ui/components/presentations/presentationRuntime.mjs'
 
 const PROMPTS = ['Which came first in the shop on Mill Street?', 'Who painted the door?', 'What was sold on the first day, before the baker had even found the key to the till, and who bought it?']
@@ -106,4 +109,20 @@ test('a board beside the quiz brings the place it stands at, so the presenter as
   assert.deepEqual(presentedBoards(record('main'), [record('b2')], [{ id: 'main', origin: { x: 0, y: 0 } }, { id: 'b2', origin: at }]).map(({ id, origin }) => [id, origin]), [['main', { x: 0, y: 0 }], ['b2', at]])
   assert.deepEqual(presentedBoards(record('main'), [record('b2')]).map((board) => Object.keys(board)), [['id', 'workshop'], ['id', 'workshop']])
   assert.equal(presentedBoards(record('main'), [], [{ id: 'main', origin: at }]), workshop, 'one board is its workshop, as it was')
+})
+
+test('a note the quiz keeps back until it is answered: none of its words are in what is presented before that', () => {
+  const reveal = { id: 'kept', kind: 'reveal', on: true, severity: 'warn', set: { by: 'own', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, after: 'answer', notes: ['why'] }
+  const quiz = { ...workshop, behaviour: { ...workshop.behaviour, rules: [...workshop.behaviour.rules, reveal] } }
+  const why = own('why', 1800, 40), map = own('map', 1800, 400); why.options.text = 'Quokka paint'; map.relationships.associations = [{ id: 'l', parentId: 'map', childId: 'why', label: 'quokka line' }]
+  const nodes = [why, map], live = { nodes: { allNodes: nodes, one: (id) => nodes.find((node) => node.options.id === id) }, options: {}, exportJSON: () => JSON.stringify({ options: { name: 'Quiz' }, nodes }) }
+  const drawn = () => JSON.stringify(withQuestions(JSON.parse(stageCopy(live)).nodes, [{ id: 'main', workshop: quiz, origin: { x: 40, y: 40 } }]))
+  assert.match(drawn(), /Quokka paint/, 'the drawing takes the notes of the slate')
+  const stop = hideInFiles(live, 'main', () => waitingOn(quiz))
+  assert.match(drawn(), /Who painted the door/); assert.match(drawn(), /"map"/)
+  assert.doesNotMatch(drawn(), /quokka/i, 'presented from the page')
+  stop()
+  // as a plan and a file are made of it without a page
+  const planned = JSON.stringify(presentedSlateLayout(slateOf({ nodes, creative: { revision: 1, model: { kind: 'workshop', workshop: quiz } } })))
+  assert.match(planned, /Who painted the door/); assert.doesNotMatch(planned, /quokka/i, 'planned on the server')
 })

@@ -122,7 +122,7 @@ async function publishedLook({ userId, slateShareId, presentation, presentationD
   if (!directed && hasOwnLook(presentation)) return null
   const { layout: planned } = sanitizeLayout(presentation.presentationData ?? presentationData)
   if (!planned) return null
-  const saved = await checkCopies.start(await Slates.findOneAsync({ shareId: slateShareId }, { fields: { ...HIDING_FIELDS, ...PLAYER_SLATE_FIELDS } }))
+  const saved = await checkCopies.startForEveryone(await Slates.findOneAsync({ shareId: slateShareId }, { fields: { ...HIDING_FIELDS, ...PLAYER_SLATE_FIELDS } }))
   // (a small talk plays its copy where 3D is on; a design's page does wherever the studio is)
   if (!directed && !solidsHere() && !(designHere() && saved?.nodes?.some((node) => node?.options?.page))) return null
   // The saved slate, when it has every note the deck shows; otherwise (an edit not saved yet) the
@@ -413,9 +413,9 @@ export async function deckGivenOut(row, { mayEdit = async () => false } = {}) {
   const { nodes: _nodes, ...light } = HIDING_FIELDS
   const boards = await checkCopies.start(await Slates.findOneAsync({ shareId: row.slateShareId }, { fields: light }))
   if (boards && !waitingNotes(boards).size) return row
-  const slate = boards && await hidingSlate(row.slateShareId)
+  const slate = boards && await checkCopies.start(await Slates.findOneAsync({ shareId: row.slateShareId }, { fields: HIDING_FIELDS }))
   if (!slate) return null // (deleted since)
-  if (!await checkCopies.keepsNotes(slate) && await mayEdit()) return row
+  if (!await checkCopies.onCourse(slate) && await mayEdit()) return row
   return deckForReader(row, slate)
 }
 
@@ -890,7 +890,13 @@ const asLayout = (stored) => { try { return typeof stored === 'string' ? JSON.pa
 const noteIds = (slate) => new Set((slate?.nodes || []).map((node) => String(node?.options?.id)))
 // (a course's knowledge check hides what it hides from a learner who starts it, for its author's own decks too: where the chips
 // lie on the author's slate says nothing. learn/check-copy.mjs)
-export const hidingSlate = async (shareId) => checkCopies.start(await Slates.findOneAsync({ shareId }, { fields: HIDING_FIELDS }))
+export const hidingSlate = async (shareId) => checkCopies.startForEveryone(await Slates.findOneAsync({ shareId }, { fields: HIDING_FIELDS }))
+/** The same slate as this person is given a deck of it that somebody published: a quiz on it as everybody starts it, unless they may edit the slate. */
+export async function hidingSlateFor(shareId, userId) {
+  const slate = await findSlate({ shareId })
+  if (slate && userId && await canEditSlate(userId, slate)) return hidingSlate(shareId)
+  return checkCopies.start(await Slates.findOneAsync({ shareId }, { fields: HIDING_FIELDS }))
+}
 const forgetHidden = async (shareId, kept, sent = null) => forgetHiddenOf(await hidingSlate(shareId), kept, sent)
 /** One slate's decks as they are shown or read now, unpublished ones too: without what its boards hide by now. Never what is saved. */
 // marked: for whoever edits them, each line left out says that it is hidden (hidden-lines.mjs)
@@ -1377,7 +1383,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
 
 // The layout the page sent, checked and capped, without the words of a note the stored slate's boards still hide.
 async function toPlan(raw, stored) {
-  const sent = sanitizeLayout(raw), hidden = waitingNotes(await checkCopies.start(stored))
+  const sent = sanitizeLayout(raw), hidden = waitingNotes(await checkCopies.startForEveryone(stored))
   if (!sent.layout || !hidden.size) return sent
   return { ...sent, layout: wordless(sent.layout, undrawnOf((await hidingSlate(stored.shareId))?.nodes, hidden, [sent.layout])) }
 }
@@ -1424,7 +1430,7 @@ export async function createPresentationFor({ userId, shareId, brief = '', style
   // (a course's check is planned as every learner starts it, wherever its author's own try left the chips: check-copy.mjs)
   const slate = content
     ? { _id: null, shareId: '', options: content.options, nodes: content.nodes }
-    : await checkCopies.start(await Slates.findOneAsync({ _id: stored._id }, { fields: { _id: 1, shareId: 1, projectId: 1, options: 1, nodes: 1, creative: 1, boards: 1 } }))
+    : await checkCopies.startForEveryone(await Slates.findOneAsync({ _id: stored._id }, { fields: { _id: 1, shareId: 1, projectId: 1, options: 1, nodes: 1, creative: 1, boards: 1 } }))
   const { layout, count, tooMany } = sanitizeLayout(presentedSlateLayout(slate))
   if (tooMany) return { tooMany: true, reason: TOO_MANY_NOTES }
   if (!count) return { empty: true, reason: EMPTY_SLATE }

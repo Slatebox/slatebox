@@ -336,11 +336,15 @@ const deps = (over = {}) => { const made = {}; return { made, resolveSlateForUse
   saveCore: { create: async ({ row }) => { made.row = row; return { revision: 1 } } }, copyPresentation: async (deck) => { made.deck = deck }, ...over } }
 const copyWith = async (all) => { const resource = await copySlate.load(person('eve'), { shareId: 'sc' }, { deps: all, inPage: true }); return copySlate.handler(person('eve'), { shareId: 'sc' }, { deps: all, now: () => 1, resource }) }
 
-test('a course\'s check is copied as every learner starts it, wherever its author\'s own try left the chips', async () => {
+test('a quiz is copied as everybody starts it, wherever its author\'s own try left the chips; any other board as it lies', async () => {
   const course = (path) => createCheckCopies({ driveOf: async () => ({ _id: 'course', course: { path } }), attempts: { mine: async () => [] }, principalOf: (user) => user })
-  const check = deps({ checkCopies: course([{ kind: 'check', slateId: 'c' }]) }), plain = deps({ checkCopies: course([{ kind: 'lesson', slateId: 'c' }]) })
-  assert.deepEqual((await copyWith(check)).warnings, [COPY_LEFT_OUT])
-  assert.equal(tells([check.made.row, check.made.deck]), false); assert.equal(check.made.row.creative.model.workshop.cards[0].laneId, 'tray')
+  const check = deps({ checkCopies: course([{ kind: 'check', slateId: 'c' }]) }), shared = deps({ checkCopies: course([{ kind: 'lesson', slateId: 'c' }]) })
+  const { slate } = await deps().resolveSlateForUser(), played = { ...slate, creative: { ...slate.creative, model: { ...slate.creative.model, workshop: board('yes') } } }
+  const plain = deps({ checkCopies: course([]), resolveSlateForUser: async () => ({ slate: played, canRead: true, canEdit: false }) })
+  for (const quiz of [check, shared]) {
+    assert.deepEqual((await copyWith(quiz)).warnings, [COPY_LEFT_OUT])
+    assert.equal(tells([quiz.made.row, quiz.made.deck]), false); assert.equal(quiz.made.row.creative.model.workshop.cards[0].laneId, 'tray')
+  }
   assert.equal((await copyWith(plain)).warnings, undefined); assert.equal(tells(plain.made.row), true)
 })
 
