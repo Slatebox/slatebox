@@ -1,16 +1,20 @@
 // The start conversation's switch (text-talk.mjs) over this server's settings and its Admin > AI.
 import { Meteor } from 'meteor/meteor'
-import { resolveRequestConnection } from '../methods/ai/ai-settings'
+import { resolveRequestConnection, surfaceOffFor } from '../methods/ai/ai-settings'
 import { snapshotHolder } from '../ai-control/index.mjs'
 import { meterOn } from '../metering/meteor'
 import { createTextTalk, textTalkSaid } from './text-talk.mjs'
+
+const FEATURE = 'start.interview'
 
 export const textTalk = createTextTalk({
   env: process.env,
   settings: Meteor.settings,
   // the server's own model, nobody's own key: asked as the interview asks (start/meteor.js modelMissing)
-  route: () => resolveRequestConnection({ feature: 'start.interview', userId: null, request: { tools: true } }),
-  guestsMay: meterOn,
+  route: () => resolveRequestConnection({ feature: FEATURE, userId: null, request: { tools: true } }),
+  guestsMay: () => meterOn(),
+  // asked as the first turn asks (interview surfaceOff), as a probe: nothing was stopped, so the team's log says nothing
+  blocked: async (userId) => Boolean(await surfaceOffFor({ feature: FEATURE, userId, probe: true })),
   generation: () => snapshotHolder.current().generation,
 })
 

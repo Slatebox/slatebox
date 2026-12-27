@@ -24,9 +24,10 @@ export const canHoldTalk = (route) => Boolean(route?.connection && !route.disabl
  * The switch as this server answers it.
  *   route()       the server's own route for the talk, asked only where the operator said nothing
  *   guestsMay()   whether a guest may use the agent here (only where the meter runs: the guest allowance)
+ *   blocked(id)   whether this part is turned off for the person: by an administrator, or by their team's agent policy
  *   generation()  moves with every change in Admin > AI (a key, a model, a part turned off)
  */
-export function createTextTalk({ env, settings, route, guestsMay, generation }) {
+export function createTextTalk({ env, settings, route, guestsMay, blocked, generation }) {
   const on = async () => {
     const said = textTalkSaid(env, settings)
     if (said !== null) return said
@@ -40,8 +41,11 @@ export function createTextTalk({ env, settings, route, guestsMay, generation }) 
   let read = null
   return {
     on,
-    /** For one person: a guest only where guests may use the agent, so nobody opens a talk that refuses them. */
-    forUser: async (user) => (user?.isAnonymous && !guestsMay() ? false : on()),
+    /** For one person, so nobody opens a talk that refuses them: where it is on, guests may use the agent, and this part isn't blocked. */
+    async forUser(user) {
+      if (user?.isAnonymous && !guestsMay()) return false
+      return (await on()) && !(user && await blocked(user._id))
+    },
     /** Keeps the setting every page reads (public.start.textTalk) in step with Admin > AI, with no restart. */
     async refresh() {
       if (textTalkSaid(env, settings) !== null) return

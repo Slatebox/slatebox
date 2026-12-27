@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { aiControlWorld } from './ai-control-kit.mjs'
+import { agentPolicyRefusal, policyFeatureOf, setAgentPolicy } from '../web/app/server/agent-policy/hooks.mjs'
 import { createTextTalk, textTalkSaid } from '../web/app/server/start/text-talk.mjs'
 
 const app = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
@@ -12,7 +13,7 @@ const KEY = 'sk-test-meta-0000000000000000000001'
 const GUEST = { _id: 'g', isAnonymous: true }
 
 /** A server: its AI control, and the switch over it. key: a model answers from the start. */
-async function server({ env = {}, start, key = true, meter = false, tools = true } = {}) {
+async function server({ env = {}, start, key = true, meter = false, tools = true, blocked = async () => false } = {}) {
   const w = await aiControlWorld()
   await w.catalog.addProvider({ actor: w.actor, input: { preset: 'meta' }, models: ['muse-ember-1.0'] })
   if (!tools) await w.catalog.saveModels({ actor: w.actor, models: [{ provider: 'meta', model: 'muse-ember-1.0', capabilities: { tools: false } }] })
@@ -23,7 +24,7 @@ async function server({ env = {}, start, key = true, meter = false, tools = true
   const talk = createTextTalk({
     env, settings,
     route: () => { asked.push(1); return w.aiSettings.resolveFor({ feature: 'start.interview', userId: null, request: { tools: true } }) },
-    guestsMay: () => meter,
+    guestsMay: () => meter, blocked,
     generation: () => w.snapshot().generation,
   })
   await talk.refresh()
@@ -40,7 +41,7 @@ test('nothing said, a model answers: the talk is on, for the server and for the 
 test('nothing said, no key or a model with no tools: off, with no error', async () => {
   assert.deepEqual(await both(await server({ key: false })), [false, false])
   assert.deepEqual(await both(await server({ tools: false })), [false, false])
-  const broken = createTextTalk({ env: {}, settings: {}, route: async () => { throw new Error('database away') }, guestsMay: () => true, generation: () => 0 })
+  const broken = createTextTalk({ env: {}, settings: {}, route: async () => { throw new Error('database away') }, guestsMay: () => true, blocked: async () => false, generation: () => 0 })
   assert.equal(await broken.on(), false)
 })
 
@@ -86,10 +87,31 @@ test('a guest talks only where the server lets guests use the agent', async () =
   assert.equal(await (await server({ meter: true, key: false })).talk.forUser(GUEST), false)
 })
 
+test('a team whose agent policy blocks this part: its people\'s words build a board, on Cloud and on a self-hosted server', async () => {
+  const asked = []
+  setAgentPolicy({ refusal: async (userId, ask) => { asked.push(ask); return userId === 'ana' && ask.feature === 'agent' ? { rule: 'agent', reason: 'Your team turned the agent off.' } : null } })
+  try {
+    // as surfaceOffFor asks it (server/methods/ai/ai-settings.js)
+    const blocked = async (userId) => Boolean(await agentPolicyRefusal(userId, { feature: policyFeatureOf('start.interview'), surface: 'start.interview', probe: true }))
+    const cloud = { env: { SLATEBOX_START_TEXT_TALK: '1' }, meter: true, blocked }
+    for (const where of [cloud, { blocked }]) {
+      const s = await server(where)
+      assert.equal(await s.talk.forUser({ _id: 'ana' }), false)
+      assert.equal(await s.talk.forUser({ _id: 'ben' }), true, 'another team talks')
+      assert.equal(s.page(), true)
+    }
+    assert.ok(asked.length && asked.every((ask) => ask.probe === true), 'only asked: the team\'s log has no refusal')
+    // a policy that can't be read stops agent requests: a board then too
+    setAgentPolicy({ refusal: async () => { throw new Error('store down') } })
+    assert.equal(await (await server(cloud)).talk.forUser({ _id: 'ben' }), false)
+  } finally { setAgentPolicy(null) }
+})
+
 test('the server asks the switch before a talk slate is made and before a turn runs', () => {
   const open = app('server/methods/first-slate.js')
   const method = open.slice(open.indexOf('CONSTANTS.methods.firstSlate.open]'), open.indexOf('CONSTANTS.methods.firstSlate.shareSeen]'))
   assert.match(method, /if \(!\(await textTalk\.forUser\(user\)\)\) throw new Meteor\.Error\('turned-off'/)
   assert.match(app('server/start/meteor.js'), /input\?\.shareId !== null && !\(await textTalk\.on\(\)\)\) throw new Meteor\.Error\('turned-off'/)
-  assert.match(app('server/start/text-talk-meteor.js'), /feature: 'start\.interview', userId: null, request: \{ tools: true \}/)
+  assert.match(app('server/start/text-talk-meteor.js'), /feature: FEATURE, userId: null, request: \{ tools: true \}/)
+  assert.match(app('server/start/text-talk-meteor.js'), /surfaceOffFor\(\{ feature: FEATURE, userId, probe: true \}\)/)
 })
