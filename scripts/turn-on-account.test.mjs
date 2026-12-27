@@ -8,7 +8,7 @@ import { createTurnOnAccount } from '../web/app/server/teams/turn-on-account.mjs
 const OFF = { isDisabled: true, disabledBy: 'scim', disabledAt: new Date(0) }
 const person = (_id, more = {}) => ({ _id, emails: [{ address: `${_id}@local.invalid`, verified: true }], ...more })
 
-function server({ selfHosted = true, directories = [], handedOver = [], changedMeanwhile = false } = {}) {
+function server({ selfHosted = true, directories = [], handedOver = [], changedMeanwhile = false, gone = [], deleting = () => false } = {}) {
   const users = new Map([
     person('nia', OFF),
     person('ola', { ...OFF, orgId: 'crew' }),
@@ -28,7 +28,7 @@ function server({ selfHosted = true, directories = [], handedOver = [], changedM
       userByEmail: async (email) => [...users.values()].find((user) => user.emails[0].address === email) || null,
       turnedOff: async (limit) => [...users.values()].filter((user) => user.isDisabled).slice(0, limit),
       directoryTeams: async () => directories,
-      teamNames: async (ids) => Object.fromEntries(ids.map((id) => [id, { crew: 'Printers Guild', press: 'Letterpress' }[id]])),
+      teamNames: async (ids) => Object.fromEntries(ids.filter((id) => !gone.includes(id)).map((id) => [id, { crew: 'Printers Guild', press: 'Letterpress' }[id]])),
       handedOver: async (ids) => new Set(ids.filter((id) => handedOver.includes(id))),
       turnOn: async (id, modifier) => {
         if (changedMeanwhile) return false
@@ -36,6 +36,7 @@ function server({ selfHosted = true, directories = [], handedOver = [], changedM
         did.push(['on', id])
         return true
       },
+      intoTeam: async (orgId, write) => (deleting(orgId) ? null : write()),
       rejoining: async (id, orgId) => { did.push(['rejoining', id, orgId]) },
       membersChanged: async (orgId) => { did.push(['members', orgId]) },
       record: async (entry) => { did.push(['log', entry]) },
@@ -72,6 +73,21 @@ test('one its directory had taken out: names on slates from then end before it i
   const { core, did } = server()
   await core.turnOn('root', { userId: 'pia' })
   assert.deepEqual(did.slice(0, 2), [['rejoining', 'pia', 'crew'], ['on', 'pia']])
+})
+
+test('while their team is being deleted: refused, whenever the deletion begins; a team that is gone is not one they are back in', async () => {
+  const words = 'Printers Guild is being deleted right now, so nobody can come back into it. Try again in a few minutes.'
+  const first = server({ deleting: () => true })
+  await assert.rejects(first.core.turnOn('root', { userId: 'pia' }), { code: 'team_deleting', message: words })
+  assert.deepEqual([first.users.get('pia').isDisabled, first.did], [true, []], 'not even the names on slates')
+  let asked = 0
+  const between = server({ deleting: () => (asked += 1) === 2 })
+  await assert.rejects(between.core.turnOn('root', { userId: 'ola' }), { code: 'team_deleting', message: words })
+  assert.deepEqual([asked, between.users.get('ola').isDisabled, between.did], [2, true, []])
+  assert.equal((await server({ deleting: () => true }).core.turnOn('root', { userId: 'nia' })).on, true, 'in no team: nothing to ask')
+  const gone = server({ gone: ['crew'] })
+  assert.equal((await gone.core.shown([gone.users.get('ola')])).get('ola').words, turnOnWords())
+  assert.deepEqual(await gone.core.turnOn('root', { userId: 'ola' }), { userId: 'ola', on: true, teams: 0 })
 })
 
 test('refused, and nothing is changed', async () => {

@@ -10,6 +10,7 @@ import { problem } from '../actions/errors.mjs'
 import { isInstanceAdmin } from '../permissions'
 import { membersChanged } from '../methods/business'
 import { namedAccess } from '../sharing/named-access-meteor'
+import { intoTeam } from './store'
 import { createTurnOnAccount } from './turn-on-account.mjs'
 
 const users = () => Meteor.users.rawCollection()
@@ -18,7 +19,7 @@ export const TURNED_OFF_FIELDS = Object.freeze({
   isDisabled: 1, orgId: 1, isOrgOwner: 1, teams: 1, isAnonymous: 1, handedOverTo: 1, rosterHolder: 1, scimRemovedAt: 1, 'scim.orgId': 1, 'classroom.student': 1,
 })
 const PERSON = { ...TURNED_OFF_FIELDS, emails: 1, profile: 1 }
-const STATUS = { forbidden: 403, not_allowed: 409, not_off: 409, not_found: 404, invalid_request: 400, not_available: 404 }
+const STATUS = { forbidden: 403, not_allowed: 409, not_off: 409, team_deleting: 409, not_found: 404, invalid_request: 400, not_available: 404 }
 
 const teamNames = async (ids) => {
   const teams = ids.length ? await Organizations.rawCollection().find({ _id: { $in: ids } }, { projection: { name: 1 } }).toArray() : []
@@ -43,8 +44,9 @@ export const turnOnAccount = createTurnOnAccount({
       const rows = await Slates.rawCollection().find({ formerOwnerId: { $in: ids } }, { projection: { formerOwnerId: 1, userId: 1 } }).toArray()
       return new Set(rows.filter((row) => row.userId !== row.formerOwnerId).map((row) => row.formerOwnerId))
     },
-    async turnOn(id, modifier) {
-      const done = await users().updateOne({ _id: id, isDisabled: true, 'classroom.student': { $ne: true } }, modifier)
+    intoTeam,
+    async turnOn(id, modifier, session) {
+      const done = await users().updateOne({ _id: id, isDisabled: true, 'classroom.student': { $ne: true } }, modifier, { session })
       return done.modifiedCount === 1
     },
     rejoining: (userId, orgId) => namedAccess.membershipStarting(userId, orgId),

@@ -179,6 +179,7 @@ const MUTATIONS = [
   ['join-while-deleting', 'server/methods/organizations.js', 'stillInIt(await cancellationImplications(user)) || deleteTeamOnly', 'deleteTeamOnly'],
   ['join-while-deleting', 'server/methods/organizations.js', 'out = await putOutOfTeam(Meteor.users.rawCollection(), orgId, { session })', 'out = []'],
   ['join-while-deleting', 'server/methods/organizations.js', "distinct('scope', { action: 'team.deleted' })", "distinct('scope', {})"],
+  ['meteor-turn-on-account', 'server/teams/turn-on-account-meteor.js', '    intoTeam,\n', '    intoTeam: async (_orgId, write) => write(),\n'],
   ['join-every-door', 'server/teams/store.js', 'if (await intoTeam(orgId, () => true)) return true', 'return true'],
   ['join-every-door', 'server/join-requests/meteor.js', 'await intoTeam(orgId, (session) => Meteor.users.rawCollection().updateOne(inNoTeam, member, { session }))', 'await Meteor.users.rawCollection().updateOne(inNoTeam, member)'],
   ['join-every-door', 'server/teams/store.js', ", 'formerTeams.orgId': { $ne: orgId }", ''],

@@ -19,7 +19,8 @@ const directoryTeamOf = (user) => user.scim?.orgId || (teamsOf(user).length === 
 /**
  * store: { user(id), userByEmail(address), turnedOff(limit) → users, directoryTeams() → ids of the teams with a directory
  * connected, teamNames(ids) → { id: name }, handedOver(ids) → Set of the ids some of whose slates went to somebody
- * else, turnOn(id, modifier) → boolean (the account was still turned off), rejoining(userId, orgId),
+ * else, turnOn(id, modifier, session) → boolean (the account was still turned off), rejoining(userId, orgId), intoTeam(orgId,
+ * write) → write(session)'s answer, or null while that team is being deleted (teams/store.js),
  * membersChanged(orgId), record(entry) }.
  * refuse(code, words) makes the error to throw; isAdmin(userId): this server's administrator.
  */
@@ -34,7 +35,8 @@ export function createTurnOnAccount({ store, isAdmin, selfHosted, refuse }) {
     return new Map(off.map((user) => {
       const { canTurnOn, why } = turnOnRule(facts(user), { selfHosted: true, directoryConnected: directories.length > 0 })
       if (canTurnOn) {
-        const teams = teamsOf(user).map((id) => names[id] || 'their team')
+        // (one that is gone by now is not a team they are back in)
+        const teams = teamsOf(user).filter((id) => id in names).map((id) => names[id] || 'their team')
         return [user._id, { canTurnOn, why, words: turnOnWords(teams, { handedOver: handedOver.has(user._id) }) }]
       }
       // named only while that team's own directory is there to turn it on again
@@ -69,10 +71,18 @@ export function createTurnOnAccount({ store, isAdmin, selfHosted, refuse }) {
     if (user.isDisabled !== true) throw refuse('not_off', 'This account is not turned off.')
     const now = (await shown([user])).get(user._id)
     if (!now?.canTurnOn) throw refuse('not_allowed', now?.words || 'This account cannot be turned on here.')
-    const teams = teamsOf(user)
+    const names = await store.teamNames(teamsOf(user))
+    const teams = teamsOf(user).filter((id) => id in names)
+    // nobody comes back into a team that is being deleted: asked before anything changes, and once more by the write itself
+    // (an account that is off is in one team at most; were it in more, that one's write asks)
+    const deleting = (orgId) => refuse('team_deleting', `${names[orgId] || 'Their team'} is being deleted right now, so nobody can come back into it. Try again in a few minutes.`)
+    for (const orgId of teams) if ((await store.intoTeam(orgId, () => true)) === null) throw deleting(orgId)
     // taken out of the directory while still in the team: names on its slates from then do not come back
     if (user.scimRemovedAt) for (const orgId of teams) await store.rejoining(user._id, orgId)
-    if (!(await store.turnOn(user._id, enableModifier()))) throw refuse('not_off', 'This account changed meanwhile. Search again.')
+    const write = (session) => store.turnOn(user._id, enableModifier(), session)
+    const on = teams.length ? await store.intoTeam(teams[0], write) : await write()
+    if (on === null) throw deleting(teams[0])
+    if (!on) throw refuse('not_off', 'This account changed meanwhile. Search again.')
     await store.record({ action: 'account.turnedOn', target: { type: 'person', id: user._id }, ...(teams[0] ? { orgId: teams[0] } : { scope: 'server' }) })
     for (const orgId of teams) await store.membersChanged(orgId)
     return { userId: user._id, on: true, teams: teams.length }

@@ -50,6 +50,17 @@ test('turned on: only the three marks go, the log has its line, and pressing aga
   await assert.rejects(run('accounts.turnOn', 'root', { userId: 'ola' }), { code: 'not_off' })
 })
 
+test('while the team is being deleted nobody comes back into it; one the school or the directory took out of it stays out', async () => {
+  await db.organizations.updateOne({ _id: 'crew' }, { $set: { deletingAt: new Date(), deletingBy: 'x' } })
+  await assert.rejects(run('accounts.turnOn', 'root', { userId: 'ola' }), { code: 'team_deleting', status: 409 })
+  assert.equal((await db.users.findOne({ _id: 'ola' })).isDisabled, true)
+  await db.organizations.updateOne({ _id: 'crew' }, { $unset: { deletingAt: '', deletingBy: '' } })
+  const out = [{ orgId: 'crew', via: 'roster', disabled: true }]
+  await db.users.insertOne(person('eli', { ...off, orgId: null, teams: out }))
+  assert.deepEqual(await run('accounts.turnOn', 'root', { userId: 'eli' }), { userId: 'eli', on: true, teams: 0 })
+  assert.deepEqual(await db.users.findOne({ _id: 'eli' }), person('eli', { orgId: null, teams: out }))
+})
+
 test('while a team has a directory connected nothing is turned on here; a revoked token or one of a team that is gone holds nobody', async () => {
   await db.scimTokens.insertOne({ _id: 't', orgId: 'crew', revokedAt: null })
   assert.equal((await search()).ola.turnedOff.words, 'Turned off by the company directory of Printers Guild. Turn it on again there.')
