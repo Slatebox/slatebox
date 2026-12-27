@@ -44,6 +44,8 @@ test('whoever does not take the check sees what it asks and what its columns mea
   assert.deepEqual(questionsToShow([catalogPreset('predict'), catalogPreset('graded-sort'), catalogPreset('quick-poll')]), [], 'their boards draw the question')
   assert.deepEqual(questionsToShow([{ ...board, behaviour: undefined }, { ...board, quiz: undefined }]), [], 'a poll, a plain board')
   assert.deepEqual(questionsToShow(undefined), [])
+  assert.deepEqual(questionsToShow([board, { ...board, title: 'A second check' }]), [], 'two checks on a slate: never the question of one over the other')
+  assert.equal(questionsToShow([board, catalogPreset('quick-poll')]).length, questionsToShow([board]).length, 'a poll beside it is no second check')
   const canvas = ui('pages/Canvas.jsx')
   // the board goes below the strip, which comes after it, only where the strip would lie over it, and no view a person took or kept moves
   const hook = readFileSync(new URL('../web/app/imports/ui/components/workshop/useWorkshopOnCanvas.js', import.meta.url), 'utf8')

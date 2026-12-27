@@ -67,7 +67,10 @@ export function unansweredBoard(board) {
  * out, and so is a poll's (no answer rule). Never which answer is right: that is not on the board.
  */
 export function questionsToShow(boards) {
-  return (Array.isArray(boards) ? boards : []).filter((board) => checkQuestions(board) && quizAnswerRule(board)).flatMap((board) => {
+  const checks = (Array.isArray(boards) ? boards : []).filter((board) => checkQuestions(board) && quizAnswerRule(board))
+  // Several checks on one slate: the strip can't tell which one is looked at, so it shows none instead of another one's question.
+  if (checks.length > 1) return []
+  return checks.flatMap((board) => {
     const named = new Map((board.lanes ?? []).map((lane) => [lane.id, String(lane.label ?? '')]))
     const said = [board.title, board.callout?.text].map((words) => String(words ?? '').trim())
     return checkQuestions(board)
