@@ -20,11 +20,19 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Changed
+## [2.83.2] - 2026-12-27
+
+### Highlights
+
+#### Changed
 
 - **What you add in the first moment of a slate shows at once for everyone who has it open.** A note you added right as a slate opened was
   saved, but a page that was already open did not show it until it was loaded again. Words you change in that moment stay as you
   wrote them, and Undo takes back only your last step.
+
+### Fixed
+
+- **slatebox:** install the signed 2.83.1 image ([2a58c20b](https://github.com/Slatebox/slatebox/commit/2a58c20b624bad3b08e9e65a3e728bd0bf18cf33))
 
 ## [2.83.1] - 2026-12-27
 
@@ -7150,7 +7158,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.83.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.83.2...HEAD
+[2.83.2]: https://github.com/Slatebox/slatebox/compare/v2.83.1...v2.83.2
 [2.83.1]: https://github.com/Slatebox/slatebox/compare/v2.83.0...v2.83.1
 [2.83.0]: https://github.com/Slatebox/slatebox/compare/v2.82.0...v2.83.0
 [2.82.0]: https://github.com/Slatebox/slatebox/compare/v2.81.0...v2.82.0
