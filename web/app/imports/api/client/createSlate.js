@@ -17,6 +17,7 @@ import { loadSlateFaces } from '../../ui/components/presentations/slateFaces.mjs
 import { backgroundColors, presetContainerStyle } from '../common/slateBackground.mjs'
 import { claimProjectForSave } from './pendingProject.mjs'
 import { drawRoomAtOnce, holdRoom, loadSlateInSlices } from './slate-load-slices.mjs'
+import { placeEmbed } from './embed-sheet.mjs'
 import { browserPause } from './boot-slices.mjs'
 import * as workshopModel from 'slateboxjs/workshops/model'
 import { openOnRegion, phoneOpening } from '../common/open-on.mjs'
@@ -26,6 +27,14 @@ import { lanesPerRow, workshopOrigin } from '../common/workshop-look.mjs'
 import { slateBoards } from '../common/slate-boards.mjs'
 import { unseenUntilDrawn } from '../../ui/common/hiddenNotes.mjs'
 import { quietPlaces, sayPlaces } from '../../ui/common/quietPlaces.mjs'
+
+// Shows the page the slate says it opens on, or null: not a board, and a phone's window (open-on.mjs). One picked on "What
+// should we make?" opens on its page at every width, whole and clear of the zoom buttons: it is what they pressed.
+function openingPage(engine, stored) {
+  if (stored?.creative?.model) return null
+  const picked = stored?.options?.made ? openOnRegion(stored) : null
+  return (picked && (() => showPage(engine, picked))) ?? phoneOpening(engine, stored)
+}
 
 // A workshop slate opened on a phone: the camera is put where the board will be framed (useWorkshopOnCanvas: lanes one a
 // row, at the board's full width, from its top; workshop-phone-view.mjs) before any note is drawn, and the load leaves it
@@ -41,10 +50,7 @@ async function phoneBoardCamera(slate, stored) {
   const workshop = model?.kind === 'workshop' ? model.workshop : null
   const engine = slate?.v2 ?? slate
   const width = engine?.element?.clientWidth
-  // not a board: the page the slate says a phone opens on, if it names one (open-on.mjs)
-  // (one picked on "What should we make?" opens on its page at every width, whole and clear of the zoom buttons: it is what they pressed)
-  const picked = !model && stored?.options?.made ? openOnRegion(stored) : null
-  const page = model ? null : (picked && (() => showPage(engine, picked))) ?? phoneOpening(engine, stored)
+  const page = openingPage(engine, stored)
   page?.()
   if (page) return page
   if (!workshop || !width || !isPhoneView(width) || typeof engine?.fitToWidth !== 'function') return null
@@ -252,6 +258,8 @@ async function createSlate(
   if (hiding.length) await import('../common/waiting-notes.mjs').then(({ quotingArt, waitingOn }) => { for (const board of hiding) { board.notes = waitingOn(board.workshop); board.art = [...quotingArt(loaded.nodes, new Set(board.notes))] } }, () => { /* all of them, then */ })
   unseenUntilDrawn(hiding, slate)
   if (reads) quietPlaces(loaded.nodes); else sayPlaces()
+  // an embed shows all of its slate, or the page it names, as every other view does
+  if (embed && !openingPage(slate.v2 ?? slate, loaded)) placeEmbed(slate.v2 ?? slate, loaded)
   const framedBoard = await phoneBoardCamera(slate, loaded)
   // Every note drawn in its own face from the start, as Present draws it (slateFaces.mjs): the
   // engine wraps and fits a note's words with the face it has when the note is drawn.

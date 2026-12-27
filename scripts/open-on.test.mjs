@@ -57,7 +57,8 @@ async function opened(stored, width, how = {}) {
   const { default: createSlate } = await import('../web/app/imports/api/client/createSlate.js')
   const did = []
   const v2 = {
-    element: { clientWidth: width, clientHeight: 700 }, options: {},
+    element: { clientWidth: width, clientHeight: 700, style: {} }, options: {}, nodes: { allNodes: [] },
+    canvas: { node: { style: {} }, viewbox: (...view) => did.push(['sheet', ...view.map(Math.round)]) }, disablePanZoom: () => did.push(['still']),
     fitToWidth: (region, pad) => did.push(['frame', region, pad]),
     loadJSON: async (json, preserve, skipZoom) => { did.push(['load', JSON.parse(json).nodes.length, skipZoom ? 'camera left' : 'fitted whole']) },
   }
@@ -94,6 +95,19 @@ test('an embed has no small map and no zoom control, as nothing moves it; every 
   assert.deepEqual(await asks({}), [true, true])
   assert.deepEqual(await asks({ showbirdsEye: false, showZoom: false }), [false, false])
   assert.match(readFileSync(new URL('../web/app/imports/ui/pages/Canvas.jsx', import.meta.url), 'utf8'), /\{ offline, reads: Boolean\(asEmbed \|\| accessLevel\.current\.isReadOnly \|\| accessLevel\.current\.isCommentOnly\), embed: Boolean\(asEmbed\) \}/)
+})
+
+test('an embed is put on all of its slate before a note is drawn; one that names the page it opens on shows that page on a phone as it did', async () => {
+  const [stored] = drawn, page = openOnRegion(stored)
+  const phone = await opened(stored, 390, { embed: true })
+  assert.deepEqual(phone.did, [['frame', page, OPEN_ON_PAD], ['load', stored.nodes.length, 'camera left'], ['frame', page, OPEN_ON_PAD]])
+  assert.equal(phone.slate.v2.embedPlaced, undefined)
+  for (const [each, width] of [[stored, 1440], [{ options: {}, nodes: stored.nodes }, 390]]) {
+    const { slate, did } = await opened(each, width, { embed: true })
+    assert.deepEqual(did.slice(0, 2).map(([what]) => what), ['still', 'sheet'])
+    assert.equal(did.filter(([what]) => what === 'sheet').length, 1)
+    assert.equal(slate.v2.embedPlaced, true)
+  }
 })
 
 test('a slate that names no page, or one that is gone, is framed whole as before', () => {

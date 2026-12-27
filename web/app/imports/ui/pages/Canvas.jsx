@@ -107,6 +107,7 @@ import useCanvasTheme from '../common/useCanvasTheme'
 import useDrillLinks from '../common/useDrillLinks'
 import { opensOnClick } from '../../api/common/drill-links.mjs'
 import useFitClear from '../common/useFitClear'
+import useEmbedFrame from '../common/useEmbedFrame'
 import { canvasReserve } from '../../api/client/canvas-reserve.mjs'
 import { forExport, slatePng, slateSvg } from '../common/slatePicture.mjs'
 import { registerCapture } from '../components/feedback/capture.mjs'
@@ -2166,7 +2167,7 @@ export default function Canvas() {
   const rooms = React.useRef({})
   const avoidFor = React.useCallback(boardId => () => Object.entries(rooms.current).filter(([other, box]) => other !== boardId && box).map(([, box]) => box), [])
   const boardOptions = boardId => ({ engine: workshopSlate && boardId ? slate.current?.v2 : null, shareId: id, enabled: Boolean(workshopSlate && boardId),
-    embedded: Boolean(asEmbed || checkCopy.current), guestAdmitted: guestEditLink === id, boardId: boardId ?? 'main', serial, avoid: avoidFor(boardId), frames: boardId === framer, plainCards,
+    embedded: Boolean(asEmbed || checkCopy.current), guestAdmitted: guestEditLink === id, boardId: boardId ?? 'main', serial, avoid: avoidFor(boardId), frames: !asEmbed && boardId === framer, plainCards,
     // A builder slate of the shared library shows its board's rule controls at all times; any other, on a selected board.
     controls: nativeBoard?.library?.mode === 'build' ? 'always' : 'selected',
     // The slate's owner hosts its boards: a poll whose shares show to the host only shows them to them.
@@ -2247,6 +2248,7 @@ export default function Canvas() {
   const board8 = useWorkshopOnCanvas({ ...boardOptions(boardIds[7]), check: furtherChecks[6].check })
   const boards = workshopSlate ? [workshop, board2, board3, board4, board5, board6, board7, board8].filter((board, index) => boardIds[index] && board.active) : []
   for (const board of boards) rooms.current[board.boardId] = board.room
+  useEmbedFrame(boardLoaded && asEmbed && !overlayKind ? slate.current?.v2 : null, !workshopSlate || (boards.length === boardIds.length && boards.every((board) => board.ready || board.failure)))
   const boardsRef = React.useRef(boards)
   boardsRef.current = boards
   // Drawn whole: the slate, and every board on it with its lanes, each having said which of its notes wait (hidesSettled);
