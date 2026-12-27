@@ -71,6 +71,10 @@ await slatebox.slates.applyOperations({ shareId, expectedRevision: revision, pla
 ] } })
 ```
 
+Another picture in the same note (`slates.addPhoto` or `slates.addPicture` with `noteId`) keeps the shape, the place and the mirror. The
+angle and the part that showed were made for the old one and go. With `update_nodes` the whole crop goes when `photo` changes: send
+`design.crop` after `photo` in the same change to set it.
+
 An arch for a box of 400 x 500 is `shape: { name: 'Arch', d: 'M0 500V200A200 200 0 0 1 400 200V500Z' }`. Keep a turned part well
 inside the photo, or its corners show nothing: at `rotate: 2` leave at least 0.05 free on each side.
 

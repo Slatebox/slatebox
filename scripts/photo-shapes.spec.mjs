@@ -159,3 +159,42 @@ test('the same by a sentence, with Undo and a slider under the reply', async ({ 
   expect(errors).toEqual([])
   await context.close()
 })
+
+for (const [name, view] of [['1440', desk], ['390', phone()]]) test(`a photo swapped by hand keeps its shape and its mirror, and is level, ${name}`, async ({ browser }) => {
+  const { context, page, errors, first } = await opened(browser, view), narrow = name === '390'
+  const other = '/files/e2e-other.svg', press = (one) => (narrow ? one.tap() : one.click())
+  await page.route(`**${other}`, (route) => route.fulfill({ contentType: 'image/svg+xml', headers: { 'access-control-allow-origin': '*' }, body: SCENE.replace('#8fc3d9', '#f0c9a4').replace('width="1600" height="1067"', 'width="1600" height="1067" viewBox="0 0 1600 1067"') }))
+  if (narrow) {
+    await press(page.locator('[data-thing-bar="photo"]').getByRole('button', { name: 'Crop' }))
+    await press(page.locator('#sb-sheet-crop [data-photo-shape="circle"]'))
+    await expect.poll(async () => (await photo(page)).shape).toBe('circle')
+    await press(page.locator('[data-thing-bar="photo"]').getByRole('button', { name: 'Crop' }))
+    await press(page.locator('[data-thing-row="by-hand"]'))
+  } else {
+    await press(page.locator('[data-thing-crop]'))
+    await press(page.locator('[data-photo-shape="circle"]'))
+    await expect.poll(async () => (await photo(page)).shape).toBe('circle')
+  }
+  await expect(page.locator('[data-crop-mirror]')).toBeEnabled({ timeout: 30000 })
+  await press(page.locator('[data-crop-mirror]'))
+  await page.locator('[data-crop-straighten]').fill('3')
+  await press(page.locator('[data-crop-keep]'))
+  await expect.poll(async () => { const { crop } = await photo(page); return [crop?.flipX, crop?.rotate] }).toEqual([true, 3])
+  await page.waitForTimeout(1200) // changes less than half a second apart are one step (UndoRedo.ts), and nobody finds another photo that fast
+  const was = await photo(page)
+  await page.unroute('**/sbupload/photo')
+  await page.route('**/sbupload/photo', (route) => route.fulfill({ json: { ok: true, url: other, width: 1600, height: 1067 } }))
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser', { timeout: 30000 }), press(page.locator('[data-thing-bar="photo"]').getByRole('button', { name: /^Swap/ }))])
+  await chooser.setFiles({ name: 'other.png', mimeType: 'image/png', buffer: png(300, 200) })
+  const picture = () => page.evaluate((id) => window.slate.v2.getNode(id).options.image, first.id)
+  await expect.poll(picture, { timeout: 30000 }).toContain('e2e-other')
+  const now = await photo(page)
+  expect([now.id, now.shape, now.x, now.y, now.width, now.height]).toEqual([was.id, 'circle', was.x, was.y, was.width, was.height])
+  expect([now.crop?.flipX, now.crop?.rotate]).toEqual([true, undefined])
+  expect(now.crop.x * 2 + now.crop.w).toBeCloseTo(1, 5)
+  await shot(page, `50-swapped-${name}`)
+  await undo(page)
+  await expect.poll(async () => ({ image: await picture(), ...(await photo(page)) }), 'one Undo brings the old photo back with all it had').toEqual({ image: '/files/e2e-photo.svg', ...was })
+  expect(errors).toEqual([])
+  await context.close()
+})

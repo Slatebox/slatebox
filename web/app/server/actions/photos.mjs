@@ -18,6 +18,7 @@
 //     an agent's suggestion until a person keeps them, as every agent's canvas edit is.
 import { Buffer } from 'node:buffer'
 import { photoNoteSize, readPhoto } from 'slateboxjs/operations'
+import { mirrorKept } from '../../imports/api/common/photos/photo-note.mjs'
 import { pageUnder, photosPlan, placePhotos, waitingWords } from '../../imports/api/common/photos/photos.mjs'
 import { citeWithPicture, hasPictureCredit } from '../../imports/api/common/picture-credit.mjs'
 import { FetchRefused } from '../common/safe-fetch.mjs'
@@ -78,8 +79,8 @@ export function pictureNote(slate, noteId) {
   return node.options
 }
 
-/** The one change that puts a picture in a note. credit: a found picture's; none takes an earlier picture's credit off. */
-export const pictureChange = (options, photo, cite) => ({ kind: 'update_nodes', target: { ids: [options.id] }, changes: { photo, ...(waitingWords(options) && { text: '' }), ...(options.artwork && { artwork: null }), ...(cite !== undefined && { cite }) } })
+/** The one change that puts a picture in a note; a mirrored one stays mirrored. credit: a found picture's; none takes an earlier picture's credit off. */
+export const pictureChange = (options, photo, cite, crop = mirrorKept(options, photo)) => ({ kind: 'update_nodes', target: { ids: [options.id] }, changes: { photo, ...(crop && { design: { crop } }), ...(waitingWords(options) && { text: '' }), ...(options.artwork && { artwork: null }), ...(cite !== undefined && { cite }) } })
 
 const wordsOf = (alt) => String(alt ?? '').replace(/\s+/g, ' ').trim()
 

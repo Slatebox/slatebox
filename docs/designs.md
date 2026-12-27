@@ -35,8 +35,8 @@ want, then **Use this one**; the others can be brought back. **Three more** draw
 - **A drawing:** press it, then **Swap**. The one you have stands beside what it could be: ours, a photo of yours, or three the agent
   draws for what you say. A choice shows on the page at once, and nothing is kept until **Use this one**.
 - **A photo:** press it, then **Crop**. Choose its shape: straight edges, a square, a tall one, a circle, an arch, rounded corners, a
-  heart or torn edges. Drag the photo in its frame, bring it closer, **Straighten** it, or **Mirror** it, then press **Done**. On a
-  phone, **Crop** opens the shapes, and **Move, straighten or mirror** under them opens the rest.
+  heart or torn edges. Drag the photo in its frame, bring it closer, **Straighten** it, or **Mirror** it, then press **Done**. Swap it for
+  another photo, and the shape and the mirror stay. On a phone, **Crop** opens the shapes, and **Move, straighten or mirror** under them opens the rest.
 - **Anything on it:** press it, then drag it, resize it or delete it. Press the page and drag to move all of it.
 - **Undo** takes back your last change, one at a time.
 

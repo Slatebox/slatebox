@@ -10,6 +10,9 @@ import { matchDesignAction, runDesignAction, sentencesFor } from '../web/app/imp
 import { boxOf, optionsOf, readPages, readSelected } from '../web/app/imports/api/common/design/pages.mjs'
 import { smallPage } from '../web/app/imports/api/common/design/shown.mjs'
 import { shapeValue } from '../web/app/imports/api/common/design/photo-shapes.mjs'
+import { replacePackages } from '../web/app/imports/api/common/photos/photos.mjs'
+import { picturePackages } from '../web/app/imports/api/common/note-style.mjs'
+import { pictureChange } from '../web/app/server/actions/photos.mjs'
 import { DESIGN_FONTS_HERE, invitation, story } from './fixtures/design-page.mjs'
 
 const applied = (nodes, operations) => applyPlanToJSON({ options: { id: 'slate' }, nodes: structuredClone(nodes) }, { message: 'Done.', operations }, { fonts: DESIGN_FONTS_HERE }).slate.nodes
@@ -183,4 +186,46 @@ test('a bar that comes back while a photo is being cropped goes on with that cro
   const bar = readFileSync(new URL('../web/app/imports/ui/components/design/ThingBar.jsx', import.meta.url), 'utf8')
   assert.match(bar, /if \(!gone && !told\) follow\(cropSession\(v2\)\)/)
   assert.match(bar, /const crops = new WeakMap\(\)/)
+})
+
+// ---- another photo in the same note: the mirror is the design's and stays; the angle and the part shown were the old photo's
+
+const OTHER = { url: 'https://slatebox.com/files/other.jpg', width: 900, height: 1500 }
+const worn = () => press('straighten', { to: 3 }, press('mirror', {}, ask('put it in a circle').nodes).nodes).nodes
+/** The part of another photo that shows: centered, as much as fills the frame, mirrored, level. */
+function mirroredOnly(crop, o) {
+  assert.deepEqual([crop.flipX, crop.flipY, crop.rotate], [true, undefined, undefined])
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} is not ${b}`)
+  near(crop.x * 2 + crop.w, 1); near(crop.y * 2 + crop.h, 1); near(Math.max(crop.w, crop.h), 1)
+  near((crop.w * OTHER.width) / (crop.h * OTHER.height), o.width / o.height)
+}
+
+test('a photo swapped by hand stays mirrored, is level, and fills the same frame', () => {
+  const o = photoIn(worn())
+  assert.ok(o.imageCrop.flipX && o.imageCrop.rotate)
+  const [picture, more, ...rest] = replacePackages(OTHER, o)
+  assert.deepEqual([picture.type, picture.data.img, more?.type, rest.length], ['onNodeImageChanged', OTHER.url, 'onNodeOptionsChanged', 0])
+  assert.deepEqual(Object.keys(more.data.options), ['imageCrop'], 'the frame, the shape and the place are never named')
+  mirroredOnly(more.data.options.imageCrop, o)
+  const found = picturePackages({ link: OTHER.url, image: { width: 90, height: 150 } }, o)
+  mirroredOnly(found.at(-1).data.options.imageCrop, o)
+  // one that is not mirrored takes the new photo as it always did, and no picture at all is mirrored
+  assert.equal(replacePackages(OTHER, photoIn(ask('straighten it a little').nodes)).length, 1)
+  assert.equal(picturePackages(null, o).length, 1)
+  // of a size nobody knows: the whole of it, mirrored; the canvas fits it to the frame
+  assert.deepEqual(replacePackages({ url: OTHER.url }, o)[1].data.options.imageCrop, { x: 0, y: 0, w: 1, h: 1, flipX: true })
+})
+
+test('a mirrored photo with a credit: the credit goes with its picture, in the same change', () => {
+  const o = { ...photoIn(worn()), cite: { picture: { url: 'x' } } }, all = replacePackages(OTHER, o)
+  assert.ok(all.filter(({ type }) => type === 'onNodeOptionsChanged').length <= 2)
+  mirroredOnly(Object.assign({}, ...all.filter(({ type }) => type === 'onNodeOptionsChanged').map(({ data }) => data.options)).imageCrop, o)
+})
+
+test('a photo swapped by an agent: the same note, its shape, its place and its mirror', () => {
+  const nodes = worn(), was = photoIn(nodes), o = photoIn(applied(nodes, [pictureChange(was, OTHER)]))
+  assert.equal(o.image, OTHER.url)
+  for (const key of ['id', 'width', 'height', 'x', 'y', 'xPos', 'yPos', 'shape', 'vectorPath', 'pageId', 'rotate']) assert.deepEqual(o[key], was[key], key)
+  mirroredOnly(o.imageCrop, o)
+  assert.equal(photoIn(applied(story(), [pictureChange(photoIn(story()), OTHER)])).imageCrop, undefined)
 })

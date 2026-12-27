@@ -5,6 +5,7 @@
 import { offeredFont } from './offered-font.mjs'
 import { plainColor } from './svg-values.mjs'
 import { citeWithPicture, hasPictureCredit } from './picture-credit.mjs'
+import { mirrorKept } from './photos/photo-note.mjs'
 import { isLineShape } from './drawn-line.mjs'
 import { isStickyShape, STICKY_CURL, STICKY_SHAPE } from './sticky-shape.mjs'
 
@@ -467,9 +468,10 @@ export function imagePackage(item) {
  */
 export function picturePackages(item, options = {}) {
   const packages = [imagePackage(item)]
-  if (item?.credit || hasPictureCredit(options)) {
-    packages.push({ type: 'onNodeOptionsChanged', data: { options: { cite: citeWithPicture(options?.cite, item?.link, item?.link ? item.credit : null) } } })
+  const imageCrop = item?.link ? mirrorKept(options, item.image) : null, more = {
+    ...((item?.credit || hasPictureCredit(options)) && { cite: citeWithPicture(options?.cite, item?.link, item?.link ? item.credit : null) }), ...(imageCrop && { imageCrop }),
   }
+  if (Object.keys(more).length) packages.push({ type: 'onNodeOptionsChanged', data: { options: more } })
   if (!item?.link || !options?.artwork) return packages
   return [{ type: 'onNodeArtworkChanged', data: { svgContent: null, artwork: null } }, ...packages]
 }

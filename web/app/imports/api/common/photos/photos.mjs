@@ -3,7 +3,7 @@
 // share it.
 import { freeSpotNear, noteBoxes, placeOf } from '../free-spot.mjs'
 import { citeWithPicture, hasPictureCredit } from '../picture-credit.mjs'
-import { ALT_LENGTH, takesPicture } from './photo-note.mjs'
+import { ALT_LENGTH, mirrorKept, takesPicture } from './photo-note.mjs'
 import { pageMostSeen } from '../design/bar-place.mjs'
 
 export const PHOTO_RULES = Object.freeze({
@@ -193,13 +193,14 @@ export function photosPlan(photos, { boxes, into = [], said = [], page = null, w
 }
 
 /**
- * Another photo in a note's frame, as the canvas's own packages: the note keeps its place, size, shape, words and lines.
- * The credit of a found picture goes with that picture. A drawn illustration is taken off first, as it would hide the photo.
+ * Another photo in a note's frame, as the canvas's own packages: the note keeps its place, size, shape, words and lines,
+ * and its mirror (photo-note.mjs). The credit of a found picture goes with that picture. A drawn illustration is taken off first, as it would hide the photo.
  */
 export function replacePackages(photo, options = {}) {
   const packages = [{ type: 'onNodeImageChanged', data: { img: photo.url, w: photo.width, h: photo.height, alt: photo.alt ?? '' } }]
   if (waitingWords(options)) packages.push({ type: 'onNodeTextChanged', data: { text: '' } })
-  if (hasPictureCredit(options)) packages.push({ type: 'onNodeOptionsChanged', data: { options: { cite: citeWithPicture(options.cite, photo.url, null) } } })
+  const imageCrop = mirrorKept(options, photo), more = { ...(hasPictureCredit(options) && { cite: citeWithPicture(options.cite, photo.url, null) }), ...(imageCrop && { imageCrop }) }
+  if (Object.keys(more).length) packages.push({ type: 'onNodeOptionsChanged', data: { options: more } })
   return options.artwork ? [{ type: 'onNodeArtworkChanged', data: { svgContent: null, artwork: null } }, ...packages] : packages
 }
 
