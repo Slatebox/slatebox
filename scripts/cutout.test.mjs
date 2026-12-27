@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -470,6 +470,26 @@ test('the files come from this server, whole, and only the listed ones', async (
   await writeFile(join(folder, 'm.bin'), 'half')
   assert.equal((await fetch(`${at}/cutout/files/m.bin`)).status, 404, 'a file that is not whole is not served')
   assert.equal((await (await fetch(`${at}/cutout/files.json`)).json()).ready, false)
+})
+
+test('a file this server may not read counts as missing: the page is told, the log names it and why, and it is never served', async (t) => {
+  if (process.getuid?.() === 0) return t.skip('root reads every file: run as a normal user')
+  const warned = []
+  const { at, folder, code } = await served(t, { log: { warn: (line) => warned.push(line), error() {} } })
+  await chmod(join(folder, 'm.bin'), 0o000)
+  await chmod(join(folder, 'r.mjs.br'), 0o000)
+  t.after(async () => { await chmod(join(folder, 'm.bin'), 0o644).catch(() => {}); await chmod(join(folder, 'r.mjs.br'), 0o644).catch(() => {}) })
+  const list = await (await fetch(`${at}/cutout/files.json`, { headers: { 'accept-encoding': 'br' } })).json()
+  assert.equal(list.ready, false)
+  assert.deepEqual(list.files.map((f) => [f.name, f.here]), [['m.bin', false], ['r.mjs', true]])
+  assert.equal(list.files[1].travels, code.length, 'a packed copy it may not read is not offered: the file itself travels')
+  assert.equal(warned.length, 1)
+  assert.match(warned[0], /m\.bin \(not readable by this server\)/)
+  assert.equal((await fetch(`${at}/cutout/files/m.bin`)).status, 404)
+  const script = await fetch(`${at}/cutout/files/r.mjs`, { headers: { 'accept-encoding': 'br' } })
+  assert.equal(script.status, 200)
+  assert.equal(script.headers.get('content-encoding'), null)
+  assert.ok(Buffer.from(await script.arrayBuffer()).equals(code))
 })
 
 test('with it off, or with no folder, nothing is served and the page is told', async (t) => {

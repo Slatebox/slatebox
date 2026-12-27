@@ -303,7 +303,8 @@ studio, and it needs files that are not in the image: about 160 MB on the server
    -e SLATEBOX_SETTINGS='{"design":{"on":true}}'`. The container does not run as root, so every file must be
    readable by every user (mode 644).
 
-If the folder is empty or a file is not whole, the card says so and the server's log names the files.
+If the folder is empty, or a file is not whole or not readable, the card says so and the server's log names
+the files and why.
 `node scripts/cutout-files.mjs <folder> --check` tells you too.
 
 The server hands the files to browsers itself. A person's browser downloads 61 MB once (54 MB without
