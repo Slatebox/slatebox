@@ -43,6 +43,8 @@ const subsetOf = (code) => {
 }
 
 const opened = new Map()
+/** Whether an open font has a letter; one that cannot say has none, and the letter is borrowed. */
+const holds = (font, code) => { try { return Boolean(font?.hasGlyphForCodePoint(code)) } catch { return false } }
 /** One font file, open: → a fontkit font or null. weight: for a variable font. */
 function open(file, weight = null) {
   const key = `${file}@${weight ?? ''}`
@@ -53,6 +55,8 @@ function open(file, weight = null) {
       const bytes = readFileSync(file)
       font = fontkit.create(bytes)
       if (weight !== null && font.variationAxes?.wght) font = atWeight(font, bytes, weight)
+      // (a damaged file opens and fails at the first question: asked here, it costs its words their look, never the picture)
+      if (![font.unitsPerEm, font.ascent, font.descent, font.glyphForCodePoint(32).advanceWidth].every(Number.isFinite) || !(font.unitsPerEm > 0)) throw new Error('damaged')
     }
   } catch (error) {
     font = null
@@ -156,7 +160,7 @@ function faceFor(family, weight, italic) {
             if (!covers(face, code)) continue
             const font = open(join(dir, face.file), face.max > face.min ? Math.min(face.max, Math.max(face.min, weight)) : null)
             // (the file says which letters it has: its list names whole ranges, and a font may lack some of one)
-            if (font?.hasGlyphForCodePoint(code)) return font
+            if (holds(font, code)) return font
           }
           return null
         },
@@ -182,7 +186,7 @@ function bundled(slug, heavy, italic) {
     at: (code) => {
       for (const subset of subsetOf(code)) {
         const font = open(packaged(slug, subset, weight, leans))
-        if (font?.hasGlyphForCodePoint(code)) return font
+        if (holds(font, code)) return font
       }
       return null
     },

@@ -4,7 +4,9 @@
 // font files themselves, read here on their own.
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
-import { readdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { noteFont } from '../web/app/server/common/note-fonts.mjs'
 import { slateSvg } from '../web/app/server/common/slate-export-svg.mjs'
@@ -112,6 +114,27 @@ test('a letter a font lacks is borrowed from a plain font, and stands in the lin
   assert.deepEqual(inkOf(line, { family: 'Great Vibes' }).missing, [])
   assert.deepEqual(inkOf('Łódź', {}).missing, [])
   for (const ch of 'ıœŒ') for (const weight of [400, 700]) assert.ok(inkOf(ch, { weight }).d, `${ch} is drawn, not left to another font`)
+})
+
+test('a damaged font file costs its words their look, never the picture', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'letters-')), fonts = join(root, 'web.browser/app/fonts'), had = globalThis.__meteor_bootstrap__
+  try {
+    for (const folder of [join(fonts, 'lib/dm-sans'), join(root, 'server')]) mkdirSync(folder, { recursive: true })
+    for (const file of ['fonts.css', 'lib/dm-sans.css']) writeFileSync(join(fonts, file), readFileSync(new URL(file, FONTS)))
+    const files = readdirSync(new URL('lib/dm-sans/', FONTS)), whole = new Map(files.map((file) => [file, readFileSync(new URL(`lib/dm-sans/${file}`, FONTS))]))
+    globalThis.__meteor_bootstrap__ = { serverDir: join(root, 'server') }
+    const harm = { middle: (b) => Buffer.from(b).fill(0x55, Math.floor(b.length * 0.4), Math.floor(b.length * 0.5)), half: (b) => b.subarray(0, b.length >> 1), end: (b) => Buffer.from(b).fill(0, b.length - 400), empty: () => Buffer.alloc(0) }
+    for (const [how, harmed] of Object.entries(harm)) {
+      for (const [file, bytes] of whole) writeFileSync(join(fonts, 'lib/dm-sans', file), harmed(bytes))
+      const fresh = await import(`../web/app/server/common/note-fonts.mjs?damaged=${how}`) // (its own open files)
+      for (const weight of [400, 700]) {
+        const font = fresh.noteFont({ family: 'DM Sans', weight }), { d, missing, failed } = font.draw('Plan Nguyễn', 0, 0, 1000)
+        assert.equal(d, inkOf('Plan Nguyễn', { family: 'Roboto', weight }).d, `${how} ${weight}: in the plain font, whole`)
+        assert.deepEqual([missing, failed], [[], null])
+        assert.ok(font.ascent > 0 && font.width('Plan') > 1)
+      }
+    }
+  } finally { globalThis.__meteor_bootstrap__ = had; rmSync(root, { recursive: true, force: true }) }
 })
 
 test('a font of many weights is drawn at the note\'s own, and one with no bold or italic is thickened or leaned as a page does', async () => {
