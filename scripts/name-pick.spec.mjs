@@ -15,7 +15,7 @@
 import { chromium, expect, test } from '@playwright/test'
 import { createHash, randomBytes } from 'node:crypto'
 import { ddp } from './disposable-account.mjs'
-import { holdLogin } from './hold-answer.mjs'
+import { holdLogin, installTestClock } from './hold-answer.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
 const WINDOW_MS = 2 * 60 * 1000
@@ -37,21 +37,21 @@ const spyLogins = (page) => page.evaluate(() => {
   if (!conn || conn.__loginSpy) return Boolean(conn)
   conn.__loginCount = 0
   const orig = conn._send.bind(conn)
-  conn._send = (...args) => { try { const m = args[0]; if (m && m.msg === 'method' && m.method === 'login') conn.__loginCount += 1 } catch (e) { /* ignore */ } return orig(...args) }
+  conn._send = (...args) => { try { const m = args[0]; if (m && m.msg === 'method' && m.method === 'login' && m.params && m.params[0] && m.params[0].slateboxClass) conn.__loginCount += 1 } catch (e) { /* ignore */ } return orig(...args) }
   conn.__loginSpy = true
   return true
 })
 const logins = (page) => page.evaluate(() => (window.Meteor?.connection?.__loginCount ?? -1))
 
 let browser
-let classLink // /c/<code>#k=<secret> for a 13-17 class with names Ava, Ben
+let classLink // /c/<code>#k=<secret> for a 13-17 class with a child for every case: a picked name leaves the list
 
 test.beforeAll(async () => {
   test.setTimeout(120000)
   const n = Date.now()
   const T = await ddp(ORIGIN)
   await T.call('createUser', { email: `t-${n}@qa.slatebox.invalid`, password: pw(), profile: { firstName: 'Dana', lastName: 'Lee' } })
-  const made = await T.call('classes.create', { name: 'History', people: [{ first: 'Ava', last: 'Ng' }, { first: 'Ben', last: 'Ortiz' }], ages: '13-17', attest: false })
+  const made = await T.call('classes.create', { name: 'History', people: [{ first: 'Ava', last: 'Ng' }, { first: 'Ben', last: 'Ortiz' }, { first: 'Cal', last: 'Reed' }, { first: 'Dee', last: 'Sato' }], ages: '13+', attest: false })
   classLink = made?.link
   if (!classLink) throw new Error(`classes.create gave no class link: ${JSON.stringify(made).slice(0, 200)}`)
   browser = await chromium.launch()
@@ -83,11 +83,13 @@ test('a name tapped offline → "pick again when back online", no login, then on
   const ctx = await browser.newContext()
   const p = await ctx.newPage()
   try {
+    const net = await holdLogin(p, { hold: false }) // owns the route so it can drop() the socket; holds nothing
     await p.goto(toApp(classLink), { waitUntil: 'domcontentloaded' })
-    const ava = p.getByRole('button', { name: /Ava/ })
+    const ava = p.getByRole('button', { name: /Ben/ })
     await ava.waitFor({ timeout: 40000 }) // loaded while online
+    await expect.poll(() => status(p), { timeout: 40000 }).toBe('connected')
     await spyLogins(p)
-    await offline(ctx)
+    net.drop() // the tablet loses Wi-Fi: the open socket closes (code 3001), reconnects are refused
     await expect.poll(() => status(p), { timeout: 40000 }).not.toBe('connected')
     await ava.click()
     await p.locator('[data-class-rescan]').waitFor({ timeout: 20000 })
@@ -97,11 +99,12 @@ test('a name tapped offline → "pick again when back online", no login, then on
     expect(await userId(p), 'nobody signed in while offline').toBeNull()
     expect(p.url(), 'did not navigate').not.toMatch(/\/classes/)
     // back online and tap again: the buttons work again (busy freed by the sentence)
-    await online(ctx, p)
+    net.undrop()
+    await p.evaluate(() => window.Meteor?.reconnect?.()) // nudge DDP to redial at once
     await expect.poll(() => status(p), { timeout: 40000 }).toBe('connected')
     await ava.click()
     await p.waitForURL(/\/classes/, { timeout: 30000 })
-    expect(await firstName(p), 'the second tap signed Ava in').toBe('Ava')
+    expect(await firstName(p), 'the second tap signed Ben in').toBe('Ben')
   } finally { await p.close(); await ctx.close() }
 })
 
@@ -113,23 +116,22 @@ test('the name answer held past the window → "couldn\'t finish", the late vali
   const p = await ctx.newPage()
   try {
     const held = await holdLogin(p)
-    await p.clock.install()
+    const clk = await installTestClock(p) // heartbeats + the 100s socket watchdog stay real; only the app's name deadline is on the clock
     await p.goto(toApp(classLink), { waitUntil: 'domcontentloaded' })
-    await p.clock.runFor(1500) // flush boot timers; the name list loads under the virtual clock
-    const ava = p.getByRole('button', { name: /Ava/ })
+    const ava = p.getByRole('button', { name: /Cal/ })
     await ava.waitFor({ timeout: 40000 })
     await ava.click()
     await expect.poll(() => held.caught(), { timeout: 40000 }).toBe(true) // the login left the page; its answer is held
+    expect(await status(p), 'still connected while the answer is held (heartbeats are real)').toBe('connected')
+    expect(held.sockets(), 'one socket, not replaced').toBe(1)
     expect(held.logins(), 'one name login reached the server').toBe(1)
-    await p.clock.fastForward(WINDOW_MS + 5000) // the client's deadline fires while the answer is still held
+    await clk.pass() // the client's deadline fires while the answer is still held
     await p.locator('[data-class-rescan]').waitFor({ timeout: 20000 })
     expect(await alertText(p), 'the couldn\'t-finish sentence').toMatch(/couldn.t finish/i)
-    expect(held.sockets(), 'still one socket before release — the clock jump did not replace it').toBe(1)
-    expect(await status(p), 'still connected before release').toBe('connected')
+    expect(await status(p), 'the socket never dropped: still connected past the window').toBe('connected')
+    expect(held.sockets(), 'the clock did not replace the socket — the held answer is still on the original one').toBe(1)
     held.release() // the valid answer arrives late
-    await p.clock.runFor(5000)
-    await p.waitForTimeout(2000)
-    console.log(`[name held] after late release: userId=${await userId(p)} url=${p.url()} sockets=${held.sockets()} logins=${held.logins()}`)
+    await p.waitForTimeout(3000)
     expect(await userId(p), 'the late, valid answer signs nobody in').toBeNull()
     expect(p.url(), 'did not navigate to /classes').not.toMatch(/\/classes/)
     expect(held.logins(), 'no further login was sent (no _reconnectStopper replay)').toBe(1)
@@ -146,19 +148,19 @@ test('a late server error on a given-up name keeps "couldn\'t finish", never "of
   const p = await ctx.newPage()
   try {
     const held = await holdLogin(p)
-    await p.clock.install()
+    const clk = await installTestClock(p) // heartbeats stay real, so the child stays genuinely connected
     await p.goto(toApp(classLink), { waitUntil: 'domcontentloaded' })
-    await p.clock.runFor(1500)
-    const ava = p.getByRole('button', { name: /Ava/ })
+    const ava = p.getByRole('button', { name: /Dee/ })
     await ava.waitFor({ timeout: 40000 })
     await ava.click()
     await expect.poll(() => held.caught(), { timeout: 40000 }).toBe(true) // the login left; its answer is held
-    await p.clock.fastForward(WINDOW_MS + 5000) // the deadline fires: "We couldn't finish…"
+    await clk.pass() // the deadline fires: "We couldn't finish…"
     await p.locator('[data-class-rescan]').waitFor({ timeout: 20000 })
-    expect(await status(p), 'still online — the child never went offline').toBe('connected')
+    // the child never went offline — the message, not the connection state, is what this proves. With real heartbeats
+    // the socket stays open, so the status is a genuine "connected": this is NOT an offline case, and must not say so.
+    expect(await status(p), 'the child is online the whole time (not offline)').toBe('connected')
     held.release({ error: 'claimed', reason: 'Someone already joined with that name. Ask your teacher.' }) // late refusal
-    await p.clock.runFor(5000)
-    await p.waitForTimeout(2000)
+    await p.waitForTimeout(3000)
     const alert = await alertText(p)
     console.log(`[name late-error] alert=${JSON.stringify(alert)} userId=${await userId(p)} errBoxes=${await errorBoxes(p)}`)
     expect(alert, 'still the couldn\'t-finish sentence').toMatch(/couldn.t finish/i)

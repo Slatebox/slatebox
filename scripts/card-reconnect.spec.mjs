@@ -28,7 +28,7 @@ import { chromium, expect, test } from '@playwright/test'
 import { createHash, randomBytes } from 'node:crypto'
 import os from 'node:os'
 import { ddp } from './disposable-account.mjs'
-import { holdLogin } from './hold-answer.mjs'
+import { holdLogin, installTestClock } from './hold-answer.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
 const RUNS = 5
@@ -46,14 +46,16 @@ const status = (page) => page.evaluate(() => (window.Meteor?.status?.().status |
 const userId = (page) => page.evaluate(() => (window.Meteor?.userId?.() || null))
 const firstName = (page) => page.evaluate(() => (window.Meteor?.user?.()?.profile?.firstName || null))
 const alertText = (page) => page.evaluate(() => (document.querySelector('[role="alert"]')?.textContent || '').trim())
-// count the 'login' methods that actually LEAVE the page, by wrapping the DDP connection's send
+// count the FRESH card/name 'login' methods (methodArguments[0].slateboxClass) that LEAVE the page, by wrapping the
+// DDP connection's send. Only fresh logins — NOT Meteor's own {resume: token} login, which it replays whenever it
+// reconnects (e.g. after a clock jump trips the heartbeat); a resume is not a card sign-in and must not be counted.
 const spyLogins = (page) => page.evaluate(() => {
   const conn = window.Meteor && window.Meteor.connection
   if (!conn || conn.__loginSpy) return Boolean(conn)
   conn.__loginCount = 0
   const orig = conn._send.bind(conn)
   // _send takes more than one argument here; pass them all through
-  conn._send = (...args) => { try { const m = args[0]; if (m && m.msg === 'method' && m.method === 'login') conn.__loginCount += 1 } catch (e) { /* ignore */ } return orig(...args) }
+  conn._send = (...args) => { try { const m = args[0]; if (m && m.msg === 'method' && m.method === 'login' && m.params && m.params[0] && m.params[0].slateboxClass) conn.__loginCount += 1 } catch (e) { /* ignore */ } return orig(...args) }
   conn.__loginSpy = true
   return true
 })
@@ -192,30 +194,31 @@ test('a tablet that slept past the window → rescan, no sign-in', async () => {
   } finally { await p.close(); await ctx.close() }
 })
 
-// H — HELD ANSWER past the window: the card login reaches the server, but the answer is kept back until the clock is
-// past the two minutes. The client's deadline shows the rescan note; the valid answer then arrives late and must be
-// REFUSED. Checked so it cannot pass for the wrong reason (a socket the clock jump replaced): the answer is still held
-// on the one, still-connected socket BEFORE release; AFTER it, endLateLogin made a second socket and NO further login
-// left. RED without _reconnectStopper (a login replays: logins > 1), RED without disconnect (no second socket).
+// H — HELD ANSWER past the window, line NOT cut: the card login reaches the server, but the answer is kept back until
+// the deadline passes. A test clock advances only the two-minute deadline and leaves DDP's heartbeats real, so the
+// socket stays open and connected — nothing reconnects of its own accord. The client's deadline shows the rescan note;
+// the valid answer then arrives late and must be REFUSED. Before release: connected, ONE socket, ONE login. After it:
+// still exactly one login — no _reconnectStopper replay — and endLateLogin made a second socket. If a second login
+// ever appears here (on real heartbeats, with no cut), that is a product fault (a replayed login), not test noise.
 test('a card answer held past the window → refused late, nobody signed in (not by a lost socket)', async () => {
   const ctx = await browser.newContext()
   const p = await ctx.newPage()
   try {
     const held = await holdLogin(p)
-    await p.clock.install()
+    const clk = await installTestClock(p) // heartbeats + the 100s socket watchdog stay real; only the app's card deadline is on the clock
     await p.goto(toApp(cards[0].link), { waitUntil: 'domcontentloaded' })
-    await p.clock.runFor(1500) // flush boot timers so the page renders and connects under the virtual clock
     await p.locator('[data-class-join]').waitFor({ timeout: 40000 })
     await expect.poll(() => held.caught(), { timeout: 40000 }).toBe(true) // the card login left; its answer is held
+    expect(await status(p), 'still connected while the answer is held (heartbeats are real)').toBe('connected')
+    expect(held.sockets(), 'one socket, not replaced').toBe(1)
     expect(held.logins(), 'one card login reached the server').toBe(1)
-    await p.clock.fastForward(WINDOW_MS + 5000) // the client's own deadline fires while the answer is still held
-    await p.locator('[data-class-rescan]').waitFor({ timeout: 20000 })
-    expect(held.sockets(), 'still one socket before release — the clock jump did not replace it').toBe(1)
-    expect(await status(p), 'still connected before release').toBe('connected')
+    await clk.pass() // the client's own card deadline fires while the answer is still held (exactly one timer)
+    await p.locator('[data-class-rescan]').waitFor({ timeout: 20000 }) // the window ran out: "Scan your card again"
+    // Right before release: the socket must still be genuinely up — firing the deadline did not lose it.
+    expect(await status(p), 'still connected after the deadline fired (the socket was not lost)').toBe('connected')
+    expect(held.sockets(), 'the clock did not replace the socket — the held answer is still on the original one').toBe(1)
     held.release() // let the valid answer through, late
-    await p.clock.runFor(5000)
-    await p.waitForTimeout(2000)
-    console.log(`[held] sockets=${held.sockets()} logins=${held.logins()} userId=${await userId(p)} url=${p.url()}`)
+    await p.waitForTimeout(3000) // endLateLogin ends the login and remakes the socket
     expect(await userId(p), 'the late, valid answer signs nobody in').toBeNull()
     expect(p.url(), 'did not navigate to /classes').not.toMatch(/\/classes/)
     expect(held.logins(), 'no further login was sent (no _reconnectStopper replay)').toBe(1)
@@ -230,21 +233,25 @@ test('a drop right after a late refusal brings nobody back', async () => {
   const p = await ctx.newPage()
   try {
     const held = await holdLogin(p)
-    await p.clock.install()
+    const clk = await installTestClock(p)
     await p.goto(toApp(cards[0].link), { waitUntil: 'domcontentloaded' })
-    await p.clock.runFor(1500)
     await p.locator('[data-class-join]').waitFor({ timeout: 40000 })
     await expect.poll(() => held.caught(), { timeout: 40000 }).toBe(true)
-    await p.clock.fastForward(WINDOW_MS + 5000)
+    await clk.pass()
     await p.locator('[data-class-rescan]').waitFor({ timeout: 20000 })
+    // the deadline fired but the socket is still genuinely up: the late answer is refused by the APP, not lost to a dead socket
+    expect(await status(p), 'still connected right before the late answer is released').toBe('connected')
+    expect(held.sockets(), 'the socket was not replaced since the answer was caught').toBe(1)
     held.release() // refused late; the login is ended
-    await p.clock.runFor(5000)
+    await p.waitForTimeout(3000)
     expect(await userId(p), 'nobody signed in by the refused answer').toBeNull()
-    await offline(ctx) // now a real drop and return
-    await p.clock.runFor(2000)
-    await online(ctx, p)
-    await expect.poll(() => status(p), { timeout: 40000 }).toBe('connected')
-    await p.clock.runFor(3000)
+    const before = held.sockets()
+    held.drop() // a REAL drop: the open socket closes (code 3001) and reconnects are refused
+    await expect.poll(() => status(p), { timeout: 40000 }).not.toBe('connected') // the connection really went down
+    held.undrop()
+    await p.evaluate(() => window.Meteor?.reconnect?.())
+    await expect.poll(() => status(p), { timeout: 40000 }).toBe('connected') // ...and came back
+    expect(held.sockets(), 'the drop really made a new socket on return').toBeGreaterThan(before)
     await p.waitForTimeout(2000)
     expect(await userId(p), 'the drop brought nobody back').toBeNull()
     expect(p.url(), 'did not land on /classes').not.toMatch(/\/classes/)
@@ -264,8 +271,8 @@ test('a second scan while the first answer is held → "Signing you in…", then
     await p.locator('[data-class-join]').waitFor({ timeout: 40000 })
     await expect.poll(() => held.caught(), { timeout: 40000 }).toBe(true) // first card login sent, its answer held
     await p.evaluate((h) => { window.location.hash = h }, hashOf(cards[0].link)) // scan again (hashchange)
-    await p.waitForTimeout(1500)
-    expect(await p.locator('[role="status"]').textContent().catch(() => ''), 'still signing in, not the sentence').toMatch(/Signing you in/)
+    // while the first answer is held the page keeps saying "Signing you in…", never the give-up sentence
+    await expect(p.getByText(/Signing you in/), 'the page says it is signing in while the first answer is held').toBeVisible({ timeout: 20000 })
     await expect(p.locator('[data-class-rescan]'), 'no rescan sentence while it waits').toHaveCount(0)
     expect(held.logins(), 'only the first login has gone; the second waits on the first').toBe(1)
     held.release() // first answer lands and is refused (given up); the second login then goes and signs in
@@ -287,18 +294,19 @@ test('another tab signs in while this one is held → that child stays in both t
   const b = await ctx.newPage()
   try {
     const held = await holdLogin(a)
-    await a.clock.install()
+    const clk = await installTestClock(a)
     await a.goto(toApp(cards[0].link), { waitUntil: 'domcontentloaded' }) // A: Ava, answer held
-    await a.clock.runFor(1500)
     await a.locator('[data-class-join]').waitFor({ timeout: 40000 })
     await expect.poll(() => held.caught(), { timeout: 40000 }).toBe(true)
     await b.goto(toApp(cards[1].link), { waitUntil: 'domcontentloaded' }) // B: Ben, another tab, real clock
     await b.waitForURL(/\/classes/, { timeout: 30000 })
     expect(await firstName(b), 'tab B signed in as Ben').toBe('Ben')
-    await a.clock.fastForward(WINDOW_MS + 5000) // A's scan runs out, so its held answer will be refused as late
+    await clk.pass() // A's scan runs out, so its held answer will be refused as late
     await a.locator('[data-class-rescan]').waitFor({ timeout: 20000 })
+    // A's socket is still up after the deadline fired: its held answer is refused late by the APP, not lost to a dead socket
+    expect(await status(a), 'tab A still connected right before its late answer is released').toBe('connected')
+    expect(held.sockets(), 'tab A socket not replaced since the answer was caught').toBe(1)
     held.release() // A's answer refused late → endLateLogin, which keeps the shared sign-in (Ben)
-    await a.clock.runFor(5000)
     await a.waitForTimeout(3000)
     await b.reload({ waitUntil: 'domcontentloaded' })
     await expect.poll(() => firstName(b), { timeout: 30000 }).toBe('Ben') // B still Ben after a reload
@@ -316,20 +324,26 @@ test('"Sign in as … instead?" pressed offline, or after the window, sends no l
   await seed.close()
   // offline press
   const off = await ctx.newPage()
+  const net = await holdLogin(off, { hold: false }) // owns off's route so it can drop the socket (holds nothing)
   try {
     await off.goto(toApp(cards[0].link), { waitUntil: 'domcontentloaded' }) // Ava's card, with Ben signed in → the question
     await off.locator('[data-class-card-switch]').waitFor({ timeout: 40000 })
+    // the question names the signed-in student by their REAL first name (signedInName(current)), never the class-xxxx username
+    expect(((await off.locator('[data-class-card-stay]').textContent()) || ''), 'the question names the signed-in student (Ben), not a username').toMatch(/Ben/)
     await spyLogins(off)
-    await offline(ctx)
+    net.drop() // a real network drop, so the OPEN socket closes (code 3001) and DDP leaves "connected"
     await expect.poll(() => status(off), { timeout: 40000 }).not.toBe('connected')
     await off.locator('[data-class-card-switch]').click()
     await off.locator('[data-class-rescan]').waitFor({ timeout: 20000 })
     await off.waitForTimeout(1000)
     expect(await logins(off), 'the offline switch sent no login').toBe(0)
     expect(await firstName(off), 'still Ben; the switch offline signed nobody new in').toBe('Ben')
-    await online(ctx, off)
+    net.undrop()
   } finally { await off.close() }
-  // after-the-window press (virtual clock), fresh page
+  // after-the-window press, fresh page. This is a Date.now-ran-on case, not a fired-deadline one: the switch reuses the
+  // ORIGINAL scan and the confirm question already cleared that scan's deadline (ClassJoin line 171), so scan.givenUp
+  // is never set here — only canSend's `Date.now()-scan.at >= window` can gate the press. So it stays on page.clock
+  // (moving the wall clock is the whole point); the heartbeat going "waiting" is irrelevant, this asserts only logins.
   const late = await ctx.newPage()
   try {
     await late.clock.install()
@@ -354,19 +368,92 @@ test("a first scan's answer does not clear the second scan's timer", async () =>
   const p = await ctx.newPage()
   try {
     const held = await holdLogin(p) // holds the first answer
-    await p.clock.install()
+    const clk = await installTestClock(p)
     await p.goto(toApp(cards[0].link), { waitUntil: 'domcontentloaded' })
-    await p.clock.runFor(1500)
     await p.locator('[data-class-join]').waitFor({ timeout: 40000 })
     await expect.poll(() => held.caught(), { timeout: 40000 }).toBe(true) // first login held
     await p.evaluate((h) => { window.location.hash = h }, hashOf(cards[0].link)) // scan again; second waits on the first
-    await p.clock.runFor(500)
+    await p.waitForTimeout(500)
     held.rearm() // hold the SECOND answer too
     held.release() // first answer lands, is refused (given up); the second login then goes and ITS answer is held
     await expect.poll(() => held.logins(), { timeout: 30000 }).toBe(2) // the second login went
     await expect.poll(() => held.caught(), { timeout: 30000 }).toBe(true) // and its answer is now held
-    await p.clock.fastForward(WINDOW_MS + 5000) // past the SECOND scan's window
+    await clk.pass() // past the SECOND scan's window
     await p.locator('[data-class-rescan]').waitFor({ timeout: 20000 }) // the sentence: the second's timer survived
     expect(await userId(p), 'nobody signed in; the second scan timed out').toBeNull()
+  } finally { await p.close(); await ctx.close() }
+})
+
+// M — the SAME student scanning their own card again (already signed in as them) goes straight to /classes with no
+// question. Proves `if (out?.mine) { navigate('/classes') }`. RED without it: the page raises the switch question
+// about the student themselves and never navigates.
+test('the same student scanning their own card again goes straight on, no question', async () => {
+  const ctx = await browser.newContext()
+  const seed = await ctx.newPage()
+  await seed.goto(toApp(cards[0].link), { waitUntil: 'domcontentloaded' }) // sign in as Ava first
+  await seed.waitForURL(/\/classes/, { timeout: 30000 })
+  await seed.close()
+  const p = await ctx.newPage()
+  try {
+    await p.goto(toApp(cards[0].link), { waitUntil: 'domcontentloaded' }) // Ava's OWN card again, Ava already signed in
+    await p.waitForURL(/\/classes/, { timeout: 30000 }) // straight on
+    expect(await firstName(p), 'still Ava').toBe('Ava')
+    await expect(p.locator('[data-class-card-switch]'), 'no switch question for your own card').toHaveCount(0)
+  } finally { await p.close(); await ctx.close() }
+})
+
+// N — a card whose lookup FAILS while someone is signed in shows a problem and KEEPS them signed in; it never offers a
+// switch (which would sign them out first, only to find the card does not work). Proves the .catch → setProblem path
+// RED if a failed lookup signs the person out or offers the switch button.
+test('a bad card while signed in shows a problem, keeps the person signed in, offers no switch', async () => {
+  const ctx = await browser.newContext()
+  const seed = await ctx.newPage()
+  await seed.goto(toApp(cards[1].link), { waitUntil: 'domcontentloaded' }) // sign in as Ben first
+  await seed.waitForURL(/\/classes/, { timeout: 30000 })
+  await seed.close()
+  const p = await ctx.newPage()
+  try {
+    const bad = cards[0].link.replace(/#s=.+$/, '#s=0000000000000000000000000000000000000000000000000000000000000000') // Ava's cardId, a wrong secret
+    await p.goto(toApp(bad), { waitUntil: 'domcontentloaded' })
+    await p.locator('.MuiAlert-standardError').waitFor({ timeout: 40000 }) // the red problem box
+    await p.waitForTimeout(1500)
+    expect(await firstName(p), 'still Ben; a bad card signed nobody out').toBe('Ben')
+    await expect(p.locator('[data-class-card-switch]'), 'a bad card offers no switch').toHaveCount(0)
+    expect(p.url(), 'did not navigate to /classes').not.toMatch(/\/classes/)
+  } finally { await p.close(); await ctx.close() }
+})
+
+// O — FORCED CUT, replay landing AFTER the window (the companion to H, where the line is NOT cut). Hold the card
+// answer; pass the window WHILE STILL CONNECTED so "Scan your card again." is already there; THEN drop the line so the
+// held answer is lost and the login is left outstanding; bring the line back. Meteor redials and REPLAYS the
+// outstanding login — so a SECOND login really goes (logins()===2, checked BEFORE userId, else the test passes when
+// nothing replayed). The replay's answer lands after the two minutes, so validateResult refuses it too: the APP (not
+// the test — we do NOT re-hold) refuses it, nobody is signed in, nothing of the earlier child shows. RED if a login
+// replayed after the window signs the child in. (A cut INSIDE the window is a different, correct case — not this one.)
+test('a forced cut mid-sign-in, replay after the window → refused too, nobody signed in', async () => {
+  const ctx = await browser.newContext()
+  const p = await ctx.newPage()
+  try {
+    const held = await holdLogin(p)
+    const clk = await installTestClock(p)
+    await p.goto(toApp(cards[0].link), { waitUntil: 'domcontentloaded' })
+    await p.locator('[data-class-join]').waitFor({ timeout: 40000 })
+    await expect.poll(() => held.caught(), { timeout: 40000 }).toBe(true) // the card login left; its answer is held
+    expect(held.logins(), 'one login so far').toBe(1)
+    expect(await status(p), 'connected while the answer is held').toBe('connected')
+    await clk.pass() // run the scan out while STILL connected
+    await p.locator('[data-class-rescan]').waitFor({ timeout: 20000 }) // "Scan your card again." is already there
+    expect(await userId(p), 'nobody in at the window').toBeNull()
+    held.drop() // NOW force the cut: the held answer is lost, the login stays outstanding in Meteor
+    await expect.poll(() => status(p), { timeout: 40000 }).not.toBe('connected')
+    held.undrop()
+    await p.evaluate(() => window.Meteor?.reconnect?.()) // Meteor redials and replays the outstanding login, after the window
+    await expect.poll(() => status(p), { timeout: 40000 }).toBe('connected')
+    await p.waitForTimeout(2500)
+    console.log(`[forced-cut] logins=${held.logins()} sockets=${held.sockets()} userId=${await userId(p)} url=${p.url()}`)
+    expect(held.logins(), 'the login really replayed after the cut — a SECOND login went').toBe(2) // BEFORE userId
+    expect(await userId(p), 'the replay, landing after the window, is refused too: nobody signed in').toBeNull()
+    expect(await firstName(p), 'nothing of the earlier child shows').toBeNull()
+    expect(p.url(), 'did not navigate to /classes').not.toMatch(/\/classes/)
   } finally { await p.close(); await ctx.close() }
 })
