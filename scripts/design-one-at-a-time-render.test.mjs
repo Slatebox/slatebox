@@ -7,6 +7,7 @@ import test, { afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire, registerHooks } from 'node:module'
 import { pathToFileURL } from 'node:url'
+import { absent, same } from './dom-assert.mjs'
 
 const js = (code) => ({ url: `data:text/javascript,${encodeURIComponent(code)}`, shortCircuit: true })
 registerHooks({
@@ -172,10 +173,10 @@ test('the whole bar of a photo on a phone: its crop stays while the view moves t
     await wait(600)
     assert.deepEqual(moves, ['up'], 'the view moves once, and rests')
     await act(async () => tell(frame(false)))
-    assert.equal(document.querySelector('[data-crop-bar]'), bar, 'the very same bar all along')
+    same(document.querySelector('[data-crop-bar]'), bar, 'the very same bar all along')
     await act(async () => engine.options.events.onPictureCrop(null))
     await wait(300)
-    assert.equal(document.querySelector('[data-crop-bar]'), null)
+    absent(document, '[data-crop-bar]')
     assert.deepEqual([moves, view.x, view.y], [['up', 'back'], 0, 0])
     assert.ok(host.querySelector('[data-thing-bar="photo"]'), 'and its own bar is back')
   } finally { win.Element.prototype.getBoundingClientRect = real }

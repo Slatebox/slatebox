@@ -6,6 +6,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
+import { none } from './dom-assert.mjs'
 import { buildQuizBoard } from '../web/app/imports/api/common/learn/quiz.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
@@ -105,13 +106,13 @@ test('two quizzes: each is answered and handed in for itself, and the strip is t
 test('away from both, no strip: neither quiz can be handed in by mistake', async () => {
   await open([quiz('Bread quiz', 'Which flour makes rye bread?'), quiz('Bike quiz', 'Which part turns the back wheel?')])
   await look(9000)
-  assert.equal(strip(), null)
+  none(strip())
 })
 
 test('a quiz as the second board beside a retro is taken too', async () => {
   await open([RETRO, quiz('Bike quiz', 'Which part turns the back wheel?')])
   assert.deepEqual(calls, [['startAttempt', 'b2']])
-  assert.equal(strip(), null, 'at the retro nothing is asked')
+  none(strip(), 'at the retro nothing is asked')
   await look(1400)
   assert.equal(named(), 'Bike quiz')
 })
@@ -127,5 +128,5 @@ test('the only board of a slate: its strip stays wherever the view goes, without
 test('whoever edits the slate takes neither', async () => {
   await open([quiz('Bread quiz', 'Which flour makes rye bread?'), quiz('Bike quiz', 'Which part turns the back wheel?')], true)
   assert.deepEqual(calls, [])
-  assert.equal(strip(), null)
+  none(strip())
 })
