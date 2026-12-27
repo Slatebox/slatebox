@@ -625,6 +625,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         deckLook: null,
         presentationData: null,
         viewpoints: [],
+        stepsOfPages: null,
       }))
     }
   }, [slate, planAgain])

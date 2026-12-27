@@ -201,7 +201,10 @@ test('"Show join card here" puts the card on the step of the page that is on the
       const step = 1 + pagesOn(slate).findIndex((page) => page.name === name)
       assert.deepEqual(page.now().viewpoints[step].nodeIds, viewpoints[step].nodeIds, 'THE SETUP IS WRONG: the plan is not the presentation')
       assert.deepEqual(cards, [0, step], `on the step of the ${name}`)
-    } finally { await act(async () => root.unmount()); await page.close() }
+      await page.close()
+      await act(async () => { here.click() }); await settle()
+      assert.deepEqual(cards, [0, step, 0], 'nobody presents any more: on the first step')
+    } finally { await act(async () => root.unmount()) }
   }
 })
 
