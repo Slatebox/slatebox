@@ -2,15 +2,17 @@
 // every line out itself (note-fonts.mjs), so a word's place is known without a browser. Which of them are seen, their order
 // and their links are the browser's rules (imports/api/common/design/page-words.mjs).
 import { validBox } from '../../imports/api/common/export-layout.mjs'
-import { across, around, laidWords, seenScale, seenWords } from '../../imports/api/common/design/page-words.mjs'
+import { across, around, laidWords, seenIn, seenScale, wordTurns } from '../../imports/api/common/design/page-words.mjs'
 import { lettersOf, RIGHT_TO_LEFT } from './letters.mjs'
 import { noteFont } from './note-fonts.mjs'
 import { visualPieces } from './set-text.mjs'
 import { layoutOf, lineGeometry } from './slate-export-svg.mjs'
 
-// A page is drawn again at most this large to look for its words, and a file of more pages than this goes without them:
-// each page is at least two more pictures for the renderer everybody shares.
+// A page is drawn again at most this large to look for its words, smaller the more pages there are (from eight on, half), so a
+// long file does not take a third longer for them. A file of more pages than this goes without: each page is at least two more
+// pictures for the renderer everybody shares.
 const LARGEST = 1600
+const largestOf = (pages) => LARGEST / Math.min(2, Math.sqrt(Math.max(1, pages / 2)))
 export const MOST_PAGES_WITH_WORDS = 12
 
 /** The words of a line and the spaces between them, from the left as the picture shows them: words read from the right stand in that order (visualPieces). */
@@ -74,24 +76,45 @@ function silent(picture, items) {
 }
 
 /**
- * The words and links of one page of the file: { words, links }, or {} when they cannot be read or looked for (the page then
- * has its picture, as before). page: slatePages' (frame, place); dots(picture, { frame, width, height }): that part drawn, as
- * { data, width, height }; linkOf(noteId): what a note opens.
+ * The words and links of a file's pages: [{ words, links }], {} for a page whose words cannot be read or looked for (it then has
+ * its picture, as before). pages: slatePages' (frame, place). draw(looks, take): every look at the pages, { picture, frame, width,
+ * height }, drawn in its order, take(i, { data, width, height } or null) as each comes. linkOf(noteId): what a note opens.
  */
-export async function wordsOfPage(picture, page, { dots, linkOf }) {
-  const { frame, place } = page
-  if (!validBox(frame)) return {}
-  const { width: wide, height: tall } = frame, scale = seenScale(wide, tall, LARGEST)
-  const size = { width: Math.max(1, Math.round(wide * scale)), height: Math.max(1, Math.round(tall * scale)) }
-  try {
-    const seen = await seenWords(pictureWords(picture, frame), { wide, tall, scale, draw: async (without) => {
-      const drawn = await dots(silent(picture, new Set(without.map(({ item }) => item))), { frame, ...size })
-      const each = drawn?.data?.length / (size.width * size.height)
-      if (drawn?.width !== size.width || drawn?.height !== size.height || (each !== 3 && each !== 4)) throw new Error('The page could not be drawn again.')
-      return drawn
-    } })
-    return laidWords(seen, { wide, tall, place: place ?? { x: 0, y: 0, width: page.size[0], height: page.size[1] }, linkOf })
-  } catch {
-    return {}
-  }
+export async function wordsOfPages(picture, pages, { draw, linkOf }) {
+  const looks = [], largest = largestOf(pages.length)
+  const read = pages.map((page) => {
+    try {
+      const { frame } = page
+      if (!validBox(frame)) return null
+      const { width: wide, height: tall } = frame, scale = seenScale(wide, tall, largest), notes = pictureWords(picture, frame)
+      const size = { width: Math.max(1, Math.round(wide * scale)), height: Math.max(1, Math.round(tall * scale)) }
+      const one = { page, notes, size, seen: new Map(), whole: null, left: 0, at: { wide, tall, scale } }
+      for (const turn of notes.length ? [null, ...wordTurns(notes)] : []) {
+        looks.push({ one, turn, picture: turn ? silent(picture, new Set(turn.map(({ note }) => note.item))) : picture, frame, ...size })
+        one.left += 1
+      }
+      return one
+    } catch {
+      return null
+    }
+  })
+  await draw(looks, (i, drawn) => {
+    const { one, turn } = looks[i], { size } = one, each = drawn?.data?.length / (size.width * size.height)
+    if (drawn?.width !== size.width || drawn?.height !== size.height || (each !== 3 && each !== 4)) return
+    if (!turn) one.whole = drawn
+    else if (one.whole) for (const [note, left] of seenIn(turn, one.whole, drawn, one.at)) one.seen.set(note, left)
+    else return
+    one.left -= 1
+    if (!one.left) one.whole = null
+  })
+  return read.map((one) => {
+    // (a page one of whose looks is missing goes without: nobody knows which of its words are seen)
+    if (!one || one.left) return {}
+    try {
+      const { page, at: { wide, tall } } = one
+      return laidWords(one.notes.filter((note) => one.seen.has(note)).map((note) => one.seen.get(note)), { wide, tall, place: page.place ?? { x: 0, y: 0, width: page.size[0], height: page.size[1] }, linkOf })
+    } catch {
+      return {}
+    }
+  })
 }

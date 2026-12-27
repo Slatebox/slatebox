@@ -105,6 +105,31 @@ test('a file is never refused for its words: a renderer that is slow, fails or k
   assert.ok(read.length > MOST_PAGES_WITH_WORDS)
   assert.ok(read.every((page) => page.text === ''))
 })
+test('small print on ten posters of 24 x 36 in is found, at the size a file of ten pages is looked over', async () => {
+  const [w, h] = [24 * 96, 36 * 96], page = PAGES.resume.slate.nodes.find(({ options }) => options.page).options
+  const nodes = Array.from({ length: 10 }, (_, i) => [
+    { options: { ...structuredClone(page), id: `p${i}`, page: { unit: 'in', w: 24, h: 36 }, xPos: i * 3000, yPos: 0, width: w, height: h } },
+    ...[['big', 60, 200], ['small', 10.7, 3000]].map(([kind, fontSize, y]) => like(`${kind}${i}`, { text: `${kind} words of poster ${i}`, fontSize, xPos: i * 3000 + 200, yPos: y, width: 1800, height: 120, pageId: `p${i}`, rotate: undefined, rotationAngle: 0, link: undefined })),
+  ]).flat()
+  const { renderSvgToPng } = await import('../web/app/server/common/render-svg.mjs')
+  let looks = 0
+  const { read } = await made('posters', { options: { name: 'P' }, nodes }, { render: (svg, options) => { if (options.raw) looks += 1; return renderSvgToPng(svg, options) } })
+  assert.equal(looks, 1, 'twenty looks in one drawing: each one of its own took the file twice as long')
+  assert.equal(read.length, 10)
+  for (const [i, sheet] of read.entries()) for (const kind of ['big', 'small']) assert.ok(said(sheet).includes(`${kind} words of poster ${i}`), `${kind} ${i}: "${said(sheet)}"`)
+})
+test('one page the renderer refuses does not cost the others their words', async () => {
+  const picture = await slatePicture(slateOf(twoPages())), { sheets } = designSheets(twoPages().nodes), { renderSvgToPng } = await import('../web/app/server/common/render-svg.mjs')
+  const refused = [], render = async (svg, options) => {
+    // (the second page's own drawing, alone or on a sheet with the first's)
+    if (options.raw && svg.includes(`viewBox="${sheets[1].frame.x} `)) { refused.push(svg.length); throw new Error('no') }
+    return renderSvgToPng(svg, options)
+  }
+  const read = await readPdf((await exportSlateFile(picture, { format: 'pdf', sheets, render })).bytes)
+  assert.ok(refused.length > 1)
+  assert.ok(said(read[0]).includes('Maya Okafor'))
+  assert.equal(read[1].text, '')
+})
 test('other alphabets the server draws by its own fonts: Hindi, Japanese, Arabic beside an emoji, read back as they were written', async () => {
   const slate = { options: { name: 'Words' }, nodes: [['hindi', 'नमस्ते दुनिया'], ['japanese', '春の遠足のお知らせ'], ['arabic', 'مرحبا 🚀 2026'], ['chinese', '计划会议 Plan B']].map(([id, text], i) => like(id, { text, fontFamily: 'Inter', fontSize: 40, xPos: 0, yPos: i * 140, width: 900, height: 110, pageId: undefined, rotate: undefined, rotation: undefined })) }
   const { read: [page] } = await made('alphabets', slate), text = said(page).normalize('NFC')
@@ -112,7 +137,7 @@ test('other alphabets the server draws by its own fonts: Hindi, Japanese, Arabic
   assert.ok(text.includes([...'مرحبا'].reverse().join('')) && text.includes('🚀'), text)
   for (const run of page.runs) assert.ok(run.at[4] > 0 && run.at[4] + run.wide < page.size[0] + 1, `${run.text} lies on the page`)
 })
-const twoPages = () => {
+function twoPages() {
   const moved = structuredClone(PAGES.resume.slate.nodes).map(({ options }) => ({ options: { ...options, id: `${options.id}-2`, xPos: options.xPos + 1000, ...(options.page ? { pageName: 'Second' } : { pageId: 'page-2' }) } }))
   return { ...structuredClone(PAGES.resume.slate), nodes: [...moved, ...structuredClone(PAGES.resume.slate.nodes)] }
 }

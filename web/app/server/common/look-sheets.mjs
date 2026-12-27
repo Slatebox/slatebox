@@ -1,0 +1,36 @@
+// Several small drawings made in one go: laid side by side on one sheet, drawn once, and cut out again. Starting the renderer's
+// process takes several times as long as such a drawing does. The drawings are of one slate, where a name (a letter's outline, a
+// gradient) means the same thing in each.
+const ACROSS = 2000 // the renderer goes through its letters again for each square of this many points (set-text.mjs passesOver)
+const MOST_DOTS = 12e6
+
+/** Drawings by the sheet they go on, in their order: [{ width, height, at: [{ ...drawing, x, y }] }]. */
+export function sheetsOf(drawings, { mostBytes }) {
+  const sheets = []
+  let sheet = null, x = 0, y = 0, tall = 0, bytes = 0
+  for (const drawing of drawings) {
+    const { svg, width, height } = drawing
+    if (x && x + width > ACROSS) { x = 0; y += tall; tall = 0 }
+    if (!sheet || Math.max(sheet.width, x + width) * Math.max(sheet.height, y + height) > MOST_DOTS || bytes + svg.length > mostBytes) {
+      sheet = { width: 0, height: 0, at: [] }
+      sheets.push(sheet)
+      x = 0; y = 0; tall = 0; bytes = 0
+    }
+    sheet.at.push({ ...drawing, x, y })
+    sheet.width = Math.max(sheet.width, x + width); sheet.height = Math.max(sheet.height, y + height)
+    x += width; tall = Math.max(tall, height); bytes += svg.length
+  }
+  return sheets
+}
+/** The sheet as one drawing. */
+export const sheetSvg = ({ width, height, at }) => (at.length === 1 ? at[0].svg
+  : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">${at.map(({ x, y, svg }) => svg.replace('<svg ', `<svg x="${x}" y="${y}" `)).join('')}</svg>`)
+/** One drawing's own dots, cut from the sheet's. */
+export function cutFrom({ data, width, height }, { x, y, width: wide, height: tall }) {
+  const each = data.length / (width * height), out = new Uint8Array(wide * tall * each)
+  for (let row = 0; row < tall; row += 1) {
+    const from = ((y + row) * width + x) * each
+    out.set(data.subarray(from, from + wide * each), row * wide * each)
+  }
+  return { data: out, width: wide, height: tall }
+}

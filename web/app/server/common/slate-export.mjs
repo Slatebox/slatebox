@@ -17,7 +17,8 @@ import { leftOutOf } from './left-out.mjs'
 import { fontsMissing } from './note-fonts.mjs'
 import { lighterWhenSlow } from './lighter-picture.mjs'
 import { turns } from './turns.mjs'
-import { MOST_PAGES_WITH_WORDS, wordsOfPage } from './slate-words.mjs'
+import { cutFrom, sheetsOf, sheetSvg } from './look-sheets.mjs'
+import { MOST_PAGES_WITH_WORDS, wordsOfPages } from './slate-words.mjs'
 
 // One picture is at most this many pixels (a 4x PNG of a large slate is refused, not cut).
 export const MAX_PICTURE_PIXELS = 36e6
@@ -271,17 +272,39 @@ async function drawPages(drawn, pages, opts) {
  */
 async function withWords(picture, pictures, pages, drawn, { render, deadline, now, over, linkOf }) {
   if (drawn.small || drawn.left || pages.length > MOST_PAGES_WITH_WORDS) return pictures
-  const until = now() + Math.min(WORDS_MS, (deadline - now()) / 2)
-  const dots = async (shown, { frame, width, height }) => {
+  const until = now() + Math.min(WORDS_MS, (deadline - now()) / 2), pause = turns()
+  const drawnTogether = async (sheet) => {
     const left = until - now()
     if (!(left > 500)) throw tooSlow()
-    const svg = await slateSvgInTime(shown, { frame, width, height, over }, { deadline: until, now, maxBytes: MAX_DRAWN_BYTES, pause: turns() })
-    const out = await render(svg, { density: 72, timeoutMs: left, waitMs: left, maxInputBytes: MAX_DRAWN_BYTES, limitInputPixels: MAX_PICTURE_PIXELS, mostWork: MOST_WORK, raw: true, background: picture?.background || '#ffffff' })
+    const out = await render(sheetSvg(sheet), { density: 72, timeoutMs: left, waitMs: left, maxInputBytes: MAX_DRAWN_BYTES, limitInputPixels: MAX_PICTURE_PIXELS, mostWork: MOST_WORK, raw: true, background: picture?.background || '#ffffff' })
+    if (out.width !== sheet.width || out.height !== sheet.height) throw new Error('The sheet came back in another size.')
     return { data: out.png, width: out.width, height: out.height }
   }
-  const out = []
-  for (const [i, page] of pages.entries()) out.push({ ...pictures[i], ...await wordsOfPage(picture, page, { dots, linkOf }) })
-  return out
+  const mostBytes = MAX_DRAWN_BYTES
+  // One heavy drawing never costs the others their words: a sheet that cannot be drawn is tried again in halves.
+  const takeSheet = async (sheet, take) => {
+    try {
+      const whole = await drawnTogether(sheet)
+      for (const one of sheet.at) take(one.index, sheet.at.length === 1 ? whole : cutFrom(whole, one))
+    } catch {
+      if (sheet.at.length < 2 || !(until - now() > 500)) return
+      const middle = Math.ceil(sheet.at.length / 2)
+      for (const half of [sheet.at.slice(0, middle), sheet.at.slice(middle)]) for (const part of sheetsOf(half, { mostBytes })) await takeSheet(part, take)
+    }
+  }
+  const words = await wordsOfPages(picture, pages, { linkOf, draw: async (looks, take) => {
+    let waiting = [] // (no more than one sheet and one drawing: a photo in the slate is in every one of them)
+    for (const [index, { picture: shown, frame, width, height }] of looks.entries()) {
+      if (!(until - now() > 500)) break
+      try {
+        waiting.push({ index, width, height, svg: await slateSvgInTime(shown, { frame, width, height, over }, { deadline: until, now, maxBytes: MAX_DRAWN_BYTES, pause }) })
+      } catch { continue }
+      const [full, next] = sheetsOf(waiting, { mostBytes })
+      if (next) { waiting = next.at; await takeSheet(full, take) }
+    }
+    for (const sheet of sheetsOf(waiting, { mostBytes })) await takeSheet(sheet, take)
+  } })
+  return pictures.map((page, i) => ({ ...page, ...words[i] }))
 }
 
 /**

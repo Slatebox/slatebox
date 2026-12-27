@@ -38,36 +38,40 @@ function differs(a, b, box, scale) {
   return false
 }
 
-/**
- * The notes with only the words that are seen. What hides a word does not matter (an answer under a card, an edge that cuts it
- * off, white on white): the page is drawn once more without its words, and a word that changes nothing where it stands is not
- * in the file. Texts that lie over one another are left out in turns, so the words of a card never speak for what is under it;
- * past TURNS a text counts as not seen. draw(without): the page's dots, `scale` to a unit, without the words of these notes:
- * { data, width, height }, 3 or 4 numbers a dot.
- */
-export async function seenWords(notes, { wide, tall, scale, draw }) {
-  if (!notes.length) return notes
+/** The notes by the picture that goes without their words: [[{ note, box }]]. Texts that lie over one another are left out in turns, so the words of a card never speak for what is under it; past TURNS a text counts as not seen. */
+export function wordTurns(notes) {
   const turns = []
   for (const note of notes) {
     const box = around(note.lines.flat()), turn = turns.find((one) => !one.some((other) => across(other.box, box)))
     if (turn) turn.push({ note, box }); else turns.push([{ note, box }])
   }
+  return turns.slice(0, TURNS)
+}
+/**
+ * The notes of one turn with only the words that are seen, as [note, the same with fewer words]. What hides a word does not
+ * matter (an answer under a card, an edge that cuts it off, white on white): the page is drawn once more without its words, and
+ * a word that changes nothing where it stands is not in the file. whole, without: the page's dots, `scale` to a unit, with
+ * and without the words of this turn: { data, width, height }, 3 or 4 numbers a dot.
+ */
+export function seenIn(turn, whole, without, { wide, tall, scale }) {
+  return turn.map(({ note }) => {
+    const lines = note.lines.map((runs) => {
+      // (a word the page's edge cuts through its middle is not one anybody reads)
+      const there = runs.map((run) => {
+        const box = around([run]), x = box.x + box.width / 2, y = box.y + box.height / 2
+        return run.text !== ' ' && x > 0 && y > 0 && x < wide && y < tall && differs(whole, without, box, scale)
+      })
+      // (a space goes with the words on both its sides)
+      return runs.filter((run, i) => (run.text === ' ' ? there[i - 1] && there[i + 1] : there[i]))
+    }).filter((runs) => runs.length)
+    return [note, { ...note, lines }]
+  }).filter(([, { lines }]) => lines.length)
+}
+/** The notes with only the words that are seen, in their order. draw(without): the page's dots without the words of these notes. */
+export async function seenWords(notes, { draw, ...page }) {
+  if (!notes.length) return notes
   const whole = await draw([]), seen = new Map()
-  for (const turn of turns.slice(0, TURNS)) {
-    const without = await draw(turn.map(({ note }) => note))
-    for (const { note } of turn) {
-      const lines = note.lines.map((runs) => {
-        // (a word the page's edge cuts through its middle is not one anybody reads)
-        const there = runs.map((run) => {
-          const box = around([run]), x = box.x + box.width / 2, y = box.y + box.height / 2
-          return run.text !== ' ' && x > 0 && y > 0 && x < wide && y < tall && differs(whole, without, box, scale)
-        })
-        // (a space goes with the words on both its sides)
-        return runs.filter((run, i) => (run.text === ' ' ? there[i - 1] && there[i + 1] : there[i]))
-      }).filter((runs) => runs.length)
-      if (lines.length) seen.set(note, { ...note, lines })
-    }
-  }
+  for (const turn of wordTurns(notes)) for (const [note, left] of seenIn(turn, whole, await draw(turn.map(({ note: one }) => one)), page)) seen.set(note, left)
   return notes.filter((note) => seen.has(note)).map((note) => seen.get(note))
 }
 /** How large the page is drawn to look for its words: 2 to a unit, or as many as keep its longer side under `most`. */
