@@ -351,19 +351,43 @@ export function lineLook(last = {}) {
   }
 }
 
+/** What a note wears that the Line shape takes away: kept on the note (the engine keeps what comes with a shape). */
+const beforeLine = (o) => ({
+  borderWidth: o.borderWidth ?? 1, borderColor: o.borderColor ?? '#cccccc', borderOpacity: o.borderOpacity ?? 1, borderStyle: o.borderStyle ?? null,
+  effect: effectId(o.filters?.vect),
+})
+/**
+ * A note given another shape than Line gets back what it wore before it was one: its effect, and its border unless
+ * somebody changed the line's since. A line from the + menu wore nothing before: its border is all there is to see of it.
+ * → { look, packages, data } or null where there is nothing to give back; `data` goes with the shape change.
+ */
+function afterLine(options) {
+  const had = options.beforeLine
+  if (!had || !isLineShape(options)) return null
+  const untouched = options.borderWidth === 3 && options.borderColor === LINE_COLOR && options.borderOpacity === 1
+  const effect = effectId(options.filters?.vect) || had.effect
+  const { borderWidth, borderColor, borderOpacity, borderStyle } = untouched ? had : options
+  const look = { ...options, shape: undefined, vectorPath: undefined, borderWidth, borderColor, borderOpacity, borderStyle, filters: { ...options.filters, vect: effect || null } }
+  const packages = Object.entries(untouched ? { borderColor, borderOpacity, borderWidth, borderStyle } : {})
+    .map(([prop, val]) => ({ type: 'onNodeBorderPropertiesChanged', data: { prop, val } }))
+  if (effect !== effectId(options.filters?.vect)) packages.push(effectPackage('vect', effect))
+  return { look, packages, data: { beforeLine: null } }
+}
+
 /** A shape change: the path and its size; the line shape also gets a border that shows, and loses the note's effect. */
 export function shapePackage({ path, hint, width, height }, options = {}) {
   const out = []
   if (options.opacity === 0) out.push({ type: 'onNodeColorChanged', data: { opacity: 1, color: options.backgroundColor } })
   if (hint === 'line') {
-    out.push({ type: 'onNodeShapeChanged', data: { ...LINE_OUTLINE, hint, width, height: LINE_HEIGHT } })
+    out.push({ type: 'onNodeShapeChanged', data: { ...LINE_OUTLINE, hint, width, height: LINE_HEIGHT, ...(!isLineShape(options) && { beforeLine: beforeLine(options) }) } })
     out.push({ type: 'onNodeBorderPropertiesChanged', data: { prop: 'borderWidth', val: 3 } })
     out.push({ type: 'onNodeBorderPropertiesChanged', data: { prop: 'borderColor', val: LINE_COLOR } })
     out.push({ type: 'onNodeBorderPropertiesChanged', data: { prop: 'borderOpacity', val: 1 } })
     if (options.filters?.vect) out.push(effectPackage('vect', 'none'))
     return out
   }
-  out.push({ type: 'onNodeShapeChanged', data: { shape: path, hint, width, height } })
+  const back = afterLine(options)
+  out.push({ type: 'onNodeShapeChanged', data: { shape: path, hint, width, height, ...back?.data } }, ...(back?.packages ?? []))
   return out
 }
 
@@ -374,9 +398,10 @@ export function shapePackage({ path, hint, width, height }, options = {}) {
 export function stickyShapePackages(options = {}) {
   const out = []
   if (options.opacity === 0) out.push({ type: 'onNodeColorChanged', data: { opacity: 1, color: options.backgroundColor } })
+  const back = afterLine(options)
   const size = Number(options.width) > 0 && Number(options.height) > 0 ? { width: options.width, height: options.height } : {}
-  out.push({ type: 'onNodeShapeChanged', data: { shape: STICKY_SHAPE, hint: STICKY_SHAPE, vectorPath: STICKY_CURL, ...size } })
-  if (!effectId(options.filters?.vect)) out.push(effectPackage('vect', 'postItNote'))
+  out.push({ type: 'onNodeShapeChanged', data: { shape: STICKY_SHAPE, hint: STICKY_SHAPE, vectorPath: STICKY_CURL, ...size, ...back?.data } }, ...(back?.packages ?? []))
+  if (!effectId((back?.look ?? options).filters?.vect)) out.push(effectPackage('vect', 'postItNote'))
   return out
 }
 
@@ -429,6 +454,7 @@ export const iconPaint = (look = {}) => ({ fill: look.backgroundColor, stroke: N
 export function customShapePackage(shape, options = {}, { keepProportions = true } = {}) {
   const out = []
   if (options.opacity === 0) out.push({ type: 'onNodeColorChanged', data: { opacity: 1, color: options.backgroundColor } })
+  const back = afterLine(options)
   const width = Number(options.width) || 180
   const aspect = Math.min(10, Math.max(0.1, Number(shape.aspect) || 1))
   const height = keepProportions ? Math.max(20, Math.round(width / aspect)) : Number(options.height) || Math.round(width / aspect)
@@ -443,10 +469,12 @@ export function customShapePackage(shape, options = {}, { keepProportions = true
       shapeRef: shape.id ? { id: shape.id, name: shape.name } : { name: shape.name },
       width,
       height,
+      ...back?.data,
     },
-  })
-  const look = shapedLook(options)
-  if (look !== options) {
+  }, ...(back?.packages ?? []))
+  const worn = back?.look ?? options
+  const look = shapedLook(worn)
+  if (look !== worn) {
     out.push(...borderPackages({ colour: look.borderColor, opacity: look.borderOpacity, width: look.borderWidth }), effectPackage('vect', 'none'))
   }
   return out

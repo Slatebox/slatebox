@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
-import { freeSpot, noteBoxes } from '../web/app/imports/ui/components/node/freeSpot.mjs'
+import { freeSpot, noteBoxes, spotInSight } from '../web/app/imports/ui/components/node/freeSpot.mjs'
 
 const view = { x: 0, y: 0, width: 1440, height: 900 }
 const center = { x: 720, y: 450 }
@@ -38,11 +38,67 @@ test('a note partly over the middle counts too', () => {
   assert.equal(overlaps({ ...at, ...size }, { x: 700, y: 440, width: 40, height: 40 }), false)
 })
 
-test('a frame the middle sits in is not in the way; no clear spot in view keeps the middle', () => {
+test('a frame the middle sits in is not in the way', () => {
   assert.deepEqual(freeSpot({ center, ...size, notes: [{ x: 300, y: 200, width: 800, height: 500 }], view }), { x: 640, y: 416 })
+})
+
+// (Until 2026-12-27 a view with no clear spot kept the middle: 8 of 18 shapes added on a phone lay on one pile, and a
+// person saw the last one only.)
+const seen = (at, box, view, by = spotInSight({ ...at, ...box }, view)) =>
+  at.x >= view.x + by.x && at.y >= view.y + by.y && at.x + box.width <= view.x + by.x + view.width && at.y + box.height <= view.y + by.y + view.height
+
+test('a full view: the nearest clear spot outside it, and the view moves only as far as it takes', () => {
   const small = { x: 600, y: 400, width: 240, height: 100 }
   const tight = { x: 580, y: 390, width: 280, height: 120 }
-  assert.deepEqual(freeSpot({ center, ...size, notes: [small], view: tight }), { x: 640, y: 416 })
+  const at = freeSpot({ center, ...size, notes: [small], view: tight })
+  assert.deepEqual(at, { x: 640, y: 400 + 100 + 20 }) // (as near above: below comes first, as in the view)
+  assert.deepEqual(spotInSight({ ...at, ...size }, tight), { x: 0, y: 520 + 68 + 24 - (390 + 120) })
+  assert.deepEqual(spotInSight({ x: 640, y: 312, ...size }, tight), { x: 0, y: 312 - 24 - 390 })
+  // in view already, also right at the edge: it stays as the person has it
+  assert.deepEqual(spotInSight({ x: 580, y: 390, ...size }, tight), { x: 0, y: 0 })
+  assert.deepEqual(spotInSight({ x: 700, y: 442, ...size }, tight), { x: 0, y: 0 })
+  // wider than the view: its middle
+  assert.deepEqual(spotInSight({ x: 0, y: 390, width: 1000, height: 50 }, tight), { x: 500 - 720, y: 0 })
+})
+
+test('thirty notes added one after another on a phone: none over another, each seen, the view moved little', () => {
+  for (const zoom of [1, 0.5]) {
+    const phone = { x: 9805, y: 9700, width: 390 / zoom, height: 560 / zoom }
+    const all = []
+    for (const box of Array.from({ length: 30 }, (_, i) => [{ width: 160, height: 150 }, { width: 210, height: 100 }, { width: 120, height: 200 }][i % 3])) {
+      const at = freeSpot({ center: { x: phone.x + phone.width / 2, y: phone.y + phone.height / 2 }, ...box, notes: all, view: phone })
+      for (const other of all) assert.equal(overlaps({ ...at, ...box }, other), false, `note ${all.length} lies on another`)
+      const by = spotInSight({ ...at, ...box }, phone)
+      assert.ok(seen(at, box, phone, by), `note ${all.length} is not in view`)
+      assert.ok(Math.abs(by.x) <= phone.width && Math.abs(by.y) <= phone.height, `note ${all.length} is more than a screen away: ${JSON.stringify(by)}`)
+      phone.x += by.x
+      phone.y += by.y
+      all.push({ ...at, ...box })
+    }
+  }
+})
+
+test('a gap in the view that no whole step reaches is used before the view moves', () => {
+  const phone = { x: 0, y: 0, width: 390, height: 560 }
+  const box = { width: 160, height: 150 }
+  // the free strip: the lowest 170 of the view
+  const at = freeSpot({ center: { x: 195, y: 280 }, ...box, notes: [0, 130, 260].map((y) => ({ x: 0, y, width: 390, height: 130 })), view: phone })
+  assert.ok(at.y >= 390 && at.y + 150 <= 560 && at.x >= 0 && at.x + 160 <= 390, JSON.stringify(at))
+  assert.deepEqual(spotInSight({ ...at, ...box }, phone), { x: 0, y: 0 })
+})
+
+test('a large slate: beside all of its notes, found at once', () => {
+  const notes = Array.from({ length: 2000 }, (_, i) => ({ x: (i % 50) * 170, y: Math.floor(i / 50) * 160, width: 170, height: 160 }))
+  const from = performance.now()
+  const at = freeSpot({ center: { x: 4000, y: 3000 }, width: 160, height: 150, notes, view: { x: 3805, y: 2700, width: 390, height: 600 } })
+  assert.ok(performance.now() - from < 1000)
+  for (const other of notes) assert.equal(overlaps({ ...at, width: 160, height: 150 }, other), false)
+})
+
+test('the view follows a note added with the + menu and a comment bubble, never during a call or by a second rule', () => {
+  const src = readFileSync(new URL('../web/app/imports/ui/components/node/addNote.js', import.meta.url), 'utf8')
+  assert.match(src, /if \(placed && !called\) showSpot\(slate, \{ x: nodeOpts\.xPos, y: nodeOpts\.yPos, width: nodeOpts\.width, height: nodeOpts\.height \}\)/)
+  assert.match(src, /showSpot\(slate, \{ \.\.\.at, \.\.\.BUBBLE_SIZE \}\)/)
 })
 
 test('noteBoxes reads the live place of each note', () => {

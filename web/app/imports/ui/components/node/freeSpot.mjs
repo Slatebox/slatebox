@@ -7,7 +7,9 @@
  *
  * Tries the middle first, then the spots one note-width or note-height away (right, below, left, above), then the
  * corners between them, then rings further out, and takes the first spot that lies wholly in the view and is clear
- * of every note (a frame the spot sits in does not count). When the view has no clear spot, the middle it is, as before.
+ * of every note (a frame the spot sits in does not count). When those spots are taken, the clear one in the view nearest
+ * the middle; when the view is full, the nearest clear one outside it, and the view follows (spotInSight, addNote.js). It
+ * was the middle until 2026-12-27: on a phone the tenth note hid the ninth, and the eleventh hid both.
  *
  * @param {{ center: {x: number, y: number}, width: number, height: number,
  *   notes?: Array<{x: number, y: number, width: number, height: number}>,
@@ -52,7 +54,45 @@ export function freeSpot({ center, width, height, notes = [], view = null, gap =
       if (inView(at) && clear(at)) return at
     }
   }
-  return middle
+  const far = (at) => Math.hypot(at.x - middle.x, at.y - middle.y)
+  const nearest = (spots) => spots.sort((a, b) => far(a) - far(b)).find(clear)
+  // Smaller steps in the view: a gap between notes seldom lies a whole step from the middle.
+  if (view && width <= view.width && height <= view.height) {
+    const steps = 24, across = (view.width - width) / steps, down = (view.height - height) / steps
+    const spots = Array.from({ length: (steps + 1) ** 2 }, (_, i) => ({ x: view.x + (i % (steps + 1)) * across, y: view.y + Math.floor(i / (steps + 1)) * down }))
+    const at = nearest(spots)
+    if (at) return at
+  }
+  // Out of the view: level with the middle or with the edge of a note, right beside one. One such spot is always clear.
+  const xs = [middle.x], ys = [middle.y]
+  const about = boxes.length > MANY ? [boundsOf(boxes)] : boxes
+  for (const n of about) { xs.push(n.x + n.width + gap, n.x - gap - width); ys.push(n.y + n.height + gap, n.y - gap - height) }
+  const beside = about.flatMap((n) => [
+    ...ys.map((y) => [{ x: n.x + n.width + gap, y }, { x: n.x - gap - width, y }]),
+    ...xs.map((x) => [{ x, y: n.y + n.height + gap }, { x, y: n.y - gap - height }]),
+  ].flat())
+  return nearest(beside) ?? middle
+}
+
+/** Past this many notes the spot outside the view is one beside all of them: trying the edge of each would be felt. */
+const MANY = 60
+const boundsOf = (boxes) => {
+  const x = Math.min(...boxes.map((n) => n.x)), y = Math.min(...boxes.map((n) => n.y))
+  return { x, y, width: Math.max(...boxes.map((n) => n.x + n.width)) - x, height: Math.max(...boxes.map((n) => n.y + n.height)) - y }
+}
+
+/**
+ * How far the view moves so a note is wholly in it, with some air: only as far as needed, not at all where it is in view.
+ * A note larger than the view gets its middle there. → { x, y } in canvas coordinates
+ */
+export function spotInSight(at, view, air = 24) {
+  const by = (from, size, start, room) => {
+    if (from >= start && from + size <= start + room) return 0
+    const edge = Math.min(air, Math.max(0, (room - size) / 2))
+    if (size > room) return from + size / 2 - (start + room / 2)
+    return from < start ? from - edge - start : from + size + edge - (start + room)
+  }
+  return { x: by(at.x, at.width, view.x, view.width), y: by(at.y, at.height, view.y, view.height) }
 }
 
 /** The notes of a slate (the app's v1 facade) as boxes for freeSpot: their live canvas place and size. */

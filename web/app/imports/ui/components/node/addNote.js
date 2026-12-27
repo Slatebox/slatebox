@@ -8,7 +8,7 @@ import { hasIconOutline, isLineShape, lineLook, newIconLook } from '../../../api
 import pathAtOrigin from './pathAtOrigin'
 import { BUBBLE_SIZE, bubbleOptions } from '../../../api/common/comment-bubble.mjs'
 import { withoutSolid } from '../../../api/common/solids/note-options.mjs'
-import { freeSpot, noteBoxes, spotInCall } from './freeSpot.mjs'
+import { freeSpot, noteBoxes, spotInCall, spotInSight } from './freeSpot.mjs'
 import { STICKY_OUTLINE, isStickyShape, stickySize } from '../../../api/common/sticky-shape.mjs'
 
 /**
@@ -69,7 +69,16 @@ export function visibleCenter(slate) {
 
 /** Where a new comment bubble goes: the middle of the view, or a free spot beside what is there. Its top left corner. */
 export function bubblePlace(slate) {
-  return freeSpot({ center: visibleCenter(slate), ...BUBBLE_SIZE, notes: noteBoxes(slate), view: visibleView(slate) })
+  const at = freeSpot({ center: visibleCenter(slate), ...BUBBLE_SIZE, notes: noteBoxes(slate), view: visibleView(slate) })
+  showSpot(slate, { ...at, ...BUBBLE_SIZE })
+  return at
+}
+
+/** What was just added is seen: where a full view left it no room (freeSpot.mjs), the view moves, as far as it takes. */
+function showSpot(slate, at) {
+  const view = visibleView(slate)
+  const by = view && spotInSight(at, view)
+  if (by && (by.x || by.y)) slate.v2.panBy?.(by)
 }
 
 /** The visible area in canvas coordinates (the canvas viewBox), or null. */
@@ -263,6 +272,8 @@ export default function addNote(slate, shape) {
   // middle of the view.
   if (placed) node.position({ x: nodeOpts.xPos, y: nodeOpts.yPos })
   else node.position('center')
+  // (during a call the view moves by itself: useWordsInSight.js)
+  if (placed && !called) showSpot(slate, { x: nodeOpts.xPos, y: nodeOpts.yPos, width: nodeOpts.width, height: nodeOpts.height })
 
   return node
 }
