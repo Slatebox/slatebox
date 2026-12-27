@@ -19,6 +19,7 @@ import { colorsOf } from '../../../api/common/design/palettes.mjs'
 import { designDrawingOf } from '../../../api/common/design-art/brief.mjs'
 import { boxOf, readPages, readSelected } from '../../../api/common/design/pages.mjs'
 import executeSlateOperations from '../../../api/client/executeSlateOperations'
+import { nextStep } from '../../../api/client/photoSteps.mjs'
 import { notesNow, tryOn } from '../../../api/client/tryOn.mjs'
 import ColorInput from '../../common/ColorInput'
 import { askForPhotos } from '../photos/photoBus'
@@ -71,6 +72,8 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
     const follow = (session) => {
       stop?.(); stop = null
       if (session) {
+        // (whatever ends the crop, Done, Enter or a press beside it, what it keeps is a step of its own)
+        nextStep(v2)
         const see = () => setLook({ zoom: session.zoom(), turn: session.crop().rotate ?? 0, mirrored: Boolean(session.crop().flipX) })
         stop = session.onChange(see); see()
         if (held.was?.id !== session.id) { held.was = JSON.parse(JSON.stringify(v2.getNode(session.id)?.options ?? null)); held.gave = null }
@@ -108,6 +111,7 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
   async function carry(out, before) {
     setSaid(out?.say ?? ''); setProblem('')
     if (!out?.ops?.length) { before?.(); return }
+    nextStep(slate)
     try { await executeSlateOperations({ slate, plan: { message: out.say, operations: out.ops }, userMessage: out.say, as: 'own', before }); onReady?.() } catch (error) { setProblem(reason(error)) }
   }
   // A color of one's own, shown on the drawing while it is picked: always worked out from the drawing as it was, or its

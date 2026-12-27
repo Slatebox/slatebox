@@ -38,6 +38,7 @@ import { canvasProjectKey, presentationStateOpts } from '../common/canvasProject
 import { useBarsClearOfLearnStrips } from '../components/learn/learnStripsClear.mjs'
 import { learningFrom, recalledLearning } from '../../api/client/learn'
 import { drawReleased } from '../../api/client/drawReleased'
+import { sendEdit } from '../../api/client/photoSteps.mjs'
 // Slates kept on this device: opened with no connection, edits kept until the server has them (docs/offline.md).
 import {
   drawWaiting, editsOf, keepWhileOffline, keptForGone, keptWords, openKept, placedHereNotice, rememberLoaded, rememberSaved, saveUnsaved, seatSays, sendKept, settleName,
@@ -910,10 +911,7 @@ export default function Canvas() {
     if (!Array.isArray(packages)) {
       packages = [packageUp(pkg, node)]
     }
-    // all local invocations go through collab
-    slate?.current?.collab.invoke(packages)
-    // saves the collab doc for other slates to observe
-    slate?.current?.collab.send(packages)
+    if (slate?.current) sendEdit(slate.current, packages)
   }
 
   // The style bar's changes. Each goes through packageUp (per note), collab.invoke (applied here
