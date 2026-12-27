@@ -127,7 +127,9 @@ test('a design picked and typed shows their words, opens filled in under a secon
   const seen = await page.evaluate(() => { const v2 = window.slate.v2, o = v2.getAllNodes().find((n) => n.options.id === window.slate.options.openOn)?.options, a = v2.worldToClient({ x: o.x ?? o.xPos, y: o.y ?? o.yPos }), b = v2.worldToClient({ x: (o.x ?? o.xPos) + o.width, y: (o.y ?? o.yPos) + o.height }), r = document.querySelector('#slateCanvas').getBoundingClientRect(); return { whole: a.x >= r.left - 1 && b.x <= r.right + 1 && a.y >= r.top - 1 && b.y <= r.bottom + 1, share: (b.y - a.y) / r.height } })
   expect(seen.whole, JSON.stringify(seen)).toBe(true)
   expect(seen.share).toBeGreaterThan(0.6)
-  await expect(page.locator('aside[aria-label="Ask Slatebox"]')).toContainText(/are tying the knot/i)
+  // what is missing is said, and no line of ours stands on it: nobody typed the knot (make-starters.test.mjs)
+  await expect(page.locator('aside[aria-label="Ask Slatebox"]')).toContainText('You did not say what time it starts and who to reply to')
+  expect(all.map((n) => n.text).join(' ')).not.toMatch(/knot/i)
   expect(errors).toEqual([])
 })
 
@@ -171,7 +173,7 @@ test('the page bar: size, exact size, look, name, another page, files, delete, a
   await expect.poll(async () => (await notes(page)).find((n) => n.page).fill).not.toBe(before)
   await page.keyboard.press('Escape')
   // its name
-  await bar.getByRole('button', { name: /^Page name/ }).click()
+  await bar.getByRole('button', { name: /: page name$/ }).click()
   await page.locator('[data-page-name-field]').fill('Front')
   await page.locator('[data-page-name-field]').press('Enter')
   await expect(bar).toHaveAttribute('aria-label', /Front, 4.25/)
