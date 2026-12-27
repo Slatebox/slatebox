@@ -62,6 +62,7 @@ test('a phone held on its side: the conversation has room for a card, and Swap k
   const panel = ui('components/ConversationPanel.jsx'), swap = inMedia(ui('components/design/swap.css'), '@media (max-height: 500px)')
   assert.match(panel, /const sideways = previewRoom \|\| checking \? underHeight : 'max\(130px, calc\(100dvh - 160px /, 'the strip is for what is looked at, not for an empty canvas')
   assert.match(panel, /'@media \(max-height:500px\) and \(max-width:999\.98px\)':\{height:sideways,maxHeight:sideways\}/)
+  assert.match(panel, /'& > form':\{display:'flex',flexFlow:'row wrap',alignItems:'flex-end',columnGap:1\},'& > form > \*':\{flex:'1 1 100%'\}/)
   assert.match(panel, /'& > form > \[data-composer-box\]':\{flex:'1 1 200px'\},'& > form > \[data-composer-send\]':\{flex:'0 1 auto'\}/, 'the box and its button are one row')
   assert.match(swap, /:is\(\.sb-swap-two, \.sb-swap-foot\) \{ position: sticky; top: 0;/)
   assert.match(ui('components/solid/solid-button.css'), /@media \(min-width: 600px\) \{ [^\n]*\[data-phone\]::before \{ display: none; \} \}/, 'no divider across a row of buttons')

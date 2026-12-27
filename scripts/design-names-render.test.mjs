@@ -186,12 +186,14 @@ test('what a check found, and two sizes of a design that say another day', async
 })
 
 test('Cut out, before a cut and on one that is there', async () => {
-  for (const picture of ['/files/pear.jpg', '/files/cut.png?original=%2Ffiles%2Fpear.jpg']) {
+  const { withOriginal } = await import('../web/app/imports/api/common/design/cutout-address.mjs')
+  for (const [picture, cut] of [['/files/pear.jpg', false], [withOriginal('/files/cut.png', '/files/pear.jpg'), true]]) {
     const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
     const cutter = { look: async () => ({ ready: true, here: true, bytes: 1 }), close() {} }
     await act(async () => root.render(h(CutOutDialog, { picture, onClose() {}, onSave() {}, onOriginal() {}, cutter })))
     await settle()
     assert.ok(document.querySelector('[data-cut-out]') && button('Cancel'))
+    assert.equal(Boolean(button('Put the original back')), cut, picture)
     assert.deepEqual(misnamed(), [])
     await act(async () => root.unmount()); host.remove()
   }

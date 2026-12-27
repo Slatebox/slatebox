@@ -87,6 +87,20 @@ for (const [name, what] of Object.entries(CASES)) {
   })
 }
 
+test('a crop, Swap, Cut out and a sheet each hold the foot of the screen, so what a photo asks waits too', async () => {
+  const { useBottomTurn } = await import('../web/app/imports/api/client/bottom-popups.mjs')
+  function Asks() { return useBottomTurn('photos') ? h('p', { 'data-asks': '' }) : null }
+  for (const [name, what] of Object.entries(CASES).filter(([one]) => one !== 'a dialog')) {
+    const on = await page(() => h(Asks)), asks = () => Boolean(on.host.querySelector('[data-asks]'))
+    assert.equal(asks(), true, name)
+    await on.show(what)
+    assert.equal(asks(), false, `it waits for ${name}`)
+    await on.show(null)
+    assert.equal(asks(), true, `and is back after ${name}`)
+    await on.done()
+  }
+})
+
 test('what was typed for a photo waits for the crop, and is there again after it', async () => {
   const photo = { id: 'photo', options: { id: 'photo', image: '/files/a.jpg' }, label: () => '' }, body = { current: null }
   const slate = { v2: { ...v2, nodes: { allNodes: [photo] }, getSelectedNodes: () => [photo] } }
