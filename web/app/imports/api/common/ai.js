@@ -183,13 +183,22 @@ async function createAIConversationNode(
   let nodeHeight = nodeToCreate.height
   let widthScalar = 1
   let heightScalar = 1
+  // The note's own outline (its first noun) is used only when it draws something: an icon search that found nothing
+  // gives an empty list or a lone move. Then the slate's default shape, else a plain rounded box, never an outline of
+  // nothing (live draws such a note as its words alone).
+  const nounPath = (noun) => (Array.isArray(noun) ? noun.join(' ') : noun)
+  const ownOutline = nodeToCreate.nouns.length > 0 && drawsSomething(nounPath(nodeToCreate.nouns[0])) ? nodeToCreate.nouns[0] : null
+  const outlineLost = nodeToCreate.nouns.length > 0 && !ownOutline
+  const slateShape = defaultShapes.find((vx) => vx.key === currentAIContext?.defaultShapes?.[isCategory ? 'category' : 'note'])?.path
   const honorPathConstraints =
-    nodeToCreate.nouns.length > 0 && !nodeToCreate.defaultShaped
+    Boolean(ownOutline) && !nodeToCreate.defaultShaped
   // a found picture with a credit is drawn whole: in the outline the drawing gives its notes, the sticky note's curled corner cut a piece out of it
   const whole = nodeToCreate.defaultShaped && Boolean(pictureCreditOf(nodeToCreate))
   const usePath =
-    nodeToCreate.nouns.length > 0 && !whole
-      ? nodeToCreate.nouns[0]
+    ownOutline && !whole
+      ? ownOutline
+      : outlineLost && !whole
+      ? slateShape || defaultShapes.find((vx) => vx.key === 'roundedRect').path
       : nodeToCreate.image
       ? defaultShapes.find((vx) => vx.key === 'rect').path
       : aiShapes[Slatebox.utils.randomInt(0, aiShapes.length - 1)].path
@@ -343,7 +352,7 @@ async function createAIConversationNode(
       }
 
   if (
-    nodeToCreate.nouns.length > 0 &&
+    ownOutline &&
     !nodeToCreate.defaultShaped &&
     text?.length > 0
   ) {
