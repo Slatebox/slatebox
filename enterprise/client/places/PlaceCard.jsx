@@ -25,7 +25,7 @@ import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import CircularProgress from '@mui/material/CircularProgress'
 import IntegrationLogo from '../IntegrationLogo'
-import { cardLines, cardOfRun, firstStep, FORMAT_WORDS, nextStep, resultOfRun } from './place-model.mjs'
+import { cardLines, cardOfRun, doneWords, firstStep, FORMAT_WORDS, nextStep, resultOfRun } from './place-model.mjs'
 import { landResult, placesApi } from './places-api'
 import { clientArgs, clientChoices } from './place-clients'
 import { openExportWindow } from '/imports/api/client/exportWindow.mjs'
@@ -76,10 +76,10 @@ export default function PlaceCard({ entry, shareId, anchorEl = null, selection =
   }, [state.step]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Approved: read the card again until it is made (a deck tool may take a minute), failed or declined; and,
-  // once made, a little longer for the note its result lands as, which "Add as step" adds.
+  // once made, a little longer for the note its result lands as, which the card names and "Add as step" adds.
   const wantsStep = entry.then === 'present-step' || entry.lands.includes('present-step')
   const cardLanded = state.card ? landResult(state.card) : null
-  const awaitingNote = state.step === 'done' && Boolean(state.card?.cardId) && wantsStep && !cardLanded?.nodeId
+  const awaitingNote = state.step === 'done' && Boolean(state.card?.cardId) && !cardLanded?.nodeId
   useEffect(() => {
     const polling = state.step === 'sending' || awaitingNote
     if (!polling || !state.card?.cardId) return undefined
@@ -119,9 +119,10 @@ export default function PlaceCard({ entry, shareId, anchorEl = null, selection =
         tab?.step(1)
         const result = resultOfRun(await placesApi.runAction(entry, { shareId, args: extra }))
         tab?.step(2)
-        if (result?.link) tab?.go(result.link)
-        else tab?.close()
-        send({ type: 'result', result })
+        // The browser may have blocked the tab, or the person closed it: said as open only when it went there.
+        const opened = Boolean(result?.link && tab?.go(result.link))
+        if (!result?.link) tab?.close()
+        send({ type: 'result', result: result && { ...result, opened } })
       } catch (e) {
         tab?.fail(errorText(e))
         throw e
@@ -217,7 +218,7 @@ export default function PlaceCard({ entry, shareId, anchorEl = null, selection =
       {state.step === 'done' && (
         <>
           <Typography variant="body2" role="status" data-place-done="">
-            {state.result?.say || (landed.nodeId ? (entry?.lands?.includes('embed-note') ? 'Made. It is on the slate.' : 'Made. It is on the slate as a linked note.') : landed.link ? 'Done. It is open in a new tab.' : 'Done.')}
+            {doneWords(entry, landed, state.result?.say)}
           </Typography>
           <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, flexWrap: 'wrap' }}>
             {landed.link && <Button href={landed.link} target="_blank" rel="noopener noreferrer" data-place-open="">Open it</Button>}

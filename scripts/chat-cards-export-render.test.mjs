@@ -95,6 +95,7 @@ const card = (say) => h(ChatIntentCard, { intent: matchChatIntent(say), shareId:
 
 const CANVA_D = { entryId: 'canva.canva-design', place: 'export.saveTo', cardId: 'canva', system: 'Canva', label: 'Canva design', icon: 'canva', verb: 'deck', state: 'ready', runs: 'action', action: 'slates.saveToCanva', formats: ['design'], lands: 'link-note', sendsWords: 'This slate\'s notes as a PowerPoint file (its presentation\'s slides, when it has one)', costWords: 'Uses your Canva account' }
 const CANVA_G = { ...CANVA_D, entryId: 'canva.canva-graphic', label: 'Canva graphic', verb: 'picture', formats: ['graphic'], sendsWords: 'A picture of this slate' }
+const GAMMA_DOC = { entryId: 'gamma.gamma-doc', place: 'export.saveTo', cardId: 'gamma', system: 'Gamma', label: 'Gamma doc', icon: 'gamma', verb: 'doc', state: 'ready', runs: 'card', lands: ['embed-note'], sendsWords: 'The text of this slate' }
 const GDOC = { entryId: 'googledrive.gdocs', place: 'export.saveTo', cardId: 'googledrive', system: 'Google Drive', label: 'Google Docs', icon: 'googledrive', verb: 'doc', state: 'ready', runs: 'action', action: 'google.exportDoc', client: 'render', lands: 'file', sendsWords: 'The text of this slate\'s notes and a picture of it' }
 
 test('"export to Canva": the Save to card is the Export dialog\'s own card for Canva design, word for word; nothing runs until the click, which calls slates.saveToCanva', async () => {
@@ -115,8 +116,63 @@ test('"export to Canva": the Save to card is the Export dialog\'s own card for C
   calls.length = 0
   await click(chat.q('[data-place-approve]'))
   assert.deepEqual(calls.map((c) => [c.name, c.args]), [['slates.saveToCanva', { shareId: 'shareX', format: 'design' }]])
-  assert.match(chat.q('[data-place-done]')?.textContent || '', /Done|Made/)
+  assert.equal(chat.q('[data-place-done]')?.textContent, 'Done. Open it below.', 'the browser blocked the tab, so none is spoken of')
+  assert.equal(chat.q('[data-place-open]').getAttribute('href'), 'https://www.canva.com/design/D1/edit')
   await chat.done()
+  // a browser that lets the tab open: it goes to the design, and the card says so
+  const tab = { closed: false, document: null, location: { replace(url) { this.href = url } }, close() {} }
+  const blocked = win.open
+  win.open = () => tab
+  try {
+    const opens = await mount(h(PlaceCard, { entry: readEntry(CANVA_D), shareId: 'shareX', inline: true, onClose: () => {} }))
+    await click(opens.q('[data-place-approve]'))
+    assert.equal(opens.q('[data-place-done]')?.textContent, 'Done. It is open in a new tab.')
+    await opens.done()
+  } finally {
+    win.open = blocked
+  }
+})
+
+test('a Gamma doc: the card waits while Gamma makes it, speaks of no new tab, and finds the note that lands after the link', async () => {
+  const waiting = { cardId: 'c1', connectionId: 'cg', state: 'waiting', mine: true, preview: { title: 'Q3 launch', body: 'Q3' } }
+  const link = 'https://gamma.app/docs/abc123'
+  let now = waiting
+  answers = { 'places.run': { cards: [waiting] }, 'connectors.approve': () => ({ card: now }), 'connectors.outsideActions': () => ({ cards: [now] }) }
+  // the card's 3 seconds between looks, run by hand
+  const looks = []
+  const real = globalThis.setTimeout
+  globalThis.setTimeout = (fn, ms, ...rest) => (ms === 3000 ? looks.push(fn) : real(fn, ms, ...rest))
+  const look = async (card) => {
+    now = card
+    assert.ok(looks.length, 'the card looks again')
+    await act(async () => { await looks.pop()() })
+    await settle()
+  }
+  try {
+    const card = await mount(h(PlaceCard, { entry: readEntry(GAMMA_DOC), shareId: 'shareX', inline: true, onClose: () => {} }))
+    const step = () => card.q('[data-place-card]').getAttribute('data-place-card')
+    now = { ...waiting, state: 'done', following: true }
+    await click(card.q('[data-place-approve]'))
+    await look(now)
+    assert.equal(step(), 'sending', 'still being made')
+    await look({ ...waiting, state: 'done', link })
+    assert.equal(card.q('[data-place-done]')?.textContent, 'Done. Open it below.')
+    assert.equal(card.q('[data-place-open]').getAttribute('href'), link)
+    await look({ ...waiting, state: 'done', link, resultNodeId: 'n9' })
+    assert.equal(card.q('[data-place-done]').textContent, 'Made. It is on the slate.')
+    await card.done()
+    // the wait given up: why and where to look, and nothing that would make (and pay for) it once more
+    now = waiting
+    looks.length = 0
+    const given = await mount(h(PlaceCard, { entry: readEntry(GAMMA_DOC), shareId: 'shareX', inline: true, onClose: () => {} }))
+    await click(given.q('[data-place-approve]'))
+    await look({ ...waiting, state: 'done', stopped: 'Slatebox stopped checking on it before Gamma finished it. Look for it in Gamma.' })
+    assert.match(given.q('[data-place-failed]').textContent, /Look for it in Gamma\.$/)
+    assert.deepEqual([...given.host.querySelectorAll('button')].map((b) => b.textContent), ['Close'])
+    await given.done()
+  } finally {
+    globalThis.setTimeout = real
+  }
 })
 
 test('"export to Canva" when Canva is not connected: the Connect card, which only reads the connect link (the person connects it)', async () => {

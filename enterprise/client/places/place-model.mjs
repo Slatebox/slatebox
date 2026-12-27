@@ -261,6 +261,14 @@ export function resultOfRun(answer) {
   return { link: link && /^https:\/\//.test(link) ? link : null, nodeId: typeof result.nodeId === 'string' ? result.nodeId : null, say: text(answer.say ?? result.say, 200) }
 }
 
+/** A finished card's words. landed: { nodeId, link, opened }; opened: this page opened the result's tab itself. */
+export function doneWords(entry, landed, say) {
+  if (say) return say
+  if (landed.nodeId) return entry?.lands?.includes('embed-note') ? 'Made. It is on the slate.' : 'Made. It is on the slate as a linked note.'
+  if (landed.opened) return 'Done. It is open in a new tab.'
+  return landed.link ? 'Done. Open it below.' : 'Done.'
+}
+
 /** The format words a one-click save's picker shows. */
 export const FORMAT_WORDS = Object.freeze({ png: 'PNG', pdf: 'PDF', slate: 'Slate file', slatebox: 'Slate file', svg: 'SVG' })
 

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  cardLines, cardOfRun, connectHref, firstStep, landsWords, LABEL_MAX, nextStep, placeEntries, readEntry, resultOfRun, resumeEntryOf, resumeTokenOf, rowHint, rowLabel,
+  cardLines, cardOfRun, connectHref, doneWords, firstStep, landsWords, LABEL_MAX, nextStep, placeEntries, readEntry, resultOfRun, resumeEntryOf, resumeTokenOf, rowHint, rowLabel,
   showHiddenLabel, slateResumeHref, withoutResumeEntry, listStep, slateNotReady, NOT_READY_TRIES, NOT_READY_WAIT_MS, placeClick,
 } from '../enterprise/client/places/place-model.mjs'
 import { GALLERY, NATIVE_CARDS } from '../enterprise/common/gallery.mjs'
@@ -76,6 +76,16 @@ test('a row says what it costs; a card says what it sends, what it costs and whe
 })
 
 // ---------- the card's steps ----------
+
+test('a finished card says where the result is, and "in a new tab" only when this page opened one', () => {
+  const link = 'https://gamma.app/docs/x'
+  assert.equal(doneWords({ lands: ['embed-note'] }, { nodeId: 'n1', link }), 'Made. It is on the slate.')
+  assert.equal(doneWords({ lands: ['link-note'] }, { nodeId: 'n1', link }), 'Made. It is on the slate as a linked note.')
+  assert.equal(doneWords({ lands: ['link-note'] }, { nodeId: null, link }), 'Done. Open it below.')
+  assert.equal(doneWords({ lands: ['file'] }, { nodeId: null, link, opened: true }), 'Done. It is open in a new tab.')
+  assert.equal(doneWords({ lands: ['file'] }, {}), 'Done.')
+  assert.equal(doneWords({ lands: ['file'] }, { link, opened: true }, 'Saved to Drive.'), 'Saved to Drive.')
+})
 
 test('needs-see: the card asks first, never chooses for the person, and asks for the card only once a choice is made', () => {
   let s = firstStep(readEntry({ ...gamma, state: 'needs-see' }))
