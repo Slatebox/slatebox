@@ -19,6 +19,7 @@ import { lighterWhenSlow } from './lighter-picture.mjs'
 import { turns } from './turns.mjs'
 import { partOfSheet, sheetsOf, sheetSvg } from './look-sheets.mjs'
 import { MOST_TILES_WITH_WORDS, wordsOfPages } from './slate-words.mjs'
+import { pictureLine } from '../../imports/api/common/design/page-words.mjs'
 
 // One picture is at most this many pixels (a 4x PNG of a large slate is refused, not cut).
 export const MAX_PICTURE_PIXELS = 36e6
@@ -285,20 +286,12 @@ async function wordedPdf(worded, pictures, about) {
   return { bytes: sized(await picturesToPdf(pictures, about)), without: every ? [] : numbersOf(pictures, () => true), partly: [] }
 }
 
-/** The pages of a list, as they are said: "2, 5 to 9 and 4 more", the pages counted. */
-export function pagesSaid(pages) {
-  const runs = []
-  for (const page of pages) { if (runs.at(-1)?.[1] === page - 1) runs.at(-1)[1] = page; else runs.push([page, page]) }
-  const names = runs.slice(0, 5).map(([from, to]) => (from === to ? `${from}` : to === from + 1 ? `${from}, ${to}` : `${from} to ${to}`))
-  const more = runs.slice(5).reduce((sum, [from, to]) => sum + to - from + 1, 0)
-  return `${names.join(', ')}${more ? ` and ${more} more` : ''}`
-}
-/** What a PDF says of its pages whose words, or some of them, are only in their picture: a file nobody can search or hear read is never handed over in silence. */
+/** The pages without their words, or some of them, said (pictureLine); nothing on a slate that has none. */
 function pictureWarnings({ without = [], partly = [] }, pages, picture) {
   const read = (picture.nodes ?? []).some((node) => node.text && node.textOpacity !== 0) || (picture.lines ?? []).some(({ label }) => label)
   if (!read) return []
-  const where = (some) => (some.length === pages ? 'in this PDF' : `on page${some.length > 1 ? 's' : ''} ${pagesSaid(some)}`)
-  return [[without, 'The words'], [partly, 'Some words']].flatMap(([some, which]) => (some.length ? [`${which} ${where(some)} are part of the picture: they cannot be selected, searched or read aloud.`] : []))
+  const line = pictureLine({ without, partly }, pages)
+  return line ? [line] : []
 }
 
 /**

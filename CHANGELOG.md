@@ -165,10 +165,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **When a class ends, so does everything people outside could open of its slates.** Links, published presentations, photo links and
   your library items made from a slate that goes with the class stop at once, and none can be made again. The slates that stay yours
   keep theirs, and so does a copy. The window before you end a class says so.
-- **The PDF of a design holds its words.** They can be selected, searched, copied and read aloud, in the order you read them and in every
-  alphabet, and links open. A site that reads resumes finds the text of yours. The page looks as it did.
+- **The PDF of a design holds its words.** They can be selected, searched, copied and read aloud, in the order you read them, also in
+  alphabets such as Arabic, Hebrew, Hindi and Chinese, and links open. A site that reads resumes finds the text of yours. The page looks
+  as it did. A word or letter that could be partly covered is only in the picture, and the download says so.
 - **The PDF an agent makes of a slate holds its words too,** the one you ask Ask Slatebox for and the one saved to Drive. A word
-  that cannot be seen on the page is not in the file. If a very large file has pages without them, the answer says which.
+  that cannot be seen on the page is not in the file. If a word or letter could be partly covered, or a very large file has pages without
+  their words, the answer says on which pages.
 - **The PDF you get from Ask Slatebox or an agent has a page for each page of your design,** at its true size. Before, they were all on
   one sheet of paper. Notes beside the design are not in it, and the answer says how many: ask for the whole slate to have everything.
   When the design is only a small part of a slate, the PDF shows the whole slate, and says how to have the design alone.

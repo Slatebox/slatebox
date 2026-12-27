@@ -126,18 +126,18 @@ function DownloadPanel({ slate, page, mates, phone = false }) {
   const go = async (send = false) => {
     setBusy('Drawing it'); setDone(''); setError('')
     try {
-      let missing = 0, files = send ? drawn.current : null
+      let missing = 0, says = '', files = send ? drawn.current : null
       drawn.current = null
       if (!files) {
         const { downloadPages } = await import('./pageDownload.mjs'), held = []
         const out = await downloadPages(slate.v2 ?? slate, pages, { format, twice, slateName: slate.options?.name, onPage: (n, of) => of > 1 && setBusy(`Page ${n} of ${of}`),
           ...(send && { save: (bytes, name, type) => held.push(new File([bytes], name, { type })) }) })
-        missing = out.missing; files = send ? held : out.files
+        missing = out.missing; says = out.says; files = send ? held : out.files
       }
       const how = send ? await sendFiles(files) : null
       if (how === 'again') drawn.current = files
       if (how === 'failed') throw new Error('It could not be sent. Download it instead.')
-      setDone([send ? { sent: 'Sent.', cancelled: '', again: 'It is ready. Press Send once more.' }[how] : files > 1 ? `Downloaded ${files} files.` : 'Downloaded.', missingPicturesWords(missing)].filter(Boolean).join(' '))
+      setDone([send ? { sent: 'Sent.', cancelled: '', again: 'It is ready. Press Send once more.' }[how] : files > 1 ? `Downloaded ${files} files.` : 'Downloaded.', missingPicturesWords(missing), says].filter(Boolean).join(' '))
     } catch (err) { setError(reason(err)) }
     setBusy('')
   }

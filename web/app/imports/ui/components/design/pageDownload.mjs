@@ -6,7 +6,7 @@ import { picturesToPdf } from '../../../api/common/export-pdf.mjs'
 import { pageWords } from './pageWords.mjs'
 import { loadSlateFaces } from '../presentations/slateFaces.mjs'
 import { fontsSettled } from '../../../api/common/settled-sizes.mjs'
-import { noteAddress } from '../../../api/common/design/page-words.mjs'
+import { noteAddress, pictureLine } from '../../../api/common/design/page-words.mjs'
 import { PAGE_FORMATS, fileNameOf, pagePixels, pagePoints, pageScale } from '../../../api/common/design/page-file.mjs'
 
 const FAILED = 'The picture could not be drawn. Try again.'
@@ -38,6 +38,7 @@ async function wordsOn(engine, svg, size) {
     return {}
   }
 }
+const hasText = (engine, page) => [page.id, ...page.parts.map((part) => part.id)].some((id) => engine.nodes?.one?.(id)?.options?.text?.trim())
 
 const LETTERS_MS = 12000
 /** The fonts of these pages here and their lines broken in them: pressed while one was on its way, a page came out in another font, its words past its edge. */
@@ -48,20 +49,23 @@ async function lettersIn(engine, pages) {
   await fontsSettled()
 }
 
-/** pages: readPages'; save(bytes, name, type): where each file goes. → { files, missing } missing: photos that could not be read. */
+/** pages: readPages'; save(bytes, name, type): where each file goes. → { files, missing, says } missing: photos that could not be read; says: the pages without their words, or some of them, or ''. */
 export async function downloadPages(engine, pages, { format = 'png', twice = false, slateName = '', onPage = null, save = saveFile } = {}) {
   const pictures = slatePictures({ pages: pages.length > 1 })
   const { type } = PAGE_FORMATS.find((one) => one.id === format)
-  const sheets = []
+  const sheets = [], without = [], partly = []
   await lettersIn(engine, pages)
   for (const [i, page] of pages.entries()) {
     onPage?.(i + 1, pages.length)
     let svg = ''
     const { blob } = await drawn(engine, page, { format, twice, pictures, ...(format === 'pdf' && { onDrawing: (drawing) => { svg = drawing } }) })
     const bytes = new Uint8Array(await blob.arrayBuffer())
-    if (format === 'pdf') sheets.push({ size: pagePoints(page), png: bytes, ...(svg && await wordsOn(engine, svg, pagePoints(page))) })
-    else save(bytes, fileNameOf(slateName, page, format), type)
+    if (format === 'pdf') {
+      const read = svg ? await wordsOn(engine, svg, pagePoints(page)) : {}
+      if (read.partly) partly.push(i + 1); else if (!read.words && hasText(engine, page)) without.push(i + 1)
+      sheets.push({ size: pagePoints(page), png: bytes, ...read })
+    } else save(bytes, fileNameOf(slateName, page, format), type)
   }
   if (format === 'pdf') save(await picturesToPdf(sheets, { title: slateName, date: new Date() }), fileNameOf(slateName, pages[0], format, pages.length > 1), type)
-  return { files: format === 'pdf' ? 1 : pages.length, missing: pictures.missing }
+  return { files: format === 'pdf' ? 1 : pages.length, missing: pictures.missing, says: pictureLine({ without, partly }, pages.length) }
 }

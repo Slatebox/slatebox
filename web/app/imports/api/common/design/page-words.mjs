@@ -649,3 +649,20 @@ export function* wordSteps(notes, { wide, tall, place, linkOf = () => null }) {
   return { words, links }
 }
 export const laidWords = (notes, page) => finish(wordSteps(notes, page))
+
+/** The pages of a list, as they are said: "2, 5 to 9 and 4 more", the pages counted. */
+export function pagesSaid(pages) {
+  const runs = []
+  for (const page of pages) { if (runs.at(-1)?.[1] === page - 1) runs.at(-1)[1] = page; else runs.push([page, page]) }
+  const names = runs.slice(0, 5).map(([from, to]) => (from === to ? `${from}` : to === from + 1 ? `${from}, ${to}` : `${from} to ${to}`))
+  const more = runs.slice(5).reduce((sum, [from, to]) => sum + to - from + 1, 0)
+  return `${names.join(', ')}${more ? ` and ${more} more` : ''}`
+}
+/**
+ * What a PDF says of its pages whose words (without: their numbers, of so many pages), or some of them (partly), are only in their picture, '' when every page has them:
+ * a file nobody can search or hear read is never handed over in silence, nor one that a word or a letter was left out of because it could be covered.
+ */
+export function pictureLine({ without = [], partly = [] }, pages) {
+  const where = (some) => (some.length === pages ? 'in this PDF' : `on page${some.length > 1 ? 's' : ''} ${pagesSaid(some)}`), cannot = 'part of the picture: they cannot be selected, searched or read aloud.'
+  return [without.length && `The words ${where(without)} are ${cannot}`, partly.length && `Some words or letters ${where(partly)} could be partly covered, so they are only ${cannot}`].filter(Boolean).join(' ')
+}

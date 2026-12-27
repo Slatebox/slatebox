@@ -79,10 +79,10 @@ async function made(page, name, slate, { hide = [], atOnce = false } = {}) {
     if (hide.length) window.kit.hideInFiles(slate, 'b1', () => new Set(hide))
     const pages = window.kit.readPages(JSON.parse(json).nodes), files = []
     const started = performance.now()
-    await window.kit.downloadPages(slate, pages, { format: 'pdf', slateName: 'Words', save: (bytes) => files.push(bytes) })
+    const { says } = await window.kit.downloadPages(slate, pages, { format: 'pdf', slateName: 'Words', save: (bytes) => files.push(bytes) })
     let text = ''
     for (const byte of files[0]) text += String.fromCharCode(byte)
-    return { file: btoa(text), pages: pages.map(({ box }) => box), took: performance.now() - started, left: document.querySelectorAll('svg[aria-hidden="true"] text').length }
+    return { says, file: btoa(text), pages: pages.map(({ box }) => box), took: performance.now() - started, left: document.querySelectorAll('svg[aria-hidden="true"] text').length }
   }, { json: JSON.stringify(slate), hide, atOnce })
   expect(errors, name).toEqual([])
   expect(warned.filter((one) => /words of this page/.test(one)), name).toEqual([])
@@ -115,7 +115,8 @@ function inOrder(text, wanted, name) {
 
 for (const [name, { slate, order, links = [] }] of Object.entries(PAGES)) {
   test(`${name}: every word, in the order it is read, and its links`, async ({ page }) => {
-    const { read: [one] } = await made(page, name, slate), text = said(one)
+    const { read: [one], says } = await made(page, name, slate), text = said(one)
+    expect(says, 'nothing is missing').toBe('')
     inOrder(text, order, name)
     const letters = (words) => [...words.normalize('NFC').replace(/\s+/g, '')].sort().join('')
     expect(letters(text), 'nothing lost, nothing twice').toBe(letters(slate.nodes.map(({ options }) => options.text).join('')))
@@ -224,7 +225,8 @@ test('a line without spaces, or a long word, partly under a card: only what is s
 test('a last sign that leans out of its word\'s box is not in the file under a card there', async ({ page }) => {
   const paper = { ...PAGES.resume.slate.nodes.find(({ options }) => options.page).options, id: 'l', page: { unit: 'in', w: 8, h: 10 }, xPos: 0, yPos: 0, width: 768, height: 960 }, words = (id, text, yPos) => ({ options: { ...structuredClone(paper), page: undefined, pageName: undefined, id, pageId: paper.id, text, xPos: 100, yPos, width: 400, height: 90, fontSize: 40, fontFamily: 'Kalam', fontStyle: 'italic', textXAlign: 'left' } })
   const open = { options: { name: 'C' }, nodes: [{ options: structuredClone(paper) }, words('a', 'taj`', 200), words('b', 'beef`', 500)] }
-  const { read: [seen] } = await made(page, 'leaning-open', open)
+  const { read: [seen], says: nothing } = await made(page, 'leaning-open', open)
+  expect(nothing, 'all of it is seen: nothing to say').toBe('')
   expect(seen.runs.map(({ text }) => text).filter((text) => text.trim()).sort()).toEqual(['beef`', 'taj`'])
   // (where the ink of the last sign is, from the word's own start: all but a hair of it is past the word's box)
   const signs = await page.evaluate(() => ['taj`', 'beef`'].map((said) => {
@@ -236,8 +238,9 @@ test('a last sign that leans out of its word\'s box is not in the file under a c
   }))
   for (const { from, wide } of signs) expect(from).toBeGreaterThan(wide - 1)
   const cards = signs.map(({ left, foot, from, to, up, down }, i) => ({ options: { ...structuredClone(paper), page: undefined, pageName: undefined, id: `card${i}`, pageId: paper.id, text: '', xPos: 100 + left + from - 1, yPos: [200, 500][i] + foot - up - 1, width: to - from + 2, height: up + down + 2, backgroundColor: '#ffd54a', borderWidth: 0 } }))
-  const { read: [covered] } = await made(page, 'leaning-covered', { ...open, nodes: [...open.nodes, ...cards] })
+  const { read: [covered], says } = await made(page, 'leaning-covered', { ...open, nodes: [...open.nodes, ...cards] })
   expect(covered.runs.map(({ text }) => text).filter((text) => text.trim()).sort()).toEqual(['beef', 'taj'])
+  expect(says).toBe('Some words or letters in this PDF could be partly covered, so they are only part of the picture: they cannot be selected, searched or read aloud.')
 })
 
 test('an address broken over two lines opens the whole of it, one half under a card nothing', async ({ page }) => {
@@ -261,7 +264,8 @@ test('a heading that runs past the edge of its page: the words on the page are i
 for (const slug of ['reef-knot', 'one-skewer']) {
   test(`${slug}: a finished design's words, and its picture as it was`, async ({ page }) => {
     const starter = DESIGN_STARTERS.find((one) => one.slug === `design-${slug}` || one.slug === slug), { slate } = librarySlateContent(starter, applyPlanToJSON)
-    const { bytes, read, took } = await made(page, slug, slate)
+    const { bytes, read, took, says } = await made(page, slug, slate)
+    expect(says, 'nothing is missing').toBe('')
     const all = squash(read.map(said).join(' ')).toLowerCase()
     for (const { notes } of starter.pages) for (const { text } of notes) for (const word of String(text || '').toLowerCase().split(/\s+/).filter(Boolean)) expect(all).toContain(word.normalize('NFC'))
     console.log(`${slug}: ${read.length} pages, ${bytes.length} bytes, ${read.reduce((sum, one) => sum + one.runs.length, 0)} runs, ${Math.round(took)} ms`)

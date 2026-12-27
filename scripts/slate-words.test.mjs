@@ -6,7 +6,8 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { exportSlateFile, pagesSaid } from '../web/app/server/common/slate-export.mjs'
+import { exportSlateFile } from '../web/app/server/common/slate-export.mjs'
+import { pagesSaid, pictureLine } from '../web/app/imports/api/common/design/page-words.mjs'
 import exportSlate, { makeSlateFile } from '../web/app/server/actions/slate-export.mjs'
 import { createRegistry } from '../web/app/server/actions/registry.mjs'
 import { renderSvgToPng } from '../web/app/server/common/render-svg.mjs'
@@ -265,7 +266,7 @@ test('headings that lean over one another are all in the file; words nobody coul
   // (nine texts through one another: six are looked for in turns)
   const heap = await made('heap', { options: { name: 'H' }, nodes: Array.from({ length: 9 }, (_, i) => heading(i, { xPos: i * 3, yPos: i * 3, rotate: undefined, backgroundOpacity: 0 })) })
   assert.ok(heap.read[0].runs.length > 0)
-  assert.ok(heap.warnings.includes('Some words in this PDF are part of the picture: they cannot be selected, searched or read aloud.'), heap.warnings.join())
+  assert.ok(heap.warnings.includes('Some words or letters in this PDF could be partly covered, so they are only part of the picture: they cannot be selected, searched or read aloud.'), heap.warnings.join())
 })
 const inFile = async (nodes) => { const { read, warnings } = await made('signs', { options: { name: 'S' }, nodes: [plainNote('page', '', { width: 1000, height: 700, backgroundColor: '#ffffff' }), ...nodes] }); return [read.map(said).join('\n').trim(), warnings.some((one) => /part of the picture/.test(one)), read.flatMap(({ links }) => links.map(({ url }) => url))] }
 /** A card over all that is drawn otherwise in the one note than in the other. */
@@ -425,6 +426,8 @@ test('a letter is judged by its own ink: what other letters, a snug card or its 
 test('pages are counted, not the runs of them', () => {
   assert.equal(pagesSaid([1, 3, 4, 6, 7, 8]), '1, 3, 4, 6 to 8')
   assert.equal(pagesSaid([1, 3, 5, 7, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]), '1, 3, 5, 7, 9 and 10 more')
+  assert.equal(pictureLine({}, 3), '')
+  assert.equal(pictureLine({ without: [1], partly: [2, 3] }, 3), 'The words on page 1 are part of the picture: they cannot be selected, searched or read aloud. Some words or letters on pages 2, 3 could be partly covered, so they are only part of the picture: they cannot be selected, searched or read aloud.')
 })
 test('a line\'s label is among the words of a drawing without pages', async () => {
   const box = (id, xPos, text) => ({ options: { id, text, xPos, yPos: 0, width: 160, height: 80, vectorPath: 'rectangle', fontSize: 16 }, relationships: { associations: id === 'a' ? [{ id: 'l1', childId: 'b', parentId: 'a', lineLabel: 'sends', labelText: 'sends', label: 'sends' }] : [] } })
@@ -485,7 +488,7 @@ test('cut into sheets, a covered letter is in none of them, only the sheet with 
   assert.deepEqual(all.read.map((page) => page.links.map(({ url }) => url)), [['https://plan.example/budget'], ['https://plan.example/budget'], [], []])
   // (the card's edge through the middle of the H)
   const half = await made('sheets-half', { options: { name: 'S' }, nodes: [...nodes, card(run.x + run.letters()[0].to * run.width * 0.45, run.width)] }, { layout: 'tiled', paper: 'letter' })
-  assert.deepEqual(half.warnings, ['Some words on page 2 are part of the picture: they cannot be selected, searched or read aloud.'])
+  assert.deepEqual(half.warnings, ['Some words or letters on page 2 could be partly covered, so they are only part of the picture: they cannot be selected, searched or read aloud.'])
   assert.ok(!half.read.some((page) => said(page).includes('H')))
 })
 test('words measured with the server\'s own fonts: others have their turn after each of them', async () => {

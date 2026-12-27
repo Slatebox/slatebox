@@ -42,8 +42,8 @@ export function DesignFileCard({ intent }) {
     setBusy(true); setDone(''); setError('')
     try {
       const { downloadPages } = await import('./pageDownload.mjs')
-      const { missing } = await downloadPages(slate.v2 ?? slate, [page], { format, slateName: slate.options?.name })
-      setDone(['Downloaded.', missingPicturesWords(missing)].filter(Boolean).join(' '))
+      const { missing, says } = await downloadPages(slate.v2 ?? slate, [page], { format, slateName: slate.options?.name })
+      setDone(['Downloaded.', missingPicturesWords(missing), says].filter(Boolean).join(' '))
     } catch (problem) { setError(problem?.message || 'The file could not be made. Try again.') }
     setBusy(false)
   }
