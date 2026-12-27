@@ -26,7 +26,7 @@ import { ONCE_WORDS } from '../../../api/common/learn/component-taking.mjs'
 import { assessmentWords, nextAttemptWord } from '../../../api/common/learn/assessment.mjs'
 import CheckKeys from './CheckKeys'
 import Round2Keys from './Round2Keys'
-import { CHECK_QUESTION_ID } from './learnStripsClear.mjs'
+import { checkQuestionId } from './learnStripsClear.mjs'
 import { round2KeyMode } from '../../../api/common/learn/round2-keyboard.mjs'
 import { FOCUS_RING_VAR, focusRingColor } from '../../../api/common/learn/key-focus.mjs'
 
@@ -103,7 +103,8 @@ export function onceLine(graded = '') {
 }
 
 // keys: the keyboard answer row may show (false while the camera is still on an approach beat, before the board).
-export default function CheckBar({ check, top = 12, palette = null, docked = false, onHeight = null, keys = true }) {
+// name: which quiz this is, on a slate of several boards.
+export default function CheckBar({ check, name = '', top = 12, palette = null, docked = false, onHeight = null, keys = true }) {
   const self = React.useRef(null)
   React.useEffect(() => {
     if (!onHeight || !self.current) return undefined
@@ -164,8 +165,9 @@ export default function CheckBar({ check, top = 12, palette = null, docked = fal
       sx={{ position: 'absolute', zIndex: 6, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5,
         bgcolor: 'rgba(255,255,255,0.96)', boxShadow: '0 1px 3px rgba(0,0,0,0.08)', ...place,
         ...(palette?.bg2 && worn(palette)) }}>
+      {name && <Box component="span" dir="auto" data-check-name="" sx={{ flexBasis: '100%', px: 0.5, pt: 0.25, fontSize: 13, color: 'text.secondary', overflowWrap: 'anywhere' }}>{name}</Box>}
       {check.question && (
-        <Box component="p" id={CHECK_QUESTION_ID} dir="auto" data-check-question="" sx={{ flexBasis: '100%', m: 0, px: 0.5, pt: 0.5, fontSize: 16, fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}>
+        <Box component="p" id={checkQuestionId(check.boardId)} dir="auto" data-check-question="" sx={{ flexBasis: '100%', m: 0, px: 0.5, pt: 0.5, fontSize: 16, fontWeight: 600, lineHeight: 1.3, overflowWrap: 'anywhere' }}>
           {check.question}
         </Box>
       )}

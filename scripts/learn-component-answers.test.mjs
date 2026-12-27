@@ -437,7 +437,7 @@ test('useComponentTaking replaces useCheckTaking: one hook, learn.respond with a
   assert.doesNotMatch(hook, /slates\.|saveSlate|updateSlate|setWorkshop|gradeQuiz|keyRef|\.keys\b/)
   assert.doesNotMatch(hook, /\bAI\b|colour|behaviour/)
   const canvas = ui('pages/Canvas.jsx')
-  assert.match(canvas, /import useComponentTaking from '\.\.\/components\/learn\/useComponentTaking'/)
+  assert.match(canvas, /import useComponentTaking, \{ useFurtherChecks \} from '\.\.\/components\/learn\/useComponentTaking'/)
   assert.doesNotMatch(canvas, /useCheckTaking/)
   const pure = readFileSync(new URL('../web/app/imports/api/common/learn/component-taking.mjs', import.meta.url), 'utf8')
   assert.doesNotMatch(pure, /from 'meteor\/|gradeQuiz|keyRef/)

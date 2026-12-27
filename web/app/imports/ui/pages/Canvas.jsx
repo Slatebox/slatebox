@@ -138,14 +138,14 @@ import useLearnMode from '../components/learn/useLearnMode'
 // every canvas (first load, 2026-12-06): most slates are neither.
 const LearnBar = lazy(() => import('../components/learn/LearnBar'))
 LearnBar.what = 'The course bar'
-const CheckBar = lazy(() => import('../components/learn/CheckBar'))
-CheckBar.what = 'The check'
+const CheckStrip = lazy(() => import('../components/learn/CheckStrip'))
+CheckStrip.what = 'The check'
 // Where the cards of a board Slatebox made come from: only on a slate that has one, and only for its owner.
 const BoardSourceCard = lazy(() => import('../components/source/BoardSourceCard'))
 BoardSourceCard.what = 'Where these cards come from'
 const QuestionStrip = lazy(() => import('../components/learn/QuestionStrip'))
 QuestionStrip.what = 'The question'
-import useComponentTaking from '../components/learn/useComponentTaking'
+import useComponentTaking, { useFurtherChecks } from '../components/learn/useComponentTaking'
 import { SHEET_SETTLE_MS, drillHint, linkOrigins, slateLinkOf, stackFor, trailFocusAllows, trailKey, trailLabel } from '../../api/common/slate-links.mjs'
 import { followWebLink } from '../../api/common/web-link.mjs'
 import { askOfLink } from '../../api/common/ask-links.mjs'
@@ -2173,8 +2173,7 @@ export default function Canvas() {
   // the facilitation bars go under a course strip they would cover (a phone: the exercise strip under its private round)
   // The canvas's engine, for the check's delight effects (a ripple as a chip lands, a glow on a right answer).
   const getCheckEngine = React.useCallback(() => slate.current?.v2 ?? null, [])
-  const checkTaking = useComponentTaking({ shareId: id, enabled: Boolean(workshopSlate && !asEmbed), learnStepKind: learnMode.place?.step.kind ?? null,
-    engine: getCheckEngine, passMark: learnMode.place?.step.passMark ?? null,
+  const checkOptions = { shareId: id, enabled: Boolean(workshopSlate && !asEmbed), engine: getCheckEngine,
     // answered: the notes the board kept back come now, for this learner's page
     onSubmitted: () => {
       setChecksAnswered((n) => n + 1)
@@ -2182,7 +2181,11 @@ export default function Canvas() {
       Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id }))
         .then((now) => (now?.slateBase && checkCopy.current && slate.current ? drawReleased(slate.current, now.slateBase, checkCopy.current.had) : null))
         .catch((error) => console.warn('The notes of this check come when it is opened again.', error?.reason ?? error)) // eslint-disable-line no-console
-    } })
+    } }
+  const checkTaking = useComponentTaking({ ...checkOptions, learnStepKind: learnMode.place?.step.kind ?? null, passMark: learnMode.place?.step.passMark ?? null })
+  // The quizzes on its further boards, each taken for itself (a course's step is its slate's first board alone).
+  const furtherChecks = useFurtherChecks(boardIds, { ...checkOptions, enabled: checkOptions.enabled && !learnMode.projectId })
+  const checksTaken = [checkTaking, ...furtherChecks].filter((one) => one.taking)
   const workshop = useWorkshopOnCanvas({
     ...boardOptions('main'),
     check: checkTaking.check,
@@ -2231,13 +2234,13 @@ export default function Canvas() {
     setSlateName(name)
   }
   // The further boards: one hook each, in fixed slots (a slate holds up to 8 boards).
-  const board2 = useWorkshopOnCanvas(boardOptions(boardIds[1]))
-  const board3 = useWorkshopOnCanvas(boardOptions(boardIds[2]))
-  const board4 = useWorkshopOnCanvas(boardOptions(boardIds[3]))
-  const board5 = useWorkshopOnCanvas(boardOptions(boardIds[4]))
-  const board6 = useWorkshopOnCanvas(boardOptions(boardIds[5]))
-  const board7 = useWorkshopOnCanvas(boardOptions(boardIds[6]))
-  const board8 = useWorkshopOnCanvas(boardOptions(boardIds[7]))
+  const board2 = useWorkshopOnCanvas({ ...boardOptions(boardIds[1]), check: furtherChecks[0].check })
+  const board3 = useWorkshopOnCanvas({ ...boardOptions(boardIds[2]), check: furtherChecks[1].check })
+  const board4 = useWorkshopOnCanvas({ ...boardOptions(boardIds[3]), check: furtherChecks[2].check })
+  const board5 = useWorkshopOnCanvas({ ...boardOptions(boardIds[4]), check: furtherChecks[3].check })
+  const board6 = useWorkshopOnCanvas({ ...boardOptions(boardIds[5]), check: furtherChecks[4].check })
+  const board7 = useWorkshopOnCanvas({ ...boardOptions(boardIds[6]), check: furtherChecks[5].check })
+  const board8 = useWorkshopOnCanvas({ ...boardOptions(boardIds[7]), check: furtherChecks[6].check })
   const boards = workshopSlate ? [workshop, board2, board3, board4, board5, board6, board7, board8].filter((board, index) => boardIds[index] && board.active) : []
   for (const board of boards) rooms.current[board.boardId] = board.room
   const boardsRef = React.useRef(boards)
@@ -2892,11 +2895,11 @@ export default function Canvas() {
               <React.Suspense fallback={null}><LearnBar shareId={slate.current.shareId ?? id} mode={learnMode} check={checkTaking} mayEdit={copyMayEdit} top={trailOn && (slateTrail.trail.length > 1 || slateTrail.links.length > 0) ? 52 : 12} /></React.Suspense>
             )}
             {/* A knowledge check opened outside a course (by someone who cannot edit it): its strip, where the course bar would be. */}
-            {boardLoaded && !asEmbed && !overlayKind && slate.current && !learnMode.place && checkTaking?.taking && (
-              <React.Suspense fallback={null}><CheckBar check={checkTaking} top={trailOn && (slateTrail.trail.length > 1 || slateTrail.links.length > 0) ? 52 : 12} /></React.Suspense>
+            {boardLoaded && !asEmbed && !overlayKind && slate.current && !learnMode.place && checksTaken.length > 0 && (
+              <React.Suspense fallback={null}><CheckStrip shareId={id} checks={checksTaken} canvas={canvasRef.current} top={trailOn && (slateTrail.trail.length > 1 || slateTrail.links.length > 0) ? 52 : 12} /></React.Suspense>
             )}
             {/* The same check opened by someone who edits it: what it asks (its board shows the columns alone). */}
-            {boardLoaded && workshopSlate && !asEmbed && !overlayKind && slate.current && !learnMode.projectId && !checkTaking?.taking && !nativeBoard?.library?.mode && (
+            {boardLoaded && workshopSlate && !asEmbed && !overlayKind && slate.current && !learnMode.projectId && !checksTaken.length && !nativeBoard?.library?.mode && (
               <React.Suspense fallback={null}><QuestionStrip shareId={id} canvas={canvasRef.current} top={trailOn && (slateTrail.trail.length > 1 || slateTrail.links.length > 0) ? 52 : 12} /></React.Suspense>
             )}
             <Beside again={id}>

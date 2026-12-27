@@ -12,6 +12,7 @@ import { hintShape, practiceHint, shuffledForAttempt } from '../../../api/common
 import { callKept, watchLeave } from '../../../api/client/leaveSave'
 // The delight kit loads the first time something celebrates, never with the page.
 const kit = () => import('../../delight')
+const MAIN_BOARD = 'main'
 
 // Answering a smart component as one learner (Slatebox Learn): the one way a learner answers a board, on a course
 // slate (a course IS a slate) or on an ordinary slate's knowledge check. The board is drawn by the slate's own
@@ -31,8 +32,6 @@ const once = (method, input) => Meteor.callAsync(method, input, { idempotencyKey
 // a course answer outlives the page: sent again over HTTP if the page goes before it is answered (leaveSave.js)
 const kept = (method, input) => callKept(method, input, { idempotencyKey: Random.id(24) })
 
-// The board's notes on the canvas (its main board).
-const names = workshopNodeIds.of()
 // Effects play once the chip has come to rest in its slot (the engine's glide is 160 ms) and the board is redrawn.
 const SETTLE_MS = 220
 // A question done on a check of several turns to the next one by itself once its chip has settled and been seen.
@@ -55,11 +54,16 @@ const ROUND2_HINT = Object.freeze({
  * `onAnswered(result, sent)`: every answer, with what was sent; `onEarlier(values)`: a paired spectrum's own earlier
  * answer, by this board's chip ids (the presenter's board draws how far they moved).
  */
-export default function useComponentTaking({ source = null, shareId = null, enabled = true, learnStepKind = null, onSubmitted, onAnswered, onRelease, onEarlier, engine = null, passMark = null, host = false } = {}) {
+export default function useComponentTaking({ source = null, shareId = null, boardId = MAIN_BOARD, enabled = true, learnStepKind = null, onSubmitted, onAnswered, onRelease, onEarlier, engine = null, passMark = null, host = false } = {}) {
   const from = source || (shareId ? { kind: 'slate', shareId } : null)
   const course = from?.kind === 'course'
   const slateId = course ? null : from?.shareId ?? null
-  const record = useTracker(() => (enabled && slateId ? CreativeStates.findOne(slateId, { fields: { model: 1, canEdit: 1 } }) ?? null : null), [enabled, slateId])
+  // which of the slate's boards this is: its live record, its calls, and its notes on the canvas
+  const recordId = slateId && (boardId === MAIN_BOARD ? slateId : `${slateId}:${boardId}`)
+  const on = boardId === MAIN_BOARD ? null : { boardId }
+  const names = React.useRef(null)
+  names.current = workshopNodeIds.of(boardId)
+  const record = useTracker(() => (enabled && recordId ? CreativeStates.findOne(recordId, { fields: { model: 1, canEdit: 1 } }) ?? null : null), [enabled, recordId])
   // a course's check step: as every learner starts it, wherever its author's own try left the chips
   const fresh = !course && learnStepKind === 'check'
   const stored = record?.model?.kind === 'workshop' ? record.model.workshop : null
@@ -77,7 +81,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   // graded course board is practice in that sense: unlimited tries, each wrong one bringing the next hint
   const assessment = Boolean(course && from.assessment)
   // a quick recall asks a course board again: an answer of its own, never the course's (recall.mjs)
-  const sourceKey = course ? `course:${from.itemId}:${from.componentId}${from.recall ? ':recall-' + from.recall : ''}` : `slate:${slateId}`
+  const sourceKey = course ? `course:${from.itemId}:${from.componentId}${from.recall ? ':recall-' + from.recall : ''}` : `slate:${recordId}`
   const [attempt, setAttempt] = React.useState(null)
   const [index, setIndex] = React.useState(0)
   const [busy, setBusy] = React.useState(false)
@@ -147,7 +151,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
       if (sourceKeyRef.current !== key) return
       kit().then(({ playBeats }) => {
         if (sourceKeyRef.current !== key) return
-        beatTimers.current.push(...playBeats(delightKindOf(boardRef.current), beats, { engine: engineRef.current?.() ?? null, nodeOf: names.card, declared: boardRef.current?.celebrate }))
+        beatTimers.current.push(...playBeats(delightKindOf(boardRef.current), beats, { engine: engineRef.current?.() ?? null, nodeOf: (id) => names.current.card(id), declared: boardRef.current?.celebrate }))
       }).catch(() => {})
     }, Math.max(0, wait))
     beatTimers.current.push(later)
@@ -219,8 +223,8 @@ export default function useComponentTaking({ source = null, shareId = null, enab
       key: sourceKey,
       transport,
       sync: createAnswerSync({
-        send: course ? (input) => transport.send(input) : (input) => once('learn.answer', { shareId: fromRef.current.shareId, ...input }),
-        reread: course ? async () => courseAttempt(from.componentId, boardRef.current, null) : () => once('learn.startAttempt', { shareId: fromRef.current.shareId }),
+        send: course ? (input) => transport.send(input) : (input) => once('learn.answer', { shareId: fromRef.current.shareId, ...on, ...input }),
+        reread: course ? async () => courseAttempt(from.componentId, boardRef.current, null) : () => once('learn.startAttempt', { shareId: fromRef.current.shareId, ...on }),
         onShown: (next) => show(next),
         onRefused: (error) => refused(error),
       }),
@@ -249,7 +253,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
   const start = React.useCallback(async (fresh = false) => {
     try {
       if (course) sync.reset(courseAttempt(from.componentId, boardRef.current, fresh ? null : from.saved ?? null))
-      else sync.reset(await once('learn.startAttempt', { shareId: slateId }))
+      else sync.reset(await once('learn.startAttempt', { shareId: slateId, ...on }))
       setSaid('')
       setWrong(null)
     } catch (error) { refused(error) }
@@ -366,7 +370,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     const landed = change?.cardId ? change : next.find((item) => !(now.placements ?? []).some((was) => was.cardId === item.cardId && was.laneId === item.laneId))
     const kind = delightKindOf(whole)
     // (a poll or a rating ripples and pulses the same, with its own plan: delight plays delightKindOf's)
-    if (moved && landed?.cardId && LANE_DROP_KINDS.includes(kind)) setTimeout(() => delight('drop', { nodeId: names.card(landed.cardId), laneNodeId: names.column(landed.laneId) }), SETTLE_MS)
+    if (moved && landed?.cardId && LANE_DROP_KINDS.includes(kind)) setTimeout(() => delight('drop', { nodeId: names.current.card(landed.cardId), laneNodeId: names.current.column(landed.laneId) }), SETTLE_MS)
     // a round 2 board: its own drop (a ranking ticks only when the order changed), still nothing about right or wrong
     else if (moved && landed?.cardId) {
       const order = (placements) => delightContext(whole, { t: 'placements', placements }).order.join('|')
@@ -399,7 +403,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     let burst = false
     // a practice board not all right shows which chips are right only from its third hint (the strip's hint helps first)
     const hushed = course && !fromRef.current?.assessment && graded?.state === 'submitted' && graded.correct !== true && triesRef.current + (finale ? 1 : 0) < 3
-    if (kind === 'knowledge-check' && !hushed) marks.forEach((mark, i) => setTimeout(() => delight(mark.event, { nodeId: names.card(mark.cardId) }), SETTLE_MS + 120 * i))
+    if (kind === 'knowledge-check' && !hushed) marks.forEach((mark, i) => setTimeout(() => delight(mark.event, { nodeId: names.current.card(mark.cardId) }), SETTLE_MS + 120 * i))
     else if (graded?.state === 'submitted') {
       // a round 2 board's graded moment: chips glowing in turn, a branch sweeping, a packet running, a wrong slot shaking
       const question = graded.perQuestion?.find((item) => item.qid === qidRef.current) ?? graded.perQuestion?.[0] ?? null
@@ -441,7 +445,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
       await sync.idle()
       const now = attemptRef.current
       if (!now || now.state !== 'open') return
-      const graded = course ? await transport.submit(now.placements, { ...(now.response && { response: now.response }), ...(now.drawn && { drawn: now.drawn }) }) : await once('learn.submit', { shareId: slateId, attemptId: now.attemptId })
+      const graded = course ? await transport.submit(now.placements, { ...(now.response && { response: now.response }), ...(now.drawn && { drawn: now.drawn }) }) : await once('learn.submit', { shareId: slateId, ...on, attemptId: now.attemptId })
       lastState.current = graded?.state ?? null
       sync.reset(graded)
       setSaid('')
@@ -485,6 +489,7 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     : null
 
   return {
+    boardId,
     taking,
     // for useWorkshopOnCanvas: the learner's view, their moves and words; `version` redraws the board when any changes
     check: taking ? { view: question ? numbered : view, onMove, ...(write && { onWrite, written: words }), version: `${version}:${question ? 'n' : ''}${qid}:${tally?.total ?? ''}:${release?.truth ? 't' : ''}:${tries >= 3 ? 'r' : ''}` } : null,
@@ -526,4 +531,13 @@ export default function useComponentTaking({ source = null, shareId = null, enab
     assessment: assessment ? from.assessment : null,
     nextAttempt: assessment && from.onNextAttempt ? () => from.onNextAttempt(from.checkStepId || null, from.componentId) : null,
   }
+}
+
+/**
+ * The knowledge checks on a slate's further boards (`boardIds`: every board of it, the first one first), each its own
+ * attempt: one hook a board, in fixed slots, as the page has its boards. → an answer of useComponentTaking for each slot.
+ */
+export function useFurtherChecks(boardIds, options) {
+  const at = (slot) => ({ ...options, boardId: boardIds[slot] ?? MAIN_BOARD, enabled: Boolean(options.enabled && boardIds[slot]) })
+  return [useComponentTaking(at(1)), useComponentTaking(at(2)), useComponentTaking(at(3)), useComponentTaking(at(4)), useComponentTaking(at(5)), useComponentTaking(at(6)), useComponentTaking(at(7))]
 }

@@ -109,6 +109,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A quiz you can edit shows its question.** Only its columns and answer cards were on the slate, and nothing said what was asked. The
   question now stands in a strip above the board, with what each column means. On a slate of several boards it is the question of
   the quiz in view, with that quiz's name.
+- **Every quiz on a slate can be taken.** On a slate with two quizzes a visitor could answer and hand in the first one only, and its
+  buttons stood over the second too. Each quiz now has its own answers and result, and the strip over the slate belongs to the
+  quiz in view.
 - The label of a note that opens another slate no longer says "0 notes" for a slate with only a quiz or another board.
 - **After a team is moved or imported, a link from one of its slates to another opens that slate on the new server.** It pointed to the
   old server, at an address that isn't there. In teams that moved earlier, such a link in a note opens the right slate too. Links with

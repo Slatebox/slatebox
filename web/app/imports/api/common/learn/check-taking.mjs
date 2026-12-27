@@ -67,7 +67,7 @@ export function unansweredBoard(board) {
  * out, and so is a poll's (no answer rule). Never which answer is right: that is not on the board.
  */
 export function questionsToShow(boards) {
-  const checks = (Array.isArray(boards) ? boards : []).filter((board) => checkQuestions(board) && quizAnswerRule(board))
+  const checks = (Array.isArray(boards) ? boards : []).filter(isCheck)
   // Several checks at once: none, never one check's question over another. The strip asks for the one somebody is at (quizAt).
   if (checks.length > 1) return []
   return checks.flatMap((board) => {
@@ -79,6 +79,8 @@ export function questionsToShow(boards) {
   })
 }
 
+/** Whether a board is a knowledge check: it asks questions and has an answer rule (a poll has none). */
+export const isCheck = (board) => Boolean(checkQuestions(board) && quizAnswerRule(board))
 /** The least share of a quiz, or of the screen it fills, for somebody to be at it. */
 const AT_QUIZ = 0.2
 /**
@@ -87,7 +89,7 @@ const AT_QUIZ = 0.2
  * each an area in px. A quiz whose question its board says already counts too, so another's never stands over it.
  */
 export function quizAt(boards, screen) {
-  const inView = boards.filter(({ board, seen, all }) => checkQuestions(board) && quizAnswerRule(board) && seen > 0 && (seen >= AT_QUIZ * all || seen >= AT_QUIZ * screen))
+  const inView = boards.filter(({ board, seen, all }) => isCheck(board) && seen > 0 && (seen >= AT_QUIZ * all || seen >= AT_QUIZ * screen))
   return inView.reduce((most, one) => (!most || one.seen > most.seen ? one : most), null)?.boardId ?? null
 }
 

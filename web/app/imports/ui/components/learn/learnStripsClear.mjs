@@ -32,7 +32,7 @@ export function barsTopClear(strips, areaWidth, barsWidth, base = 12) {
  * The question as a check's strip asks it (CheckBar): it names the board on the canvas for a screen reader, whose own
  * name is then only "Question 2" (useWorkshopOnCanvas).
  */
-export const CHECK_QUESTION_ID = 'check-question'
+export const checkQuestionId = (boardId = 'main') => (boardId === 'main' ? 'check-question' : `check-question-${boardId}`)
 
 /**
  * Tells `onSize` when a check's strip over the canvas (`element`) comes, goes or changes height: a question with more

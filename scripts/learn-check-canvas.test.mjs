@@ -51,7 +51,7 @@ test('whoever does not take the check sees what it asks and what its columns mea
   const hook = readFileSync(new URL('../web/app/imports/ui/components/workshop/useWorkshopOnCanvas.js', import.meta.url), 'utf8')
   assert.ok(hook.includes("document.querySelector(checkRef.current ? '[data-check-bar]' : '[data-question-strip]')"))
   assert.match(hook, /const unstrip = canvasReserve\.subscribe\(\(\) => \{[\s\S]{0,200}if \(live\.current === board && !viewIsTheirs && !stays && !inView\(bounds\(viewNow\(engine\)\?\.zoom\)\)\) fitSoon\(\)/)
-  assert.ok(canvas.includes('workshopSlate && !asEmbed && !overlayKind && slate.current && !learnMode.projectId && !checkTaking?.taking && !nativeBoard?.library?.mode && (\n              <React.Suspense fallback={null}><QuestionStrip shareId={id}'), 'on the canvas, never beside the check strip')
+  assert.ok(canvas.includes('workshopSlate && !asEmbed && !overlayKind && slate.current && !learnMode.projectId && !checksTaken.length && !nativeBoard?.library?.mode && (\n              <React.Suspense fallback={null}><QuestionStrip shareId={id}'), 'on the canvas, never beside the check strip')
   assert.ok(ui('components/learn/learnStripsClear.mjs').includes('[data-question-strip]'), 'the facilitation bars go under it')
 })
 
@@ -127,12 +127,16 @@ test('the wiring: the canvas draws the learner\'s view, their moves go to learn.
   const strip = ui('components/learn/CheckBar.jsx')
   for (const marker of ['data-check-submit', 'data-check-again', 'data-check-next', 'data-check-prev', 'onClick={check.submit}', 'onClick={check.again}']) assert.ok(strip.includes(marker), marker)
   const canvas = ui('pages/Canvas.jsx')
-  assert.match(canvas, /const checkTaking = useComponentTaking\(\{ shareId: id, enabled: Boolean\(workshopSlate && !asEmbed\), learnStepKind: learnMode\.place\?\.step\.kind \?\? null,\s*engine: getCheckEngine, passMark: learnMode\.place\?\.step\.passMark \?\? null,[^\n]*\s*(?:\/\/[^\n]*\s*)?onSubmitted: \(\) => \{\s*setChecksAnswered\(\(n\) => n \+ 1\)\s*if \(!checkCopy\.current/)
+  assert.match(canvas, /const checkOptions = \{ shareId: id, enabled: Boolean\(workshopSlate && !asEmbed\), engine: getCheckEngine,[^\n]*\s*(?:\/\/[^\n]*\s*)?onSubmitted: \(\) => \{\s*setChecksAnswered\(\(n\) => n \+ 1\)\s*if \(!checkCopy\.current/)
+  assert.match(canvas, /const checkTaking = useComponentTaking\(\{ \.\.\.checkOptions, learnStepKind: learnMode\.place\?\.step\.kind \?\? null, passMark: learnMode\.place\?\.step\.passMark \?\? null \}\)/)
   assert.match(canvas, /check: checkTaking\.check,/)
+  // every further board is handed its own quiz, none in a course (its step is the slate's first board)
+  assert.match(canvas, /const furtherChecks = useFurtherChecks\(boardIds, \{ \.\.\.checkOptions, enabled: checkOptions\.enabled && !learnMode\.projectId \}\)/)
+  for (let slot = 1; slot < 8; slot += 1) assert.ok(canvas.includes(`useWorkshopOnCanvas({ ...boardOptions(boardIds[${slot}]), check: furtherChecks[${slot - 1}].check })`), `board ${slot + 1}`)
   assert.match(canvas, /<LearnBar shareId=\{slate\.current\.shareId \?\? id\} mode=\{learnMode\} check=\{checkTaking\}/)
   // Restated (first load, 2026-12-06): the strip loads when a check is taken (CheckBar is null until then), still
   // outside a course step only.
-  assert.match(canvas, /!learnMode\.place && checkTaking\?\.taking && \(\s*<React\.Suspense fallback=\{null\}><CheckBar check=\{checkTaking\}/)
+  assert.match(canvas, /!learnMode\.place && checksTaken\.length > 0 && \(\s*<React\.Suspense fallback=\{null\}><CheckStrip shareId=\{id\} checks=\{checksTaken\}/)
   const bar = ui('components/learn/LearnBar.jsx')
   assert.match(bar, /kind === 'check' && <CheckBar check=\{check\}/)
   assert.match(bar, /if \(graded\.credential\?\.verifyUrl\) setEarned\(graded\.credential\)/)

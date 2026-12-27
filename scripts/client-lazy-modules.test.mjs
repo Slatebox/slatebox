@@ -382,7 +382,7 @@ test("the presenter, the infographic compiler and the Facts and sources panel lo
 // deck, whose presenter carries the course player (livePresenter, course-journey). The canvas keeps only learn mode's
 // small hook (useLearnMode) and the check-taking hook its boards share.
 test("the course bar, a check's strip, courses left part way and a followed deck load when first shown", () => {
-  for (const heavy of ["imports/ui/components/learn/LearnBar.jsx", "imports/ui/components/learn/CheckBar.jsx",
+  for (const heavy of ["imports/ui/components/learn/LearnBar.jsx", "imports/ui/components/learn/CheckBar.jsx", "imports/ui/components/learn/CheckStrip.jsx",
     "imports/ui/components/learn/ContinueCourses.jsx", "imports/api/common/learn/recall.mjs", "imports/api/common/learn/course-script.mjs",
     "imports/api/common/learn/course-journey.mjs", "imports/api/common/learn/my-courses.mjs", "imports/api/common/learn/course-model.mjs",
     "imports/api/common/learn/badge-standards.mjs", "imports/ui/components/learn/Round2Keys.jsx", "imports/ui/components/learn/CertificateToast.jsx",
@@ -398,10 +398,10 @@ test("the course bar, a check's strip, courses left part way and a followed deck
   assert.ok(reachable(join(app, "imports/ui/components/library/gallery/galleryCopy.mjs")).files.has(join(app, "imports/api/common/learn/minutes-text.mjs")), "library cards say a course's length")
   const canvas = readFileSync(join(app, "imports/ui/pages/Canvas.jsx"), "utf8")
   assert.match(canvas, /const LearnBar = lazy\(\(\) => import\('\.\.\/components\/learn\/LearnBar'\)\)/)
-  assert.match(canvas, /const CheckBar = lazy\(\(\) => import\('\.\.\/components\/learn\/CheckBar'\)\)/)
+  assert.match(canvas, /const CheckStrip = lazy\(\(\) => import\('\.\.\/components\/learn\/CheckStrip'\)\)/)
   // drawn only when it shows something: LearnBar is null outside learn mode, CheckBar while no check is taken
   assert.match(canvas, /slate\.current && learnMode\.projectId && \(\s*<React\.Suspense fallback=\{null\}><LearnBar /)
-  assert.match(canvas, /!learnMode\.place && checkTaking\?\.taking && \(\s*<React\.Suspense fallback=\{null\}><CheckBar /)
+  assert.match(canvas, /!learnMode\.place && checksTaken\.length > 0 && \(\s*<React\.Suspense fallback=\{null\}><CheckStrip /)
   assert.match(readFileSync(join(app, "imports/ui/components/learn/CheckBar.jsx"), "utf8"), /if \(!check\?\.taking\) return null/)
   assert.match(readFileSync(join(app, "imports/ui/components/learn/LearnBar.jsx"), "utf8"), /if \(!place\) return earned \?/)
 })

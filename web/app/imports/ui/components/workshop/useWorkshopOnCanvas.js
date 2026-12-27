@@ -30,7 +30,7 @@ import { cheer } from '../../delight/cheer'
 import { holdTrade } from '../../../api/common/held-trades.mjs'
 import { PREVIEW_GONE, holdView, takeRememberedView, viewHeld, viewNow } from '../../../api/client/kept-view.mjs'
 import { VIEW_HELD } from '../../common/previewCamera.mjs'
-import { CHECK_QUESTION_ID, watchCheckStrip } from '../learn/learnStripsClear.mjs'
+import { checkQuestionId, watchCheckStrip } from '../learn/learnStripsClear.mjs'
 
 // The boards whose cards are numbers worked out from where they are: a move made anyway works them out again.
 const NUMBER_BOARDS = new Set(['pipeline', 'budget', 'launch-plan', 'hiring-plan'])
@@ -717,8 +717,8 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       const drawn = board.whenDrawn()
       drawn.then(() => {
         if (live.current !== board) return
-        const chrome = element?.querySelector('[data-board-scope="main"][role="group"]')
-        if (chrome) chrome.setAttribute('aria-labelledby', CHECK_QUESTION_ID)
+        const chrome = element?.querySelector(`[data-board-scope="${boardId}"][role="group"]`)
+        if (chrome) chrome.setAttribute('aria-labelledby', checkQuestionId(boardId))
         else if (board.whenDrawn() !== drawn) nameByStrip()
       })
     }
