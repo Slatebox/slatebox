@@ -18,6 +18,9 @@ export function noteFromSearch(params) {
 // how much of the view the note takes: enough to read it with its neighbors around it
 export const NOTE_FOCUS_FILL = 0.45
 
+/** Whether this person's device asks for less motion. */
+export const calmMotion = () => Boolean(globalThis.window?.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches)
+
 /**
  * Select the note and fly to it. v2: the engine slate (getNode, selectNodes, camera). reduced: cut, no flight.
  * pulse(noteId): lights it once after landing. → true when the note is on this slate.

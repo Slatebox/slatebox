@@ -5,14 +5,15 @@ import Typography from '@mui/material/Typography'
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline'
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline'
 import executeSlateOperations from '../../../api/client/executeSlateOperations'
+import { waitsForPhoto } from '../../../api/common/design/empty-place.mjs'
 import { findingsOn } from './findings.mjs'
 
 // What the check found on a page, each with the press that puts it right (findings.mjs): under a message in Ask Slatebox, and in
 // the page bar's Download, so nobody hands a page over without having been told.
 const reason = (error) => error?.reason || error?.message || 'That did not work. Try again.'
 
-/** quiet: nothing at all when there is nothing to say (the Download panel); name: which page this is, among several. */
-export default function PageFindings({ slate, pageId, quiet = false, name = null }) {
+/** quiet: nothing at all when there is nothing to say (the Download panel); name: which page this is, among several. photos: false where an empty photo place is told of as the file is asked for (EmptyPhotoLine.jsx), so it is not said twice. */
+export default function PageFindings({ slate, pageId, quiet: calm = false, name = null, photos = true }) {
   const engine = slate?.v2 ?? slate
   const [found, setFound] = useState(undefined) // undefined: looking; null: the page is gone
   const [busy, setBusy] = useState(null)
@@ -35,9 +36,10 @@ export default function PageFindings({ slate, pageId, quiet = false, name = null
   const show = (one) => { const node = engine?.getNode?.(one.noteIds[0]); if (node) engine.selectNode?.(node.id ?? one.noteIds[0]) }
   const small = { fontSize: 13, lineHeight: 1.45 }
   if (error && !found) return <Typography role="alert" color="error.main" sx={small}>{error}</Typography>
-  if (found === undefined) return quiet ? null : <Typography role="status" color="text.secondary" sx={small}>Looking at it…</Typography>
+  if (found === undefined) return calm ? null : <Typography role="status" color="text.secondary" sx={small}>Looking at it…</Typography>
   if (found === null) return <Typography role="status" color="text.secondary" sx={small}>That page is not on the slate any more.</Typography>
-  const { issues, unchecked } = found
+  const waits = (one) => one.code === 'empty_slot' && waitsForPhoto(engine?.getNode?.(one.noteIds[0])?.options)
+  const { unchecked } = found, issues = photos ? found.issues : found.issues.filter((one) => !waits(one)), quiet = calm || issues.length < found.issues.length
   if (quiet && !issues.length && !unchecked.length) return null
   return <Box data-page-findings={issues.length} sx={{ display: 'grid', gap: 1, gridTemplateColumns: 'minmax(0, 1fr)' }}>
     {name && <Typography sx={{ ...small, fontWeight: 700 }}>{name}</Typography>}

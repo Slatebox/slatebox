@@ -7,7 +7,7 @@
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react'
 import { Meteor } from 'meteor/meteor'
 import TextField from '@mui/material/TextField'
-import { useAtom, useAtomValue } from 'jotai'
+import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import Button from '@mui/material/Button'
 import MenuItem from '@mui/material/MenuItem'
 import Box from '@mui/material/Box'
@@ -43,7 +43,7 @@ import CloseIcon from '@mui/icons-material/Close' // Add this import at the top 
 import { Slatebox } from 'slateboxjs'
 import '../../api/client/stickyShape'
 import BasePresent from './presentations/BasePresent'
-import { currentPresentation, slateBackgroundColorAtom } from '../jotai/atoms'
+import { currentPresentation, isPresentOpen, slateBackgroundColorAtom } from '../jotai/atoms'
 import CONSTANTS from '../../api/common/constants'
 import calculateViewpointMetrics from './presentations/calculateViewpointMetrics'
 import { presentationEmbed } from './presentations/presentationEmbed.mjs'
@@ -55,6 +55,11 @@ import { workshopScenes, workshopScenesKey } from './presentations/workshopScene
 import prepareSlateSurface, { retakeStage, stageFollowsHidden } from './presentations/prepareSlateSurface'
 import { hiddenNotes } from '../common/hiddenNotes.mjs'
 import LeftOutLines from './presentations/LeftOutLines'
+import EmptyPhotoPlace from './presentations/EmptyPhotoPlace'
+import { emptyPlaces, emptyPlacesWords } from '../../api/common/design/empty-place.mjs'
+import { pagesSeen } from '../../api/common/design/piece.mjs'
+import { readPages } from '../../api/common/design/pages.mjs'
+import { calmMotion, focusNote } from '../common/note-focus.mjs'
 import { photosDrawn, photosNotShown } from './presentations/photosNotShown.mjs'
 import { leftOutAfter } from './presentations/leftOutWords.mjs'
 import { cssUrl } from './presentations/presentationBackground.mjs'
@@ -227,6 +232,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   const marked = useRef(true)
   // Somebody else changed this presentation: nothing was saved over it. at: 'step' (a step is being written) or 'page'; { busy, error }
   const [meanwhile, setMeanwhile] = useState(null)
+  const [emptyPhoto, setEmptyPhoto] = useState(null) // { places, words } while Publish says that a photo place is empty
+  const setPresentOpen = useSetAtom(isPresentOpen)
   const [leftOutLines, setLeftOutLines] = useState(null) // { lines, error, busy } while publishing asks about them
   const [showViewpointBorders, setShowViewpointBorders] = useState(false)
   const [activeViewpointSettings, setActiveViewpointSettings] = useState(null)
@@ -680,6 +687,20 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     setTimeout(() => setPublishMessage(null), 5000)
   }
 
+  // Publish, pressed: a photo place visitors would see empty is named first. Told once for each press; it is published all the same if they say so.
+  const pressPublish = (event) => {
+    const nodes = (slate?.v2 ?? slate)?.nodes?.allNodes ?? [], pages = paged ? pagesSeen(nodes) : readPages(nodes).filter(({ real }) => real), places = emptyPlaces(pages)
+    if (places.length) setEmptyPhoto({ places, words: emptyPlacesWords(places, { alone: pages.length < 2 }) })
+    else handlePublish(event)
+  }
+  const goToPhotoPlace = () => {
+    const [{ id }] = emptyPhoto.places
+    setEmptyPhoto(null)
+    setMoreAnchorEl(null)
+    setPresentOpen(false)
+    // (once the presenter is gone and the canvas has the screen again)
+    setTimeout(() => focusNote(slate?.v2 ?? slate, id, { reduced: calmMotion() }), 0)
+  }
   // leftOut: what its owner chose for the lines a board's hidden answer keeps out of it (LeftOutLines), each { line, text }
   const handlePublish = async (event, leftOut) => {
     // Publishing disables this button (the version is published), and a disabled button drops the
@@ -2048,7 +2069,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
                 <Button
                   aria-description={`Anyone with the presentation link or an embed can view this version after publication.${photosSaid && ` ${photosSaid}`}`}
                   aria-label="Publish presentation"
-                  onClick={handlePublish}
+                  onClick={pressPublish}
                   disabled={planning || (currentPublished && !offer.again) || !presentationId}
                   size="small"
                   startIcon={<PublishIcon />}
@@ -2148,6 +2169,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           <IconButton size="small" aria-label="Close" onClick={() => setMeanwhile(null)}><CloseIcon fontSize="small" /></IconButton>
         </Box>
       )}
+      <EmptyPhotoPlace words={emptyPhoto?.words ?? ''} onClose={() => setEmptyPhoto(null)} onGo={goToPhotoPlace} onPublish={() => { setEmptyPhoto(null); handlePublish(null) }} />
       <LeftOutLines lines={leftOutLines?.lines} error={leftOutLines?.error} busy={Boolean(leftOutLines?.busy)} onCancel={() => setLeftOutLines(null)}
         onOpenAgain={leftOutLines?.changed ? async () => { setLeftOutLines((now) => ({ ...now, busy: true })); const steps = await openAgain(); setMeanwhile(null); setLeftOutLines((now) => now && { ...now, busy: false, ...(steps ? { changed: false, error: '' } : { error: 'It could not be opened. Try again in a moment.' }) }) } : null}
         onPublish={(leftOut) => { setLeftOutLines((now) => ({ ...now, busy: true })); handlePublish(null, leftOut) }} />

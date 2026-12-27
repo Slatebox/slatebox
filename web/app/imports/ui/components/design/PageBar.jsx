@@ -26,6 +26,7 @@ import ColorInput from '../../common/ColorInput'
 import { SEND_LABEL, canSendFile, sendFiles } from '../../../api/client/send-link.mjs'
 import { takeSizes } from './pageSizes.mjs'
 import FontShelf from './fonts/FontShelf'
+import { useEmptyPhotoLine } from './EmptyPhotoLine'
 import PageFindings from './PageFindings'
 import { SizesDiffer } from './SizesCard'
 import useSay from './useSay.mjs'
@@ -119,7 +120,8 @@ function DownloadPanel({ slate, page, mates, phone = false }) {
   // On a phone a picture is sent, not kept in a folder: the phone's own share sheet, with the file in it.
   const sends = phone && canSendFile(PAGE_FORMATS.find(({ id }) => id === format).type)
   const drawn = React.useRef(null) // files drawn for a press that no longer counted
-  React.useEffect(() => { drawn.current = null }, [format, twice, all])
+  const empty = useEmptyPhotoLine(slate, { alone: mates.length < 2 })
+  React.useEffect(() => { drawn.current = null; empty.forget() }, [format, twice, all])
   const go = async (send = false) => {
     setBusy('Drawing it'); setDone(''); setError('')
     try {
@@ -143,10 +145,11 @@ function DownloadPanel({ slate, page, mates, phone = false }) {
     {mates.length > 1 && <Choices label="Pages" value={all ? 'all' : 'one'} options={[{ key: 'all', text: `All ${mates.length} pages`, name: `All ${mates.length} pages` }, { key: 'one', text: `Only ${page.name}`, name: `Only ${page.name}` }]} onPick={(next) => { setAll(next === 'all'); setDone('') }} />}
     {page.size.unit === 'px' && format !== 'pdf' && <Choices label="Sharpness" value={twice ? 'twice' : 'exact'} options={[{ key: 'exact', text: 'Exact size', name: 'Exact size' }, { key: 'twice', text: 'Twice as sharp', name: 'Twice as sharp' }]} onPick={(next) => { setTwice(next === 'twice'); setDone('') }} />}
     <p className="sb-page-words" data-page-file="">{pages.length > 1 ? `${pages.length} pages, each at its own size` : fileWords(page, format, twice)}</p>
-    {pages.map((one) => <PageFindings key={one.id} slate={slate} pageId={one.id} quiet name={pages.length > 1 ? one.name : null} />)}
+    {pages.map((one) => <PageFindings key={one.id} slate={slate} pageId={one.id} quiet photos={false} name={pages.length > 1 ? one.name : null} />)}
     {mates.length > 1 && <SizesDiffer slate={slate} pageId={page.id} />}
-    {sends && <button type="button" className="sb-primary sb-page-go" disabled={Boolean(busy)} onClick={() => go(true)} data-page-send="">{SEND_LABEL}</button>}
-    <button type="button" className={sends ? 'sb-choice-row' : 'sb-primary sb-page-go'} disabled={Boolean(busy)} onClick={() => go()} data-page-download="">{busy || `Download ${PAGE_FORMATS.find(({ id }) => id === format).label}`}</button>
+    {sends && <button type="button" className="sb-primary sb-page-go" disabled={Boolean(busy)} onClick={() => (drawn.current ? go(true) : empty.ask(pages, () => go(true), 'Send'))} data-page-send="">{SEND_LABEL}</button>}
+    <button type="button" className={sends ? 'sb-choice-row' : 'sb-primary sb-page-go'} disabled={Boolean(busy)} onClick={() => empty.ask(pages, () => go())} data-page-download="">{busy || `Download ${PAGE_FORMATS.find(({ id }) => id === format).label}`}</button>
+    {empty.line}
     <p className="sb-page-words" role="status">{done}</p>
     {error && <p className="sb-error" role="alert">{error}</p>}
   </div>

@@ -118,6 +118,11 @@ export function piecesIn(nodes) {
   return [...pieces.values()].map(({ boxes: _boxes, ...piece }) => piece)
 }
 const tall = ({ width, height }) => height / width > 1.7
+/** The pages people are shown of a design: each piece in its main size, and in the one for a phone held upright. */
+export function pagesSeen(nodes) {
+  const pieces = piecesIn(nodes), unseen = new Set(pieces.flatMap(({ sizes, upright }) => sizes.filter((id) => id !== upright)))
+  return readPages(nodes).filter(({ id, real }) => real && !unseen.has(id))
+}
 
 /** The parts of a page as a plan gives them, read as stored ones are. */
 export const partsAsStored = (notes) => notes.map(({ text, shape, style = {} }) => ({ text, shape, partName: style.design?.part, svgContent: style.artwork?.svg, image: style.image }))
