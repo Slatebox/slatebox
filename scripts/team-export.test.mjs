@@ -740,7 +740,7 @@ const cutOutWorld = ({ photo } = {}) => {
   const from = `${CLOUD}/${photo?.(world) ?? world.aliceFile}`
   const options = world.db.slates.rows.get('slateA1').nodes[0].options
   options.image = withOriginal(`${CLOUD}/${cut}`, from)
-  options.cite = citeWithPicture(null, options.image, { title: 'Lighthouse', by: 'Ada Painter', date: '1880', source: 'Art Institute of Chicago', page: 'https://www.artic.edu/artworks/1', license: 'CC0 1.0', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' })
+  options.cite = citeWithPicture(null, pictureOnly(options.image), { title: 'Lighthouse', by: 'Ada Painter', date: '1880', source: 'Art Institute of Chicago', page: 'https://www.artic.edu/artworks/1', license: 'CC0 1.0', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' })
   assert.ok(pictureCreditOf(options) && JSON.stringify(options.cite).includes(`${CLOUD}/${cut}"`), 'its credit names the file alone')
   const bytesAt = (url) => world.files.get(url.slice(CLOUD.length + 1))
   const landed = () => world.db.slates.docs().find((slate) => slate.teamImportId && slate.options.name === 'Roadmap')
