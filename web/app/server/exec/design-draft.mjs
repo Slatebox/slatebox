@@ -29,6 +29,7 @@ import { exactCheck } from './design-words.mjs'
 import { ogCardMeasure } from '../methods/presentationCard.mjs'
 import { textArea } from '../../imports/api/common/architecture/geometry.mjs'
 import { pageFields } from '../../imports/api/common/design/pages.mjs'
+import { noteLeast } from '../../imports/api/common/solids/flag.mjs'
 import { boardAreas } from '../actions/beside-boards.mjs'
 import { tidyPage } from './design-tidy.mjs'
 
@@ -36,7 +37,9 @@ export const PAGE_ID = 'design-page'
 /** The space between what is on the slate already and the page. */
 const BESIDE = 80
 const MAX_OPERATIONS = 50
+/** The least side of a note with words, and of any other: a line or a dot is as thin as it was drawn, down to what a slate takes here. */
 const LEAST = 20
+const leastBare = () => noteLeast().noteMin ?? 2
 const MOST = 5000
 
 const boxOf = (node) => {
@@ -346,9 +349,9 @@ export function fitDesignPlan(operations, created, nodes, design) {
   const reads = (id, color) => { const o = now.get(id).o, paint = changes.get(id)?.foregroundColor ?? o.foregroundColor ?? o.fontColor ?? '#000000'; return !rgb(paint) || !rgb(color) || contrast(paint, color) >= LEAST_CONTRAST }
   for (const [page, ids] of held) for (const [id, patch] of tidyPage({ page, ids, at, now, inked, reads }).borders) set(id, patch)
 
-  for (const [id, { box, o }] of now) {
-    const b = at.get(id)
-    const next = { x: Math.round(b.x), y: Math.round(b.y), width: Math.min(MOST, Math.max(LEAST, Math.round(b.width))), height: Math.min(MOST, Math.max(LEAST, Math.round(b.height))) }
+  for (const [id, { node, box, o }] of now) {
+    const b = at.get(id), least = wordsOf(node) ? LEAST : leastBare()
+    const next = { x: Math.round(b.x), y: Math.round(b.y), width: Math.min(MOST, Math.max(least, Math.round(b.width))), height: Math.min(MOST, Math.max(least, Math.round(b.height))) }
     const was = { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: Math.round(box.height) }
     const moved = Object.fromEntries(Object.entries(next).filter(([key, value]) => Math.abs(value - was[key]) > 0))
     if (Object.keys(moved).length) set(id, moved)
