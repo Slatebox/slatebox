@@ -184,6 +184,7 @@ function world({ multi = true, switchRefusal = null } = {}) {
       audit: async (entry) => { log.audit.push(entry) },
       membersChanged: async (orgId) => { log.seats.push(orgId) },
       adminAskedAgain: async (orgId) => { log.asked.push([orgId, (await users.findOne({ _id: 'cal' })).orgId]) },
+      whileItStands: async (orgId, join) => join(),
       membershipStarting: async (userId, orgId) => { log.starting = [...(log.starting || []), [userId, orgId]] },
       handOverSlates: async (orgId, from) => {
         const still = isMemberOf(await users.findOne({ _id: from }), orgId)

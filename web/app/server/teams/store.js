@@ -9,6 +9,7 @@ import { Organizations, Permissions, SlateApiTokens } from '../../imports/api/co
 import { membersChanged } from '../methods/business'
 import { audit } from '../audit/recorder.mjs'
 import { createTeamsCore } from './teams-core.mjs'
+import { whileItStands } from './deleting-mark.mjs'
 import { createRemovals } from './removals.mjs'
 import { multiTeamOn, ownerSelector } from './memberships.mjs'
 import { isClassesTeam } from './classes-team.mjs'
@@ -20,6 +21,13 @@ import { handOverWork } from './hand-over-work-meteor'
 import { keepPublishedDecks } from '../methods/published-deck-meteor'
 
 const db = () => MongoInternals.defaultRemoteCollectionDriver().mongo.db
+
+/** work(session) in one transaction of the database. → what it answers */
+export async function together(work) {
+  let answer
+  await MongoInternals.defaultRemoteCollectionDriver().mongo.client.withSession((session) => session.withTransaction(async () => { answer = await work(session) }))
+  return answer
+}
 
 /** Whether people may be in more than one team on this server (SLATEBOX_MULTI_TEAM=1 or settings.teams.multi). */
 export const multiTeam = () => multiTeamOn(process.env, Meteor.settings)
@@ -98,6 +106,7 @@ const coreNow = () => core || (core = createTeamsCore({
     adminAskedAgain: projectsCore.adminAskedAgain,
     keepPublished: keepPublishedDecks,
     membershipStarting: namedAccess.membershipStarting,
+    whileItStands: (orgId, join) => whileItStands({ organizations: Organizations.rawCollection(), together }, orgId, join),
     newId: () => Random.id(),
     now: () => Date.now(),
   },

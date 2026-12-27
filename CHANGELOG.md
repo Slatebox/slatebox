@@ -150,6 +150,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **The activity log keeps a person and the agent working for them apart,** with a line for each.
 - **self-host:** a server that makes many downloads and pictures in many fonts no longer uses more and more memory.
 - Security fixes: update as soon as you can.
+- **An invitation to a team that is being deleted.** If you accept it in that very moment, Slatebox now says that the invitation is no
+  longer open. Before, you could end up in a team that was gone; whoever did is taken out of it by itself, and their slates stay as they are.
 
 ### Added
 

@@ -378,7 +378,7 @@ Meteor.publish(
 )
 
 // A person's own team. Old billing fields stay on the server until the cleanup step removes them.
-const hiddenTeamFields = Object.fromEntries([...PLAN_FIELDS, 'customerId', 'invitationLease', 'deletingAt', 'deletingBy', 'business.customerId', 'business.subscriptionId', 'business.itemId', 'business.priceId'].map(field => [field, 0]))
+const hiddenTeamFields = Object.fromEntries([...PLAN_FIELDS, 'customerId', 'invitationLease', 'lastJoinAt', 'deletingAt', 'deletingBy', 'business.customerId', 'business.subscriptionId', 'business.itemId', 'business.priceId'].map(field => [field, 0]))
 Meteor.publish(CONSTANTS.publications.organizations, async function () {
   const user = await askingPerson(this.userId)
   if (user?.orgId) await keepTeamOpen(this, user.orgId)

@@ -39,8 +39,10 @@ import { keepPublishedDecks } from './published-deck-meteor'
 import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { markTouchedBy } from '../roster/student-marks-meteor'
 import { MAX_TEAMS, TEAM_LIMIT_MESSAGE, activeMemberships, joinUpdate, leaveUpdate, ownerSelector, withMembers } from '../teams/memberships.mjs'
-import { leftTeam, multiTeam } from '../teams/store'
+import { leftTeam, multiTeam, teamInvitations } from '../teams/store'
+import { singleton } from '../singleton'
 import { isBeingDeleted, isDeletionUnfinished, takeDeletion, whileDeleting } from '../teams/deleting-mark.mjs'
+import { GONE_TEAMS_EVERY_MS, createLeaveGoneTeams, putOutOfTeam } from '../teams/gone-teams.mjs'
 import { classroomRefusal, isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 import { signInAfterWords } from '../../imports/api/common/sign-in-after.mjs'
@@ -177,6 +179,12 @@ method[CONSTANTS.methods.organizations.get] = async () => {
   return null
 }
 
+// who is in the way of a deletion: people still in the team, and their slates
+const stillInIt = ({ otherUsers, otherSlates }) => (otherUsers === 0 && otherSlates === 0 ? null : {
+  success: false,
+  reason: `You still have ${otherUsers} team members and ${otherSlates} slates for those team members that need to be removed prior to deleting your team account.`,
+})
+
 // named: the team to delete. Only that one, and only while it is their current team, so what somebody asks for never
 // lands on another team of theirs. follow: how it ended is for a load to find out (delete-team.mjs).
 async function deleteOwnTeam(invocation, named) {
@@ -190,19 +198,20 @@ async function deleteOwnTeam(invocation, named) {
     // Deleting a team never deletes its owner's account (2026-12-24), in other teams or not, also when an older open page
     // said it would: the team, its balance (refunded), Business and the owner's slates in it end (deleteTeamOnly). The
     // account goes only by its own Delete account in Profile (users.delete), which works once they are in no team.
-    if (implications.otherUsers === 0 && implications.otherSlates === 0) {
+    const inTheWay = stillInIt(implications)
+    if (!inTheWay) {
       // one at a time: a second press while a server is at it changes nothing and follows the first. (A team whose row is
       // gone while they still own it was left by an older version: that is finished here.)
       const taken = await takeDeletion(Organizations.rawCollection(), user.orgId)
       if (!taken && ((await Organizations.findOneAsync({ _id: user.orgId }, { fields: { _id: 1 } })) || !(await ownsTeam(user._id, user.orgId)))) {
         return { success: false, follow: true, reason: 'This team is already being deleted.' }
       }
-      return whileDeleting(Organizations.rawCollection(), user.orgId, taken, () => deleteTeamOnly(user, { invocation, signInAfter: implications.signInAfter }))
+      return whileDeleting(Organizations.rawCollection(), user.orgId, taken, async () => (
+        // asked again now that nobody can join any more (deleting-mark.mjs whileItStands): somebody may have, just before
+        stillInIt(await cancellationImplications(user)) || deleteTeamOnly(user, { invocation, signInAfter: implications.signInAfter })
+      ))
     }
-    return {
-      success: false,
-      reason: `You still have ${implications.otherUsers} team members and ${implications.otherSlates} slates for those team members that need to be removed prior to deleting your team account.`,
-    }
+    return inTheWay
   }
   return {
     success: false,
@@ -219,6 +228,21 @@ method[CONSTANTS.methods.organizations.deleteTeam] = async function deleteTeam(o
 method[CONSTANTS.methods.organizations.delete] = async function deleteOrganization() {
   return { success: false, reason: 'Slatebox was updated while this page was open. Load the page again, then delete the team.' }
 }
+
+/** What a membership opened ends: their roles in the team, and tokens made in it act for it no more. */
+async function endTeamAccess(userId, orgId) {
+  await endTeamRoles({ userId, orgId })
+  await SlateApiTokens.rawCollection().updateMany({ userId, orgId, revokedAt: null }, { $set: { revokedAt: Date.now() } })
+}
+
+/** People in a team this server deleted before (teams/gone-teams.mjs): by its own line in the activity log. */
+export const leaveGoneTeams = createLeaveGoneTeams({
+  users: Meteor.users.rawCollection(), organizations: Organizations.rawCollection(), invitations: teamInvitations(),
+  wasDeleted: async (orgId) => Boolean(await MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection('auditEvents').findOne({ scope: orgId, action: 'team.deleted' }, { projection: { _id: 1 } })),
+  endAccess: endTeamAccess,
+  log: (line) => console.log(`[teams] ${line}`), // eslint-disable-line no-console
+})
+Meteor.startup(() => { singleton('teams.leaveGoneTeams', GONE_TEAMS_EVERY_MS, leaveGoneTeams, { firstAfterMs: 90_000 }) })
 
 // The owner deletes the team: the team, its balance (refunded) and Slatebox Business, and the slates they own in it, end;
 // their account, Slatebox Pro, own balance, other teams, slates outside it and everything about them stay. Their current
@@ -289,9 +313,7 @@ async function deleteTeamOnly(user, { invocation = null, signInAfter = null } = 
   await GuestViews.removeAsync({ slateOrgId: orgId })
   // the team's drives they own go by the drive rule; their grants on its drives end
   await projectsCore.personLeftTeam(user._id, orgId)
-  await endTeamRoles({ userId: user._id, orgId })
-  // tokens made in the team act for it no more
-  await SlateApiTokens.rawCollection().updateMany({ userId: user._id, orgId, revokedAt: null }, { $set: { revokedAt: Date.now() } })
+  await endTeamAccess(user._id, orgId)
   // the team and its owner's place in it end together: a stop between the two would leave a team nobody owns, which nobody
   // could delete again, and a page that asks (teams.mine) would hear that it is gone while it still stands. While another
   // write holds either row, Mongo runs this again: after a pause, so it does not ask without end
@@ -299,6 +321,7 @@ async function deleteTeamOnly(user, { invocation = null, signInAfter = null } = 
   await noteTeamDeleted(orgId, begunAt)
   let leave = null
   let last = null
+  let out = []
   let tries = 0
   await MongoInternals.defaultRemoteCollectionDriver().mongo.client.withSession((session) => session.withTransaction(async () => {
     tries += 1
@@ -308,7 +331,10 @@ async function deleteTeamOnly(user, { invocation = null, signInAfter = null } = 
     const person = await Meteor.users.rawCollection().findOne({ _id: user._id }, { session, projection: { orgId: 1, isOrgOwner: 1, teams: 1 } })
     leave = leaveUpdate(person, orgId)
     await Meteor.users.rawCollection().updateOne({ _id: user._id }, leave.modifier, { session })
+    // whoever came into it meanwhile another way than by an invitation: nobody stays in a team that is gone
+    out = await putOutOfTeam(Meteor.users.rawCollection(), orgId, { session })
   }))
+  for (const userId of out) await endTeamAccess(userId, orgId)
   await removalHooks.teamRemoved(orgId)
   // a purchase confirmed while the team was being deleted ends too
   await endBusinessPaidLate(orgId, last?.business)

@@ -30,6 +30,25 @@ export async function takeDeletion(organizations, orgId) {
   return matchedCount === 1 ? by : null
 }
 
+/**
+ * Somebody joins only a team that stands and that nobody is deleting (by the database's clock) or has begun to delete. The
+ * membership is written in one transaction with the team's own row, which takeDeletion and the deletion's last step write as
+ * well: so either the deletion finds the new member and refuses, or whoever joins is refused, whatever the moment.
+ *   together(work)  runs work(session) in a transaction and answers what it answers
+ *   join(session)   writes the membership
+ * → join's answer, or null: nothing was written
+ */
+export function whileItStands({ organizations, together }, orgId, join) {
+  return together(async (session) => {
+    const { matchedCount } = await organizations.updateOne(
+      { _id: orgId, deletionBegunAt: null, $or: [{ deletingAt: null }, { $expr: { $lte: ['$deletingAt', { $subtract: ['$$NOW', DELETING_FRESH_MS] }] } }] },
+      { $currentDate: { lastJoinAt: true } },
+      { session },
+    )
+    return matchedCount === 1 ? join(session) : null
+  })
+}
+
 /** organizations: the driver collection. by: takeDeletion's answer. work(): the deletion; its answer or error is this one's. */
 export async function whileDeleting(organizations, orgId, by, work, { every = setInterval, stop = clearInterval } = {}) {
   // one after the other, and beside the deletion: a mark that waits or cannot be written holds nothing up, and changes

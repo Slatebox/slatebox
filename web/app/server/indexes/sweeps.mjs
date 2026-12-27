@@ -59,6 +59,8 @@ export default [
   ['teamRemovals', { orgId: 1, from: 1 }],
   ['teamRemovals', { doneAt: 1, at: 1 }],
   ['users', { 'leavingTeams.at': 1 }, { sparse: true }],
+  // the teams people joined by an invitation, to find the deleted ones (teams/gone-teams.mjs)
+  ['teamInvitations', { status: 1, orgId: 1 }],
   // feedback: the review queue, keep-until dates, a person's, repeats by text and by address
   ['feedback', { status: 1, createdAt: -1 }],
   ['feedback', { deleteAfter: 1 }, { expireAfterSeconds: 0 }],

@@ -482,7 +482,7 @@ test('the dialog: it stops part way: it says they are still in the team, reads a
   await opened('both', as('manager'), async (d) => {
     await pressRemove(d)
     await d.until(() => /stopped part way/.test(d.words()) && !d.remove().disabled)
-    assert.match(d.words(), /Their 1 slate in Design, private or not, goes to owner Lee.*Removing both Lee from Design stopped part way, so some of their slates may have moved already/)
+    assert.match(d.words(), /Their 1 slate in Design, private or not, goes to owner Lee.*Removing both Lee from Design stopped part way, so some of their slates may have moved already\. Nothing is lost\. Read what is left, then try again\./)
     assert.equal(d.log.closed, 0)
     broken = false
     await pressRemove(d)

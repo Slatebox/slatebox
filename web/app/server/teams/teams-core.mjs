@@ -13,6 +13,7 @@
 //   keepPublished(userId) → before a membership ends: what they published stays up,
 //   adminAskedAgain(orgId) → a team admin left: what is open of the team is asked again,
 //   leftTeam(orgId, userId) → before their membership ends: the team's single sign-on opens the account no more, and it is noted that they were in it,
+//   whileItStands(orgId, join) → join(session)'s answer, or null: the team is gone or is being deleted (deleting-mark.mjs),
 //   newId(), now(),
 // }
 import {
@@ -151,7 +152,9 @@ export function createTeamsCore({ stores, io }) {
     for (let attempt = 0; !joined && attempt < 3; attempt++) {
       const update = joinUpdate(user, { orgId: row.orgId, via: 'invite', now: now() })
       const selector = update && (io.multi() ? update.selector : { ...update.selector, 'teams.0': { $exists: false } })
-      if (update && (await users.updateOne(selector, update.modifier)).matchedCount) joined = true
+      const written = update && await io.whileItStands(row.orgId, (session) => users.updateOne(selector, update.modifier, { session }))
+      if (update && !written) throw new TeamError('invitation-gone', INVITATION_GONE)
+      if (written?.matchedCount) joined = true
       else user = await account(userId)
       if (!joined && inAnother()) throw new TeamError('one-team-only', ONE_TEAM_ONLY)
       if (isMemberOf(user, row.orgId)) joined = true
