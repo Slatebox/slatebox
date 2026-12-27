@@ -5,6 +5,7 @@ import { staffReach } from '../roster/staff-reach-meteor'
 import { generateKeyPairSync, createPrivateKey, createPublicKey } from 'node:crypto'
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
+import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { Random } from 'meteor/random'
 import { Accounts } from 'meteor/accounts-base'
 import { Email } from 'meteor/email'
@@ -29,13 +30,14 @@ import {
   Slates,
 } from '../../imports/api/common/models'
 import { SlateEvents, slateSaveCore } from '../slate-save'
-import { generateSlateShareId } from '../methods/slates'
+import { generateSlateShareId, slateOpenStores } from '../methods/slates'
 import { classifyUpload } from '../common/upload-kinds.mjs'
 import { deleteStoredFile, readStoredObject, storeFile, storedFileBase } from '../common/fileStore'
 import { CONNECTION_TYPES } from '../methods/ai/connections.mjs'
 import { enrollmentMailAvailable } from '../instance/meteor'
 import { publicKeyFingerprint } from './archive.mjs'
 import { canReadSlate, findSlate } from '../common/slate-access'
+import { openSlateRole } from '../common/slate-open-role.mjs'
 import { createTeamExporter } from './export-core.mjs'
 import { createTeamImporter } from './import-core.mjs'
 import { namedAccess } from '../sharing/named-access-meteor'
@@ -51,6 +53,7 @@ import { departedHolds } from '../roster/departed-meteor.js'
 import { classCopyMark } from '../classroom/outside-search-meteor.js'
 import { addRemovalHooks } from '../removal-hooks.mjs'
 import { createSlatelessRows } from './slateless-rows.mjs'
+import { createMovedLinks } from './moved-links.mjs'
 
 const TeamImports = new Mongo.Collection('teamImports')
 const TeamImportMap = new Mongo.Collection('teamImportMap')
@@ -211,6 +214,21 @@ export const teamTransfer = createTeamTransfer({
 export function mountTeamExport(app, express) {
   mountTeamTransfer(app, teamTransfer, { express })
 }
+
+const hereNow = createMovedLinks({
+  slateOf: (shareId) => Slates.findOneAsync({ shareId }, { fields: { teamImportId: 1 } }),
+  sourceOf: async (importId) => (await TeamImports.findOneAsync(importId, { fields: { 'report.source.instance': 1 } }))?.report?.source?.instance,
+  async mayOpen(userId, shareId) {
+    const opened = await openSlateRole(slateOpenStores, shareId, userId ? await Meteor.users.findOneAsync(userId) : null, { inPage: true })
+    return Boolean(opened?.slate && opened.accessLevel && opened.accessLevel !== 'NONE')
+  },
+})
+Meteor.methods({
+  [CONSTANTS.methods.slates.movedHere](address) {
+    return hereNow(this.userId, address)
+  },
+})
+DDPRateLimiter.addRule({ type: 'method', name: CONSTANTS.methods.slates.movedHere, connectionId: () => true }, 60, 60_000)
 
 Meteor.startup(async () => {
   const key = await signer()

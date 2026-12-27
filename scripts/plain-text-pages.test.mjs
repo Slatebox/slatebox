@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { JSDOM } from 'jsdom'
 import { sanitizeExportSvg } from '../web/app/imports/api/common/export-svg-sanitize.mjs'
-import { followWebLink, webAddress } from '../web/app/imports/api/common/web-link.mjs'
+import { followWebLink, movedHere, webAddress } from '../web/app/imports/api/common/web-link.mjs'
 import { slateDrawing } from '../web/app/imports/ui/components/presentations/slateDrawing.mjs'
 
 const root = new URL('../', import.meta.url)
@@ -112,6 +112,28 @@ test('the engine is told a web link was followed, also when it was not opened', 
   assert.equal(followWebLink({ show: true, type: 'url', data: 'javascript:alert(1)' }, win), true)
   assert.equal(opened.length, 1)
   for (const link of [null, {}, { type: 'externalSlate', data: 'abcd' }, { type: 'currentSlate' }]) assert.equal(followWebLink(link, win), false)
+})
+
+test('a slate at another server is asked for here first, in a tab opened at once; every other link opens as it did', async () => {
+  const opened = []
+  const page = { opener: 1, location: { replace: (to) => { opened.push(to); page.done?.() } } }
+  const win = { location: { href: 'https://app.slatebox.com/canvas/abcd' }, open: (...args) => { opened.push(args[0]); return page } }
+  const follow = async (data, ask) => {
+    opened.length = 0
+    const went = new Promise((done) => { page.done = done })
+    movedHere.ask = ask
+    followWebLink({ type: 'url', data }, win)
+    if (opened[0] === 'about:blank') await went
+    return [...opened]
+  }
+  const old = 'https://slates.acme.test/canvas/0123456789?note=1'
+  try {
+    assert.deepEqual(await follow(old, async (address) => address === old && '/canvas/0123456789?note=1'), ['about:blank', 'https://app.slatebox.com/canvas/0123456789?note=1'])
+    assert.equal(page.opener, null)
+    for (const answer of [async () => null, async () => { throw new Error('offline') }, () => { throw new Error('offline') }, async () => 'https://evil.example/canvas/0123456789', async () => '//evil.example']) assert.deepEqual(await follow(old, answer), ['about:blank', old])
+    const never = () => assert.fail('asked')
+    for (const data of ['https://example.com/', 'https://app.slatebox.com/canvas/0123456789', 'https://slates.acme.test/canvas/0123456789a', 'https://slates.acme.test/present/0123456789']) assert.deepEqual(await follow(data, never), [data])
+  } finally { movedHere.ask = null }
 })
 
 test('every slate drawn in the app follows its links through it', () => {

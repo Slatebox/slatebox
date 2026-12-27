@@ -99,8 +99,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   question now stands in a strip above the board, with what each column means.
 - The label of a note that opens another slate no longer says "0 notes" for a slate with only a quiz or another board.
 - **After a team is moved or imported, a link from one of its slates to another opens that slate on the new server.** It pointed to the
-  old server, at an address that isn't there. Links with a key from the Share
-  window still open the old server; the report says how many there are.
+  old server, at an address that isn't there. In teams that moved earlier, such a link in a note opens the right slate too. Links with
+  a key from the Share window still open the old server; the report says how many there are.
 - **An agent adds an icon beside a heading only when it found one that draws.** Before, an icon search that found nothing
   still left a small note with no icon, showing only the word "Node". A heading whose icon was not found takes the slate's
   shape, or a plain rounded box, instead of no outline at all.

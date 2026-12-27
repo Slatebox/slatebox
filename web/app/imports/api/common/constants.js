@@ -386,6 +386,8 @@ const CONSTANTS = {
       // the same answer for someone signed out (trail.get needs a session)
       trailVisitor: 'trail.visitor',
       setParent: 'trail.setParent',
+      // a link to a slate at the server its team moved from: where it is here
+      movedHere: 'slates.movedHere',
     },
     slateAccess: {
       get: 'slateAccess.get',

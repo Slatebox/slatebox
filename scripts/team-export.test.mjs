@@ -604,6 +604,21 @@ test('every place a link can stand, and every way its address is written', async
   assert.deepEqual(unsaid.report.warnings, ["The file doesn't say which server it came from, so links between its slates keep their old addresses."])
 })
 
+test('a link of a team that came earlier, with the old server\'s name and the new id, opens the slate here for whoever may open it', async () => {
+  const { createMovedLinks } = await import('../web/app/server/team-export/moved-links.mjs')
+  const slates = { '0123456789': { teamImportId: 'I1' }, aaaaaaaaaa: { teamImportId: 'I2' }, bbbbbbbbbb: {} }
+  const hereNow = createMovedLinks({
+    slateOf: async (shareId) => slates[shareId] ?? null,
+    sourceOf: async (importId) => ({ I1: 'https://old.example.test/', I2: undefined })[importId],
+    mayOpen: async (userId, shareId) => userId === 'ann' && shareId === '0123456789',
+  })
+  const old = 'https://old.example.test/canvas/0123456789'
+  assert.equal(await hereNow('ann', `${old}?note=1#n`), '/canvas/0123456789?note=1#n')
+  assert.equal(await hereNow('ben', old), null, 'not theirs to open: nothing is said')
+  for (const address of ['https://else.example.test/canvas/0123456789', 'http://old.example.test/canvas/0123456789', `${old}/n1`, 'https://old.example.test/canvas/aaaaaaaaaa', 'https://old.example.test/canvas/bbbbbbbbbb', 'https://old.example.test/canvas/cccccccccc', '/canvas/0123456789', null, { $ne: 1 }])
+    assert.equal(await hereNow('ann', address), null, String(address))
+})
+
 test('however many slates a file leaves out, the server is never held for longer', async () => {
   // Two slates came. Three versions of 1.8 MB, the last with a link to a slate that was named and never sent.
   const longestStop = async (named) => {

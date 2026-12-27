@@ -41,6 +41,7 @@ import StillYou from '../imports/ui/components/StillYou'
 import Beside from '../imports/ui/common/Beside'
 import { lazyQuiet } from '../imports/ui/common/guarded'
 import { unreached } from '../imports/api/common/unreached.mjs'
+import { movedHere } from '../imports/api/common/web-link.mjs'
 // Slatebox on this device: opens offline in a normal tab, no install needed (docs/offline.md).
 import { registerOffline } from '../imports/api/client/offlineDevice'
 import { SsoDone, SsoGate } from '../imports/ui/sso/sso'
@@ -333,6 +334,8 @@ function AppWrapper() {
 // What tells our server that a page broke: after the page, or at once when it breaks, and never from inside the tree, where
 // a part that breaks would take the telling with it. Not fetched (offline), it is asked for again a minute later.
 const tellOfBreaks = () => { import('../imports/api/client/page-errors').catch(() => { window.setTimeout(tellOfBreaks, 60000) }) }
+
+movedHere.ask = (address) => Meteor.callAsync(CONSTANTS.methods.slates.movedHere, address)
 
 Meteor.startup(() => {
   const root = createRoot(document.querySelector('#react-target'), {

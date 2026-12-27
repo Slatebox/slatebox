@@ -15,6 +15,20 @@ export function webAddress(data, base) {
   }
 }
 
+// A slate's address on another server: it may be one of a team that moved here (server/team-export/moved-links.mjs).
+const SLATE_THERE = /^https?:\/\/[^/?#]+\/canvas\/[0-9a-f]{10}(?=$|[/?#])/
+/** ask(address) → the path that slate is opened at here, or null. Set by the app's start (client/main.jsx). */
+export const movedHere = { ask: null }
+
+// The tab is opened at once, in the press itself (a browser refuses one opened later), and goes on when the server has answered.
+async function openMoved(address, win, patience = 3000) {
+  const page = win.open('about:blank', '_blank')
+  if (!page) return
+  page.opener = null
+  const path = await Promise.race([Promise.resolve(address).then(movedHere.ask).catch(() => null), new Promise((done) => { setTimeout(done, patience, null) })])
+  page.location.replace(typeof path === 'string' && path.startsWith('/canvas/') ? new URL(path, win.location.href).href : address)
+}
+
 /**
  * The engine's onFollowLink for a web link: opens it in a new tab, or does nothing for an address that is not one.
  * → true when the link was a web link (the engine does nothing more), false for any other kind.
@@ -22,6 +36,7 @@ export function webAddress(data, base) {
 export function followWebLink(link, win = globalThis.window) {
   if (link?.type !== 'url') return false
   const address = webAddress(link.data, win?.location?.href)
-  if (address) win.open(address, '_blank', 'noopener')
+  if (address && movedHere.ask && SLATE_THERE.test(address) && new URL(address).origin !== new URL(win.location.href).origin) openMoved(address, win)
+  else if (address) win.open(address, '_blank', 'noopener')
   return true
 }

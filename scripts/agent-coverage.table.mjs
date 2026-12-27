@@ -326,6 +326,7 @@ export const OUTSIDE_THE_REGISTRY = Object.freeze([
   { kind: 'covered', by: 'recipes.draft', methods: 'nativeCanvas.recipe', why: 'Chat\'s way to a recipe.' },
   { kind: 'covered', by: 'projects.get', methods: 'projects.openLink', why: 'Opening a project by its link.' },
   { kind: 'covered', by: 'trail.get', methods: 'trail.visitor', why: 'The trail, for a visitor.' },
+  { kind: 'page', methods: 'slates.movedHere', why: 'Where a pressed link goes: a slate of a team that moved here.' },
   { kind: 'covered', by: 'account.get', methods: 'meter.summary meter.agentAllowance', why: 'What is used and what is left.' },
   { kind: 'covered', by: 'education.verify', methods: 'education.status education.start education.confirm education.signIn education.classroomHint', why: 'A teacher\'s own proof; the confirming press is in their school mail.' },
   { kind: 'covered', by: 'feedback.send', methods: 'feedback.options', why: 'What the form offers.' },
