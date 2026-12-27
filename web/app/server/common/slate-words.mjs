@@ -2,12 +2,12 @@
 // every line out itself (note-fonts.mjs), so a word's place is known without a browser. Which of them are seen, their order
 // and their links are the browser's rules (imports/api/common/design/page-words.mjs).
 import { validBox } from '../../imports/api/common/export-layout.mjs'
-import { across, around, barsOf, cutToSheets, markAddresses, seenIn, sheetOf, sheetsUnder, wordSteps, wordTurns, wordViews } from '../../imports/api/common/design/page-words.mjs'
+import { across, around, barsIn, barsOf, crowdedIn, cutToSheets, inkIn, inkViews, markAddresses, sheetOf, sheetsUnder, sorted, withPieces, wordSteps, wordTurns, wordViews } from '../../imports/api/common/design/page-words.mjs'
 import { inColor, lettersOf, mayRunWide, RIGHT_TO_LEFT } from './letters.mjs'
 import { noteFont } from './note-fonts.mjs'
 import { visualPieces } from './set-text.mjs'
 import { inTurns } from './turns.mjs'
-import { layoutOf, lineGeometry, outlinedWidths, wholeLine, writtenIn } from './slate-export-svg.mjs'
+import { layoutOf, lineGeometry, outlinedWidths, wholeLine, wordsAlone, writtenIn } from './slate-export-svg.mjs'
 import { measure, styleOf, textWidths } from './text-widths.mjs'
 
 // A page is drawn again at most this large to look for its words, smaller the more pages there are (from eight on, half), so a
@@ -198,6 +198,12 @@ function barredPicture(picture, items) {
   return { ...picture, nodes: picture.nodes.map(as), lines: (picture.lines ?? []).map(as) }
 }
 
+/** The picture as it is, but for the words of these notes and lines. */
+function withoutWords(picture, items) {
+  const as = (item) => (items.has(item) ? kept(quiet, item, hushed) : item)
+  return { ...picture, asIn: picture, nodes: picture.nodes.map(as), lines: (picture.lines ?? []).map(as) }
+}
+
 /** The box around these pages' frames. */
 function wholeOf(pages) {
   const x = Math.min(...pages.map(({ frame }) => frame.x)), y = Math.min(...pages.map(({ frame }) => frame.y))
@@ -210,8 +216,25 @@ function wholeOf(pages) {
  * height }, drawn in its order, take(i, { data, width, height }) as each comes. render(svg, { width, height }): the dots of a drawing, to measure words by. pause: turns() of this server. linkOf(noteId): what a note opens.
  */
 export async function wordsOfPages(picture, pages, { draw, render, linkOf, pause = async () => {} }) {
-  const looks = [], read = [], largest = largestOf(pages.length), how = await wordsPlacedBy(picture, render, pause)
+  const read = [], largest = largestOf(pages.length), how = await wordsPlacedBy(picture, render, pause)
   let room = MOST_WORDS
+  let looks = []
+  const wordsOf = (them) => them.flatMap(({ lines }) => lines.flat().filter(({ text }) => text !== ' '))
+  const doubted = ({ sheets }, runs) => { for (const run of runs) for (const at of sheetsUnder(run, sheets)) sheets[at].doubt = true }
+  // Asks for what a page's views are drawn as: first without any of the turns' notes, then for each turn, as `picturesOf` its notes has it.
+  const lookAt = async (one, views, picturesOf) => {
+    for (const { notes: these, ...at } of views) {
+      const size = { width: Math.max(1, Math.round(at.width * at.scale)), height: Math.max(1, Math.round(at.height * at.scale)) }
+      await pause()
+      const { turns, over: late } = wordTurns(these), view = { one, size, notes: these, first: null, got: [], left: turns.length, at }
+      const part = { x: one.frame.x + at.x, y: one.frame.y + at.y, width: at.width, height: at.height }
+      for (const turn of [null, ...turns]) {
+        await pause()
+        for (const [n, shown] of picturesOf(new Set((turn ?? []).map(({ note }) => note.item))).entries()) looks.push({ view, turn, n, picture: shown, frame: part, ...size })
+      }
+      doubted(one, wordsOf(late))
+    }
+  }
   const readOne = async (some) => {
     try {
       if (!some.every(({ frame }) => validBox(frame))) return null
@@ -224,25 +247,13 @@ export async function wordsOfPages(picture, pages, { draw, render, linkOf, pause
         await pause()
       }
       if (sheets.every(({ full }) => full)) return null
-      const { width: wide, height: tall } = frame, notes = some.length > 1 ? pictureWords(picture, frame, how).filter(({ item }) => inside.has(item)) : sheets[0].notes
+      const { width: wide, height: tall } = frame, all = some.length > 1 ? pictureWords(picture, frame, how) : sheets[0].notes, notes = all.filter(({ item }) => inside.has(item))
       await pause()
       const { views, over } = wordViews(notes, { wide, tall, most: largest })
-      const one = { sheets, notes, seen: new Map(), looked: new Set() }
-      const doubt = (runs) => { for (const run of runs) for (const at of sheetsUnder(run, sheets)) sheets[at].doubt = true }
-      doubt(notes.flatMap(({ lines }) => lines.flat().filter((run) => run.lost)))
-      const wordsOf = (them) => them.flatMap(({ lines }) => lines.flat().filter(({ text }) => text !== ' '))
-      doubt(wordsOf(over))
-      for (const { notes: these, ...at } of views) {
-        const size = { width: Math.max(1, Math.round(at.width * at.scale)), height: Math.max(1, Math.round(at.height * at.scale)) }
-        await pause()
-        const { turns, over: late } = wordTurns(these), view = { one, size, notes: these, bare: null, found: [], left: turns.length + 1, at }
-        const part = { x: frame.x + at.x, y: frame.y + at.y, width: at.width, height: at.height }
-        for (const turn of [null, ...turns]) {
-          await pause()
-          looks.push({ view, turn, picture: barredPicture(picture, new Set((turn ?? []).map(({ note }) => note.item))), frame: part, ...size })
-        }
-        doubt(wordsOf(late))
-      }
+      const one = { frame, sheets, notes, crowded: crowdedIn(all), there: new Map(), asked: new Map(), looked: new Set() }
+      doubted(one, notes.flatMap(({ lines }) => lines.flat().filter((run) => run.lost)))
+      doubted(one, wordsOf(over))
+      await lookAt(one, views, (items) => [barredPicture(picture, items)])
       return one
     } catch {
       return null
@@ -256,21 +267,41 @@ export async function wordsOfPages(picture, pages, { draw, render, linkOf, pause
   // (a slate cut into sheets is one picture until its words are found: cutToSheets)
   const pictures = pages.length > 1 && pages.every(({ row, col }) => row >= 0 && col >= 0) ? [pages] : pages.map((page) => [page])
   for (const some of pictures) { read.push(await readOne(some)); await pause() }
-  await draw(looks, (i, drawn) => {
-    const { view, turn } = looks[i], { one, size } = view, each = drawn?.data?.length / (size.width * size.height)
-    if (drawn?.width !== size.width || drawn?.height !== size.height || (each !== 3 && each !== 4)) return
-    if (!turn) view.bare = drawn
-    else if (view.bare) {
-      const { seen, left } = seenIn(turn, drawn, view.bare, view.at)
-      view.found.push(...seen)
-      for (const run of left) { const at = sheetOf(run, one.sheets); if (at >= 0) one.sheets[at].doubt = true }
-    } else return
-    view.left -= 1
-    if (view.left) return
-    for (const [note, left] of view.found) one.seen.set(note, left)
-    for (const note of view.notes) one.looked.add(note.item)
-    view.bare = null
+  // Draws what is asked for, and gives each turn its dots when all of them are there: use(view, turn, first, own). (Drawings of one height side by side fill a sheet.)
+  const drawAll = async (parts, use) => {
+    const asked = looks.sort((one, other) => other.height - one.height)
+    looks = []
+    if (asked.length) await draw(asked, (i, drawn) => {
+      const { view, turn, n } = asked[i], { size } = view, each = drawn?.each ?? drawn?.data?.length / (size.width * size.height)
+      if (drawn?.width !== size.width || drawn?.height !== size.height || (each !== 3 && each !== 4)) return
+      if (!turn) { view.first = drawn; return }
+      view.got[n] = drawn
+      if (n < parts - 1) return
+      if (view.first && view.got.filter(Boolean).length === parts) { use(view, turn, view.first, view.got); view.left -= 1 }
+      view.got = []
+      if (!view.left) view.first = null
+    })
+  }
+  const pagesRead = read.filter(Boolean)
+  await drawAll(1, ({ one, notes, at, ...view }, turn, bare, [barred]) => {
+    sorted(turn, barsIn(turn, barred, bare, at, one.crowded), one)
+    for (const { note } of turn) one.looked.add(note.item)
   })
+  for (const one of pagesRead) {
+    const { views, over } = inkViews(one.asked)
+    // (until it is looked at again, nobody knows of such a word whether it is seen)
+    one.open = new Set([...one.asked.values()].flat())
+    doubted(one, over.flatMap((note) => one.asked.get(note)))
+    await lookAt(one, views, (items) => (items.size ? [withoutWords(picture, items), wordsAlone(picture, items)] : [picture]))
+  }
+  await drawAll(2, ({ one, at }, turn, full, [without, alone]) => {
+    const { width: wide, height: tall } = one.frame
+    for (const [run, { pieces, doubt }] of inkIn(turn.flatMap(({ note }) => one.asked.get(note)), { full, without, alone }, at, { wide, tall })) {
+      one.open.delete(run); one.there.set(run, pieces)
+      for (const part of doubt) { const on = sheetOf(part, one.sheets); if (on >= 0) one.sheets[on].doubt = true }
+    }
+  })
+  for (const one of pagesRead) doubted(one, [...one.open])
   const laid = async ({ page, full, notes, width: wide, height: tall, doubt }, found, looked) => {
     // (where a look is missing nobody knows which of the words are seen: they stay out, and the page goes without when that is all of them)
     const missing = notes.filter(({ item }) => !looked.has(item)).length
@@ -285,7 +316,7 @@ export async function wordsOfPages(picture, pages, { draw, render, linkOf, pause
   const out = []
   for (const [i, one] of read.entries()) {
     if (!one) { out.push(...pictures[i].map(() => ({}))); continue }
-    const found = one.notes.filter((note) => one.seen.has(note)).map((note) => one.seen.get(note)), cut = one.sheets.length > 1 ? cutToSheets(found, one.sheets) : [found]
+    const found = one.notes.flatMap((note) => withPieces(note, one.there) ?? []), cut = one.sheets.length > 1 ? cutToSheets(found, one.sheets) : [found]
     for (const [n, sheet] of one.sheets.entries()) { out.push(await laid(sheet, cut[n], one.looked)); await pause() }
   }
   return out

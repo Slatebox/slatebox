@@ -3,6 +3,7 @@
 // hides, a suggestion that waits, the words of an empty place) is not in the file's words either. What is in the drawing and
 // still cannot be seen (an answer under a card, words cut off by a frame, white on white) is not either (seenWords).
 import { across, around, barsOf, laidWords, lettersIn, markAddresses, readsFromRight, seenWords } from '../../../api/common/design/page-words.mjs'
+import { plainColor } from '../../../api/common/svg-values.mjs'
 
 const SVG = 'http://www.w3.org/2000/svg'
 const KEPT = new Set(['svg', 'g', 'a', 'text', 'tspan', 'textPath'])
@@ -158,6 +159,14 @@ export async function pageWords(svg, size, { linkOf = () => null, textOf = () =>
   } finally {
     root.remove()
   }
+  // (the tree the words were measured in holds nothing of the page but them: what covers them, cuts them off or colors them is not in it)
+  const byThemselves = (some) => {
+    const these = new Set(some.map(({ drawnAs }) => drawnAs)), out = root.cloneNode(true), all = [...root.querySelectorAll('text')]
+    out.removeAttribute('style')
+    out.querySelectorAll('text').forEach((text, i) => { if (!these.has(all[i].drawnAs)) text.remove() })
+    for (const style of drawing.querySelectorAll('style')) out.prepend(style.cloneNode(true))
+    return out
+  }
   // (a bar stands where its text stood in the drawing, under the same turns, cuts and fades: only what lies over it can hide it)
   const barred = ({ drawnAs, back, lines }) => {
     const all = drawing.ownerDocument, out = all.createElementNS(SVG, 'g'), inner = all.createElementNS(SVG, 'g')
@@ -166,15 +175,17 @@ export async function pageWords(svg, size, { linkOf = () => null, textOf = () =>
     for (const { angle, fill, d } of barsOf(lines.flat())) {
       const bar = all.createElementNS(SVG, 'path')
       bar.setAttribute('d', d); if (angle) bar.setAttribute('transform', `rotate(${angle})`)
-      if (fill) { bar.setAttribute('fill', fill); bar.style.setProperty('fill', fill) }
+      const color = plainColor(fill)
+      if (color) { bar.setAttribute('fill', color); bar.style.setProperty('fill', color) }
       inner.appendChild(bar)
     }
     out.appendChild(inner)
     return out
   }
-  const { notes: seen, doubt } = await seenWords(notes, { wide, tall, draw: async (some, view) => {
-    const these = new Set(some), places = notes.map((note) => { const mark = these.has(note) ? barred(note) : drawing.ownerDocument.createComment(''); note.drawnAs.replaceWith(mark); return mark })
-    try { return await dotsOf(drawing, view, background) } finally { places.forEach((mark, i) => mark.replaceWith(notes[i].drawnAs)) }
+  const { notes: seen, doubt } = await seenWords(notes, { wide, tall, draw: async (some, view, how) => {
+    if (how === 'alone') return dotsOf(byThemselves(some), view, '#ffffff')
+    const these = new Set(some), out = how === 'bars' ? notes : some, places = out.map((note) => { const mark = how === 'bars' && these.has(note) ? barred(note) : drawing.ownerDocument.createComment(''); note.drawnAs.replaceWith(mark); return mark })
+    try { return await dotsOf(drawing, view, background) } finally { places.forEach((mark, i) => mark.replaceWith(out[i].drawnAs)) }
   } })
   return { ...laidWords(seen, { wide, tall, place: { x: 0, y: 0, width: size[0], height: size[1] }, linkOf }), ...(doubt && { partly: true }) }
 }

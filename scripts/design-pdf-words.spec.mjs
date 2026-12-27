@@ -182,6 +182,18 @@ test('a word nobody can see is not in the file: an answer under a card, words in
   expect(text).not.toContain('Keywords')
 })
 
+test('a letter is judged by its own ink: words under a large letter of another note, or in their note\'s own color with a sign, are not in the file', async ({ page }) => {
+  const paper = PAGES.resume.slate.nodes.find(({ options }) => options.page).options
+  const at = (id, more) => ({ options: { ...structuredClone(paper), page: undefined, pageName: undefined, id, pageId: 'p', textAlign: 'middle', textXAlign: 'middle', fontColor: '#000000', foregroundColor: '#000000', backgroundOpacity: 0, borderWidth: 0, ...more } })
+  const both = { xPos: 100, yPos: 100, width: 400, height: 700 }, side = { xPos: 560, width: 300, height: 80, fontSize: 24, backgroundOpacity: 1 }
+  const nodes = [{ options: { ...structuredClone(paper), id: 'p', page: { unit: 'px', w: 960, h: 960 }, xPos: 0, yPos: 0, width: 960, height: 960, text: '' } },
+    at('under', { ...both, text: '4821', fontSize: 14, fontFamily: 'Roboto' }), at('stem', { ...both, text: 'I', fontSize: 600, fontFamily: 'Bebas Neue', fontColor: '#1565c0', foregroundColor: '#1565c0' }),
+    at('own', { ...side, yPos: 100, text: 'Lima\u2122', backgroundColor: '#ffeeaa', fontColor: '#ffeeaa', foregroundColor: '#ffeeaa' }),
+    at('pink', { ...side, yPos: 300, text: 'Slatebox\u2122', backgroundColor: '#e11d8f', fontColor: '#ffffff', foregroundColor: '#ffffff' })]
+  const { read: [one] } = await made(page, 'own-ink', { options: { name: 'I' }, nodes })
+  expect(one.runs.map(({ text }) => text.trim()).filter(Boolean).sort()).toEqual(['I', 'Slatebox\u2122'])
+})
+
 test('small words on a poster, some of them covered: beside, under or above the words that are seen, level and turned', async ({ page }) => {
   const paper = PAGES.resume.slate.nodes.find(({ options }) => options.page).options, cases = [...Object.keys(SAID).map((kind) => [kind, 0]), ['the second line', -30]].flatMap(([kind, angle]) => [14, 8].map((fontSize) => ({ kind, angle, fontSize })))
   const nodes = (await Promise.all(cases.map(async ({ kind, angle, fontSize }, i) => [
@@ -212,8 +224,8 @@ test('a line without spaces, or a long word, partly under a card: only what is s
 test('an address broken over two lines opens the whole of it, one half under a card nothing', async ({ page }) => {
   const { slate } = structuredClone(PAGES.accents), like = structuredClone(slate.nodes[1].options), whole = 'https://forms.example.com/pages/response.aspx?id=abc123'
   const at = (id, text, xPos, more) => ({ options: { ...like, id, text, xPos, yPos: 1340, width: 200, height: 160, fontSize: 14, ...more } })
-  slate.nodes.push(at('open', whole, 1000), at('half', whole.replace('forms', 'plans'), 1300), at('card', '', 1300, { yPos: 1420, height: 80, backgroundColor: '#ffd54a', backgroundOpacity: 1 }))
-  const { read: [one] } = await made(page, 'broken-address', slate), links = one.links.map(({ url }) => url).filter((url) => /example\.com/.test(url))
+  slate.nodes.push(at('open', whole, 1000), at('half', whole.replace('forms', 'plans'), 1300), at('card', '', 1300, { yPos: 1364, height: 80, backgroundColor: '#ffd54a', backgroundOpacity: 1 }))
+  const { read: [one] } = await made(page, 'broken-address', slate), links = one.links.map(({ url }) => url).filter((url) => /response\.aspx/.test(url))
   expect(links.length).toBeGreaterThan(1)
   expect([...new Set(links)]).toEqual([whole])
 })

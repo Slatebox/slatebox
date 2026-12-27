@@ -17,7 +17,7 @@ import { leftOutOf } from './left-out.mjs'
 import { fontsMissing } from './note-fonts.mjs'
 import { lighterWhenSlow } from './lighter-picture.mjs'
 import { turns } from './turns.mjs'
-import { cutFrom, sheetsOf, sheetSvg } from './look-sheets.mjs'
+import { partOfSheet, sheetsOf, sheetSvg } from './look-sheets.mjs'
 import { MOST_TILES_WITH_WORDS, wordsOfPages } from './slate-words.mjs'
 
 // One picture is at most this many pixels (a 4x PNG of a large slate is refused, not cut).
@@ -320,7 +320,7 @@ async function withWords(picture, pictures, pages, drawn, { render, deadline, no
   const takeSheet = async (sheet, take) => {
     try {
       const whole = await drawnTogether(sheet)
-      for (const one of sheet.at) take(one.index, sheet.at.length === 1 ? whole : cutFrom(whole, one))
+      for (const one of sheet.at) take(one.index, partOfSheet(whole, one))
     } catch {
       if (sheet.at.length < 2 || !(until - now() > 500)) return
       const middle = Math.ceil(sheet.at.length / 2)

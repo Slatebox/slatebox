@@ -334,7 +334,8 @@ export function layoutOf(node) {
 
 const written = new WeakMap()
 /** The language a slate's Chinese characters are written in, when anything on it tells ('ja', 'ko', 'zh-Hans', 'zh-Hant'), found once. */
-export function writtenIn(picture) {
+export function writtenIn(from) {
+  const picture = from?.asIn ?? from
   if (!written.has(picture)) written.set(picture, hanLanguage([...(picture.nodes || []).map((node) => node.text), ...(picture.lines || []).map((line) => line.label)].filter(Boolean).join('\n')))
   return written.get(picture)
 }
@@ -371,12 +372,12 @@ export function outlinedWidths(text, { family, weight, italic, spacing }) {
 export const wholeLine = (node, laid, line) => ({ anchor: ANCHORS[node.alignX] ?? 'middle', x: node.x + line.x + (node.alignX === 'left' ? 0 : node.alignX === 'right' ? line.width : line.width / 2), room: Math.max(line.width, (node.w - 10) / (laid.shrink?.scale || 1)) })
 
 /** A note's words as paths, where the canvas draws them. A letter no bundled font holds is left as text (lacks: those letters). */
-function textFor(node, shared, lacks, around) {
+function textFor(node, shared, lacks, around, ink = null) {
   const laid = node.text ? layoutOf(node) : null
   if (!laid || node.textOpacity === 0) return ''
   let out = ''
   for (const line of laid.lines) {
-    const fill = line.color || node.color || '#000000'
+    const fill = ink || line.color || node.color || '#000000'
     const { d, missing, whole, failed } = line.font.draw(line.text, node.x + line.x, node.y + line.y, line.size, node.letterSpacing || 0, shared)
     if (failed) wordlessItems.set(node, failed)
     // A face with no bold of its own is thickened, as the browser does.
@@ -393,7 +394,7 @@ function textFor(node, shared, lacks, around) {
   const { shrink } = laid
   const move = shrink ? { x: node.x + shrink.x, y: node.y + shrink.y, k: Math.round(shrink.scale * 1e4) / 1e4 } : null
   const transform = move ? `translate(${f(move.x)} ${f(move.y)}) scale(${move.k}) translate(${f(-move.x)} ${f(-move.y)})` : null
-  const opacity = faint(node.textOpacity)
+  const opacity = ink ? null : faint(node.textOpacity)
   return transform || opacity ? `<g${attrs({ transform, opacity })}>${out}</g>` : out
 }
 
@@ -415,10 +416,20 @@ const drawnNotes = new WeakMap()
 const MANY_LETTERS = 8000
 const many = new WeakMap()
 /** Whether a picture holds so many words that its letters are shared (see noteSvg). */
-export function sharesLetters(picture) {
+export function sharesLetters(from) {
+  const picture = from?.asIn ?? from // (asIn: the picture this one is a part of, drawn exactly as there)
   if (!many.has(picture)) many.set(picture, [...(picture.nodes || []), ...(picture.lines || [])].reduce((sum, item) => sum + ((item.text || item.label)?.length || 0), 0) > MANY_LETTERS)
   return many.get(picture)
 }
+
+const alone = new WeakMap()
+const wordsOnly = (item) => { if (!alone.has(item)) alone.set(item, { ...item, only: 'words' }); return alone.get(item) }
+/** The words of these notes and lines (items: a Set of them) where the picture draws them, black on white, and nothing else of it. */
+export const wordsAlone = (picture, items) => ({
+  ...picture, asIn: picture.asIn ?? picture, background: '#ffffff', backdrop: null,
+  nodes: picture.nodes.map((node) => (items.has(node) ? wordsOnly(node) : { ...node, only: 'place' })),
+  lines: (picture.lines ?? []).filter((line) => items.has(line)).map(wordsOnly)
+})
 
 /** The bars in place of an item's words, to see which of them its picture shows (slate-words.mjs), or ''. */
 const barsSvg = ({ bars, textOpacity }) => (bars?.length ? `<g${attrs({ opacity: faint(textOpacity) })}>${bars.map(({ angle, fill, d }) => `<path${attrs({ transform: angle ? `rotate(${f(angle)})` : null, d, fill })}/>`).join('')}</g>` : '')
@@ -435,10 +446,10 @@ export function noteSvg(node, picture = {}) {
   const lacks = new Set()
   const turn = node.rotate ? `rotate(${f(node.rotate)} ${f(node.x + node.w / 2)} ${f(node.y + node.h / 2)})` : null
   // (a picture of a page in a conversation says only that a note holds one)
-  const inside = typeof node.drawing === 'string'
+  const inside = node.only ? (node.only === 'words' ? textFor(node, letters, lacks, () => writtenIn(picture), '#000000') : '') : typeof node.drawing === 'string'
     ? node.drawing.replace('<svg', () => `<svg${attrs({ x: f(node.x), y: f(node.y), width: f(node.w), height: f(node.h) })}`)
     : shapeFor(node) + textFor(node, letters, lacks, () => writtenIn(picture))
-  const svg = atPageEdge(node, `<g${attrs({ transform: turn, 'data-note': node.id })}>${inside}</g>${barsSvg(node)}`)
+  const svg = node.only ? `<g${attrs({ transform: turn })}>${inside}</g>` : atPageEdge(node, `<g${attrs({ transform: turn, 'data-note': node.id })}>${inside}</g>${barsSvg(node)}`)
   return keep(drawnNotes, node, { h: node.h, share, svg, letters, lacks }, picture)
 }
 
@@ -534,7 +545,9 @@ function canvasLineFor(line, shared, around) {
     const w = measure(line.label, size, 'Roboto', 'normal')
     const { x, y } = line.path.labelAt
     out += `<rect${attrs({ x: f(x - w / 2 - 5), y: f(y - size / 2 - 4), width: f(w + 10), height: f(size + 8), rx: 3, fill: '#ffffff', 'fill-opacity': 0.85 })}/>`
-    out += labelWords(line, x, y + size * 0.36, size, w, '#333333', shared, around)
+    const words = labelWords(line, x, y + size * 0.36, size, w, line.only ? '#000000' : '#333333', shared, around)
+    if (line.only) return words
+    out += words
   }
   return `<g${attrs({ opacity: line.opacity ?? null, 'data-line': line.id })}>${out}</g>`
 }
@@ -579,7 +592,9 @@ function lineFor(line, byId, background, take, picture) {
     const w = measure(line.label, size, 'Roboto', 'normal')
     // The label sits on the line: a patch of the canvas behind it keeps it readable.
     out += `<rect${attrs({ x: f((start.x + end.x) / 2 - w / 2 - 3), y: f((start.y + end.y) / 2 - 4 - size), width: f(w + 6), height: f(size + 4), rx: 2, fill: background })}/>`
-    out += labelWords(line, (start.x + end.x) / 2, (start.y + end.y) / 2 - 4, size, w, '#374151', null, () => writtenIn(picture))
+    const words = labelWords(line, (start.x + end.x) / 2, (start.y + end.y) / 2 - 4, size, w, line.only ? '#000000' : '#374151', null, () => writtenIn(picture))
+    if (line.only) return words
+    out += words
   }
   return `<g${attrs({ opacity: line.opacity ?? null })}>${out}</g>`
 }

@@ -8,6 +8,8 @@ import { readingSteps } from './reading-order.mjs'
 const RIGHT = /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}]/u
 const ADDRESS = /^(?:https?:\/\/|www\.)[^\s]+\.[^\s]+$/i
 const MAIL = /^[^\s@<>()]+@[^\s@<>()]+\.[\p{L}]{2,}$/u
+// Signs that are not drawn and only say where a word may break: with them in it nobody finds the word.
+const UNDRAWN = /[\u00ad\u200b\u2060\ufeff]/g
 export const readsFromRight = (text) => RIGHT.test(text)
 
 /** The box around these runs, each turned about its own corner. */
@@ -28,6 +30,7 @@ const TURNS = 6 // at most this many pictures without some of the words
 const CLEAR = 8 // letters are looked at this many dots tall, or more
 const CLOSEST = 8 // and a part of the page is drawn at most this many dots to a unit
 const MOST_DOTS = 10e6 // in one part
+const INKED = 20, MOST_INKED = 40 // and the same two for letters that are looked at by their ink
 
 const cornersOf = ({ x, y, width, height, cos, sin }) => [[0, 0], [width, 0], [width, height], [0, height]].map(([w, h]) => [x + w * cos - h * sin, y + w * sin + h * cos])
 const inkedBy = (runs) => runs.filter((run) => run.text !== ' ' && !run.lost)
@@ -62,16 +65,18 @@ export function wordTurns(notes) {
   return { turns, over }
 }
 
-// In place of its letters a word is drawn as a bar in their color, from this far above their feet to this far, in sizes: nearly every
-// letter has ink there, no other line of its note does, and nothing has to be told apart from a neighbor's ink. It costs a hundredth of them.
-const BAR = [0.55, 0.05]
-const EMOJI = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u
+// First a word is looked for by a bar in its place and color, as large as its line: where all of the bar is seen, nothing lies over the word. That
+// costs a hundredth of its letters. A word of which less is seen is looked at again, by its own ink (inkIn).
+const BAR = [1, -0.25]
+const ROWS = 12 // in how many rows a bar is looked at
+const STEP = 0.07 // and how far apart along them, in sizes
+// What is drawn in colors of its own, as a browser decides: an emoji, a flag, a key cap, or a sign asked for as a picture (U+FE0F). A bar of one that is hardly ever behind it stands for it.
+const COLORED = /\p{Emoji_Presentation}|\p{Regional_Indicator}|\u20e3|\p{Extended_Pictographic}\ufe0f/u
 /** The bars of these runs: [{ angle, fill, d }], each a path to be turned by its angle about the corner; fill: null for the text's own. */
 export function barsOf(runs) {
   const out = new Map(), n = (value) => Math.round(value * 100) / 100
   for (const run of inkedBy(runs)) {
-    // (an emoji has its own colors: a bar of one that is hardly ever behind it)
-    const { cos, sin } = leanOf(run.angle), fill = EMOJI.test(run.text) ? '#e11d8f' : run.fill ?? null, id = `${run.angle || 0} ${fill}`
+    const { cos, sin } = leanOf(run.angle), fill = COLORED.test(run.text) ? '#e11d8f' : run.fill ?? null, id = `${run.angle || 0} ${fill}`
     if (!out.has(id)) out.set(id, { angle: run.angle || 0, fill, d: '' })
     out.get(id).d += `M${n(run.x * cos + run.y * sin)} ${n(run.y * cos - run.x * sin + run.base - run.size * BAR[0])}h${n(run.width)}v${n(run.size * (BAR[0] - BAR[1]))}h${n(-run.width)}z`
   }
@@ -86,10 +91,9 @@ function lettersOf(run) {
   return all.map((text, i) => { const at = right ? all.length - 1 - i : i; return { text, from: at * each, to: (at + 1) * each } })
 }
 
-// A letter is in the file when it is proven to be seen: most of its share of the bar is. One of which less is seen, more than what a
-// cover's edge leaves, is left out and told; of a word that is one piece (run.one: nobody knows where its letters stand) all is to be seen.
-const SEEN = 0.6, WHOLE = 0.97
-const told = (some, of) => some > Math.max(1, 0.15 * of) // (in columns of dots)
+// A letter is in the file when it is proven to be seen: more than half of its own ink is, over more than half of its height (a letter cut in two is not). One of which less is seen, more than what a cover's
+// edge leaves, is left out and told. Of a word that is one piece (run.one: nobody knows where its letters stand) no more may be hidden than a dot over a letter has.
+const SEEN = 0.52, EDGE = 0.15, HIDDEN = 0.004 // (of the square of the letters' size)
 
 /** The run of these letters of a word, which stand together. */
 function pieceOf(run, letters) {
@@ -103,52 +107,112 @@ function stretches(run, letters, kindOf) {
   return out.sort(([, one], [, other]) => (one.left ?? 0) - (other.left ?? 0))
 }
 
+// (dots may be a part of a larger sheet of them: start, its first; across, how many a row of the sheet has)
+const dotAt = ({ start = 0, across: row, width }, x, y) => start + y * (row ?? width) + x
+
 /**
- * What is seen of a word: { pieces, doubt }, a piece being a run of its letters that stand together: [run] when all are, [] when none is.
- * barred, bare: the dots with its bar and without. doubt: the letters left out of which something may be seen, as runs.
+ * What the bars say of the words of one turn: run → 'seen' (all of its bar is), 'hidden' (nothing is: what hides it does not matter, an answer
+ * under a card, an edge that cuts it off, white on white) or 'ask'. barred, bare: the dots of the page or a part of it, `scale` to a unit, with
+ * the bars and without any words: { data, width, height }, 3 or 4 numbers a dot. x, y: where the part begins. crowded: runs other words may lie over (crowdedIn).
  */
-function piecesOf(run, barred, bare, { x: fromX, y: fromY, scale }) {
-  const { cos, sin } = leanOf(run.angle), each = bare.data.length / (bare.width * bare.height), columns = Math.min(600, Math.max(1, Math.round(run.width * scale)))
-  const rows = [0.25, 0.5, 0.75].map((part) => run.base - run.size * (BAR[0] - (BAR[0] - BAR[1]) * part)), there = new Uint16Array(columns + 1)
-  for (let i = 0; i < columns; i += 1) {
-    const along = ((i + 0.5) * run.width) / columns
-    let inked = 0
-    for (const down of rows) {
+export function barsIn(turn, barred, bare, { scale, x: fromX = 0, y: fromY = 0 }, crowded = new Set()) {
+  const out = new Map(), each = bare.each ?? bare.data.length / (bare.width * bare.height), a = barred.data, b = bare.data
+  for (const { note } of turn) for (const run of inkedBy(note.lines.flat())) {
+    const { cos, sin } = leanOf(run.angle), columns = Math.max(2, Math.ceil(Math.min(run.width * scale, run.width / (STEP * run.size))))
+    // (from the first whole dot in it to the last: those on its edge hold as good as nothing of it)
+    const tall = (BAR[0] - BAR[1]) * run.size, [side, top] = [run.width, tall].map((long) => Math.min(long / 4, 0.75 / scale))
+    let shown = 0
+    for (let i = 0; i < columns; i += 1) for (let j = 0; j < ROWS; j += 1) {
+      const along = side + (i * (run.width - 2 * side)) / (columns - 1), down = run.base - run.size * BAR[0] + top + (j * (tall - 2 * top)) / (ROWS - 1)
       const x = Math.floor((run.x + along * cos - down * sin - fromX) * scale), y = Math.floor((run.y + along * sin + down * cos - fromY) * scale)
       if (x < 0 || y < 0 || x >= bare.width || y >= bare.height) continue
-      const at = (y * bare.width + x) * each, a = barred.data, b = bare.data
-      if (Math.abs(a[at] - b[at]) + Math.abs(a[at + 1] - b[at + 1]) + Math.abs(a[at + 2] - b[at + 2]) > 18) inked += 1
+      const at = dotAt(barred, x, y) * each, to = dotAt(bare, x, y) * each
+      if (Math.abs(a[at] - b[to]) + Math.abs(a[at + 1] - b[to + 1]) + Math.abs(a[at + 2] - b[to + 2]) > 18) shown += 1
     }
-    there[i + 1] = there[i] + (inked > 1 ? 1 : 0)
+    // (a bar in place of an emoji is not in the color of the letters beside it, and may be in that of what is behind it)
+    const colored = COLORED.test(run.text), alone = colored && lettersIn(run.text).every((letter) => COLORED.test(letter)), whole = shown === columns * ROWS
+    out.set(run, whole && !crowded.has(run) && (!colored || alone) ? 'seen' : shown || colored ? 'ask' : 'hidden')
   }
-  if (there[columns] === columns) return { pieces: [run], doubt: [] }
-  if (!there[columns]) return { pieces: [], doubt: [] }
-  if (run.one) return there[columns] >= WHOLE * columns ? { pieces: [run], doubt: [] } : { pieces: [], doubt: told(there[columns], columns) ? [run] : [] }
-  const found = stretches(run, lettersOf(run), (letter) => {
-    const from = Math.min(columns - 1, Math.max(0, Math.round(letter.from * columns))), to = Math.min(columns, Math.max(from + 1, Math.round(letter.to * columns)))
-    const some = there[to] - there[from]
-    return some >= SEEN * (to - from) ? 'seen' : told(some, to - from) ? 'doubt' : 'hidden'
-  }), of = (kind) => found.filter(([one]) => one === kind).map(([, piece]) => piece)
-  return { pieces: of('seen'), doubt: of('doubt') }
+  return out
 }
 
 /**
- * The notes of one turn with only the words that are seen: { seen: [[note, the same with fewer words]], doubt, left }. What hides a word does
- * not matter (an answer under a card, an edge that cuts it off, white on white): the page is drawn once without any words, and once with
- * a bar for each word of this turn where its letters stand, under whatever lies over them; of a word whose bar changes nothing, nothing is
- * in the file. barred, bare: the dots of the page or a part of it, `scale` to a unit, with the bars and without: { data, width, height },
- * 3 or 4 numbers a dot. x, y: where the part begins. doubt: whether a letter was left out that may be seen, left: those letters, as runs.
+ * What is seen of these words by their own ink: run → { pieces, doubt }, a piece being a run of its letters that stand together ([run] when all are seen),
+ * doubt: the letters left out of which something may be seen, as runs. full: the dots of the page as it is, without: the same without the words of these
+ * runs' notes, alone: these words and nothing else, black on white. wide, tall: the page's own size: nothing beyond it is seen.
  */
-export function seenIn(turn, barred, bare, { scale, x = 0, y = 0 }) {
-  const doubts = []
-  const seen = turn.map(({ note }) => {
-    const there = new Map()
-    for (const run of inkedBy(note.lines.flat())) { const look = piecesOf(run, barred, bare, { x, y, scale }); there.set(run, look.pieces); doubts.push(...look.doubt) }
-    // (a space goes with what stands right against it on both its sides)
-    const ends = (run, side) => { const part = there.get(run)?.at(side === 'right' ? -1 : 0); return Boolean(part) && (!part.part || (side === 'right' ? part.right > 0.999 : part.left < 0.001)) }
-    return [note, { ...note, lines: note.lines.map((runs) => runs.flatMap((run, i) => (run.text !== ' ' ? there.get(run) ?? [] : ends(runs[i - 1], 'right') && ends(runs[i + 1], 'left') ? [run] : []))).filter((runs) => runs.length) }]
-  }).filter(([, { lines }]) => lines.length)
-  return { seen, doubt: doubts.length > 0, left: doubts }
+export function inkIn(runs, { full, without, alone }, { scale, x: fromX = 0, y: fromY = 0 }, { wide, tall }) {
+  const out = new Map(), each = full.each ?? full.data.length / (full.width * full.height), a = full.data, b = without.data, c = alone.data
+  for (const run of runs) {
+    const { cos, sin } = leanOf(run.angle), columns = Math.max(1, Math.round(run.width * scale)), rows = Math.max(1, Math.round((BAR[0] - BAR[1]) * run.size * scale))
+    const ink = new Float32Array(columns * rows), seen = new Float32Array(columns * rows)
+    for (let i = 0; i < columns; i += 1) {
+      for (let j = 0; j < rows; j += 1) {
+        const along = ((i + 0.5) * run.width) / columns, down = run.base - run.size * BAR[0] + (j + 0.5) / scale
+        const px = run.x + along * cos - down * sin, py = run.y + along * sin + down * cos, x = Math.floor((px - fromX) * scale), y = Math.floor((py - fromY) * scale)
+        if (x < 0 || y < 0 || x >= alone.width || y >= alone.height) { ink[i * rows + j] = 0.1; continue }
+        const own = dotAt(alone, x, y) * each, dark = 1 - (c[own] + c[own + 1] + c[own + 2]) / 765
+        if (dark < 0.2) continue
+        ink[i * rows + j] = dark
+        if (px < 0 || py < 0 || px >= wide || py >= tall) continue
+        const at = dotAt(full, x, y) * each, to = dotAt(without, x, y) * each
+        if (Math.abs(a[at] - b[to]) + Math.abs(a[at + 1] - b[to + 1]) + Math.abs(a[at + 2] - b[to + 2]) > 18 * dark) seen[i * rows + j] = dark
+      }
+    }
+    // (of the columns from..to: all the ink, what is seen of it, and over how much of its height)
+    const share = (from, to) => {
+      let own = 0, part = 0, high = 0, up = 0
+      for (let j = 0; j < rows; j += 1) {
+        let here = 0, there = 0
+        for (let i = from; i < to; i += 1) { here += ink[i * rows + j]; there += seen[i * rows + j] }
+        own += here; part += there
+        if (here) { high += 1; if (there > 0.5 * here) up += 1 }
+      }
+      return { own, part, height: high ? up / high : 0 }
+    }
+    const { own: all, part: shown } = share(0, columns)
+    if (!all || !shown) { out.set(run, { pieces: [], doubt: [] }); continue }
+    if (run.one) {
+      const whole = all - shown <= HIDDEN * (run.size * scale) ** 2
+      out.set(run, whole ? { pieces: [run], doubt: [] } : { pieces: [], doubt: shown > EDGE * all || shown > 0.02 * (run.size * scale) ** 2 ? [run] : [] })
+      continue
+    }
+    // (a sign that leaves no ink goes with the letter before it)
+    let last = null
+    const letters = lettersOf(run), kinds = letters.map((letter) => {
+      const from = Math.min(columns - 1, Math.max(0, Math.round(letter.from * columns))), to = Math.min(columns, Math.max(from + 1, Math.round(letter.to * columns)))
+      const { own, part, height } = share(from, to)
+      if (!own && last) return last
+      last = own && part > SEEN * own && height > SEEN ? 'seen' : part > EDGE * own ? 'doubt' : 'hidden'
+      return last
+    }), many = (kind) => kinds.filter((one) => one === kind).length
+    // (a word cut through all along is not a few of its letters)
+    if (many('doubt') >= many('seen')) for (const [i, kind] of kinds.entries()) if (kind === 'seen') kinds[i] = 'doubt'
+    const found = stretches(run, letters, (letter) => kinds[letters.indexOf(letter)]), of = (kind) => found.filter(([one]) => one === kind).map(([, piece]) => piece)
+    out.set(run, { pieces: of('seen'), doubt: of('doubt') })
+  }
+  return out
+}
+
+/** The note with only these pieces of its words (run → its pieces), or null when none is left. */
+export function withPieces(note, there) {
+  // (a space goes with what stands right against it on both its sides)
+  const ends = (run, side) => { const part = there.get(run)?.at(side === 'right' ? -1 : 0); return Boolean(part) && (!part.part || (side === 'right' ? part.right > 0.999 : part.left < 0.001)) }
+  const lines = note.lines.map((runs) => runs.flatMap((run, i) => (run.text !== ' ' ? there.get(run) ?? [] : ends(runs[i - 1], 'right') && ends(runs[i + 1], 'left') ? [run] : []))).filter((runs) => runs.length)
+  return lines.length ? { ...note, lines } : null
+}
+
+/** The runs that words of another of these notes may lie over: the bars of one say nothing of the letters of the other. */
+export function crowdedIn(notes) {
+  const out = new Set(), wider = (run) => { const more = 0.15 * run.size, { cos, sin } = leanOf(run.angle); return { ...run, x: run.x - more * cos + more * sin, y: run.y - more * sin - more * cos, width: run.width + 2 * more, height: run.height + 2 * more, cos, sin } }
+  const all = notes.map((note) => { const runs = note.lines.flat().filter(({ text }) => text !== ' '), boxes = runs.map(wider); return { runs, boxes, box: around(boxes) } }).sort((a, b) => a.box.x - b.box.x)
+  for (let i = 0; i < all.length; i += 1) for (let j = i + 1; j < all.length && all[j].box.x < all[i].box.x + all[i].box.width; j += 1) {
+    const one = all[i], other = all[j]
+    if (!across(one.box, other.box)) continue
+    const near = (from, box) => from.boxes.flatMap((own, n) => (across(around([own]), box) ? [n] : [])), left = near(one, other.box), right = near(other, one.box)
+    for (const n of left) for (const m of right) if (meet(one.boxes[n], other.boxes[m])) { out.add(one.runs[n]); out.add(other.runs[m]) }
+  }
+  return out
 }
 
 /** How large the page is drawn to look for its words: 2 to a unit, or as many as keep its longer side under `most`. */
@@ -158,7 +222,7 @@ const seenScale = (wide, tall, most) => Math.min(2, most / Math.max(wide, tall))
  * letters would come out under CLEAR dots, the parts of it that hold them, larger. over: notes too small or too long to be looked for.
  */
 export function wordViews(notes, { wide, tall, most = 2600 }) {
-  const scale = seenScale(wide, tall, most), page = [], sizes = new Map(), over = [], dots = (long, at) => Math.ceil(long * at - 1e-6) / at // (whole dots: a part is drawn exactly at its scale)
+  const scale = seenScale(wide, tall, most), page = [], sizes = new Map(), over = []
   for (const note of notes) {
     const runs = inkedBy(note.lines.flat()), size = Math.min(...runs.map((run) => run.size))
     if (size * scale >= CLEAR) { page.push(note); continue }
@@ -167,66 +231,111 @@ export function wordViews(notes, { wide, tall, most = 2600 }) {
     if (!sizes.has(about)) sizes.set(about, [])
     sizes.get(about).push({ note, box: around(runs), size })
   }
-  // (notes of about one size, by the piece of the page they stand in: as much of it as is drawn as large as the page is)
-  const small = [...sizes.values()].flatMap((some) => {
-    const side = (most * Math.min(...some.map(({ size }) => size))) / CLEAR, pieces = new Map()
+  const views = page.length ? [{ x: 0, y: 0, width: dots(wide, scale), height: dots(tall, scale), scale, notes: page }] : [], small = partsOf([...sizes.values()], { clear: CLEAR, most, within: { wide, tall } })
+  return { views: [...views, ...small.views], over: [...over, ...small.over] }
+}
+const dots = (long, at) => Math.ceil(long * at - 1e-6) / at // (whole dots: a part is drawn exactly at its scale)
+/** The parts of a page that hold these notes ([[{ note, box, size }]], each list of about one size), their letters `clear` dots tall. within: the page, which a part does not leave. */
+function partsOf(sizes, { clear, most, within = null }) {
+  const views = [], over = []
+  // (by the piece of the page they stand in: as much of it as is drawn as large as the page is)
+  const parts = sizes.flatMap((some) => {
+    const side = (most * Math.min(...some.map(({ size }) => size))) / clear, pieces = new Map()
     for (const one of some) {
       const piece = [one.box.x + one.box.width / 2, one.box.y + one.box.height / 2].map((middle) => Math.floor(middle / side)).join(' ')
       if (pieces.has(piece)) pieces.get(piece).push(one); else pieces.set(piece, [one])
     }
     return [...pieces.values()]
   })
-  const views = page.length ? [{ x: 0, y: 0, width: dots(wide, scale), height: dots(tall, scale), scale, notes: page }] : []
-  for (const part of small) {
-    const at = CLEAR / Math.min(...part.map(({ size }) => size)), more = 2 / at
-    const x = Math.max(0, Math.min(...part.map(({ box }) => box.x)) - more), y = Math.max(0, Math.min(...part.map(({ box }) => box.y)) - more)
-    const right = Math.min(wide, Math.max(...part.map(({ box }) => box.x + box.width)) + more), bottom = Math.min(tall, Math.max(...part.map(({ box }) => box.y + box.height)) + more)
+  for (const part of parts) {
+    const at = clear / Math.min(...part.map(({ size }) => size)), more = 2 / at
+    let x = Math.min(...part.map(({ box }) => box.x)) - more, y = Math.min(...part.map(({ box }) => box.y)) - more
+    let right = Math.max(...part.map(({ box }) => box.x + box.width)) + more, bottom = Math.max(...part.map(({ box }) => box.y + box.height)) + more
+    if (within) { x = Math.max(0, x); y = Math.max(0, y); right = Math.min(within.wide, right); bottom = Math.min(within.tall, bottom) }
     const width = dots(right - x, at), height = dots(bottom - y, at)
     if (width * height * at * at > MOST_DOTS) over.push(...part.map(({ note }) => note)); else views.push({ x, y, width, height, scale: at, notes: part.map(({ note }) => note) })
   }
   return { views, over }
 }
-
-/** The notes with only the words that are seen, in their order: { notes, doubt }. draw(notes, view): the dots of this view (wordViews) with the bars of these notes' words in place of all words. */
-export async function seenWords(notes, { draw, wide, tall, most }) {
-  const { views, over } = wordViews(notes, { wide, tall, most }), kept = new Map()
-  let doubt = over.length > 0
-  for (const view of views) {
-    const bare = await draw([], view), { turns, over: left } = wordTurns(view.notes)
-    doubt ||= left.length > 0
-    for (const turn of turns) {
-      const found = seenIn(turn, await draw(turn.map(({ note }) => note), view), bare, view)
-      doubt ||= found.doubt
-      for (const [note, words] of found.seen) kept.set(note, words)
-    }
+/** What is drawn to look at words again by their ink: { views, over } as wordViews has them, of these notes. asked: note → its runs in question. */
+export function inkViews(asked) {
+  const sizes = new Map(), over = []
+  for (const [note, runs] of asked) {
+    const size = Math.min(...runs.map((run) => run.size))
+    if (!(size * MOST_INKED >= INKED)) { over.push(note); continue }
+    const about = Math.ceil(Math.log2(size))
+    if (!sizes.has(about)) sizes.set(about, [])
+    sizes.get(about).push({ note, box: around(runs), size })
   }
-  return { notes: notes.filter((note) => kept.has(note)).map((note) => kept.get(note)), doubt }
+  const found = partsOf([...sizes.values()], { clear: INKED, most: 1600 })
+  return { views: found.views, over: [...over, ...found.over] }
+}
+
+/**
+ * The notes with only the words that are seen, in their order: { notes, doubt }. draw(notes, view, how): the dots of this view (wordViews, inkViews): how 'bars', with
+ * the bars of these notes' words in place of all words; 'without', the page as it is but these notes' words; 'alone', nothing but these words, black on white.
+ */
+export async function seenWords(notes, { draw, wide, tall, most }) {
+  const { views, over } = wordViews(notes, { wide, tall, most }), crowded = crowdedIn(notes), there = new Map(), asked = new Map()
+  let doubt = over.length > 0
+  const inTurn = async (view, first, look) => {
+    const base = await draw([], view, first), { turns, over: late } = wordTurns(view.notes)
+    doubt ||= late.length > 0
+    for (const turn of turns) await look(turn, turn.map(({ note }) => note), base)
+  }
+  for (const view of views) await inTurn(view, 'bars', async (turn, some, bare) => { sorted(turn, barsIn(turn, await draw(some, view, 'bars'), bare, view, crowded), { there, asked }) })
+  const again = inkViews(asked)
+  doubt ||= again.over.length > 0
+  for (const view of again.views) await inTurn(view, 'without', async (turn, some, full) => {
+    const looks = { full, without: await draw(some, view, 'without'), alone: await draw(some, view, 'alone') }
+    for (const [run, found] of inkIn(some.flatMap((note) => asked.get(note)), looks, view, { wide, tall })) { there.set(run, found.pieces); doubt ||= found.doubt.length > 0 }
+  })
+  return { notes: notes.flatMap((note) => withPieces(note, there) ?? []), doubt }
+}
+/** Puts what the bars say (barsIn) where it belongs: there: run → its pieces; asked: note → the runs to be looked at again. */
+export function sorted(turn, said, { there, asked }) {
+  for (const { note } of turn) {
+    const runs = inkedBy(note.lines.flat()), open = runs.filter((run) => said.get(run) === 'ask')
+    for (const run of runs) if (said.get(run) === 'seen') there.set(run, [run])
+    if (open.length) asked.set(note, open)
+  }
 }
 
 /** What a run of words opens when it is an address itself, or null. */
 export function addressIn(run) {
-  let said = run.replace(/^[(<"'“‘]+/u, '')
+  let said = run.replace(/^[(<[{"'“‘„‚«‹（「『【《、，]+/u, '')
   // (a closing bracket stays with the address that opens it)
-  for (let end = said.at(-1); said && /[)>"'”’.,;:!?]/u.test(end) && !(end === ')' && said.split('(').length === said.split(')').length); end = said.at(-1)) said = said.slice(0, -1)
+  for (let end = said.at(-1); said && /[)>\]}"'”’“‘»›.,;:!?…。、，；：！？）」』】》|*–—]/u.test(end) && !(end === ')' && said.split('(').length === said.split(')').length); end = said.at(-1)) said = said.slice(0, -1)
+  // (two addresses with no space between them open neither)
+  if (/[,;|]\s*(?:https?:\/\/|www\.)/i.test(said)) return null
   return MAIL.test(said) ? `mailto:${said}` : ADDRESS.test(said) ? (/^https?:/i.test(said) ? said : `https://${said}`) : null
 }
 /**
  * Says of a note's runs which address they open as the note's text has it: run.opens = { url, of } (of: how many runs it stands in, one a line), null for a
- * run that is only a part of an address. text: the note's own, or undefined when nobody knows it. → lines
+ * run that is only a part of an address or of which that is not known. text: the note's own, or undefined when nobody knows it. → lines
  */
 export function markAddresses(lines, text) {
-  const words = lines.map((runs) => runs.filter((run) => run.text !== ' ')), whole = new Map()
-  if (typeof text === 'string') for (const word of text.split(/\s+/)) if (addressIn(word)) whole.set(word.toLowerCase(), addressIn(word))
-  for (const [i, runs] of words.entries()) for (const [n, run] of runs.entries()) {
+  const words = lines.flatMap((runs) => runs.filter((run) => run.text !== ' ')), same = (one, other) => one.toLowerCase() === other.toLowerCase()
+  const said = typeof text === 'string' ? text.split(/\s+/).filter(Boolean) : []
+  // The text's words and the runs, side by side from the first: a word that is broken over lines stands in several runs. Only so is it known
+  // what belongs together (a word at a line's end and the first of the next may read like an address that stands elsewhere).
+  let at = 0
+  for (const word of said) {
+    const runs = [words[at]]
+    let whole = words[at]?.text ?? ''
+    while (whole.length < word.length && words[at + runs.length]) { runs.push(words[at + runs.length]); whole += runs.at(-1).text }
+    if (!same(whole, word)) break
+    const url = addressIn(word), opens = url ? { url, of: runs.length } : null
+    for (const run of runs) if (run.opens === undefined) run.opens = opens
+    at += runs.length
+  }
+  // (lines that are not in the text's order, as one read from the right: a run that is a whole address, and the only one that reads so)
+  const others = new Set(said.filter(addressIn))
+  for (const run of words.slice(at)) {
     if (run.opens !== undefined) continue
-    let found = whole.has(run.text.toLowerCase()) ? [run] : null
-    // (broken at the end of its line, it goes on as the first word of the next)
-    if (n === runs.length - 1) for (let on = i + 1, said = run.text.toLowerCase(), all = [run]; on < words.length && words[on][0]; on += 1) {
-      said += words[on][0].text.toLowerCase(); all = [...all, words[on][0]]
-      if (whole.has(said)) found = all
-      if (words[on].length > 1 || ![...whole.keys()].some((word) => word.startsWith(said))) break
-    }
-    if (found) { const opens = { url: whole.get(found.map(({ text: some }) => some.toLowerCase()).join('')), of: found.length }; for (const one of found) one.opens = opens } else if (lines.length > 1 && addressIn(run.text)) run.opens = null
+    const found = [...others].filter((word) => same(word, run.text))
+    if (found.length === 1) run.opens = { url: addressIn(found[0]), of: 1 }
+    else if (addressIn(run.text) && (said.length || lines.length > 1)) run.opens = null
   }
   return lines
 }
@@ -240,11 +349,12 @@ function openedIn({ lines }) {
   return (run) => (run.url !== undefined ? run.url : run.part || run.opens === null ? null : run.opens ? (whole.get(run.opens) === run.opens.of ? run.opens.url : null) : addressIn(run.text))
 }
 
-/** Which of these sheets holds the most of this run's ink (where its bar lies), or -1. */
+const INKY = [0.05, 0.175, 0.3, 0.425, 0.66] // where nearly every letter has ink, in sizes above its feet
+/** Which of these sheets holds the most of this run's ink, or -1. */
 export function sheetOf(run, sheets) {
   const { cos, sin } = leanOf(run.angle), held = sheets.map(() => 0)
-  for (let i = 0; i < 24; i += 1) {
-    const along = ((Math.floor(i / 3) + 0.5) * run.width) / 8, down = run.base - run.size * (BAR[1] + ((BAR[0] - BAR[1]) * ((i % 3) + 1)) / 4), x = run.x + along * cos - down * sin, y = run.y + along * sin + down * cos
+  for (let i = 0; i < 8 * INKY.length; i += 1) {
+    const along = ((Math.floor(i / INKY.length) + 0.5) * run.width) / 8, down = run.base - run.size * INKY[i % INKY.length], x = run.x + along * cos - down * sin, y = run.y + along * sin + down * cos
     const at = sheets.findIndex((sheet) => x >= sheet.x && x < sheet.x + sheet.width && y >= sheet.y && y < sheet.y + sheet.height)
     if (at >= 0) held[at] += 1
   }
@@ -289,7 +399,8 @@ export function* wordSteps(notes, { wide, tall, place, linkOf = () => null }) {
     for (const runs of note.lines) for (const run of runs) {
       const there = own ? null : opened(run)
       if (there) links.push({ url: there, ...area(around([run])) })
-      words.push({ text: run.text, angle: run.angle, size: run.size * share[1], ...area(run) })
+      const text = run.text.replace(UNDRAWN, '')
+      if (text) words.push({ text, angle: run.angle, size: run.size * share[1], ...area(run) })
     }
   }
   return { words, links }

@@ -14,7 +14,7 @@ import { slatePicture } from '../web/app/server/common/slate-picture.mjs'
 import { MOST_TILES_WITH_WORDS, MOST_WORDS, pictureWords } from '../web/app/server/common/slate-words.mjs'
 import { designSheets } from '../web/app/imports/api/common/design/page-file.mjs'
 import { readPages } from '../web/app/imports/api/common/design/pages.mjs'
-import { around, barsOf, markAddresses, seenIn, wordTurns } from '../web/app/imports/api/common/design/page-words.mjs'
+import { addressIn, around, barsIn, barsOf, inkIn, markAddresses, wordTurns } from '../web/app/imports/api/common/design/page-words.mjs'
 import { COUNT, covered, coveredParts, LINES, SAID, told, wordsOf } from './fixtures/design-pdf/covered.mjs'
 import * as PAGES from './fixtures/design-pdf/pages.mjs'
 import { readPdf } from './pdf-words-read.mjs'
@@ -164,6 +164,34 @@ test('an address broken over lines opens the whole of it; where a part of it is 
   assert.deepEqual([half.opens, rest.opens, own.opens, markAddresses([line('https://www.example.com')], undefined)[0][0].opens], [null, undefined, undefined, undefined])
   assert.deepEqual((await links([plainNote('a', '(see https://en.example.org/wiki/Mercury_(planet)).')])).map(decodeURIComponent), ['https://en.example.org/wiki/Mercury_(planet)'])
 })
+test('an address opens itself and no other: two that differ in their capitals, a line that ends in the beginning of another, signs around it', async () => {
+  const opened = (text, ...lines) => markAddresses(lines.map((line) => line.split(' ').map((word) => ({ text: word }))), text).flat().map(({ opens }) => opens?.url ?? null)
+  assert.deepEqual(opened('Ours https://bit.ly/3xYzAb theirs https://bit.ly/3XyZaB', 'Ours https://bit.ly/3xYzAb', 'theirs https://bit.ly/3XyZaB'), [null, 'https://bit.ly/3xYzAb', null, 'https://bit.ly/3XyZaB'])
+  assert.deepEqual(opened('https://shop.example.com/p1\n2 pieces\nhttps://shop.example.com/p12', 'https://shop.example.com/p1', '2 pieces', 'https://shop.example.com/p12'), ['https://shop.example.com/p1', null, null, 'https://shop.example.com/p12'])
+  assert.deepEqual(opened('see https://bit.ly/3xYzAb now', 'SEE HTTPS://BIT.LY/3XYZAB NOW'), [null, 'https://bit.ly/3xYzAb', null], 'written in capitals by its style')
+  // (its words not in the text's order: only what is told apart opens)
+  assert.deepEqual(opened('one https://bit.ly/3xYzAb https://bit.ly/3XyZaB', 'https://bit.ly/3XYZAB one'), [null, null])
+  const alone = ['„https://example.com/a“', '«https://example.com/a»', '[https://example.com/a]', 'https://example.com/a…', 'https://example.com/a。', 'https://example.com/a,https://example.com/b']
+  assert.deepEqual(alone.map(addressIn), [...Array(5).fill('https://example.com/a'), null])
+})
+test('half a word is told: only its top or its feet are seen above or under a card', async () => {
+  const text = 'Meeting moved to Thursday', part = [plainNote('a', text, { width: 400, height: 60, fontSize: 20, textXAlign: 'left', textAlign: 'left' })], [{ lines: [[run]] }] = await wordsOf(part), feet = run.y + run.base
+  const under = async (top, bottom) => { const { read: [page], warnings } = await made('half', { options: { name: 'H' }, nodes: [...part, plainNote('card', '', { xPos: -10, yPos: feet - top, width: 420, height: top - bottom, backgroundColor: '#ffd54f' })] }); return [page.runs.length > 0, warnings.some((one) => /part of the picture/.test(one))] }
+  for (const top of [8, 10, 12]) assert.deepEqual(await under(top, -20), [false, true], `its feet covered, up to ${top} above them`)
+  for (const bottom of [3, 5]) assert.deepEqual(await under(40, bottom), [false, true], `its top covered, down to ${bottom} above its feet`)
+  assert.deepEqual(await under(40, -20), [false, false], 'all of it covered: nothing to tell')
+  assert.deepEqual(await under(2, -20), [true, false], 'all but the feet of it seen: it is in the file')
+})
+test('a word that stands on the foot or the edge of its page begins on it, so a reader of the file finds it', async () => {
+  const page = { options: { id: 'p', text: '', xPos: 0, yPos: 0, width: 400, height: 300, vectorPath: 'rectangle', shape: 'rectangle', backgroundColor: '#ffffff', borderWidth: 0, page: { unit: 'px', w: 400, h: 300 } } }
+  for (const [yPos, more] of [[256, {}], [260, {}], [120, { xPos: -188, textXAlign: 'middle', rotate: { rotationAngle: -90 } }]]) {
+    const { read: [{ runs, size }] } = await made('foot', { options: { name: 'F' }, nodes: [page, plainNote('t', 'SUMMER', { xPos: 10, yPos, width: 380, height: 60, fontSize: 48, pageId: 'p', textXAlign: 'left', textAlign: 'left', ...more })] })
+    assert.ok(runs.length, `at ${yPos}`)
+    for (const { at } of runs) assert.ok(at[4] >= 0.4 && at[4] <= size[0] - 0.4 && at[5] >= 0.4 && at[5] <= size[1] - 0.4, `${at.slice(4)} on ${size}`)
+  }
+  const { read: [low], warnings } = await made('foot-half', { options: { name: 'F' }, nodes: [page, plainNote('t', 'SUMMER', { xPos: 10, yPos: 276, width: 380, height: 60, fontSize: 48, pageId: 'p' })] })
+  assert.deepEqual([low.runs.length, warnings.some((one) => /part of the picture/.test(one))], [0, true], 'the page ends in the upper half of the word: told')
+})
 test('a long low row of notes: every word is found, and one under a card is not', async () => {
   for (const [count, fontSize, width, height, gap] of [[22, 110, 770, 120, 110], [12, 100, 700, 110, 100], [27, 32, 208, 120, 20]]) {
     const row = Array.from({ length: count }, (_, i) => plainNote(`r${i}`, `Step${i} go`, { xPos: i * (width + gap), width, height, fontSize, textXAlign: 'left', textAlign: 'left' })), words = (read) => read.flatMap((page) => page.runs.map(({ text }) => text)).filter((text) => text.trim())
@@ -200,13 +228,44 @@ test('headings that lean over one another are all in the file; words nobody coul
   assert.ok(heap.read[0].runs.length > 0)
   assert.ok(heap.warnings.includes('Some words in this PDF are part of the picture: they cannot be selected, searched or read aloud.'), heap.warnings.join())
 })
-test('a word is in the file by as much of its bar as is seen: all of it, the letters on one side of what covers it, or nothing', () => {
+test('a word is in the file by as much of its own ink as is seen: all of it, the letters on one side of what covers it, or nothing', () => {
   const run = { text: 'covered', x: 10, y: 10, width: 70, height: 12.5, size: 10, base: 10, angle: 0 }, wide = 90, tall = 30, view = { x: 0, y: 0, scale: 1 }
-  const dots = (from, to) => { const data = new Uint8Array(wide * tall * 3); for (let y = 14; y < 20; y += 1) data.fill(255, (y * wide + from) * 3, (y * wide + to) * 3); return { data, width: wide, height: tall } }
-  const look = (...bar) => { const { turns: [turn] } = wordTurns([{ id: 'n', lines: [[run]] }]); return seenIn(turn, dots(...bar), dots(0, 0), view).seen.flatMap(([, note]) => note.lines.flat().map(({ text }) => text)) }
-  assert.deepEqual([look(10, 80), look(10, 50), look(50, 80), look(0, 0), look(0, 9)], [['covered'], ['cove'], ['red'], [], []])
-  // (bars stand where nearly every letter has ink, in the color of the letters)
-  assert.deepEqual(barsOf([run, { ...run, text: ' ' }, { ...run, fill: '#fff', x: 0, y: 0, angle: 90 }]).map(({ angle, fill, d }) => [angle, fill, d]), [[0, null, 'M10 14.5h70v5h-70z'], [90, '#fff', 'M0 4.5h70v5h-70z']])
+  const dots = (from, to, [top, foot] = [14, 20], [paper, ink] = [0, 255]) => { const data = new Uint8Array(wide * tall * 3).fill(paper); for (let y = top; y < foot; y += 1) data.fill(ink, (y * wide + from) * 3, (y * wide + to) * 3); return { data, width: wide, height: tall } }
+  const look = (from, to) => { const { pieces, doubt } = inkIn([run], { full: dots(from, to), without: dots(0, 0), alone: dots(10, 80, [14, 20], [255, 0]) }, view, { wide, tall }).get(run); return [pieces, doubt].map((some) => some.map(({ text }) => text).join(' ')) }
+  assert.deepEqual([look(10, 80), look(10, 50), look(50, 80), look(0, 0), look(0, 9), look(10, 44)], [['covered', ''], ['cove', ''], ['red', ''], ['', ''], ['', ''], ['cov', 'e']])
+  // (its bar first: all of it seen, and no other words near, is enough; nothing of it is nothing; the rest is looked at by its ink)
+  const said = (from, to, rows, crowded) => { const { turns: [turn] } = wordTurns([{ id: 'n', lines: [[run]] }]); return barsIn(turn, dots(from, to, rows), dots(0, 0), view, crowded).get(run) }
+  assert.deepEqual([said(10, 80, [10, 23]), said(10, 80, [10, 23], new Set([run])), said(10, 80, [10, 20]), said(10, 70, [10, 23]), said(0, 0)], ['seen', 'ask', 'ask', 'ask', 'hidden'])
+  // (a bar is as large as the word's line, in the color of its letters)
+  assert.deepEqual(barsOf([run, { ...run, text: ' ' }, { ...run, fill: '#fff', x: 0, y: 0, angle: 90 }]).map(({ angle, fill, d }) => [angle, fill, d]), [[0, null, 'M10 10h70v12.5h-70z'], [90, '#fff', 'M0 0h70v12.5h-70z']])
+})
+test('a letter is judged by its own ink: what other letters, a snug card or its own color hides is not in the file', async () => {
+  const page = async (name, nodes) => { const { read: [one], warnings } = await made(name, { options: { name: 'I' }, nodes }); return [said(one).trim(), warnings.some((some) => /part of the picture/.test(some)), one.links.map(({ url }) => url)] }
+  const cardOver = ({ x, y, base, size, width }, from, to, top = 0.95, foot = -0.3) => plainNote('card', '', { xPos: x + from * width, width: (to - from) * width, yPos: y + base - top * size, height: (top - foot) * size, backgroundColor: '#ffd54f' })
+  // the stem of a large letter, in the color of its own, over small print and over an address
+  const stem = plainNote('stem', 'I', { fontFamily: 'Bebas Neue', fontSize: 600, width: 400, height: 700, backgroundOpacity: 0, foregroundColor: '#1565c0' }), under = (text, fontSize) => plainNote('under', text, { fontSize, width: 400, height: 700, backgroundOpacity: 0 })
+  for (const [text, fontSize] of [['4821', 14], ['Lima', 14], ['ab@hid.com', 8]]) {
+    assert.deepEqual(await page('stem', [under(text, fontSize), stem]), ['I', false, []], `${text} under a letter`)
+    assert.ok((await page('stem-under', [stem, under(text, fontSize)]))[0].includes(text), `${text} on a letter`)
+  }
+  // a sign like these is a letter in the word's own color, not an emoji
+  const plain = (id, text, more) => plainNote(id, text, { textXAlign: 'left', textAlign: 'left', ...more })
+  for (const text of ['Lima\u2122', '42\u00a9', 'pass\u00aeword', 'Yes\u2714']) for (const foregroundColor of ['#ffeeaa', 'transparent']) assert.deepEqual(await page('own', [plain('a', text, { backgroundColor: '#ffeeaa', foregroundColor }), plain('b', 'Seen', { yPos: 200 })]), ['Seen', false, []], `${text} in ${foregroundColor}`)
+  assert.deepEqual(await page('pink', [plain('a', 'Slatebox\u2122', { backgroundColor: '#e11d8f', foregroundColor: '#ffffff' })]), ['Slatebox\u2122', false, []])
+  // letters set apart: a card over the ink of the last one, and nothing beside it
+  for (const [text, letterSpacing] of [['CODE1', 0.14], ['CODE1', 0.3], ['ILIKI', 0.3], ['1984', 1]]) {
+    const note = plain('a', text, { fontSize: 40, width: 500, letterSpacing }), [{ lines: [[run]] }] = await wordsOf([note]), last = run.letters().at(-1), ink = last.to - (letterSpacing * run.size) / run.width
+    assert.deepEqual(await page('apart', [note, cardOver(run, last.from, ink)]), [text.slice(0, -1), false, []], `${text}, ${letterSpacing} apart`)
+  }
+  // a sign that stands high: only it is covered
+  const power = plain('a', 'm\u00b2 of 25\u00b0', { fontSize: 60, width: 500 }), [{ lines: [[square]] }] = await wordsOf([power]), two = square.letters().at(-1)
+  assert.deepEqual(await page('high', [power, cardOver(square, two.from, two.to, 0.95, 0.25)]), ['m\nof 25\u00b0', false, []])
+  // a line that is one piece, of which its last letter is covered: 2 in 100 of it
+  const line = plain('a', '\u1019\u1004\u103a\u1039\u1002\u101c\u102c\u1015\u102b\u1000\u103c\u102d\u102f\u1006\u102d\u102f\u1015\u102b\u1010\u101a\u103a\u101e\u1030\u1004\u101a\u103a\u1001\u103b\u1004\u103a\u1038\u1019\u103b\u102c\u1038\u101c\u102c\u1015\u102b\u1015\u103c\u102e', { width: 1400, fontSize: 24 }), [{ lines: [[whole]] }] = await wordsOf([line])
+  assert.deepEqual((await page('joined', [line]))[1], false, 'all of it seen')
+  assert.deepEqual(await page('joined-last', [line, cardOver(whole, 0.98, 1.02, 1.2, -0.6)]), ['', true, []])
+  // signs that are not drawn stay out of the words
+  assert.equal((await page('soft', [plain('a', 'co\u00adoperative zero\u200bwidth', { width: 400 })]))[0], 'cooperative zerowidth')
 })
 test('pages are counted, not the runs of them', () => {
   assert.equal(pagesSaid([1, 3, 4, 6, 7, 8]), '1, 3, 4, 6 to 8')
@@ -226,7 +285,7 @@ test('a file is never refused for its words: a renderer that is slow, fails or k
   }
   // two pages, and a renderer that takes its time: the file waits once for all of them, and goes
   let clock = 0, drawn = 0
-  const two = [0, 1].map((i) => ({ size: [300, 200], frame: { x: 1050, y: 580 + i * 360, width: 960, height: 640 }, place: { x: 0, y: 0, width: 300, height: 200 }, pixelScale: 1 }))
+  const two = [0, 1].map((i) => ({ size: [300, 200], frame: { x: 1050, y: 580 + i * 360, width: 960, height: 600 }, place: { x: 0, y: 0, width: 300, height: 200 }, pixelScale: 1 }))
   const late = await exportSlateFile(picture, { format: 'pdf', sheets: two, now: () => clock, render: async (svg, options) => { if (options.raw) { drawn += 1; assert.ok(options.timeoutMs <= 10_000); clock += 6000 } return renderSvgToPng(svg, { ...options, timeoutMs: 20_000, waitMs: 20_000 }) } })
   assert.equal(late.pages, 2)
   assert.deepEqual([(await readPdf(late.bytes)).every((page) => page.text), late.warnings], [true, []], 'one drawing was enough for both')
