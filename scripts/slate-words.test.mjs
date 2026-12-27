@@ -243,7 +243,7 @@ test('a letter is judged by its own ink: what other letters, a snug card or its 
   const page = async (name, nodes) => { const { read: [one], warnings } = await made(name, { options: { name: 'I' }, nodes }); return [said(one).trim(), warnings.some((some) => /part of the picture/.test(some)), one.links.map(({ url }) => url)] }
   const cardOver = ({ x, y, base, size, width }, from, to, top = 0.95, foot = -0.3) => plainNote('card', '', { xPos: x + from * width, width: (to - from) * width, yPos: y + base - top * size, height: (top - foot) * size, backgroundColor: '#ffd54f' })
   // the stem of a large letter, in the color of its own, over small print and over an address
-  const stem = plainNote('stem', 'I', { fontFamily: 'Bebas Neue', fontSize: 600, width: 400, height: 700, backgroundOpacity: 0, foregroundColor: '#1565c0' }), under = (text, fontSize) => plainNote('under', text, { fontSize, width: 400, height: 700, backgroundOpacity: 0 })
+  const stem = plainNote('stem', 'I', { fontFamily: 'Bebas Neue', fontSize: 600, width: 400, height: 700, backgroundColor: 'transparent', foregroundColor: '#1565c0' }), under = (text, fontSize) => plainNote('under', text, { fontSize, width: 400, height: 700, backgroundColor: 'transparent' })
   for (const [text, fontSize] of [['4821', 14], ['Lima', 14], ['ab@hid.com', 8]]) {
     assert.deepEqual(await page('stem', [under(text, fontSize), stem]), ['I', false, []], `${text} under a letter`)
     assert.ok((await page('stem-under', [stem, under(text, fontSize)]))[0].includes(text), `${text} on a letter`)
