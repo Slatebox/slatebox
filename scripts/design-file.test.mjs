@@ -177,7 +177,7 @@ test('the pages of a file read a design once, and words their font code cannot d
     const { view } = await large(30), drawn = new Set()
     let read = 0
     for (const node of view.nodes.filter((each) => each.design)) { const { options } = node.design; Object.defineProperty(node.design, 'options', { get: () => { read += 1; return options } }) }
-    await exportDeckFile(view, Array.from({ length: pages }, () => ({ box: null, fill: 0.9 })), { render: async (svg) => { drawn.add(svg); return blank() } })
+    await exportDeckFile(view, Array.from({ length: pages }, () => ({ box: null, fill: 0.9 })), { render: async (svg, { raw }) => { if (!raw) drawn.add(svg); return blank() } }) // (raw: a look at a page for its words)
     assert.equal(drawn.size, 1)
     return read
   }

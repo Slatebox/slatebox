@@ -523,25 +523,25 @@ export function inkViews(asked) {
 }
 
 /**
- * The notes with only the words that are seen, in their order: { notes, doubt }. draw(notes, view, how): the dots of this view (wordViews, inkViews): how 'bars', with
+ * The notes with only the words that are seen, in their order: { notes, over, left }: over, the words nobody could look for, left, those left out of which something may be seen. draw(notes, view, how): the dots of this view (wordViews, inkViews): how 'bars', with
  * the bars of these notes' words in place of all words; 'without', the page as it is but these notes' words; 'alone', nothing but these words, black on white.
  */
 export async function seenWords(notes, { draw, wide, tall, most }) {
   const { views, over } = wordViews(notes, { wide, tall, most }), crowded = crowdedIn(notes), there = new Map(), asked = new Map()
-  let doubt = over.length > 0 || notes.some(({ lines }) => lines.some((runs) => runs.some((run) => run.lost)))
+  const wordsOf = (them) => them.flatMap(({ lines }) => inkedBy(lines.flat())), missed = [...wordsOf(over), ...wordsOf(notes).filter((run) => run.lost)], doubts = []
   const inTurn = async (view, first, look) => {
     const base = await draw([], view, first), { turns, over: late } = wordTurns(view.notes, { inked: first !== 'bars' })
-    doubt ||= late.length > 0
+    missed.push(...wordsOf(late))
     for (const turn of turns) await look(turn, turn.map(({ note }) => note), base)
   }
   for (const view of views) await inTurn(view, 'bars', async (turn, some, bare) => { sorted(turn, barsIn(turn, await draw(some, view, 'bars'), bare, view, crowded), { there, asked }) })
   const again = inkViews(asked)
-  doubt ||= again.over.length > 0
+  missed.push(...again.over.flatMap((note) => asked.get(note)))
   for (const view of again.views) await inTurn(view, 'without', async (turn, some, full) => {
     const looks = { full, without: await draw(some, view, 'without'), alone: await draw(some, view, 'alone') }
-    for (const [run, found] of inkIn(some.flatMap((note) => asked.get(note)), looks, view, { wide, tall })) { there.set(run, found.pieces); doubt ||= found.doubt.length > 0 }
+    for (const [run, found] of inkIn(some.flatMap((note) => asked.get(note)), looks, view, { wide, tall })) { there.set(run, found.pieces); doubts.push(...found.doubt) }
   })
-  return { notes: notes.flatMap((note) => withPieces(note, there) ?? []), doubt }
+  return { notes: notes.flatMap((note) => withPieces(note, there) ?? []), over: missed, left: doubts }
 }
 /** Puts what the bars say (barsIn) where it belongs: there: run → its pieces; asked: note → the runs to be looked at again. */
 export function sorted(turn, said, { there, asked }) {
@@ -593,6 +593,11 @@ export function markAddresses(lines, text) {
 /** The address a note opens, by its options, or null. */
 export const noteAddress = ({ link } = {}) => (link?.show && link.type === 'url' && typeof link.data === 'string' ? link.data.trim() : null)
 
+/** The box around the frames of a picture's sheets. */
+export function wholeOf(pages) {
+  const x = Math.min(...pages.map(({ frame }) => frame.x)), y = Math.min(...pages.map(({ frame }) => frame.y))
+  return { x, y, width: Math.max(...pages.map(({ frame }) => frame.x + frame.width)) - x, height: Math.max(...pages.map(({ frame }) => frame.y + frame.height)) - y }
+}
 /** What each run of a note's words opens: run → an address or null. (An address is opened where all of it is seen.) */
 function openedIn({ lines }) {
   const whole = new Map()
@@ -674,3 +679,9 @@ export function pictureLine({ without = [], partly = [] }, pages) {
   const where = (some) => (some.length === pages ? 'in this PDF' : `on page${some.length > 1 ? 's' : ''} ${pagesSaid(some)}`), cannot = 'part of the picture: they cannot be selected, searched or read aloud.'
   return [without.length && `The words ${where(without)} are ${cannot}`, partly.length && `Some words or letters ${where(partly)} could be partly covered, so they are only ${cannot}`].filter(Boolean).join(' ')
 }
+
+// A page of a slate's file holds at most this many words and spaces; one with more has its picture alone. Laying a page's words out
+// and writing them down is one piece of work each, and this many take a server some 40 ms; other requests have their turn between pages.
+export const MOST_WORDS = 20_000
+// A slate cut into more tiles than this goes without them: every look at a tile reads the whole large slate again.
+export const MOST_TILES_WITH_WORDS = 12

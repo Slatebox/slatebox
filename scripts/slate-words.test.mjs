@@ -6,18 +6,17 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { exportSlateFile } from '../web/app/server/common/slate-export.mjs'
-import { pagesSaid, pictureLine } from '../web/app/imports/api/common/design/page-words.mjs'
+import { exportDeckFile, exportSlateFile } from '../web/app/server/common/slate-export.mjs'
 import exportSlate, { makeSlateFile } from '../web/app/server/actions/slate-export.mjs'
 import { createRegistry } from '../web/app/server/actions/registry.mjs'
 import { noteFont } from '../web/app/server/common/note-fonts.mjs'
 import { renderSvgToPng } from '../web/app/server/common/render-svg.mjs'
 import { slatePicture } from '../web/app/server/common/slate-picture.mjs'
-import { MOST_TILES_WITH_WORDS, MOST_WORDS, pictureWords } from '../web/app/server/common/slate-words.mjs'
+import { pictureWords } from '../web/app/server/common/slate-words.mjs'
 import { seenPieces } from '../web/app/server/common/seen-order.mjs'
 import { designSheets } from '../web/app/imports/api/common/design/page-file.mjs'
 import { readPages } from '../web/app/imports/api/common/design/pages.mjs'
-import { addressIn, around, barsIn, barsOf, barSteps, crowdedIn, crowdedSteps, inkIn, inkSteps, laidWords, markAddresses, turnSteps, wordTurns } from '../web/app/imports/api/common/design/page-words.mjs'
+import { addressIn, around, barsIn, barsOf, barSteps, crowdedIn, crowdedSteps, inkIn, inkSteps, laidWords, markAddresses, MOST_TILES_WITH_WORDS, MOST_WORDS, pagesSaid, pictureLine, turnSteps, wordTurns } from '../web/app/imports/api/common/design/page-words.mjs'
 import { COUNT, covered, coveredParts, LINES, SAID, told, wordsOf } from './fixtures/design-pdf/covered.mjs'
 import * as PAGES from './fixtures/design-pdf/pages.mjs'
 import { readPdf } from './pdf-words-read.mjs'
@@ -137,6 +136,10 @@ test('small words wholly under a very large letter of another note, far past its
       hidden += 1
       const [text] = await inFile([...ends, small('4821', x, y), large(letter)])
       assert.ok(!/[4821]/.test(text), `under ${letter} at ${x}, ${y}: ${text}`)
+      // (and on a presentation's steps: the whole slate, level and as a camera rolls)
+      const steps = [0, 12, -75].map((roll) => ({ box: { x: -100, y: -100, width: 1400, height: 1000 }, fill: 0.9, hide: [], camera: { fill: 0.9, roll } }))
+      const deck = await exportDeckFile(await slatePicture(slateOf({ options: { name: 'S' }, nodes: [...ends, small('4821', x, y), large(letter)] })), steps, { format: 'pdf', name: 'Steps' })
+      for (const [i, { runs }] of (await readPdf(deck.bytes)).entries()) assert.ok(!runs.some((run) => /[4821]/.test(run.text)), `under ${letter} at ${x}, ${y}, step ${i + 1}`)
     }
   }
   t.diagnostic(`${hidden} places covered`)
@@ -623,6 +626,33 @@ test('a slate of very many words has its file: with them up to a bound, and neve
   assert.equal(more.read[0].text, '')
   assert.ok(more.warnings.includes(ALONE) && !many.warnings.includes(ALONE))
 })
+test('a presentation\'s PDF has the words each step shows: none of a note the step hides, none of its caption, and turned with its camera', async () => {
+  const box = (id, text, xPos, yPos, more) => ({ options: { id, text, xPos, yPos, width: 260, height: 90, vectorPath: 'rectangle', fontSize: 22, fontFamily: 'Inter', backgroundColor: '#ffffff', foregroundColor: '#111111', ...more }, relationships: { associations: id === 'plan' ? [{ id: 'l1', parentId: 'plan', childId: 'answer', label: 'leads to', lineLabel: 'leads to', labelText: 'leads to' }] : [] } })
+  const slate = slateOf({ options: { name: 'Talk' }, nodes: [box('plan', 'Spring plan', 0, 0, { link: { show: true, type: 'url', data: 'https://plan.example' } }), box('answer', 'Forty two', 700, 0), box('far', 'Another room', 4000, 3000)] })
+  const picture = await slatePicture(slate), step = (more) => ({ box: { x: -60, y: -60, width: 1080, height: 210 }, fill: 0.9, hide: [], kicker: 'Kicker here', caption: 'Said aloud', ...more })
+  const steps = [step({ hide: ['answer'] }), step(), step({ camera: { fill: 0.9, roll: 12 } }), step({ box: { x: 3950, y: 2950, width: 400, height: 200 } })]
+  const file = await exportDeckFile(picture, steps, { format: 'pdf', name: 'Talk', linkOf: (id) => (id === 'plan' ? 'https://plan.example' : null) }), read = await readPdf(file.bytes)
+  if (SHOTS) writeFileSync(join(SHOTS, 'talk.pdf'), file.bytes)
+  assert.deepEqual(read.map((page) => ['Spring plan', 'Forty two', 'leads to', 'Another room', 'Kicker', 'aloud'].filter((words) => said(page).includes(words))), [['Spring plan'], ['Spring plan', 'Forty two', 'leads to'], ['Spring plan', 'Forty two', 'leads to'], ['Another room']])
+  // the same place, turned about the middle of the page (a PDF counts its angles the other way round)
+  const [level, turned] = [read[1], read[2]].map((page) => page.runs.find((run) => run.text === 'Spring').at), angle = (Math.atan2(turned[1], turned[0]) * 180) / Math.PI
+  assert.ok(Math.abs(angle + 12) < 0.1 && Math.abs(level[1]) < 1e-6, `${angle}`)
+  const [w, h] = read[1].size, lean = (-12 * Math.PI) / 180, x = level[4] - w / 2, y = level[5] - h / 2, k = Math.hypot(turned[4] - w / 2, turned[5] - h / 2) / Math.hypot(x, y)
+  assert.ok(Math.hypot(w / 2 + (x * Math.cos(lean) - y * Math.sin(lean)) * k - turned[4], h / 2 + (x * Math.sin(lean) + y * Math.cos(lean)) * k - turned[5]) < 1, 'where the picture has it')
+})
+test('a step that shows a wide slate, level and rolled: the small words that are seen are in the file, the covered ones are not', async () => {
+  const picture = await slatePicture(slateOf({ options: { name: 'Wide' }, nodes: await covered('the second line') }))
+  const steps = [0, 12, -75].map((roll) => ({ box: { x: -3500, y: -2200, width: 8000, height: 5000 }, fill: 0.9, hide: [], camera: { fill: 0.9, roll } }))
+  const file = await exportDeckFile(picture, steps, { format: 'pdf', name: 'Wide' })
+  for (const [i, page] of (await readPdf(file.bytes)).entries()) assert.deepEqual(told([page]), [2 * COUNT, []], `step ${i + 1}`)
+  assert.ok(!file.warnings.some((one) => /part of the picture/.test(one)), file.warnings.join())
+})
+test('a step that shows a line partly under a card, level and rolled: the letters that are seen are in the file, in one piece', async () => {
+  const { nodes, seen } = await coveredParts(LINES.Chinese), want = seen.flat().sort()
+  const steps = [0, 12, -75].map((roll) => ({ box: { x: -200, y: -700, width: 2000, height: 1500 }, fill: 0.9, hide: [], camera: { fill: 0.9, roll } }))
+  const file = await exportDeckFile(await slatePicture(slateOf({ options: { name: 'Parts' }, nodes })), steps, { format: 'pdf', name: 'Parts' })
+  for (const [i, { runs }] of (await readPdf(file.bytes)).entries()) assert.deepEqual(runs.map(({ text }) => text).filter((text) => text.trim()).sort(), want, `step ${i + 1}`)
+})
 test('a design of thirty pages has the words of each', async () => {
   const nodes = Array.from({ length: 30 }, (_, k) => structuredClone(PAGES.resume.slate.nodes).map(({ options: o }) => ({ options: { ...o, id: `${o.id}-${k}`, xPos: o.xPos + k * 1000, ...(o.page ? {} : { pageId: `${o.pageId}-${k}` }) } }))).flat()
   const { read, warnings } = await made('thirty', { options: { name: 'T' }, nodes })
@@ -641,6 +671,23 @@ test('a long design\'s words are laid out once, not once more for every page', a
   }
   const [few, many] = [await reads(4), await reads(16)]
   assert.ok(many < few * 1.5, `${few} looks at a note in 4 pages, ${many} in 16`)
+})
+test('a booklet of thirty full pages, more words in all than one page may have, has them on every page', async () => {
+  const { options: page } = PAGES.resume.slate.nodes.find(({ options }) => options.page), word = (n) => ((n * 7919) % 1e6).toString(36).padStart(4, 'a')
+  const nodes = Array.from({ length: 30 }, (_, k) => [{ options: { ...page, id: `p${k}`, xPos: k * 1000 } }, ...Array.from({ length: 8 }, (_, b) => like(`t${k}-${b}`, { pageId: `p${k}`, groupId: undefined, xPos: k * 1000 + 60, yPos: page.yPos + 40 + b * 120, width: 690, height: 110, fontSize: 12, rotate: undefined, rotationAngle: 0, text: Array.from({ length: 50 }, (_, w) => word(k * 400 + b * 50 + w)).join(' ') }))]).flat()
+  const { read, warnings } = await made('booklet', { options: { name: 'B' }, nodes })
+  assert.ok(read.reduce((sum, { runs }) => sum + runs.length, 0) > MOST_WORDS)
+  for (const [k, one] of read.entries()) assert.ok(said(one).includes(word(k * 400)) && said(one).includes(word(k * 400 + 399)), `page ${k + 1}`)
+  assert.ok(!warnings.some((line) => line.includes('part of the picture')), warnings.join())
+})
+test('the line about pages without words names them: from which to which, never one by one, and nothing when there are none', () => {
+  const from = (a, b) => Array.from({ length: b - a + 1 }, (_, i) => a + i), end = ' part of the picture: they cannot be selected, searched or read aloud.'
+  assert.equal(pictureLine({ without: from(26, 48) }, 48), `The words on pages 26 to 48 are${end}`)
+  assert.equal(pictureLine({ without: [2, 3, 7, ...from(9, 12)] }, 48), `The words on pages 2, 3, 7, 9 to 12 are${end}`)
+  assert.equal(pictureLine({ without: [1, 3, 5, 7, 9, 11, 13] }, 48), `The words on pages 1, 3, 5, 7, 9 and 2 more are${end}`)
+  assert.equal(pictureLine({ without: from(1, 48) }, 48), `The words in this PDF are${end}`)
+  assert.equal(pictureLine({ without: [] }, 48), '')
+  assert.equal(pictureLine({ without: [2], partly: [3, 4] }, 48), `The words on page 2 are${end} Some words or letters on pages 3, 4 could be partly covered, so they are only${end}`)
 })
 test('one page the renderer refuses does not cost the others their words', async () => {
   const picture = await slatePicture(slateOf(twoPages())), { sheets } = designSheets(twoPages().nodes), { renderSvgToPng } = await import('../web/app/server/common/render-svg.mjs')

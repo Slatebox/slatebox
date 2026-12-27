@@ -132,7 +132,7 @@ export default function SlateExport({ onExport, slate: canvasSlate, editable = t
       saveFile(made.bytes, fileName('pdf', kind === 'deck' ? 'presentation' : ''), 'application/pdf')
       noteDownload(slate?.shareId, 'pdf')
       const saved = made.pages === 1 ? 'Saved the PDF (1 page).' : `Saved the PDF (${made.pages} pages).`
-      const gray = notShown(made.missing)
+      const gray = [notShown(made.missing), made.says].filter(Boolean).join(' ')
       if (made.trueSize === false) msg(SMALLER_TILES_NOTE, `${saved} ${gray}`.trim())
       else msg(saved, gray)
     } catch (error) {

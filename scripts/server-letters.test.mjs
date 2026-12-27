@@ -199,10 +199,10 @@ test('an export refused for its words says what helps, and is not told to try ag
   // many pages that each could be drawn, but not all in the minute an export has: refused before the first
   const some = { ...picture, nodes: picture.nodes.slice(0, 60) }
   const step = { box: { x: 0, y: 0, width: 300, height: 5500 }, fill: 1 }
-  let asked = 0
-  const render = async () => { asked += 1; return { png: Buffer.alloc(9), width: 1, height: 1 } }
+  let asked = 0, looks = 0 // (looks: at a page, for its words in the PDF)
+  const render = async (svg, { raw }) => { if (raw) looks += 1; else asked += 1; return { png: Buffer.alloc(9), width: 1, height: 1 } }
   await assert.rejects(exportDeckFile(some, Array.from({ length: 60 }, () => step), { render }), { status: 413, code: 'too_large' })
-  assert.equal(asked, 0)
+  assert.equal(asked + looks, 0)
   const latin = { ...some, nodes: some.nodes.map((node) => ({ ...node, text: SENTENCE })) }
   await assert.rejects(exportDeckFile(latin, Array.from({ length: 60 }, () => step), { render }), { code: 'export_failed' })
   assert.equal(asked, 60, 'plain words never count')

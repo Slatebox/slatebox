@@ -333,9 +333,10 @@ export function layoutOf(node) {
 }
 
 const written = new WeakMap()
+const wholeOf = new WeakMap() // a part of a picture (partOf) → that picture
 /** The language a slate's Chinese characters are written in, when anything on it tells ('ja', 'ko', 'zh-Hans', 'zh-Hant'), found once. */
-export function writtenIn(from) {
-  const picture = from?.asIn ?? from
+export function writtenIn(part) {
+  const picture = wholeOf.get(part) ?? part
   if (!written.has(picture)) written.set(picture, hanLanguage([...(picture.nodes || []).map((node) => node.text), ...(picture.lines || []).map((line) => line.label)].filter(Boolean).join('\n')))
   return written.get(picture)
 }
@@ -421,17 +422,23 @@ const drawnNotes = new WeakMap()
 const MANY_LETTERS = 8000
 const many = new WeakMap()
 /** Whether a picture holds so many words that its letters are shared (see noteSvg). */
-export function sharesLetters(from) {
-  const picture = from?.asIn ?? from // (asIn: the picture this one is a part of, drawn exactly as there)
+export function sharesLetters(picture) {
   if (!many.has(picture)) many.set(picture, [...(picture.nodes || []), ...(picture.lines || [])].reduce((sum, item) => sum + ((item.text || item.label)?.length || 0), 0) > MANY_LETTERS)
   return many.get(picture)
+}
+/** A picture with some of another's notes, or some of them silent, drawn as that one is: in its language, its letters shared or not. */
+export function partOf(picture, part) {
+  many.set(part, sharesLetters(picture))
+  wholeOf.set(part, wholeOf.get(picture) ?? picture)
+  keptOf.set(part, keptOf.get(picture) ?? KEPT_LETTERS)
+  return part
 }
 
 const alone = new WeakMap()
 const wordsOnly = (item) => { if (!alone.has(item)) alone.set(item, { ...item, only: 'words' }); return alone.get(item) }
 /** The words of these notes and lines (items: a Set of them) where the picture draws them, black on white, and nothing else of it. */
-export const wordsAlone = (picture, items) => ({
-  ...picture, asIn: picture.asIn ?? picture, background: '#ffffff', backdrop: null,
+export const wordsAlone = (picture, items) => partOf(picture, {
+  ...picture, background: '#ffffff', backdrop: null,
   nodes: picture.nodes.map((node) => (items.has(node) ? wordsOnly(node) : { ...node, only: 'place' })),
   lines: (picture.lines ?? []).filter((line) => items.has(line)).map(wordsOnly)
 })
@@ -707,7 +714,7 @@ export function* slateSvgSteps(picture, { frame = null, near = null, width = nul
   // Only what crosses the frame is drawn (a tile of a large slate holds a few of its notes): a note
   // by its turned bounds, a line by the box around its two notes, with room for borders and labels, or
   // by the box it takes up itself: one that bows far out is on pages its notes are nowhere near.
-  const onPage = (b, slack, id) => !validBox(frame) || boxesMeet(b, reach, slack) || Boolean(near?.ids.has(id) && boxesMeet(b, near.page, slack))
+  const onPage = (b, slack, id) => !validBox(frame) || boxesMeet(b, reach, slack) || Boolean(near?.ids.has(id) && boxesMeet(b, turn ? rotatedBounds(near.page, turn) : near.page, slack))
   const crossing = (picture?.lines || []).filter((line) => {
     const a = byId.get(line.from)
     const b = byId.get(line.to)

@@ -11,10 +11,10 @@ const isJpeg = (bytes) => bytes.length > 2 && bytes[0] === 0xff && bytes[1] === 
 
 /**
  * @param {Array<{size: [number, number], png: Uint8Array|ArrayBuffer, place?: {x,y,width,height}, words?: Array, links?: Array}>} pages (png: PNG or JPEG bytes)
- * @param {{title?: string, date?: Date}} [meta]
+ * @param {{title?: string, date?: Date, pause?: () => Promise<void>}} [meta] pause: between pages, on a server with others to answer
  * @returns {Promise<Uint8Array>}
  */
-export async function picturesToPdf(pages, { title = '', date = null } = {}) {
+export async function picturesToPdf(pages, { title = '', date = null, pause = null } = {}) {
   // The library as the one file it ships built: by its name alone every page's first load listed its 176 small files.
   // (Node hands such a file over as `default`, the browser's bundle by its names.)
   const lib = await import('pdf-lib/dist/pdf-lib.min.js')
@@ -36,6 +36,7 @@ export async function picturesToPdf(pages, { title = '', date = null } = {}) {
     // pdf-lib measures from the bottom left.
     sheet.drawImage(image, { x: place.x, y: ph - place.y - place.height, width: place.width, height: place.height })
     if (page.words?.length || page.links?.length) said.page(sheet, ph, page)
+    await pause?.()
   }
   said?.end()
   return pdf.save()

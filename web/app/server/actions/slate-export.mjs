@@ -103,7 +103,7 @@ export async function runExport(principal, deps, make, { drawn = true } = {}) {
 }
 
 /** What a note of the slate opens, read when a file first asks (a PDF's words: common/slate-words.mjs). */
-function addressOf(slate) {
+export function addressOf(slate) {
   let notes = null
   return (id) => {
     if (!notes) {

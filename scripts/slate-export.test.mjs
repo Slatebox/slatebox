@@ -610,7 +610,9 @@ test('people: Export has PNG at 1x, 2x and 4x, a PDF of the slate (one page or t
   const pdf = app('imports/ui/components/slate/slatePdf.js')
   // The engine's own drawing, framed per page, in the slate's own ink and faces (slatePicture.mjs); the one PDF path; the shared page sums.
   assert.match(pdf, /await slatePng\(engine, \{ frame, scale, asBinary: true/)
-  assert.match(pdf, /picturesToPdf\(pictures/)
+  // (the one PDF path: fileOf falls back to picturesToPdf's pictures alone, pageWords.mjs)
+  assert.equal(pdf.match(/await words\.fileOf\(pictures, /g)?.length, 2)
+  assert.match(app('imports/ui/components/design/pageWords.mjs'), /await pdfOfPages\(sheets, meta\)/)
   assert.match(pdf, /slatePages\(bounds, \{ layout, paper \}\)/)
   assert.match(pdf, /slidePage\(\{ box: step\.box, camera: step\.camera \|\| \{ fill: step\.fill \}, deep: step\.deep \}, bounds\)/)
   // The grid sheet's PDF takes the same path.
@@ -1106,20 +1108,31 @@ const longSlate = (count, extra) => slateViewModel({
 })
 
 test('the pages of a file draw a note once, and each page is the picture it would be alone', async () => {
-  const picture = longSlate(60)
-  let read = 0
-  for (const node of picture.nodes) {
-    const { text } = node
-    Object.defineProperty(node, 'text', { get: () => { read += 1; return text } })
+  // (raw: the looks for a page's words, slate-words.test.mjs)
+  const made = async (count, options) => {
+    const picture = longSlate(60), pages = []
+    let read = 0, looks = 0
+    for (const node of picture.nodes) {
+      const { text } = node
+      Object.defineProperty(node, 'text', { get: () => { read += 1; return text } })
+    }
+    const render = async (svg, { raw }) => { if (raw) { looks += 1; throw new Error('no looks here') } pages.push(svg); return { png: await png1() } }
+    const steps = Array.from({ length: count }, (_, i) => ({ box: { x: (i % 12) * 100, y: 0, width: 900, height: 500 }, fill: 0.9, hide: i % 2 ? ['n0'] : [] }))
+    await exportDeckFile(picture, steps, { render, ...options })
+    assert.equal(pages.length, count)
+    return { pages, steps, read, looks }
   }
-  const pages = []
-  const render = async (svg) => { pages.push(svg); return { png: await png1() } }
-  const steps = Array.from({ length: 12 }, (_, i) => ({ box: { x: i * 100, y: 0, width: 900, height: 500 }, fill: 0.9, hide: i % 2 ? ['n0'] : [] }))
-  await exportDeckFile(picture, steps, { render })
-  assert.equal(pages.length, 12)
-  assert.ok(read <= 3 * 60, `${read} looks at the words of 60 notes for 12 pages`)
+  const slides = await made(12, { format: 'pptx', buildPptx: async () => new Uint8Array(1) })
+  assert.ok(slides.read <= 3 * 60, `${slides.read} looks at the words of 60 notes for 12 pages`)
+  assert.equal(slides.looks, 0)
+  // a PDF lays the words over its pages too: a few more looks at each note, however many pages show it
+  const { pages, steps, read, looks } = await made(12), longer = await made(24)
+  assert.ok(looks > 0)
+  assert.ok(read <= 6 * 60, `${read} looks at the words of 60 notes for 12 pages`)
+  assert.ok(longer.read <= 6 * 60, `${longer.read} looks at the words of 60 notes for 24 pages`)
+  assert.deepEqual(slides.pages, pages)
   const alone = []
-  for (const step of steps) await exportDeckFile(longSlate(60), [step], { render: async (svg) => { alone.push(svg); return { png: await png1() } } })
+  for (const step of steps) await exportDeckFile(longSlate(60), [step], { render: async (svg, { raw }) => { if (raw) throw new Error('no looks here'); alone.push(svg); return { png: await png1() } } })
   const drawn = (svg) => svg.slice(svg.indexOf('<g>'))
   assert.deepEqual(pages.map(drawn), alone.map(drawn))
 })
@@ -1243,7 +1256,7 @@ test('words the font code cannot draw are left out alone: the export says in whi
         const picture = await read(row)
         const made = await make(picture)
         // (this renderer's one dot is no look at a page: its PDF has no words to select, and says that too)
-        const alone = made.mimeType === 'application/pdf' && !/presentation/.test(made.fileName) ? ['The words in this PDF are part of the picture: they cannot be selected, searched or read aloud.'] : []
+        const alone = made.mimeType === 'application/pdf' ? ['The words in this PDF are part of the picture: they cannot be selected, searched or read aloud.'] : []
         assert.deepEqual(made.warnings, ['Some words could not be drawn and were left out, in 2 notes or lines (bad, l).', ...alone])
         assert.equal(said.length, 1, 'one line in the log for one export')
         assert.match(said[0], /"bad": no such glyph/)

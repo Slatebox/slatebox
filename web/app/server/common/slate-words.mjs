@@ -2,23 +2,18 @@
 // every line out itself (note-fonts.mjs), so a word's place is known without a browser. Which of them are seen, their order
 // and their links are the browser's rules (imports/api/common/design/page-words.mjs).
 import { validBox } from '../../imports/api/common/export-layout.mjs'
-import { across, around, barsOf, barSteps, crowdedSteps, cutToSheets, inkBox, inkSteps, inkViews, markAddresses, markOwnOver, pastBox, sheetOf, sheetsUnder, sorted, withPieces, turnSteps, wordSteps, wordViews } from '../../imports/api/common/design/page-words.mjs'
+import { across, around, barsOf, barSteps, crowdedSteps, cutToSheets, inkBox, inkSteps, inkViews, markAddresses, markOwnOver, MOST_WORDS, pastBox, sheetOf, sheetsUnder, sorted, turnSteps, wholeOf, withPieces, wordSteps, wordViews } from '../../imports/api/common/design/page-words.mjs'
 import { inColor, lettersOf, mayRunWide } from './letters.mjs'
 import { noteFont } from './note-fonts.mjs'
 import { FROM_RIGHT, outlinedPieces, seenPieces } from './seen-order.mjs'
 import { inTurns } from './turns.mjs'
-import { layoutOf, lineGeometry, outlinedWidths, wholeLine, wordsAlone, writtenIn } from './slate-export-svg.mjs'
+import { layoutOf, lineGeometry, outlinedWidths, partOf, wholeLine, wordsAlone, writtenIn } from './slate-export-svg.mjs'
 import { measure, styleOf, textWidths } from './text-widths.mjs'
 
 // A page is drawn again at most this large to look for its words, smaller the more pages there are (from eight on, half), so a
 // long file does not take a third longer for them.
 const LARGEST = 1600
 const largestOf = (pages) => LARGEST / Math.min(2, Math.sqrt(Math.max(1, pages / 2)))
-// A file holds at most this many words and spaces; a page that would go past it has its picture alone. Laying them out and
-// writing them down is one piece of work each, and this many take some 40 ms.
-export const MOST_WORDS = 20_000
-// A slate cut into more tiles than this goes without them: every look at a tile reads the whole large slate again.
-export const MOST_TILES_WITH_WORDS = 12
 
 /** Where the letters of a word stand in it, as shares of its width from the left: what is read from the right begins there. */
 function lettersIn(word, widthOf, right) {
@@ -146,12 +141,17 @@ const NEAR = { left: 0.08, right: 0.08, up: 0, down: 0.05 }, LEANS = { left: 0.1
 const MOST_SET = 40_000
 
 // A note's words lie where they lie on every page of a file that shows it, and it is silent in the same way.
-const linesOf = new WeakMap(), quiet = new WeakMap(), barred = new WeakMap()
+const linesOf = new WeakMap(), quiet = new WeakMap(), barred = new WeakMap(), said = new WeakMap()
 const kept = (map, node, make) => { if (!map.has(node)) map.set(node, make(node)); return map.get(node) }
 const hushed = (item) => ('label' in item && !('text' in item) ? { ...item, hushed: true } : { ...item, text: '' })
 
+const textOf = (node) => kept(said, node, ({ text }) => text)
+/** Whether anything is written on this picture. */
+export const hasWords = ({ nodes, lines }) => (nodes ?? []).some((node) => node.textOpacity !== 0 && textOf(node)) || (lines ?? []).some(({ label }) => label)
+
 function noteLines(node, how) {
-  if (!node.text || node.textOpacity === 0 || typeof node.drawing === 'string') return []
+  const text = textOf(node)
+  if (!text || node.textOpacity === 0 || typeof node.drawing === 'string') return []
   const laid = layoutOf(node)
   if (!laid) return []
   const { shrink } = laid, k = shrink?.scale ?? 1, angle = node.rotate || 0
@@ -161,7 +161,7 @@ function noteLines(node, how) {
     return { x: cx + (px - cx) * cos - (py - cy) * sin, y: cy + (px - cx) * sin + (py - cy) * cos }
   }
   return markOwnOver(markAddresses(laid.lines.map((line) => runsOf(line.text, line.font, { x: node.x + line.x, y: node.y + line.y, size: line.size, spacing: node.letterSpacing || 0, put, k, angle, fill: line.color || node.color || '#000000', ...how,
-    type: { family: node.fontFamily, weight: line.weight ?? node.weight ?? (node.bold ? 700 : 400), italic: Boolean(node.italic), around: how.around }, whole: () => wholeLine(node, laid, line) })), node.text))
+    type: { family: node.fontFamily, weight: line.weight ?? node.weight ?? (node.bold ? 700 : 400), italic: Boolean(node.italic), around: how.around }, whole: () => wholeLine(node, laid, line) })), text))
 }
 
 /** The lines of a picture with a label: [[line, () => its words]]. */
@@ -175,7 +175,7 @@ const PLAIN = /^[\t\n\r\u0020-\u007e\u00a0-\u00ff\u2010-\u2027\u20ac\u2122]*$/
 /** What the words of this picture are placed by: the widths of those no bundled font holds, measured by render (text-widths.mjs). Without a render such words are `lost`. */
 export async function wordsPlacedBy(picture, render = null, pause = async () => {}) {
   const how = { around: () => writtenIn(picture), widths: null }
-  const notes = (picture.nodes ?? []).filter(({ text }) => text && !PLAIN.test(text)), some = (picture.lines ?? []).some(({ label }) => label && !PLAIN.test(label))
+  const notes = (picture.nodes ?? []).filter((node) => textOf(node) && !PLAIN.test(textOf(node))), some = (picture.lines ?? []).some(({ label }) => label && !PLAIN.test(label))
   for (const item of [...notes, ...(some ? picture.lines : [])]) { linesOf.delete(item); barred.delete(item) }
   if (!render || (!notes.length && !some)) return how
   const widths = textWidths(), asking = { ...how, widths, asking: true }
@@ -186,20 +186,25 @@ export async function wordsPlacedBy(picture, render = null, pause = async () => 
   return { ...how, widths }
 }
 
-/** Whether a note whose words could not be read may show some on the frame: nobody knows where in it they stand. (One that could not be laid out has none in the picture either, which is said by itself.) */
-const standsOn = (node, { x, y, width, height }) => {
+/** Whether a note whose words could not be read may show some on the page, its middle at x, y there: nobody knows where in it they stand. (One that could not be laid out has none in the picture either, which is said by itself.) */
+const standsOn = (node, { x, y }, page) => {
   try { if (!layoutOf(node)) return false } catch { return false }
-  const reach = Math.hypot(node.w, node.h) / 2, cx = node.x + node.w / 2, cy = node.y + node.h / 2
-  return !(cx + reach < x || cx - reach > x + width || cy + reach < y || cy - reach > y + height)
+  const reach = Math.hypot(node.w, node.h) / 2
+  return across({ x: x - reach, y: y - reach, width: 2 * reach, height: 2 * reach }, page)
 }
 
-/** Every word of the picture that reaches into the frame: [{ id, item, lines }], measured from the frame's corner. One that cannot be read is left out, and `unread` of the list is true. beyond: only the lines beside the frame whose ink may still reach into it. */
-export function pictureWords(picture, frame, how = { around: () => writtenIn(picture), widths: null }, beyond = false) {
+/** Every word of the picture that reaches into the frame: [{ id, item, lines }], measured from the frame's corner. roll: degrees the slate is turned about the frame's middle (a presentation's camera). One that cannot be read is left out, and `unread` of the list is true. beyond: only the lines beside the frame whose ink may still reach into it. */
+export function pictureWords(picture, frame, how = { around: () => writtenIn(picture), widths: null }, roll = 0, beyond = false) {
   const page = { x: 0, y: 0, width: frame.width, height: frame.height }, out = []
+  const lean = (roll * Math.PI) / 180, cos = Math.cos(lean), sin = Math.sin(lean), cx = frame.width / 2, cy = frame.height / 2
+  const onPage = (run) => {
+    const x = run.x - frame.x, y = run.y - frame.y
+    return roll ? { ...run, x: cx + (x - cx) * cos - (y - cy) * sin, y: cy + (x - cx) * sin + (y - cy) * cos, angle: run.angle + roll } : { ...run, x, y }
+  }
   const add = (id, item, read) => {
     let lines
-    try { lines = read() } catch { if (!item.text || standsOn(item, frame)) out.unread = true; return }
-    lines = lines.map((runs) => runs.map((run) => ({ ...run, x: run.x - frame.x, y: run.y - frame.y }))).filter((runs) => runs.some((run) => run.text !== ' ') && (across(around(runs), page) ? !beyond : beyond && across(around(runs.map(inkBox)), page)))
+    try { lines = read() } catch { if (!item.text || standsOn(item, onPage({ x: item.x + item.w / 2, y: item.y + item.h / 2 }), page)) out.unread = true; return }
+    lines = lines.map((runs) => runs.map(onPage)).filter((runs) => runs.some((run) => run.text !== ' ') && (across(around(runs), page) ? !beyond : beyond && across(around(runs.map(inkBox)), page)))
     if (lines.length) out.push({ id, item, lines })
   }
   for (const node of picture.nodes ?? []) add(node.id, node, () => kept(linesOf, node, (one) => noteLines(one, how)))
@@ -207,32 +212,38 @@ export function pictureWords(picture, frame, how = { around: () => writtenIn(pic
   return out
 }
 
+/** The picture as a page shows it that hides some notes: without them, and without the lines that go to them. */
+function without(picture, hide) {
+  if (!hide?.size) return picture
+  const nodes = picture.nodes.filter((node) => !hide.has(node.id)), there = new Set(nodes.map((node) => node.id))
+  return partOf(picture, { ...picture, nodes, lines: (picture.lines ?? []).filter((line) => there.has(line.from) && there.has(line.to)) })
+}
+
 /** The picture without any words, and with a bar in place of each word of these notes and lines (barsOf). */
 function barredPicture(picture, items) {
-  const bars = (item) => ({ ...hushed(item), bars: barsOf(linesOf.get(item).flat()) }), as = (item) => (items.has(item) ? kept(barred, item, bars) : kept(quiet, item, hushed))
-  return { ...picture, nodes: picture.nodes.map(as), lines: (picture.lines ?? []).map(as) }
+  const bars = (item) => ({ ...kept(quiet, item, hushed), bars: barsOf(linesOf.get(item).flat()) }), as = (item) => (items.has(item) ? kept(barred, item, bars) : kept(quiet, item, hushed))
+  return partOf(picture, { ...picture, nodes: picture.nodes.map(as), lines: (picture.lines ?? []).map(as) })
+}
+
+/** The frame that shows this part of a page. (A rolled page is turned about its middle, so its part about the point of the slate that lies in the part's own.) */
+function partOfPage(frame, roll, { x, y, width, height }) {
+  const lean = (-roll * Math.PI) / 180, cos = Math.cos(lean), sin = Math.sin(lean), dx = x + (width - frame.width) / 2, dy = y + (height - frame.height) / 2
+  return { x: frame.x + frame.width / 2 + dx * cos - dy * sin - width / 2, y: frame.y + frame.height / 2 + dx * sin + dy * cos - height / 2, width, height }
 }
 
 /** The picture as it is, but for the words of these notes and lines. */
 function withoutWords(picture, items) {
   const as = (item) => (items.has(item) ? kept(quiet, item, hushed) : item)
-  return { ...picture, asIn: picture, nodes: picture.nodes.map(as), lines: (picture.lines ?? []).map(as) }
-}
-
-/** The box around these pages' frames. */
-function wholeOf(pages) {
-  const x = Math.min(...pages.map(({ frame }) => frame.x)), y = Math.min(...pages.map(({ frame }) => frame.y))
-  return { x, y, width: Math.max(...pages.map(({ frame }) => frame.x + frame.width)) - x, height: Math.max(...pages.map(({ frame }) => frame.y + frame.height)) - y }
+  return partOf(picture, { ...picture, nodes: picture.nodes.map(as), lines: (picture.lines ?? []).map(as) })
 }
 
 /**
  * The words and links of a file's pages: [{ words, links, partly }], {} for a page whose words cannot be read or looked for (it then has
- * its picture, as before); partly: some of its words may be seen and are not among them. pages: slatePages' (frame, place). draw(looks, take): every look at the pages, { picture, frame, near (slateSvgSteps), width,
- * height }, drawn in its order, take(i, { data, width, height }) as each comes, and waits for it. render(svg, { width, height }): the dots of a drawing, to measure words by. pause: turns() of this server. linkOf(noteId): what a note opens.
+ * its picture, as before); partly: some of its words may be seen and are not among them. pages: slatePages' (frame, place), a presentation's with the notes a step hides and how far its camera rolls (hide, roll). draw(looks, take): every look at the pages, { picture, frame, near and roll (slateSvgSteps),
+ * width, height }, drawn in its order, take(i, { data, width, height }) as each comes, and waits for it. render(svg, { width, height }): the dots of a drawing, to measure words by. pause: turns() of this server. linkOf(noteId): what a note opens.
  */
 export async function wordsOfPages(picture, pages, { draw, render, linkOf, pause = async () => {} }) {
   const read = [], largest = largestOf(pages.length), how = await wordsPlacedBy(picture, render, pause)
-  let room = MOST_WORDS
   let looks = []
   const wordsOf = (them) => them.flatMap(({ lines }) => lines.flat().filter(({ text }) => text !== ' '))
   const doubted = ({ sheets }, runs) => { for (const run of runs) for (const at of sheetsUnder(run, sheets)) sheets[at].doubt = true }
@@ -242,10 +253,11 @@ export async function wordsOfPages(picture, pages, { draw, render, linkOf, pause
       const size = { width: Math.max(1, Math.round(at.width * at.scale)), height: Math.max(1, Math.round(at.height * at.scale)) }
       await pause()
       const { turns, over: late } = await inTurns(turnSteps(these, how), pause), view = { one, size, notes: these, first: null, got: [], left: turns.length, at }
-      const part = { x: one.frame.x + at.x, y: one.frame.y + at.y, width: at.width, height: at.height }, near = { page: one.frame, ids: new Set(one.inks.filter(({ box }) => across(box, at)).map(({ id }) => id)) }
+      const { roll } = one, part = partOfPage(one.frame, roll, at)
+      const near = { page: one.frame, ids: new Set(one.inks.filter(({ box }) => across(box, at)).map(({ id }) => id)) }
       for (const turn of [null, ...turns]) {
         await pause()
-        for (const [n, shown] of picturesOf(new Set((turn ?? []).map(({ note }) => note.item))).entries()) looks.push({ view, turn, n, picture: shown, frame: part, near, ...size })
+        for (const [n, shown] of picturesOf(new Set((turn ?? []).map(({ note }) => note.item))).entries()) looks.push({ view, turn, n, picture: shown, frame: part, near, roll, ...size })
       }
       doubted(one, wordsOf(late))
     }
@@ -253,25 +265,26 @@ export async function wordsOfPages(picture, pages, { draw, render, linkOf, pause
   const readOne = async (some) => {
     try {
       if (!some.every(({ frame }) => validBox(frame))) return null
-      const frame = some.length > 1 ? wholeOf(some) : some[0].frame, inside = new Set()
+      // (a presentation's page hides some notes, and may be turned as its camera rolls)
+      const frame = some.length > 1 ? wholeOf(some) : some[0].frame, inside = new Set(), { roll = 0, hide } = some[0], shown = without(picture, hide)
       const sheets = []
       for (const page of some) {
-        const { x, y, width, height } = page.frame, there = pictureWords(picture, page.frame, how), count = there.reduce((sum, { lines }) => sum + lines.reduce((all, runs) => all + runs.length, 0), 0), full = count > room
-        if (!full) { room -= count; for (const { item } of there) inside.add(item) }
+        const { x, y, width, height } = page.frame, there = pictureWords(shown, page.frame, how, roll), count = there.reduce((sum, { lines }) => sum + lines.reduce((all, runs) => all + runs.length, 0), 0), full = count > MOST_WORDS
+        if (!full) for (const { item } of there) inside.add(item)
         sheets.push({ page, full, notes: there, x: x - frame.x, y: y - frame.y, width, height, doubt: Boolean(there.unread) })
         await pause()
       }
       if (sheets.every(({ full }) => full)) return null
-      const { width: wide, height: tall } = frame, all = some.length > 1 ? pictureWords(picture, frame, how) : sheets[0].notes, notes = all.filter(({ item }) => inside.has(item))
+      const { width: wide, height: tall } = frame, all = some.length > 1 ? pictureWords(shown, frame, how) : sheets[0].notes, notes = all.filter(({ item }) => inside.has(item))
       await pause()
       const { views, over } = wordViews(notes, { wide, tall, most: largest })
       // (words that may lie over them: a large letter's ink goes far past its line, from beside the page too)
-      const near = [...all, ...pictureWords(picture, frame, how, true)]
+      const near = [...all, ...pictureWords(shown, frame, how, roll, true)]
       await pause()
-      const one = { frame, sheets, notes, inks: near.map(({ item, lines }) => ({ id: item.id, box: around(lines.flat().map(inkBox)) })), crowded: await inTurns(crowdedSteps(near), pause), there: new Map(), asked: new Map(), looked: new Set() }
+      const one = { shown, roll, frame, sheets, notes, inks: near.map(({ item, lines }) => ({ id: item.id, box: around(lines.flat().map(inkBox)) })), crowded: await inTurns(crowdedSteps(near), pause), there: new Map(), asked: new Map(), looked: new Set() }
       doubted(one, notes.flatMap(({ lines }) => lines.flat().filter((run) => run.lost)))
       doubted(one, wordsOf(over))
-      await lookAt(one, views, (items) => [barredPicture(picture, items)])
+      await lookAt(one, views, (items) => [barredPicture(shown, items)])
       return one
     } catch {
       return null
@@ -311,7 +324,7 @@ export async function wordsOfPages(picture, pages, { draw, render, linkOf, pause
     // (until it is looked at again, nobody knows of such a word whether it is seen)
     one.open = new Set([...one.asked.values()].flat())
     doubted(one, over.flatMap((note) => one.asked.get(note)))
-    await lookAt(one, views, (items) => (items.size ? [withoutWords(picture, items), wordsAlone(picture, items)] : [picture]), { inked: true })
+    await lookAt(one, views, (items) => (items.size ? [withoutWords(one.shown, items), wordsAlone(one.shown, items)] : [one.shown]), { inked: true })
   }
   await drawAll(2, async ({ one, at }, turn, full, [without, alone]) => {
     const { width: wide, height: tall } = one.frame

@@ -174,6 +174,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **The PDF you get from Ask Slatebox or an agent has a page for each page of your design,** at its true size. Before, they were all on
   one sheet of paper. Notes beside the design are not in it, and the answer says how many: ask for the whole slate to have everything.
   When the design is only a small part of a slate, the PDF shows the whole slate, and says how to have the design alone.
+- **A presentation's PDF holds its words,** the ones each step shows. A note that a step hides stays out of them, and so do your speaker
+  notes. A step in 3D is still a picture alone when you download it from Slatebox yourself.
+- **Export › PDF of a slate holds its words too,** the same ones as the PDF you get from Ask Slatebox.
 
 ### Fixed
 

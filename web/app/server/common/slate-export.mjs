@@ -18,8 +18,8 @@ import { fontsMissing } from './note-fonts.mjs'
 import { lighterWhenSlow } from './lighter-picture.mjs'
 import { turns } from './turns.mjs'
 import { partOfSheet, sheetsOf, sheetSvg } from './look-sheets.mjs'
-import { MOST_TILES_WITH_WORDS, wordsOfPages } from './slate-words.mjs'
-import { pictureLine } from '../../imports/api/common/design/page-words.mjs'
+import { hasWords, wordsOfPages } from './slate-words.mjs'
+import { MOST_TILES_WITH_WORDS, pictureLine } from '../../imports/api/common/design/page-words.mjs'
 
 // One picture is at most this many pixels (a 4x PNG of a large slate is refused, not cut).
 export const MAX_PICTURE_PIXELS = 36e6
@@ -280,7 +280,7 @@ const numbersOf = (pages, which) => pages.flatMap((page, i) => (which(page) ? [i
  */
 async function wordedPdf(worded, pictures, about) {
   if (worded.some(({ words, links }) => words?.length || links?.length)) {
-    try { return { bytes: sized(await picturesToPdf(worded, about)), without: numbersOf(worded, ({ words }) => !words), partly: numbersOf(worded, ({ words, partly }) => words && partly) } } catch { /* without them, then */ }
+    try { return { bytes: sized(await picturesToPdf(worded, { ...about, pause: turns() })), without: numbersOf(worded, ({ words }) => !words), partly: numbersOf(worded, ({ words, partly }) => words && partly) } } catch { /* without them, then */ }
   }
   const every = worded.every(({ words, partly }) => words && !words.length && !partly) // (nothing on them to read)
   return { bytes: sized(await picturesToPdf(pictures, about)), without: every ? [] : numbersOf(pictures, () => true), partly: [] }
@@ -288,10 +288,8 @@ async function wordedPdf(worded, pictures, about) {
 
 /** The pages without their words, or some of them, said (pictureLine); nothing on a slate that has none. */
 function pictureWarnings({ without = [], partly = [] }, pages, picture) {
-  const read = (picture.nodes ?? []).some((node) => node.text && node.textOpacity !== 0) || (picture.lines ?? []).some(({ label }) => label)
-  if (!read) return []
   const line = pictureLine({ without, partly }, pages)
-  return line ? [line] : []
+  return line && hasWords(picture) ? [line] : []
 }
 
 /** The pages with their words (readWords), or as they are when these cannot be read: a file is never refused for them. */
@@ -334,10 +332,10 @@ async function readWords(picture, pictures, pages, drawn, { render, deadline, no
   }
   const words = await wordsOfPages(picture, pages, { linkOf, pause, render: measured, draw: async (looks, take) => {
     let waiting = [] // (no more than one sheet and one drawing: a photo in the slate is in every one of them)
-    for (const [index, { picture: shown, frame, near, width, height }] of looks.entries()) {
+    for (const [index, { picture: shown, frame, near, roll, width, height }] of looks.entries()) {
       if (!(until - now() > 500)) break
       try {
-        waiting.push({ index, width, height, svg: await slateSvgInTime(shown, { frame, near, width, height, over }, { deadline: until, now, maxBytes: MAX_DRAWN_BYTES, pause }) })
+        waiting.push({ index, width, height, svg: await slateSvgInTime(shown, { frame, near, width, height, over, roll }, { deadline: until, now, maxBytes: MAX_DRAWN_BYTES, pause }) })
       } catch { continue }
       const [full, next] = sheetsOf(waiting, { mostBytes })
       if (next) { waiting = next.at; await takeSheet(full, take) }
@@ -404,7 +402,7 @@ export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layo
  * thread, pptx-worker.mjs; a test may pass its own).
  * → { bytes, mimeType, fileName, pages, width, height, warnings }
  */
-export async function exportDeckFile(picture, steps, { format = 'pdf', captionAsText = false, name = '', shareId = '', link = {}, date = null, render = renderSvgToPng, buildPptx = pptxInWorker, now = Date.now, deadline = now() + EXPORT_BUDGET_MS } = {}) {
+export async function exportDeckFile(picture, steps, { format = 'pdf', captionAsText = false, name = '', shareId = '', link = {}, linkOf = () => null, date = null, render = renderSvgToPng, buildPptx = pptxInWorker, now = Date.now, deadline = now() + EXPORT_BUDGET_MS } = {}) {
   if (!DECK_FORMATS.includes(format)) throw new ExportError(400, 'invalid_request', 'format is pdf or pptx.')
   const bounds = pictureBounds(picture)
   if (!bounds) throw new ExportError(422, 'empty', 'This slate has no notes to export yet.')
@@ -436,11 +434,11 @@ export async function exportDeckFile(picture, steps, { format = 'pdf', captionAs
     }
     const title = name || 'Presentation'
     // A PowerPoint file is built in a worker thread (pptx-worker.mjs), inside what is left of the budget.
-    const file = sized(format === 'pptx'
-      ? await buildPptx(pictures, { title, date, timeoutMs: Math.min(PPTX_TIMEOUT_MS, deadline - now()) })
-      : await picturesToPdf(pictures, { title, date }))
+    const { bytes: file, ...wordless } = format === 'pptx'
+      ? { bytes: sized(await buildPptx(pictures, { title, date, timeoutMs: Math.min(PPTX_TIMEOUT_MS, deadline - now()) })) }
+      : await wordedPdf(await withWords(picture, pictures, budgeted.map((page, i) => ({ ...page, hide: hides[i] })), drawn, { render, deadline, now, linkOf }), pictures, { title, date })
     const [width, height] = pictures[0].size
-    return { bytes: file, mimeType: MIME[format], fileName: exportFileName(name, shareId, format, 'presentation'), pages: pictures.length, width, height, warnings: [...await warningsOf(shownLetters(picture, budgeted, hides)), ...wordlessWarnings(picture), ...slowWarnings(drawn), ...leftOutWarnings(picture, link, { slow: drawn.left })] }
+    return { bytes: file, mimeType: MIME[format], fileName: exportFileName(name, shareId, format, 'presentation'), pages: pictures.length, width, height, warnings: [...await warningsOf(shownLetters(picture, budgeted, hides)), ...wordlessWarnings(picture), ...pictureWarnings(wordless, pictures.length, picture), ...slowWarnings(drawn), ...leftOutWarnings(picture, link, { slow: drawn.left })] }
   } catch (error) {
     throw renderProblem(error, DECK_HELPS)
   }

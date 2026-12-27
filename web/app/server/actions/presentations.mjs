@@ -21,7 +21,7 @@ import { slateForFile } from './slate-view.mjs'
 import { slateOfDeck } from '../common/slate-of-deck.mjs'
 import { slatePicture } from '../common/slate-picture.mjs'
 import { DECK_FORMATS, exportDeckFile, exportTurns } from '../common/slate-export.mjs'
-import { deliverExport, EXPORT_TOOLSET, exportFileOutput, exportProblem, runExport, slateLink } from './slate-export.mjs'
+import { addressOf, deliverExport, EXPORT_TOOLSET, exportFileOutput, exportProblem, runExport, slateLink } from './slate-export.mjs'
 import { MAX_SPEAKER_NOTE_CHARS, MAX_SPEAKER_NOTE_STEPS, cleanNote, hiddenNotes, notesForSteps, withNotes } from '../../imports/api/common/speaker-notes.mjs'
 import { applyCoaching, checklistOf, presentationQuality, stampQuality, storedQuality } from '../../imports/api/common/presentation-quality.mjs'
 import { composeDeck, deckQuality } from '../../imports/ui/components/presentations/presentationCompose.mjs'
@@ -936,6 +936,7 @@ export async function makeDeckFile(principal, deps, stored, row, format, deadlin
     name: row.name || slate.options?.name,
     shareId: slate.shareId,
     link: slateLink(deps, slate),
+    linkOf: addressOf(slate),
     date: Number.isFinite(slate.lastSaved) ? new Date(slate.lastSaved) : null,
     deadline,
     ...(deps.renderSvgToPng && { render: deps.renderSvgToPng }),

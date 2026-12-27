@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { extname, join, normalize, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DESIGN_STARTERS } from '../web/app/imports/api/common/library-designs/index.mjs'
+import { makeSlateFile } from '../web/app/server/actions/slate-export.mjs'
 import { librarySlateContent } from '../web/app/server/library/slate-pack.mjs'
 import { COUNT, covered, coveredParts, LINES, SAID, told } from './fixtures/design-pdf/covered.mjs'
 import * as PAGES from './fixtures/design-pdf/pages.mjs'
@@ -267,6 +268,107 @@ test('an address broken over two lines opens the whole of it, one half under a c
   expect([...new Set(links)]).toEqual([whole])
 })
 
+test('words that cannot be written cost neither the PDF of a slate nor that of a presentation: both say which pages lack them', async ({ page }) => {
+  await page.goto(`${origin}/`)
+  await page.waitForFunction(() => window.kit)
+  const box = (id, text, xPos) => ({ options: { id, text, xPos, yPos: 0, width: 300, height: 80, vectorPath: 'rectangle', shape: 'rectangle', borderWidth: 0, fontFamily: 'Roboto', fontSize: 24, foregroundColor: '#111111', fontColor: '#111111', backgroundColor: '#ffffff' } })
+  const out = await page.evaluate(async (json) => {
+    const { Slate } = await import('/dist/canvas.mjs'), slate = new Slate(document.getElementById('c'), { viewPort: {} })
+    await slate.loadJSON(json, false, true)
+    const { normalize } = String.prototype
+    String.prototype.normalize = function (form) { if (form === 'NFC') throw new Error('no'); return normalize.call(this, form) }
+    const at = (x) => ({ box: { x, y: -20, width: 340, height: 120 }, fill: 0.9, hide: [], kicker: '', caption: '' }), files = [await window.kit.slatePdfBytes(slate, {}), await window.kit.deckPdfBytes(slate, [at(-20), at(5000), at(880)], {})]
+    return files.map(({ bytes, says }) => { let text = ''; for (const byte of bytes) text += String.fromCharCode(byte); return { says, file: btoa(text) } })
+  }, JSON.stringify({ options: { id: 'n', name: 'N' }, nodes: [box('one', 'Spring plan', 0), box('two', 'Another room', 900)] }))
+  expect(await Promise.all(out.map(async ({ file }) => (await readPdf(Buffer.from(file, 'base64'))).map(({ text }) => text)))).toEqual([[''], ['', '', '']])
+  expect(out.map(({ says }) => says)).toEqual(['The words in this PDF', 'The words on pages 1, 3'].map((words) => `${words} are part of the picture: they cannot be selected, searched or read aloud.`))
+})
+test('a presentation\'s PDF has the words each step shows: none of a note the step hides, none of its caption, and turned with its camera', async ({ page }) => {
+  await made(page, 'before-the-talk', PAGES.accents.slate)
+  const box = (id, text, xPos, yPos, more) => ({ options: { id, text, xPos, yPos, width: 260, height: 90, vectorPath: 'rectangle', fontSize: 22, fontFamily: 'Inter', backgroundColor: '#ffffff', foregroundColor: '#111111', ...more } })
+  const file = await page.evaluate(async (json) => {
+    const { Slate } = await import('/dist/canvas.mjs'), holder = document.createElement('div')
+    holder.id = 'talk'; holder.style.cssText = 'width:900px;height:600px'; document.body.appendChild(holder)
+    const slate = new Slate(holder, { viewPort: {} })
+    await slate.loadJSON(json, false, true)
+    const step = (more) => ({ box: { x: -60, y: -60, width: 1080, height: 210 }, fill: 0.9, hide: [], kicker: 'Kicker here', caption: 'Said aloud', ...more })
+    const { bytes, says } = await window.kit.deckPdfBytes(slate, [step({ hide: ['answer'] }), step(), step({ camera: { fill: 0.9, roll: 12 } }), step({ box: { x: 3950, y: 2950, width: 400, height: 200 } })], { title: 'Talk' })
+    let text = ''
+    for (const byte of bytes) text += String.fromCharCode(byte)
+    return says || btoa(text)
+  }, JSON.stringify({ options: { id: 'talk', name: 'Talk' }, nodes: [box('plan', 'Spring plan', 0, 0, { link: { show: true, type: 'url', data: 'https://plan.example' } }), box('answer', 'Forty two', 700, 0), box('far', 'Another room', 4000, 3000)] }))
+  const bytes = Buffer.from(file, 'base64'), read = await readPdf(bytes)
+  if (SHOTS) writeFileSync(join(SHOTS, 'talk.pdf'), bytes)
+  expect(read.map((one) => ['Spring plan', 'Forty two', 'Another room', 'Kicker', 'aloud'].filter((words) => said(one).includes(words)))).toEqual([['Spring plan'], ['Spring plan', 'Forty two'], ['Spring plan', 'Forty two'], ['Another room']])
+  expect(read.map((one) => one.links.map(({ url }) => url))).toEqual([['https://plan.example'], ['https://plan.example'], ['https://plan.example'], []])
+  const [level, turned] = [read[1], read[2]].map((one) => one.runs.find((run) => run.text === 'Spring').at), angle = (Math.atan2(turned[1], turned[0]) * 180) / Math.PI
+  expect(Math.abs(level[1])).toBeLessThan(1e-3)
+  expect(angle, 'a PDF counts its angles the other way round').toBeCloseTo(-12, 0)
+})
+
+/** Export › PDF of a whole slate, by the browser. */
+async function exported(page, slate, { hide = [], bare = false, ...options } = {}) {
+  await page.setViewportSize({ width: 1400, height: 1000 })
+  await page.goto(`${origin}/`)
+  await page.waitForFunction(() => window.kit)
+  const out = await page.evaluate(async ({ json, hide, bare, options }) => {
+    if (bare) SVGTextContentElement.prototype.getExtentOfChar = () => { throw new Error('no words') }
+    const { Slate } = await import('/dist/canvas.mjs'), slate = new Slate(document.getElementById('c'), { viewPort: {} })
+    await Promise.all([...document.fonts].map((f) => f.load()))
+    await slate.loadJSON(json, false, true)
+    if (hide.length) window.kit.hideInFiles(slate, 'b1', () => new Set(hide))
+    let held = 0, last = performance.now()
+    const beat = setInterval(() => { const now = performance.now(); held = Math.max(held, now - last); last = now }, 5), started = last
+    const { bytes, pages, says } = await window.kit.slatePdfBytes(slate, options), took = performance.now() - started
+    await new Promise((ok) => setTimeout(ok, 20))
+    clearInterval(beat)
+    let text = ''
+    for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+    return { file: btoa(text), pages, says, took: Math.round(took), held: Math.round(held) }
+  }, { json: JSON.stringify(slate), hide, bare, options })
+  return { ...out, read: await readPdf(Buffer.from(out.file, 'base64')) }
+}
+const box = (id, text, xPos, yPos, more) => ({ options: { id, text, xPos, yPos, width: 260, height: 90, vectorPath: 'rectangle', fontSize: 22, fontFamily: 'Inter', backgroundColor: '#ffffff', foregroundColor: '#111111', ...more } })
+const inFile = (read) => read.map((one) => one.runs.map(({ text }) => text.trim()).filter(Boolean).sort())
+test('Export › PDF of a wide slate: a word under a card is not in the file, and every small word that is seen is', async ({ page }) => {
+  for (const wide of [1500, 4500, 9000, 14_000]) for (const [kind, angle] of [...Object.keys(SAID).map((one) => [one, 0]), ['the second line', -30]]) {
+    const { read, says } = await exported(page, { options: { id: 'wide', name: 'Wide' }, nodes: [...await covered(kind, { angle }), box('far', 'far', wide - 260, 0)] }, { layout: 'fit' })
+    expect([wide, kind, angle, ...told(read), says]).toEqual([wide, kind, angle, 2 * COUNT, [], ''])
+  }
+})
+test('one slate, both doors: Export › PDF here and the file the server makes hold the same words and links, on one page and cut into tiles', async ({ page }) => {
+  // (the server draws the board as well, right of the notes: the last note stands so far out that both slates are cut into the same tiles)
+  const nodes = [box('plan', 'Spring plan for the garden', 0, 0, { link: { show: true, type: 'url', data: 'https://plan.example' } }), box('answer', 'Forty two', 400, 0), box('under', 'Nobody reads this', 0, 300), box('card', 'Turn me over', 0, 300, { backgroundColor: '#ffd54a' }),
+    box('south', 'Straße nach Süden', 800, 300), box('hindi', 'नमस्ते दुनिया', 400, 300), box('far', 'Another room', 2600, 900)]
+  const quiz = { version: 1, title: 'Guess', lanes: ['tray', 'yes', 'no'].map((id) => ({ id, label: id })), cards: [{ id: 'chip', label: 'chip', laneId: 'tray' }], quiz: { mode: 'practice', tray: 'tray', questions: [{ qid: 'q', prompt: 'Well?', lanes: ['yes', 'no'], cards: ['chip'] }] },
+    behaviour: { version: 1, rev: 1, rules: [{ id: 'r', kind: 'reveal', on: true, severity: 'warn', set: { by: 'own', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, after: 'answer', notes: ['answer'] }] } }
+  const slate = { options: { id: 'doors', name: 'Doors' }, nodes }
+  for (const layout of ['fit', 'tiled']) {
+    const here = await exported(page, slate, { hide: ['answer'], layout, paper: 'letter' })
+    const there = await makeSlateFile({ shareId: 'D1', ...structuredClone(slate), creative: { revision: 1, model: { kind: 'workshop', version: 1, workshop: quiz } } }, { format: 'pdf', layout, paper: 'letter' }), read = await readPdf(there.bytes)
+    if (SHOTS) { writeFileSync(join(SHOTS, `doors-${layout}-here.pdf`), Buffer.from(here.file, 'base64')); writeFileSync(join(SHOTS, `doors-${layout}-there.pdf`), there.bytes) }
+    expect(here.pages, layout).toBe(there.pages)
+    expect(here.says).toBe('')
+    // (the board itself is drawn by the server alone here: this page has the slate's notes and what the board hides, not the board)
+    const board = ['0', '0', '1', 'chip', 'no', 'tray', 'yes'], drawn = inFile(read), extra = drawn.flat().filter((word) => board.includes(word))
+    expect(extra.sort(), layout).toEqual(board)
+    expect(inFile(here.read), layout).toEqual(drawn.map((words) => words.filter((word) => !board.includes(word))))
+    expect(here.read.map((one) => one.links.map(({ url }) => url)), layout).toEqual(read.map((one) => one.links.map(({ url }) => url)))
+    const all = inFile(here.read).flat()
+    for (const word of ['Spring', 'over', 'Straße', 'नमस्ते', 'room']) expect(all, layout).toContain(word)
+    for (const word of ['Forty', 'Nobody']) expect(all, layout).not.toContain(word)
+  }
+})
+test('Export › PDF of very many words: the file comes, with them up to a bound, and past it says that they are part of the picture', async ({ page }) => {
+  const many = (count, each) => ({ options: { id: 'many', name: 'Many' }, nodes: Array.from({ length: count }, (_, i) => box(`n${i}`, Array.from({ length: each }, (_, w) => `w${(i * each + w).toString(36)}`).join(' '), (i % 30) * 280, Math.floor(i / 30) * 110, { fontSize: 14 })) })
+  for (const [count, each, words] of [[600, 6, true], [600, 12, true], [1500, 6, true], [1500, 12, false]]) {
+    const bare = await exported(page, many(count, each), { bare: true }), { read, says, took, held } = await exported(page, many(count, each))
+    console.log(`${count} notes of ${each} words: ${took} ms, the page held ${held} ms at a stretch, ${read[0].runs.length} runs, (without words ${bare.took} ms, held ${bare.held} ms)`)
+    expect(held, 'the page never stands still much longer for its words').toBeLessThan(Math.max(1000, bare.held * 1.5))
+    expect(read[0].runs.length > 0).toBe(words)
+    expect(says).toBe(words ? '' : 'The words in this PDF are part of the picture: they cannot be selected, searched or read aloud.')
+  }
+})
 test('a heading that runs past the edge of its page: the words on the page are in the file, those cut off are not', async ({ page }) => {
   const { slate } = structuredClone(PAGES.accents), like = structuredClone(slate.nodes[1].options)
   slate.nodes.push({ options: { ...like, id: 'long', text: 'Opening night with Somebodyfamous Unannouncedguest', xPos: 1650, yPos: 1330, width: 2400, height: 90, fontSize: 44 } })

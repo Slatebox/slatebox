@@ -2,9 +2,15 @@
 // stand. Read from the very drawing the picture is made of, never from the slate: what a picture leaves out (a note a board
 // hides, a suggestion that waits, the words of an empty place) is not in the file's words either. What is in the drawing and
 // still cannot be seen (an answer under a card, words cut off by a frame, white on white) is not either (seenWords).
-import { across, around, barsOf, laidWords, lettersIn, markAddresses, markOwnOver, pastBox, readsFromRight, seenWords } from '../../../api/common/design/page-words.mjs'
+import { across, around, barsOf, cutToSheets, lettersIn, markAddresses, markOwnOver, MOST_TILES_WITH_WORDS, noteAddress, pastBox, pictureLine, readsFromRight, seenWords, sheetOf, sheetsUnder, wholeOf, wordSteps } from '../../../api/common/design/page-words.mjs'
+import { pdfOfPages } from '../../../api/common/export-pdf.mjs'
 import { plainColor } from '../../../api/common/svg-values.mjs'
 import { fillGround } from '../../common/slatePicture.mjs'
+
+export { MOST_WORDS, wholeOf } from '../../../api/common/design/page-words.mjs'
+// A slate's file waits this long for its words, all its pages together (the drawing of them not counted): those that come too late have their picture alone.
+export const WORDS_MS = 10_000
+const TURN_MS = 40
 
 const SVG = 'http://www.w3.org/2000/svg'
 const KEPT = new Set(['svg', 'g', 'a', 'text', 'tspan', 'textPath'])
@@ -157,23 +163,33 @@ async function dotsOf(drawing, { x, y, width, height, scale }, background) {
 }
 
 /**
- * svg: the page's drawing (engine.svg with its frame); size: [width, height] the words are placed on, in points;
- * linkOf(noteId): the address a note opens, or null; textOf(noteId): its text, to tell an address from a part of one; background: what the picture is drawn on. → { words, links } for picturesToPdf
+ * The words that are seen on a drawing (engine.svg with its frame): { notes, seen, over, left, wide, tall } (seenWords), or null when nothing is written on it.
+ * textOf(noteId): a note's text, to tell an address from a part of one; background: what the picture is drawn on; most: more words than this
+ * are refused; pause(): lets the page go on now and then, true when it did.
  */
-export async function pageWords(svg, size, { linkOf = () => null, textOf = () => undefined, background = '#ffffff', doc = document } = {}) {
+async function seenOn(svg, { textOf = () => undefined, background = '#ffffff', most = Infinity, pause = async () => false, doc = document } = {}) {
   const drawing = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement
   const [, , wide, tall] = (drawing.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number)
   const root = wide > 0 && tall > 0 ? wordsAlone(drawing, doc, drawing) : null
-  if (!root) return { words: [], links: [] }
+  if (!root) return null
   root.setAttribute('width', wide); root.setAttribute('height', tall); root.setAttribute('aria-hidden', 'true')
   for (const [name, value] of Object.entries({ position: 'fixed', left: '0px', top: '0px', visibility: 'hidden', 'pointer-events': 'none', overflow: 'hidden' })) root.style.setProperty(name, value)
   const notes = []
   doc.body.appendChild(root)
   try {
-    const at = root.getBoundingClientRect(), k = at.width / wide || 1
-    const home = root.createSVGMatrix(); home.a = home.d = 1 / k; home.e = -at.left / k; home.f = -at.top / k
-    // (measured in one go: nothing of it is on the page when the browser next draws)
+    let at, home
+    const stand = () => {
+      at = root.getBoundingClientRect()
+      const k = at.width / wide || 1
+      home = root.createSVGMatrix(); home.a = home.d = 1 / k; home.e = -at.left / k; home.f = -at.top / k
+    }
+    stand()
+    // (unseen, and measured a little at a time: a slate of a thousand notes would hold the page for seconds)
     for (const text of root.querySelectorAll('text')) {
+      if (await pause()) stand()
+      // (a presentation's step shows a part of the slate: what is far from it is not measured letter by letter)
+      const near = text.getBoundingClientRect()
+      if (near.right < at.left || near.left > at.right || near.bottom < at.top || near.top > at.bottom) continue
       const id = text.closest('[data-node-id]')?.getAttribute('data-node-id') ?? null
       const inside = markOwnOver(markAddresses(runsOf(text, home), id === null ? undefined : textOf(id))).filter((runs) => across(around(runs), { x: 0, y: 0, width: wide, height: tall }))
       const { a, b, c, d, e, f } = home.multiply(text.getScreenCTM()).inverse()
@@ -190,6 +206,8 @@ export async function pageWords(svg, size, { linkOf = () => null, textOf = () =>
     for (const style of drawing.querySelectorAll('style')) out.prepend(style.cloneNode(true))
     return out
   }
+  const count = notes.reduce((sum, { lines }) => sum + lines.reduce((all, runs) => all + runs.length, 0), 0)
+  if (count > most) throw new Error('More words than one page holds.')
   // (a bar stands where its text stood in the drawing, under the same turns, cuts and fades: only what lies over it can hide it)
   const barred = ({ drawnAs, back, lines }) => {
     const all = drawing.ownerDocument, out = all.createElementNS(SVG, 'g'), inner = all.createElementNS(SVG, 'g')
@@ -205,10 +223,102 @@ export async function pageWords(svg, size, { linkOf = () => null, textOf = () =>
     out.appendChild(inner)
     return out
   }
-  const { notes: seen, doubt } = await seenWords(notes, { wide, tall, draw: async (some, view, how) => {
+  const { notes: seen, over, left } = await seenWords(notes, { wide, tall, draw: async (some, view, how) => {
+    await pause()
     if (how === 'alone') return dotsOf(byThemselves(some), view, '#ffffff')
     const these = new Set(some), out = how === 'bars' ? notes : some, places = out.map((note) => { const mark = how === 'bars' && these.has(note) ? barred(note) : drawing.ownerDocument.createComment(''); note.drawnAs.replaceWith(mark); return mark })
     try { return await dotsOf(drawing, view, background) } finally { places.forEach((mark, i) => mark.replaceWith(out[i].drawnAs)) }
   } })
-  return { ...laidWords(seen, { wide, tall, place: { x: 0, y: 0, width: size[0], height: size[1] }, linkOf }), ...(doubt && { partly: true }) }
+  return { notes, seen, over, left, wide, tall }
+}
+
+/** Words put in order and in their places (wordSteps), a long list in many short steps. */
+async function laid(notes, page, pause) {
+  for (const work = wordSteps(notes, page); ;) { const { done, value } = work.next(); if (done) return value; await pause() }
+}
+const NOTHING = { words: [], links: [] }
+
+/**
+ * svg: the page's drawing; size: [width, height] the words are placed on, in points; linkOf(noteId): the address a note opens, or null; place: where the
+ * picture lies on its page, all of it when left out; the rest: seenOn. → { words, links } for picturesToPdf, partly when some of its words may be seen and are not among them
+ */
+export async function pageWords(svg, size, { linkOf = () => null, pause = async () => false, place = { x: 0, y: 0, width: size[0], height: size[1] }, ...about } = {}) {
+  const look = await seenOn(svg, { ...about, pause })
+  if (!look) return NOTHING
+  const { seen, over, left, wide, tall } = look
+  return { ...await laid(seen, { wide, tall, place, linkOf }, pause), ...((over.length || left.length) && { partly: true }) }
+}
+
+/** The same of a slate cut into sheets, from the drawing of all of it: a letter a cut goes through stands once, on the sheet that holds more of it (cutToSheets). → for each page as pageWords has it, null for one with more words than `most` */
+async function sheetWords(svg, pages, { linkOf = () => null, pause = async () => false, most = Infinity, ...about } = {}) {
+  const look = await seenOn(svg, { ...about, pause })
+  if (!look) return pages.map(() => NOTHING)
+  const from = wholeOf(pages), sheets = pages.map(({ frame }) => ({ x: frame.x - from.x, y: frame.y - from.y, width: frame.width, height: frame.height })), out = []
+  const named = new Set([...look.over.flatMap((run) => sheetsUnder(run, sheets)), ...look.left.map((run) => sheetOf(run, sheets))]), cut = cutToSheets(look.seen, sheets)
+  for (const [i, sheet] of sheets.entries()) {
+    await pause()
+    const count = look.notes.reduce((sum, { lines }) => sum + lines.reduce((all, runs) => all + (across(around(runs), sheet) ? runs.length : 0), 0), 0)
+    out.push(count > most ? null : { ...await laid(cut[i], { wide: sheet.width, tall: sheet.height, place: pages[i].place, linkOf }, pause), ...(named.has(i) && { partly: true }) })
+  }
+  return out
+}
+
+/**
+ * The words of one PDF of this slate, page after page. on(svg, page): a page's words and links, {} for one whose words cannot be read
+ * (or that has no drawing of its own, as a step in 3D): it is still a page, with its picture. page: { size }, and { frame, roll }
+ * for a presentation's whose camera rolls. onSheets(svg, pages): the same for a slate cut into tiles, svg the drawing of all of it (wholeOf). says(): the line about the pages without them, or without some of them, or ''.
+ * fileOf(sheets, meta): the file's bytes; where the words cannot be written it has its pictures alone, and says() tells that.
+ * tiles: how many pages a slate was cut into, 0 for a design's or a presentation's own. ms: how long the file may take for its words.
+ */
+export function fileWords(engine, { most = Infinity, tiles = 0, ms = Infinity } = {}) {
+  const none = tiles > MOST_TILES_WITH_WORDS
+  let without = [], partly = [], pages = 0, since = 0, until = 0, left = ms
+  const pause = async () => {
+    const now = performance.now()
+    if (now > until) throw new Error('No time left for the words.')
+    if (now - since < TURN_MS) return false
+    await new Promise((go) => setTimeout(go))
+    since = performance.now()
+    return true
+  }
+  const about = { background: engine.options?.containerStyle?.backgroundColor || '#ffffff', linkOf: (id) => noteAddress(engine.nodes?.one?.(id)?.options), textOf: (id) => engine.nodes?.one?.(id)?.options?.text }
+  // some: the pages it is about; read(how): their words, null for a page that has none
+  const given = async (some, read) => {
+    const started = since = performance.now(), first = pages + 1
+    pages += some.length
+    until = started + left
+    let found = null
+    try {
+      if (!none) found = await read({ ...about, most, pause })
+    } catch (error) {
+      console.warn('The words of this page could not be laid into its PDF.', error)
+    } finally {
+      left -= performance.now() - started
+    }
+    return some.map((_, i) => {
+      const words = found?.[i]
+      if (!words) without.push(first + i); else if (words.partly) partly.push(first + i)
+      return words ?? {}
+    })
+  }
+  return {
+    async on(svg, page) {
+      return (await given([page], async (how) => [svg ? await pageWords(page.roll ? rolledDrawing(svg, page) : svg, page.size, { ...how, ...(page.place && { place: page.place }) }) : null]))[0]
+    },
+    onSheets: (svg, cut) => given(cut, (how) => sheetWords(svg, cut, how)),
+    none,
+    async fileOf(sheets, meta) {
+      const { bytes, bare } = await pdfOfPages(sheets, meta)
+      if (bare) { without = sheets.flatMap(({ words, partly: some }, i) => (words?.length || some || without.includes(i + 1) ? [i + 1] : [])); partly = [] }
+      return bytes
+    },
+    says: () => pictureLine({ without, partly }, pages),
+  }
+}
+
+/** The drawing of a level box as a camera that rolls shows it: the slate turned about the frame's middle, cut to the frame. */
+function rolledDrawing(svg, { frame, roll }) {
+  const from = svg.indexOf('<svg'), open = svg.indexOf('>', from), end = svg.lastIndexOf('</svg>')
+  const root = svg.slice(from, open).replace(/\s(?:viewBox|width|height)=(?:"[^"]*"|'[^']*')/g, '')
+  return `${root} viewBox="${frame.x} ${frame.y} ${frame.width} ${frame.height}" width="${frame.width}" height="${frame.height}"><g transform="rotate(${roll} ${frame.x + frame.width / 2} ${frame.y + frame.height / 2})">${svg.slice(open + 1, end)}</g></svg>`
 }
