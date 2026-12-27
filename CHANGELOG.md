@@ -20,11 +20,15 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Security
+## [2.84.0] - 2026-12-27
+
+### Highlights
+
+#### Security
 
 - Security fixes: update as soon as you can.
 
-### Added
+#### Added
 
 - **A photo in a shape.** Press a photo on a page, then Crop: put it in a circle, an arch or a heart, give it rounded corners or torn
   edges, or go back to straight ones. While you crop, Straighten turns the photo in its frame and Mirror flips it, on a phone too.
@@ -40,7 +44,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   they arrive in the same team with their versions, comments and presentations. If your team moved earlier and something stayed
   behind, the administrator who moved it is told once, in the app.
 
-### Changed
+#### Changed
 
 - **Swap shows choices beside the drawing you have.** A press on Swap used to ask for another drawing without a word about it.
   It now opens a panel: the drawing on the page beside what it could be, at the same size, with drawings of ours ready at once, a
@@ -61,7 +65,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   new line that starts at a locked note is not drawn, and the answer says so. A sync changes only the line the diagram names, not another
   between the same two notes.
 
-### Fixed
+#### Fixed
 
 - **On a narrow phone the 3D button is whole on a slate with a design.** The picture of who is here covered its left side.
 - **A design still plays page by page while people join by phone.** With a room open, Present went through its small steps, the join
@@ -100,6 +104,94 @@ shipped early. The next release is 2.0.0, which is above both lines.
   be loaded, so its words are shown in Arial." The note keeps the font it was given.
 - **An invitation to a team that is being deleted.** If you accept it in that very moment, Slatebox now says that the invitation is no
   longer open. Before, you could end up in a team that was gone; whoever did is taken out of it by itself, and their slates stay as they are.
+
+### Added
+
+- **design:** Swap shows choices beside what is there, and every change that waits can be looked at before and after ([6c0f4abe](https://github.com/Slatebox/slatebox/commit/6c0f4abe97c4dd9e337ae34bb32f26084eea357c))
+- **design:** a photo in a circle, an arch, a heart, rounded or torn, straightened and mirrored, by hand, by chat and for agents ([c4916fc5](https://github.com/Slatebox/slatebox/commit/c4916fc58acd3b5403f7d518be29a623d3ee1170))
+- **cutout:** cut the background out of a photo, by hand, by chat and for agents ([1da6c57f](https://github.com/Slatebox/slatebox/commit/1da6c57f4f31055f608b993bb594a969bab0369e))
+- **selfhost-move:** slates that were left out of a move can be sent again ([ad65a06d](https://github.com/Slatebox/slatebox/commit/ad65a06d2c3b930e2f01a6967175ce2f61c9606d))
+- **canvas:** a font that cannot be loaded is named, with the font its words are shown in ([762ddf92](https://github.com/Slatebox/slatebox/commit/762ddf92668152d6adf0cb2404f43e4abb324750))
+
+### Changed
+
+- **roster:** a joined account's comments are found by their index ([48de3f3a](https://github.com/Slatebox/slatebox/commit/48de3f3ae5248126e7551ce3d29e94988f9ecf4f))
+- **start:** how links are read and the studio's rules load with the parts that use them ([71a2113f](https://github.com/Slatebox/slatebox/commit/71a2113fa07af1bcc8a569184488044eb32f523b))
+- **start:** one reconnect pace instead of two copies of it ([e1bf3433](https://github.com/Slatebox/slatebox/commit/e1bf3433dbe49698d6ae80907e6d800e3ca759bb))
+
+### Fixed
+
+- **design:** a small page checks the shape a photo wears before it draws it ([c7f9decd](https://github.com/Slatebox/slatebox/commit/c7f9decd4ced124fe8e5e6ccfcdd37ac325ca4d3))
+- **cutout:** "from this photo" is read as the selected photo, and the method stands in the coverage tables ([d26a4900](https://github.com/Slatebox/slatebox/commit/d26a49006cf1c41dc5110ae78fc8216ee8b14858))
+- **design:** the Swap panel leaves the drawing in sight, and the keyboard with it ([7f536adc](https://github.com/Slatebox/slatebox/commit/7f536adc6a2d9c762363553f2b0cd656e10fa3d8))
+- **cutout:** a note a board or a recipe keeps is left alone, a finished cut-out is not lost to Escape, and what else was asked for is said ([e5a87742](https://github.com/Slatebox/slatebox/commit/e5a8774215ffd695926137ee2dac9b434bfc2b94))
+- **design:** a photo in a circle is offered Mirror, not the circle again ([830dd4e5](https://github.com/Slatebox/slatebox/commit/830dd4e5565a15cdcc2632709b37461e75710e95))
+- **design:** a phone's bar goes on with the crop it opened ([d97a4154](https://github.com/Slatebox/slatebox/commit/d97a41543261e5f14c89ad468dc49eef60091816))
+- **design:** a photo swapped for another stays mirrored ([47143012](https://github.com/Slatebox/slatebox/commit/47143012abfa75756f6ebab3dd2a3d6d91d0544f))
+- **design:** "swap it for another" said about a photo replaces that photo ([4b350209](https://github.com/Slatebox/slatebox/commit/4b35020942be724f85afbe7b027e19b31c05e9d2))
+- **design:** Cancel takes back a kept turn, shapes on a phone keep the photo's size, and a shape is only ever a photo's ([52fce2c6](https://github.com/Slatebox/slatebox/commit/52fce2c6ce4c8a538bd4ac25419fb7f84066d406))
+- **tests:** a folder made with an awaited mkdtemp is a temporary one, so a test that lists it is not chosen for every change ([c9a10b29](https://github.com/Slatebox/slatebox/commit/c9a10b29d44dd6818d62067cc469aad1d0b7b2d4))
+- **tests:** the cut-out card test compares a boolean, not a page element ([3c74082d](https://github.com/Slatebox/slatebox/commit/3c74082d7ba3f0e54c6911061b175101ae30da8f))
+- **self-host:** the image takes the folder for cutting out a photo, and the guide says where its files come from ([f81c4143](https://github.com/Slatebox/slatebox/commit/f81c41432b15eaf80d539aad4d51078e971b1cc9))
+- **cutout:** a file the server may not read counts as missing, and the log names it and why ([06876da3](https://github.com/Slatebox/slatebox/commit/06876da3ef04bca92f35375998393144a279c76d))
+- **cutout:** a folder the server may not enter is named as not readable, not as missing ([988a9a2c](https://github.com/Slatebox/slatebox/commit/988a9a2c441b88a567b1dbef6398339af8a86b2c))
+- **designs:** the check promises agents no ready change, since none is handed back ([c9f6f8ba](https://github.com/Slatebox/slatebox/commit/c9f6f8baa929e2057d982647da7b3c9c8445aefd))
+- **studio:** Escape in a photo's crop puts a shape chosen meanwhile back, as Cancel does ([4331d788](https://github.com/Slatebox/slatebox/commit/4331d7882d4ce36622cc0012e58a7b0d46010ea7))
+- **studio:** Escape reaches the crop's bar, and Cancel takes back only what its shapes changed ([cca68cb3](https://github.com/Slatebox/slatebox/commit/cca68cb39b86bf750dbb064b6dccb6fabe06a57f))
+- **design:** Swap's Now is what is there now, also when somebody else changes the drawing meanwhile ([852933d0](https://github.com/Slatebox/slatebox/commit/852933d06b1e9e45444ceb6de372fe4e71830194))
+- **design:** a near copy is known on a ground of its own, smaller, larger or turned a little ([d434a1be](https://github.com/Slatebox/slatebox/commit/d434a1be714533328c36080dd4ce338a407a11b4))
+- **studio:** a teammate's move before or between shapes stays when the crop is cancelled ([ae7c1542](https://github.com/Slatebox/slatebox/commit/ae7c154200c25314e18cc2815e51075aaf87fff9))
+- **studio:** read the photo's place x first, as every reader does ([ddb3483d](https://github.com/Slatebox/slatebox/commit/ddb3483dc40eb392ef7e29c194f51d5ba7eb9d7c))
+- **tests:** the suites no longer name two test files the release before removed ([f9e80633](https://github.com/Slatebox/slatebox/commit/f9e80633c291b2a9e5b63ddb723f315eda161fea))
+- **sound:** a landing is heard after the first picture that shows it ([7e1e4564](https://github.com/Slatebox/slatebox/commit/7e1e4564a8a72f3f069fa306426d49002a001bfe))
+- **team-export:** a cut-out photo moves with the photo it was made from ([c6b27c6a](https://github.com/Slatebox/slatebox/commit/c6b27c6a6e45949bb57badabbb164f99578e8668))
+- **team-import:** a link between two slates of a team opens on the server they are on now ([56df29b5](https://github.com/Slatebox/slatebox/commit/56df29b54339ee4646e44ace59da7497da7a1558))
+- **removal:** a team or an account that ends takes along what an import kept of slates that never came ([3d3c631b](https://github.com/Slatebox/slatebox/commit/3d3c631b49b5cc61cccf73ac2c9ed9f0552e2e2b))
+- **team-import:** every form of a slate's address is read, and rows without a slate go with their team or account ([23661e10](https://github.com/Slatebox/slatebox/commit/23661e10e61a40a098fa8ab3f38aae8ac762141c))
+- **selfhost-move:** slates are sent again only from the team that moved, into the team it became ([73887e5a](https://github.com/Slatebox/slatebox/commit/73887e5a1e30dc8826ed1c795fb7bc33ba980258))
+- **team-import:** a library item doesn't name a slate that was left out as the one it was made from ([7d0eba64](https://github.com/Slatebox/slatebox/commit/7d0eba64e54d4d65e298072f89bcd2c6a23c89cb))
+- **team-import:** links are put back in short turns, and links with a key are counted ([eea825b1](https://github.com/Slatebox/slatebox/commit/eea825b11803dcaab824f41445986e7bfceb1030))
+- **team-import:** a link between slates of a team that moved earlier opens the slate here ([dc48b4f8](https://github.com/Slatebox/slatebox/commit/dc48b4f86afc3a51ec0d7935125dbdd1799844cb))
+- **team-import:** a copy of an imported presentation stays when its team goes ([bfe87a23](https://github.com/Slatebox/slatebox/commit/bfe87a234b3bbd936415dc867847ecb121439eb8))
+- **slate:** a tab closed before its link is answered is left closed ([5d0c7324](https://github.com/Slatebox/slatebox/commit/5d0c73241dd8e2a4b133b34e33792f80a0b4b508))
+- **team-import:** a picture named with more after its address is the one that came ([411642a3](https://github.com/Slatebox/slatebox/commit/411642a3db2e67ba4e0b9dcbfdb67df89a1a8ff7))
+- **classroom:** outside apps on class slates go by who teaches the class and whom its list names ([ff07d483](https://github.com/Slatebox/slatebox/commit/ff07d4835f5ae150eb9fd792981539eb14abc1a1))
+- **undo:** an agent takes back a diagram sync or import, and everything comes back as it was stored ([e48a283c](https://github.com/Slatebox/slatebox/commit/e48a283cd7827717f29e2f8f8b84996344781bb2))
+- **google:** a Drive sign-in that is not kept leaves Google Classroom's alone ([e4c47af0](https://github.com/Slatebox/slatebox/commit/e4c47af0e02d2ede07cf28a453149a3ea651fb58))
+- **gamma:** a wait lost to a restart says it stopped waiting, never "Making it..." forever ([82ea63c2](https://github.com/Slatebox/slatebox/commit/82ea63c2e38b7c2b840bacaa46960bbcf4ce3074))
+- **draw:** the canvas's code for a diagram link is packed when the image is built ([065914be](https://github.com/Slatebox/slatebox/commit/065914bea2fa5634cfb5d34f3d96e5a2cd439fc4))
+- **ai:** take out the calls to the first AI flow's functions, which are gone ([02824486](https://github.com/Slatebox/slatebox/commit/02824486456fa91aa10fd21ab47771d742f382de))
+- **edit:** an agent that names a shape of the shape menu gets that shape ([0446f965](https://github.com/Slatebox/slatebox/commit/0446f965e58c4c35b3a0e3fb97ce183c1cfc64a6))
+- **chat:** Ask Slatebox knows the cloud, the cross, the speech bubble and the two-way arrow, and they fit their words ([c55bc823](https://github.com/Slatebox/slatebox/commit/c55bc8235e3984e94f3a64d0dc889c532ad29d77))
+- **learn:** on a slate of several boards the strip asks what the quiz in view asks ([bed58c29](https://github.com/Slatebox/slatebox/commit/bed58c292188173123b3710243d6711c62255428))
+- **present:** a presentation pulls in searched or generated pictures only when somebody asks ([965879ba](https://github.com/Slatebox/slatebox/commit/965879baf40c73bb4eeb66291b47e20a95cfc1cd))
+- **teams:** accepting an invitation and deleting its team exclude each other ([679b2b35](https://github.com/Slatebox/slatebox/commit/679b2b35fe8f3b2068a702db69db2814fb656da2))
+- **agents:** a change still being made, or no longer waited for, is not called done ([5b8c9f5b](https://github.com/Slatebox/slatebox/commit/5b8c9f5b64d66882926b0cb1ba975b843be4dc4e))
+- **places:** a finished card speaks of a new tab only when this page opened one ([4d0693bd](https://github.com/Slatebox/slatebox/commit/4d0693bd99bbd84a5b3da0030f23ae6de0f91d91))
+- **agents:** a change still being made says so in words ([1fb449b1](https://github.com/Slatebox/slatebox/commit/1fb449b1dffc7a03ca50e3d3246840a86a7f6b23))
+- **teams:** the job for deleted teams looks at withdrawn invitations too ([f698f2ac](https://github.com/Slatebox/slatebox/commit/f698f2ac4556e617dbce26e4b24ca6614910f5c5))
+- **phone:** the 3D button is whole beside who is here on a slate with a design ([5871282e](https://github.com/Slatebox/slatebox/commit/5871282e07af1be676f911a058b25d2f598f130d))
+- **present:** a design with a room plays its pages, and the room's code is clear of the bar ([3d010493](https://github.com/Slatebox/slatebox/commit/3d0104939cf9ec1518b10fa023a43fd246bb4067))
+- **present:** a presentation plays on when a room opens or ends on its first pages ([a9ab648d](https://github.com/Slatebox/slatebox/commit/a9ab648d5f2c60ac939eb5e396ed5dd280b3363b))
+- **present:** a join card somebody asks for stays on the screen until they go on ([51fbd8d1](https://github.com/Slatebox/slatebox/commit/51fbd8d1d355acdf440a8e22f6175aced2d2d7a0))
+- **present:** the version on the screen stays, however late the list of versions arrives ([7e107ce7](https://github.com/Slatebox/slatebox/commit/7e107ce76169902bc961a50ca13b0138fa7b2577))
+- **canvas:** an added note never lands on another, the view follows it, and a former Line gets its own border back ([6f6d7a35](https://github.com/Slatebox/slatebox/commit/6f6d7a35fe80be00b7554043411a8499bee13816))
+- **classroom:** a slate remembers which class its students' words are from, and only that class's teacher counts as their teacher ([f13f0c11](https://github.com/Slatebox/slatebox/commit/f13f0c11aa4cbe3f78bbb2e972f33cc40ec06484))
+- **classes:** a team that starts to hold classes keeps what was on its slates apart ([7117193b](https://github.com/Slatebox/slatebox/commit/7117193bf799fe58f424342e1ce8a54d151e849c))
+- **studio:** a photo cut out and swapped at once goes back one step at a time ([218ecbca](https://github.com/Slatebox/slatebox/commit/218ecbcaa5b3ec49f6d56c22a10414f4070c6cfa))
+- **studio:** a photo's shape is worked out from the place the photo is stored at ([3b3cd12d](https://github.com/Slatebox/slatebox/commit/3b3cd12d2ee364d99dbdf53ae36a6370bbeca7e1))
+- **design:** Swap says Before and New, then Before and Now; the photo's way back says what it does ([c91792dc](https://github.com/Slatebox/slatebox/commit/c91792dc60799b40231ab8c5f777e8c5108cfb75))
+- **design:** every button of the design tools is called what it shows ([b3e41599](https://github.com/Slatebox/slatebox/commit/b3e41599f8a291c27eabbd52bdcc3d6368b577db))
+- **design:** one thing at a time while a photo or a drawing is changed ([95347975](https://github.com/Slatebox/slatebox/commit/95347975155761f4db6a0c9af353507fc26cd0fb))
+- **design:** a phone held on its side has its zoom in the corner, Swap's two sides in sight and room for the conversation ([962cff23](https://github.com/Slatebox/slatebox/commit/962cff23c5c74206d66fd362c1112e2adf4af20a))
+- **canvas:** Ask Slatebox that was closed stays closed after a reload ([24355852](https://github.com/Slatebox/slatebox/commit/24355852029d237c00f16227c4e9f0a937554351))
+- **studio:** what follows a shape, a cut-out or a swap at once is a step of its own ([6187dac7](https://github.com/Slatebox/slatebox/commit/6187dac7df999d0f6cf293e4701d7bd81effe0cc))
+- **studio:** a page's bar reads where its things are going, not how far they have come ([a9242062](https://github.com/Slatebox/slatebox/commit/a924206232e5d133d598ded80ae8f5871e4435ab))
+- **canvas:** a link to a card in Ask Slatebox opens it in a tab that had it closed ([54b7428c](https://github.com/Slatebox/slatebox/commit/54b7428c18c662539ce28fec8ad2ee3e2a8c10b5))
+- **learn:** every quiz on a slate can be taken, not only its first ([f633de25](https://github.com/Slatebox/slatebox/commit/f633de25dc93c3cdf27b8eeebd1b9a44b13c841e))
+- **present:** a late list of versions counts as little before the page has drawn the new one ([276a1d0e](https://github.com/Slatebox/slatebox/commit/276a1d0e580c00a6a60a0e4a8e95d3099817f137))
+- **design:** on a phone the bar of what is selected comes once and stays ([296f22a4](https://github.com/Slatebox/slatebox/commit/296f22a4f06e7ebb5985cf48c86360d95811a38b))
+- **design:** cropping a photo with the cookie notice open: the crop's bar comes once and stays, at every width ([02bb36b8](https://github.com/Slatebox/slatebox/commit/02bb36b852fb46690fdd7396a9a800caade95516))
 
 ## [2.83.2] - 2026-12-27
 
@@ -7239,7 +7331,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.83.2...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.84.0...HEAD
+[2.84.0]: https://github.com/Slatebox/slatebox/compare/v2.83.2...v2.84.0
 [2.83.2]: https://github.com/Slatebox/slatebox/compare/v2.83.1...v2.83.2
 [2.83.1]: https://github.com/Slatebox/slatebox/compare/v2.83.0...v2.83.1
 [2.83.0]: https://github.com/Slatebox/slatebox/compare/v2.82.0...v2.83.0
