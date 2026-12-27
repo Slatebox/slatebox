@@ -7,7 +7,8 @@
 //     the lines drawn to it later in the plan find it.
 //   - No shape on a new note (no preset, not copied from a connected note): a plain note, a rectangle.
 //   - A shape the canvas does not have: a name it does have under another word ("rounded", "oval", "rhombus") is
-//     read as that shape; any other ("cylinder", "cloud") is a plain note, which the architecture look then dresses
+//     read as that shape (shape-words.mjs; plan-grammar.mjs has read it already, a cloud too); any other
+//     ("cylinder") is a plain note, which the architecture look then dresses
 //     by its role (architecture-look.mjs), as it does every part.
 //   - A look the canvas does not have, written as a web page's style (borderRadius, boxShadow, padding): taken out,
 //     the note keeps everything else; textAlign is read as textXAlign; a note's look written beside its words instead
@@ -22,6 +23,7 @@
 //
 // Anything else is still refused as written. Pure: a plan in, a plan out; the input is not changed.
 import { NODE_KEYS, NODE_INTENT_KEYS, NODE_STYLE_KEYS, CONNECTOR_STYLE_KEYS, OPERATION_FIELDS, contractLists } from 'slateboxjs/operations'
+import { shapeOf } from './shape-words.mjs'
 
 const NODE_CHANGES = new Set([...Object.keys(NODE_KEYS), ...Object.keys(NODE_INTENT_KEYS)])
 const NODE_STYLE = new Set(NODE_STYLE_KEYS)
@@ -33,24 +35,9 @@ const LOOK_ONLY = new Set([
   'borderRadius', 'cornerRadius', 'radius', 'rounded', 'rx', 'ry', 'padding', 'paddingX', 'paddingY', 'margin',
   'boxShadow', 'shadow', 'textShadow', 'zIndex', 'cursor', 'lineHeight', 'letterSpacing', 'whiteSpace', 'overflow',
 ])
-/** A shape the canvas has, said another way. */
-const SHAPE_WORDS = Object.freeze({
-  rect: 'rectangle', box: 'rectangle', square: 'rectangle', process: 'rectangle',
-  rounded: 'roundedrectangle', roundrect: 'roundedrectangle', roundedrect: 'roundedrectangle', pill: 'roundedrectangle', capsule: 'roundedrectangle',
-  oval: 'ellipse', rhombus: 'diamond', decision: 'diamond', note: 'stickynote', sticky: 'stickynote', postit: 'stickynote',
-})
 const TEXT_ALIGN = Object.freeze({ left: 'left', center: 'middle', centre: 'middle', middle: 'middle', right: 'right' })
 
 const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-const squash = (word) => String(word).toLowerCase().replace(/[\s_-]+/g, '')
-
-/** The canvas's name for a shape written as a word, or null when it has none. */
-export function shapeOf(word, shapes = contractLists().shapes) {
-  if (typeof word !== 'string' || !word.trim()) return null
-  const key = squash(word)
-  const named = shapes.find((shape) => squash(shape) === key)
-  return named ?? SHAPE_WORDS[key] ?? null
-}
 
 // A style or changes object with web-page look words taken out and textAlign read as textXAlign.
 function lookOf(values, allowed, where, changes) {

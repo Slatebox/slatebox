@@ -23,6 +23,7 @@ import {
 import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
 import { withoutSolids } from '../common/solid-fields.mjs'
 import { describedHere } from '../common/design-fields.mjs'
+import { shapeSaid } from './shape-words.mjs'
 
 const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 const isId = (value) => typeof value === 'string' && value.trim().length > 0
@@ -279,6 +280,15 @@ function gatherLoose(op, at, allowed, where, changes, problems) {
   return next
 }
 
+/** holder.shape said in a word of the shape menu's or of people's (shape-words.mjs), as the canvas takes it. */
+function readShape(holder, where, changes) {
+  const said = holder.shape
+  const read = typeof said === 'string' ? shapeSaid(said) : null
+  if (!read || read === said || (typeof read === 'string' && read === said.toLowerCase())) return holder
+  changes.push(`${where} shape "${said}" read as ${typeof read === 'string' ? `"${read}"` : `the shape menu's ${read.name}`}.`)
+  return { ...holder, shape: read }
+}
+
 function readOperation(op, where, changes, problems) {
   let next = op
   let oneByWord = false
@@ -358,7 +368,7 @@ function readOne(op, where, changes, problems, one = false) {
       next = { ...next, shape: 'rectangle' }
       changes.push(`${where} shape read as "rectangle".`)
     }
-    return next
+    return readShape(next, where, changes)
   }
   if (kind === 'update_nodes') {
     // the look under style, beside the operation or inside its changes
@@ -384,7 +394,7 @@ function readOne(op, where, changes, problems, one = false) {
     }
     next = gatherLoose(next, 'changes', NODE_CHANGES, where, changes, problems)
     if (isObject(next.changes)) {
-      const read = readKeys(next.changes, NODE_CHANGES, NOTE_KEY_WORDS, `${where} changes`, changes, problems)
+      const read = readShape(readKeys(next.changes, NODE_CHANGES, NOTE_KEY_WORDS, `${where} changes`, changes, problems), `${where} changes`, changes)
       if (read !== next.changes) next = { ...next, changes: read }
     }
     return next

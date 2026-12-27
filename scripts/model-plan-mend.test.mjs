@@ -9,7 +9,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { mendModelPlan, shapeOf } from '../web/app/server/actions/model-plan-mend.mjs'
+import { mendModelPlan } from '../web/app/server/actions/model-plan-mend.mjs'
+import { shapeOf } from '../web/app/server/actions/shape-words.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))

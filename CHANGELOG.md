@@ -113,6 +113,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **An agent adds an icon beside a heading only when it found one that draws.** Before, an icon search that found nothing
   still left a small note with no icon, showing only the word "Node". A heading whose icon was not found takes the slate's
   shape, or a plain rounded box, instead of no outline at all.
+- **Ask for a cloud, a cross, a speech bubble or a two-way arrow and you get it.** An agent could name only some of the shapes the shape
+  menu has: "make it a cloud" was refused, or changed nothing. The menu's names work now too, such as rhombus and right arrow.
 - **A color you pick is kept when an agent changes the same note at that moment.** The open pages showed it, but it was not
   saved, so the old color could come back later. One Undo now takes such a color back too.
 - **On a phone, a slate you build a component on keeps a name you can read** beside the Builder button.
