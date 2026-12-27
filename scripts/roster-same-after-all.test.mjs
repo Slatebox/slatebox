@@ -420,8 +420,9 @@ function takesAll(w) {
   w.io.removeAgain = (userId) => removal(userId, { again: true })
 }
 /** Where any of these words still stands, in every collection of this world. */
+// (a print's id is 20 random letters: once in a hundred runs a short name stands in one by chance, and it names nobody)
 const where = (w, words) => [...Object.entries(w.stores), ...[...COURSES, 'rosterDeletedAccounts'].map((name) => [name, w.stores.collection(name)])]
-  .filter(([, rows]) => rows?.all && words.some((word) => JSON.stringify(rows.all()).includes(word))).map(([name]) => name)
+  .filter(([, rows]) => rows?.all && words.some((word) => JSON.stringify(rows.all(), (key, value) => (key === 'printId' ? '' : value)).includes(word))).map(([name]) => name)
 
 for (const [what, lose] of [
   ['the hold ran out', async (t) => { t.mock.timers.tick(2 * MINUTE) }],
