@@ -9,7 +9,7 @@
 //   PNG at 1x, 2x or 4x.
 // All free, on every plan, with nothing added to the picture.
 import { withNativeInk } from '../../common/canvasTheme.mjs'
-import { slatePictures, slatePng } from '../../common/slatePicture.mjs'
+import { fillGround, slatePictures, slatePng } from '../../common/slatePicture.mjs'
 import { lightPicture } from '../../common/smallPictures.mjs'
 import { picturesToPdf } from '../../../api/common/export-pdf.mjs'
 import { picturesToPptx } from '../../../api/common/export-pptx.mjs'
@@ -85,10 +85,7 @@ async function rolledPng(engine, page, scale, nodes, photos, options = null) {
   const ink = canvas.getContext('2d')
   // (turned, its corners only just reach the frame's: what shows through there is the slate's own background; a see-through
   // picture stays one, for it is laid over another: the words of a step in 3D, liftStills.mjs)
-  if (!options?.alpha) {
-    ink.fillStyle = engine.options?.containerStyle?.backgroundColor || '#ffffff'
-    ink.fillRect(0, 0, width, height)
-  }
+  if (!options?.alpha) fillGround(ink, engine.options?.containerStyle?.backgroundColor, width, height)
   ink.translate(width / 2, height / 2)
   ink.rotate((roll * Math.PI) / 180)
   ink.drawImage(picture, (-bounds.width * scale) / 2, (-bounds.height * scale) / 2, bounds.width * scale, bounds.height * scale)

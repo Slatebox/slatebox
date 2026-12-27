@@ -353,6 +353,16 @@ export async function embedFonts(svg, { doc = globalThis.document, fetcher = glo
 const VIEWBOX = /viewBox="(-?[\d.eE+-]+)[\s,]+(-?[\d.eE+-]+)[\s,]+([\d.eE+-]+)[\s,]+([\d.eE+-]+)"/
 
 /**
+ * Fill a drawing with a slate's background color, as the canvas shows it. A pen leaves out a color it can't read, as the
+ * canvas does, but a new pen is black and an empty canvas is white: so white comes first.
+ */
+export function fillGround(ink, color, width, height) {
+  ink.fillStyle = '#ffffff'
+  if (color) ink.fillStyle = color
+  ink.fillRect(0, 0, width, height)
+}
+
+/**
  * Draw an SVG (with its faces in it) as a PNG, the way the engine's Slate.png does: sized by the SVG's
  * viewBox times `scale`, on the slate's background colour unless `alpha`. Resolves with a data URL,
  * its base64 (`base64`), or a Blob (`asBinary`); an empty one when it cannot be drawn.
@@ -371,10 +381,7 @@ export async function drawPng(svg, { scale = 2, background = '#ffffff', alpha = 
   canvas.height = height
   const ink = canvas.getContext('2d')
   if (!ink) return empty
-  if (!alpha) {
-    ink.fillStyle = background || '#ffffff'
-    ink.fillRect(0, 0, width, height)
-  }
+  if (!alpha) fillGround(ink, background, width, height)
   const url = URL.createObjectURL(new Blob([await repeatedGrain(svg, scale)], { type: 'image/svg+xml;charset=utf-8' }))
   try {
     const img = new Image()

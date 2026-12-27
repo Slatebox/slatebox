@@ -157,11 +157,14 @@ export function emphasis(deck, index, ids, notes = null, override = null) {
 
 /**
  * What the screen shows around and behind the slate on the stage: the background the deck's style
- * was saved with (a kept "stage" deck's dark #12211b), else the slate's own background.
+ * was saved with (a kept "stage" deck's dark #12211b), else the slate's own background. One the browser can't read (an
+ * older slate's "90-#031634-#2d579a") is white, as on the canvas: the page behind would show through it.
  */
 export function stageSurface(deck, slateJSON) {
   const kept = deck?.style ? cleanStyleRef(deck.style)?.overrides?.bg : null
-  return plainBackground(kept) || plainBackground(slateJSON?.options?.containerStyle?.backgroundColor) || '#ffffff'
+  // (globalThis: CSS alone is this file's own style sheet)
+  const readable = (value) => { const plain = plainBackground(value); return plain && globalThis.CSS?.supports?.('background', plain) !== false ? plain : null }
+  return readable(kept) || readable(slateJSON?.options?.containerStyle?.backgroundColor) || '#ffffff'
 }
 
 /**
