@@ -58,6 +58,15 @@ test('a phone held on its side: the zoom buttons and Undo are in their corners, 
   assert.match(ui('pages/Canvas.jsx'), /toggleAttribute\('data-talking', Boolean\(conversationVisible\)\)/)
 })
 
+test('a phone held on its side: the conversation has room for a card, and Swap keeps its two sides and what is pressed next in sight', () => {
+  const panel = ui('components/ConversationPanel.jsx'), swap = inMedia(ui('components/design/swap.css'), '@media (max-height: 500px)')
+  assert.match(panel, /const sideways = previewRoom \|\| checking \? underHeight : 'max\(130px, calc\(100dvh - 160px /, 'the strip is for what is looked at, not for an empty canvas')
+  assert.match(panel, /'@media \(max-height:500px\) and \(max-width:999\.98px\)':\{height:sideways,maxHeight:sideways\}/)
+  assert.match(panel, /'& > form > \[data-composer-box\]':\{flex:'1 1 200px'\},'& > form > \[data-composer-send\]':\{flex:'0 1 auto'\}/, 'the box and its button are one row')
+  assert.match(swap, /:is\(\.sb-swap-two, \.sb-swap-foot\) \{ position: sticky; top: 0;/)
+  assert.match(ui('components/solid/solid-button.css'), /@media \(min-width: 600px\) \{ [^\n]*\[data-phone\]::before \{ display: none; \} \}/, 'no divider across a row of buttons')
+})
+
 test('the crop of a phone covers what is under it, and what is pressed shows no color of the browser', () => {
   const crop = ui('components/design/photo-shapes.css'), hidden = crop.match(/body:has\(> \.sb-crop-sheet\) :is\(([^)]*)\) \{ visibility: hidden; \}/)?.[1] ?? ''
   for (const under of ['.sb-canvas-bar', '.slatebox-zoom-slider', '.sb-undo-redo', '[data-corner-presence]']) assert.ok(hidden.includes(under), under)

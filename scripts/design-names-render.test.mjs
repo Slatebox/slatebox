@@ -123,7 +123,7 @@ for (const mode of ['phone', 'compact', 'full']) {
       await on.press(toggle())
       assert.ok(document.querySelector('[data-page-panel], [data-page-row]'), `${key} opens`)
       for (const one of misnamed()) wrong.add(one)
-      if (key === 'Look') { await on.press(button('Fonts')); await settle(6); assert.ok(document.querySelector('.fs-font'), 'the fonts are there'); for (const one of misnamed()) wrong.add(one) }
+      if (key === 'Look') { await on.press(button('Fonts')); await settle(6); assert.ok(document.querySelector('.fs-font'), 'the fonts are there'); for (const one of misnamed()) wrong.add(one); await on.press(button('Pairs')); assert.ok(document.querySelector('.fs-half'), 'and those that go together'); for (const one of misnamed()) wrong.add(one) }
       await on.press(toggle())
     }
     await on.done()
