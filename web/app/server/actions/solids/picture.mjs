@@ -57,7 +57,7 @@ export default defineAction({
       const { size: bytes, pages: _pages, format: _format, warnings: issues, ...kept } = await deliverExport(principal, deps, resource, {
         bytes: made.png, mimeType: 'image/png', width: made.width, height: made.height, warnings: [...made.issues, ...also],
         fileName: draftName(exportFileName(resource.options?.name, resource.shareId, 'png', `3d_${view}`), waiting),
-      }, 'png')
+      }, 'png', ctx.access?.cameBy)
       return { ...kept, bytes, size: made.size, issues, includesWaiting }
     } catch (error) {
       throw exportProblem(error)

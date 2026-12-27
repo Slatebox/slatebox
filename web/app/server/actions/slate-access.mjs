@@ -23,7 +23,7 @@ export const loadSlateForCaller = (write, { byProjectLink = false } = {}) => asy
   const found = await ctx.deps.resolveSlateForUser(input.shareId, principal.userId, { projectKey: byProjectLink ? ctx.projectKey : null, inPage: byProjectLink && ctx.inPage === true })
   if (!found?.slate || !found.canRead) throw problem(404, 'not_found', 'Slate not found or unavailable.')
   if (write && !found.canEdit) throw problem(403, 'forbidden', 'Slate not found or unavailable.')
-  ctx.access = { canEdit: Boolean(found.canEdit), isOwner: found.slate.userId === principal.userId, role: found.canEdit ? 'EDIT' : found.role || 'VIEW' }
+  ctx.access = { canEdit: Boolean(found.canEdit), isOwner: found.slate.userId === principal.userId, role: found.canEdit ? 'EDIT' : found.role || 'VIEW', ...(found.canEdit && { cameBy: input.shareId }) }
   if (ctx.inPage !== true) return slateForRead(found.slate, ctx.access, ctx)
   return slateForPage(found, principal, ctx)
 }
@@ -47,4 +47,22 @@ export const loadSlate = (write) => async (principal, input, ctx) => {
   throw slate
     ? problem(403, 'forbidden', 'Slate not found or unavailable.')
     : problem(404, 'not_found', 'Slate not found or unavailable.')
+}
+
+/**
+ * loadSlate(false) for what makes a file of a slate, and also whoever may edit it by a link, which a token never carries:
+ * the page offers them the file (Ask Slatebox's Download card), so it is made. Someone who only views or comments by a link
+ * is refused as before. ctx.access.cameBy: the address somebody who may edit it came by, for the file's own address
+ * (export-files.mjs); loadSlateForCaller says it too.
+ */
+export const loadSlateForFile = async (principal, input, ctx) => {
+  try {
+    return await loadSlate(false)(principal, input, ctx)
+  } catch (refused) {
+    if (principal.kind !== 'person' || ![403, 404].includes(refused?.status) || !ctx.deps.resolveSlateForUser) throw refused
+    const found = await ctx.deps.resolveSlateForUser(input.shareId, principal.userId)
+    if (!found?.slate || !found.canEdit) throw refused
+    ctx.access = { canEdit: true, isOwner: found.slate.userId === principal.userId, role: 'EDIT', cameBy: input.shareId }
+    return slateForRead(found.slate, ctx.access, ctx)
+  }
 }

@@ -61,7 +61,7 @@ import { mountHttp } from './http.mjs'
 import { createSlateViews, viewParentActive } from '../mcp/slate-view.mjs'
 import { mountDdp } from './ddp.mjs'
 import { mountMermaidFiles } from './mermaid-file.mjs'
-import { createExportFiles, exportParentActive, mountExportFiles } from './export-files.mjs'
+import { createExportFiles, exportCanRead, exportParentActive, mountExportFiles } from './export-files.mjs'
 import { createMeteorExec, ensureExecCollections } from '../exec/meteor'
 import { gatedRegistry } from '../exec/system.mjs'
 import { aiSettings } from '../methods/ai/ai-settings'
@@ -141,10 +141,10 @@ const PendingChatCards = new Mongo.Collection('pendingChatCards')
 const exportFiles = createExportFiles({
   collection: ExportFiles.rawCollection(),
   parentActive: exportParentActive({ tokenActive: viewParentActive({ apiTokens: SlateApiTokens, users: Meteor.users }), users: Meteor.users }),
-  canRead: async (userId, shareId) => {
-    const { authorized } = await apiTokenService.authorizeTokenForSlate({ _id: null, userId, name: null }, shareId, false)
-    return Boolean(authorized)
-  },
+  canRead: exportCanRead({
+    named: async (userId, shareId) => (await apiTokenService.authorizeTokenForSlate({ _id: null, userId, name: null }, shareId, false)).authorized,
+    edits: async (userId, address, shareId) => { const found = await resolvePresentationSlate(address, userId, true); return found?.canEdit && found.slateBase.shareId === shareId },
+  }),
 })
 const RateWindows = new Mongo.Collection('apiRateWindows')
 

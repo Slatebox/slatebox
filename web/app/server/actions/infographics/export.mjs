@@ -8,7 +8,7 @@
 // portable SVG embeds (server/infographics/export.mjs subsetFonts).
 import { defineAction } from '../registry.mjs'
 import { problem } from '../errors.mjs'
-import { loadSlate } from '../slate-access.mjs'
+import { loadSlateForFile } from '../slate-access.mjs'
 import { shareIdInput } from '../slate-schemas.mjs'
 import { slateForFile } from '../slate-view.mjs'
 import { slatePicture } from '../../common/slate-picture.mjs'
@@ -83,13 +83,13 @@ export const infographicsExport = defineAction({
   },
   output,
   audit: { inside: 'deliverExport records export.download (server/actions/slate-export.mjs)' },
-  load: loadSlate(false),
+  load: loadSlateForFile,
   tool: {
     name: 'export_infographic',
     title: 'Export an infographic as a file',
     description: 'Export an infographic as an editable PowerPoint file (pptx: real shapes and text, opens in PowerPoint, Keynote, Google Slides and Canva), an SVG or a PNG (1x, 2x or 4x). Returns a download link good for 15 minutes.',
   },
-  async handler(principal, input, { deps, resource: slate }) {
+  async handler(principal, input, { deps, resource: slate, access }) {
     requireInfographic(slate)
     const format = input.format ?? 'pptx'
     let made
@@ -99,7 +99,7 @@ export const infographicsExport = defineAction({
       throw infographicProblem(error)
     }
     try {
-      return await deliverExport(principal, deps, slate, made, format)
+      return await deliverExport(principal, deps, slate, made, format, access?.cameBy)
     } catch (error) {
       throw infographicProblem(error)
     }
@@ -145,7 +145,7 @@ export const infographicsFonts = defineAction({
     },
     required: ['fonts', 'subset', 'warnings'],
   },
-  load: loadSlate(false),
+  load: loadSlateForFile,
   async handler(principal, input, { deps }) {
     // the same hourly allowance as files (font subsets start processes on this server)
     if (deps.exportQuota && principal.userId) {

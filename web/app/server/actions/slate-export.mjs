@@ -10,7 +10,7 @@
 // (text) when small, for an agent to commit to a repository itself.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
-import { loadSlate } from './slate-access.mjs'
+import { loadSlateForFile } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { slateForFile } from './slate-view.mjs'
 import { waitingInText } from '../../imports/api/common/waiting-notes.mjs'
@@ -107,12 +107,12 @@ export async function runExport(principal, deps, make, { drawn = true } = {}) {
 export const makeSlateFile = async (slate, { deadline = Date.now() + EXPORT_BUDGET_MS, ...options } = {}) =>
   exportSlateFile(await slatePicture(slateForFile(slate), undefined, { pause: exportTurns({ deadline }) }), { name: slate.options?.name, shareId: slate.shareId, date: savedDate(slate), deadline, ...options })
 
-/** Keep a made file and answer with its address; note it in the team's activity log. */
-export async function deliverExport(principal, deps, slate, made, format) {
+/** Keep a made file and answer with its address; note it in the team's activity log. cameBy: ctx.access's (loadSlateForFile). */
+export async function deliverExport(principal, deps, slate, made, format, cameBy = null) {
   if (!deps.exportFiles || !deps.appOrigin) throw problem(503, 'unavailable', 'This server cannot hand out export files.')
   const mimeType = made.mimeType ?? EXPORT_FILE_TYPES[made.fileName.split('.').pop()]
   const { ticket, expiresAt } = await deps.exportFiles
-    .put({ userId: principal.userId ?? null, tokenId: principal.tokenId ?? null, shareId: slate.shareId, fileName: made.fileName, mimeType, bytes: made.bytes })
+    .put({ userId: principal.userId ?? null, tokenId: principal.tokenId ?? null, shareId: slate.shareId, cameBy, fileName: made.fileName, mimeType, bytes: made.bytes })
     .catch((error) => { throw exportProblem(error) })
   // The person's own download is noted the same way (audit.recordDownload), once an hour each.
   if (principal?.userId)
@@ -190,18 +190,18 @@ export default defineAction({
     additionalProperties: false,
   },
   output: exportFileOutput,
-  load: loadSlate(false),
+  load: loadSlateForFile,
   tool: {
     name: 'export_slate',
     title: 'Export a slate as a file',
     description: 'Export a slate as a PDF (one page or tiled, Letter or A4), a PNG (1x, 2x or 4x) or an SVG, to send to people without Slatebox or to print; or as a draw.io, Excalidraw or Mermaid file, to open in those tools or keep in a repository. Returns a download link good for 15 minutes.',
   },
-  async handler(principal, input, { deps, resource: slate }) {
+  async handler(principal, input, { deps, resource: slate, access }) {
     const format = input.format ?? 'pdf'
     if (DIAGRAM_FORMATS.includes(format)) {
       const made = await runExport(principal, deps, () => diagramFile(slate, format, slateLink(deps, slate)), { drawn: false })
       try {
-        return await deliverExport(principal, deps, slate, made, format)
+        return await deliverExport(principal, deps, slate, made, format, access?.cameBy)
       } catch (error) {
         throw exportProblem(error)
       }
@@ -218,7 +218,7 @@ export default defineAction({
       })
     )
     try {
-      return await deliverExport(principal, deps, slate, { ...made, warnings: [...made.warnings, ...readerNotices(slate)] }, input.format ?? 'pdf')
+      return await deliverExport(principal, deps, slate, { ...made, warnings: [...made.warnings, ...readerNotices(slate)] }, input.format ?? 'pdf', access?.cameBy)
     } catch (error) {
       throw exportProblem(error)
     }

@@ -66,7 +66,7 @@ export const exportFileUrl = (origin, ticket, fileName) => new URL(`${EXPORT_PAT
 
 /**
  * @param {{collection: {insertOne, findOne, find}, now?: () => number, ttlMs?: number, ticket?: () => string,
- *   parentActive?: (tokenId, userId) => Promise<boolean>, canRead?: (userId, shareId) => Promise<boolean>}} store
+ *   parentActive?: (tokenId, userId) => Promise<boolean>, canRead?: (userId, shareId, by: {tokenId, cameBy}) => Promise<boolean>}} store
  * parentActive: the token that made a file still stands (viewParentActive, or the account alone for a
  * person's own call); canRead: the account may still read the slate. Both are asked on every download.
  */
@@ -102,7 +102,7 @@ export function createExportFiles({
   return {
     room,
     /** Keep a file; → { ticket, expiresAt }. Past MAX_FILE_BYTES it is refused in words an agent can act on (413). */
-    async put({ userId, tokenId = null, shareId, fileName, mimeType, bytes }) {
+    async put({ userId, tokenId = null, shareId, cameBy = null, fileName, mimeType, bytes }) {
       if (!NAME.test(fileName)) throw new Error('export file name')
       if (bytes.length > MAX_FILE_BYTES)
         throw new ExportError(413, 'too_large', `That file is ${Math.ceil(bytes.length / (1024 * 1024))} MB and a download address holds at most ${MAX_FILE_BYTES / (1024 * 1024)} MB. Ask for less at once: one page, a smaller size or fewer parts.`, { bytes: bytes.length, maxBytes: MAX_FILE_BYTES })
@@ -114,6 +114,7 @@ export function createExportFiles({
         userId,
         tokenId,
         shareId,
+        ...(cameBy && { cameBy }),
         fileName,
         mimeType,
         bytes: Buffer.from(bytes),
@@ -131,13 +132,21 @@ export function createExportFiles({
       // The access that made the file still stands (a file from before the token was kept fails closed).
       if (!row.userId || !('tokenId' in row)) return null
       if (!(await parentActive(row.tokenId ?? null, row.userId))) return null
-      if (!(await canRead(row.userId, row.shareId))) return null
+      if (!(await canRead(row.userId, row.shareId, { tokenId: row.tokenId ?? null, cameBy: row.cameBy ?? null }))) return null
       const bytes = bytesOf(row.bytes)
       if (!bytes || bytes.length !== row.size) return null
       return { fileName: row.fileName, mimeType: row.mimeType, bytes }
     },
   }
 }
+
+/**
+ * canRead for createExportFiles. named: whether the account itself may read the slate (a token's rule: no link counts).
+ * edits: whether the person may still edit it by the address they came by; asked only of a file made for them that way
+ * (loadSlateForFile), so a link that is off, or only views now, ends the download too.
+ */
+export const exportCanRead = ({ named, edits }) => async (userId, shareId, { tokenId = null, cameBy = null } = {}) =>
+  Boolean(await named(userId, shareId)) || Boolean(!tokenId && cameBy && (await edits(userId, cameBy, shareId)))
 
 /**
  * parentActive for createExportFiles: a token's file needs its token standing (viewParentActive);

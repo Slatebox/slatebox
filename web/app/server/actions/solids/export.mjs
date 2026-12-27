@@ -61,7 +61,7 @@ export default defineAction({
       const { size: bytes, pages: _pages, width: _width, height: _height, ...kept } = await deliverExport(principal, deps, resource, {
         bytes: made.bytes, mimeType: made.mimeType, warnings: [...made.warnings, ...also],
         fileName: draftName(exportFileName(resource.options?.name, resource.shareId, made.extension), waiting),
-      }, format)
+      }, format, ctx.access?.cameBy)
       return { ...kept, bytes, size: made.size, bodies: made.bodies, includesWaiting }
     } catch (error) {
       throw exportProblem(error)

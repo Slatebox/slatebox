@@ -6,7 +6,7 @@
 import { publishedByEditor } from '../methods/published-deck.mjs'
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
-import { loadSlate } from './slate-access.mjs'
+import { loadSlate, loadSlateForFile } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { STYLE_IDS, STYLES, cleanStyleRef } from '../../imports/ui/components/presentations/presentationStyles.mjs'
 import { MAX_REFINEMENT_CHARS } from '../methods/presentationRequest.mjs'
@@ -938,19 +938,19 @@ export const presentationsExport = defineAction({
     additionalProperties: false,
   },
   output: exportFileOutput,
-  load: loadSlate(false),
+  load: loadSlateForFile,
   tool: {
     name: 'export_presentation',
     title: 'Export a presentation as PDF or PowerPoint',
     description: 'Export a slate\'s presentation (its slides) as a PDF or a PowerPoint file with speaker notes, one page or slide per step, to send to people without Slatebox. Returns a download link good for 15 minutes.',
   },
-  async handler(principal, input, { deps, resource: slate }) {
+  async handler(principal, input, { deps, resource: slate, access }) {
     const format = input.format ?? 'pdf'
     // The deck the browser's Download presentation takes: the newest one with steps.
-    const row = await playedDeckOf(deps, input.shareId, principal, slate, { withSteps: true })
+    const row = await playedDeckOf(deps, slate.shareId, principal, slate, { withSteps: true })
     const made = await runExport(principal, deps, (deadline) => makeDeckFile(principal, deps, slate, row, format, deadline))
     try {
-      return await deliverExport(principal, deps, slate, made, format)
+      return await deliverExport(principal, deps, slate, made, format, access?.cameBy)
     } catch (error) {
       throw exportProblem(error)
     }

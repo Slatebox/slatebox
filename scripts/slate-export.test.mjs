@@ -23,7 +23,7 @@ import { resolveRef } from '../web/app/server/actions/schema.mjs'
 import { createIdempotencyStore } from '../web/app/server/actions/idempotency.mjs'
 import { principalFromToken, principalFromVisitor } from '../web/app/server/actions/principal.mjs'
 import { createApiTokenService } from '../web/app/server/api-token-core.mjs'
-import { createExportFiles, EXPORT_FILE_TTL_MS, exportParentActive, hashTicket, MAX_LIVE_FILES, mountExportFiles } from '../web/app/server/actions/export-files.mjs'
+import { createExportFiles, exportCanRead, EXPORT_FILE_TTL_MS, exportParentActive, hashTicket, MAX_LIVE_FILES, mountExportFiles } from '../web/app/server/actions/export-files.mjs'
 import { diagramFile, makeSlateFile, runExport } from '../web/app/server/actions/slate-export.mjs'
 import { infographicDrawing } from '../web/app/server/actions/infographics/export.mjs'
 import { slatePicture } from '../web/app/server/common/slate-picture.mjs'
@@ -406,6 +406,47 @@ test('the download address works for 15 minutes, then is gone', async () => {
   now = EXPORT_FILE_TTL_MS
   assert.equal(await files.get(ticket, 'a_Plan1.pdf'), null)
   await assert.rejects(files.put({ userId: 'owner', shareId: 'Plan1', fileName: '../x.pdf', mimeType: 'application/pdf', bytes: new Uint8Array(1) }))
+})
+
+// Ask Slatebox's Download card is offered to whoever edits the slate; someone who edits by a link was refused (2026-12-27).
+test('a person who edits by a link gets the file they are offered, until the link is off; a view link, a comment link and a token get nothing by it', async () => {
+  const doors = new Map([['edit-key', 'EDIT'], ['comment-key', 'COMMENT'], ['view-key', 'READ']])
+  const open = async (address, userId) => (userId === 'visitor' && doors.has(address) ? { slate: world.slates[0], canRead: true, canEdit: doors.get(address) === 'EDIT' } : null)
+  const named = async (userId, shareId) => (await world.service.authorizeTokenForSlate({ _id: null, userId, name: null }, shareId, false)).authorized
+  const files = createExportFiles({
+    collection: world.fileRows, now: () => 10_000,
+    canRead: exportCanRead({ named, edits: async (userId, address, shareId) => { const found = await open(address, userId); return found?.canEdit && found.slate.shareId === shareId } }),
+  })
+  const registry = createAppRegistry({ deps: { ...world.deps, exportFiles: files, resolveSlateForUser: open }, now: () => 3000, idempotency: createIdempotencyStore({ collection: memoryDriverCollection(), now: () => 3000 }) })
+  const visitor = { kind: 'person', userId: 'visitor', scopes: ['slates:read'] }
+  const ask = async (shareId, principal = visitor) => (await registry.run(principal, 'exports.slate', { shareId, format: 'drawio' })).body
+  const taken = async (made) => files.get(new URL(made.url).pathname.split('/').at(-2), made.fileName)
+
+  const made = await ask('edit-key')
+  assert.equal(made.shareId, 'Plan1')
+  assert.ok((await taken(made))?.bytes.length > 0, 'the button gives the file')
+  for (const key of ['comment-key', 'view-key', 'no-such-key']) await assert.rejects(ask(key), /Slate not found or unavailable/, key)
+  await assert.rejects(ask('edit-key', { kind: 'agent', tokenId: 't', userId: 'visitor', scopes: ['slates:read'] }), /Slate not found or unavailable/, 'a token carries no link')
+  doors.set('edit-key', 'READ')
+  assert.equal(await taken(made), null, 'the link only views now: its file is gone with it')
+  doors.set('edit-key', 'EDIT')
+  assert.ok(await taken(made))
+  doors.clear()
+  assert.equal(await taken(made), null, 'the link is off')
+  // the owner's file never asks a link
+  const own = await ask('Plan1', { kind: 'person', userId: 'owner', scopes: ['slates:read'] })
+  assert.ok((await taken(own))?.bytes.length > 0)
+})
+
+test('mount.js gives the download door both rules, and every maker of a file asks the one that knows a link', () => {
+  const read = (path) => readFileSync(new URL(`../web/app/server/actions/${path}`, import.meta.url), 'utf8')
+  const mount = read('mount.js'), door = mount.slice(mount.indexOf('const exportFiles = createExportFiles('), mount.indexOf('const RateWindows'))
+  assert.match(door, /canRead: exportCanRead\(\{\s+named:[^\n]*authorizeTokenForSlate[^\n]*\n\s+edits:[^\n]*resolvePresentationSlate\(address, userId, true\)[^\n]*canEdit/)
+  for (const path of ['slate-export.mjs', 'presentations.mjs', 'infographics/export.mjs', 'solids/export.mjs', 'solids/picture.mjs']) {
+    const source = read(path), makes = source.match(/await deliverExport\(/g).length
+    assert.equal(source.match(/access\?\.cameBy\)/g)?.length, makes, `${path}: each file it keeps knows the address it was asked by`)
+    assert.match(source, path.startsWith('solids/') ? /load: loadSlateForCaller\(false\),/ : /load: loadSlateForFile,/, path)
+  }
 })
 
 test('export_presentation: the caller\'s latest deck as a 16:9 PDF; no deck is a clear not-found', async (t) => {
