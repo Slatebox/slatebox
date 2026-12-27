@@ -32,6 +32,18 @@ test('on a phone the zoom buttons and Undo lie along the foot of a slate that ha
   const at = css.indexOf(rules[0]); assert.match(css.slice(0, at).match(/@media[^{]*\{(?![\s\S]*@media)/)[0], /max-width:599\.95px/)
 })
 
+test('under 390 px Fit gives its place in that row to who is here, with the 3D button in the row too', async () => {
+  const { JSDOM } = await import('jsdom'), rule = ui('common/main.css').match(/@media\(max-width:389\.95px\)\{(#slateCanvas\[data-has-page\] \.slatebox-zoom-slider[^{]*)\{display:none!important\}\}/)?.[1]
+  assert.ok(rule)
+  // the row as the engine makes it on a phone (ZoomSlider.ts); 3D's part comes after it (SolidButton.jsx)
+  const row = '<button>+</button><span class="slatebox-zoom-label">100%</span><button>−</button><div aria-hidden="true"></div><button>⤢</button>'
+  for (const solid of ['', '<div class="sb-solid-switch" data-phone=""><button>3D</button></div>']) {
+    const { document } = new JSDOM(`<div id="slateCanvas" data-has-page=""><div class="slatebox-zoom-slider">${row}${solid}</div></div>`).window
+    assert.deepEqual([...document.querySelectorAll('button')].filter((one) => one.matches(rule)).map((one) => one.textContent), ['⤢'], solid ? 'with 3D' : 'without 3D')
+    assert.ok(document.querySelector('[aria-hidden]').matches(rule), 'and the line beside it')
+  }
+})
+
 test('words on a page are told from a note, a page, a photo and a drawing', () => {
   const words = { id: 'a', pageId: 'p', text: 'Wren' }
   assert.equal(wordsOnPage([words, { ...words, id: 'b' }]), true)

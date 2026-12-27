@@ -270,7 +270,7 @@ body[data-choosing] .sb-style-anchor{display:none}
   body[data-has-page] [data-agents-empty]+span{display:none}
   /* The photo card stands where what the agent added is told: that comes back when the photo is done with. */
   body:has([data-photo-card=top]) [data-made-told]{display:none}}
-@media(max-width:389.95px){#slateCanvas[data-has-page] .slatebox-zoom-slider>:is(button:last-child,[aria-hidden]){display:none!important}}
+@media(max-width:389.95px){#slateCanvas[data-has-page] .slatebox-zoom-slider>:is(button:last-of-type,[aria-hidden]){display:none!important}}
 @media(max-width:340px){#slateCanvas[data-has-page] :is(.slatebox-zoom-slider,.sb-undo-redo) button{width:40px!important;min-width:40px!important;height:40px!important}body[data-has-page] [data-corner-presence]>span[aria-hidden]{display:none}}
 /* The gray line the first designs had round a light page (api/common/design/page-edge.mjs) is not drawn. */
 [data-node-id^="design-page"]>svg>[data-node-background-path][stroke="#d5d9de"][stroke-width="1"]{stroke:none}
