@@ -90,12 +90,28 @@ test('every font of the studio draws its own letters, in every script it writes,
   }
 })
 
+test('a letter no file of a font holds is borrowed, whatever its list of letters says: no empty box and no gap in a name', () => {
+  let borrowed = 0
+  for (const font of STUDIO) {
+    const files = filesOf(font), boxes = files.map((file) => commands(file.getGlyph(0).path))
+    for (const ch of 'łżřůğışșțễịậộửỆ') {
+      if (files.some((file) => file.hasGlyphForCodePoint(ch.codePointAt(0)))) continue
+      const { d } = inkOf(ch, { family: font.name })
+      assert.ok(d, `${font.name}: ${ch} is drawn`)
+      for (const box of boxes) if (box) assert.notEqual(own(d), box, `${font.name}: ${ch} is not the empty box`)
+      borrowed += 1
+    }
+  }
+  assert.ok(borrowed > 100, String(borrowed))
+})
+
 test('a letter a font lacks is borrowed from a plain font, and stands in the line', () => {
   const line = 'Γειά σου Κόσμε'
   assert.ok(inkOf(line, { family: 'Great Vibes' }).d.length > 1000)
   assert.equal(own(inkOf(line, { family: 'Great Vibes' }).d), own(inkOf(line, { family: 'Roboto' }).d))
   assert.deepEqual(inkOf(line, { family: 'Great Vibes' }).missing, [])
   assert.deepEqual(inkOf('Łódź', {}).missing, [])
+  for (const ch of 'ıœŒ') for (const weight of [400, 700]) assert.ok(inkOf(ch, { weight }).d, `${ch} is drawn, not left to another font`)
 })
 
 test('a font of many weights is drawn at the note\'s own, and one with no bold or italic is thickened or leaned as a page does', async () => {

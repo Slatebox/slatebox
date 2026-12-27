@@ -35,7 +35,7 @@ const MONO = /courier|mono|consolas|menlo/i
 // The @fontsource files a character may be in, the likeliest first.
 const subsetOf = (code) => {
   if (code < 0x100 || (code >= 0x2000 && code <= 0x206f) || code === 0x20ac || code === 0x2122) return ['latin', 'latin-ext']
-  if (code < 0x250 || (code >= 0x1e00 && code <= 0x1eff)) return ['latin-ext', 'vietnamese']
+  if (code < 0x250 || (code >= 0x1e00 && code <= 0x1eff)) return ['latin-ext', 'latin', 'vietnamese'] // (ı and œ stand in the plain file)
   if (code >= 0x370 && code < 0x400) return ['greek']
   if (code >= 0x400 && code < 0x530) return ['cyrillic', 'cyrillic-ext']
   if (code >= 0x900 && code < 0x980) return ['devanagari']
@@ -155,8 +155,8 @@ function faceFor(family, weight, italic) {
           for (const face of near) {
             if (!covers(face, code)) continue
             const font = open(join(dir, face.file), face.max > face.min ? Math.min(face.max, Math.max(face.min, weight)) : null)
-            // (a font in one file names no letters of its own: the file says which it has)
-            if (face.ranges.length ? font : font?.hasGlyphForCodePoint(code)) return font
+            // (the file says which letters it has: its list names whole ranges, and a font may lack some of one)
+            if (font?.hasGlyphForCodePoint(code)) return font
           }
           return null
         },
