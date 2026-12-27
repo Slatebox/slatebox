@@ -50,7 +50,7 @@ import { singleton } from '../singleton'
 import { departedHolds } from '../roster/departed-meteor.js'
 import { classCopyMark } from '../classroom/outside-search-meteor.js'
 import { addRemovalHooks } from '../removal-hooks.mjs'
-import { createNeverArrived } from './never-arrived.mjs'
+import { createSlatelessRows } from './slateless-rows.mjs'
 
 const TeamImports = new Mongo.Collection('teamImports')
 const TeamImportMap = new Mongo.Collection('teamImportMap')
@@ -82,9 +82,9 @@ const db = {
   ltiPlatforms: Organizations.rawDatabase().collection('ltiPlatforms'),
 }
 
-// A team or an account that ends takes along what an older import kept of slates that never came.
-const neverArrived = createNeverArrived({ db: { ...db, slateTrash: Organizations.rawDatabase().collection('slateTrash'), deletedSlates: Organizations.rawDatabase().collection('deletedSlates') } })
-addRemovalHooks({ teamRemoved: neverArrived.teamGone, accountRemoved: (userId) => neverArrived.accountGone(userId) })
+// A team or an account that ends takes along its rows of slates that aren't there.
+const slatelessRows = createSlatelessRows({ db: { ...db, slateTrash: Organizations.rawDatabase().collection('slateTrash'), deletedSlates: Organizations.rawDatabase().collection('deletedSlates') } })
+addRemovalHooks({ teamRemoved: slatelessRows.teamGone, accountRemoved: (userId) => slatelessRows.accountGone(userId) })
 
 // Uploads live in the file store: the S3 bucket when one is set, else the database (fileStore.js).
 const cloudUrl = () => storedFileBase()
@@ -140,6 +140,7 @@ const importer = createTeamImporter({
   joining: namedAccess.membershipStarting,
   db,
   home: () => Meteor.settings.public.baseUrl || Meteor.absoluteUrl(),
+  embeds: Meteor.settings.public.env === 'selfhost',
   newId: () => Random.id(),
   newShareId: generateSlateShareId,
   newAccessKey: generateSlateShareId,

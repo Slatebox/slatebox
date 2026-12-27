@@ -162,7 +162,11 @@ The file is treated as hostile.
     both slates.
   - Links between imported slates open them on this server, and links to imported files its own copies.
     A link to a slate that was left out keeps its address, so it opens the slate on the server it came
-    from. Links to other sites stay as they are.
+    from. This holds for a slate's canvas, presentation and embed address, wherever it stands: a note's
+    link or words, a board's card, a comment, a presentation, a version. Links to other sites stay as
+    they are. So does a link made in the Share window: its key isn't in the file, so it opens the slate
+    on the server it came from. A file that doesn't say which server that was changes no link, and the
+    report says so.
   - Versions are read as slates: the ids and links inside them are rewritten, and each names its
     new slate and share address. Restoring a version keeps the open slate's own id and share
     address.

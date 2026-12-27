@@ -44,7 +44,7 @@ import { encodeUseKeys } from '../methods/ai/connection-store.mjs'
 import { USE_KEYS } from '../methods/ai/connections.mjs'
 import { leftOut, listedFields, listedSlate } from './fields.mjs'
 import { originalOf, pictureOnly, withOriginal } from '../../imports/api/common/design/cutout-address.mjs'
-import { LIMITS, MAY_HOLD_STUDENTS, SECTIONS, UPDATE_THIS_SERVER, contentHash, gradedBoards, holdsBrokenBoard, matchesContentHash, mapStrings, mayBeStudent, nameIn, replaceUrls, switchRulesOff } from './format.mjs'
+import { ANY_CASE_URL, LIMITS, MAY_HOLD_STUDENTS, SECTIONS, UPDATE_THIS_SERVER, contentHash, gradedBoards, holdsBrokenBoard, matchesContentHash, mapStrings, mayBeStudent, nameIn, replaceUrls, switchRulesOff } from './format.mjs'
 import { SETTING_TYPES, plainSetting } from '../../imports/api/common/team-style.mjs'
 import { DrawingUnreadable, drawingsLeft, newReading, plainDeckInTurns, plainSetInTurns, plainValueInTurns } from '../common/plain-stored.mjs'
 import { LEFT_OUT, leftOutOf } from '../../imports/api/common/left-out.mjs'
@@ -113,8 +113,11 @@ export function isPublicEndpoint(baseUrl) {
 }
 
 const originOf = (address) => {
-  try { return new URL(address).origin } catch { return null }
+  try { return /^https?:$/.test(new URL(address).protocol) ? new URL(address).origin : null } catch { return null }
 }
+// A slate's page: its canvas, its presentation or its embed, with whatever follows; a path alone is on the server it stands on.
+const SLATE_ADDRESS = /^(https?:\/\/[^/?#]+)?\/(canvas|present|embed)\/([A-Za-z0-9_-]{1,80})(?=$|[/?#.,;:!*\]}|])/i
+const NO_SOURCE = "The file doesn't say which server it came from, so links between its slates keep their old addresses."
 
 // How long to wait before a file is tried again when the server was too busy to read it.
 const FILE_RETRY_MS = [2000, 10_000, 30_000]
@@ -124,6 +127,7 @@ const FILE_RETRY_MS = [2000, 10_000, 30_000]
  *     presentations, presentationChats, slateAccess, orgSettings, providerKeys, aiChoices,
  *     imports, importMap }
  * home(): this server's own address (https://host), which links between the imported slates get.
+ * embeds: whether this server draws /embed/<slate> pages (a self-hosted one does; Cloud plays the same presentation at /present).
  * createSlate(row, actor): stores a new slate (the save core's create).
  * classifyFile(bytes, ext) → { body, ext, type } | null. storeFile({ body, ext, type, ownerUserId })
  * → { url, key }. deleteFile(key).
@@ -141,6 +145,7 @@ const FILE_RETRY_MS = [2000, 10_000, 30_000]
 export function createTeamImporter({
   db,
   home,
+  embeds = false,
   newId,
   newShareId,
   newAccessKey,
@@ -221,7 +226,7 @@ export function createTeamImporter({
       leftOut: [],
     }
     // Said once, however many pictures or drawings of the archive could not be kept.
-    const tell = (refused) => { if (leftOutOf(refused)) report.warnings = [LEFT_OUT] }
+    const tell = (refused) => { if (leftOutOf(refused)) report.warnings = [...new Set([...(report.warnings || []), LEFT_OUT])] }
     // A value read by one of plain-stored.mjs's readers, and what it left out told.
     const reading = async (reader) => {
       const read = newReading()
@@ -262,48 +267,63 @@ export function createTeamImporter({
       if (!from || (!at && !fileUrls.has(from))) return at
       return withOriginal(at ?? url, fileUrls.get(from) ?? from) ?? at
     }
+    // An address of a slate of this archive on the server it came from (its canvas, presentation or embed) is one here now. Every
+    // other address stays, and all of them when the archive doesn't say which server that was.
+    const linked = new Map() // an address written here -> { was, shareId, page }: what it was (the first of two spellings of one place), and what it opens
+    const decks = new Set() // the new share ids of slates that have a presentation here
+    const opensHere = (address) => {
+      const at = SLATE_ADDRESS.exec(address)
+      if (!at || !shareIds.has(at[3])) return undefined
+      const from = originOf(head?.source?.instance)
+      if (!from) {
+        if (at[1] === undefined) return undefined
+        if (!report.warnings?.includes(NO_SOURCE)) report.warnings = [...(report.warnings || []), NO_SOURCE]
+        return undefined
+      }
+      if (at[1] !== undefined && originOf(at[1]) !== from) return undefined
+      const shareId = shareIds.get(at[3])
+      const asked = at[2].toLowerCase()
+      const page = asked === 'embed' && !embeds ? 'present' : asked
+      const here = `${at[1] === undefined ? '' : originOf(home())}/${page}/${shareId}${address.slice(at[0].length)}`
+      if (!linked.has(here)) linked.set(here, { was: at[1] === undefined ? from + address : address, shareId, page })
+      report.links.rewritten += 1
+      return here
+    }
     const rewrite = (value) =>
       mapStrings(value, (text) => {
         if (ids.has(text)) return ids.get(text)
+        if (text.startsWith('/')) return opensHere(text) ?? text
         return replaceUrls(text, (url) => {
           const moved = movedFile(url)
           if (moved) {
             report.links.rewritten += 1
             return moved
           }
-          // a slate of this archive, at the address of the server it came from: it is opened here now
-          const canvas = /^(https?:\/\/[^/?#]+)\/canvas\/([A-Za-z0-9_-]{1,80})(?=$|[/?#])/i.exec(url)
-          if (canvas && shareIds.has(canvas[2]) && originOf(canvas[1]) === originOf(head?.source?.instance)) {
-            const shareId = shareIds.get(canvas[2])
-            const here = `${originOf(home())}/canvas/${shareId}${url.slice(canvas[0].length)}`
-            linked.set(here, { url, shareId })
-            report.links.rewritten += 1
-            return here
-          }
-          return undefined
-        })
+          return opensHere(url)
+        }, ANY_CASE_URL)
       })
     // Which slates came is known at the end. A link to one that was left out is again what it was: it opens the copy on the
     // server it came from. A slate under one that was left out stands on its own.
-    const linked = new Map() // an address written here -> { url, shareId }: what it was, and the slate it opens
     const unlinkLeftOut = async () => {
       const from = originOf(head?.source?.instance)
       const gone = new Map([...shareIds].filter(([, shareId]) => !arrived.has(shareId)).map(([was, shareId]) => [shareId, was]))
-      if (!gone.size) return
+      const dead = (link) => Boolean(link) && (gone.has(link.shareId) || (link.page !== 'canvas' && !decks.has(link.shareId)))
+      const names = [...new Set([...gone.keys(), ...[...linked.values()].filter(dead).map((link) => link.shareId)])]
+      if (!names.length) return
+      const wasAt = (address) => {
+        const link = linked.get(address)
+        if (!dead(link)) return undefined
+        report.links.rewritten -= 1
+        return link.was
+      }
       const back = (value, depth = 0) => {
         if (depth > 80) return value
-        if (typeof value === 'string') return replaceUrls(value, (url) => {
-          const link = linked.get(url)
-          if (!link || !gone.has(link.shareId)) return undefined
-          report.links.rewritten -= 1
-          return link.url
-        })
+        if (typeof value === 'string') return value.startsWith('/') ? wasAt(value) ?? value : replaceUrls(value, wasAt, ANY_CASE_URL)
         if (Array.isArray(value)) return value.map((item) => back(item, depth + 1))
         if (!isPlain(value)) return value
         if (value.type === 'externalSlate' && gone.has(value.data)) return { ...value, type: 'url', data: from ? `${from}/canvas/${gone.get(value.data)}` : '', ...(!from && { show: false }) }
         return Object.fromEntries(Object.entries(value).filter(([key, item]) => !(key === 'up' && isPlain(item) && gone.has(item.shareId))).map(([key, item]) => [key, back(item, depth + 1)]))
       }
-      const names = [...gone.keys()]
       for (const name of ['slates', 'snapshots', 'comments', 'presentations', 'presentationChats', 'orgSettings', ...(db.libraryItems ? ['libraryItems'] : [])]) {
         for await (const row of db[name].find({ teamImportId: importId })) {
           const set = {}
@@ -541,6 +561,7 @@ export function createTeamImporter({
           importedVisibility: { isPublic: d.isPublic === true, isPublished: d.isPublished === true },
           teamImportId: importId,
         })
+        decks.add(shareIds.get(d.slateShareId))
         count('presentations')
       },
       async presentationChats(d) {

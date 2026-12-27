@@ -266,7 +266,9 @@ export function gradedBoards(slate) {
 }
 
 const URL_PATTERN = /https?:\/\/[^\s"'<>()\\]+/g
-export const replaceUrls = (text, fn) => (text.includes('://') ? text.replace(URL_PATTERN, (url) => fn(url) ?? url) : text)
+export const replaceUrls = (text, fn, pattern = URL_PATTERN) => (text.includes('://') ? text.replace(pattern, (url) => fn(url) ?? url) : text)
+// Every address in the words, however its scheme is written. Never for a content hash: older servers don't read these there.
+export const ANY_CASE_URL = /https?:\/\/[^\s"'<>()\\]+/gi
 export function urlsIn(value, found = new Set()) {
   mapStrings(value, (text) => {
     if (text.includes('://')) for (const match of text.matchAll(URL_PATTERN)) found.add(match[0])
