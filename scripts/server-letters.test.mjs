@@ -14,7 +14,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { breaksOf, familiesOf, hanLanguage, inColor, isFromRight, languageOf, lettersOf, mayRunWide, widthOfLetters } from '../web/app/server/common/letters.mjs'
 import { renderInChild, renderSvgToPng } from '../web/app/server/common/render-svg.mjs'
-import { fontEnv, holderOf, rangesOf, serverLetters } from '../web/app/server/common/server-letters.mjs'
+import { fontEnv, holderOf, rangesOf, rangeSteps, serverLetters } from '../web/app/server/common/server-letters.mjs'
 import { exportDeckFile, exportSlateFile, shownLetters } from '../web/app/server/common/slate-export.mjs'
 import { signedOffPicture, slateSvg as signedOffSvg, wrapText } from '../web/app/server/attestations/render.mjs'
 import { labelLacks, lettersNote, noteSvg, slateSvg } from '../web/app/server/common/slate-export-svg.mjs'
@@ -59,6 +59,8 @@ test('lines of a language written without spaces break between letters, a closin
 test('the letters a server holds, from fontconfig\'s own list', async () => {
   const list = 'Noto Sans\t20-7e a0-17f\nNoto Sans Thai\te01-e3a e3f-e5b\nLastResort\t0-10ffff\n.LastResort\t0-10ffff\nNoto Color Emoji\t23 1f680 200d fe0f\nodd line\n\n'
   assert.deepEqual(rangesOf(list), [[0x20, 0x7e], [0xa0, 0x17f], [0x200d, 0x200d], [0xe01, 0xe3a], [0xe3f, 0xe5b], [0xfe0f, 0xfe0f], [0x1f680, 0x1f680]].sort((a, b) => a[0] - b[0]))
+  // (a machine with hundreds of fonts: other requests have their turn between two of them)
+  assert.ok([...rangeSteps(list)].length >= list.trim().split('\n').filter((line) => !/last ?resort/i.test(line)).length)
   const holds = holderOf(rangesOf(list))
   assert.deepEqual(['a', 'ก', '🚀', '🚀\ufe0f', '計', 'น้ำ', '👩‍🚀'].map(holds), [true, true, true, true, false, true, false])
   assert.equal(holderOf([])('a'), false)

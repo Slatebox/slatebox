@@ -3,32 +3,37 @@
 // Hebrew, Thai, the scripts of India and more, emoji and signs (scripts/letters); another server may hold fewer, or
 // more, so it is asked: fontconfig's fc-list says it once, from its cache, and no font file is opened here.
 import { spawn } from 'node:child_process'
+import { finish } from '../../imports/api/common/steps.mjs'
 import { UNSEEN } from './letters.mjs'
+import { inTurns } from './turns.mjs'
 
 /** Where fontconfig is told to look, when it is told: the renderer and the question asked here must agree. */
 export const fontEnv = (env = process.env) => Object.fromEntries(['FONTCONFIG_FILE', 'FONTCONFIG_PATH', 'PANGOCAIRO_BACKEND'].filter((name) => env[name]).map((name) => [name, env[name]]))
 
-/** The ranges of fc-list's lines ("family\tranges", each range hexadecimal), in order, joined: [[from, to]]. */
-export function rangesOf(list) {
-  const ranges = []
-  for (const line of String(list).split('\n')) {
-    const [family, charset = ''] = line.split('\t')
+const LAST = 0x10ffff
+/** The ranges of fc-list's lines ("family\tranges", each range hexadecimal), in order, joined: [[from, to]]. As steps (steps.mjs): a machine with hundreds of fonts sends megabytes. */
+export function* rangeSteps(list) {
+  const held = new Uint8Array(LAST + 2), text = String(list)
+  for (let start = 0; start <= text.length;) {
+    const end = text.indexOf('\n', start) < 0 ? text.length : text.indexOf('\n', start), [family, charset = ''] = text.slice(start, end).split('\t')
+    start = end + 1
     // A font of empty boxes that stands in for every letter there is.
     if (/last ?resort/i.test(family)) continue
     for (const part of charset.split(' ')) {
       const [from, to = from] = part.split('-').map((code) => parseInt(code, 16))
-      if (Number.isFinite(from) && Number.isFinite(to)) ranges.push([from, to])
+      if (from >= 0 && to <= LAST) held.fill(1, from, to + 1)
     }
+    yield
   }
-  ranges.sort((a, b) => a[0] - b[0])
   const joined = []
-  for (const [from, to] of ranges) {
-    const last = joined.at(-1)
-    if (last && from <= last[1] + 1) last[1] = Math.max(last[1], to)
-    else joined.push([from, to])
+  for (let from = held.indexOf(1); from >= 0;) {
+    const to = held.indexOf(0, from)
+    joined.push([from, to - 1])
+    from = held.indexOf(1, to)
   }
   return joined
 }
+export const rangesOf = (list) => finish(rangeSteps(list))
 
 /** A letter (one of lettersOf) is held when every part of it that shows is in the ranges. */
 export function holderOf(ranges) {
@@ -68,8 +73,8 @@ let asked = null
  * (no fontconfig) is taken to hold none, so its pictures still name what they may lack.
  */
 export function serverLetters({ command = 'fc-list' } = {}) {
-  asked ??= ask(command).then((list) => {
-    if (list !== null) return holderOf(rangesOf(list))
+  asked ??= ask(command).then(async (list) => {
+    if (list !== null) return holderOf(await inTurns(rangeSteps(list)))
     asked = null
     return NONE
   })

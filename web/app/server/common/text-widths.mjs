@@ -54,10 +54,12 @@ function readCell({ data, width, height }, { x, y, wide, one }) {
 
 /** Measures what was asked. render(svg, { width, height }): its dots, { data, width, height }. What cannot be drawn stays unknown. */
 export async function measure({ asked, known }, render, pause = async () => {}) {
-  const waiting = [...asked].map(([key, one]) => {
-    const letters = lettersOf(one.text)
-    return { key, one: { ...one, color: letters.some(inColor) }, wide: Math.ceil(widthOfLetters(one.text) * SIZE * 1.4 + 40) }
-  }).filter(({ wide }) => wide <= WIDEST)
+  const waiting = []
+  for (const [key, one] of asked) {
+    const wide = Math.ceil(widthOfLetters(one.text) * SIZE * 1.4 + 40)
+    if (wide <= WIDEST) waiting.push({ key, one: { ...one, color: lettersOf(one.text).some(inColor) }, wide })
+    await pause()
+  }
   const sheets = []
   for (const cell of [...waiting].sort((a, b) => a.wide - b.wide)) {
     let sheet = sheets.at(-1)

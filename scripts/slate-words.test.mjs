@@ -18,6 +18,7 @@ import { around, barsOf, markAddresses, seenIn, wordTurns } from '../web/app/imp
 import { COUNT, covered, coveredParts, LINES, SAID, told, wordsOf } from './fixtures/design-pdf/covered.mjs'
 import * as PAGES from './fixtures/design-pdf/pages.mjs'
 import { readPdf } from './pdf-words-read.mjs'
+import { measure, styleOf, textWidths } from '../web/app/server/common/text-widths.mjs'
 
 const sharp = createRequire(new URL('../web/app/package.json', import.meta.url))('sharp')
 const SHOTS = process.env.SLATEBOX_SHOTS || ''
@@ -272,6 +273,13 @@ test('cut into sheets, a covered letter is in none of them, only the sheet with 
   const half = await made('sheets-half', { options: { name: 'S' }, nodes: [...nodes, card(run.x + run.letters()[0].to * run.width * 0.45, run.width)] }, { layout: 'tiled', paper: 'letter' })
   assert.deepEqual(half.warnings, ['Some words on page 2 are part of the picture: they cannot be selected, searched or read aloud.'])
   assert.ok(!half.read.some((page) => said(page).includes('H')))
+})
+test('words measured with the server\'s own fonts: others have their turn after each of them', async () => {
+  const widths = textWidths(), type = styleOf({ family: 'Roboto', weight: 400, italic: false, around: () => '' }, 'สวน')
+  for (let i = 0; i < 500; i += 1) widths.ask(type, `สวน${i}`)
+  let turns = 0, before = 0
+  await measure(widths, async () => { before ||= turns; throw new Error('not drawn here') }, async () => { turns += 1 })
+  assert.equal(before, 500)
 })
 test('a PDF that took more than 20 seconds says so, with its words or without; one that took less says nothing', async () => {
   const { renderSvgToPng } = await import('../web/app/server/common/render-svg.mjs'), picture = await slatePicture(slateOf(PAGES.resume.slate))
