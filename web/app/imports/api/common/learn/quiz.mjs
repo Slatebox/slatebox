@@ -16,6 +16,9 @@ export const QUIZ_TYPES = Object.freeze(['single', 'multi', 'truefalse', 'order'
 const slug = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 const plain = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 
+// By lot, so that two chips of the same words do not say which was written first.
+const drawn = (ids) => ids.map((id) => [Math.random(), id]).sort(([a], [b]) => a - b).map(([, id]) => id)
+
 /** The keyRef a question's answer is kept under when the edit names none. */
 export const keyRefFor = (qid) => ('k-' + String(qid)).slice(0, 64)
 
@@ -146,7 +149,7 @@ export function buildQuizBoard({ title, mode = 'practice', questions, by = 'Slat
     behaviour: { version: 1, rev: 1, rules: [{ id: 'rule-1', kind: 'answer', on: true, severity: 'warn', set: { by: String(by).slice(0, 80), at, via: 'exec' }, questions: rules }] },
   }
   // (named here by their place, first to last: nobody is given them so)
-  return opaqueChips(workshop, keys)
+  return opaqueChips(workshop, keys, drawn)
 }
 
 /** "3 of 4". */

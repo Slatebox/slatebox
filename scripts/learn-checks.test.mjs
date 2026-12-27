@@ -74,6 +74,9 @@ test('a chip of an order or match question says nothing of the answer: not by it
   const twice = buildQuizBoard({ title: 'Check', questions: [{ type: 'match', prompt: 'Match each.', targets, pairs: [{ item: 'Lab', target: 'OpenAI' }, { item: 'Lab', target: 'Google' }] }] })
   assert.equal(new Set(twice.workshop.cards.map((card) => card.id)).size, 2)
   assert.deepEqual(Object.values(twice.keys['k-q1'].pairs).sort(), ['c1', 'c2'])
+  // whose names do not say either which of the two comes first
+  const firsts = new Set(Array.from({ length: 64 }, () => buildQuizBoard({ title: 'Check', questions: [{ type: 'order', prompt: 'In turn.', items: ['Lab', 'Lab'] }] }).keys['k-q1'].order[0]))
+  assert.equal(firsts.size, 2)
 })
 
 test('splitAnswerKeys takes the answers out of add_rule and set_rule, and leaves everything else alone', () => {

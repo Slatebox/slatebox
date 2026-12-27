@@ -15,15 +15,16 @@ export function fingerprint(value) {
 /**
  * The questions whose chips' names or places could tell the answer (order, match), each with its chips under a name made of
  * their own words, never of their place: [{ stage, names: Map(id → name) }]. A chip named so already keeps its name.
+ * inTurn(ids): the order in which chips of the same words are numbered.
  */
-function namedStages(workshop) {
+function namedStages(workshop, inTurn) {
   const answer = (workshop?.behaviour?.rules || []).find((rule) => rule.kind === 'answer'), cardOf = new Map((workshop?.cards || []).map((card) => [card.id, card]))
   return (workshop?.quiz?.questions || []).flatMap((stage) => {
     const type = answer?.questions?.find((question) => question.qid === stage.qid)?.type
     // (a board read without its cards has nothing to name them by)
     if ((type !== 'order' && type !== 'match') || !stage.cards?.every((id) => cardOf.has(id))) return []
     const own = new Set(stage.cards), used = new Set([...cardOf.keys()].filter((id) => !own.has(id))), names = new Map()
-    for (const id of stage.cards) {
+    for (const id of inTurn(stage.cards)) {
       const base = `${stage.qid}-${fingerprint(`${type}:${String(cardOf.get(id).label || '').toLowerCase()}`)}`
       let name = base
       for (let n = 2; used.has(name); n++) name = `${base}x${n}`
@@ -37,10 +38,10 @@ function namedStages(workshop) {
 /**
  * An order or match question's chips under names that say nothing of the answer, and in the tray (and in their question) in
  * the order of those names, with the keys following them. The same objects when the board is so already. The same board gives
- * the same names.
+ * the same names; chips of the same words are numbered as they lie, or in the order inTurn puts their ids in.
  */
-export function opaqueChips(workshop, keys = {}) {
-  const named = namedStages(workshop)
+export function opaqueChips(workshop, keys = {}, inTurn = (ids) => ids) {
+  const named = namedStages(workshop, inTurn)
   const rename = new Map(named.flatMap(({ names }) => [...names]))
   const sorted = new Map(named.map(({ stage, names }) => [stage, [...names.values()].sort()]))
   const card = new Map((workshop?.cards || []).map((one) => [rename.get(one.id) ?? one.id, one]))
