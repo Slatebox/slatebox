@@ -97,7 +97,7 @@ test('a library course keeps the reasons for whoever starts it', async ({ browse
 
 test('a question on a line: a visitor is sent no marker of its author', async ({ browser }) => {
   const set = { by: 'own', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }
-  const line = (tried) => ({ version: 1, kind: 'axis', title: 'How many people live there?', axis: { scale: 'linear', min: 0, max: 90000, unit: 'people', tick: 10000, mode: 'estimate' }, lanes: [{ id: 'line', label: 'Your estimate' }, { id: 'side', label: 'Your number' }],
+  const line = (tried) => ({ version: 1, kind: 'axis', title: 'How many people live there?', axis: { scale: 'linear', min: 0, max: 90000, unit: 'number', tick: 10000, mode: 'estimate' }, lanes: [{ id: 'line', label: 'Your estimate' }, { id: 'side', label: 'Your number' }],
     cards: [{ id: 'guess', label: 'My number', ...(tried ? { laneId: 'line', at: 48151 } : { laneId: 'side' }) }],
     behaviour: { version: 1, rev: 1, rules: [{ id: 'a', kind: 'answer', on: true, severity: 'warn', set, questions: [{ qid: 'q', type: 'estimate', keyRef: 'k1' }] }] } })
   const quiz = await shared(browser, line(false), null, line(true)), context = await browser.newContext({ viewport: { width: 1440, height: 900 } }), view = await context.newPage()

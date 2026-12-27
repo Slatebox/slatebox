@@ -193,11 +193,12 @@ method[CONSTANTS.methods.slates.update] = async function updateSlate(sent) {
 method[CONSTANTS.methods.slates.open] = async function openSlates(opts) {
   const user = await Meteor.userAsync()
   let answer = await getSlatesForUser(opts, user, { inPage: true })
-  // A course's knowledge check: a page that takes it gets the slate without the notes its board keeps back, and changes
-  // nothing on it (learn/check-copy.mjs). opts.learn: the course it was opened from.
+  // Whoever only reads gets each quiz as everybody starts it, answered already or not, and whoever takes a knowledge check
+  // has it without the notes its board keeps back, and changes nothing on it (learn/check-copy.mjs). opts.learn: the course
+  // it was opened from.
   if (opts?.shareId && answer?.slateBase) {
     const { slate, copy } = await checkCopies.open(answer.slateBase, user, { canEdit: answer.accessLevel === 'EDIT', learn: text(opts.learn) })
-    if (copy) answer = { ...answer, slateBase: slate, checkCopy: copy, ...(copy.mayEdit && { accessLevel: 'COMMENT' }) }
+    answer = { ...answer, slateBase: slate, ...(copy && { checkCopy: copy }), ...(copy?.mayEdit && { accessLevel: 'COMMENT' }) }
   }
   // A page that has it open asks which of the values its live room drew an agent's edit had replaced (replaced-values.mjs):
   // the same rule for who may ask, and only what is stored now for an answer.

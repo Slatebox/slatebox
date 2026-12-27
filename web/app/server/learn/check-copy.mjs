@@ -49,13 +49,18 @@ function withoutSteps(slate) {
   const records = [slate.creative, ...Object.values(slate.boards || {})], tells = (board) => isGraded(board) || holdsExplanations(board)
   if (!records.some((record) => tells(record?.model?.workshop) || tells(record?.undo?.workshop))) return slate
   const quizzes = records.map((record) => record?.model?.workshop).filter(isGraded)
-  const kept = new Set(quizzes.flatMap(waitingOn))
+  const kept = new Set(quizzes.flatMap(waitingOn)), led = (line) => kept.has(line?.parentId) || kept.has(line?.childId)
+  // (a note that was a card once is kept with its lines, beside it and in it)
+  const withoutLines = (trade) => {
+    const own = trade?.note?.relationships
+    return { ...trade, ...(trade?.lines && { lines: trade.lines.filter((line) => !led(line)) }), ...(own?.associations?.some(led) && { note: { ...trade.note, relationships: { ...own, associations: own.associations.filter((line) => !led(line)) } } }) }
+  }
   const clean = (record) => {
     const { undo, trades, ...stays } = record ?? {}, leaves = undo && (tells(stays.model?.workshop) || tells(undo.workshop))
     const reasons = holdsExplanations(stays.model?.workshop), rest = reasons ? { ...stays, model: { ...stays.model, workshop: unexplainedBoard(stays.model.workshop) } } : stays
-    const said = Object.entries(trades ?? {}).filter(([, trade]) => kept.has(trade?.note?.options?.id) || trade?.lines?.some((line) => kept.has(line?.parentId) || kept.has(line?.childId)))
-    if (!leaves && !reasons && !said.length) return record
-    const left = Object.fromEntries(Object.entries(trades ?? {}).flatMap(([id, trade]) => (kept.has(trade?.note?.options?.id) ? [] : [[id, trade?.lines ? { ...trade, lines: trade.lines.filter((line) => !kept.has(line?.parentId) && !kept.has(line?.childId)) } : trade]])))
+    const said = Object.values(trades ?? {}).some((trade) => kept.has(trade?.note?.options?.id) || trade?.lines?.some(led) || trade?.note?.relationships?.associations?.some(led))
+    if (!leaves && !reasons && !said) return record
+    const left = Object.fromEntries(Object.entries(trades ?? {}).flatMap(([id, trade]) => (kept.has(trade?.note?.options?.id) ? [] : [[id, withoutLines(trade)]])))
     return { ...rest, ...(undo && !leaves && { undo }), ...(trades && { trades: left }) }
   }
   const creative = clean(slate.creative), boards = Object.entries(slate.boards || {}).map(([id, record]) => [id, clean(record)])

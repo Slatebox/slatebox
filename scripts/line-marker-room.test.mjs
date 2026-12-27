@@ -28,7 +28,7 @@ test('a marker dragged along its line is saved by its board and told to nobody i
   await page.evaluate(async () => {
     const [{ Slate }, { attachWorkshop }] = await Promise.all([import('slateboxjs'), import('slateboxjs/workshops/model'), import('slateboxjs/workshops/behaviour')])
     const set = { by: 'own', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }
-    const board = { version: 1, kind: 'axis', title: 'How many?', axis: { scale: 'linear', min: 0, max: 100, unit: 'people', tick: 10, mode: 'estimate' }, lanes: [{ id: 'line', label: 'Your estimate' }, { id: 'side', label: 'Your number' }],
+    const board = { version: 1, kind: 'axis', title: 'How many?', axis: { scale: 'linear', min: 0, max: 100, unit: 'number', tick: 10, mode: 'estimate' }, lanes: [{ id: 'line', label: 'Your estimate' }, { id: 'side', label: 'Your number' }],
       cards: [{ id: 'guess', label: 'My number', laneId: 'side' }], behaviour: { version: 1, rev: 1, rules: [{ id: 'a', kind: 'answer', on: true, severity: 'warn', set, questions: [{ qid: 'q', type: 'estimate', keyRef: 'k1' }] }] } }
     const slate = new Slate(document.getElementById('slate'), {})
     await slate.loadJSON(JSON.stringify({ options: {}, nodes: [{ options: { id: 'plain', text: 'A note', xPos: 0, yPos: 0, width: 200, height: 80 }, relationships: { associations: [] } }] }))
