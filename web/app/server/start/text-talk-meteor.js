@@ -21,7 +21,7 @@ export const textTalk = createTextTalk({
 // Said by the operator, it never changes and nothing is watched. Else a key added in Admin > AI counts from the next page
 // on, as fast as the other parts learn it (ai.surfaces.status).
 if (textTalkSaid(process.env, Meteor.settings) === null) {
-  const refresh = () => textTalk.refresh().catch((error) => console.error('[start] the talk switch', error?.message))
+  const refresh = () => textTalk.refresh().catch((error) => console.error("[start] the start conversation's switch", error?.message))
   Meteor.startup(() => {
     refresh()
     Meteor.setInterval(refresh, 5000) // per-pod: the public settings of the pages this server sends
