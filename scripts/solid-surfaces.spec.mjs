@@ -56,6 +56,27 @@ const apart = (page, one, two) => page.evaluate(async (both) => {
   for (let i = 0; i < a.length; i += 4) if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > 12) far++
   return far / (a.length / 4)
 }, [one.toString('base64'), two.toString('base64')])
+/**
+ * The share of two pictures that is not the same, for a note that may lie a part of a pixel elsewhere in one of them (its edges
+ * and letters are drawn a little differently then): a pixel is another one only if it is more than 12 outside the darkest and
+ * brightest of the nine round it in the other picture, in any color. Asked both ways; the larger share.
+ */
+const unlike = (page, one, two) => page.evaluate(async (both) => {
+  const [a, b] = await Promise.all(both.map(async (data) => { const image = new Image(); image.src = `data:image/png;base64,${data}`; await image.decode(); const c = document.createElement('canvas'); c.width = image.width; c.height = image.height; const pen = c.getContext('2d'); pen.drawImage(image, 0, 0); return pen.getImageData(0, 0, c.width, c.height) }))
+  const { width, height } = a
+  if (b.width !== width || b.height !== height) throw new Error('two pictures of one size are wanted')
+  const outside = (of, round) => {
+    let far = 0
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) for (let i = 0; i < 3; i++) {
+      let [low, high] = [255, 0]
+      for (let v = Math.max(0, y - 1); v <= Math.min(height - 1, y + 1); v++) for (let u = Math.max(0, x - 1); u <= Math.min(width - 1, x + 1); u++) { const seen = round.data[4 * (v * width + u) + i]; low = Math.min(low, seen); high = Math.max(high, seen) }
+      const is = of.data[4 * (y * width + x) + i]
+      if (is < low - 12 || is > high + 12) { far++; break }
+    }
+    return far / (width * height)
+  }
+  return Math.max(outside(a, b), outside(b, a))
+}, [one.toString('base64'), two.toString('base64')])
 
 test('what draws surfaces is heard being fetched where a note has one, so that a slate without any can be held to not asking', async ({ browser }) => {
   const { asked, errors, end } = await open(browser, SIZES[0], [...NODES(), n('Lamp', 660, 215, 160, 160, { solidForm: 'glow' })])
@@ -77,7 +98,7 @@ for (const size of SIZES) {
         expect(y + height).toBeLessThanOrEqual(size.viewport.height)
         expect(clip.y + clip.height, `${id} stands clear of its card`).toBeLessThanOrEqual(y + 1)
       }
-      const plain = await page.screenshot({ clip }), seen = []
+      const plain = await page.screenshot({ clip }), seen = [], changed = []
       for (const word of SURFACES) {
         await surface.selectOption(word)
         await page.waitForTimeout(1500)
@@ -86,6 +107,7 @@ for (const size of SIZES) {
         console.log(id, word, at, much.toFixed(3))
         await shot(`${id}-${word}`)
         expect(much, `${word} on ${id}`).toBeGreaterThan(0.08)
+        changed.push(await unlike(page, plain, shown))
         for (const [i, other] of seen.entries()) expect(await apart(page, other, shown), `${word} is not ${SURFACES[i]}`).toBeGreaterThan(0.05)
         seen.push(shown)
         await expect(page.locator('.sb-solid-form')).toContainText('Print and cutting files leave the surface out. GLB and USDZ keep it.')
@@ -94,7 +116,11 @@ for (const size of SIZES) {
       await surface.selectOption('')
       await page.waitForTimeout(1500)
       const back = await boxOf(page, id)
-      expect(await apart(page, plain, await page.screenshot({ clip: { ...back, width: clip.width, height: clip.height } }))).toBeLessThan(0.01)
+      const rest = await unlike(page, plain, await page.screenshot({ clip: { ...back, width: clip.width, height: clip.height } }))
+      console.log(id, 'Automatic', at, rest.toFixed(4), 'each surface by the same measure', changed.map((much) => much.toFixed(3)).join(' '))
+      expect(rest, 'no surface is left').toBeLessThan(0.01)
+      // (a measure that saw no surface would prove nothing)
+      expect(Math.min(...changed), 'the same measure sees every surface').toBeGreaterThan(0.05)
     }
     expect(asked.length).toBeGreaterThan(0)
     // A shape that is only for presenting: said in the card's own ink, right under the lists.
