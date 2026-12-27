@@ -100,6 +100,12 @@ test('download formats in words: PDF, PNG, SVG, PowerPoint, Excalidraw, draw.io 
   assert.deepEqual(downloadCall('pptx', 's1'), { action: 'exports.presentation', input: { shareId: 's1', format: 'pptx' }, tool: 'export_presentation' })
   assert.deepEqual(downloadCall('drawio', 's1'), { action: 'exports.slate', input: { shareId: 's1', format: 'drawio' }, tool: 'export_slate' })
   assert.equal(downloadCall('exe', 's1'), null)
+  // the whole slate, said so: a design on it is not its pages alone
+  for (const say of ['download the whole slate as a PDF', 'give me the entire board as a PDF', 'download everything as a PDF', 'export this whole slate as PDF']) assert.deepEqual(matchChatIntent(say)?.args, { format: 'pdf', whole: true }, say)
+  assert.deepEqual(matchChatIntent('download the whole slate')?.args, { format: null, whole: true })
+  assert.deepEqual(matchChatIntent('download my slate as a PDF')?.args, { format: 'pdf' })
+  assert.deepEqual(downloadCall('pdf', 's1', { whole: true }).input, { shareId: 's1', format: 'pdf', layout: 'fit' })
+  assert.deepEqual(downloadCall('png', 's1', { whole: true }).input, { shareId: 's1', format: 'png' })
   assert.equal(formatOf('the diagrams.net file'), 'drawio')
   // the formats the Download card offers are the ones exports.slate writes, plus the presentation's PowerPoint
   for (const f of DOWNLOAD_FORMATS.filter((f) => f.action === 'exports.slate')) assert.ok(SLATE_EXPORT_FORMATS.includes(f.id), f.id)

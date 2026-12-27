@@ -524,6 +524,8 @@ export function createRegistry({
       const key = readKey(action, mode, idempotencyKey)
       // fence(slate): asked of the slate in the very save (exec/landing.mjs); no caller from outside can hand one in
       const ctx = { action, deps: fence ? { ...deps, saveCore: fencedCore(deps.saveCore, fence) } : deps, mode, now, idempotencyKey: key, projectKey, inPage, resource: null,
+        // the fields the caller sent themselves, without the defaults filled in above
+        given: Object.keys(given).filter((name) => given[name] !== undefined),
         // a file the person's own page sent beside the input, as bytes (diagram-import/road.mjs); nobody else can hand one in
         ...(inPage && file && { file }),
         // a page this server laid out itself, being kept (exec/conversation.mjs): no caller from outside can say so

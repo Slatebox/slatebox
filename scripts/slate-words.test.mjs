@@ -7,9 +7,12 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { exportSlateFile } from '../web/app/server/common/slate-export.mjs'
-import { makeSlateFile } from '../web/app/server/actions/slate-export.mjs'
+import exportSlate, { makeSlateFile } from '../web/app/server/actions/slate-export.mjs'
+import { createRegistry } from '../web/app/server/actions/registry.mjs'
 import { slatePicture } from '../web/app/server/common/slate-picture.mjs'
 import { MOST_PAGES_WITH_WORDS, pictureWords } from '../web/app/server/common/slate-words.mjs'
+import { designSheets } from '../web/app/imports/api/common/design/page-file.mjs'
+import { readPages } from '../web/app/imports/api/common/design/pages.mjs'
 import { around } from '../web/app/imports/api/common/design/page-words.mjs'
 import * as PAGES from './fixtures/design-pdf/pages.mjs'
 import { readPdf } from './pdf-words-read.mjs'
@@ -109,18 +112,56 @@ test('other alphabets the server draws by its own fonts: Hindi, Japanese, Arabic
   assert.ok(text.includes([...'مرحبا'].reverse().join('')) && text.includes('🚀'), text)
   for (const run of page.runs) assert.ok(run.at[4] > 0 && run.at[4] + run.wide < page.size[0] + 1, `${run.text} lies on the page`)
 })
-test('a design\'s PDF has its own pages, each at its true size; a slate with anything beside them is one sheet, as before', async () => {
-  const two = structuredClone(PAGES.resume.slate), moved = structuredClone(PAGES.resume.slate.nodes).map(({ options }) => ({ options: { ...options, id: `${options.id}-2`, xPos: options.xPos + 1000, ...(options.page ? { pageName: 'Second' } : { pageId: 'page-2' }) } }))
-  const { read, pages, width, height } = await made('two-pages', { ...two, nodes: [...moved, ...two.nodes] })
+const twoPages = () => {
+  const moved = structuredClone(PAGES.resume.slate.nodes).map(({ options }) => ({ options: { ...options, id: `${options.id}-2`, xPos: options.xPos + 1000, ...(options.page ? { pageName: 'Second' } : { pageId: 'page-2' }) } }))
+  return { ...structuredClone(PAGES.resume.slate), nodes: [...moved, ...structuredClone(PAGES.resume.slate.nodes)] }
+}
+const loose = (id, text, xPos, yPos = 0) => ({ options: { ...structuredClone(PAGES.resume.slate.nodes.at(-1).options), id, pageId: undefined, groupId: undefined, text, xPos, yPos } })
+test('a design\'s PDF has its own pages, each at its true size, in the order the page\'s own Download has them', async () => {
+  const two = twoPages(), { read, pages, width, height, warnings } = await made('two-pages', two)
   assert.equal(pages, 2)
   assert.deepEqual([width, height], [612, 792])
   assert.deepEqual(read.map((page) => page.size), [[612, 792], [612, 792]])
   for (const page of read) assert.ok(said(page).includes('Maya Okafor') && said(page).includes('Budgets'))
   const name = read[0].runs.find((run) => run.text === 'Maya')
   assert.ok(Math.abs(name.at[4] - 305 * 0.75) < 2, 'where it is on the page')
-  const beside = await made('beside', { ...two, nodes: [...two.nodes, { options: { ...two.nodes.at(-1).options, id: 'loose', pageId: undefined, text: 'Ask Ana first', xPos: 3000 } }] })
-  assert.equal(beside.read.length, 1)
-  assert.ok(said(beside.read[0]).includes('Ask Ana first'))
-  assert.notDeepEqual(beside.read[0].runs.find((run) => run.text === 'Maya').at, name.at)
-  assert.ok((await made('tiled', two, { layout: 'tiled' })).read.length > 1)
+  assert.equal(warnings[0], 'This PDF has the design\'s 2 pages, each at its true size: 8.5 x 11 in.')
+  assert.deepEqual(designSheets(two.nodes).sheets.map(({ frame }) => frame.x), readPages(two.nodes).map(({ box }) => box.x))
+})
+test('one loose note beside a design leaves its pages as they are, and the answer names what is not in the file', async () => {
+  const two = twoPages(), beside = await made('beside', { ...two, nodes: [...two.nodes, loose('sticky', 'Ask Ana first', 3000)] })
+  assert.deepEqual(beside.read.map((page) => page.size), [[612, 792], [612, 792]])
+  assert.ok(!beside.read.some((page) => said(page).includes('Ask Ana first')))
+  assert.equal(beside.warnings[0], 'This PDF has the design\'s 2 pages, each at its true size: 8.5 x 11 in. 1 other note on the slate is not in it: ask for the whole slate to have everything.')
+  // one that lies on a page is drawn with it, so it is not named as left out
+  const on = PAGES.resume.slate.nodes.find(({ options }) => options.page).options
+  assert.equal(designSheets([...PAGES.resume.slate.nodes, loose('on', 'x', on.xPos + 20, on.yPos + 20)]).says, 'This PDF is the design\'s page at its true size: 8.5 x 11 in.')
+  // asked for by its layout or its paper, it is the whole slate, as before, with nothing said of pages
+  for (const [more, options] of [['whole', { whole: true }], ['tiled', { layout: 'tiled' }]]) {
+    const all = await made(more, { ...two, nodes: [...two.nodes, loose('sticky', 'Ask Ana first', 3000)] }, options)
+    assert.ok(all.read.some((page) => said(page).includes('Ask Ana first')))
+    assert.ok(!all.warnings.some((line) => line.includes('This PDF')))
+  }
+})
+test('a board of 40 notes with one flyer on it is still the whole slate, and the answer says how to have the flyer', async () => {
+  const forty = Array.from({ length: 40 }, (_, i) => loose(`n${i}`, `Idea ${i}`, 2000 + (i % 8) * 260, Math.floor(i / 8) * 160))
+  const flyer = PAGES.resume.slate.nodes.slice(0, 9), board = await made('board', { ...PAGES.resume.slate, nodes: [...flyer, ...forty] })
+  assert.equal(board.read.length, 1)
+  assert.ok(said(board.read[0]).includes('Idea 39'))
+  assert.equal(board.warnings[0], 'This PDF shows the whole slate, with its design. To have the design alone at its true size, choose its page on the slate and press Download.')
+  // a flyer that is one picture, with a few remarks beside it, is a design all the same
+  assert.equal(designSheets([...PAGES.resume.slate.nodes.slice(0, 2), ...forty.slice(0, 5)]).sheets.length, 1)
+  assert.equal(designSheets([...PAGES.resume.slate.nodes.slice(0, 2), ...forty.slice(0, 6)]).sheets, null)
+  assert.equal(designSheets(forty), null)
+})
+test('exports.slate: pages when no layout or paper was sent, though both have a default; sent, the whole slate', async () => {
+  const slate = slateOf({ ...twoPages(), nodes: [...twoPages().nodes, loose('sticky', 'Ask Ana first', 3000)] }), sent = []
+  const files = { room: async () => {}, put: async ({ bytes }) => { sent.push(bytes); return { ticket: 't', expiresAt: 1 } } }
+  const registry = createRegistry({ scopes: ['slates:read'], actions: [{ ...exportSlate, load: async () => slate }], deps: { exportFiles: files, appOrigin: () => 'https://slates.test' } })
+  const ask = async (input) => (await registry.run({ kind: 'person', userId: 'u1', scopes: ['slates:read'] }, 'exports.slate', { shareId: 'W1', ...input })).body
+  for (const [input, pages] of [[{}, 2], [{ format: 'pdf' }, 2], [{ layout: 'fit' }, 1], [{ paper: 'a4' }, 1]]) {
+    const answer = await ask(input)
+    assert.equal(answer.pages, pages, JSON.stringify(input))
+    assert.equal(answer.warnings.some((line) => line.includes('1 other note')), pages === 2)
+  }
 })

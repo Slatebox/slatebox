@@ -44,11 +44,11 @@ export function formatOf(words) {
   return null
 }
 
-/** The Download card's call for one format: { action, input } (the registry action the person's click runs). */
-export function downloadCall(format, shareId) {
+/** The Download card's call for one format: { action, input } (the registry action the person's click runs). whole: the whole slate was asked for, so a design's PDF is not its pages alone. */
+export function downloadCall(format, shareId, { whole = false } = {}) {
   const found = DOWNLOAD_FORMATS.find((f) => f.id === format)
   if (!found) return null
-  return { action: found.action, input: { shareId, format: found.id }, tool: found.tool }
+  return { action: found.action, input: { shareId, format: found.id, ...(whole && found.id === 'pdf' && { layout: 'fit' }) }, tool: found.tool }
 }
 
 // ---------- the Save to entries' names (enterprise code registers them; none where it does not run) ----------
@@ -86,7 +86,7 @@ const MAX_WORDS = 14
 const short = (message) => message.split(/\s+/).length <= MAX_WORDS
 const clean = (message) => String(message ?? '').trim().replace(/\s+/g, ' ').replace(/[.!?]+$/, '')
 const lead = String.raw`^(?:(?:please|ok(?:ay)?|now|hey|so)[,\s]+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?(?:i\s+(?:want|need|would\s+like)\s+to\s+|i(?:'|’)?d\s+like\s+to\s+|let(?:'|’)?s\s+)?`
-const what = String.raw`(?:(?:this|that|the|my|our)\s+(?:slate|board|diagram|drawing|canvas|whiteboard)|this|it|the\s+slate|everything)?`
+const what = String.raw`(?:(?:this|that|the|my|our)\s+(?:(?:whole|entire)\s+)?(?:slate|board|diagram|drawing|canvas|whiteboard)|this|it|the\s+slate|everything)?`
 const re = (body) => new RegExp(lead + body + '$', 'i')
 
 // "give me the Mermaid", "show this as Mermaid", "copy as mermaid", "export as mermaid", "mermaid code"
@@ -107,7 +107,7 @@ const EMBED = [
 // A file to take away, and only that: the words ask to have it (download, export, save, give me, send me, get, "as a PDF",
 // "a PDF of this", "… I can print") and name nothing but its kind ("PowerPoint", "a PDF file"). A format named for any other
 // reason ("the PDF column", "a PowerPoint about cats", "turn this into a PowerPoint") is the drawing's to answer.
-const board = String.raw`(?:(?:this|that|the|my|our)\s+(?:slate|board|diagram|drawing|canvas|whiteboard|slides?|deck|presentation)|this|that|it|everything)`
+const board = String.raw`(?:(?:this|that|the|my|our)\s+(?:(?:whole|entire)\s+)?(?:slate|board|diagram|drawing|canvas|whiteboard|slides?|deck|presentation)|this|that|it|everything)`
 const TAKE = [
   // "download as PDF", "save a copy as PDF", "export this to SVG", "save it as PowerPoint", "give me a PDF", "send me this as a PNG", "how do I export this to PDF"
   re(String.raw`(?:how\s+(?:do|can)\s+i\s+)?(?:download|export|save|get|give\s+me|send\s+me)\s+(?:me\s+)?(?:a\s+copy\s+(?:of\s+${board}\s+)?(?=(?:as|to|in)\s)|${board}\s+)?(?:(?:as|to|in|into)\s+)?(.+?)(?:\s+(?:of|from)\s+${board})?`),
@@ -126,6 +126,7 @@ const ONLY_KIND = new RegExp(String.raw`^(?:(?:an?|the|some)\s+)?(?:${KIND})(?:\
 // "download", "export", "export this slate": the Download card, a format still to pick
 const DOWNLOAD_ONLY = re(String.raw`(?:download|export)\s*${what}`)
 // "download the slides", "export the deck as a file": the slate's presentation (PowerPoint)
+const WHOLE = /\b(?:(?:whole|entire)\s+(?:slate|board|canvas|whiteboard|diagram|drawing)|everything)\b/i
 const PRESENTATION = /^(?:the\s+|my\s+|our\s+|this\s+)?(?:slides?|deck|presentation)$/i
 
 // "export to Canva", "save this to Google Drive", "send it over to Gamma", "put it in my Drive",
@@ -186,7 +187,8 @@ export const EXPORT_ROWS = Object.freeze([
       const said = clean(message)
       const text = said.replace(AWAY, '')
       if (!short(text)) return null
-      if (DOWNLOAD_ONLY.test(said)) return { args: { format: null } }
+      const all = WHOLE.test(said) && { whole: true }
+      if (DOWNLOAD_ONLY.test(said)) return { args: { format: null, ...all } }
       const taken = TAKE.map((p) => destinationOf(p.exec(text)?.[1])).filter(Boolean)
       const remade = destinationOf(REMAKE.exec(text)?.[1])
       if (remade && (text !== said || FILE.test(remade))) taken.push(remade)
@@ -197,7 +199,7 @@ export const EXPORT_ROWS = Object.freeze([
       if (!format) return null
       // PowerPoint is the slate's presentation: its own action and tool (exports.presentation, export_presentation).
       const call = downloadCall(format, null)
-      return { args: { format }, actionId: call.action, mcpTool: call.tool }
+      return { args: { format, ...all }, actionId: call.action, mcpTool: call.tool }
     },
   }),
   Object.freeze({

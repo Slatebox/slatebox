@@ -169,8 +169,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
   alphabet, and links open. A site that reads resumes finds the text of yours. The page looks as it did.
 - **The PDF an agent makes of a slate holds its words too,** the one you ask Ask Slatebox for and the one saved to Drive. A word
   that cannot be seen on the page is not in the file.
-- **An agent's PDF of a design has a page for each of its pages,** at its true size. Before, they were all on one sheet of paper. A slate
-  with notes beside its pages is still one sheet that shows them all.
+- **The PDF you get from Ask Slatebox or an agent has a page for each page of your design,** at its true size. Before, they were all on
+  one sheet of paper. Notes beside the design are not in it, and the answer says how many: ask for the whole slate to have everything.
+  When the design is only a small part of a slate, the PDF shows the whole slate, and says how to have the design alone.
 
 ### Fixed
 
@@ -266,6 +267,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
   that changes others make are not reaching it.
 - **With 3D turned off on your own server, no list of slates says it.** My slates still showed the 3D tag and offered to filter by it. A slate
   made in 3D keeps its values, and the tag is back when 3D is.
+- **Every script keeps its letters in a download.** In a PNG, a PDF, a PowerPoint file or a shared picture, Chinese, Japanese, Korean,
+  Arabic, Thai and emoji could be empty boxes. They are drawn now, emoji in color and right-to-left lines included, on Slatebox Cloud and
+  self-hosted. If a server has no font for a letter, the result names it. Thousands of such letters or emoji can be too much for one
+  picture: the export then says so, and what helps. The self-host image is about 59 MB larger for it.
 - **A design is downloaded in its own fonts, also when you press Download at once.** While a font was still on its way, the file could be
   drawn in another one, with words past the edge.
 

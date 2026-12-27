@@ -10,7 +10,7 @@ import { partNames } from '../part-names.mjs'
 const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0)
 export const boxOf = (o) => ({ x: num(o.x ?? o.xPos), y: num(o.y ?? o.yPos), width: num(o.width), height: num(o.height) })
 export const optionsOf = (nodes) => (nodes || []).map((node) => node?.options).filter((o) => o && typeof o.id === 'string')
-const middleIn = (o, box) => { const b = boxOf(o), x = b.x + b.width / 2, y = b.y + b.height / 2; return x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height }
+export const middleIn = (o, box) => { const b = boxOf(o), x = b.x + b.width / 2, y = b.y + b.height / 2; return x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height }
 export const wordsOf = (o) => String(o?.text ?? '').replace(/\s+/g, ' ').trim()
 const isPage = (o) => Boolean(o.page && typeof o.page === 'object')
 const isPlain = (o) => o.sbRole === 'background' && typeof o.groupId === 'string' && !o.pageId && !o.sbPart && !wordsOf(o) && num(o.width) >= 100 && num(o.height) >= 100

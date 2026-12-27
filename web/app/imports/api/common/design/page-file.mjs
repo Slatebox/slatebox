@@ -1,6 +1,6 @@
 // A page as a file, at its own size: how many pixels it is drawn at, the paper a PDF of it is on, and what it is called.
 // Pure (the drawing is ui/components/design/pageDownload.mjs).
-import { readPages, sizeWords } from './pages.mjs'
+import { middleIn, optionsOf, readPages, sizeWords } from './pages.mjs'
 
 const POINTS = { in: 72, mm: 72 / 25.4, px: 0.75 }
 const DPI = 300
@@ -28,17 +28,27 @@ export function pagePixels(page, twice = false) {
 /** A PDF page's size in points. */
 export const pagePoints = ({ size }) => [size.w * POINTS[size.unit], size.h * POINTS[size.unit]]
 const MOST_SHEETS = 48
+// Fewer notes than this beside a design are remarks, however few parts it has (a flyer may be one picture).
+const REMARKS = 5
 /**
- * A design's own pages as the sheets of its PDF, each at its true size (slatePages' shape: size and place in points, frame on
- * the slate), or null when there is none, or when anything else is on the slate too: that file still shows the whole slate.
+ * What a slate's PDF is when nobody named a layout or a paper: a design's own pages, those of the page's own Download in its
+ * order, each at its true size; or the whole slate, when the design is the smaller thing on it. Null without a design.
+ * sheets: slatePages' shape (size and place in points, frame on the slate), or null for the whole slate. says: the line the
+ * answer gives, so nobody takes one for the other.
  */
 export function designSheets(nodes) {
   const pages = readPages(nodes)
-  if (!pages.length || pages.length > MOST_SHEETS || !pages.every((page) => page.real)) return null
+  if (!pages.length) return null
   const held = new Set(pages.flatMap((page) => [page.id, ...page.parts.map((part) => part.id)]))
-  // (what holds a set of sizes together is not drawn)
-  if ((nodes ?? []).some(({ options }) => options && !options.isComment && !options.set && !held.has(options.id))) return null
-  return pages.map((page) => { const [width, height] = pagePoints(page); return { size: [width, height], frame: { ...page.box }, place: { x: 0, y: 0, width, height }, pixelScale: pageScale(page) } })
+  // (what holds a set of sizes together is not drawn; a note that lies on a page is drawn with it)
+  const beside = optionsOf(nodes).filter((o) => !o.isComment && !o.set && !held.has(o.id) && !pages.some((page) => middleIn(o, page.box))).length
+  if (pages.length > MOST_SHEETS || beside > Math.max(REMARKS, held.size - pages.length))
+    return { sheets: null, says: 'This PDF shows the whole slate, with its design. To have the design alone at its true size, choose its page on the slate and press Download.' }
+  const sizes = [...new Set(pages.map((page) => sizeWords(page.size)))].join(', ')
+  return {
+    sheets: pages.map((page) => { const [width, height] = pagePoints(page); return { size: [width, height], frame: { ...page.box }, place: { x: 0, y: 0, width, height }, pixelScale: pageScale(page) } }),
+    says: `${pages.length === 1 ? `This PDF is the design's page at its true size: ${sizes}.` : `This PDF has the design's ${pages.length} pages, each at its true size: ${sizes}.`}${beside ? ` ${beside === 1 ? '1 other note on the slate is' : `${beside} other notes on the slate are`} not in it: ask for the whole slate to have everything.` : ''}`,
+  }
 }
 /** What the file will be, in words: "1080 x 1350 pixels", "5 x 7 in, sharp enough to print". */
 export function fileWords(page, format, twice = false) {

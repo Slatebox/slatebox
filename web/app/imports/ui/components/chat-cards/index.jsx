@@ -49,7 +49,7 @@ export const CHAT_CARDS = Object.freeze({
   invite: InviteCard,
   // Export, download and Save to (unit 3): "export to Canva", "download as PDF", "give me the Mermaid", "make an embed"
   'save-to': ({ intent, shareId }) => <SaveToCard shareId={shareId} to={intent?.args?.to || ''} format={intent?.args?.format || null} />,
-  download: ({ intent, shareId }) => <DownloadCard shareId={shareId} format={intent?.args?.format || null} />,
+  download: ({ intent, shareId }) => <DownloadCard shareId={shareId} format={intent?.args?.format || null} whole={intent?.args?.whole === true} />,
   mermaid: ({ shareId }) => <MermaidCard shareId={shareId} />,
   embed: ({ shareId }) => <EmbedCard shareId={shareId} />,
   // a course from the person's own posts, notes or this slate (owner 2026-12-05): opens the course builder's conversation

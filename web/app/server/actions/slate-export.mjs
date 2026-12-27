@@ -114,10 +114,15 @@ function addressOf(slate) {
 /**
  * A slate's picture file, for every surface that makes one (export_slate, the Drive save, a Canva graphic, an
  * infographic's preview): drawn from slatePicture, so its drawings and warnings are in all of them alike.
- * options: exportSlateFile's (format, scale, layout, paper, render). deadline: when its time is up, the reading of the slate included.
+ * options: exportSlateFile's (format, scale, layout, paper, render). whole: somebody asked for a layout or a paper, so a design's PDF is
+ * the whole slate; else it is the design's own pages (designSheets). deadline: when its time is up, the reading of the slate included.
  */
-export const makeSlateFile = async (slate, { deadline = Date.now() + EXPORT_BUDGET_MS, ...options } = {}) =>
-  exportSlateFile(await slatePicture(slateForFile(slate), undefined, { pause: exportTurns({ deadline }) }), { name: slate.options?.name, shareId: slate.shareId, date: savedDate(slate), deadline, linkOf: addressOf(slate), ...(options.format === 'pdf' && designHere() && { sheets: designSheets(slateForFile(slate).nodes) }), ...options })
+export async function makeSlateFile(slate, { deadline = Date.now() + EXPORT_BUDGET_MS, whole = false, ...options } = {}) {
+  const picture = await slatePicture(slateForFile(slate), undefined, { pause: exportTurns({ deadline }) })
+  const design = options.format === 'pdf' && !whole && options.layout !== 'tiled' && designHere() ? designSheets(slateForFile(slate).nodes) : null
+  const made = await exportSlateFile(picture, { name: slate.options?.name, shareId: slate.shareId, date: savedDate(slate), deadline, linkOf: addressOf(slate), ...(design?.sheets && { sheets: design.sheets }), ...options })
+  return design ? { ...made, warnings: [design.says, ...made.warnings] } : made
+}
 
 /** Keep a made file and answer with its address; note it in the team's activity log. cameBy: ctx.access's (loadSlateForFile). */
 export async function deliverExport(principal, deps, slate, made, format, cameBy = null) {
@@ -209,7 +214,7 @@ export default defineAction({
     title: 'Export a slate as a file',
     description: 'Export a slate as a PDF (one page or tiled, Letter or A4), a PNG (1x, 2x or 4x) or an SVG, to send to people without Slatebox or to print; or as a draw.io, Excalidraw or Mermaid file, to open in those tools or keep in a repository. Returns a download link good for 15 minutes.',
   },
-  async handler(principal, input, { deps, resource: slate, access }) {
+  async handler(principal, input, { deps, resource: slate, access, given = [] }) {
     const format = input.format ?? 'pdf'
     if (DIAGRAM_FORMATS.includes(format)) {
       const made = await runExport(principal, deps, () => diagramFile(slate, format, slateLink(deps, slate)), { drawn: false })
@@ -225,6 +230,7 @@ export default defineAction({
         scale: input.scale ?? 2,
         layout: input.layout ?? 'fit',
         paper: input.paper ?? 'letter',
+        whole: given.includes('layout') || given.includes('paper'),
         link: slateLink(deps, slate),
         deadline,
         ...(deps.renderSvgToPng && { render: deps.renderSvgToPng }),

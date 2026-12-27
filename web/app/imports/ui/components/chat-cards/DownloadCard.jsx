@@ -16,15 +16,15 @@ import { markOwnUse } from '../../common/ownChange.mjs'
 import { DOWNLOAD_FORMATS, downloadCall } from '../../../api/common/chat-intents/export.mjs'
 import { copyText, errorWords } from './card-calls.js'
 
-export default function DownloadCard({ shareId, format: asked = null }) {
+export default function DownloadCard({ shareId, format: asked = null, whole = false }) {
   const [format, setFormat] = useState(asked || 'pdf')
   const [busy, setBusy] = useState(false)
-  const [done, setDone] = useState(null) // { fileName, url } | { copied: true }
+  const [done, setDone] = useState(null) // { fileName, url, says } | { copied: true }
   const [error, setError] = useState('')
   const label = DOWNLOAD_FORMATS.find((f) => f.id === format)?.label || format
 
   async function download() {
-    const call = downloadCall(format, shareId)
+    const call = downloadCall(format, shareId, { whole })
     if (!call) return
     setBusy(true); setError(''); setDone(null)
     try {
@@ -37,7 +37,7 @@ export default function DownloadCard({ shareId, format: asked = null }) {
       document.body.appendChild(a)
       a.click()
       a.remove()
-      setDone({ fileName: file.fileName, url: file.url })
+      setDone({ fileName: file.fileName, url: file.url, says: file.warnings ?? [] })
       markOwnUse(shareId)
     } catch (e) {
       setError(errorWords(e, format === 'pptx' ? 'This slate has no presentation yet. Press Present to make one, then download it.' : null))
@@ -67,7 +67,7 @@ export default function DownloadCard({ shareId, format: asked = null }) {
           <Button variant="contained" size="small" disabled={busy} onClick={download} data-download-go="">{busy ? <CircularProgress size={16} color="inherit" /> : `Download ${label}`}</Button>
           {format === 'mermaid' && <Button size="small" variant="outlined" disabled={busy} onClick={copyMermaid} data-download-copy="">Copy</Button>}
         </Box>
-        {done?.fileName && <Typography variant="body2" role="status" data-download-done="">Downloaded {done.fileName}. <a href={done.url} target="_blank" rel="noopener noreferrer">Open it again</a> (for 15 minutes).</Typography>}
+        {done?.fileName && <Typography variant="body2" role="status" data-download-done="">Downloaded {done.fileName}. <a href={done.url} target="_blank" rel="noopener noreferrer">Open it again</a> (for 15 minutes).{done.says.map((line) => <span key={line} style={{ display: 'block' }} data-download-says="">{line}</span>)}</Typography>}
         {done?.copied && <Typography variant="body2" role="status" data-download-copied="">Copied the Mermaid.</Typography>}
         {error && <Typography variant="body2" role="alert" color="error.main">{error}</Typography>}
       </ExportCard>
