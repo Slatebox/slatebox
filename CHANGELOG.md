@@ -20,6 +20,12 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Changed
+
+- **What you add in the first moment of a slate shows at once for everyone who has it open.** A note you added right as a slate opened was
+  saved, but a page that was already open did not show it until it was loaded again. Words you change in that moment stay as you
+  wrote them, and Undo takes back only your last step.
+
 ## [2.83.1] - 2026-12-27
 
 ### Highlights
