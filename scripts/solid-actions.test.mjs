@@ -436,20 +436,22 @@ test('a full room is not closed to someone with nothing waiting: whoever has mos
 
 test('a slate that ran out of time is refused at once for as long as it is the same, whoever asks', async (t) => {
   const { run } = createSolidRunner({ ...WORKER, file: standIn(t, 'if (asked.op !== "write" || asked.options.format === "step") for (;;) {}\nparentPort.postMessage({ answer: { op: asked.op } })'), limits: { timeoutMs: 500 } })
+  // (a timer may ring a millisecond early by the wall clock: Node counts whole milliseconds)
+  const FULL = 500 - 1
   const timed = async (asked) => { const began = Date.now(), issue = await refusal(run(asked)); return [Date.now() - began, issue] }
   const [first, why] = await timed({ key: 'ann', op: 'check', slate: heavy })
   const [again, same] = await timed({ key: 'ben', op: 'check', slate: structuredClone(heavy) })
-  assert.ok(first >= 500 && again < 100, `${first}, then ${again} ms`)
+  assert.ok(first >= FULL && again < 100, `${first}, then ${again} ms`)
   assert.deepEqual(same, why)
   // after a check nothing more is tried on it, at any scale; a changed slate, or some of its notes, is asked afresh
   assert.ok((await timed({ key: 'ann', op: 'write', slate: heavy, options: { format: 'stl', space: { mmPerUnit: 3 } } }))[0] < 100)
-  assert.ok((await timed({ key: 'ann', op: 'check', slate: heavy, options: { ids: ['small'] } }))[0] >= 500)
-  assert.ok((await timed({ key: 'ann', op: 'check', slate: { ...heavy, options: { name: 'edited' } } }))[0] >= 500)
+  assert.ok((await timed({ key: 'ann', op: 'check', slate: heavy, options: { ids: ['small'] } }))[0] >= FULL)
+  assert.ok((await timed({ key: 'ann', op: 'check', slate: { ...heavy, options: { name: 'edited' } } }))[0] >= FULL)
   // one kind of file that takes too long does not keep the others from being made, until a second one does
-  assert.ok((await timed({ op: 'write', slate: plain, options: { format: 'step' } }))[0] >= 500)
+  assert.ok((await timed({ op: 'write', slate: plain, options: { format: 'step' } }))[0] >= FULL)
   assert.ok((await timed({ op: 'write', slate: plain, options: { format: 'step' } }))[0] < 100)
   assert.deepEqual(await run({ op: 'write', slate: plain, options: { format: 'stl' } }), { op: 'write' })
-  assert.ok((await timed({ op: 'check', slate: plain }))[0] >= 500)
+  assert.ok((await timed({ op: 'check', slate: plain }))[0] >= FULL)
   assert.ok((await timed({ op: 'write', slate: plain, options: { format: 'stl' } }))[0] < 100)
 })
 
