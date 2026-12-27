@@ -201,6 +201,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   const [transform, setTransform] = useState('')
   const [presentationId, setPresentationId] = useState(null)
   const [currentVersion, setCurrentVersion] = useState(null)
+  const versionNow = useRef(currentVersion)
+  versionNow.current = currentVersion
   const [
     slateHasChangedSincePresentationWasCreated,
     setSlateHasChangedSincePresentationWasCreated,
@@ -339,6 +341,9 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           asPublished: false,
         }
       )
+      // Another version shows since this was asked, and asked again for: a late answer here would bring the one before back, and
+      // two of them would go on taking turns.
+      if (versionNow.current !== currentVersion) return
       const sps = getPrezis.presentations
       setSlatePresentations(sps)
       setPublishedByOther(getPrezis.publishedByOther ?? null)
