@@ -457,9 +457,10 @@ export async function slateSvg(slate, opts = {}, { doc, fetcher, picked } = {}) 
  * photos could not be read. pictures: slatePictures(), when this is one page of several; wait: slatePictures's, when it is
  * the only one. picked: as in slateSvg. Returns a promise, which fails only when it was canceled.
  * maxBytes: a file larger than this is drawn again with fewer pixels until it is not, and the callback hears smaller:
- * { width, height, bytes, full }, its size and how many bytes it would have been.
+ * { width, height, bytes, full }, its size and how many bytes it would have been. onDrawing(svg): hears the drawing the
+ * picture is made of, its faces and photos in it (a PDF's words are read from it: components/design/pageWords.mjs).
  */
-export async function slatePng(slate, options = {}, callback, { pictures, picked } = {}) {
+export async function slatePng(slate, options = {}, callback, { pictures, picked, onDrawing } = {}) {
   // (taken apart here: with { wait, ...opts } among the parameters, Meteor's compiler lost the callback after it)
   const { lines = true, wait = null, ...opts } = options
   pictures ??= slatePictures({ wait })
@@ -476,6 +477,7 @@ export async function slatePng(slate, options = {}, callback, { pictures, picked
     if (svg) {
       svg = await embedFonts(svg)
       svg = await withPictures(svg, engine, { frame: opts.frame, scale: opts.scale || 2, pictures })
+      onDrawing?.(svg)
       let fallback
       try { fallback = engine.canvas?.viewbox?.() } catch { fallback = undefined }
       const draw = (scale) => drawPng(svg, {

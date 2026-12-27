@@ -165,6 +165,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **When a class ends, so does everything people outside could open of its slates.** Links, published presentations, photo links and
   your library items made from a slate that goes with the class stop at once, and none can be made again. The slates that stay yours
   keep theirs, and so does a copy. The window before you end a class says so.
+- **The PDF of a design holds its words.** They can be selected, searched, copied and read aloud, in the order you read them and in every
+  alphabet, and links open. A site that reads resumes finds the text of yours. The page looks as it did.
 
 ### Fixed
 

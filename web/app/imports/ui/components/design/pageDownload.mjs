@@ -3,13 +3,14 @@
 import { slatePictures, slatePng } from '../../common/slatePicture.mjs'
 import { saveFile } from '../slate/slatePdf.js'
 import { picturesToPdf } from '../../../api/common/export-pdf.mjs'
+import { pageWords } from './pageWords.mjs'
 import { PAGE_FORMATS, fileNameOf, pagePixels, pagePoints, pageScale } from '../../../api/common/design/page-file.mjs'
 
 const FAILED = 'The picture could not be drawn. Try again.'
 /** One page drawn, cut to the exact pixels it should have (a page of 5.5 in is not a whole number of canvas pixels). */
-async function drawn(engine, page, { format, twice, pictures }) {
+async function drawn(engine, page, { format, twice, pictures, onDrawing }) {
   const scale = pageScale(page, twice)
-  const blob = await slatePng(engine, { frame: page.box, scale, asBinary: true }, null, { pictures })
+  const blob = await slatePng(engine, { frame: page.box, scale, asBinary: true }, null, { pictures, onDrawing })
   if (!blob?.size) throw new Error(FAILED)
   const bitmap = await createImageBitmap(blob)
   const { width, height } = pagePixels(page, twice)
@@ -25,6 +26,16 @@ async function drawn(engine, page, { format, twice, pictures }) {
   return { blob: out, width, height }
 }
 
+/** The page's words and links, for its PDF. One whose words cannot be read is still a page: it has its picture. */
+async function wordsOn(engine, svg, size) {
+  try {
+    return await pageWords(svg, size, { background: engine.options?.containerStyle?.backgroundColor || '#ffffff', linkOf: (id) => { const { link } = engine.nodes?.one?.(id)?.options ?? {}; return link?.show && link.type === 'url' && typeof link.data === 'string' ? link.data.trim() : null } })
+  } catch (error) {
+    console.warn('The words of this page could not be laid into its PDF.', error)
+    return {}
+  }
+}
+
 /** pages: readPages'; save(bytes, name, type): where each file goes. → { files, missing } missing: photos that could not be read. */
 export async function downloadPages(engine, pages, { format = 'png', twice = false, slateName = '', onPage = null, save = saveFile } = {}) {
   const pictures = slatePictures({ pages: pages.length > 1 })
@@ -32,9 +43,10 @@ export async function downloadPages(engine, pages, { format = 'png', twice = fal
   const sheets = []
   for (const [i, page] of pages.entries()) {
     onPage?.(i + 1, pages.length)
-    const { blob } = await drawn(engine, page, { format, twice, pictures })
+    let svg = ''
+    const { blob } = await drawn(engine, page, { format, twice, pictures, ...(format === 'pdf' && { onDrawing: (drawing) => { svg = drawing } }) })
     const bytes = new Uint8Array(await blob.arrayBuffer())
-    if (format === 'pdf') sheets.push({ size: pagePoints(page), png: bytes })
+    if (format === 'pdf') sheets.push({ size: pagePoints(page), png: bytes, ...(svg && await wordsOn(engine, svg, pagePoints(page))) })
     else save(bytes, fileNameOf(slateName, page, format), type)
   }
   if (format === 'pdf') save(await picturesToPdf(sheets, { title: slateName, date: new Date() }), fileNameOf(slateName, pages[0], format, pages.length > 1), type)

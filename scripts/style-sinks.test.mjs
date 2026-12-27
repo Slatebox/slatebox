@@ -53,6 +53,9 @@ const SAFE = {
     'web/app/imports/ui/common/canvasTheme.mjs | style | \'color\' | el.dataset.sbInkColor',
     'web/app/imports/ui/common/drillVeil.js | style | background | color || \'#ffffff\'',
   ],
+  'set through CSSOM, a property from a fixed list that loads nothing: how the drawing sets its words, on an unseen copy they are measured on': [
+    'web/app/imports/ui/components/design/pageWords.mjs | style | name | value',
+  ],
   'set through CSSOM: how the browser itself says it smooths the canvas\'s type': [
     'web/app/imports/ui/components/presentations/liftStage.mjs | style | \'-webkit-font-smoothing\' | rules(canvas.querySelector(\'svg\'), \'-webkit-font-smoothing\')',
   ],
@@ -65,6 +68,7 @@ const SAFE = {
     'web/app/imports/ui/components/design/SwapPanel.jsx | address | src | drawingUrl(painted)',
     'web/app/imports/ui/common/exportPictures.mjs | address | src | url',
     'web/app/imports/ui/common/slatePicture.mjs | address | src | url',
+    'web/app/imports/ui/components/design/pageWords.mjs | address | src | url',
     'web/app/imports/ui/components/solid/SolidPicture.jsx | address | src | url',
   ],
   'written in the code: a table, a helper or a package\'s own sheet': [
