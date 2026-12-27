@@ -320,7 +320,7 @@ async function withWords(picture, pictures, pages, drawn, { render, deadline, no
   const takeSheet = async (sheet, take) => {
     try {
       const whole = await drawnTogether(sheet)
-      for (const one of sheet.at) take(one.index, partOfSheet(whole, one))
+      for (const one of sheet.at) await take(one.index, partOfSheet(whole, one))
     } catch {
       if (sheet.at.length < 2 || !(until - now() > 500)) return
       const middle = Math.ceil(sheet.at.length / 2)

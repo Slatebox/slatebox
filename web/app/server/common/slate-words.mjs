@@ -2,7 +2,7 @@
 // every line out itself (note-fonts.mjs), so a word's place is known without a browser. Which of them are seen, their order
 // and their links are the browser's rules (imports/api/common/design/page-words.mjs).
 import { validBox } from '../../imports/api/common/export-layout.mjs'
-import { across, around, barsIn, barsOf, crowdedIn, cutToSheets, inkIn, inkViews, markAddresses, sheetOf, sheetsUnder, sorted, withPieces, wordSteps, wordTurns, wordViews } from '../../imports/api/common/design/page-words.mjs'
+import { across, around, barsOf, barSteps, crowdedSteps, cutToSheets, inkSteps, inkViews, markAddresses, sheetOf, sheetsUnder, sorted, withPieces, turnSteps, wordSteps, wordViews } from '../../imports/api/common/design/page-words.mjs'
 import { inColor, lettersOf, mayRunWide, RIGHT_TO_LEFT } from './letters.mjs'
 import { noteFont } from './note-fonts.mjs'
 import { visualPieces } from './set-text.mjs'
@@ -214,7 +214,7 @@ function wholeOf(pages) {
 /**
  * The words and links of a file's pages: [{ words, links, partly }], {} for a page whose words cannot be read or looked for (it then has
  * its picture, as before); partly: some of its words may be seen and are not among them. pages: slatePages' (frame, place). draw(looks, take): every look at the pages, { picture, frame, width,
- * height }, drawn in its order, take(i, { data, width, height }) as each comes. render(svg, { width, height }): the dots of a drawing, to measure words by. pause: turns() of this server. linkOf(noteId): what a note opens.
+ * height }, drawn in its order, take(i, { data, width, height }) as each comes, and waits for it. render(svg, { width, height }): the dots of a drawing, to measure words by. pause: turns() of this server. linkOf(noteId): what a note opens.
  */
 export async function wordsOfPages(picture, pages, { draw, render, linkOf, pause = async () => {} }) {
   const read = [], largest = largestOf(pages.length), how = await wordsPlacedBy(picture, render, pause)
@@ -227,7 +227,7 @@ export async function wordsOfPages(picture, pages, { draw, render, linkOf, pause
     for (const { notes: these, ...at } of views) {
       const size = { width: Math.max(1, Math.round(at.width * at.scale)), height: Math.max(1, Math.round(at.height * at.scale)) }
       await pause()
-      const { turns, over: late } = wordTurns(these), view = { one, size, notes: these, first: null, got: [], left: turns.length, at }
+      const { turns, over: late } = await inTurns(turnSteps(these), pause), view = { one, size, notes: these, first: null, got: [], left: turns.length, at }
       const part = { x: one.frame.x + at.x, y: one.frame.y + at.y, width: at.width, height: at.height }
       for (const turn of [null, ...turns]) {
         await pause()
@@ -251,7 +251,7 @@ export async function wordsOfPages(picture, pages, { draw, render, linkOf, pause
       const { width: wide, height: tall } = frame, all = some.length > 1 ? pictureWords(picture, frame, how) : sheets[0].notes, notes = all.filter(({ item }) => inside.has(item))
       await pause()
       const { views, over } = wordViews(notes, { wide, tall, most: largest })
-      const one = { frame, sheets, notes, crowded: crowdedIn(all), there: new Map(), asked: new Map(), looked: new Set() }
+      const one = { frame, sheets, notes, crowded: await inTurns(crowdedSteps(all), pause), there: new Map(), asked: new Map(), looked: new Set() }
       doubted(one, notes.flatMap(({ lines }) => lines.flat().filter((run) => run.lost)))
       doubted(one, wordsOf(over))
       await lookAt(one, views, (items) => [barredPicture(picture, items)])
@@ -272,20 +272,21 @@ export async function wordsOfPages(picture, pages, { draw, render, linkOf, pause
   const drawAll = async (parts, use) => {
     const asked = looks.sort((one, other) => other.height - one.height)
     looks = []
-    if (asked.length) await draw(asked, (i, drawn) => {
+    if (asked.length) await draw(asked, async (i, drawn) => {
       const { view, turn, n } = asked[i], { size } = view, each = drawn?.each ?? drawn?.data?.length / (size.width * size.height)
       if (drawn?.width !== size.width || drawn?.height !== size.height || (each !== 3 && each !== 4)) return
       if (!turn) { view.first = drawn; return }
       view.got[n] = drawn
       if (n < parts - 1) return
-      if (view.first && view.got.filter(Boolean).length === parts) { use(view, turn, view.first, view.got); view.left -= 1 }
+      const got = view.got
       view.got = []
+      if (view.first && got.filter(Boolean).length === parts) { await use(view, turn, view.first, got); view.left -= 1 }
       if (!view.left) view.first = null
     })
   }
   const pagesRead = read.filter(Boolean)
-  await drawAll(1, ({ one, notes, at, ...view }, turn, bare, [barred]) => {
-    sorted(turn, barsIn(turn, barred, bare, at, one.crowded), one)
+  await drawAll(1, async ({ one, notes, at, ...view }, turn, bare, [barred]) => {
+    sorted(turn, await inTurns(barSteps(turn, barred, bare, at, one.crowded), pause), one)
     for (const { note } of turn) one.looked.add(note.item)
   })
   for (const one of pagesRead) {
@@ -295,9 +296,9 @@ export async function wordsOfPages(picture, pages, { draw, render, linkOf, pause
     doubted(one, over.flatMap((note) => one.asked.get(note)))
     await lookAt(one, views, (items) => (items.size ? [withoutWords(picture, items), wordsAlone(picture, items)] : [picture]))
   }
-  await drawAll(2, ({ one, at }, turn, full, [without, alone]) => {
+  await drawAll(2, async ({ one, at }, turn, full, [without, alone]) => {
     const { width: wide, height: tall } = one.frame
-    for (const [run, { pieces, doubt }] of inkIn(turn.flatMap(({ note }) => one.asked.get(note)), { full, without, alone }, at, { wide, tall })) {
+    for (const [run, { pieces, doubt }] of await inTurns(inkSteps(turn.flatMap(({ note }) => one.asked.get(note)), { full, without, alone }, at, { wide, tall }), pause)) {
       one.open.delete(run); one.there.set(run, pieces)
       for (const part of doubt) { const on = sheetOf(part, one.sheets); if (on >= 0) one.sheets[on].doubt = true }
     }

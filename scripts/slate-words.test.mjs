@@ -14,7 +14,7 @@ import { slatePicture } from '../web/app/server/common/slate-picture.mjs'
 import { MOST_TILES_WITH_WORDS, MOST_WORDS, pictureWords } from '../web/app/server/common/slate-words.mjs'
 import { designSheets } from '../web/app/imports/api/common/design/page-file.mjs'
 import { readPages } from '../web/app/imports/api/common/design/pages.mjs'
-import { addressIn, around, barsIn, barsOf, inkIn, markAddresses, wordTurns } from '../web/app/imports/api/common/design/page-words.mjs'
+import { addressIn, around, barsIn, barsOf, barSteps, crowdedIn, crowdedSteps, inkIn, inkSteps, markAddresses, turnSteps, wordTurns } from '../web/app/imports/api/common/design/page-words.mjs'
 import { COUNT, covered, coveredParts, LINES, SAID, told, wordsOf } from './fixtures/design-pdf/covered.mjs'
 import * as PAGES from './fixtures/design-pdf/pages.mjs'
 import { readPdf } from './pdf-words-read.mjs'
@@ -228,6 +228,51 @@ test('headings that lean over one another are all in the file; words nobody coul
   assert.ok(heap.read[0].runs.length > 0)
   assert.ok(heap.warnings.includes('Some words in this PDF are part of the picture: they cannot be selected, searched or read aloud.'), heap.warnings.join())
 })
+test('which words lie over others is found in short steps, however many lie on one place', () => {
+  const words = (id, x, y, count, angle = 0, size = 14) => {
+    const turn = (angle * Math.PI) / 180, cos = Math.cos(turn), sin = Math.sin(turn), at = (u, v) => ({ x: x + u * cos - v * sin, y: y + u * sin + v * cos })
+    return { id, lines: Array.from({ length: Math.ceil(count / 6) }, (_, line) => Array.from({ length: Math.min(6, count - line * 6) }, (__, i) => ({ text: 'word', ...at(i * size * 3.4, line * size * 1.4), width: size * (1 + ((i * 7 + count) % 3)), height: size * 1.25, size, base: size, angle }))) }
+  }
+  // the plain way, every word with every word of every other note: turned boxes lie over one another unless a side of one keeps them apart
+  const corners = ({ x, y, width, height, size, angle }) => {
+    const turn = (angle * Math.PI) / 180, cos = Math.cos(turn), sin = Math.sin(turn), more = 0.15 * size
+    return { cos, sin, at: [[-more, -more], [width + more, -more], [width + more, height + more], [-more, height + more]].map(([u, v]) => [x + u * cos - v * sin, y + u * sin + v * cos]) }
+  }
+  const meet = (a, b) => [[a.cos, a.sin], [-a.sin, a.cos], [b.cos, b.sin], [-b.sin, b.cos]].every(([x, y]) => { const [one, two] = [a, b].map(({ at }) => at.map(([px, py]) => px * x + py * y)); return Math.min(...one) < Math.max(...two) && Math.min(...two) < Math.max(...one) })
+  const plainly = (notes) => {
+    const all = notes.flatMap((note) => note.lines.flat().map((run) => ({ note, run, box: corners(run) }))), out = new Set()
+    for (const one of all) for (const other of all) if (one.note !== other.note && meet(one.box, other.box)) out.add(one.run)
+    return out
+  }
+  let seed = 11, some = 0
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  for (let i = 0; i < 300; i += 1) {
+    const wide = 100 + random() * 1200, notes = Array.from({ length: 2 + Math.floor(random() * 9) }, (_, n) => words(n, random() * wide, random() * wide, 1 + Math.floor(random() * 14), random() < 0.5 ? 0 : random() * 360, random() < 0.7 ? 14 : 3 + random() * 90))
+    const plain = plainly(notes), found = crowdedIn(notes)
+    assert.ok(plain.size === found.size && [...plain].every((run) => found.has(run)), `slate ${i}: ${found.size} for ${plain.size}`)
+    some += plain.size
+  }
+  assert.ok(some > 1000, `${some}`)
+  // (one with every other: half a minute on one place)
+  const heap = Array.from({ length: 1000 }, (_, i) => words(i, i % 7, i % 5, 12, i % 3 ? 0 : i)), long = [words('a', 0, 0, 9000), words('b', 3, 4, 9000)], far = [words('a', 1e20, 0, 3), words('b', 1e20, 0, 3)]
+  for (const notes of [heap, long, far]) for (const work of [crowdedSteps, turnSteps]) {
+    const start = performance.now(), steps = work(notes)
+    let longest = 0, last = start, one
+    do { one = steps.next(); const now = performance.now(); longest = Math.max(longest, now - last); last = now } while (!one.done)
+    assert.ok(last - start < 2000 && longest < 50, `${work.name}: ${Math.round(last - start)} ms, ${Math.round(longest)} at a stretch`)
+    if (work === crowdedSteps && notes !== far) assert.equal(one.value.size, notes.reduce((sum, { lines }) => sum + lines.flat().length, 0))
+  }
+  // (and so are the dots of a long note's words: a step looks at a few of them)
+  const runs = long[0].lines.flat().map((run, i) => ({ ...run, x: (i % 60) * 50, y: Math.floor(i / 60) * 20 })), wide = 3000, tall = 3000
+  const [ink, paper] = [0, 255].map((value) => ({ data: new Uint8Array(wide * tall * 3).fill(value), width: wide, height: tall })), view = { x: 0, y: 0, scale: 1 }
+  for (const [work, kind] of [[barSteps([{ note: { id: 'n', lines: [runs] } }], ink, paper, view), 'seen'], [inkSteps(runs, { full: ink, without: paper, alone: ink }, view, { wide, tall }), 'pieces']]) {
+    let steps = 0, one
+    do { one = work.next(); steps += 1 } while (!one.done)
+    assert.ok(steps > 10 && one.value.size === runs.length, `${kind}: ${steps} steps, ${one.value.size}`)
+    assert.ok([...one.value.values()].every((said) => said === 'seen' || said.pieces?.length === 1), kind)
+  }
+})
+
 test('a word is in the file by as much of its own ink as is seen: all of it, the letters on one side of what covers it, or nothing', () => {
   const run = { text: 'covered', x: 10, y: 10, width: 70, height: 12.5, size: 10, base: 10, angle: 0 }, wide = 90, tall = 30, view = { x: 0, y: 0, scale: 1 }
   const dots = (from, to, [top, foot] = [14, 20], [paper, ink] = [0, 255]) => { const data = new Uint8Array(wide * tall * 3).fill(paper); for (let y = top; y < foot; y += 1) data.fill(ink, (y * wide + from) * 3, (y * wide + to) * 3); return { data, width: wide, height: tall } }

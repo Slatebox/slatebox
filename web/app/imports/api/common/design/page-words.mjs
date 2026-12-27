@@ -44,23 +44,37 @@ function turnedBox(runs) {
 }
 /** Whether two turned boxes lie over one another: no side of either has the other one wholly beyond it. */
 function meet(a, b) {
-  const one = cornersOf(a), two = cornersOf(b)
-  return [[a.cos, a.sin], [-a.sin, a.cos], [b.cos, b.sin], [-b.sin, b.cos]].every(([x, y]) => {
-    const along = (corners) => corners.map(([px, py]) => px * x + py * y), first = along(one), second = along(two)
-    return Math.min(...first) < Math.max(...second) && Math.min(...second) < Math.max(...first)
-  })
+  const one = (a.corners ??= cornersOf(a)), two = (b.corners ??= cornersOf(b))
+  const apart = (x, y) => {
+    let from = Infinity, to = -Infinity, start = Infinity, end = -Infinity
+    for (let i = 0; i < 4; i += 1) {
+      const p = one[i][0] * x + one[i][1] * y, q = two[i][0] * x + two[i][1] * y
+      if (p < from) from = p
+      if (p > to) to = p
+      if (q < start) start = q
+      if (q > end) end = q
+    }
+    return !(from < end && start < to)
+  }
+  return !(apart(a.cos, a.sin) || apart(-a.sin, a.cos) || apart(b.cos, b.sin) || apart(-b.sin, b.cos))
 }
+const A_STEP = 20000 // so many pairs are looked at in one step
 
 /**
  * The notes by the picture that goes without their words: { turns: [[{ note, box }]], over: [note] }. Texts that lie over one another
  * are left out in turns, so the bars of a card's words never lie over those under it; over: those left after TURNS, which nobody looks for.
  */
-export function wordTurns(notes) {
+export const wordTurns = (notes) => finish(turnSteps(notes))
+export function* turnSteps(notes) {
   const turns = [], over = []
+  let looked = 0
   for (const note of notes) {
     const runs = note.lines.flat(), one = { note, box: around(runs), lean: turnedBox(runs) }
-    const turn = turns.find((others) => !others.some((other) => across(other.box, one.box) && meet(other.lean, one.lean)))
+    const free = (others) => { for (const other of others) { looked += 1; if (across(other.box, one.box) && meet(other.lean, one.lean)) return false } return true }
+    const turn = turns.find(free)
     if (turn) turn.push(one); else if (turns.length < TURNS) turns.push([one]); else over.push(note)
+    looked += runs.length
+    if (looked > A_STEP) { looked = 0; yield }
   }
   return { turns, over }
 }
@@ -70,6 +84,7 @@ export function wordTurns(notes) {
 const BAR = [1, -0.25]
 const ROWS = 12 // in how many rows a bar is looked at
 const STEP = 0.07 // and how far apart along them, in sizes
+const SOME_DOTS = 1e5 // are looked at in one step
 // What is drawn in colors of its own, as a browser decides: an emoji, a flag, a key cap, or a sign asked for as a picture (U+FE0F). A bar of one that is hardly ever behind it stands for it.
 const COLORED = /\p{Emoji_Presentation}|\p{Regional_Indicator}|\u20e3|\p{Extended_Pictographic}\ufe0f/u
 /** The bars of these runs: [{ angle, fill, d }], each a path to be turned by its angle about the corner; fill: null for the text's own. */
@@ -115,7 +130,9 @@ const dotAt = ({ start = 0, across: row, width }, x, y) => start + y * (row ?? w
  * under a card, an edge that cuts it off, white on white) or 'ask'. barred, bare: the dots of the page or a part of it, `scale` to a unit, with
  * the bars and without any words: { data, width, height }, 3 or 4 numbers a dot. x, y: where the part begins. crowded: runs other words may lie over (crowdedIn).
  */
-export function barsIn(turn, barred, bare, { scale, x: fromX = 0, y: fromY = 0 }, crowded = new Set()) {
+export const barsIn = (...looks) => finish(barSteps(...looks))
+export function* barSteps(turn, barred, bare, { scale, x: fromX = 0, y: fromY = 0 }, crowded = new Set()) {
+  let looked = 0
   const out = new Map(), each = bare.each ?? bare.data.length / (bare.width * bare.height), a = barred.data, b = bare.data
   for (const { note } of turn) for (const run of inkedBy(note.lines.flat())) {
     const { cos, sin } = leanOf(run.angle), columns = Math.max(2, Math.ceil(Math.min(run.width * scale, run.width / (STEP * run.size))))
@@ -132,6 +149,8 @@ export function barsIn(turn, barred, bare, { scale, x: fromX = 0, y: fromY = 0 }
     // (a bar in place of an emoji is not in the color of the letters beside it, and may be in that of what is behind it)
     const colored = COLORED.test(run.text), alone = colored && lettersIn(run.text).every((letter) => COLORED.test(letter)), whole = shown === columns * ROWS
     out.set(run, whole && !crowded.has(run) && (!colored || alone) ? 'seen' : shown || colored ? 'ask' : 'hidden')
+    looked += columns * ROWS
+    if (looked > SOME_DOTS) { looked = 0; yield }
   }
   return out
 }
@@ -141,10 +160,14 @@ export function barsIn(turn, barred, bare, { scale, x: fromX = 0, y: fromY = 0 }
  * doubt: the letters left out of which something may be seen, as runs. full: the dots of the page as it is, without: the same without the words of these
  * runs' notes, alone: these words and nothing else, black on white. wide, tall: the page's own size: nothing beyond it is seen.
  */
-export function inkIn(runs, { full, without, alone }, { scale, x: fromX = 0, y: fromY = 0 }, { wide, tall }) {
+export const inkIn = (...looks) => finish(inkSteps(...looks))
+export function* inkSteps(runs, { full, without, alone }, { scale, x: fromX = 0, y: fromY = 0 }, { wide, tall }) {
+  let looked = 0
   const out = new Map(), each = full.each ?? full.data.length / (full.width * full.height), a = full.data, b = without.data, c = alone.data
   for (const run of runs) {
     const { cos, sin } = leanOf(run.angle), columns = Math.max(1, Math.round(run.width * scale)), rows = Math.max(1, Math.round((BAR[0] - BAR[1]) * run.size * scale))
+    if (looked > SOME_DOTS) { looked = 0; yield }
+    looked += columns * rows
     const ink = new Float32Array(columns * rows), seen = new Float32Array(columns * rows)
     for (let i = 0; i < columns; i += 1) {
       for (let j = 0; j < rows; j += 1) {
@@ -203,16 +226,59 @@ export function withPieces(note, there) {
 }
 
 /** The runs that words of another of these notes may lie over: the bars of one say nothing of the letters of the other. */
-export function crowdedIn(notes) {
-  const out = new Set(), wider = (run) => { const more = 0.15 * run.size, { cos, sin } = leanOf(run.angle); return { ...run, x: run.x - more * cos + more * sin, y: run.y - more * sin - more * cos, width: run.width + 2 * more, height: run.height + 2 * more, cos, sin } }
-  const all = notes.map((note) => { const runs = note.lines.flat().filter(({ text }) => text !== ' '), boxes = runs.map(wider); return { runs, boxes, box: around(boxes) } }).sort((a, b) => a.box.x - b.box.x)
-  for (let i = 0; i < all.length; i += 1) for (let j = i + 1; j < all.length && all[j].box.x < all[i].box.x + all[i].box.width; j += 1) {
-    const one = all[i], other = all[j]
-    if (!across(one.box, other.box)) continue
-    const near = (from, box) => from.boxes.flatMap((own, n) => (across(around([own]), box) ? [n] : [])), left = near(one, other.box), right = near(other, one.box)
-    for (const n of left) for (const m of right) if (meet(one.boxes[n], other.boxes[m])) { out.add(one.runs[n]); out.add(other.runs[m]) }
+export const crowdedIn = (notes) => finish(crowdedSteps(notes))
+const MOST_PAIRS = 4e6 // (after so many pairs the rest are taken for crowded: they are looked at by their ink, which is only slower)
+export function* crowdedSteps(notes) {
+  const out = new Set(), sizes = new Map()
+  let looked = 0, all = 0
+  for (const note of notes) {
+    for (const run of note.lines.flat()) {
+      if (run.text === ' ') continue
+      const more = 0.15 * run.size, { cos, sin } = leanOf(run.angle)
+      const lean = { ...run, x: run.x - more * cos + more * sin, y: run.y - more * sin - more * cos, width: run.width + 2 * more, height: run.height + 2 * more, cos, sin }
+      const box = around([lean]), size = Math.ceil(Math.log2(Math.max(box.width, box.height, 1e-3)))
+      if (!sizes.has(size)) sizes.set(size, [])
+      sizes.get(size).push({ note, run, lean, box })
+      looked += 10
+    }
+    if (looked > A_STEP) { looked = 0; yield }
   }
+  // Each size has its own squares, as wide as its longest words, so a word stands in four of them at most. Larger words come first: each looks at those
+  // that are there, among them only until one lies over it, but for those nothing lies over yet.
+  const grids = []
+  for (const size of [...sizes.keys()].sort((a, b) => b - a)) {
+    const grid = { side: 2 ** size, squares: new Map() }
+    grids.push(grid)
+    for (const one of sizes.get(size)) {
+      const over = (other) => { looked += 1; return other.note !== one.note && across(one.box, other.box) && meet(one.lean, other.lean) }
+      if (all > MOST_PAIRS) { out.add(one.run); continue }
+      for (const { side, squares } of grids) for (const at of squaresOf(one.box, side)) {
+        const square = squares.get(at)
+        if (!square) continue
+        square.free = square.free.filter((other) => {
+          if (out.has(other.run)) { square.crowded.push(other); return false }
+          if (!over(other)) return true
+          out.add(one.run); out.add(other.run); square.crowded.push(other)
+          return false
+        })
+        if (!out.has(one.run) && square.crowded.some(over)) out.add(one.run)
+      }
+      for (const at of squaresOf(one.box, grid.side)) {
+        if (!grid.squares.has(at)) grid.squares.set(at, { free: [], crowded: [] })
+        grid.squares.get(at)[out.has(one.run) ? 'crowded' : 'free'].push(one)
+      }
+      looked += 10
+      if (looked > A_STEP) { all += looked; looked = 0; yield }
+    }
+  }
+  if (all > MOST_PAIRS) for (const some of sizes.values()) for (const { run } of some) out.add(run)
   return out
+}
+/** The squares a box stands in, none of which is smaller than the box: two each way at most. */
+function squaresOf(box, side) {
+  const from = (at, long) => { const first = Math.floor(at / side), last = Math.floor((at + long) / side); return first === last ? [first] : [first, last] }
+  const down = from(box.y, box.height)
+  return from(box.x, box.width).flatMap((x) => down.map((y) => `${x} ${y}`))
 }
 
 /** How large the page is drawn to look for its words: 2 to a unit, or as many as keep its longer side under `most`. */
