@@ -27,10 +27,11 @@ import { setLinearIssueListener } from '../recipes/vendors/linear/index.mjs'
 import { LINEAR_ADDRESS } from '../linear/linear.mjs'
 import { SYNC_TOKEN_ID, createSyncedCards } from './service.mjs'
 import { OWN_SAVE, ownSaveAction } from './own-save.mjs'
+import { nameOnBoard } from '/server/roster/board-names-meteor.js'
 
 const Bindings = new Mongo.Collection('syncedCards')
 const Boards = new Mongo.Collection('syncedCardBoards')
-const SLATE_FIELDS = { _id: 1, shareId: 1, userId: 1, orgId: 1, creative: 1, boards: 1, boardSeq: 1, boardsRevision: 1, options: 1, nodes: 1 }
+const SLATE_FIELDS = { _id: 1, shareId: 1, userId: 1, orgId: 1, projectId: 1, creative: 1, boards: 1, boardSeq: 1, boardsRevision: 1, options: 1, nodes: 1 }
 
 const apply = createAppRegistry().get('slates.applyOperations')
 const registry = createAppRegistry({
@@ -66,11 +67,14 @@ export function startSyncedCards({ vault, linear: { fetch, accounts } }) {
   const slates = {
     byShare: (shareId) => Slates.findOneAsync({ shareId }, { fields: SLATE_FIELDS }),
     byId: (slateId) => Slates.findOneAsync({ _id: slateId }, { fields: SLATE_FIELDS }),
-    async edits(principal, slate, boardId, edits) {
+    // own: the person asked for exactly these edits (add this issue, make this card one). What a press only brings in, such as
+    // Sync now with what others changed in Linear, is recorded as an agent's, for them.
+    async edits(principal, slate, boardId, edits, { own = false } = {}) {
       const fresh = await Slates.findOneAsync({ _id: slate._id }, { fields: SLATE_FIELDS })
       const expectedRevision = (fresh && slateBoards(fresh).find((b) => b.id === boardId)?.revision) ?? 0
       const operation = { kind: 'workshop_edits', boardId, edits, expectedRevision }
-      const { body } = await registry.run(principal, OWN_SAVE, { shareId: slate.shareId, plan: { message: 'Keep cards in step with Linear', operations: [operation] }, mode: 'save' },
+      const by = own && principal.kind === 'person' ? { ...principal, ownWork: { name: await nameOnBoard(principal.userId, fresh || slate) } } : principal
+      const { body } = await registry.run(by, OWN_SAVE, { shareId: slate.shareId, plan: { message: 'Keep cards in step with Linear', operations: [operation] }, mode: 'save' },
         { idempotencyKey: `cards:${slate._id}:${boardId}:${expectedRevision}:${digest(edits)}` })
       return { revision: body?.revision ?? null }
     },

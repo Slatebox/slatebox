@@ -501,6 +501,9 @@ export function createWorkshopOperations({
     key,
     // A library reviewer's refinement by chat stamps its rules via 'chat' (server/library/core.mjs refine).
     ruleActor = null,
+    // { name }: the person whose own change this is, as a board says them (roster/board-names). The slate's record of who
+    // changed it (the activity log, a sign-off's list) then names them; without it the change is an agent's, for them.
+    person = null,
     // Who the agent is on this slate (presence identify: its name and agentId), kept with the receipt so the people
     // on the slate are told who changed the board and can take it back (agent-board-moves.mjs).
     agent = null,
@@ -568,7 +571,7 @@ export function createWorkshopOperations({
       } else {
         // Who moves a card anyway, as the card says it: the agent's token, by its name. A library reviewer's
         // refinement by chat stamps its rules as the library's refine passes them (ruleActor).
-        ;({ next, report } = applyWorkshopEdit(board, operation, slate, ruleActor ?? { by: String(token.name || 'an agent').slice(0, 80), via: 'exec' }))
+        ;({ next, report } = applyWorkshopEdit(board, operation, slate, ruleActor ?? (person ? { by: String(person.name || 'someone').slice(0, 80), via: 'canvas' } : { by: String(token.name || 'an agent').slice(0, 80), via: 'exec' })))
       }
       report = scopedTargets(report, boardId)
       const body = {
@@ -607,7 +610,7 @@ export function createWorkshopOperations({
         try {
           await saveCore.save({
             slateId: slate._id,
-            actor: { kind: 'agent', userId: token.userId, tokenId: token._id, tokenName: token.name },
+            actor: person ? { kind: 'person', userId: token.userId } : { kind: 'agent', userId: token.userId, tokenId: token._id, tokenName: token.name },
             source: 'workshop',
             session,
             conditions: {

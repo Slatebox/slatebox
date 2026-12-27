@@ -153,6 +153,8 @@ async function applyToWorkshop(principal, input, { deps, mode, idempotencyKey, r
       userMessage: input.userMessage ?? '',
       dryRun: mode === 'preview',
       key: idempotencyKey ?? undefined,
+      // a person's own click (Linear cards: ownWork, set by the server) is their change, and nobody else's is
+      ...(principal.kind === 'person' && principal.ownWork && { person: { name: principal.ownWork.name } }),
       ...(agent && { agent }),
     })
   } catch (error) {

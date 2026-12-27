@@ -191,7 +191,10 @@ export function makeExecWorld({ limits = EXEC_LIMITS, rateLimits, nodePath = pro
     },
     async insertOne(doc) { slates.push(structuredClone(doc)); return { insertedId: doc._id }; },
   };
-  const saveCore = createSlateSaveCore({ slates: slateRows, events: memoryCollection(), now: () => 6000 });
+  // the slate's record of who saved it, and what the activity log is told of each write
+  const slateEvents = memoryCollection();
+  const slateWrites = [];
+  const saveCore = createSlateSaveCore({ slates: slateRows, events: slateEvents, now: () => 6000, onWrite: (change) => slateWrites.push(change) });
   // GET /api/v1/instance (P08): the world is a self-hosted instance that runs exec, which a
   // local runner checks before it sends anything.
   const settings = { public: { env: "selfhost", baseUrl: "https://slatebox.test" }, selfHosted: { workshopAI: false } };
@@ -315,7 +318,7 @@ export function makeExecWorld({ limits = EXEC_LIMITS, rateLimits, nodePath = pro
     return call;
   }
   return {
-    users, tokens, slates, slate: bySlateId, saveCore, runs, workshopRuns, created, invites, deps, registry, idempotency,
+    users, tokens, slates, slate: bySlateId, saveCore, slateEvents, slateWrites, runs, workshopRuns, created, invites, deps, registry, idempotency,
     collections, exec, logs, mint, principalFor, authenticate, serve, setClock: (ms) => (clock = ms),
     presence, presenceRows, setPresenceClock: (ms) => (presenceClock = ms), library, libraryReady: library.ready,
     close: () => exec.pool.close(),

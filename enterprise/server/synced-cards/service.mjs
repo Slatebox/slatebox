@@ -109,12 +109,13 @@ export function createSyncedCards({ store, slates, linear, principalFor, audit =
 
   // A board's edits, saved as the caller (or the binding's person when nobody is present). A rule that
   // refuses one edit (a lane that is full) drops that edit, says so, and the rest are saved.
-  async function save(principal, slate, boardId, edits) {
+  // own: the caller asked for exactly these edits, so the change is theirs (sync's are Linear's).
+  async function save(principal, slate, boardId, edits, { own = false } = {}) {
     let left = edits.filter(Boolean)
     const refused = []
     for (let tries = 0; left.length && tries < 5; tries += 1) {
       try {
-        const made = await slates.edits(principal, slate, boardId, left)
+        const made = await slates.edits(principal, slate, boardId, left, { own })
         return { revision: made?.revision ?? null, refused }
       } catch (error) {
         const at = error?.details?.editIndex
@@ -142,7 +143,7 @@ export function createSyncedCards({ store, slates, linear, principalFor, audit =
       const row = await store.bindings.get(bindingId(slate._id, board.id, card.id))
       if (!row) return { shareId: slate.shareId, unbound: false, card: null }
       await store.bindings.remove(row._id)
-      await save(principal, slate, board.id, [{ kind: 'set_card_lanes', card: { id: card.id }, lanes: null }]).catch(() => null)
+      await save(principal, slate, board.id, [{ kind: 'set_card_lanes', card: { id: card.id }, lanes: null }], { own: true }).catch(() => null)
       audit({ action: 'cards.unbound', target: { type: 'slate', id: slate.shareId }, details: { vendor, to: row.identifier || 'draft' } })
       return { shareId: slate.shareId, unbound: true, card: cardOut(row) }
     }
@@ -169,7 +170,7 @@ export function createSyncedCards({ store, slates, linear, principalFor, audit =
       if (!team) refuse(400, 'team_required', want ? 'No Linear team of yours is called that.' : 'Say which Linear team the issue goes to (team).', { teams: teams.slice(0, 20).map((t) => ({ id: t.id, key: t.key, name: t.name })) })
       if (principal.kind === 'agent') {
         const draft = { _id: bindingId(slate._id, board.id, named.id), slateId: slate._id, shareId: slate.shareId, boardId: board.id, cardId: named.id, vendor, ownerId: principal.userId, draft: true, teamId: team.id, title: title.slice(0, 200), laneId: named.laneId, at: new Date(now()) }
-        if (!named.label.startsWith(DRAFT_PREFIX)) await save(principal, slate, board.id, [{ kind: 'rename_card', card: { id: named.id }, label: `${DRAFT_PREFIX}${named.label}`.slice(0, SYNC_LIMITS.labelChars) }])
+        if (!named.label.startsWith(DRAFT_PREFIX)) await save(principal, slate, board.id, [{ kind: 'rename_card', card: { id: named.id }, label: `${DRAFT_PREFIX}${named.label}`.slice(0, SYNC_LIMITS.labelChars) }], { own: true })
         await store.bindings.put(draft)
         audit({ action: 'cards.bound', target: { type: 'slate', id: slate.shareId }, details: { vendor, to: 'draft', mode: 'draft' } })
         return { shareId: slate.shareId, unbound: false, card: cardOut(draft, { said: `A draft: a person makes it a ${team.key} issue in Linear (bind_card with create on this card).` }) }
@@ -199,7 +200,7 @@ export function createSyncedCards({ store, slates, linear, principalFor, audit =
     if (!made) {
       if (board.cards.length >= SYNC_LIMITS.cardsPerBoard) refuse(409, 'board_full', `A board holds up to ${SYNC_LIMITS.cardsPerBoard} cards.`)
       const before = new Set(board.cards.map((c) => c.id))
-      await save(principal, slate, board.id, [{ kind: 'add_card', lane: { id: laneId }, label }])
+      await save(principal, slate, board.id, [{ kind: 'add_card', lane: { id: laneId }, label }], { own: true })
       const fresh = boardOf(await slates.byId(slate._id), board.id)
       made = fresh.cards.find((c) => !before.has(c.id) && c.label === label) || fresh.cards.find((c) => !before.has(c.id))
       if (!made) refuse(409, 'card_not_added', 'The board did not take the new card.')
@@ -211,7 +212,7 @@ export function createSyncedCards({ store, slates, linear, principalFor, audit =
       made.laneId !== laneId && { kind: 'move_card', card: { id: made.id }, lane: { id: laneId }, override: true },
       { kind: 'set_card_lanes', card: { id: made.id }, lanes: allowed.map((id) => ({ id })) },
     ]
-    const saved = await save(principal, slate, board.id, edits)
+    const saved = await save(principal, slate, board.id, edits, { own: true })
     const movedTo = saved.refused.some((r) => r.edit.kind === 'move_card') ? made.laneId : laneId
     const row = {
       _id: bindingId(slate._id, board.id, made.id), slateId: slate._id, shareId: slate.shareId, boardId: board.id, cardId: made.id, vendor,

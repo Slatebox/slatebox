@@ -6,6 +6,8 @@
 // canvas saves a person's edits another way), so a person's click was refused there (403): this is the same
 // action, with the same rules for the board and the slate, open to both. Only the server's own services have
 // it (own registry, never mounted): no page, token or tool reaches it.
+// Whose change it is on record: principal.ownWork ({ name }, set in meteor.js, never sent by a page) says the person
+// asked for exactly this; without it a board's change is an agent's, for them.
 import { defineAction } from '/server/actions/registry.mjs'
 
 export const OWN_SAVE = 'cards.save'

@@ -212,6 +212,23 @@ test('a file is checked as it is, or read as JSON and made canonical again (an e
 
 // ------------------------------------------------------------------ signing off
 
+test('who changed a board since the last sign-off: a person\'s own click in Linear cards by name, what an agent moved for her as an agent\'s', async () => {
+  const board = (revision, actor) => ({ slateId: 's-plan', revision, source: 'workshop', actor })
+  for (const [actor, said] of [
+    [{ kind: 'person', userId: 'ana' }, { userId: 'ana', name: 'Ana Lima' }],
+    [{ kind: 'agent', userId: 'ana' }, { userId: 'ana', name: 'Ana Lima', agent: true }],
+    [{ kind: 'agent', userId: 'ana', tokenId: 'cards:linear' }, { userId: 'ana', name: 'Ana Lima', agent: true }],
+  ]) {
+    const w = makeWorld()
+    await w.core.attest(person('ben'), { shareId: 'plan', note: 'Checked the board.' })
+    w.slates.get('plan').revision = 4
+    w.events.push(board(4, actor))
+    const { attestation } = await w.core.attest(person('ben'), { shareId: 'plan', note: 'Checked the board.' })
+    const row = await w.store.byId(attestation.attestationId)
+    assert.deepEqual(row.changedBy, [said])
+  }
+})
+
 test('an editor signs off: the record names them, the hash, the sources, and the activity log gets diagram.attested', async () => {
   const w = makeWorld()
   const before = canonicalSlate(w.slates.get('plan'))

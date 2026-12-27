@@ -121,7 +121,7 @@ function world({ issues = [], teams = [{ id: TEAM, key: 'ENG', name: 'Engineerin
     byShare: async (shareId) => (shareId === slate.shareId ? copy() : null),
     byId: async (id) => (id === slate._id ? copy() : null),
     moveLog: async () => moveLog,
-    async edits(principal, _given, boardId, edits) {
+    async edits(principal, _given, boardId, edits, { own = false } = {}) {
       assert.equal(boardId, 'main')
       const before = slate.creative.model.workshop
       const made = applyWorkshopEdits(before, edits, {})
@@ -130,7 +130,7 @@ function world({ issues = [], teams = [{ id: TEAM, key: 'ENG', name: 'Engineerin
       slate.creative.revision += 1
       const moves = workshopMovesBetween(before, made.workshop)
       if (moves.length) moveLog.push({ at: new Date(clock.now()), moves })
-      saves.push({ by: principal?.tokenId || principal?.userId || null, edits: edits.map((e) => e.kind) })
+      saves.push({ by: principal?.tokenId || principal?.userId || null, edits: edits.map((e) => e.kind), own })
       return { revision: slate.creative.revision }
     },
   }
@@ -219,6 +219,20 @@ test('bind: an issue becomes a card in the column of its status, which the board
   await assert.rejects(w.service.bind(ana, { shareId: 'share1', issue: 'ENG-999' }), (e) => e.code === 'issue_not_found' && e.status === 404)
   await assert.rejects(w.service.bind({ kind: 'person', userId: 'nobody' }, { shareId: 'share1', issue: 'ENG-7' }), (e) => e.code === 'linear_not_connected')
   await assert.rejects(w.service.bind(ana, { shareId: 'share1', issue: 'not an issue' }), (e) => e.code === 'issue_required')
+})
+
+test('whose change it is: what a person adds, makes or unbinds is theirs; what Sync now brings in is Linear\'s', async () => {
+  const w = world({ issues: [{ id: I1, identifier: 'ENG-7', title: 'Fix refunds', state: stateNamed('Todo') }] })
+  const since = async (run) => { const n = w.saves.length; await run(); return w.saves.slice(n).map((s) => [s.by, s.own]) }
+  const all = (rows, own) => { assert.ok(rows.length); for (const row of rows) assert.deepEqual(row, ['ana', own]) }
+  all(await since(() => w.service.bind(ana, { shareId: 'share1', issue: 'ENG-7' })), true)
+  w.slate.creative.model.workshop = applyWorkshopEdits(w.slate.creative.model.workshop, [{ kind: 'add_card', lane: { id: 'todo' }, label: 'Refund export' }], {}).workshop
+  all(await since(() => w.service.bind(ana, { shareId: 'share1', card: 'Refund export', create: true, title: 'Refund export' })), true)
+  w.clock.tick(60000)
+  Object.assign(w.linearIssues.get(I1), { state: stateNamed('Done'), updatedAt: new Date(w.clock.now()).toISOString() })
+  all(await since(() => w.service.sync(ana, { shareId: 'share1' })), false)
+  assert.equal(w.card('ENG-7').laneId, 'done')
+  all(await since(() => w.service.bind(ana, { shareId: 'share1', card: w.card('ENG-7').id, unbind: true })), true)
 })
 
 test('the board refuses a bound card in a column with no status; one moved there anyway goes back to its issue\'s column', async () => {
