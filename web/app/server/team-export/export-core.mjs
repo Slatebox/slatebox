@@ -10,12 +10,16 @@ import { itemMark } from '../classroom/class-mark.mjs'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { LIMITS, NOT_IN_A_FILE, ROSTER_STAYS, STUDENTS_STAY, canonicalJson, contentHash, nameIn, scrubSecrets, uploadKey, urlsIn } from './format.mjs'
+import { MAX_ADDRESS, originalOf, pictureOnly } from '../../imports/api/common/design/cutout-address.mjs'
 import { decodeUseKeys } from '../methods/ai/connection-store.mjs'
 import { activeMemberships, asMemberOf, withMembers } from '../teams/memberships.mjs'
 import { isClassesTeamDoc } from '../teams/classes-team.mjs'
 import { PRESENTATION_HIDDEN, SLATE_HIDDEN } from '../../imports/api/common/presentation-private.mjs'
 
 const BATCH = 500
+// One file goes along under each address the team's slates name it by (a cut-out photo has two: with the photo it was made from
+// after '#', and without), up to this many: its bytes are in the archive once for each.
+const ADDRESSES = 4
 const LIBRARY_KINDS = ['component', 'slate', 'presentation', 'infographic']
 const chunks = (list, size = BATCH) => {
   const out = []
@@ -129,7 +133,7 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     // The slates, once to list them and find their files, and again to write them: a team's
     // slates are not held in memory together.
     const index = []
-    const files = new Map() // key -> { url, ext }
+    const files = new Map() // key -> { urls, ext }
     const slateIds = new Set()
     for await (const slate of db.slates.find({ orgId }, { projection: { _id: 1, shareId: 1 } })) {
       index.push({ id: slate._id, shareId: slate.shareId ?? null })
@@ -138,15 +142,18 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     if (index.length > limits.slates) throw Object.assign(new Error('The team has more slates than an export may hold.'), { status: 413, code: 'too_large' })
     yield { t: 'doc', s: 'index', d: { slates: index } }
 
-    const external = new Map() // url -> { key, ext, ownerUserId }
+    const external = new Map() // key -> { urls, ext, ownerUserId }
     const take = (doc) => {
-      for (const url of urlsIn(doc)) {
-        const found = uploadKey(url, cloudUrl)
-        if (!found) continue
-        const ours = (found.ownerUserId && memberSet.has(found.ownerUserId)) || (found.slateId && slateIds.has(found.slateId))
-        if (ours) files.set(found.key, { url, ext: found.ext })
-        else external.set(url, found)
-      }
+      for (const named of urlsIn(doc))
+        for (const url of [named, originalOf(named)]) {
+          const found = uploadKey(url, cloudUrl)
+          if (!found || url.length > MAX_ADDRESS) continue // (an import refuses a file with a longer address)
+          const ours = (found.ownerUserId && memberSet.has(found.ownerUserId)) || (found.slateId && slateIds.has(found.slateId))
+          const list = ours ? files : external
+          const file = list.get(found.key) ?? { urls: new Set(), ext: found.ext, ownerUserId: found.ownerUserId }
+          if (file.urls.size < ADDRESSES) file.urls.add(url)
+          list.set(found.key, file)
+        }
     }
     for (const { id } of index) {
       const slate = await db.slates.findOne({ _id: id })
@@ -168,31 +175,30 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     const uploaders = [...new Set([...external.values()].map((found) => found.ownerUserId).filter(Boolean))]
     const present = new Set()
     for (const batch of chunks(uploaders)) for (const user of await db.users.find({ _id: { $in: batch } }, { projection: { _id: 1 } }).toArray()) present.add(user._id)
-    for (const [url, found] of external) {
-      if (found.ownerUserId && !present.has(found.ownerUserId)) files.set(found.key, { url, ext: found.ext })
-      else skipped.push({ s: 'files', id: url, reason: 'another_team' })
+    for (const [key, file] of external) {
+      if (file.ownerUserId && !present.has(file.ownerUserId)) files.set(key, file)
+      else skipped.push({ s: 'files', id: pictureOnly([...file.urls][0]), reason: 'another_team' })
     }
 
     // Files before slates: the importer stores each file and then points the slates at it.
     const fileHashes = new Map() // url -> sha256
-    for (const [key, file] of files) {
+    for (const [key, { urls, ext }] of files) {
       const bytes = await readFile(key, limits.fileBytes)
-      if (!bytes) {
-        skipped.push({ s: 'files', id: file.url, reason: 'missing' })
-        yield { t: 'skip', s: 'files', id: file.url, reason: 'missing' }
-        continue
-      }
-      if (bytes.length > limits.fileBytes) {
-        skipped.push({ s: 'files', id: file.url, reason: 'too_large' })
-        yield { t: 'skip', s: 'files', id: file.url, reason: 'too_large' }
+      const reason = !bytes ? 'missing' : bytes.length > limits.fileBytes ? 'too_large' : null
+      if (reason) {
+        const left = { s: 'files', id: pictureOnly([...urls][0]), reason }
+        skipped.push(left)
+        yield { t: 'skip', ...left }
         continue
       }
       const sha256 = createHash('sha256').update(bytes).digest('hex')
-      fileHashes.set(file.url, sha256)
       const id = sha256.slice(0, 32)
-      yield { t: 'file', d: { id, url: file.url, ext: file.ext, size: bytes.length, sha256 } }
-      for (let at = 0; at < bytes.length; at += limits.chunkBytes)
-        yield { t: 'chunk', id, data: bytes.subarray(at, at + limits.chunkBytes).toString('base64') }
+      for (const url of urls) {
+        fileHashes.set(url, sha256)
+        yield { t: 'file', d: { id, url, ext, size: bytes.length, sha256 } }
+        for (let at = 0; at < bytes.length; at += limits.chunkBytes)
+          yield { t: 'chunk', id, data: bytes.subarray(at, at + limits.chunkBytes).toString('base64') }
+      }
     }
 
     const fileName = (url) => (fileHashes.has(url) ? 'sbx-file:' + fileHashes.get(url) : url)

@@ -21,6 +21,7 @@ import { mountTeamTransfer } from '../web/app/server/team-export/routes.mjs'
 import { createPlaceholderInvite } from '../web/app/server/team-export/invite.mjs'
 import { classifyUpload } from '../web/app/server/common/upload-kinds.mjs'
 import { citeWithPicture, pictureCreditOf } from '../web/app/imports/api/common/picture-credit.mjs'
+import { originalOf, pictureOnly, withOriginal } from '../web/app/imports/api/common/design/cutout-address.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { LEFT_OUT } from '../web/app/imports/api/common/left-out.mjs'
 import { OVER, UNDER } from './drawing-samples.mjs'
@@ -521,6 +522,100 @@ test('a team move stores a found picture under a new name, and its credit and li
   assert.notEqual(moved.image, url)
   assert.deepEqual(pictureCreditOf(moved), pictureCreditOf(options))
   assert.match(pictureCreditOf(moved).line, /Lighthouse, Ada Painter, 1880\. Art Institute of Chicago\. CC0 1\.0\./)
+})
+
+// A slate with a cut-out photo of Alice's: the note names it with the photo it was made from, its credit without
+const cutOutWorld = ({ photo } = {}) => {
+  const world = seed()
+  const cut = `2026/12/21/u_${world.alice}_${id17('k', 1)}.png`
+  world.files.set(cut, Buffer.concat([PNG, Buffer.from('cut out')]))
+  const from = `${CLOUD}/${photo?.(world) ?? world.aliceFile}`
+  const options = world.db.slates.rows.get('slateA1').nodes[0].options
+  options.image = withOriginal(`${CLOUD}/${cut}`, from)
+  options.cite = citeWithPicture(null, options.image, { title: 'Lighthouse', by: 'Ada Painter', date: '1880', source: 'Art Institute of Chicago', page: 'https://www.artic.edu/artworks/1', license: 'CC0 1.0', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' })
+  assert.ok(pictureCreditOf(options) && JSON.stringify(options.cite).includes(`${CLOUD}/${cut}"`), 'its credit names the file alone')
+  const bytesAt = (url) => world.files.get(url.slice(CLOUD.length + 1))
+  const landed = () => world.db.slates.docs().find((slate) => slate.teamImportId && slate.options.name === 'Roadmap')
+  return { world, cut, from, options, bytesAt, landed }
+}
+
+test('a cut-out photo moves with the photo it was made from, and both are the new server\'s', async () => {
+  const { world, cut, options, bytesAt, landed } = cutOutWorld()
+  const [cutBytes, photoBytes] = [world.files.get(cut), world.files.get(world.aliceFile)]
+  const { bytes, skipped } = await exportBytes(world, world.A)
+  const { records } = await lines(bytes)
+  const files = new Map(records.filter((record) => record.t === 'file').map((record) => [record.d.url, 'sbx-file:' + record.d.sha256]))
+  for (const { d, h } of records.filter((record) => record.s === 'slates')) assert.equal(hashOfAnOlderServer(d, (url) => files.get(url) ?? url), h, 'an older server takes the slate')
+  const { report } = await importerFor(world).importArchive(readArchive(from(bytes)), { actorUserId: world.root })
+  const { image, cite } = landed().nodes[0].options
+  assert.ok(bytesAt(pictureOnly(image)).equals(cutBytes))
+  assert.ok(bytesAt(originalOf(image)).equals(photoBytes), 'Show the original has the photo here')
+  for (const old of [cut, world.aliceFile]) assert.ok(!JSON.stringify(landed()).includes(old.split('/').pop()), 'nothing points at the old server')
+  assert.deepEqual(pictureCreditOf({ image, cite }), pictureCreditOf(options), 'its credit stays with it')
+  const alice = world.db.users.docs().find((user) => user.teamImportId && user.profile.firstName === 'Alice')._id
+  for (const url of [pictureOnly(image), originalOf(image)]) assert.ok(url.includes(`/u_${alice}_`), 'the file is still hers')
+  assert.deepEqual([report.files.created, report.sections.files, skipped.length], [2, { created: 2, skipped: 0 }, 0], 'each file is stored and counted once')
+})
+
+test('a photo behind a cut-out that did not come is counted, and the cut-out comes', async () => {
+  const gone = cutOutWorld({ photo: ({ alice }) => `2026/12/21/u_${alice}_${id17('w', 1)}.png` })
+  const theirs = cutOutWorld({ photo: ({ carolFile }) => carolFile })
+  const elsewhere = cutOutWorld()
+  elsewhere.options.image = withOriginal(pictureOnly(elsewhere.options.image), 'https://museum.example/1.jpg')
+  for (const [{ world, cut, landed, options }, left] of [[gone, 'missing'], [theirs, 'another_team'], [elsewhere, null]]) {
+    const original = originalOf(options.image)
+    const { bytes, skipped } = await exportBytes(world, world.A)
+    assert.deepEqual(skipped, left ? [{ s: 'files', id: original, reason: left }] : [])
+    const { report } = await importerFor(world).importArchive(readArchive(from(bytes)), { actorUserId: world.root })
+    assert.deepEqual(report.skipped, left === 'missing' ? [{ section: 'files', id: original, reason: 'missing' }] : [])
+    const { image } = landed().nodes[0].options
+    assert.ok(pictureOnly(image) !== `${CLOUD}/${cut}` && world.files.has(pictureOnly(image).slice(CLOUD.length + 1)))
+    assert.equal(originalOf(image), original, 'the photo stays where it is')
+  }
+  // the cut-out is gone and its photo is there: the photo comes
+  const lost = cutOutWorld()
+  lost.world.files.delete(lost.cut)
+  const { bytes, skipped } = await exportBytes(lost.world, lost.world.A)
+  assert.deepEqual(skipped, [{ s: 'files', id: `${CLOUD}/${lost.cut}`, reason: 'missing' }], 'left out once, whatever its addresses')
+  await importerFor(lost.world).importArchive(readArchive(from(bytes)), { actorUserId: lost.world.root })
+  const { image } = lost.landed().nodes[0].options
+  assert.ok(pictureOnly(image) === `${CLOUD}/${lost.cut}` && lost.bytesAt(originalOf(image)).equals(PNG) && !image.includes(lost.world.aliceFile.split('/').pop()))
+})
+
+test('a file from an older server names a cut-out by one of its two addresses: both are changed here', async () => {
+  for (const named of [true, false]) {
+    const { world, cut, options, bytesAt, landed } = cutOutWorld()
+    const cutBytes = world.files.get(cut)
+    async function* records() {
+      const files = new Map()
+      let leave = null
+      for await (const record of exporterFor(world).records(world.A)) {
+        if (record.t === 'file') {
+          leave = record.d.url.startsWith(`${CLOUD}/${cut}`) && record.d.url.includes('#') !== named
+          if (!leave) files.set(record.d.url, 'sbx-file:' + record.d.sha256)
+        }
+        if (leave && (record.t === 'file' || record.t === 'chunk')) continue
+        yield record.s === 'slates' && record.t === 'doc' ? { ...record, h: contentHash(record.d, (url) => files.get(url) ?? url) } : record
+      }
+    }
+    const bytes = await collect(writeArchive(records(), { head: { createdAt: 'now', source: { instance: APP, team: 'x' } } }))
+    const { report } = await importerFor(world).importArchive(readArchive(from(bytes)), { actorUserId: world.root })
+    assert.deepEqual(report.skipped, [])
+    const { image, cite } = landed().nodes[0].options
+    assert.ok(bytesAt(pictureOnly(image)).equals(cutBytes) && bytesAt(originalOf(image)).equals(PNG))
+    assert.ok(!JSON.stringify(landed()).includes(cut.split('/').pop()))
+    assert.deepEqual(pictureCreditOf({ image, cite }), pictureCreditOf(options))
+  }
+})
+
+test('one file named by many addresses is in the archive four times at most', async () => {
+  const world = seed()
+  const url = `${CLOUD}/${world.aliceFile}`
+  world.db.slates.rows.get('slateA1').nodes.push(...Array.from({ length: 50 }, (_, n) => ({ options: { id: 'm' + n, image: `${url}?size=${n}` } })))
+  const { records } = await lines((await exportBytes(world, world.A)).bytes)
+  assert.equal(records.filter((record) => record.t === 'file').length, 4)
+  const { report } = await importerFor(world).importArchive(readArchive(from((await exportBytes(world, world.A)).bytes)), { actorUserId: world.root })
+  assert.deepEqual([report.sections.slates.skipped, report.skipped, report.files.created], [0, [], 1])
 })
 
 test('the round trip: an export imports as a new hidden team with new ids, private slates, rules off and no secrets', async () => {

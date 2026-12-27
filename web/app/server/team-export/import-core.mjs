@@ -43,6 +43,7 @@ import { addressQuery, isOwnAccount } from './invite.mjs'
 import { encodeUseKeys } from '../methods/ai/connection-store.mjs'
 import { USE_KEYS } from '../methods/ai/connections.mjs'
 import { leftOut, listedFields, listedSlate } from './fields.mjs'
+import { originalOf, pictureOnly, withOriginal } from '../../imports/api/common/design/cutout-address.mjs'
 import { LIMITS, MAY_HOLD_STUDENTS, SECTIONS, UPDATE_THIS_SERVER, contentHash, gradedBoards, holdsBrokenBoard, matchesContentHash, mapStrings, mayBeStudent, nameIn, replaceUrls, switchRulesOff } from './format.mjs'
 import { SETTING_TYPES, plainSetting } from '../../imports/api/common/team-style.mjs'
 import { DrawingUnreadable, drawingsLeft, newReading, plainDeckInTurns, plainSetInTurns, plainValueInTurns } from '../common/plain-stored.mjs'
@@ -193,6 +194,7 @@ export function createTeamImporter({
     const shareCame = (id) => arrived.has(shareIds.get(id))
     const slateOwners = new Map() // source slate id -> its new owner (whose links its rows are)
     const fileUrls = new Map() // source url -> new url
+    const stored = new Map() // a file's own source url, without what follows '?' or '#' -> { sha256, url } (no url: it was left out)
     const fileNames = new Map() // source url -> 'sbx-file:<sha256>'
     const done = new Set() // section:sourceId already taken
     const report = {
@@ -246,13 +248,21 @@ export function createTeamImporter({
     let section = -1
     let head = null
     let file = null // the file being read: { meta, parts, size }
+    // Where a file named by this address is now, a cut-out photo's with the photo it was made from; undefined when neither came.
+    const movedFile = (url) => {
+      const from = originalOf(url)
+      const at = fileUrls.get(url) ?? (from ? fileUrls.get(pictureOnly(url)) : undefined)
+      if (!from || (!at && !fileUrls.has(from))) return at
+      return withOriginal(at ?? url, fileUrls.get(from) ?? from) ?? at
+    }
     const rewrite = (value) =>
       mapStrings(value, (text) => {
         if (ids.has(text)) return ids.get(text)
         return replaceUrls(text, (url) => {
-          if (fileUrls.has(url)) {
+          const moved = movedFile(url)
+          if (moved) {
             report.links.rewritten += 1
-            return fileUrls.get(url)
+            return moved
           }
           const canvas = /\/canvas\/([A-Za-z0-9_-]{1,80})(?=$|[/?#])/.exec(url)
           if (canvas && shareIds.has(canvas[1])) {
@@ -675,12 +685,26 @@ export function createTeamImporter({
       const bytes = Buffer.concat(parts)
       if (createHash('sha256').update(bytes).digest('hex') !== meta.sha256) throw new ArchiveError('corrupt', 'A file in the archive does not match its hash.')
       fileNames.set(meta.url, 'sbx-file:' + meta.sha256)
+      // the same file under another of its addresses: stored once, or left out once
+      const own = meta.url.split(/[?#]/)[0]
+      const before = stored.get(own)
+      if (before?.sha256 === meta.sha256) {
+        if (before.url) fileUrls.set(meta.url, before.url)
+        return
+      }
       const kind = await readFile(bytes, meta.ext)
-      if (typeof kind === 'string') return skip('files', meta.url, kind)
-      const owner = /\/u_([A-Za-z0-9]{17})_[A-Za-z0-9]{17}\.[a-z]+$/.exec(meta.url)
-      const stored = await storeFile({ body: kind.body, ext: kind.ext, type: kind.type, ownerUserId: (owner && members.get(owner[1])?.newId) || ownerId })
-      await remember('files', meta.url, stored.key)
-      fileUrls.set(meta.url, stored.url)
+      if (typeof kind === 'string') {
+        stored.set(own, { sha256: meta.sha256 })
+        return skip('files', own, kind)
+      }
+      const owner = /\/u_([A-Za-z0-9]{17})_[A-Za-z0-9]{17}\.[a-z]+$/.exec(own)
+      const made = await storeFile({ body: kind.body, ext: kind.ext, type: kind.type, ownerUserId: (owner && members.get(owner[1])?.newId) || ownerId })
+      await remember('files', own, made.key)
+      stored.set(own, { sha256: meta.sha256, url: made.url })
+      fileUrls.set(meta.url, made.url)
+      // (a file from an older server has only one of a cut-out's two addresses)
+      const picture = pictureOnly(meta.url)
+      if (!fileUrls.has(picture)) fileUrls.set(picture, made.url)
       report.files.created += 1
       report.files.bytes += kind.body.length
       count('files')

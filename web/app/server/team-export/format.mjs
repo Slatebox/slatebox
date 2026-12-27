@@ -9,7 +9,7 @@
 //   {"t":"doc","s":"members","d":{...}}       one per person: name, email, roles, owner (never a password)
 //   {"t":"doc","s":"index","d":{...}}         the source ids of every slate that follows
 //   {"t":"file","d":{...}} + {"t":"chunk"}... one per uploaded file the slates, brand kit, presentations
-//                                             and library items use, its bytes in chunks
+//                                             and library items use, its bytes in chunks; once for each address they name it by
 //   {"t":"doc","s":"slates","d":{...},"h":…}  one per slate (boards and smart components included), with its content hash
 //   {"t":"doc","s":"versions","d":{...}}      recent saved versions of each slate
 //   {"t":"doc","s":"events","d":{...}}        the slates' recent event log
