@@ -135,7 +135,7 @@ function namedIn(text, file) {
 
 const LISTS_FOLDERS = /\b(readdirSync|readdir|opendirSync|opendir)\s*\(|\b(?:globSync|glob)\s*\(|\bls-files\b|\bgit grep\b|['"]grep['"]/g
 // a folder that is none of the repo's: the home folder, a temporary one, an installed package
-const ELSEWHERE = /^(?:(?:os\.)?(?:homedir|tmpdir)\(|(?:fs\.)?mkdtempSync\(|import\.meta\.resolve\(|(['"`])[^'"`()]*\bnode_modules\b)/
+const ELSEWHERE = /^(?:(?:os\.)?(?:homedir|tmpdir)\(|(?:await\s+)?(?:fs\.|fsp\.)?mkdtemp(?:Sync)?\(|import\.meta\.resolve\(|(['"`])[^'"`()]*\bnode_modules\b)/
 const WRAPPED = /^(?:(?:path\.)?(?:join|resolve|dirname)|new URL|(?:fs\.)?realpathSync|fileURLToPath)\(/
 // the folder the source itself is in
 const OWN_PLACE = /^(?:(?:path\.)?dirname\(fileURLToPath\(import\.meta\.url\)\)|import\.meta\.dirname|(?:fileURLToPath\()?new URL\(['"]\.\/?['"], import\.meta\.url\)\)?)$/

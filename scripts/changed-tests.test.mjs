@@ -130,6 +130,7 @@ test('a folder outside the repo is not one a test reads, and any doubt is a yes'
       '    const dir = join(tools, version)', '    for (const one of existsSync(dir) ? readdirSync(dir) : []) return one', '  }', '}', 'export async function stop(child, dir) {', '  rmSync(dir)', '}'),
     'scripts/database.test.mjs': "import { find } from './finds.mjs'\nconst reads = 'web/app/server'\n",
     'scripts/temporary.test.mjs': listing("const dir = mkdtempSync(join(tmpdir(), 'a-'))", "readdirSync(dir)", "const app = 'web/app/server'"),
+    'scripts/awaited.test.mjs': listing("const dir = await mkdtemp(join(tmpdir(), 'a-'))", "await readdir(dir)", "const app = 'web/app/server'"),
     'scripts/package.test.mjs': listing("const dist = new URL('../web/app/node_modules/engine/dist/', import.meta.url)", "readdirSync(dist).map((name) => 'web/app/server')"),
     // what is done with the names afterwards says nothing about the folder
     'scripts/filtered.test.mjs': "readdirSync(join(root, 'web/app/server')).filter((name) => !name.includes('node_modules'))\n",
@@ -146,7 +147,7 @@ test('a folder outside the repo is not one a test reads, and any doubt is a yes'
     const reached = (path) => files(selectTests({ root, changed: [path] })).map((file) => file.slice('scripts/'.length, -'.test.mjs'.length))
     assert.deepEqual(reached('web/app/server/new.js'), ['block', 'filtered', 'given', 'later'])
     assert.deepEqual(reached('scripts/kept/new.txt'), ['kept/own'])
-    for (const name of ['database', 'temporary', 'package']) assert.equal(foldersRead(`scripts/${name}.test.mjs`, { root }), null, name)
+    for (const name of ['database', 'temporary', 'awaited', 'package']) assert.equal(foldersRead(`scripts/${name}.test.mjs`, { root }), null, name)
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
