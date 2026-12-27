@@ -28,9 +28,24 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **An empty photo place is named before a design goes out.** At Publish and at Download, Slatebox says which one, for example "The photo
   place on page 2 is still empty.", with one press that goes there and one that goes on anyway. It never stops you.
 - **More, in a presentation, is tidier.** The four share buttons stand in one row, and the window no longer lies over the counter.
+- **A certificate, a menu, a flyer or a business card comes on real paper.** When you name no size, the agent's draft is Letter (a
+  certificate lies on its side), or 3.5 x 2 inches for a business card. Before, a certificate could come out 11 x 11.5 inches, which no
+  printer has.
 
 ### Fixed
 
+- **Thin lines on a design stay thin.** On a resume, a price list or any other design the agent draws, a thin line came out as a thick
+  bar, sometimes over the heading beside it. It is now as thin as it was drawn.
+- **A star, a seal or a drawing keeps its proportions** when its page goes onto paper.
+- **Names keep every letter in a download.** In a PNG, a PDF or a shared picture, some fonts printed an empty box, or nothing, for a letter
+  they do not have, as in Nguyễn, Łukasz or Işık. Such a letter now comes from a plain font, as it does on the screen.
+- **A design you keep is saved the way it was shown.** Its notes could grow and push the ones below them down the page.
+- **Whoever edits a slate through a link gets the file Ask Slatebox offers.** The card was there, and its files were refused.
+- **Octagon in the shape menu adds an octagon again.** A click on it added nothing, and gave no message. An icon whose outline begins
+  with spaces or a line break is added too.
+- **A quiz you can edit shows its question.** Only its columns and answer cards were on the slate, and nothing said what was asked. The
+  question now stands in a strip above the board, with what each column means.
+- The label of a note that opens another slate no longer says "0 notes" for a slate with only a quiz or another board.
 - **An agent adds an icon beside a heading only when it found one that draws.** Before, an icon search that found nothing
   still left a small note with no icon, showing only the word "Node". A heading whose icon was not found takes the slate's
   shape, or a plain rounded box, instead of no outline at all.
@@ -53,6 +68,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **No empty page while a page loads.** The Slatebox mark stays on screen, under the header, until the page itself is drawn. A slate
   from the library stood empty for up to half a second.
 - **self-host:** a `SLATEBOX_LIBRARY_TOKEN` that is not a Slatebox Cloud token is not used, and the server's log says so at the start.
+- **Large slates no longer stand still for seconds** when the buttons in the lower right corner move.
+- **The activity log keeps a person and the agent working for them apart,** with a line for each.
+- **self-host:** a server that makes many downloads and pictures in many fonts no longer uses more and more memory.
+- Security fixes: update as soon as you can.
 
 ## [2.82.0] - 2026-12-27
 
