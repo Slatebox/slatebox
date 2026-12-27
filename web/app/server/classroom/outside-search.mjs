@@ -38,8 +38,8 @@ export const UNASKED_ICONS_NO_SLATE_WORDS = 'There is no such slate, so only the
 export const SCHOOL_ACCOUNT_ICONS_WORDS = 'A school made this account, so only the built-in icons were searched. Say which slate the icons are for (shareId) to search for more.'
 export const UNASKED_MAKING_UNKNOWN_WORDS = 'No picture was made here, so the drawn one stays. You can upload your own instead.'
 export const UNASKED_MAKING_UNSURE_WORDS = 'I couldn\'t check this slate just now, so no picture was made. Upload a picture instead.'
-// what a refusal says for each kind of search nobody typed: on a class slate, on one of unknown origin, when it cannot be read, and
-// when no such slate is there. Only the first may name a class.
+// what a refusal says for each kind of search nobody typed: on a slate that is in a class now, on any other that keeps students' words
+// or whose origin is unknown, when it cannot be read, and when no such slate is there. Only the first may name a class.
 const UNASKED = Object.freeze({
   pictures: { inClass: UNASKED_CLASS_WORDS, unknown: UNASKED_CLASS_WORDS, unsure: UNASKED_UNSURE_WORDS, none: UNASKED_NO_SLATE_WORDS },
   icons: { inClass: CLASS_SLATE_WORDS, unknown: UNASKED_ICONS_UNKNOWN_WORDS, unsure: UNASKED_ICONS_UNSURE_WORDS, none: UNASKED_ICONS_NO_SLATE_WORDS },
@@ -178,7 +178,9 @@ export function createOutsideSearch({ users, slates, slateAccess, projects, orga
         const slate = await slateAt(shareId)
         // in the app it is a slate not saved yet: nobody but whoever asks has written on it
         if (!slate) return deck ? DECK_SLATE_GONE_WORDS : outside ? say.none : null
-        if (await holdsStudentsWords(slate)) return say.inClass
+        if (await onClassSlate(slate)) return say.inClass
+        // out of a class it is said as for any slate that cannot be told: whose words it keeps is nobody's to hear
+        if (slate.classCopy === true || await studentEdited(slate)) return say.unknown
         return typed !== true && await originUnknown(slate) ? say.unknown : null
       } catch (error) {
         console.error('[outside-search]', error?.message)

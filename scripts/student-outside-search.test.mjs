@@ -263,7 +263,8 @@ test('door 6, the shape pane and an agent\'s icon search: the built-in icons onl
   const no = (words) => (error) => error.status === 403 && error.code === 'classroom_blocked' && error.message === words
   await db.slates.insertOne({ _id: 'copied', shareId: 'copied', userId: 'tess', classCopy: true, options: {} })
   outside.length = 0
-  for (const shareId of ['in-class', 'students-own', 'copied']) await assert.rejects(asks('tess', { shareId }), no(CLASS_SLATE_WORDS), shareId)
+  for (const shareId of ['in-class', 'students-own']) await assert.rejects(asks('tess', { shareId }), no(CLASS_SLATE_WORDS), shareId)
+  await assert.rejects(asks('tess', { shareId: 'copied' }), { status: 403, code: 'search_off', message: UNASKED_ICONS_UNKNOWN_WORDS })
   await assert.rejects(asks('tess', { shareId: 'nowhere' }), no(UNASKED_ICONS_NO_SLATE_WORDS))
   // an account a school made, naming no slate; one that signed in from a school's course too
   await db.users.insertMany([{ _id: 'made', createdByRoster: true }, { _id: 'lms', services: { lti: { ids: ['x'] } } }])
@@ -331,7 +332,7 @@ test('door 9, an infographic\'s hero picture: refused before a connection is loo
     ['kim', 'plain', STUDENT_LOCKS.makePictures], ['sam', 'in-class', STUDENT_LOCKS.makePictures],
     ['joy', 'in-class', CLASS_SLATE_MAKING_WORDS], ['gus', 'in-class', CLASS_SLATE_MAKING_WORDS],
     // a teacher too: the picture is made from what stands on the slate, and that may be a student's
-    ['tess', 'in-class', CLASS_SLATE_MAKING_WORDS], ['tess', 'edited', CLASS_SLATE_MAKING_WORDS], ['tess', undefined, UNASKED_MAKING_UNSURE_WORDS], ['tess', 'unknown', UNASKED_MAKING_UNKNOWN_WORDS],
+    ['tess', 'in-class', CLASS_SLATE_MAKING_WORDS], ['tess', 'edited', UNASKED_MAKING_UNKNOWN_WORDS], ['tess', undefined, UNASKED_MAKING_UNSURE_WORDS], ['tess', 'unknown', UNASKED_MAKING_UNKNOWN_WORDS],
   ]) assert.deepEqual(await hero(userId, shareId), { refused: 'policy', status: 403, message: words }, `${userId} on ${shareId}`)
   assert.deepEqual([asked.made.length, routes, begun, uses], [0, 0, 0, { taken: 8, given: 8 }])
   // it is made only when somebody asks for it: no other code does, so an infographic is whole without one
@@ -397,6 +398,20 @@ test('a search nobody typed: none on a class\'s slate, none where a student ever
     await db.slates.updateOne({ _id: 's6' }, { $set: { [mark]: true } }); assert.equal(await why('plain'), UNASKED_CLASS_WORDS, mark)
     await db.slates.updateOne({ _id: 's6' }, { $unset: { [mark]: '' } })
   }
+  // icons and a made picture: only a slate that is in a class now is called one. A copy, and a slate a student once wrote on, are refused
+  // in the words of any slate that cannot be told, code and all; the ordinary slate is not refused
+  const others = async (shareId) => [await agentIconsRefusal({ userId: 'tess', shareId }), await agentMakingRefusal({ userId: 'tess', shareId })]
+  const neutral = [UNASKED_ICONS_UNKNOWN_WORDS, UNASKED_MAKING_UNKNOWN_WORDS]
+  assert.deepEqual(await others('in-class'), [CLASS_SLATE_WORDS, CLASS_SLATE_MAKING_WORDS])
+  assert.deepEqual(await others('plain'), [null, null])
+  for (const mark of ['studentTouched', 'classCopy']) {
+    for (const [shareId, _id, want] of [['plain', 's6', neutral], ['in-class', (await db.slates.findOne({ shareId: 'in-class' }))._id, [CLASS_SLATE_WORDS, CLASS_SLATE_MAKING_WORDS]]]) {
+      await db.slates.updateOne({ _id }, { $set: { [mark]: true } }); assert.deepEqual(await others(shareId), want, `${mark}, ${shareId}`)
+      await db.slates.updateOne({ _id }, { $unset: { [mark]: '' } })
+    }
+  }
+  await save('s6', 3, 'sam'); assert.deepEqual(await others('plain'), neutral, 'a student saved it')
+  await db.slateEvents.deleteOne({ _id: 's6:3' }); assert.deepEqual(await others('plain'), [null, null])
   // the log is read once for a slate's revision, and again after the next save
   const { distinct } = db.slateEvents
   let reads = 0
@@ -513,7 +528,7 @@ test('on such a slate: a drawing asks nobody for its icons, and an icon or a pic
   ]) await assert.rejects(search(words, q), no(UNASKED_ICONS_UNKNOWN_WORDS), `${words}: ${q}`)
   await search('find an icon', 'icon') // (built-in ones are there for it: those alone)
   // on a class slate neither, and a program cannot name another slate in its place
-  for (const shareId of ['in-class', 'edited']) if (await db.slates.findOne({ shareId })) await assert.rejects(search('find an icon of a songbird', 'songbird', { on: shareId, input: { shareId: 'fresh' } }), no(CLASS_SLATE_WORDS))
+  await assert.rejects(search('find an icon of a songbird', 'songbird', { on: 'in-class', input: { shareId: 'fresh' } }), no(CLASS_SLATE_WORDS))
   await assert.rejects(search('find an icon', 'songbird', { input: { shareId: 'fresh' } }), no(UNASKED_ICONS_UNKNOWN_WORDS))
   // an agent outside has nobody's words, and what it says of itself is refused
   await assert.rejects(search(undefined, 'songbird', { input: { shareId: 'old' } }), no(UNASKED_ICONS_UNKNOWN_WORDS))
