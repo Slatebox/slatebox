@@ -1054,7 +1054,7 @@ test('each place where someone stops being an admin of a team takes the role thr
     'the review of an account': ['{ orgId, userId: person, claimId: ADMIN }'],
     'the directory: no longer an admin; signed out of the team': ['{ orgId, userId, claimId: ADMIN }', '{ orgId, userId }'],
     'roles changed on the People page': ['{ ...team, claimId: { $in: claims.map((c) => c._id) } }'],
-    'the team deleted, for each person in it': ['{ userId: user._id, orgId }'],
+    'the team deleted, for each person in it': ['{ userId, orgId }'],
     'removed from the team: the account kept; the account deleted': ['{ userId: memberId, orgId }', '{ userId: memberId, orgId }'],
     'left the team': ['endRoles'],
   })

@@ -130,13 +130,13 @@ test('the page keeps the same server paths and checks, and links the pages it do
   assert.doesNotMatch(del, /Meteor\.users\.remove|users\.removeAsync|endProForRemoval|refundBalance\('user:/)
   // signed out only when the deleted team's own sign-on made the asking session (it ends with the team): never otherwise
   for (const line of del.split('\n').filter((one) => /_setLoginToken|setUserId/.test(one))) assert.match(line, /^\s*(if \(release\) )/, line)
-  assert.match(del, /if \(implications\.otherUsers === 0 && implications\.otherSlates === 0\) \{[\s\S]*?\n {6}return whileDeleting\(Organizations\.rawCollection\(\), user\.orgId, taken, \(\) => deleteTeamOnly\(user, /)
+  assert.match(del, /const inTheWay = stillInIt\(implications\)\n {4}if \(!inTheWay\) \{[\s\S]*?\n {6}return whileDeleting\(Organizations\.rawCollection\(\), user\.orgId, taken, async \(\) => \(\n[^\n]*\n {8}stillInIt\(await cancellationImplications\(user\)\) \|\| deleteTeamOnly\(user, /)
   // the page's own name says the team; the one older pages call says none, and deletes none
   assert.match(orgs, /\nmethod\[CONSTANTS\.methods\.organizations\.deleteTeam\] = async function deleteTeam\(orgId\) \{\n {2}check\(orgId, String\)\n {2}return deleteOwnTeam\(this, orgId\)\n\}\n/)
   assert.match(orgs, /\nmethod\[CONSTANTS\.methods\.organizations\.delete\] = async function deleteOrganization\(\) \{\n {2}return \{ success: false, reason: 'Slatebox was updated while this page was open\. Load the page again, then delete the team\.' \}\n\}\n/)
   // the owner-only, no-one-else-left rule is unchanged
   assert.match(del, /if \(user\?\.orgId && \(await ownsTeam\(user\._id, user\.orgId\)\)\)/)
-  assert.match(del, /implications\.otherUsers === 0 && implications\.otherSlates === 0/)
+  assert.match(orgs, /const stillInIt = \(\{ otherUsers, otherSlates \}\) => \(otherUsers === 0 && otherSlates === 0 \? null : \{\n {2}success: false,/)
   // no amounts in the page: Business prices come from Stripe through BusinessPanel
   assert.doesNotMatch(page, /\$\s?\d|\d+\s?(USD|per month)/)
   // the team page is linked, never rebuilt here; the brand kit is its one editor, drawn in Branding
