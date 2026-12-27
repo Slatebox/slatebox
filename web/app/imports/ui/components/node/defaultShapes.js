@@ -63,7 +63,7 @@ const defaultShapes = [
   {
     key: 'octagon',
     name: 'Octagon',
-    path: ' M15.172 4H8.828L4 8.828v6.344L8.828 20h6.344L20 15.172V8.828L15.172 4z',
+    path: 'M15.172 4H8.828L4 8.828v6.344L8.828 20h6.344L20 15.172V8.828L15.172 4z',
   },
   {
     key: 'hexagon',

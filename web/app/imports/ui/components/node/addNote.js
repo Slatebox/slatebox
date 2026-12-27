@@ -98,7 +98,7 @@ export default function addNote(slate, shape) {
   const baseOpts = newNoteBase(shape, noteBase(ownNotes, slate?.noteStyle),
     () => noteBase(ownNotes.filter((n) => !hasIconOutline(n.options)), slate?.noteStyle))
 
-  let { path } = shape
+  let path = shape.path?.trimStart() // (an icon's may begin with spaces: pathAtOrigin.js)
   if (shape.key === 'addText') {
     path = defaultShapes.find((s) => s.key === 'rect').path
   }

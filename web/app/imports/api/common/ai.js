@@ -186,8 +186,8 @@ async function createAIConversationNode(
   // The note's own outline (its first noun) is used only when it draws something: an icon search that found nothing
   // gives an empty list or a lone move. Then the slate's default shape, else a plain rounded box, never an outline of
   // nothing (live draws such a note as its words alone).
-  const nounPath = (noun) => (Array.isArray(noun) ? noun.join(' ') : noun)
-  const ownOutline = nodeToCreate.nouns.length > 0 && drawsSomething(nounPath(nodeToCreate.nouns[0])) ? nodeToCreate.nouns[0] : null
+  const nounPath = (noun) => String((Array.isArray(noun) ? noun.join(' ') : noun) ?? '').trimStart()
+  const ownOutline = drawsSomething(nounPath(nodeToCreate.nouns[0])) ? nounPath(nodeToCreate.nouns[0]) : null
   const outlineLost = nodeToCreate.nouns.length > 0 && !ownOutline
   const slateShape = defaultShapes.find((vx) => vx.key === currentAIContext?.defaultShapes?.[isCategory ? 'category' : 'note'])?.path
   const honorPathConstraints =
@@ -403,13 +403,13 @@ async function createAIConversationNode(
     const spacing = 20 // Space between small nodes
     let offsetX = nodeWidth + spacing // Start positioning after the main node
 
-    for (const nounPath of additionalNouns) {
-      const iconPath = pathAtOrigin(
-        Slatebox.utils._transformPath(nounPath, `T${xPos + offsetX},${yPos} s.4,.4`)
-      )
+    for (const noun of additionalNouns) {
       // An icon note only for an icon that draws something: a search that found nothing gave a note with no icon,
       // only the word "Node" (stored 'M0,0').
-      if (!drawsSomething(iconPath)) continue
+      if (!drawsSomething(nounPath(noun))) continue
+      const iconPath = pathAtOrigin(
+        Slatebox.utils._transformPath(nounPath(noun), `T${xPos + offsetX},${yPos} s.4,.4`)
+      )
       const smallNodeWidth = 90
       const smallNodeHeight = 90
       const smallNodeOpts = {
