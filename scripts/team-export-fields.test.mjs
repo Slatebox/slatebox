@@ -20,7 +20,7 @@ test('a slate keeps what the app stores with one, as it was', () => {
     nodeOrder: ['a'], layoutType: { val: 'none' }, mindMapMode: true, autoResizeNodesBasedOnText: false, followMe: true, huddleType: 'audio', huddleEnabled: false,
     infographic: { v: 2 }, workshopOrigin: { x: 1, y: 2 }, basedOnTemplate: true, templatePrompt: 'x', creationBrief: 'A plan', briefSource: 'home', startTalk: { brief: 'A plan', state: 'talk', v: 1 },
     firstRun: { key: 'k', v: 1 }, educatorStart: { start: 'poll', v: 1 }, ai: { isConversation: { active: true } }, uploadedFiles: [{ name: 'a.pdf' }], welcomeAid: 'c1',
-    allowCopy: false, learn: { compiled: true }, up: { shareId: 'x' }, level: 'Containers', staticImage: 'https://x.example/a.png', staticImageTimestamp: 5,
+    allowCopy: false, openOn: 'a', learn: { compiled: true }, up: { shareId: 'x' }, level: 'Containers', staticImage: 'https://x.example/a.png', staticImageTimestamp: 5,
   }, {
     description: 'Older', creative: { revision: 3, model: { kind: 'workshop' } }, boards: { b1: { revision: 1 } }, boardSeq: 2, boardsRevision: 0, nativeConversationRevision: 4, nativeCanvasDrawing: true,
     security: { v: 1, notes: {} },
@@ -104,9 +104,18 @@ test('a slate as the canvas saves it loses nothing worth a word', () => {
   assert.deepEqual(read(slate({ ...saved, tags: ['plan'], templateMarkdown: 'Words' })).left, { 'options.tags': 1, 'options.templateMarkdown': 1 })
 })
 
+// Whether an import takes the field in some shape, or leaves it out without a word because this server sets it again
+const decided = (kind, name) => {
+  if (['x', true, 1, {}, []].some((value) => name in listedFields(kind, { [name]: value }))) return true
+  const left = leftOut()
+  listedFields(kind, { [name]: 'x' }, left.add)
+  return !left.list().length
+}
+
 test('every setting the server stores on a slate is one an import takes, sets again, or refuses on purpose', () => {
-  const refused = new Set(['madeByAgent', 'userNameOverride', 'drawLink', 'textSearch', 'nameSearch', 'descriptionSearch', 'isSharing', 'allowCollaboration', 'lastSavedGoogleDocUrl', 'staticFrameImage'])
-  const notes = new Set(['text', 'id', 'xPos', 'yPos', 'link', 'image', 'backgroundColor', 'name_text_options']) // a note's own
+  // (boardSource: the connected tool a board's cards come from, which this server has no connection to)
+  const refused = new Set(['madeByAgent', 'userNameOverride', 'drawLink', 'boardSource', 'textSearch', 'nameSearch', 'descriptionSearch', 'isSharing', 'allowCollaboration', 'lastSavedGoogleDocUrl', 'staticFrameImage'])
+  const notes = new Set(['text', 'id', 'xPos', 'yPos', 'link', 'image', 'backgroundColor', 'name_text_options', 'page']) // a note's own
   const names = new Set()
   const walk = (dir) => {
     for (const item of readdirSync(new URL(dir, import.meta.url), { withFileTypes: true })) {
@@ -116,15 +125,7 @@ test('every setting the server stores on a slate is one an import takes, sets ag
   }
   walk('../web/app/server/')
   assert.ok(names.size > 20)
-  const said = (name) => {
-    for (const value of ['x', true, 1, {}, []]) {
-      const left = leftOut()
-      const out = listedFields('options', { [name]: value }, left.add)
-      if (name in out || !left.list().length) return true
-    }
-    return false
-  }
-  assert.deepEqual([...names].filter((name) => !said(name) && !refused.has(name) && !notes.has(name)), [], 'add it to server/team-export/fields.mjs, or a team that moves loses it')
+  assert.deepEqual([...names].filter((name) => !decided('options', name) && !refused.has(name) && !notes.has(name)), [], 'add it to server/team-export/fields.mjs, or a team that moves loses it')
 })
 
 test('every name the server writes at the top of a slate is one an import takes, sets again, or refuses on purpose', () => {
@@ -132,10 +133,6 @@ test('every name the server writes at the top of a slate is one an import takes,
   const refused = new Set(['library', 'classCopy', 'held', 'heldOwnerId', 'formerOwnerId', 'leftFrom', 'lastNativeCanvasProposal'])
   const names = slateNamesWritten(new URL('../web/app/server/', import.meta.url))
   for (const known of ['nodes', 'options', 'lastSaved', 'projectId', 'previewHid', 'solidGone', 'roomTime']) assert.ok(names.has(known), `the search finds ${known}`)
-  const said = (name) => ['x', true, 1, {}, []].some((value) => {
-    const left = leftOut()
-    return name in listedFields('slates', { [name]: value }, left.add) || !left.list().length
-  })
-  assert.deepEqual([...names].filter((name) => !said(name) && !refused.has(name)).sort(), [], `decide in server/team-export/fields.mjs what an import does with it. If it is this server's own and no part of what
+  assert.deepEqual([...names].filter((name) => !decided('slates', name) && !refused.has(name)).sort(), [], `decide in server/team-export/fields.mjs what an import does with it. If it is this server's own and no part of what
 the slate holds, it goes into NOT_IN_A_FILE (format.mjs) too, never into another list there: a server from before counts it in the slate's hash and leaves the slate out`)
 })

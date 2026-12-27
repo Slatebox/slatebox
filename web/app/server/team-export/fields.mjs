@@ -33,8 +33,8 @@ const OPTIONS = {
   // what it was made from and for
   infographic: isPlain, workshopOrigin: isPlain, basedOnTemplate: either(flag, text(400)), templatePrompt: words, creationBrief: words, briefSource: either(text(2000), isPlain),
   startTalk: isPlain, firstRun: isPlain, educatorStart: isPlain, ai: isPlain, uploadedFiles: list, welcomeAid: text(400),
-  // the owner's own choices, and where it sits among the slates that came with it
-  allowCopy: flag, learn: isPlain, up: isPlain, level: either(text(200), number), staticImage: text(4000), staticImageTimestamp: moment,
+  // the owner's own choices, the note a phone opens on, and where it sits among the slates that came with it
+  allowCopy: flag, openOn: text(400), learn: isPlain, up: isPlain, level: either(text(200), number), staticImage: text(4000), staticImageTimestamp: moment,
 }
 
 const COMMENT = {
