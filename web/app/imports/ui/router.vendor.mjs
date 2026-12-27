@@ -1,7 +1,7 @@
 // React Router 7.18.7 (MIT, Copyright (c) Remix Software Inc. and contributors, LICENSE.md in the package),
 // only what the app imports: made by scripts/router-vendor.mjs (that script says why). Do not edit by hand:
 // remake it with node scripts/router-vendor.mjs --write.
-// inputs: react-router 7.18.7 sha256:bb9ed03daeba595f names:BrowserRouter,Link,Navigate,Route,Routes,useLocation,useNavigate,useNavigationType,useParams,useSearchParams
+// inputs: react-router 7.18.7 sha256:bb9ed03daeba595f names:BrowserRouter,Link,Navigate,Outlet,Route,Routes,useLocation,useNavigate,useNavigationType,useParams,useSearchParams
 /* eslint-disable */
 // node_modules/react-router/dist/production/chunk-OCNYVWSN.mjs
 import * as React from "react";
@@ -995,6 +995,13 @@ function useNavigateUnstable() {
   return navigate;
 }
 var OutletContext = React2.createContext(null);
+function useOutlet(context) {
+  let outlet = React2.useContext(RouteContext).outlet;
+  return React2.useMemo(
+    () => outlet && /* @__PURE__ */ React2.createElement(OutletContext.Provider, { value: context }, outlet),
+    [outlet, context]
+  );
+}
 function useParams() {
   let { matches } = React2.useContext(RouteContext);
   let routeMatch = matches[matches.length - 1];
@@ -1543,6 +1550,9 @@ function Navigate({
     navigate(JSON.parse(jsonPath), { replace: replace2, state, relative });
   }, [navigate, jsonPath, relative, replace2, state]);
   return null;
+}
+function Outlet(props) {
+  return useOutlet(props.context);
 }
 function Route(props) {
   invariant(
@@ -2932,6 +2942,7 @@ export {
   BrowserRouter,
   Link,
   Navigate,
+  Outlet,
   Route,
   Routes,
   useLocation,
