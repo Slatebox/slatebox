@@ -142,6 +142,7 @@ export const BROWSER_STORAGE = Object.freeze([
   e('sb-joiner-keep-shown:', 'session', 'slate', false, ['tab']),
   e('sb-viewer-copy-shown:', 'session', 'slate', false, ['tab']),
   e('sb-viewer-engaged:', 'session', 'slate', false, ['tab']),
+  e('slatebox:ask-closed', 'session', 'slate', false, ['taken', 'tab']),
 
   // this browser's preferences
   e('mui-mode', 'local', 'device', false, ['never'], { vendor: 'mui' }),
