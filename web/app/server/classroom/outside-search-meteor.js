@@ -9,6 +9,7 @@ import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { museumPicturesOn } from '../../imports/api/common/design/parts.mjs'
 import { createClassLeaving } from './class-leaving.mjs'
+import { createClassPeople } from './class-people.mjs'
 import { createClassSlates } from './class-slates.mjs'
 import { createOutsideApps } from './outside-apps.mjs'
 import { createOutsideSearch, refusalCode } from './outside-search.mjs'
@@ -31,7 +32,10 @@ const rule = createOutsideSearch(collections)
 export const classSlates = createClassSlates(collections)
 
 /** The rule for apps outside Slatebox (outside-apps.mjs) over the same collections: { student(userId), refusal({ userId, where }) }. */
-export const outsideApps = createOutsideApps({ users: collections.users, classSlates })
+export const outsideApps = createOutsideApps({
+  users: collections.users, classSlates, studentsWords: rule.studentsWords,
+  classPeople: createClassPeople({ ...collections, identities: collection('rosterIdentities'), classes: collection('rosterClasses'), ltiClasses: collection('ltiClasses') }),
+})
 
 /** Why this person may not search outside from this slate (words for them), or null. */
 export const outsideSearchRefusal = (who) => rule.refusal(who)
@@ -54,7 +58,7 @@ export const agentMakingRefusal = (who) => rule.unasked({ ...who, making: true }
 export const classCopyMark = async (of) => { const classCopy = await rule.classCopy(of); return classCopy ? { classCopy } : {} }
 /** A slate that takes in what carries a mark carries it from then on (unknown never stands in for a class slate's). */
 export const markClassCopy = (slateId, classCopy = true) => collection('slates').updateOne({ _id: slateId, ...(classCopy !== true && { classCopy: { $ne: true } }) }, { $set: { classCopy } })
-const leaving = createClassLeaving({ slates: collection('slates'), slateTrash: collection('slateTrash'), projects: collection('projects'), guestsWords: rule.guestsWords })
+const leaving = createClassLeaving({ slates: collection('slates'), slateTrash: collection('slateTrash'), projects: collection('projects'), classWords: rule.classWords })
 /** Before a slate leaves its class, a project is deleted, and assignments are forgotten: what carries the mark along (class-leaving.mjs). */
 export const { slateLeaves: keepClassMark, projectEnds: keepClassMarksIn, postsEnd: keepAssignedMarks } = leaving
 

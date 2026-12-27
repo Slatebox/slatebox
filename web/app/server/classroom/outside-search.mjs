@@ -85,7 +85,8 @@ export const askedForIcon = (said, words) => wordsIn(said).some((word) => ICON.t
  *   libraryItems   the library's items
  * { classCopy({ slateId, shareId }) } what a copy of this slate carries (class-mark.mjs): true, 'unsure' or false. When it cannot be
  *   read just now it throws (try_again): nothing is copied, and nothing wrong is kept for good.
- * { guestsWords(slateId, slate) } whether a guest wrote on it while it is a class's: out of the class nobody could tell any more.
+ * { classWords(slateId, slate) } whether a guest or a student wrote on it while it is a class's: out of the class nobody could tell
+ *   a guest from anybody else's, nor one who joined the class with an account of their own.
  *   slate: the slate itself, for one in the trash.
  */
 export function createOutsideSearch({ users, slates, slateAccess, projects, organizations, ltiPlatforms = null, posts = null, events = null, libraryItems = null }) {
@@ -182,9 +183,16 @@ export function createOutsideSearch({ users, slates, slateAccess, projects, orga
         throw problem(503, 'try_again', 'This slate could not be read just now. Try again in a moment.')
       }
     },
-    async guestsWords(slateId, kept = null) {
+    /** Whether it keeps students' words wherever it is: by its mark, or by a change a student account saved. */
+    async studentsWords(slate) {
+      if (slate.classCopy === true || slate.studentTouched === true) return true
+      const people = await editorsOf(slate)
+      return people.length > 0 && Boolean(await users.findOne({ _id: { $in: people }, 'classroom.student': true }, { projection: { _id: 1 } }))
+    },
+    async classWords(slateId, kept = null) {
       const slate = kept ?? await slates.findOne({ _id: slateId }, SLATE)
-      return Boolean(slate && slate.classCopy !== true && await onClassSlate(slate) && await events.findOne({ slateId, 'actor.kind': 'guest' }, { projection: { _id: 1 } }))
+      if (!slate || slate.classCopy === true || !(await onClassSlate(slate))) return false
+      return Boolean(await events.findOne({ slateId, 'actor.kind': 'guest' }, { projection: { _id: 1 } })) || studentEdited(slate)
     },
     async refusal({ userId, shareId, making = false, pictures = false } = {}) {
       const user = typeof userId === 'string' && userId
