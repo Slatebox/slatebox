@@ -20,7 +20,7 @@ flowchart LR
     ga_rjs5hiemx524["Shared core API<br>69 collections"]
     ga_s4nie3j6gogc["+3 more parts<br>6 collections"]
     ga_wkffgunmrhu3["Agents and usage<br>5 collections"]
-    ga_xguhr4i4s3kq["Shared client API<br>5 collections"]
+    ga_xguhr4i4s3kq["Shared client API<br>4 collections"]
     ga_yfd2wvu4v7rw["Developer tools<br>5 collections"]
     ga_zkyghb36e5jy["Enterprise and integrations<br>5 collections"]
   end

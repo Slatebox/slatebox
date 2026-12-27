@@ -13,7 +13,7 @@ Common data structures for element styling, visual templates, canvas slates, and
 ```mermaid
 flowchart LR
   subgraph ga_wirjqxm3yp4d["Shared core API"]
-    ga_3b3c352hunsm["+14 more folders"]
+    ga_3b3c352hunsm["+13 more folders"]
     ga_3fwwhmsioep6["Shared code<br>Common data structures and services"]
     ga_7h4fjqhj3iar["Interface<br>Presentation view layers interface"]
     ga_aqk2cblek6h7("Library slates<br>Canvas slate templates library")
@@ -44,7 +44,7 @@ As of Slatebox/slatebox @ 858f78e.
 
 Shared core API: Common data structures for element styling, visual templates, canvas slates, and presentation view layers. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 
-14 smaller folders are shown together as one box.
+13 smaller folders are shown together as one box.
 
 Not drawn: more imports between these folders.
 

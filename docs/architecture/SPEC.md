@@ -49,7 +49,7 @@ The application that people interact with inside their web browser. 9 components
 - **Recipes and installs**: Orchestrates workflow automation recipes, agent content creators, and recipe installation wizards. Folders: `enterprise/client/recipes`, `web/app/imports/ui/components/ai` and `web/app/imports/ui/components/recipes`.
 - **Learning and courses**: Supports classroom activities, course curation, lesson plan builders, and academic integrations. Folders: `web/app/imports/ui/classroom`, `web/app/imports/ui/components/education`, `web/app/imports/ui/components/learn` and `web/app/imports/ui/lti`.
 - **Administration and audit**: Provides management consoles for system updates, agent usage monitoring, audit logging, and developer tools. Folders: `web/app/imports/ui/components/audit`, `web/app/imports/ui/components/feedback` and `web/app/imports/ui/pages/admin`.
-- **Library and presentation media**: Manages templates, media packages, slide decks, infographics, and content imports or exports. Folders: `web/app/imports/ui/components/chat-cards`, `web/app/imports/ui/components/library`, `web/app/imports/ui/components/presentations/sound` and `web/app/imports/ui/components/projects`.
+- **Library and presentation media**: Manages templates, media packages, slide decks, infographics, and content imports or exports. Folders: `web/app/imports/api/common/chat-intents`, `web/app/imports/ui/components/chat-cards`, `web/app/imports/ui/components/library` and `web/app/imports/ui/components/presentations/sound` and 1 more.
 
 ### Application server
 
