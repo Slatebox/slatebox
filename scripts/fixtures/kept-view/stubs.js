@@ -14,6 +14,8 @@ export const Meteor = {
   subscribe: () => ({ ready: () => true, stop() {} }), callAsync: async () => ({}),
 }
 export const CreativeStates = { findOne: (id) => store.records.get(id) }
+// The slate's own record (which boards it lists): none has come, as on a slate whose list was not sent.
+export const NativePresentationStates = { findOne: () => undefined }
 export const recalledLearning = () => null
 export const cheer = () => {}
 export default () => {}
