@@ -18,16 +18,17 @@ const NODES = () => [n('Shelf', 150, 60, 420, 90, { backgroundColor: '#fca5a5' }
 const SIZES = [{ viewport: { width: 1440, height: 900 } }, { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }]
 const SURFACES = ['glossy', 'glass', 'metal', 'glow']
 
-async function open(browser, size) {
+async function open(browser, size, nodes = NODES()) {
   const context = await browser.newContext({ serviceWorkers: 'block', ...size }), page = await context.newPage(), errors = [], asked = []
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => { if (/made of could not be loaded|WebGL.*(error|invalid)|shader/i.test(message.text()) && message.type() !== 'info') errors.push(message.text().slice(0, 300)) })
-  page.on('request', (request) => { if (/solid-surfaces/.test(request.url())) asked.push(request.url()) })
+  // (a built app names the parts it asks for in the request's body only)
+  page.on('request', (request) => { if (/solid-surfaces/.test(request.url() + (request.postData() ?? ''))) asked.push(request.url()) })
   await page.goto(`${ORIGIN}/new?probe=1`, { waitUntil: 'domcontentloaded' })
   await page.waitForFunction(() => window.Meteor?.status?.().connected && window.Accounts, null, { timeout: 60000 })
   await page.evaluate(async (startKey) => { const { token } = await window.Meteor.callAsync('users.createAnonymous', { startKey }); await new Promise((done, fail) => window.Meteor.loginWithToken(token, (error) => (error ? fail(error) : done()))) }, hex(16))
   const shareId = hex(5), address = `${ORIGIN}/canvas/${shareId}?probe=1&view=3d`
-  await page.evaluate((slate) => window.Meteor.callAsync('slates.update', { slate }), { shareId, options: { id: hex(10), name: 'Surfaces', containerStyle: { backgroundColor: '#ffffff' } }, nodes: NODES() })
+  await page.evaluate((slate) => window.Meteor.callAsync('slates.update', { slate }), { shareId, options: { id: hex(10), name: 'Surfaces', containerStyle: { backgroundColor: '#ffffff' } }, nodes })
   const settle = async () => { await page.waitForFunction(() => document.querySelector('.sb-solid-stage[data-settled]'), null, { timeout: 90000 }); await page.waitForTimeout(1800) }
   await page.goto(address)
   await settle()
@@ -55,6 +56,13 @@ const apart = (page, one, two) => page.evaluate(async (both) => {
   for (let i = 0; i < a.length; i += 4) if (Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])) > 12) far++
   return far / (a.length / 4)
 }, [one.toString('base64'), two.toString('base64')])
+
+test('what draws surfaces is heard being fetched where a note has one, so that a slate without any can be held to not asking', async ({ browser }) => {
+  const { asked, errors, end } = await open(browser, SIZES[0], [...NODES(), n('Lamp', 660, 215, 160, 160, { solidForm: 'glow' })])
+  expect(asked.length).toBeGreaterThan(0)
+  expect(errors).toEqual([])
+  await end()
+})
 
 for (const size of SIZES) {
   const at = `(${size.viewport.width})`, phone = Boolean(size.isMobile)
