@@ -18,7 +18,7 @@ import { fontsMissing } from './note-fonts.mjs'
 import { lighterWhenSlow } from './lighter-picture.mjs'
 import { turns } from './turns.mjs'
 import { cutFrom, sheetsOf, sheetSvg } from './look-sheets.mjs'
-import { MOST_PAGES_WITH_WORDS, wordsOfPages } from './slate-words.mjs'
+import { MOST_TILES_WITH_WORDS, wordsOfPages } from './slate-words.mjs'
 
 // One picture is at most this many pixels (a 4x PNG of a large slate is refused, not cut).
 export const MAX_PICTURE_PIXELS = 36e6
@@ -266,12 +266,20 @@ async function drawPages(drawn, pages, opts) {
   return pictures
 }
 
+/** The file with its words, or as it is without them when they cannot be written or make it too large. */
+async function wordedPdf(worded, pictures, about) {
+  if (worded.some(({ words, links }) => words?.length || links?.length)) {
+    try { return sized(await picturesToPdf(worded, about)) } catch { /* without them, then */ }
+  }
+  return sized(await picturesToPdf(pictures, about))
+}
+
 /**
  * The pages' words over their pictures (slate-words.mjs), while there is time: a file is never late or refused for them. A
- * slate the renderer was slow to draw, and a file of many pages, go without.
+ * slate the renderer was slow to draw goes without.
  */
 async function withWords(picture, pictures, pages, drawn, { render, deadline, now, over, linkOf }) {
-  if (drawn.small || drawn.left || pages.length > MOST_PAGES_WITH_WORDS) return pictures
+  if (drawn.small || drawn.left) return pictures
   const until = now() + Math.min(WORDS_MS, (deadline - now()) / 2), pause = turns()
   const drawnTogether = async (sheet) => {
     const left = until - now()
@@ -280,7 +288,7 @@ async function withWords(picture, pictures, pages, drawn, { render, deadline, no
     if (out.width !== sheet.width || out.height !== sheet.height) throw new Error('The sheet came back in another size.')
     return { data: out.png, width: out.width, height: out.height }
   }
-  const mostBytes = MAX_DRAWN_BYTES
+  const mostBytes = MAX_DRAWN_BYTES - 64 * 1024 // (room for what a sheet adds around its drawings)
   // One heavy drawing never costs the others their words: a sheet that cannot be drawn is tried again in halves.
   const takeSheet = async (sheet, take) => {
     try {
@@ -292,7 +300,7 @@ async function withWords(picture, pictures, pages, drawn, { render, deadline, no
       for (const half of [sheet.at.slice(0, middle), sheet.at.slice(middle)]) for (const part of sheetsOf(half, { mostBytes })) await takeSheet(part, take)
     }
   }
-  const words = await wordsOfPages(picture, pages, { linkOf, draw: async (looks, take) => {
+  const words = await wordsOfPages(picture, pages, { linkOf, pause, draw: async (looks, take) => {
     let waiting = [] // (no more than one sheet and one drawing: a photo in the slate is in every one of them)
     for (const [index, { picture: shown, frame, width, height }] of looks.entries()) {
       if (!(until - now() > 500)) break
@@ -339,15 +347,16 @@ export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layo
       // The file is named for the size drawn, never the size asked.
       return { bytes: sized(out.png), mimeType: MIME.png, fileName: exportFileName(name, shareId, 'png', scaleSuffix(made)), pages: 1, width: out.width, height: out.height, scale: made, warnings: [...warnings, ...drawn.warnings(), ...leftOutWarnings(picture, link, { slow: drawn.left })] }
     }
-    const { pages, trueSize } = sheets && layout !== 'tiled' ? { pages: sheets, trueSize: true } : slatePages(bounds, { layout, paper })
+    const design = Boolean(sheets && layout !== 'tiled')
+    const { pages, trueSize } = design ? { pages: sheets, trueSize: true } : slatePages(bounds, { layout, paper })
     if (!trueSize) warnings.push(SMALLER_TILES_NOTE)
     const drawn = lighterWhenSlow(picture, { smaller: true })
     const budgeted = withinPixelBudget(pages)
     refuseLong(picture, budgeted)
     const pictures = await drawPages(drawn, budgeted, { ...draw, over: bounds })
     warnings.push(...wordlessWarnings(picture))
-    const worded = await withWords(picture, pictures, pages, drawn, { render, deadline, now, over: bounds, linkOf })
-    const bytes = sized(await picturesToPdf(worded, { title: name || 'Slate', date }))
+    const worded = !design && pages.length > MOST_TILES_WITH_WORDS ? pictures : await withWords(picture, pictures, pages, drawn, { render, deadline, now, over: bounds, linkOf })
+    const bytes = await wordedPdf(worded, pictures, { title: name || 'Slate', date })
     return { bytes, mimeType: MIME.pdf, fileName: exportFileName(name, shareId, 'pdf'), pages: pages.length, width: pages[0].size[0], height: pages[0].size[1], warnings: [...warnings, ...slowWarnings(drawn), ...leftOutWarnings(picture, link, { slow: drawn.left })] }
   } catch (error) {
     throw renderProblem(error)

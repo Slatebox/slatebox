@@ -9,11 +9,14 @@ import { visualPieces } from './set-text.mjs'
 import { layoutOf, lineGeometry } from './slate-export-svg.mjs'
 
 // A page is drawn again at most this large to look for its words, smaller the more pages there are (from eight on, half), so a
-// long file does not take a third longer for them. A file of more pages than this goes without: each page is at least two more
-// pictures for the renderer everybody shares.
+// long file does not take a third longer for them.
 const LARGEST = 1600
 const largestOf = (pages) => LARGEST / Math.min(2, Math.sqrt(Math.max(1, pages / 2)))
-export const MOST_PAGES_WITH_WORDS = 12
+// A file holds at most this many words and spaces; a page that would go past it has its picture alone. Laying them out and
+// writing them down is one piece of work each, and this many take some 40 ms.
+export const MOST_WORDS = 20_000
+// A slate cut into more tiles than this goes without them: every look at a tile reads the whole large slate again.
+export const MOST_TILES_WITH_WORDS = 12
 
 /** The words of a line and the spaces between them, from the left as the picture shows them: words read from the right stand in that order (visualPieces). */
 function asTheyLie(text) {
@@ -78,15 +81,19 @@ function silent(picture, items) {
 /**
  * The words and links of a file's pages: [{ words, links }], {} for a page whose words cannot be read or looked for (it then has
  * its picture, as before). pages: slatePages' (frame, place). draw(looks, take): every look at the pages, { picture, frame, width,
- * height }, drawn in its order, take(i, { data, width, height } or null) as each comes. linkOf(noteId): what a note opens.
+ * height }, drawn in its order, take(i, { data, width, height }) as each comes. pause: turns() of this server. linkOf(noteId): what a note opens.
  */
-export async function wordsOfPages(picture, pages, { draw, linkOf }) {
-  const looks = [], largest = largestOf(pages.length)
-  const read = pages.map((page) => {
+export async function wordsOfPages(picture, pages, { draw, linkOf, pause = async () => {} }) {
+  const looks = [], read = [], largest = largestOf(pages.length)
+  let room = MOST_WORDS
+  const readOne = (page) => {
     try {
       const { frame } = page
       if (!validBox(frame)) return null
       const { width: wide, height: tall } = frame, scale = seenScale(wide, tall, largest), notes = pictureWords(picture, frame)
+      const count = notes.reduce((sum, { lines }) => sum + lines.reduce((all, runs) => all + runs.length, 0), 0)
+      if (count > room) return null
+      room -= count
       const size = { width: Math.max(1, Math.round(wide * scale)), height: Math.max(1, Math.round(tall * scale)) }
       const one = { page, notes, size, seen: new Map(), whole: null, left: 0, at: { wide, tall, scale } }
       for (const turn of notes.length ? [null, ...wordTurns(notes)] : []) {
@@ -97,7 +104,8 @@ export async function wordsOfPages(picture, pages, { draw, linkOf }) {
     } catch {
       return null
     }
-  })
+  }
+  for (const page of pages) { read.push(readOne(page)); await pause() }
   await draw(looks, (i, drawn) => {
     const { one, turn } = looks[i], { size } = one, each = drawn?.data?.length / (size.width * size.height)
     if (drawn?.width !== size.width || drawn?.height !== size.height || (each !== 3 && each !== 4)) return
@@ -107,7 +115,7 @@ export async function wordsOfPages(picture, pages, { draw, linkOf }) {
     one.left -= 1
     if (!one.left) one.whole = null
   })
-  return read.map((one) => {
+  const laid = (one) => {
     // (a page one of whose looks is missing goes without: nobody knows which of its words are seen)
     if (!one || one.left) return {}
     try {
@@ -116,5 +124,8 @@ export async function wordsOfPages(picture, pages, { draw, linkOf }) {
     } catch {
       return {}
     }
-  })
+  }
+  const out = []
+  for (const one of read) { out.push(laid(one)); await pause() }
+  return out
 }

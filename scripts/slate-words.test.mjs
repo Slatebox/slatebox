@@ -10,7 +10,7 @@ import { exportSlateFile } from '../web/app/server/common/slate-export.mjs'
 import exportSlate, { makeSlateFile } from '../web/app/server/actions/slate-export.mjs'
 import { createRegistry } from '../web/app/server/actions/registry.mjs'
 import { slatePicture } from '../web/app/server/common/slate-picture.mjs'
-import { MOST_PAGES_WITH_WORDS, pictureWords } from '../web/app/server/common/slate-words.mjs'
+import { MOST_TILES_WITH_WORDS, MOST_WORDS, pictureWords } from '../web/app/server/common/slate-words.mjs'
 import { designSheets } from '../web/app/imports/api/common/design/page-file.mjs'
 import { readPages } from '../web/app/imports/api/common/design/pages.mjs'
 import { around } from '../web/app/imports/api/common/design/page-words.mjs'
@@ -102,7 +102,7 @@ test('a file is never refused for its words: a renderer that is slow, fails or k
   assert.ok(drawn <= 2 && clock <= 12_000, `${drawn} more drawings, ${clock} ms`)
   const wide = { options: { name: 'W' }, nodes: [like('one', { text: 'Left', xPos: 0, yPos: 0 }), like('two', { text: 'Right', xPos: 9000, yPos: 4000 })] }
   const { read } = await made('tiles', wide, { layout: 'tiled' })
-  assert.ok(read.length > MOST_PAGES_WITH_WORDS)
+  assert.ok(read.length > MOST_TILES_WITH_WORDS)
   assert.ok(read.every((page) => page.text === ''))
 })
 test('small print on ten posters of 24 x 36 in is found, at the size a file of ten pages is looked over', async () => {
@@ -117,6 +117,21 @@ test('small print on ten posters of 24 x 36 in is found, at the size a file of t
   assert.equal(looks, 1, 'twenty looks in one drawing: each one of its own took the file twice as long')
   assert.equal(read.length, 10)
   for (const [i, sheet] of read.entries()) for (const kind of ['big', 'small']) assert.ok(said(sheet).includes(`${kind} words of poster ${i}`), `${kind} ${i}: "${said(sheet)}"`)
+})
+test('a slate of very many words has its file: with them up to a bound, and never refused for them', async () => {
+  const slate = (count, each) => ({ options: { name: 'M' }, nodes: Array.from({ length: count }, (_, i) => ({ options: { id: `n${i}`, text: Array.from({ length: each }, (_, w) => `w${(i * each + w).toString(36)}`).join(' '), xPos: (i % 30) * 220, yPos: Math.floor(i / 30) * 130, width: 200, height: 110, vectorPath: 'rectangle', fontSize: 13 } })) })
+  // (one call of the PDF's library with every word of this one was more than the language takes)
+  const many = await made('many', slate(900, 11))
+  assert.ok(many.read[0].runs.length > 15_000 && many.read[0].runs.length <= MOST_WORDS, `${many.read[0].runs.length}`)
+  const more = await made('more', slate(1100, 12))
+  assert.equal(more.pages, 1)
+  assert.equal(more.read[0].text, '')
+})
+test('a design of thirty pages has the words of each', async () => {
+  const nodes = Array.from({ length: 30 }, (_, k) => structuredClone(PAGES.resume.slate.nodes).map(({ options: o }) => ({ options: { ...o, id: `${o.id}-${k}`, xPos: o.xPos + k * 1000, ...(o.page ? {} : { pageId: `${o.pageId}-${k}` }) } }))).flat()
+  const { read } = await made('thirty', { options: { name: 'T' }, nodes })
+  assert.equal(read.length, 30)
+  assert.ok(read.every((page) => said(page).includes('Maya Okafor')))
 })
 test('one page the renderer refuses does not cost the others their words', async () => {
   const picture = await slatePicture(slateOf(twoPages())), { sheets } = designSheets(twoPages().nodes), { renderSvgToPng } = await import('../web/app/server/common/render-svg.mjs')
