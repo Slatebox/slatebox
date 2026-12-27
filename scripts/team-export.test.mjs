@@ -816,6 +816,22 @@ test('a file from an older server names a cut-out by one of its two addresses: b
   }
 })
 
+test('a cut-out photo and a link between two slates, in one note and one text: each points at what is here', async () => {
+  const { world, cut, options, bytesAt, landed } = cutOutWorld()
+  const link = `${APP}/canvas/aaaa000002`
+  options.text = `See ${link} and ${options.image}`
+  options.link = '/canvas/aaaa000002'
+  const { bytes } = await exportBytes(world, world.A)
+  const { report } = await importerFor(world, { home: () => 'https://here.example.test' }).importArchive(readArchive(from(bytes)), { actorUserId: world.root })
+  assert.deepEqual(report.skipped, [])
+  const notes = world.db.slates.docs().find((slate) => slate.teamImportId && slate.options.name === 'Notes')
+  const moved = landed().nodes[0].options
+  assert.equal(moved.text, `See https://here.example.test/canvas/${notes.shareId} and ${moved.image}`)
+  assert.equal(moved.link, `/canvas/${notes.shareId}`)
+  assert.ok(bytesAt(pictureOnly(moved.image)) && bytesAt(originalOf(moved.image)).equals(PNG))
+  for (const old of [cut.split('/').pop(), world.aliceFile.split('/').pop(), 'aaaa000002']) assert.ok(!JSON.stringify(landed().nodes).includes(old), old)
+})
+
 test('one file named by many addresses is in the archive four times at most', async () => {
   const world = seed()
   const url = `${CLOUD}/${world.aliceFile}`
@@ -824,6 +840,8 @@ test('one file named by many addresses is in the archive four times at most', as
   assert.equal(records.filter((record) => record.t === 'file').length, 4)
   const { report } = await importerFor(world).importArchive(readArchive(from((await exportBytes(world, world.A)).bytes)), { actorUserId: world.root })
   assert.deepEqual([report.sections.slates.skipped, report.skipped, report.files.created], [0, [], 1])
+  const moved = world.db.slates.docs().find((slate) => slate.teamImportId && slate.options.name === 'Roadmap')
+  assert.ok(moved.nodes.length > 50 && !JSON.stringify(moved).includes(world.aliceFile.split('/').pop()), 'every one of them shows the picture here')
 })
 
 test('the round trip: an export imports as a new hidden team with new ids, private slates, rules off and no secrets', async () => {

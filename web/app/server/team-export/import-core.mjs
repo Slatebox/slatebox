@@ -43,7 +43,7 @@ import { addressQuery, isOwnAccount } from './invite.mjs'
 import { encodeUseKeys } from '../methods/ai/connection-store.mjs'
 import { USE_KEYS } from '../methods/ai/connections.mjs'
 import { leftOut, listedFields, listedSlate } from './fields.mjs'
-import { originalOf, pictureOnly, withOriginal } from '../../imports/api/common/design/cutout-address.mjs'
+import { originalOf, withOriginal } from '../../imports/api/common/design/cutout-address.mjs'
 import { ANY_CASE_URL, LIMITS, MAY_HOLD_STUDENTS, SECTIONS, UPDATE_THIS_SERVER, contentHash, gradedBoards, holdsBrokenBoard, matchesContentHash, mapStrings, mayBeStudent, nameIn, replaceUrls, switchRulesOff } from './format.mjs'
 import { SETTING_TYPES, plainSetting } from '../../imports/api/common/team-style.mjs'
 import { DrawingUnreadable, drawingsLeft, newReading, plainDeckInTurns, plainSetInTurns, plainValueInTurns } from '../common/plain-stored.mjs'
@@ -266,11 +266,13 @@ export function createTeamImporter({
     let head = null
     let file = null // the file being read: { meta, parts, size }
     // Where a file named by this address is now, a cut-out photo's with the photo it was made from; undefined when neither came.
+    const fileOf = (url) => url.split(/[?#]/)[0]
     const movedFile = (url) => {
       const from = originalOf(url)
-      const at = fileUrls.get(url) ?? (from ? fileUrls.get(pictureOnly(url)) : undefined)
-      if (!from || (!at && !fileUrls.has(from))) return at
-      return withOriginal(at ?? url, fileUrls.get(from) ?? from) ?? at
+      const at = fileUrls.get(url) ?? fileUrls.get(fileOf(url))
+      const original = from && (fileUrls.get(from) ?? fileUrls.get(fileOf(from)))
+      if (!from || (!at && !original)) return at
+      return withOriginal(at ?? url, original ?? from) ?? at
     }
     // An address of a slate of this archive on the server it came from (its canvas, presentation or embed) is one here now. Every
     // other address stays, and all of them when the archive doesn't say which server that was.
@@ -785,7 +787,7 @@ export function createTeamImporter({
       if (createHash('sha256').update(bytes).digest('hex') !== meta.sha256) throw new ArchiveError('corrupt', 'A file in the archive does not match its hash.')
       fileNames.set(meta.url, 'sbx-file:' + meta.sha256)
       // the same file under another of its addresses: stored once, or left out once
-      const own = meta.url.split(/[?#]/)[0]
+      const own = fileOf(meta.url)
       const before = stored.get(own)
       if (before?.sha256 === meta.sha256) {
         if (before.url) fileUrls.set(meta.url, before.url)
@@ -801,9 +803,8 @@ export function createTeamImporter({
       await remember('files', own, made.key)
       stored.set(own, { sha256: meta.sha256, url: made.url })
       fileUrls.set(meta.url, made.url)
-      // (a file from an older server has only one of a cut-out's two addresses)
-      const picture = pictureOnly(meta.url)
-      if (!fileUrls.has(picture)) fileUrls.set(picture, made.url)
+      // (a slate may name it by more addresses than the file lists, and an older server lists one)
+      if (!fileUrls.has(own)) fileUrls.set(own, made.url)
       report.files.created += 1
       report.files.bytes += kind.body.length
       count('files')
