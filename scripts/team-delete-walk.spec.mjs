@@ -449,7 +449,7 @@ for (const [viewport, name] of [[WIDE, '1440'], [PHONE, '390']]) {
     await page.waitForFunction(() => Boolean(window.Meteor?.loginWithPassword), null, { timeout: 60000 })
     await page.evaluate(([email, password]) => new Promise((done, fail) => window.Meteor.loginWithPassword(email, password, (error) => (error ? fail(error) : done()))), [owner.email, owner.person.password])
     const said = messageSays(page, `Deleting ${owner.teamName} was not finished, and part of it may be gone already. To finish, open Team settings and delete it again.`)
-    await page.goto(`${ORIGIN}/slates`)
+    await page.goto(`${ORIGIN}/`) // My slates, where they land
     await expect(said).toBeVisible({ timeout: 30000 })
     await shot(page, `deletion-not-finished-${name}`)
     const dialog = await openDeleteWindow(page)

@@ -104,7 +104,15 @@ test('their slates and projects go to the owner the preview names, and a record 
     const opened = await errorOf(member.call('slates.open', { shareId }))
     assert.equal(Boolean(opened.value?.slateBase), false, 'closed to them')
   }
-  const expiry = (await db.collection('teamRemovals').indexes()).find((one) => one.key.expiresAt)
+  // (a new database: the server makes its indexes one by one beside its start, this one among several hundred)
+  const expires = async () => (await db.collection('teamRemovals').indexes()).find((one) => one.key.expiresAt)
+  const asked = Date.now()
+  let expiry = await expires()
+  while (!expiry && Date.now() - asked < 90_000) {
+    await new Promise((done) => setTimeout(done, 500))
+    expiry = await expires()
+  }
+  console.log(`  the index that ends a record stood ${Date.now() - asked} ms after it was asked for`)
   assert.equal(expiry?.expireAfterSeconds, 0, 'the record goes by itself')
 })
 

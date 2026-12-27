@@ -8,7 +8,7 @@
 import { createRequire } from 'node:module'
 import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
-import { closeAll, registeredUser } from './ddp-client.mjs'
+import { closeAll, connect, registeredUser } from './ddp-client.mjs'
 import { canGoAway, LONG_MS, NOTHING, sessionOf, waitingFor } from './page-away.mjs'
 import { findDriver } from './rooms-mongo.mjs'
 
@@ -37,10 +37,10 @@ test.afterAll(async () => {
 const shot = (page, name) => (SHOTS ? page.screenshot({ path: `${SHOTS}/${name}.png`, animations: 'disabled' }) : null)
 
 /** A page signed in as this person, that can go away. */
-async function pageOf(browser, person, path, viewport = { width: 1440, height: 900 }) {
+async function pageOf(browser, person, path, { viewport = { width: 1440, height: 900 }, sockets } = {}) {
   const context = await browser.newContext({ viewport })
   const page = await context.newPage()
-  const away = await canGoAway(page)
+  const away = await canGoAway(page, sockets)
   // anything this tab ever says, kept across its loads: "not deleted" must never be among it
   await page.addInitScript(() => {
     const look = () => { if (/was not deleted/.test(document.body?.innerText || '')) sessionStorage.setItem('walk.sawNotDeleted', '1') }
@@ -96,26 +96,60 @@ test('a laptop closed on the team page, removed from the only team, opened again
   await context.close()
 })
 
-test('a canvas left open, the sign-in ended while it was away: signed out, and it takes in what is new', async ({ browser }) => {
-  const person = await registeredUser('canvas')
-  const shareId = randomBytes(5).toString('hex')
-  await person.call('slates.update', { slate: { shareId, options: { id: randomBytes(8).toString('hex'), name: `Left open ${run}`, isPublic: false, isPrivate: true, isUnlisted: false },
-    nodes: [{ options: { id: 'n', text: 'Left open', xPos: 0, yPos: 0, width: 200, height: 80 }, relationships: { associations: [] } }] } })
-  const { context, page, away } = await pageOf(browser, person, `/canvas/${shareId}`)
-  await subscribed(page, 'shareableSlate')
-  const before = await sessionOf(page)
-  expect(before).toBeTruthy()
-  away.leave()
-  await db.collection('users').updateOne({ _id: person.userId }, { $set: { 'services.resume.loginTokens': [] } })
-  await page.waitForTimeout(LONG_MS)
-  await away.comeBack()
-  // (with the old session this proves nothing)
-  await expect.poll(async () => { const now = await sessionOf(page); return Boolean(now) && now !== before }, { timeout: 30000, message: 'a new session' }).toBe(true)
-  await expect.poll(() => page.evaluate(() => window.Meteor.userId()).catch(() => 'loading'), { timeout: 30000 }).toBeNull()
-  await expect.poll(() => waitingFor(page).catch(() => null), { timeout: 30000, message: 'what the page still waits for' }).toEqual(NOTHING)
-  await shot(page, 'canvas-signed-out-1440')
-  await context.close()
-})
+const canvasReady = (page) => page.waitForFunction(() => Boolean(window.slate?.v2?.addNode) && document.documentElement.classList.contains('sb-drawn'), null, { timeout: 90000 })
+const textOf = (nodes) => (nodes || []).map((note) => String(note.options.text ?? '').replace(/<[^>]+>/g, ''))
+for (const writing of [false, true]) {
+  test(`a canvas left open, the sign-in ended while it was away${writing ? ', a note still open for writing: what was typed is there after signing in' : ': the sign-in page says why, and takes in what is new'}`, async ({ browser }) => {
+    const person = await registeredUser('canvas')
+    const { context, page, away } = await pageOf(browser, person, '/new?empty=1', { sockets: /./ })
+    await page.waitForURL(/\/canvas\/[A-Za-z0-9]{6,}/, { timeout: 90000 })
+    const shareId = new URL(page.url()).pathname.split('/')[2]
+    await canvasReady(page)
+    await page.locator('[data-cookie-notice] button').first().click({ timeout: 2000 }).catch(() => {})
+    await page.evaluate(() => { window.slate.v2.addNode({ id: 'left', text: 'Left open', x: 160, y: 180, width: 260, height: 90 }) })
+    let reader = person
+    const stored = async () => textOf((await reader.call('slates.open', { shareId }))?.slateBase?.nodes)
+    await expect.poll(stored, { timeout: 30000, message: 'the slate is saved' }).toEqual(['Left open'])
+    const before = await sessionOf(page)
+    expect(before).toBeTruthy()
+    const name = `canvas-signed-out${writing ? '-writing' : ''}`
+    if (writing) {
+      await page.evaluate(() => { window.slate.v2.getNode('left').editor.startInline() })
+      await expect(page.locator('.sb-inline-editor')).toBeVisible()
+      await page.keyboard.press('End')
+      await page.keyboard.type(' and typed last')
+    }
+    await shot(page, `${name}-1-before-1440`)
+    away.leave()
+    await db.collection('users').updateOne({ _id: person.userId }, { $set: { 'services.resume.loginTokens': [] } })
+    await page.waitForTimeout(LONG_MS)
+    await away.comeBack()
+    // (with the old session this proves nothing)
+    await expect.poll(async () => { const now = await sessionOf(page); return Boolean(now) && now !== before }, { timeout: 30000, message: 'a new session' }).toBe(true)
+    await expect.poll(() => page.evaluate(() => window.Meteor.userId()).catch(() => 'loading'), { timeout: 30000 }).toBeNull()
+    await shot(page, `${name}-2-back-1440`)
+    await page.waitForTimeout(15000)
+    await shot(page, `${name}-3-later-1440`)
+    await expect(page).toHaveURL(new RegExp(`/login\\?slate=${shareId}`))
+    await expect(page.getByText('This slate is private')).toBeVisible()
+    await expect(page.getByText(/If it is yours or shared with you, sign in to open it/)).toBeVisible()
+    if (writing) {
+      // (whoever reads the slate for this walk was signed out too, and their connection ended)
+      reader = await connect()
+      await reader.login(person.email, person.password)
+      await page.evaluate(([email, password]) => new Promise((done, fail) => window.Meteor.loginWithPassword(email, password, (error) => (error ? fail(error) : done()))), [person.email, person.password])
+        .catch((error) => { if (!/context|navigat/i.test(error.message)) throw error })
+      await page.waitForTimeout(1500)
+      await page.goto(`${ORIGIN}/canvas/${shareId}`)
+      await canvasReady(page)
+      await page.waitForTimeout(3000)
+      await shot(page, `${name}-4-signed-in-1440`)
+      await expect.poll(stored, { timeout: 40000, message: 'what was typed is in the slate' }).toEqual(['Left open and typed last'])
+    }
+    await expect.poll(() => waitingFor(page).catch(() => null), { timeout: 30000, message: 'what the page still waits for' }).toEqual(NOTHING)
+    await context.close()
+  })
+}
 
 for (const [kind, name, wait] of [['for a moment', 'moment', 0], ['for longer than the server keeps a session', 'long', LONG_MS]]) {
   test(`the connection drops as the team is deleted, ${kind}: "was deleted", never "not deleted"`, async ({ browser }) => {

@@ -6,8 +6,11 @@
 // checks sessionOf(page) before and after: with a shorter wait it is green whatever the app does.
 export const LONG_MS = 18000
 
-/** Call it before the page's first load. → { sent, leave(), comeBack(), awayFor(ms) } */
-export async function canGoAway(page) {
+/**
+ * Call it before the page's first load. → { sent, leave(), comeBack(), awayFor(ms) }
+ * sockets: whose connection goes; the app's alone, or /./ for every one, the live room's too, as when a laptop is closed.
+ */
+export async function canGoAway(page, sockets = /\/websocket$/) {
   const open = new Set()
   let away = false, onSent = null
   const one = {
@@ -30,14 +33,14 @@ export async function canGoAway(page) {
   }
   // (SockJS asks for its address first, and tries plain requests when a socket is refused)
   await page.route('**/sockjs/**', (route) => (away ? route.abort('internetdisconnected') : route.continue()))
-  await page.routeWebSocket(/\/websocket$/, (ws) => {
+  await page.routeWebSocket(sockets, (ws) => {
     if (away) { ws.close({ code: 4000, reason: 'walk: away' }); return }
     const server = ws.connectToServer()
     open.add({ ws, server })
     ws.onMessage((message) => {
       if (away) return
       server.send(message)
-      onSent?.(String(message))
+      if (typeof message === 'string') onSent?.(message)
     })
     server.onMessage((message) => ws.send(message))
   })
