@@ -3,7 +3,7 @@
 // holds the page it stands in, and the first picture is the one that stays.
 //   SLATEBOX_ORIGIN=http://localhost:3000 npx playwright test scripts/embed-frame.spec.mjs
 import { randomBytes } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
+import { appendFileSync, mkdirSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
 import { buildQuizBoard } from '../web/app/imports/api/common/learn/quiz.mjs'
 import { removeDisposable, signUpDisposable } from './spec-public-slate.mjs'
@@ -11,6 +11,7 @@ import { removeDisposable, signUpDisposable } from './spec-public-slate.mjs'
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://localhost:3000', SHOTS = process.env.SLATEBOX_SHOTS || ''
 test.skip(!['localhost', '127.0.0.1', 'test.slatebox.com'].includes(new URL(ORIGIN).hostname), 'Disposable accounts: a local app or test only.')
 if (SHOTS) mkdirSync(SHOTS, { recursive: true })
+const say = (...line) => { console.log(...line); if (SHOTS) appendFileSync(`${SHOTS}/said.txt`, `${line.join(' ')}\n`) }
 test.use(process.env.SLATEBOX_CHROMIUM ? { launchOptions: { executablePath: process.env.SLATEBOX_CHROMIUM } } : { channel: 'chrome' })
 test.setTimeout(300000)
 const hex = (n) => randomBytes(n).toString('hex')
@@ -107,7 +108,7 @@ for (const what of ['four columns', 'five columns', 'seven columns', 'notes', 'l
       end = await look(page)
       await shot('-dragged')
     }
-    console.log('FRAME', what, `${width}x${height}`, JSON.stringify({ seen, end, views }))
+    say('FRAME', what, `${width}x${height}`, JSON.stringify({ seen, end, views }))
     await visitor.close()
     expect.soft(views.length, 'the first picture is the one that stays').toBe(1)
     expect.soft(seen.words, 'its words can be read').toBeGreaterThanOrEqual(9.5)
@@ -143,7 +144,7 @@ test('a finger over an embed that is whole scrolls the page', async ({ browser }
   const was = await at()
   await swipe(0, -200)
   const now = await at()
-  console.log('FINGER whole', JSON.stringify({ was, now }))
+  say('FINGER whole', JSON.stringify({ was, now }))
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/finger-whole.png` })
   await visitor.close()
   expect.soft(now.page, 'the page scrolled').toBeGreaterThan(was.page + 100)
@@ -154,7 +155,7 @@ test('a finger over an embed that is not whole moves it sideways and down, and t
   const rows = [await at()]
   await swipe(-150, 0); rows.push(await at())
   for (let i = 0; i < 12; i += 1) { await swipe(0, -140); rows.push(await at()); if (rows.at(-1).page > 100) break }
-  console.log('FINGER part', JSON.stringify(rows))
+  say('FINGER part', JSON.stringify(rows))
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/finger-part.png` })
   await visitor.close()
   expect.soft(rows.some((r, i) => i && (r.note[0] !== rows[i - 1].note[0] || r.note[1] !== rows[i - 1].note[1])), 'the slate moved').toBe(true)
@@ -173,7 +174,7 @@ test('five rounds each: when an embed can first be seen', async ({ browser }) =>
     ;(rows[what] ??= []).push(await page.evaluate(() => window.__first))
     await visitor.close()
   }
-  for (const [what, all] of Object.entries(rows)) console.log('FIRST', what, JSON.stringify({ all, middle: [...all].sort((a, b) => a - b)[2] }))
+  for (const [what, all] of Object.entries(rows)) say('FIRST', what, JSON.stringify({ all, middle: [...all].sort((a, b) => a - b)[2] }))
 })
 
 /** What this never touches, a picture each to lay beside the same one of another build. */
@@ -210,7 +211,7 @@ test('what stays as it was: a library presentation, a course, the 3D view, a qui
     await picture(page, `check-${width}`)
   }
   const copy = await call(owner, 'slates.open', { shareId, learn: projectId }).then((o) => Boolean(o?.checkCopy), (e) => String(e.message))
-  console.log('SAME', JSON.stringify({ solid, copy }))
+  say('SAME', JSON.stringify({ solid, copy }))
   await page.close()
   expect.soft(solid, '3D was on the screen').toBe(true)
   expect.soft(copy, 'the check was its copy').toBe(true)
@@ -247,7 +248,7 @@ for (const [what, width, height] of [['large', 1280, 900], ['large', 640, 360], 
     const { seen, began } = await page.evaluate(() => ({ seen: window.__opening, began: performance.timeOrigin }))
     const says = seen.findIndex(({ shows }) => shows === 'words'), first = seen.find(({ shows }) => shows === 'notes' || shows === 'both').at
     const lasted = (which) => Math.max(0, ...seen.map((one, i) => (i > says && one.shows === which ? (seen[i + 1]?.at ?? one.at) - one.at : 0)))
-    console.log(`OPENING ${what} ${width}`, JSON.stringify({ first, empty: lasted('nothing'), both: lasted('both'), seen }))
+    say(`OPENING ${what} ${width}`, JSON.stringify({ first, empty: lasted('nothing'), both: lasted('both'), seen }))
     // a picture for every 100 ms: the last one painted by then
     if (SHOTS) {
       const { writeFileSync } = await import('node:fs')
