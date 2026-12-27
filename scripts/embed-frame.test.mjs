@@ -38,7 +38,7 @@ function seven() {
   const one = board(4), right = Math.max(...one.notes.map((n) => n.x + n.width)), two = board(3, right + 80)
   return { notes: [...one.notes, ...two.notes], titles: [...one.titles, ...two.titles] }
 }
-const plain = (count) => ({ notes: Array.from({ length: count }, (_, i) => ({ x: 9000 + (i % 6) * 260, y: 9000 + Math.floor(i / 6) * 150, width: 220, height: 110, text: `Note ${i}`, fontSize: 20 })), titles: [] })
+const plain = (count, across = 6) => ({ notes: Array.from({ length: count }, (_, i) => ({ x: 9000 + (i % across) * 260, y: 9000 + Math.floor(i / across) * 150, width: 220, height: 110, text: `Note ${i}`, fontSize: 20 })), titles: [] })
 
 /** The page of an embed with this on its slate, the canvas left at `view`. The frame scrolls as a browser's does. */
 async function embed({ notes, titles }, w, h, { view = { x: 0, y: 0, width: w, height: h }, ready = true, stored = null, placed = true } = {}) {
@@ -55,10 +55,21 @@ async function embed({ notes, titles }, w, h, { view = { x: 0, y: 0, width: w, h
   let box = view, off = 0
   const engine = { element, nodes: { allNodes: notes.map((options) => ({ options })) }, boardChromes: new Set(titles), lineWords: () => [], disablePanZoom: () => { off += 1 },
     canvas: { node: drawing, viewbox: (...set) => { if (set.length) box = { x: set[0], y: set[1], width: set[2], height: set[3] }; return box } } }
+  // the engine shapes its view for the frame, at the zoom it had for the size it knew (Slate.ts _syncViewBoxToElement)
+  let known = null
+  const takeSize = () => {
+    if (known?.w === at.w && known.h === at.h) return
+    const unit = box.width / (known?.w ?? at.w), width = at.w * unit, height = at.h * unit
+    known = { ...at }
+    box = { x: box.x + box.width / 2 - width / 2, y: box.y + box.height / 2 - height / 2, width, height }
+  }
+  engine.resizePanZoom = takeSize
   const root = createRoot(document.createElement('div'))
   if (placed) engine.embedPlaced = true
   // as createSlate.js does before anything is drawn
   if (stored) { const all = engine.nodes.allNodes; engine.nodes.allNodes = []; placeEmbed(engine, stored); engine.nodes.allNodes = all }
+  // its size watcher is first called with the next picture, while the slate's faces load
+  takeSize()
   const first = JSON.stringify([box, drawing.style.width, drawing.style.height])
   const Page = ({ ready }) => { useEmbedFrame(engine, ready); return null }
   const render = (ready) => act(async () => { root.render(React.createElement(Page, { ready })) })
@@ -183,16 +194,25 @@ test('a finger is the browser\'s: no hand of ours on it, whole or not; a mouse c
 
 test('a slate of notes is in place before its first note is drawn, is never hidden, and does not move once it stands', async () => {
   const stored = (made) => ({ nodes: made.notes.map(({ x, y, ...o }) => ({ options: { ...o, xPos: x, yPos: y } })) })
-  for (const count of [1, 24, 600]) for (const [w, h] of SIZES) {
-    const made = plain(count), page = await embed(made, w, h, { stored: stored(made) })
+  for (const [count, across] of [[1], [24], [600], [40, 1]]) for (const [w, h] of SIZES) {
+    const made = plain(count, across), page = await embed(made, w, h, { stored: stored(made) })
     assert.equal(page.hidden(), false)
     assert.equal(page.now(), page.first, `${count} notes ${w}x${h}`)
     await page.done()
   }
 })
 
+test('a slate whose own page covers the canvas is left as it is; a title that cannot be measured stops nothing', async () => {
+  const page = await embed(plain(1), 800, 500, { ready: false, placed: false, stored: { creative: { model: { kind: 'poster' } }, nodes: [] } })
+  assert.deepEqual([page.engine.embedPlaced, page.hidden(), page.off()], [undefined, false, 0])
+  await page.done()
+  const odd = await embed({ ...plain(3), titles: [{ box: () => { throw new Error('not drawn') } }] }, 800, 500).catch((error) => error)
+  assert.ok(!(odd instanceof Error), odd?.message)
+  await odd.done()
+})
+
 test('a slate with boards is seen once they stand, in place; one that never comes holds it back for a while only', async () => {
-  const creative = { creative: { kind: 'workshop' }, nodes: [] }
+  const creative = { creative: { model: { kind: 'workshop' } }, nodes: [] }
   const page = await embed(board(4), 800, 500, { ready: false, stored: creative })
   assert.equal(page.hidden(), true)
   await page.render(true)

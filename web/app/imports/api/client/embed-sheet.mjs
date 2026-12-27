@@ -9,7 +9,7 @@ const boxOf = (o) => ({ x: o.x ?? o.xPos, y: o.y ?? o.yPos, width: o.width ?? 0,
 
 /** The box round everything on the slate at `zoom`: its notes (their options), the words on its lines, its boards' titles; null for none. */
 export function contentAt(engine, zoom, notes = notesOf(engine)) {
-  const boxes = [...notes.map(boxOf), ...(engine.lineWords?.() ?? []), ...[...(engine.boardChromes ?? [])].map((title) => title.box?.(zoom))]
+  const boxes = [...notes.map(boxOf), ...(engine.lineWords?.() ?? []), ...[...(engine.boardChromes ?? [])].map((title) => { try { return title.box?.(zoom) } catch { return null } })]
     .filter((b) => b && [b.x, b.y, b.width, b.height].every(Number.isFinite))
   if (!boxes.length) return null
   let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity
@@ -41,14 +41,20 @@ export function laySheet(engine, sheet, left = 0, top = 0) {
 
 /**
  * Before an embed's slate is drawn: its notes' sheet, or, with boards, out of sight until they stand (showEmbed). The
- * engine's own fits are off from here on. A slate not placed here (it names the page it opens on) is not placed later either.
+ * engine's own fits are off from here on. A slate not placed here (it names the page it opens on) is not placed later either,
+ * nor is one with a page of its own over the canvas (a creative slate that is no board).
  */
 export function placeEmbed(engine, stored) {
+  const kind = stored?.creative?.model?.kind
+  if (kind && kind !== 'workshop') return
   engine.embedPlaced = true
   engine.disablePanZoom?.()
-  if (stored?.creative) {
+  // The engine takes the frame's size now. Its size watcher, called first after this, would shape the view for the frame,
+  // and a sheet taller than the frame was drawn far too large until the slate stood.
+  engine.resizePanZoom?.()
+  if (kind) {
     engine.element.style.visibility = 'hidden'
-    setTimeout(() => showEmbed(engine), BOARDS_WAIT_MS)
+    setTimeout(() => { if (!engine._destroyed) showEmbed(engine) }, BOARDS_WAIT_MS)
     return
   }
   const sheet = sheetFor(engine, (stored?.nodes ?? []).map((node) => node.options ?? {}))

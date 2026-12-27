@@ -49,6 +49,7 @@ test.beforeAll(async ({ browser }) => {
   made['five columns'] = await board(5)
   made['seven columns'] = await notes('Column', 28, null, 7)
   made.notes = await notes('Note', 24)
+  made['one long column'] = await notes('Row', 40, null, 1)
   made.large = await notes('Step', 1500)
   made['left zoomed in'] = await notes('Note', 24, { allowDrag: true, zoom: { w: 200, h: 200, r: 6 }, left: 9100, top: 9100 })
   for (const { id } of Object.values(made)) await call(owner, 'slateAccess.configureLink', { slateId: id, type: 'public', permission: 'READ' })
@@ -86,7 +87,7 @@ const watch = () => {
   requestAnimationFrame(look)
 }
 
-for (const what of ['four columns', 'five columns', 'seven columns', 'notes', 'left zoomed in']) for (const [width, height] of [[1280, 900], [800, 500], [640, 360], [390, 600]]) {
+for (const what of ['four columns', 'five columns', 'seven columns', 'notes', 'one long column', 'left zoomed in']) for (const [width, height] of [[1280, 900], [800, 500], [640, 360], [390, 600]]) {
   test(`embed, ${what}, ${width} by ${height}`, async ({ browser }) => {
     const visitor = await browser.newContext({ viewport: { width, height } })
     const page = await visitor.newPage()
