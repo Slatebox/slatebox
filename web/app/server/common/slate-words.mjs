@@ -90,13 +90,14 @@ function askFor(text, style, widths) {
  * font; whole(): what a line that is all text is set by; widths: textWidths(), or null. A run whose place is not known is `lost`: nothing says whether it is seen.
  */
 function runsOf(text, font, { x, y, size, spacing = 0, wide = null, put, k = 1, angle = 0, fill, type, whole, widths, asking = false }) {
-  const parts = asTheyLie(text), loose = Boolean(spacing)
-  const widthOf = (part) => (part === ' ' ? font.space + spacing : font.width(part, loose) + lettersOf(part).length * spacing) * size
+  const parts = asTheyLie(text)
+  const widthOf = (part) => (part === ' ' ? font.space + spacing : font.long(part, spacing)) * size
   const sums = new Map(parts.map((part) => [part, widthOf(part)]))
   const stretch = wide ? wide / parts.reduce((sum, part) => sum + sums.get(part), 0) : 1
   let pen = x
   let placed = parts.map((part) => {
-    const one = { text: part, x: pen, width: sums.get(part) * stretch, letters: () => lettersIn(part, (letter) => font.width(letter, loose) + spacing) }
+    // (the letters stand where they are drawn; a word of which that is not known is one piece)
+    const all = sums.get(part) / size, at = part === ' ' ? null : font.places(part, spacing), one = { text: part, x: pen, width: sums.get(part) * stretch, ...(at ? { letters: () => at.map(({ text, from, to }) => ({ text, from: from / all, to: Math.min(1, to / all) })) } : part !== ' ' && { one: true }) }
     pen += one.width
     return one
   })

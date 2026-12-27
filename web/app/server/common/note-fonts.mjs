@@ -291,6 +291,7 @@ let lettersKept = 0
  *   line reads right to left, or is all such letters: it is one run of text, for the caller to set where the
  *   line goes (there is no d). failed: why letters of the line could not be drawn, or null. lacks: the letters of a line no bundled font holds. draw with `shared` (a Map)
  *   puts each letter's outline there once (id → path data) and answers with uses of them, for a slate of many words.
+ *   long(word, spacing): how far draw goes on for this word. places(word, spacing): where draw puts its letters, [{ text, from, to }] in em from the word's start (letters joined in one sign are one text), or null when that cannot be told.
  */
 export function noteFont({ family = '', weight = 400, italic = false } = {}) {
   const key = `${family}|${weight}|${italic}|${designHere()}`
@@ -311,6 +312,7 @@ export function noteFont({ family = '', weight = 400, italic = false } = {}) {
     if (had) return had
     const letters = []
     const missing = []
+    const stands = [] // how many characters each sign stands for, and where: { chars, from, to, at }
     let width = 0
     let run = ''
     let from = null
@@ -322,7 +324,9 @@ export function noteFont({ family = '', weight = 400, italic = false } = {}) {
       const start = width
       if (!from) {
         width += widthOfLetters(run)
-        missing.push({ text: run, x: start, at: count, width: width - start, count: [...run].length })
+        const chars = [...run].length, each = (width - start) / chars
+        missing.push({ text: run, x: start, at: count, width: width - start, count: chars })
+        for (let i = 0; i < chars; i += 1) stands.push({ chars: 1, from: start + i * each, to: start + (i + 1) * each, at: count + i })
       } else try {
         own ||= /\p{L}/u.test(run)
         const how = loose ? { liga: false, clig: false } : undefined
@@ -349,6 +353,7 @@ export function noteFont({ family = '', weight = 400, italic = false } = {}) {
           const p = laid.positions[i]
           const left = x
           x += p.xAdvance * scale
+          stands.push({ chars: glyph.codePoints?.length ?? 0, from: start + left * sx, to: start + x * sx, at: count + i })
           return glyph.path.commands.length ? [{ path: pathOf(font, glyph), scale, sx, x: start + (left + p.xOffset * scale) * sx, y: p.yOffset * scale, at: count + i }] : []
         })
         letters.push(...placed)
@@ -370,7 +375,7 @@ export function noteFont({ family = '', weight = 400, italic = false } = {}) {
       run += ch
     }
     flush()
-    const made = { width, letters, missing, count, own, failed }
+    const made = { width, letters, missing, stands, count, own, failed }
     if (words.size >= MAX_WORDS) {
       const [oldest, { count: letters }] = words.entries().next().value
       words.delete(oldest)
@@ -390,7 +395,27 @@ export function noteFont({ family = '', weight = 400, italic = false } = {}) {
     space,
     bold: face.bold,
     slant: face.slant,
+    long: (word, spacing = 0) => partsOf(word).reduce((sum, part) => { const { width, count } = shape(part, Boolean(spacing)); return sum + width + count * spacing }, 0),
     width: (word, loose = false) => partsOf(word).reduce((sum, part) => sum + shape(part, loose).width, 0),
+    places(word, spacing = 0) {
+      const out = []
+      let pen = 0
+      for (const part of partsOf(word)) {
+        const { width, count, stands } = shape(part, Boolean(spacing)), signs = lettersOf(part)
+        // (the font code forgets what a sign stands for that was first drawn as a part of another, as the A of an Å: one character then, or none, whichever comes to the word)
+        const sum = stands.reduce((all, { chars }) => all + chars, 0), bare = stands.filter(({ chars }) => !chars).length, each = sum + bare === [...part].length ? 1 : 0
+        let text = '', has = 0, told = 0, from = null, to = 0
+        // (a letter of several signs, and several letters in one, end where both do)
+        for (const sign of stands) {
+          from ??= sign.from + sign.at * spacing; to = Math.max(to, sign.to + (sign.at + 1) * spacing); told += sign.chars || each
+          while (has < told && signs.length) { const next = signs.shift(); text += next; has += [...next].length }
+          if (has === told && text) { out.push({ text, from: pen + from, to: pen + to }); text = ''; from = null }
+        }
+        if (signs.length || text || told !== has) return null
+        pen += width + count * spacing
+      }
+      return out
+    },
     lacks: (line) => line.split(' ').filter(Boolean).flatMap(partsOf).flatMap((word) => shape(word, false).missing).flatMap((gap) => lettersOf(gap.text)),
     /** One line as path data, its first letter's left edge at x and its baseline at y. */
     draw(line, x, y, size, spacing = 0, shared = null) {

@@ -257,6 +257,17 @@ test('a letter is judged by its own ink: what other letters, a snug card or its 
     const note = plain('a', text, { fontSize: 40, width: 500, letterSpacing }), [{ lines: [[run]] }] = await wordsOf([note]), last = run.letters().at(-1), ink = last.to - (letterSpacing * run.size) / run.width
     assert.deepEqual(await page('apart', [note, cardOver(run, last.from, ink)]), [text.slice(0, -1), false, []], `${text}, ${letterSpacing} apart`)
   }
+  const again = (note, text) => plain('a', text, { ...note.options, text })
+  // letters the font joins into one sign, which leaves out the gap between them: those after it stand where they are drawn
+  const vibes = plain('a', 'oria7', { fontFamily: 'Great Vibes', fontSize: 20, width: 190, letterSpacing: 0.5 }), [{ lines: [[drawn]] }] = await wordsOf([vibes]), at = drawn.letters().map(({ text, from, to }) => [text, Math.round(drawn.x + from * drawn.width), Math.round(drawn.x + to * drawn.width)])
+  assert.deepEqual(at.map(([text]) => text), ['or', 'i', 'a', '7'])
+  for (const [i, [text]] of at.entries()) {
+    const word = 'oria7', upTo = word.indexOf(text), ink = await between([again(vibes, word.slice(0, upTo) || ' ')], [again(vibes, word.slice(0, upTo + text.length))])
+    assert.ok(ink[0] > at[i][1] - 3 && ink[1] < at[i][2] + 1, `${text} is drawn at ${ink}, said at ${at[i]}`)
+  }
+  // an accent written by itself has its own gap in the drawing: the word after it is where it is seen
+  const accent = plain('a', 'cafe\u0301 menu', { fontSize: 30, width: 700, letterSpacing: 0.5 }), menu = (await wordsOf([accent]))[0].lines[0].at(-1), seen = await between([again(accent, 'cafe\u0301')], [accent])
+  assert.ok(Math.abs(menu.x - seen[0]) < 4, `${menu.x} ${seen}`)
   // a sign that stands high: only it is covered
   const power = plain('a', 'm\u00b2 of 25\u00b0', { fontSize: 60, width: 500 }), [{ lines: [[square]] }] = await wordsOf([power]), two = square.letters().at(-1)
   assert.deepEqual(await page('high', [power, cardOver(square, two.from, two.to, 0.95, 0.25)]), ['m\nof 25\u00b0', false, []])
