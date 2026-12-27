@@ -371,7 +371,7 @@ test('a file from a server put back to a version from before 2.71, comes in whol
   assert.deepEqual(landed.filter((row) => NOT_IN_A_FILE.some((name) => name in row)), [], 'and none of that server\'s own names is stored here')
   const touched = seed()
   const other = await importerFor(touched).importArchive(readArchive(from(await file((d) => { if (d._id === 'slateA1') d.nodes[0].options.text = d.nodes[0].options.text.replace('Ship', 'Skip'); return d }))), { actorUserId: touched.root })
-  assert.deepEqual([other.report.sections.slates, other.report.skipped.filter((row) => row.section === 'slates')], [{ created: 1, skipped: 1 }, [{ section: 'slates', id: 'slateA1', reason: 'hash_mismatch' }]])
+  assert.deepEqual([other.report.sections.slates, other.report.skipped.filter((row) => row.section === 'slates')], [{ created: 1, skipped: 1 }, [{ section: 'slates', id: 'slateA1', name: 'Roadmap', reason: 'hash_mismatch' }]])
 })
 
 test('a slate and a library item with any board of the catalog come in, one with a poll, a quiz or a ranking on it too; a check that doesn\'t fit its board does not', async () => {
@@ -393,12 +393,31 @@ test('a slate and a library item with any board of the catalog come in, one with
   world.db.slates.rows.get('s-alone').creative.quiz = { questions: [{ qid: 'q1', version: 1, title: 'x', lanes: [{ id: 'a', label: 'A' }], cards: [{ id: 'c', label: 'C', laneId: 'nowhere' }] }] }
   const { bytes } = await exportBytes(world, world.A)
   const { report } = await importerFor(world).importArchive(readArchive(from(bytes)), { actorUserId: world.root })
-  assert.deepEqual(report.skipped.filter((row) => ['slates', 'library'].includes(row.section)), [{ section: 'slates', id: 's-wrong', reason: 'invalid_board' }, { section: 'slates', id: 's-alone', reason: 'invalid_board' }, { section: 'library', id: 'i-wrong', reason: 'invalid_board' }])
+  assert.deepEqual(report.skipped.filter((row) => ['slates', 'library'].includes(row.section)), [{ section: 'slates', id: 's-wrong', name: 'wrong', reason: 'invalid_board' }, { section: 'slates', id: 's-alone', name: 'alone', reason: 'invalid_board' }, { section: 'library', id: 'i-wrong', name: 'wrong', reason: 'invalid_board' }])
   assert.deepEqual([report.sections.slates.created, report.sections.library.created], [ids.length + 2, ids.length + 1])
   const landed = [...world.db.slates.rows.values()].find((row) => row.teamImportId && row.options.name === checks[0])
   assert.deepEqual(landed.creative.model.quiz, boards.get(checks[0]).quiz, 'the check is there as it was')
   // its rules are off, and it can still be opened: a ranking keeps the limit its column needs
   for (const row of world.db.slates.rows.values()) if (row.teamImportId && row.creative) validateWorkshop(structuredClone(row.creative.model))
+})
+
+test('what is left out keeps its name in the report: a changed slate, the presentation of a slate that is not there, and one too large to export', async () => {
+  const world = seed()
+  world.db.slates.rows.get('slateA2').nodes = [{ options: { id: 'n1', text: 'x'.repeat(5000) } }]
+  const shareId = world.db.slates.rows.get('slateA1').shareId
+  world.db.presentations.rows.set('pA', { _id: 'pA', slateShareId: shareId, userId: world.alice, name: 'Quarterly review', viewpoints: [] })
+  const smaller = createTeamExporter({ db: world.db, cloudUrl: CLOUD, readFile: async (key) => world.files.get(key) ?? null, limits: { ...LIMITS, slateBytes: 4000 } })
+  const records = []
+  for await (const record of smaller.records(world.A)) records.push(structuredClone(record))
+  const large = records.find((record) => record.t === 'skip' && record.s === 'slates')
+  assert.deepEqual([large.id, large.reason, large.name], ['slateA2', 'too_large', world.db.slates.rows.get('slateA2').options.name])
+  for (const record of records) if (record.t === 'doc' && record.s === 'slates') record.d.options.description = 'changed on the way'
+  records.find((record) => record.t === 'doc' && record.s === 'presentations' && record.d._id === 'pA').d.slateShareId = 'nowhere'
+  const { report } = await importerFor(world).importArchive(readArchive(from(await craft(records))), { actorUserId: world.root })
+  const row = (section, id) => report.skipped.find((one) => one.section === section && one.id === id)
+  assert.deepEqual(row('slates', 'slateA1'), { section: 'slates', id: 'slateA1', name: world.db.slates.rows.get('slateA1').options.name, reason: 'hash_mismatch' })
+  assert.deepEqual(row('presentations', 'pA'), { section: 'presentations', id: 'pA', name: 'Quarterly review', reason: 'slate_missing' })
+  assert.deepEqual(row('slates', 'slateA2'), { section: 'slates', id: 'slateA2', name: large.name, reason: 'left_out_by_export:too_large' })
 })
 
 test('isolation: one team\'s export never holds another team\'s slates, comments, files, people or keys', async () => {

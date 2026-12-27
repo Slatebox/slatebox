@@ -23,6 +23,7 @@ const SAFE = {
     'web/app/imports/api/client/connect-signin.js | address | href | url',
     'web/app/imports/api/client/exportWindow.mjs | attribute | href | href',
     'web/app/imports/api/client/offlineCanvas.js | address | href | URL.createObjectURL(new Blob([waitingAsText(entries)], { type: \'text/plain;charset=utf-8\' ',
+    'web/app/imports/ui/common/LeftOut.jsx | address | href | url',
     'web/app/imports/ui/components/billing/pay/manage-view.mjs | address | href | open.url',
     'web/app/imports/ui/components/chat-cards/DownloadCard.jsx | address | href | file.url',
     'web/app/imports/ui/components/chat-cards/MermaidCard.jsx | address | href | url',

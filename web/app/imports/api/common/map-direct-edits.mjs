@@ -5,6 +5,7 @@ import { N, atMost, count, cuts, finder, named, plainRequest, pointing, said, th
 import { cardColours } from './card-colours.mjs'
 import { moveAnywayProposal } from './move-anyway.mjs'
 import { proposeAppearance } from './board-appearance.mjs'
+import { asksRulesOn } from './team-move-words.mjs'
 
 const fail = message => { throw new Error(message) }
 
@@ -69,6 +70,11 @@ function mapEdit(workshop, input, selection) {
   // How the map looks ("color Start green", "bolder steps"): the look every board takes (board-appearance.mjs).
   const look = proposeAppearance(workshop, written, selection)
   if (look) return look
+  // A move leaves a pipeline's rules on (server/team-export switchRulesOff): nothing here could switch one on again.
+  if (asksRulesOn(written.replace(/[.!]+$/, '').replace(/^please\s+/i, ''))) {
+    const rules = workshop.behaviour?.rules ?? []
+    return { reply: !rules.length ? 'This board has no rules.' : rules.every(rule => rule.on) ? 'The rules on this board are already on.' : 'The rules on this kind of board can\'t be switched on in the chat yet.' }
+  }
   const plain = plainRequest(written)
   if (plain === written) return read(workshop, written, selection)
   // A request with “please” is read without it, unless only the words as written make sense (a

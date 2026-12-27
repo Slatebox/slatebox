@@ -15,6 +15,8 @@ import { Buffer } from 'node:buffer'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import * as options from '../web/app/imports/api/common/selfhost-options.mjs'
+import { buildQuizBoard } from '../web/app/imports/api/common/learn/quiz.mjs'
+import { importLeftOut, leftOutLine } from '../web/app/imports/api/common/import-left-out.mjs'
 import { createCloudClient, CloudError } from '../web/app/server/selfhost-options/cloud-client.mjs'
 import * as cloudClient from '../web/app/server/selfhost-options/cloud-client.mjs'
 import { createMoveService, memoryFlows, MoveError } from '../web/app/server/selfhost-options/service.mjs'
@@ -254,6 +256,40 @@ test('cancel: a sign-in nobody will finish, and a move mid-upload (discarded, no
 // ------------------------------------------------------------------ the move
 
 const slateTexts = (slates) => Object.fromEntries(slates.map((slate) => [slate.options.name, slate.nodes.map((node) => node.options.text)]).sort())
+
+test('a move that left a slate out is no "everything arrived": it is named, with why, before and after it goes live', async (t) => {
+  const w = await world(t)
+  // a board Cloud can't read, on Bob's slate
+  Object.assign(w.self.db.slates.rows.get('slateA2'), { creative: { model: { kind: 'workshop', version: 99, lanes: [], cards: [] }, revision: 1 } })
+  const started = await w.service.startMove('alice')
+  await w.cloud.approve(started.signIn.userCode)
+  const review = await w.until(started._id, ['review', 'failed'])
+  assert.equal(review.state, 'review', JSON.stringify(review.failure))
+  assert.equal(review.verify.ok, false, 'counted as sent and as skipped is not arrived')
+  assert.deepEqual(review.verify.slates, { sent: 2, arrived: 1 })
+  assert.deepEqual(review.verify.skipped.filter((row) => row.section === 'slates'), [{ section: 'slates', id: 'slateA2', name: 'Notes', reason: 'invalid_board' }])
+  const left = importLeftOut(review.verify)
+  assert.equal(leftOutLine(left, ['was skipped', 'were skipped']), '1 slate was skipped.')
+  assert.deepEqual(left.named.map(({ name, why }) => [name, why]), [['Notes', "It has a board this server can't read, so it wasn't imported."]])
+  await w.service.confirmMove('alice', started._id, { invite: false })
+  const moved = await w.until(started._id, ['moved', 'failed'])
+  assert.equal(moved.state, 'moved')
+  assert.equal(importLeftOut(moved.verify).named[0].name, 'Notes', 'still said once it is live')
+})
+
+test('a graded quiz moves without its answers: every slate came, and it is still no "everything arrived"', async (t) => {
+  const w = await world(t)
+  const quiz = buildQuizBoard({ title: 'Check', mode: 'graded', questions: [{ type: 'single', prompt: 'Which one?', explain: 'Because.', choices: ['A river', 'A hill'], answer: 0 }] }).workshop
+  Object.assign(w.self.db.slates.rows.get('slateA2'), { creative: { model: { kind: 'workshop', workshop: quiz }, revision: 1 } })
+  const started = await w.service.startMove('alice')
+  await w.cloud.approve(started.signIn.userCode)
+  const review = await w.until(started._id, ['review', 'failed'])
+  assert.equal(review.state, 'review', JSON.stringify(review.failure))
+  assert.deepEqual(review.verify.slates, { sent: 2, arrived: 2 })
+  assert.deepEqual([review.verify.ok, review.verify.quizzesWithoutAnswers, review.verify.rulesSwitchedOff], [false, 1, quiz.behaviour.rules.length])
+  assert.deepEqual(review.verify.unfinished, [{ name: 'Notes', rulesSwitchedOff: quiz.behaviour.rules.length, quizzesWithoutAnswers: 1 }], 'the page can name it')
+  assert.equal(importLeftOut(review.verify), null, 'nothing was left out: the quiz is there')
+})
 
 test('one click: the team moves to Cloud with every slate, counts checked, live only on the admin\'s yes', async (t) => {
   const w = await world(t)

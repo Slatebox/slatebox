@@ -12,6 +12,8 @@ import FormControlLabel from '@mui/material/FormControlLabel'
 import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { AccountActions, AccountNote, AccountPanel, AccountSection, COLUMN_WIDTH, FinePrint, SPACE } from '../../common/AccountLayout'
+import LeftOut, { ToFinish } from '../../common/LeftOut'
+import { importLeftOut, leftOutLine, toFinish } from '/imports/api/common/import-left-out.mjs'
 import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 // The passphrase travels as base64url of its UTF-8 bytes: a header cannot carry text that is not
@@ -22,8 +24,6 @@ const base64url = (text) =>
     .replace(/\//g, '_')
     .replace(/=+$/, '')
 
-// Why a file was not imported, in words.
-const FILE_REASONS = { server_busy: 'this server was too busy to read it; import it again', too_large: 'too large to read', not_allowed_kind: 'not a kind of file that can be imported' }
 const SECTION_NAMES = {
   team: 'Team',
   members: 'People',
@@ -38,6 +38,7 @@ const SECTION_NAMES = {
   settings: 'Team settings',
   ai: 'AI settings',
   tokens: 'API tokens (to make again)',
+  library: 'Library items',
 }
 
 const signedBy = (source) => {
@@ -46,8 +47,9 @@ const signedBy = (source) => {
   return `Signed by another server (key ${source.signer.slice(0, 12)}…).`
 }
 
-function Report({ report }) {
+function Report({ report, state }) {
   if (!report) return null
+  const left = importLeftOut(report)
   return (
     <Box data-testid="import-report" sx={{ display: 'grid', gap: SPACE.tight }}>
       <Typography variant="subtitle1">
@@ -55,7 +57,13 @@ function Report({ report }) {
         {report.source?.exportedAt ? `, exported ${report.source.exportedAt}` : ''}
       </Typography>
       <FinePrint>{signedBy(report.source)}</FinePrint>
-      {report.warnings?.map((warning) => <Typography key={warning} variant="body2">{warning}</Typography>)}
+      {left && (
+        <LeftOut left={left} report={report} open
+          todo={state === 'pending' ? 'Discard this import, update this server and import the file again.' : 'Update this server and import the file again; it makes a new team.'}>
+          <b>{leftOutLine(left, ["wasn't imported", "weren't imported"])}</b>
+        </LeftOut>
+      )}
+      <ToFinish finish={toFinish(report)} />
       <Box component="ul" sx={{ m: 0, pl: 3 }}>
         {Object.entries(report.sections || {}).map(([section, count]) => (
           <li key={section}>
@@ -101,16 +109,6 @@ function Report({ report }) {
           <Box component="ul" sx={{ m: 0, pl: 3 }}>
             {report.tokens.map((token) => (
               <li key={`${token.person}|${token.name}|${token.scopes.join(',')}`}>{token.person}: {token.name} ({token.scopes.join(', ')})</li>
-            ))}
-          </Box>
-        </>
-      )}
-      {report.skipped?.length > 0 && (
-        <>
-          <Typography variant="subtitle2" sx={{ mt: SPACE.tight }}>Not imported</Typography>
-          <Box component="ul" sx={{ m: 0, pl: 3 }}>
-            {report.skipped.slice(0, 50).map((row) => (
-              <li key={`${row.section}|${row.id}|${row.reason}`}>{SECTION_NAMES[row.section] || row.section}{row.section === 'files' && row.id ? ` ${row.id.split('/').pop()}` : ''}: {FILE_REASONS[row.reason] || row.reason}</li>
             ))}
           </Box>
         </>
@@ -284,7 +282,7 @@ export default function TeamImports() {
             <Typography variant="h6" component="h3">
               Import {open.state === 'pending' ? 'waiting for you' : open.state}
             </Typography>
-            <Report report={open.report} />
+            <Report report={open.report} state={open.state} />
             {open.invited && <Invited invited={open.invited} last={open.lastInvite} busy={busy} onInvite={(email) => inviteChecked(open.importId, email)} />}
             {open.state === 'pending' && (
               <>

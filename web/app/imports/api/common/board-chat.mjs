@@ -7,6 +7,7 @@
 // The rulebook itself (slateboxjs/workshops/behaviour) is reached through the model's hook, so this
 // module adds nothing to what a plain slate downloads: a workshop slate loads the rulebook first.
 import { applyWorkshopEdits, businessKind, rulebook, rulebookLoaded, workshopReferences } from 'slateboxjs/workshops/model'
+import { asksRulesOn } from './team-move-words.mjs'
 import { cuts, said } from './plain-words.mjs'
 import { useBoardChat } from './lane-conversation.mjs'
 import { planChat } from './plan-chat.mjs'
@@ -214,6 +215,13 @@ function businessEdits(board, text) {
 export function proposeBoardChange(board, message, selection = null, actor = null) {
   const text = String(message ?? '').trim().replace(/\s+/g, ' ').replace(/^(?:please\s+|ok(?:ay)?,?\s+)/i, '').replace(/[.!]+$/, '')
   if (!text || board.lanes.some(lane => lane.station)) return null
+  // Every rule at once, on any kind of board: a team's move switches them all off (server/team-export).
+  if (asksRulesOn(text)) {
+    const rules = board.behaviour?.rules ?? []
+    const off = rules.filter(rule => rule.on === false)
+    if (off.length) return make(board, off.map(rule => ({ kind: 'set_rule', rule: rule.id, on: true })), actor)
+    return { reply: rules.length ? 'The rules on this board are already on.' : 'This board has no rules.' }
+  }
   // A plan's own sentences (plan-chat.mjs): its rules, dates, bands and round, or a what-if answered without a change.
   const plan = planChat(board, text, actor, selection)
   if (plan?.reply) return { reply: plan.reply }

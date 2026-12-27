@@ -29,6 +29,7 @@
 // meter and payment records. scrubSecrets removes any such field wherever it appears, and the
 // tests grep the plaintext for them.
 import { createHash } from 'node:crypto'
+import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 
 export const FORMAT = 'slatebox-team-export'
 // The version this server writes. It reads every version from OLDEST_VERSION up to it, so an
@@ -242,6 +243,21 @@ export function switchRulesOff(value, validate = null) {
   return off
 }
 
+/**
+ * A slate's graded boards: [{ boardId, names, keyRefs }]. keyRefs: where each answer is kept (its answer rule says).
+ * names: what the store may keep the board's answers under: its id, or the component a published course made it from
+ * (learn/course-publish.mjs).
+ */
+export function gradedBoards(slate) {
+  return slateBoards(slate).flatMap(({ id, model, learn }) => {
+    const rules = Array.isArray(model.workshop.behaviour?.rules) ? model.workshop.behaviour.rules : []
+    const asked = rules.filter((rule) => rule?.kind === 'answer' && Array.isArray(rule.questions)).flatMap((rule) => rule.questions)
+    const keyRefs = [...new Set(asked.map((question) => question?.keyRef).filter((ref) => typeof ref === 'string' && ref))]
+    const component = typeof learn?.componentId === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(learn.componentId) ? learn.componentId : null
+    return keyRefs.length ? [{ boardId: id, names: [...new Set([id, component].filter(Boolean))], keyRefs }] : []
+  })
+}
+
 const URL_PATTERN = /https?:\/\/[^\s"'<>()\\]+/g
 export const replaceUrls = (text, fn) => (text.includes('://') ? text.replace(URL_PATTERN, (url) => fn(url) ?? url) : text)
 export function urlsIn(value, found = new Set()) {
@@ -298,4 +314,15 @@ export function uploadKey(url, cloudUrl) {
   const name = match[2]
   const upload = /^u_([A-Za-z0-9]{17})_[A-Za-z0-9]{17}$/.exec(name)
   return { key, ext: match[3], ownerUserId: upload ? upload[1] : null, slateId: upload ? null : name.split('_')[0] }
+}
+
+/** The name a person knows a slate, a presentation, a library item or a person by, for what is said when one is left out; '' without one, undefined for the rest. */
+export function nameIn(section, doc) {
+  if (!doc || typeof doc !== 'object') return undefined
+  const text = (value) => (typeof value === 'string' ? value.trim().slice(0, 200) : '')
+  if (section === 'slates') return text(doc.options?.name)
+  if (section === 'presentations') return text(doc.name)
+  if (section === 'library') return text(doc.title)
+  if (section === 'members') return `${text(doc.firstName)} ${text(doc.lastName)}`.trim()
+  return undefined
 }

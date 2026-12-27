@@ -25,6 +25,7 @@
 // Refusals are MoveError with a code and words a person can act on.
 import { randomBytes, randomUUID } from 'node:crypto'
 import { Transform } from 'node:stream'
+import { importLeftOut, toFinish, unfinished } from '../../imports/api/common/import-left-out.mjs'
 import { CLI_CLIENT, CloudError, MOVE_SCOPE, SERVER_CLIENT } from './cloud-client.mjs'
 
 export const ACTIVE = Object.freeze(['signing_in', 'exporting', 'uploading', 'review', 'confirming'])
@@ -213,10 +214,10 @@ export function createMoveService({
 
   // ------------------------------------------------------------------ move to Cloud
 
-  // Counts per section: what this server wrote against what Cloud made (and skipped, with reasons).
+  // Counts per section: what this server wrote against what Cloud made, and what it skipped, by name and with reasons.
+  // ok only when nothing was left out but what never moves (import-left-out.mjs).
   function verify(sent, report) {
     const sections = {}
-    let ok = true
     for (const [section, count] of Object.entries(sent || {})) {
       const there = report?.sections?.[section]
       if (!there) {
@@ -226,16 +227,22 @@ export function createMoveService({
       const arrived = there.created || 0
       const skipped = there.skipped || 0
       sections[section] = { sent: count, arrived, skipped }
-      if (arrived + skipped !== count) ok = false
     }
-    return {
-      ok,
+    // what this server's export left out itself was never counted as sent
+    for (const [section, there] of Object.entries(report?.sections || {})) if (!sections[section] && there?.skipped) sections[section] = { sent: 0, arrived: there.created || 0, skipped: there.skipped }
+    const checked = {
       sections,
       slates: { sent: sent?.slates ?? 0, arrived: report?.sections?.slates?.created ?? (report?.slates || []).length },
       people: (report?.people || []).length,
       files: report?.files?.created ?? 0,
-      skipped: (report?.skipped || []).slice(0, 20),
+      skipped: (report?.skipped || []).filter((row) => !['events', 'tokens'].includes(row?.section)).slice(0, 1000),
+      ...(report?.ai?.skipped?.length && { ai: { skipped: report.ai.skipped } }),
+      ...(report?.warnings?.length && { warnings: report.warnings }),
+      ...(report?.rulesSwitchedOff && { rulesSwitchedOff: report.rulesSwitchedOff }),
+      ...(report?.quizzesWithoutAnswers && { quizzesWithoutAnswers: report.quizzesWithoutAnswers }),
+      ...(unfinished(report).length && { unfinished: unfinished(report) }),
     }
+    return { ok: !importLeftOut(checked) && !toFinish(checked)?.quizzes, ...checked }
   }
 
   async function moveSteps(flow) {

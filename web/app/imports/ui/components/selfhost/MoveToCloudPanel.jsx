@@ -30,6 +30,8 @@ import CloudUploadOutlinedIcon from '@mui/icons-material/CloudUploadOutlined'
 import OpenInNewIcon from '@mui/icons-material/OpenInNew'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import { COMPARE_LABEL, COMPARE_URL, FLOW_WORDS, FREE_HERE, MOVE_LABEL, MOVE_WHAT_CHANGES, MOVE_WHAT_MOVES, MOVE_WHAT_YOU_GET } from '../../../api/common/selfhost-options.mjs'
+import { importLeftOut, leftOutLine, toFinish } from '../../../api/common/import-left-out.mjs'
+import LeftOut, { ToFinish } from '../../common/LeftOut'
 import { refreshSelfhostStatus } from './useSelfhostStatus'
 import { MOVE_ACTION, UPGRADE_WORDS } from '../../../api/common/selfhost-upgrade.mjs'
 
@@ -40,6 +42,7 @@ const GOLD = '#f2cf87'
 const primarySx = { bgcolor: INK, color: '#fff', '&:hover': { bgcolor: '#2c5444' }, textTransform: 'none', fontWeight: 800 }
 // The states the panel follows (review waits for the administrator, so it is not followed).
 const ACTIVE = ['signing_in', 'exporting', 'uploading', 'confirming']
+const SKIPPED = ['was skipped', 'were skipped']
 const reasonOf = (error) => error?.reason || error?.message || 'Something went wrong. Try again.'
 const megabytes = (bytes) => `${(bytes / 1024 / 1024).toFixed(bytes > 10 * 1024 * 1024 ? 0 : 1)} MB`
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -158,7 +161,7 @@ function Card({ testid, icon, title, lead, children }) {
   )
 }
 
-function Verified({ flow }) {
+function Verified({ flow, all }) {
   const v = flow.verify || {}
   const rows = [
     ['Slates', v.slates?.sent ?? flow.slates, v.slates?.arrived],
@@ -166,7 +169,7 @@ function Verified({ flow }) {
     ['Files', v.sections?.files?.sent ?? 0, v.files ?? 0],
   ]
   return (
-    <Box data-testid="move-verify" data-ok={v.ok ? 'true' : 'false'} sx={{ display: 'grid', gridTemplateColumns: 'auto auto auto', columnGap: 2, rowGap: 0.25, fontSize: 14 }}>
+    <Box data-testid="move-verify" data-ok={all ? 'true' : 'false'} sx={{ display: 'grid', gridTemplateColumns: 'auto auto auto', columnGap: 2, rowGap: 0.25, fontSize: 14 }}>
       <Typography variant="caption" sx={{ fontWeight: 700 }} />
       <Typography variant="caption" sx={{ fontWeight: 700 }}>Here</Typography>
       <Typography variant="caption" sx={{ fontWeight: 700 }}>On Cloud</Typography>
@@ -222,6 +225,10 @@ function MoveCard({ status, pay = false }) {
   }
   const state = flow?.state
   const running = flow && ACTIVE.includes(state)
+  const left = importLeftOut(flow?.verify)
+  const finish = toFinish(flow?.verify, 'on Slatebox Cloud')
+  const sentReport = { team: flow?.report?.team, importId: flow?.importId, ...flow?.verify }
+  const movedTeam = flow?.report?.team || team?.name || 'Your team'
   return (
     <Card testid="card-move" icon={<CloudUploadOutlinedIcon />} title="Move your team to Slatebox Cloud"
       lead="Your team on Slatebox Cloud, in one click.">
@@ -254,12 +261,13 @@ function MoveCard({ status, pay = false }) {
           )}
           {state === 'review' && (
             <Box sx={{ display: 'grid', gap: 1 }} data-testid="move-review">
-              <Alert severity={flow.verify?.ok ? 'success' : 'warning'}>
-                {flow.verify?.ok
-                  ? `Everything arrived. ${flow.report?.team || team?.name || 'Your team'} is on Slatebox Cloud, waiting: nobody sees it until you make it live.`
-                  : 'Slatebox Cloud skipped a few items (listed in its report). Make it live anyway, or cancel and try again.'}
-              </Alert>
-              <Verified flow={flow} />
+              {left ? (
+                <LeftOut left={left} report={sentReport} todo="Cancel, update this server and move again.">
+                  <b>{leftOutLine(left, SKIPPED)}</b> Nobody sees {movedTeam} on Slatebox Cloud until you make it live.
+                </LeftOut>
+              ) : <Alert severity={finish?.quizzes ? 'info' : 'success'}>{finish?.quizzes ? '' : 'Everything arrived. '}{movedTeam} is on Slatebox Cloud, waiting: nobody sees it until you make it live.</Alert>}
+              <ToFinish finish={finish} />
+              <Verified flow={flow} all={!left && !finish?.quizzes} />
               {flow.others > 0 && (
                 <FormControlLabel control={<Checkbox checked={invite} onChange={(e) => setInvite(e.target.checked)} />} label={`Invite the ${plural(flow.others, 'other member')} to sign in on Cloud now`} />
               )}
@@ -272,7 +280,12 @@ function MoveCard({ status, pay = false }) {
           )}
           {state === 'moved' && (
             <Box sx={{ display: 'grid', gap: 1 }} data-testid="move-done">
-              <Alert severity="success"><b>{FLOW_WORDS.moved}.</b> This server keeps its copy, untouched, until you remove it.</Alert>
+              {left ? (
+                <LeftOut left={left} report={sentReport}>
+                  <b>{FLOW_WORDS.moved}. {leftOutLine(left, SKIPPED)}</b> This server keeps its copy, untouched, until you remove it.
+                </LeftOut>
+              ) : <Alert severity={finish?.quizzes ? 'info' : 'success'}><b>{FLOW_WORDS.moved}.</b> This server keeps its copy, untouched, until you remove it.</Alert>}
+              <ToFinish finish={finish} />
               <Button variant="contained" href={flow.cloudUrl} target="_blank" rel="noopener" endIcon={<OpenInNewIcon />} data-testid="open-cloud-team" sx={{ bgcolor: INK, textTransform: 'none', fontWeight: 800 }}>Open your team on Slatebox Cloud</Button>
               <FormControlLabel control={<Switch checked={banner} onChange={(e) => toggleBanner(e.target.checked)} inputProps={{ 'data-testid': 'moved-banner-toggle' }} />} label="Show everyone here a banner pointing to Slatebox Cloud" />
             </Box>

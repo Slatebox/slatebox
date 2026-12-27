@@ -9,7 +9,7 @@
 import { itemMark } from '../classroom/class-mark.mjs'
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
-import { LIMITS, NOT_IN_A_FILE, ROSTER_STAYS, STUDENTS_STAY, canonicalJson, contentHash, scrubSecrets, uploadKey, urlsIn } from './format.mjs'
+import { LIMITS, NOT_IN_A_FILE, ROSTER_STAYS, STUDENTS_STAY, canonicalJson, contentHash, nameIn, scrubSecrets, uploadKey, urlsIn } from './format.mjs'
 import { decodeUseKeys } from '../methods/ai/connection-store.mjs'
 import { activeMemberships, asMemberOf, withMembers } from '../teams/memberships.mjs'
 import { isClassesTeamDoc } from '../teams/classes-team.mjs'
@@ -81,7 +81,7 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     const clean = scrubSecrets(doc)
     if (jsonBytes(clean) > limits.docBytes) {
       skipped.push({ s: section, id: doc._id, reason: 'too_large' })
-      yield { t: 'skip', s: section, id: doc._id, reason: 'too_large' }
+      yield { t: 'skip', s: section, id: doc._id, reason: 'too_large', name: nameIn(section, doc) }
       return
     }
     yield { t: 'doc', s: section, d: clean }
@@ -203,7 +203,7 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
       Object.assign(doc, await searchOff({ slateId: id }))
       if (jsonBytes(doc) > limits.slateBytes) {
         skipped.push({ s: 'slates', id, reason: 'too_large' })
-        yield { t: 'skip', s: 'slates', id, reason: 'too_large' }
+        yield { t: 'skip', s: 'slates', id, reason: 'too_large', name: nameIn('slates', doc) }
         continue
       }
       yield { t: 'doc', s: 'slates', d: doc, h: contentHash(doc, fileName) }

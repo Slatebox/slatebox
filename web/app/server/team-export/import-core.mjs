@@ -43,7 +43,7 @@ import { addressQuery, isOwnAccount } from './invite.mjs'
 import { encodeUseKeys } from '../methods/ai/connection-store.mjs'
 import { USE_KEYS } from '../methods/ai/connections.mjs'
 import { leftOut, listedFields, listedSlate } from './fields.mjs'
-import { LIMITS, MAY_HOLD_STUDENTS, SECTIONS, UPDATE_THIS_SERVER, contentHash, holdsBrokenBoard, matchesContentHash, mapStrings, mayBeStudent, replaceUrls, switchRulesOff } from './format.mjs'
+import { LIMITS, MAY_HOLD_STUDENTS, SECTIONS, UPDATE_THIS_SERVER, contentHash, gradedBoards, holdsBrokenBoard, matchesContentHash, mapStrings, mayBeStudent, nameIn, replaceUrls, switchRulesOff } from './format.mjs'
 import { SETTING_TYPES, plainSetting } from '../../imports/api/common/team-style.mjs'
 import { DrawingUnreadable, drawingsLeft, newReading, plainDeckInTurns, plainSetInTurns, plainValueInTurns } from '../common/plain-stored.mjs'
 import { LEFT_OUT, leftOutOf } from '../../imports/api/common/left-out.mjs'
@@ -199,6 +199,7 @@ export function createTeamImporter({
       files: { created: 0, bytes: 0 },
       links: { rewritten: 0 },
       rulesSwitchedOff: 0,
+      quizzesWithoutAnswers: 0,
       ai: { imported: [], skipped: [] },
       tokens: [],
       library: [],
@@ -221,9 +222,11 @@ export function createTeamImporter({
       if (!report.sections[section]) report.sections[section] = { created: 0, skipped: 0 }
       report.sections[section][outcome] += n
     }
-    const skip = (section, id, reason) => {
+    // `doc`: what was left out, or the export's own line about it: the report keeps its name, for the person who reads it
+    const skip = (section, id, reason, doc) => {
       count(section, 'skipped')
-      if (report.skipped.length < 1000) report.skipped.push({ section, ...(id !== undefined && { id: String(id).slice(0, 200) }), reason })
+      const name = doc?.t === 'skip' ? (typeof doc.name === 'string' ? doc.name.slice(0, 200) : undefined) : nameIn(section, doc)
+      if (report.skipped.length < 1000) report.skipped.push({ section, ...(id !== undefined && { id: String(id).slice(0, 200) }), ...(name !== undefined && { name }), reason })
     }
     // A deck, or null when its drawing can't be read.
     const readable = (deck) => deck.catch((error) => {
@@ -305,14 +308,14 @@ export function createTeamImporter({
         count('team')
       },
       async members(d) {
-        if (!isPlain(d) || !isId(d._id)) return skip('members', undefined, 'invalid')
-        if (members.size >= limits.members) return skip('members', d._id, 'too_many')
-        if (members.has(d._id)) return skip('members', d._id, 'duplicate')
+        if (!isPlain(d) || !isId(d._id)) return skip('members', undefined, 'invalid', d)
+        if (members.size >= limits.members) return skip('members', d._id, 'too_many', d)
+        if (members.has(d._id)) return skip('members', d._id, 'duplicate', d)
         const extra = Object.keys(d).filter((key) => !MEMBER_FIELDS.has(key))
-        if (extra.length) return skip('members', d._id, extra.some((key) => /services|password|token|secret|hash/i.test(key)) ? 'carries_secrets' : 'unexpected_fields')
-        if (d.roles !== undefined && (!Array.isArray(d.roles) || d.roles.some((role) => typeof role !== 'string'))) return skip('members', d._id, 'invalid')
+        if (extra.length) return skip('members', d._id, extra.some((key) => /services|password|token|secret|hash/i.test(key)) ? 'carries_secrets' : 'unexpected_fields', d)
+        if (d.roles !== undefined && (!Array.isArray(d.roles) || d.roles.some((role) => typeof role !== 'string'))) return skip('members', d._id, 'invalid', d)
         const refused = (d.roles || []).filter((role) => !teamClaims.includes(role))
-        if (refused.length) return skip('members', d._id, 'role_refused')
+        if (refused.length) return skip('members', d._id, 'role_refused', d)
         const email = typeof d.email === 'string' && EMAIL.test(d.email.trim()) ? d.email.trim().toLowerCase() : null
         const firstName = shortText(d.firstName, 100)
         const lastName = shortText(d.lastName, 100)
@@ -353,14 +356,14 @@ export function createTeamImporter({
       },
       async slates(d, record) {
         const reason = checkDoc('slates', d, limits.slateBytes)
-        if (reason) return skip('slates', d?._id, reason)
-        if (!isId(d._id) || !slateIds.has(d._id)) return skip('slates', d._id, 'not_listed')
-        if (done.has('slates:' + d._id)) return skip('slates', d._id, 'duplicate')
+        if (reason) return skip('slates', d?._id, reason, d)
+        if (!isId(d._id) || !slateIds.has(d._id)) return skip('slates', d._id, 'not_listed', d)
+        if (done.has('slates:' + d._id)) return skip('slates', d._id, 'duplicate', d)
         done.add('slates:' + d._id)
-        if ((d.options !== undefined && !isPlain(d.options)) || (d.nodes !== undefined && !Array.isArray(d.nodes))) return skip('slates', d._id, 'invalid')
+        if ((d.options !== undefined && !isPlain(d.options)) || (d.nodes !== undefined && !Array.isArray(d.nodes))) return skip('slates', d._id, 'invalid', d)
         // The hash the exporter wrote, of the content as it left: a slate that differs was changed.
-        if (typeof record.h === 'string' && !matchesContentHash(d, (url) => fileNames.get(url) ?? url, record.h)) return skip('slates', d._id, 'hash_mismatch')
-        if (validateBoard && holdsBrokenBoard(d, validateBoard)) return skip('slates', d._id, 'invalid_board')
+        if (typeof record.h === 'string' && !matchesContentHash(d, (url) => fileNames.get(url) ?? url, record.h)) return skip('slates', d._id, 'hash_mismatch', d)
+        if (validateBoard && holdsBrokenBoard(d, validateBoard)) return skip('slates', d._id, 'invalid_board', d)
         const id = slateIds.get(d._id)
         const shareId = (isId(d.shareId) && shareIds.get(d.shareId)) || slateShares.get(d._id) || (await newShareId())
         slateShares.set(d._id, shareId)
@@ -387,7 +390,10 @@ export function createTeamImporter({
         tell((await createSlate(slate, { kind: 'person', userId: owner }))?.refused)
         await remember('slates', d._id, id)
         report.rulesSwitchedOff += off
-        if (report.slates.length < 2000) report.slates.push({ name: shortText(options.name, 200), shareId, contentHash: record.h ?? null, rulesSwitchedOff: off })
+        // a quiz's answers are kept beside its slate (server/learn/keys.mjs) and are not in the file
+        const unanswered = gradedBoards(row).length
+        report.quizzesWithoutAnswers += unanswered
+        if (report.slates.length < 2000) report.slates.push({ name: shortText(options.name, 200), shareId, contentHash: record.h ?? null, rulesSwitchedOff: off, ...(unanswered && { quizzesWithoutAnswers: unanswered }) })
         count('slates')
       },
       async versions(d) {
@@ -452,10 +458,10 @@ export function createTeamImporter({
       },
       async presentations(d) {
         const reason = checkDoc('presentations', d)
-        if (reason) return skip('presentations', d?._id, reason)
-        if (!shareIds.has(d.slateShareId)) return skip('presentations', d._id, 'slate_missing')
+        if (reason) return skip('presentations', d?._id, reason, d)
+        if (!shareIds.has(d.slateShareId)) return skip('presentations', d._id, 'slate_missing', d)
         const deck = await readable(reading((read) => plainDeckInTurns(rewrite({ ...d }), read)))
-        if (!deck) return skip('presentations', d._id, 'drawing_unreadable')
+        if (!deck) return skip('presentations', d._id, 'drawing_unreadable', d)
         const { publishedAt, ...row } = listedFields('presentations', owned(deck), left.add)
         const published = toDate(publishedAt, null)
         await db.presentations.insertOne({
@@ -565,18 +571,19 @@ export function createTeamImporter({
         count('tokens', 'skipped')
       },
       async library(d) {
-        if (!db.libraryItems) return skip('library', d?._id, 'not_supported')
+        if (!db.libraryItems) return skip('library', d?._id, 'not_supported', d)
         const reason = checkDoc('library', d, limits.slateBytes)
-        if (reason) return skip('library', d?._id, reason)
-        if (!isId(d._id) || done.has('library:' + d._id)) return skip('library', d._id, 'duplicate')
+        if (reason) return skip('library', d?._id, reason, d)
+        if (!isId(d._id) || done.has('library:' + d._id)) return skip('library', d._id, 'duplicate', d)
         done.add('library:' + d._id)
-        if (!LIBRARY_KINDS.includes(d.kind) || typeof d.title !== 'string' || !isPlain(d.content) || d.content.kind !== d.kind) return skip('library', d._id, 'invalid')
-        if (validateBoard && holdsBrokenBoard(d.content, validateBoard)) return skip('library', d._id, 'invalid_board')
+        if (!LIBRARY_KINDS.includes(d.kind) || typeof d.title !== 'string' || !isPlain(d.content) || d.content.kind !== d.kind) return skip('library', d._id, 'invalid', d)
+        if (validateBoard && holdsBrokenBoard(d.content, validateBoard)) return skip('library', d._id, 'invalid_board', d)
         const content = listedFields('library', owned(rewrite(structuredClone(d.content))), left.add)
-        if (isPlain(content.slate)) switchRulesOff(content, validateBoard)
+        const off = isPlain(content.slate) ? switchRulesOff(content, validateBoard) : 0
+        report.rulesSwitchedOff += off
         if (isPlain(content.slate)) content.slate = await reading((read) => plainSetInTurns(listedSlate(content.slate, left.add, { aboveCame: aboveCame(d.content.slate) }), { read }))
         if (isPlain(content.deck)) content.deck = await readable(reading((read) => plainDeckInTurns(listedFields('presentations', content.deck, left.add), read)))
-        if (content.deck === null && isPlain(d.content.deck)) return skip('library', d._id, 'drawing_unreadable')
+        if (content.deck === null && isPlain(d.content.deck)) return skip('library', d._id, 'drawing_unreadable', d)
         const id = newId()
         const author = (isId(d.authorId) && members.get(d.authorId)) || null
         const title = shortText(d.title, 200).trim() || 'Imported item'
@@ -612,7 +619,7 @@ export function createTeamImporter({
           teamImportId: importId,
         })
         await remember('library', d._id, id)
-        if (report.library.length < 500) report.library.push({ title, kind: d.kind, was: shortText(d.status, 40) })
+        if (report.library.length < 500) report.library.push({ title, kind: d.kind, was: shortText(d.status, 40), ...(off && { rulesSwitchedOff: off }) })
         count('library')
       },
     }
@@ -694,8 +701,8 @@ export function createTeamImporter({
         held = record.d || {}
       } else {
         if (mayBeStudent(record.d)) students = true
-        if (waiting.length > limits.members) return skip('members', record.d?._id, 'too_many')
-        if (Buffer.byteLength(JSON.stringify(record.d ?? null), 'utf8') > MEMBER_BYTES) return skip('members', record.d?._id, 'too_large')
+        if (waiting.length > limits.members) return skip('members', record.d?._id, 'too_many', record.d)
+        if (Buffer.byteLength(JSON.stringify(record.d ?? null), 'utf8') > MEMBER_BYTES) return skip('members', record.d?._id, 'too_large', record.d)
       }
       waiting.push(record)
     }
@@ -726,7 +733,7 @@ export function createTeamImporter({
           continue
         }
         if (record.t === 'skip') {
-          skip(SECTIONS.includes(record.s) ? record.s : 'other', record.id, 'left_out_by_export:' + shortText(record.reason, 40))
+          skip(SECTIONS.includes(record.s) ? record.s : 'other', record.id, 'left_out_by_export:' + shortText(record.reason, 40), record)
           continue
         }
         if (waiting && record.t === 'doc' && (record.s === 'team' || record.s === 'members')) {

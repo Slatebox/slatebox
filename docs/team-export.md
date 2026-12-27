@@ -47,7 +47,7 @@ is open: this page describes every part of it. The code is `web/app/server/team-
 | `{"t":"doc","s":"ai"}` | `connections [{name, provider, baseUrl, model, hadKey}]`, `use` (which connection each feature uses) |
 | `{"t":"doc","s":"tokens"}` | `userId`, `name`, `scopes`, `createdAt`, `revoked` |
 | `{"t":"doc","s":"library"}` | a shared-library item a member wrote: `_id`, `kind`, `authorId`, `title`, `summary`, `description`, `category`, `synonyms`, `status`, `sourceShareId`, `content` (the published version, else the one waiting for review, else the draft). Built-in items never travel |
-| `{"t":"skip"}` | something left out, and why: `another_team` (a file another team uploaded), `missing`, `too_large` |
+| `{"t":"skip"}` | something left out: `s` its section, `id`, `reason` (`another_team`, a file another team uploaded; `missing`; `too_large`) and, for a slate, a presentation, a library item or a person, `name` |
 | `{"t":"end"}` | `lines`, `bytes`, `counts`, `digest`, `signer {alg, publicKey, fingerprint, signature}` |
 
 **Never in a file:** passwords and their hashes, sessions and sign-in links, API, MCP and exec token
@@ -136,7 +136,12 @@ The file is treated as hostile.
   - A slate, a version, a comment and a presentation bring the fields this server knows, each in
     its shape. Any other field is left out and counted in the import's report.
   - Template and directory flags are dropped.
-  - Every board rule arrives switched off.
+  - Every board rule arrives switched off, and the report says how many. To switch a board's rules on,
+    open its slate and type "Turn the rules back on" to Slatebox.
+  - The answers of a quiz are kept apart from its slate and are not in the file. The report says
+    how many quizzes arrived without them. Ask an agent on the old server for them (`learn.getKey`), have
+    it set them on the new slate (`learn.setKey`), and switch the rules on. It needs someone who can edit
+    both slates.
   - Links between imported slates and to imported files are rewritten.
   - Versions are read as slates: the ids and links inside them are rewritten, and each names its
     new slate and share address. Restoring a version keeps the open slate's own id and share
