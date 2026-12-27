@@ -69,7 +69,7 @@ test('the kit: effects through the engine\'s slate.effect (none on the legacy sh
   const hook = src('ui/components/learn/useComponentTaking.js')
   assert.match(hook, /const kit = \(\) => import\('\.\.\/\.\.\/delight'\)/)
   assert.doesNotMatch(hook, /^import .*\/delight'/m)
-  assert.match(hook, /delight\('drop', \{ nodeId: names\.card\(landed\.cardId\), laneNodeId: names\.column\(landed\.laneId\) \}\)/)
+  assert.match(hook, /delight\('drop', \{ nodeId: names\.current\.card\(landed\.cardId\), laneNodeId: names\.current\.column\(landed\.laneId\) \}\)/)
   assert.match(hook, /cheer\(graded, true\)/)
   const strip = src('ui/components/learn/CheckBar.jsx')
   assert.match(strip, /<SoundsToggle \/>/)
