@@ -13,6 +13,9 @@ release's highlights.
 
 ## [Unreleased]
 
+- New installs get Slatebox 2.83.1 (`ghcr.io/slatebox/slatebox@sha256:97fe1f74…`, built and signed by GitHub from the
+  v2.83.1 tag), in place of 2.82.0. Its settings and commands are the same.
+
 ### Highlights
 
 - `slatebox status` names the backup an upgrade made as the last backup too. Where it finds none, it says in which folder it
