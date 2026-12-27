@@ -179,6 +179,7 @@ const MUTATIONS = [
   ['join-while-deleting', 'server/methods/organizations.js', 'stillInIt(await cancellationImplications(user)) || deleteTeamOnly', 'deleteTeamOnly'],
   ['join-while-deleting', 'server/methods/organizations.js', 'out = await putOutOfTeam(Meteor.users.rawCollection(), orgId, { session })', 'out = []'],
   ['join-while-deleting', 'server/teams/gone-teams.mjs', ' || !await wasDeleted(orgId)', ''],
+  ['join-while-deleting', 'server/teams/gone-teams.mjs', "{ $in: ['accepted', 'withdrawn'] }", "'accepted'"],
   ['team-delete-once', 'server/teams/picture-search.mjs', "{ $set: { pictureSearch: 'off' } })", "{ $set: { pictureSearch: 'off' } }, { upsert: true })"],
 ]
 

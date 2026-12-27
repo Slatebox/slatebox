@@ -141,6 +141,18 @@ test('people in a team deleted before are put out by the job, never out of one t
   assert.equal(await leaveGoneTeams(), 0)
 })
 
+test('... also when the deletion had withdrawn the invitation they were just accepting', async () => {
+  await db.organizations.deleteOne({ _id: 'T' })
+  await db.users.deleteMany({})
+  await db.users.insertOne({ _id: 'nia', orgId: 'T', isOrgOwner: false, teams: [{ orgId: 'T', owner: false }] })
+  await db.teamInvitations.deleteMany({})
+  await db.teamInvitations.insertOne({ _id: 'i', orgId: 'T', userId: 'nia', status: 'withdrawn' })
+  assert.equal(await leaveGoneTeams(), 0, 'not without the line in the activity log')
+  await db.auditEvents.insertOne({ _id: 'a', scope: 'T', seq: 1, action: 'team.deleted', at: new Date() })
+  assert.equal(await leaveGoneTeams(), 1)
+  assert.deepEqual((await db.users.findOne({ _id: 'nia' })).teams, [])
+})
+
 test('200 times at the same moment on a real database: never a member of a team that is gone', { skip: replicaSetUnavailable('SLATEBOX_JOIN_MONGO_PORT') }, async () => {
   const { client, close } = await openReplicaSet('SLATEBOX_JOIN_MONGO_PORT')
   const real = client.db(`slatebox_join_${process.pid}`)

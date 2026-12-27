@@ -31,7 +31,8 @@ export async function putOutOfTeam(users, orgId, { session } = {}) {
  */
 export function createLeaveGoneTeams({ users, organizations, invitations, wasDeleted, endAccess, log = () => {} }) {
   return async function leaveGoneTeams() {
-    const joined = await invitations.distinct('orgId', { status: 'accepted' })
+    // (a deletion withdraws the ones still open, also one that was just being accepted)
+    const joined = await invitations.distinct('orgId', { status: { $in: ['accepted', 'withdrawn'] } })
     let count = 0
     for (let at = 0; at < joined.length; at += AT_ONCE) {
       const ids = joined.slice(at, at + AT_ONCE)
