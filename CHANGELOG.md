@@ -20,7 +20,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Changed
+## [2.83.0] - 2026-12-27
+
+### Highlights
+
+#### Changed
 
 - **You present a design the way its link shows it.** Present on an invitation, a flyer or a post went through every size of it. Now each
   piece plays once, and a design of one page has no counter and nothing to play. The other sizes are on the slate as before, and a page
@@ -32,7 +36,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   certificate lies on its side), or 3.5 x 2 inches for a business card. Before, a certificate could come out 11 x 11.5 inches, which no
   printer has.
 
-### Fixed
+#### Fixed
 
 - **The last color you pick as you close the page is saved.**
 - **Thin lines on a design stay thin.** On a resume, a price list or any other design the agent draws, a thin line came out as a thick
@@ -73,6 +77,57 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **The activity log keeps a person and the agent working for them apart,** with a line for each.
 - **self-host:** a server that makes many downloads and pictures in many fonts no longer uses more and more memory.
 - Security fixes: update as soon as you can.
+
+### Added
+
+- **design:** Publish and Download name a photo place that is still empty ([d99e2490](https://github.com/Slatebox/slatebox/commit/d99e24901107700942c714395b29f3f5410dd0a0))
+
+### Fixed
+
+- **slatebox:** install the signed 2.82.0 image ([056c6fcd](https://github.com/Slatebox/slatebox/commit/056c6fcd3567cea18529bbc6162823f133008f73))
+- **presentations:** a design is presented the way its link shows it, each piece once ([8581f203](https://github.com/Slatebox/slatebox/commit/8581f203724a5cea90c7a5beca30f5deef1c34e7))
+- **presentations:** the share buttons in More stand in one row, and it stays off the counter ([5cc7da40](https://github.com/Slatebox/slatebox/commit/5cc7da40fc7137c26e3e85df19a556c021f1e879))
+- **library:** the operator's token is used only when it is one ([7c3fd6c0](https://github.com/Slatebox/slatebox/commit/7c3fd6c07f98c2bdfd5716424a2c153f32c152cc))
+- **colors:** a color you pick is kept when an agent changes the same note at that moment ([0651a191](https://github.com/Slatebox/slatebox/commit/0651a1915b03c22a6aa2a756b16512c2b3a7ce04))
+- **phone:** a slate's name keeps its room beside the build bar ([3034cbec](https://github.com/Slatebox/slatebox/commit/3034cbec961064a914d89d2e4e0c47800263b76d))
+- **phone:** the board is fitted again when Ask Slatebox closes ([37e1d4ee](https://github.com/Slatebox/slatebox/commit/37e1d4eefb35e1e392ff7a8958781421928ac119))
+- **pages:** no empty page between the splash and a page that is still loading ([10cf6712](https://github.com/Slatebox/slatebox/commit/10cf6712e12d803f47891fbba0512ea5659d1aa4))
+- **rooms:** the join card goes on the step of the design's page that is on the screen ([968588b8](https://github.com/Slatebox/slatebox/commit/968588b8390680ccd456c26f220551878881c484))
+- **presentations:** from the steps back to the pages, the page whose step was on the screen ([e008eaf4](https://github.com/Slatebox/slatebox/commit/e008eaf43afdc41c0b0103863bb32a2d457dac31))
+- **rooms:** once a presentation is closed, the join card goes on the first step again ([4902e1c3](https://github.com/Slatebox/slatebox/commit/4902e1c30663eb49e2ea942139782ea4d3269713))
+- **library:** the class mark goes along with everything made from a class slate ([d91a504d](https://github.com/Slatebox/slatebox/commit/d91a504d24db62d7579785753002545df6f41156))
+- **colors:** a color you keep is saved when a save went out while you were trying it on ([f2d403b7](https://github.com/Slatebox/slatebox/commit/f2d403b70d01cf7643ff589870b35c35a7e6a397))
+- **ai:** an icon beside a heading only when it draws something ([2c23da4d](https://github.com/Slatebox/slatebox/commit/2c23da4d1f8354c9e91226f778f97a9e4c814167))
+- **ai:** a heading whose icon was not found keeps an outline that draws ([14059f40](https://github.com/Slatebox/slatebox/commit/14059f40446d17d5cc2a771911867cb347d6c230))
+- **audit:** a person and an agent working for them each have a line in the activity log ([04eb2e2b](https://github.com/Slatebox/slatebox/commit/04eb2e2bc86e2c34ed715ebe4739d8d5779ff02d))
+- **export:** whoever edits a slate by a link gets the file Ask Slatebox offers ([6808c6dd](https://github.com/Slatebox/slatebox/commit/6808c6dd123b5c861411995d656c99060d94045a))
+- **presentations:** a caption is judged by the layout it goes out in ([807ee319](https://github.com/Slatebox/slatebox/commit/807ee3199f428dd70c77fa76c928d0754c8dbf6c))
+- **presentations:** a card that sets off late stands in its new place on the stage too ([2691de92](https://github.com/Slatebox/slatebox/commit/2691de926c86d2b8ab2c15c492a41827ab0707d2))
+- **canvas:** the corner dock writes nothing on the page's root ([fb875c9c](https://github.com/Slatebox/slatebox/commit/fb875c9c1812c3bf2f548baf621352f5dbccf924))
+- **phone:** a page that opened where you were looking stays there when Ask Slatebox closes ([607f4f46](https://github.com/Slatebox/slatebox/commit/607f4f46cdf72335bd6fd12c010f6325b5982982))
+- **pictures:** courses, rooms and older copies keep whether pictures may be looked for unasked ([7761e7c7](https://github.com/Slatebox/slatebox/commit/7761e7c76be1d50579ab0bf39395b09278171f7e))
+- **pictures:** on a slate of unknown origin, icons and pictures are looked for when the person asks ([3e878cd5](https://github.com/Slatebox/slatebox/commit/3e878cd5a20ae2d5152928c0908ba4d1d8ba9942))
+- **team-export:** an older server takes every slate of the file ([ccc1bcd2](https://github.com/Slatebox/slatebox/commit/ccc1bcd211313eaf96e9c5b26d27753d60a50caa))
+- **team-import:** a slate with a check on it comes in ([23838b15](https://github.com/Slatebox/slatebox/commit/23838b1566f682b28828d185c6974feb4570cc96))
+- **team-import:** the note a phone opens on comes along ([2a1453e8](https://github.com/Slatebox/slatebox/commit/2a1453e83bb5935bd475cde9d77615a789ee29ea))
+- **team-import:** an import and a move say what was left out ([e71769f8](https://github.com/Slatebox/slatebox/commit/e71769f8daa3d13bf5cf772fadf7df0996654e0a))
+- **pictures:** a file from an older server doesn't say where its slates came from ([67f370d7](https://github.com/Slatebox/slatebox/commit/67f370d7fc1b86845139afee2e97113c9ad4f83c))
+- **team-export:** the page, the docs and the command say what a team's file does not hold ([40c3a9bf](https://github.com/Slatebox/slatebox/commit/40c3a9bf0e7d483bc506555ff5722dd3a4219b98))
+- **team-import:** hidden notes stay hidden and locked anchors stay put after an import ([ec3d43e0](https://github.com/Slatebox/slatebox/commit/ec3d43e09dc8d65a6e8153abc4bae65aacf04f15))
+- **team-import:** what belongs to a slate that was left out is left out with it ([79bb70db](https://github.com/Slatebox/slatebox/commit/79bb70db306fb05c5fedc8ec4e52d6503fcb3f39))
+- **design:** a thin line on a design is stored as thin as it was drawn ([bca986a6](https://github.com/Slatebox/slatebox/commit/bca986a679b55b444a6447a8e0a437e06a9ac679))
+- **design:** a certificate, a menu, a flyer and a business card come on their paper when no size was asked for ([652d3c4f](https://github.com/Slatebox/slatebox/commit/652d3c4f09043abf86ac994024331f1a87558fa0))
+- **export:** a letter a font lacks is borrowed, never an empty box or a gap ([8b8a6700](https://github.com/Slatebox/slatebox/commit/8b8a6700c11649d430f0084731050902ad559bea))
+- **export:** a damaged font file costs its words their look, never the picture ([3861bfe0](https://github.com/Slatebox/slatebox/commit/3861bfe07f2133b83045e704a86867090e76be40))
+- **design:** a star, a seal or a drawing keeps its proportions when its page goes onto paper ([996baf18](https://github.com/Slatebox/slatebox/commit/996baf18bdd855a55b7cc278778067adf2b0ea81))
+- **design:** a drawn shape keeps its proportions on paper whatever its older name says ([ad78394c](https://github.com/Slatebox/slatebox/commit/ad78394cdd50086828bbf77da5126e6bd6986985))
+- **shapes:** an octagon from the shape menu is added again, and an outline with spaces in front is read ([3671da9d](https://github.com/Slatebox/slatebox/commit/3671da9d9baa150624c332636faf3105541fcdee))
+- **team-import:** a picture-search word this server doesn't know counts as unknown ([582a4abb](https://github.com/Slatebox/slatebox/commit/582a4abbc5a115c51a7dfeb40fa07deeaba706ed))
+- **pictures:** a picture with more than 20,000 letters written about it is not offered, and a full answer is read in short turns ([18db95d2](https://github.com/Slatebox/slatebox/commit/18db95d280bc18e03de124aab09e3fda5abded20))
+- **canvas:** a quiz opened by someone who edits it shows its question ([282334a5](https://github.com/Slatebox/slatebox/commit/282334a52c11349311bb0487341083f86ff723f5))
+- **canvas:** the label of a linked slate never says "0 notes" ([e2958994](https://github.com/Slatebox/slatebox/commit/e2958994080030755e71741518d326d094bcfa49))
+- **canvas:** a slate with several checks shows no question strip, never one check's question over another ([b96212fe](https://github.com/Slatebox/slatebox/commit/b96212fe93fa558fe19ffcd644e2e246f63e1b6f))
+- **canvas:** the last color picked as the page closes is in its last save ([c4630491](https://github.com/Slatebox/slatebox/commit/c46304913daffe79a32fdeac7dc7e9344d24aed9))
 
 ## [2.82.0] - 2026-12-27
 
@@ -7059,7 +7114,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.82.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.83.0...HEAD
+[2.83.0]: https://github.com/Slatebox/slatebox/compare/v2.82.0...v2.83.0
 [2.82.0]: https://github.com/Slatebox/slatebox/compare/v2.81.0...v2.82.0
 [2.81.0]: https://github.com/Slatebox/slatebox/compare/v2.80.2...v2.81.0
 [2.80.2]: https://github.com/Slatebox/slatebox/compare/v2.80.1...v2.80.2
