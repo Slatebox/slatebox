@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
 import {
   applyWorkshopEdits,
-  checkWorkshopReplacement,
   describeWorkshopEdits,
   validateWorkshop,
   workshopLineRefusal,
@@ -14,6 +13,7 @@ import {
 // A launch plan's, pipeline's or budget's rules: the same modules the canvas plays them by.
 import 'slateboxjs/workshops/rules'
 import { prepareMapReply } from './methods/map-chat.mjs'
+import { cardsMoved, refusedBut } from './methods/board-moves.mjs'
 import { portableWorkshopSlate } from '../imports/api/common/portableWorkshopSlate.mjs'
 import { sharedSaveConditions } from './methods/native-slate-save.mjs'
 import { readWorkshop } from './workshop-read.mjs'
@@ -563,7 +563,7 @@ export function createWorkshopOperations({
         if (receipt.afterRevision !== slate.creative.revision) throw stale(slate)
         // A reshape's board before it is another structure (or kind) that no edit makes: it is put back as it was.
         const reshaped = receipt.plan?.operations?.[0]?.kind === 'reshape_workshop'
-        const refusal = reshaped ? null : checkWorkshopReplacement(board, receipt.before)
+        const refusal = reshaped ? null : refusedBut(cardsMoved(board, receipt.before), board, receipt.before)
         if (refusal) throw refusedEdit(board, slate, operation.expectedRevision, { reason: refusal, code: 'refused', index: 0, kind: 'undo_workshop_edit', laneId: null })
         next = validateWorkshop(receipt.before)
         // Undoing an edit that added cards takes them away again: reported (and held) as any removal is.
@@ -720,7 +720,7 @@ export function createPersonWorkshopUndo({ slates, runs, saveCore, withTransacti
     if (slate.creative.revision !== receipt.afterRevision) throw changedSince()
     const board = readBoard(slate)
     const reshaped = receipt.plan?.operations?.[0]?.kind === 'reshape_workshop'
-    const refusal = reshaped ? null : checkWorkshopReplacement(board, receipt.before)
+    const refusal = reshaped ? null : refusedBut(cardsMoved(board, receipt.before), board, receipt.before)
     if (refusal) throw new WorkshopOperationError(409, 'refused', refusal)
     const next = validateWorkshop(receipt.before)
     const at = now()

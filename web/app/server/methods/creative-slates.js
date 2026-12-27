@@ -26,6 +26,7 @@ import { readQuizKey } from 'slateboxjs/workshops/model'
 import { learn } from '../learn/meteor'
 import { storeTradePictures, storeWorkshopPictures } from './workshop-pictures.mjs'
 import { recordedUndo, replaceWorkshop } from './workshop-replace.mjs'
+import { undoWithMoves } from './board-moves.mjs'
 import { reshapeBoard } from '../../imports/api/common/board-reshape.mjs'
 import { HOW_NOTE_ID, howItWorksText, rebuiltNoteLines } from '../first-slate-board.mjs'
 import { rulesSetBy } from '../../imports/api/common/workshop-marks.mjs'
@@ -193,7 +194,8 @@ Meteor.methods({
   },
 
   // `boardId`: which board of the slate (its first, "main", when not given); `revision` is that board's own.
-  async 'creativeSlates.save'(shareId, revision, draft, boardId) {
+  // `how` ({ undo: true }): the page takes back (or makes again) a step of this person's own; the server's record says whether.
+  async 'creativeSlates.save'(shareId, revision, draft, boardId, how) {
     const board = readBoardId(boardId)
     if (!this.userId || !validKey(shareId) || !Number.isSafeInteger(revision) || revision < 0 || !board) throw unavailable()
     const access = await resolveCreativeSlate(shareId, this.userId, { inPage: true })
@@ -222,7 +224,7 @@ Meteor.methods({
       let replaced
       // Who changes a rule, as the rule's audit line says it (the server stamps it, never the page).
       const actor = { by: await nameOnBoard(this.userId, access.slateBase) }
-      try { replaced = replaceWorkshop(before, model.workshop, { undo: slate.creative.undo ?? null, revision, current: slate.creative.revision, userId: this.userId, actor }) }
+      try { replaced = replaceWorkshop(before, model.workshop, { undo: slate.creative.undo ?? null, revision, current: slate.creative.revision, userId: this.userId, actor, undoing: how?.undo === true }) }
       catch { throw new Meteor.Error('invalid-model', 'That change could not be saved.') }
       // Made on an older revision: a teammate's change came first (before anything else is said of it).
       if (replaced.stale) throw stale()
@@ -236,7 +238,7 @@ Meteor.methods({
       undo = replaced.undone ? (reshapedBetween(before, replaced.workshop) ? { revision: revision + 1, by: this.userId, workshop: before } : null)
         : recordedUndo(before, revision + 1, this.userId)
     }
-    if (!await storeModel(slate, config, model, revision, this.userId, null, null, undo, access.slateBase)) throw stale()
+    if (!await storeModel(slate, config, model, revision, this.userId, null, null, undo, access.slateBase, how?.undo === true)) throw stale()
     await rememberInvitedEdit(this.userId, slate, shareId)
     return revision + 1
   },
@@ -386,9 +388,11 @@ export async function reshapeSave({ userId, shareId, boardId, revision, input, i
 // stored. `drawing`: the slate's notes to save with it, read when the drawing was last saved; false as
 // well when the drawing has been saved since. `trades`: the note and card trades this write makes, by
 // note id (see tradesAfter). `undo`: the Undo this change records (workshop-replace.mjs), or null for none.
+// `undoing`: the change is itself an undo or a redo (board-moves.mjs).
 // On a slate of many boards the slate's counter for all of them goes up in the same write (slate-boards.mjs).
-async function storeModel(slate, config, model, revision, userId, drawing = null, trades = null, undo = null, stored = slate) {
-  const write = boardSaveWrite(slate, stored, { model, revision, drawing, trades, undo })
+async function storeModel(slate, config, model, revision, userId, drawing = null, trades = null, undo = null, stored = slate, undoing = false) {
+  const moved = model.kind === 'workshop' ? undoWithMoves(undo, slate.creative.undo?.moves, slate.creative.model?.workshop, model.workshop, userId, undoing) : undo
+  const write = boardSaveWrite(slate, stored, { model, revision, drawing, trades, undo: moved })
   const conditions = { ...write.conditions, ...sharedSaveConditions(slate, userId) }
   // The first board names its slate (a slate of one board); a further board never renames it.
   const names = (slate.boardId ?? MAIN_BOARD) === MAIN_BOARD && !slate.nativeCanvasDrawing && config.name

@@ -122,7 +122,25 @@ export const BOARD_STEP_SAID = Object.freeze({
   overwritten: 'Someone else changed that on the board since, so there was nothing of yours to take back there.',
   partly: 'Someone else changed part of that on the board since; the rest of your change was taken back.',
   gone: 'That board is no longer on this slate.',
+  lane: 'The column that card came from is no longer on the board, so the card stays where it is.',
 })
+
+/**
+ * A step's board that the model does not hold as it is, since a column it puts a card back into is full by its own limit by
+ * now: the card goes there all the same, as one moved anyway, and the server writes who and when. A card that may go only to
+ * some columns is not sent past them.
+ */
+export function putBackAnyway(board, current) {
+  const now = new Map(current.cards.map((card) => [card.id, card]))
+  return { ...board, cards: board.cards.map((card) => {
+    const from = now.get(card.id)?.laneId
+    return !from || from === card.laneId || card.override || (card.allowedLaneIds && !card.allowedLaneIds.includes(card.laneId)) ? card
+      : { ...card, override: { by: 'Undo', at: new Date().toISOString(), sentence: 'Undo', from } }
+  }) }
+}
+
+/** Whether a step's board has a card in a column the board no longer has. */
+export const laneGone = (board) => (board?.cards ?? []).some((card) => !(board.lanes ?? []).some((lane) => lane.id === card.laneId))
 
 // The edits a rule control on the board makes (server/methods/workshop-play.mjs CANVAS_RULE_EDITS).
 const RULE_CONTROL_KINDS = ['add_rule', 'set_rule', 'remove_rule', 'set_lane_capacity', 'add_lane']

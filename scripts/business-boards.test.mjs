@@ -236,13 +236,15 @@ test("a rename on a launch plan, pipeline or budget is the board's own edit, by 
 test("the whole-save method uses the gate, and records the Undo with every board change (review H1, M1)", () => {
   const method = app("server/methods/creative-slates.js");
   // The gate, with the recorded Undo, the revision stored now (a stale save is said to be stale) and who saves (a rule's audit line).
-  assert.match(method, /replaceWorkshop\(before, model\.workshop, \{ undo: slate\.creative\.undo \?\? null, revision, current: slate\.creative\.revision, userId: this\.userId, actor \}\)/);
+  assert.match(method, /replaceWorkshop\(before, model\.workshop, \{ undo: slate\.creative\.undo \?\? null, revision, current: slate\.creative\.revision, userId: this\.userId, actor, undoing: how\?\.undo === true \}\)/);
   assert.match(method, /if \(replaced\.stale\) throw stale\(\)/);
   assert.doesNotMatch(method, /businessKind\(slate\.creative\.model\.workshop/);
   assert.match(method, /recordedUndo\(before\.workshop, revision \+ 1, this\.userId\)/);
   // Each board's Undo is stored on that board (boardPaths: creative.undo for the first board, boards.<id>.undo for the rest).
   // Restated 2026-11-23: the board's write moved to boardSaveWrite (slate-boards.mjs), which many-boards.test.mjs also runs.
-  assert.match(method, /boardSaveWrite\(slate, stored, \{ model, revision, drawing, trades, undo \}\)/);
+  // Restated 2026-12-27: with that Undo goes who moved which card (board-moves.mjs, board-undo-rules.test.mjs runs it).
+  assert.match(method, /undoWithMoves\(undo, slate\.creative\.undo\?\.moves, slate\.creative\.model\?\.workshop, model\.workshop, userId, undoing\)/);
+  assert.match(method, /boardSaveWrite\(slate, stored, \{ model, revision, drawing, trades, undo: moved \}\)/);
   assert.match(app("imports/api/common/slate-boards.mjs"), /\[paths\.undo\]: undo/);
 });
 

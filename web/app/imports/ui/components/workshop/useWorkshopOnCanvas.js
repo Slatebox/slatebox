@@ -16,7 +16,7 @@ import { fitsTaller } from '../../../api/common/workshop-phone-view.mjs'
 import { guestRefusal } from '../../../api/common/guest-refusal.mjs'
 import { shapeNotice as shapeSentence, withShapeNotice } from '../../../api/common/shape-notice.mjs'
 import { boardOff, boardsCounterRecordId, listedWithout } from '../../../api/common/slate-boards.mjs'
-import { BOARD_STEP_SAID, boardStepLabel, drawingOwnsBoardChange, rebaseBoardStep, settleBoardSide } from '../../../api/common/board-undo.mjs'
+import { BOARD_STEP_SAID, boardStepLabel, drawingOwnsBoardChange, rebaseBoardStep, settleBoardSide, laneGone, putBackAnyway } from '../../../api/common/board-undo.mjs'
 import { ensureBoardChromeStyles } from './boardChromeStyles'
 import { FOOT_ROW, wideBoardView } from './wideBoardView.mjs'
 import { cookieNoticeBox, shownBox } from '../../../api/client/shown-box.mjs'
@@ -363,7 +363,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     const settle = undoing ? null : pendingStep('Board change')
     try {
       const reshaped = reshape ? await serialRef.current(() => Meteor.callAsync('creativeSlates.reshape', shareId, revision, reshape, ...onBoard)) : null
-      const committed = reshaped ? reshaped.revision : await serialRef.current(() => Meteor.callAsync('creativeSlates.save', shareId, revision, model, ...onBoard))
+      const committed = reshaped ? reshaped.revision : await serialRef.current(() => Meteor.callAsync('creativeSlates.save', shareId, revision, model, ...(undoing ? [main ? null : boardId, { undo: true }] : onBoard)))
       if (reshaped) { next = reshaped.model.workshop; model.workshop = next }
       // The step ends at the board as the server stored it (it stamps a move made anyway itself).
       settle?.(previous?.workshop ? storedAt(committed, next).then(after => ({ before: previous.workshop, after })) : null)
@@ -407,7 +407,8 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
         if (back) step.before = settleBoardSide({ from: step.after, to: step.before, saved, sent })
         else step.after = settleBoardSide({ from: step.before, to: step.after, saved, sent })
       }
-      return { ok: result.ok, message: result.message }
+      // (one that something newer stands in the way of stays in the history: the next Undo takes the step before it)
+      return { ok: result.ok, message: result.message, ...(result.refused && { keep: true }) }
     }
     engineRef.current?.recordHostStep?.({ label, undo: () => run(true), redo: () => run(false) })
     return settle
@@ -460,17 +461,21 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       if (!live.current || !known.current) return { ok: false, message: BOARD_STEP_SAID.gone }
       const current = known.current.model.workshop
       const { board, changed, conflicts } = rebaseBoardStep({ from, to, current })
-      if (!changed) return { ok: false, message: conflicts ? BOARD_STEP_SAID.overwritten : null }
+      if (!changed) return { ok: false, refused: conflicts > 0, message: conflicts ? BOARD_STEP_SAID.overwritten : null }
       let next
-      try { next = validateWorkshop(board) } catch { return { ok: false, message: BOARD_STEP_SAID.overwritten } }
+      try { next = validateWorkshop(board) } catch {
+        try { next = validateWorkshop(putBackAnyway(board, current)) } catch {
+          return { ok: false, refused: true, message: laneGone(board) ? BOARD_STEP_SAID.lane : BOARD_STEP_SAID.overwritten }
+        }
+      }
       const result = await commit(next, { revision: known.current.revision, undoing: true })
       if (result.ok) return { ok: true, message: conflicts ? BOARD_STEP_SAID.partly : null, revision: result.revision, board: next }
       if (result.gone) return { ok: false, message: BOARD_STEP_SAID.gone }
       // Someone saved the board meanwhile: try once more on the board they left.
       if (result.stale && attempt === 0) { await new Promise(resolve => setTimeout(resolve, 400)); continue }
-      return { ok: false, message: result.reason ? result.reason + ' Nothing was changed.' : lostRace.replace('Your change', 'Your undo') }
+      return { ok: false, refused: true, message: result.reason ? result.reason + ' Nothing was changed.' : lostRace.replace('Your change', 'Your undo') }
     }
-    return { ok: false, message: lostRace.replace('Your change', 'Your undo') }
+    return { ok: false, refused: true, message: lostRace.replace('Your change', 'Your undo') }
   }
 
   // Attach once per slate, as soon as the model is here. The callbacks read the latest closures.

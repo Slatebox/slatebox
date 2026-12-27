@@ -1,3 +1,4 @@
+import { cardsPutBack, refusedBut } from './board-moves.mjs'
 import { applyWorkshopEdits, businessKind, checkWorkshopReplacement, rulebook, validateWorkshop, workshopFreshOverride, workshopStampOverrides } from 'slateboxjs/workshops/model'
 // A launch plan's, pipeline's or budget's rules, and a rulebook's whole-save helpers (a rule change
 // said as its rule edits, an earlier board put back); the edits between two business boards.
@@ -64,9 +65,11 @@ function rulesKept(stored, next) {
  * `undone` when it is the recorded Undo), `{ stale: true }` when it was made on an older revision
  * than `current`, or `{ refused: { reason, laneId?, limits? } }`. `undo` is the slate's recorded Undo
  * ({ revision, by, workshop }) or null; `revision` is the revision the save is made on, `userId` who
- * makes it and `actor` ({ by }) the name a rule they change is stamped with.
+ * makes it and `actor` ({ by }) the name a rule they change is stamped with. `undoing`: the page says it is an undo or a
+ * redo of an older step; a card then goes back past any rule when the board's own record (undo.moves, board-moves.mjs) says
+ * that this person's moves took it from there and that nobody has moved it since.
  */
-export function replaceWorkshop(stored, next, { undo = null, revision, current = revision, userId, actor = null } = {}) {
+export function replaceWorkshop(stored, next, { undo = null, revision, current = revision, userId, actor = null, undoing = false } = {}) {
   if (revision !== current) return { stale: true }
   // The Undo of this person's last change, while nothing has changed since: the board as it was
   // (the one the server recorded, not the page's copy: the same kind, rules and audit lines), its
@@ -94,22 +97,34 @@ export function replaceWorkshop(stored, next, { undo = null, revision, current =
   // board refuses it by; a mark the page wrote on anything else is not kept (the engine's workshopStampOverrides).
   const who = { by: actor?.by || 'Someone', at: new Date().toISOString() }
   board = workshopStampOverrides(saved, board, who)
-  return changeBoard(saved, board, who)
+  return changeBoard(saved, board, who, undoing ? cardsPutBack(undo?.moves, saved, board, userId) : undefined)
 }
 
 /**
  * A save that changes no rule: held to what the kind keeps, and on a business board made again as its edits. A card the
  * save moved anyway (marked by workshopStampOverrides with `who`) is made again by its edit with override true, by the
- * same person at the same time, so the board the edits make is the one sent.
+ * same person at the same time, so the board the edits make is the one sent. `back`: the cards an undo puts back, past any
+ * rule and with no mark.
  */
-function changeBoard(saved, board, who = null) {
-  const kept = checkWorkshopReplacement(saved, board)
+function changeBoard(saved, board, who = null, back = new Set()) {
+  const kept = refusedBut(back, saved, board)
   if (kept) return { refused: { reason: kept } }
   if (!businessKind(saved)) return { workshop: board }
   const anyway = new Set(board.cards.filter(card => workshopFreshOverride(saved, card)).map(card => card.id))
-  const edits = editsBetween(saved, board).map(edit => ['move_card', 'set_task', 'nest_card', 'place_tile'].includes(edit.kind) && anyway.has(edit.card?.id ?? edit.card) ? { ...edit, override: true } : edit)
+  const between = editsBetween(saved, board)
+  const past = cards => between.map(edit => ['move_card', 'set_task', 'nest_card', 'place_tile'].includes(edit.kind) && cards.has(edit.card?.id ?? edit.card) ? { ...edit, override: true } : edit)
+  const edits = past(anyway)
   if (!edits.length) return sameBoard(saved, board) ? { workshop: board } : { refused: { reason: notTheBoards } }
-  const made = applyWorkshopEdits(saved, edits, anyway.size && who ? { actor: { by: who.by, via: 'chat' }, now: who.at } : {})
+  const by = who ? { actor: { by: who.by, via: 'chat' }, now: who.at } : {}
+  let made = applyWorkshopEdits(saved, edits, anyway.size ? by : {})
+  if ('refused' in made && back.size) {
+    made = applyWorkshopEdits(saved, past(new Set([...anyway, ...back])), by)
+    if (made.workshop) made = { ...made, workshop: { ...made.workshop, cards: made.workshop.cards.map(card => {
+      if (!back.has(card.id)) return card
+      const { override: _mark, ...plain } = card
+      return plain
+    }) } }
+  }
   if ('refused' in made) {
     const { reason, laneId, cardId, limits } = made.refused
     return { refused: { reason, laneId: laneId ?? saved.cards.find(card => card.id === cardId)?.laneId ?? null, ...(limits && { limits }) } }

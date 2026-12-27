@@ -195,6 +195,7 @@ export function furtherBoardSet(slate, id, workshop, origin, now = Date.now()) {
 // page this is (mover-name.mjs), for somebody who may change it.
 export function boardRecordId(shareId, boardId) { return boardId === MAIN_BOARD ? shareId : shareId + ':' + boardId }
 export const boardsCounterRecordId = shareId => shareId + '#through'
+const withoutMoves = ({ moves: _moves, ...undo }) => (undo.workshop ? undo : null)
 export function boardRecords(state, shareId) {
   const slate = state.slateBase
   if (!slate.creative) return []
@@ -202,8 +203,9 @@ export function boardRecords(state, shareId) {
   if (slate.creative.model?.kind !== 'workshop') return [[shareId, { ...slate.creative, canEdit: state.canEdit, canJoin: state.canJoin }]]
   // (the counter first: a page that signs out loses them in the order they came, see recordsGone)
   return [[boardsCounterRecordId(shareId), { shareId, through: boardsCounter(slate) }],
+    // (who moved which card, undo.moves, is the server's own: board-moves.mjs)
     ...slateBoards(slate).map(({ id, origin, ...record }) => [boardRecordId(shareId, id),
-      { ...record, boardId: id, shareId, origin, canEdit: state.canEdit, canJoin: state.canJoin, ...(state.nameHere && { nameHere: state.nameHere }) }])]
+      { ...record, ...(record.undo?.moves && { undo: withoutMoves(record.undo) }), boardId: id, shareId, origin, canEdit: state.canEdit, canJoin: state.canJoin, ...(state.nameHere && { nameHere: state.nameHere }) }])]
 }
 
 /**
