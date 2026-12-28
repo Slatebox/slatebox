@@ -133,18 +133,42 @@ function check(value, pattern) {
 // ---------------------------------------------------------------- Mongo
 // one in-memory database per process; the names used are kept so resetDb can empty them
 const dbBase = createMemoryDb()
+
+// As the app's own connection has it (measured against a real mongod 8.0, npm-mongo 6.18.1).
+const isDocument = (value) => value !== null && typeof value === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(value))
+function asSent(value) {
+  if (Array.isArray(value)) return value.map((item) => (item === undefined ? null : asSent(item)))
+  if (!isDocument(value)) return value
+  return Object.fromEntries(Object.entries(value).filter(([, part]) => part !== undefined).map(([key, part]) => [key, asSent(part)]))
+}
+const sending = new WeakSet()
+/** The in-memory collection, its selectors read as the driver sends them. */
+function connected(collection) {
+  if (sending.has(collection)) return collection
+  sending.add(collection)
+  for (const name of ['find', 'findOne', 'count', 'countDocuments', 'updateOne', 'updateMany', 'replaceOne', 'findOneAndUpdate', 'deleteOne', 'deleteMany']) {
+    const run = collection[name]
+    collection[name] = function (selector, ...rest) { return run.call(this, asSent(selector), ...rest) }
+  }
+  const { distinct } = collection
+  collection.distinct = function (path, selector) { return distinct.call(this, path, asSent(selector)) }
+  return collection
+}
 const dbNames = new Set()
 const db = new Proxy({}, {
-  get(_t, key) { if (typeof key !== 'string') return undefined; dbNames.add(key); return dbBase[key] },
+  get(_t, key) { if (typeof key !== 'string') return undefined; dbNames.add(key); return connected(dbBase[key]) },
   // Object.keys(meteor.db): every collection used so far
   ownKeys: () => [...dbNames],
   getOwnPropertyDescriptor: (_t, key) => (dbNames.has(key) ? { value: dbBase[key], enumerable: true, configurable: true } : undefined),
 })
 
 const isPlainObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value) && !(value instanceof Date)
-const selectorOf = (selector) => {
-  if (selector === undefined || selector === null) return {}
-  if (typeof selector === 'string') return { _id: selector }
+// As Mongo.Collection has it (_rewriteSelector).
+const selectorOf = (args) => {
+  if (!args.length) return {}
+  const selector = typeof args[0] === 'string' ? { _id: args[0] } : args[0]
+  if (Array.isArray(selector)) throw new Error("Mongo selector can't be an array.")
+  if (!selector || ('_id' in selector && !selector._id)) return { _id: Random.id() }
   return selector
 }
 function project(doc, fields) {
@@ -257,9 +281,9 @@ class Collection {
   }
   rawCollection() { return this.raw }
   rawDatabase() { return mongoDriver.mongo.db }
-  find(selector, options) { return new Cursor(this, selectorOf(selector), options) }
-  async findOneAsync(selector, options = {}) {
-    const rows = await new Cursor(this, selectorOf(selector), { ...options, limit: 1 }).fetchAsync()
+  find(...args) { return new Cursor(this, selectorOf(args), args[1]) }
+  async findOneAsync(...args) {
+    const rows = await new Cursor(this, selectorOf(args), { ...args[1], limit: 1 }).fetchAsync()
     return rows[0]
   }
   async insertAsync(doc) {
@@ -269,7 +293,7 @@ class Collection {
     return row._id
   }
   async updateAsync(selector, modifier, { upsert = false, multi = false } = {}) {
-    const query = selectorOf(selector)
+    const query = selectorOf([selector])
     const ops = Object.keys(modifier || {}).some((key) => key.startsWith('$'))
     if (!ops) {
       const doc = await this.raw.findOne(query)
@@ -291,7 +315,7 @@ class Collection {
     return result.matchedCount + (result.upsertedCount || 0)
   }
   async upsertAsync(selector, modifier) {
-    const query = selectorOf(selector)
+    const query = selectorOf([selector])
     const before = await this.raw.findOne(query)
     const ops = Object.keys(modifier || {}).some((key) => key.startsWith('$'))
     if (!ops && !before) {
@@ -301,8 +325,8 @@ class Collection {
     const result = await this.raw.updateOne(query, ops ? modifier : { $set: modifier }, { upsert: true })
     return { numberAffected: 1, ...(result.upsertedId && { insertedId: result.upsertedId }) }
   }
-  async removeAsync(selector) { return (await this.raw.deleteMany(selectorOf(selector))).deletedCount }
-  async countDocuments(selector) { return this.raw.countDocuments(selectorOf(selector)) }
+  async removeAsync(selector) { return (await this.raw.deleteMany(selectorOf([selector]))).deletedCount }
+  async countDocuments(selector) { return this.raw.countDocuments(selectorOf([selector])) }
   async createIndexAsync() {}
   async ensureIndexAsync() {}
   createIndex() {}

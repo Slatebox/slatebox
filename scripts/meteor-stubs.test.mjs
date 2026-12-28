@@ -45,6 +45,29 @@ test('a collection reads and writes as Meteor\'s does, over one in-memory databa
   assert.equal(await Things.find({}).countAsync(), 0)
 })
 
+test('the in-memory database answers as the real one does', async () => {
+  meteor.resetDb()
+  const Things = new Mongo.Collection('things')
+  const raw = Things.rawCollection()
+  const fill = async () => { meteor.resetDb(); for (const id of ['a', 'b']) await Things.insertAsync({ _id: id, owner: id }) }
+  await fill()
+  assert.equal(await Things.find({ owner: undefined }).countAsync(), 2)
+  assert.equal((await raw.find({ owner: undefined }).toArray()).length, 2)
+  assert.equal(await raw.countDocuments({ $or: [{ owner: undefined }, { owner: 'a' }] }), 2)
+  assert.equal(await Things.find({ owner: { $in: [undefined] } }).countAsync(), 0) // null in a list
+  assert.equal(await Things.updateAsync({ owner: undefined }, { $set: { seen: true } }, { multi: true }), 2)
+  assert.equal(await Things.removeAsync({ owner: undefined }), 2)
+  await fill()
+  assert.equal(await Things.findOneAsync({ _id: undefined }), undefined)
+  assert.equal(await Things.findOneAsync(undefined), undefined)
+  assert.equal(await Things.removeAsync({ _id: undefined }), 0)
+  assert.equal(await Things.find(undefined).countAsync(), 0)
+  assert.equal(await Things.find().countAsync(), 2)
+  assert.equal((await raw.deleteOne({ _id: undefined })).deletedCount, 1)
+  assert.throws(() => Things.find([]), /can't be an array/)
+  meteor.resetDb()
+})
+
 test('a read that fails answers as if there were no row, as Meteor\'s does; the driver\'s and a count say so', async (t) => {
   const log = t.mock.method(console, 'error', () => {})
   const { Mongo } = await import('meteor/mongo')
