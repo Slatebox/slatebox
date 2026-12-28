@@ -238,6 +238,21 @@ async function courseWorld() {
   return { t, projectId: kept.projectId, shareOf }
 }
 
+test('a step\'s draft on a slate its reader may not open: no address, none of its words, and no new draft of it', async () => {
+  const { t, projectId, shareOf } = await courseWorld(), ana = t.person('ana'), stepId = 'imagenet'
+  const draft = { notes: [{ text: 'A deep network won.', factIds: ['imagenet-f1'] }] }
+  t.answers.push(toolAnswer(draft))
+  const { suggestionId } = await t.run(ana, 'learn.build.draftStep', { projectId, stepId })
+  const slateId = (await t.w.slates.findOne({ shareId: shareOf[stepId] }))._id, words = (value) => [shareOf[stepId], 'A deep network won.'].filter((word) => JSON.stringify(value).includes(word)).length
+  const asked = () => Promise.all([{ projectId }, { suggestionId }].map((input) => t.run(ana, 'learn.build.list', input)))
+  for (const answer of await asked()) assert.equal(words(answer), 2)
+  t.w.access.shutSlates = async () => [slateId]
+  for (const answer of await asked()) assert.equal(words(answer), 0)
+  await assert.rejects(t.run(ana, 'learn.build.draftStep', { projectId, stepId }), { code: 'course_would_break' })
+  await assert.rejects(t.run(ana, 'learn.build.apply', { suggestionId }), { code: 'course_would_break' })
+  assert.equal(words(await t.run(ana, 'learn.build.apply', { suggestionId, keep: [] })), 0, 'put aside')
+})
+
 test('a drafted check: answers go to the key store and never onto the slate; an uncited question is rejected; undo takes it back', async () => {
   const { t, projectId, shareOf } = await courseWorld()
   t.answers.push(toolAnswer({

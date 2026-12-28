@@ -147,3 +147,18 @@ test('wiring: the publication on the real Slates, and the project list re-lists 
   assert.match(list, /useProjectSlateChanges\(type === 'project' \? projectId : null, linkKey\)/)
   assert.match(list, /seenChanges\.current !== projectChanges\) setRerender\(Random\.id\(\)\)/)
 })
+
+test('a slate the watcher\'s list leaves out counts for nothing: made, renamed or taken away; one that leaves the list does', async () => {
+  const w = projectWorld(), drive = await w.core.create(w.person('ana'), { name: 'Platform' }), t = clock(), ctx = context('ana'); let on = null
+  const shut = new Set(['hers'])
+  await createSlateChangesPublisher({
+    userOf: (userId) => w.users.findOne({ _id: userId }), listableProjectIds: (...asked) => w.access.listableProjectIds(...asked),
+    shutSlates: async () => [...shut], observe: async (_ids, callbacks) => { on = callbacks; return { stop() {} } }, setTimer: t.setTimer, clearTimer: t.clearTimer,
+  })(ctx, drive.projectId, {})
+  const count = () => ctx.sent.filter(([kind]) => kind === 'changed').length
+  on.changed('hers', {}); await t.flush(); assert.equal(count(), 0)
+  shut.add('hers too'); on.added('hers too', {}); await t.flush(); assert.equal(count(), 0)
+  shut.delete('hers'); on.removed('hers'); await t.flush(); assert.equal(count(), 0)
+  on.changed('hers too', {}); on.changed('open', {}); await t.flush(); assert.equal(count(), 1, 'one of theirs among them')
+  shut.add('open'); on.changed('open', {}); await t.flush(); assert.equal(count(), 2, 'it goes from their list')
+})

@@ -30,6 +30,7 @@ import { githubSignature } from '../enterprise/server/recipes/vendors/github/ver
 import { verifySignature } from '../enterprise/server/recipes/webhooks/sign.mjs'
 import { createSlateSaveListener } from '../enterprise/server/recipes/slate-saves.mjs'
 import { createRecipeQueue, createScheduler } from '../enterprise/server/recipes/queue.mjs'
+import { createSight, slatesNamed, withoutSlates } from '../enterprise/server/recipes/sight.mjs'
 import { createRecipeStore } from '../enterprise/server/recipes/store.mjs'
 import { checkTriggers, watchSlatesFor } from '../enterprise/server/recipes/service.mjs'
 import { defaultTriggers, validateManifest } from '../enterprise/common/recipes/manifest.mjs'
@@ -1052,4 +1053,71 @@ test('Living architecture: code\'s "Comment on pull requests": on at create give
   await w.service.update(ana, recipe.instanceId, { config: { ...config, prComments: false } })
   await w.service.update(w.agent('ana'), recipe.instanceId, { config })
   assert.deepEqual(await live(), [])
+})
+
+test('what a recipe says of a slate goes to a reader of its project who may open that slate: settings, waiting changes, runs, previews, webhooks', async () => {
+  const s = setup(), { w, gh, tick } = s, ana = w.person('ana'), lee = w.person('lee'), drive = w.projects.addDrive({ ownerId: 'ana', name: 'Shared' })
+  w.projects.share(drive, 'lee', 'manager')
+  await gh.vendor.stores.installations.upsert('42', { account: 'acme', repos: [REPO], allRepos: false, suspended: false })
+  await gh.vendor.stores.installations.linkUser('42', 'ana')
+  const made = await personSlate(w, drive), open = await w.projects.api.createSlate('ana', drive, { name: 'Open plan' })
+  const { recipe } = await w.service.create(ana, drive, { recipeId: 'github-mermaid-sync', config: { repo: REPO, maps: [{ shareId: made.shareId, file: FILE }, { shareId: open.shareId, file: 'docs/architecture/open.mmd' }] }, triggers: TRIGGERS })
+  const id = recipe.instanceId, WORDS = ['Checkout flow', 'Checkout API', 'checkout.mmd', made.shareId]
+  await w.service.hooksAdd(lee, { projectId: drive, direction: 'outbound', url: 'https://hooks.acme.example/lee', events: ['*'] })
+  await w.service.hooksAdd(ana, { projectId: drive, direction: 'outbound', url: 'https://hooks.acme.example/ana', events: ['*'] })
+  await w.service.activate(ana, id); await w.drain()
+  const asked = async (who) => ({ get: await w.service.get(who, id), list: await w.service.list(who, drive), runs: await w.service.runsOf(who, id, {}) })
+  const words = (value) => WORDS.filter((word) => JSON.stringify(value).includes(word))
+  // both may open both: the files to download are there for a reader too
+  assert.deepEqual(words((await asked(lee)).get), ['Checkout API', 'checkout.mmd', made.shareId])
+  assert.equal(await w.service.runsTold('lee', await instanceOf(w, id), 20), true)
+
+  w.projects.shutFor('lee', made.shareId)
+  const [row] = await w.store.runs.find({ instanceId: id }).toArray()
+  await w.store.runs.updateOne({ _id: row._id }, { $set: { log: [{ at: new Date(), level: 'info', code: 'empty_slate', msg: 'Checkout flow has no notes yet' }], error: { code: 'failed', message: 'Checkout flow' }, 'trigger.reason': 'Checkout flow' } })
+  const theirs = await asked(lee)
+  for (const [name, answer] of Object.entries(theirs)) assert.deepEqual(words(answer), [], name)
+  const [waits] = theirs.get.waiting
+  assert.deepEqual([theirs.get.waiting.length, waits.target, waits.files, waits.summary], [1, null, undefined, undefined])
+  assert.match(waits.line, /waiting for somebody who may open/)
+  assert.deepEqual(theirs.get.recipe.config.maps.map((map) => map.shareId), [open.shareId], 'the other slate stays in its settings')
+  assert.deepEqual([theirs.runs.runs[0].state, theirs.runs.runs[0].log, theirs.runs.runs[0].error], ['done', [], { code: 'failed' }])
+  assert.equal(await w.service.runsTold('lee', await instanceOf(w, id), 20), false)
+  await assert.rejects(w.service.preview(lee, id), { status: 403 })
+  // its person is told all of it, as before
+  assert.deepEqual(words(await asked(ana)), WORDS)
+
+  // out of the settings since: a change and a run from then are still about it; so may be one from before it was kept
+  await instanceOf(w, id).then(() => w.store.instances.updateOne({ _id: id }, { $set: { 'config.maps': [{ shareId: open.shareId, file: 'docs/architecture/open.mmd' }], watchSlates: [open.shareId] } }))
+  for (const unset of [{}, { slates: '' }]) {
+    if ('slates' in unset) { await w.store.cards.updateMany({}, { $unset: unset }); await w.store.runs.updateMany({}, { $unset: unset }) }
+    assert.deepEqual(words(await asked(lee)), [], JSON.stringify(unset))
+    assert.equal((await w.service.get(ana, id)).waiting[0].files.length > 0, true)
+  }
+  await w.store.instances.updateOne({ _id: id }, { $set: { config: recipe.config, watchSlates: [made.shareId, open.shareId] } })
+
+  // a webhook hears an event that names the slate or its file only when its person may open the slate
+  await w.store.deliveries.deleteMany({})
+  const instance = await instanceOf(w, id)
+  await w.outbound.emit({ type: 'mermaid.sync.imported', instance, data: { file: FILE, slateId: made.slateId, added: 1, changed: 0, removed: 0 }, manifest: G3.manifest })
+  await w.outbound.emit({ type: 'recipe.paused', instance, data: { reason: 'person', by: 'ana' } })
+  const heard = (await w.store.deliveries.find({}).toArray()).map((one) => `${one.ownerId} ${one.event}`).sort()
+  assert.deepEqual(heard, ['ana mermaid.sync.imported', 'ana recipe.paused', 'lee recipe.paused'])
+
+  // approving is for who may open it: taken over by lee, the change waits, and lee may still decline it
+  await w.store.instances.updateOne({ _id: id }, { $set: { ownerId: 'lee' } })
+  const card = (await w.store.cards.findOne({ instanceId: id, state: 'waiting' }))._id
+  await assert.rejects(w.service.decideWrite(lee, card, 'approve'), { status: 403 })
+  assert.equal((await w.store.cards.findOne({ _id: card })).state, 'waiting'); assert.equal(gh.github.writes().length, 0)
+  assert.equal((await w.service.decideWrite(lee, card, 'decline')).state, 'declined')
+  void tick
+})
+
+test('a slate that left the project: its own door says who is told of it; one that is gone stays with the recipe\'s person', async () => {
+  const doors = { closed: { canRead: false }, open: { canRead: true } }, instance = { projectId: 'p', ownerId: 'ana', config: { maps: ['here', 'closed', 'open', 'gone'].map((shareId) => ({ shareId, file: `${shareId}.mmd` })) } }
+  const sightOf = createSight({ projects: { listSlates: async () => [{ _id: '1', shareId: 'here' }] }, slateIdFor: async (_who, id) => doors[id] ?? null })
+  assert.deepEqual([...await sightOf('ana').shutIn(instance)], ['closed']); assert.deepEqual([...await sightOf('lee').shutIn(instance)], ['closed', 'gone'])
+  // the slates a recipe built from words picks are named by its slots
+  const spec = { slots: { plans: { picker: 'slatemaps' }, repo: { picker: 'repos' } } }, config = { plans: ['one', 'two'], repo: ['acme/api'] }
+  assert.deepEqual(slatesNamed({ spec, config }), ['one', 'two']); assert.deepEqual(withoutSlates(config, new Set(['two'])), { plans: ['one'], repo: ['acme/api'] })
 })

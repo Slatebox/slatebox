@@ -63,6 +63,7 @@ import { createPrWaiting, KEEPER as SYNC_KEEPER } from './pr-waiting.mjs'
 import { createIntercepts } from './webhooks/intercept.mjs'
 import { createHookAuthority } from './webhooks/authority.mjs'
 import { createRecipeService } from './service.mjs'
+import { createTeller } from './sight.mjs'
 import { createRunUndo, slateForUndo } from './run-undo.mjs'
 import { takenOn } from './ownership.mjs'
 import { mayUndoFor, undoAgentWork } from '/server/actions/agent-suggestions.mjs'
@@ -356,7 +357,17 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     const { instance, projectId } = await placeOf(hook)
     return Boolean(projectId) && !(hook.scope?.instanceId && !instance) && !await stillTheirs(hook, instance)
   }
-  const outbound = createOutbound({ store, clock, fetch: hookFetch, sealer, notify, hookAllowed, held: ownerWaits, over: hookOver, log: (level, code, msg) => log({ kind: 'delivery', level, code, msg }) })
+  // a slate as this person opens it (canRead false: not for them), or null: there is none
+  const slateIdFor = async (principal, shareId) => {
+    const opened = await resolvePresentationSlate(shareId, principal.userId)
+    if (!opened?.slateBase) return await Slates.findOneAsync({ shareId }, { fields: { _id: 1 } }) ? { slateId: null, canRead: false, canEdit: false } : null
+    return {
+      slateId: opened.slateBase._id, canRead: Boolean(opened.accessLevel), canEdit: Boolean(principal.userId && opened.canEdit),
+      // whom this person is told a recipe here runs for: a name only in the slate's team (common/outside-names-meteor.js)
+      names: () => recipeOwnerNames({ orgId: opened.slateBase.orgId, ownerId: opened.slateBase.userId }, principal.userId, firstName),
+    }
+  }
+  const outbound = createOutbound({ store, clock, fetch: hookFetch, sealer, notify, hookAllowed, mayTell: createTeller({ projects, slateIdFor }), held: ownerWaits, over: hookOver, log: (level, code, msg) => log({ kind: 'delivery', level, code, msg }) })
   const intercepts = createIntercepts({ store, clock, fetch: hookFetch, sealer, hookAllowed, held: ownerWaits, log: (level, code, msg) => log({ kind: 'intercept', level, code, msg }) })
   const vendors = new Map()
   const trigger = async (selector, event, { debounceMs = 0 } = {}) => {
@@ -489,15 +500,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     },
     randomId, recipeFor, catalog, projects, switches, permissions, outbound, sealer, checkHookUrl, origin: appOrigin,
     syncMapChanged: (shareIds) => slateSaves.forget(shareIds),
-    slateIdFor: async (principal, shareId) => {
-      const opened = await resolvePresentationSlate(shareId, principal.userId)
-      if (!opened?.slateBase) return null
-      return {
-        slateId: opened.slateBase._id, canRead: Boolean(opened.accessLevel), canEdit: Boolean(principal.userId && opened.canEdit),
-        // whom this person is told a recipe here runs for: a name only in the slate's team (common/outside-names-meteor.js)
-        names: () => recipeOwnerNames({ orgId: opened.slateBase.orgId, ownerId: opened.slateBase.userId }, principal.userId, firstName),
-      }
-    },
+    slateIdFor,
     // a Diagrams as code going away takes its own "Synced with" notes off its slates (service.mjs clearSyncNotes)
     slates: boards,
     connected: (userId, integration) => connectedFor(userId, integration),
@@ -792,7 +795,11 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     const instance = await store.instances.findOne({ _id: instanceId })
     if (!instance || !(await projects.roleFor(this.userId, instance.projectId))) return this.ready()
     await keepProjectOpen(this, instance.projectId, () => projects.roleFor(this.userId, instance.projectId))
-    return collections.recipeRuns.find({ instanceId, mode: 'run' }, { sort: { created: -1 }, limit: Math.min(50, Number(limit) || 20), fields: { trigger: 1, state: 1, created: 1, startedAt: 1, finishedAt: 1, durationMs: 1, stats: 1, changes: 1, writes: 1, skippedReason: 1, error: 1, note: 1, instanceId: 1 } })
+    const most = Math.min(50, Number(limit) || 20)
+    // (their words name slates: for someone who may open those, service.mjs publicRun)
+    const words = await service.runsTold(this.userId, instance, most)
+      ? { trigger: 1, changes: 1, writes: 1, error: 1, note: 1 } : { 'trigger.kind': 1, 'trigger.event': 1, 'trigger.count': 1, 'writes.kind': 1, 'writes.state': 1, 'error.code': 1 }
+    return collections.recipeRuns.find({ instanceId, mode: 'run' }, { sort: { created: -1 }, limit: most, fields: { state: 1, created: 1, startedAt: 1, finishedAt: 1, durationMs: 1, stats: 1, skippedReason: 1, instanceId: 1, ...words } })
   })
   Meteor.publish('recipes.notesOn', async function notesOn(shareId) {
     if (typeof shareId !== 'string' || !isUnlocked()) return this.ready()

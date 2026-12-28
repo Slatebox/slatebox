@@ -25,6 +25,7 @@
 // Pure apart from the injected store (store.mjs collections) and clock.
 import { nextAfter } from '../../common/recipes/cron.mjs'
 import { docOf, isDuplicate } from './store.mjs'
+import { slatesNamed } from './sight.mjs'
 
 export const RECIPE_LIMITS = Object.freeze({
   concurrentPerOwner: 2, perProcess: 2, runMs: 600000, leaseMs: 120000, heartbeatMs: 30000,
@@ -141,6 +142,7 @@ export function createRecipeQueue({ store, clock = Date.now, worker = 'w', limit
       _id: id || newId(),
       instanceId: instance._id, ownerId: instance.ownerId, recipeId: instance.recipeId, projectId: instance.projectId,
       trigger: { kind: trigger?.kind || 'manual', ...trigger },
+      slates: slatesNamed(instance), // (whom its words are told to: sight.mjs)
       mode, state: 'queued', dueAt: asDate(dueAt ?? at), attempts: 0, leaseUntil: null, worker: null,
       created: asDate(at), startedAt: null, finishedAt: null, durationMs: null,
       stats: null, changes: [], writes: [], log: [], error: null, skippedReason: null,

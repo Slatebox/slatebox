@@ -130,6 +130,7 @@ Meteor.publish(CONSTANTS.publications.projects, async function publishProjects()
 const publishSlateChanges = createSlateChangesPublisher({
   userOf: (userId) => Meteor.users.findOneAsync({ _id: userId }, { fields: { _id: 1, orgId: 1 } }),
   listableProjectIds: (user, projectId, options) => projectAccess.listableProjectIds(user, projectId, options),
+  shutSlates: (user, projectIds, options) => projectAccess.shutSlates(user, projectIds, options),
   observe: (projectIds, callbacks) => Slates.find({ projectId: { $in: projectIds } }, { fields: WATCHED_SLATE_FIELDS }).observeChangesAsync(callbacks),
   setTimer: (fn, ms) => Meteor.setTimeout(fn, ms),
   clearTimer: (handle) => Meteor.clearTimeout(handle),

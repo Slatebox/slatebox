@@ -499,6 +499,29 @@ export function createProjectOrganizer({ core, stores, request, run, estimateMic
     return { row, who, ...access }
   }
 
+  // A proposal as this person is told it: only the slates a list of the project gives them now (core.listed), and their own.
+  // What it was made from may be shut for them, or was since; a slate that is gone is named to nobody.
+  async function toldTo(who, driveId, answer) {
+    const skipped = [answer.applied?.skipped, answer.undone?.skipped].filter(Boolean)
+    const named = [...new Set([...answer.moves, ...skipped.flat()].map((item) => item.shareId))]
+    if (!named.length) return answer
+    const theirs = await core.listed(who, await core.folderIds(driveId, { nested: true }))
+    const rows = await slates.find({ shareId: { $in: named }, $or: [theirs, { userId: who.user._id }] }, { projection: { shareId: 1 } }).toArray()
+    const given = new Set(rows.map((row) => row.shareId))
+    if (named.every((shareId) => given.has(shareId))) return answer
+    const only = (list) => list.filter((item) => given.has(item.shareId))
+    const moves = only(answer.moves)
+    // a new folder only what is left goes in, or that holds one of those
+    const byRef = new Map(answer.folders.map((folder) => [folder.ref, folder]))
+    const used = new Set()
+    for (const move of moves) for (let ref = move.to; byRef.has(ref) && !used.has(ref); ref = byRef.get(ref).parentRef) used.add(ref)
+    return {
+      ...answer, moves, folders: answer.folders.filter((folder) => used.has(folder.ref)),
+      ...(answer.applied && { applied: { ...answer.applied, skipped: only(answer.applied.skipped) } }),
+      ...(answer.undone && { undone: { ...answer.undone, skipped: only(answer.undone.skipped) } }),
+    }
+  }
+
   // A proposal as the caller may keep it: movable for them, not for whoever proposed it.
   async function forCaller(answer, who, role) {
     if (answer.status !== 'proposed' || !answer.moves.length) return answer
@@ -520,13 +543,13 @@ export function createProjectOrganizer({ core, stores, request, run, estimateMic
         const { drive } = await core.withRole(who, projectId, 'open')
         if (drive._id !== row.driveId) throw notFound()
       }
-      return { proposals: [await forCaller(view(row), who, role)] }
+      return { proposals: [await forCaller(await toldTo(who, row.driveId, view(row)), who, role)] }
     }
     const who = await core.caller(principal)
     const { drive } = await core.withRole(who, projectId, 'open')
     for (const busy of await reorgs.find({ driveId: drive._id, status: { $in: ['applying', 'undoing'] } }, { limit: ORGANIZE_LIMITS.history }).toArray()) await settle(busy)
     const rows = await reorgs.find({ driveId: drive._id, status: { $in: ['proposed', 'applying', 'applied', 'undoing', 'undone', 'discarded'] } }, { sort: { created: -1 }, limit: ORGANIZE_LIMITS.history }).toArray()
-    return { proposals: rows.map((row) => view(row)), ...(withEstimate && { estimate: await estimate(principal, projectId) }) }
+    return { proposals: await Promise.all(rows.map((row) => toldTo(who, drive._id, view(row)))), ...(withEstimate && { estimate: await estimate(principal, projectId) }) }
   }
 
   // Take away folders a keep made, deepest first, each only while it is empty and still has the name
@@ -567,11 +590,14 @@ export function createProjectOrganizer({ core, stores, request, run, estimateMic
     if (wanted && !Array.isArray(accept?.moveIds)) throw problem(400, 'invalid_request', 'accept is "all" or { moveIds }.')
     // movable was worked out for whoever proposed it: whoever keeps it may move more (a manager keeping
     // an editor's proposal) or less, so it is worked out again below for them
-    const kept = row.plan.moves.filter((move) => !wanted || wanted.has(move.moveId))
+    const told = new Set((await toldTo(who, drive._id, view(row, at))).moves.map((move) => move.moveId))
+    const kept = row.plan.moves.filter((move) => (!wanted || wanted.has(move.moveId)) && told.has(move.moveId))
+    // (one they were told nothing of is not theirs to close either)
+    if (!kept.length && !(wanted && !wanted.size)) throw problem(409, 'nothing_to_move', 'There is nothing in this proposal for you to move.')
     if (!kept.length) {
       const closed = await reorgs.updateOne({ _id: row._id, status: 'proposed' }, { $set: { status: 'discarded', discardedAt: at, purgeAt: new Date(at.getTime() + 7 * DAY) } })
       if (closed && closed.matchedCount === 0) throw problem(409, 'proposal_closed', 'This proposal was already kept or discarded.')
-      return view(await reorgs.findOne({ _id: row._id }), at)
+      return toldTo(who, drive._id, view(await reorgs.findOne({ _id: row._id }), at))
     }
     // Claim the proposal first, so two people keeping it at once cannot both apply it. From here on
     // the row says what this keep has done (busy, made), so a keep that stops part way is settled
@@ -654,7 +680,7 @@ export function createProjectOrganizer({ core, stores, request, run, estimateMic
       ...(drive.orgId && { orgId: drive.orgId }),
       details: { projectId: drive._id, count: done.length, mode: `${Object.keys(made).length} new folders` },
     })
-    return view(await reorgs.findOne({ _id: row._id }), at)
+    return toldTo(who, drive._id, view(await reorgs.findOne({ _id: row._id }), at))
   }
 
   // Put back what a kept proposal moved: each slate that is still where it was put goes back where it
@@ -717,7 +743,7 @@ export function createProjectOrganizer({ core, stores, request, run, estimateMic
       ...(drive.orgId && { orgId: drive.orgId }),
       details: { projectId: drive._id, count: restored },
     })
-    return view(await reorgs.findOne({ _id: row._id }), at)
+    return toldTo(who, drive._id, view(await reorgs.findOne({ _id: row._id }), at))
   }
 
   return Object.freeze({ propose, get, estimate, apply, undo, settle, view })

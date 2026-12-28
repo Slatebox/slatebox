@@ -72,7 +72,7 @@ test('a list is My slates, a team\'s or a project\'s: any other kind is an empty
   }
 })
 
-test('a project\'s list holds the slates its reader may open, and no other, at every door', async (t) => {
+async function school(t) {
   meteor.resetDb()
   const { default: CONSTANTS } = await import('../web/app/imports/api/common/constants.js')
   const { projectsCore } = await import('../web/app/server/projects/meteor.js')
@@ -110,6 +110,11 @@ test('a project\'s list holds the slates its reader may open, and no other, at e
   const raw = db.slates
   t.after(() => { delete raw.aggregate })
   raw.aggregate = ([{ $match }]) => ({ toArray: async () => [...Map.groupBy(await raw.find($match).toArray(), (one) => one.projectId)].map(([_id, rows]) => ({ _id, n: rows.length })) })
+  return { projectsCore, projectsHost, createProjectOrganizer, organizer, deps, KEY }
+}
+
+test('a project\'s list holds the slates its reader may open, and no other, at every door', async (t) => {
+  const { projectsCore, projectsHost, organizer, deps, KEY } = await school(t)
   const ALL = ['colleague', 'inside', 'named', 'own', 'public', 'unlisted'], SHARED = ['colleague', 'named', 'public']
   const linkOf = (who) => (['linda', 'lena'].includes(who) ? KEY : null)
   const WANT = { ordinary: { olly: SHARED, lee: SHARED, ada: SHARED, mo: ALL, linda: ALL, lena: ['colleague', 'public'], tess: null, tim: null }, class: { tess: ALL, mo: ALL, ada: null, lee: null, olly: null }, teams: { tim: ALL, lee: SHARED } }
@@ -136,5 +141,44 @@ test('a project\'s list holds the slates its reader may open, and no other, at e
       // a token has no link's right and no team admin's
       if (!linkKey) assert.deepEqual(names(await deps.listSlates({ userId: who, orgId: 'T', scope: 'project', projectId, limit: 50 })), who === 'ada' ? [] : want ?? [], `${said}, by a token`)
     }
+  }
+})
+
+test('what a project keeps about its slates is told to a reader as their list is: a proposal to organize it, a course, a change', async (t) => {
+  const { projectsCore, createProjectOrganizer } = await school(t); let n = 0
+  await db.projectAccess.insertOne({ _id: 'tess-ordinary', projectId: 'ordinary', kind: 'user', userId: 'tess', role: 'manager' })
+  const as = (who) => ({ userId: who, kind: 'user' }), into = (name, slate) => ({ shareId: `share-ordinary-${slate}`, to: `new:${name}`, reason: `about ${slate}` })
+  const organizer = createProjectOrganizer({
+    core: projectsCore, stores: { reorgs: db.reorgs, projects: db.projects, slates: db.slates }, newId: () => `p${n += 1}`, run: (fn) => fn({}),
+    request: async () => ({ json: { folders: [{ ref: 'new:essay', name: 'Essay', parent: 'ordinary' }, { ref: 'new:work', name: 'Work', parent: 'ordinary' }], moves: [into('essay', 'own'), into('work', 'named'), into('work', 'colleague')] } }),
+  })
+  const told = (one) => [one.moves.map((move) => move.name).sort(), one.folders.map((folder) => folder.name)], ALL = [['colleague', 'named', 'own'], ['Essay', 'Work']], SOME = [['colleague', 'named'], ['Work']]
+  const { proposalId } = await organizer.propose(as('tess'), 'ordinary')
+  for (const [who, want] of [['tess', ALL], ['mo', ALL], ['olly', SOME], ['lee', SOME]]) for (const input of [{}, { proposalId }])
+    assert.deepEqual(told((await organizer.get(as(who), 'ordinary', input)).proposals[0]), want, `${who} ${JSON.stringify(input)}`)
+  // naming the move by its number does not move it, nor close the proposal
+  await assert.rejects(organizer.apply(as('olly'), proposalId, { accept: { moveIds: ['m1'] } }), { code: 'nothing_to_move' })
+  // kept whole by somebody who may not open them all: what they were shown moves, and the rest stays
+  const kept = await organizer.apply(as('olly'), proposalId)
+  assert.deepEqual([told(kept), kept.applied.moved, kept.applied.skipped], [SOME, 2, []]); assert.equal((await db.slates.findOne({ _id: 'ordinary-own' })).projectId, 'ordinary')
+  // kept by one who may open them all, undone by one who may not: all go back, and the answer names only theirs
+  const second = await organizer.propose(as('tess'), 'ordinary')
+  const all = await organizer.apply(as('tess'), second.proposalId); assert.ok(all.moves.some((move) => move.name === 'own'))
+  await db.slates.updateOne({ _id: 'ordinary-own' }, { $set: { projectId: 'ordinary-in' } }) // moved since: undo leaves it, and says so
+  const undone = await organizer.undo(as('olly'), second.proposalId)
+  assert.ok(!JSON.stringify(undone).includes('ordinary-own') && !JSON.stringify(undone).includes('about own'))
+  assert.ok(JSON.stringify((await organizer.get(as('tess'), 'ordinary', { proposalId: second.proposalId })).proposals[0].undone.skipped).includes('share-ordinary-own'))
+
+  // a course's step on it is a step whose slate is no longer there, at each answer that shows the path
+  const { createCourses } = await import('../web/app/server/learn/courses.mjs'), { projectAccess } = await import('../web/app/server/projects/access-meteor.js')
+  await db.projects.updateOne({ _id: 'ordinary' }, { $set: { course: { title: 'Course', level: 'intro', path: ['own', 'colleague'].map((name) => ({ stepId: name, kind: 'exercise', slateId: `ordinary-${name}` })), completion: {}, rev: 1 } } })
+  const progress = { update: async (_id, _who, fn) => ({ steps: {}, ...fn({ steps: {} }) }) }
+  const courses = createCourses({ projects: db.projects, slates: db.slates, access: projectAccess, keys: { read: async () => null }, attempts: { mine: async () => [] }, progress, appOrigin: () => 'https://app.example' })
+  for (const [who, sees] of [['tess', true], ['mo', true], ['olly', false], ['lee', false]]) {
+    const asked = { userId: who, kind: 'person' }, answers = [await courses.get(asked, { projectId: 'ordinary' }), await courses.markSeen(asked, { projectId: 'ordinary', stepId: 'own' })]
+    if (who === 'tess' || who === 'olly') answers.push(await courses.setCourse(asked, { projectId: 'ordinary', course: { summary: `By ${who}` } }))
+    for (const { course } of answers) assert.deepEqual(course.path.map((step) => [step.title, step.shareId, Boolean(step.url)]), [sees ? ['own', 'share-ordinary-own', true] : ['Untitled step', null, false], ['colleague', 'share-ordinary-colleague', true]], who)
+    assert.equal(Boolean((await courses.stepFor(asked, { projectId: 'ordinary', stepId: 'own' })).slate), sees, who)
+    assert.deepEqual([...await courses.shutFor(asked, { _id: 'ordinary' })].includes('ordinary-own'), !sees)
   }
 })

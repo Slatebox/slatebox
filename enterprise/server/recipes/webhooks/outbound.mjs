@@ -38,10 +38,12 @@ const HELD_FOR_MS = RETENTION.runsDays * 86400e3
 /**
  * deps: { store, clock, fetch (createMcpFetch), sealer: { open(hookId, sealed) }, randomId, notify(ownerId, message), log,
  *         hookAllowed(hook, instance) → boolean (authority.mjs),
+ *         mayTell(hook, instance, run) → boolean: its person may open the slates the recipe is about (sight.mjs), asked of an
+ *         event that names a slate or its file,
  *         held(userId, hook) → boolean: what this person has going out waits (their account is under review or turned off, or
  *         they are turned off in the webhook's team), over(hook) → boolean: they have no right to the webhook any more }
  */
-export function createOutbound({ store, clock = Date.now, fetch, sealer, randomId, notify = async () => {}, log = () => {}, limits = DELIVERY_LIMITS, hookAllowed = async () => true, held = async () => false, over = async () => false }) {
+export function createOutbound({ store, clock = Date.now, fetch, sealer, randomId, notify = async () => {}, log = () => {}, limits = DELIVERY_LIMITS, hookAllowed = async () => true, mayTell = async () => true, held = async () => false, over = async () => false }) {
   const { hooks, deliveries } = store
   const newId = randomId || (() => Math.random().toString(36).slice(2, 14))
 
@@ -70,8 +72,13 @@ export function createOutbound({ store, clock = Date.now, fetch, sealer, randomI
     const invalid = validate(schema, data)
     if (invalid) throw new EventRefused(`${type}: ${invalid.message}`)
     // a test ping goes to its one hook, whatever events it listens for
-    const targets = hookId ? [await hooks.findOne({ _id: hookId, direction: 'outbound', state: 'active' })].filter(Boolean) : await hooksFor(instance, type)
+    let targets = hookId ? [await hooks.findOne({ _id: hookId, direction: 'outbound', state: 'active' })].filter(Boolean) : await hooksFor(instance, type)
     if (!targets.length) return []
+    if (!hookId && ['slateId', 'shareId', 'file'].some((key) => key in data)) {
+      const may = await Promise.all(targets.map((hook) => mayTell(hook, instance, run)))
+      targets = targets.filter((_, i) => may[i])
+      if (!targets.length) return []
+    }
     const eventId = `evt_${newId()}`
     let body = JSON.stringify(envelope({ id: eventId, type, at: clock(), instance, run, data }))
     if (Buffer.byteLength(body) > limits.bodyBytes) body = JSON.stringify(envelope({ id: eventId, type, at: clock(), instance, run, data: { truncated: true } }))

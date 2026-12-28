@@ -18,6 +18,7 @@ import { scopeGlob } from '/imports/api/common/architecture/glob.mjs'
 import { validate } from '/server/actions/schema.mjs'
 import { WRITE_KINDS } from '../../common/recipes/manifest.mjs'
 import { isDuplicate } from './store.mjs'
+import { slatesNamed } from './sight.mjs'
 
 export { WRITE_KINDS }
 
@@ -208,11 +209,11 @@ export function createPermissions({ store, clock = Date.now, audit = async () =>
     const now = new Date(clock())
     const existing = await cards.findOne({ instanceId: instance._id, key: write.key })
     if (existing && existing.state === 'waiting') {
-      await cards.updateOne({ _id: existing._id }, { $set: { target: write.target, body: write.body, runId: run?._id ?? null, updated: now } })
+      await cards.updateOne({ _id: existing._id }, { $set: { target: write.target, body: write.body, slates: slatesNamed(instance), runId: run?._id ?? null, updated: now } })
       return { ...existing, target: write.target, body: write.body }
     }
     if (existing && ['done', 'declined'].includes(existing.state) && existing.bodyHash === hashOf(write.body)) return existing
-    const doc = { _id: existing?._id || newId(), instanceId: instance._id, ownerId: instance.ownerId, key: write.key, kind: write.kind, target: write.target, body: write.body, bodyHash: hashOf(write.body), state: 'waiting', runId: run?._id ?? null, created: now, updated: now }
+    const doc = { _id: existing?._id || newId(), instanceId: instance._id, ownerId: instance.ownerId, key: write.key, kind: write.kind, target: write.target, body: write.body, bodyHash: hashOf(write.body), slates: slatesNamed(instance), state: 'waiting', runId: run?._id ?? null, created: now, updated: now }
     if (existing) await cards.updateOne({ _id: existing._id }, { $set: doc })
     else {
       try {

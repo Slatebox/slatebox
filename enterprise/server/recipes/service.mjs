@@ -38,6 +38,7 @@ import { newSecret, ROTATION_OVERLAP_MS } from './webhooks/sign.mjs'
 import { hostOf } from './webhooks/outbound.mjs'
 import { canGiveBack, giveBack, makeMine } from './ownership.mjs'
 import { targetLine } from './permissions.mjs'
+import { createSight, slatesNamed, withoutSlates } from './sight.mjs'
 import { pointerOf } from './webhooks/inbound.mjs'
 import { compileSpec } from './recipe-for.mjs'
 import { describeSpec, specBranch, specHash, specIntegrations, stripRecipe } from '/imports/api/common/recipe-spec.mjs'
@@ -56,6 +57,7 @@ import { infraProvider } from '../../common/recipes/infra-providers.mjs'
 export const ROLE_RANK = Object.freeze({ none: 0, viewer: 1, commenter: 2, editor: 3, manager: 4, owner: 5 })
 export const HOOK_LIMITS = Object.freeze({ perScope: 10, urlChars: 2000 })
 const PALETTE = 6
+const WAITS_FOR_SOMEBODY = 'A change is waiting for somebody who may open the slates it is about.'
 // Living architecture: code's Mermaid files: its Sync to GitHub once it has one, else the keepInRepo switch it had
 const keepsInRepo = (arch) => (arch?.repoSync ? arch.repoSync.on === true : arch?.config?.keepInRepo === true)
 
@@ -168,6 +170,10 @@ export function createRecipeService(deps) {
   const { instances, runs, hooks, deliveries, notes, grants, cards } = store
   const resolveMatch = deps.resolveMatch || (async (_manifest, match) => match)
   const syncMapChanged = deps.syncMapChanged || (() => {})
+  const sightOf = createSight({ projects, slateIdFor })
+  // Whether a run or a waiting change of a recipe is told to this reader in its own words (sight.mjs tells). A recipe that
+  // starts when a slate is saved, or reads slates picked for it, is about slates people made.
+  const toldTo = (sight, instance, row) => sight.tells(instance, row, { ofSlates: Boolean(manifestFor(instance)?.triggers?.some((t) => t.kind === 'slate_saved')) || slatesNamed(instance).length > 0 })
 
   // A recipe built from words says its own watched slates and vendor match (from its slots); a built-in's come from its config.
   const watchOf = (entry, config) => (entry.watchSlates ? entry.watchSlates(config) : watchSlatesFor(entry.manifest, config))
@@ -244,11 +250,13 @@ export function createRecipeService(deps) {
     return { parentInstanceId: parent._id, parentAgentName: manifestFor(parent)?.agentName || parent.name || null }
   }
 
-  async function publicInstance(instance, viewerId) {
+  // sight: what this reader is told of slates (sight.mjs), one for the whole answer
+  async function publicInstance(instance, viewerId, sight = sightOf(viewerId)) {
     const manifest = manifestFor(instance)
     const nameOf = await namesFor(instance.projectId, viewerId)
     const first = await nameOf(instance.ownerId).catch(() => null)
     const parent = isKeeper(instance) ? await parentOf(instance) : null
+    const shut = await sight.shutIn(instance)
     return {
       instanceId: instance._id, recipeId: instance.recipeId, projectId: instance.projectId, name: instance.name,
       // the name lists show: "GitHub architect · Sync to GitHub: acme/api" for a keeper under its recipe
@@ -259,7 +267,7 @@ export function createRecipeService(deps) {
       state: instance.state, stateText: instance.state === 'paused' && instance.pausedReason === CREDITS_REASON ? creditsStateText(instance) : STATE_WORDS[instance.state] || instance.state, pausedReason: instance.pausedReason ?? null,
       ...(instance.state === 'paused' && instance.pausedReason === CREDITS_REASON && { waitingEvents: instance.heldEvents || 0 }),
       applyMode: instance.applyMode, firstRunKept: Boolean(instance.firstRunKept), canAuto: Boolean(instance.firstRunKept),
-      config: instance.config, triggers: instance.triggers,
+      config: shut.size ? withoutSlates(instance.config, shut) : instance.config, triggers: instance.triggers,
       nextRunAt: instance.nextDueAt ? new Date(instance.nextDueAt).toISOString() : null,
       lastRun: instance.lastRun ? { at: new Date(instance.lastRun.at).toISOString(), runId: instance.lastRun.runId, outcome: instance.lastRun.outcome, changed: instance.lastRun.changed ?? 0 } : null,
       slates: Object.entries(instance.slateMap || {}).map(([role, slateId]) => ({ role, slateId })),
@@ -377,7 +385,8 @@ export function createRecipeService(deps) {
     async list(principal, projectId) {
       await needRole(principal, projectId, 'viewer', 'see its recipes')
       const rows = await instances.find({ projectId }, { sort: { created: 1 }, limit: 100 }).toArray()
-      return { recipes: await Promise.all(rows.map((row) => publicInstance(row, principal.userId))) }
+      const sight = sightOf(principal.userId)
+      return { recipes: await Promise.all(rows.map((row) => publicInstance(row, principal.userId, sight))) }
     },
 
     async get(principal, instanceId) {
@@ -391,17 +400,20 @@ export function createRecipeService(deps) {
         repoSync.keeperGrantsFor(instance).catch(() => []),
       ])
       const live = [...own, ...viaSync]
+      const sight = sightOf(principal.userId)
       return {
-        recipe: { ...(await publicInstance(instance, principal.userId)), ...(repoSyncBlock(manifestFor(instance)).offered && { repoSync: await repoSync.repoSyncStatus(instance).catch(() => null) }) },
+        recipe: { ...(await publicInstance(instance, principal.userId, sight)), ...(repoSyncBlock(manifestFor(instance)).offered && { repoSync: await repoSync.repoSyncStatus(instance).catch(() => null) }) },
         permissions: live.map((g) => ({ grantId: g._id, kind: g.kind, scope: g.scope, describe: g.describe, grantedAt: new Date(g.grantedAt).toISOString(), expiresAt: g.expiresAt ? new Date(g.expiresAt).toISOString() : null, ...(g.via && { via: g.via }) })),
         hooks: hookRows.map((row) => publicHook(row, { full: managing || row.ownerId === principal.userId })),
-        // A waiting pull request carries its files (Mermaid the project's readers can already see),
-        // so they can be downloaded without the permission.
-        waiting: waiting.map((c) => ({
+        // A waiting pull request carries its files, so they can be downloaded without the permission: for a reader who may
+        // open the slates it is about. To anyone else it only waits (no target: the page offers no Approve).
+        waiting: await Promise.all(waiting.map(async (c) => (!(await toldTo(sight, instance, c)) ? {
+          cardId: c._id, kind: c.kind, target: null, line: WAITS_FOR_SOMEBODY, created: new Date(c.created).toISOString(),
+        } : {
           // line: what the change is about ("acme/api #7", "ENG-212", "Checkout v2: target date Mar 31, 2027")
           cardId: c._id, kind: c.kind, target: c.target, line: targetLine(c.target), created: new Date(c.created).toISOString(),
           ...(c.kind === 'github.pull_request' && Array.isArray(c.body?.files) && { files: c.body.files.slice(0, 40).map((f) => ({ path: String(f.path), content: String(f.content ?? '') })), summary: String(c.body.body || '').slice(0, 4000) }),
-        })),
+        }))),
       }
     },
 
@@ -601,6 +613,8 @@ export function createRecipeService(deps) {
         }
       } else {
         instance = (await instanceFor(principal, target, 'editor', 'preview recipes')).instance
+        // it reads as the person it runs for: only for someone who may open what it reads
+        if (instance.ownerId !== principal.userId && !(await sightOf(principal.userId).tells(instance))) refuse(403, 'forbidden', 'Only somebody who may open its slates can preview this recipe.')
         await requireOn(instance.orgId)
         const entry = recipeFor(instance)
         if (entry) {
@@ -794,7 +808,16 @@ export function createRecipeService(deps) {
     async runsOf(principal, instanceId, { limit = 20, before = null } = {}) {
       const { instance } = await instanceFor(principal, instanceId)
       const rows = await runs.find({ instanceId: instance._id, mode: 'run', ...(before && { created: { $lt: new Date(before) } }) }, { sort: { created: -1 }, limit: Math.min(50, Math.max(1, limit)) }).toArray()
-      return { runs: rows.map(publicRun), next: rows.length === limit ? new Date(rows.at(-1).created).toISOString() : null }
+      const sight = sightOf(principal.userId)
+      return { runs: await Promise.all(rows.map(async (row) => publicRun(row, { told: await toldTo(sight, instance, row) }))), next: rows.length === limit ? new Date(rows.at(-1).created).toISOString() : null }
+    },
+
+    /** Whether this person may open every slate this recipe's latest runs are about (the live list of runs: meteor.js runsFor). */
+    async runsTold(userId, instance, limit) {
+      const sight = sightOf(userId)
+      const rows = await runs.find({ instanceId: instance._id, mode: 'run' }, { sort: { created: -1 }, limit, projection: { slates: 1 } }).toArray()
+      for (const row of [{ slates: [] }, ...rows]) if (!(await toldTo(sight, instance, row))) return false // eslint-disable-line no-await-in-loop
+      return true
     },
 
     /** What Undo this run would take back for this person and what stays, before they press. state hidden: no button for them. */
@@ -1016,6 +1039,7 @@ export function createRecipeService(deps) {
             refuse(409, 'recipe_stopped', 'This recipe is stopped. Fix what stopped it, then approve the change.')
           if (rank(await roleIn(principal, instance.projectId)) < rank('editor'))
             refuse(403, 'forbidden', 'You no longer edit this project, so its recipe cannot change things outside Slatebox for you.')
+          if (!(await toldTo(sightOf(principal.userId), instance, card))) refuse(403, 'forbidden', WAITS_FOR_SOMEBODY)
         }
       }
       return permissions.decide(principal.userId, cardId, decision)
@@ -1547,7 +1571,12 @@ export function publicHook(hook, { full = true } = {}) {
   }
 }
 
-export function publicRun(run) {
+// told: false for a reader who may not open the slates it is about: when it ran and how it ended, none of its words
+export function publicRun(run, { told = true } = {}) {
+  if (!told) {
+    const { event, count } = run.trigger || {}
+    run = { ...run, trigger: { kind: run.trigger?.kind, event, count }, changes: [], log: [], writes: (run.writes || []).map(({ kind, state }) => ({ kind, state, target: null })), error: run.error ? { code: run.error.code ?? null } : null }
+  }
   return {
     runId: run._id, trigger: { kind: run.trigger?.kind, ...(run.trigger?.event && { event: run.trigger.event }), ...(run.trigger?.reason && { reason: run.trigger.reason }), ...(run.trigger?.count && { count: run.trigger.count }) },
     state: run.state, created: new Date(run.created).toISOString(), startedAt: run.startedAt ? new Date(run.startedAt).toISOString() : null, finishedAt: run.finishedAt ? new Date(run.finishedAt).toISOString() : null,

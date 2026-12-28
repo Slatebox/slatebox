@@ -118,6 +118,13 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
     })
   }
 
+  // The project's slates this person may not open (project-access.mjs shutSlates): a step on one is shown as a step whose
+  // slate is no longer in the project. reader: { principal, linkKey }.
+  async function shutFor(drive, { principal, linkKey = null }) {
+    const token = principal.kind === 'agent'
+    return new Set(await access.shutSlates({ _id: principal.userId }, await access.folderIds(drive._id, { nested: true }), { token, linkKey: token ? null : linkKey, inPage: !token }))
+  }
+
   // What checkCourse reads: each step slate (in the project or not, and its knowledge checks) and the keys kept.
   async function courseFacts(drive, course) {
     const ids = [...new Set((course.path || []).map((step) => step.slateId))]
@@ -144,7 +151,7 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
   }
 
   /** The record as every surface shows it: steps with their slates' share ids, names and addresses. */
-  function courseView(drive, course, role, slateFacts = {}) {
+  function courseView(drive, course, role, slateFacts = {}, shut = new Set()) {
     const origin = appOrigin()
     return {
       projectId: drive._id,
@@ -170,8 +177,8 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
       canPublish: atLeast(role, 'manager'),
       path: (course.path || []).map((step, i) => {
         const slate = slateFacts[step.slateId]
-        // a slate no longer in the project is never named to a learner
-        const shown = slate?.inProject ? slate : null
+        // a slate no longer in the project, or one the reader may not open, is never named
+        const shown = slate?.inProject && !shut.has(step.slateId) ? slate : null
         return {
           n: i + 1,
           stepId: step.stepId,
@@ -190,9 +197,9 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
     }
   }
 
-  async function readView(drive, course, role) {
-    const facts = await courseFacts(drive, course)
-    return { view: courseView(drive, course, role, facts.slateFacts), facts }
+  async function readView(drive, course, role, reader) {
+    const [facts, shut] = await Promise.all([courseFacts(drive, course), shutFor(drive, reader)])
+    return { view: courseView(drive, course, role, facts.slateFacts, shut), facts }
   }
 
   // Keep a new record, if nothing changed since it was read (course.rev).
@@ -221,7 +228,7 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
       course = cleanCourse(resolved, drive.course || null)
     } catch (error) { throw fromCourseError(error) }
     const kept = await keep(drive, course, rev)
-    const { view, facts } = await readView(drive, kept, role)
+    const { view, facts } = await readView(drive, kept, role, { principal })
     return { course: view, problems: [...checkCourse(kept, facts.slateFacts, facts.keyFacts).problems, ...await policyProblems(drive, kept)] }
   }
 
@@ -230,7 +237,7 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
     async get(principal, { projectId, linkKey = null }) {
       const { drive, role } = await driveFor(principal, projectId, { linkKey })
       if (!drive.course) return { course: null }
-      return { course: (await readView(drive, drive.course, role)).view }
+      return { course: (await readView(drive, drive.course, role, { principal, linkKey })).view }
     },
 
     /** learn.setCourse: make the project a course, or change its record (its path too); null takes the record away. */
@@ -264,7 +271,7 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
         if (!result.matchedCount) throw fail(409, 'stale', 'The course changed while it was published. Publish again.')
         kept = { ...course, version: (course.version || 0) + 1, contentHash, publishedAt: at, publishedRev: course.rev ?? 0 }
       }
-      return { course: courseView(drive, kept, role, facts.slateFacts), version: kept.version, contentHash, changed, ...(policy && { certificate: certificateOf(policy) }) }
+      return { course: courseView(drive, kept, role, facts.slateFacts, await shutFor(drive, { principal })), version: kept.version, contentHash, changed, ...(policy && { certificate: certificateOf(policy) }) }
     },
 
     /** learn.progress: the course and where this learner is in it (their knowledge checks read afresh). */
@@ -272,7 +279,7 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
       const { drive, role } = await driveFor(principal, projectId, { linkKey })
       const course = needCourse(drive)
       const learner = learnerOf(principal)
-      const { view, facts } = await readView(drive, course, role)
+      const { view, facts } = await readView(drive, course, role, { principal, linkKey })
       const doc = await refresh(drive, course, learner, facts)
       const { credential, held } = await awardWithReason(drive, course, learner, doc, principal)
       return { course: view, progress: { ...progressView(course, doc), credential, ...(held && { certificateHeld: held }) } }
@@ -308,7 +315,7 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
         return stamp(course, { ...mine, steps: { ...mine.steps, [stepId]: fact } }, at)
       })
       const { credential, held } = await awardWithReason(drive, course, learner, doc, principal)
-      const { view } = await readView(drive, course, role)
+      const { view } = await readView(drive, course, role, { principal, linkKey })
       return { course: view, progress: { ...progressView(course, doc), credential, ...(held && { certificateHeld: held }) }, stepId }
     },
 
@@ -374,7 +381,7 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
 
     /**
      * A step of a course, its slate and the caller's role (anyone who may open the project; a guest with its link), for
-     * the group exercise actions. → { drive, role, course, step, slate } (slate null when it left the project)
+     * the group exercise actions. → { drive, role, course, step, slate } (slate null when it left the project, or is not theirs to open)
      */
     async stepFor(principal, { projectId, stepId, linkKey = null }) {
       const { drive, role } = await driveFor(principal, projectId, { linkKey })
@@ -383,9 +390,12 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
       if (!step) throw fail(404, 'not_found', 'That step is not in this course.')
       const { byId, inDrive } = await slatesOf(drive, [step.slateId])
       const listed = byId.get(step.slateId)
-      const slate = listed && inDrive.has(listed.projectId) ? await slates.findOne({ _id: listed._id }) : null
+      const slate = listed && inDrive.has(listed.projectId) && !(await shutFor(drive, { principal, linkKey })).has(listed._id) ? await slates.findOne({ _id: listed._id }) : null
       return { drive, role, course, step, slate }
     },
+
+    /** The ids of a drive's slates this person may not open (the course builder names none of them). */
+    shutFor: (principal, drive) => shutFor(drive, { principal }),
 
     /** A slate as it is stored now (the exercise actions read it again after a save). */
     slateById: (slateId) => slates.findOne({ _id: slateId }),

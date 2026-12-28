@@ -110,7 +110,7 @@ function WaitingChanges({ instance, waiting, onChanged }) {
           {mine
             ? (
               <Box sx={{ display: 'flex', gap: 1 }}>
-                <Button size="small" variant="contained" disableElevation disabled={busy !== null} onClick={() => decide(c.cardId, 'approve')}>Approve</Button>
+                {c.target && <Button size="small" variant="contained" disableElevation disabled={busy !== null} onClick={() => decide(c.cardId, 'approve')}>Approve</Button>}
                 <Button size="small" disabled={busy !== null} onClick={() => decide(c.cardId, 'decline')}>Decline</Button>
               </Box>
             )

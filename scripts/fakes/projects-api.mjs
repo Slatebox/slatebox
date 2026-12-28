@@ -1,7 +1,7 @@
 // A stand-in for the Projects interface enterprise code receives as context.projects
 // (web/app/server/projects/api.mjs, design A.6), for the recipes runtime's tests (MIT, test support).
 // Same methods, same answers, in memory:
-//   get(projectId)  roleFor(userId, projectId)  listSlates(projectId, { folders })
+//   get(projectId)  roleFor(userId, projectId)  listSlates(projectId, { folders, userId })
 //   ensureFolder(userId, parentId, name)  createSlate(userId, projectId, { name, source })
 //   moveSlate(userId, shareId, projectId)  isRecipesPaused(projectId)  setRecipesPaused(userId, projectId, paused)
 //   onDeleted(fn)  ensureManagedFolder(userId, parentId, { key, name, instanceId, known })  folders(projectId)
@@ -13,6 +13,7 @@ export function createFakeProjectsApi({ onSlateCreated = () => {} } = {}) {
   const projects = new Map()
   const roles = new Map() // `${userId}:${driveId}` → role
   const slates = new Map()
+  const shut = new Set() // `${userId}:${shareId}`: a slate of the project this person may not open
   const deleted = []
   const trash = []
   let n = 0
@@ -33,10 +34,10 @@ export function createFakeProjectsApi({ onSlateCreated = () => {} } = {}) {
       return projects.get(projectId) ? { ...projects.get(projectId) } : null
     },
     roleFor,
-    async listSlates(projectId, { folders = true } = {}) {
+    async listSlates(projectId, { folders = true, userId = null } = {}) {
       const ids = new Set([projectId])
       if (folders) for (const p of projects.values()) if (p.rootId === driveOf(projectId)?._id) ids.add(p._id)
-      return [...slates.values()].filter((s) => ids.has(s.projectId)).map(({ _id, shareId, name, userId, lastSaved, projectId: pid }) => ({ _id, shareId, name, userId, lastSaved, projectId: pid }))
+      return [...slates.values()].filter((s) => ids.has(s.projectId) && !shut.has(`${userId}:${s.shareId}`)).map(({ _id, shareId, name, userId, lastSaved, projectId: pid }) => ({ _id, shareId, name, userId, lastSaved, projectId: pid }))
     },
     async ensureFolder(userId, parentId, name) {
       if (!(await atLeast(userId, parentId, 'editor'))) throw refuse(403, 'forbidden', 'You cannot add folders here.')
@@ -118,6 +119,9 @@ export function createFakeProjectsApi({ onSlateCreated = () => {} } = {}) {
     },
     share(driveId, userId, role) {
       roles.set(`${userId}:${driveId}`, role)
+    },
+    shutFor(userId, shareId) {
+      shut.add(`${userId}:${shareId}`)
     },
     unshare(driveId, userId) {
       roles.delete(`${userId}:${driveId}`)

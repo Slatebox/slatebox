@@ -249,7 +249,9 @@ export function createCourseBuilder({
     if (row.status === 'proposed' && new Date(row.expiresAt) <= at) return 'expired'
     return row.status
   }
-  function view(row, at = now()) {
+  // shut: the ids of the project's slates its reader may not open (courses.mjs shutFor): their addresses are left out
+  function view(row, at = now(), shut = new Set()) {
+    const shareOf = (item) => (shut.has(item.slateId) ? undefined : item.shareId)
     const status = statusOf(row, at)
     const undoUntil = row.applied ? new Date(new Date(row.applied.at).getTime() + BUILDER_LIMITS.undoDays * DAY) : null
     const base = {
@@ -273,7 +275,7 @@ export function createCourseBuilder({
           applied: {
             at: new Date(row.applied.at).toISOString(),
             projectCreated: Boolean(row.applied.driveCreated),
-            steps: row.applied.steps.map(({ ref, stepId, shareId }) => ({ ref, stepId, shareId })),
+            steps: row.applied.steps.map((item) => ({ ref: item.ref, stepId: item.stepId, shareId: shareOf(item) })),
             problems: row.applied.problems || [],
           },
         }),
@@ -283,12 +285,18 @@ export function createCourseBuilder({
       ...base,
       stepId: row.stepId,
       stepKind: row.stepKind,
-      shareId: row.shareId,
+      shareId: shareOf(row),
       revisedFrom: row.revisedFrom || null,
       // never a check's answers: the questions and the fact each one tests
-      draft: draftPreview(row.stepKind, row.draft),
-      ...(row.applied && { applied: { at: new Date(row.applied.at).toISOString(), revision: row.applied.revision, added: (row.applied.children || []).map(({ stepId, shareId, inPath }) => ({ stepId: inPath === false ? null : stepId, shareId })), problems: row.applied.problems || [] } }),
+      draft: shut.has(row.slateId) ? null : draftPreview(row.stepKind, row.draft),
+      ...(row.applied && { applied: { at: new Date(row.applied.at).toISOString(), revision: row.applied.revision, added: (row.applied.children || []).map((item) => ({ stepId: item.inPath === false ? null : item.stepId, shareId: shareOf(item) })), problems: row.applied.problems || [] } }),
     }
+  }
+
+  // The row as this person is told it now.
+  async function toldTo(principal, row, at = now()) {
+    const driveId = row.applied?.driveId || row.driveId
+    return view(row, at, driveId ? await courses.shutFor(principal, { _id: driveId }) : undefined)
   }
 
   async function load(principal, suggestionId) {
@@ -394,18 +402,20 @@ export function createCourseBuilder({
   async function list(principal, { projectId = null, suggestionId = null } = {}) {
     if (suggestionId) {
       const { row } = await load(principal, suggestionId)
-      return { suggestions: [view(row)] }
+      return { suggestions: [await toldTo(principal, row)] }
     }
     let selector
+    let shut
     if (projectId) {
       const { drive } = await editorOf(principal, projectId)
+      shut = await courses.shutFor(principal, drive)
       selector = { $or: [{ driveId: drive._id }, { 'applied.driveId': drive._id }] }
     } else {
       const who = await signedIn(principal)
       selector = { driveId: null, createdBy: who.user._id }
     }
     const rows = await suggestions.find({ ...selector, status: { $in: ['proposed', 'applied', 'undone', 'discarded'] } }, { sort: { created: -1 }, limit: BUILDER_LIMITS.history }).toArray()
-    return { suggestions: rows.map((row) => view(row)) }
+    return { suggestions: rows.map((row) => view(row, now(), shut)) }
   }
 
   // ---- keep, discard, undo ----------------------------------------------------------------------
@@ -424,7 +434,7 @@ export function createCourseBuilder({
     const at = now()
     if (statusOf(row, at) !== 'proposed' && statusOf(row, at) !== 'expired') throw problem(409, 'suggestion_closed', 'This suggestion was already kept or discarded.')
     await suggestions.updateOne({ _id: row._id, status: 'proposed' }, { $set: { status: 'discarded', discardedAt: at, purgeAt: new Date(at.getTime() + 7 * DAY) } })
-    return view(await suggestions.findOne({ _id: row._id }), at)
+    return toldTo(principal, await suggestions.findOne({ _id: row._id }), at)
   }
 
   /** keep: 'all' or a list of refs (an outline's steps); a step draft is kept whole. An empty list discards it. */
@@ -437,7 +447,7 @@ export function createCourseBuilder({
     try {
       const applied = row.kind === 'outline' ? await applyOutline(principal, access, keep, at) : await applyStep(principal, access, at)
       await suggestions.updateOne({ _id: row._id }, { $set: { status: 'applied', applied, purgeAt: new Date(at.getTime() + 90 * DAY) }, $unset: { busy: '' } })
-      return view(await suggestions.findOne({ _id: row._id }), at)
+      return toldTo(principal, await suggestions.findOne({ _id: row._id }), at)
     } catch (error) {
       await release(row)
       throw asProblem(error)
@@ -574,7 +584,7 @@ export function createCourseBuilder({
       throw asProblem(error)
     }
     await suggestions.updateOne({ _id: row._id }, { $set: { status: 'undone', undone: { at, by: who.user._id, removed, left } } })
-    return view(await suggestions.findOne({ _id: row._id }), at)
+    return toldTo(principal, await suggestions.findOne({ _id: row._id }), at)
   }
 
   // ---- a step's draft ---------------------------------------------------------------------------
@@ -597,7 +607,7 @@ export function createCourseBuilder({
     const step = (course.path || []).find((item) => item.stepId === stepId)
     if (!step) throw problem(404, 'not_found', 'That step is not in this course.')
     const slate = await slates.findOne({ _id: step.slateId })
-    if (!slate) throw problem(409, 'course_would_break', 'That step\'s slate is not in this project any more. Put it back, or take the step out.')
+    if (!slate || (await courses.shutFor(principal, drive)).has(slate._id)) throw problem(409, 'course_would_break', 'That step\'s slate is not in this project any more. Put it back, or take the step out.')
     const build = await readBuild(drive._id)
     return { who, drive, course, step, slate, build }
   }

@@ -23,6 +23,8 @@ const isKey = (value) => typeof value === 'string' && value.length > 0 && value.
  * deps:
  *   userOf(userId)                          → the user row ({ _id, orgId }) or null
  *   listableProjectIds(user, projectId, o)  → the projects the page's list covers ([] when no role)
+ *   shutSlates(user, projectIds, o)         → the ids of their slates the list leaves out for this person: a change to one of
+ *                                             those re-lists nothing (project-access.mjs)
  *   observe(projectIds, callbacks)          → Promise<{ stop() }>: added/changed/removed on the slates
  *                                             in those projects (WATCHED_SLATE_FIELDS only)
  *   setTimer(fn, ms), clearTimer(handle)
@@ -30,7 +32,7 @@ const isKey = (value) => typeof value === 'string' && value.length > 0 && value.
  *   ready, onStop, stop). Each re-list asks again who may list the project: one who lost access is
  *   stopped instead of told.
  */
-export function createSlateChangesPublisher({ userOf, listableProjectIds, observe, setTimer = setTimeout, clearTimer = clearTimeout, settleMs = SLATE_CHANGES_SETTLE_MS }) {
+export function createSlateChangesPublisher({ userOf, listableProjectIds, shutSlates = async () => [], observe, setTimer = setTimeout, clearTimer = clearTimeout, settleMs = SLATE_CHANGES_SETTLE_MS }) {
   return async function publish(context, projectId, input = {}) {
     if (!context.userId || !isKey(projectId)) return context.ready()
     const linkKey = isKey(input?.linkKey) ? input.linkKey : null
@@ -42,25 +44,38 @@ export function createSlateChangesPublisher({ userOf, listableProjectIds, observ
     let initial = true
     let timer = null
     let stopped = false
-    const bump = () => {
+    let heard = [] // what changed since the last count: { id, kind }
+    const shutNow = async (person, projectIds) => new Set(await shutSlates(person, projectIds, { linkKey, inPage: true }))
+    let shut = await shutNow(user, ids)
+    const bump = (kind) => (id) => {
       if (initial || stopped) return
+      heard.push({ id, kind })
       if (timer) return
       timer = setTimer(async () => {
         timer = null
         if (stopped) return
         // Still one who may list it? Someone unshared (or whose link was turned off) while the page
         // is open stops hearing about the project's slates.
-        const still = await Promise.resolve(userOf(context.userId)).then((now) => (now ? listableProjectIds(now, projectId, { linkKey }) : [])).catch(() => [])
+        const changes = heard
+        heard = []
+        let before = shut
+        const still = await Promise.resolve(userOf(context.userId)).then(async (now) => {
+          const listable = now ? await listableProjectIds(now, projectId, { linkKey }) : []
+          if (listable.length) [before, shut] = [shut, await shutNow(now, listable)]
+          return listable
+        }).catch(() => [])
         if (stopped) return
         if (!still.length) {
           context.stop()
           return
         }
+        // (a slate that was on their list and is shut now does go from it)
+        if (changes.every(({ id, kind }) => (kind === 'removed' ? before : shut).has(id) && (kind !== 'changed' || before.has(id)))) return
         n += 1
         context.changed(SLATE_CHANGES_COLLECTION, projectId, { n })
       }, settleMs)
     }
-    const handle = await observe(ids, { added: bump, changed: bump, removed: bump })
+    const handle = await observe(ids, { added: bump('added'), changed: bump('changed'), removed: bump('removed') })
     initial = false
     context.added(SLATE_CHANGES_COLLECTION, projectId, { n })
     context.ready()
