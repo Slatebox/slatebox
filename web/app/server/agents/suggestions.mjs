@@ -31,8 +31,8 @@ import { NULLABLE_NOTE_KEYS, STEP_KEYS } from '../actions/note-write.mjs'
 import { fieldsDiff, isMerged, mergeFields, realSizeSentence, space3dOf, stepFields } from '../common/solid-fields.mjs'
 import { withWholeLook } from '../../imports/api/common/design-art/look.mjs'
 import { cleanStepText } from '../../imports/api/common/agent-label.mjs'
-import { WORDS_STAY } from '../../imports/api/common/suggestion-view.mjs'
-import { KEEP_OPS_PER_SAVE, addNoteOps, changedLines, isOnPage, lineOps, lineStepOps, linesById, nodesById, pendingOf, planKeep, removeOps, settledLines, undrawable, unlinkOps, updateOps, withWholeLines, writableNote } from '../../imports/api/common/suggestion-keep.mjs'
+import { COLORS_STAY, PLACE_STAYS, WORDS_STAY } from '../../imports/api/common/suggestion-view.mjs'
+import { KEEP_OPS_PER_SAVE, addNoteOps, agentsStanding, changedLines, isOnPage, lineOps, lineStepOps, linesById, nodesById, pendingOf, planKeep, removeOps, settledLines, undrawable, unlinkOps, updateOps, withWholeLines, writableNote } from '../../imports/api/common/suggestion-keep.mjs'
 import { EXPIRY_SLACK_MS, uploadKeysIn } from '../common/upload-removal.mjs'
 import { pictureMadeSince } from '../infographics/hero.mjs'
 import { forgetsOnEnd } from '../connections/why.mjs'
@@ -377,8 +377,9 @@ function refuseUnseen(actions, ids, seen) {
     }
 }
 
-// The agent's words a Keep left out because newer ones stand in the note: the page offers them once more (wordsLeftOut).
-const wordsOffered = (item) => item.kind === 'update' && item.state === 'refused' && item.reason === WORDS_STAY && typeof item.changes?.text === 'string'
+// What a Keep left out because a person's newer words, place or colors stand in the note: the page offers it once more (wordsLeftOut).
+const offeredAgain = ({ kind, state, reason, changes }) => (kind !== 'update' || state !== 'refused' || !changes ? null
+  : reason === WORDS_STAY ? typeof changes.text === 'string' && { text: changes.text } : [PLACE_STAYS, COLORS_STAY].includes(reason) && changes)
 
 /**
  * What a waiting change says of the note or the line it changes, for a reader who may not edit: as much of it as the slate shows
@@ -449,11 +450,25 @@ export function publicAction(doc, { forEditor = false, shown = null } = {}) {
         delete out.changes
         delete out.previous
         if (out.association) out.association = { id: out.association.id, parentId: out.association.parentId, childId: out.association.childId }
-        if (forEditor && wordsOffered(item)) out.changes = { text: item.changes.text }
+        const offered = forEditor && offeredAgain(item)
+        if (offered) out.changes = offered
       }
       return out
     }),
   }
+}
+
+/**
+ * The actions as a slate's page has them. A page plans a Keep itself to show it (3D), and what a finished change held is not sent;
+ * so a waiting item says in `stands` which of its note's present words, place and colors an agent left there (agentsStanding).
+ * nodes: the slate's as this reader has them, so nothing is said that the note doesn't show them; all: every action, stored.
+ */
+export function pageActions(actions, { canEdit, nodes, all }) {
+  const standing = agentsStanding(nodes ?? [], all)
+  return actions.map((doc) => {
+    const action = publicAction(doc, canEdit ? { forEditor: true } : { shown: nodes ?? [] }), stored = new Map(doc.items.map((item) => [item.id, item]))
+    return { ...action, items: action.items.map((item) => { const stands = standing(stored.get(item.id)); return stands ? { ...item, stands } : item }) }
+  })
 }
 
 /**

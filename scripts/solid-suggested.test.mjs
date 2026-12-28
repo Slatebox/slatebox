@@ -6,6 +6,8 @@ import { solidEngine } from 'slateboxjs/solid'
 import { learn } from '../web/app/imports/api/common/solids/page.mjs'
 import { suggestionOf, touchedBy } from '../web/app/imports/api/common/solids/suggested.mjs'
 import { keptSlate } from '../web/app/imports/api/common/suggestion-keep.mjs'
+import { PLACE_STAYS, COLORS_STAY, WORDS_STAY, wordsLeftOut } from '../web/app/imports/api/common/suggestion-view.mjs'
+import { pageActions } from '../web/app/server/agents/suggestions.mjs'
 import { solidNote, solidWorld } from './solid-world.mjs'
 
 const line = (id, childId) => ({ id, childId, lineColor: '#333333', lineWidth: 2 })
@@ -86,4 +88,70 @@ test('the marks are on what differs: the notes changed, and the parts a hole is 
   assert.deepEqual(touchedBy(cut, shown, known).sort(), ['bore', 'plate'])
   const gone = action({ kind: 'remove', nodeId: 'bore' }), filled = keptSlate(cut.slate, [gone], gone)
   assert.deepEqual(touchedBy(filled, learn(null, await engine.build({ slate: filled.slate })), shown), ['plate'])
+})
+
+/** Two agents read the same plate and each suggests a change to its spare note (null: taking it away). → { w, slate, decide(decision, i), page(): the page of somebody who may edit, viewer(): of somebody who only looks } */
+async function twoAgents(t, first, second) {
+  const w = await solidWorld(t)
+  w.put('s', plate(), { options: { space3d: { v: 1, mmPerUnit: 0.1, thickness: 20 } } })
+  const ids = []
+  for (const changes of [first, second]) {
+    const agent = await w.principalFor()
+    ids.push((await w.registry.run(agent, 'slates.applyOperations', { shareId: 's', expectedRevision: 0, plan: { message: 'As asked', operations: [changes ? change('spare', changes) : { kind: 'delete_nodes', target: { ids: ['spare'] } }] } })).body.suggestion.actionId)
+  }
+  const slate = () => structuredClone(w.slate('s'))
+  const as = async (canEdit) => { const all = await w.deps.suggestions.list('slate-s'); return JSON.parse(JSON.stringify(pageActions(all, { canEdit, nodes: slate().nodes, all }))) }
+  const decide = async (decision, i) => (await w.registry.run(w.owner, 'suggestions.decide', { shareId: 's', decision, actionId: ids[i] })).body
+  return { w, ids, slate, decide, page: () => as(true), viewer: () => as(false) }
+}
+const TWO = {
+  words: [{ text: 'By the first' }, { text: 'By the second' }, WORDS_STAY, { text: 'By hand' }, ({ options }) => options.text],
+  place: [{ x: 700, y: 40 }, { x: 900, y: 80 }, PLACE_STAYS, { xPos: 1200 }, ({ options }) => options.xPos],
+  colors: [{ backgroundColor: '#aa0000' }, { backgroundColor: '#00aa00' }, COLORS_STAY, { backgroundColor: '#0000aa' }, ({ options }) => options.backgroundColor],
+}
+for (const [what, [first, second, why, byHand, read]] of Object.entries(TWO)) {
+  test(`two agents change the ${what} of one note: with the first kept, 3D offers the second as the slate does, until a person changes them`, async (t) => {
+    const { w, ids, slate, decide, page, viewer } = await twoAgents(t, first, second)
+    assert.equal(suggestionOf(slate(), await page()).more, 1)
+    await decide('keep', 0)
+    const seen = suggestionOf(slate(), await page())
+    assert.equal(seen?.id, ids[1], 'offered in 3D')
+    assert.equal(suggestionOf(slate(), await viewer())?.id, ids[1], 'and shown to somebody who only looks')
+    // by hand: the page has the newer note before it hears of the suggestions again
+    const had = await page(), mine = slate()
+    Object.assign(mine.nodes.find(({ options }) => options.id === 'spare').options, byHand)
+    assert.equal(suggestionOf(mine, had), null, "a person's own stays, in 3D as on the slate")
+    // what is shown is what Keep stores
+    assert.equal((await decide('keep', 1)).kept.length, 1)
+    assert.equal(bytes(seen.slate), bytes(slate()))
+    assert.ok(w)
+  })
+  test(`the page hears only what stands in the note: nothing that was there before, of the ${what}`, async (t) => {
+    const { w, ids, slate, decide, page, viewer } = await twoAgents(t, first, second)
+    const waiting = async (as) => (await as()).find(({ actionId }) => actionId === ids[1]).items[0]
+    assert.equal((await waiting(page)).stands, undefined, 'nothing of an agent stands there yet')
+    await decide('keep', 0)
+    const key = Object.keys(first)[0]
+    assert.equal((await waiting(page)).stands[key], first[key])
+    // changed by hand since: the first agent's is gone from the note, and from the page
+    Object.assign(w.slate('s').nodes.find(({ options }) => options.id === 'spare').options, byHand)
+    for (const as of [page, viewer]) {
+      assert.equal((await waiting(as)).stands?.[key], undefined)
+      assert.ok(!JSON.stringify((await as()).filter(({ actionId }) => actionId === ids[0])).includes(String(first[key])))
+    }
+    assert.ok(read(slate().nodes.find(({ options }) => options.id === 'spare')))
+    // the Keep that leaves it out offers the agent's version once more, to somebody who may edit
+    assert.equal((await decide('keep', 1)).refused[0].reason, why)
+    assert.deepEqual(wordsLeftOut((await page()).filter(({ actionId }) => actionId === ids[1])), [{ nodeId: 'spare', ...(what === 'words' ? { text: second.text } : { changes: second }) }])
+    assert.deepEqual(wordsLeftOut(await viewer()), [])
+  })
+}
+
+test('one agent rewrites a note, another takes it away: with the words kept, 3D offers the removal, and not once a person wrote there', async (t) => {
+  const { ids, slate, decide, page } = await twoAgents(t, { text: 'By the first' }, null)
+  await decide('keep', 0)
+  const had = await page(), seen = suggestionOf(slate(), had), mine = slate()
+  assert.deepEqual([seen?.id, seen?.removed], [ids[1], ['spare']])
+  mine.nodes.find(({ options }) => options.id === 'spare').options.text = 'By hand'
+  assert.equal(suggestionOf(mine, had), null)
 })

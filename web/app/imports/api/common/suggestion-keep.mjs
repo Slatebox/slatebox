@@ -164,6 +164,14 @@ export const isOnPage = (options, pageId) => !options?.page && options?.pageId =
 
 const WROTE_IN = 'Someone changed the words in a note since, so it stays.'
 const WROTE_ON = 'Someone changed words on this page since, so the page stays.'
+// Whether what stands in this note now (now: as writableNote reads it) is what an agent left there, kept by a person or written directly.
+// (words when they are the very same, a place or a color when it looks the same)
+const leftIn = (key, nodeId, now, actions) => actions.some(({ items }) => items.some((one) => {
+  if (one.nodeId !== nodeId || !['kept', 'applied'].includes(one.state)) return false
+  if (key === 'text') return (one.changes ?? one.node?.options)?.text === now.text
+  const left = one.changes ?? (one.node ? writableNote(one.node) : {})
+  return key in left && alike(left[key], now[key])
+}))
 /**
  * Whether the words of this item's note are someone's own, written since the agent read it (`was`: the words it read): no
  * Keep takes those away. Words a person kept from an agent, or an agent wrote directly, are nobody's of that kind, and
@@ -172,7 +180,7 @@ const WROTE_ON = 'Someone changed words on this page since, so the page stays.'
 const wroteSince = (item, was, note, actions) => {
   const now = note.options.text ?? ''
   if (was === undefined || now === (was ?? '') || now === item.changes?.text) return false
-  return !actions.some(({ items }) => items.some((one) => one.nodeId === item.nodeId && ['kept', 'applied'].includes(one.state) && (one.changes ?? one.node?.options)?.text === now))
+  return item.stands?.text !== now && !leftIn('text', item.nodeId, { text: now }, actions)
 }
 
 const PLACE = ['x', 'y'], COLORS = ['backgroundColor', 'foregroundColor', 'borderColor', 'fillGradient']
@@ -188,9 +196,23 @@ function changedSince(item, keys, note, actions) {
   const named = keys.filter((key) => item.changes?.[key] !== undefined && item.previous && key in item.previous)
   if (!named.length) return false
   const now = writableNote(note)
-  const byAgent = (key) => actions.some(({ items }) => items.some((one) => ['kept', 'applied'].includes(one.state) && one.nodeId === item.nodeId
-    && alike((one.changes ?? (one.node ? writableNote(one.node) : {}))[key], now[key])))
+  const byAgent = (key) => (item.stands && key in item.stands && alike(item.stands[key], now[key])) || leftIn(key, item.nodeId, now, actions)
   return named.some((key) => !alike(now[key], item.previous[key]) && !alike(now[key], item.changes[key]) && !byAgent(key))
+}
+
+/**
+ * Which of its note's present words, place and colors an agent left there, for each waiting item: { text, x, … }, only what is there
+ * now, or null. For a page, which is not sent what finished changes held (server/agents/suggestions.mjs, pageActions). actions: stored.
+ */
+export function agentsStanding(nodes, actions) {
+  const notes = nodesById(nodes)
+  return ({ kind, state, nodeId, changes }) => {
+    const note = state === 'pending' && (kind === 'update' || kind === 'remove') && notes.get(nodeId)
+    if (!note) return null
+    const now = { ...writableNote(note), text: note.options.text ?? '' }
+    const stands = (kind === 'remove' ? ['text'] : ['text', ...PLACE, ...COLORS].filter((key) => changes?.[key] !== undefined)).filter((key) => leftIn(key, nodeId, now, actions))
+    return stands.length ? Object.fromEntries(stands.map((key) => [key, now[key] ?? null])) : null
+  }
 }
 
 // Whether an item can still land on the slate as it is now, and why not.

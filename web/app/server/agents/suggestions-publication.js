@@ -12,7 +12,7 @@ import { followSlate } from '../link-protection/slate-marks-meteor'
 import { resolvePresentationSlate } from '../methods/creative-slates'
 import { followReader } from '../common/outside-names-meteor'
 import { AgentSlateControls, suggestions } from './suggestions-meteor'
-import { publicAction, readerOf, shownTo, waitingPrints } from './suggestions.mjs'
+import { pageActions, readerOf, shownTo, waitingPrints } from './suggestions.mjs'
 import { suggestedForReader } from '../common/slate-for-reader.mjs'
 import { checkCopies } from '../learn/check-copy-meteor.js'
 
@@ -37,7 +37,7 @@ async function read(shareId, userId) {
     rows: [
       // mine: this subscriber's own agents (they may let those edit directly); owner: the slate is theirs (any agent).
       { _id: CONTROLS_ID, paused: controls.paused, pausedBy: controls.pausedBy, modes: editDirectly ? controls.modes : {}, modeBy: editDirectly ? controls.modeBy : {}, editDirectly, mine, owner: Boolean(userId && slate.userId === userId) },
-      ...actions.map((doc) => ({ _id: doc._id, ...publicAction(doc, access.canEdit ? { forEditor: true } : { shown: seen?.nodes ?? [] }), ...(prints.get(doc._id)?.length && { prints: prints.get(doc._id) }) })),
+      ...pageActions(actions, { canEdit: Boolean(access.canEdit), nodes: seen.nodes, all }).map((action) => ({ _id: action.actionId, ...action, ...(prints.get(action.actionId)?.length && { prints: prints.get(action.actionId) }) })),
     ],
   }
 }
