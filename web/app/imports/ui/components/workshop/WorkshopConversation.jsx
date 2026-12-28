@@ -41,7 +41,8 @@ import useChatFiles, { joined } from '../useChatFiles'
 import useAskTray from '../useAskTray'
 import useNextWords from '../useNextWords'
 import BeganTurns, { useBegan } from '../start/BeganTurns'
-import { PANE_WORDS, TALK_KEPT, askedLast, askedWhatYouDo, eitherAnswer, filesAlong, filesSent, fitWhole, keepRows, bringsBack, otherThing, saidLeft, stopsIt, typedAnswer, wholeOf, withLeftOut } from '../../../api/common/ask-pane.mjs'
+import { TALK_KEPT, talkSent } from '../../../api/common/talk-sent.mjs'
+import { PANE_WORDS, askedLast, askedWhatYouDo, eitherAnswer, filesAlong, filesSent, fitWhole, keepRows, bringsBack, otherThing, saidLeft, stopsIt, typedAnswer, wholeOf, withLeftOut } from '../../../api/common/ask-pane.mjs'
 import { fileQuestion, placesApart } from '../../../api/common/chat-files.mjs'
 import { askedFirst } from '../../../api/common/pasted.mjs'
 import { drawingReadHere, mayBeDrawingHere } from '../../../api/common/drawings-here.mjs'
@@ -177,7 +178,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const full = boards.length >= MAX_BOARDS
   const map = Boolean(model.lanes[0].station)
   const storageKey = (map ? 'slatebox-map-studio:' : 'slatebox-workshop-studio:') + Meteor.userId() + ':' + shareId
-  const keep = turns => turns.slice(-2 * TALK_KEPT).map(({ role, content, files, shownFiles, quiet, preview: shownHere, answers, batch, either, stopped, catalog, opens, adds, boards: asked, again, choices, pay, feedback, example, routed, pendingPreview, kept, agent, id, design: ofDesign, retry, signIn }) => ({ role, content: content.slice(0, map ? 800 : 1000),
+  const keep = turns => turns.slice(-2 * TALK_KEPT).map(({ role, content, files, shownFiles, quiet, preview: shownHere, answers, batch, either, stopped, catalog, opens, adds, boards: asked, again, choices, pay, feedback, example, routed, pendingPreview, kept, agent, id, design: ofDesign, retry, signIn }) => ({ role, content: role === 'user' ? content : content.slice(0, map ? 800 : 1000),
     // The files sent with it; words of the page's own (the plan's drawing), sent and never shown; the turn a preview stands in; a question
     // of Slatebox's with answers to tap (its files wait with it); a preview that has to be answered first; a stop.
     ...(Array.isArray(files) && { files: files.filter(f => typeof f?.name === 'string').slice(0, 10).map(f => ({ name: f.name.slice(0, 120), kind: String(f.kind || ''), ...(typeof f.id === 'string' && { id: f.id }) })), ...(shownFiles === true && { shownFiles: true }) }),
@@ -396,7 +397,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   async function drawOnSlate(message, { page = false, does = null, id = 'turn-' + Date.now(), files = null, revise = null } = {}) {
     const turns = []
     for (let i = 0; i + 1 < history.length; i++) {
-      if (history[i].role === 'user' && history[i + 1].role === 'assistant' && history[i].content && !history[i + 1].answers && history[i + 1].content) turns.push({ ...(history[i].files?.length && { files: true }), message: history[i].content, reply: agentHeard(history[i + 1]).slice(0, 4000) })
+      if (history[i].role === 'user' && history[i + 1].role === 'assistant' && history[i].content && !history[i + 1].answers && history[i + 1].content) turns.push({ ...(history[i].files?.length && { files: true }), message: history[i].content, reply: agentHeard(history[i + 1]) })
     }
     // Notes and steps for the slate are drawn through exec (canvasConversation.*); an interactive
     // route keeps its own methods (nativeCanvas.*).
@@ -405,7 +406,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     const seen = Object.keys(about).length ? about : null
     let before
     try { before = readNodes?.() } catch { /* Checked again on Keep by the server. */ }
-    const draft = await viaAgent(withPreview(shareId, revise, () => Meteor.callAsync(via + '.preview', shareId, message, turns.slice(-6),
+    const draft = await viaAgent(withPreview(shareId, revise, () => Meteor.callAsync(via + '.preview', shareId, message, talkSent(turns, { lost: history.length >= 2 * TALK_KEPT }),
       // The board in focus is context for nativeCanvas only: canvasConversation takes a card, lane, line or notes
       // (chat-selection.mjs validSelection) and refused { kind: 'board' } with "Reload the conversation".
       selected ? { kind: context.kind, label: selected.label.slice(0, 120) } : context?.kind === 'board' && via === 'nativeCanvas' ? { kind: 'board', label: model.title.slice(0, 120) } : null, ...(seen ? [seen] : []))))

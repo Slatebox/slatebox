@@ -37,6 +37,7 @@ import {LibraryItems} from '../../imports/api/common/models'
 import {LibraryCounters} from '../library/counters'
 import {countUse} from '../library/uses.mjs'
 import {WORDS_SAID,MESSAGE_MAX,fitsWords} from '../../imports/api/common/words-limit.mjs'
+import {LEFT_OUT,TALK_SENT,asksBack,isDone,isTalk} from '../../imports/api/common/talk-sent.mjs'
 import {draftFromFiles} from './workshops'
 import {asMeteorError,filesOfMessage,filesRefusal,messageFiles} from '../chat-files/meteor'
 
@@ -85,7 +86,7 @@ async function revised(call,{board,base,shareId,message,history,revise,id,rows=[
   const {workshop}=was.draft, map=Boolean(workshop.lanes[0]?.station)
   const attached=rows.length>0
   let next, provider='direct', told=null
-  const byAgent=files=>chatOnPreview({shareId,workshop,message,files,still:async()=>{if(digest(await resolve(shareId,call.userId))!==base) throw changed()},history:history.flatMap(turn=>[{role:'user',content:turn.message},{role:'assistant',content:turn.reply.slice(0,1200)}]).filter(turn=>turn.content.trim())})
+  const byAgent=files=>chatOnPreview({shareId,workshop,message,files,still:async()=>{if(digest(await resolve(shareId,call.userId))!==base) throw changed()},history:history.slice(-TALK_SENT).flatMap(turn=>[{role:'user',content:turn.message},{role:'assistant',content:turn.reply.slice(0,1200)}]).filter(turn=>turn.content.trim())})
   if(attached) {
     if(!(await Meteor.callAsync('workshops.account')).canGenerate) throw await filesRefusal(await Meteor.userAsync()) ?? new Meteor.Error('draft-unavailable','Slatebox cannot read files on this server.')
     try {next=await messageFiles.open(rows,call.userId,async files=>{const answer=await byAgent(files);told=files.files;return answer})}
@@ -235,7 +236,7 @@ Meteor.methods({
   // lands: the server's own word (landing), never the page's.
   'nativeCanvas.preview': holding.sealing(KEY, landsWhenEmpty(async function preview(shareId,message,history=[],selection=null,view=null,lands=false) {
     if(typeof message!=='string'||!message.trim()||!fitsWords(message,MESSAGE_MAX)) throw new Meteor.Error('invalid-turn',`Write a request of up to ${WORDS_SAID} characters.`)
-    if(!Array.isArray(history)||history.length>6||history.some(turn=>!turn || typeof turn.message!=='string' || !fitsWords(turn.message,MESSAGE_MAX) || typeof turn.reply!=='string'||turn.reply.length>4000)) throw new Meteor.Error('invalid-turn','Reload the conversation and try again.')
+    if(!isTalk(history)) throw new Meteor.Error('invalid-turn','Reload the conversation and try again.')
     if(selection!==null && (typeof selection!=='object' || !['card','lane','board'].includes(selection.kind) || typeof selection.label!=='string' || selection.label.length>120)) throw new Meteor.Error('invalid-turn','Reload the conversation and try again.')
     if(view!==null && (typeof view!=='object' || Array.isArray(view) || Object.keys(view).some(key=>!['revise','files','lands'].includes(key)) || !(view.lands===undefined || isRequestName(view.lands)) || !(view.revise===undefined || /^[A-Za-z0-9]{17}$/.test(view.revise)))) throw new Meteor.Error('invalid-turn','Reload the conversation and try again.')
     const asked=nativeRequestKind(message)
@@ -306,7 +307,9 @@ Meteor.methods({
       try {generated=businessBoardFromBrief(message)} catch(e) {throw new Meteor.Error('invalid-turn',e.message)}
     }
     if(!freeform && kind!=='board' && kind!=='component' && ai && !direct && !literalWorkshop && (attached || message.trim().length>=10 && !/[→]|->/.test(message)) && !existingDrawingRequest(board.nodes||[],message)) {
-      const tail=history.slice(-2).map(turn=>'Earlier request: '+turn.message.slice(0,120)+'\nKept: '+turn.reply.slice(0,180))
+      // what was said since the last finished piece, whole; of the two newest that are done, a line as context
+      const open=history.slice(history.findLastIndex(isDone)+1)
+      const tail=history.slice(-2).filter(turn=>!open.includes(turn)).map(turn=>'Earlier request: '+turn.message.slice(0,120)+'\nKept: '+turn.reply.slice(0,180))
       const brief=board.options?.creationBrief
       if(brief && brief!==message) tail.unshift('Original brief: '+brief.replace(/[<>]/g,'').slice(0,160))
       // After sign-in, the one line the first run keeps about this person ("Works on: shipping by a date").
@@ -315,6 +318,11 @@ Meteor.methods({
       if(works) tail.unshift(works)
       if(selection) tail.push('Selected on the canvas: the '+selection.kind+' “'+selection.label.replace(/[<>]/g,'')+'”')
       const room=MESSAGE_MAX-message.length-12
+      // (the newest first, as many as fit whole, each with what the agent asked after it: the next one may be the answer; what does not fit is said)
+      const lines=open.map(({message:theirs,reply})=>'Earlier: '+theirs+(asksBack(reply) ? '\nAsked: '+reply.slice(0,180) : ''))
+      let left=room-tail.join('\n').length-LEFT_OUT.length-2, first=lines.length
+      while(first>0 && lines[first-1].length+1<=left) {first-=1;left-=lines[first].length+1}
+      tail.push(...(first>0 || open[0]?.cut==='long' ? [LEFT_OUT] : []),...lines.slice(first))
       const prompt=tail.length && room>40 ? tail.join('\n').slice(-room)+'\nRequest: '+message : message
       generated=await draftOf(prompt,kind==='lanes'?'lanes':'map')
     }

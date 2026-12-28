@@ -1,12 +1,10 @@
 // Ask Slatebox as one conversation, the parts with no page in them: when the Tools tray under the message box is open, what a
-// typed yes or no presses while a preview waits, what is another thing to make, and how much of a talk is kept and sent.
+// typed yes or no presses while a preview waits, and what is another thing to make. How much of a talk is kept and sent: talk-sent.mjs.
+import { TALK_KEPT } from './talk-sent.mjs'
 import { MESSAGE_MAX, fitsWords } from './words-limit.mjs'
 
 /** The person's own choice for the tray, on this device: 'open' | 'closed' (browser-storage.mjs). */
 export const TRAY_KEY = 'slatebox:ask-tray'
-/** Turns kept and shown on this device, and turns sent with a message (both preview methods refuse more than six). */
-export const TALK_KEPT = 40
-export const TALK_SENT = 6
 
 const whole = (text) => String(text ?? '').trim().toLowerCase().replace(/[’]/g, "'").replace(/[\s.!?]+$/, '').replace(/,/g, '').replace(/\s+/g, ' ')
 

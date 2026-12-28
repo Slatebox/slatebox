@@ -543,6 +543,28 @@ const KEPT = {
   'on a plain slate': (reply) => localStorage.setItem('slatebox:native-chat:ada:share1', JSON.stringify([{ id: 't1', message: 'make a newsletter from this', reply, files: [FILE] }])),
   'beside boards': (reply) => localStorage.setItem('slatebox-map-studio:ada:share1', JSON.stringify([{ role: 'user', content: 'make a newsletter from this', files: [FILE] }, { role: 'assistant', content: reply }])),
 }
+// A flyer told in nine short messages, after one that is done: all nine go along, the done one does not.
+const TOLD = ['the chili cook-off', 'Saturday, October 9', '2 to 6 pm', 'Lincoln Park', '210 Elm Avenue', 'entry is $5', 'call Dana at 555-0142', 'bring a bowl', `kids eat free ${'and so does the band '.repeat(60)}until five`]
+const TALKS = {
+  'on a plain slate': (rows) => localStorage.setItem('slatebox:native-chat:ada:share1', JSON.stringify(rows.map(([message, reply], i) => ({ id: `t${i}`, message, reply })))),
+  'beside boards': (rows) => localStorage.setItem('slatebox-map-studio:ada:share1', JSON.stringify(rows.flatMap(([message, reply]) => [{ role: 'user', content: message }, { role: 'assistant', content: reply }]))),
+}
+for (const [where, View, given] of panels) {
+  test(`${where}: everything said since the last finished piece goes along with the next message, whole`, async (t) => {
+    calls.length = 0; revised.length = 0; failing = false; localStorage.clear()
+    TALKS[where]([['draw the bake sale', 'Added 3 notes: Cakes, Tea and Till.'], ...TOLD.map((said) => [said, 'Noted. What else?'])])
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    t.after(async () => { await act(async () => root.unmount()); host.remove() })
+    await act(async () => root.render(React.createElement(MemoryRouter, null, React.createElement(View, given))))
+    await settle(() => /kids eat free/.test(words()))
+    await say('draw three notes with all of that')
+    await settle(() => named('canvasConversation.preview').length === 1)
+    const [, , , history] = named('canvasConversation.preview')[0]
+    assert.deepEqual(history.map(({ message }) => message), TOLD)
+  })
+}
 for (const [where, View, given] of panels) {
   test(`${where}: the answer to a question about a file takes the file along, says what was left out, and the server is told a file is in the talk`, async (t) => {
     calls.length = 0; revised.length = 0; failing = false; localStorage.clear()

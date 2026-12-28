@@ -30,7 +30,8 @@ import useAskTray from './useAskTray'
 import BeganTurns,{useBegan} from './start/BeganTurns'
 import CloseIcon from '@mui/icons-material/Close'
 import IconButton from '@mui/material/IconButton'
-import {PANE_WORDS,TALK_KEPT,TALK_SENT,askedLast,askedWhatYouDo,eitherAnswer,filesAlong,filesSent,fitWhole,keepRows,bringsBack,otherThing,saidLeft,stopsIt,typedAnswer,wholeOf,withLeftOut} from '../../api/common/ask-pane.mjs'
+import {TALK_KEPT,talkSent} from '../../api/common/talk-sent.mjs'
+import {PANE_WORDS,askedLast,askedWhatYouDo,eitherAnswer,filesAlong,filesSent,fitWhole,keepRows,bringsBack,otherThing,saidLeft,stopsIt,typedAnswer,wholeOf,withLeftOut} from '../../api/common/ask-pane.mjs'
 import {fileQuestion,placesApart} from '../../api/common/chat-files.mjs'
 import {askedFirst} from '../../api/common/pasted.mjs'
 import {firstRunGreeting} from '../../api/common/first-slate-starters.mjs'
@@ -303,9 +304,9 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   // knows for certain ("GitHub was asked this and suggested 2 notes"), so "make notes about those"
   // has something to point at. Never the agent's own words: they were written from an outside
   // server's answer, and Slatebox's AI must not take them as its own.
-  const aiHistory=()=>history.filter(turn=>!turn.pending && !turn.failed && !turn.waiting && !turn.answers && !turn.either && turn.message).slice(-TALK_SENT)
+  const aiHistory=()=>talkSent(history.filter(turn=>!turn.pending && !turn.failed && !turn.waiting && !turn.answers && !turn.either && turn.message)
     // files: a file went with it, so what it says may be from that file (the server opens no address it was not given: exec/addresses.mjs)
-    .map(({id,message,sent,reply,agent,added,files})=>({...(files?.length && {files:true}),message:sent ?? message,reply:(agent ? agentSummary(agent.name,added) : id===draft?.turn ? previewSaid(draft) : reply).slice(0,4000)}))
+    .map(({id,message,sent,reply,agent,added,files})=>({...(files?.length && {files:true}),message:sent ?? message,reply:(agent ? agentSummary(agent.name,added) : id===draft?.turn ? previewSaid(draft) : reply)})),{lost:history.length>=TALK_KEPT})
   // An agent's own thread: the person's last messages to it and what landed (counts), for a follow-up's context.
   const agentHistory=name=>history.filter(turn=>!turn.pending && !turn.failed && turn.agent && sameAgentName(turn.agent.name,name)).slice(-3).map(({message,added})=>({message:message.slice(0,1200),...(addedOf(added) && {added:addedOf(added)})}))
   // A preview is made against the drawing as it was asked about. Once the drawing has moved on

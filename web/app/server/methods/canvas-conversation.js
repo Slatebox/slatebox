@@ -69,6 +69,7 @@ import { GUEST_AGENT_REASON } from '../../imports/api/common/guest-save.mjs'
 import { ShapeProblem } from '../shapes/shape-core.mjs'
 import { takeCanvasDraftSlot, takePageChangeSlot } from './canvas-draft-slot.mjs'
 import { WORDS_SAID, MESSAGE_MAX, fitsWords } from '../../imports/api/common/words-limit.mjs'
+import { isTalk } from '../../imports/api/common/talk-sent.mjs'
 
 // In the app, a person opens a slate by its address, which may be an invitation key; the
 // session's own rule decides access (the same rule the conversation has always used).
@@ -628,7 +629,7 @@ Meteor.methods({
   // lands: the server's own word (landing), never the page's.
   'canvasConversation.preview': held.sealing(KEY, landsWhenEmpty(async function preview(shareId, message, history = [], selection = null, view = null, lands = false) {
     if (typeof message !== 'string' || !message.trim() || !fitsWords(message, MESSAGE_MAX)) throw new Meteor.Error('invalid-turn', `Write a request of up to ${WORDS_SAID} characters.`)
-    if (!Array.isArray(history) || history.length > 6 || history.some(turn => !turn || typeof turn.message !== 'string' || !fitsWords(turn.message, MESSAGE_MAX) || typeof turn.reply !== 'string' || turn.reply.length > 4000)) throw new Meteor.Error('invalid-turn', 'Reload the conversation and try again.')
+    if (!isTalk(history)) throw new Meteor.Error('invalid-turn', 'Reload the conversation and try again.')
     if (!validSelection(selection)) throw new Meteor.Error('invalid-turn', 'Reload the conversation and try again.')
     if (view !== null && (typeof view !== 'object' || Array.isArray(view) || Object.keys(view).some(key => !['narrow', 'pageId', 'choose', 'does', 'revise', 'files', 'lands'].includes(key)) || !(view.lands === undefined || isRequestName(view.lands)) || !(view.revise === undefined || /^[A-Za-z0-9]{17}$/.test(view.revise)) || ![true, undefined].includes(view.choose) || (view.does !== undefined && !actionOf(view.does)) || !['boolean', 'undefined'].includes(typeof view.narrow) || (view.pageId !== undefined && (typeof view.pageId !== 'string' || !view.pageId || view.pageId.length > 200)))) throw new Meteor.Error('invalid-turn', 'Reload the conversation and try again.')
     // the design the start conversation planned is drawn whatever its words are about ("a flyer: play Peter Pan"); what a

@@ -3,7 +3,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { PANE_WORDS, TRAY_KEY, TALK_KEPT, TALK_SENT, askedWhatYouDo, eitherAnswer, filesAlong, filesSent, fitWhole, keepRows, otherThing, ownTray, rememberTray, saidLeft, trayOpen, typedAnswer, wholeOf, withLeftOut } from '../web/app/imports/api/common/ask-pane.mjs'
+import { PANE_WORDS, TRAY_KEY, askedWhatYouDo, eitherAnswer, filesAlong, filesSent, fitWhole, keepRows, otherThing, ownTray, rememberTray, saidLeft, trayOpen, typedAnswer, wholeOf, withLeftOut } from '../web/app/imports/api/common/ask-pane.mjs'
+import { TALK_KEPT, TALK_SENT } from '../web/app/imports/api/common/talk-sent.mjs'
 import { PLACE_WORDS, fileQuestion, placesApart } from '../web/app/imports/api/common/chat-files.mjs'
 import { BROWSER_STORAGE } from '../web/app/imports/api/common/browser-storage.mjs'
 
@@ -76,7 +77,7 @@ test('while a preview waits, words change it, unless they plainly ask for anothe
   assert.equal(otherThing('make a shorter newsletter', 'newsletter'), null, 'the same kind is the same thing, said again')
 })
 
-test('the last forty turns are kept, the last six are sent, and a full browser drops the oldest half', () => {
+test('the last forty turns are kept, the last six are always sent (talk-sent.test.mjs), and a full browser drops the oldest half', () => {
   assert.deepEqual([TALK_KEPT, TALK_SENT], [40, 6])
   const rows = Array.from({ length: 55 }, (_, i) => ({ id: i }))
   const kept = memory()

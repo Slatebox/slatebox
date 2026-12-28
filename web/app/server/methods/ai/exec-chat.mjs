@@ -3,6 +3,7 @@
 // preview limited to this slate. A program that fails, or changes nothing here, goes back to
 // the model once with the runner's error. Nothing here calls a provider or runs code itself:
 // both are passed in, so the flow is tested with a fake model and the real runner.
+import { leftOutLine } from '../../../imports/api/common/talk-sent.mjs'
 import { nativeDrawingContext } from '../../../imports/api/common/native-graph-draft.mjs'
 import { selectedNotesContext } from '../../../imports/api/common/chat-selection.mjs'
 import { selectedFacts } from '../../../imports/api/common/design/selected-facts.mjs'
@@ -52,7 +53,7 @@ export const PICTURE_CHOICE = 'You choose what this request gets. If the thing t
 
 // waiting: the preview the request is about, not yet on the slate (exec/waiting.mjs)
 export function chatPrompts({ board, shareId, message, history = [], selection = null, view = null, picture = false, designs = null, actions = null, files = null, waiting = null }) {
-  // (all that is sent of the talk, six turns at most: what was said earlier still holds)
+  // (all that is sent of the talk, talk-sent.mjs: what was said earlier still holds)
   const turns = history.flatMap((turn, i) => [
     { role: 'user', content: String(turn.message) },
     { role: 'assistant', content: String(turn.reply).slice(0, i < history.length - 2 ? 600 : 4000) },
@@ -67,7 +68,7 @@ export function chatPrompts({ board, shareId, message, history = [], selection =
       ? (notes => notes && { selected: notes })(selectedNotesContext(board, selection, selectedFacts))
       : selection && { selected: { kind: selection.kind, label: selection.label.replace(/[<>]/g, ''),
         ...(selection.kind === 'line' && typeof selection.id === 'string' && { connectorId: selection.id.replace(/[<>]/g, '').slice(0, 200) }) } }),
-    ...(view?.narrow === true && { screen: NARROW_SCREEN }), ...(picture && { pictureOrNotes: PICTURE_CHOICE }), ...(designs && (designs.settled ? { design: designLines(designs.settled) } : { newPage: designs.place })), ...(actions && { pageInView: actions.place }), ...(waiting && { waitingPreview: waiting.data }), request: message })
+    ...(view?.narrow === true && { screen: NARROW_SCREEN }), ...(picture && { pictureOrNotes: PICTURE_CHOICE }), ...(leftOutLine(history) && { earlierLeftOut: leftOutLine(history) }), ...(designs && (designs.settled ? { design: designLines(designs.settled) } : { newPage: designs.place })), ...(actions && { pageInView: actions.place }), ...(waiting && { waitingPreview: waiting.data }), request: message })
   // files attached to this message come after it, as parts of their own: words as data, pictures and PDFs as what they are
   return [...turns, { role: 'user', content: files?.parts.length ? [{ type: 'text', text: asked }, ...files.parts] : asked }]
 }

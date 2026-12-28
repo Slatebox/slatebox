@@ -1,6 +1,7 @@
 // A line of what was done beside the canvas, kept in Ask Slatebox as Slatebox's own turn: said there now when it is open, and
 // found there when it is opened next. Nothing opens by itself.
 import { mayKeepWords } from '../../../api/common/clear-browser-storage.mjs'
+import { TALK_KEPT } from '../../../api/common/talk-sent.mjs'
 
 export const TOLD = 'slatebox:told'
 /** The key a slate's kept conversation has on this device (NativeCanvasConversation.jsx). */
@@ -12,6 +13,6 @@ export function tellChat({ shareId, userId, line }) {
   if (!mayKeepWords(userId)) return
   try {
     const key = chatKey(userId, shareId), rows = JSON.parse(localStorage.getItem(key) || '[]')
-    localStorage.setItem(key, JSON.stringify([...(Array.isArray(rows) ? rows : []), turn].slice(-6)))
+    localStorage.setItem(key, JSON.stringify([...(Array.isArray(rows) ? rows : []), turn].slice(-TALK_KEPT)))
   } catch { /* a private window keeps none */ }
 }
