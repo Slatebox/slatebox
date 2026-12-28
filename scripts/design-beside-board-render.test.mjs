@@ -65,7 +65,7 @@ const { MemoryRouter } = await import('app:react-router')
 await import('../web/app/imports/ui/studioParts.js') // the studio's part is beside the page's (withStudio.mjs)
 const { default: Panel } = await import('../web/app/imports/ui/components/NativeCanvasConversation.jsx')
 const { default: BoardPanel } = await import('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx')
-const { KEEP_GONE, NOTHING_MADE } = await import('../web/app/imports/api/common/conversation-preview.mjs')
+const { KEEP_WHY, NOTHING_MADE } = await import('../web/app/imports/api/common/conversation-preview.mjs')
 const { createLaneWorkshop } = await import('slateboxjs/workshops/model')
 
 const settle = async (until) => {
@@ -130,16 +130,20 @@ for (const [where, View, given] of panels) {
     assert.equal(JSON.parse(localStorage.getItem('slatebox:ask-draft')).text, ORDERS)
   })
 
-  test(`${where}: a Keep that can never work gives the message box back`, async (t) => {
+  test(`${where}: a Keep that can never work says why, leaves the message box free, and makes it again with one press`, async (t) => {
     answers['canvasConversation.preview'] = () => drawn({ labels: ['Shop'], canvas: { nodes: [{ options: { id: 'n1', text: 'Shop', xPos: 0, yPos: 0, width: 100, height: 60 } }], links: [], changed: [] } })
     answers['canvasConversation.keep'] = () => { throw Object.assign(new Error('no'), { error: 'stale', reason: 'The drawing changed. Preview the request again.' }) }
     await open(t, View, given)
     await say(FLYER)
     await settle(() => button('Keep changes'))
     await press(button('Keep changes'))
-    await settle(() => document.body.textContent.includes(KEEP_GONE) && !box().disabled)
+    await settle(() => document.body.textContent.includes(KEEP_WHY.stale) && !box().disabled)
     assert.equal(button('Keep changes'), undefined)
-    assert.equal(box().value, FLYER)
+    assert.match(document.querySelector('[data-told]').textContent, /^Your slate changed after this preview/, 'read aloud too, and no longer that it can be kept')
+    const asked = calls.filter(([name]) => name === 'canvasConversation.preview').length
+    await press(button('Make it again'))
+    await settle(() => calls.filter(([name]) => name === 'canvasConversation.preview').length === asked + 1)
+    assert.equal(calls.filter(([name]) => name === 'canvasConversation.preview').at(-1)[2], FLYER)
   })
 }
 

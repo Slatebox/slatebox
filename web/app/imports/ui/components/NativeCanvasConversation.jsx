@@ -1261,7 +1261,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         {keys}
       </KeepRow>}
     </Box>
-    <Told>{draft ? `${previewHeading(draft)}. ${previewShownLine(draft)}` : last && !last.pending ? last.reply : ''}</Told>
+    <Told>{draft && stale ? staleSaid(stale) : draft ? `${previewHeading(draft)}. ${previewShownLine(draft)}` : last && !last.pending ? last.reply : ''}</Told>
   </ConversationPanel></>
 }
 

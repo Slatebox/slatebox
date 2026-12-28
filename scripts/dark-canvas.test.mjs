@@ -148,7 +148,9 @@ test('every surface that draws a slate follows the same rule', () => {
   assert.match(hook, /useColorScheme/)
   assert.match(hook, /themeCanvas\(/)
   // The canvas page (the share page is the same page for a reader), My slates' pictures, the presenter and a published presentation.
-  assert.match(ui('pages/Canvas.jsx'), /useCanvasTheme\(canvasRef, \(\) => \(slate\.current\?\.v2 \?\? slate\.current\)\?\.options\?\.containerStyle\)/)
+  // (a background that waits for Keep is the one the page shows meanwhile: previewGround.mjs)
+  assert.match(ui('pages/Canvas.jsx'), /useCanvasTheme\(canvasRef, \(\) => shownGround\(slate\.current\?\.v2 \?\? slate\.current\)\)/)
+  assert.match(ui('common/previewGround.mjs'), /shownGround = \(engine\) => \(engine && shown\.get\(engine\)\?\.background\) \?\? engine\?\.options\?\.containerStyle/)
   assert.match(ui('components/SnapSlate.jsx'), /useCanvasTheme\(/)
   assert.match(ui('components/presentations/PresenterFrame.jsx'), /useCanvasTheme\(/)
   assert.match(ui('components/PresentPublishedSlate.jsx'), /useCanvasTheme\(/)

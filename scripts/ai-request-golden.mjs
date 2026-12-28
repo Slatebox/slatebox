@@ -90,6 +90,8 @@ export async function recordCallSites(appRoot, { disabled = false, offFirst = fa
   }
   const stubs = {
     'meteor/meteor': { Meteor },
+    // (no preview waits here)
+    'server/exec/held-meteor': { held: { sealing: (_key, method) => method, find: () => null, bring: () => false, hold() {} } },
     'server/methods/ai/req': { default: async (opts) => { calls.push(opts); return { ...answer } } },
     'server/metering/context.mjs': { runAIAction: (_opts, fn) => fn() },
     'server/metering/context': { runAIAction: (_opts, fn) => fn() },

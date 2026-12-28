@@ -793,6 +793,7 @@ test('the server draws a planned design whatever its words are, and tells the co
     'server/exec/conversation': { TurnRefused: class extends Error {}, boardDigest: () => 'same', aiQualifies: (asked) => { qualified.push(asked); return true }, sessionPrincipal: () => ({}), sessionAuthorization: () => null, createCanvasConversation: () => ({ preview: async (asked) => { previews.push(asked); return { reply: 'Done.' } } }) },
     'server/methods/ai/exec-chat': { ChatUnavailable: class extends Error {} },
     'server/metering/context': { runAIAction: (_opts, run) => run(), markNothingMade() {} },
+    'server/exec/held-meteor': { held: { sealing: (_key, method) => method, find: () => null, bring: () => false, hold() {} } },
     // designs made in steps are off, as they are until an administrator opens them
     'server/design/meteor': { startDesign: async () => null, designRuns: { kept: async () => null } },
     'server/methods/ai/ai-settings': { surfaceOffFor: async () => null },

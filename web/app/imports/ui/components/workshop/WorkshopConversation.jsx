@@ -1428,7 +1428,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       {/* (the answers to "Keep this first?" are its keys while that is asked) */}
       {waits && (stale || drawingStale || !last?.either) && <KeepRow check={waits.check} note={drawingNext ? REDRAWING_WORDS : ''} label={preview?.override && !drawing ? 'Move anyway or cancel' : undefined}>{waits.actions}</KeepRow>}
     </Box>
-    <Told>{waits ? drawing ? `${drawingHeading(drawing)}. ${previewShownLine(drawing)}` : last?.content ?? '' : last?.role === 'assistant' ? last.content : ''}</Told>
+    <Told>{waits ? drawing ? drawingStale ? KEEP_WHY[drawingStale] : `${drawingHeading(drawing)}. ${previewShownLine(drawing)}` : last?.content ?? '' : last?.role === 'assistant' ? last.content : ''}</Told>
   </ConversationPanel></>
 }
 
