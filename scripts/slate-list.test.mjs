@@ -114,3 +114,22 @@ test('slate-created-001: a Date becomes milliseconds, a missing time comes from 
   // Run again (every boot): nothing more to do but the slate with no first revision.
   assert.deepEqual(await normalizeSlateCreated({ slates, events, log: {} }), { converted: 0, backfilled: 0, unknown: 1 })
 })
+
+test('with 3D switched off, 3d is no kind to list by: not described, and refused like any word that is none', async () => {
+  const was = process.env.SLATEBOX_3D
+  try {
+    for (const [word, there] of [['0', false], ['1', true]]) {
+      process.env.SLATEBOX_3D = word
+      const registry = createAppRegistry({ deps: { loadUser: async () => ({ _id: 'owner' }), appOrigin: () => 'https://app.example', listSlates: async () => [] } })
+      const { kinds, notKinds } = registry.get('slates.list').input.properties
+      assert.deepEqual([kinds, notKinds].map(({ description }) => /\b3d\b/i.test(description)), [there, there])
+      assert.match(kinds.description, /import \(an imported diagram\), (3d, )?recipe \(kept/)
+      const asked = registry.run(agent, 'slates.list', { kinds: '3d' })
+      if (there) assert.deepEqual((await asked).body.slates, [])
+      else await assert.rejects(asked, (error) => error.status === 400 && error.details?.field === 'kinds')
+    }
+  } finally {
+    if (was === undefined) delete process.env.SLATEBOX_3D
+    else process.env.SLATEBOX_3D = was
+  }
+})

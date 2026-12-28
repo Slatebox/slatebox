@@ -13,10 +13,13 @@
 //   none of these          plain
 //   who can open it        private, unlisted, public
 //
+// On a server with 3D switched off (solids/flag.mjs) no list says 3d and none is filtered by it; the mark keeps it.
+//
 // The first group is stored on the slate as one short text (kindMark, "1:design,3d"), written with every save and worked
 // out for a slate saved before there was one (server/slate-kinds). The number is the rules': change what a kind means and
 // raise it, and every slate is worked out again as it is listed.
 import { isCourseSlate } from './course-slates.mjs'
+import { solidsHere } from './solids/flag.mjs'
 import { SOLID_NOTE_OPTIONS } from './solids/note-options.mjs'
 
 export const KIND_RULES = 1
@@ -97,19 +100,21 @@ export function markAfter(current, set) {
 /** 'private' | 'unlisted' | 'public', as a card says it (slateVisibility.mjs). */
 export const visibilityTag = (options) => (options?.isPublic ? 'public' : options?.isUnlisted ? 'unlisted' : 'private')
 
+const isShown = (tag) => tag !== '3d' || solidsHere()
+
 /**
  * Every tag of a slate: its own kinds, with what is beside it.
  * beside: { presentation: boolean, recipes: [recipe ids] }. → ['design', 'recipe', 'recipe:github-architecture', …, 'private']
  */
 export function tagsOf(kinds, { presentation = false, recipes = [], options } = {}) {
-  const tags = [...kinds, ...(presentation ? ['presentation'] : []), ...(recipes.length ? ['recipe', ...recipes.map((id) => `recipe:${id}`)] : [])]
+  const tags = [...kinds.filter(isShown), ...(presentation ? ['presentation'] : []), ...(recipes.length ? ['recipe', ...recipes.map((id) => `recipe:${id}`)] : [])]
   return [...(tags.length ? tags : ['plain']), visibilityTag(options)]
 }
 
 // ---------- what a person chose ----------
 
 const RECIPE_TAG = /^recipe:[a-z0-9-]{1,64}$/
-export const isTag = (tag) => typeof tag === 'string' && (KINDS.includes(tag) || VISIBILITIES.includes(tag) || RECIPE_TAG.test(tag))
+export const isTag = (tag) => typeof tag === 'string' && ((KINDS.includes(tag) && isShown(tag)) || VISIBILITIES.includes(tag) || RECIPE_TAG.test(tag))
 /** The most tags one list is filtered by, each way. */
 export const TAGS_MOST = 20
 

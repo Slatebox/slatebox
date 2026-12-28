@@ -361,13 +361,19 @@ export const microsoftImportGate = (on) => {
 // solids: whether the schemas describe 3D (note key solid, slate key space3d); on unless the
 // operator said no (imports/api/common/solids/flag.mjs), read once, as the registry is built. Off, a plan that sets
 // either is refused with solids_off (slate-operations.mjs), and solids.check, solids.picture and solids.export are not in
-// the registry at all, so no contract, client or description says a word of them. Nor do the two prompts of 3D.
+// the registry at all, so no contract, client or description says a word of them. Nor do the two prompts of 3D, nor the
+// kind of slate a list is asked for (slates.list, slate-kinds.mjs).
 // sound: whether a presentation can have music and transition sounds (SLATEBOX_PRESENTATION_SOUND or settings.presentationSound.on), the
 // same way: off, presentations.getSound, setSound and soundPart are not in the registry.
 const withoutSolidPrompts = (action) => {
   const names = Object.entries(action.input?.properties ?? {}).filter(([, { enum: list } = {}]) => list?.some((id) => SOLID_PROMPT_IDS.includes(id)))
   if (!names.length) return action
   const properties = { ...action.input.properties, ...Object.fromEntries(names.map(([name, schema]) => [name, { ...schema, enum: schema.enum.filter((id) => !SOLID_PROMPT_IDS.includes(id)) }])) }
+  return Object.freeze({ ...action, input: { ...action.input, properties } })
+}
+const withoutSolidKind = (action) => {
+  if (action.id !== 'slates.list') return action
+  const properties = Object.fromEntries(Object.entries(action.input.properties).map(([name, schema]) => [name, schema.description ? { ...schema, description: schema.description.replace(' 3d,', '') } : schema]))
   return Object.freeze({ ...action, input: { ...action.input, properties } })
 }
 // photoLinks: whether photoLinks.* (photos added through a link, without an account) run here, the same way; by default
@@ -388,5 +394,5 @@ export const sharedLinksGate = (on) => {
 export const createAppRegistry = ({ extraActions = [], infographics, rooms, microsoftImport, solids = solidsHere(), design, photoLinks, sharedLinks, sound = soundHere(), ...options } = {}) => {
   const served = sound ? actions : actions.filter((action) => !soundActions.includes(action))
   const gates = [infographicsGate(infographics), roomsGate(rooms), microsoftImportGate(microsoftImport), studioGate(design), photoLinksGate(photoLinks), sharedLinksGate(sharedLinks)]
-  return createRegistry({ actions: [...(solids ? [...served, ...solidActions, presentationsLift] : served.map(withoutSolidPrompts)), ...extraActions], components: slateComponentsFor({ solids, design: typeof design === 'function' ? design() : design ?? designHere() }), scopes: API_TOKEN_SCOPES, auditSpecs: ACTION_AUDIT, gate: (action, call) => gates.reduce((off, gate) => off || gate(action, call), null), ...options })
+  return createRegistry({ actions: [...(solids ? [...served, ...solidActions, presentationsLift] : served.map(withoutSolidPrompts).map(withoutSolidKind)), ...extraActions], components: slateComponentsFor({ solids, design: typeof design === 'function' ? design() : design ?? designHere() }), scopes: API_TOKEN_SCOPES, auditSpecs: ACTION_AUDIT, gate: (action, call) => gates.reduce((off, gate) => off || gate(action, call), null), ...options })
 }

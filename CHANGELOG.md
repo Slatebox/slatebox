@@ -275,6 +275,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Edit on a diagram link works when an answer gets lost.** The page asks for what it needs again instead of starting over.
 - **The page says when a slate is not live.** Some networks let Slatebox through but block its live connection. The page now tells you
   that changes others make are not reaching it.
+- **With 3D turned off on your own server, no list of slates says it.** My slates still showed the 3D tag and offered to filter by it. A slate
+  made in 3D keeps its values, and the tag is back when 3D is.
 
 #### Security
 

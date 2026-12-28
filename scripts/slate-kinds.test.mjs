@@ -127,6 +127,32 @@ test('only tags that tell slates apart are shown', () => {
   assert.deepEqual(usefulTags([], 0, { only: ['design'], not: ['recipe:x'] }), [{ id: 'design', label: 'Designs', count: 0 }, { id: 'recipe:x', label: 'A recipe', count: 0 }], 'and one with nothing left under it')
 })
 
+test('with 3D switched off on the server no list says it or filters by it, and what the slates keep stays', async () => {
+  const solid = slate({ _id: 's1', shareId: 's1', userId: 'ana', nodes: [note({ solidDepth: 40 })] })
+  const both = slate({ _id: 's2', shareId: 's2', userId: 'ana', nodes: [note({ solidDepth: 40, page: { w: 1 } })] })
+  const slates = collection([solid, both]), presentations = collection([])
+  const kinds = createSlateKinds({ slates, presentations })
+  const ask = (choice) => kinds.pick({ query: { userId: 'ana' }, userId: 'ana', ...choice }).then(({ ids }) => ids.sort())
+  const was = process.env.SLATEBOX_3D
+  try {
+    process.env.SLATEBOX_3D = '0'
+    const { tags, total } = await kinds.tags({ query: { userId: 'ana' }, userId: 'ana' })
+    assert.deepEqual([tags.map(({ id, count }) => `${id} ${count}`).sort(), total], [['design 1', 'plain 1', 'private 2'], 2])
+    assert.deepEqual((await kinds.forCards([solid, both], 'ana')).map((one) => one.kinds.map(({ id }) => id)), [[], ['design']])
+    // an address from before, or one somebody sent: the tag it names is not there, so it hides and shows nothing
+    assert.deepEqual(readListAddress('?tags=3d,design&not=3d'), { only: ['design'], not: [], words: '', page: 1 })
+    assert.deepEqual([await ask({ only: ['3d'] }), await ask({ not: ['3d'] })], [['s1', 's2'], ['s1', 's2']])
+    // what is stored says it all the same: a save and a list with 3D off take nothing away
+    assert.deepEqual((await slates.find({}).toArray()).map((row) => row.kindMark).sort(), [`${KIND_RULES}:3d`, `${KIND_RULES}:design,3d`])
+    assert.equal(kindMark(solid), `${KIND_RULES}:3d`)
+    process.env.SLATEBOX_3D = '1'
+    assert.deepEqual([await ask({ only: ['3d'] }), await ask({ not: ['3d'] })], [['s1', 's2'], []])
+  } finally {
+    if (was === undefined) delete process.env.SLATEBOX_3D
+    else process.env.SLATEBOX_3D = was
+  }
+})
+
 test('a tag on a card: only that kind, the rest of the choice kept; pressed again, off', () => {
   const choice = { only: ['design', 'private'], not: ['3d'] }
   assert.deepEqual(pressCardTag(choice, 'board'), { only: ['private', 'board'], not: ['3d'] })
