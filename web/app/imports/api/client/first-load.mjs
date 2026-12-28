@@ -63,12 +63,13 @@ export function prefetchSlateChunks(mod, chunks = SLATE_CHUNKS) {
 /**
  * Whose turn it is on the start page's line. Meteor answers imports in the order they were asked for, so whatever the page
  * still asks for after the canvas waits for all of the canvas (6.5 s on a slow phone, 2026-12-28). `stands()`: the page is
- * drawn and has asked for its own parts, or a slate is wanted now, or another page is coming. `slate`: the canvas's files.
+ * drawn and has asked for its own parts, or a slate is wanted now, or another page is coming. `slate`: the canvas's files (true),
+ * or false where no start page asked for them.
  */
 export function startLine({ limit = 6000, wait = (go, ms) => setTimeout(go, ms) } = {}) {
-  let stands, slate = Promise.resolve()
+  let stands, slate = Promise.resolve(false)
   const stood = new Promise((resolve) => { stands = () => resolve() })
-  return { stands, stood: () => Promise.race([stood, new Promise((resolve) => { wait(resolve, limit) })]), keep: (files) => { slate = Promise.resolve(files).catch(() => {}); return slate }, slate: () => slate }
+  return { stands, stood: () => Promise.race([stood, new Promise((resolve) => { wait(resolve, limit) })]), keep: (files) => { slate = Promise.resolve(files).then(() => true, () => true); return slate }, slate: () => slate }
 }
 export const startPage = startLine()
 
@@ -86,16 +87,17 @@ const servedQuestion = (doc) => { const el = doc?.getElementById?.('sb-new'); re
  * press in that form is not for the chunk); on
  * the library, an item's page or /courses (served with their words in the HTML, page-drawn.mjs), when the browser is
  * next idle after the app has drawn that page itself; or after `wait` ms without either, or at the person's first key
- * or pointer press, whichever comes first.
+ * or pointer press, whichever comes first (`press: false`: no press counts, since the one that opens a slate would put the
+ * chunk before that slate's own later files).
  * @param {Window} win
  * @param {() => void} run
  */
-export function afterFirstSlate(win, run, { wait = 15000, every = 250, idleTimeout = 3000, notes = 50, settle = 6000, courseQuiet = COURSE_QUIET_MS, authQuiet = AUTH_QUIET_MS } = {}) {
+export function afterFirstSlate(win, run, { wait = 15000, every = 250, idleTimeout = 3000, notes = 50, settle = 6000, courseQuiet = COURSE_QUIET_MS, authQuiet = AUTH_QUIET_MS, press = true } = {}) {
   let done = false
   let timer = null
   const presses = ['keydown', 'pointerdown']
   // (typing or pressing on the page the server painted is no reason to fetch it: it would keep the app from coming)
-  const early = () => { if (!servedQuestion(win.document)) go() }
+  const early = () => { if (press && !servedQuestion(win.document)) go() }
   const cleanup = () => {
     if (timer !== null) win.clearTimeout(timer)
     for (const type of presses) win.removeEventListener?.(type, early, true)

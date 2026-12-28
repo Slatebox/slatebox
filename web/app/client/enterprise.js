@@ -19,7 +19,8 @@ Meteor.startup(() => {
     console.warn('[enterprise]', error)
   )
   // Where it is locked nothing is fetched, so the slots settle at once. On the start page the canvas follows the page itself,
-  // and this chunk stays behind the canvas, or a first slate would wait for both (first-load.mjs startLine).
+  // and this chunk stays behind the canvas, and behind the slate somebody opens meanwhile: that one's own later imports
+  // would wait for this chunk (first-load.mjs startLine).
   if (!enterpriseState(Meteor.settings).unlocked) load()
-  else afterFirstSlate(window, () => startPage.slate().then(load))
+  else afterFirstSlate(window, () => startPage.slate().then((came) => (came ? afterFirstSlate(window, load, { press: false }) : load())))
 })

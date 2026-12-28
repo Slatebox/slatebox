@@ -344,7 +344,7 @@ test('the start page\'s own files come first and alone; the canvas once the page
       const line = startLine({ limit: 6000, wait: (go, ms) => limits.push([go, ms]) })
       startPageFirst((ids) => { asked.push(...ids); return new Promise((resolve, reject) => { done = { resolve, reject }[end] }) }, () => { asked.push('canvas'); return new Promise((resolve) => { here = resolve }) }, line)
       // the enterprise chunk (client/enterprise.js), asked for while the canvas is not here
-      line.slate().then(() => asked.push('enterprise'))
+      line.slate().then((came) => asked.push(came && 'enterprise'))
       await turn()
       assert.deepEqual(asked, [...START_CHUNKS])
       done(new Error('offline'))
@@ -366,11 +366,11 @@ test('the start page\'s own files come first and alone; the canvas once the page
   await startPageFirst(() => Promise.resolve(), () => asked.push('canvas'), line)
   assert.deepEqual(asked, ['canvas'])
   // no start page here (a slate's own address): nothing to wait for
-  await startLine().slate()
+  assert.equal(await startLine().slate(), false)
   const read = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
   assert.match(read('client/canvas-prefetch.js'), /startPageFirst\(\(ids\) => prefetchSlateChunks\(module, ids\), canvas\)/)
   assert.match(read('client/canvas-prefetch.js'), /return prefetchSlateChunks\(module, SLATE_CHUNKS\)/)
-  assert.match(read('client/enterprise.js'), /afterFirstSlate\(window, \(\) => startPage\.slate\(\)\.then\(load\)\)/)
+  assert.match(read('client/enterprise.js'), /afterFirstSlate\(window, \(\) => startPage\.slate\(\)\.then\(\(came\) => \(came \? afterFirstSlate\(window, load, \{ press: false \}\) : load\(\)\)\)\)/)
   assert.match(read('client/main.jsx'), /if \(!account\.loading && route !== 'first'\) startPage\.stands\(\)/)
   assert.match(read('imports/ui/components/make/DoorPage.jsx'), /useEffect\(\(\) => \{ if \(drawn\) startPage\.stands\(\) \}, \[drawn\]\)/)
   assert.match(read('imports/ui/pages/FirstSlate.jsx'), /async function create\(answer\) \{\n\s+startPage\.stands\(\)/)

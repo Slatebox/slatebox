@@ -665,6 +665,31 @@ test('a first visit on / (going to /new) waits for the job picker like /new; / f
   assert.equal(mineRuns, 1, 'My slates for someone signed in, as before')
 })
 
+test('the start page\'s canvas is here: a press there opens a slate, and the chunk waits until that slate has drawn', () => {
+  for (const drawn of [true, false]) {
+    const win = fakeWindow('/new')
+    let runs = 0
+    afterFirstSlate(win, () => runs++, { press: false })
+    win.press('pointerdown')
+    win.press('keydown')
+    win.location.pathname = '/canvas/abc'
+    win.advance(3000)
+    assert.equal(runs, 0, 'the slate asks for its own later files first')
+    if (drawn) { win.drawn = true; win.advance(300) } else win.advance(12500)
+    win.restore()
+    assert.equal(runs, 1, drawn ? 'the slate stands' : 'the wait ends it')
+    assert.equal(win.listening(), 0)
+  }
+  // still looking at the start page: its own card needs the chunk, no press asked for
+  const win = fakeWindow('/new')
+  let runs = 0
+  afterFirstSlate(win, () => runs++, { press: false })
+  win.picker = true
+  win.advance(300)
+  win.restore()
+  assert.equal(runs, 1)
+})
+
 test('a key or a click before the slate draws loads it at once; without a slate it loads after the wait', () => {
   const pressed = fakeWindow('/canvas/abc')
   let runs = 0
@@ -939,7 +964,7 @@ test('budget: it fails a page whose words wait for the app, sit under the splash
 
 test('client/enterprise.js defers only where enterprise code is unlocked', () => {
   const loader = read('client/enterprise.js')
-  assert.match(loader, /if \(!enterpriseState\(Meteor\.settings\)\.unlocked\) load\(\)\s+else afterFirstSlate\(window, \(\) => startPage\.slate\(\)\.then\(load\)\)/)
+  assert.match(loader, /if \(!enterpriseState\(Meteor\.settings\)\.unlocked\) load\(\)\s+else afterFirstSlate\(window, \(\) => startPage\.slate\(\)\.then\(\(came\) => \(came \? afterFirstSlate\(window, load, \{ press: false \}\) : load\(\)\)\)\)/)
 })
 
 // ---------- An infographic slate is an ordinary slate: no listener; Facts and sources loads when first opened ----------

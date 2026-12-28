@@ -2,7 +2,8 @@
 // arrived from a page that holds nobody else's content — our marketing site, docs or blog (they use such links as
 // one-click buttons and that should stay quick), or a self-hosted server's own marketing address. From anywhere else,
 // or from an app or a chat that opens the link with no referrer, the words stand in the box and wait for one click
-// (like /new?say=). A guest is treated the same — this goes by where the load came from, never by who. Pure
+// (like /new?say=, whose words start at once from slatebox.com itself alone: server/first-load/new-shell.mjs ownVisit).
+// A guest is treated the same — this goes by where the load came from, never by who. Pure
 // (scripts/from-our-pages.test.mjs).
 //
 // The app's OWN address (app./test.slatebox.com, or a self-host's app address) is NOT trusted as a sender: it serves
@@ -15,8 +16,8 @@
 // trusted, even when the page is open at a different address (a slatebox.team tunnel, say).
 //
 // INVARIANT for every address listed here: a page on it must NEVER turn another person's text into a link. These
-// origins are trusted to auto-run a #brief, so the moment one of them renders user-authored text as a working link, a
-// stranger could plant a /new#brief=… link on a trusted page. The live site keeps to this today — library/gallery/
+// origins are trusted to auto-run a #brief (and slatebox.com to start ?say= words), so the moment one of them renders
+// user-authored text as a working link, a stranger could plant a /new#brief=… or /new?say=… link on a trusted page. The live site keeps to this today — library/gallery/
 // course pages escape people's titles, summaries and steps as plain text, and links are built only from our own paths
 // and item slugs; the Markdown link writer is used only for the blog and changelog, which are our own words (verified
 // against release bdcdc953). Keep it so, or drop the offending subpath/subdomain from this list.

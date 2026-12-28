@@ -244,6 +244,9 @@ test('the empty slate asks the same question, and Ask Slatebox asks what a desig
   expect(await page.getByText('What should we make?').locator('visible=true').count()).toBe(1)
   if (await card.isVisible()) await card.locator('[data-make="invitation"]').click()
   else await pane.locator('[data-make="invitation"]').click()
+  // the conversation asks what the invitation is for; the designs stand behind their own answer
+  await expect(page.locator('[data-goal-asked="invitation"]')).toBeVisible({ timeout: 30000 })
+  await page.locator('[data-make-show]').click()
   const asked = page.locator('[data-make-asked="invitation"]')
   await expect(asked).toBeVisible({ timeout: 30000 })
   await expect(asked.locator('[data-make-starter]').first()).toBeEnabled({ timeout: 20000 })

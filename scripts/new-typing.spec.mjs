@@ -249,8 +249,12 @@ test('nothing on the page moves when the app takes over: the box stays where it 
       window.__shifts = 0
       new PerformanceObserver((list) => { for (const entry of list.getEntries()) if (!entry.hadRecentInput) window.__shifts += entry.value }).observe({ type: 'layout-shift', buffered: true })
     })
-    // the box a person sees: the served input itself, and around the app's text area the field's box (its words sit inside its padding)
-    const where = (sel) => page.evaluate((s) => { const el = [...document.querySelectorAll(s)].find((one) => one.offsetParent !== null); const r = (el?.closest('.MuiInputBase-root') ?? el)?.getBoundingClientRect(); return r && [Math.round(r.x), Math.round(r.y), Math.round(r.width)] }, sel)
+    // the box a person sees: where "What should we make?" is asked, the whole form on both pages (its paperclip and its button
+    // with it), to the pixel; on the page of jobs the served input, and around the app's text area the field's box
+    const where = (sel) => page.evaluate((s) => {
+      const el = [...document.querySelectorAll(s)].find((one) => one.offsetParent !== null), box = (one) => { const r = one?.getBoundingClientRect(); return r && [Math.round(r.x), Math.round(r.y), Math.round(r.width)] }
+      return { form: box(el?.closest('form')), field: box(el?.closest('.MuiInputBase-root') ?? el), door: Boolean(document.querySelector('[data-make-tiles]')) }
+    }, sel)
     const before = await where(shellInput)
     await press(page)
     await page.keyboard.type(SENTENCE, { delay: KEY_DELAY })
@@ -258,8 +262,9 @@ test('nothing on the page moves when the app takes over: the box stays where it 
     await page.waitForTimeout(600)
     const after = await where(appBox)
     const shifts = await page.evaluate(() => window.__shifts)
-    expect(before, 'the served box was there').toBeTruthy()
-    expect(after.map((n, i) => Math.abs(n - before[i]) <= 2), JSON.stringify({ phone, before, after })).toEqual([true, true, true])
+    const part = after.door ? 'form' : 'field', most = after.door ? 1 : 2
+    expect(before[part], 'the served box was there').toBeTruthy()
+    expect(after[part].map((n, i) => Math.abs(n - before[part][i]) <= most), JSON.stringify({ phone, before, after })).toEqual([true, true, true])
     expect(shifts, 'layout shift').toBeLessThan(0.01)
     await context.close()
   }
