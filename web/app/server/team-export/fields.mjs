@@ -69,6 +69,8 @@ const OURS = {
     'previewHid',
     // what this server knows of its own pages and saves: a room's clock, and the sizes an older page took away
     'roomTime', 'solidGone',
+    // what kinds of slate it is, worked out from it again as it is saved here (slate-save-core.mjs)
+    'kindMark',
     // no pictures are looked for by its words unasked (import-core.mjs keeps it as this server does)
     'pictureSearch']),
   options: new Set(['id', 'shareId', 'userId', 'orgId', 'isPrivate', 'isPublic', 'isUnlisted', 'searchName', 'searchText', 'searchDescription', 'accessKey', 'url_name', 'urlName',

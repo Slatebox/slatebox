@@ -27,7 +27,19 @@ export const SLATE_ACCESS_KEY_INDEX = Object.freeze({ key: Object.freeze({ acces
 // record holds up to 8 MB of frozen slate, so reading them all for one name is not an option.
 export const ATTESTATION_REVIEWER_INDEX = Object.freeze({ key: Object.freeze({ 'reviewer.userId': 1 }), name: 'attestations_reviewer' })
 
+// A person's own slates as My slates lists and filters them (server/slate-kinds): the latest saved first, with everything a
+// tag is told by in the index itself, so counting the tags of 5,000 slates reads no slate. Every field a list row is asked
+// for there has to stand here, or each row is read from its slate again.
+export const SLATE_KINDS_INDEX = Object.freeze({
+  key: Object.freeze({ userId: 1, lastSaved: -1, kindMark: 1, 'options.isPublic': 1, 'options.isUnlisted': 1, 'options.isPrivate': 1, projectId: 1, shareId: 1, _id: 1 }),
+  name: 'slates_own_kinds',
+})
+// Which of those slates have a presentation: the reader's own saved one, or one that is published. Read from the index too.
+export const PRESENTATION_SLATE_INDEX = Object.freeze({ key: Object.freeze({ slateShareId: 1, userId: 1, isPublished: 1 }), name: 'presentations_of_slate' })
+
 export default [
+  ['slates', SLATE_KINDS_INDEX.key, { name: SLATE_KINDS_INDEX.name }],
+  ['slatePresentations', PRESENTATION_SLATE_INDEX.key, { name: PRESENTATION_SLATE_INDEX.name }],
   ['slates', SLATE_URL_NAME_INDEX.key, { name: SLATE_URL_NAME_INDEX.name, sparse: true }],
   ['slates', SLATE_OPTIONS_ID_INDEX.key, { name: SLATE_OPTIONS_ID_INDEX.name }],
   ['slateAccess', SLATE_ACCESS_SLATE_INDEX.key, { name: SLATE_ACCESS_SLATE_INDEX.name }],

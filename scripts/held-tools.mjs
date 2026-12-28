@@ -40,6 +40,7 @@ export const HELD_TOOLS = Object.freeze([
 // The methods whose listed tool keeps an old sentence for the same wait (HELD_WORDS, web/app/server/actions/agent-surface.mjs).
 export const HELD_SENTENCES = Object.freeze([
   'slates.updateSettings', // it named security.set for who can see a slate, which is a threat model's
+  'slates.list', // it has no word of kinds and notKinds, which wait
   'cards.bind', // it did not say whose connection a card's moves use
   'classes.removeStudent', // it did not say that a whole class is ended by its teacher alone
 ])

@@ -11,7 +11,7 @@ export const FIND_WORDS = Object.freeze({
   'slates.importMermaid': 'flowchart flow chart diagram mind map mindmap org chart gantt sequence kanban timeline paste code convert editable',
   'slates.get': 'read open look canvas whiteboard board contents notes what is on it',
   'slates.view': 'see look picture preview canvas whiteboard board',
-  'slates.list': 'my boards whiteboards canvases find search recent which',
+  'slates.list': 'my boards whiteboards canvases find search recent which filter kind',
   'slates.copy': 'duplicate clone copy board whiteboard',
   'slates.undo': 'take back revert reverse mistake',
   'slates.redo': 'put back again',

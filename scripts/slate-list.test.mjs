@@ -57,6 +57,23 @@ test('slates.list passes sort to the store, refuses any other sort, and lists cr
   assert.deepEqual(output.created.type, ['string', 'null'])
 })
 
+test('slates.list: kinds and notKinds reach the store as tags; a word that is no kind, or one in both, is refused and lists nothing', async () => {
+  const asked = []
+  const registry = createAppRegistry({ deps: { loadUser: async () => ({ _id: 'owner' }), appOrigin: () => 'https://app.example', listSlates: async (query) => { asked.push(query); return [] } } })
+  const list = (input) => registry.run(agent, 'slates.list', input)
+  await list({ kinds: 'design, 3D ,design', notKinds: 'recipe:github-architecture' })
+  assert.deepEqual([asked.at(-1).only, asked.at(-1).not], [['design', '3d'], ['recipe:github-architecture']])
+  await list({ notKinds: 'private' })
+  assert.deepEqual([asked.at(-1).only, asked.at(-1).not], [[], ['private']])
+  await list({})
+  assert.equal('only' in asked.at(-1) || 'not' in asked.at(-1), false, 'none asked: the list as it always was')
+  const before = asked.length
+  for (const [input, field] of [[{ kinds: 'desing' }, 'kinds'], [{ notKinds: 'design, sketch' }, 'notKinds'], [{ kinds: 'design', notKinds: 'design' }, 'notKinds']]) {
+    await assert.rejects(list(input), (error) => error.status === 400 && error.details?.field === field, JSON.stringify(input))
+  }
+  assert.equal(asked.length, before, 'nothing was listed')
+})
+
 // Raw collections, in memory: the find / findOne / updateOne the migration uses.
 function memoryRaw(rows) {
   const holds = (doc, q) => Object.entries(q).every(([key, want]) => {

@@ -6,9 +6,10 @@
 // it after its quiet time. Where no enterprise code runs, nothing listens.
 // And whether a slate opens for anyone with its link (Living architecture of a public repository:
 // enterprise/server/recipes/public-view.mjs): the project-access rule asks when nobody shared the project.
+// And which slates recipes keep, for the tags of a list of slates (server/slate-kinds).
 import { notKnown } from './common/known-answer.mjs'
 
-let hooks = { ownerLostAccess: async () => null, slateSaved: async () => 0, publicView: async () => null }
+let hooks = { ownerLostAccess: async () => null, slateSaved: async () => 0, publicView: async () => null, keptSlates: async () => [] }
 // Synced work cards (enterprise/server/synced-cards) hear of every save too: a card moved on a board
 // whose cards are bound to issues outside Slatebox is sent there a few seconds later.
 let syncedCardsSaved = async () => false
@@ -34,6 +35,15 @@ export const recipeHooks = Object.freeze({
     } catch (error) {
       console.warn('[recipes] publicView failed', error?.message)
       return notKnown(error, null)
+    }
+  },
+  /** What recipes keep in these projects, or for this person: [{ slateId, recipeId, label }]. A failure names none. */
+  keptSlates: async (asked) => {
+    try {
+      return (await hooks.keptSlates(asked)) || []
+    } catch (error) {
+      console.warn('[recipes] keptSlates failed', error?.message)
+      return []
     }
   },
   /** A slate was saved: { shareId, actor }. Never awaited by a save, never fails one. */

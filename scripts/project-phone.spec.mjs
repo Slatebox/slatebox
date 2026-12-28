@@ -102,6 +102,8 @@ const cutOff = (page, inside = 'main') => page.evaluate((where) => {
   const bad = []
   for (const el of [root, ...root.querySelectorAll('*')]) {
     const style = getComputedStyle(el)
+    // (the row of tags is the one part to swipe along, 2026-12-28; the arrow beside it shows them all at once)
+    if (el.closest('[data-slate-tags-row]')) continue
     if (['auto', 'scroll'].includes(style.overflowX) && el.scrollWidth > el.clientWidth + 1) bad.push(`${el.tagName} ${el.className} scrolls sideways: ${el.scrollWidth} in ${el.clientWidth}`)
     if (el === root) continue
     const at = el.getBoundingClientRect()
@@ -486,7 +488,8 @@ for (const [who, guest] of [['a guest', true], ['someone signed in who is not a 
     // the second page stays in the folder
     await page.getByRole('button', { name: 'Go to page 2' }).click()
     await expect(page.getByText('Lab 13', { exact: true })).toBeVisible()
-    expect(place(page)).toBe(`/projects/drive/labs?p=${KEY}`)
+    // (the page is in the address since 2026-12-28, after the key: a reload stays on it)
+    expect(place(page)).toBe(`/projects/drive/labs?p=${KEY}&page=2`)
     await page.getByRole('button', { name: 'Go to page 1' }).click()
     await expect(page.getByText('Lab 1', { exact: true })).toBeVisible()
     // a slate opens with the key, and Back is the folder again
@@ -510,10 +513,11 @@ for (const [who, guest] of [['a guest', true], ['someone signed in who is not a 
     // every list of slates named the key, and it went nowhere else (projects.get is asked once more without it: what they may
     // do of their own accord)
     const all = await page.evaluate(() => window.asked)
-    expect(all.filter(([method, input]) => method === 'slates.open' && input.linkKey !== KEY)).toEqual([])
+    // (slates.kinds, the list's tags, since 2026-12-28: read by the same key, checked as the list is)
+    expect(all.filter(([method, input]) => ['slates.open', 'slates.kinds'].includes(method) && input.linkKey !== KEY)).toEqual([])
     // nothing on the page changes the project for them
     await expect(page.locator(CHANGES)).toHaveCount(0)
-    expect(all.filter(([method, input]) => !['projects.get', 'slates.open'].includes(method) && JSON.stringify(input ?? null).includes(KEY))).toEqual([])
+    expect(all.filter(([method, input]) => !['projects.get', 'slates.open', 'slates.kinds'].includes(method) && JSON.stringify(input ?? null).includes(KEY))).toEqual([])
   })
 }
 
@@ -562,3 +566,33 @@ test('a member of the project gets no key in the address', async ({ browser }) =
   await goTo(page, 1440, 'Labs')
   await expect(page).toHaveURL(`${ORIGIN}/projects/drive/labs`)
 })
+
+// The tags over a project's slates (2026-12-28, slates-list.spec.mjs): under its toolbar, asked for with the link's key, and
+// what is chosen goes no further than the folder it was chosen in.
+for (const width of [1440, 390]) {
+  test(`${width}px: the tags over a project's slates`, async ({ browser }) => {
+    const tags = [{ id: 'design', label: 'Designs', count: 9 }, { id: 'recipe:github-architecture', label: 'Living architecture: code', count: 4 }, { id: 'board', label: 'Smart components', count: 3 }, { id: 'private', label: 'Private', count: 12 }]
+    const page = await open(browser, width, { ...byLink({ guest: false }), tags }, { at: `/projects/drive?p=${KEY}` })
+    const design = page.locator('[data-slate-tag="design"]')
+    await expect(design).toBeVisible()
+    if (width < 600) {
+      const every = page.locator('[data-slate-tags-more]')
+      await every.click()
+      for (const { id } of tags) await expect(page.locator(`[data-slate-tag="${id}"]`)).toBeInViewport({ ratio: 0.99 })
+      await every.click()
+    }
+    await shot(page, `project-tags-${width}`)
+    expect(await cutOff(page), 'cut off').toEqual([])
+    await design.click()
+    await settled(page)
+    expect(place(page)).toBe(`/projects/drive?p=${KEY}&tags=design`)
+    await expect(page.locator('[data-list-words]')).toContainText('Only designs')
+    const [last] = (await asked(page, 'slates.open')).slice(-1)
+    expect([last.only, last.linkKey, last.projectId]).toEqual([['design'], KEY, 'drive'])
+    expect((await asked(page, 'slates.kinds')).every((input) => input.linkKey === KEY && input.type === 'project')).toBe(true)
+    await shot(page, `project-tags-chosen-${width}`)
+    expect(await cutOff(page), 'cut off').toEqual([])
+    await goTo(page, width, 'Labs')
+    await expect(page).toHaveURL(`${ORIGIN}/projects/drive/labs?p=${KEY}`)
+  })
+}

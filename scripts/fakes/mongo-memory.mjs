@@ -26,14 +26,15 @@ function excluded(doc, projection) {
   return doc
 }
 
-// An including projection, as MongoDB does it: a dotted path keeps only that part, inside arrays of documents too.
+// An including projection, as MongoDB does it: a dotted path keeps only that part, inside arrays of documents too. A
+// document on the way that has none of it stays, empty, so an array's documents keep their places.
 function included(doc, projection) {
   const pick = (value, path) => {
     if (!path.length) return value
     if (Array.isArray(value)) return value.map((item) => pick(item, path)).filter((item) => item !== undefined)
-    if (value === null || typeof value !== 'object' || !(path[0] in value)) return undefined
-    const inner = pick(value[path[0]], path.slice(1))
-    return inner === undefined ? undefined : { [path[0]]: inner }
+    if (value === null || typeof value !== 'object') return undefined
+    const inner = path[0] in value ? pick(value[path[0]], path.slice(1)) : undefined
+    return inner === undefined ? {} : { [path[0]]: inner }
   }
   const merge = (a, b) => {
     if (Array.isArray(a) && Array.isArray(b)) return a.map((item, i) => merge(item, b[i]))

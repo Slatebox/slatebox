@@ -15,14 +15,11 @@ import PublicIcon from '@mui/icons-material/Public'
 import LockIcon from '@mui/icons-material/Lock'
 import VpnLockIcon from '@mui/icons-material/VpnLock'
 import LinkIcon from '@mui/icons-material/Link'
-import ClearIcon from '@mui/icons-material/Clear'
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator'
-import SearchIcon from '@mui/icons-material/Search'
 import cloneDeep from 'lodash.clonedeep'
 import Button from '@mui/material/Button'
 import Chip from '@mui/material/Chip'
 import Pagination from '@mui/material/Pagination'
-import TextField from '@mui/material/TextField'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import promisify from '../../api/client/promisify'
 import { forgetOwnName } from '../../api/client/offlineDevice'
@@ -31,12 +28,18 @@ import CONSTANTS from '../../api/common/constants'
 import { designHere } from '../../api/common/design/flag.mjs'
 import getUserName from '../../api/common/getUserName'
 import { SLATE_LIST_WORDS } from '../common/page-words.mjs'
-import { COURSE_SLATES_HINT, courseSlatesLabel } from '../../api/common/course-slates.mjs'
+import { choiceWords, hasChoice, pressCardTag, standing, tagLabel, visibilityTag } from '../../api/common/slate-kinds.mjs'
 import RecentlyJoined from './RecentlyJoined'
-import ForYou from './personal/ForYou'
+import ForYouLine from './personal/ForYouLine'
+import SlateTags from './slates/SlateTags'
+import SlateListBar, { ListWords } from './slates/SlateListBar'
+import { useListAddress } from './slates/listAddress'
+import { keepRoom, roomKept } from './slates/listRoom.mjs'
+import { useSlateTags } from './slates/useSlateTags'
 import EmptyState from './EmptyState'
 import { emptySlatesCopy, slateListView, SLATES_FAILED_COPY } from '../common/emptySlates.mjs'
 import usePhoneView from '../common/usePhoneView'
+import { PHONE_TAP, PHONE_TAP_MIN, fingerRoom } from '../common/muiThemes'
 import Title from './Title'
 import ListPicture from './ListPicture'
 import SlateMenu from './SlateMenu'
@@ -125,37 +128,24 @@ export default function DisplaySlates({
   const [loading, setLoading] = React.useState(false)
   // The last reply from slates.open (null until the first one): the empty state waits for a reply saying none.
   const [answer, setAnswer] = React.useState(null)
-  const [isSelectAllToggled, setSelectAllToggled] = React.useState(false)
-  // A new key clears the filter field when the empty state's Clear the filter is used.
-  const [titleKey, setTitleKey] = React.useState(0)
-  // My slates: slates from courses (copied or made) are kept out of the grid, and the Course slates chip lists them
-  // alone (course-slates.mjs). courseCount: how many there are, as the last answer said.
-  const [courseSlates, setCourseSlates] = React.useState('hide')
+  // My slates keeps the slates of courses out of the list; the Courses tag lists them (course-slates.mjs). courseCount: how
+  // many there are, as the last answer said.
   const [courseCount, setCourseCount] = React.useState(0)
-  const tags = []
-
-  // reset to first page on first load
+  // What is chosen, searched for, and the page: in the address (slates/listAddress.js).
+  const [address, change] = useListAddress()
+  const nested = projectView?.nested === true
+  const [slateTags, askTags] = useSlateTags({ type, projectId, linkKey, nested, onSorted: () => askQuietly.current?.() })
+  // Another choice is another list: what was selected in the last one is let go, so nothing out of sight is deleted.
+  const chosen = JSON.stringify([type, address.only, address.not, address.words])
+  useEffect(() => { setSlateChecks([]); return () => setSlateChecks([]) }, [chosen])
+  // Another way to order a project's slates starts at its first page.
+  const order = JSON.stringify([projectView?.sort, projectView?.dir, nested])
+  const ordered = React.useRef(projectView ? order : null)
   useEffect(() => {
-    setSlateFilter({
-      ...slateFilter,
-      slatePage: 1,
-      filterString: null,
-    })
-    setAnswer(null)
-    setRerender(Random.id())
-  }, [
-    sentSlateMinimumPerPage,
-    type,
-    userId,
-    pinSlatePerPageCount,
-    cols,
-    cellHeight,
-    showDescription,
-    projectId,
-    projectView?.sort,
-    projectView?.dir,
-    projectView?.nested,
-  ])
+    if (!projectView) return
+    if (ordered.current !== null && ordered.current !== order) change({ page: 1 }, { replace: true })
+    ordered.current = order
+  }, [order])
 
   // When the list was last asked for, and which asking the last one was: an answer to an earlier one is not put over it.
   const askedAt = React.useRef(0)
@@ -163,27 +153,29 @@ export default function DisplaySlates({
   const waiting = React.useRef(false)
   const askQuietly = React.useRef(null)
 
+  // the page that was left for the last there is: it is asked for already
+  const movedTo = React.useRef(null)
+  useEffect(() => { askTags() }, [invokeRerender, type, projectId, linkKey, nested])
+
   useEffect(() => {
-    let onPage = slateFilter.slatePage
+    if (movedTo.current === address.page) { movedTo.current = null; return }
+    let onPage = address.page
     // quiet: the person is back at a list that stands there. It stays as it is, page, filter and scroll place too, until
     // the answer is in, and if none comes.
     function getSlates({ quiet = false } = {}) {
       askedAt.current = Date.now()
       const turn = ++asking.current
       if (!quiet) { waiting.current = true; setLoading(true) }
-      var slatePage = slateFilter.slatePage
-      if (type != slateFilter.type) {
-        slatePage = 1
-      }
       Meteor.call(
         CONSTANTS.methods.slates.open,
         {
           skip: (onPage - 1) * slateFilter.slateRecordsPerPage,
           limit: slateFilter.slateRecordsPerPage,
           type,
-          filterString: slateFilter.filterString,
-          private: type === 'project' ? false : slateFilter.privateOnly,
-          ...(type === 'mine' && { courseSlates }),
+          filterString: address.words,
+          ...(address.only.length && { only: address.only }),
+          ...(address.not.length && { not: address.not }),
+          ...(type === 'mine' && { courseSlates: 'hide' }),
           ...(type === 'project' && {
             projectId,
             ...(linkKey && { linkKey }),
@@ -195,42 +187,33 @@ export default function DisplaySlates({
           const lastPage = nextSlates && lastPageLeft({ page: onPage, perPage: slateFilter.slateRecordsPerPage, shown: nextSlates.slates.length, total: nextSlates.counts.total })
           if (lastPage) {
             onPage = lastPage
-            setSlateFilter((now) => ({ ...now, slatePage: lastPage }))
+            movedTo.current = lastPage
+            change({ page: lastPage }, { replace: true })
             getSlates({ quiet })
             return
           }
           waiting.current = false
+          // (older slates still without a kind: the list is asked again until none is left out of a choice for that)
+          if (nextSlates?.counts.left) setTimeout(() => { if (turn === asking.current) getSlates({ quiet: true }) }, 1500)
           // (a guest who just signed in: what they made may have become the account's after this was asked)
           if (!quiet) onceHandedOver(askedAt.current, null, () => askQuietly.current?.())
           if (quiet) {
             if (!nextSlates) return
             setSlates(nextSlates.slates)
             if (onSlatesLoaded) onSlatesLoaded(nextSlates.slates)
-            setSlateFilter((now) => ({ ...now, totalSlates: nextSlates.counts.total }))
             setAnswer({ ok: true, total: nextSlates.counts.total })
             if (type === 'mine' && Number.isInteger(nextSlates.counts.courseSlates)) setCourseCount(nextSlates.counts.courseSlates)
             return
           }
           if (nextSlates) {
             const allSlates = nextSlates.slates
-            // console.log('got slates', allSlates)
             setSlates(allSlates)
             if (onSlatesLoaded) onSlatesLoaded(allSlates)
-            setSlateFilter({
-              ...slateFilter,
-              slatePage: onPage,
-              totalSlates: nextSlates.counts.total,
-              type: type,
-            })
             setAnswer({ ok: true, total: nextSlates.counts.total })
             if (type === 'mine' && Number.isInteger(nextSlates.counts.courseSlates)) setCourseCount(nextSlates.counts.courseSlates)
             setLoading(false)
           } else {
             setSlates([])
-            setSlateFilter({
-              ...slateFilter,
-              totalSlates: 0,
-            })
             setAnswer({ ok: false })
             setLoading(false)
           }
@@ -242,14 +225,14 @@ export default function DisplaySlates({
       // (a list still on its way is new enough)
       askQuietly.current = () => { if (!waiting.current) getSlates({ quiet: true }) }
     }
-  }, [invokeRerender])
+  }, [invokeRerender, type, projectId, linkKey, order, chosen, address.page, slateFilter.slateRecordsPerPage])
 
   // Back at the tab: the list is asked again, and the cards saved since are drawn again (ListPicture).
   useEffect(() => {
-    const stop = askOnReturn({ doc: document, lastAsked: () => askedAt.current, ask: () => { if (Meteor.userId()) askQuietly.current?.() } })
+    const stop = askOnReturn({ doc: document, lastAsked: () => askedAt.current, ask: () => { if (Meteor.userId()) { askQuietly.current?.(); askTags() } } })
     // an answer that comes after the list has gone is for nobody
     return () => { stop(); asking.current += 1 }
-  }, [])
+  }, [askTags])
 
   // A project's list stays live: when anyone adds, takes out, moves or renames a slate in it, list
   // it again (projects.slateChanges sends only a counter; the first answer is the list already shown).
@@ -267,54 +250,18 @@ export default function DisplaySlates({
     seenChanges.current = projectChanges
   }, [projectChanges])
 
-  let sf = null
-  const filterSlates = (val) => {
-    clearTimeout(sf)
-    sf = window.setTimeout(() => {
-      setSlateFilter({
-        ...slateFilter,
-        filterString: val,
-      })
-      setRerender(Random.id())
-    }, 500)
-  }
-
-  const onChangePage = (e, page) => {
-    setSlateFilter({
-      ...slateFilter,
-      slatePage: page,
-    })
-    setRerender(Random.id())
-  }
-
+  const onChangePage = (e, page) => change({ page })
+  // the pages under a phone's list: the next page starts at its first slate
+  const onChangePageBelow = (e, page) => { onChangePage(e, page); scrollRef.current?.scrollTo?.({ top: 0 }) }
   const onChangePageSize = (e) => {
-    setSlateFilter({
-      ...slateFilter,
-      slateRecordsPerPage: e.target.value,
-      slatePage: 1,
-    })
-    setRerender(Random.id())
+    setSlateFilter({ ...slateFilter, slateRecordsPerPage: e.target.value })
+    change({ page: 1 }, { replace: true })
   }
 
-  const onPrivateChanged = (blnPrivate) => {
-    setSlateFilter({
-      ...slateFilter,
-      privateOnly: blnPrivate,
-      slatePage: 1,
-    })
-    setRerender(Random.id())
-  }
-
-  const onToggleSelect = async () => {
-    const isSelect = !isSelectAllToggled
-    setSelectAllToggled(isSelect)
-    if (isSelect) {
-      setSlateChecks(
-        slates.map((ss) => ({ slateId: ss.options.id, shareId: ss.shareId, name: ss.options.name }))
-      )
-    } else {
-      setSlateChecks([])
-    }
+  // The slates on this page, of the list as it is filtered.
+  const pickPage = () => {
+    const here = slates.map((slate) => ({ slateId: slate.options.id, shareId: slate.shareId, name: slate.options.name }))
+    setSlateChecks((had) => [...had, ...here.filter((one) => !had.some((s) => s.slateId === one.slateId))])
   }
 
   const onDelete = async () => {
@@ -386,17 +333,17 @@ export default function DisplaySlates({
     setSlateChecks(lastChecked)
   }
 
-  const isSlateChecked = (slateId) =>
-    getSlateChecks?.some((s) => s.slateId === slateId)
-
-  const clearFilter = () => {
-    setSlateFilter({ ...slateFilter, filterString: '', slatePage: 1 })
-    setTitleKey((k) => k + 1)
-    setRerender(Random.id())
+  const filtered = hasChoice(address) || Boolean(address.words)
+  // The button that clears goes away with what it cleared: whoever pressed it goes on at the tags, or at the filter box.
+  const cleared = (choice) => {
+    change(choice)
+    setTimeout(() => (document.querySelector('[data-slates-page] [data-slate-tag]') ?? document.getElementById('search-text'))?.focus({ preventScroll: true }), 0)
   }
+  const clearFilter = () => cleared({ only: [], not: [], words: '' })
+  const searchAll = () => cleared({ only: [], not: [] })
   const view = slateListView({ signedIn: Boolean(Meteor.userId()), loading, answer })
-  const empty = emptySlatesCopy({ type, signedIn: Boolean(Meteor.userId()), filter: slateFilter.filterString,
-    privateOnly: type === 'mine' && slateFilter.privateOnly, courseSlates: type === 'mine' && courseSlates === 'hide' ? courseCount : 0 })
+  const total = answer?.ok ? answer.total : 0
+  const empty = emptySlatesCopy({ type, signedIn: Boolean(Meteor.userId()), filter: address.words, tagged: hasChoice(address), tags: choiceWords(address, (id) => slateTags?.tags.find((tag) => tag.id === id)?.label ?? tagLabel(id)), courseSlates: type === 'mine' ? courseCount : 0 })
 
   let headerMessage = SLATE_LIST_WORDS.mySlates
   let subHeaderMessage = SLATE_LIST_WORDS.mySlatesSubHeader
@@ -418,43 +365,60 @@ export default function DisplaySlates({
   }
 
   const VISIBILITY_ICONS = { public: <PublicIcon color="inherit" />, unlisted: <VpnLockIcon color="inherit" />, projectLink: <LinkIcon color="inherit" />, private: <LockIcon /> }
+  // A card's tags: who can open it, then what it is. Pressing one lists only those; one that is chosen is drawn full.
+  // ("Shared by link" is of the project, not of the slate: it filters nothing.)
   const getSlateChips = (slate) => {
     const seen = slateVisibility(slate.options, { projectSharedByLink: type === 'project' && projectSharedByLink })
-    return [{ show: true, icon: VISIBILITY_ICONS[seen], label: SLATE_VISIBILITY_WORDS[seen] }]
+    return [{ id: seen === 'projectLink' ? null : visibilityTag(slate.options), icon: VISIBILITY_ICONS[seen], label: SLATE_VISIBILITY_WORDS[seen] }, ...(slate.kinds ?? [])]
   }
 
   // The shared page layout (AppPage): the title row with search and paging stays put; the grid scrolls
   // under it. A project page instead scrolls as one column, its tree pinned beside it the whole height
   // and its breadcrumbs pinned at the column's top (the header holds them, as a direct child).
+  const least = slateFilter.slateMinimumPerPage
+  // A phone says how many there are beside the name; the line of its own comes with a filter.
+  const small = !mdmq && !projectLayout
+  const words = <ListWords total={answer?.ok ? total : null} tags={slateTags} address={address} onClear={clearFilter} />
   const titleBar = (
     <Title
-      key={titleKey}
+      count={small && !filtered && total > 1 ? words : null}
       compact={projectLayout}
       showAdd={type !== 'project'}
-      showSearch
-      searchOptions={tags.map((t) => t.tag)}
       // New, among slates already made: a blank slate (the first run is for Create slate before any).
       onAdd={() => history(designHere() ? '/new' : '/new?empty=1')}
-      onSearchInputChange={filterSlates}
-      // A project page has its own selection (checkboxes, Ctrl/Cmd+A, Move to…) and lists every
-      // slate of the project: no second Select all, no bulk delete, no Private filter it ignores.
-      onPrivateChanged={type === 'project' ? undefined : onPrivateChanged}
-      onDelete={type === 'project' ? undefined : onDelete}
-      onToggleSelect={type === 'project' ? undefined : onToggleSelect}
-      isSelectAllToggled={isSelectAllToggled}
-      slateMinimumPerPage={slateFilter.slateMinimumPerPage}
-      recordsPerPage={slateFilter.slateRecordsPerPage}
-      showPaging={slateFilter.totalSlates > slateFilter.slateMinimumPerPage}
-      totalPages={Math.ceil(
-        slateFilter.totalSlates / slateFilter.slateRecordsPerPage
-      )}
-      onChangePage={onChangePage}
-      onChangePageSize={onChangePageSize}
-      page={slateFilter.slatePage}
-      pinSlatePerPageCount={pinSlatePerPageCount}
+      words={address.words}
+      // nothing to filter yet: no box
+      showFilter={!answer || filtered || total > 0 || courseCount > 0}
+      onWords={(words) => { if (words.trim() !== address.words) change({ words }) }}
+      showPaging={total > least && !pinSlatePerPageCount}
+      perPage={slateFilter.slateRecordsPerPage}
+      least={least}
+      onPerPage={onChangePageSize}
       headerMessage={headerMessage}
       subHeaderMessage={subHeaderMessage}
     />
+  )
+  const tagRow = <SlateTags list={type} answer={slateTags} choice={address} phone={phoneView || !mdmq} onChoose={(choice) => change(choice)} />
+  // Selecting is for My slates, to delete them: a team's are often somebody else's, and a project's page has its own
+  // selection (Ctrl or Cmd+A, Move to…).
+  const checked = new Set(getSlateChecks.map((one) => one.slateId))
+  const select = type === 'mine' && !phoneView
+    ? { onPage: slates.length, picked: slates.filter((slate) => checked.has(slate.options?.id)).length, selected: getSlateChecks.length, onAll: pickPage, onNone: () => setSlateChecks([]), onDelete }
+    : null
+  // Under the title: the tags, and the line on what is listed. A list of one says nothing worth a line, nor one with nothing in
+  // it, unless a filter emptied it. On a phone they scroll with the cards, so the cards keep the screen.
+  const barHere = !projectLayout && (filtered || (!small && (answer ? total > 1 : roomKept(type, 'bar', 40) > 0)))
+  useEffect(() => { if (answer?.ok && !filtered) keepRoom(type, 'bar', total > 1 ? 40 : 0) }, [answer, filtered, type, total])
+  const listHead = projectLayout ? null : (
+    <>
+      <Box sx={{ mt: { xs: -1.5, md: 1.5 } }}>{tagRow}</Box>
+      {barHere && (
+        <Box sx={{ mt: 1 }}>
+          <SlateListBar total={answer?.ok ? total : null} tags={slateTags} address={address} onClear={clearFilter} select={select}
+            perPage={slateFilter.slateRecordsPerPage} least={least} onPerPage={onChangePageSize} onPage={onChangePage} paging={!small} />
+        </Box>
+      )}
+    </>
   )
   return (
     <AppPage
@@ -467,24 +431,14 @@ export default function DisplaySlates({
             position: 'sticky',
             top: 0,
             zIndex: 1,
-            pb: 2,
+            pb: 1,
             borderBottom: 1,
             borderColor: 'divider',
           }}
         >
           {header}
           {titleBar}
-          {/* Course slates: shown here, alone, rather than mixed into My slates */}
-          {type === 'mine' && (courseCount > 0 || courseSlates === 'only') && (
-            <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mt: 1, flexWrap: 'wrap' }}>
-              <Chip size="small" data-course-slates-chip={courseSlates} color={courseSlates === 'only' ? 'primary' : 'default'}
-                variant={courseSlates === 'only' ? 'filled' : 'outlined'} label={courseSlatesLabel(courseSlates === 'only' ? slateFilter.totalSlates : courseCount)}
-                aria-pressed={courseSlates === 'only'} title={COURSE_SLATES_HINT}
-                onClick={() => { setCourseSlates(courseSlates === 'only' ? 'hide' : 'only'); setSlateFilter({ ...slateFilter, slatePage: 1 }); setRerender(Random.id()) }}
-                {...(courseSlates === 'only' && { onDelete: () => { setCourseSlates('hide'); setSlateFilter({ ...slateFilter, slatePage: 1 }); setRerender(Random.id()) } })} />
-              {courseSlates === 'only' && <Typography variant="caption" color="text.secondary">{COURSE_SLATES_HINT}</Typography>}
-            </Box>
-          )}
+          {mdmq && listHead}
         </Box>
       )}
     >
@@ -505,21 +459,26 @@ export default function DisplaySlates({
         tabIndex={onSelectAll ? 0 : undefined}
         role={onSelectAll ? 'region' : undefined}
         aria-label={onSelectAll ? 'Slates. Ctrl or Cmd+A selects the ones you can move.' : undefined}
-        sx={{ flexGrow: 1, minWidth: 0, overflowY: 'auto', pt: aside || projectLayout ? 0 : PAGE_SPACE.header, pb: 2, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2 } }}>
+        sx={{ flexGrow: 1, minWidth: 0, overflowY: 'auto', px: '4px', mx: '-4px' /* a focus ring at its edge is whole */, pt: aside || projectLayout ? 0 : PAGE_SPACE.header, pb: 2, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: -2 } }}>
         {projectLayout && (
           <>
             {header}
             {/* one row: view controls on the left, paging and the filter on the right */}
-            {(toolbarWhenEmpty || view !== 'empty' || Boolean(slateFilter.filterString)) && (
-              <Box data-slates-header="" data-project-toolbar="" sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', pb: 1.5, mb: 2 }}>
+            {(toolbarWhenEmpty || view !== 'empty' || filtered) && (
+              <Box data-slates-header="" data-project-toolbar="" sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', pb: 1.5 }}>
                 {toolbar}
                 {titleBar}
               </Box>
             )}
+            <Box sx={{ mb: 2 }}>
+              {tagRow}
+              {filtered && <Box sx={{ mt: 1 }}>{words}</Box>}
+            </Box>
           </>
         )}
+        {small && <Box sx={{ mb: 1.5, '&:not(:has([data-slate-tags], [data-slates-bar]))': { mb: 0 } }}>{listHead}</Box>}
         {/* For you: ideas made for this person's work (server/personal); "See ideas made for you" after a talk asks afresh */}
-        {type === 'mine' && <ForYou variant="page" fresh={location.state?.forYou === 'fresh'} />}
+        {type === 'mine' && <ForYouLine fresh={location.state?.forYou === 'fresh'} />}
         {type === 'mine' && <RecentlyJoined />}
         {view === 'loading' ? (
           <ImageList
@@ -552,11 +511,15 @@ export default function DisplaySlates({
             <Typography variant="body1" color="text.secondary">{SLATES_FAILED_COPY.line}</Typography>
             <Button size="small" onClick={() => setRerender(Random.id())}>{SLATES_FAILED_COPY.retry}</Button>
           </Box>
-        ) : view === 'empty' && type === 'project' && projectEmpty && !slateFilter.filterString ? (
+        ) : view === 'empty' && type === 'project' && projectEmpty && !filtered ? (
           projectEmpty
         ) : view === 'empty' ? (
           <EmptyState variant="empty" title={empty.title} body={empty.body} action={empty.action}
-            secondary={empty.secondary} onClear={empty.clear ? clearFilter : undefined} />
+            secondary={empty.secondary} onClear={empty.clear ? clearFilter : undefined}
+            // (with tags it clears more than the filter box's own X, so it says so)
+            clearLabel={hasChoice(address) ? 'Clear filters' : undefined}>
+            {empty.searchAll && <Button variant="contained" disableElevation size="large" sx={{ borderRadius: 6, px: 3, order: -1 }} onClick={searchAll}>{empty.searchAll}</Button>}
+          </EmptyState>
         ) : type === 'project' && projectView?.view === 'list' ? (
           <ProjectSlateTable narrow={!mdmq} slates={slates} linkKey={linkKey} projectRole={projectRole} linkOnly={linkOnly} linkRole={linkRole} projectSharedByLink={projectSharedByLink}
             selectedIds={selectedIds || []} onSelect={onSelect} canSelect={canSelect && !phoneView} onDragSlates={onDragSlates}
@@ -628,25 +591,30 @@ export default function DisplaySlates({
                         onClick={(e) => { e.stopPropagation(); onSelect(slate.shareId, { shift: e.shiftKey }) }} />
                     )}
                     {type === 'mine' && !phoneView && (
-                      <Checkbox size="small" checked={isSlateChecked(slate.options?.id)} inputProps={{ 'aria-label': `Select ${name}` }}
+                      <Checkbox size="small" checked={checked.has(slate.options?.id)} inputProps={{ 'aria-label': `Select ${name}` }}
                         onChange={e => addSlateToChecked(slate, e.target.checked)} />
                     )}
                   </Box>
                   {(large || !showDescription) && slate.options?.description && <Typography variant="body2" sx={large ? { color: 'text.secondary' } : undefined}>{slate.options.description}</Typography>}
-                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.5 }}>
-                    {getSlateChips(slate).filter(chip => chip.show).map(chip => (
-                      <Chip key={chip.label} size="small" variant="outlined" label={chip.label} icon={chip.icon} />
-                    ))}
+                  {/* on a phone each is 44 px to a finger and drawn as it was; rows of them stand that far apart */}
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.5, [PHONE_TAP]: { rowGap: `${PHONE_TAP_MIN - 24}px` } }}>
+                    {getSlateChips(slate).map(({ id, label, icon }) => {
+                      const on = id !== null && standing(address, id) === 'only'
+                      return (
+                        <Chip key={id ?? label} size="small" variant={on ? 'filled' : 'outlined'} color={on ? 'primary' : 'default'} label={label} icon={icon} sx={id === null ? undefined : { [PHONE_TAP]: fingerRoom }}
+                          {...(id !== null && { component: 'button', type: 'button', clickable: true, 'data-card-tag': id, 'aria-label': on ? `${label}. Showing only these. Press to show the others too.` : `${label}. Press to show only these.`, onClick: () => change(pressCardTag(address, id)) })} />
+                      )
+                    })}
                   </Box>
                 </Box>
               )
             })}
           </ImageList>
         )}
-        {/* a project page pages under its slates, so its toolbar above them stays one row */}
-        {projectLayout && view !== 'loading' && slateFilter.totalSlates > slateFilter.slateRecordsPerPage && (
+        {/* a project page pages under its slates, so its toolbar above them stays one row; so does a phone, so the slates come first */}
+        {(projectLayout || small) && view !== 'loading' && total > slateFilter.slateRecordsPerPage && (
           <Box data-project-pager="" sx={{ display: 'flex', justifyContent: 'center', pt: 2 }}>
-            <Pagination color="secondary" size="small" count={Math.ceil(slateFilter.totalSlates / slateFilter.slateRecordsPerPage)} page={slateFilter.slatePage} onChange={onChangePage} />
+            <Pagination color="secondary" size="small" aria-label="Pages of slates" siblingCount={small ? 0 : 1} count={Math.ceil(total / slateFilter.slateRecordsPerPage)} page={address.page} onChange={small ? onChangePageBelow : onChangePage} />
           </Box>
         )}
       </Box>

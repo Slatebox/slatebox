@@ -20,6 +20,7 @@ const answers = {
     const folder = world.folders.find((f) => f.projectId === projectId)
     return { ...folder, driveId: 'drive', kind: 'folder', role: world.role, slateCount: world.slates.filter((s) => s.projectId === projectId).length }
   },
+  'slates.kinds': () => ({ tags: world.tags || [], total: world.slates.length, left: 0 }),
   'projects.view.set': (input) => { world.view = { ...world.view, ...input }; return {} },
   'projects.create': ({ name, parentId }) => { const made = { projectId: `made${world.folders.length}`, parentId, name, depth: 1, slateCount: 0, totalCount: 0 }; world.folders.push(made); return { ...made, driveId: 'drive', kind: 'folder' } },
   'projects.organize.moveSlates': ({ moves }) => ({ projectId: 'drive', moved: moves.length, slates: moves.map((m) => { const s = world.slates.find((x) => x.shareId === m.shareId); const from = s.projectId; s.projectId = m.projectId; return { ...m, from, moved: true } }) }),

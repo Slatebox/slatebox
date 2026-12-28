@@ -7,6 +7,11 @@ import { CARD } from '../../api/common/card-tokens.mjs'
 // 32 tall (arrival-friction-2). min-width and min-height win over a smaller width or height set on one button.
 export const PHONE_TAP = '@media (pointer: coarse) and (max-width:599.95px)'
 export const PHONE_TAP_MIN = 44
+/** For something drawn smaller than a finger on a touch phone: the finger's target around its middle, with nothing moved. */
+export const fingerRoom = {
+  position: 'relative', overflow: 'visible',
+  '&::after': { content: '""', position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', height: PHONE_TAP_MIN, width: '100%', minWidth: PHONE_TAP_MIN },
+}
 
 const sbTheme = createTheme({
   shape: { borderRadius: 10 },

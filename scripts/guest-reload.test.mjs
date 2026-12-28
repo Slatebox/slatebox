@@ -318,13 +318,13 @@ test('a school\'s launch and a class\'s sign-in card leave nothing of a guest on
 
 // My slates' own lines (DisplaySlates.jsx): asking for the list, and what is done with the answer
 const listPage = readFileSync(new URL('../web/app/imports/ui/components/DisplaySlates.jsx', import.meta.url), 'utf8')
-const from = listPage.indexOf('    let onPage = slateFilter.slatePage'), asks = listPage.slice(from, listPage.indexOf('  }, [invokeRerender])', from))
+const from = listPage.indexOf('    let onPage = address.page'), asks = listPage.slice(from, listPage.indexOf('  }, [invokeRerender, ', from))
 async function myList(onceHandedOver) {
   const shown = [], nothing = () => {}
   const list = async () => { const slatesNow = slates.filter((s) => s.userId === page.user._id).map((s) => s._id); await settle(); return { slates: slatesNow, counts: { total: slatesNow.length } } }
   const Asked = { userId: () => Meteor.userId(), call: (name, given, done) => { calls.push('list'); list().then((answer) => done(null, answer)) } }
-  const ref = (current) => ({ current }), names = { Meteor: Asked, CONSTANTS, onceHandedOver, type: 'mine', slateFilter: { slatePage: 1, slateRecordsPerPage: 20, type: 'mine' }, lastPageLeft: () => null,
-    askedAt: ref(0), asking: ref(0), waiting: ref(false), askQuietly: ref(null), setLoading: nothing, setSlateFilter: nothing, setAnswer: nothing, setCourseCount: nothing, onSlatesLoaded: null, setSlates: (now) => shown.push(now), courseSlates: 'hide' }
+  const ref = (current) => ({ current }), names = { Meteor: Asked, CONSTANTS, onceHandedOver, type: 'mine', slateFilter: { slateRecordsPerPage: 20 }, address: { only: [], not: [], words: '', page: 1 }, change: nothing, movedTo: ref(null), lastPageLeft: () => null,
+    askedAt: ref(0), asking: ref(0), waiting: ref(false), askQuietly: ref(null), setLoading: nothing, setSlateFilter: nothing, setAnswer: nothing, setCourseCount: nothing, onSlatesLoaded: null, setSlates: (now) => shown.push(now) }
   new Function(...Object.keys(names), asks)(...Object.values(names)) // eslint-disable-line no-new-func
   await settle(); await settle(); await settle(); await settle()
   return shown

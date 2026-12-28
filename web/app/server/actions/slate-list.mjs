@@ -5,6 +5,7 @@
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { wordsPattern } from '../../imports/api/common/search-fold.mjs'
+import { TAGS_MOST, isTag } from '../../imports/api/common/slate-kinds.mjs'
 
 
 /**
@@ -68,22 +69,34 @@ export function slateListEntry(row, userId, appOrigin) {
   }
 }
 
+const kindsInput = (what) => ({ type: 'string', minLength: 1, maxLength: 600, description: `${what}, separated by commas: design, presentation, board (a smart component), course, infographic, import (an imported diagram), 3d, recipe (kept by any recipe), recipe:<id> (by that one, as recipe:github-architecture), plain, private, unlisted, public.` })
+/** "design, 3d" as the tags it names; a word that is none is refused, so a typing mistake never lists everything. */
+function tagsAsked(text, field) {
+  const tags = [...new Set(String(text ?? '').split(',').map((tag) => tag.trim().toLowerCase()).filter(Boolean))]
+  const wrong = tags.find((tag) => !isTag(tag))
+  if (wrong !== undefined || tags.length > TAGS_MOST) throw problem(400, 'invalid_request', wrong === undefined ? `${field} takes at most ${TAGS_MOST} kinds.` : `${field}: "${wrong.slice(0, 80)}" is not a kind of slate. Read the field's description for the ones there are.`, { details: { field } })
+  return tags
+}
+
 export default defineAction({
   id: 'slates.list',
   title: 'List slates',
   description:
-    'List your slates, the latest edited first (sort "updated"), or the newest made first (sort "created"), as your Slates page shows them: your own (scope "mine", wherever they are), your team\'s that you may open (scope "team": its public slates, and its private slates shared with you, or all of them for a team admin), or a project\'s (scope "project" with projectId: every slate in it and its folders, whoever owns it). Filter by name with q.',
+    'List your slates, the latest edited first (sort "updated"), or the newest made first (sort "created"), as your Slates page shows them: your own (scope "mine", wherever they are), your team\'s that you may open (scope "team": its public slates, and its private slates shared with you, or all of them for a team admin), or a project\'s (scope "project" with projectId: every slate in it and its folders, whoever owns it). Filter by name with q, and by what a slate is with kinds (only these) and notKinds (none of these): "my designs" is kinds "design", "not the recipes\' slates" is notKinds "recipe". Several kinds list the slates of any of them; private, unlisted and public narrow that: "design, private" is your private designs.',
   toolset: 'slates',
   kind: 'read',
   scope: 'slates:read',
   principals: ['agent'],
   mounts: { http: { method: 'GET', path: '/slates', operationId: 'listSlates' } },
+  heldInputs: ['kinds', 'notKinds'],
   input: {
     type: 'object',
     properties: {
       scope: { type: 'string', enum: ['mine', 'team', 'project'], default: 'mine' },
       projectId: { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-9_-]+$', description: 'With scope "project": the project or folder.' },
       q: { type: 'string', minLength: 1, maxLength: 200, description: 'Part of the slate name.' },
+      kinds: kindsInput('List only slates of these kinds'),
+      notKinds: kindsInput('Leave out slates of these kinds'),
       limit: { type: 'integer', minimum: 1, maximum: 100, default: 25 },
       sort: { type: 'string', enum: ['updated', 'created'], default: 'updated', description: 'updated: the latest edited first; created: the newest slate first (slates whose creation time is not known come last).' },
     },
@@ -119,7 +132,11 @@ export default defineAction({
     if (!user) throw problem(404, 'not_found', 'This account no longer exists.')
     if ((input.scope === 'project') !== (input.projectId !== undefined))
       throw problem(400, 'invalid_request', 'scope "project" takes a projectId, and only it does.')
-    const rows = await deps.listSlates({ userId: principal.userId, orgId: user.orgId || null, scope: input.scope, projectId: input.projectId, q: input.q, limit: input.limit, sort: input.sort })
+    const only = tagsAsked(input.kinds, 'kinds')
+    const not = tagsAsked(input.notKinds, 'notKinds')
+    const both = only.find((tag) => not.includes(tag))
+    if (both) throw problem(400, 'invalid_request', `kinds and notKinds both name "${both}".`, { details: { field: 'notKinds' } })
+    const rows = await deps.listSlates({ ...(only.length + not.length && { only, not }), userId: principal.userId, orgId: user.orgId || null, scope: input.scope, projectId: input.projectId, q: input.q, limit: input.limit, sort: input.sort })
     const origin = deps.appOrigin()
     return { slates: rows.map((row) => slateListEntry(row, principal.userId, origin)) }
   },

@@ -44,7 +44,7 @@ const linkButton = (item, variant) => (
 )
 
 // `children`: the page's own buttons beside the links (a project's Add a slate).
-export default function EmptyState({ variant = 'empty', title, body, action, secondary, onClear, headingLevel = 'h2', fill = false, children = null }) {
+export default function EmptyState({ variant = 'empty', title, body, action, secondary, onClear, clearLabel = 'Clear the filter', headingLevel = 'h2', fill = false, children = null }) {
   return (
     <Box role={fill ? undefined : 'status'} sx={{
       display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 1.5,
@@ -60,7 +60,7 @@ export default function EmptyState({ variant = 'empty', title, body, action, sec
         <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 1.25, mt: 1.5 }}>
           {action && linkButton(action, 'contained')}
           {secondary && linkButton(secondary, 'outlined')}
-          {onClear && <Button variant="outlined" color="primary" size="large" sx={{ borderRadius: 6, px: 3 }} onClick={onClear}>Clear the filter</Button>}
+          {onClear && <Button variant="outlined" color="primary" size="large" sx={{ borderRadius: 6, px: 3 }} onClick={onClear}>{clearLabel}</Button>}
           {children}
         </Box>
       )}

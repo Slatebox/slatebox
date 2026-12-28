@@ -79,7 +79,12 @@ test('slates.get reads the key the project page sends (linkKey), and a canvas ad
   const list = between(slates, "if (opts.type === 'project') {", 'const sFilter')
   assert.match(list, /projectAccess\.listableProjectIds\(user, opts\.projectId, \{/)
   assert.match(list, /linkKey: opts\.linkKey \|\| opts\.projectKey \|\| null/)
-  assert.match(list, /if \(!projectIds\.length\) return \{ slates: \[\], counts: \{ total: 0 \} \}/)
+  // (restated 2026-12-28: the list, its count and its tags start from one query, listQuery, and none of them is an empty list)
+  assert.match(list, /if \(!projectIds\.length\) return null/)
+  assert.match(slates, /if \(!queryable\) return \{ slates: \[\], counts: \{ total: 0 \} \}/)
+  assert.match(slates, /const none = \{ tags: \[\], total: 0, left: 0 \}[\s\S]{0,300}if \(!query\) return none/)
+  // the tags are counted over the list this key opens, and no other
+  assert.match(slates, /async function slatesKinds\(asked\)[\s\S]{0,900}await listQuery\(\{ \.\.\.asked, courseSlates: null \}, user\)[\s\S]{0,120}slateKinds\.tags\(\{ query: \{ \$and: query \}/)
   // what the page sends (restated, project folders: the person's sort and subfolders ride along)
   assert.match(source('imports/ui/components/DisplaySlates.jsx'), /\.\.\.\(type === 'project' && \{\s*projectId,\s*\.\.\.\(linkKey && \{ linkKey \}\),/)
 })

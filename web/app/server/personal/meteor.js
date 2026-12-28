@@ -4,6 +4,7 @@
 // it wires runs without Meteor in the tests (server/personal/core.mjs, open-slate.mjs).
 import { Meteor } from 'meteor/meteor'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
+import { check } from 'meteor/check'
 import { PersonalIdeas } from '../../imports/api/common/models'
 import req from '../methods/ai/req'
 import { resolveRequestConnection, surfaceOffFor } from '../methods/ai/ai-settings'
@@ -18,6 +19,7 @@ import { createPersonalIdeas } from './core.mjs'
 import { IDEA_WORDS } from '../../imports/api/common/personal-ideas.mjs'
 import { openOnNewSlate } from './open-slate.mjs'
 import { PERSONAL_RATE_LIMITS } from '../actions/personal.mjs'
+import CONSTANTS from '../../imports/api/common/constants'
 
 const FEATURE = 'personal.suggest'
 // A suggestion or a build waits on a model: one at a time per person, released when it ends (or after three minutes:
@@ -47,9 +49,10 @@ export const refusing = (fn, words) => async (...args) => {
   try { return await fn(...args) } catch (error) { throw asRefusal(error, words) }
 }
 
+let service = null
 /** For you over the app's collections. `shared` is mount.js's deps (save core, library, operation runs). */
 export function createAppPersonal(shared) {
-  return createPersonalIdeas({
+  service = createPersonalIdeas({
     ideas: PersonalIdeas.rawCollection(),
     loadUser: (userId) => Meteor.users.findOneAsync({ _id: userId }, { fields: { _id: 1, isAnonymous: 1, emails: 1, orgId: 1 } }),
     profile: profileStore,
@@ -71,10 +74,26 @@ export function createAppPersonal(shared) {
     library: { saveMade: (principal, input) => shared.library.saveMade(principal, input) },
     open: ({ principal, itemId, key }) => openOnNewSlate({ deps: shared, principal, itemId, key }),
   })
+  return service
 }
 
+// How My slates shows For you, for the page alone: a line while it is closed, open or closed as this person left it. A
+// guest has none.
+const ownRow = async (userId) => Boolean(userId && await Meteor.users.findOneAsync({ _id: userId, isAnonymous: { $ne: true } }, { fields: { _id: 1 } }))
+const FOLD = CONSTANTS.methods.personal.ideas
+Meteor.methods({
+  async [FOLD.line]() {
+    this.unblock?.()
+    return service && await ownRow(this.userId) ? service.line({ userId: this.userId }) : null
+  },
+  async [FOLD.fold](asked) {
+    check(asked, { open: Boolean })
+    return service && await ownRow(this.userId) ? service.fold({ userId: this.userId }, asked) : null
+  },
+})
+
 // A person's calls, per minute (a token's are counted by the registry's limiter).
-for (const [name, count] of Object.entries(PERSONAL_RATE_LIMITS)) {
+for (const [name, count] of Object.entries({ ...PERSONAL_RATE_LIMITS, [FOLD.line]: 60, [FOLD.fold]: 60 })) {
   DDPRateLimiter.addRule({ type: 'method', name, userId: (userId) => Boolean(userId) }, count, 60000)
 }
 

@@ -144,6 +144,15 @@ export function factsForIdeas(facts) {
 /** What the For you section's live region says when ideas arrive: "1 idea made for you." */
 export const ideasMadeLine = (count) => (count === 1 ? '1 idea made for you.' : `${count} ideas made for you.`)
 
+/** The one line My slates shows for For you: what it holds. */
+export function ideasLine({ count = 0, empty = null }) {
+  if (!count) return empty ? 'Ideas for your work' : 'Get ideas for your work'
+  return `${count === 1 ? '1 idea' : `${count} ideas`} for your work`
+}
+
+/** What the closed line adds when About you changed since the ideas were made; '' when there is nothing to say. */
+export const ideasHint = ({ count = 0, stale = false }, open = false) => (count && stale && !open ? 'Newer ones available' : '')
+
 /** The key an idea is known by among a person's ideas (and their turned-down ones): its kind and title. */
 export const ideaKey = (idea) => `${idea?.kind}\u0000${factKey(idea?.title)}`
 

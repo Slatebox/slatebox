@@ -12,7 +12,7 @@
 //   setting it changes was changed after that revision (scoped conflict). Saves that add notes,
 //   or change notes nobody else touched, go through, built on the slate as stored (a rebase);
 // - stores colors, fonts and drawings as plain values (common/plain-stored.mjs), whoever wrote them;
-// - builds the search fields from what it stores;
+// - builds the search fields from what it stores, and the mark the lists tell kinds of slates by (slate-kinds.mjs);
 // - appends one row to the event log (with the board's card moves, when it moved any: the move
 //   log, workshop-move-log.mjs).
 //
@@ -29,6 +29,7 @@ import { drawingsLeft, newReading, plainSetInTurns } from './common/plain-stored
 import { oneAtATime } from './common/turns.mjs'
 import { isCourseSlate } from './learn/course-mark.mjs'
 import { keepLaterFields } from './common/solid-fields.mjs'
+import { kindMark, markAfter } from '../imports/api/common/slate-kinds.mjs'
 
 // How many saves the slate document remembers the touches of. For a caller whose revision is older,
 // the event log answers (touchesSince); without it, nothing can show its notes are untouched.
@@ -504,8 +505,9 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
       const next = revision + 1
       const at = now()
       const touch = { ...compactTouch(next, diff.properties, diff.fields), ...named }
+      const mark = markAfter(current, set)
       const update = {
-        $set: { ...set, ...searchFieldsFor(current, set), lastSaved: at },
+        $set: { ...set, ...searchFieldsFor(current, set), ...(mark && { kindMark: mark }), lastSaved: at },
         $inc: { ...inc, revision: 1 },
         $push: { recentTouches: { $each: [touch], $slice: -TOUCH_WINDOW } },
       }
@@ -551,6 +553,7 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
       revision: 1,
       recentTouches: [],
       options: { ...row.options, ...searchFieldsOf(row) },
+      kindMark: kindMark(row),
     }
     try {
       await slates.insertOne(doc, session ? { session } : undefined)

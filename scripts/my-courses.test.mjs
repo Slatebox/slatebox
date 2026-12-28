@@ -17,7 +17,7 @@ import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { INTENT_ROWS, ROUTED_ROWS, intentReply, matchChatIntent } from '../web/app/imports/api/common/chat-intents/index.mjs'
 import { draftFromQuery } from '../web/app/imports/api/common/learn/course-builder-ui.mjs'
 import { continueEntries } from '../web/app/imports/api/common/learn/course-continue.mjs'
-import { courseSlatesClause, courseSlatesLabel, isCourseSlate } from '../web/app/imports/api/common/course-slates.mjs'
+import { courseSlatesClause, isCourseSlate } from '../web/app/imports/api/common/course-slates.mjs'
 import { memoryMongo } from './memory-mongo.mjs'
 import { COURSE_HELP, courseCall } from '../packages/slatebox-mcp/src/course.js'
 
@@ -354,22 +354,21 @@ test('course slates are kept out of My slates and listed behind their own "Cours
   assert.deepEqual(await ids(null), ['copied', 'fromRetro', 'mine', 'published', 'retro'])
   assert.equal(isCourseSlate({ libraryOrigin: { kind: 'course' } }), true)
   assert.equal(isCourseSlate({ libraryOrigin: { kind: 'workshop' } }), false)
-  assert.equal(courseSlatesLabel(3), 'Course slates · 3')
-  // wired: the filter, the count the chip shows, the chip on My slates only
+  // wired: the filter, the count, and the Courses tag, kept apart, on My slates only (slate-kinds.test.mjs)
   assert.match(read('web/app/imports/api/common/slateFilter.js'), /courseSlatesClause\(opts\.courseSlates\)/)
   const server = read('web/app/server/methods/slates.js')
   assert.match(server, /opts\.type === 'mine' && \['hide', 'only'\]\.includes\(opts\.courseSlates\)/, 'only My slates, and only when the page asks')
-  assert.match(server, /counts: \{ total: cnt, \.\.\.\(courseSlates !== undefined && \{ courseSlates \}\) \}/)
+  assert.match(server, /counts: \{ total: cnt, \.\.\.\(courseSlates !== undefined && \{ courseSlates \}\),/)
   const list = ui('components/DisplaySlates.jsx')
-  assert.match(list, /\.\.\.\(type === 'mine' && \{ courseSlates \}\)/)
-  assert.match(list, /data-course-slates-chip=/)
+  assert.match(list, /\.\.\.\(type === 'mine' && \{ courseSlates: 'hide' \}\)/)
+  assert.match(server, /apart: asked\.type === 'mine' \? \['course'\] : \[\]/)
 })
 
 test("My slates with only course slates says where they are, never \"No slates yet\"", async () => {
   const { emptySlatesCopy } = await import("../web/app/imports/ui/common/emptySlates.mjs")
   const only = emptySlatesCopy({ type: "mine", signedIn: true, courseSlates: 24 })
   assert.equal(only.title, "No slates of your own yet")
-  assert.match(only.body, /Your 24 course slates are under Course slates/)
+  assert.match(only.body, /Your 24 course slates are under Courses, above/)
   assert.equal(emptySlatesCopy({ type: "mine", signedIn: true }).title, "No slates yet")
   assert.equal(emptySlatesCopy({ type: "team", signedIn: true, courseSlates: 3 }).title, "No team slates yet")
 })

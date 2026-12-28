@@ -13553,7 +13553,7 @@ declare namespace slatebox.slates {
 }
 
 declare namespace slatebox.slates {
-  /** List slates. List your slates, the latest edited first (sort "updated"), or the newest made first (sort "created"), as your Slates page shows them: your own (scope "mine", wherever they are), your team's that you may open (scope "team": its public slates, and its private slates shared with you, or all of them for a team admin), or a project's (scope "project" with projectId: every slate in it and its folders, whoever owns it). Filter by name with q. @scope slates:read */
+  /** List slates. List your slates, the latest edited first (sort "updated"), or the newest made first (sort "created"), as your Slates page shows them: your own (scope "mine", wherever they are), your team's that you may open (scope "team": its public slates, and its private slates shared with you, or all of them for a team admin), or a project's (scope "project" with projectId: every slate in it and its folders, whoever owns it). Filter by name with q, and by what a slate is with kinds (only these) and notKinds (none of these): "my designs" is kinds "design", "not the recipes' slates" is notKinds "recipe". Several kinds list the slates of any of them; private, unlisted and public narrow that: "design, private" is your private designs. @scope slates:read */
   function list(input: {
     /** (default "mine") */
     scope?: "mine" | "team" | "project";
@@ -13561,6 +13561,10 @@ declare namespace slatebox.slates {
     projectId?: string;
     /** Part of the slate name. (1–200 characters) */
     q?: string;
+    /** List only slates of these kinds, separated by commas: design, presentation, board (a smart component), course, infographic, import (an imported diagram), 3d, recipe (kept by any recipe), recipe:<id> (by that one, as recipe:github-architecture), plain, private, unlisted, public. (1–600 characters) */
+    kinds?: string;
+    /** Leave out slates of these kinds, separated by commas: design, presentation, board (a smart component), course, infographic, import (an imported diagram), 3d, recipe (kept by any recipe), recipe:<id> (by that one, as recipe:github-architecture), plain, private, unlisted, public. (1–600 characters) */
+    notKinds?: string;
     /** (1 to 100, default 25) */
     limit?: number;
     /** updated: the latest edited first; created: the newest slate first (slates whose creation time is not known come last). (default "updated") */

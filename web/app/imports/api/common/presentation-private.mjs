@@ -22,8 +22,9 @@ export const presentationReadOptions = (options) => hiddenReadOptions(options, P
 
 // A slate's mark that a student touched it (roster/student-marks.mjs): the server's alone too.
 // the nameless student mark (roster/student-marks.mjs), and whose a held slate was (roster/held-slates.mjs),
-// and that it is a copy of a class slate, and of which classes (classroom/outside-search.mjs classCopy, classCopyFrom)
-export const SLATE_HIDDEN = Object.freeze({ studentTouched: 0, classCopy: 0, classCopyFrom: 0, heldOwnerId: 0, held: 0 })
+// and that it is a copy of a class slate, and of which classes (classroom/outside-search.mjs classCopy, classCopyFrom),
+// and what kinds of slate it is, as the lists filter by them (slate-kinds.mjs)
+export const SLATE_HIDDEN = Object.freeze({ studentTouched: 0, classCopy: 0, classCopyFrom: 0, heldOwnerId: 0, held: 0, kindMark: 0 })
 export const slateReadOptions = (options) => hiddenReadOptions(options, SLATE_HIDDEN)
 
 /** The same for any collection: hidden, the fields its rows keep for the server alone ({ name: 0 }). */

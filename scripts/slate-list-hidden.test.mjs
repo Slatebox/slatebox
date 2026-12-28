@@ -137,6 +137,23 @@ test('a project\'s list holds the slates its reader may open, and no other, at e
       // and by the name of one that is shut for some of them: names are looked for beside the words (search-by-name.mjs)
       const named = await meteor.call('slates.open', { userId: who }, { type: 'project', projectId, nested: true, filterString: 'own', skip: 0, limit: 50, linkKey })
       assert.deepEqual([names(named.slates), named.counts.total], [want ?? [], (want ?? []).length], `${said}, searched by a name`)
+      // the tags over the list count these slates and no other, and a tag shows none that the list does not
+      const tags = await meteor.call('slates.kinds', { userId: who }, { type: 'project', projectId, nested: true, ...(linkKey && { linkKey }) })
+      assert.equal(tags.total, (want ?? []).length, `${said}, tags`)
+      const seen = { private: ['colleague', 'inside', 'named', 'own'], unlisted: ['unlisted'], public: ['public'] }
+      for (const [tag, those] of Object.entries(seen)) {
+        const may = those.filter((name) => (want ?? []).includes(name))
+        assert.equal(tags.tags.find((one) => one.id === tag)?.count ?? 0, may.length, `${said}, how many are ${tag}`)
+        const only = await meteor.call('slates.open', { userId: who }, { type: 'project', projectId, nested: true, skip: 0, limit: 50, linkKey, only: [tag] })
+        assert.deepEqual([names(only.slates), only.counts.total], [may, may.length], `${said}, only ${tag}`)
+        if (!linkKey) assert.deepEqual(names(await deps.listSlates({ userId: who, orgId: 'T', scope: 'project', projectId, limit: 50, only: [tag] })), who === 'ada' ? [] : may, `${said}, only ${tag}, by a token`)
+      }
+      // nor does a list with a tag left out, alone or with a search
+      for (const more of [{}, { filterString: 'own' }]) {
+        const left = await meteor.call('slates.open', { userId: who }, { type: 'project', projectId, nested: true, skip: 0, limit: 50, linkKey, not: ['design'], ...more })
+        assert.deepEqual([names(left.slates), left.counts.total], [want ?? [], (want ?? []).length], `${said}, not designs ${JSON.stringify(more)}`)
+      }
+      if (!linkKey) assert.deepEqual(names(await deps.listSlates({ userId: who, orgId: 'T', scope: 'project', projectId, limit: 50, not: ['design'] })), who === 'ada' ? [] : want ?? [], `${said}, not designs, by a token`)
       if (want) {
         const shown = await projectsCore.get({ userId: who, kind: 'user' }, projectId, { linkKey }), inside = want.includes('inside') ? 1 : 0
         assert.deepEqual([shown.slateCount, shown.totalCount, shown.driveFolders.map((one) => one.totalCount)], [want.length - inside, want.length, [inside]], `${said}, counted`)

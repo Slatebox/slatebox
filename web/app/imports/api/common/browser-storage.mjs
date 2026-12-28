@@ -58,6 +58,8 @@ export const BROWSER_STORAGE = Object.freeze([
   e('slatebox:kept-view', 'session', 'slate', false, ['taken', 'expiry', 'tab']),
   // a guest's session, until their slates have come over to the account that took over (api/common/guest-owed.mjs)
   e('slatebox:guest-owed:', 'local', 'person', false, ['sign-out', 'expiry'], { by: 'forgetGuestsHere' }),
+  // how tall the parts of a slate list were (ui/components/slates/listRoom.mjs), so the page keeps their room as it loads: heights
+  e('slatebox:list-room', 'local', 'device', false, ['never']),
   // whether 3D shows its grid (components/solid/gridKept.mjs): a way of looking
   e('slatebox.solidGrid', 'local', 'device', false, ['never']),
   // which of Ask Slatebox's notices this tab has shown already (api/common/workshop-notice.mjs HEARD_KEY): marks, no words

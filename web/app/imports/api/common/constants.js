@@ -232,6 +232,9 @@ const CONSTANTS = {
     personal: {
       ideas: {
         list: 'personal.ideas.list',
+        // the one line My slates shows while For you is closed, and opening or closing it
+        line: 'personal.ideas.line',
+        fold: 'personal.ideas.fold',
         refresh: 'personal.ideas.refresh',
         dismiss: 'personal.ideas.dismiss',
         build: 'personal.ideas.build',
@@ -377,6 +380,8 @@ const CONSTANTS = {
       generateShareId: 'slates.generateShareId',
       getEmbedCode: 'slates.getEmbedCode',
       open: 'slates.open',
+      // the tags of a list of slates and how many each has (server/slate-kinds)
+      kinds: 'slates.kinds',
       scale: 'slates.scale',
       translate: 'slates.translate',
       remove: 'slates.remove',

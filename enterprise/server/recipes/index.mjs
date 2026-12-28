@@ -18,6 +18,7 @@ import { recipeActions } from './actions.mjs'
 import { installActions } from './install-actions.mjs'
 import { setRecipeHooks } from '/server/recipes-hooks.mjs'
 import { createPublicView } from './public-view.mjs'
+import { createKeptSlates } from './kept-slates.mjs'
 import slackDecisionLog from '../../recipes/slack-decision-log/index.mjs'
 import slackTimeline from '../../recipes/slack-timeline/index.mjs'
 import slackConcepts from '../../recipes/slack-concepts/index.mjs'
@@ -184,6 +185,6 @@ export function registerRecipes(api, context) {
     // The app tells recipes when a person loses access (removed from a team, unshared, account deleted).
     // and of every slate save (a recipe's sync map: slate_saved runs, slate-saves.mjs)
     // and whether a Living architecture slate opens for anyone with its link (public-view.mjs)
-    setRecipeHooks({ ownerLostAccess: (userId, projectId = null) => started.service.ownerLostAccess(userId, projectId), slateSaved: (save) => started.slateSaves.slateSaved(save), publicView: createPublicView({ instances: started.store.instances }) })
+    setRecipeHooks({ ownerLostAccess: (userId, projectId = null) => started.service.ownerLostAccess(userId, projectId), slateSaved: (save) => started.slateSaves.slateSaved(save), publicView: createPublicView({ instances: started.store.instances }), keptSlates: createKeptSlates({ instances: started.store.instances }) })
   })
 }

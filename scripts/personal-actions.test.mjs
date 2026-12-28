@@ -23,7 +23,7 @@ import { openOnNewSlate } from "../web/app/server/personal/open-slate.mjs";
 import { createToolBoards } from "../web/app/server/tool-boards/core.mjs";
 import { parseComponentDraft } from "../web/app/server/methods/workshop-component-draft.mjs";
 import { sourceWords } from "../web/app/imports/api/common/tool-boards.mjs";
-import { IDEA_LIMITS, IDEA_WORDS } from "../web/app/imports/api/common/personal-ideas.mjs";
+import { IDEA_LIMITS, IDEA_WORDS, ideasHint, ideasLine } from "../web/app/imports/api/common/personal-ideas.mjs";
 import { METER_RATE_LIMITS } from "../web/app/server/metering/limits.mjs";
 import { createAppRegistry } from "../web/app/server/actions/index.mjs";
 
@@ -329,7 +329,7 @@ test("removed with the account; MIT core; the Meteor wiring: req inside runAIAct
   assert.match(meteor, /const DRAFT_WORDS = \{ 'sign-in': IDEA_WORDS\.guest, guest: IDEA_WORDS\.guest, 'ai-unavailable': IDEA_WORDS\.buildOff, 'invalid-brief': IDEA_WORDS\.buildFailed, 'invalid-format': IDEA_WORDS\.buildFailed \}/);
   assert.match(app("server/actions/mount.js"), /deps\.personal = createAppPersonal\(deps\)/);
   // a person's calls per minute, and the two that ask a model are metered methods too
-  assert.match(meteor, /for \(const \[name, count\] of Object\.entries\(PERSONAL_RATE_LIMITS\)\)/);
+  assert.match(meteor, /for \(const \[name, count\] of Object\.entries\(\{ \.\.\.PERSONAL_RATE_LIMITS, \[FOLD\.line\]: 60, \[FOLD\.fold\]: 60 \}\)\)/);
   assert.deepEqual(Object.keys(PERSONAL_RATE_LIMITS).sort(), [...IDS].sort());
   for (const method of ["personal.ideas.refresh", "personal.ideas.build"]) assert.ok(METER_RATE_LIMITS.some((rule) => rule.method === method && rule.per === "user"), method);
   // the ideas are never published to a page
@@ -348,7 +348,8 @@ test("the For you cards: My slates, the library's first group, Ask Slatebox's li
   assert.match(card, /'Get new ideas' : 'Get ideas made for you'/);
   assert.match(card, /navigate\(`\/canvas\/\$\{made\.shareId\}`\)/);
   // accessible: a labelled section and list, a live region, an alert for errors, focus back to the heading
-  assert.match(card, /component="section" aria-labelledby=\{headingId\}/);
+  // (on My slates the line that opens it is its heading: ForYouLine.jsx)
+  assert.match(card, /\{\.\.\.\(onlyIdeas && \{ component: 'section', 'aria-labelledby': headingId \}\)\}/);
   assert.match(card, /component="ul" aria-label="Ideas made for you"/);
   assert.match(card, /role="status" aria-live="polite"/);
   assert.match(card, /role="alert"/);
@@ -356,7 +357,9 @@ test("the For you cards: My slates, the library's first group, Ask Slatebox's li
   // the library shows the group only when there are ideas
   assert.match(card, /if \(onlyIdeas && !ideas\.length\) return null/);
   // where it shows
-  assert.match(app("imports/ui/components/DisplaySlates.jsx"), /\{type === 'mine' && <ForYou variant="page" fresh=\{location\.state\?\.forYou === 'fresh'\} \/>\}/);
+  assert.match(app("imports/ui/components/DisplaySlates.jsx"), /\{type === 'mine' && <ForYouLine fresh=\{location\.state\?\.forYou === 'fresh'\} \/>\}/);
+  // (2026-12-28: one line over the slates, closed until its person opens it; what opens is the section as it was)
+  assert.match(app("imports/ui/components/personal/ForYouLine.jsx"), /<ForYou variant="page" fresh=\{fresh\}/);
   assert.match(app("imports/ui/pages/Library.jsx"), /\{!filters\.q && \(!filters\.kind \|\| filters\.kind === 'component'\) && <ForYou variant="library" \/>\}/);
   const view = app("imports/ui/components/library/LibraryView.jsx");
   assert.match(view, /\{!query\.trim\(\) && <ForYou variant="panel" \/>\}/);
@@ -497,4 +500,41 @@ test("cards on a general subject are called examples: one press clears them, a r
   // kept: the cards stay and are not spoken of again
   const second = await w.as("owner")("personal.ideas.build", { ideaId: ideas[1].id });
   assert.equal(second.shareId, built.shareId);
+});
+
+test("For you on My slates is one line until its person opens it, kept for them, and closed it carries no ideas", async (t) => {
+  const { ideas, facts, world: { deps: { personal } } } = await makeWorld(t);
+  await facts("owner", PM);
+  await ideas.updateOne({ _id: "owner" }, { $set: { userId: "owner", factsKey: "before", ideas: [{ id: "i1", ...IDEAS[1] }] } }, { upsert: true });
+  const closed = await personal.line({ userId: "owner" });
+  assert.deepEqual([closed.open, closed.count, closed.stale], [false, 1, true]);
+  assert.equal("ideas" in closed, false, "no idea is sent for a closed line");
+  assert.deepEqual(await personal.fold({ userId: "owner" }, { open: true }), { open: true });
+  const open = await personal.line({ userId: "owner" });
+  assert.deepEqual([open.open, open.count, open.ideas.map((idea) => idea.id), open.stale], [true, 1, ["i1"], true]);
+  const row = await ideas.findOne({ _id: "owner" });
+  assert.deepEqual([row.ideas.length, row.factsKey], [1, "before"], "opening it changes nothing else");
+  assert.equal((await personal.line({ userId: "other" })).open, false, "each person's own");
+  await assert.rejects(personal.fold({ userId: "gus" }, { open: true }), { code: "registration_required" });
+  await personal.fold({ userId: "owner" }, { open: false });
+  assert.equal((await personal.line({ userId: "owner" })).open, false);
+});
+
+test("the line's words: how many, a quiet hint only while it is closed, and what to do when there are none", () => {
+  assert.equal(ideasLine({ count: 6 }), "6 ideas for your work");
+  assert.equal(ideasLine({ count: 1 }), "1 idea for your work");
+  // (lead, 2026-12-28: "About you changed since" could not be understood)
+  assert.equal(ideasHint({ count: 1, stale: true }), "Newer ones available");
+  assert.equal(ideasHint({ count: 6, stale: true }, true), "", "open, the notice says it");
+  assert.equal(ideasHint({ count: 6 }), "");
+  assert.equal(ideasHint({ count: 0, stale: true }), "");
+  assert.equal(ideasLine({ count: 0 }), "Get ideas for your work");
+  assert.equal(ideasLine({ count: 0, empty: { code: "nothing-known" } }), "Ideas for your work");
+  // a guest has no line and keeps none
+  const doors = app("server/personal/meteor.js");
+  assert.equal(doors.match(/return service && await ownRow\(this\.userId\) \? service\.(line|fold)\(/g)?.length, 2);
+  assert.match(doors, /findOneAsync\(\{ _id: userId, isAnonymous: \{ \$ne: true \} \}/);
+  const line = app("imports/ui/components/personal/ForYouLine.jsx");
+  assert.match(line, /aria-expanded=\{open\}/);
+  assert.match(line, /\{open && \(line \|\| fresh\) && \(/, "closed, the section is not there, so it asks for nothing");
 });

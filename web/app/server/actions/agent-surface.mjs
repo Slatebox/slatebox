@@ -237,6 +237,11 @@ export const HELD_WORDS = Object.freeze({
     'slates.issueInvite turns on its link, slates.revokeInvite turns it off, and its owner makes it public in its Share dialog.',
     'change it through sharing (security.set, slates.issueInvite).',
   ],
+  // kinds and notKinds wait too (heldInputs)
+  'slates.list': [
+    'Filter by name with q, and by what a slate is with kinds (only these) and notKinds (none of these): "my designs" is kinds "design", "not the recipes\' slates" is notKinds "recipe". Several kinds list the slates of any of them; private, unlisted and public narrow that: "design, private" is your private designs.',
+    'Filter by name with q.',
+  ],
   'cards.bind': [
     'Anyone who can edit the slate moves the issue by moving the card, through the Linear connection of the person who bound it, and Linear\'s changes move the card.',
     'Moving the card moves the issue, and Linear\'s changes move the card.',

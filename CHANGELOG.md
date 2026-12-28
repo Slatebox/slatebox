@@ -71,6 +71,17 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Changed
 
+- **Find your slates by what they are.** Tags over **My slates**, **Team slates** and a project's slates say what is there and how many:
+  designs, presentations, smart components, courses, infographics, imported diagrams, 3D slates, those a recipe keeps, by the recipe's name,
+  and private, unlisted and public ones. Press a tag to see only those, press it again to leave them out, and combine it with other tags and
+  the filter box. The tags cover all your slates, not only the ones on the page; **Clear filters** clears everything in one press; Back,
+  a reload and a copied address keep the choice. A tag on a slate's card shows only those, and pressed again shows the others too.
+  Agents can do it as well: `slates.list` in a script and in the API takes `kinds` and `notKinds`.
+- **For you is one line now.** On **My slates** your slates come first. The line says how many ideas wait; open it to see them, and it stays
+  as you leave it, on every device.
+- **A calmer top on My slates.** One line says how many slates there are and which are shown, with select, pages and page size beside it.
+  Another choice of tags lets go of what you had selected, so nothing out of sight is deleted. On a phone the tags are one row to swipe
+  along, and the pages are under the slates.
 - **Fifteen smart components show a real piece of work.** Team board, Retro, Quick poll, Confidence scale, Predict, Reflect, Sort, Estimate,
   Spectrum, Assemble the flow, Now next later, Must should could, Triage, Rank and Decision path each show one team half way through
   something real, in the library, on its card and in the copy you open. The sentences beside them are about that very board. A new board you add yourself starts as short as before.

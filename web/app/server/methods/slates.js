@@ -61,6 +61,8 @@ import { rowForCard } from '../common/slate-for-reader.mjs'
 import { searchForReader } from '../common/search-for-reader.mjs'
 import { alsoByName } from '../common/search-by-name.mjs'
 import { checkCopies } from '../learn/check-copy-meteor.js'
+import { slateKinds } from '../slate-kinds/meteor.js'
+import { cleanChoice, hasChoice } from '../../imports/api/common/slate-kinds.mjs'
 
 // Where published board pictures are served from: the instance itself when self-hosted.
 export const embedViewerOrigin = () =>
@@ -97,6 +99,8 @@ export const slateOpenStores = {
 }
 
 const text = (value) => (typeof value === 'string' && value.length > 0 && value.length <= 128 ? value : null)
+
+const shortText = Match.Where((value) => text(value) !== null)
 
 const method = {}
 
@@ -221,6 +225,54 @@ method[CONSTANTS.methods.slates.open] = async function openSlates(opts) {
   return { ...theirs, ...(opening && { opening }), outsideSearch, makePictures, freePictures, outsideApps, ...(guestAnswers !== null && { guestAnswers }) }
 }
 
+const findSlates = (parts, projection) => Slates.rawCollection().find({ $and: parts }, { projection }).toArray()
+// The query of a list of slates (My slates, Team slates, a project's), held to what this person may see: its parts, for
+// { $and }, or null when there is nothing to list. Every answer about a list starts here: its slates, how many there are,
+// its tags and the slates of a tag, so none of them tells of a slate the list would not show.
+async function listQuery(opts, user) {
+  // A project's slates (its page): the project, or with nested its folders too, for anyone with a
+  // role in it, a drive link's holder included: the project page sends the link's key as linkKey
+  // (DisplaySlates, as projects.get takes it), a canvas address as projectKey (?p=<key>). No role:
+  // an empty list, as for a project that does not exist.
+  let projectIds
+  let shut = []
+  if (opts.type === 'project') {
+    projectIds = await projectAccess.listableProjectIds(user, opts.projectId, {
+      linkKey: opts.linkKey || opts.projectKey || null,
+      nested: opts.nested === true,
+    })
+    if (!projectIds.length) return null
+    // the project's slates this person may not open are not listed (project-access.mjs shutSlates)
+    shut = await projectAccess.shutSlates(user, projectIds, { linkKey: opts.linkKey || opts.projectKey || null, inPage: true })
+  }
+  const sFilter = await slateFilter({
+    type: opts.type,
+    orgId: user?.orgId ?? null,
+    // a school student's slates show to a team admin only while they are present staff on that student's roster
+    adminExclusion: opts.type === 'team' && user?.orgId ? await staffReach.teamListExclusion(user._id, user.orgId) : null,
+    projectIds,
+    filterString: opts.filterString,
+    private: opts.private,
+    aiSuitable: opts.aiSuitable,
+    useFullText: true,
+    // My slates: course slates hidden (hide) or alone (only), as the page asks; anything else lists every slate
+    courseSlates: opts.type === 'mine' && ['hide', 'only'].includes(opts.courseSlates) ? opts.courseSlates : null,
+  })
+  if (!sFilter.length) return null
+  if (shut.length) sFilter.push({ _id: { $nin: shut } })
+  // A search finds nothing by a note a board still keeps back, for somebody who may not edit that slate (their own always).
+  const searched = opts.type === 'mine' ? sFilter : await searchForReader({
+    query: sFilter, asked: opts.filterString, userId: user._id, find: findSlates, start: checkCopies.start,
+    mayEdit: (row) => canEditSlate(user._id, row, { projectKey: opts.linkKey || opts.projectKey || null, inPage: true }),
+  })
+  const query = await alsoByName({ query: sFilter, searched, asked: opts.filterString, find: findSlates })
+  return query.length ? query : null
+}
+
+const inOrder = (rows, ids) => { const at = new Map(rows.map((row) => [row._id, row])); return ids.map((id) => at.get(id)).filter(Boolean) }
+// My slates keeps course slates out until they are asked for (course-slates.mjs).
+const apartFrom = (opts) => (opts.type === 'mine' && opts.courseSlates === 'hide' ? ['course'] : [])
+
 // inPage: a person asks from a page, so the project link they came by before counts too (projects/arrivals.mjs).
 export async function getSlatesForUser(opts, user, { inPage = false } = {}) {
   // A share id, a url name or an access key is a string; anything else would make the lookups
@@ -276,57 +328,24 @@ export async function getSlatesForUser(opts, user, { inPage = false } = {}) {
       return null
     }
   } else if (user?._id) {
-    // A project's slates (its page): the project, or with nested its folders too, for anyone with a
-    // role in it, a drive link's holder included: the project page sends the link's key as linkKey
-    // (DisplaySlates, as projects.get takes it), a canvas address as projectKey (?p=<key>). No role:
-    // an empty list, as for a project that does not exist.
-    let projectIds
-    let shut = []
-    if (opts.type === 'project') {
-      projectIds = await projectAccess.listableProjectIds(user, opts.projectId, {
-        linkKey: opts.linkKey || opts.projectKey || null,
-        nested: opts.nested === true,
-      })
-      if (!projectIds.length) return { slates: [], counts: { total: 0 } }
-      // the project's slates this person may not open are not listed (project-access.mjs shutSlates)
-      shut = await projectAccess.shutSlates(user, projectIds, { linkKey: opts.linkKey || opts.projectKey || null, inPage: true })
-    }
-    const sFilter = await slateFilter({
-      type: opts.type,
-      orgId: user?.orgId ?? null,
-      // a school student's slates show to a team admin only while they are present staff on that student's roster
-      adminExclusion: opts.type === 'team' && user?.orgId ? await staffReach.teamListExclusion(user._id, user.orgId) : null,
-      projectIds,
-      filterString: opts.filterString,
-      private: opts.private,
-      aiSuitable: opts.aiSuitable,
-      useFullText: true,
-      // My slates: course slates hidden (hide) or alone (only), as the page asks; anything else lists every slate
-      courseSlates: opts.type === 'mine' && ['hide', 'only'].includes(opts.courseSlates) ? opts.courseSlates : null,
-    })
-    if (!sFilter.length) return { slates: [], counts: { total: 0 } }
-    if (shut.length) sFilter.push({ _id: { $nin: shut } })
-    // A search finds nothing by a note a board still keeps back, for somebody who may not edit that slate (their own always).
-    const find = (parts, projection) => Slates.rawCollection().find({ $and: parts }, { projection }).toArray()
-    const searched = opts.type === 'mine' ? sFilter : await searchForReader({
-      query: sFilter, asked: opts.filterString, userId: user._id, find, start: checkCopies.start,
-      mayEdit: (row) => canEditSlate(user._id, row, { projectKey: opts.linkKey || opts.projectKey || null, inPage: true }),
-    })
-    const queryable = await alsoByName({ query: sFilter, searched, asked: opts.filterString, find })
-    // const start = new Date().valueOf()
-    if (queryable.length === 0) {
-      // console.log(
-      //   'empty queryable in slates.open',
-      //   JSON.stringify(opts, null, 2)
-      // )
-      return { slates: [], counts: { total: 0 } }
-    }
-    const cnt = await rawMongoSearch(Slates, { $and: queryable }, 'count')
+    // Tags chosen (slate-kinds.mjs)? Then course slates are told by their tag, not kept out by the query.
+    const choice = cleanChoice(opts)
+    const queryable = await listQuery(hasChoice(choice) ? { ...opts, courseSlates: null } : opts, user)
+    if (!queryable) return { slates: [], counts: { total: 0 } }
     // A project page sorts as its person chose (projects.view.set): updated, name, created or owner.
     const order = opts.type === 'project' ? slateSort(opts.sort, opts.dir) : null
+    const collation = order?.key === 'name' ? { locale: 'en', strength: 2 } : null
+    // The slates of the tags, over the whole list, then this page of them.
+    const picked = hasChoice(choice)
+      ? await slateKinds.pick({ query: { $and: queryable }, userId: user._id, ...choice, apart: apartFrom(opts), sort: order && order.key !== 'owner' ? order.sort : undefined, collation })
+      : null
+    const cnt = picked ? picked.ids.length : await rawMongoSearch(Slates, { $and: queryable }, 'count')
+    const onPage = picked && order?.key !== 'owner' ? picked.ids.slice(opts.skip || 0, opts.limit ? (opts.skip || 0) + opts.limit : undefined) : null
     // Owner: by the owner's name, not their id (slatesByOwnerName)
-    const found = order?.key === 'owner'
-      ? await slatesByOwnerName({ slates: Slates.rawCollection(), users: Meteor.users.rawCollection() }, { $and: queryable }, { dir: order.dir, skip: opts.skip || 0, limit: opts.limit || Number.MAX_SAFE_INTEGER })
+    const found = onPage
+      ? inOrder(await Slates.rawCollection().find({ _id: { $in: onPage } }).toArray(), onPage)
+      : order?.key === 'owner'
+      ? await slatesByOwnerName({ slates: Slates.rawCollection(), users: Meteor.users.rawCollection() }, picked ? { _id: { $in: picked.ids } } : { $and: queryable }, { dir: order.dir, skip: opts.skip || 0, limit: opts.limit || Number.MAX_SAFE_INTEGER })
       : await rawMongoSearch(
         Slates,
         { $and: queryable },
@@ -334,26 +353,41 @@ export async function getSlatesForUser(opts, user, { inPage = false } = {}) {
         order ? order.sort : 'lastSaved',
         opts.skip,
         opts.limit,
-        { collation: order?.key === 'name' ? { locale: 'en', strength: 2 } : null }
+        { collation }
       )
     // console.log('duration to get both', (new Date().valueOf() - start) / 1000)
+    const tagged = await slateKinds.forCards(found, user._id)
     // Somebody else's slate: its card draws no words of a note its board still keeps back.
-    const slates = await Promise.all(found.map(async (row) => (row.userId === user._id ? row : rowForCard(await checkCopies.start(row)))))
+    const slates = await Promise.all(tagged.map(async (row) => (row.userId === user._id ? row : rowForCard(await checkCopies.start(row)))))
     // Each card names the slate's owner, not the viewer (a shared project lists other people's slates).
     const named = await withAuthorNames(slates, {
       viewerId: user._id,
       findUsers: (ids, fields) => Meteor.users.find({ _id: { $in: ids } }, { fields }).fetchAsync(),
     })
-    // With course slates kept out, how many there are: the Course slates chip shows the count (nothing hidden unsaid)
+    // With course slates kept out, how many there are: a list with nothing else in it says where they are
     let courseSlates
     if (opts.type === 'mine' && opts.courseSlates === 'hide') {
-      const only = await alsoByName({ query: await slateFilter({ type: 'mine', filterString: opts.filterString, private: opts.private, useFullText: true, courseSlates: 'only' }), asked: opts.filterString, find })
+      const only = await alsoByName({ query: await slateFilter({ type: 'mine', filterString: opts.filterString, private: opts.private, useFullText: true, courseSlates: 'only' }), asked: opts.filterString, find: findSlates })
       courseSlates = only.length ? await rawMongoSearch(Slates, { $and: only }, 'count') : 0
     }
     // read raw above: the server's own fields come off before the list goes to the browser
-    return { slates: named.map(slateWithoutServerFields), counts: { total: cnt, ...(courseSlates !== undefined && { courseSlates }) } }
+    return { slates: named.map(slateWithoutServerFields), counts: { total: cnt, ...(courseSlates !== undefined && { courseSlates }), ...(picked?.left && { left: picked.left }) } }
   }
   return null
+}
+
+// The tags of a list of slates, each with how many slates it has: { tags: [{ id, label, count, apart? }], total, left }
+// (server/slate-kinds). Of the whole list, whatever is chosen or searched for, so the tags stand still as they are pressed.
+method[CONSTANTS.methods.slates.kinds] = async function slatesKinds(asked) {
+  this.unblock?.()
+  check(asked, { type: Match.OneOf('mine', 'team', 'project'), projectId: Match.Maybe(shortText), linkKey: Match.Maybe(shortText), nested: Match.Maybe(Boolean) })
+  const user = await Meteor.userAsync()
+  const none = { tags: [], total: 0, left: 0 }
+  if (!user) return none
+  // (the whole list, course slates among them: their tag says how many there are)
+  const query = await listQuery({ ...asked, courseSlates: null }, user)
+  if (!query) return none
+  return slateKinds.tags({ query: { $and: query }, userId: user._id, apart: asked.type === 'mine' ? ['course'] : [] })
 }
 
 method[CONSTANTS.methods.slates.getEmbedCode] = async (opts) => {

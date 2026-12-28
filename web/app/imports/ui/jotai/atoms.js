@@ -86,15 +86,10 @@ export const globalMessage = atom({
   autoHide: 10000,
 })
 
-// display slates
+// how many slates a page of a list shows (what is chosen, searched for and which page: the address, slates/listAddress.js)
 export const slateFiltering = atom({
-  slatePage: 1,
   slateRecordsPerPage: 12,
   slateMinimumPerPage: 4,
-  filterString: '',
-  privateOnly: false,
-  totalSlates: 0,
-  type: 'mine',
 })
 
 export const currentPresentation = atom({

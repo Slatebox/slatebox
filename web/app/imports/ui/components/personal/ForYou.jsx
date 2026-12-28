@@ -18,7 +18,8 @@ import { CARD } from '../../../api/common/card-tokens.mjs'
 // they keep in About you and the tools they connected (server/personal/core.mjs). Each card shows
 // its title, why it fits and two buttons: Build it (the agent drafts it, it is saved as their own
 // draft in the library and opens on a new private slate) and Not for me. Signed-in people only.
-//   variant 'page'     My slates: the section with its empty state and Get ideas
+//   variant 'page'     My slates: what opens under its one line (ForYouLine.jsx, the heading), with the empty state and
+//                      Get ideas. given: the ideas the line brought already; onState: what the line should say since
 //   variant 'library'  the Library page: its first group, shown only when there are ideas
 //   variant 'panel'    the library in Ask Slatebox's column: the same, in its narrow column
 //   variant 'start'    the start page (/new): a "Made for you" row under the person's own tiles, ideas only
@@ -61,12 +62,14 @@ function IdeaCard({ idea, busy, building, stale, onBuild, onDismiss, compact }) 
   )
 }
 
-export default function ForYou({ variant = 'page', fresh = false }) {
+export default function ForYou({ variant = 'page', fresh = false, given = null, headingRef = null, onState = null }) {
   const signedIn = useTracker(() => Boolean(Meteor.userId() && !Meteor.user()?.isAnonymous), [])
   const navigate = useNavigate()
   const headingId = useId()
-  const heading = useRef(null)
-  const [state, setState] = useState(null)
+  const ownHeading = useRef(null)
+  const heading = headingRef ?? ownHeading
+  const [state, setState] = useState(given)
+  const had = useRef(given)
   const [busy, setBusy] = useState(null) // null | 'refresh' | ideaId
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
@@ -96,6 +99,7 @@ export default function ForYou({ variant = 'page', fresh = false }) {
 
   useEffect(() => {
     if (!signedIn) { setState(null); return undefined }
+    if (had.current && !freshAtMount.current) return undefined
     let gone = false
     Meteor.callAsync(M.list, {}).then((listed) => {
       if (gone) return
@@ -111,7 +115,9 @@ export default function ForYou({ variant = 'page', fresh = false }) {
       }
     }).catch(() => { if (!gone) setState(null) })
     return () => { gone = true }
-  }, [signedIn, navigate, refresh])
+  }, [signedIn, navigate, refresh, heading])
+
+  useEffect(() => { if (state) onState?.(state) }, [state, onState])
 
   const build = async (idea) => {
     setBusy(idea.id)
@@ -162,21 +168,21 @@ export default function ForYou({ variant = 'page', fresh = false }) {
   )
 
   return (
-    <Box component="section" aria-labelledby={headingId} data-for-you={variant} sx={panel ? { mt: 1 } : { px: variant === 'page' ? 1 : 0, mb: SPACE.block }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: SPACE.tight, mb: start ? SPACE.text : SPACE.tight }}>
+    <Box {...(onlyIdeas && { component: 'section', 'aria-labelledby': headingId })} data-for-you={variant} sx={panel ? { mt: 1 } : { mb: onlyIdeas ? SPACE.block : 0 }}>
+      {onlyIdeas && <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: SPACE.tight, mb: start ? SPACE.text : SPACE.tight }}>
         {/* on the start page it is one of the page's sections, headed as its siblings are (Yours, the jobs) */}
         <Typography id={headingId} ref={heading} tabIndex={-1} component="h2" variant={panel ? 'caption' : 'h6'}
           sx={start ? { ...SECTION_HEADING, outline: 'none', flex: '1 1 auto' } : { fontWeight: 700, outline: 'none', flex: '1 1 auto' }}>{start ? 'Made for you' : 'For you'}</Typography>
-        {!onlyIdeas && refreshButton}
-      </Box>
+      </Box>}
       {!onlyIdeas && !ideas.length && (
         <Box data-for-you-empty="" sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: SPACE.tight }}>
           <Typography variant="body2" color="text.secondary">{state.empty ? state.empty.message : IDEA_WORDS.noIdeasYet}</Typography>
           {state.empty && <Button size="small" variant="outlined" component={RouterLink} to="/profile?tab=about">Open About you</Button>}
+          {refreshButton}
         </Box>
       )}
       {state.stale && ideas.length > 0 && (
-        <Alert severity="info" sx={{ mb: SPACE.tight }}>{IDEA_WORDS.stale}</Alert>
+        <Alert severity="info" action={!onlyIdeas && refreshButton} sx={{ mb: onlyIdeas ? SPACE.tight : SPACE.text, flexWrap: { xs: 'wrap', sm: 'nowrap' }, '& .MuiAlert-message': { flex: { xs: '1 1 calc(100% - 40px)', sm: '1 1 0' }, minWidth: 0 }, '& .MuiAlert-action': { pt: 0, mr: 0, alignItems: 'center', ml: { xs: 3.5, sm: 'auto' } } }}>{IDEA_WORDS.stale}</Alert>
       )}
       {ideas.length > 0 && (
         <Box component="ul" aria-label="Ideas made for you"
@@ -187,7 +193,7 @@ export default function ForYou({ variant = 'page', fresh = false }) {
           ))}
         </Box>
       )}
-      {onlyIdeas && state.stale && refreshButton}
+      {ideas.length > 0 && onlyIdeas === Boolean(state.stale) && <Box sx={{ mt: onlyIdeas ? 0 : SPACE.tight }}>{refreshButton}</Box>}
       {error && <Alert severity="warning" role="alert" sx={{ mt: SPACE.tight }}>{error}</Alert>}
       <Box role="status" aria-live="polite" sx={visuallyHidden}>{status}</Box>
     </Box>

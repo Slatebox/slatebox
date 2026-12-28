@@ -41,6 +41,8 @@ import { createPendingCards } from '../pending-cards/core.mjs'
 import { presetLook } from '../../imports/ui/common/noteStyle.mjs'
 import AuthManager from '../../imports/api/common/AuthManager'
 import { slateListSelector, slateListSort } from './slate-list.mjs'
+import { slateKinds } from '../slate-kinds/meteor.js'
+import { problem } from './errors.mjs'
 import { API_TOKEN_SCOPES } from '../api-token-core.mjs'
 import apiTokenService from '../api-token-auth.mjs'
 import { createAppRegistry } from './index.mjs'
@@ -356,7 +358,7 @@ export const deps = {
     // the icon credit legend's record a slate keeps (vendor-icons/legend.mjs): shapes.apply
     iconCredits: iconCreditStore,
     // slates.list: the Slates page's lists (imports/api/common/slateFilter.js), for a token's account.
-    async listSlates({ userId, orgId, scope, projectId, q, limit, sort }) {
+    async listSlates({ userId, orgId, scope, projectId, q, limit, sort, only = [], not = [] }) {
       let isAdmin = false
       let adminExclusion = null
       let grantedIds = []
@@ -383,7 +385,17 @@ export const deps = {
       }
       const selector = slateListSelector({ userId, orgId, scope, isAdmin, adminExclusion, grantedIds, projectIds, q })
       if (!selector) return []
-      return Slates.rawCollection().find(shut.length ? { $and: [selector, { _id: { $nin: shut } }] } : selector, {
+      const listed = shut.length ? { $and: [selector, { _id: { $nin: shut } }] } : selector
+      // Kinds asked for: the slates that match, over the whole list (server/slate-kinds). Older slates are read for theirs
+      // once, some in each round; an answer is never short of slates without saying so.
+      let ids = null
+      if (only.length + not.length) {
+        let picked
+        for (let round = 0; round < 5 && (!picked || picked.left); round += 1) picked = await slateKinds.pick({ query: listed, userId, only, not, sort: slateListSort(sort) })
+        if (picked.left) throw problem(503, 'still_sorting', 'Slatebox is still sorting these slates by kind. Retry in a few seconds.')
+        ids = picked.ids.slice(0, limit)
+      }
+      return Slates.rawCollection().find(ids ? { _id: { $in: ids } } : listed, {
         projection: { shareId: 1, userId: 1, created: 1, lastSaved: 1, projectId: 1, 'options.name': 1, 'options.description': 1, 'options.isPublic': 1, 'options.isUnlisted': 1, 'options.isPrivate': 1 },
         sort: slateListSort(sort),
         limit,

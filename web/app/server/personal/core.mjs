@@ -1,8 +1,11 @@
 // For you, without Meteor (server/personal/meteor.js wires the real dependencies; the tests use
 // stand-ins). Each person's ideas are one row of personalIdeas ({ _id: userId, userId, ideas,
-// factsKey, createdAt, dismissed, refreshes }):
+// factsKey, createdAt, dismissed, refreshes, open }):
 //   list(principal)              the ideas kept for them, whether About you changed since (stale),
 //                                and the empty state when there is nothing to suggest from
+//   line(principal)              the one line My slates shows while For you is closed: how many ideas, whether they are
+//                                out of date; and, where the person left it open, the ideas themselves
+//   fold(principal, { open })    opened or closed, kept for them on every device
 //   refresh(principal)           new ideas: one model call (personal.suggest), metered
 //   dismiss(principal, ideaId)   "Not for me": gone, and never suggested again
 //   build(principal, ideaId)     the idea drafted through workshops.draft's path (draftForYou), held
@@ -193,6 +196,19 @@ export function createPersonalIdeas(deps) {
     return answer(row, state)
   }
 
+  async function line(principal) {
+    const [row, state] = await Promise.all([rows.findOne({ _id: principal.userId }), known(principal.userId)])
+    const { ideas, ...rest } = answer(row, state)
+    const open = row?.open === true
+    return { ...rest, count: ideas.length, open, ...(open && { ideas }) }
+  }
+
+  async function fold(principal, { open }) {
+    await person(principal)
+    await rows.updateOne({ _id: principal.userId }, { $set: { userId: principal.userId, open: open === true } }, { upsert: true })
+    return { open: open === true }
+  }
+
   async function refresh(principal) {
     const user = await person(principal)
     const userId = user._id
@@ -311,7 +327,7 @@ export function createPersonalIdeas(deps) {
     }
   }
 
-  return { list, refresh, dismiss, build }
+  return { list, line, fold, refresh, dismiss, build }
 }
 
 /** The account is going: its ideas too (server/profile/store.mjs removeAll calls this through its `ideas`). */

@@ -111,7 +111,18 @@ test('#9 an empty list is a designed state with a next step, never an alert', ()
     // the start page, not a blank slate (feat/activation-1213)
     action: { label: 'Start a slate', to: '/new?again=1' },
   })
-  assert.equal(emptySlatesCopy({ type: 'mine', signedIn: true, privateOnly: true }).title, 'No private slates')
+  // words and a tag: only that tag's slates were searched, and it says so (retro slates outside the tag may be there)
+  assert.deepEqual(emptySlatesCopy({ type: 'mine', signedIn: true, filter: 'retro', tagged: true, tags: 'Only designs' }), {
+    title: 'No slates match “retro” with these tags',
+    body: 'Only designs: the others were not searched.',
+    searchAll: 'Search all slates',
+    clear: true,
+  })
+  assert.equal(emptySlatesCopy({ type: 'team', signedIn: true, filter: 'retro', tagged: true }).searchAll, 'Search all team slates')
+  // course slates stand apart: one that matches is told
+  assert.deepEqual(emptySlatesCopy({ type: 'mine', signedIn: true, filter: 'cells', courseSlates: 1 }), { title: 'No slates of your own match “cells”', body: '1 course slate does, under Courses, above.', clear: true })
+  // tags that no slate has together (slate-kinds.mjs)
+  assert.deepEqual(emptySlatesCopy({ type: 'mine', signedIn: true, tagged: true }), { title: 'No slates match these tags', body: 'Take a tag off, or clear the filters.', clear: true })
   assert.equal(emptySlatesCopy({ type: 'team', signedIn: true }).title, 'No team slates yet')
   const list = ui('components/DisplaySlates.jsx')
   assert.doesNotMatch(list, /<Alert|import \{ Alert/)
@@ -145,11 +156,11 @@ test('#9 the filter searches from an icon in the field, and the title does not w
   assert.match(title, /<SearchIcon/)
   assert.doesNotMatch(title, /marginLeft: '50px'/, 'no indent for an empty subheading')
   assert.match(title, /noWrap/)
-  // Below md the title and + New share one row: the title grows (and ellipsizes), New keeps its width,
-  // and the filter's cell is not there at all (an empty cell pushed New to a second row).
+  // Below md the title and + New share one row: the title grows (and ellipsizes), New keeps its width.
+  // Restated (2026-12-28, tags over the lists): a phone filters too, so the box has the whole second row there, after New.
   assert.match(title, /size=\{\{ xs: 'grow', md:/, 'the heading takes what is left of the row on a phone')
-  assert.match(title, /size=\{\{ xs: 'auto', md: 2 \}\}[\s\S]{0,400}>\s*New\s*</, '+ New sits at the end of the same row')
-  assert.match(title, /\{mdmq && \(\s*<Grid size=\{showPaging \? 3 : 4\}>/, 'the filter cell itself is gone on a phone')
+  assert.match(title, /size=\{\{ xs: 'auto', md: 'auto' \}\} order=\{\{ xs: 2, md: 3 \}\}[\s\S]{0,200}>New</, '+ New sits at the end of the same row')
+  assert.match(title, /<Grid size=\{\{ xs: 12, md: 'auto' \}\} order=\{\{ xs: 3, md: 2 \}\}>\s*<FilterBox /, 'the filter has a row of its own on a phone')
 })
 
 test('#13 the cookie notice is one slim line on a phone and the canvas keeps room for exactly that', () => {

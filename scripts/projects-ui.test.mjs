@@ -581,7 +581,10 @@ test('review of train 25: undo words, select-all of what this person may move, a
   assert.match(page, /onUndone=\{\(answer\) => \{ say\(undoneWords\(answer\?\.undone\)\)/)
   const list = ui('components/DisplaySlates.jsx')
   // the old Title bar's Select all (a global set shared with My slates), its bulk Delete and a Private filter a project ignores
-  for (const prop of ['onPrivateChanged', 'onDelete', 'onToggleSelect']) assert.match(list, new RegExp(`${prop}=\\{type === 'project' \\? undefined : ${prop}\\}`), prop)
+  // (restated 2026-12-28: selecting for Delete is in the line over My slates, which a project page does not draw; Private is a tag)
+  assert.match(list, /const select = type === 'mine' && !phoneView\n/)
+  assert.match(list, /const listHead = projectLayout \? null : \([\s\S]{0,400}<SlateListBar /)
+  assert.equal(list.match(/<SlateListBar /g).length, 1)
   // Ctrl/Cmd+A works from the list itself
   assert.match(list, /tabIndex=\{onSelectAll \? 0 : undefined\}/)
 })
@@ -782,7 +785,7 @@ test('one way to see folders and one toolbar row: the tree (with New folder), no
   assert.match(list, /<Box data-project-pager=""/, 'page numbers under the slates')
   const title = ui('components/Title.jsx')
   assert.match(title, /if \(compact\) \{/)
-  assert.match(title, /inputProps=\{\{ 'aria-label': 'Slates per page' \}\}/)
+  assert.match(ui('components/slates/PerPage.jsx'), /inputProps=\{\{ 'aria-label': 'Slates per page' \}\}/)
   assert.match(ui('components/projects/ProjectViewBar.jsx'), /inputProps=\{\{ 'aria-label': 'Include subfolders' \}\}/)
 })
 
