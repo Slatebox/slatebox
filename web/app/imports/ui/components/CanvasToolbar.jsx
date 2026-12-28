@@ -648,7 +648,7 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
       {roomOpen && <RoomChrome shareId={route} adopt={roomAdopted} onClose={() => { setRoomOpen(false); setRoomAdopted(null) }} />}
       {askRoomOpen && <AskTheRoomDialog shareId={route} open onClose={(added) => { setAskRoomOpen(false); if (added) setTold('Added a question for the room to the step.') }} />}
     </Suspense>}
-    <Snackbar open={Boolean(told)} autoHideDuration={projectLinkOffer || told.includes('://') ? 12000 : 4000} onClose={() => { setTold(''); setProjectLinkOffer(null) }} message={told}
+    <Snackbar open={Boolean(told)} autoHideDuration={projectLinkOffer || told.includes('://') ? 12000 : 4000} onClose={(_, reason) => { if (reason !== 'clickaway') { setTold(''); setProjectLinkOffer(null) } }} message={told}
       action={projectLinkOffer && told === COPY_LINK_WORDS.projectCopied && <Button color="inherit" size="small" data-copy-project-link="" onClick={copyProjectLink}>{COPY_LINK_WORDS.projectChoice}</Button>}
       anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
       // on a phone, below the notice about view mode (PhoneAppBanner lies above this bar, and would take the press)

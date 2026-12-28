@@ -240,7 +240,7 @@ export default function CornerPresence({ slate, localCollaborator = null, canEdi
       <Guarded what="Agent tasks" again={Boolean(tasksOpen)} onClose={() => setTasksOpen(false)}>
       {canTasks && <AgentTasksPanel shareId={shareId} canEdit={canTasks} tasks={tasks} anchorEl={tasksOpen && !hiddenNow ? pill : null} />}
       </Guarded>
-      <Snackbar open={Boolean(told)} autoHideDuration={5000} onClose={() => setTold('')} message={told} />
+      <Snackbar open={Boolean(told)} autoHideDuration={5000} onClose={(_, reason) => { if (reason !== 'clickaway') setTold('') }} message={told} />
     </>
   )
 }

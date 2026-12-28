@@ -87,6 +87,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Keeping an agent's suggestion never replaces words someone wrote in the note since.** They stay, the rest of the suggestion is kept, and
   the page says so, with the agent's words one press away. The agent reads it too, so it can suggest again. A note or a design's page the
   agent would have removed stays the same way.
+- A message on the slate stays its time when you press beside it, also when that press closes an agent's panel. So "Use the agent's words"
+  can still be pressed after Keep all.
 - **A shared quiz can be taken.** Somebody who opens its link reads the questions, turns them, and answers after one press, without an
   account. Before, the page showed a server's message instead. On a class's slate it says "Sign in to answer."
 - **Presenting a quiz shows its questions,** one step each, with its own answers under it, also in a published presentation and in a PDF or

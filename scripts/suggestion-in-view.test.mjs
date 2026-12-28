@@ -116,4 +116,14 @@ test('what a Keep left out is said on the page, each reason once, whichever Keep
   const listener = read('web/app/imports/ui/components/AgentPresenceListener.jsx')
   assert.match(listener, /asked\.then\(\(out\) => \{ const left = notKeptWords\(out\); if \(left\) window\.dispatchEvent/)
   assert.match(listener, /window\.addEventListener\(NOT_KEPT, left\)/)
+  // (the agent's words are offered there, over the agent's panel. Played in words-on-press.spec.mjs)
+  assert.match(listener, /<Portal><Snackbar open=\{Boolean\(told\)\}/)
+})
+
+test('a press that closes the agent\'s panel closes no notice: each that can stand over the slate then stays its time', () => {
+  for (const file of ['AgentPresenceListener', 'presence/CornerPresence', 'CanvasToolbar', 'huddle/CollaborationHuddle', 'UndoRedoControls']) {
+    const notices = read(`web/app/imports/ui/components/${file}.jsx`).split('<Snackbar').slice(1)
+    assert.ok(notices.length, file)
+    for (const notice of notices) assert.match(notice, /^[^;]*?onClose=\{\(_, reason\) => \{ if \(reason !== 'clickaway'\)/, file)
+  }
 })

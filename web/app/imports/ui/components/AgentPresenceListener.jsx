@@ -19,6 +19,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Switch from '@mui/material/Switch'
 import FormControlLabel from '@mui/material/FormControlLabel'
+import Portal from '@mui/material/Portal'
 import Snackbar from '@mui/material/Snackbar'
 import { visibleAgents, agentStepText, agentChecklist, agentOrigin, compat } from 'slateboxjs'
 import { AgentPresence, AgentSuggestions } from '../../api/common/models'
@@ -184,7 +185,9 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
     const left = ({ detail }) => {
       if (detail.shareId !== slate?.shareId) return
       setTold(detail.left)
-      setLeftOut(wordsLeftOut(latest.current.actions, detail.refused))
+      // (Keep all asks once for each answer: what an earlier one left out is still offered)
+      const now = wordsLeftOut(latest.current.actions, detail.refused)
+      setLeftOut((before) => [...before.filter((one) => !now.some(({ nodeId }) => nodeId === one.nodeId)), ...now])
     }
     window.addEventListener(NOT_KEPT, left)
     return () => window.removeEventListener(NOT_KEPT, left)
@@ -280,8 +283,10 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
     presence.current?.set(pointed(all))
   }, [all])
   const over = () => { setTold(''); setLeftOut([]) }
-  return <Snackbar open={Boolean(told)} autoHideDuration={leftOut.length ? 12000 : 5000} onClose={over} message={told}
-    action={leftOut.length ? <Button color="inherit" size="small" data-agent-words-use="" onClick={() => { const put = putAgentWords(slate?.shareId, leftOut); over(); if (!put) setTold(NOTE_NOT_THERE) }}>Use the agent’s words</Button> : null} />
+  // (over the agent's panel, whose Keep all this may be about: it can be pressed there, and the press that closes the panel leaves it)
+  return <Portal><Snackbar open={Boolean(told)} autoHideDuration={leftOut.length ? 12000 : 5000} message={told}
+    onClose={(_, reason) => { if (reason !== 'clickaway') over() }}
+    action={leftOut.length ? <Button color="inherit" size="small" data-agent-words-use="" onClick={() => { const put = putAgentWords(slate?.shareId, leftOut); over(); if (!put) setTold(NOTE_NOT_THERE) }}>Use the agent’s words</Button> : null} /></Portal>
 }
 
 /** The agents on this slate's roster, as the corner's pill and menu list them (agentsOnRoster). */
@@ -435,7 +440,7 @@ export function AgentDetails({ agent, anchorEl = null, onClose, shareId = null }
           </Box>
         )}
       </Popover>
-      <Snackbar open={Boolean(told)} autoHideDuration={5000} onClose={() => setTold('')} message={told} />
+      <Snackbar open={Boolean(told)} autoHideDuration={5000} onClose={(_, reason) => { if (reason !== 'clickaway') setTold('') }} message={told} />
     </>
   )
 }

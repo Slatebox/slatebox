@@ -111,8 +111,8 @@ for (const width of [1440, 390]) test(`${width}: what is typed is everybody's at
   } finally { await removeDisposable(mara).catch(() => {}); await context.close() }
 })
 
-for (const way of ['Keep on the note', 'Keep all']) test(`a person's words and an agent's older suggestion for the same note: ${way} leaves theirs and says so`, async ({ browser }) => {
-  const context = await browser.newContext({ serviceWorkers: 'block', ...SIZES[1440] }), mara = await context.newPage()
+for (const [way, width] of [['Keep on the note', 1440], ['Keep all', 1440], ['Keep all', 390]]) test(`${width}: a person's words and an agent's older suggestion for the same note: ${way} leaves theirs and says so`, async ({ browser }) => {
+  const context = await browser.newContext({ serviceWorkers: 'block', ...SIZES[width] }), mara = await context.newPage()
   try {
     await signUpDisposable(mara, ORIGIN, 'wordskept')
     const id = hex(8), shareId = hex(5)
@@ -133,7 +133,9 @@ for (const way of ['Keep on the note', 'Keep all']) test(`a person's words and a
     await mara.keyboard.press('ControlOrMeta+a'); await mara.keyboard.type('First send five to ourselves', { delay: 15 }); await mara.keyboard.press('Escape')
     await mara.waitForTimeout(2500)
     if (way === 'Keep all') {
-      await mara.getByRole('button', { name: 'Waiting for you' }).first().click({ timeout: 15000 })
+      // (the agents in the corner, the agent, its panel)
+      await mara.getByRole('button', { name: /^Agents, / }).click({ timeout: 15000 })
+      await mara.locator('[data-agent-chip]').first().click({ timeout: 15000 })
       await mara.locator('[data-keep-all]').click({ timeout: 15000 })
     } else {
       await keep('Bravo, sharper').click({ timeout: 15000 })
@@ -145,16 +147,24 @@ for (const way of ['Keep on the note', 'Keep all']) test(`a person's words and a
     expect((await texts(mara)).a).toBe('First send five to ourselves')
     // (the words first: a build without the cure goes red because they were replaced)
     await expect(mara.getByText('Someone changed the words in a note since, so they stay.')).toBeVisible({ timeout: 20000 })
+    // Keep all leaves its panel open. The press beside it that closes it leaves the offer (1440); or the offer is pressed over it (390)
+    const panel = mara.locator('[data-agent-panel]')
+    if (way === 'Keep all') await expect(panel).toBeVisible()
+    if (SHOTS) await mara.screenshot({ path: `${SHOTS}/${way.toLowerCase().replaceAll(' ', '-')}-said-${width}.png` })
+    if (way === 'Keep all' && width === 1440) {
+      await mara.mouse.click(700, 200)
+      await expect(panel).toHaveCount(0, { timeout: 5000 })
+      await mara.waitForTimeout(600)
+    }
+    // the agent's words after all, in one press; Undo brings one's own back
+    await mara.locator('[data-agent-words-use]').first().click({ timeout: 4000 })
     const later = await context.newPage()
     await open(later, shareId)
-    expect(await texts(later)).toEqual({ a: 'First send five to ourselves', b: 'Bravo, sharper' })
-    // the agent's words after all, in one press; Undo brings one's own back
-    await mara.locator('[data-agent-words-use]').first().click({ timeout: 5000 })
     await expect.poll(async () => (await texts(later)).a, { timeout: 8000 }).toBe('The agent wrote this')
     await mara.waitForTimeout(700)
     await mara.evaluate(() => window.slate.v2.undo())
     await expect.poll(async () => (await texts(later)).a, { timeout: 8000 }).toBe('First send five to ourselves')
-    if (SHOTS) await mara.screenshot({ path: `${SHOTS}/${way.toLowerCase().replaceAll(' ', '-')}.png` })
-    say(way, 'left the person\'s words, kept the rest, and said so')
+    if (SHOTS) await mara.screenshot({ path: `${SHOTS}/${way.toLowerCase().replaceAll(' ', '-')}-${width}.png` })
+    say(width, way, 'left the person\'s words, kept the rest, and said so')
   } finally { await removeDisposable(mara).catch(() => {}); await context.close() }
 })

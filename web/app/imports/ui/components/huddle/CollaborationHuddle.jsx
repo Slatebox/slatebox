@@ -436,13 +436,13 @@ export default function CollaborationHuddle({ slate, localCollaborator = null })
 
   return (
     <>
-      <Snackbar open={Boolean(notice)} autoHideDuration={noticeAction ? 30000 : 12000} onClose={() => { setNotice(''); setNoticeAction(null) }}
+      <Snackbar open={Boolean(notice)} autoHideDuration={noticeAction ? 30000 : 12000} onClose={(_, reason) => { if (reason !== 'clickaway') { setNotice(''); setNoticeAction(null) } }}
         anchorOrigin={{ vertical: 'top', horizontal: 'center' }}>
         <Alert severity="info" onClose={() => { setNotice(''); setNoticeAction(null) }}
           action={noticeAction && <Button color="inherit" size="small" onClick={() => { setNotice(''); setNoticeAction(null); noticeAction.run() }}>{noticeAction.label}</Button>}>{notice}</Alert>
       </Snackbar>
       <CameraWarning open={cameraAsk} already={video} starterName={call?.starterName} metered={Boolean(Meteor.settings.public.metered)} onConfirm={turnOnCamera} onCancel={() => setCameraAsk(false)} />
-      <Snackbar open={Boolean(joinError)} autoHideDuration={joinAction ? 30000 : 10000} onClose={() => { setJoinError(''); setJoinAction(null) }}
+      <Snackbar open={Boolean(joinError)} autoHideDuration={joinAction ? 30000 : 10000} onClose={(_, reason) => { if (reason !== 'clickaway') { setJoinError(''); setJoinAction(null) } }}
         anchorOrigin={{ vertical: 'top', horizontal: 'center' }}>
         <Alert severity="warning" onClose={() => { setJoinError(''); setJoinAction(null) }}
           action={joinAction && <Button color="inherit" size="small" onClick={() => { setJoinError(''); setJoinAction(null); joinAction.run() }}>{joinAction.label}</Button>}>{joinError}</Alert>
