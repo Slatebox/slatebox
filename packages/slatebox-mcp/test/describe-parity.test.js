@@ -2,7 +2,7 @@
 // for the same input both answer the same, so an agent learns the same client either way.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { describe as describeLocal, describeClient, DESCRIBE_BUDGET, DESCRIBE_INDEX_BUDGET, DESCRIBE_INCLUDES, DESCRIBE_NEXT } from "../src/describe.js";
+import { describe as describeLocal, describeClient, DESCRIBE_BUDGET, DESCRIBE_INDEX_BUDGET, DESCRIBE_INCLUDES, DESCRIBE_NEXT, NAMES_ONLY, describeIndexText, methodsOfArea } from "../src/describe.js";
 import { defaultGenerated } from "../src/generated.js";
 
 const hosted = await import(new URL("../../../web/app/server/actions/client-render.mjs", import.meta.url));
@@ -26,6 +26,7 @@ test("the package's describe constants are the app's", () => {
   assert.equal(DESCRIBE_BUDGET, hosted.DESCRIBE_BUDGET);
   assert.equal(DESCRIBE_INDEX_BUDGET, hosted.DESCRIBE_INDEX_BUDGET);
   assert.equal(DESCRIBE_NEXT, hosted.DESCRIBE_NEXT);
+  assert.deepEqual(NAMES_ONLY, hosted.NAMES_ONLY);
   assert.deepEqual(DESCRIBE_INCLUDES, hostedIncludes);
 });
 
@@ -34,14 +35,42 @@ test("the index is short and names every method; detail stays within the budget"
   assert.ok(size(index) < DESCRIBE_INDEX_BUDGET, String(size(index)));
   assert.equal(index.methods, undefined);
   assert.equal(index.instance, undefined);
-  const named = index.areas.flatMap((area) => Object.keys(area.methods));
+  const named = index.areas.flatMap((area) => methodsOfArea(area).map(([name]) => name));
   assert.deepEqual(named.sort(), generated.manifest.methods.map((m) => m.name).sort());
   for (const area of index.areas) assert.ok(area.purpose, area.area);
   for (const area of index.areas) {
     const detail = await describeLocal({ area: area.area }, { generated });
     assert.ok(size(detail) <= DESCRIBE_BUDGET, `${area.area} ${size(detail)}`);
-    assert.equal(detail.methods.length + (detail.more?.length ?? 0), Object.keys(area.methods).length, area.area);
+    assert.equal(detail.methods.length + (detail.more?.length ?? 0), methodsOfArea(area).length, area.area);
   }
+});
+
+test("the index says how much room it has left, and which areas take the most", async (t) => {
+  const index = await describeLocal({}, { generated });
+  const left = DESCRIBE_INDEX_BUDGET - size(index);
+  const most = [...index.areas].sort((a, b) => size(b) - size(a)).slice(0, 5).map((area) => `${area.area} ${size(area)}`).join(", ");
+  const says = `describe's index has ${left} of ${DESCRIBE_INDEX_BUDGET} letters left; the largest areas: ${most}. To make room, name methods an agent seldom needs without their titles (NAMES_ONLY); the limit stays`;
+  t.diagnostic(says);
+  assert.ok(left >= 1000, says);
+});
+
+test("what an agent seldom needs is named without its title, and found by asking; the terminal gives the titles", async () => {
+  const index = await describeLocal({}, { generated });
+  const titleOf = (name) => generated.manifest.methods.find((method) => method.name === name)?.title;
+  for (const area of index.areas) for (const [name, title] of methodsOfArea(area)) {
+    const brief = NAMES_ONLY.some((part) => name.startsWith(`${part}.`));
+    assert.equal(title, brief ? undefined : titleOf(name), name);
+  }
+  for (const part of NAMES_ONLY) {
+    const [first] = generated.manifest.methods.filter((method) => method.name.startsWith(`${part}.`));
+    assert.ok(first, `${part} names a method`);
+    assert.equal((await describeLocal({ methods: [first.name] }, { generated })).methods[0].title, first.title);
+    assert.ok((await describeLocal({ area: part }, { generated })).methods.some((method) => method.name === first.name), part);
+  }
+  // what makes things is never cut to names, nor what the index sends an agent to
+  for (const make of index.makes) for (const name of make.methods) assert.ok(!NAMES_ONLY.some((part) => name.startsWith(`${part}.`)), name);
+  const text = describeIndexText(index, { titleOf });
+  for (const { name, title } of generated.manifest.methods) assert.ok(text.split("\n").some((line) => line.startsWith(name) && line.endsWith(title)), name);
 });
 
 test("the instance is read only when asked for", async () => {

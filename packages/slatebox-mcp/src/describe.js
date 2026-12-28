@@ -39,7 +39,7 @@ export const areaOf = (name) => String(name).split(".")[0];
 
 // What the describe index tells an agent to do next.
 export const DESCRIBE_NEXT =
-  "describe({ area }) gives an area's methods with full declarations and types; describe({ q }) finds methods by words; describe({ methods }) gives named methods; include [\"instance\"] adds this server's vocabularies. After a run that saves, give the person the slate link (the result's url, or forPerson.open).";
+  "describe({ area }) gives an area's methods with full declarations and types; describe({ q }) finds methods by words; describe({ methods }) gives named methods; learn.{assign, tally} stands for learn.assign and learn.tally; include [\"instance\"] adds this server's vocabularies. After a run that saves, give the person the slate link (the result's url, or forPerson.open).";
 
 // Whether a describe input asks for the instance descriptor: only then is it read.
 export const wantsInstance = (input) =>
@@ -66,12 +66,27 @@ function listedMakes(makes, methods) {
     .map((make) => ({ id: make.id, label: make.label, say: make.say, methods: [...make.methods] }));
 }
 
+// What an agent seldom needs is named without its title, in one string: "learn.{answer, assign}" (the app's NAMES_ONLY).
+export const NAMES_ONLY = Object.freeze(["accounts", "ai", "classes", "classroom", "learn", "library.review", "ltiClasses", "ltiPlatforms", "personal", "photoLinks", "profile", "projects.organize", "rosters", "teamImports"]);
+const namesOnly = (name) => NAMES_ONLY.find((part) => name.startsWith(`${part}.`));
+
+/** Every method an area of the index names, whole: [name, title], the title undefined where the index gives the name only. */
+export function methodsOfArea(area) {
+  const [, part, names] = /^(.+)\.\{(.+)\}$/.exec(area?.names ?? "") ?? [];
+  return [...Object.entries(area?.methods ?? {}), ...(part ? names.split(", ").map((name) => [`${part}.${name}`, undefined]) : [])];
+}
+
 function describeIndex(manifest) {
-  const areas = new Map();
+  const areas = new Map(), brief = {};
   for (const method of manifest.methods) {
     const area = areaOf(method.name);
     if (!areas.has(area)) areas.set(area, { area, ...(manifest.areas?.[area] && { purpose: manifest.areas[area] }), methods: {} });
-    areas.get(area).methods[method.name] = method.title;
+    const entry = areas.get(area), part = namesOnly(method.name);
+    if (part) (brief[part] ??= []).push(method.name.slice(part.length + 1));
+    else entry.methods[method.name] = method.title;
+  }
+  for (const [part, names] of Object.entries(brief)) {
+    areas.get(areaOf(part)).names = `${part}.{${names.join(", ")}}`;
   }
   return {
     contract: manifest.contract,
@@ -198,7 +213,7 @@ export function describeIndexText(index, { titleOf = () => "" } = {}) {
     out.push("");
   }
   const areas = orderedAreas(index.areas).map((a) =>
-    `# ${a.area}${a.purpose ? ": " + a.purpose : ""}\n` + Object.entries(a.methods || {}).map(([name, title]) => methodLine(name, title ?? titleOf(name))).join("\n"));
+    `# ${a.area}${a.purpose ? ": " + a.purpose : ""}\n` + methodsOfArea(a).map(([name, title]) => methodLine(name, title ?? titleOf(name))).join("\n"));
   out.push(areas.join("\n\n"));
   if (index.next) out.push("", String(index.next));
   return out.join("\n") + "\n";

@@ -705,7 +705,7 @@ export const areaOf = (name) => String(name).split('.')[0]
 
 // What the describe index tells an agent to do next.
 export const DESCRIBE_NEXT =
-  'describe({ area }) gives an area\'s methods with full declarations and types; describe({ q }) finds methods by words; describe({ methods }) gives named methods; include ["instance"] adds this server\'s vocabularies. After a run that saves, give the person the slate link (the result\'s url, or forPerson.open).'
+  'describe({ area }) gives an area\'s methods with full declarations and types; describe({ q }) finds methods by words; describe({ methods }) gives named methods; learn.{assign, tally} stands for learn.assign and learn.tally; include ["instance"] adds this server\'s vocabularies. After a run that saves, give the person the slate link (the result\'s url, or forPerson.open).'
 
 // Whether a describe input asks for the instance descriptor (include ["instance"], or area "instance"): only then does
 // a surface read it (it is large: the canvas and board vocabularies and every route).
@@ -724,13 +724,24 @@ const detailedEntry = (method) => ({
   dts: method.dts,
 })
 
+// What an agent seldom needs (settings, school and account work): the index names these methods without their titles, in one
+// string, "learn.{answer, assign}", so nothing is missing from it and it has room (DESCRIBE_INDEX_BUDGET). Whole areas, or a part
+// of one (library.review). Only where the name alone says enough: education and packages were tried, and agents picked wrong. describe({ area }), q and methods give them whole, as every other.
+export const NAMES_ONLY = Object.freeze(['accounts', 'ai', 'classes', 'classroom', 'learn', 'library.review', 'ltiClasses', 'ltiPlatforms', 'personal', 'photoLinks', 'profile', 'projects.organize', 'rosters', 'teamImports'])
+const namesOnly = (name) => NAMES_ONLY.find((part) => name.startsWith(`${part}.`))
+
 // The index (no input): every area with its purpose and its methods' names and titles, the rules, limits and recipes.
 function describeIndex(manifest) {
-  const areas = new Map()
+  const areas = new Map(), brief = {}
   for (const method of manifest.methods) {
     const area = areaOf(method.name)
     if (!areas.has(area)) areas.set(area, { area, ...(manifest.areas?.[area] && { purpose: manifest.areas[area] }), methods: {} })
-    areas.get(area).methods[method.name] = method.title
+    const entry = areas.get(area), part = namesOnly(method.name)
+    if (part) (brief[part] ??= []).push(method.name.slice(part.length + 1))
+    else entry.methods[method.name] = method.title
+  }
+  for (const [part, names] of Object.entries(brief)) {
+    areas.get(areaOf(part)).names = `${part}.{${names.join(', ')}}`
   }
   return {
     contract: manifest.contract,

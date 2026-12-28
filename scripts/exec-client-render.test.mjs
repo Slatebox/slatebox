@@ -10,9 +10,10 @@ import { createRegistry, defineAction } from "../web/app/server/actions/registry
 import { API_TOKEN_SCOPES } from "../web/app/server/api-token-core.mjs";
 import { boundActions, NEVER_BOUND } from "../web/app/server/actions/exec-binding.mjs";
 import {
-  ALWAYS_NAMED, bigLine, buildClientManifest, compactLine, describeClient, wantsInstance, DESCRIBE_BUDGET, DESCRIBE_INDEX_BUDGET, DESCRIPTION_BUDGET, execDescription, renderClientFiles,
+  ALWAYS_NAMED, NAMES_ONLY, bigLine, buildClientManifest, compactLine, describeClient, wantsInstance, DESCRIBE_BUDGET, DESCRIBE_INDEX_BUDGET, DESCRIPTION_BUDGET, execDescription, renderClientFiles,
   renderDeclarations, renderExecTool, renderPrelude, RESERVED_WORDS, TOOL_ONLY_TOOLSETS, wrapScript,
 } from "../web/app/server/actions/client-render.mjs";
+import { methodsOfArea } from "../packages/slatebox-mcp/src/describe.js";
 import { AREA_PURPOSES } from "../web/app/server/actions/agent-surface.mjs";
 import { isHeld, isTyped } from "./held-tools.mjs";
 
@@ -239,12 +240,13 @@ test("describe: a short index by default, an area or a query whole, all within t
   assert.equal(all.recipes.length, 3);
   assert.equal(all.limits.callsPerScript, 64);
   assert.match(all.next, /describe\(\{ area \}\)/);
-  // every method is named once, under its area, with its title; every area says what it is for
-  const named = all.areas.flatMap((area) => Object.entries(area.methods));
+  // Restated (room in the index, 2026-12-28): every method is named once, under its area, those an agent seldom needs
+  // (NAMES_ONLY) without their titles; every area says what it is for
+  const named = all.areas.flatMap(methodsOfArea);
   assert.deepEqual(named.map(([name]) => name).sort(), manifest.methods.map((m) => m.name).sort());
-  for (const [name, title] of named) assert.equal(title, manifest.methods.find((m) => m.name === name).title, name);
+  for (const [name, title] of named) assert.equal(title, NAMES_ONLY.some((part) => name.startsWith(`${part}.`)) ? undefined : manifest.methods.find((m) => m.name === name).title, name);
   for (const area of all.areas) assert.ok(area.purpose && AREA_PURPOSES[area.area] === area.purpose, area.area);
-  for (const area of all.areas) for (const name of Object.keys(area.methods)) assert.ok(name === area.area || name.startsWith(area.area + "."), name);
+  for (const area of all.areas) for (const [name] of methodsOfArea(area)) assert.ok(name === area.area || name.startsWith(area.area + "."), name);
   assert.deepEqual(Object.keys(manifest.areas), all.areas.map((area) => area.area));
   const one = describeClient(manifest, { methods: ["slates.applyOperations"] });
   assert.equal(one.methods.length, 1);
@@ -269,7 +271,7 @@ test("describe: a short index by default, an area or a query whole, all within t
   for (const area of all.areas) {
     const detail = describeClient(manifest, { area: area.area });
     assert.ok(JSON.stringify(detail).length <= DESCRIBE_BUDGET, area.area);
-    assert.deepEqual([...detail.methods.map((m) => m.name), ...(detail.more ?? [])], Object.keys(area.methods), area.area);
+    assert.deepEqual([...detail.methods.map((m) => m.name), ...(detail.more ?? [])].sort(), methodsOfArea(area).map(([name]) => name).sort(), area.area);
     if (detail.more) assert.match(detail.next, /more did not fit/);
   }
   for (const out of [one, found, comments, prompts]) assert.ok(JSON.stringify(out).length <= DESCRIBE_BUDGET);
