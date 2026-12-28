@@ -64,7 +64,7 @@ import { QUICK_WORDS, fullCoursePath, quickTour } from '../../../api/common/lear
 import { courseBarLines, guestLineShown, quickOfferShown } from '../../../api/common/learn/course-bar-lines.mjs'
 import { quickResume } from '../../../api/common/learn/course-quick-resume.mjs'
 import { FINISH_WORDS, badgePercent, groupedCount, groupedPlace, quickFinish, shareResult } from '../../../api/common/learn/course-finish.mjs'
-import { QUICK_MINUTES, madeWithOnPhone, openingFirst, posterFacts } from '../../../api/common/learn/course-opening.mjs'
+import { MADE_WITH_ROOM, QUICK_MINUTES, madeWithOnPhone, madeWithPhoneTop, openingFirst, posterFacts } from '../../../api/common/learn/course-opening.mjs'
 import CourseBar from './CourseBar'
 import CoursePoster from './CoursePoster'
 import GuestStartAsk, { usePhoneWindow } from './GuestStartAsk'
@@ -549,7 +549,10 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
             const id = step?.gate?.component || step?.boards?.[0]
             const board = id ? specs.current.get(id)?.model : null
             // the strip's own room under the bar (it is tucked STRIP_TUCK up into the bar), and a little more
-            const stripRoom = (board ? isGraded(board) : step?.gate?.need === 'passed') ? stripRef.current - STRIP_TUCK + 8 : 0
+            const graded = board ? isGraded(board) : step?.gate?.need === 'passed'
+            // (a phone's last stop has the Made with Slatebox chip under its strip as well)
+            const chipRoom = graded && phone && !step?.quickFinale && step === tour.steps[tour.steps.length - 1] ? MADE_WITH_ROOM : 0
+            const stripRoom = graded ? stripRef.current - STRIP_TUCK + 8 + chipRoom : 0
             // the quick run's finale is framed under its finish line, so the line never stands over the trophy
             const quickRoom = quickRun && step?.quickFinale ? (quickRoomRef.current ?? (phone ? QUICK_ROOM.phone : QUICK_ROOM.wide)) : 0
             // the guest's ask stands under the bar and the strip at its stop: the stop is framed below the card
@@ -960,13 +963,14 @@ export default function CourseSlatePlayer({ state, asked = null, recall = null, 
       )}
       {/* "Made with Slatebox · Make your own" (made-with.mjs) for everyone but the course's author, once the stop is drawn:
           top right under the course bar (and the check strip), below every note (they sit at zIndex 6), clear of Back and Next.
-          On a phone only at the end (course-opening.mjs madeWithOnPhone): at 390px it covered the stop's question. The
+          On a phone only at the end (course-opening.mjs madeWithOnPhone): at 390px it covered the stop's question; there it
+          stands at the bar's own foot, above the last stop's card (madeWithPhoneTop) and over the bar's ground. The
           wrapper draws no box of its own (display: contents), so the chip keeps its place in the player. While the quick
           run's finish line shows, the chip is inside it instead (data-course-quick-made-with); while the guest's ask
           shows, it waits. */}
       <Box data-made-with-phone={chipOnPhone ? 'shown' : 'held'} sx={{ display: { xs: chipOnPhone ? 'contents' : 'none', sm: 'contents' } }}>
-        <MadeWithSlatebox surface="course" show={madeWithShown && !quickDone && !guestAsk} zIndex={5}
-          at={{ top: barHeight + (strip ? stripHeight : 0) + 12, right: { xs: 8, sm: 12 } }} />
+        <MadeWithSlatebox surface="course" show={madeWithShown && !quickDone && !guestAsk} zIndex={{ xs: 'appBar', sm: 5 }}
+          at={{ top: { xs: madeWithPhoneTop({ bar: barHeight, strip: strip ? stripHeight - STRIP_TUCK : 0 }), sm: barHeight + (strip ? stripHeight : 0) + 12 }, right: { xs: 8, sm: 12 } }} />
       </Box>
       {/* the stage comes last in the page's order, so Tab goes top to bottom: the course bar (Close, the steps), the
           check strip and the keyboard row, then the stop and its Back and Next (K6: Tab went Back, Next, then Close).

@@ -300,7 +300,7 @@ for (const [width, height] of SIZES) {
     const found = QUICK_BOX.exec(playerSource)
     assert.ok(found, 'the chip is drawn inside the finish line box')
     // the corner chip waits while the finish line shows
-    assert.match(playerSource, /<MadeWithSlatebox surface="course" show=\{madeWithShown && !quickDone && !guestAsk\} zIndex=\{5\}/)
+    assert.match(playerSource, /<MadeWithSlatebox surface="course" show=\{madeWithShown && !quickDone && !guestAsk\} zIndex=\{\{ xs: 'appBar', sm: 5 \}\}/)
     globalThis.__paySheetTest = { settings: { public: {} }, call: async () => ({ enabled: true }), userId: () => null, user: () => null, subscribe: () => ({ ready: () => true, stop() {} }), watch: () => () => {} }
     const palette = { bg: '#15110e', bg2: '#241c16', ink: '#f5efe6', accent: '#e0a458', muted: '#bfb3a3' }
     const finish = quickFinish({ slug: 'ai-literacy-at-work', title: 'Agent literacy at work', origin: 'https://app.slatebox.com', guest: true, fullHref: '/library/ai-literacy-at-work/play' })
@@ -335,6 +335,53 @@ for (const [width, height] of SIZES) {
     assert.ok(out.chip.y >= out.full.b, 'under the card\'s own actions, never over them')
   })
 }
+
+// ---- at a course's end the chip stands clear of the last stop's card (r288 walk, 2026-12-28) ---------------------------
+// At 390 the chip lay over the top edge of the trophy's card: both began 12 px under the course bar. The real course bar, with
+// one line under its track and with two (a guest's), and the chip where the player puts it (box-sizing as the app's own page).
+const { default: CourseBar } = await import(new URL('../web/app/imports/ui/components/learn/CourseBar.jsx', import.meta.url).href)
+const { MADE_WITH_ROOM, madeWithPhoneTop } = await import(new URL('../web/app/imports/api/common/learn/course-opening.mjs', import.meta.url).href)
+for (const width of [360, 390, 430]) for (const guest of [null, { line: 'You are playing as a guest. Your place is kept on this device only.', action: 'Sign in to keep it', to: '/login' }]) {
+  test(`${width}: on a course's last page the Made with Slatebox chip covers neither the bar's words nor the card${guest ? ', a guest\'s bar too' : ''}`, async () => {
+    globalThis.__paySheetTest = { settings: { public: {} }, call: async () => ({ enabled: true }), userId: () => null, user: () => null, subscribe: () => ({ ready: () => true, stop() {} }), watch: () => () => {} }
+    const segments = Array.from({ length: 48 }, (_, i) => ({ id: `s${i}`, index: i, state: i === 47 ? 'current' : 'done', color: '#e0a458', era: 'e', label: `Stop ${i + 1}`, reachable: true }))
+    const bar = { era: 'e', palette: { bg: '#15110e', bg2: '#241c16', ink: '#f5efe6', accent: '#e0a458', muted: '#bfb3a3' }, crumb: { course: 'Security awareness basics', stop: 'Your badge' }, segments, tabStop: 47, percent: 100, line: 'Stop 48 of 48' }
+    const draw = async (top) => {
+      const { styles, body } = await rendered(width, 844, {}, React.createElement('div', { style: { position: 'fixed', inset: 0 } },
+        React.createElement(CourseBar, { bar, onGo() {}, onClose() {}, guest }),
+        React.createElement(MadeWithSlatebox, { surface: 'course', show: true, zIndex: { xs: 'appBar', sm: 5 }, at: { top: { xs: top, sm: 0 }, right: { xs: 8, sm: 12 } } })))
+      const page = await browser.newPage({ viewport: { width, height: 844 } })
+      await page.setContent(`<!doctype html><html><head><style>*{box-sizing:border-box}${styles}</style></head><body style="margin:0;font-family:Roboto,Helvetica,Arial,sans-serif">${body}</body></html>`)
+      await page.waitForTimeout(100)
+      const out = await page.evaluate(() => {
+        const box = (r) => ({ x: r.x, y: r.y, r: r.right, b: r.bottom, w: r.width, h: r.height })
+        const header = document.querySelector('[data-course-bar]'), words = []
+        const walk = document.createTreeWalker(header, NodeFilter.SHOW_TEXT)
+        while (walk.nextNode()) { const range = document.createRange(); range.selectNodeContents(walk.currentNode); for (const r of range.getClientRects()) if (r.width > 0) words.push(box(r)) }
+        for (const el of header.querySelectorAll('[data-bar-segment]')) words.push(box(el.getBoundingClientRect()))
+        const chip = document.querySelector('[data-made-with="course"]'), c = chip && box(chip.getBoundingClientRect())
+        return { bar: header.getBoundingClientRect().height, words, chip: c, on: c && Boolean(document.elementFromPoint(c.x + c.w / 2, c.y + 3)?.closest('[data-made-with="course"]')) }
+      })
+      if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/course-end-${width}${guest ? '-guest' : ''}.png` })
+      await page.close()
+      return out
+    }
+    const tall = Math.ceil((await draw(0)).bar), got = await draw(madeWithPhoneTop({ bar: tall }))
+    assert.ok(got.chip && got.chip.w > 100 && got.chip.h >= 28, JSON.stringify(got.chip))
+    assert.ok(got.chip.x >= 0 && got.chip.r <= width, `on screen: ${JSON.stringify(got.chip)}`)
+    assert.ok(got.chip.b <= tall + 12, `the chip ends where the stop begins (${tall + 12}): ${JSON.stringify(got.chip)}`)
+    for (const w of got.words) assert.equal(meet(got.chip, w), false, `over the bar's words: ${JSON.stringify([got.chip, w])}`)
+    assert.ok(got.on, 'its upper edge is not under the bar\'s ground')
+  })
+}
+
+test('the player puts the chip there, and a last stop with a check\'s strip is framed below it', () => {
+  assert.match(playerSource, /top: \{ xs: madeWithPhoneTop\(\{ bar: barHeight, strip: strip \? stripHeight - STRIP_TUCK : 0 \}\)/)
+  assert.match(playerSource, /const stripRoom = graded \? stripRef\.current - STRIP_TUCK \+ 8 \+ chipRoom : 0/)
+  // under a strip: from its foot (4 below) the chip's 28 end before the stop, framed 8 + MADE_WITH_ROOM + 12 below it
+  assert.equal(madeWithPhoneTop({ bar: 100, strip: 60 }), 164)
+  assert.ok(164 + 28 <= 100 + 60 + 8 + MADE_WITH_ROOM + 12)
+})
 
 // ---- on a phone the guest's ask is one row, and the stop under it stays readable (r8 TEST walk C, 2026-12-14) ----------
 // At 390 the ask was a 260 px card under the bar and the check strip, and the stop framed below it drew the board about

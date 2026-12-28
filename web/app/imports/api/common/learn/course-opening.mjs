@@ -123,5 +123,14 @@ export function posterFacts({ count = 0, minutes = null, index = 0 } = {}) {
  */
 export const madeWithOnPhone = ({ stop = null, index = 0, count = 0 } = {}) => Boolean(stop?.quickFinale || stop?.kind === 'finale' || (count > 0 && index >= count - 1))
 
+/**
+ * Where that chip stands on a phone: beside the end of the course bar, in the 20px the bar keeps under its last line, so it
+ * ends where the stop begins (the presenter frames a stop 12 under the bar). Lower, it lay over the trophy card's edge.
+ * Under a check's strip there is no such room: the stop is framed MADE_WITH_ROOM lower and the chip stands over it.
+ */
+export const madeWithPhoneTop = ({ bar = 0, strip = 0 } = {}) => (strip ? bar + strip + 4 : Math.max(0, bar - 16))
+/** The chip's height (28) and the room round it. */
+export const MADE_WITH_ROOM = 36
+
 /** The quick run's length, as the course page offers it (QUICK_WORDS.offer: "about 10 minutes"). */
 export const QUICK_MINUTES = 10
