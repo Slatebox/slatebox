@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-const { bareIn, closerFrame, costOf, cutAt, marginsIn, setEdge, setFrame, setOn, stageIn, takenIn, topIn } = await import('../web/app/imports/ui/components/presentations/sceneFrame.mjs')
+const { BY_HAND, bareIn, clearOfWords, closerFrame, costOf, cutAt, marginsIn, placeOf, setEdge, setFrame, setOn, stageIn, standsIn, takenIn, topIn } = await import('../web/app/imports/ui/components/presentations/sceneFrame.mjs')
 const { pointsIn } = await import('../web/app/imports/ui/components/presentations/liftMoves.mjs')
 
 const WIDE = { w: 960, h: 540 }, TALL = { w: 432, h: 768 }, SQUARE = { w: 540, h: 540 }, SHAPES = { WIDE, TALL, SQUARE }
@@ -87,4 +87,45 @@ test('the stage a scene is set on stands in the middle of any screen, and its ma
   const { k, left, top, high } = stageIn(TALL)
   near(k * 1152, 432, 1e-9, 'as wide'); near(left, 0, 1e-9, 'no air beside it'); near(top, (768 - 648 * k) / 2, 1e-9, 'in the middle'); near(high, 768 / (648 * k), 1e-9, 'so much higher')
   assert.ok(marginsIn(TALL, setEdge()).top > top)
+})
+
+test('a floor or a wall that goes on past the eye counts as far as it is seen', () => {
+  // (from low over the floor's near edge: two of its corners are behind the camera)
+  const shot = { turn: 0, tilt: 78, lens: 1, frame: { x: 0, y: 700, width: 400, height: 400, z: 40 } }, screen = { w: 200, h: 200 }, floor = { box: { x: -2000, y: -3000, width: 5000, height: 6000 }, high: 0 }
+  assert.ok(pointsIn(shot, screen, [[-2000, 3000, 0]])[0].ahead < 0 && pointsIn(shot, screen, [[-2000, -3000, 0]])[0].ahead > 0)
+  const bare = bareIn(shot, screen, [floor])
+  assert.ok(bare > 0.02 && bare < 0.6, `the lower part of the picture is floor: ${bare}`)
+  assert.ok(bareIn(shot, screen, [floor, { box: { x: -2000, y: -3020, width: 5000, height: 20 }, low: 0, high: 9000 }]) < 0.02, 'and a wall behind it fills the rest')
+})
+
+test('a note stands as high as its own numbers say', () => {
+  assert.deepEqual(standsIn({ solidThickness: 500 }, 28), { low: 0, high: 500 })
+  assert.deepEqual(standsIn({ solidThickness: 100, solidBase: 180 }, 48, 20), { low: 200, high: 300 })
+  assert.deepEqual(standsIn({ solidThickness: 4, solidBase: -4 }, 48), { low: 0, high: 4 })
+  assert.deepEqual([standsIn({ solidKind: 'flat' }, 48), standsIn({}, 48), standsIn(undefined, 48)], [{ low: 0, high: 0 }, { low: 0, high: 48 }, { low: 0, high: 48 }])
+})
+
+test('in a scene set by hand bare ground over what may be weighs more than a word that is cut, and up to there nothing', () => {
+  const screen = { w: 100, h: 200 }, cut = { left: 20, right: 99, top: 20, bottom: 40 }
+  assert.equal(costOf(0.36, [], screen, BY_HAND), 0)
+  assert.ok(costOf(0.45, [], screen, BY_HAND) > costOf(0.3, [cut], screen, BY_HAND))
+  assert.ok(BY_HAND.most < 0.4)
+})
+
+test('the first hand on a camera of Slatebox\'s own finds the scene where that stood', () => {
+  const angle = { turn: 20, tilt: 50, lens: 0.6 }
+  for (const screen of [TALL, SQUARE]) for (const lift of [{ near: 1.4, x: 0.2, y: -0.3 }, { near: 0.8, x: -0.4, y: 0.1 }]) for (const s of [1, stageIn(screen).high ** 0.5]) {
+    const by = { screen, angle, edge: setEdge(), fits: (to, m) => fits(to, m, screen) }, shot = setFrame({ ...by, lift: { set: true, ...lift }, cost: none, ease: () => s })
+    const at = placeOf({ ...by, frame: shot.frame, drawnAt: () => s })
+    near(at.near, lift.near, 0.05 * lift.near, 'as near'); near(at.x, lift.x, 1e-6, 'x'); near(at.y, lift.y, 1e-6, 'y')
+  }
+})
+
+test('nothing in the light stands up behind the words of its step: the camera goes up until they are free', () => {
+  const angle = { turn: 0, tilt: 0, lens: 0 }, screen = TALL, frame = { x: 0, y: 0, width: 432, height: 768, z: 0 }, words = [{ left: 40, right: 300, top: 120, bottom: 220 }]
+  const rects = (box) => (shot) => [topIn(shot, screen, box, 0)], ring = { x: 20, y: 180, width: 300, height: 260 }
+  const at = clearOfWords({ screen, frame, angle, words, rects: rects(ring) })
+  assert.ok(topIn({ ...angle, frame: at }, screen, ring, 0).top >= 220, 'under them')
+  assert.equal(clearOfWords({ screen, frame, angle, words, rects: rects({ ...ring, y: 300 }) }), frame, 'one that is free stays')
+  assert.equal(clearOfWords({ screen, frame, angle, words, rects: rects({ x: -200, y: 0, width: 900, height: 900 }) }), frame, 'and what is as large as the picture is its ground')
 })

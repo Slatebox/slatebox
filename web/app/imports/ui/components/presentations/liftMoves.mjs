@@ -36,7 +36,7 @@ const around = (boxes) => {
   const [x, y] = [Math.min(...boxes.map((b) => b.x)), Math.min(...boxes.map((b) => b.y))]
   return { x, y, width: Math.max(...boxes.map((b) => b.x + b.width)) - x, height: Math.max(...boxes.map((b) => b.y + b.height)) - y }
 }
-/** Where points of the slate ([x, y, z], y down as on the canvas) are on a screen { w, h } in a shot: the engine's own camera (its project). */
+/** Where points of the slate ([x, y, z], y down as on the canvas) are on a screen { w, h } in a shot: the engine's own camera (its project). ahead: how far before the eye, of 1 for the frame's own plane; none and less is behind it. */
 export function pointsIn(shot, { w, h }, points) {
   const { frame, turn = 0, tilt = 0, lens = 0 } = shot, [t, k] = [(turn * Math.PI) / 180, (tilt * Math.PI) / 180], [st, ct, sk, ck] = [Math.sin(t), Math.cos(t), Math.sin(k), Math.cos(k)]
   const half = Math.max(frame.height, (frame.width * h) / w) / 2, far = lens < 0.01 ? Infinity : half / (Math.tan((17.5 * Math.PI) / 180) * lens)
@@ -44,7 +44,7 @@ export function pointsIn(shot, { w, h }, points) {
   return points.map(([x, y, z]) => {
     const [dx, dy, dz] = [x - cx, -y - cy, z - cz], depth = dx * st * sk - dy * ct * sk + dz * ck
     const size = ((far === Infinity ? 1 : far / Math.max(1e-6, far - depth)) * h) / (2 * half)
-    return { x: w / 2 + (dx * ct + dy * st) * size, y: h / 2 - (-dx * st * ck + dy * ct * ck + dz * sk) * size }
+    return { x: w / 2 + (dx * ct + dy * st) * size, y: h / 2 - (-dx * st * ck + dy * ct * ck + dz * sk) * size, ahead: far === Infinity ? 1 : (far - depth) / far }
   })
 }
 /** Where a note is on the screen in a shot, from its foot to `high` over the slate. → { left, top, right, bottom } */

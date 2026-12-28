@@ -6,6 +6,8 @@ import { isTall } from '../presentationCamera.mjs'
 
 /** Words smaller than this, in pixels of a film 1080 wide, are not read on a phone in the hand. */
 const READ = 25
+/** And where nothing better could be made, smaller than this is said to the one who makes the film. */
+const SMALL = 18
 /** The most stops one step becomes. */
 const STOPS = 4
 /** Fewer letters than this are a heading, a number or a drawing: no stop of its own. */
@@ -95,6 +97,13 @@ function stopsOf(notes, screen) {
   return best.groups.map((group) => group.flatMap((one) => one.notes))
 }
 
+/** What the edge of a picture (`seen`, on the slate) would cut, and is no ground `box` stands on, with what stands on that: half a word is worse than none. */
+export function cutBy(seen, box, ids, hidden, all) {
+  const cut = all.filter((note) => !ids.has(note.id) && !hidden.has(note.id) && meets(seen, note.box) && !holds(note.box, box, 0) && !holds(seen, note.box)).map(({ id }) => id), gone = new Set(cut)
+  return [...cut, ...all.filter((note) => !ids.has(note.id) && !gone.has(note.id) && cut.some((id) => holds(all.find((one) => one.id === id).box, note.box))).map(({ id }) => id)]
+}
+export const notesOf = (nodes) => (nodes ?? []).map(({ options }) => ({ id: String(options?.id), box: boxOf(options ?? {}), text: plain(options?.text), font: Number(options?.fontSize) || 16 })).filter(({ box }) => [box.x, box.y, box.width, box.height].every(Number.isFinite))
+
 /** A flat step its deck laid out for a phone, without the air that frame has round what it holds: a film has no room to give away at its sides. */
 function closely({ phone, nodeIds, hide }, all) {
   const { box, place } = phone, held = new Set([...[nodeIds ?? []].flat().map(String), ...Object.keys(place)]), away = new Set((hide ?? []).map(String))
@@ -107,12 +116,11 @@ function closely({ phone, nodeIds, hide }, all) {
 /**
  * steps: the deck's; nodes: the slate's notes
  * screen: { page: { w, h }, room: { y, w, h }, by }: the film's page, how much of it a step has, in its pixels, and how many of the film's one of those is
- * → { steps, from }: the steps as they are played, and which of the deck's each one is of. A step in 3D stays as it is: there the
+ * → { steps, from, small }: the steps as they are played, which of the deck's each one is of, and which of those have words too small to read. A step in 3D stays as it is: there the
  *   camera finds its things itself, and its words have their place on a tall screen already.
  */
 export function composed(steps, nodes, screen) {
-  const all = (nodes ?? []).map(({ options }) => ({ id: String(options?.id), box: boxOf(options ?? {}), text: plain(options?.text), font: Number(options?.fontSize) || 16 })).filter(({ box }) => [box.x, box.y, box.width, box.height].every(Number.isFinite))
-  const out = [], from = []
+  const all = notesOf(nodes), out = [], from = [], small = new Set()
   steps.forEach((step, k) => {
     const keep = (one) => { out.push(one); from.push(k) }
     if (step.lift) { keep(step); return }
@@ -123,25 +131,22 @@ export function composed(steps, nodes, screen) {
     const about = all.filter(({ id, box }) => named.has(id) && !hidden.has(id) && (!lit || lit.has(id)) && (!held || meets(held, box)))
     const map = about.length >= MAP || (!lit && about.length > 1 && held && readsAt(all.filter(({ box }) => holds(held, box)), held, screen) < READ / 2.5 && all.filter(({ box }) => holds(held, box)).length >= MAP)
     if (map && k === 0 && steps.length > 1) return // (a film begins with its title, not with a map nobody can read yet)
-    if (!about.length || map) { keep({ ...step, camera: { ...step.camera, cover: false, fill: 0.94, roll: 0 }, phone: { box: about.length ? around(about.map(({ box }) => box)) : held ?? around(all.map(({ box }) => box)), fill: 0.94, place: {} } }); return }
+    if (!about.length || map) { if (map) small.add(k); keep({ ...step, camera: { ...step.camera, cover: false, fill: 0.94, roll: 0 }, phone: { box: about.length ? around(about.map(({ box }) => box)) : held ?? around(all.map(({ box }) => box)), fill: 0.94, place: {} } }); return }
     // (what is lit round them and lies in the frame belongs to them: a heading, a source; and so does what is written on one of them)
     const near = all.filter(({ id, box, text }) => !about.some((one) => one.id === id) && !hidden.has(id) && ((held && holds(held, box, 0.02 * held.width) && (!lit || lit.has(id))) || (text && about.some((one) => holds(one.box, box)))))
     const stops = stopsOf([...about, ...near], screen)
     stops.forEach((notes, i) => {
       const ids = new Set(notes.map(({ id }) => id)), box = around(notes.map((note) => note.box)), scale = Math.min((screen.room.w * FILL) / box.width, (screen.room.h * FILL) / box.height)
       const words = notes.map(({ text }) => text).filter(Boolean).join(' '), share = stops.length > 1 ? Math.max(0.2, letters(words) / Math.max(1, letters(stops.flat().map(({ text }) => text).join(' ')))) : 1
-      // what the film's edge would cut, and is no ground these stand on, is away: half a word is worse than none
+      if (readsAt(notes, box, screen) < SMALL) small.add(k)
       const wide = (screen.page.w / scale) * 1.06, high = (screen.page.h / scale) * 1.06, middle = (screen.room.y + screen.room.h / 2) / screen.page.h
       const seen = { x: box.x + box.width / 2 - wide / 2, y: box.y + box.height / 2 - high * middle, width: wide, height: high }
-      const cut = all.filter((note) => !ids.has(note.id) && !hidden.has(note.id) && meets(seen, note.box) && !holds(note.box, box, 0) && !holds(seen, note.box)).map(({ id }) => id)
-      // (and so is what stands on something that is away)
-      const gone = new Set(cut), lost = all.filter((note) => !ids.has(note.id) && !gone.has(note.id) && cut.some((id) => { const under = all.find((one) => one.id === id); return holds(under.box, note.box) })).map(({ id }) => id)
-      const away = [...cut, ...lost]
+      const away = cutBy(seen, box, ids, hidden, all)
       keep({
         ...step, sid: stops.length > 1 ? `${step.sid ?? k}.${i}` : step.sid, lit: [...ids], box, hide: [...(step.hide ?? []), ...away], aside: [...(step.aside ?? []), ...away], duration: step.duration ? step.duration * share : step.duration,
         camera: { ...step.camera, cover: false, fill: FILL, roll: 0 }, phone: { box, fill: FILL, place: {} }, ...(stops.length > 1 && { nodeIds: [...ids], own: (step.own ?? []).filter((id) => ids.has(String(id))) }),
       })
     })
   })
-  return { steps: out, from }
+  return { steps: out, from, small: [...small] }
 }

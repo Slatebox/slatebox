@@ -6,11 +6,11 @@ import { sceneHands } from '../web/app/imports/ui/components/presentations/scene
 import { dragged, sceneLayout, slid, stepHome, stepTo } from '../web/app/imports/ui/components/presentations/sceneStops.mjs'
 
 const LIGHT = { from: 40, high: 55, strength: 1, warmth: 0 }
-function world({ lift = { move: 'follow' }, up = Boolean(lift) && !lift.off, start = { move: 'rise' }, turn = -20, tilt = 40 } = {}) {
+function world({ lift = { move: 'follow' }, up = Boolean(lift) && !lift.off, start = { move: 'rise' }, turn = -20, tilt = 40, more = {} } = {}) {
   const log = { hand: [], rest: [], done: [], raised: [] }
   const at = { step: 2, lift, up }
   const scene = {
-    hold: async () => (at.up ? { turn: at.up === 'raised' ? 0 : turn, tilt: at.up === 'raised' ? 0 : tilt, lens: 0.5, light: LIGHT } : null),
+    hold: async () => (at.up ? { turn: at.up === 'raised' ? 0 : turn, tilt: at.up === 'raised' ? 0 : tilt, lens: 0.5, light: LIGHT, ...more } : null),
     hand: (to) => log.hand.push(to),
     rest: (to) => log.rest.push(to),
     standUp: async (by) => { log.raised.push(by); at.up = 'raised'; return true },
@@ -40,6 +40,19 @@ test('moves made before the scene is in hand are not lost', async () => {
   const over = hands.letGo()
   await over
   assert.deepEqual(log.done[0].set, { turn: 15, tilt: 40 })
+})
+test('in a tall or a square picture what is dragged stays under the hand, and the first one keeps where Slatebox\'s camera stood', async () => {
+  const tall = { near: 1.4, x: 0.1, y: 0.2, first: true, across: { x: 0.5, y: 2 } }, { hands, log } = world({ more: tall })
+  await hands.take().ready
+  hands.move((from) => ({ x: from.x + 0.2, y: from.y - 0.1 })); hands.move((from) => ({ x: from.x + 0.4, y: from.y - 0.2 }))
+  assert.deepEqual([log.hand.at(-1).x, log.hand.at(-1).y].map((v) => Number(v.toFixed(6))), [0.3, -0.2])
+  await hands.letGo()
+  assert.deepEqual(log.done[0].set, { near: 1.4, x: 0.3, y: -0.2 }, 'as near as it was, though nobody touched that')
+  const again = world({ more: { ...tall, first: false } })
+  await again.hands.take().ready
+  again.hands.move((from) => ({ x: from.x + 0.2 })); again.hands.move((_from, now) => ({ x: now.x + 0.2 }))
+  await again.hands.letGo()
+  assert.deepEqual(again.log.done[0].set, { x: 0.3 })
 })
 test('a press that moves nothing changes nothing', async () => {
   const { hands, log } = world()
@@ -217,6 +230,14 @@ test('the stage keeps the screen\'s shape, and nothing stands on anything', () =
     assert.equal(rest.tight, panel.height < 740, at)
     assert.equal(rest.tiny, panel.height < 560, at)
     assert.equal(rest.snug, panel.height >= 740 && panel.height < 800, at)
+  }
+})
+
+test('over the stage stands the choice of its shape, and in a video\'s shape the stage is that shape', () => {
+  for (const [width, height] of [[1440, 826], [1024, 768], [820, 1180], [700, 620]]) for (const page of [null, { w: 432, h: 768 }, { w: 720, h: 720 }]) {
+    const { stage, shapes } = sceneLayout({ width, height }, page), at = `${width}x${height} ${page?.w}`
+    assert.ok(shapes.top >= 12 && shapes.top + shapes.height + 7 <= stage.top, `${at}: nothing on anything`)
+    if (page) assert.ok(Math.abs(stage.width / stage.height - page.w / page.h) < 0.01, at)
   }
 })
 

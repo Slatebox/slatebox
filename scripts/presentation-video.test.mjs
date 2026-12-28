@@ -4,10 +4,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { around, composed } from '../web/app/imports/ui/components/presentations/video/compose.mjs'
-import { saidOn, writeSaid } from '../web/app/imports/ui/components/presentations/video/closing.mjs'
+import { heightOfSaid, saidOn, writeSaid } from '../web/app/imports/ui/components/presentations/video/closing.mjs'
 import { gradientOf, layersOf, readLayer } from '../web/app/imports/ui/components/presentations/video/ground.mjs'
 import { mp4Of } from '../web/app/imports/ui/components/presentations/video/mp4.mjs'
 import { CLOSING, FPS, SHAPES, TOO_LONG, planOf, planOwn, sizeOf, standsFor } from '../web/app/imports/ui/components/presentations/video/plan.mjs'
+import { laidFor } from '../web/app/imports/ui/components/presentations/video/room.mjs'
 import { lagOf } from '../web/app/imports/ui/components/presentations/video/sound.mjs'
 import { videoAs, whatItMakes } from '../web/app/imports/ui/components/presentations/video/support.mjs'
 import { SCORES } from '../web/app/imports/ui/components/presentations/sound/score.mjs'
@@ -79,6 +80,18 @@ test('while a step stands, the camera goes less far round it in a tall film, whe
   const [wide, tall] = [false, true].map((narrow) => planOf({ steps: deck, said, narrow }).timetable.steps.map(({ drift = [0, 0, 0] }) => Math.abs(drift[0])))
   for (const [k, { drift }] of planOf({ steps: deck, said, narrow: true }).timetable.steps.entries()) if (deck[k].lift) assert.ok(drift[2] < 0, 'and back, never in')
   wide.forEach((turn, k) => assert.ok(deck[k].lift ? tall[k] > 0 && tall[k] < turn / 2 : tall[k] === 0 && turn === 0, `${k}: ${tall[k]} of ${turn}`))
+})
+
+test('a shorter film is read more quickly and never not at all; a film that ends where it begins ends there', () => {
+  const steps = deck.map((step) => ({ ...step, duration: 2000 })), usual = planOf({ steps, said }), shorter = planOf({ steps, said, shorter: true })
+  assert.ok(shorter.closes < 0.8 * usual.closes, `${shorter.closes} and ${usual.closes}`)
+  assert.equal(usual.asked, 12, 'what the steps ask for, for the line that says why it is longer')
+  for (const line of said) assert.ok(standsFor({ said: line }, 0, true) >= 0.45 + 0.2 * line.split(' ').length - 1e-9)
+  for (const { lands } of shorter.moves) { const { bpm, strokes } = SCORES['first-light'], n = (lands - shorter.moves.find(({ kind }) => kind === 'lift').lands) / ((60 / bpm) * strokes); assert.ok(Math.abs(n - Math.round(n)) < 0.02, 'on the music') }
+  const round = planOf({ steps: [...steps, { ...steps[0], sid: 'again' }], said: [...said, said[0]], loop: true })
+  assert.ok(round.again && round.seconds - round.moves.at(-1).to < 1 / FPS + 1e-3, 'its last picture is the one it begins with')
+  assert.ok(!round.hits.some(([name]) => name === 'end'))
+  assert.equal(CLOSING, 2)
 })
 
 test('the three shapes are 1080 lines, the short way', () => {
@@ -230,6 +243,35 @@ test('in a tall video no words are laid where TikTok and YouTube Shorts put thei
 })
 
 // ── the words said ──
+const ruler = { measureText: (text) => ({ width: text.length * 10 }) }, solo = (lines, more = {}, shape = 'tall') => {
+  const plan = note('plan', 0, 0, 900, 1200), steps = lines.map((_, k) => ({ sid: `s${k}`, box: box(0, 0, 900, 1200), nodeIds: ['plan'], lit: 'all', ...(k === 1 && { lift: lift() }) }))
+  return laidFor({ deck: { steps }, notes: [plan], told: lines, pen: ruler, ...more }, shape)
+}
+test('in a tall video what is said has one place, at the top, under what the apps cover; in the others it is at the foot; and each can be chosen', () => {
+  const lines = ['It began flat.', 'Now it stands up, and that takes a few more words than fit on one line.', 'And again.'], tall = solo(lines), { page, clear } = SHAPES.tall
+  for (const line of lines) assert.ok(Math.abs(page.h - tall.footOf(line) - heightOfSaid(ruler, line, page) - clear.top) < 1e-6, 'its upper edge')
+  assert.ok(tall.words.every((head, k) => head > clear.top + heightOfSaid(ruler, lines[k], page)), 'and the camera keeps below them')
+  assert.equal(solo(lines, {}, 'wide').footOf(lines[0]), SHAPES.wide.clear.foot); assert.equal(solo(lines, {}, 'square').footOf(lines[0]), SHAPES.square.clear.foot)
+  assert.equal(solo(lines, { say: { top: false } }).footOf(lines[1]), clear.foot)
+  assert.ok(solo(lines, { say: { top: true } }, 'wide').words[0] > SHAPES.wide.clear.top)
+  assert.ok(solo(lines, { say: { large: true } }).words[0] > tall.words[0], 'large words take more room')
+})
+test('an upright drawing on a flat step fills the width of a phone, and its foot goes on under what the apps cover', () => {
+  const { deck: played, words: heads, inset } = solo(['It began flat.', 'Up.', 'Flat.']), { page } = SHAPES.tall, { box: held, fill } = played.steps[0].phone
+  const room = page.h - heads[0] - 70 - inset, scale = Math.min((page.w * fill) / held.width, (room * fill) / held.height), top = heads[0] + (room - held.height * scale) / 2
+  assert.ok((900 * scale) / page.w >= 0.85, `${(900 * scale) / page.w} of the width`)
+  assert.ok(top >= heads[0] && top + 1200 * scale <= page.h, 'all of it is in the picture')
+})
+test('a film that ends where it begins plays its first step once more, words and all', () => {
+  const { steps, from, lines, words: heads } = solo(['One.', 'Two.', 'Three.'], { loop: true })
+  assert.deepEqual([from, lines.map(({ said }) => said), heads.length], [[0, 1, 2, 0], ['One.', 'Two.', 'Three.', 'One.'], 4])
+  assert.equal(new Set(steps.map(({ sid }) => sid)).size, 4)
+})
+test('steps whose words stay too small to read on a phone are named', () => {
+  const tiny = note('tiny', 0, 0, 4000, 400, words, 20)
+  assert.deepEqual(composed([row, { ...row, sid: 't', nodeIds: ['tiny'], box: box(0, 0, 4000, 400) }], [...cards, tiny], screen).small, [1])
+})
+
 test('the words of a step are all there before the camera lands, and no panel is ever seen without them', () => {
   assert.equal(saidOn(9.6, { to: 10 }), 0)
   assert.equal(saidOn(9.86, { to: 10 }), 1, 'before it lands')

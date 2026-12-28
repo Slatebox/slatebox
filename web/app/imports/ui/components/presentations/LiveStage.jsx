@@ -1,4 +1,4 @@
-import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { Slatebox } from 'slateboxjs'
 import '../../../api/client/stickyShape'
 import { mountPresentation } from './liveDeckStack.mjs'
@@ -21,9 +21,18 @@ const LINE = { position: 'absolute', top: 72, left: '50%', transform: 'translate
  * slate past the first read with `loadSlate(key)` (fetched ahead of its step); `slateKey` names `slateJSON`'s slate.
  * `words`: how high the page's own words for each step come over it, above its controls, in pixels: the camera keeps above them.
  * `covers`: what of the page's lies over the stage ({ all: [rect], steps: [rect] }: stageCovers.mjs).
+ * `shaped`: the shape of a video it is seen in, or null (ShapedStage.jsx, for the editor of scenes): { page, lay, Over, scale, covered }; `told`: what is said of each step, for the words a video writes.
  * `sound` ({ timeFor, onMove }: useTalkSound.js) hears of each move of the camera; one object for as long as the stage stands.
  */
-const LiveStage = forwardRef(({ deck: asked, slateJSON, name = '', onReady, onFailed, onTap, bottomInset = 0, words = null, covers = null, slateKey = null, loadSlate = null, onLift = null, sound = null }, ref) => {
+const LiveStage = forwardRef(({ deck: given, slateJSON, name = '', onReady, onFailed, onTap, bottomInset = 0, words = null, covers = null, slateKey = null, loadSlate = null, onLift = null, sound = null, shaped = null, told = null }, ref) => {
+  // In a video's shape it plays that video's steps: one step here is the first of its own there (from).
+  const lay = shaped?.lay, said = JSON.stringify(told)
+  const laid = useMemo(() => (lay && given && slateJSON ? lay(given, slateJSON, told) : null), [lay, given, slateJSON, said])
+  const asked = laid ? laid.deck : given
+  const laidRef = useRef(laid)
+  laidRef.current = laid
+  const there = (index) => { const { from } = laidRef.current ?? {}; if (!from || index < 0) return index; const k = from.findIndex((step) => step >= index); return k < 0 ? from.length - 1 : k }
+  const [at, setAt] = useState(0)
   // Turning a step to 3D or flat changes the talk where it is: the stage stays mounted (only where 3D is on).
   const kept = useRef(null)
   if (kept.current?.asked !== asked) {
@@ -40,16 +49,16 @@ const LiveStage = forwardRef(({ deck: asked, slateJSON, name = '', onReady, onFa
   const wanted = useRef(0)
   const down = useRef(null)
   const insetRef = useRef(bottomInset)
-  insetRef.current = bottomInset
+  insetRef.current = laid ? laid.inset : bottomInset
   const loadRef = useRef(loadSlate)
   loadRef.current = loadSlate
-  useEffect(() => { controller.current?.setInset(bottomInset) }, [bottomInset])
+  useEffect(() => { controller.current?.setInset(insetRef.current) }, [bottomInset, laid])
   const wordsRef = useRef(words)
-  wordsRef.current = words
-  useEffect(() => { if (words) controller.current?.setWords(words, { foot: true }) }, [words])
+  wordsRef.current = laid ? laid.words : words
+  useEffect(() => { if (wordsRef.current) controller.current?.setWords(wordsRef.current, { foot: !laid }) }, [words, laid])
   const coversRef = useRef(covers)
-  coversRef.current = covers
-  useEffect(() => { if (covers) controller.current?.setCovers?.(covers) }, [covers])
+  coversRef.current = laid ? laid.covers : covers
+  useEffect(() => { if (coversRef.current) controller.current?.setCovers?.(coversRef.current) }, [covers, laid])
   const [failed, setFailed] = useState(false)
   const [shut, setShut] = useState(false) // the step asked for is on a slate that did not open: the stage stays on the one before
 
@@ -57,14 +66,15 @@ const LiveStage = forwardRef(({ deck: asked, slateJSON, name = '', onReady, onFa
     goTo: (index, options) => {
       const at = Math.max(0, index)
       wanted.current = at
+      setAt(at)
       setShut(false)
-      const going = controller.current?.goTo(at, options)
+      const going = controller.current?.goTo(there(at), options)
       going?.catch?.((error) => { if (error?.name !== 'AbortError' && wanted.current === at) setShut(true) })
       return going
     },
-    index: () => controller.current?.index() ?? -1,
+    index: () => { const k = controller.current?.index() ?? -1; return laidRef.current?.from[k] ?? k },
     canLift: () => controller.current?.canLift?.() ?? false,
-    scene: () => controller.current?.scene ?? null,
+    scene: () => { const scene = controller.current?.scene ?? null; return scene && laidRef.current ? { ...scene, jump: (index) => scene.jump(there(index)) } : scene },
   }), [])
 
   // A stage in 3D whose slate somebody changed stays on screen until the new one stands there in 3D too.
@@ -79,16 +89,16 @@ const LiveStage = forwardRef(({ deck: asked, slateJSON, name = '', onReady, onFa
     const old = leaving.current
     setFailed(false)
     // a resume inside a drill step's slate mounts that slate first (start), never the root on the way
-    mountPresentation({ host, Slatebox, slateJSON, deck, name, slateKey, loadSlate: (key) => loadRef.current?.(key), start: wanted.current, lift: solidsHere() ? { load: loadLift, onLift: (event) => liftRef.current?.(event) } : null, sound: soundRef.current })
+    mountPresentation({ host, Slatebox, slateJSON, deck, name, slateKey, loadSlate: (key) => loadRef.current?.(key), start: there(wanted.current), shape: laid ? { narrow: laid.narrow } : null, lift: solidsHere() ? { load: loadLift, onLift: (event) => liftRef.current?.(event) } : null, sound: soundRef.current })
       .then(async (mounted) => {
         if (!alive) { mounted.destroy(); return }
         live = mounted
         controller.current = mounted
         mounted.setInset(insetRef.current)
-        if (wordsRef.current) mounted.setWords(wordsRef.current, { foot: true })
+        if (wordsRef.current) mounted.setWords(wordsRef.current, { foot: !laidRef.current })
         if (coversRef.current) mounted.setCovers?.(coversRef.current)
         mounted.setLifts?.((kept.current.asked?.steps || []).map((step) => step.lift))
-        await mounted.goTo(Math.min(wanted.current, deck.steps.length - 1), { instant: true })
+        await mounted.goTo(Math.min(there(wanted.current), deck.steps.length - 1), { instant: true })
         // no longer than a step waits for its 3D
         if (old) await Promise.race([mounted.raise?.(), new Promise((done) => { setTimeout(done, LIFT_WAIT_MS) })]).catch(() => {})
         if (leaving.current === old) letGo()
@@ -109,7 +119,7 @@ const LiveStage = forwardRef(({ deck: asked, slateJSON, name = '', onReady, onFa
         for (const el of host.children) el.style.zIndex = '1' // over the stage that comes in its place
       } else live?.destroy()
     }
-  }, [deck, slateJSON, slateKey])
+  }, [deck, slateJSON, slateKey, laid?.shape])
   // (runs after the one above: a stage that closes keeps nothing)
   useEffect(() => letGo, [])
 
@@ -126,6 +136,7 @@ const LiveStage = forwardRef(({ deck: asked, slateJSON, name = '', onReady, onFa
   }, [])
 
   return (
+    <>
     <div
       ref={hostRef}
       className="sb-live-stage"
@@ -138,7 +149,7 @@ const LiveStage = forwardRef(({ deck: asked, slateJSON, name = '', onReady, onFa
         down.current = null
         if (event.pointerType === 'touch' && start && Math.hypot(event.clientX - start.x, event.clientY - start.y) < 12) onTap?.(event)
       }}
-      style={{ position: 'absolute', inset: 0, overflow: 'clip' }}
+      style={laid ? { position: 'absolute', left: 0, top: 0, width: laid.page.w, height: laid.page.h, overflow: 'clip', transform: `scale(${shaped.scale})`, transformOrigin: '0 0' } : { position: 'absolute', inset: 0, overflow: 'clip' }}
     >
       {shut && !failed && (
         <div role="status" data-step-shut="" style={LINE}>This step is on another slate, which can&apos;t be opened here.</div>
@@ -149,6 +160,8 @@ const LiveStage = forwardRef(({ deck: asked, slateJSON, name = '', onReady, onFa
         </div>
       )}
     </div>
+    {laid && <shaped.Over laid={laid} at={there(at)} scale={shaped.scale} covered={shaped.covered} />}
+    </>
   )
 })
 

@@ -1268,6 +1268,8 @@ const BasePresent = forwardRef(
               onTap={() => { if (showControls) handleNavigate('next') }}
               onLift={onLift}
               sound={sound}
+              shaped={asked?.shaped ?? null}
+              told={asked?.shaped && captioned && curPresentation.showNarrative && curPresentation.viewpoints?.length === liveDeck?.steps?.length ? curPresentation.viewpoints.map((one) => one.narrative) : null}
             />
             </div>
           ) : drawingLeftOut ? (
@@ -1297,7 +1299,7 @@ const BasePresent = forwardRef(
         </Box>
         {/* The viewpoint's narrative, on every screen size. */}
         <div ref={asked?.stage ? stageRef : null} style={asked?.stage ? { position: 'absolute', ...asked.stage, pointerEvents: 'none', zIndex: 9 } : { display: 'contents' }}>
-          {(!isLive || captioned) && curPresentation.showNarrative && narrative && (
+          {(!isLive || captioned) && !asked?.shaped && curPresentation.showNarrative && narrative && (
             <Box ref={narrativeRef} sx={captionBox}>
               <Typography variant="h4" align="center" className="sb-presentation-narrative" sx={captionWords}>
                 {narrative}

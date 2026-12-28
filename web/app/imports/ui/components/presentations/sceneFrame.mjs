@@ -4,12 +4,14 @@
 // A tall picture is the wide one with more above and below it, drawn in from the sides only as far as it takes to fill it.
 //   A camera Slatebox chose fits what the step is about into the shape, and comes closer round that while too much of the picture is
 // the bare ground of the slate.
-import { pointsIn, placed } from './liftMoves.mjs'
+import { placed, pointsIn, sides } from './liftMoves.mjs'
 
 /** The stage a scene is set on, in pixels of the page: a laptop's, with what the camera keeps clear there. */
 const SET_ON = Object.freeze({ w: 1152, h: 648, top: 64, bottom: 70, side: 0.05 })
 /** So much of the picture may be bare ground before the camera comes closer, how much closer it may come to what Slatebox framed,
  * and how many times wider than the picture that may be then. */
+/** In a scene set by hand, which keeps what its person had in view: what may be bare, and what more than that weighs against words cut. */
+export const BY_HAND = Object.freeze({ most: 0.37, weighs: 8 })
 const BARE = 0.34, CLOSER = 2.2, WIDER = 1.25
 const STEPS = 16, CUT = 0.3
 
@@ -33,19 +35,30 @@ function hull(points) {
 }
 const inside = (shape, p) => shape.length > 2 && shape.every((a, i) => cross(a, shape[(i + 1) % shape.length], p) >= 0)
 
+/** From how high to how high a note stands: by its own numbers where it has them, else up to `usual` (highIn). up: how far a step raises it. */
+export function standsIn({ solidThickness, solidBase, solidKind } = {}, usual, up = 0) {
+  const low = Math.max(0, Number(solidBase) || 0) + (Number(up) || 0)
+  if (solidKind === 'flat' || solidKind === 'cut') return { low, high: low }
+  return Number(solidThickness) > 0 ? { low, high: low + Number(solidThickness) } : { low, high: Math.max(low, usual) }
+}
+
 /** Where the top of a note, or the words on it, are on a screen. */
 export function topIn(shot, screen, { x, y, width, height }, high) {
   const at = pointsIn(shot, screen, [[x, y, high], [x + width, y, high], [x, y + height, high], [x + width, y + height, high]]), xs = at.map((p) => p.x), ys = at.map((p) => p.y)
   return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) }
 }
 
-/** How much of a picture is bare ground, 0 to 1. bodies: [{ box, high }], what stands on the slate; flat: [rect] on the screen (words). */
+/** The nearest a thing is seen, as pointsIn's `ahead`; and a box's edges, by its corners' places: bit 1 across, 2 down, 4 up. */
+const NEAR = 0.02, EDGES = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((a) => [1, 2, 4].filter((bit) => !(a & bit)).map((bit) => [a, a | bit]))
+/** How much of a picture is bare ground, 0 to 1. bodies: [{ box, low, high }], what stands on the slate, from how high to how high (low: 0 when left out); flat: [rect] on the screen (words). */
 export function bareIn(shot, screen, bodies, flat = []) {
   const { w, h } = screen, across = 18, down = Math.max(8, Math.round((across * h) / w)), shapes = []
-  for (const { box: { x, y, width, height }, high } of bodies) {
-    const at = pointsIn(shot, screen, [0, high].flatMap((z) => [[x, y, z], [x + width, y, z], [x, y + height, z], [x + width, y + height, z]]))
-    // (what is behind the eye is not in the picture)
-    if (at.every((p) => Number.isFinite(p.x) && Math.abs(p.x) < 50 * w && Math.abs(p.y) < 50 * h)) shapes.push(hull(at))
+  for (const { box: { x, y, width, height }, low = 0, high } of bodies) {
+    const ends = [low, high].flatMap((z) => [[x, y, z], [x + width, y, z], [x, y + height, z], [x + width, y + height, z]]), at = pointsIn(shot, screen, ends), before = at.map(({ ahead }) => ahead >= NEAR)
+    // (what is behind the eye is not in the picture: a floor or a wall that goes on past it ends there)
+    const met = EDGES.filter(([a, b]) => before[a] !== before[b]).map(([a, b]) => { const u = (NEAR - at[a].ahead) / (at[b].ahead - at[a].ahead); return ends[a].map((v, i) => v + (ends[b][i] - v) * u) })
+    const seen = [...at.filter((_, i) => before[i]), ...pointsIn(shot, screen, met)]
+    if (seen.length > 2) shapes.push(hull(seen))
   }
   let bare = 0
   for (let i = 0; i < across; i += 1) for (let k = 0; k < down; k += 1) {
@@ -57,7 +70,7 @@ export function bareIn(shot, screen, bodies, flat = []) {
 /** Whether words (a rectangle) lie across a side or the foot of the screen: half of them is worse than none. */
 export function cutAt(r, { w, h }) { const air = 0.03 * w; return r.right > 0 && r.left < w && r.top < h && r.bottom > 0 && (r.left < air || r.right > w - air || r.bottom > h) }
 /** What a picture costs: the bare ground over what may be, and each of `words` (rectangles) that is cut. Nothing: a good one. */
-export const costOf = (bare, words, screen) => Math.max(0, bare - BARE) + CUT * words.filter((r) => cutAt(r, screen)).length
+export const costOf = (bare, words, screen, { most, weighs } = { most: BARE, weighs: 1 }) => weighs * Math.max(0, bare - most) + CUT * words.filter((r) => cutAt(r, screen)).length
 /** The first of these, from the widest to the closest, that costs nothing; else the cheapest. */
 function filled(most, at, cost) {
   if (!(most > 1.001)) return at(1)
@@ -70,19 +83,42 @@ function filled(most, at, cost) {
   return best.shot
 }
 
+const middleOf = (f) => ({ x: f.x + f.width / 2, y: f.y + f.height / 2 })
+/** The frame a scene set by hand is counted from: what the wide stage shows of what the step is about, before anybody moved it. */
+function onWide({ screen, angle, edge, fits }) {
+  const { high } = stageIn(screen), { w, h } = screen, stood = fits({ ...angle, lens: angle.lens * high }, marginsIn(screen, edge)), on = middleOf(stood)
+  const seen = Math.max(stood.height, (stood.width * h) / w) / high, wide = (seen * SET_ON.w) / SET_ON.h
+  return { x: on.x - wide / 2, y: on.y - seen / 2, width: wide, height: seen, z: stood.z }
+}
+/**
+ * The other way round, for the first hand on a camera Slatebox chose, in a tall or a square picture: near, x and y of a scene that has the
+ * same in its middle, as near as it looks. frame: what is seen now; drawnAt(place): how far in from the sides that scene's picture comes.
+ */
+export function placeOf({ screen, frame, angle, edge, fits, drawnAt = () => 1 }) {
+  const from = onWide({ screen, angle, edge, fits }), { right, up } = sides(angle), a = middleOf(from), b = middleOf(frame), way = [b.x - a.x, b.y - a.y, (frame.z || 0) - (from.z || 0)]
+  const along = (axis) => axis.reduce((sum, v, k) => sum + v * way[k], 0), within = (v, least, most) => Math.min(most, Math.max(least, v))
+  const at = { x: within((-2 * along(right)) / from.width, -1, 1), y: within((-2 * along(up)) / from.height, -1, 1) }, looks = from.width / frame.width
+  // (how far in it comes hangs on how near it is: of a few, the one whose picture is as large as this one)
+  let best = null
+  for (let i = 0; i <= STEPS; i += 1) {
+    const near = within(looks / stageIn(screen).high ** (i / STEPS), 0.5, 2.5), off = Math.abs(Math.log((near * drawnAt({ near, ...at })) / looks))
+    if (!best || off < best.off - 0.01) best = { near, off }
+  }
+  return { near: best.near, ...at }
+}
+
 /**
  * A scene set by hand. fits(angle, margins): the frame that holds what the step is about; lift: the scene; angle: its angle;
  * edge: what is clear on the wide stage; cost(shot): costOf's
- * → { frame, lens }
+ * → { frame, lens, drawn }; drawn: how far in from the sides it came, 1 to stageIn's high. ease(drawn): another one instead (a hand's).
  */
-export function setFrame({ screen, lift, angle, edge, fits, cost }) {
-  const { high } = stageIn(screen), { w, h } = screen, stood = fits({ ...angle, lens: angle.lens * high }, marginsIn(screen, edge))
-  const seen = Math.max(stood.height, (stood.width * h) / w) / high, wide = (seen * SET_ON.w) / SET_ON.h, middle = (f) => ({ x: f.x + f.width / 2, y: f.y + f.height / 2 }), on = middle(stood)
-  const set = placed({ x: on.x - wide / 2, y: on.y - seen / 2, width: wide, height: seen, z: stood.z }, lift, angle), to = middle(set)
-  return filled(high, (s) => {
+export function setFrame({ screen, lift, angle, edge, fits, cost, ease = null }) {
+  const { high } = stageIn(screen), { w, h } = screen, set = placed(onWide({ screen, angle, edge, fits }), lift, angle), to = middleOf(set)
+  const at = (s) => {
     const height = (set.height * high) / s, width = (height * w) / h
-    return { frame: { x: to.x - width / 2, y: to.y - height / 2, width, height, z: set.z }, lens: (angle.lens * high) / s }
-  }, cost)
+    return { frame: { x: to.x - width / 2, y: to.y - height / 2, width, height, z: set.z }, lens: (angle.lens * high) / s, drawn: s }
+  }, shot = filled(high, at, cost)
+  return ease ? at(ease(shot.drawn)) : shot
 }
 /**
  * How much of the screen what a frame was fitted to takes, as the engine knows it (a raised part is higher than its note says): fitted by
@@ -102,4 +138,18 @@ export function closerFrame({ screen: { w, h }, frame, angle, about, cost }) {
   const wide = Math.max(1, about.right - about.left), high = Math.max(1, about.bottom - about.top), most = Math.min(CLOSER, (WIDER * w) / wide, (h - about.top) / high)
   const at = { x: (about.left + about.right) / 2 / w - 0.5, y: about.top / h - 0.5 }
   return filled(most, (s) => ({ frame: s === 1 ? frame : placed(frame, { near: s, x: -2 * at.x * (1 - 1 / s), y: 2 * at.y * (1 - 1 / s) }, angle), lens: angle.lens }), cost).frame
+}
+/**
+ * The same camera, so much higher that no words of the step stand on what it is about: a ring round its labels may reach further up than
+ * those. words: rectangles on the screen; rects(shot): of each thing in the light, on the screen. One larger than half of it is ground.
+ */
+export function clearOfWords({ screen: { w, h }, frame, angle, words, rects }) {
+  const lies = (r, word) => r.left < word.right && r.right > word.left && r.top < word.bottom + 0.012 * h && r.bottom > word.bottom && (r.right - r.left < 0.75 * w || r.bottom - r.top < 0.5 * h)
+  let at = frame
+  for (let round = 0; round < 3; round += 1) {
+    const by = Math.max(0, ...rects({ ...angle, frame: at }).flatMap((r) => words.filter((word) => lies(r, word)).map((word) => word.bottom + 0.016 * h - r.top)))
+    if (by < 1) return at
+    at = placed(at, { y: (-2 * Math.min(by, 0.15 * h)) / h }, angle)
+  }
+  return at
 }

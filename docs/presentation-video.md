@@ -13,6 +13,7 @@ works for it, and it costs nothing.
 | `source.mjs` | Finds the presentation Present would play, its words, and the music it may take along. |
 | `compose.mjs` | Tall and square: a step too wide to be read there becomes up to four stops, each with whole notes. The slate is not changed. |
 | `plan.mjs` | When each step moves. Every landing is on a stroke of the music, and nothing is on for less time than it takes to read. Out comes a timetable (`presentation-timetable.md`). |
+| `room.mjs` | How the presentation is laid out for a shape: its steps, and what of the page is kept clear. The scene editor asks here too. |
 | `make.mjs` | Mounts the presenter out of sight at the film's shape, puts it at each picture's second, paints it, and gives it to the browser's encoder. |
 | `paint.mjs`, `ground.mjs`, `closing.mjs` | The picture: the slate's own drawing, the 3D, the words over it, photo credits, the closing picture. |
 | `sound.mjs` | Works out the music and the transition sounds, and measures how early the browser's AAC encoder begins, so sound and picture are in step. |
@@ -30,16 +31,32 @@ what each of them publishes for 1080 x 1920 (the larger of the two at each edge:
 in the middle). `SHAPES.tall.clear` in `plan.mjs` keeps words out of the top and the foot of it: a step in 3D and a step the video
 lays out itself end above it. A flat step with a tall layout of its own (`phone.place`) keeps that, without the air at its sides.
 
+- **Words.** What is said of a step has one place through the whole film: at the top in a tall one, right under what the apps cover, and
+  at the foot in a wide or a square one. The person can choose the other place, and large words without a panel. With its words at
+  the top, an upright flat step fills 90 % of the width of a phone and goes on down behind the apps' own words.
+- **Length.** Nothing is on for less time than it takes to read, so a film can be longer than its steps ask for. The dialog says so, and
+  offers **Shorter**: read more quickly, with quicker moves.
+- **Ends.** On the last step, with the closing picture (2 seconds) or without it. Or **where it begins**: the first step comes once
+  more, and the film ends as the camera gets there, so that it can play round and round. The mark is then small, in a corner.
+- In a tall or a square video the dialog says how many steps have words too small to read on a phone.
+
 ## Steps in 3D, in each shape
 
 `sceneFrame.mjs` (beside `liftStage.mjs`) frames every step in 3D, for the video and for the scene editor's own preview of a shape.
 Nobody else does it, so the two show the same.
 
 - **A scene somebody set** is one place to stand. The eye stays there and looks at the same middle in every shape. A tall or a square
-  picture is the wide one with more above it and below it, drawn in from the sides only until it is full. The lens is that much
+  picture is the wide one with more above it and below it, drawn in from the sides only until about a third of it is bare ground, and
+  so that no words are cut which are whole in the wide one. What is bare is worked out from the true heights of what stands there. The lens is that much
   higher (up to 4 in the engine, where 1 is the strongest in the editor), so the drawing keeps its look.
 - **A camera of Slatebox's own** fits what the step is about into the shape. While more than a third of the picture is bare ground it
   comes closer, up to 2.2 times. The drawing then grows downward, never up under the words over it, and no label of the step is cut.
+
+**In the scene editor**, Wide, Tall and Square stand over the stage. Wide is the presentation as it is shown. Tall and Square are the
+video's own picture: laid out by `room.mjs`, framed by `sceneFrame.mjs`, with the words and, in Tall, what the apps cover
+(`ShapedStage.jsx`, fetched when one is pressed). A scene has one set of numbers for every shape. A hand on a tall picture changes
+those, and each of its moves is framed as the video will be, so nothing jumps when it lets go. `scripts/scene-film.test.mjs` lays the
+editor's picture over the film's, step by step, and fails when their middles are more than 3 % of the frame apart.
 
 ## Music
 

@@ -132,27 +132,30 @@ export function stepHome(at, can, count) {
 /**
  * The panel, the strip, the controls and the stage on a screen of this size: boxes in px, none on another. The stage keeps
  * the screen's own shape. On a narrow screen the controls and the strip run along the foot, under the panel too. tight: a
- * low panel, with smaller things in it; tiny: one that scrolls as a whole. low: a phone on its side and the like, where the
- * steps' strip and what stands beside it would leave no room to see the slate: there is none there (strip, total, tools: null).
+ * low panel, with smaller things in it; tiny: one that scrolls as a whole. shape: { w, h }, that of a video the stage is seen in, or
+ * null. low: a phone on its side and the like, where the steps' strip and what stands beside it would leave no room to see the slate:
+ * there is none there, and no shapes to choose from (strip, total, tools, shapes: null).
  */
-export function sceneLayout({ width, height }) {
+export function sceneLayout({ width, height }, shape = null) {
   const GAP = 12, PANEL = 328, STRIP = 137, TOTAL = 64, TOOLS = 140, BAR = 68, BAR_WIDE = 684 // (the bar with every button of its own, 2D | 3D and the sound among them)
   const beside = width - PANEL - 3 * GAP
   const under = beside < BAR_WIDE
-  const low = under && height < 520
+  const low = under && height < 520, page = low ? null : shape, SHAPES = low ? 0 : 40
   const foot = low ? BAR + 2 * GAP : STRIP + BAR + 3 * GAP
   const long = under ? width - 2 * GAP : beside
   const tall = height - GAP - (under ? foot : GAP)
-  const room = { left: GAP, top: GAP, width: beside, height: Math.max(120, height - foot - GAP) }
-  const k = Math.min(room.width / width, room.height / height)
-  const stage = { width: Math.round(width * k), height: Math.round(height * k) }
+  const room = { left: GAP, top: GAP + SHAPES, width: beside, height: Math.max(120, height - foot - GAP - SHAPES) }
+  const [across, down] = page ? [page.w, page.h] : [width, height], k = Math.min(room.width / across, room.height / down)
+  const stage = { width: Math.round(across * k), height: Math.round(down * k) }
   // On a window that is no phone its picture is none either: a talk under 600 wide and upright cuts its wide steps (liftStage.mjs).
-  if (width >= 600 && stage.width < 600) stage.height = Math.min(stage.height, stage.width)
+  if (!page && width >= 600 && stage.width < 600) stage.height = Math.min(stage.height, stage.width)
   stage.left = Math.round(room.left + (room.width - stage.width) / 2)
   stage.top = Math.round(room.top + (room.height - stage.height) / 2)
   return {
     stage,
     low,
+    // (over the stage, always in the same place: which shape it is seen in)
+    shapes: low ? null : { left: GAP, top: GAP, width: beside, height: SHAPES - 8 },
     bar: { left: GAP, width: long, bottom: low ? GAP : STRIP + 2 * GAP, height: BAR },
     // beside the steps: how long all of them are
     total: low ? null : { left: GAP, bottom: GAP, width: TOTAL, height: STRIP },

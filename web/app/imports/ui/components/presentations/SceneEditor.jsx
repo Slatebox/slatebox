@@ -9,6 +9,7 @@ import { barColors } from '../stylebar/colors.mjs'
 import { Closer, LeanArc, LengthSlider, LightPad, LightSliders, Turntable, useDown, useHands, useLast } from './SceneDials'
 import SceneSaved from './SceneSaved'
 import NotePicker from './NotePicker'
+import SceneShapes, { useShape } from './SceneShapes'
 import { ANGLE_AND_LIGHT, BOARD_2D, WHOLE_TALK, boardSteps } from './LiftButton'
 import { placeInRun } from './liftApply.mjs'
 import { angleOf, lookSet, looksOn, pullsApart } from './liftMoves.mjs'
@@ -302,16 +303,17 @@ export default function SceneEditor({ steps, current, boardBoxes, slate, engine,
     watch.observe(el)
     return () => watch.disconnect()
   }, [])
-  const layout = useMemo(() => (size && !phone ? sceneLayout(size) : null), [size, phone])
-  // (steps are chosen in the strip: where there is none, in a window made low meanwhile, nobody is asked to)
-  const low = Boolean(layout?.low)
+  const seen = useShape(), { shaped: asVideo, covered } = seen
+  const layout = useMemo(() => (size && !phone ? sceneLayout(size, asVideo?.page) : null), [size, phone, asVideo])
+  // (steps are chosen in the strip: where there is none, in a window made low meanwhile, nobody is asked to; and it is seen there as it is shown)
+  const low = Boolean(layout?.low), shaped = low ? null : asVideo
   useEffect(() => { if (low) { setCopying(null); setChoosing(null) } }, [low])
   const colors = barColors(theme)
   const back = theme.palette.mode === 'dark' ? '#101b15' : '#e4e8d9'
   const sheet = size ? Math.round(Math.min(size.height * 0.56, 452)) : 0
   useLayoutEffect(() => {
     if (!size) return undefined
-    onRoom(phone ? { inset: sheet } : { stage: layout.stage, bar: layout.bar, ground: back })
+    onRoom(phone ? { inset: sheet } : { stage: layout.stage, bar: layout.bar, ground: back, shaped: shaped && { ...shaped, scale: layout.stage.width / shaped.page.w, covered } })
     // the way out stays in the stage's own corner
     const paper = frame.current?.closest('.MuiDialog-paper')
     if (paper && layout) {
@@ -319,7 +321,7 @@ export default function SceneEditor({ steps, current, boardBoxes, slate, engine,
       paper.style.setProperty('--sb-stage-right', `${size.width - layout.stage.left - layout.stage.width + 10}px`)
     }
     return () => { paper?.style.removeProperty('--sb-stage-top'); paper?.style.removeProperty('--sb-stage-right') }
-  }, [layout, phone, sheet, back])
+  }, [layout, phone, sheet, back, covered])
   useEffect(() => () => onRoom(null), [])
   useEffect(() => { root.current?.querySelector('[data-scene-panel]')?.focus({ preventScroll: true }) }, [phone])
 
@@ -472,8 +474,8 @@ export default function SceneEditor({ steps, current, boardBoxes, slate, engine,
   }
   const scened = JSON.stringify(lift)
   useEffect(() => {
-    // (on a phone the scene stands above the sheet: a picture of it would be mostly empty)
-    if (!lift || playing !== null || !clean || phone) return undefined
+    // (on a phone the scene stands above the sheet: a picture of it would be mostly empty; one in a video's shape is not the strip's)
+    if (!lift || playing !== null || !clean || phone || shaped) return undefined
     let on = true, wait = 0
     const take = async (more) => {
       if (hands.held()) return
@@ -485,7 +487,7 @@ export default function SceneEditor({ steps, current, boardBoxes, slate, engine,
     }
     wait = setTimeout(take, (lift.glide?.ms ?? LIFT_MS) + 900, 6)
     return () => { on = false; clearTimeout(wait) }
-  }, [index, scened, playing, shape, hidden, drawn, clean, phone])
+  }, [index, scened, playing, shape, hidden, drawn, clean, phone, Boolean(shaped)])
   /** A step's scene as it was last seen: of the same notes, with nothing in it that is hidden now. `now`: and the very scene it has. */
   const pictureOf = (k, now = false) => { const mine = scenes[k], one = liftedStep(steps[k]); return mine && one && mine.hidden === hidden && mine.drawn === drawn && mine.key === stepKey(steps[k]) && (!now || mine.scened === JSON.stringify(one)) ? mine.url : null }
   latest.current.pictureOf = pictureOf
@@ -598,6 +600,7 @@ export default function SceneEditor({ steps, current, boardBoxes, slate, engine,
   return (
     <div ref={root} className="sb-scenes" data-scene-editor data-scene-busy={busy || undefined} style={colors}>
       <div ref={over} className="sb-scene-over" data-scene-stage data-board={board || undefined} style={layout.stage}><Said key={added ?? 'first'} hands={hands} ready={Boolean(lift && free && (again || !lift.set) && !copying && !choosing)} words={again ? `The same view as ${stepName(index - 1).toLowerCase()}. Drag to turn it` : undefined} /></div>
+      {layout.shapes && <SceneShapes seen={seen} box={layout.shapes} deck={deck} slate={slate} index={index} />}
       {layout.strip && <Strip steps={steps} current={index} boards={boards} thumbs={shown} leaning={leaning} copying={copying ?? choosing} any={Boolean(choosing)} box={layout.strip} onGo={(k) => player.current?.goTo(k)} onCheck={choosing ? mark : check}
         onJoint={(k) => { player.current?.goTo(k); setTab('Move') }}
         onFlip={flip} />}

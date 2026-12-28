@@ -52,6 +52,7 @@ export function sceneHands({ scene, index, lift, start, done, rest = null, wait 
       if (!at) { if (grip === mine) { grip = null; show({ held: false, stop: null }) } return false }
       mine.base = at
       mine.at = at
+      mine.asked = { x: at.x, y: at.y }
       mine.queue.splice(0).forEach((each) => each())
       return true
     })
@@ -63,7 +64,9 @@ export function sceneHands({ scene, index, lift, start, done, rest = null, wait 
     const mine = grip
     if (!mine) return
     if (!mine.base) { mine.queue.push(() => move(to, { free })); return }
-    const part = { ...to(mine.base, mine.at) }
+    const part = { ...to(mine.base, { ...mine.at, ...mine.asked }) }
+    // (a tall or a square picture shows another share of the scene's own wide one: what is dragged stays under the hand)
+    if (mine.base.across) for (const name of ['x', 'y']) if (part[name] !== undefined) { mine.asked[name] = part[name]; part[name] = Math.min(1, Math.max(-1, mine.base[name] + (part[name] - mine.base[name]) * mine.base.across[name])) }
     if (part.turn !== undefined || part.tilt !== undefined) {
       const { stop, ...angle } = caught({ turn: part.turn ?? mine.at.turn, tilt: part.tilt ?? mine.at.tilt }, { free })
       Object.assign(part, angle)
@@ -88,7 +91,8 @@ export function sceneHands({ scene, index, lift, start, done, rest = null, wait 
       else if (named) { delete set.lens; unset.push('lens') }
     }
     for (const [name, usual] of [['near', 1], ['x', 0], ['y', 0]]) {
-      if (!touched.has(name)) continue
+      // (the first hand on a camera Slatebox chose, in a tall or a square picture: the scene stands where that was)
+      if (!touched.has(name) && !at.first) continue
       if (Math.abs(at[name] - usual) < 0.01) { delete set[name]; unset.push(name) } else set[name] = round(at[name], 100)
     }
     const light = Object.fromEntries([...touched].filter((name) => name.startsWith('light.')).map((name) => [name.slice(6), round(at.light[name.slice(6)], 100)]))

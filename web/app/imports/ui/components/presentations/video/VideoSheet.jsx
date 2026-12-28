@@ -19,7 +19,7 @@ import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
 import PauseIcon from '@mui/icons-material/Pause'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
-import { FPS, SHAPES, sizeOf } from './plan.mjs'
+import { COVERED, FPS, SHAPES, sizeOf } from './plan.mjs'
 import { openFilm, soundOf, Stopped, whatItMakes } from './make.mjs'
 import { TO_TAKE } from './source.mjs'
 import { NO_SOUND, NO_VIDEO, sizeWords } from './support.mjs'
@@ -31,6 +31,22 @@ const SMALL = 56
 const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
 const COULD_NOT = 'This presentation could not be opened as a video. Try again, or open it with Present first.'
 const FLAT = 'This browser can\'t draw 3D here, so the steps in 3D are flat in this video.'
+/** How long it takes, how what is said is written, and how it ends: [id, name, what that means] */
+const LENGTHS = [['', 'Time to read every step', 'Nobody has to pause it.'], ['shorter', 'Shorter', 'For people who read quickly. The moves are quicker too.']]
+const SAYS = [['panel top', 'On a panel, at the top'], ['panel foot', 'On a panel, at the foot'], ['large top', 'Large, at the top'], ['large foot', 'Large, at the foot']]
+const ENDS = [['', 'On the last step', ''], ['again', 'Where it begins', 'So that it can play round and round.']]
+/** (a film that is longer than its steps ask for says why) */
+const whyLong = (asked, film) => (asked > 0 && film > asked * 1.1 + 0.5 ? `Your steps add up to ${clock(asked)}. The words need longer to be read.` : '')
+const tooSmall = (count) => `The words of ${count === 1 ? 'one step are' : `${count} steps are`} too small to read on a phone. Make steps that show less at a time.`
+
+function Pick({ label, value, options, onChange, disabled = false, help = '', ...rest }) {
+  return (
+    <TextField select fullWidth size="small" label={label} value={value} disabled={disabled} helperText={help || undefined} onChange={(event) => onChange(event.target.value)} sx={{ my: 0.75 }}
+      slotProps={{ inputLabel: { shrink: true }, htmlInput: rest, select: { displayEmpty: true, renderValue: (id) => options.find(([one]) => one === id)?.[1] } }}>
+      {options.map(([id, name, about]) => <MenuItem key={id} value={id} sx={{ display: 'block' }}>{name}{about && <Typography variant="body2" component="span" color="text.secondary" sx={{ display: 'block' }}>{about}</Typography>}</MenuItem>)}
+    </TextField>
+  )
+}
 
 function Choice({ title, about, checked, onChange, disabled = false, ...rest }) {
   return (
@@ -43,9 +59,6 @@ function Choice({ title, about, checked, onChange, disabled = false, ...rest }) 
     </Box>
   )
 }
-
-/** What TikTok and YouTube Shorts lay over a tall video, as each of them publishes it: the larger of the two at every edge. */
-const COVERED = [{ top: 0, left: 0, right: 0, height: '15%' }, { bottom: 0, left: 0, right: 0, height: '35%' }, { top: '43.75%', right: 0, width: '17.8%', height: '21.25%' }]
 
 /** A picture of each step, as it stands in the film. film: an open one. → [{ second, url }]; it goes on from where the film was */
 async function picturesOf(film, live) {
@@ -69,6 +82,8 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
   const [from, setFrom] = useState(null), [can, setCan] = useState(null)
   const [score, setScore] = useState(null) // the piece somebody chose here
   const [covered, setCovered] = useState(false)
+  const [pace, setPace] = useState(''), [end, setEnd] = useState(''), [say, setSay] = useState(''), says = say || (shape === 'tall' ? 'panel top' : 'panel foot')
+  const [speaks, setSpeaks] = useState(false) // whether anything is written over its pictures
   const [ready, setReady] = useState(null) // { seconds, flat, steps } of the film that is open
   const [problem, setProblem] = useState(''), [playing, setPlaying] = useState(false), [second, setSecond] = useState(0)
   const film = useRef(null), stage = useRef(null), run = useRef(0), audio = useRef(null), kept = useRef(false), at = useRef(0), closes = useRef(closing)
@@ -96,7 +111,7 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
     setReady(null); setProblem(''); at.current = 0; setSecond(0)
     void (async () => {
       try {
-        mine = await openFilm({ ...from, score: score ?? from.music.score }, shape, { closing: closes.current, signal: gone.signal })
+        mine = await openFilm({ ...from, score: score ?? from.music.score, shorter: pace === 'shorter', loop: end === 'again', say: { large: says.startsWith('large'), top: says.endsWith('top') } }, shape, { closing: closes.current, signal: gone.signal })
         if (gone.signal.aborted) { mine.close(); return }
         film.current = mine
         const steps = await picturesOf(mine, () => !gone.signal.aborted)
@@ -106,11 +121,12 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
         mine.canvas.setAttribute('role', 'img'); mine.canvas.setAttribute('aria-label', 'Preview of the video')
         Object.assign(mine.canvas.style, { display: 'block', maxWidth: '100%', maxHeight: 'inherit', borderRadius: '6px' })
         stage.current?.replaceChildren(mine.canvas)
-        setReady({ seconds: mine.seconds, flat: mine.flat, steps })
+        setReady({ seconds: mine.seconds, flat: mine.flat, steps, small: mine.small.length, why: whyLong(mine.plan.asked, mine.plan.closes) })
+        setSpeaks(mine.speaks)
       } catch (error) { if (!(error instanceof Stopped) && !gone.signal.aborted) { console.error(error); setProblem(error.said ?? COULD_NOT) } }
     })()
     return () => { gone.abort(); pause(); audio.current?.context.close(); audio.current = null; if (!kept.current) mine?.close(); film.current = null }
-  }, [from, shape, score, can === null, none])
+  }, [from, shape, score, pace, end, says, can === null, none])
 
   useEffect(() => {
     closes.current = closing
@@ -216,10 +232,14 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
                     {music.instead && <Alert severity="info" data-video-instead="" sx={{ mt: 1 }}>“{music.instead}” can play in Slatebox only. The video gets “{piece.name}”. Press Play to hear it.</Alert>}
                   </Box>
                 )}
-                <Choice title="Closing picture" data-video-closing="" checked={closing} onChange={setClosing} about="Ends with “Made with Slatebox”." />
+                {from && !from.timetable && <Pick label="Length" value={pace} options={LENGTHS} onChange={setPace} help={pace ? '' : ready?.why} data-video-pace="" />}
+                {speaks && <Pick label="Words" value={says} options={SAYS} onChange={setSay} data-video-words="" />}
+                {from && !from.timetable && ready?.steps.length !== 1 && <Pick label="Ends" value={end} options={ENDS} onChange={setEnd} data-video-end="" />}
+                <Choice title={end ? 'Small mark' : 'Closing picture'} data-video-closing="" checked={closing} onChange={setClosing} about={end ? 'Slatebox’s mark in a corner.' : 'Ends with “Made with Slatebox”.'} />
               </Box>
             </Box>
             {ready?.flat && <Alert severity="info">{FLAT}</Alert>}
+            {ready?.small > 0 && shape !== 'wide' && <Alert severity="info" data-video-small="">{tooSmall(ready.small)}</Alert>}
           </>
         )}
       </DialogContent>

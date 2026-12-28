@@ -1,0 +1,63 @@
+// How a presentation is laid out for one of a video's shapes: its steps as they are played there, and what of the page is kept clear.
+// The video (make.mjs) and the scene editor's preview of a shape (ShapedStage.jsx) both ask here, so they show the same. The 3D of it
+// is framed in ../sceneFrame.mjs, for both too. Pure, but for a canvas's pen that measures words.
+import { liftedStep } from '../../../../api/common/presentation-lift.mjs'
+import { linesOf } from '../timed/lines.mjs'
+import { airOfSaid, heightOfSaid, roomForSaid } from './closing.mjs'
+import { composed, cutBy, notesOf } from './compose.mjs'
+import { SHAPES } from './plan.mjs'
+
+/** No bar lies over a video, so a step has all of it, but for some air at its edges. */
+const AIR = 0.92
+/** What the camera keeps clear at the foot of any step: stepTarget's own. */
+const BARS = 70
+/** What a tall step with a layout of its own leaves at its top and at its foot. */
+const HEAD = 64, OWN_FOOT = 131
+
+/** The picture's own edges, and as much inside them as the camera moves while it stands: no words of the slate lie half across them. */
+const sidesOf = ({ w, h }) => { const air = w * 0.05; return { all: [{ left: 0, top: 0, right: air, bottom: h }, { left: w - air, top: 0, right: w, bottom: h }], steps: [] } }
+
+/** A flat step narrower than this in a tall picture, its words over it, goes on down, as far as here: only words keep clear of what apps cover. */
+const NARROW = 0.85, LOW = 28, SIDES = 0.9
+
+/**
+ * deck: as Present plays it; notes: the slate's; told: what is said of each step, or null; solid: whether 3D is shown here
+ * timetable: the presentation's own, or null (one that has it is in step with it: its steps stay); pen: a 2D canvas context
+ * say: { large, top }: how what is said is written, and whether it stands at the top: in one place all through. In a tall picture that is the
+ *   usual one: over what apps cover at the foot they would stand in the middle of it, on what the step shows; loop: the first step comes once more, as the last
+ * → { steps, from, lifts, lines, deck, narrow, page, by, footOf, large, inset, room, words, covers, small }
+ *   steps: as they are played, `from`: which of the deck's each is of; lifts: each one's scene, or null; lines: timed/lines.mjs linesOf
+ *   deck: what the presenter plays; inset, words, covers: its setInset, setWords and setCovers (null: none); room: how much of the foot what is said takes
+ *   footOf(text): how far over the picture's foot that ends; small: which of the deck's steps have words too small to read
+ */
+export function laidFor({ deck: written, notes, told: spoken = null, timetable = null, solid = true, pen, say = {}, loop = false }, shape) {
+  const { large = false, top = shape === 'tall' } = say, { page, by, clear } = SHAPES[shape], narrow = shape !== 'wide', { foot } = clear, scened = (step) => (solid ? liftedStep(step) : null)
+  const made = narrow && !timetable ? composed(written.steps.map((step) => ({ ...step, lift: scened(step) })), notes, { page, by, room: { y: clear.top, w: page.w, h: page.h - clear.top - foot } }) : { steps: written.steps, from: written.steps.map((_, k) => k), small: [] }
+  const again = loop && !timetable && made.steps.length > 1 ? [{ ...made.steps[0], sid: 'again' }] : [], steps = [...made.steps, ...again], from = [...made.from, ...again.map(() => made.from[0])]
+  const told = spoken ? from.map((k, i) => (from[i - 1] === k ? '' : spoken[k])) : null, lines = linesOf(steps, told, notes)
+  const shown = (k) => Boolean(timetable?.captions) || lines[k].written, textOf = (k) => (!timetable?.captions && lines[k].written ? lines[k].said : ''), highOf = (text) => heightOfSaid(pen, text, page, large), air = airOfSaid(page, large)
+  // (a flat step that says where its words stand on a tall screen has that air in its own layout: it is as wide as ever, and its foot lies lower)
+  const laid = (step) => shape === 'tall' && !step.lift && Object.keys(step.phone?.place ?? {}).length > 0
+  const own = (step) => ({ ...step, camera: { ...step.camera, whole: true }, phone: { ...step.phone, box: { ...step.phone.box, height: (step.phone.box.height * (page.h - HEAD)) / (page.h - HEAD - OWN_FOOT) } } })
+  const all = notesOf(notes), headOf = (k) => { const high = Math.max(highOf(textOf(k)), ...(timetable?.captions ?? []).map(({ text }) => highOf(text))); return high ? clear.top + high + air : clear.top }
+  const upright = (step, k) => shape === 'tall' && top && !timetable && !step.lift && !laid(step) && step.phone?.box ? overStep(step, headOf(k), foot) : null
+  const over = steps.map(upright), room = top ? 0 : roomForSaid(pen, timetable?.captions?.map(({ text }) => text) ?? steps.map((_, k) => textOf(k)).filter(Boolean), page, foot, large)
+  /** Such a step as wide as goes, its words over it: what the presenter fits into its room is only as much of it from its top as fills that, so the rest goes on below. */
+  function overStep(step, head, taken) {
+    const { box } = step.phone, high = page.h - head - taken, begins = head + (high * (1 - SIDES)) / 2
+    if (Math.min((page.w * SIDES) / box.width, (high * SIDES) / box.height) * box.width >= NARROW * page.w) return null
+    const scale = Math.min((page.w * SIDES) / box.width, (page.h - LOW - begins) / box.height), hidden = new Set((step.hide ?? []).map(String)), wide = page.w / scale
+    const away = cutBy({ x: box.x + box.width / 2 - wide / 2, y: box.y - begins / scale, width: wide, height: page.h / scale }, box, new Set((step.lit ?? step.nodeIds ?? []).map(String)), hidden, all)
+    return { ...step, hide: [...(step.hide ?? []), ...away], aside: [...(step.aside ?? []), ...away], phone: { ...step.phone, fill: SIDES, box: { ...box, height: Math.min(box.height, (high * SIDES) / scale) } } }
+  }
+  const seen = (step, k) => (over[k] ? over[k] : laid(step) ? own(step) : shown(k) || narrow || step.camera?.cover ? step : { ...step, camera: { ...step.camera, whole: true, fill: (step.camera?.fill ?? 0.94) * AIR } })
+  const heads = steps.map((step, k) => (laid(step) && !(top && shown(k)) ? HEAD : top ? headOf(k) : narrow ? clear.top : 0))
+  return {
+    steps, from, lifts: steps.map(scened), lines, narrow, page, by, room, large, small: made.small, deck: { ...written, steps: steps.map(seen) },
+    footOf: (text) => (top ? page.h - clear.top - highOf(text) : foot),
+    // (the camera keeps 70 clear by itself, for a bar that is not here)
+    inset: Math.max(0, Math.round(Math.max(room, narrow ? foot : 0) - BARS)),
+    // (in 3D a number beside the subject can lie across the edge of a narrow picture: half a word is worse than none, so it steps aside)
+    covers: narrow ? sidesOf(page) : null, words: narrow || top ? heads : null,
+  }
+}
