@@ -6,8 +6,9 @@ import test from 'node:test'
 import { loadContent } from 'slateboxjs/design'
 import { boxOf, isLogo, readPages, sizesOf, wordsOf } from '../web/app/imports/api/common/design/pages.mjs'
 import { LOGO_READS, LOGO_SEEN, logoLook, plateOf, seenOn } from '../web/app/imports/api/common/design/logo-look.mjs'
-import { inkOf, logoBox } from '../web/app/imports/api/common/design/room.mjs'
+import { inkOf, logosOn } from '../web/app/imports/api/common/design/room.mjs'
 import { loadStarter, pagedPlans, startersFit, wordStarter } from '../web/app/imports/api/common/make/starters.mjs'
+import { UNKNOWN, paintsAt } from '../web/app/imports/api/common/design/behind.mjs'
 import { cutOut, createTeamLogo } from '../web/app/server/design/team-logo.mjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { pageWords } from './design-starters-still.mjs'
@@ -105,7 +106,7 @@ function clear(page) {
   assert.ok(isLogo(logoOn(page)) && Math.abs(box.width / box.height - 2.5) < 0.05)
   for (const one of page.parts.filter((o) => wordsOf(o))) assert.ok(!meets(inkOf(one), box), wordsOf(one))
 }
-async function talking({ logo = LOGO, onPlate = null, place = null } = {}) {
+async function talking({ logo = LOGO, onPlate = null, place = null, crowded = null } = {}) {
   const text = 'Spring sale at Fern & Fig, March 6, 10 am to 4 pm, 20% off all plants, 210 Main Street', one = wordStarter(await loadStarter('big-words'), 'flyer', startersFit('flyer', text, NOW).said)
   let slate = { options: { id: 's' }, nodes: [] }, read = 0
   const asked = []
@@ -115,6 +116,14 @@ async function talking({ logo = LOGO, onPlate = null, place = null } = {}) {
   if (place !== null) {
     const { box } = readPages(slate.nodes).find((page) => page.id === id)
     slate.nodes.push({ options: { id: 'logo_place', name: 'logo_place', slot: 'logo', pageId: id, text: '', opacity: 0, xPos: box.x + box.width * 0.6, yPos: box.y + box.height * place, width: box.width * 0.25, height: box.width * 0.1 } })
+  }
+  // (words all over what is free, up to the headline, or over it too)
+  if (crowded) {
+    const { box, parts } = readPages(slate.nodes).find((page) => page.id === id), like = parts.filter((o) => wordsOf(o)).sort((a, b) => b.fontSize - a.fontSize)[0], ink = inkOf(like), from = ink.x + ink.width
+    for (let y = box.y + 4, i = 0; y < box.y + box.height - 20; y += 34, i += 1) {
+      const beside = crowded === 'beside' && y + 30 > ink.y && y < ink.y + ink.height, x = beside ? from : box.x + 8
+      slate.nodes.push({ options: { ...like, id: `more${i}`, name: `more${i}`, textXAlign: 'left', text: beside ? 'it has to stay here' : 'every word of this line has to stay where it is, all the way across', fontSize: box.width / 34, xPos: x, yPos: y, width: box.x + box.width - 8 - x, height: 30 } })
+    }
   }
   const w = world({ nodes: slate.nodes, host: { pageInView: () => id, made: () => ({ make: 'flyer', starter: 'big-words', text, told: '' }), now: () => NOW, logo: async (how) => { read += 1; asked.push(how); return how?.plate ? onPlate : logo } } })
   return { w, id, asked, read: () => read }
@@ -146,6 +155,68 @@ test('a logo of the page\'s own color goes where it is seen, else on a plate, an
   assert.doesNotMatch(plain.reply, /plate/)
   assert.match(plain.reply, / It may be hard to see on that color\. /)
 })
+// ---- air
+const DESIGNS = [
+  ['flyer', 'unzipped', 'Open day at Fern & Fig nursery, March 6, 10 am to 4 pm, 210 Main Street'], ['flyer', 'empty-seat', 'We are hiring a weekend florist at Fern & Fig, Saturdays and Sundays, call 612 555 0148'],
+  ['flyer', 'big-words', 'Spring sale at Fern & Fig, March 6, 10 am to 4 pm, 20% off all plants, 210 Main Street'], ['menu', 'one-skewer', 'Lunch menu for Fern & Fig cafe: Tomato soup $7, Grilled cheese $9, Fig salad $11, Lemonade $4'],
+  ['business-card', 'house-number', 'Business card for Dana Reed, florist, Fern & Fig, 210 Main Street, 612 555 0148, dana@fernfig.example'], ['post', 'pistachio-bar', 'New at Fern & Fig: potting class on March 6 at 2 pm'],
+  ['story', 'a-lot', 'Fern & Fig spring sale, 20% off all plants, March 6'], ['card', 'wont-forget', 'Thank you card from Fern & Fig to Ana for a great first year'],
+  ['flyer', 'big-words', 'Spring sale at Fern & Fig, March 6, 10 am to 4 pm, 20% off all plants, 210 Main Street', 'a photo behind'],
+]
+const lettering = (color) => [{ color, least: 4.5 }], LOGOS = { wide: [578, 140, lettering('#1f7b4e')], badge: [400, 400, []], white: [463, 92, lettering('#ffffff')], tall: [188, 674, lettering('#7c3092')], long: [1155, 75, lettering('#14223f')] }
+async function pagesWith(make, starter, text, photo) {
+  const one = wordStarter(await loadStarter(starter), make, startersFit(make, text, NOW).said), id = `${one.page}_page`
+  let slate = { options: { id: 's' }, nodes: [] }
+  for (const plan of pagedPlans(one.starter, { first: one.page }).plans) slate = applyPlanToJSON(slate, plan).slate
+  let pages = readPages(slate.nodes)
+  if (photo) pages = pages.map((page) => ({ ...page, parts: [{ id: `photo-${page.id}`, image: 'x', photo: { width: 900, height: 1160 }, xPos: page.box.x, yPos: page.box.y, width: page.box.width, height: page.box.height }, ...page.parts.filter((o) => wordsOf(o))] }))
+  return { id, pages }
+}
+/** What the drawings of a page paint at a point: a color, or null. */
+const paintedAt = (page, [x, y]) => page.parts.filter((o) => o.svgContent).map((o) => { const b = boxOf(o); return paintsAt({ svg: o.svgContent, fit: o.artwork?.fit, align: o.artwork?.align }, b, [[(x - b.x) / b.width, (y - b.y) / b.height]])?.[0] ?? null }).filter(Boolean).map((paint) => (paint === UNKNOWN ? 'unknown' : paint.hex)).at(-1) ?? null
+test('a logo has air on every side: half its shorter side, and 3 of 100 of the page, to any word and figure', async () => {
+  let stands = 0
+  const without = []
+  for (const design of DESIGNS) for (const [name, [width, height, inks]] of Object.entries(LOGOS)) {
+    const { id, pages } = await pagesWith(...design), photo = { url: 'own', width, height, inks, plated: { url: 'plate', ...plateOf({ width, height }, inks), plate: true } }
+    const on = logosOn(pages, id, photo, () => ({ x: 0, y: 0 }))
+    if (on.none) without.push(`${design[1]} ${name}`)
+    for (const { page: at, boxes: [box] } of on.places) {
+      if (!at) continue
+      const page = pages.find((one) => one.id === at), least = Math.max(Math.min(box.width, box.height) / 2, page.box.width * 0.03) - 0.2, said = `${design[1]}${design[3] ? ', a photo' : ''}, ${page.name}, ${name}`
+      stands += 1
+      for (const o of page.parts.filter((part) => wordsOf(part))) {
+        const b = inkOf(o), across = Math.max(b.x - box.x - box.width, box.x - b.x - b.width), down = Math.max(b.y - box.y - box.height, box.y - b.y - b.height)
+        assert.ok(Math.max(across, down) >= least, `${said}: ${Math.round(Math.max(across, down))} of ${Math.round(least)} to “${wordsOf(o)}”`)
+      }
+      if (design[3] || design[1] === 'house-number') continue // (a photo or bricks lie all around it)
+      // all around it the page is as it is under the logo itself: no figure begins there
+      const under = paintedAt(page, [box.x + box.width / 2, box.y + box.height / 2])
+      for (let i = 0; i <= 24; i += 1) for (const [x, y] of [[box.x - least + (i / 24) * (box.width + 2 * least), box.y - least], [box.x - least + (i / 24) * (box.width + 2 * least), box.y + box.height + least], [box.x - least, box.y - least + (i / 24) * (box.height + 2 * least)], [box.x + box.width + least, box.y - least + (i / 24) * (box.height + 2 * least)]]) {
+        if (x < page.box.x || y < page.box.y || x > page.box.x + page.box.width || y > page.box.y + page.box.height) continue
+        assert.equal(paintedAt(page, [x, y]), under, `${said}: a figure at ${Math.round(x - page.box.x)}, ${Math.round(y - page.box.y)}`)
+      }
+    }
+  }
+  assert.ok(stands > 80 && !without.length, `${stands} stand; none on ${without}`)
+})
+test('where a page has no quiet place nothing is squeezed in, and a smaller headline is offered only where that makes room', async () => {
+  const some = await talking({ crowded: 'beside' }), of = () => readPages(some.w.nodes()).find((page) => page.id === some.id), sized = () => Math.max(...of().parts.filter((o) => wordsOf(o)).map((o) => o.fontSize))
+  const was = structuredClone(some.w.nodes()), before = sized(), { reply } = await some.w.ask('put our logo on it')
+  assert.match(reply, /^There is no quiet place for your logo here\. Shall I make the headline smaller\?/)
+  assert.deepEqual(some.w.nodes(), was)
+  // a yes does both, clear of every word
+  const { reply: done } = await some.w.ask('yes')
+  assert.match(done, /smaller, from \d+ to \d+\. Your logo is on the /)
+  assert.ok(sized() < before)
+  const logo = boxOf(logoOn(of())), least = Math.max(Math.min(logo.width, logo.height) / 2, of().box.width * 0.03) - 0.2
+  for (const o of of().parts.filter((part) => wordsOf(part))) { const b = inkOf(o); assert.ok(Math.max(b.x - logo.x - logo.width, logo.x - b.x - b.width, b.y - logo.y - logo.height, logo.y - b.y - b.height) >= least, wordsOf(o)) }
+  // full everywhere: nothing is offered that would not help
+  const full = await talking({ crowded: 'all' }), as = structuredClone(full.w.nodes()), { reply: no } = await full.w.ask('put our logo on it')
+  assert.equal(no, 'There is no quiet place for your logo here, so I left it off. Take something out, or make some words smaller, and say it again.')
+  assert.deepEqual(full.w.nodes(), as)
+})
+
 test('in the place a design keeps for a logo, too: on a plate where it would be lost', async () => {
   const onPlate = { ...LOGO, url: 'https://files.example/u_ana_2.png', plate: true }
   for (const [place, ink, plate] of [[0.85, '#ffffff', false], [0.85, '#111111', true], [0.02, '#111111', false], [0.02, '#ffffff', true]]) {

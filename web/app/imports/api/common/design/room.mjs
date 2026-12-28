@@ -140,9 +140,16 @@ export function readsStill(page, { letters, was, ink, size }) {
   return page.parts.some((o) => kindOf(o) === 'photo' && meets(boxOf(o), was)) || (letters.x >= was.x - near && letters.y >= was.y - near && letters.x + letters.width <= was.x + was.width + near && letters.y + letters.height <= was.y + was.height + near)
 }
 
-const CELLS = 40
-/** Whether a box lies on a plain field of a page: its own color, or a color that fills a corner of it or that its words stand on. A figure drawn there is none. */
+const CELLS = 80
+// (all along the edge of a box, and here and there in it)
+const LOOKED = [...Array.from({ length: 30 }, (_, i) => i / 29).flatMap((k) => [[k, 0], [k, 1], [0, k], [1, k]]), ...Array.from({ length: 64 }, (_, i) => [((i % 8) + 0.5) / 8, (Math.floor(i / 8) + 0.5) / 8])]
+const fields = new WeakMap() // page → its fields
+/** What of a page is a plain field: its own color, or a color that fills a corner of it or that its words stand on. A figure drawn there is none. → (box, closely) => whether all of it that is on the page is one */
 function fieldsOf(page) {
+  if (!fields.has(page)) fields.set(page, fieldsIn(page))
+  return fields.get(page)
+}
+function fieldsIn(page) {
   const { box } = page, points = Array.from({ length: CELLS * CELLS }, (_, i) => [box.x + (((i % CELLS) + 0.5) / CELLS) * box.width, box.y + ((Math.floor(i / CELLS) + 0.5) / CELLS) * box.height])
   const at = (x, y) => Math.min(CELLS - 1, Math.max(0, Math.floor(((y - box.y) / box.height) * CELLS))) * CELLS + Math.min(CELLS - 1, Math.max(0, Math.floor(((x - box.x) / box.width) * CELLS)))
   let own = points.map(() => true), seen = points.map(() => paperOf(page))
@@ -154,7 +161,21 @@ function fieldsOf(page) {
     field.add(i)
     for (const [to, there] of [[i - 1, i % CELLS > 0], [i + 1, i % CELLS < CELLS - 1], [i - CELLS, i >= CELLS], [i + CELLS, i < CELLS * (CELLS - 1)]]) if (there && seen[to] === seen[i]) next.push(to)
   }
-  return (b) => SPOTS.every(([x, y]) => field.has(at(b.x + x * b.width, b.y + y * b.height)))
+  // (how many cells of a figure lie above and before each)
+  const sum = new Uint32Array((CELLS + 1) ** 2), up = (x, y) => sum[y * (CELLS + 1) + x]
+  for (let y = 0; y < CELLS; y += 1) for (let x = 0; x < CELLS; x += 1) sum[(y + 1) * (CELLS + 1) + x + 1] = up(x + 1, y) + up(x, y + 1) - up(x, y) + (field.has(y * CELLS + x) ? 0 : 1)
+  const cell = (n, end) => Math.min(CELLS, Math.max(0, end ? Math.ceil(n * CELLS) : Math.floor(n * CELLS)))
+  return (b, closely = false) => {
+    const [x, y, to, low] = [cell((b.x - box.x) / box.width), cell((b.y - box.y) / box.height), cell((b.x + b.width - box.x) / box.width, true), cell((b.y + b.height - box.y) / box.height, true)]
+    if (up(to, low) - up(x, low) - up(to, y) + up(x, y) > 0) return false
+    if (!closely) return true
+    // (a thin thing can lie between the middles of the cells)
+    const colors = new Set(), near = LOOKED.map(([x_, y_]) => [b.x + x_ * b.width, b.y + y_ * b.height])
+    for (let down = y; down < low; down += 1) for (let along = x; along < to; along += 1) colors.add(seen[down * CELLS + along])
+    let there = near.map(() => paperOf(page))
+    for (const o of page.parts) if (meets(boxOf(o), b)) { const paints = paintsOf(o, near); there = there.map((was, i) => (paints[i] === undefined ? was : paints[i])) }
+    return there.every((color) => colors.has(color))
+  }
 }
 /** What its headline weighs: the box of its largest words. */
 function headlineOf(page) {
@@ -163,10 +184,14 @@ function headlineOf(page) {
 }
 /** Whether a logo painted in these colors would be lost in the place a design keeps for one (a part of the page). */
 export const lostIn = (page, place, inks = []) => inks.length > 0 && Boolean(behind({ ...page, parts: page.parts.filter((o) => o !== place) }, boxOf(place))?.some((ground) => !seenOn(inks, ground)))
+/** How far a logo keeps from words and figures: half its shorter side, and at least 3 of 100 of the page's width. */
+export const airOf = (page, { width, height }) => Math.max(Math.min(width, height) / 2, page.box.width * 0.03)
+/** A box with that much more on every side, as far as the page goes. */
+const within = ({ box }, b, by) => { const x = Math.max(box.x, b.x - by), y = Math.max(box.y, b.y - by); return { x, y, width: Math.min(box.x + box.width, b.x + b.width + by) - x, height: Math.min(box.y + box.height, b.y + b.height + by) - y } }
 /**
- * Where a logo has room on a page: { x, y, width, height }, or null. On a plain field in one color, a corner first, then anywhere, clear of
- * every word and drawing and in line with the words, larger before smaller; one with a ground of its own also stands in a corner of a page
- * that has no such field (a photo). A logo takes the same area whatever its shape (its width by its height), and at most a quarter of what the
+ * Where a logo has room on a page: { x, y, width, height }, or null. On a plain field in one color, a corner first, then anywhere, in line with
+ * the words, larger before smaller, with air (airOf) to every word and figure; one with a ground of its own also stands in a corner of a page
+ * that has no such field in any (a photo, a pattern). A logo takes the same area whatever its shape (its width by its height), and at most a quarter of what the
  * headline does. inks: what it is painted in, each to be seen there (logo-look.mjs); none for one with its own ground; left out: not known.
  */
 export function logoBox(page, shape = 1, inks = null) {
@@ -179,18 +204,21 @@ export function logoBox(page, shape = 1, inks = null) {
     const scale = Math.min(1, (paper.width * 0.4) / Math.sqrt(area * shape), (paper.height * 0.3) / Math.sqrt(area / shape))
     return { width: Math.sqrt(area * shape) * scale, height: Math.sqrt(area / shape) * scale }
   })
-  const clear = (spot) => !inksOfWords.some((b) => meets(b, spot, pad)), given = ({ x, y, width, height }) => ({ x: round(x), y: round(y), width: round(width), height: round(height) })
+  const clear = (spot) => !inksOfWords.some((b) => meets(b, spot, airOf(page, spot))), given = ({ x, y, width, height }) => ({ x: round(x), y: round(y), width: round(width), height: round(height) })
   for (const { width, height } of sizes) {
     const right = rightEdge - width, low = safe.bottom - height, xs = [right, left, ...[6, 9, 3, 7, 5, 8, 4, 10, 2, 11, 1].map((k) => left + ((right - left) * k) / 12)], ys = [safe.y, low, ...Array.from({ length: 15 }, (_, k) => safe.y + ((low - safe.y) * (k + 1)) / 16)]
     if (right < safe.x || low < safe.y) continue
-    for (const y of ys) for (const x of xs) {
-      const spot = { x, y, width, height }
+    const spots = ys.flatMap((y, i) => xs.map((x, k) => ({ x, y, width, height, corner: i < 2 && k < 2 })))
+    for (const spot of [...spots.filter(({ corner }) => corner), ...spots.filter(({ corner }) => !corner)]) {
       if (!clear(spot)) continue
-      const air = { x: x - pad, y: y - pad, width: width + pad * 2, height: height + pad * 2 }, ground = plain(air) && behind(page, air)
-      if (ground && new Set(ground).size === 1 && (!inks || seenOn(inks, ground[0]))) return given(spot)
+      const air = within(page, spot, airOf(page, spot)), ground = plain(air) && behind(page, within(page, spot, pad))
+      if (ground && new Set(ground).size === 1 && (!inks || seenOn(inks, ground[0])) && behind(page, air) && plain(air, true)) return given(spot)
     }
   }
-  if (inks?.length === 0) for (const { width, height } of sizes) for (const y of [safe.y, safe.bottom - height]) for (const x of [rightEdge - width, left]) if (x >= safe.x - 1 && y >= safe.y - 1 && clear({ x, y, width, height })) return given({ x, y, width, height })
+  const small = sizes.at(-1), quiet = (x, y) => { const b = { x, y, ...small }, ground = plain(b) && behind(page, b); return ground && new Set(ground).size === 1 }
+  if (inks?.length === 0 && ![paper.x, paper.x + paper.width - small.width].some((x) => [paper.y, paper.y + paper.height - small.height].some((y) => quiet(x, y)))) {
+    for (const { width, height } of sizes) for (const y of [safe.y, safe.bottom - height]) for (const x of [rightEdge - width, left]) if (x >= safe.x - 1 && y >= safe.y - 1 && clear({ x, y, width, height })) return given({ x, y, width, height })
+  }
   return null
 }
 /** Said after where a logo is, when it is on its plate somewhere. */
@@ -204,7 +232,7 @@ export const logoAlso = (pages, page) => { const more = page ? without(pages, pa
  * A chosen logo on a page of a design and on its other sizes, each where that one has room: { places, bad, say }. places: one photosPlan's
  * for each, this page's first; beside(box) → where it stands when this page has no room at all. bad: a page is without it, which say names.
  * photo: { url, width, height, inks (logo-look.mjs), plated: the same logo on its plate, for a page it would be lost on }. lost: there is such a page,
- * and its plate is not here yet.
+ * and its plate is not here yet. none: this page has no room.
  */
 export function logosOn(pages, id, photo, beside) {
   const page = pages.find((one) => one.id === id)
@@ -218,7 +246,7 @@ export function logosOn(pages, id, photo, beside) {
     lacks.length ? `There is no room for it on the ${named(lacks)}, so ${lacks.length > 1 ? 'they are' : 'that one is'} without it.` : '',
   ]
   const lost = Boolean(photo.inks?.length && !photo.plated) && full.some((one) => logoPlaces(one, { ...photo, plated: plateOf(photo, photo.inks) }))
-  return { lost, places, bad: full.length > 0, say: told.filter(Boolean).join(' ') }
+  return { lost, none: !stands, places, bad: full.length > 0, say: told.filter(Boolean).join(' ') }
 }
 /** The same as places for a chosen file (photos/photos.mjs photosPlan): on that page, over no words. photo: which of the two goes there, it or its plate. */
 export function logoPlaces(page, photo) {

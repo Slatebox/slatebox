@@ -793,6 +793,8 @@ const ACTS = {
       const photo = { ...logo, alt: 'Logo' }, there = place && (lostIn(page, place, logo.inks) ? logo.plated : photo)
       const on = place ? { lost: !there, places: [{ boxes: [], into: [place.id], photo: there }], say: `Your logo is on the ${spoken(page.name)}${there?.plate ? ON_A_PLATE : ''}.` } : logosOn(pages, page.id, photo, (box, one) => besidePage(nodes, one, box))
       if (on.lost) return { need: 'logo' }
+      // (squeezed in, it would spoil both: it is left off, and talk.mjs looks whether a smaller headline would make room)
+      if (on.none) return { need: 'room', say: 'There is no quiet place for your logo here, so I left it off. Take something out, or make some words smaller, and say it again.' }
       return { ops: on.places.flatMap((one) => photosPlan([{ ...one.photo, alt: 'Logo' }], one).operations), say: `${on.say} It is “${logo.name}” from your team’s brand kit.${logo.faint ? ' It may be hard to see on that color.' : ''} For another one, press Undo and say “choose a logo file”.` }
     }
     return { card: 'photos', props: { page: page.id, ...(input.behind && { behind: true }), ...(input.logo && { logo: true }), ...(place && { note: place.id }) } }
