@@ -5,9 +5,11 @@
 // Doing it again changes nothing, so a run that stopped is run again. Rows are named by their person's field, except a
 // course's, whose ids carry the person too. No Meteor: collection(name) → the driver's collection.
 
+import { createBlocks } from '../blocks/core.mjs'
+
 const byUser = (...also) => Object.freeze({ field: 'userId', also: Object.freeze(also) })
 const by = (field) => Object.freeze({ field, also: Object.freeze([]) })
-/** What comes along: the field that says whose a row is. */
+/** What comes along: the field that says whose a row is. each: other fields that name a person, each by itself. */
 export const COMES_ALONG = Object.freeze({
   slates: byUser(),
   slatesOpened: byUser(),
@@ -29,6 +31,9 @@ export const COMES_ALONG = Object.freeze({
   libraryItems: by('authorId'),
   courseDrafts: byUser(),
   courseResources: byUser(),
+  // a report they sent, and one of a slate of theirs, which comes along; its case tells its owner what was decided
+  slateReports: Object.freeze({ ...byUser(), each: Object.freeze(['ownerId']) }),
+  slateReportCases: by('ownerId'),
 })
 /** The ones no index finds by person: read once for everybody an answer is about (lookOnce). */
 export const BY_READING = Object.freeze(['courseResources', 'slateSnapshots', 'slatePresentations', 'slatePresentationConversations', 'shapeGenerations', 'iconPacks'])
@@ -46,6 +51,8 @@ export const NOT_A_STUDENTS = Object.freeze([
 ])
 /** A person's rows in a course, moved together (below). */
 export const COURSE_ROWS = Object.freeze(['learnEnrollments', 'learnResponses', 'learnProgress', 'learnAttempts'])
+/** Whom they blocked, and who blocked them: still kept apart. A row's id names both people, so each is written anew (blocks/core.mjs move). */
+export const BLOCK_ROWS = Object.freeze(['personBlocks'])
 /** What stays with the closed account, and why. Every other collection that names a person is here (scripts/join-accounts.test.mjs). */
 export const STAYS_BEHIND = Object.freeze({
   users: 'the closed account itself',
@@ -68,6 +75,7 @@ export const STAYS_BEHIND = Object.freeze({
   learnCertificateMoves: 'the closed account\'s own move; its certificates come along as they are, a moved one still moved',
   issuedCredentials: 'its certificate comes along', courseReports: 'a report, for whoever reviews it', courseSuggestions: 'an outline, made again when asked for', learnMailOptOuts: 'by address, and a student has none',
   aiAudit: 'service records', meterEvents: 'service records', meterTotals: 'service records', wallets: 'no student has one', walletLedger: 'no student has one', pendingChatCards: 'a question in a chat that has closed',
+  slateReportState: 'a count for a day',
   chatFiles: 'sent with a message, and gone within the day',
   slateOperationRuns: 'an agent\'s change, to be undone in its chat', growthPeople: 'service records', feedback: 'sent, as the closed account', outboundMail: 'a student has no address', huddleCalls: 'service records',
   ltiClasses: 'the school\'s; the next launch writes it', ltiGradeLinks: 'the school\'s; the next launch writes it',
@@ -173,11 +181,15 @@ export function createJoinAccounts({ collection, now = () => new Date() }) {
   async function join(from, to, { seen = null } = {}) {
     if (![from, to].every((id) => typeof id === 'string' && id) || from === to) throw new TypeError('join needs two accounts.')
     const moved = {}
-    for (const [name, { field, also }] of Object.entries(COMES_ALONG)) {
+    const count = (name, n) => { if (n) moved[name] = (moved[name] || 0) + n }
+    for (const [name, { field, also, each = [] }] of Object.entries(COMES_ALONG)) {
       if (seen?.has(name) && !seen.get(name).has(from)) continue
-      const done = await collection(name).updateMany({ [field]: from }, { $set: Object.fromEntries([field, ...also].map((one) => [one, to])) })
-      if (done?.modifiedCount) moved[name] = done.modifiedCount
+      for (const fields of [[field, ...also], ...each.map((one) => [one])]) {
+        const done = await collection(name).updateMany({ [fields[0]]: from }, { $set: Object.fromEntries(fields.map((one) => [one, to])) })
+        count(name, done?.modifiedCount)
+      }
     }
+    count('personBlocks', await createBlocks({ blocks: collection('personBlocks'), users: collection('users') }).move(from, to))
     return { moved, courses: await joinCourses(from, to) }
   }
   return { join, joinCourses, lookOnce }

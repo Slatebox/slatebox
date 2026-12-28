@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { ACCOUNT_DATA } from '../web/app/server/account-data/register.mjs'
 import { ALL_INDEXES } from '../web/app/server/indexes/all.mjs'
-import { BY_READING, COMES_ALONG, COURSE_ROWS, NOT_A_STUDENTS, STAYS_BEHIND, createJoinAccounts, doneOf, keepsBefore } from '../web/app/server/roster/join-accounts.mjs'
+import { BLOCK_ROWS, BY_READING, COMES_ALONG, COURSE_ROWS, NOT_A_STUDENTS, STAYS_BEHIND, createJoinAccounts, doneOf, keepsBefore } from '../web/app/server/roster/join-accounts.mjs'
 import { memoryCollection } from './fixtures/roster/memory-store.mjs'
 
 function world() {
@@ -24,12 +24,12 @@ async function took(w, userId, item, { steps = 0, answers = 0, at = '2026-09-10'
 const saidIn = (w, item) => w.collection('learnResponses').all().filter((row) => row.itemId === item).map((row) => [row._id, row.enrollmentId, row.userId, row.answer])
 
 test('every collection that names a person says whether it comes along', () => {
-  const said = new Set([...Object.keys(COMES_ALONG), ...Object.keys(STAYS_BEHIND), ...NOT_A_STUDENTS, ...COURSE_ROWS])
+  const said = new Set([...Object.keys(COMES_ALONG), ...Object.keys(STAYS_BEHIND), ...NOT_A_STUDENTS, ...COURSE_ROWS, ...BLOCK_ROWS])
   const open = Object.entries(ACCOUNT_DATA).filter(([name, { by, fate }]) => by.length && !['expires', 'nobody'].includes(fate) && !said.has(name)).map(([name]) => name)
   assert.deepEqual(open, [], 'Say whether it goes with a student whose two accounts become one: web/app/server/roster/join-accounts.mjs (COMES_ALONG, STAYS_BEHIND or NOT_A_STUDENTS)')
   for (const name of said) assert.ok(ACCOUNT_DATA[name] || name === 'users', `${name} is no collection of the register`)
   for (const [name, { field }] of Object.entries(COMES_ALONG)) assert.ok(ACCOUNT_DATA[name].by.includes(field), `${name}.${field}`)
-  const twice = [...Object.keys(COMES_ALONG), ...Object.keys(STAYS_BEHIND), ...NOT_A_STUDENTS, ...COURSE_ROWS]
+  const twice = [...Object.keys(COMES_ALONG), ...Object.keys(STAYS_BEHIND), ...NOT_A_STUDENTS, ...COURSE_ROWS, ...BLOCK_ROWS]
   assert.equal(new Set(twice).size, twice.length, 'said once')
 })
 
@@ -68,6 +68,24 @@ test('what was made in the new account is the one from before\'s; nobody else\'s
   }
   assert.deepEqual((await w.join('now', 'was')).moved, {}, 'again: nothing')
   for (const [a, b] of [['now', 'now'], ['', 'was'], ['now', null]]) await assert.rejects(w.join(a, b), TypeError)
+})
+
+test('whom a student blocked, and who blocked them, are still apart; a report of their slate follows it', async () => {
+  const w = world()
+  const at = new Date('2026-09-10')
+  const blocked = (by, who) => w.collection('personBlocks').insertOne({ _id: `${by}:${who}`, by, who, at, slate: { shareId: 's', name: 'Maps' } })
+  for (const [by, who] of [['now', 'stranger'], ['bully', 'now'], ['was', 'stranger'], ['now', 'was'], ['other', 'stranger']]) await blocked(by, who)
+  await w.collection('slateReports').insertOne({ _id: 'r1', slateId: 'x', userId: 'other', ownerId: 'now' })
+  await w.collection('slateReports').insertOne({ _id: 'r2', slateId: 'y', userId: 'now', ownerId: 'other' })
+  await w.collection('slateReportCases').insertOne({ _id: 'x', ownerId: 'now' })
+  const { moved } = await w.join('now', 'was')
+  assert.equal(moved.personBlocks, 3)
+  const rows = w.all.personBlocks.all()
+  assert.deepEqual(rows.map((row) => row._id).sort(), ['bully:was', 'other:stranger', 'was:stranger'], 'none against themselves, none twice')
+  for (const row of rows) assert.equal(row._id, `${row.by}:${row.who}`, 'found by its id')
+  assert.deepEqual(w.all.slateReports.all().map((row) => [row._id, row.userId, row.ownerId]), [['r1', 'other', 'was'], ['r2', 'was', 'other']])
+  assert.equal(w.all.slateReportCases.all()[0].ownerId, 'was')
+  assert.deepEqual((await w.join('now', 'was')).moved, {}, 'again: nothing')
 })
 
 test('a course only the new account took comes along whole', async () => {
