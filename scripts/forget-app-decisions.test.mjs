@@ -53,6 +53,7 @@ const USES = {
   'web/app/server/actions/comments.mjs': 'agentTasks',
   'web/app/server/actions/component-add-op.mjs': 'slateOperationRuns',
   'web/app/server/actions/ideas.mjs': 'agentTasks',
+  'web/app/server/actions/learn-certificate-move.mjs': 'asks whether there is one',
   'web/app/server/actions/media.mjs': 'counts per person, in memory',
   'web/app/server/actions/pending-cards.mjs': 'pendingChatCards',
   'web/app/server/actions/presentations.mjs': 'slateOperationRuns',
@@ -62,10 +63,12 @@ const USES = {
   'web/app/server/actions/slate-export.mjs': 'exportFiles',
   'web/app/server/actions/slate-import-core.mjs': 'slateOperationRuns',
   'web/app/server/actions/slate-live.mjs': 'relaySeats',
+  'web/app/server/actions/slate-mermaid-export.mjs': 'a key in memory only',
   'web/app/server/actions/slate-operations.mjs': 'slateOperationRuns',
   'web/app/server/actions/slate-security.mjs': 'slateOperationRuns',
   'web/app/server/actions/slate-undo.mjs': 'slateOperationRuns',
   'web/app/server/actions/slate-view.mjs': 'mcpSlateViews',
+  'web/app/server/actions/solids/shared.mjs': 'one caller at a time in the 3D worker, in memory',
   'web/app/server/actions/votes.mjs': 'agentTasks',
   'web/app/server/agent-policy/hooks.mjs': 'asks whether there is one',
   'web/app/server/agent-reach/usage-meteor.js': 'reads the app\'s name for agentClientDays',
@@ -92,6 +95,7 @@ const USES = {
   'web/app/server/scim/admin.mjs': 'a directory sync token, no app: tells the admin which one',
   'web/app/server/sharing/email-invites.mjs': 'slateEmailInvites',
   'web/app/server/slate-invite-api.mjs': 'slateOperationRuns',
+  'web/app/server/teams/named-team.mjs': 'asks whether there is one',
   'web/app/server/workshop-operation-api.mjs': 'slateOperationRuns, slateEvents',
 }
 const HANDS_ON = /\b(principal\??\.tokenId|madeThrough\(|connectionOf\(principal)|\btokenId: token\._id/

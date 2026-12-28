@@ -37,6 +37,8 @@ export const STAYS = Object.freeze({
   slateIdeas: 'the person\'s own work',
   slateVotes: 'the person\'s own work',
   libraryItems: 'what the person published',
+  sharedLinks: 'the person\'s own link to a view of their slate; says which program made it, no connection id',
+  boardChanges: 'who changed what on a slate\'s boards: for an agent its account and which program, no connection id; goes by its own date',
   personalFacts: 'what the person keeps about themselves; they remove each one in Profile',
 })
 
@@ -45,7 +47,7 @@ export const HOLDS_NONE = Object.freeze(`
   accountConfirmations accountLeftovers agentPresenceKeys agentRunDays aiAgents aiAudit aiBindingVersions aiBindings aiChoices
   aiContent aiControlState aiModels aiProviders aiSurfacesStatus apiLinks approvalRequests archivedSlates
   attestationKeys audit auditChains auditCheckpoints auditExports auditLeases cachedImages canvaAccounts claims
-  classroomImports classroomLinks classroomPosts cloudAccounts collaboration collaborators connectCounters
+  classroomImports classroomLinks classroomPosts collaboration collaborators connectCounters
   connectGrants connectHandoffs connectInstalls connectOAuthStates connectPendingRevokes connectSeen connectSignins
   connectState connectorCloudCatalog connectorOAuthApps courseRatings courseReports courseSuggestions
   creativeSlateStates credentialKeys credentialStatusLists credentialStatusSlots deletedSlates educationDomains
@@ -79,4 +81,7 @@ export const HOLDS_NONE = Object.freeze(`
   teamJoinRequests teamTransferTickets tipCampaignSettings tipFeatureCatalog togetherCards transcripts unicornFodder unlinkedSubscriptions uploadRemovals
   userPersonalities users vantaAccounts vantaDeliveries videoHelpGuideLikes videoHelpGuides voiceSessions voiceTickets
   walletLedger wallets workshopRooms
+  chatFiles designRuns drawingPlaces endedSessions files.chunks learnCertificateMoves linkPhotos ltiFirstLaunches
+  openedSlateChanges photoLinkCounts photoLinks pictureAnswers rosterDeletedAccounts rosterKeptCourses
+  sharedLinkVersions slatesOpened slateSoundParts slateSounds slateSoundTracks slateSoundUses teamRemovals
 `.trim().split(/\s+/))

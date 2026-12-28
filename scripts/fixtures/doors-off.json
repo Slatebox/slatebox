@@ -1428,7 +1428,7 @@
    "content-type": "application/json",
    "cache-control": "no-store"
   },
-  "sha256 334117bc5b058ebb39467091b9899df8bbca8cd056cbdc08f32ff5d54c8ef884"
+  "sha256 294937b1e69d6a179b5c00e719ee4b1c1f6503a95f2cc2ed3532cae23b6d1118"
  ],
  "tools/list at /mcp/apps": [
   200,
@@ -1605,5 +1605,5 @@
   },
   "{\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"undo_my_edit: held for the person to agree: removes on demo (1).\\nIf they agree, call undo_my_edit again with the same arguments plus confirm \\\"<26>\\\" and idempotencyKey \\\"<27>\\\". Nothing was saved.\"}],\"structuredContent\":{\"status\":\"confirmation_required\",\"confirmation\":{\"id\":\"<26>\",\"expiresAt\":\"<time>\",\"reasons\":[{\"n\":1,\"rule\":\"removes\",\"shareId\":\"demo\",\"count\":1,\"edit\":\"run-4\"}]},\"idempotencyKey\":\"<27>\"},\"isError\":false},\"jsonrpc\":\"2.0\",\"id\":7}"
  ],
- "the slate, after it all": "sha256 d48246f1a1dbfddd45c2b0f8d11e44604ffe58a0b3168d00eb0aea9900a4fa2a"
+ "the slate, after it all": "sha256 74da140fa592d217648d9c990c33de1e0f77125dc7de543a02a3975626c75a01"
 }

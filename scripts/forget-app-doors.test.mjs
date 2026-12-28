@@ -34,6 +34,8 @@ const { APILinks, LoginLinks, Passkeys, SlateApiTokens } = await import('../web/
 await import(`${app}/methods/team-member-slates.js`)
 await import(`${app}/methods/users.js`)
 await import(`${app}/methods/organizations.js`)
+// learn/meteor.js says how in the app (learn-certificate-erase.test.mjs); nobody here has a certificate
+;(await import(`${app}/learn/student-certificates.mjs`)).setCertificateEraser(async () => {})
 addForgetStep(forgetAppInEnterprise)
 
 const { db } = meteor
@@ -152,7 +154,10 @@ test('an admin removes a member whose account stays: the apps connected in that 
   await onlyTheseWent(['anaOne'], 'removed from a team', { waits: ['anaOne'] })
 })
 
-test('an admin removes a member whose account goes with it: every app', async () => {
+test('an admin removes a member whose account goes with it (a school-made one): every app', async () => {
+  await db.users.updateOne({ _id: 'ben' }, { $set: { classroom: { student: true } } })
+  // the one who removes a student is staff on the same roster (roster/staff-reach.mjs)
+  await db.rosterIdentities.insertMany([{ _id: 'r-ben', userId: 'ben', connectionId: 'school', role: 'student' }, { _id: 'r-boss', userId: 'boss', connectionId: 'school', role: 'teacher' }])
   await meteor.call('organizations.removeMember', { userId: 'boss' }, 'ben')
   assert.equal(Boolean(await db.users.findOne({ _id: 'ben' })), false)
   assert.equal(await db.slateApiTokens.countDocuments({ userId: 'ben' }), 0)
@@ -194,19 +199,20 @@ test('directory sync turns off a member who is in another team too: the apps con
   await onlyTheseWent(['anaOne'], 'directory sync', { waits: ['anaOne'] })
 })
 
-test('a team deleted by its owner: with the account, every app; with another team left, the apps of that team', async () => {
+test('a team deleted by its owner: the apps of that team at once; the account stays, and so do its apps in another team', async () => {
   const owner = { userId: 'own', connection: { id: 'c', clientAddress: '127.0.0.1', httpHeaders: {} } }
   const gone = async (tokenId) => { await connections.run(); return (await naming(named, COLLECTIONS, tokenId)).length === 0 }
-  for (const [teams, both] of [[[team('C', { owner: true })], true], [[team('C', { owner: true }), team('B')], false]]) {
+  for (const teams of [[team('C', { owner: true })], [team('C', { owner: true }), team('B')]]) {
     await db.organizations.insertOne({ _id: 'C', name: 'C' })
     await db.users.insertOne(person('own', teams, { isOrgOwner: true }))
     for (const [tokenId, orgId] of [['ownInC', 'C'], ['ownInB', 'B']]) {
       await db.slateApiTokens.insertOne(connection(tokenId, 'own', { orgId }))
       await leave(named, { tokenId, userId: 'own', slateId: 'slate1' })
     }
-    await meteor.call('organizations.delete', owner)
-    assert.equal(Boolean(await db.users.findOne({ _id: 'own' })), !both)
-    assert.deepEqual([await gone('ownInC'), await gone('ownInB')], [true, both])
+    assert.equal((await meteor.call('organizations.deleteTeam', owner, 'C')).success, true)
+    assert.ok(await db.users.findOne({ _id: 'own' }), 'deleting a team never deletes the account')
+    assert.deepEqual([await gone('ownInC'), await gone('ownInB')], [true, false])
+    assert.equal((await db.slateApiTokens.findOne({ _id: 'ownInB' })).revokedAt, null)
     for (const name of [...COLLECTIONS, 'slateApiTokens', ENDED_COLLECTION]) await db[name].deleteMany({ _id: /own/ })
     await db.users.deleteMany({ _id: 'own' }); await db.organizations.deleteMany({ _id: 'C' })
   }
@@ -298,9 +304,11 @@ test('every door writes revokedAt as a number: the sweep reads it as one', () =>
       if (!/(SlateApiTokens|apiTokens)\b/.test(line) || !/\$set: \{ revokedAt:/.test(line)) continue
       doors.push(path)
       // (why it ended may stand beside it: connections/why.mjs)
-      assert.match(line, /revokedAt: (Date\.now\(\)|now\(\)|now)(, \.\.\.(endedBecause\((MEANT|PUT_OUT)\)|because|\(because && endedBecause\(because\)\)))? \}/, path)
+      assert.match(line, /revokedAt: (Date\.now\(\)|now\(\)|now)(, \.\.\.(endedBecause\((MEANT|PUT_OUT|because)\)|because|\(because && endedBecause\(because\)\)))? \}/, path)
     }
   }
   assert.ok(doors.length >= 7, doors.join(', '))
+  // (its caller says why there: a team that ends means it, anybody else is put out)
+  assert.match(source['web/app/server/methods/organizations.js'], /async function endTeamAccess\(userId, orgId, because = PUT_OUT\) \{/)
   assert.match(source['web/app/server/sso/accounts.mjs'], /userId, now = Date\.now\(\), \{ keepPasskeys/)
 })

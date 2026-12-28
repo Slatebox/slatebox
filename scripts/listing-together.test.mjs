@@ -31,6 +31,9 @@ const { blocks } = await import(`${app}/blocks/meteor.js`)
 const { trash } = await import(`${app}/trash/meteor.js`)
 await import(`${app}/methods/users.js`)
 addForgetStep(forgetAppInEnterprise)
+// learn/meteor.js says how certificates go with an account when it loads (student-certificates.mjs): nobody here has one
+const { setCertificateEraser } = await import(`${app}/learn/student-certificates.mjs`)
+setCertificateEraser(async () => {})
 
 const { db } = meteor
 const named = { collection: (name) => db[name] }

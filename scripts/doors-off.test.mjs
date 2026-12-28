@@ -1,7 +1,7 @@
 // With none of the new settings, a server answers as it did before /mcp/google, HTTP Basic client sign-in, Meta's domain
 // check and the Google Cloud and Azure connections existed. The same requests go to every address that work touches, and
-// each answer (status, headers, body) is held to scripts/fixtures/doors-off.json, recorded by this file on 48d888b69, the
-// main it joined.
+// each answer (status, headers, body) is held to scripts/fixtures/doors-off.json, recorded by this file on release 2.88
+// as cad194b99, the main it joined.
 // Run three ways: no settings at all, web/app/settings.example.json as it comes, and that file with empty tokens.
 //
 // What answers differently on purpose, whatever the settings, is listed in ON_PURPOSE with the answer it gives now.
