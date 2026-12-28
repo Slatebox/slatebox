@@ -812,12 +812,20 @@ export function createRecipeService(deps) {
       return { runs: await Promise.all(rows.map(async (row) => publicRun(row, { told: await toldTo(sight, instance, row) }))), next: rows.length === limit ? new Date(rows.at(-1).created).toISOString() : null }
     },
 
-    /** Whether this person may open every slate this recipe's latest runs are about (the live list of runs: meteor.js runsFor). */
-    async runsTold(userId, instance, limit) {
+    /** Whether this person is told what a run of this recipe said. */
+    async tellsRun(userId, instanceId, runId) {
+      const [instance, run] = await Promise.all([instances.findOne({ _id: instanceId }), runs.findOne({ _id: runId }, { projection: { slates: 1 } })])
+      return Boolean(instance) && toldTo(sightOf(userId), instance, run || {})
+    },
+
+    /** Runs of a recipe as its live list gives them to this person now (meteor.js runsFor): stored rows, their words only if told. */
+    async shownRuns(userId, instanceId, rows) {
+      const instance = await instances.findOne({ _id: instanceId })
       const sight = sightOf(userId)
-      const rows = await runs.find({ instanceId: instance._id, mode: 'run' }, { sort: { created: -1 }, limit, projection: { slates: 1 } }).toArray()
-      for (const row of [{ slates: [] }, ...rows]) if (!(await toldTo(sight, instance, row))) return false // eslint-disable-line no-await-in-loop
-      return true
+      return Promise.all(rows.map(async (row) => {
+        const { slates, ...run } = instance && (await toldTo(sight, instance, row)) ? row : untoldRun(row)
+        return run
+      }))
     },
 
     /** What Undo this run would take back for this person and what stays, before they press. state hidden: no button for them. */
@@ -1571,12 +1579,14 @@ export function publicHook(hook, { full = true } = {}) {
   }
 }
 
+const untoldRun = ({ changes, log, note, writes, trigger, error, ...run }) => ({
+  ...run, trigger: { kind: trigger?.kind, ...(trigger?.event && { event: trigger.event }), ...(trigger?.count && { count: trigger.count }) },
+  changes: [], log: [], writes: (writes || []).map(({ kind, state }) => ({ kind, state, target: null })), error: error ? { code: error.code ?? null } : null,
+})
+
 // told: false for a reader who may not open the slates it is about: when it ran and how it ended, none of its words
 export function publicRun(run, { told = true } = {}) {
-  if (!told) {
-    const { event, count } = run.trigger || {}
-    run = { ...run, trigger: { kind: run.trigger?.kind, event, count }, changes: [], log: [], writes: (run.writes || []).map(({ kind, state }) => ({ kind, state, target: null })), error: run.error ? { code: run.error.code ?? null } : null }
-  }
+  if (!told) run = untoldRun(run)
   return {
     runId: run._id, trigger: { kind: run.trigger?.kind, ...(run.trigger?.event && { event: run.trigger.event }), ...(run.trigger?.reason && { reason: run.trigger.reason }), ...(run.trigger?.count && { count: run.trigger.count }) },
     state: run.state, created: new Date(run.created).toISOString(), startedAt: run.startedAt ? new Date(run.startedAt).toISOString() : null, finishedAt: run.finishedAt ? new Date(run.finishedAt).toISOString() : null,

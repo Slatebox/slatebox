@@ -182,3 +182,25 @@ test('what a project keeps about its slates is told to a reader as their list is
     assert.deepEqual([...await courses.shutFor(asked, { _id: 'ordinary' })].includes('ordinary-own'), !sees)
   }
 })
+
+test('a list everybody in a project reads has none of a student\'s own slates; a deleted slate opens for nobody it was shut for', async (t) => {
+  const { projectsHost } = await school(t), names = async (id, options) => (await projectsHost.api.listSlates(id, options)).map((one) => one.name).sort()
+  for (const [id, userId] of [['ordinary', 'mo'], ['ordinary', 'olly'], ['class', 'tess']]) assert.deepEqual(await names(id, { userId, forAll: true }), ['colleague', 'public'], `${id}, ${userId}`)
+  // the slate's door as the recipes ask it (enterprise/server/recipes/meteor.js), on the real rules
+  const { readFileSync } = await import('node:fs'), { projectAccess } = await import('../web/app/server/projects/access-meteor.js')
+  const { deletedSlate, deletedSlates } = await import('../web/app/server/deleted-slates/meteor.js'), { resolvePresentationSlate } = await import('../web/app/server/methods/creative-slates.js'), { Slates } = await import('../web/app/imports/api/common/models.js')
+  const source = readFileSync(new URL('../enterprise/server/recipes/meteor.js', import.meta.url), 'utf8').match(/const slateIdFor = (async [\s\S]*?\n {2}\})\n/)[1]
+  const door = new Function('resolvePresentationSlate', 'Slates', 'deletedSlate', 'projectAccess', 'recipeOwnerNames', 'firstName', `return ${source}`)(resolvePresentationSlate, Slates, deletedSlate, projectAccess) // eslint-disable-line no-new-func
+  const opens = async (name) => Object.fromEntries(await Promise.all(['mo', 'olly', 'lee', 'tim'].map(async (userId) => [userId, (await door({ kind: 'person', userId }, `share-ordinary-${name}`)).canRead])))
+  const OWN = { mo: true, olly: false, lee: false, tim: false }, COLLEAGUE = { mo: true, olly: true, lee: true, tim: true }
+  assert.deepEqual([await opens('own'), await opens('colleague')], [OWN, COLLEAGUE])
+  for (const name of ['own', 'colleague']) {
+    const { _id, shareId, userId, projectId, ...slate } = await db.slates.findOne({ _id: `ordinary-${name}` })
+    await db.slates.deleteOne({ _id }); await db.slateTrash.insertOne({ _id, shareId, userId, projectId, slate, trashedAt: new Date(), purgeAt: new Date() })
+  }
+  assert.deepEqual([await opens('own'), await opens('colleague')], [OWN, COLLEAGUE], 'in the trash')
+  await deletedSlates.record(await db.slateTrash.find({}).toArray()); await db.slateTrash.deleteMany({})
+  assert.deepEqual([await opens('own'), await opens('colleague')], [{ mo: false, olly: false, lee: false, tim: false }, { ...COLLEAGUE, tim: false }], 'for good')
+  assert.deepEqual((await db.deletedSlates.find({}).toArray()).map((row) => Object.keys(row).sort()), [['_id', 'deletedAt', 'shareId'], ['_id', 'deletedAt', 'projectId', 'shareId']])
+  assert.equal((await door({ kind: 'person', userId: 'mo' }, 'never')).canRead, false)
+})

@@ -50,5 +50,5 @@ export default async function run(ctx) {
 /** The index's legend: what it lists and when it is updated, from its own triggers (a changed schedule reads as set). */
 export function legendText(triggers = []) {
   const when = runsWhen(triggers)
-  return `Every slate in this project, newest first. ${when ? `Updated ${when}.` : 'Updated when you click Run now.'}`
+  return `The slates in this project, newest first. ${when ? `Updated ${when}.` : 'Updated when you click Run now.'}`
 }

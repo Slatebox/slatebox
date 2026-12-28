@@ -29,7 +29,8 @@ export function withoutSlates(value, shut) {
 }
 
 /**
- * projects: context.projects; slateIdFor(principal, shareId) → { canRead } | null: the slate's own door.
+ * projects: context.projects; slateIdFor(principal, shareId) → { canRead, gone } | null: the slate's own door, and for one
+ * deleted (gone) whether it would open for them were it still there; null: nothing is known of it.
  * → sightOf(userId): one reader's answers, its lists read once a project.
  */
 export function createSight({ projects, slateIdFor = async () => null }) {
@@ -42,7 +43,7 @@ export function createSight({ projects, slateIdFor = async () => null }) {
     const theirs = (projectId) => once(`theirs ${projectId}`, () => projects.listSlates(projectId, { folders: true, userId }))
     const all = (projectId) => once(`all ${projectId}`, () => projects.listSlates(projectId, { folders: true }))
     /** Of these share ids, the ones this reader is not told of. One that is no longer in the project is asked at its own
-     *  door; one that is gone stays with the person the recipe runs for. */
+     *  door. Being gone opens none: it stays with the person the recipe runs for, if it was open to them. */
     async function shutAmong(instance, shareIds) {
       const shut = new Set()
       if (!shareIds.length) return shut
@@ -52,7 +53,7 @@ export function createSight({ projects, slateIdFor = async () => null }) {
       const inside = await all(instance.projectId)
       for (const id of missing) {
         const opened = inside.has(id) ? { canRead: false } : await slateIdFor({ kind: 'person', userId }, id) // eslint-disable-line no-await-in-loop
-        if (opened ? !opened.canRead : instance.ownerId !== userId) shut.add(id)
+        if (!opened?.canRead || (opened.gone && instance.ownerId !== userId)) shut.add(id)
       }
       return shut
     }

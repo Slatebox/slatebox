@@ -6,8 +6,9 @@
 //   get(projectId) -> Project | null
 //   roleFor(userId, projectId) -> 'owner'|'manager'|'editor'|'commenter'|'viewer'|null
 //   roleInItsTeam(userId, projectId) -> the same, whichever of their teams they have open
-//   listSlates(projectId, { folders = true, userId }) -> [{ _id, shareId, name, userId, lastSaved, projectId }]
+//   listSlates(projectId, { folders = true, userId, forAll }) -> [{ _id, shareId, name, userId, lastSaved, projectId }]
 //     userId: for a person who picks or reads them: only those they may open
+//     forAll: for a list others read too: none of a school student's that is not public
 //   ensureFolder(userId, parentId, name) -> Project      idempotent by (parentId, name); needs editor
 //   ensureManagedFolder(userId, parentId, { key, name, instanceId, known }) -> Project
 //                                                         a recipe's folder, found by its key (even renamed)
@@ -70,7 +71,7 @@ export function createProjectsApi(core, { hooks = null } = {}) {
       const open = orgId && activeMemberships(user).some((one) => one.orgId === orgId) ? orgId : user.orgId ?? null
       return (await c.access.rolesFor({ ...user, orgId: open, teams: user.teams ?? null }, [projectId], { token: true })).get(projectId) ?? null
     },
-    async listSlates(projectId, { folders = true, userId = null } = {}) {
+    async listSlates(projectId, { folders = true, userId = null, forAll = false } = {}) {
       const c = live()
       const { stores } = c
       const ids = await c.folderIds(projectId, { nested: folders })
@@ -81,7 +82,8 @@ export function createProjectsApi(core, { hooks = null } = {}) {
         projection: { _id: 1, shareId: 1, userId: 1, lastSaved: 1, projectId: 1, 'options.name': 1 },
         sort: { lastSaved: -1 },
       }).toArray()
-      return rows.map((row) => ({ _id: row._id, shareId: row.shareId, name: row.options?.name || '', userId: row.userId, lastSaved: row.lastSaved, projectId: row.projectId }))
+      const out = new Set(forAll ? await c.access.unlistedForAll(ids) : [])
+      return rows.filter((row) => !out.has(row._id)).map((row) => ({ _id: row._id, shareId: row.shareId, name: row.options?.name || '', userId: row.userId, lastSaved: row.lastSaved, projectId: row.projectId }))
     },
     ensureFolder: (userId, parentId, name) => live().ensureFolder(asAgent(userId), parentId, name),
     ensureManagedFolder: (userId, parentId, options = {}) => live().ensureManagedFolder(asAgent(userId), parentId, options),

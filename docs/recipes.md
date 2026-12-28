@@ -317,7 +317,7 @@ its card (`leftOut`).
 | Design doc to diagram (`google-design-doc`) | Design doc reader | the doc changes | The doc's Mermaid diagrams, outline and components, each note linked to its section. |
 | SharePoint diagram, kept in sync (`sharepoint-diagram`) | SharePoint diagram reader | the file changes in SharePoint or OneDrive (Microsoft Graph notifications, with a poll behind them), Run now | Each Visio, draw.io or other diagram file you give it, drawn where its shapes are, and drawn again when the file changes. Changes nothing in Microsoft 365 ([SharePoint and OneDrive](integrations.md#sharepoint-and-onedrive)). |
 | Render from a webhook (`webhook-render`) | Webhook renderer | inbound data, Run now with data | A slate drawn from the graph, Mermaid, board or prose your systems post. |
-| Project index (`project-index`) | Project librarian | hourly (change it in Settings) | One slate listing every slate in the project and which agent keeps it. |
+| Project index (`project-index`) | Project librarian | hourly (change it in Settings) | One slate listing the slates in the project and which agent keeps each. Everybody in the project reads it, so a school student's own slates are left out. |
 
 Without a recipe, the free [architecture GitHub Action](architecture-action.md) posts the same kind of diagram comment from a workflow, with an optional review check. It uses the same MIT extractors.
 

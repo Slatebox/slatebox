@@ -10,11 +10,22 @@ import { Slates } from '../../imports/api/common/models'
 import { createDeletedSlates } from './core.mjs'
 import { removeSuggestionsOfSlateIds } from '../agents/suggestions-removal'
 
-// One row per slate deleted for good: { _id: the slate's id, shareId, deletedAt }. Ids only.
+// One row per slate deleted for good: { _id: the slate's id, shareId, deletedAt, projectId }. Ids only.
 export const DeletedSlates = new Mongo.Collection('deletedSlates')
 
 const raw = (name) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection(name)
-export const deletedSlates = createDeletedSlates({ deleted: DeletedSlates.rawCollection(), parts: raw })
+export const deletedSlates = createDeletedSlates({ deleted: DeletedSlates.rawCollection(), parts: raw, users: raw('users') })
+
+/**
+ * A slate that was deleted, as far as whom it was open to: { projectId, userId } in the trash, { projectId } deleted for good,
+ * or null when that is not known.
+ */
+export async function deletedSlate(shareId) {
+  const kept = await raw('slateTrash').findOne({ shareId }, { projection: { _id: 1, projectId: 1, userId: 1 } })
+  if (kept) return kept
+  const gone = await DeletedSlates.rawCollection().findOne({ shareId }, { projection: { _id: 1, projectId: 1 } })
+  return gone?.projectId ? gone : null
+}
 
 /**
  * Deletes for good the slates the selector finds, each recorded first, then everything held by their ids (core.mjs

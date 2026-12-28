@@ -170,6 +170,24 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
     return roleIn(drive, user, reach === 'grants' ? { ...options, grantsOnly: true } : options)
   }
 
+  // The school students (but this one) who have a slate here.
+  async function studentsWithin(inside, except = null) {
+    const owners = (await slates.distinct('userId', inside)).filter((id) => id && id !== except)
+    if (!owners.length) return []
+    return (await users.find({ _id: { $in: owners }, 'classroom.student': true }, { projection: { _id: 1 } }).toArray()).map((one) => one._id)
+  }
+
+  /**
+   * Of the slates in these projects, the ids of those a list that is read by others than the person it was made for names to
+   * nobody: every school student's that is not public.
+   */
+  async function unlistedForAll(projectIds) {
+    const inside = { projectId: { $in: projectIds } }
+    const students = slates && projectIds?.length ? await studentsWithin(inside) : []
+    if (!students.length) return []
+    return (await slates.find({ ...inside, userId: { $in: students }, 'options.isPublic': { $ne: true } }, { projection: { _id: 1 } }).toArray()).map((row) => row._id)
+  }
+
   /**
    * Of the slates in these projects (all in one drive, which this person has a role in), the ids of those they may not open: no
    * list, count, search or agent gives them one (docs: roster/staff-reach.mjs). Only a school student's slate can be such a one,
@@ -180,9 +198,7 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
   async function shutSlates(user, projectIds, { linkKey: given = null, token = false, inPage = false } = {}) {
     if (!slates || !user?._id || !projectIds?.length) return []
     const inside = { projectId: { $in: projectIds } }
-    const owners = (await slates.distinct('userId', inside)).filter((id) => id && id !== user._id)
-    if (!owners.length) return []
-    const students = (await users.find({ _id: { $in: owners }, 'classroom.student': true }, { projection: { _id: 1 } }).toArray()).map((one) => one._id)
+    const students = await studentsWithin(inside, user._id)
     if (!students.length) return []
     const drive = await driveOf(projectIds[0])
     const linkKey = inPage && !token ? await keyFor(drive, user, given) : given
@@ -201,6 +217,7 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
     driveOf,
     folderIds,
     shutSlates,
+    unlistedForAll,
     arrive,
     async roleFor(user, projectId, options = {}) {
       return roleIn(await driveOf(projectId), user, options)

@@ -754,7 +754,8 @@ export function createRunner(deps) {
       mermaid: (slateId, options) => slates.mermaid?.(slateId, options) ?? null,
       boardState: (role, key = '') => boardStateOf(instance, role, key),
       project: {
-        listSlates: async ({ folders = true } = {}) => (await projects.listSlates(instance.projectId, { folders, userId: instance.ownerId })).map(({ _id, shareId, name, lastSaved, projectId }) => ({ _id, shareId, name, lastSaved, projectId, url: `${origin()}/canvas/${shareId}` })),
+        // (forAll: what a recipe lists goes onto a slate the whole project reads)
+        listSlates: async ({ folders = true } = {}) => (await projects.listSlates(instance.projectId, { folders, userId: instance.ownerId, forAll: true })).map(({ _id, shareId, name, lastSaved, projectId }) => ({ _id, shareId, name, lastSaved, projectId, url: `${origin()}/canvas/${shareId}` })),
         recipes: async () => (await store.instances.find({ projectId: instance.projectId }, { limit: 100 }).toArray()).map((r) => ({ id: r._id, name: r.name, agentName: recipeFor(r)?.manifest?.agentName || r.name, slateMap: r.slateMap || {} })),
       },
     })

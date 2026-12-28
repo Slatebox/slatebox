@@ -16,6 +16,7 @@ const { LATER_MS } = await import('../web/app/server/link-protection/live-rechec
 const { projectAccess } = await import('../web/app/server/projects/access-meteor.js')
 const { Projects, Organizations } = await import('../web/app/imports/api/common/models.js')
 const { createLiveGate, liveDriveIds } = await import('../enterprise/common/recipes/live-projects.mjs')
+const { followShown } = await import('../enterprise/server/recipes/runs-live.mjs')
 const { listeningRow } = await import('../enterprise/live/listening.mjs')
 const ts = createRequire(new URL('../web/app/package.json', import.meta.url))('typescript')
 const { db, Meteor, Mongo } = meteor
@@ -41,7 +42,10 @@ const projects = {
 }
 const common = { Meteor, Projects, Organizations, ...recheck, ...names, publishShownComments, presentationRights, resolvePresentationSlate, projects, collections, isUnlocked: () => true }
 // (a class's own rules: scripts/student-outside-apps.test.mjs)
-const recipes = { ...common, classSlates: { inClassProject: async () => false }, on: async () => true, firstName: async () => 'Ana', store: { instances: db.recipeInstances }, createLiveGate, liveDriveIds, switches: { ownerPaused: async () => false, orgRecipesOff: async () => false } }
+// (which runs somebody is told of: scripts/recipe-github-mermaid-runtime.test.mjs)
+let told = () => true
+const service = { tellsRun: async (...asked) => told(...asked), shownRuns: async (userId, instanceId, rows) => rows.map(({ note, ...run }) => (told(userId, instanceId, run._id) ? { ...run, note } : run)) }
+const recipes = { ...common, followShown, service, classSlates: { inClassProject: async () => false }, on: async () => true, firstName: async () => 'Ana', store: { instances: db.recipeInstances }, createLiveGate, liveDriveIds, switches: { ownerPaused: async () => false, orgRecipesOff: async () => false } }
 for (const name of ["'recipes.forProject'", "'recipes.liveProjects'", "'recipes.runsFor'", "'recipes.notesOn'"]) publish('enterprise/server/recipes/meteor.js', name, recipes)
 publish('enterprise/server/meteor.js', "'connectors.forSlate'", {
   ...common, McpConnections: collection('mcpConnections'), cardFor: () => null, retiredFor: () => null, outsideApps: { refusal: async () => null },
@@ -57,6 +61,7 @@ publish('web/app/server/projects/meteor.js', 'CONSTANTS.publications.projects', 
 
 const DRIVE = { _id: 'drive', rootId: 'drive', parentId: null, ownerId: 'lead', orgId: 'team1', name: 'Plans', sharingRevision: 0 }
 beforeEach(async () => {
+  told = () => true
   meteor.resetDb()
   await db.users.insertMany([{ _id: 'owner', orgId: 'team1' }, { _id: 'lead', orgId: 'team1' }, { _id: 'ana', orgId: 'team2' }, { _id: 'mate', orgId: 'team9' }])
   await db.projects.insertMany([DRIVE, { ...DRIVE, _id: 'folder', parentId: 'drive' }, { ...DRIVE, _id: 'other', rootId: 'other' }])
@@ -261,4 +266,24 @@ test('the pages ask again for a list the server ended', () => {
     assert.equal(lines.length, count, path)
     for (const line of lines) assert.ok(/askWhileOpen\(\(callbacks\) =>\n\s*Meteor\.subscribe\([^\n]*, callbacks\)[),]/.test(read(path)) || /\)\.ready\(\)/.test(line) || (/const sub = /.test(line) && /ready: sub\.ready\(\)/.test(read(path))), `${path}: ${line.trim()}`)
   }
+})
+
+test('recipes.runsFor and recipes.forProject: what a run said is asked about each time, not only when the page opens', async () => {
+  const shut = new Set(); told = (userId, _instanceId, runId) => !shut.has(`${userId} ${runId}`)
+  const note = { text: 'plan.mmd could not be read', action: null }, words = (one) => [...one.page.values()].filter((row) => JSON.stringify(row).includes('plan.mmd')).map((row) => row._id).sort()
+  await db.recipeRuns.updateOne({ _id: 'run' }, { $set: { note } })
+  const runs = await meteor.subscribe("'recipes.runsFor'", { userId: 'ana' }, 'r1'), cards = await meteor.subscribe("'recipes.forProject'", { userId: 'ana' }, 'folder')
+  await db.recipeInstances.updateOne({ _id: 'r1' }, { $set: { lastRun: { at: 1, runId: 'run', outcome: 'failed', note } } })
+  await meteor.observed()
+  assert.deepEqual([words(runs), words(cards)], [['run'], ['r1']])
+  // a slate they may not open comes into its settings while the page is open: the next run is told without its words, and so is the one before
+  shut.add('ana run').add('ana later')
+  await db.recipeRuns.insertOne({ _id: 'later', instanceId: 'r1', mode: 'run', created: 2, state: 'failed', note })
+  await db.recipeInstances.updateOne({ _id: 'r1' }, { $set: { lastRun: { at: 2, runId: 'later', outcome: 'failed', note } } })
+  await meteor.observed()
+  assert.deepEqual([[...runs.page.keys()].sort(), words(runs), words(cards)], [['later', 'run'], [], []])
+  assert.equal(cards.page.get('r1').lastRun.outcome, 'failed')
+  await db.recipeRuns.deleteOne({ _id: 'run' }); await meteor.observed()
+  assert.deepEqual([...runs.page.keys()], ['later'])
+  runs.stop(); cards.stop(); assert.equal(meteor.watches(), 0)
 })

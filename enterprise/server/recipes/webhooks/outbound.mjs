@@ -38,11 +38,17 @@ const HELD_FOR_MS = RETENTION.runsDays * 86400e3
 /**
  * deps: { store, clock, fetch (createMcpFetch), sealer: { open(hookId, sealed) }, randomId, notify(ownerId, message), log,
  *         hookAllowed(hook, instance) → boolean (authority.mjs),
- *         mayTell(hook, instance, run) → boolean: its person may open the slates the recipe is about (sight.mjs), asked of an
- *         event that names a slate or its file,
+ *         mayTell(hook, instance, run) → boolean: its person may open the slates the recipe is about (sight.mjs),
  *         held(userId, hook) → boolean: what this person has going out waits (their account is under review or turned off, or
  *         they are turned off in the webhook's team), over(hook) → boolean: they have no right to the webhook any more }
  */
+// The events that name no slate, and no file of one: what each holds that goes only to who may open the slates. Every other
+// event, one added later too, goes only to them (mayTell).
+const NAMELESS = Object.freeze({
+  'run.started': [], 'run.finished': ['slatesChanged'], 'run.failed': [], 'recipe.paused': [], 'recipe.resumed': [],
+  'repo.synced': [], 'repo.sync_held': [], 'repo.sync_failed': [], ping: [],
+})
+
 export function createOutbound({ store, clock = Date.now, fetch, sealer, randomId, notify = async () => {}, log = () => {}, limits = DELIVERY_LIMITS, hookAllowed = async () => true, mayTell = async () => true, held = async () => false, over = async () => false }) {
   const { hooks, deliveries } = store
   const newId = randomId || (() => Math.random().toString(36).slice(2, 14))
@@ -74,18 +80,23 @@ export function createOutbound({ store, clock = Date.now, fetch, sealer, randomI
     // a test ping goes to its one hook, whatever events it listens for
     let targets = hookId ? [await hooks.findOne({ _id: hookId, direction: 'outbound', state: 'active' })].filter(Boolean) : await hooksFor(instance, type)
     if (!targets.length) return []
-    if (!hookId && ['slateId', 'shareId', 'file'].some((key) => key in data)) {
-      const may = await Promise.all(targets.map((hook) => mayTell(hook, instance, run)))
-      targets = targets.filter((_, i) => may[i])
-      if (!targets.length) return []
-    }
+    // an event is for a hook whose person may open the slates the recipe is about, unless it is known to name none
+    const may = hookId ? null : await Promise.all(targets.map((hook) => mayTell(hook, instance, run)))
+    const untold = new Set(targets.filter((_, i) => may && !may[i]))
+    if (!Object.hasOwn(NAMELESS, type)) targets = targets.filter((hook) => !untold.has(hook))
+    if (!targets.length) return []
     const eventId = `evt_${newId()}`
-    let body = JSON.stringify(envelope({ id: eventId, type, at: clock(), instance, run, data }))
-    if (Buffer.byteLength(body) > limits.bodyBytes) body = JSON.stringify(envelope({ id: eventId, type, at: clock(), instance, run, data: { truncated: true } }))
+    const at = clock()
+    const bodyOf = (told) => {
+      const body = JSON.stringify(envelope({ id: eventId, type, at, instance, run, data: told }))
+      return Buffer.byteLength(body) > limits.bodyBytes ? JSON.stringify(envelope({ id: eventId, type, at, instance, run, data: { truncated: true } })) : body
+    }
+    const whole = bodyOf(data)
+    const part = targets.some((hook) => untold.has(hook)) ? bodyOf(Object.fromEntries(Object.entries(data).filter(([key]) => !NAMELESS[type].includes(key)))) : null
     const now = new Date(clock())
     const written = []
     for (const hook of targets) {
-      const doc = { _id: `${eventId}.${hook._id}`, eventId, hookId: hook._id, ownerId: hook.ownerId, event: type, body, attempt: 0, nextAt: now, state: 'pending', responseCode: null, durationMs: null, leaseUntil: null, created: now }
+      const doc = { _id: `${eventId}.${hook._id}`, eventId, hookId: hook._id, ownerId: hook.ownerId, event: type, body: untold.has(hook) ? part : whole, attempt: 0, nextAt: now, state: 'pending', responseCode: null, durationMs: null, leaseUntil: null, created: now }
       await deliveries.insertOne(doc)
       written.push(doc)
     }

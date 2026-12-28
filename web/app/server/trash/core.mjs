@@ -10,7 +10,7 @@
 //   ownedProjectIds(userId) -> the projects and folders of every drive this person owns
 //   withTransaction(fn(session))
 //   onTrashed(row), onRestored(row), onPurge(rows, principal): what goes with each step (server/trash/meteor.js)
-//   recordDeleted([{ _id, shareId }]): records a slate as deleted for good (server/deleted-slates),
+//   recordDeleted([{ _id, shareId, userId, projectId }]): records a slate as deleted for good (server/deleted-slates),
 //     before anything of it is removed, so its ids are never free for a new slate
 //   isRecorded(_id) -> whether it is recorded as deleted for good: such a slate never comes back
 //
@@ -354,7 +354,7 @@ export function createTrash({
   // Their ids go to the record of slates deleted for good first: the trash holds them until the rows go. Answers how many
   // are gone: a run slower than its claim leaves the rows to the server that took them over.
   async function removeGroup(rows, by, principal) {
-    await recordDeleted(rows.map((row) => ({ _id: row._id, shareId: row.shareId || null })))
+    await recordDeleted(rows.map((row) => ({ _id: row._id, shareId: row.shareId || null, userId: row.userId, projectId: row.projectId })))
     await onPurge(rows, principal)
     const _id = { $in: rows.map((row) => row._id) }
     const gone = await trash.deleteMany({ _id, purgingBy: by })

@@ -22,6 +22,7 @@ import { generateKeyPairSync, randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import G1 from '../enterprise/recipes/github-architecture/index.mjs'
+import INDEX from '../enterprise/recipes/project-index/index.mjs'
 import G3 from '../enterprise/recipes/github-mermaid-sync/index.mjs'
 import { FILES, REPO } from '../web/app/imports/api/common/architecture/fixtures/acme-monorepo.mjs'
 import { memoryCollection } from '../enterprise/server/recipes/vendors/github/store.mjs'
@@ -84,7 +85,7 @@ const why = (outcome) => JSON.stringify({ state: outcome?.state, error: outcome?
 function setup() {
   let at = Date.UTC(2026, 10, 27, 12)
   const gh = githubWorld(() => at)
-  const w = createRecipeWorld({ recipes: [G1, G3], realVendors: { github: gh.vendor }, now: at, saveLimits: { cacheMs: 30_000, throttleMs: 5_000, cacheSize: 100 } })
+  const w = createRecipeWorld({ recipes: [G1, G3, INDEX], realVendors: { github: gh.vendor }, now: at, saveLimits: { cacheMs: 30_000, throttleMs: 5_000, cacheSize: 100 } })
   const tick = (ms) => { at += ms; w.advance(ms) }
   const repo = () => gh.github.repos.get(REPO)
   const branchFile = (path = FILE) => repo().commits.get(repo().branches.get(BRANCH))?.files.get(path) ?? null
@@ -1070,11 +1071,11 @@ test('what a recipe says of a slate goes to a reader of its project who may open
   const words = (value) => WORDS.filter((word) => JSON.stringify(value).includes(word))
   // both may open both: the files to download are there for a reader too
   assert.deepEqual(words((await asked(lee)).get), ['Checkout API', 'checkout.mmd', made.shareId])
-  assert.equal(await w.service.runsTold('lee', await instanceOf(w, id), 20), true)
+  const live = async (who) => { const rows = await w.service.shownRuns(who, id, await w.store.runs.find({ instanceId: id }).toArray()); return { words: words(rows.map(({ slates, ...run }) => run)), note: rows.some((run) => run.note), kept: rows.some((run) => 'slates' in run) } }
 
   w.projects.shutFor('lee', made.shareId)
   const [row] = await w.store.runs.find({ instanceId: id }).toArray()
-  await w.store.runs.updateOne({ _id: row._id }, { $set: { log: [{ at: new Date(), level: 'info', code: 'empty_slate', msg: 'Checkout flow has no notes yet' }], error: { code: 'failed', message: 'Checkout flow' }, 'trigger.reason': 'Checkout flow' } })
+  await w.store.runs.updateOne({ _id: row._id }, { $set: { log: [{ at: new Date(), level: 'info', code: 'empty_slate', msg: 'Checkout flow has no notes yet' }], error: { code: 'failed', message: 'Checkout flow' }, 'trigger.reason': 'Checkout flow', note: { text: 'Checkout flow', action: null } } })
   const theirs = await asked(lee)
   for (const [name, answer] of Object.entries(theirs)) assert.deepEqual(words(answer), [], name)
   const [waits] = theirs.get.waiting
@@ -1082,7 +1083,8 @@ test('what a recipe says of a slate goes to a reader of its project who may open
   assert.match(waits.line, /waiting for somebody who may open/)
   assert.deepEqual(theirs.get.recipe.config.maps.map((map) => map.shareId), [open.shareId], 'the other slate stays in its settings')
   assert.deepEqual([theirs.runs.runs[0].state, theirs.runs.runs[0].log, theirs.runs.runs[0].error], ['done', [], { code: 'failed' }])
-  assert.equal(await w.service.runsTold('lee', await instanceOf(w, id), 20), false)
+  assert.deepEqual(await live('lee'), { words: [], note: false, kept: false }); assert.deepEqual(await live('ana'), { words: ['Checkout flow'], note: true, kept: false })
+  assert.deepEqual([await w.service.tellsRun('lee', id, row._id), await w.service.tellsRun('ana', id, row._id)], [false, true])
   await assert.rejects(w.service.preview(lee, id), { status: 403 })
   // its person is told all of it, as before
   assert.deepEqual(words(await asked(ana)), WORDS)
@@ -1096,28 +1098,51 @@ test('what a recipe says of a slate goes to a reader of its project who may open
   }
   await w.store.instances.updateOne({ _id: id }, { $set: { config: recipe.config, watchSlates: [made.shareId, open.shareId] } })
 
-  // a webhook hears an event that names the slate or its file only when its person may open the slate
+  // a webhook hears an event only when its person may open the slates, unless it is one known to name none: a list of files,
+  // and an event nobody has thought of, are kept back
   await w.store.deliveries.deleteMany({})
-  const instance = await instanceOf(w, id)
-  await w.outbound.emit({ type: 'mermaid.sync.imported', instance, data: { file: FILE, slateId: made.slateId, added: 1, changed: 0, removed: 0 }, manifest: G3.manifest })
+  const instance = await instanceOf(w, id), manifest = { ...G3.manifest, events: [...G3.manifest.events, 'mermaid.sync.new_one'] }
+  await w.outbound.emit({ type: 'mermaid.sync.imported', instance, data: { file: FILE, slateId: made.slateId, added: 1, changed: 0, removed: 0 }, manifest })
+  await w.outbound.emit({ type: 'mermaid.sync.pr_opened', instance, data: { repo: REPO, number: 7, files: [FILE] }, manifest })
+  await w.outbound.emit({ type: 'mermaid.sync.new_one', instance, data: { about: 'Checkout flow' }, manifest })
+  await w.outbound.emit({ type: 'run.finished', instance, data: { state: 'done', slatesChanged: [made.slateId] } })
   await w.outbound.emit({ type: 'recipe.paused', instance, data: { reason: 'person', by: 'ana' } })
-  const heard = (await w.store.deliveries.find({}).toArray()).map((one) => `${one.ownerId} ${one.event}`).sort()
-  assert.deepEqual(heard, ['ana mermaid.sync.imported', 'ana recipe.paused', 'lee recipe.paused'])
+  const heard = Object.groupBy(await w.store.deliveries.find({}).toArray(), (one) => one.ownerId)
+  assert.deepEqual(heard.ana.map((one) => one.event), ['mermaid.sync.imported', 'mermaid.sync.pr_opened', 'mermaid.sync.new_one', 'run.finished', 'recipe.paused'])
+  assert.deepEqual(heard.lee.map((one) => [one.event, JSON.parse(one.body).data]), [['run.finished', { state: 'done' }], ['recipe.paused', { reason: 'person', by: 'ana' }]])
+  assert.deepEqual(JSON.parse(heard.ana[3].body).data.slatesChanged, [made.slateId])
 
-  // approving is for who may open it: taken over by lee, the change waits, and lee may still decline it
-  await w.store.instances.updateOne({ _id: id }, { $set: { ownerId: 'lee' } })
+  // approving is for who may open it: taken over by lee the change waits, also once the slate is deleted
+  await w.service.transfer(lee, id)
   const card = (await w.store.cards.findOne({ instanceId: id, state: 'waiting' }))._id
-  await assert.rejects(w.service.decideWrite(lee, card, 'approve'), { status: 403 })
-  assert.equal((await w.store.cards.findOne({ _id: card })).state, 'waiting'); assert.equal(gh.github.writes().length, 0)
+  const waitsStill = async () => {
+    assert.deepEqual(words(await asked(lee)), []); assert.deepEqual((await live('lee')).words, [])
+    await assert.rejects(w.service.decideWrite(lee, card, 'approve'), { status: 403 })
+    assert.equal((await w.store.cards.findOne({ _id: card })).state, 'waiting'); assert.equal(gh.github.writes().length, 0)
+  }
+  await waitsStill(); w.projects.deleteSlate(made.slateId); await waitsStill()
+  // deleted, it stays with somebody it was open to, while the recipe runs for them
+  assert.deepEqual(words((await w.service.get(ana, id)).waiting), []); await w.service.transfer(ana, id)
+  assert.equal((await w.service.get(ana, id)).waiting[0].files.length > 0, true); await w.service.transfer(lee, id)
+  // and lee may still decline it
   assert.equal((await w.service.decideWrite(lee, card, 'decline')).state, 'declined')
   void tick
 })
 
-test('a slate that left the project: its own door says who is told of it; one that is gone stays with the recipe\'s person', async () => {
-  const doors = { closed: { canRead: false }, open: { canRead: true } }, instance = { projectId: 'p', ownerId: 'ana', config: { maps: ['here', 'closed', 'open', 'gone'].map((shareId) => ({ shareId, file: `${shareId}.mmd` })) } }
+test('a slate that left the project: its own door says who is told of it; one that is gone, only the recipe\'s person it was open to', async () => {
+  const doors = { closed: { canRead: false }, open: { canRead: true }, gone: { canRead: true, gone: true }, 'gone too': { canRead: false, gone: true } }, instance = { projectId: 'p', ownerId: 'ana', config: { maps: ['here', 'closed', 'open', 'gone', 'gone too', 'unknown'].map((shareId) => ({ shareId, file: `${shareId}.mmd` })) } }
   const sightOf = createSight({ projects: { listSlates: async () => [{ _id: '1', shareId: 'here' }] }, slateIdFor: async (_who, id) => doors[id] ?? null })
-  assert.deepEqual([...await sightOf('ana').shutIn(instance)], ['closed']); assert.deepEqual([...await sightOf('lee').shutIn(instance)], ['closed', 'gone'])
+  assert.deepEqual([...await sightOf('ana').shutIn(instance)], ['closed', 'gone too', 'unknown']); assert.deepEqual([...await sightOf('lee').shutIn(instance)], ['closed', 'gone', 'gone too', 'unknown'])
   // the slates a recipe built from words picks are named by its slots
   const spec = { slots: { plans: { picker: 'slatemaps' }, repo: { picker: 'repos' } } }, config = { plans: ['one', 'two'], repo: ['acme/api'] }
   assert.deepEqual(slatesNamed({ spec, config }), ['one', 'two']); assert.deepEqual(withoutSlates(config, new Set(['two'])), { plans: ['one'], repo: ['acme/api'] })
+})
+
+test('the project index names what everybody in its project may open: a slate shut for one of them is not on it', async () => {
+  const { w } = setup(), ana = w.person('ana'); w.person('lee'); const drive = w.projects.addDrive({ ownerId: 'ana', name: 'Shared' }); w.projects.share(drive, 'lee', 'viewer')
+  const made = await personSlate(w, drive); await w.projects.api.createSlate('ana', drive, { name: 'Open plan' }); w.projects.shutFor('lee', made.shareId)
+  const { recipe } = await w.service.create(ana, drive, { recipeId: 'project-index', config: {} }); await w.service.activate(ana, recipe.instanceId); await w.drain()
+  const indexId = (await instanceOf(w, recipe.instanceId)).slateMap['index/index']; w.slates.keepAll(indexId)
+  const notes = JSON.stringify(w.slates.notesOf(indexId))
+  assert.ok(notes.includes('Open plan')); assert.ok(!notes.includes('Checkout flow') && !notes.includes(made.shareId))
 })

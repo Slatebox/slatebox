@@ -15,6 +15,7 @@ export function createFakeProjectsApi({ onSlateCreated = () => {} } = {}) {
   const slates = new Map()
   const shut = new Set() // `${userId}:${shareId}`: a slate of the project this person may not open
   const deleted = []
+  const trashed = new Map()
   const trash = []
   let n = 0
   const refuse = (status, code, message) => Object.assign(new Error(message), { status, code })
@@ -34,10 +35,10 @@ export function createFakeProjectsApi({ onSlateCreated = () => {} } = {}) {
       return projects.get(projectId) ? { ...projects.get(projectId) } : null
     },
     roleFor,
-    async listSlates(projectId, { folders = true, userId = null } = {}) {
+    async listSlates(projectId, { folders = true, userId = null, forAll = false } = {}) {
       const ids = new Set([projectId])
       if (folders) for (const p of projects.values()) if (p.rootId === driveOf(projectId)?._id) ids.add(p._id)
-      return [...slates.values()].filter((s) => ids.has(s.projectId) && !shut.has(`${userId}:${s.shareId}`)).map(({ _id, shareId, name, userId, lastSaved, projectId: pid }) => ({ _id, shareId, name, userId, lastSaved, projectId: pid }))
+      return [...slates.values()].filter((s) => ids.has(s.projectId) && !shut.has(`${userId}:${s.shareId}`) && !(forAll && [...shut].some((one) => one.endsWith(`:${s.shareId}`)))).map(({ _id, shareId, name, userId, lastSaved, projectId: pid }) => ({ _id, shareId, name, userId, lastSaved, projectId: pid }))
     },
     async ensureFolder(userId, parentId, name) {
       if (!(await atLeast(userId, parentId, 'editor'))) throw refuse(403, 'forbidden', 'You cannot add folders here.')
@@ -120,6 +121,12 @@ export function createFakeProjectsApi({ onSlateCreated = () => {} } = {}) {
     share(driveId, userId, role) {
       roles.set(`${userId}:${driveId}`, role)
     },
+    /** A slate deleted: gone from the project's list; whether it was open to this person is known still. */
+    deleteSlate(slateId) {
+      trashed.set(slates.get(slateId).shareId, slates.get(slateId))
+      slates.delete(slateId)
+    },
+    wasOpenTo: async (userId, shareId) => trashed.has(shareId) && !shut.has(`${userId}:${shareId}`) && Boolean(await roleFor(userId, trashed.get(shareId).projectId)),
     shutFor(userId, shareId) {
       shut.add(`${userId}:${shareId}`)
     },

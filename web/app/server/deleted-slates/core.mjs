@@ -4,7 +4,10 @@
 // (server/trash, holds); this record takes over when it leaves the trash for good, and covers the
 // paths that delete without the trash (a removed teammate's slates, a deleted team or account).
 // Meteor-free, with an injected store (a raw MongoDB driver collection):
-//   deleted   deletedSlates: one row per slate, { _id: the slate's id, shareId, deletedAt }
+//   deleted   deletedSlates: one row per slate, { _id: the slate's id, shareId, deletedAt, projectId }
+//             projectId: the project it was in, only for one everybody there could open (not a school student's). Something
+//             that still speaks of the slate is told to somebody by it (deleted-slates/meteor.js deletedSlate)
+//   users     the accounts, for that; without them no projectId is kept
 // Ids only: never a slate's name, owner or content. The rows go by a TTL index on deletedAt
 // (server/indexes/sweeps.mjs).
 //
@@ -32,7 +35,7 @@ const idOf = (value) => (typeof value === 'string' && value ? value : null)
 // recorded first, then everything held by its id and share id goes, then its document, then those parts once more
 // (anything written in between). Stopped part way, the slate is still there and the next run finishes it. The trash's
 // purge removes its own row last for the same reason.
-export function createDeletedSlates({ deleted, now = Date.now, parts = null }) {
+export function createDeletedSlates({ deleted, now = Date.now, parts = null, users = null }) {
   if (!deleted) throw new Error('createDeletedSlates needs its store')
 
   /**
@@ -74,14 +77,16 @@ export function createDeletedSlates({ deleted, now = Date.now, parts = null }) {
     return removed
   }
 
-  /** Records slates ({ _id, shareId }) as deleted for good. Answers how many were recorded. */
+  /** Records slates ({ _id, shareId, userId, projectId }) as deleted for good. Answers how many were recorded. */
   async function record(rows) {
     const list = (Array.isArray(rows) ? rows : [rows]).filter((row) => idOf(row?._id))
     if (!list.length) return 0
     const at = new Date(now())
+    const makers = [...new Set(list.filter((row) => idOf(row.projectId)).map((row) => idOf(row.userId)).filter(Boolean))]
+    const known = new Set(users && makers.length ? (await users.find({ _id: { $in: makers }, 'classroom.student': { $ne: true } }, { projection: { _id: 1 } }).toArray()).map((one) => one._id) : [])
     // one write for them all; recorded again (a purge retried), a row only moves its date
     await deleted.bulkWrite(list.map((row) => ({
-      updateOne: { filter: { _id: row._id }, update: { $set: { deletedAt: at, ...(idOf(row.shareId) && { shareId: row.shareId }) } }, upsert: true },
+      updateOne: { filter: { _id: row._id }, update: { $set: { deletedAt: at, ...(idOf(row.shareId) && { shareId: row.shareId }), ...(known.has(row.userId) && { projectId: row.projectId }) } }, upsert: true },
     })), { ordered: false })
     return list.length
   }
@@ -101,7 +106,7 @@ export function createDeletedSlates({ deleted, now = Date.now, parts = null }) {
   async function removeForGood(slates, selector) {
     const removed = []
     for (let round = 0; round < REMOVE_ROUNDS; round += 1) {
-      const rows = await slates.find(selector, { projection: { _id: 1, shareId: 1, userId: 1, 'creative.model.kind': 1 } }).toArray()
+      const rows = await slates.find(selector, { projection: { _id: 1, shareId: 1, userId: 1, projectId: 1, 'creative.model.kind': 1 } }).toArray()
       if (!rows.length) break
       await record(rows)
       const of = rows.map(({ _id, shareId, userId, creative }) => ({ _id, shareId: shareId ?? null, userId, slate: { creative } }))
