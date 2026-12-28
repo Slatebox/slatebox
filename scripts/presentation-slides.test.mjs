@@ -147,8 +147,8 @@ test('the player asks the camera for the same target the slides are taken from (
   // a phone frames the step's phone box (stepForScreen, in presentationCamera.mjs too): still the one target
   // (learn mode first takes a stop's closer phone framing, learnMode stopBox: onScreen; course train c11)
   assert.match(live, /const targetFor = \(index\) => stepTarget\(stepForScreen\(onScreen\(deck\.steps\[index\]\), size\(\), \{ boxes: learning \? null : notes\.boxes \}\), \{ inset: insetAt\(index\), over: over\[index\], calm \}\)/)
-  // (insetAt is the host's own inset, and more only under a step whose several pictures have a credit of many rows)
-  assert.match(live, /const insetAt = \(index\) => \{\n\s+if \(learning \|\| !\(deck\.steps\[index\]\?\.credits\?\.length > 1\)\) return inset\n/)
+  // (insetAt is the host's own inset, and more only under a step whose credit takes many rows)
+  assert.match(live, /const insetAt = \(index\) => \{\n\s+if \(learning \|\| !deck\.steps\[index\]\?\.credits\?\.length\) return inset\n/)
   assert.doesNotMatch(live, /maxScale: step\.deep \? 60 : 8/, 'the target is not written out a second time')
   const camera = app('imports/ui/components/presentations/presentationCamera.mjs')
   assert.match(camera, /import \{ cameraFor, viewboxFor \} from 'slateboxjs'/, 'the engine\'s own camera sums')

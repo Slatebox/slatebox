@@ -52,11 +52,11 @@ const CREDITS = {
 }
 const picture = (color) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="${color}"/></svg>`)}`
 const COLORS = ['#c0392b', '#2471a3', '#1e8449']
-function talk(style, credit) {
-  const images = COLORS.map((_, k) => ({ query: `q${k}`, prompt: '', why: 'pictures it', url: `https://a.example/p${k}.svg`, source: 'search', credit: `${credit(k)} · https://x.example/${k}` }))
-  const { slate, deck } = wearStyle(JSON.stringify({ options: { id: 's', name: 'Harbor' }, nodes }), style, { direction: { style: { id: style }, title: 'Harbor day', steps: [{ layout: 'overview', nodeIds: nodes.map((n) => n.options.id), caption: 'The day.' }, { layout: 'sweep', nodeIds: nodes.map((n) => n.options.id), caption: 'Three places on one river.', images }] } })
+function talk(style, credit, pictures = 3) {
+  const images = COLORS.slice(0, pictures).map((_, k) => ({ query: `q${k}`, prompt: '', why: 'pictures it', url: `https://a.example/p${k}.svg`, source: 'search', credit: `${credit(k)} · https://x.example/${k}` }))
+  const { slate, deck } = wearStyle(JSON.stringify({ options: { id: 's', name: 'Harbor' }, nodes }), style, { direction: { style: { id: style }, title: 'Harbor day', steps: [{ layout: 'overview', nodeIds: nodes.map((n) => n.options.id), caption: 'The day.' }, { layout: pictures > 1 ? 'sweep' : 'split', nodeIds: nodes.map((n) => n.options.id), caption: 'Three places on one river.', ...(pictures > 1 ? { images } : { image: images[0] }) }] } })
   const text = COLORS.reduce((said, color, k) => said.replaceAll(`https://a.example/p${k}.svg`, picture(color)), typeof slate === 'string' ? slate : JSON.stringify(slate))
-  return { slate: JSON.parse(text), deck, step: deck.steps.findIndex((step) => step.credits?.length > 1) }
+  return { slate: JSON.parse(text), deck, step: deck.steps.findLastIndex((step) => step.credits?.length === pictures) }
 }
 
 test('in every style, no lit words stand under the credit of three pictures on a small phone, upright and on its side', { skip: missing }, async (t) => {
@@ -153,6 +153,35 @@ test('in 3D the camera leaves the credit of several pictures its room too', { sk
   }
   assert.deepEqual(seen.filter(({ up }) => !up).map(({ where }) => where), [], 'every one of them stands in 3D')
   assert.deepEqual(seen.filter(({ room, needs }) => !(room?.bottom >= needs)), [], 'nothing it lights is framed under the credit')
+})
+
+// (the caption, dimmed or not: a phone that cuts its edge off dims it, and it is read all the same)
+test('one long credit has its room on a small phone too', { skip: missing }, async (t) => {
+  const talks = Object.fromEntries(['editorial', 'stage', 'journey', 'calm'].map((style) => [style, talk(style, CREDITS[240], 1)]))
+  const h = await openHarness({ talks })
+  t.after(() => h.close())
+  const bad = []
+  for (const [width, height] of [[320, 568], [667, 375]]) {
+    const tab = await h.page({ width, height })
+    for (const [name, { step }] of Object.entries(talks)) {
+      assert.ok(step > 0, name)
+      const under = await tab.evaluate(async ({ name, step }) => {
+        document.getElementById('host').style.setProperty('--sbp-bar-gap', '16px')
+        await window.play(name, { lift: false, reduced: true })
+        window.player.setInset(52)
+        await window.player.goTo(step, { instant: true })
+        await new Promise((done) => { setTimeout(done, 450) })
+        const r = [...document.querySelectorAll('[data-presentation-credit]')].at(-1).getBoundingClientRect()
+        return [...document.querySelectorAll('g[data-node-id]')].filter((g) => {
+          const b = g.querySelector('text')?.getBoundingClientRect()
+          return b?.width && Math.min(b.right, r.right) - Math.max(b.left, r.left) > 2 && Math.min(b.bottom, r.bottom) - Math.max(b.top, r.top) > 2
+        }).map((g) => g.textContent.trim()).filter((words) => words.startsWith('Three places'))
+      }, { name, step })
+      if (under.length) bad.push(`${name} ${width}x${height}: ${under.join(' | ')}`)
+    }
+    await tab.context().close()
+  }
+  assert.deepEqual(bad, [])
 })
 
 // Measured on what is DRAWN in 3D: the flat notes lie hidden under it, in other places.

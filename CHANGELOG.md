@@ -171,6 +171,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Keep saves what you saw.** An agent may still change what it suggests while you look at it. Pressing **Keep** in that moment saved the
   new version, unseen. Now nothing is saved then: the slate shows the new version, says that the agent changed it, and waits for you.
   In 3D the button waits until the new version is drawn. If it can’t be drawn, the card says so and you can still keep it.
+- **In 3D a picture in a presentation is shown whole, and its credit lies over nothing.** The camera held a step's notes only, so a picture a
+  style adds could stand under its credit or run off the edge. One long credit has its room on a small phone too.
 - **Pick a web picture knowing whose it is.** Above the results of your own search stands that they belong to their owners, and to use
   one only where its owner allows it, with a link to what you may use. It is there in a note's Picture and in a slate's background.
 - **A web picture the agent puts in a drawing is one in the public domain.** Before, it could be any picture from the web. Where there is

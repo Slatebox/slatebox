@@ -493,11 +493,11 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     const names = deck.steps[index]?.credits || []
     return names.length ? `Pictures: ${names.length > 1 ? sharedCredits(names) : names[0]}` : ''
   }
-  // The credits of several pictures may take more rows than the camera leaves free under a step (70 pixels, stepTarget): the step's own words
+  // A long credit, or the credits of several pictures, may take more rows than the camera leaves free under a step (70 pixels, stepTarget): the step's own words
   // then stand that much higher, by step, for the screen it was measured on. The host's bar may come and go: its gap (16) is always counted.
   const rooms = new Map()
   const insetAt = (index) => {
-    if (learning || !(deck.steps[index]?.credits?.length > 1)) return inset
+    if (learning || !deck.steps[index]?.credits?.length) return inset
     const { w, h } = size()
     const key = `${index} ${w} ${h}`
     if (!rooms.has(key)) {
