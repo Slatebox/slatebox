@@ -20,7 +20,7 @@ import { outsideName } from '../common/outside-names.mjs'
 import { isMemberOf } from '../teams/memberships.mjs'
 import { inSlateTeam } from '../common/slate-people.mjs'
 import { UNLOGGED_SOURCES } from '../audit/slate-entries.mjs'
-import { changesOfSave, tellsAnswers } from './between.mjs'
+import { changesOfSave, labelOf, tellsAnswers } from './between.mjs'
 import { KEPT_DAYS, MOST_SAVES } from './limits.mjs'
 
 /** An account that is deleted, as the changes it made name it. */
@@ -94,23 +94,59 @@ export function createBoardChangeKeeper({ rows, later = (fn, ms) => setTimeout(f
 
 /**
  * Which card (or board) a kept change means, now that a card added by an agent or by chat may get the number of one that is gone:
- * each number's lives are counted, a new one from every `added` on, but for the same words back where they were taken off (Undo).
- * saves: oldest first, each { items }. → { saves: the same with a `life` on every card they name, now(board, card) → its life today }
+ * each number's lives are counted. A life goes on only with the words it had last. With other words a new one begins, whether or not
+ * the card was seen to go (a save is told with MOST_ITEMS changes, and what lay on a board that went is not told at all), or an
+ * earlier one goes on that was left with just these words (Undo). In doubt an old change is so told as a deleted card's.
+ * saves: in the order they were saved, each { items }. → { saves: the same with a `life` on every card they name,
+ *   now(board, card, words) → the life of the card that has this number today, by the words it has now }
  */
 export function cardLives(saves) {
-  const lives = new Map(), left = new Map()
+  const lives = new Map()
+  const of = (key) => { if (!lives.has(key)) lives.set(key, { life: 0, last: 0, words: null, left: new Map() }); return lives.get(key) }
+  const goesOn = (key, words) => {
+    const one = of(key)
+    if (one.words !== null && one.words !== words) {
+      one.left.set(one.words, one.life)
+      one.life = one.left.get(words) ?? (one.last += 1)
+      // (it goes on: these words are its last no more, once it gets others)
+      one.left.delete(words)
+    }
+    one.words = words
+  }
   const boardOf = (item) => item.board ?? MAIN_BOARD
-  const lifeOf = (board, card) => `${lives.get(board) ?? 0}/${card ? lives.get(`${board}\n${card}`) ?? 0 : ''}`
-  const begins = (key, label) => { if (left.has(key) && left.get(key) !== label) lives.set(key, (lives.get(key) ?? 0) + 1) }
-  const marked = saves.map((save) => ({ ...save, items: save.items.map((item) => {
-    const board = boardOf(item), key = item.card ? `${board}\n${item.card}` : board
-    if (item.did === 'added' || item.did === 'board-added') begins(key, item.label)
-    if (item.did === 'removed' || item.did === 'board-removed') left.set(key, item.label)
-    const named = (one) => (one?.card ? { ...one, life: lifeOf(board, one.card) } : one)
-    return { ...item, life: lifeOf(board, item.card), ...('under' in item && { under: named(item.under) }), ...('over' in item && { over: named(item.over) }),
-      ...(item.on && { on: item.on.map(named) }), ...(item.off && { off: item.off.map(named) }) }
-  }) }))
-  return { saves: marked, now: lifeOf }
+  const keyOf = (item, card = item.card) => `${boardOf(item)}\n${card}`
+  const lifeOf = (board, life = '') => `${lives.get(board)?.life ?? 0}/${life}`
+  const marked = saves.map((save) => {
+    // each card's own change first: what else the save names it in has the words it had before it (over, off) or after it (under, on)
+    const before = new Map()
+    const items = save.items.map((item) => {
+      const board = boardOf(item)
+      if (item.did === 'board-added') goesOn(board, item.label)
+      if (item.did === 'board-removed') of(board).words = item.label
+      if (item.did === 'title') of(board).words = item.to
+      if (!item.card) return { ...item, life: lifeOf(board) }
+      const key = keyOf(item)
+      if (!before.has(key)) before.set(key, { ...of(key) })
+      goesOn(key, item.did === 'renamed' ? item.from : item.label)
+      of(key).words = item.label
+      return { ...item, life: lifeOf(board, of(key).life) }
+    })
+    const named = (item, one, earlier) => {
+      if (!one?.card) return one
+      const key = keyOf(item, one.card), was = earlier && before.get(key)
+      if (was) return { ...one, life: lifeOf(boardOf(item), was.words === null || was.words === one.label ? was.life : 'unknown') }
+      goesOn(key, one.label)
+      return { ...one, life: lifeOf(boardOf(item), of(key).life) }
+    }
+    return { ...save, items: items.map((item) => ({ ...item, ...('under' in item && { under: named(item, item.under) }), ...('over' in item && { over: named(item, item.over, true) }),
+      ...(item.on && { on: item.on.map((one) => named(item, one)) }), ...(item.off && { off: item.off.map((one) => named(item, one, true)) }) })) }
+  })
+  const now = (board, card, words) => {
+    const one = card ? lives.get(`${board}\n${card}`) : null
+    if (!card || !one) return lifeOf(board, card ? 0 : '')
+    return lifeOf(board, words === undefined || one.words === words ? one.life : one.left.get(words) ?? 'unknown')
+  }
+  return { saves: marked, now }
 }
 
 /**
@@ -172,7 +208,7 @@ export function createBoardChanges({ rows, findUsers, guestName = () => '', mayR
   async function list(slate, reader, { skip = 0, limit = 20, canEdit = false } = {}) {
     if (!await reads(slate, reader)) return null
     const now_ = slateBoards(slate)
-    const boards = new Map(now_.map((board) => [board.id, { title: boardTitle(board), cards: new Set((board.model.workshop.cards ?? []).filter(Boolean).map((card) => card.id)) }]))
+    const boards = new Map(now_.map((board) => [board.id, { title: boardTitle(board), cards: new Map((board.model.workshop.cards ?? []).filter(Boolean).map((card) => [card.id, labelOf(card)])) }]))
     const secret = new Set(canEdit ? [] : now_.filter((board) => tellsAnswers(board.model.workshop)).map((board) => board.id))
     if (!canEdit && (now_.every((board) => secret.has(board.id)) || await onCourse(slate))) return null
     const mayTell = (item) => canEdit || (!item.quiet && !secret.has(item.board ?? MAIN_BOARD))
@@ -184,10 +220,11 @@ export function createBoardChanges({ rows, findUsers, guestName = () => '', mayR
     ])
     const since = Math.max(oldest, begun?.since ? new Date(begun.since).getTime() : 0, found.length === MOST_SAVES ? new Date(found.at(-1).at).getTime() : 0)
     // (counted over every change, also those this reader is not told of)
-    const lives = cardLives(found.reverse())
+    // (in the order they were saved: a change that waited for a connection stands at an earlier time)
+    const lives = cardLives(found.sort((a, b) => a.revision - b.revision))
     // a card that is on its board no more, or whose number another card has by now
-    const isGone = (board, { card, life }) => (card ? !boards.get(board)?.cards.has(card) : !boards.has(board)) || life !== lives.now(board, card)
-    const saves = lives.saves.map(({ _id, at, by, items, more, arrived }) => ({
+    const isGone = (board, { card, life }) => (card ? !boards.get(board)?.cards.has(card) : !boards.has(board)) || life !== lives.now(board, card, boards.get(board)?.cards.get(card))
+    const saves = lives.saves.sort((a, b) => a.at - b.at || a.revision - b.revision).map(({ _id, at, by, items, more, arrived }) => ({
       id: _id, at: new Date(at).getTime(), by, more, items: items.filter(mayTell).map((item) => (arrived ? { ...item, offline: new Date(arrived).toISOString() } : item)),
     })).filter((save) => save.items.length)
     // the words of the cards that are gone, longest first

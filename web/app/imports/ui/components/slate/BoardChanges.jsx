@@ -29,9 +29,9 @@ export default function BoardChanges({ shareId, first, onRefused, onShow }) {
   const [failed, setFailed] = useState('')
   const box = useRef(null)
   const shown = useRef(first.changes.length)
-  // (the last page takes Show more with it: the keyboard goes to the list, so Escape and Tab go on from there)
+  // (the last page takes Show more with it: the keyboard goes to the list, so Escape and Tab go on from there, unless it went elsewhere)
   useEffect(() => {
-    if (list.changes.length > shown.current && list.changes.length >= list.total && !box.current?.contains(document.activeElement)) box.current?.focus({ preventScroll: true })
+    if (list.changes.length > shown.current && list.changes.length >= list.total && (document.activeElement ?? document.body) === document.body) box.current?.focus({ preventScroll: true })
     shown.current = list.changes.length
   }, [list])
 

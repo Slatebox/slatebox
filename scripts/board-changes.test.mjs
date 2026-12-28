@@ -368,8 +368,9 @@ test("a quiz, an estimate and a check step: whoever may not edit is told of no s
   const record = (workshop) => ({ revision: 1, model: { version: 1, kind: "workshop", workshop } });
   const rows = memory(), keep = createBoardChangeKeeper({ rows });
   const slate = { _id: "s1", shareId: "x", userId: "ada", orgId: "team", creative: record(plan()), boards: { b2: record(quiz("tray")), b3: record(guess("side")) } };
-  const at = new Date();
-  await keep({ kind: "saved", slate, set: { "boards.b2.model": record(quiz("yes")).model, "boards.b3.model": record(guess("line")).model, "creative.model": record(changed((b) => { cardOf(b, "configure").label = "Set up"; })).model }, actor: person("ada"), revision: 1, at });
+  const at = new Date(), renamed = record(changed((b) => { cardOf(b, "configure").label = "Set up"; }));
+  await keep({ kind: "saved", slate, set: { "boards.b2.model": record(quiz("yes")).model, "boards.b3.model": record(guess("line")).model, "creative.model": renamed.model }, actor: person("ada"), revision: 1, at });
+  slate.creative = renamed; // (read as it was saved)
   const changes = (course = false) => createBoardChanges({ rows, findUsers: async (ids) => ids.map((id) => PEOPLE[id]).filter(Boolean), onCourse: async () => course });
   const read = async (who, given, on = slate, course) => (await changes(course).list(on, person(who), given))?.changes.map((one) => one.text.replace(/ \(on .*/, "")) ?? null;
   assert.deepEqual(await read("dana", {}), ["Ada Byron renamed “Configure” to “Set up”"]);
@@ -609,4 +610,99 @@ test("a number used again, where another change names the card, and a board's ow
   assert.equal(fresh.life, now("main", "a"));
   // a board put in the place of another: what was on the first is not on it
   assert.notEqual(own.life, now("b2", "a"));
+});
+
+const add = (id, label) => (b) => { b.cards.push({ id, label, laneId: b.lanes[0].id, lag: 0, duration: 1 }); };
+const off = (id) => (b) => { b.cards = b.cards.filter((card) => card.id !== id); };
+/** Every change there is, page after page. */
+async function everyChange(w) {
+  const all = [];
+  for (let skip = 0, count = 1; skip < count; skip += 50) { const out = await w.changes.list(w.slate(), person("ada"), { canEdit: true, skip, limit: 50 }); count = out.count; all.push(...out.changes); }
+  return all;
+}
+
+test("a board of more cards than one save is told with, cleared at once and filled again: no deleted card's words, also once the new card is used", async () => {
+  for (const many of [30, MOST_ITEMS + 20]) {
+    const w = await world();
+    await w.save(person("dana"), (b) => { b.cards = []; });
+    for (let i = 1; i <= many; i += 1) await w.save(person("dana"), add(`card-${i}`, i === many ? "Anna is leaving" : `Task ${i}`));
+    await w.save(person("dana"), (b) => { cardOf(b, `card-${many}`).label = "Anna is leaving in May"; });
+    assert.equal((await everyChange(w)).filter((one) => /Anna/.test(one.text) && one.here).length, 2, "while it is there");
+    await w.save(person("dana"), (b) => { b.cards = []; });
+    await w.save({ kind: "agent", userId: "ada", tokenName: "Claude" }, (b) => { for (let i = 1; i <= many; i += 1) add(`card-${i}`, `Order the cake ${i}`)(b); });
+    const check = async (used) => {
+      const all = await everyChange(w);
+      assert.ok(!all.some((one) => /Anna|“Task/.test(one.text)), `${many}: ${all.filter((one) => /Anna|“Task/.test(one.text)).map((one) => one.text)}`);
+      assert.deepEqual(all.filter((one) => one.noteId === `card-card-${many}`).map((one) => one.here), used);
+    };
+    await check(many <= MOST_ITEMS ? [true] : []);
+    await w.save(person("dana"), (b) => { cardOf(b, `card-${many}`).laneId = b.lanes[1].id; });
+    await check(many <= MOST_ITEMS ? [true, true] : [true]);
+    await w.save(person("dana"), (b) => { cardOf(b, `card-${many}`).label = "Order two cakes"; });
+    await check(many <= MOST_ITEMS ? [true, true, true] : [true, true]);
+  }
+});
+
+test("the first board deleted and one of the same title put there: the old cards' words stay deleted, also once the new card is used", async () => {
+  for (const title of ["Retro", "Next retro"]) {
+    const rows = memory(), keep = createBoardChangeKeeper({ rows, onError: (error) => { throw error; } });
+    const model = (cards, named) => ({ version: 1, kind: "workshop", workshop: { ...plan(), title: named, cards: cards.map(([id, label, laneId = "us"]) => ({ id, label, laneId, duration: 1 })) } });
+    let slate = { _id: "s1", orgId: "team", userId: "ada", creative: { model: model([], "Retro") } }, revision = 1;
+    const step = async (creative) => {
+      revision += 1;
+      await keep({ kind: "saved", slate, set: { creative }, actor: person("dana"), source: "x", revision, at: new Date(Date.parse("2027-01-05T09:00:00Z") + revision * 100_000) });
+      slate = { ...slate, creative };
+    };
+    const changes = createBoardChanges({ rows, findUsers: async (ids) => ids.map((id) => PEOPLE[id]), now: () => Date.parse("2027-01-05T19:00:00Z") });
+    const all = async () => (await changes.list(slate, person("ada"), { canEdit: true })).changes;
+    await step({ model: model([["card-1", "Anna is leaving"]], "Retro") });
+    assert.match((await all())[0].text, /Anna is leaving/);
+    await step(null);
+    await step({ model: model([["card-1", "Order the cake"]], title) });
+    assert.ok(!(await all()).some((one) => /Anna/.test(one.text) || one.here), title);
+    await step({ model: model([["card-1", "Order the cake", "customer"]], title) });
+    const [moved, ...older] = await all();
+    assert.match(moved.text, /moved “Order the cake”/);
+    assert.equal(moved.here, true);
+    assert.ok(!older.some((one) => /Anna/.test(one.text) || one.here || one.noteId), title);
+  }
+});
+
+test("Undo: a card back with the words it had last has its changes again, also after another had its number; with other words they stay a deleted card's", async () => {
+  const w = await world();
+  const told = async () => (await everyChange(w)).reverse().map((one) => [/“Anna”/.test(one.text), /cake/.test(one.text), one.here]);
+  await w.save(person("dana"), add("card-1", "Anna")); await w.save(person("dana"), off("card-1"));
+  await w.save(person("ada"), add("card-1", "Order the cake")); await w.save(person("ada"), off("card-1"));
+  await w.save(person("dana"), add("card-1", "Anna"));
+  assert.deepEqual(await told(), [[true, false, true], [true, false, true], [false, false, false], [false, false, false], [true, false, true]]);
+  await w.save(person("dana"), (b) => { cardOf(b, "card-1").label = "Anna in May"; }); await w.save(person("dana"), off("card-1"));
+  await w.save(person("dana"), add("card-1", "Anna"));
+  const all = await everyChange(w);
+  assert.deepEqual(all.map((one) => one.here), [true, ...Array(7).fill(false)]);
+  assert.ok(!all.some((one) => /May|cake/.test(one.text)));
+});
+
+test("a change made without a connection stands earlier than it was saved: a card's last words are those of its last save", async () => {
+  const w = await world();
+  // (the same person on two pages: ten minutes apart, so never one change)
+  await w.save(person("dana"), (b) => { cardOf(b, "configure").label = "Set it up"; });
+  await w.save(person("dana"), (b) => { cardOf(b, "configure").label = "Set up"; }, "workshop", { waited: 600_000 });
+  const all = await everyChange(w);
+  assert.deepEqual(all.map((one) => [one.here, one.text.match(/“[^”]*”/g).at(-1)]), [[true, "“Set it up”"], [true, "“Set up”"]]);
+});
+
+test("two cards of one number are never joined into one change, and a card named by another keeps its own life", () => {
+  const by = person("dana"), card = "a";
+  const { saves, now } = cardLives([
+    { at: 0, by, items: [{ did: "moved", card, label: "Anna", from: "To do", to: "Doing" }] },
+    { at: 1000, by, items: [{ did: "moved", card, label: "Cake", from: "To do", to: "Done" }] },
+    // renamed in the save that puts another card under it, and lets one go that waited on it
+    { at: 90_000, by, items: [{ did: "moved", card: "b", label: "Paint", under: { card, label: "Two cakes" }, over: null }, { did: "waits", card: "c", label: "Call", off: [{ card, label: "Cake" }] }, { did: "renamed", card, label: "Two cakes", from: "Cake" }] },
+  ]);
+  const single = singleChanges(saves).filter((one) => one.item.card === card && one.item.did === "moved");
+  assert.deepEqual(single.map((one) => [one.item.label, one.item.from, one.item.to]), [["Cake", "To do", "Done"], ["Anna", "To do", "Doing"]]);
+  const [under, waits, renamed] = saves[2].items, today = now("main", card, "Two cakes");
+  assert.deepEqual([under.under.life, waits.off[0].life, renamed.life, saves[1].items[0].life], Array(4).fill(today));
+  assert.notEqual(saves[0].items[0].life, today);
+  assert.notEqual(now("main", card, "Something else"), today, "the words today are none it had");
 });

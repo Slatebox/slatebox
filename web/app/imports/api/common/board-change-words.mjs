@@ -88,9 +88,10 @@ export function singleChanges(saves, whoOf = (by) => JSON.stringify(by)) {
   for (const save of saves) {
     const who = whoOf(save.by)
     save.items.forEach((item, k) => {
-      const key = [item.did, item.board ?? '', item.card ?? item.label ?? ''].join('\n')
+      // (life: a number that another card has by now is another card's, server/board-changes/core.mjs cardLives)
+      const keyOf = (did) => [did, item.board ?? '', item.card ?? item.label ?? '', item.life ?? ''].join('\n'), key = keyOf(item.did)
       // a card added, taken off or put back is another start
-      if (item.did === 'added' || item.did === 'removed') for (const did of JOINS) open.delete([did, item.board ?? '', item.card].join('\n'))
+      if (item.did === 'added' || item.did === 'removed') for (const did of JOINS) open.delete(keyOf(did))
       const last = JOINS.has(item.did) ? open.get(key) : null
       if (last?.item && save.at - last.at <= TOGETHER_MS && last.who === who) {
         last.item = joined(last.item, item)

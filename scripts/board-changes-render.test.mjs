@@ -51,3 +51,17 @@ test('Show more keeps the keyboard while it asks and asks once; the last page ha
   assert.ok(!more(), 'nothing more to show')
   assert.ok(document.activeElement === host.querySelector('[data-testid="board-changes"]'), 'the keyboard is on the list')
 })
+
+test('the keyboard went elsewhere while the last page loads: it stays there', async (t) => {
+  const close = document.body.appendChild(document.createElement('button')), host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  t.after(async () => { await act(async () => root.unmount()); host.remove(); close.remove() })
+  await act(async () => root.render(React.createElement(BoardChanges, { shareId: 's', first: { changes: rows(0, 50), total: 60, since: at }, onRefused() {}, onShow() {} })))
+  const more = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Show more')
+  more.focus()
+  await act(async () => more.dispatchEvent(new win.MouseEvent('click', { bubbles: true })))
+  close.focus()
+  await act(async () => asked.at(-1).resolve({ changes: rows(50, 60), changeCount: 60, changesSince: at }))
+  assert.equal(host.querySelectorAll('[data-board-change]').length, 60)
+  assert.ok(document.activeElement === close)
+})

@@ -64,7 +64,8 @@ function after(slate, set) {
 // ---- one board -----------------------------------------------------------------------------------
 
 const days = (n) => (n === 1 ? '1 day' : `${n} days`)
-const labelOf = (card) => cut(card?.label || card?.tile?.body || '') || 'a card'
+/** A card's words as a change tells them. */
+export const labelOf = (card) => cut(card?.label || card?.tile?.body || '') || 'a card'
 const listed = (items) => (Array.isArray(items) ? items.filter(Boolean) : [])
 const named = (items) => new Map(listed(items).map((item) => [item.id, item]))
 const PLANS = ['launch-plan', 'hiring-plan']
