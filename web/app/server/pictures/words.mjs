@@ -143,12 +143,20 @@ export function shows(words, record, { things = asksForThing(words) } = {}) {
 }
 
 // The same picture again, or the next sheet of the same set: one maker, and titles that differ in a number, a bracket or a word; or a
-// title of more than one word that is the same whoever made it ("Agony in the Garden").
-const nearly = (record) => ({ by: foldWords(record.by), said: new Set(stems(String(record.title ?? '').replace(/\([^()]*\)|\[[^[\]]*\]/g, ' ').replace(/\d+/g, ' ')).filter((word) => !EMPTY.has(word))) })
+// title of more than one word that is the same whoever made it ("Agony in the Garden"), up to where it goes on ("(recto): …", "; …", "from a …": not
+// "Racing Scenes: …", a set of different pictures).
+const NOT_SAID = /\([^()]*\)|\[[^[\]]*\]/g
+const wordsOf = (title) => new Set(stems(title.replace(NOT_SAID, ' ').replace(/\d+/g, ' ')).filter((word) => !EMPTY.has(word)))
+const nearly = (record) => {
+  const title = String(record.title ?? ''), by = String(record.by ?? '')
+  // ("Rembrandt (Rembrandt van Rijn)" is Rembrandt van Rijn)
+  return { by: foldWords(/\(([^()]+)\)/.exec(by)?.[1] ?? by), said: wordsOf(title), lead: wordsOf(title.split(/(?<=\)):|;| from an? /i)[0]) }
+}
+const shared = (a, b) => { const both = [...a].filter((word) => b.has(word)).length; return { both, share: both / (a.size + b.size - both || 1) } }
 const alike = (a, b) => {
-  const both = [...a.said].filter((word) => b.said.has(word)).length
-  const share = both / (a.said.size + b.said.size - both || 1)
-  return share >= (a.by === b.by ? 0.6 : 1) && (a.by === b.by || both > 1)
+  if (a.by === b.by && shared(a.said, b.said).share >= 0.6) return true
+  const { both, share } = shared(a.lead, b.lead)
+  return share === 1 && both > 1
 }
 
 // So many that surely show it are a page by themselves; with fewer, pictures that have it somewhere make it up to this many, and things

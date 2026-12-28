@@ -830,3 +830,12 @@ test('a page of a sketchbook goes behind a finished picture, and a person called
   assert.deepEqual([step('River Landscape'), step('Kalama, Columbia River (from Sketchbook)'), step('Sketchbook, page 44: River View')], [1, 2, 2])
   assert.deepEqual([step('Study of Clouds', [], 'cloud'), step('Miss Apricot-Cloud', [], 'cloud')], [1, 4])
 })
+
+test('one picture kept by two museums, or two leaves of one story, stand once on the first page', async () => {
+  const { inOrder } = await import('../web/app/server/pictures/words.mjs')
+  const of = (id, title, by) => ({ id, title, by, labels: [], kind: 'picture' })
+  const page = (word, ...lanes) => { const { records, first } = inOrder([word], lanes, 6); return records.slice(0, first).map(({ id }) => id) }
+  assert.deepEqual(page('windmill', [of('a', 'The Windmill', 'Rembrandt van Rijn')], [of('b', 'The Windmill', 'Rembrandt (Rembrandt van Rijn)'), of('c', 'The Windmill', 'Jules Dupré')]), ['a', 'c'])
+  assert.deepEqual(page('owl', [of('a', 'Nushirwan Listens to the Owls (recto): Persian Verses', ''), of('b', 'Nushirwan Listens to the Owls (recto); the Story of his Minister from a Khamsa', ''), of('c', 'Owls: Two Studies', ''), of('d', 'Owls on a Branch', '')]), ['a', 'c', 'd'])
+  assert.deepEqual(page('horse', [of('a', 'Racing Scenes: A Horse Arriving', 'Carle Vernet'), of('b', 'Racing Scenes: The Jockey Mounting the Horse', 'Carle Vernet')]), ['a', 'b'])
+})
