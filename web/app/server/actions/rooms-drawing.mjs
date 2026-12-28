@@ -25,7 +25,7 @@ import { applyToCanvas } from './slate-operations.mjs'
 import { ASK_CARD, JOIN_CARD, RESULTS_AREA, askCardPlan, boxOf, clearSpot, joinCardPlan, placeBeside, questionsPlan, removeNotes, resultsPlan, resultsPrefix, revealedAreaChanges } from '../../imports/api/common/rooms/layout.mjs'
 import { boardBoxes } from '../../imports/api/common/slate-boards.mjs'
 import { boardRoom } from '../board-room.mjs'
-import { POLL_OPTIONS, OPTION_TEXT_MAX, QUESTION_TEXT_MAX } from '../../imports/api/common/rooms/activity.mjs'
+import { POLL_OPTIONS, OPTION_TEXT_MAX, QUESTION_TEXT_MAX, askOf } from '../../imports/api/common/rooms/activity.mjs'
 import { addToStep, deckFor, stepBox, stepHolding } from '../rooms/steps.mjs'
 import { qrPng, shortLinkOf } from '../rooms/join-card.mjs'
 
@@ -302,17 +302,17 @@ async function revealActivity(principal, ctx) {
   let room
   let plan
   try {
-    const ask = deps.roomAsks ? await deps.roomAsks.get(slate._id, activity.id) : null
+    const ask = deps.roomAsks ? await deps.roomAsks.get(slate._id, askOf(activity)) : null
     // What an earlier reveal of the same question drew (in this room, or in one before it: opened again, the activity
     // starts with no noteIds) is taken off in the same save, so the bars are drawn again in place, never twice.
-    const prefix = resultsPrefix(activity.id)
+    const prefix = resultsPrefix(askOf(activity))
     const before = [...new Set([...(activity.noteIds || []), ...(slate.nodes || []).map((node) => String(node?.options?.id ?? '')).filter((id) => id.startsWith(prefix))])]
     const area = ask ? boxOf(slate.nodes || [], [ask.noteIds.results]) : null
     // No results area: where it was drawn before, else beside the slate's notes, on free space.
     const drawnAt = boxOf(slate.nodes || [], before)
     const others = (slate.nodes || []).filter((node) => !before.includes(String(node?.options?.id)))
     const at = area || { ...RESULTS_AREA, ...(drawnAt ? { x: drawnAt.x, y: drawnAt.y } : clearSpot(placeBeside(others), RESULTS_AREA, takenOn(slate, { without: before }))) }
-    plan = resultsPlan({ activity, results: claim.results, area: at, nodes: slate.nodes || [] })
+    plan = resultsPlan({ activity, results: claim.results, earlier: claim.earlier, area: at, nodes: slate.nodes || [] })
     const operations = [
       ...removeNotes(slate.nodes, before),
       // The results area's words make way for the bars drawn in it, and its dashed placeholder edge becomes a panel.

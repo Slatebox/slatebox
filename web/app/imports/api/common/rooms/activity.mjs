@@ -188,6 +188,14 @@ export function checkActivity(activity, kinds = ACTIVITY_KINDS) {
   return ok({ id, kind, stepIndex, publicPart: checked.value, privatePart, status, closesAt })
 }
 
+/**
+ * The id of a round of a question kept with the slate (askId, server/rooms/asks.mjs): the first is the question's own, each
+ * time it is asked again in the room is a round of its own, with answers and counts of its own.
+ */
+export const roundId = (askId, round = 1) => (round > 1 ? `${askId}-r${round}` : askId)
+/** The question kept with the slate an activity asks, whichever round it is; an activity of no such question: its own id. */
+export const askOf = (activity) => activity?.askId ?? activity?.id ?? null
+
 /** What may leave the server about an activity: never its privatePart. */
 export function publicActivity(activity) {
   if (!activity) return null

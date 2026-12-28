@@ -270,8 +270,8 @@ export const roomsOpenActivity = hostWrite(
   'openRoomActivity',
   'open_room_activity',
   async (rooms, input, userId, deps) => {
-    // A question kept with the slate (rooms.ask): its kind, words and step, under its own id (the reveal finds its
-    // results area by it).
+    // A question kept with the slate (rooms.ask): its kind, words and step. Asked again after answers came in, it
+    // is a round of its own (core.mjs roundToOpen); activityId names the last round to take more answers to that one.
     let ask = null
     if (input.askId) {
       const room = await rooms.hostRoom(input.roomId, userId)
@@ -280,7 +280,8 @@ export const roomsOpenActivity = hostWrite(
     } else if (!input.kind) throw problem(400, 'invalid_request', 'Name the kind (poll, rating or pulse), or an askId from rooms.ask.')
     return rooms.openActivity(input.roomId, userId, {
       activity: {
-        ...(ask ? { id: ask.askId } : input.activityId && { id: input.activityId }),
+        ...(ask && { askId: ask.askId }),
+        ...(input.activityId && { id: input.activityId }),
         kind: ask ? ask.kind : input.kind,
         stepIndex: ask ? ask.stepIndex : (input.stepIndex ?? 0),
         publicPart: ask ? ask.publicPart : input.publicPart || {},

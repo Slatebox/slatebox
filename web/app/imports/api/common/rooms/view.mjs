@@ -27,6 +27,7 @@ function activityView(activity, tally, kinds, now) {
   return {
     id: activity.id,
     kind: activity.kind,
+    ...(activity.round > 1 && { round: activity.round }),
     publicPart: activity.publicPart,
     status: activity.status,
     closesAt,

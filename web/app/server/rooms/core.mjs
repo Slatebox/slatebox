@@ -20,7 +20,7 @@
 // request whatever the token says.
 import { createHash, randomBytes } from 'node:crypto'
 import { noteRefusal } from '../limit-refusals.mjs'
-import { ACTIVITY_KINDS, checkActivity, publicActivity } from '../../imports/api/common/rooms/activity.mjs'
+import { ACTIVITY_KINDS, checkActivity, publicActivity, roundId } from '../../imports/api/common/rooms/activity.mjs'
 import { linkSecretHash, linkSecretMatches, newLinkSecret, newRoomCode, normalizeRoomCode, roomCodeHash, formatRoomCode } from '../../imports/api/common/rooms/code.mjs'
 import { canMoveQuestion, cleanQuestion, initialQuestionStatus, questionVisible } from '../../imports/api/common/rooms/questions.mjs'
 import { isReaction } from '../../imports/api/common/rooms/reactions.mjs'
@@ -538,12 +538,13 @@ export function createRooms({
   }
 
   /** Opens an activity (and closes the one before it). → the host view. */
-  async function openActivity(roomId, userId, { activity, caption } = {}) {
+  async function openActivity(roomId, userId, { activity, caption } = {}, tries = 3) {
     const room = await hostRoom(roomId, userId)
     if (!LIVE_STATUSES.includes(room.status)) refuse(410, 'room_ended', 'This room has ended.')
-    const checked = checkActivity({ ...activity, id: activity?.id || newId(), status: 'open', privatePart: activity?.privatePart ?? null }, kinds)
+    const round = activity?.askId ? await roundToOpen(room, activity.askId, activity.id) : null
+    const checked = checkActivity({ ...activity, id: round ? roundId(activity.askId, round) : activity?.id || newId(), status: 'open', privatePart: activity?.privatePart ?? null }, kinds)
     if (!checked.ok) refuse(400, 'invalid_activity', checked.error)
-    const next = { ...checked.value, status: 'open', openedAt: at() }
+    const next = { ...checked.value, ...(round && { askId: activity.askId, round }), status: 'open', openedAt: at() }
     if (room.activity?.status === 'open' && room.activity.id !== next.id) await closeActivityOf(room)
     const def = kinds.get(next.kind)
     await tallies.updateOne(
@@ -555,9 +556,36 @@ export function createRooms({
     if (room.activity?.id === next.id) await tallies.updateOne({ _id: tallyId(room._id, next.id) }, { $set: { final: false } })
     const set = { activity: next, stepIndex: next.stepIndex }
     if (caption !== undefined) set.caption = plainWords(caption ?? '', 140) || null
-    const after = await hostWrite(room, { $set: set })
-    if (!after) refuse(410, 'room_ended', 'This room has ended.')
-    return hostView(after)
+    // a round is counted once: written only over the count it was worked out from
+    const counted = round ? `asked.${next.askId}` : null
+    const before = room.asked?.[next.askId]
+    const after = await hostWrite(room, { $set: { ...set, ...(counted && { [counted]: round }) } }, counted ? { [counted]: before === undefined ? { $exists: false } : before } : {})
+    if (after) return hostView(after)
+    const now = counted && tries > 0 ? await readRoom(roomId) : null
+    if (now && LIVE_STATUSES.includes(now.status)) return openActivity(roomId, userId, { activity, caption }, tries - 1)
+    return refuse(410, 'room_ended', 'This room has ended.')
+  }
+
+  // Which round of a question kept with the slate to open (room.asked: how many each had here). The one that is open, or one
+  // that nobody answered, is opened again; so is the last one when it is named (activityId). Otherwise it is a new one.
+  async function roundToOpen(room, askId, named) {
+    const tallyOf = (n) => tallies.findOne({ _id: tallyId(room._id, roundId(askId, n)) }, { projection: { counts: 1 } })
+    // a room opened before rounds were counted: the question's own id was its one round
+    const last = room.asked?.[askId] ?? ((await tallyOf(1)) ? 1 : 0)
+    if (!last) return 1
+    const id = roundId(askId, last)
+    if (named === id) return last
+    const { activity } = room
+    const open = activity?.id === id && activity.status === 'open' && !(Number.isFinite(activity.closesAt) && at() >= activity.closesAt)
+    return open || !((await tallyOf(last))?.counts?.responders > 0) ? last : last + 1
+  }
+
+  /** The round before this one of the same question, for the picture beside it: { round, results }, or null. */
+  async function roundBefore(room, activity) {
+    if (!activity.askId || !(activity.round > 1)) return null
+    const round = activity.round - 1
+    const tally = await tallies.findOne({ _id: tallyId(room._id, roundId(activity.askId, round)) })
+    return tally ? { round, results: kinds.get(activity.kind).resultRows(tally.counts, activity.publicPart) } : null
   }
 
   // Close and recount: the recount from roomResponses is the result (the live tally was for display).
@@ -629,7 +657,7 @@ export function createRooms({
       refuse(409, 'reveal_in_progress', 'The results are being drawn now. Look again in a moment.')
     }
     const { results: rows } = await recountOf(claimed, claimed.activity)
-    return { claimed: true, room: hostView(claimed), activity: claimed.activity, results: rows }
+    return { claimed: true, room: hostView(claimed), activity: claimed.activity, results: rows, earlier: await roundBefore(claimed, claimed.activity) }
   }
 
   /**
@@ -645,7 +673,10 @@ export function createRooms({
     ))
     const room = after || (await readRoom(roomId))
     if (room && (room.settings?.identity || 'anonymous') === 'anonymous') {
-      await responses.updateMany({ roomId, activityId }, { $set: { seatId: null } })
+      const { askId, round } = room.activity?.id === activityId ? room.activity : {}
+      // the round drawn beside it is shown now too
+      const shown = round > 1 ? [activityId, roundId(askId, round - 1)] : [activityId]
+      await responses.updateMany({ roomId, activityId: { $in: shown } }, { $set: { seatId: null } })
     }
     return hostView(room)
   }

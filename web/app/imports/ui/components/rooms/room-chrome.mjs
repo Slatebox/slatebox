@@ -1,6 +1,7 @@
 // Join by phone on the presenter's screen, the rules the room chrome (RoomChrome.jsx) follows. Pure, so
 // scripts/rooms-presenter.test.mjs reads them without a browser.
 import { REACTIONS } from '../../../api/common/rooms/reactions.mjs'
+import { askOf } from '../../../api/common/rooms/activity.mjs'
 import { stepHolding } from '../../../api/common/rooms/layout.mjs'
 
 /**
@@ -59,13 +60,17 @@ export function asksInPanel(asks, view, steps = null) {
 
 /**
  * Whether arriving at a step opens its ask: the room is live, the step asks the room something, and that is not
- * already what the room has open (or has revealed: arriving again does not ask again).
+ * something it was asked before (arriving again does not ask again: Ask again in the panel does).
  */
 export function opensOnArrival(room, ask) {
   if (!room || !ask || !['open', 'locked'].includes(room.status)) return false
-  const { activity } = room
-  return !activity || activity.id !== ask.askId
+  return !askedBefore(room, ask)
 }
+
+/** Whether what the room has open (or had last) is this question, whichever round of it. */
+export const isAskOf = (activity, ask) => Boolean(activity) && askOf(activity) === ask?.askId
+/** Whether the room was asked this question before: opened now, it is a round of its own (server/rooms/core.mjs roundToOpen). */
+export const askedBefore = (room, ask) => Boolean(room?.asked?.[ask?.askId]) || isAskOf(room?.activity, ask)
 
 /** Reactions to float: the counts of a new bucket, as one entry per reaction to draw (at most `max`). */
 export function floatsFor(counts, { max = 24 } = {}) {
@@ -98,7 +103,7 @@ export function liveCount(room, tally) {
   if (!activity) return null
   const responders = Number(tally?.counts?.responders) || 0
   const status = { open: 'answering', revealed: 'revealed' }[activity.status] || 'closed'
-  return { responders, status, text: `${responders === 1 ? '1 answer' : `${responders} answers`} · ${status}` }
+  return { responders, status, text: `${activity.round > 1 ? 'Asked again · ' : ''}${responders === 1 ? '1 answer' : `${responders} answers`} · ${status}` }
 }
 
 /** The question queue, waiting ones first, then the most upvoted. */
@@ -118,7 +123,7 @@ export function answerArrived(seen, room, tally, asks) {
   const activity = room?.activity
   const now = { activityId: activity?.id ?? null, responders: Number(tally?.counts?.responders) || 0 }
   if (!activity?.id || activity.status !== 'open' || seen?.activityId !== activity.id || now.responders <= seen.responders) return { seen: now, noteId: null }
-  const ask = (asks || []).find((each) => each?.askId === activity.id)
+  const ask = (asks || []).find((each) => isAskOf(activity, each))
   // an ask's notes (api/common/rooms/layout.mjs askNoteIds): its question card, and the results area under it
   return { seen: now, noteId: ask?.noteIds?.card ?? ask?.noteIds?.results ?? null }
 }

@@ -37,12 +37,12 @@ test('a revealed poll opened and revealed again redraws its bars in place: no id
   const prefix = resultsPrefix(ask.askId)
   assert.equal(w.nodeText(`${prefix}c0`), '2 (100%)')
 
-  // Opened again (the panel's Open, or arriving at the step in a new room): answers count again, then reveal.
-  await w.run('rooms.openActivity', { roomId: room.roomId, askId: ask.askId })
-  await answer(w, room, ask.askId, [0, 1, 1])
+  // Asked again (the panel's Ask again): a round of its own since 2026-12-28 (rooms-ask-again.test.mjs), then reveal.
+  const { activity } = await w.run('rooms.openActivity', { roomId: room.roomId, askId: ask.askId })
+  await answer(w, room, activity.id, [0, 1, 1])
   const again = await w.run('rooms.reveal', { roomId: room.roomId })
   assert.equal(again.drawn, true, 'the second reveal draws the new count')
-  assert.equal(w.nodeText(`${prefix}c1`), '2 (67%)', 'the bars show the new count')
+  assert.equal(w.nodeText(`${prefix}c1`), '2 of 3', 'the bars show the new count')
   const ids = w.nodeIds()
   assert.equal(new Set(ids).size, ids.length, 'no note id on the slate twice')
   assert.deepEqual(ids.filter((id) => id.startsWith(prefix)).sort(), [...again.noteIds].sort(), 'only the new drawing is on the slate')

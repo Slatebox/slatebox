@@ -2,7 +2,7 @@
 // data (behavior as data, the way a smart component keeps its rules): the kind, what every phone sees
 // (publicPart), the step, and the two notes it drew (the question card and the results area). Never an answer.
 // The kind namespace stays open (activity.mjs createActivityKinds): wave 2 adds learn.* kinds without a new
-// shape. A room's activity opened from an ask has the ask's id, so the reveal finds where to draw.
+// shape. A room's activity opened from an ask names it (askId), so the reveal finds where to draw.
 // No Meteor here (server/rooms/meteor.js gives it a MongoDB driver collection).
 import { randomBytes } from 'node:crypto'
 import { ACTIVITY_KINDS } from '../../imports/api/common/rooms/activity.mjs'

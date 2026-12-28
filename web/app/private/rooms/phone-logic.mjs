@@ -264,9 +264,10 @@ export function screenModel({ view, mine = null, editing = false } = {}) {
   if (!activity || !known) return { screen: 'wait', key: 'wait', heading: 'Look up at the screen', caption }
   const heading = questionOf(activity)
   const base = `a:${activity.id}:`
+  const again = activity.round > 1 && activity.status === 'open' ? 'Asked again. What do you say now?' : null
   if (activity.status === 'open') {
     if (mine && !editing) return { screen: 'locked', key: base + 'locked', heading, caption, mine: answerText(activity, mine), text: 'Locked in. Change answer?' }
-    return { screen: 'answer', key: base + (editing ? 'edit' : 'answer'), heading, caption, input: inputOf(activity, mine), changing: Boolean(mine) }
+    return { screen: 'answer', key: base + (editing ? 'edit' : 'answer'), heading, caption: caption || again, input: inputOf(activity, mine), changing: Boolean(mine) }
   }
   if (activity.status === 'revealed' && activity.results) {
     const marks = mineOf(activity, mine)

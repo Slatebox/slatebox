@@ -27,7 +27,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
 import { currentPresentation, openRoom, presenterWindowOpen, presentersOnScreen } from '../../jotai/atoms'
-import { ROOM_BADGE_RISE_VAR, answerArrived, askForStep, askInPanel, asksInPanel, badgeAway, badgeBottom, badgeRise, badgeText, drawnOnSlate, floatsFor, liveCount, opensOnArrival, questionQueue, personLabel } from './room-chrome.mjs'
+import { ROOM_BADGE_RISE_VAR, answerArrived, askForStep, askedBefore, askInPanel, asksInPanel, badgeAway, badgeBottom, badgeRise, badgeText, drawnOnSlate, floatsFor, isAskOf, liveCount, opensOnArrival, questionQueue, personLabel } from './room-chrome.mjs'
 import { rememberRoomCode, roomForPresenter } from './room-codes.mjs'
 import { HostRooms } from './host-rooms'
 import { cheerEverywhere } from '../../delight/cheer'
@@ -102,6 +102,7 @@ function RoomPanel({ open, onClose, room, tally, questions, code, busy, act, ask
   // every question the step shows (two polls framed together each get their own Open)
   const listed = asksInPanel(asks, view, steps)
   const activity = room?.activity
+  const opened = listed.find((each) => isAskOf(activity, each))
   const queue = questionQueue(questions)
   const named = room?.settings?.identity && room.settings.identity !== 'anonymous'
   useEffect(() => { if (open) onPeople() }, [open, room?.seatCount])
@@ -123,12 +124,13 @@ function RoomPanel({ open, onClose, room, tally, questions, code, busy, act, ask
     <Typography component="h3" sx={{ fontWeight: 700, mt: 2 }}>{view >= 0 ? 'This step' : 'Question'}</Typography>
     {!ask && <Typography variant="body2" sx={{ color: 'text.secondary' }}>This step asks the room nothing. Present ▾ › Ask the room adds a question.</Typography>}
     {listed.map((each) => <Box key={each.askId} data-ask={each.askId} sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: .5 }}>
-      <Typography variant="body2" sx={{ flex: 1, fontWeight: activity?.id === each.askId ? 700 : 400 }}>{each.publicPart?.question || 'A question for the room'}</Typography>
-      {(activity?.id !== each.askId || activity.status !== 'open') && <Button size="small" variant="contained" disabled={busy} aria-label={`Open ${each.publicPart?.question || 'the question'}`} onClick={() => act('rooms.openActivity', { askId: each.askId })}>Open</Button>}
+      <Typography variant="body2" sx={{ flex: 1, fontWeight: isAskOf(activity, each) ? 700 : 400 }}>{each.publicPart?.question || 'A question for the room'}</Typography>
+      {(!isAskOf(activity, each) || activity.status !== 'open') && <Button size="small" variant="contained" disabled={busy} aria-label={`${askedBefore(room, each) ? 'Ask again:' : 'Open'} ${each.publicPart?.question || 'the question'}`} onClick={() => act('rooms.openActivity', { askId: each.askId })}>{askedBefore(room, each) ? 'Ask again' : 'Open'}</Button>}
     </Box>)}
     {count && <Typography variant="body2" role="status" sx={{ mt: .5 }}>{count.text}</Typography>}
     <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, my: 1 }}>
       {activity?.status === 'open' && <Button size="small" variant="outlined" disabled={busy} onClick={() => act('rooms.closeActivity')}>Close</Button>}
+      {activity?.status === 'closed' && opened && <Button size="small" variant="outlined" disabled={busy} onClick={() => act('rooms.openActivity', { askId: opened.askId, activityId: activity.id })}>Take more answers</Button>}
       {activity && activity.status !== 'revealed' && <Button size="small" variant="contained" disabled={busy} onClick={() => act('rooms.reveal')}>Reveal results</Button>}
     </Box>
     <Divider />

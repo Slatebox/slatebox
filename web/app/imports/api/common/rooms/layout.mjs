@@ -15,6 +15,8 @@
 // own id), so they always fit the note id rule (1 to 64 of A-Z a-z 0-9 _ -). No note holds a seat id or a
 // nickname: only option labels, counts and the questions' own words. Pure, no DOM, no Meteor.
 
+import { askOf } from './activity.mjs'
+
 export const LABEL_MAX = 48
 export const QUESTION_NOTE_MAX = 200
 export const QUESTIONS_LISTED = 20
@@ -28,6 +30,7 @@ const EMPTY_ORIGIN = Object.freeze({ x: 5000, y: 5000 })
 const INK = '#1f2a22'
 const MUTED = '#5b6660'
 const BAR = '#2f6db3'
+const BAR_BEFORE = '#9fbde0' // the round before, beside this one
 const CARD = '#ffffff'
 const EDGE = '#c9d2cc'
 const LINE = 20 // the smallest note side the engine takes
@@ -143,10 +146,11 @@ export const resultsPrefix = (activityId) => `rr${shortKey(activityId)}-`
 /**
  * A revealed activity as a bar chart. activity: { id, kind, publicPart }. results: resultRows' answer
  * { responders, rows: [{ label, count, percent }], average? }. area: the box to draw in (the step's results area),
- * or null to go beside the slate's notes. → { message, operations, noteIds }.
+ * or null to go beside the slate's notes. earlier: the round before of a question asked again ({ round, results }), drawn
+ * on the left of this one. → { message, operations, noteIds }.
  */
-export function resultsPlan({ activity, results, area = null, nodes = [] } = {}) {
-  const prefix = resultsPrefix(activity?.id)
+export function resultsPlan({ activity, results, earlier = null, area = null, nodes = [] } = {}) {
+  const prefix = resultsPrefix(askOf(activity))
   const group = `${prefix}all`
   const rows = Array.isArray(results?.rows) ? results.rows : []
   const responders = Number.isInteger(results?.responders) ? results.responders : 0
@@ -160,6 +164,8 @@ export function resultsPlan({ activity, results, area = null, nodes = [] } = {})
   const countWidth = 130
   const barMax = Math.max(LINE, width - labelWidth - countWidth - 24)
   const top = Math.max(...rows.map((row) => (Number.isInteger(row?.count) ? row.count : 0)), 0)
+
+  if (earlier?.results?.responders > 0) return roundsPlan({ prefix, group, at, width, headingHeight, rowGap, rowHeight, activity, earlier, results: { ...results, rows, responders } })
 
   const answered = responders === 1 ? '1 answer' : `${responders} answers`
   const average = activity?.kind === 'rating' && finite(results?.average) ? ` · average ${results.average} of 5` : ''
@@ -190,6 +196,49 @@ export function resultsPlan({ activity, results, area = null, nodes = [] } = {})
   })
   return {
     message: `Audience results: ${answered}.`,
+    operations,
+    noteIds: operations.map((op) => op.ids[0]),
+  }
+}
+
+/**
+ * A question asked again: two rounds side by side, a row per option. Its label, then a column for the round before and one
+ * for now, each a bar as long as its share of that round's answers with the count over them ("3 of 8", "7 of 8"). The round now
+ * has the ids of a single drawing (h, l0, b0, c0), the one before h1, b10, c10, so either drawing replaces the other.
+ */
+function roundsPlan({ prefix, group, at, width, headingHeight, rowGap, rowHeight, activity, earlier, results }) {
+  const gap = 20
+  const labelWidth = Math.round(width * 0.28)
+  const column = Math.floor((width - labelWidth - gap * 2) / 2)
+  const countWidth = Math.max(84, Math.round(column * 0.4))
+  const barMax = Math.max(LINE, column - countWidth - 8)
+  const average = (r) => (activity?.kind === 'rating' && finite(r?.average) ? ` · average ${r.average}` : '')
+  const columns = [
+    { name: earlier.round === 1 ? 'First' : 'Before', results: earlier.results, x: at.x + labelWidth + gap, color: BAR_BEFORE, ids: { h: 'h1', b: 10, c: 10 } },
+    { name: 'Now', results, x: at.x + labelWidth + gap + column + gap, color: BAR, ids: { h: 'h', b: 0, c: 0 } },
+  ]
+  const operations = columns.map((c) => note(`${prefix}${c.ids.h}`, group, {
+    text: `${c.name}${average(c.results)}`, x: c.x, y: at.y, width: column, height: headingHeight, style: label({ fontSize: 20, textXAlign: 'left' }),
+  }))
+  results.rows.forEach((row, i) => {
+    const y = at.y + headingHeight + rowGap + i * (rowHeight + rowGap)
+    operations.push(note(`${prefix}l${i}`, group, {
+      text: truncate(row?.label ?? ''), x: at.x, y, width: labelWidth, height: rowHeight, style: label({ textXAlign: 'right', fontSize: 16 }),
+    }))
+    columns.forEach((c) => {
+      const all = c.results.responders || 0
+      const count = c.results.rows?.[i]?.count || 0
+      operations.push(note(`${prefix}b${c.ids.b + i}`, group, {
+        x: c.x, y, width: all ? Math.max(LINE, Math.round((barMax * count) / all)) : LINE, height: rowHeight,
+        style: { backgroundColor: c.color, borderWidth: 0, opacity: count ? 1 : 0.25 },
+      }))
+      operations.push(note(`${prefix}c${c.ids.c + i}`, group, {
+        text: `${count} of ${all}`, x: c.x + column - countWidth, y, width: countWidth, height: rowHeight, style: label({ textXAlign: 'left', fontSize: 16, foregroundColor: MUTED }),
+      }))
+    })
+  })
+  return {
+    message: `Audience results: ${columns[0].name.toLowerCase()} ${earlier.results.responders} answers, now ${results.responders}.`,
     operations,
     noteIds: operations.map((op) => op.ids[0]),
   }
