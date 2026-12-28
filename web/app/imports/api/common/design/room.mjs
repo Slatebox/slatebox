@@ -152,7 +152,9 @@ function fieldsOf(page) {
 function fieldsIn(page) {
   const { box } = page, points = Array.from({ length: CELLS * CELLS }, (_, i) => [box.x + (((i % CELLS) + 0.5) / CELLS) * box.width, box.y + ((Math.floor(i / CELLS) + 0.5) / CELLS) * box.height])
   const at = (x, y) => Math.min(CELLS - 1, Math.max(0, Math.floor(((y - box.y) / box.height) * CELLS))) * CELLS + Math.min(CELLS - 1, Math.max(0, Math.floor(((x - box.x) / box.width) * CELLS)))
-  let own = points.map(() => true), seen = points.map(() => paperOf(page))
+  // (a gradient is no plain field)
+  const paper = page.options.fillGradient ? null : paperOf(page)
+  let own = points.map(() => true), seen = points.map(() => paper)
   for (const o of page.parts) { const paints = paintsOf(o, points); own = own.map((was, i) => was && paints[i] === undefined); seen = seen.map((was, i) => (paints[i] === undefined ? was : paints[i])) }
   const field = new Set(), next = [0, CELLS - 1, CELLS * (CELLS - 1), CELLS * CELLS - 1, ...own.flatMap((one, i) => (one ? [i] : [])), ...page.parts.filter((o) => wordsOf(o) && !filled(o)).map((o) => { const b = inkOf(o); return at(b.x + b.width / 2, b.y + b.height / 2) })]
   while (next.length) {
@@ -172,7 +174,7 @@ function fieldsIn(page) {
     // (a thin thing can lie between the middles of the cells)
     const colors = new Set(), near = LOOKED.map(([x_, y_]) => [b.x + x_ * b.width, b.y + y_ * b.height])
     for (let down = y; down < low; down += 1) for (let along = x; along < to; along += 1) colors.add(seen[down * CELLS + along])
-    let there = near.map(() => paperOf(page))
+    let there = near.map(() => paper)
     for (const o of page.parts) if (meets(boxOf(o), b)) { const paints = paintsOf(o, near); there = there.map((was, i) => (paints[i] === undefined ? was : paints[i])) }
     return there.every((color) => colors.has(color))
   }
@@ -182,8 +184,12 @@ function headlineOf(page) {
   const words = page.parts.filter((o) => wordsOf(o) && Number(o.fontSize) > 0), most = Math.max(...words.map((o) => Number(o.fontSize)))
   return words.filter((o) => Number(o.fontSize) > most * 0.8).reduce((sum, o) => { const b = inkOf(o); return sum + b.width * b.height }, 0)
 }
-/** Whether a logo painted in these colors would be lost in the place a design keeps for one (a part of the page). */
-export const lostIn = (page, place, inks = []) => inks.length > 0 && Boolean(behind({ ...page, parts: page.parts.filter((o) => o !== place) }, boxOf(place))?.some((ground) => !seenOn(inks, ground)))
+/** Whether a logo painted in these colors would be lost in the place a design keeps for one (a part of the page), or could be: over a photo or a gradient. */
+export function lostIn(page, place, inks = []) {
+  if (!inks.length) return false
+  const seen = behind({ ...page, parts: page.parts.filter((o) => o !== place) }, boxOf(place)), shades = page.options.fillGradient?.stops?.map(({ color }) => color) ?? []
+  return !seen || [...seen, ...shades].some((ground) => !seenOn(inks, ground))
+}
 /** How far a logo keeps from words and figures: half its shorter side, and at least 3 of 100 of the page's width. */
 export const airOf = (page, { width, height }) => Math.max(Math.min(width, height) / 2, page.box.width * 0.03)
 /** A box with that much more on every side, as far as the page goes. */

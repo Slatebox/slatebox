@@ -207,7 +207,8 @@ export function createDesignTalk(host) {
 
   // ("change the time to 2 and make it pink": two changes in one sentence, one step to undo)
   const PARTS = /(?:,? and (?:then |also )?|,? then |,? (?:also|plus) |[.,;] )(?=(?:please )?(?:make|change|move|put|take|remove|delete|add|swap|switch|turn|set|start|use|drop|it['’]?s|its|the \p{L}+ (?:is|should))(?!\p{L}))/iu
-  async function together(words, at, { turn }) {
+  const together = (words, at, { turn }) => withLogo((logo, now) => allOf(words, now ?? at, { turn, logo }))
+  async function allOf(words, at, { turn, logo }) {
     // ("make the date red and bigger")
     const [, start, a, b] = /^((?:please |can you )?make (?:the |my |our |her |his )(?!page |whole |design |flyer |poster |card |invitation )[\p{L}' ]+? )(\p{L}+) and (?:a (?:bit|little) )?(\p{L}+)[.!]*$/iu.exec(words) ?? []
     const parts = (a && !(colorsAsked(a).asked.length && colorsAsked(b).asked.length) ? `${start}${a}. ${start}${b}` : words).split(PARTS).map((one) => one.trim()).filter(Boolean)
@@ -218,7 +219,8 @@ export function createDesignTalk(host) {
     for (const said of parts) {
       const now = { ...at, nodes, pages: readPages(nodes) }
       const found = matchDesignAction(said, { pages: now.pages, selected: about ? readSelected(nodes, about.ids, now.pages) : null, page, last: [], now: host.now?.() ?? new Date() })
-      const out = found && !found.ask ? await runWithLogo(found, now) : null
+      const out = found && !found.ask ? roomMade(run(found.id, found.input, now, { ...found, logo }), { ...found, logo }, now) : null
+      if (out?.need === 'logo') return out
       // (one of them has two readings: the others are done, and that one is asked)
       if (out?.ask && !out.ops && !question) { question = out.ask; continue }
       if (!out?.ops?.length || (out.lands ?? 'now') !== 'now' || out.missing) return null
@@ -276,16 +278,23 @@ export function createDesignTalk(host) {
   }
   const said = (out) => [out.ask ?? out.say, out.choices?.length ? `You can say: ${out.choices.join(', or ')}.` : ''].filter(Boolean).join(' ')
 
-  /** An action, with the team's logo fetched when it needs one. */
-  async function runWithLogo(found, at) {
-    const out = run(found.id, found.input, at, found)
-    if (out?.need !== 'logo') return out
-    const logo = await host.logo?.() ?? null, next = run(found.id, found.input, at, { ...found, logo })
-    if (next?.need !== 'logo') return roomMade(next, { ...found, logo }, at)
-    // (a page has its colors: it comes on a plate, or as it is where none could be made)
-    const plated = await host.logo({ plate: true })
-    const known = { ...found, logo: plated ? { ...logo, plated } : { ...logo, inks: undefined, faint: true } }
-    return roomMade(run(found.id, found.input, at, known), known, at)
+  /**
+   * What needs their team's logo is worked out again once it is here, on the slate as it is then: people go on working meanwhile.
+   * work(logo, at) → { need: 'logo' }, or what it came to. at: null the first time.
+   */
+  async function withLogo(work) {
+    let logo, at = null
+    for (;;) {
+      const out = await work(logo, at)
+      if (out?.need !== 'logo') return out
+      if (logo === undefined) logo = await host.logo?.() ?? null
+      else {
+        // (a page has its colors: it comes on a plate, or as it is where none could be made)
+        const plated = await host.logo({ plate: true })
+        logo = plated ? { ...logo, plated } : { ...logo, inks: undefined, faint: true }
+      }
+      at = here()
+    }
   }
   /** No room for the logo: a smaller headline is offered only where the logo has a place after it. */
   function roomMade(out, found, at) {
@@ -298,7 +307,7 @@ export function createDesignTalk(host) {
 
   /** One action, read or pressed, on the slate as it is. */
   async function doIt(found, at, { turn, message }) {
-    let out = await runWithLogo(found, at)
+    let out = await withLogo((logo, now) => { at = now ?? at; return roomMade(run(found.id, found.input, at, { ...found, logo }), { ...found, logo }, at) })
     if (out?.need === 'brand') out = run(found.id, found.input, at, { ...found, kit: await host.kit() })
     if (!out) return null
     const calendar = !found.named && out.ops?.length && message ? clashes(at.nodes, out.plans ?? [out.ops]) : null

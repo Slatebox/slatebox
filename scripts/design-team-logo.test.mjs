@@ -6,7 +6,7 @@ import test from 'node:test'
 import { loadContent } from 'slateboxjs/design'
 import { boxOf, isLogo, readPages, sizesOf, wordsOf } from '../web/app/imports/api/common/design/pages.mjs'
 import { LOGO_READS, LOGO_SEEN, logoLook, plateOf, seenOn } from '../web/app/imports/api/common/design/logo-look.mjs'
-import { inkOf, logosOn } from '../web/app/imports/api/common/design/room.mjs'
+import { inkOf, logosOn, lostIn } from '../web/app/imports/api/common/design/room.mjs'
 import { loadStarter, pagedPlans, startersFit, wordStarter } from '../web/app/imports/api/common/make/starters.mjs'
 import { UNKNOWN, paintsAt } from '../web/app/imports/api/common/design/behind.mjs'
 import { cutOut, createTeamLogo } from '../web/app/server/design/team-logo.mjs'
@@ -21,14 +21,14 @@ const NOW = new Date('2026-12-26T12:00:00Z'), LOGO = { name: 'acme.png', url: 'h
 // ---- the server's reading
 /** A picture's pixels, small: what stands in each place of its rows (a letter of colors, a dot is see-through). */
 const pixels = (rows, colors) => ({ width: rows[0].length, height: rows.length, data: Uint8Array.from(rows.flatMap((row) => [...row].flatMap((one) => (colors[one] ? [...colors[one], 255] : [0, 0, 0, 0])))) })
-const NOTHING = pixels(['....'], {}), LETTERS = ['a..a..a...', '.a..a..a..', 'a..a..a...'], ON_WHITE = { a: [255, 255, 255] }
+const SOLID = pixels(['aaaa', 'aaaa'], { a: [31, 122, 77] }), NOTHING = pixels(['....'], {}), LETTERS = ['a..a..a...', '.a..a..a..', 'a..a..a...'], ON_WHITE = { a: [255, 255, 255] }
 const PEOPLE = { ana: { orgId: 'acme' }, ben: { orgId: 'plain' }, lone: {}, guest: { isAnonymous: true, orgId: 'acme' }, sam: { orgId: 'acme', classroom: { student: true } } }
 const kitLogo = (url, name = 'acme.png') => ({ logo: { value: { name, url } } })
 function service({ kits = { acme: kitLogo('/a.png'), other: kitLogo('/theirs.png', 'theirs.png') }, bytes = Buffer.from('\x89PNG....'), ofClass = [], more = {} } = {}) {
   const done = { teams: [], read: [], stored: [], drawn: [] }
   const teamLogo = createTeamLogo({
     loadUser: async (id) => PEOPLE[id] ?? null, teamBrand: async (orgId) => { done.teams.push(orgId); return kits[orgId] ?? {} }, classCopy: async ({ slateId }) => ofClass.includes(slateId),
-    read: async (url) => { done.read.push(url); return bytes }, draw: async (_, { density }) => { done.drawn.push(density); return { png: Buffer.from('png'), width: 100, height: 40 } }, look: async () => NOTHING,
+    read: async (url) => { done.read.push(url); return bytes }, draw: async (_, { density }) => { done.drawn.push(density); return { png: Buffer.from('png'), width: 100, height: 40 } }, look: async () => SOLID,
     photos: { limit: { take: () => true }, cleanPicture: async (one) => ({ bytes: one, width: 600, height: 240, type: 'image/png', ext: 'png' }), store: async (one) => { done.stored.push(one); return { url: `https://files.example/u_${one.userId}_1.png` } } }, warn() {}, ...more,
   })
   return { teamLogo, done }
@@ -46,6 +46,16 @@ test('nobody without a team or a logo, no guest and no student gets one, and non
 test('a logo that cannot be read, is too large, or is one photo too many this hour is no logo, and nothing breaks', async () => {
   const none = [{ more: { read: async () => { throw new Error('gone') } } }, { more: { read: async () => null } }, { bytes: Buffer.alloc(8 * 1024 * 1024 + 1) }, { more: { classCopy: async () => { throw new Error('no answer') } } }, { more: { photos: { limit: { take: () => false } } } }]
   for (const one of none) { const { teamLogo, done } = service(one); assert.equal(await teamLogo({ userId: 'ana', slateId: 's' }), null); assert.equal(done.stored.length, 0) }
+})
+test('a file with nothing to see in it is no logo: nothing is kept and nothing is claimed', async () => {
+  const { teamLogo, done } = service({ more: { look: async () => NOTHING } })
+  assert.equal(await teamLogo({ userId: 'ana', slateId: 's' }), null)
+  assert.equal(done.stored.length, 0)
+})
+test('a file too large to be cleaned as it is is drawn smaller, not refused', async () => {
+  const { teamLogo, done } = service({ bytes: Buffer.alloc(9 * 1024 * 1024, 1), more: { smaller: async (bytes) => Buffer.from(`smaller than ${bytes.length}`) } })
+  assert.ok(await teamLogo({ userId: 'ana', slateId: 's' }))
+  assert.match(String(done.stored[0].bytes), /^smaller than 9437184$/)
 })
 test('an SVG is drawn as a picture, as sharp as a photo', async () => {
   for (const svg of ['<svg xmlns="http://www.w3.org/2000/svg" width="100" height="40"/>', '\ufeff<?xml version="1.0"?><svg/>']) {
@@ -74,7 +84,11 @@ test('one with a ground of its own needs nothing, unless there is nothing to see
   assert.deepEqual(lookAt(60, 60, (x, y) => (bars(x, y, 20, 40) ? WHITE : round(x, y, 30, 30, 30) ? GREEN : null)).inks, [])
   assert.deepEqual(lookAt(60, 60, () => GREEN).inks, [])
   assert.deepEqual(lookAt(60, 60, (x, y) => (round(x, y, 30, 30, 30) ? GREEN : null)).inks, [{ color: '#1f7a4d', least: 3 }])
-  assert.deepEqual(lookAt(9, 9, () => null), { cut: null, inks: [] })
+  assert.deepEqual(lookAt(9, 9, () => null), { cut: null, inks: [], nothing: true })
+  // faint all over is still something: read by what there is
+  const faint = lookAt(60, 60, (x, y) => (round(x, y, 30, 30, 20) ? GREEN : null))
+  const data = Uint8Array.from(Array.from({ length: 3600 }, (_, i) => (round(i % 60, Math.floor(i / 60), 30, 30, 20) ? [...GREEN, 90] : [0, 0, 0, 0])).flat())
+  assert.deepEqual(logoLook({ width: 60, height: 60, data }), faint)
 })
 test('its see-through edges are cut off, and a plate has the same room on all four sides', async () => {
   const drawn = [], letters = (x, y) => (x >= 20 && x < 116 && y >= 30 && y < 60 && (x - 20) % 12 < 4 ? WHITE : null)
@@ -106,7 +120,7 @@ function clear(page) {
   assert.ok(isLogo(logoOn(page)) && Math.abs(box.width / box.height - 2.5) < 0.05)
   for (const one of page.parts.filter((o) => wordsOf(o))) assert.ok(!meets(inkOf(one), box), wordsOf(one))
 }
-async function talking({ logo = LOGO, onPlate = null, place = null, crowded = null } = {}) {
+async function talking({ logo = LOGO, onPlate = null, place = null, crowded = null, meanwhile = null } = {}) {
   const text = 'Spring sale at Fern & Fig, March 6, 10 am to 4 pm, 20% off all plants, 210 Main Street', one = wordStarter(await loadStarter('big-words'), 'flyer', startersFit('flyer', text, NOW).said)
   let slate = { options: { id: 's' }, nodes: [] }, read = 0
   const asked = []
@@ -125,7 +139,7 @@ async function talking({ logo = LOGO, onPlate = null, place = null, crowded = nu
       slate.nodes.push({ options: { ...like, id: `more${i}`, name: `more${i}`, textXAlign: 'left', text: beside ? 'it has to stay here' : 'every word of this line has to stay where it is, all the way across', fontSize: box.width / 34, xPos: x, yPos: y, width: box.x + box.width - 8 - x, height: 30 } })
     }
   }
-  const w = world({ nodes: slate.nodes, host: { pageInView: () => id, made: () => ({ make: 'flyer', starter: 'big-words', text, told: '' }), now: () => NOW, logo: async (how) => { read += 1; asked.push(how); return how?.plate ? onPlate : logo } } })
+  const w = world({ nodes: slate.nodes, host: { pageInView: () => id, made: () => ({ make: 'flyer', starter: 'big-words', text, told: '' }), now: () => NOW, logo: async (how) => { read += 1; asked.push(how); if (read === 1) meanwhile?.(w, readPages(w.nodes()).find((page) => page.id === id)); return how?.plate ? onPlate : logo } } })
   return { w, id, asked, read: () => read }
 }
 test('"put our logo on it" puts it on every size at once, and says which one and how to take another', async () => {
@@ -224,6 +238,48 @@ test('in the place a design keeps for a logo, too: on a plate where it would be 
     assert.equal(some.w.nodes().find(({ options }) => options.id === 'logo_place').options.image, plate ? onPlate.url : LOGO.url, `${ink} at ${place}`)
     assert.equal(/on a plate/.test(reply), plate, reply)
   }
+})
+test('a logo somebody put in that place stays, and a locked place is said to be locked', async () => {
+  const has = await talking({ place: 0.85 })
+  has.w.edit('logo_place', { image: 'https://files.example/theirs.png' })
+  assert.match((await has.w.ask('put our logo on it')).reply, /^There is a logo on it already/)
+  assert.equal(has.w.nodes().find(({ options }) => options.id === 'logo_place').options.image, 'https://files.example/theirs.png')
+  const locked = await talking({ place: 0.85 })
+  locked.w.edit('logo_place', { isLocked: true })
+  assert.equal((await locked.w.ask('put our logo on it')).reply, 'The place for your logo is locked, so I left it. Unlock it first.')
+  assert.ok(!locked.w.nodes().some(({ options }) => options.image))
+})
+test('somebody else\'s logo is never ours: they choose its file', async () => {
+  for (const words of ['add the Nike logo', 'add the sponsor logo', 'use their logo', 'put his company logo on it', 'add our sponsor\'s logo', 'put the restaurant\'s logo on it']) {
+    const some = await talking()
+    assert.match((await some.w.ask(words)).reply, /^Choose the picture file/, words)
+    assert.equal(some.read(), 0, words)
+  }
+  for (const words of ['put our logo on it', 'add my logo', 'put the logo on the flyer', 'use our company logo', 'add our school\'s logo', 'add the team\'s logo']) assert.match((await (await talking()).w.ask(words)).reply, /^Your logo is on the /, words)
+})
+test('what changes while the logo is fetched counts: words moved there stay clear, a place locked meanwhile is left', async () => {
+  const first = await talking()
+  await first.w.ask('put our logo on it')
+  const at = boxOf(logoOn(readPages(first.w.nodes()).find((page) => page.id === first.id)))
+  for (const words of ['put our logo on it', 'make the headline smaller and put our logo on it']) {
+    const some = await talking({ meanwhile: (w, page) => w.edit(page.parts.filter((o) => wordsOf(o)).sort((a, b) => a.fontSize - b.fontSize)[0].id, { xPos: at.x, yPos: at.y }) })
+    assert.match((await some.w.ask(words)).reply, /Your logo is on the /)
+    clear(readPages(some.w.nodes()).find((page) => page.id === some.id))
+  }
+  const locked = await talking({ place: 0.85, meanwhile: (w) => w.edit('logo_place', { isLocked: true }) })
+  assert.match((await locked.w.ask('put our logo on it')).reply, /^The place for your logo is locked/)
+  assert.ok(!locked.w.nodes().some(({ options }) => options.image))
+})
+test('a page in a gradient is no plain field: the logo goes on its plate there', () => {
+  const box = { x: 0, y: 0, width: 800, height: 1000 }, fillGradient = { type: 'linear', angle: 90, stops: [{ offset: 0, color: '#ffffff' }, { offset: 1, color: '#111111' }] }
+  const words = { id: 'w', text: 'Spring sale', fontSize: 60, textXAlign: 'left', xPos: 60, yPos: 400, width: 500, height: 90 }, inks = [{ color: '#111111', least: 4.5 }], photo = { url: 'own', width: 300, height: 100, inks }
+  const page = (options) => ({ id: 'p', name: 'Flyer', box, options: { id: 'p', backgroundColor: '#ffffff', ...options }, size: { unit: 'px' }, parts: [words] })
+  const on = (one, more = {}) => logosOn([one], 'p', { ...photo, ...more }, () => ({ x: 0, y: 0 }))
+  assert.equal(on(page({})).places[0].photo.url, 'own')
+  assert.equal(on(page({ fillGradient })).lost, true)
+  assert.equal(on(page({ fillGradient }), { plated: { url: 'plate', ...plateOf(photo, inks), plate: true } }).places[0].photo.url, 'plate')
+  const place = { id: 'l', slot: 'logo', xPos: 60, yPos: 60, width: 200, height: 80 }
+  assert.deepEqual([lostIn(page({}), place, inks), lostIn(page({ fillGradient }), place, inks)], [false, true])
 })
 test('"choose a logo file" is for another one, and without a stored logo they choose a file as before', async () => {
   const some = await talking()

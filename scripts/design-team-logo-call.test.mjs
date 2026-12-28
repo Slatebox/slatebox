@@ -10,10 +10,11 @@ import { meteor } from './meteor-stubs.mjs'
 process.chdir(join(fileURLToPath(new URL('..', import.meta.url)), 'web/app'))
 const PNG = await sharp({ create: { width: 60, height: 24, channels: 4, background: '#2b62b8' } }).png().toBuffer()
 const read = [], stored = []
+let file = PNG
 meteor.mock('server/cloud-lock-meteor', { cloudOn: () => false, paymentsOn: () => false, requireCloudLicense() {} })
 meteor.mock('server/common/fileStore', {
   storedFileBase: () => 'https://files.example', isStoredFileKey: () => true, storedFileKey: (url) => (String(url).startsWith('https://files.example/') ? String(url).slice(22) : null),
-  readStoredObject: async (key, most) => { read.push([key, most]); return PNG }, readStoredFile: async () => null, readDatabaseFile: async () => null,
+  readStoredObject: async (key, most) => { read.push([key, most]); return file }, readStoredFile: async () => null, readDatabaseFile: async () => null,
   newUploadKey: (userId, ext) => `u_${userId}_1.${ext}`, storeFile: async ({ key }) => { stored.push(key); return `https://files.example/${key}` },
   storeSharedFile: async () => null, storeExport: async () => null, storeImage: async () => null, deleteStoredFile: async () => {}, storedFileCdn: () => null, listUploadsOf: async () => [], listUploadFolder: async () => [],
 })
@@ -27,6 +28,7 @@ const slate = (id, more = {}) => db.slates.insertOne({ _id: id, shareId: `share$
 beforeEach(async () => {
   meteor.resetDb()
   read.length = stored.length = 0
+  file = PNG
   on(true)
   for (const [_id, more] of [['ana', { orgId: 'acme' }], ['ben', { orgId: 'other' }], ['guest', { orgId: 'acme', isAnonymous: true }], ['lone', {}]]) await db.users.insertOne({ _id, isAnonymous: false, emails: [], ...more })
   await db.organizationSettings.insertOne({ _id: 'l1', orgId: 'acme', type: 'logo', value: { logoType: 'squareLogo', name: 'acme.png', url: 'https://files.example/acme.png' } })
@@ -39,6 +41,23 @@ test('whoever has the slate open gets their own team\'s logo, a copy that is the
   assert.equal(got.name, 'acme.png')
   assert.match(got.url, /\/u_ana_1\./)
   assert.deepEqual([got.width, got.height, read.map(([key]) => key), stored.length], [60, 24, ['acme.png'], 1])
+})
+test('a kit with only a wide logo gives that one, and the square one goes first', async () => {
+  await db.organizationSettings.insertOne({ _id: 'l3', orgId: 'acme', type: 'logo', value: { logoType: 'primaryLogo', name: 'wide.png', url: 'https://files.example/wide.png' } })
+  assert.equal((await logo('ana')).name, 'acme.png')
+  await db.organizationSettings.updateOne({ _id: 'l1' }, { $set: { deleted: true } })
+  assert.equal((await logo('ana')).name, 'wide.png')
+})
+test('a file with nothing to see in it gives none, and one of more than 8 MB is made smaller', async () => {
+  file = await sharp({ create: { width: 60, height: 24, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer()
+  assert.equal(await logo('ana'), null)
+  assert.equal(stored.length, 0)
+  const side = 1800, noise = Buffer.allocUnsafe(side * side * 3)
+  for (let i = 0, n = 7; i < noise.length; i += 1) { n = (n * 1103515245 + 12345) & 0x7fffffff; noise[i] = n >> 16 }
+  file = await sharp(noise, { raw: { width: side, height: side, channels: 3 } }).png({ compressionLevel: 0 }).toBuffer()
+  assert.ok(file.length > 8 * 1024 * 1024)
+  const got = await logo('ana')
+  assert.deepEqual([got.width, got.height, stored.length], [1200, 1200, 1])
 })
 test('on a plate, where they ask for one: drawn, cleaned and theirs', async () => {
   const got = await meteor.call('canvasConversation.teamLogo', { userId: 'ana' }, 'share1', { plate: true })

@@ -46,19 +46,22 @@ function finePieces(painted, strokes, width, height, thin) {
  * { data: rgba, width, height } → { cut, inks }. cut: the part that is painted, { x, y, width, height } of 1, or null when that is nearly all of it.
  * inks: [{ color, least }], every color that meets the see-through, by its thinnest strokes, and the contrast it needs from the page. (White cut
  * into a green mark is seen on the green.) None for one with a ground of its own, that something is seen on.
+ * nothing: there is nothing to see in it.
  */
 export function logoLook({ data, width, height }) {
   const painted = new Uint8Array(width * height), box = { left: width, top: height, right: -1, bottom: -1 }
-  let much = 0
+  // (one that is faint all over is read by what there is of it)
+  let much = 0, solid = 24
+  for (let i = 3; i < data.length && solid < 128; i += 4) if (data[i] >= 128) solid = 128
   for (let i = 0; i < width * height; i += 1) {
     const a = data[i * 4 + 3], x = i % width, y = Math.floor(i / width)
-    if (a >= 128) { painted[i] = 1; much += 1 }
+    if (a >= solid) { painted[i] = 1; much += 1 }
     if (a >= 24) { box.left = Math.min(box.left, x); box.right = Math.max(box.right, x); box.top = Math.min(box.top, y); box.bottom = Math.max(box.bottom, y) }
   }
-  if (!much) return { cut: null, inks: [] }
+  if (!much) return { cut: null, inks: [], nothing: true }
   const wide = box.right - box.left + 1, high = box.bottom - box.top + 1, cut = wide > width * 0.985 && high > height * 0.985 ? null : { x: box.left / width, y: box.top / height, width: wide / width, height: high / height }
   const fines = finePieces(painted, strokesOf(painted, width, height), width, height, Math.min(wide, high) * 0.3), kinds = new Map()
-  const clear = (x, y) => x < 0 || y < 0 || x >= width || y >= height || data[(y * width + x) * 4 + 3] < 60
+  const clear = (x, y) => x < 0 || y < 0 || x >= width || y >= height || data[(y * width + x) * 4 + 3] < Math.min(60, solid)
   const atTheEdge = (x, y) => [1, 2].some((far) => clear(x - far, y) || clear(x + far, y) || clear(x, y - far) || clear(x, y + far))
   let outline = 0
   for (let i = 0; i < width * height; i += 1) {

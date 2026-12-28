@@ -789,7 +789,9 @@ const ACTS = {
     // the logo in their team's brand kit goes on at once, with which one it is; without one, or for another, they choose a file
     if (input.logo && !input.file && logo === undefined) return { need: 'logo' }
     if (input.logo && !input.file && logo) {
-      if (!place && page.parts.some(isLogo)) return { say: 'There is a logo on it already. Drag it where you want it, or say “choose a logo file” for another.' }
+      const waits = (o) => o.slot === 'logo' && !o.image
+      if (place ? !waits(place) : page.parts.some((o) => isLogo(o) && !waits(o))) return { say: 'There is a logo on it already. Drag it where you want it, or say “choose a logo file” for another.' }
+      if (!place && page.parts.some(waits)) return { say: 'The place for your logo is locked, so I left it. Unlock it first.' }
       const photo = { ...logo, alt: 'Logo' }, there = place && (lostIn(page, place, logo.inks) ? logo.plated : photo)
       const on = place ? { lost: !there, places: [{ boxes: [], into: [place.id], photo: there }], say: `Your logo is on the ${spoken(page.name)}${there?.plate ? ON_A_PLATE : ''}.` } : logosOn(pages, page.id, photo, (box, one) => besidePage(nodes, one, box))
       if (on.lost) return { need: 'logo' }

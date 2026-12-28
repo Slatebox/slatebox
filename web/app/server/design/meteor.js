@@ -18,7 +18,7 @@ import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { addRemovalHooks } from '../removal-hooks.mjs'
 import { createRunStore } from './run-store.mjs'
 import { createDesignRuns } from './runs.mjs'
-import { LOGO_BYTES, createTeamLogo } from './team-logo.mjs'
+import { LOGO_BYTES, LONG, createTeamLogo } from './team-logo.mjs'
 import { OrganizationSettings } from '../../imports/api/common/models'
 import { currentLogo } from '../../imports/api/common/brandSettings.mjs'
 import { LOOK_SIDE } from '../../imports/api/common/design/logo-look.mjs'
@@ -53,11 +53,11 @@ const ask = (step, request, { userId, signal, timeoutMs }) => req({ feature: FEA
 /** The logo in this person's own team's brand kit, as a photo of theirs, or null (team-logo.mjs). */
 export const teamLogo = createTeamLogo({
   loadUser: (id) => Meteor.users.findOneAsync({ _id: id }, { fields: { orgId: 1, isAnonymous: 1, classroom: 1 } }),
-  teamBrand: async (orgId) => ({ logo: currentLogo(await OrganizationSettings.find({ orgId, type: 'logo' }).fetchAsync(), 'squareLogo') }),
+  teamBrand: async (orgId) => { const kept = await OrganizationSettings.find({ orgId, type: 'logo' }).fetchAsync(); return { logo: currentLogo(kept, 'squareLogo') ?? currentLogo(kept, 'primaryLogo') } },
   classCopy: async (of) => Boolean((await classCopyMark(of)).classCopy),
   // (one from before logos were uploaded here is at an address of its own)
   read: async (url) => { const key = storedFileKey(url); return key ? readStoredObject(key, LOGO_BYTES) : (await fetchPublicImage(url, { maxBytes: LOGO_BYTES, timeoutMs: 8000 })).bytes },
-  draw: renderSvgToPng, look: (bytes, who) => drawPicture(bytes, { who, maxSide: LOOK_SIDE, as: 'raw' }), photos: photoStore,
+  draw: renderSvgToPng, smaller: async (bytes, who) => (await drawPicture(bytes, { who, maxSide: LONG, as: 'png' })).data, look: (bytes, who) => drawPicture(bytes, { who, maxSide: LOOK_SIDE, as: 'raw' }), photos: photoStore,
 })
 
 const runs = createDesignRuns({

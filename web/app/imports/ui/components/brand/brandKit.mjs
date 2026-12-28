@@ -32,7 +32,7 @@ export const LOGO_TYPES = Object.freeze([
   {
     key: 'primaryLogo',
     name: 'Wide logo',
-    use: 'Kept with your kit. Slatebox does not show it anywhere yet.',
+    use: 'Put on a design when someone asks for your logo and your kit has no square one.',
     used: false,
   },
 ])
@@ -402,7 +402,7 @@ export const NOT_YET = Object.freeze([
   'Presentation styles chosen in the Present composer (they use their own look, not your colors or fonts).',
   'Share images: a public slate\'s link shows a picture of the slate; without one it shows the Slatebox logo, not yours.',
   'Picture and PDF exports of a slate.',
-  'Your wide logo.',
+  'Your wide logo, wherever your square one is used.',
 ])
 
 // ── The preview's sample slate ─────────────────────────────────────────────────────────────────
