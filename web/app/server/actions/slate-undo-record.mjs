@@ -53,8 +53,14 @@ function connectorsById(slate) {
 
 // Settings the contract stores but does not read back, read here: the canvas background (as
 // update_slate takes it; none is unreadable), the style a slate wears and the record of the infographic
-// made on it last (none is null, which update_slate takes as "take it off").
+// made on it last (none is null, which update_slate takes as "take it off"). The plain ones read as they are stored; one that was
+// not set reads as unchanged. (The line color and mind map mode are not read: writing one back would redraw lines and notes the edit left alone.)
 const READ_HERE = {
+  name: (slate) => slate?.options?.name ?? undefined,
+  description: (slate) => slate?.options?.description ?? undefined,
+  autoResizeNodesBasedOnText: (slate) => slate?.options?.autoResizeNodesBasedOnText ?? undefined,
+  showGrid: (slate) => slate?.options?.viewPort?.showGrid ?? undefined,
+  snapToObjects: (slate) => slate?.options?.viewPort?.snapToObjects ?? undefined,
   background: (slate) => backgroundOf(slate?.options?.containerStyle) ?? undefined,
   style: (slate) => withoutStyleMark(slate?.options?.style) ?? null,
   space3d: space3dOf,

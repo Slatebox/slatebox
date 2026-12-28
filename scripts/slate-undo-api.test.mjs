@@ -124,6 +124,21 @@ test("a caller's undo puts back what their edit changed, saved as an edit; redo 
   assert.equal(none.body.code ?? none.body.error?.code ?? none.body.type?.split("/").pop(), "nothing_to_redo");
 });
 
+test("a name, a description and the grid go back too, unless somebody changed one since", async (t) => {
+  const env = await seeded(t);
+  const settings = async () => { const { options } = await env.slates.findOne({ _id: "s1" }); return [options.name, options.description, options.viewPort?.showGrid]; };
+  await env.slates.updateOne({ _id: "s1" }, { $set: { "options.viewPort": { showGrid: false } } });
+  await edit(env, "owner", { kind: "update_slate", changes: { name: "Renamed", description: "Why", showGrid: true } });
+  const first = await undo(env, "owner");
+  assert.equal(first.status, 200, JSON.stringify(first.body));
+  assert.deepEqual([await settings(), first.body.left], [["Plan", "", false], []]);
+  assert.equal((await redo(env, "owner")).status, 200);
+  assert.deepEqual(await settings(), ["Renamed", "Why", true]);
+  await env.slates.updateOne({ _id: "s1" }, { $set: { "options.name": "By a teammate" } });
+  const second = await undo(env, "owner");
+  assert.deepEqual([await settings(), second.body.left.map((one) => one.id)], [["By a teammate", "", false], ["name"]]);
+});
+
 test("a deleted note that showed another site's picture comes back with it, and the notes deleted with it come back too", async (t) => {
   const env = await seeded(t);
   env.deps.photoAllowed = (url) => url.startsWith("https://files.slatebox.test/");
