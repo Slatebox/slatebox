@@ -16,7 +16,7 @@ await import('../web/app/server/methods/slates.js')
 const { checkCopies } = await import('../web/app/server/learn/check-copy-meteor.js')
 const { slateShareImage, slateShareText } = await import('../web/app/server/common/share-image.mjs')
 const { createPictureLook } = await import('../web/app/server/common/picture-look.mjs')
-const { quizzesOn } = await import('../web/app/server/common/past-quizzes.mjs')
+const { createPictureQuizzes, quizzesOn } = await import('../web/app/server/common/past-quizzes.mjs')
 const { db } = meteor, STORE = 'https://files.x.example', of = (id, at = 1766900000000) => `${STORE}/2026/12/${id}_${at}.png`
 
 const quiz = STATION_BUILDERS.rank({ prompt: 'x', title: 'What comes first?', kind: 'rank', items: ['Sow', 'Reap', 'Mill'], answer: ['Sow', 'Reap', 'Mill'] }).model
@@ -55,6 +55,25 @@ test('a picture that says nothing of it: worked out once, from what is stored, a
   // (asked once: what is stored since does not change it, and is not read again)
   await db.learnAttempts.insertOne({ _id: 'b', slateId: 'never', boardId: 'main', learner: 'x' })
   assert.ok(PICTURE.test(await given('never')))
+})
+
+test('a long list asks about a few old pictures at a time, and one that could not be read in time rests', async () => {
+  let now = 0, most = 0, reads = 0, time = 0, fails = false
+  const slow = async () => { now += 1; reads += 1; most = Math.max(most, now); await new Promise((done) => { setTimeout(done, 5) }); now -= 1; if (fails) throw new Error('time limit'); return [] }
+  const kept = new Map()
+  const make = (more) => createPictureQuizzes({ slates: { findOne: async ({ _id }) => slate(_id), updateOne: async ({ _id }, { $set }) => { kept.set(_id, $set.pictureQuizzes) } }, attempts: { distinct: slow }, events: { distinct: async () => [] }, versions: { findOne: async () => null }, now: () => time, ...more })
+  const all = Array.from({ length: 60 }, (_, n) => slate(`s${n}`)), quizzes = make()
+  assert.deepEqual([...new Set((await Promise.all(all.map(quizzes))).map(String))], [''], 'each is answered')
+  assert.deepEqual([most, reads, kept.size], [8, 60, 60])
+  // (the last in a long line waits no longer than a question may take: no picture this time, and the next look asks)
+  const short = make({ maxTimeMS: 8, most: 1 }), told = await Promise.all(all.slice(0, 9).map(short))
+  assert.ok(told.some((one) => one[0] === 'unknown') && told.some((one) => !one.length))
+  assert.deepEqual(await short(all[8]), [])
+  fails = true; reads = 0
+  for (let n = 0; n < 5; n += 1) assert.deepEqual(await quizzes(slate('big')), ['unknown'])
+  assert.equal(reads, 1)
+  fails = false; time += 10 * 60 * 1000
+  assert.deepEqual(await quizzes(slate('big')), [])
 })
 
 // (a drawer that takes `ms`, and counts how many are at work at once)

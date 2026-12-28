@@ -9,6 +9,12 @@ import { createCheckCopies } from './check-copy.mjs'
 import { createLearnAttempts } from './attempts.mjs'
 
 const collection = (name) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection(name)
+// (one for this server: it keeps count of what it asks at a time)
+let pictures = null
+const pictureQuizzes = (slate) => {
+  pictures ??= createPictureQuizzes({ slates: Slates.rawCollection(), attempts: collection('learnAttempts'), events: collection('slateEvents'), versions: SlateSnapshots.rawCollection() })
+  return pictures(slate)
+}
 const FIELDS = { projection: { rootId: 1, 'course.path': 1 } }
 
 export const checkCopies = createCheckCopies({
@@ -17,6 +23,6 @@ export const checkCopies = createCheckCopies({
     return !found || !found.rootId || found.rootId === found._id ? found : Projects.rawCollection().findOne({ _id: found.rootId }, FIELDS)
   },
   attempts: { mine: (...asked) => createLearnAttempts({ collection: collection('learnAttempts') }).mine(...asked) },
-  pictureQuizzes: (slate) => createPictureQuizzes({ slates: Slates.rawCollection(), attempts: collection('learnAttempts'), events: collection('slateEvents'), versions: SlateSnapshots.rawCollection() })(slate),
+  pictureQuizzes,
   principalOf: (user) => principalFromUser(user, API_TOKEN_SCOPES),
 })

@@ -322,15 +322,35 @@ const withoutNotes = (row) => { if (!row.speakerNotes?.length) return row; const
 
 /** The boards whose notes a presentation shows: for one from before it kept its quizzes (quizzesOn). A question's own board (asked-boards.mjs) counts as its quiz's. */
 function boardsIn(row) {
-  const ids = [...(Array.isArray(row.viewpoints) ? row.viewpoints : []).flatMap((step) => idsOf(step?.nodeIds)), ...notesIn(read(row.presentationData)).map(({ nodeId }) => String(nodeId)), ...[...String(row.svg ?? '').matchAll(/data-node-id="([^"]*)"/g)].map(([, id]) => id)]
-  const boards = ids.map((id) => /^(?:b(\d+):)?(?:lane|card)-/.exec(id)).filter(Boolean).map(([, n = 1]) => (n < 1000 ? Number(n) : Math.floor(n / 1000)))
-  return [...new Set(boards)].map((n) => (n === 1 ? 'main' : `b${n}`))
+  const boards = notesShown(row).map((id) => boardOf(id)).filter(Boolean)
+  return [...new Set(boards)]
 }
-/** Whether a presentation was made while a quiz stood on the slate that is none there now, or gone. One that kept no word of it: whether a board it shows is gone. */
+/** The ids of every note a presentation names: in its steps, its layout and its drawing. */
+function notesShown(row) {
+  return [...(Array.isArray(row.viewpoints) ? row.viewpoints : []).flatMap((step) => idsOf(step?.nodeIds)), ...notesIn(read(row.presentationData)).map(({ nodeId }) => String(nodeId)), ...[...String(row.svg ?? '').matchAll(/data-node-id="([^"]*)"/g)].map(([, id]) => id)]
+}
+/** The board a note is a column or card of, or null. */
+function boardOf(id) {
+  const [note, n = 1] = /^(?:b(\d+):)?(?:lane|card)-/.exec(id) ?? []
+  if (!note) return null
+  const at = n < 1000 ? Number(n) : Math.floor(n / 1000)
+  return at === 1 ? 'main' : `b${at}`
+}
+// the columns of a question (course-stations.mjs, quiz.mjs), and a card's own id
+const ASKED_IN = /^(?:b\d+:)?lane-(?:tray|rank-tray|ranked|answers|line|c\d+)$/, CARD = /^(?:b\d+:)?card-(.+)$/
+/** The boards a presentation shows as questions, with none of the cards it shows on them now: another board has taken their place. */
+function replacedIn(row, slate) {
+  const shown = notesShown(row), now = new Map(slateBoards(slate).map(({ id, model }) => [id, new Set((model.workshop?.cards ?? []).map((card) => String(card.id)))]))
+  return [...new Set(shown.filter((id) => ASKED_IN.test(id)).map(boardOf))].some((board) => {
+    const cards = shown.filter((id) => boardOf(id) === board).map((id) => CARD.exec(id)?.[1]).filter(Boolean)
+    return cards.length > 0 && !cards.some((id) => now.get(board)?.has(id))
+  })
+}
+/** Whether a presentation was made while a quiz stood on the slate that is none there now, or gone. One that kept no word of it: whether a board it shows is gone, or questions it shows. */
 export function deckOfPast(row, slate) {
   if (Array.isArray(row?.quizzes)) return madeOfPast(row.quizzes, slate)
   const there = new Set(slateBoards(slate).map(({ id }) => id))
-  return Boolean(row) && boardsIn(row).some((id) => !there.has(id))
+  return Boolean(row) && (boardsIn(row).some((id) => !there.has(id)) || replacedIn(row, slate))
 }
 /** Such a presentation: the slate as it is now, as Slatebox presents it by itself. */
 function presentedNow(row, stored) {

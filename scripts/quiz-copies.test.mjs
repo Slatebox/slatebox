@@ -289,6 +289,20 @@ test('a presentation made while a quiz stood on the slate plays the slate as it 
     }
   }
 })
+test('a presentation from before, of a quiz whose board another board took since: it plays the slate as it is now; any other board\'s stays', () => {
+  const { slate, row } = byPresent(move(ranking(0).untouched, 'sow', 'ranked'), true, 'The harbor')
+  const team = { version: 1, title: 'Retro', lanes: [{ id: 'good', label: 'Went well' }], cards: [{ id: 'k1', label: 'Shipped it', laneId: 'good' }] }
+  const taken = (workshop) => ({ ...slate, creative: { ...slate.creative, model: { ...slate.creative.model, workshop } } })
+  const shown = deckForReader(row, taken(team))
+  assert.equal(shown.svg, undefined)
+  for (const { label } of ranking(0).untouched.cards) assert.ok(!JSON.stringify(shown).includes(label), label)
+  // the quiz with one more question, or a card of it still there, is the same quiz: it is shown as everybody starts it
+  assert.ok(JSON.stringify(deckForReader(row, started(slate))).includes('Sow'))
+  // a retro whose every card was written anew keeps the presentation of last month's
+  const retro = { _id: 'r', slateShareId: 'mill', name: 'Retro', viewpoints: [{ layout: 'group', nodeIds: ['lane-good', 'card-k1'], narrative: 'March' }], svg: '<svg><g data-node-id="lane-good"></g><g data-node-id="card-k1"></g></svg>' }
+  const april = taken({ ...team, cards: [{ id: 'k9', label: 'New hire', laneId: 'good' }] })
+  assert.equal(deckForReader(retro, april), retro)
+})
 test('a presentation of a board without a right answer stays as it was published when the board is taken off; so does one published after the quiz was gone', () => {
   const { slate, row } = byPresent(ranking(3).untouched, true)
   const team = { ...row, quizzes: [] }
