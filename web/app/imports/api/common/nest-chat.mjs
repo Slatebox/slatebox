@@ -172,8 +172,14 @@ function nestSentence(board, text, actor) {
   if ((m = /^start\s+a\s+(?:new\s+)?pile\s+(?:called\s+|named\s+)?(.+?)\s+with\s+(.+)$/i.exec(text)) && card(m[2])) {
     return { edits: [{ kind: 'start_pile', card: { id: card(m[2]).id }, label: m[1].trim() }] }
   }
-  if ((m = /^(?:move|put|drag)\s+(.+?)\s+(?:to|into|under|onto|in)\s+(?:the\s+)?(.+?)$/i.exec(text)) && card(m[1])) {
-    const what = card(m[1]), target = card(m[2]) ?? lane(m[2])
+  // Where a card's name ends. It may hold "to" or "in" itself ("Move The warning went to an old inbox under Slow rollback"), and part
+  // of a name is a name too ("The warning went"): of the breaks with a card before them, the one that says the names most fully.
+  const near = (name, among) => Math.min(among.rank(name), among.rank(name.replace(/^the\s+/i, '')), 9)
+  const fullest = (breaks, after = () => 0) => breaks.map(one => [near(one[0], refs.cards) + after(one[1]), one]).sort(([a], [b]) => a - b)[0]?.[1] ?? []
+  const place = ending => card(ending) ?? lane(ending) ?? card(ending.replace(/^the\s+/i, '')) ?? lane(ending.replace(/^the\s+/i, ''))
+  if ((m = /^(?:move|put|drag)\s+(.+)$/i.exec(text))) {
+    const [named, ending] = fullest(cuts(m[1], 'to|into|under|onto|in').filter(([before, after]) => card(before) && place(after)), after => Math.min(near(after, refs.cards), near(after, refs.lanes)))
+    const what = named && card(named), target = named && place(ending)
     if (target) return { edits: [{ kind: 'nest_card', card: { id: what.id }, ...(target.laneId ? { under: { id: target.id } } : { lane: { id: target.id } }) }] }
   }
   if ((m = /^add\s+(?:an?\s+)?([a-z][a-z ]{0,23}?)\s+(?:called|named)\s+(.+)$/i.exec(text))) {
@@ -181,7 +187,6 @@ function nestSentence(board, text, actor) {
     // The name may hold "to" or "in" itself ("an objective called Raise trial conversion to 25% to Goals"): the first
     // ending that names a card or a lane is the place (growth tick 27). None: the whole is the name, unless it says
     // "under" something that is not here.
-    const place = ending => card(ending.replace(/^the\s+/i, '')) ?? lane(ending.replace(/^the\s+/i, ''))
     const [head, tail] = cuts(m[2], 'to|under|in|into').find(([, ending]) => place(ending)) ?? []
     const target = tail ? place(tail) : null
     if (!target && /\s+under\s+/i.test(m[2])) return null
@@ -203,7 +208,10 @@ function nestSentence(board, text, actor) {
   if ((m = /^make\s+(.+?)\s+(?:an?|the)\s+([a-z][a-z ]{0,23})$/i.exec(text)) && card(m[1])) {
     return { edits: [{ kind: 'set_role', card: { id: card(m[1]).id }, role: roleNamed(board, m[2]) ?? m[2].trim().toLowerCase() }] }
   }
-  if ((m = /^rename\s+(.+?)\s+to\s+(.+)$/i.exec(text)) && card(m[1])) return { edits: [{ kind: 'rename_card', card: { id: card(m[1]).id }, label: m[2].trim() }] }
+  if ((m = /^rename\s+(.+)$/i.exec(text))) {
+    const [named, label] = fullest(cuts(m[1], 'to').filter(([before]) => card(before)))
+    if (named) return { edits: [{ kind: 'rename_card', card: { id: card(named).id }, label: label.trim() }] }
+  }
   if ((m = /^(?:remove|delete|drop)\s+(.+)$/i.exec(text)) && card(m[1])) return { edits: [{ kind: 'remove_card', card: { id: card(m[1]).id } }] }
   // A rule this board can't say yet: the honest answer, with the nearest rule it can make (never a silent no-op).
   if (/\b(?:can(?:'|’)?t|cannot|only|must|never|at\s+most|no\s+more\s+than|always|may\s+not|skip)\b/i.test(text)) {

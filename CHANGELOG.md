@@ -74,6 +74,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Fifteen smart components show a real piece of work.** Team board, Retro, Quick poll, Confidence scale, Predict, Reflect, Sort, Estimate,
   Spectrum, Assemble the flow, Now next later, Must should could, Triage, Rank and Decision path each show one team half way through
   something real, in the library, on its card and in the copy you open. The sentences beside them are about that very board. A new board you add yourself starts as short as before.
+- **A card whose own name says "to" or "in" can be moved and renamed by saying it.** On a tree, "Move The warning went to an old inbox under
+  Slow rollback" was refused because it was read as a move to a column; the card is now known by its whole name.
 - **New boards look finished from the start.** On a new board the column headings are as wide as their columns, with the number of
   cards beside the name. Cards sit on paper in their column's own color with an edge you see at a glance, all in one typeface. On a
   launch plan a task too short for its name carries the name beside it. A full column's count stands out dark, and a timeline, an

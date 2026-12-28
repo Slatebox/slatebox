@@ -219,3 +219,17 @@ test('every phrase offered on a nested board is kept by the server’s whole sav
   const capped = { ...bad, behaviour: { ...board.behaviour, rules: board.behaviour.rules.map(rule => rule.kind === 'children' ? { ...rule, max: 3 } : rule) } }
   assert.equal(replaceWorkshop(board, capped, { revision: 1, current: 1, userId: 'u1', actor: tim }).refused.reason, 'The rules are fine, the rest is not: Solutions sit under an opportunity. Nothing was saved.')
 })
+
+test('a card whose own name says “to” or “in” is moved and renamed by its whole name', () => {
+  const made = validateWorkshop(samples['incident-review']())
+  const names = { 'alert-inbox': 'The warning went to an old inbox', 'script-rollback': 'One command to go back', rollback: '3 in 10 servers went back' }
+  const board = validateWorkshop({ ...made, cards: made.cards.map(card => ({ ...card, label: names[card.id] ?? card.label })) })
+  const after = (text, id) => { const { workshop } = proposeLaneReply(board, text, null, null); assert.ok(workshop, text); return workshop.cards.find(card => card.id === id) }
+  assert.equal(after('Move The warning went to an old inbox under 3 in 10 servers went back', 'alert-inbox').parentId, 'rollback')
+  assert.equal(after('Put One command to go back under the Expired certificate', 'script-rollback').parentId, 'certificate')
+  assert.equal(after('Move 3 in 10 servers went back under The warning went to an old inbox', 'rollback').parentId, 'alert-inbox')
+  assert.equal(after('Move One command to go back to Not placed yet', 'script-rollback').laneId, 'parked')
+  assert.equal(after('Rename The warning went to an old inbox to Nobody read the warning', 'alert-inbox').label, 'Nobody read the warning')
+  // part of a name still names the card
+  assert.equal(after('Move The warning under 3 in 10 servers went back', 'alert-inbox').parentId, 'rollback')
+})
