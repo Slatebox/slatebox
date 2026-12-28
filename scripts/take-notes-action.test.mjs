@@ -141,6 +141,31 @@ test('words of a class carry its mark onto the slate they come to, before they a
   assert.deepEqual([paused.failed?.code, paused.set], ['agents_paused', []])
 })
 
+test('an agent copies fifty at a time and hears it in plain words; a slate that takes nothing in is not marked', async (t) => {
+  const { take, there, w } = two(t, ({ from }) => { from.nodes = Array.from({ length: 60 }, (_, i) => note(`n${i}`, (i % 10) * 200, Math.floor(i / 10) * 200, {}, i === 1 ? [line('l', 'n1', 'n2')] : [])) }), marked = []
+  w.deps.classCopyMark = async ({ slateId }) => (slateId === w.slate('demo')._id ? { classCopy: true, classCopyFrom: ['class-x'] } : {})
+  w.deps.markClassCopy = async (...given) => { marked.push(given) }
+  w.deps.authorizeTokenForSlate = async (token, shareId) => ({ slate: w.slate(shareId), authorized: true })
+  const agent = await w.principalFor(['slates:read', 'slates:write'])
+  await letEditDirectly(w, agent, 'launch')
+  const ids = (from, to) => Array.from({ length: to - from }, (_, i) => `n${from + i}`)
+  await assert.rejects(take(ids(0, 60), {}, agent), { status: 400, code: 'too_many_at_once', message: /50 notes at a time.*60 notes and 1 line: copy them in parts/ })
+  await assert.rejects(take(ids(0, 50), {}, agent), { code: 'too_many_at_once', message: /50 notes and 1 line/ })
+  assert.deepEqual([marked, there().length], [[], 1])
+  await take(ids(0, 49), {}, agent)
+  await take(ids(49, 60), {}, agent)
+  assert.deepEqual([marked.length, there().length], [2, 61])
+  // a person's go at once
+  await take(ids(0, 60))
+  assert.deepEqual([marked.length, there().length], [3, 121])
+  // the slate can't take them: it stays as it was, unmarked
+  const { check } = w.deps.saveCore
+  w.deps.saveCore = { ...w.deps.saveCore, check: async () => { throw problem(413, 'slate_too_large', 'This slate is full.') } }
+  await assert.rejects(take(['n1']), { code: 'slate_too_large' })
+  assert.deepEqual([marked.length, there().length], [3, 121])
+  w.deps.saveCore = { ...w.deps.saveCore, check }
+})
+
 test('a card of a board arrives as a plain note, and that is said', async (t) => {
   const { take, there, w } = two(t, ({ from }) => { from.creative = { revision: 0, model: { kind: 'workshop', version: 1, workshop: createBudgetWorkshop() } } })
   const card = slatePreview(w.slate('demo')).nodes.find(({ options }) => /card/.test(options.id) && options.text)

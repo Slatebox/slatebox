@@ -15,9 +15,13 @@
 // What a board still hides from this person (a quiz's answer before it is shown) is not theirs to copy: it is in neither form
 // of the clipboard, by the canvas's own rule (common/unseenNotes.mjs).
 //
+// Notes of another slate wait for the server (`arrive`): what it keeps of the slate they are from (a class's) goes onto this one
+// before a note is drawn here. It looks that up itself; the clipboard says only which slate. What another program or browser
+// passes on as plain words names no slate, and nothing is said of it.
+//
 // No Meteor and no React: scripts/notes-clipboard-browser.mjs runs it on the real engine.
 import {
-  alsoWaiting, boxOfNotes, clipboardOf, copiedLine, movedTo, NOTHING_TO_COPY, NOTHING_TO_PASTE, packedIn, packNotes, PART_OF_A_BOARD, pastedLine, readNotes, TOO_MUCH_TO_COPY,
+  alsoWaiting, boxOfNotes, clipboardOf, copiedLine, movedTo, NOTHING_TO_COPY, NOTHING_TO_PASTE, notReadLine, packedIn, packNotes, PART_OF_A_BOARD, pastedLine, readNotes, TOO_MUCH_TO_COPY,
 } from '../../../api/common/notes-clipboard.mjs'
 import { waitingWords } from '../../../api/common/waiting-words.mjs'
 import { hiddenNotes } from '../../common/hiddenNotes.mjs'
@@ -26,6 +30,8 @@ import { CLIPBOARD_EVENT, COPIED_KEY } from './clipboardBus.js'
 
 export const MAY_NOT_COPY = 'The notes of this slate can\'t be copied by someone who only views it.'
 export const MAY_NOT_PASTE = 'You may only view this slate, so nothing can be pasted here.'
+export const NOT_NOW = 'Notes of another slate need a connection to Slatebox, and it can\'t be reached just now. Paste them again in a moment.'
+const ANSWER_WITHIN = 20_000
 
 // Who else owns a key or a paste: a field, and what opens over the canvas. (A button beside the canvas does not.)
 const NOT_THE_CANVAS = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [aria-modal="true"], [role="menu"], [role="listbox"]'
@@ -77,7 +83,9 @@ export function selectedNotes(engine) {
   return { selected: selected.length, notes, lines, cards, kept, waiting: nodes.filter((node) => hides.has(node.id)).length }
 }
 
-export function createNotesClipboard({ engine, may, say = () => {}, designParts = async () => {}, knowsFonts = async () => true, target = engine.element.ownerDocument, view = target.defaultView }) {
+// slateId: this slate's id. arrive(from): tells the server that notes of that slate are about to come onto this one, and ends when it has
+// done its part; one that fails keeps them off.
+export function createNotesClipboard({ engine, may, slateId = null, arrive = async () => {}, answerWithin = ANSWER_WITHIN, say = () => {}, designParts = async () => {}, knowsFonts = async () => true, target = engine.element.ownerDocument, view = target.defaultView }) {
   let pointer = null // where the mouse is over this canvas
   let waiting = null
   let pastes = { of: null, at: null, count: 0 }
@@ -90,7 +98,7 @@ export function createNotesClipboard({ engine, may, say = () => {}, designParts 
   function take() {
     if (!may().copy) { say(MAY_NOT_COPY); return null }
     const { notes, lines, cards, kept, waiting: hidden } = selectedNotes(engine)
-    const packet = packNotes({ notes, lines, cards: cards.size })
+    const packet = packNotes({ notes, lines, cards: cards.size, from: slateId })
     if (!packet) { say(kept ? `${waitingWords(kept)[0]}.` : engine.getSelectedNodes().every((node) => !node.options.isComment) ? PART_OF_A_BOARD : NOTHING_TO_COPY); return null }
     const made = clipboardOf(packet)
     if (!made) { say(TOO_MUCH_TO_COPY, 'warning'); return null }
@@ -116,10 +124,22 @@ export function createNotesClipboard({ engine, may, say = () => {}, designParts 
   const inView = (box) => { const seen = engine.canvas.viewbox(); return box.x < seen.x + seen.width && box.x + box.width > seen.x && box.y < seen.y + seen.height && box.y + box.height > seen.y }
   const middle = () => { const seen = engine.canvas.viewbox(); return { x: seen.x + seen.width / 2, y: seen.y + seen.height / 2 } }
 
+  async function told(from) {
+    let late
+    try {
+      await Promise.race([arrive(from), new Promise((_, no) => { late = view.setTimeout(() => no(new Error('no answer')), answerWithin) })])
+      return true
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.warn('The notes wait for the server', error?.reason ?? error?.message ?? error)
+      return false
+    } finally { view.clearTimeout(late) }
+  }
+
   async function put(packed, { atPointer = true } = {}) {
     const trusted = last?.packed === packed || (Boolean(remembered()) && (await digest(packed)) === remembered())
     const got = readNotes(packed, { trusted, origin: view.location.origin })
-    if (!got) return false
+    if (!got) { say(notReadLine(packed), 'warning'); return }
     const here = last?.packed === packed && last.engine.deref() === engine
     let notes = got.notes
     if (here) notes = notes.map((note) => (last.whole.has(note.id) ? { ...last.whole.get(note.id), x: note.x, y: note.y, id: note.id, groupId: note.groupId, ...(note.pageId && { pageId: note.pageId }), ...(note.pageSet && { pageSet: note.pageSet }) } : note))
@@ -128,9 +148,10 @@ export function createNotesClipboard({ engine, may, say = () => {}, designParts 
     pastes = pastes.of === packed && pastes.at === spot ? { ...pastes, count: pastes.count + 1 } : { of: packed, at: spot, count: 1 }
     if (!beside) notes = movedTo(notes, at ? engine.clientToWorld(at) : middle())
     const designs = notes.some((note) => note.page || note.pageId || note.set)
-    await Promise.all([knowsFonts({ notes }).catch(() => false), designs && designParts()])
+    const [arrived] = await Promise.all([here || !got.from || got.from === slateId || told(got.from), knowsFonts({ notes }).catch(() => false), designs && designParts()])
+    if (!arrived) { say(NOT_NOW, 'warning'); return }
     // (what may be done here can have changed while a part was fetched)
-    if (!may().paste || engine.isReadOnly?.() || engine.isCommentOnly?.()) { say(MAY_NOT_PASTE); return true }
+    if (!may().paste || engine.isReadOnly?.() || engine.isCommentOnly?.()) { say(MAY_NOT_PASTE); return }
     const history = engine.undoRedo
     history?.beginGesture?.()
     let made = []
@@ -145,7 +166,6 @@ export function createNotesClipboard({ engine, may, say = () => {}, designParts 
     }
     const words = here ? '' : pastedLine(got)
     if (words) say(words)
-    return true
   }
   // One after another: a second paste waits for the first, so each is a step of its own.
   let line = Promise.resolve()
@@ -153,7 +173,6 @@ export function createNotesClipboard({ engine, may, say = () => {}, designParts 
     // eslint-disable-next-line no-console
     console.error('The notes could not be pasted', error)
     say('The notes could not be pasted. Try again.', 'error')
-    return true
   }))
 
   const onKey = (event) => {
@@ -206,7 +225,8 @@ export function createNotesClipboard({ engine, may, say = () => {}, designParts 
       for (const item of await view.navigator.clipboard.read()) if (item.types.includes('text/html')) packed ??= packedIn(await (await item.getType('text/html')).text())
     } catch { /* not allowed, or not there: the notes copied last on this page */ }
     packed ??= last?.packed ?? null
-    if (!packed || !(await paste(packed, { atPointer: false }))) say(NOTHING_TO_PASTE)
+    if (packed) await paste(packed, { atPointer: false })
+    else say(NOTHING_TO_PASTE)
   }
   const onMove = (event) => { pointer = event.pointerType === 'touch' ? null : { x: event.clientX, y: event.clientY } }
   const onLeave = () => { pointer = null }

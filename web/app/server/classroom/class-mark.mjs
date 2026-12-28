@@ -28,6 +28,39 @@ export function markWith(own, taken) {
 }
 
 /**
+ * Writes a mark on a slate (slates: the collection): unknown never stands in for a class slate's. from: of which classes, where all
+ * of them are known, or null. They are added to the ones it has by then: two people may bring words of two classes at one moment,
+ * and one the slate has without a name stays without.
+ */
+export async function writeMark(slates, slateId, classCopy = true, from = null) {
+  const unnamed = { $set: { classCopy }, $unset: { classCopyFrom: '' } }
+  if (classCopy !== true) return slates.updateOne({ _id: slateId, classCopy: { $ne: true } }, unnamed)
+  if (!from) return slates.updateOne({ _id: slateId }, unnamed)
+  // (a slate goes from no mark to unknown to a class's, never back: each is asked for in that order, so none slips through between)
+  const steps = [
+    [{ classCopy: { $nin: [true, 'unsure'] } }, { $set: { classCopy, classCopyFrom: from } }],
+    [{ classCopy: 'unsure' }, unnamed],
+    [{ classCopy: true, classCopyFrom: { $exists: true } }, { $addToSet: { classCopyFrom: { $each: from } } }],
+  ]
+  for (const [is, change] of steps) {
+    // eslint-disable-next-line no-await-in-loop
+    const done = await slates.updateOne({ _id: slateId, ...is }, change)
+    if (done.matchedCount) return done
+  }
+  return null
+}
+
+/**
+ * Notes of one slate are about to come onto another (their ids): it carries what those carry before they are on it.
+ * copyMark, mark: outside-search-meteor.js classCopyMark, markClassCopy. One that can't be read just now throws, and nothing comes.
+ */
+export async function carryMark({ from, to, copyMark, mark }) {
+  const taken = await copyMark?.({ slateId: from })
+  const both = taken?.classCopy ? markWith(await copyMark({ slateId: to }), taken) : null
+  if (both) await mark(to, both.classCopy, both.from)
+}
+
+/**
  * What a copy of a library item carries: what the item says of itself; for one saved before items said it, what its slate says
  * (markOf({ shareId }) → { classCopy }), and with no slate to ask it is unknown. Slatebox's own hold nobody's words.
  */

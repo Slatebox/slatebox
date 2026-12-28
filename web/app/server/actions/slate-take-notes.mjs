@@ -17,7 +17,7 @@ import { slateListEntry } from './slate-list.mjs'
 import { editableSlate, refuseOwnDrawing } from './slate-import-core.mjs'
 import { applyToCanvas, canvasEdit, refuseWhilePaused } from './slate-operations.mjs'
 import { stepPlan, undoRecord } from './slate-undo-record.mjs'
-import { markWith } from '../classroom/class-mark.mjs'
+import { carryMark } from '../classroom/class-mark.mjs'
 import { waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
 import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
@@ -25,6 +25,8 @@ import { importOrigin } from '../../imports/api/common/mermaid/index.mjs'
 import { alsoWaiting, CLIPBOARD_LIMITS, clipboardOf, NOTHING_TO_COPY, packNotes, pastedLine, readNotes, storedCopies, TOO_MUCH_TO_COPY } from '../../imports/api/common/notes-clipboard.mjs'
 
 const SHOWN = 6
+// what an agent's edit holds: a note is one step of it, and a line is one
+const AGENT_AT_ONCE = 50
 const plain = (name) => String(name ?? '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
 
 export const notesTo = defineAction({
@@ -71,7 +73,7 @@ const linesAmong = (nodes, ids) => nodes.flatMap((node) => (node.relationships?.
 export const takeNotes = defineAction({
   id: 'slates.takeNotes',
   title: 'Copy notes to another slate',
-  description: 'Copy notes of one slate, with the lines between them, onto another slate you may edit, in free space beside what is there. You need the rights to copy the slate they are on (slates.copy). They keep their looks, drawings, groups and depth; comments, votes and answers stay behind, and a card of a board arrives as a plain note.',
+  description: 'Copy notes of one slate, with the lines between them, onto another slate you may edit, in free space beside what is there. You need the rights to copy the slate they are on (slates.copy). They keep their looks, drawings, groups and depth; comments, votes and answers stay behind, and a card of a board arrives as a plain note. An agent copies 50 notes at a time, and a line between two of them counts as one more.',
   toolset: 'slates',
   heldTool: true,
   words: 'copy paste notes shapes selection bring over reuse from another slate to another board between slates',
@@ -130,16 +132,23 @@ export const takeNotes = defineAction({
     }
     const message = `${got.notes.length === 1 ? 'A note' : `${got.notes.length} notes`} copied here.`, userMessage = 'Copy notes to another slate', expectedRevision = target.revision ?? 0
     const answer = { shareId: target.shareId, name: target.options?.name || '', count: got.notes.length, said: [pastedLine(got), waiting && alsoWaiting(waiting)].filter(Boolean).join(' ') }
-    // the slate they come to says so before they are on it, for the server alone (nothing is asked for a paused agent's)
     await refuseWhilePaused(principal, { ...ctx, resource: target })
-    const taken = await ctx.deps.classCopyMark?.({ slateId: source._id }), mark = taken?.classCopy ? markWith(await ctx.deps.classCopyMark({ slateId: target._id }), taken) : null
-    if (mark) await ctx.deps.markClassCopy(target._id, mark.classCopy, mark.from)
-    if (principal.kind === 'agent') {
-      const { body } = await canvasEdit(principal, { plan: { message, operations: step(target).drawing }, userMessage, expectedRevision }, { ...ctx, resource: target })
-      return { ...answer, revision: body.revision, ...(body.outcome && { outcome: body.outcome }) }
+    const agents = principal.kind === 'agent', operations = agents ? step(target).drawing : []
+    if (operations.length > AGENT_AT_ONCE) {
+      const joined = operations.length - got.notes.length
+      throw problem(400, 'too_many_at_once', `An agent copies ${AGENT_AT_ONCE} notes at a time, and each line between two of them counts as one more. These are ${got.notes.length} notes${joined > 0 ? ` and ${joined} ${joined === 1 ? 'line' : 'lines'}` : ''}: copy them in parts, notes that are joined together.`)
     }
     // (a step that brings back what an edit took away, and there was no such edit: it is only drawn as one)
-    const { body } = await applyToCanvas(principal, { plan: { message, operations: [] }, userMessage, expectedRevision }, { ...ctx, mode: 'save', resource: target, stepOf: { undo: 'copied' }, step, source: 'copied-notes', classChecked: true })
+    const asked = { plan: { message, operations }, userMessage, expectedRevision }, stored = { ...ctx, resource: target, ...(!agents && { stepOf: { undo: 'copied' }, step, source: 'copied-notes', classChecked: true }) }
+    // The slate they come to says of which class they are before they are on it, for the server alone. Asked first whether they
+    // can come at all: one that takes nothing in is left as it was.
+    await applyToCanvas(principal, asked, { ...stored, mode: 'preview' })
+    await carryMark({ from: source._id, to: target._id, copyMark: ctx.deps.classCopyMark, mark: ctx.deps.markClassCopy })
+    if (agents) {
+      const { body } = await canvasEdit(principal, asked, stored)
+      return { ...answer, revision: body.revision, ...(body.outcome && { outcome: body.outcome }) }
+    }
+    const { body } = await applyToCanvas(principal, asked, { ...stored, mode: 'save' })
     return { ...answer, revision: body.revision }
   },
 })

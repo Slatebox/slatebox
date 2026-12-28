@@ -2,9 +2,10 @@
 // another window. Beside the notes' words (an email gets those) the clipboard's HTML holds a packet: the notes with their
 // looks, drawings and places, the lines between them, and which were groups or on one page.
 //
-// packNotes writes it from an open canvas. It names nothing of the slate it is from: notes, groups and lines get names of
-// the packet's own (n1, g1), and what belongs to people or to that slate stays there: comments, who wrote a note, votes,
-// what a connection keeps up to date, a link to another slate by its id.
+// packNotes writes it from an open canvas. Notes, groups and lines get names of the packet's own (n1, g1), and what belongs
+// to people or to that slate stays there: comments, who wrote a note, votes, what a connection keeps up to date, a link to
+// another slate by its id. Of the slate itself it names the id alone (`from`), never its address, which opens a slate shared
+// by its link: a paste hands it to the server, which looks up whether that slate is a class's (server/classroom/notes-arrive.mjs).
 //
 // readNotes takes a packet as what it is, somebody else's data. Only the fields listed here are read, each checked by its
 // kind; a drawing goes through the reader every import uses; a picture is one this app stored, one held in its own
@@ -28,9 +29,11 @@ export const NOTES_ATTRIBUTE = 'data-slatebox-notes'
 /** The most one copy holds. (A slate takes more; a paste is one step on one canvas.) */
 export const CLIPBOARD_LIMITS = Object.freeze({ notes: 500, lines: 1000, bytes: 8_000_000, text: 20_000, drawing: 2_000_000, picture: 3_000_000 })
 const FAR = 1_000_000
+const VERSION = 1
 
 const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 const own = (object, key) => Object.hasOwn(object, key)
+const slateId = (value) => typeof value === 'string' && /^[\w-]{1,200}$/.test(value)
 
 // ---------- what a field may hold ----------
 
@@ -113,9 +116,9 @@ const reading = (a, b) => (Math.abs(a.y - b.y) > Math.min(a.height, b.height) / 
 
 /**
  * The packet of these notes (`notes`: their options, in the order they are stacked in; `lines`: [{ from, to, data }] by
- * their ids), or null when nothing of them goes along. cards: how many of them are cards of a board.
+ * their ids), or null when nothing of them goes along. cards: how many of them are cards of a board. from: the id of their slate.
  */
-export function packNotes({ notes, lines = [], cards = 0 }) {
+export function packNotes({ notes, lines = [], cards = 0, from = null }) {
   const taken = notes.filter((options) => options && !options.isComment && options.hidden !== true)
   if (!taken.length) return null
   const ids = new Map(taken.map((options, at) => [options.id, `n${at + 1}`])), groups = new Map()
@@ -138,7 +141,7 @@ export function packNotes({ notes, lines = [], cards = 0 }) {
     return out
   })
   const kept = lines.filter(({ from, to }) => ids.has(from) && ids.has(to)).map(({ from, to, data }) => ({ from: ids.get(from), to: ids.get(to), ...fieldsOf(data ?? {}, LINE_FIELDS) }))
-  return { v: 1, notes: packed, ...(kept.length && { lines: kept }), ...(cards && { cards }) }
+  return { v: VERSION, notes: packed, ...(kept.length && { lines: kept }), ...(cards && { cards }), ...(slateId(from) && { from }) }
 }
 
 /** The notes' words, as they are read: from the top, and from the left within a row. */
@@ -233,15 +236,19 @@ function readNote(from, where, left) {
   return readableNote({ options, relationships: { associations: [] } })?.options ?? null
 }
 
+const opened = (packed) => {
+  if (typeof packed !== 'string' || packed.length > CLIPBOARD_LIMITS.bytes) return null
+  try { const packet = JSON.parse(fromBase64(packed)); return isObject(packet) ? packet : null } catch { return null }
+}
+
 /**
- * The notes of a packet: { notes: [options], lines: [{ from, to, data }], cards, left: { drawings, pictures, notes } }, or
- * null when it holds none this app reads. trusted: it was copied in this browser. origin: this page's own.
+ * The notes of a packet: { notes: [options], lines: [{ from, to, data }], cards, from, left: { drawings, pictures, notes } }, or
+ * null when it holds none this app reads (notReadLine says why). trusted: it was copied in this browser. origin: this page's own.
+ * from: the slate it says it is from, or null; only a question for the server, which knows what that slate is.
  */
 export function readNotes(packed, { trusted = false, origin = '' } = {}) {
-  if (typeof packed !== 'string' || packed.length > CLIPBOARD_LIMITS.bytes) return null
-  let packet
-  try { packet = JSON.parse(fromBase64(packed)) } catch { return null }
-  if (!isObject(packet) || packet.v !== 1 || !Array.isArray(packet.notes)) return null
+  const packet = opened(packed)
+  if (packet?.v !== VERSION || !Array.isArray(packet.notes)) return null
   const left = { drawings: 0, pictures: 0, notes: 0 }, seen = new Set(), notes = []
   for (const from of packet.notes) {
     const note = notes.length < CLIPBOARD_LIMITS.notes ? readNote(from, { trusted, origin }, left) : null
@@ -259,7 +266,13 @@ export function readNotes(packed, { trusted = false, origin = '' } = {}) {
   const lines = (Array.isArray(packet.lines) ? packet.lines : []).slice(0, CLIPBOARD_LIMITS.lines)
     .filter((line) => isObject(line) && seen.has(line.from) && seen.has(line.to) && line.from !== line.to)
     .map((line) => ({ from: line.from, to: line.to, data: fieldsOf(line, LINE_FIELDS) }))
-  return { notes, lines, cards: Number.isInteger(packet.cards) && packet.cards > 0 ? Math.min(packet.cards, notes.length) : 0, left }
+  return { notes, lines, cards: Number.isInteger(packet.cards) && packet.cards > 0 ? Math.min(packet.cards, notes.length) : 0, from: slateId(packet.from) ? packet.from : null, left }
+}
+
+/** Why readNotes read nothing: the notes were copied by a later version of the app, or what is there is none of it. */
+export const notReadLine = (packed) => {
+  const version = opened(packed)?.v
+  return Number.isInteger(version) && version > VERSION ? COPIED_BY_A_LATER_ONE : NOT_READ
 }
 
 /** The box around notes. */
@@ -295,6 +308,8 @@ export const alsoWaiting = (count) => `This copy also holds notes a board still 
 export const TOO_MUCH_TO_COPY = `That is more than one copy holds (${CLIPBOARD_LIMITS.notes} notes). Copy the slate instead, or a part of it at a time.`
 export const NOTHING_TO_COPY = 'Comments stay on their slate, so there is nothing to copy here.'
 export const PART_OF_A_BOARD = 'This belongs to the board here, so it can\'t be copied by itself.'
+export const COPIED_BY_A_LATER_ONE = 'These notes were copied in a newer version of Slatebox. Reload this page, then paste them again.'
+export const NOT_READ = 'The notes on the clipboard could not be read. Copy them again.'
 export const NOTHING_TO_PASTE = 'There are no notes to paste. Copy some on a slate first.'
 /** What is said after a paste: what stayed behind, in one sentence; '' when everything came along. */
 export function pastedLine({ cards = 0, left = {} }) {

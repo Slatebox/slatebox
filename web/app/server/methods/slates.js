@@ -7,6 +7,7 @@ import { canEditSlate, canReadComments, slateAdmin } from '../common/slate-acces
 import { Random } from 'meteor/random'
 import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
+import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { SVGPathData } from 'svg-pathdata'
 
 import slateFilter from '../../imports/api/common/slateFilter'
@@ -26,15 +27,16 @@ import { readAll, readOne } from '../common/known-read'
 import { rememberInvitedEdit } from './joined-slates'
 import { guestIdOf } from '../common/guest-id.mjs'
 import { recordNativeGuestEdit } from './kept-native-slate'
-import { saveNativeSlate } from './native-slate-save.mjs'
+import { canEditNativeSlate, projection as savedBy, saveNativeSlate } from './native-slate-save.mjs'
 import { slateSaveCore } from '../slate-save'
 import { replacedValues } from '../replaced-values-meteor'
 import CONSTANTS from '../../imports/api/common/constants'
-import { classSlate, outsideSearchOffered, pictureSearchOffered } from '../classroom/outside-search-meteor.js'
+import { classCopyMark, classSlate, markClassCopy, outsideSearchOffered, pictureSearchOffered } from '../classroom/outside-search-meteor.js'
 import { asksQuestions } from '../../imports/api/common/learn/check-taking.mjs'
 import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { pictureSwitches } from '../pictures/choice.mjs'
 import { proNeededHere } from '../metering/context.mjs'
+import { createNotesArrive } from '../classroom/notes-arrive.mjs'
 import { outsideAppsOffered } from '../classroom/outside-apps-meteor.js'
 import { boardEmbed } from '../../imports/api/common/slate-embed.mjs'
 import { emptyOver, keepVersion } from '../slate-versions/keep.mjs'
@@ -195,6 +197,27 @@ method[CONSTANTS.methods.slates.update] = async function updateSlate(sent) {
     placeSlate: (user, projectId) => checkPlacement({ access: projectAccess }, user, projectId),
     denied: () => new Meteor.Error('save-denied', 'You do not have permission to save this slate.'),
   }, await Meteor.userAsync(), request)
+}
+
+const notesArrive = createNotesArrive({
+  slates: Slates.rawCollection(), projection: savedBy, copyMark: classCopyMark, mark: markClassCopy,
+  // (as a save has it: a slate with a board takes none from a visitor who has not joined)
+  mayEdit: async (user, slate, { visitor, routeKey, projectKey }) => Boolean(user || !hasWorkshop(slate)) && canEditNativeSlate({
+    access: SlateAccess.rawCollection(), guestViews: GuestViews.rawCollection(), slateAdmin, projectRoleOf: slateProjectRoleOf, inArchive: slateInArchive, isLinkUnlocked,
+  }, user, slate, visitor, routeKey, { projectKey: projectKey ?? null, inPage: true }),
+  gone: async (one) => await trash.holds(one) || deletedSlates.holds(one),
+  denied: () => new Meteor.Error('save-denied', 'You do not have permission to change this slate.'),
+})
+const SLATE_ID = Match.Where((value) => typeof value === 'string' && value.length > 0 && value.length <= 200)
+/** Notes of the slate `from` are about to be pasted on the slate `slateId`, both by their ids (classroom/notes-arrive.mjs). It answers nothing. */
+method['classroom.notesArrive'] = async function notesArriveHere(sent) {
+  check(sent, { slateId: SLATE_ID, from: SLATE_ID, routeKey: Match.Maybe(String), projectKey: Match.Maybe(String), guestCollaboratorId: Match.Maybe(Match.OneOf(String, Number)), guestSecret: Match.Maybe(String) })
+  const { guestCollaboratorId, guestSecret, ...rest } = sent // (the page of somebody signed in sends its number in the room there, as with a save)
+  try {
+    await notesArrive(await Meteor.userAsync(), { ...rest, visitor: guestIdOf(guestCollaboratorId, guestSecret) ?? undefined })
+  } catch (error) {
+    throw error instanceof Meteor.Error ? error : new Meteor.Error('try-again', 'This slate could not be read just now. Try again in a moment.')
+  }
 }
 
 // getSlatesForUser answers the server's own callers with the stored slate; a page gets what its person may have of it
@@ -479,3 +502,4 @@ method[CONSTANTS.methods.slates.getSnapshots] = async (opts) => {
 }
 
 Meteor.methods(method)
+DDPRateLimiter.addRule({ type: 'method', name: 'classroom.notesArrive', connectionId: () => true }, 120, 60000)

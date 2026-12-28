@@ -13874,7 +13874,7 @@ declare namespace slatebox.slates {
 }
 
 declare namespace slatebox.slates {
-  /** Copy notes to another slate. Copy notes of one slate, with the lines between them, onto another slate you may edit, in free space beside what is there. You need the rights to copy the slate they are on (slates.copy). They keep their looks, drawings, groups and depth; comments, votes and answers stay behind, and a card of a board arrives as a plain note. @scope slates:write */
+  /** Copy notes to another slate. Copy notes of one slate, with the lines between them, onto another slate you may edit, in free space beside what is there. You need the rights to copy the slate they are on (slates.copy). They keep their looks, drawings, groups and depth; comments, votes and answers stay behind, and a card of a board arrives as a plain note. An agent copies 50 notes at a time, and a line between two of them counts as one more. @scope slates:write */
   function takeNotes(input: {
     /** The slate the notes are on. (1–80 characters) */
     shareId: string;

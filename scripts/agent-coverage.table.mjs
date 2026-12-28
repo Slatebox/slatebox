@@ -353,6 +353,7 @@ export const OUTSIDE_THE_REGISTRY = Object.freeze([
   // the page itself
   { kind: 'screen', methods: 'slates.createSnapshot slates.scale slates.translate images.getColors images.removeImage colors.buildColorPalette comments.removeForDeletedNote messages.recreateMessagesForComment utils.getCloudLink utils.base64StringFromRemoteUrl utils.urlExists users.get users.getSlateAccessUrl videoHelpGuides.get videoHelpGuideLikes.post videoHelpGuideLikes.get classes.closeMoved', why: 'Drawing, keeping a version as the person works, tidying up after an edit, and help.' },
   { kind: 'screen', methods: 'slateAccess.projectReach classroom.outsideSearch offlineDevice.accountGone', why: 'What the Share window says of the slate\'s project (projects.get tells an agent), whether the picture and icon searches show, and forgetting an account that is gone.' },
+  { kind: 'covered', by: 'slates.takeNotes', methods: 'classroom.notesArrive', why: 'A page says which slate the notes are from before it pastes them; slates.takeNotes knows it by itself.' },
   { kind: 'screen', methods: 'sharedLinks.forPlayer', why: 'Playing the presentation of a shared link, for whoever opened it.' },
   { kind: 'screen', methods: 'projects.waitsFor', why: 'The words on a project or slate that opens once the person confirmed their own address: that address.' },
   { kind: 'screen', methods: 'teams.formerOf', why: 'The words on a slate that no longer opens, for someone who was in its team: the team\'s name.' },

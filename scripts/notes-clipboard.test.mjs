@@ -4,9 +4,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { inkNote } from 'slateboxjs/operations'
 import {
-  boxOfNotes, CLIPBOARD_LIMITS, clipboardOf, movedTo, NOTES_ATTRIBUTE, packedIn, packNotes, pastedLine, readNotes, wordsOfNotes,
+  boxOfNotes, CLIPBOARD_LIMITS, clipboardOf, movedTo, NOTES_ATTRIBUTE, packedIn, packNotes, pastedLine, readNotes, wordsOfNotes, COPIED_BY_A_LATER_ONE, NOT_READ, notReadLine,
 } from '../web/app/imports/api/common/notes-clipboard.mjs'
-import { selectedNotes } from '../web/app/imports/ui/components/clipboard/copyLayer.mjs'
+import { createNotesClipboard, NOT_NOW, selectedNotes } from '../web/app/imports/ui/components/clipboard/copyLayer.mjs'
 import { hideInFiles } from '../web/app/imports/ui/common/hiddenNotes.mjs'
 import { citeWithPicture, pictureCreditOf } from '../web/app/imports/api/common/picture-credit.mjs'
 
@@ -199,4 +199,63 @@ test('whoever sees such a note takes it along, and hears that the board still hi
   assert.match(faint.text, /Forty-two/)
   const answered = clipboardFrom(canvasWith(1))
   assert.deepEqual([answered.ids, answered.kept], [['intro', 'answer', 'answer-2', 'title'], 0])
+})
+
+test('the clipboard names the slate the notes are from by its id, and a word that is none is not taken', () => {
+  const packet = packNotes({ notes: [note('a')], from: 'workshop-u1-r1' })
+  assert.equal(packet.from, 'workshop-u1-r1')
+  assert.equal(through({ notes: [note('a')], from: 'slate-1' }).from, 'slate-1')
+  assert.equal(through({ notes: [note('a')] }).from, null)
+  for (const from of ['', 'a b', 'x'.repeat(201), '$ne', { $ne: null }, 7, ['slate-1']]) {
+    assert.ok(!('from' in packNotes({ notes: [note('a')], from })), JSON.stringify(from))
+    assert.equal(readNotes(crafted({ notes: [{ id: 'n1', x: 0, y: 0 }], from })).from, null, JSON.stringify(from))
+  }
+  // what it says of a class itself is no more than any other word nobody asks for
+  assert.deepEqual(Object.keys(readNotes(crafted({ notes: [{ id: 'n1', x: 0, y: 0 }], from: 's', classCopy: false, classCopyFrom: ['c'] }))).sort(), ['cards', 'from', 'left', 'lines', 'notes'])
+})
+
+test('a copy made by a later version says so, and one that can\'t be read says that', () => {
+  const later = Buffer.from('{"v":2,"notes":[]}').toString('base64')
+  assert.equal(readNotes(later), null)
+  assert.equal(notReadLine(later), COPIED_BY_A_LATER_ONE)
+  for (const packed of ['%%%', Buffer.from('null').toString('base64'), Buffer.from('{"v":"2"}').toString('base64'), crafted({ notes: 'many' })]) assert.equal(notReadLine(packed), NOT_READ)
+})
+
+// The page's side of a paste, on a canvas that only counts: a paste event, and what is on the canvas when the server is asked.
+async function pasteOn(t, html, { arrive, slateId = 'here', answerWithin }) {
+  const page = new EventTarget(), view = new EventTarget(), element = new EventTarget(), drawn = [], told = []
+  Object.assign(view, { setTimeout, clearTimeout, location: { origin: ORIGIN } })
+  Object.assign(page, { defaultView: view, getSelection: () => null })
+  element.ownerDocument = page
+  const engine = { element, nodes: { allNodes: [] }, canvas: { viewbox: () => ({ x: 0, y: 0, width: 1000, height: 800 }) }, addCopies: (notes) => { drawn.push(...notes); return notes.map((options) => ({ options, ready: true })) } }
+  const layer = createNotesClipboard({ engine, may: () => ({ copy: true, paste: true }), slateId, say: (words) => told.push(words), answerWithin, arrive: (from) => arrive(from, drawn) })
+  t.after(() => layer.stop())
+  const event = Object.assign(new Event('paste', { cancelable: true }), { clipboardData: { getData: (type) => (type === 'text/html' ? html : '') } })
+  page.dispatchEvent(event)
+  await new Promise((done) => { setTimeout(done, 60) })
+  return { drawn, told, taken: event.defaultPrevented }
+}
+
+test('the server hears where notes are from before one of them is drawn, and without its answer none is', async (t) => {
+  const html = (from) => clipboardOf(packNotes({ notes: [note('a'), note('b')], from })).html
+  const heard = []
+  const arrive = async (from, drawn) => { heard.push([from, drawn.length]); await new Promise((done) => { setTimeout(done, 5) }); heard.push(['answered', drawn.length]) }
+  assert.equal((await pasteOn(t, html('there'), { arrive })).drawn.length, 2)
+  assert.deepEqual(heard, [['there', 0], ['answered', 0]])
+  heard.length = 0
+  // the same slate in another tab, and a clipboard that names none: nobody is asked
+  for (const from of ['here', null]) assert.equal((await pasteOn(t, html(from), { arrive })).drawn.length, 2)
+  assert.deepEqual(heard, [])
+  const { warn } = console
+  console.warn = () => {}
+  t.after(() => { console.warn = warn })
+  for (const [never, answerWithin] of [[async () => { throw new Error('away') }, 1000], [() => new Promise(() => {}), 10]]) {
+    const got = await pasteOn(t, html('there'), { arrive: never, answerWithin })
+    assert.deepEqual([got.drawn.length, got.told, got.taken], [0, [NOT_NOW], true])
+  }
+})
+
+test('a paste that can\'t be read is told on the page', async (t) => {
+  const got = await pasteOn(t, `<div data-slatebox-notes="${Buffer.from('{"v":9,"notes":[]}').toString('base64')}"></div>`, { arrive: async () => assert.fail('nothing comes') })
+  assert.deepEqual([got.drawn, got.told], [[], [COPIED_BY_A_LATER_ONE]])
 })

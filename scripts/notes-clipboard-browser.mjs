@@ -1,7 +1,7 @@
 // Notes copied on one slate and pasted on another, in a real browser with the real clipboard (2026-12-28): the app's own
 // clipboard layer, photo layer, note bar and + sheet on the real engine, a page per slate. Within a slate, from tab to tab,
 // a design, a drawing, a stored picture and one of another site, lines, a group, a board's card, a comment; an email's plain
-// words; a slate that is only viewed; somebody else's packet; one step for Undo, and the same notes on another person's
+// words; a slate that is only viewed; somebody else's packet; what the server is told before a paste, and one it can't be told of; one step for Undo, and the same notes on another person's
 // canvas; then a finger on a 390 px phone.
 //
 //   node scripts/notes-clipboard-browser.mjs     (SLATEBOX_SHOTS=<dir> keeps the pictures; SLATEBOXJS_ROOT=<engine>)
@@ -61,6 +61,8 @@ import AddTools from ${JSON.stringify(join(ui, 'components/stylebar/AddTools.jsx
 const phone = innerWidth < 600
 const asked = new URLSearchParams(location.search), reads = asked.get('reads') === '1', mayCopy = !reads || asked.get('copy') === '1'
 window.sent = []
+window.arrived = []
+const arrive = async (from) => { if (window.away) throw new Error('away'); window.arrived.push([from, (window.slate.v2 ?? window.slate).nodes.allNodes.length]) }
 function Page() {
   const body = React.useRef(null)
   const [slate, setSlate] = React.useState(null)
@@ -72,6 +74,7 @@ function Page() {
     (async () => {
       const made = await new Slatebox.slate({ container: 'slateCanvas', name: asked.get('slate'), viewPort: { allowDrag: true, useInertiaScrolling: false, showGrid: false }, containerStyle: { backgroundColor: '#ffffff' }, contextToolbar: 'host', showbirdsEye: false },
         { onInitCollaboration: async () => null, onSelectionFrame: setFrame, isReadOnly: () => reads, onSlateChanged: (...given) => { window.sent.push(...structuredClone(JSON.parse(JSON.stringify(given.flat(3))))); setTick((n) => n + 1) } }).init()
+      made.options.id = 'id-' + asked.get('slate')
       window.slate = made
       window.playBoard = async (editable) => {
         const workshop = ${JSON.stringify({ version: 1, title: 'Guess', lanes: ['tray', 'yes', 'no'].map((id) => ({ id, label: id })), cards: [{ id: 'chip', label: 'Chip', laneId: 'tray' }], quiz: { mode: 'practice', tray: 'tray', questions: [{ qid: 'q', prompt: 'Well?', lanes: ['yes', 'no'], cards: ['chip'] }] }, behaviour: { version: 1, rev: 1, rules: [{ id: 'r', kind: 'reveal', on: true, severity: 'warn', set: { by: 'p', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, after: 'answer', notes: ['answer'] }] } })}
@@ -96,7 +99,7 @@ function Page() {
         <div id="slateCanvas" tabIndex={0} style={{ position: 'absolute', inset: 0 }} />
         {slate && !reads && <StyleBar slate={slate} frame={frame} editable simple={phone} updateNode={updateNode} updateLine={() => {}} boards={[]} tick={tick} onBarTick={() => {}} />}
         {slate && !reads && <PhotoLayer slate={slate} body={body} phone={phone} updateNode={updateNode} />}
-        {slate && <NotesClipboard slate={slate} mayCopy={mayCopy} mayPaste={!reads} />}
+        {slate && <NotesClipboard slate={slate} mayCopy={mayCopy} mayPaste={!reads} arrive={arrive} />}
         {slate && !reads && <div style={{ position: 'absolute', right: 16, bottom: 16, zIndex: 4 }}><AddTools slate={slate} simple={phone} onAdded={() => {}} selectedNotes={() => []} /></div>}
         <textarea id="mail" aria-label="An email" style={{ position: 'absolute', left: 8, bottom: 8, width: 180, height: 60, zIndex: 5 }} />
         <p id="chat" style={{ position: 'absolute', left: 200, bottom: 0, zIndex: 5 }}>words in the chat</p>
@@ -390,6 +393,26 @@ try {
     await paste(b)
     assert.equal(byText(await read(b), 'web')[0].image, `${origin}/elsewhere/barn.png`)
     await undo(b)
+  })
+
+  // ---- the slate they are from, told before they are drawn ----
+  await part('the server is told which slate they are from before a note is drawn, and without it none is', async () => {
+    await b.evaluate(() => { window.arrived.length = 0 })
+    await select(a, ['plan'])
+    await copy(a)
+    await paste(b)
+    assert.deepEqual([await b.evaluate(() => window.arrived), byText(await read(b), 'Order the roof tiles').length], [[['id-Roof', 1]], 1])
+    await undo(b)
+    await b.evaluate(() => { window.away = true })
+    await paste(b)
+    assert.equal(byText(await read(b), 'Order the roof tiles').length, 0)
+    assert.match(await said(b), /need a connection to Slatebox/)
+    await shot(b, '6-no-connection')
+    await b.evaluate(() => { window.away = false; window.arrived.length = 0 })
+    await a.bringToFront()
+    await paste(a)
+    assert.deepEqual(await a.evaluate(() => window.arrived), [], 'on their own slate nobody is asked')
+    await undo(a)
   })
 
   // ---- a quiz's answer, before it is shown ----

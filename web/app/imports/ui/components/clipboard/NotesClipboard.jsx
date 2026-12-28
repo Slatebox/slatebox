@@ -9,18 +9,19 @@ import { loadDesign, loadPages } from 'slateboxjs'
 
 const designParts = () => Promise.all([loadDesign(), loadPages()])
 
-export default function NotesClipboard({ slate, mayCopy = false, mayPaste = false }) {
+/** arrive(from): tells the server that notes of that slate (its id) are about to come onto this one. */
+export default function NotesClipboard({ slate, mayCopy = false, mayPaste = false, arrive }) {
   const engine = slate?.v2
   const setMessage = useSetAtom(globalMessage)
   const may = React.useRef({})
-  may.current = { copy: mayCopy, paste: mayPaste }
+  may.current = { copy: mayCopy, paste: mayPaste, arrive }
   React.useEffect(() => {
     if (!engine) return undefined
     const layer = createNotesClipboard({
-      engine, may: () => may.current, designParts, knowsFonts,
+      engine, may: () => may.current, slateId: slate.options?.id, arrive: async (from) => may.current.arrive?.(from), designParts, knowsFonts,
       say: (text, severity = 'info') => setMessage({ visible: true, text, severity, autoHide: 5000 }),
     })
     return layer.stop
-  }, [engine, setMessage])
+  }, [engine, slate, setMessage])
   return null
 }

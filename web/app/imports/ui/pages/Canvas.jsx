@@ -973,6 +973,18 @@ export default function Canvas() {
   const settledWriter = React.useRef(null)
   // a new slate's first save, which makes it on the server
   const firstSave = React.useRef(null)
+  // Notes of another slate are about to be pasted here (components/clipboard): the server hears it first, and a slate made here has to be there for that.
+  async function notesArrive(from) {
+    if (!Meteor.status().connected) throw new Error('not connected')
+    if (!slate.current.saveBase && firstSave.current) { await firstSave.current(); rememberSaved(id, slate.current) }
+    const slateId = slate.current.options.id
+    const tell = () => Meteor.callAsync('classroom.notesArrive', withProjectKey({ slateId, from, routeKey: id, ...visitor.current }))
+    // (a guest who was let in long ago is let in again, as for a save: saveSlateLite.js)
+    await tell().catch(async (error) => {
+      if (error?.error !== 'save-denied' || !await letInAgain({ slateId, ...visitor.current })) throw error
+      await tell()
+    })
+  }
   // stops following what this person may do in the slate's live room (liveSeat.js)
   const seatStop = React.useRef(null)
   const liveRoom = React.useRef(null) // the slate (its address) the server gave this page a live room for
@@ -3103,7 +3115,7 @@ export default function Canvas() {
           {answersHidden.id === id && <React.Suspense fallback={null}><StillShownNotice again={id} shareId={id} times={answersHidden.times} phone={phone} /></React.Suspense>}
           {designHere() && showTools && barEditable && slate.current?.v2 && <React.Suspense fallback={null}><PhotoLayer key={id} slate={slate.current} body={canvasBody} phone={phone} updateNode={updateNode} /></React.Suspense>}
           {/* Who may copy the notes: who may edit the slate, and anyone where the slate itself may be copied (slates.copy). */}
-          {boardLoaded && !asEmbed && slate.current?.v2 && <React.Suspense fallback={null}><NotesClipboard key={id} slate={slate.current} mayPaste={Boolean(showTools && barEditable)}
+          {boardLoaded && !asEmbed && slate.current?.v2 && <React.Suspense fallback={null}><NotesClipboard key={id} slate={slate.current} mayPaste={Boolean(showTools && barEditable)} arrive={notesArrive}
             mayCopy={(!grantedReadOnly.current && !accessLevel.current.isCommentOnly) || viewerCanCopy({ isPublic: slate.current.options?.isPublic === true, allowCopy: slate.current.options?.allowCopy })} /></React.Suspense>}
           {cutOutHere() && boardLoaded && !asEmbed && slate.current?.v2 && <React.Suspense fallback={null}><CutOutHost key={id} slate={slate.current} editable={barEditable} mayEdit={phoneView} selected={selectedOwnNotes} updateNode={updateNode} /></React.Suspense>}
           {/* A video link that could not become a video note, or a font that could not be loaded, said in plain words (the same place). */}

@@ -13,6 +13,7 @@ import { createClassLeaving } from './class-leaving.mjs'
 import { createClassPeople } from './class-people.mjs'
 import { createClassSlates } from './class-slates.mjs'
 import { createOutsideApps } from './outside-apps.mjs'
+import { writeMark } from './class-mark.mjs'
 import { createOutsideSearch, refusalCode } from './outside-search.mjs'
 
 const collection = (name) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection(name)
@@ -59,8 +60,8 @@ export const agentMakingRefusal = (who) => rule.unasked({ ...who, making: true }
 export const classSlate = (shareId) => rule.ofClass(shareId)
 /** What a copy of this slate carries: { classCopy } (class-mark.mjs: true or 'unsure'), with classCopyFrom where that is known, or nothing. of: { slateId } or { shareId } */
 export const classCopyMark = rule.copyMark
-/** A slate that takes in what carries a mark carries it from then on (unknown never stands in for a class slate's). from: of which classes, where all of them are known (class-mark.mjs markWith). */
-export const markClassCopy = (slateId, classCopy = true, from = null) => collection('slates').updateOne({ _id: slateId, ...(classCopy !== true && { classCopy: { $ne: true } }) }, from && classCopy === true ? { $set: { classCopy, classCopyFrom: from } } : { $set: { classCopy }, $unset: { classCopyFrom: '' } })
+/** A slate that takes in what carries a mark carries it from then on (class-mark.mjs writeMark). */
+export const markClassCopy = (slateId, classCopy = true, from = null) => writeMark(collection('slates'), slateId, classCopy, from)
 const leaving = createClassLeaving({ slates: collection('slates'), slateTrash: collection('slateTrash'), projects: collection('projects'), rule, classSlates })
 /** Before a slate leaves its class or comes into one, a project is deleted, assignments are forgotten, and a team holds classes for the first time: what carries the mark along (class-leaving.mjs). */
 export const { slateMoves: keepClassMark, projectEnds: keepClassMarksIn, postsEnd: keepAssignedMarks, teamStarts: keepWordsOfBefore } = leaving

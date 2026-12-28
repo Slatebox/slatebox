@@ -742,6 +742,56 @@ test('a slate that takes notes in from a class slate is of that class too, and n
   assert.deepEqual(await kept('taken-2'), ['unsure', undefined])
 })
 
+test('words of two classes that come at one moment leave both classes named', async () => {
+  const kept = async (id) => { const { classCopy, classCopyFrom } = await db.slates.findOne({ _id: id }); return [classCopy, classCopyFrom] }
+  // each read the slate before the other wrote on it
+  await markClassCopy('s6', true, ['class-x'])
+  await markClassCopy('s6', true, ['class-y'])
+  await markClassCopy('s6', true, ['class-x'])
+  assert.deepEqual(await kept('s6'), [true, ['class-x', 'class-y']])
+  // one of them is of no class anybody can name: nobody is named then, whichever comes first
+  await markClassCopy('s6', true, null)
+  await markClassCopy('s6', true, ['class-x'])
+  assert.deepEqual(await kept('s6'), [true, undefined])
+  await markClassCopy('s7', 'unsure')
+  await markClassCopy('s7', true, ['class-x'])
+  assert.deepEqual(await kept('s7'), [true, undefined])
+})
+
+test('notes pasted by hand: the slate is of the class theirs is of before they are drawn, by what the server knows of that slate', async () => {
+  const kept = async (id) => { const { classCopy, classCopyFrom } = await db.slates.findOne({ _id: id }); return [classCopy, classCopyFrom] }
+  const arrive = (who, slateId, from, more = {}) => meteor.call('classroom.notesArrive', who, { slateId, from, ...more })
+  const blank = (id, more = {}) => db.slates.insertOne({ _id: id, shareId: `at-${id}`, userId: 'tess', orgId: 'other-team', nodes: [], options: { id, name: 'S', isPrivate: true }, ...more })
+  for (const id of ['t1', 't2', 't3', 't4', 't5']) await blank(id)
+  // a class's, and the answer names nothing
+  assert.equal(await arrive(teacher, 't1', 's1', { routeKey: 'at-t1', guestCollaboratorId: 123456 }), undefined)
+  assert.deepEqual(await kept('t1'), [true, ['class-1']])
+  assert.equal(await agentPicturesRefusal({ userId: 'tess', shareId: 'at-t1' }), UNASKED_CLASS_WORDS)
+  // and on from there, as a copy of a copy
+  await arrive(teacher, 't2', 't1')
+  assert.deepEqual(await kept('t2'), [true, ['class-1']])
+  // notes of no class, of a slate nobody ever had here, of this very slate: no mark, and one that is there stays
+  for (const from of ['s6', 'made-up', 't3']) assert.equal(await arrive(teacher, 't3', from), undefined)
+  assert.deepEqual(await kept('t3'), [undefined, undefined])
+  for (const from of ['s6', 'made-up']) await arrive(teacher, 't1', from)
+  assert.deepEqual(await kept('t1'), [true, ['class-1']])
+  // one that was there and is gone, in the trash or for good: unknown
+  await db.slateTrash.insertOne({ _id: 'binned', shareId: 'binned', userId: 'tess', slate: { _id: 'binned' } })
+  await db.deletedSlates.insertOne({ _id: 'deleted', shareId: 'deleted' })
+  await arrive(teacher, 't4', 'binned'); await arrive(teacher, 't5', 'deleted')
+  assert.deepEqual([await kept('t4'), await kept('t5')], [['unsure', undefined], ['unsure', undefined]])
+  // nobody marks a slate they may not write on, and no word but a slate's id is asked for
+  for (const who of [member, guest, { userId: null }]) await assert.rejects(arrive(who, 't3', 's1'), (error) => error.error === 'save-denied')
+  await assert.rejects(arrive(teacher, 'nowhere', 's1'), (error) => error.error === 'save-denied')
+  await assert.rejects(arrive(teacher, 't3', { $ne: null }))
+  await assert.rejects(arrive(teacher, 't3', 's1', { classCopy: false }))
+  assert.deepEqual(await kept('t3'), [undefined, undefined])
+  // whoever may write on it by its link may, with no account too
+  await db.guestViews.insertOne({ _id: 'v1', guestCollaboratorId: 'visitor-1', slateId: 's6', userId: null, actualGuest: true, timestamp: Date.now() })
+  await arrive({ userId: null }, 's6', 's1', { routeKey: 'invited-to-work', guestCollaboratorId: 'visitor-1' })
+  assert.deepEqual(await kept('s6'), [true, ['class-1']])
+})
+
 test('every place that has a picture made asks the rule first: a new one fails here until it does', () => {
   const root = new URL('../', import.meta.url)
   const files = ['web/app/server/', 'enterprise/'].flatMap((dir) => readdirSync(new URL(dir, root), { recursive: true })
