@@ -287,7 +287,8 @@ test('a line that bows far out is drawn on every page of a tiled PDF it runs ove
   const [x0, y0, x1, y1, x2, y2, x3, y3] = picture.lines[0].path.d.match(/-?\d+(?:\.\d+)?/g).map(Number)
   const along = Array.from({ length: 501 }, (_, k) => k / 500).map((t) => [[x0, x1, x2, x3], [y0, y1, y2, y3]].map(([p, q, u, v]) => (1 - t) ** 3 * p + 3 * (1 - t) ** 2 * t * q + 3 * (1 - t) * t * t * u + t ** 3 * v))
   const drawn = []
-  const made = await exportSlateFile(picture, { format: 'pdf', layout: 'tiled', paper: 'a4', render: async (svg) => { drawn.push(svg); return { png: await png1() } } })
+  // (the pages are the JPEGs; the others are looks at them for their words)
+  const made = await exportSlateFile(picture, { format: 'pdf', layout: 'tiled', paper: 'a4', render: async (svg, { jpeg }) => { if (jpeg) drawn.push(svg); return { png: await png1() } } })
   let beyond = 0
   for (const svg of drawn) {
     const [x, y, w, h] = /viewBox="([^"]+)"/.exec(svg)[1].split(' ').map(Number)
