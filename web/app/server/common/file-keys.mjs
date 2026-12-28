@@ -49,7 +49,8 @@ export const NOT_REFERENCES = new Set([
   // the relay): the newest PROD row is dated 2025-01-20.
   // aiContent holds an agent request's streamed rows; the canvas that asked applies them to the slate and saves it
   // (AIContentListener), and nothing shows a row again after its request. A picture either names is kept by the
-  // slate (or its snapshots, read too) once saved, and the 7-day grace (GRACE_MS) outlasts any unsaved edit.
+  // slate (or its snapshots, read too) once saved, and the wait before a file goes outlasts any unsaved edit: 7 days
+  // (GRACE_MS), and 3 after a slate was deleted for good (GONE_MS).
   'collaboration', 'aiContent',
 ])
 

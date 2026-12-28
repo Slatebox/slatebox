@@ -29,6 +29,7 @@ import { checkRoom, roomJoined } from './roomCheck.mjs'
 import { slateAgain } from '../common/role-change.mjs'
 import { savesWaiting } from './connectionWatch'
 import { deviceSlates, deviceUserId, forgetOwnName, getOpenPage, hasIndexedDB, setLeavingAsks, setOpenPage, signingOut } from './offlineDevice'
+import { picturesGone } from './picturesGone.mjs'
 import { replaceInOwnStep } from './replaceSlate.mjs'
 import { drewSaves, exportForSave, nameSave, unansweredFor, savedJson } from './saveSlateLite'
 import { engineLoadGuard } from './engineMarks'
@@ -1054,9 +1055,10 @@ export function unsavedNotice(what, { key, entries = [], why = null, kept = true
   const showAgain = (line2) => show({ ...notice, line2 }) // eslint-disable-line no-use-before-define
   const copy = { label: 'Save a copy to My slates', run: async () => {
     try {
-      const shareId = await saveCopy(key, entries) // eslint-disable-line no-use-before-define
+      const { shareId, nodes } = await saveCopy(key, entries) // eslint-disable-line no-use-before-define
       settled()
-      show({ visible: true, severity: 'success', autoHide: 30000, text: 'Your words are in a new slate in My slates.', action: { label: 'Open it', run: () => open(shareId) } })
+      const missing = await picturesGone(nodes)
+      show({ visible: true, severity: 'success', autoHide: 30000, text: 'Your words are in a new slate in My slates.', ...(missing && { line2: 'Some pictures may be missing from the copy.' }), action: { label: 'Open it', run: () => open(shareId) } })
     } catch (error) {
       console.warn('The copy was not saved.', error?.reason ?? error) // eslint-disable-line no-console
       showAgain('The copy could not be saved. Try again, or download your words.')
@@ -1093,7 +1095,7 @@ async function saveCopy(key, entries) {
   const slate = copyOfWords(entries, made)
   await Meteor.callAsync(CONSTANTS.methods.slates.update, { slate })
   if (deviceUserId()) quietly(deviceSlates.refuse(key, deviceUserId(), 'downloaded', { downloaded: true }))
-  return made.shareId
+  return { shareId: made.shareId, nodes: slate.nodes }
 }
 
 function downloadChanges(key, entries) {

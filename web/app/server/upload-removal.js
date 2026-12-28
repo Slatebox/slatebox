@@ -74,6 +74,7 @@ const queue = {
   // Only the row this run claimed: one released again meanwhile (a new dueAt) keeps its new wait.
   done: (item) => queueRows().deleteOne({ _id: item._id, dueAt: item.dueAt }),
   later: (item, { dueAt, attempts, failure }) => queueRows().updateOne({ _id: item._id, dueAt: item.dueAt }, { $set: { dueAt, attempts, failure } }),
+  waiting: queuedFiles,
 }
 
 const log = (message, details) => console.log(`[upload-removal] ${message}`, details)
@@ -134,11 +135,6 @@ export async function removeUploadNow(key) {
   await releaseUploads([key])
 }
 
-/**
- * The slates matching selector are about to be removed: the files they show, and the photos agents
- * suggested on them (their suggestions go with them, suggestions-removal.js), are released (removed
- * after the grace period when nothing else shows them). Never throws.
- */
 /** The files documents show (what is removed with an account). Never throws. */
 export async function releaseUploadsOfDocs(docs) {
   try {
@@ -155,13 +151,18 @@ export async function releaseUploadsOfDocs(docs) {
  * the rows are still there, so it is tried again and no picture is left behind in the store.
  */
 export async function releaseUploadsOfTrash(rows, trash) {
-  await uploadRemoval.released(await uploadKeysOfTrash(trash, rows))
+  await uploadRemoval.gone(await uploadKeysOfTrash(trash, rows))
 }
 
+/**
+ * The slates matching selector are about to be deleted for good: the files they show, and the photos agents
+ * suggested on them (their suggestions go with them, suggestions-removal.js), are removed after three days when
+ * nothing else shows them. Never throws.
+ */
 export async function releaseUploadsOfSlates(selector) {
   try {
     const { keys } = await uploadKeysOfSlates({ slates: Slates.rawCollection(), suggestions: AgentSuggestions.rawCollection() }, selector)
-    await releaseUploads(keys)
+    await uploadRemoval.gone(keys)
   } catch (error) {
     log('could not read the slates\' uploads', { name: error?.name })
   }
@@ -189,7 +190,7 @@ export const ACCOUNT_UPLOADS = 'uploads'
 /** What the daily job runs for that part: the account's day is not known any more, so every day is looked at. */
 export const queueUploadsOfGone = (userId) => uploadRemoval.accountRemoved({ userId, createdAt: undefined })
 
-// Which of these files wait on the queue now, read a thousand at a time.
+// Which of these files wait on the queue now for being released (not those of a slate deleted for good, gone:), read a thousand at a time.
 async function queuedFiles(keys) {
   const found = new Set()
   for (let i = 0; i < keys.length; i += 1000) {

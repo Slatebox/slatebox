@@ -47,6 +47,7 @@ test('a picture and the versions that show it', { skip: await mongoUnavailable()
         },
         done: (item) => rows.deleteOne({ _id: item._id, dueAt: item.dueAt }),
         later: (item, change) => rows.updateOne({ _id: item._id }, { $set: change }),
+        waiting: async (keys) => new Set((await rows.find({ _id: { $in: keys.map((key) => `file:${key}`) } }).toArray()).map((row) => row.key)),
       },
     })
     const given = { snapshots: at('slateSnapshots'), slates: at('slates'), now, onError: (error) => { throw error } }
@@ -108,5 +109,30 @@ test('a picture and the versions that show it', { skip: await mongoUnavailable()
     await w.pass(8 * DAY)
     assert.equal(await w.naming(), 0)
     assert.ok(!w.files.has(PICTURE))
+  })
+
+  await t.test('a slate deleted for good: its picture goes in three days; one a version of a copy brings back stays for that', async () => {
+    const w = await world()
+    const forGood = async (id, x = w) => { const row = await at('slates').findOne({ _id: id }); await x.removal.gone([...uploadKeysIn(row)]); await at('slates').deleteOne({ _id: id }); await at('slateSnapshots').deleteMany({ slateId: id }) }
+    await w.insert('s1', [photo])
+    await forGood('s1')
+    await w.pass(3 * DAY - HOUR)
+    assert.ok(w.files.has(PICTURE))
+    await w.pass(HOUR)
+    assert.ok(!w.files.has(PICTURE))
+
+    const c = await world()
+    await c.insert('s1', [photo]); await c.insert('copy', [note('b'), photo])
+    await c.save('copy', []) // (a version has it, and may bring it back)
+    await forGood('s1', c)
+    await c.pass(2 * DAY)
+    assert.ok(c.files.has(PICTURE))
+    const [version] = await at('slateSnapshots').find({}).toArray()
+    await c.versions.restore({ kind: 'person', userId: ANA }, await at('slates').findOne({ _id: 'copy' }), { versionId: version._id, emptied: true })
+    await c.pass(20 * DAY)
+    assert.ok(c.files.has(PICTURE), 'the copy shows it')
+    await forGood('copy', c)
+    await c.pass(3 * DAY)
+    assert.ok(!c.files.has(PICTURE), 'the last slate that showed it is gone')
   })
 })

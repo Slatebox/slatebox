@@ -16,7 +16,7 @@ import {
   createUploadRemoval,
   dayFoldersBetween,
   failureOf,
-  GRACE_MS,
+  GONE_MS, GRACE_MS,
   monthFoldersBetween,
   LEASE_MS,
   pagedKeys,
@@ -70,6 +70,7 @@ function memoryQueue() {
     // only the row as it was claimed: one released again meanwhile keeps its new wait
     async done(item) { if (rows.get(item._id)?.dueAt === item.dueAt) rows.delete(item._id); },
     async later(item, change) { const row = rows.get(item._id); if (row?.dueAt === item.dueAt) Object.assign(row, change); },
+    async waiting(keys) { return new Set(keys.filter((key) => rows.has(`file:${key}`))); },
   };
 }
 
@@ -308,6 +309,118 @@ test("a copy, a duplicated slate, a snapshot, a library item, a suggestion or a 
     // kept and off the queue: a later save that releases it queues it again
     assert.equal(w.queue.rows.size, 0);
   }
+});
+
+test("a slate deleted for good: its picture goes three days later, not at once and not a week later, when nothing names it", async () => {
+  const k = key(ALICE, 1);
+  const w = world({ bucketKeys: [k] });
+  await w.removal.gone([k, k]);
+  assert.equal(w.queue.rows.size, 1);
+  w.clock.t += GONE_MS - 1;
+  await w.removal.sweep();
+  assert.ok(w.bucket.objects.has(k), "a copy or an agent's note may still be on its way into the database");
+  w.clock.t += 1;
+  await w.removal.sweep();
+  assert.equal(w.bucket.objects.has(k), false);
+  assert.equal(w.queue.rows.size, 0);
+  assert.ok(GONE_MS >= 3 * 24 * 60 * 60 * 1000 && GONE_MS < GRACE_MS, "as long as a slate's versions are kept");
+});
+
+test("a slate deleted for good: what a copy, a version, a template, a presentation, a shared link or a slate in the trash shows stays, then and a week later", async () => {
+  const shows = (more) => [{ ...more, nodes: [photoNote("a", "K")] }];
+  const places = {
+    slates: shows({ _id: "copy" }),
+    slateSnapshots: [{ slateId: "s2", snapshot: JSON.stringify({ nodes: [photoNote("a", "K")] }) }],
+    slateTrash: [{ _id: "binned", slate: { nodes: [photoNote("a", "K")] } }],
+    slatePresentations: [{ _id: "deck", isPublished: true, presentationData: { slides: [{ image: "https://files.slatebox.com/K" }] } }],
+    libraryItems: shows({ _id: "template" }),
+    libraryVersions: shows({ _id: "template:1" }),
+    sharedLinkVersions: shows({ _id: "link:1" }),
+    agentSuggestions: [{ _id: "sug", items: [{ kind: "add", node: photoNote("a", "K") }] }],
+  };
+  for (const [collection, rows] of Object.entries(places)) {
+    const k = key(ALICE, 7);
+    const w = world({ docs: { [collection]: JSON.parse(JSON.stringify(rows).replaceAll("K", k)) }, bucketKeys: [k] });
+    await w.removal.gone([k]);
+    for (const wait of [GONE_MS, GRACE_MS]) {
+      w.clock.t += wait;
+      await w.removal.sweep();
+      assert.ok(w.bucket.objects.has(k), `${collection} keeps the file`);
+    }
+    assert.equal(w.bucket.calls.remove.length, 0);
+    assert.equal(w.queue.rows.size, 0);
+  }
+});
+
+test("a slate deleted for good: a picture another slate's version alone still shows is looked at again after a week, and goes then", async () => {
+  const k = key(ALICE, 3);
+  const w = world({ docs: { slateSnapshots: [{ slateId: "s2", snapshot: JSON.stringify({ nodes: [photoNote("a", k)] }) }] }, bucketKeys: [k] });
+  await w.removal.gone([k]);
+  w.clock.t += GONE_MS;
+  await w.removal.sweep();
+  w.db.slateSnapshots.length = 0; // (three days old)
+  w.clock.t += GRACE_MS - 1;
+  await w.removal.sweep();
+  assert.ok(w.bucket.objects.has(k));
+  w.clock.t += 1;
+  await w.removal.sweep();
+  assert.equal(w.bucket.objects.has(k), false);
+});
+
+test("a slate deleted for good never shortens the wait its picture has for another reason: an undo on another slate, a photo an agent suggests", async () => {
+  for (const goneFirst of [true, false]) {
+    const k = key(ALICE, 4);
+    const w = world({ bucketKeys: [k] });
+    if (goneFirst) await w.removal.gone([k]);
+    // another slate had the note too, and someone took it off: it can be undone for a week
+    await w.removal.released([k]);
+    if (!goneFirst) await w.removal.gone([k]);
+    w.clock.t += GONE_MS;
+    await w.removal.sweep();
+    assert.ok(w.bucket.objects.has(k), "its own wait goes on");
+    w.db.slates.push({ _id: "s2", nodes: [photoNote("a", k)] }); // undone
+    w.clock.t += GRACE_MS;
+    await w.removal.sweep();
+    assert.ok(w.bucket.objects.has(k));
+  }
+  const k = key(ALICE, 5);
+  const w = world({ bucketKeys: [k] });
+  await w.removal.released([k], { notBefore: w.clock.t + 3 * GRACE_MS });
+  await w.removal.gone([k]);
+  w.clock.t += 2 * GRACE_MS;
+  await w.removal.sweep();
+  assert.ok(w.bucket.objects.has(k), "the suggestion has not expired");
+});
+
+test("a slate deleted for good: when the queue or the check does not answer, nothing goes", async () => {
+  const k = key(ALICE, 6);
+  const w = world({ bucketKeys: [k] });
+  await w.removal.gone([k]);
+  w.clock.t += GONE_MS;
+  const { waiting } = w.queue;
+  w.queue.waiting = async () => { throw new Error("no answer"); };
+  await w.removal.sweep();
+  assert.ok(w.bucket.objects.has(k));
+  assert.equal(w.queue.rows.size, 1, "it is tried again");
+  w.queue.waiting = waiting;
+  w.failReferences(new Error("no answer"));
+  w.clock.t += 24 * 60 * 60 * 1000;
+  await w.removal.sweep();
+  assert.ok(w.bucket.objects.has(k));
+  w.failReferences(null);
+  w.clock.t += 24 * 60 * 60 * 1000;
+  await w.removal.sweep();
+  assert.equal(w.bucket.objects.has(k), false);
+});
+
+test("the app: slates deleted for good let their pictures go in three days; a save, a suggestion and a taken-off picture keep the week", () => {
+  const glue = app("server/upload-removal.js");
+  const body = (name) => glue.slice(glue.indexOf(`export async function ${name}(`)).split("\n}\n")[0];
+  assert.match(body("releaseUploadsOfTrash"), /await uploadRemoval\.gone\(await uploadKeysOfTrash\(trash, rows\)\)/);
+  assert.match(body("releaseUploadsOfSlates"), /await uploadRemoval\.gone\(keys\)/);
+  assert.match(body("releaseUploadsOfDocs"), /await releaseUploads\(/);
+  assert.match(glue, /return uploadRemoval\.released\(keys, options\)/);
+  assert.match(glue, /\n  waiting: queuedFiles,\n/);
 });
 
 test("undo inside the grace period keeps the file; releasing it again starts the grace period again", async () => {

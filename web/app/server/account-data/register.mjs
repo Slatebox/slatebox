@@ -184,7 +184,7 @@ export const ACCOUNT_DATA = Object.freeze({
   cachedImages: row('pictures fetched from the web, by address', [], nobody()),
   'files.files': row('uploaded files where there is no bucket', ['filename'], goes('web/app/server/upload-removal.js', 'uploadRemoval.accountRemoved(')),
   'files.chunks': row('uploaded files where there is no bucket', [], goes('web/app/server/upload-removal.js', 'uploadRemoval.accountRemoved(')),
-  uploadRemovals: row('files waiting to be removed', ['userId'], expires('once removed, a week after they were let go')),
+  uploadRemovals: row('files waiting to be removed', ['userId'], expires('once removed, a week after they were let go, three days after their slate was deleted for good')),
 
   // ---- projects ----
   projects: row('their projects', ['ownerId', 'leftShares.userId', 'formerOwnerId', 'teamGrantsBefore.ownerId'], goes('web/app/server/projects/core.mjs', 'async function personGone(userId)')),

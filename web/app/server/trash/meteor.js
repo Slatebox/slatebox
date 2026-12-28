@@ -80,7 +80,7 @@ export const trash = createTrash({
       await SlateTrash.rawCollection().updateMany({ _id: { $in: unlogged.map((row) => row._id) } }, { $set: { purgeLogged: true } })
       unlogged.forEach((row) => { row.purgeLogged = true })
     }
-    // the slates' pictures: removed after the grace period when no other slate shows them
+    // the slates' pictures: removed after three days when nothing else shows them
     await releaseUploadsOfTrash(rows, SlateTrash.rawCollection())
     // what agents suggested on them, and what enterprise code kept of them (removal-hooks.mjs)
     await removeSuggestionsOfSlateIds(rows.map((row) => row._id))

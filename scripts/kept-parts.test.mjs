@@ -316,3 +316,38 @@ test('whatever way the page keeps it, what waits says which fields the page know
     for (const entry of kept) assert.deepEqual([entry.fields, entry.roomTime], [PAGE_FIELDS, 55], way)
   }
 })
+
+test('a copy of one\'s words says so when a picture of it is not kept any more, and only when the server says that', async (t) => {
+  const { picturesGone, picturesToAsk } = await import('../web/app/imports/api/client/picturesGone.mjs')
+  const origin = 'https://app.slatebox.com'
+  const [own, agents, deck] = ['2026/12/01/u_anaanaanaanaanaan_picturepicturepic.jpg', '2026/12/01/ai_anaanaanaanaanaan_picturepicturepic.png', '2026/12/presentation_anaanaanaanaanaan_picturepicturepic.png']
+  const ours = (key) => `${origin}/stored-photo?of=${encodeURIComponent(`https://files.slatebox.com/${key}`)}`
+  const shown = (image, text = 'Mine') => ({ options: { id: image, text, image } })
+  assert.deepEqual(picturesToAsk([shown(`https://files.slatebox.com/${own}`), shown(`url("https://files.slatebox.com/${agents}")`), shown(`/files/${own}`), shown(`${origin}/files/${deck}`), shown(`https://files.slatebox.com/${own}`),
+    // none of these is a file that goes with a slate
+    shown('https://example.com/cat.png'), shown('https://example.com/Screenshot_1746196282000.png'), shown('data:image/png;base64,AAAA'), shown(undefined, `https://files.slatebox.com/${deck}`), {}], origin),
+  [ours(own), ours(agents), `${origin}/files/${own}`, `${origin}/files/${deck}`])
+  const nodes = [shown(`https://files.slatebox.com/${own}`), shown(`https://files.slatebox.com/${agents}`)]
+  const answers = (...list) => async () => { const next = list.shift(); if (next instanceof Error) throw next; return { status: next } }
+  for (const [list, gone] of [[[200, 200], false], [[200, 404], true], [[404, new Error('away')], true], [[503, 429], false], [[new Error('away'), 500], false]]) assert.equal(await picturesGone(nodes, { origin, ask: answers(...list) }), gone, String(list))
+  assert.equal(await picturesGone(nodes, { origin, ask: () => new Promise(() => {}), waitMs: 5 }), false, 'no answer in time')
+  let asked = 0
+  assert.equal(await picturesGone(nodes, { origin, ask: () => ((asked += 1) === 1 ? new Promise(() => {}) : Promise.resolve({ status: 404 })), waitMs: 2000 }), true, 'one slow answer does not hide a 404')
+  assert.equal(await picturesGone([shown(undefined)], { origin, ask: () => assert.fail('nothing to ask about') }), false)
+
+  // the notice itself
+  const before = { callAsync: meteor.Meteor.callAsync, fetch: globalThis.fetch, location: globalThis.location }
+  t.after(() => { meteor.Meteor.callAsync = before.callAsync; globalThis.fetch = before.fetch; globalThis.location = before.location })
+  globalThis.location = { origin }
+  meteor.Meteor.callAsync = async () => 'new-share'
+  for (const [status, line2] of [[404, 'Some pictures may be missing from the copy.'], [200, undefined]]) {
+    newStore()
+    globalThis.fetch = async () => ({ status })
+    const slate = { options: { id: 'slate1', name: 'Plan' }, nodes: [{ ...mk('a', 'Mine'), options: { ...mk('a', 'Mine').options, image: `https://files.slatebox.com/${own}` } }] }
+    const said = []
+    const notice = unsavedNotice('refused', { key: 'k', entries: [{ slate, saveBase: saveBaseOf({ options: slate.options, nodes: [] }), at: 0 }], why: 'gone', show: (one) => said.push(one) })
+    assert.equal(notice.action.label, 'Save a copy to My slates')
+    await notice.action.run()
+    assert.deepEqual([said.length, said[0].text, said[0].line2, said[0].severity], [1, 'Your words are in a new slate in My slates.', line2, 'success'])
+  }
+})

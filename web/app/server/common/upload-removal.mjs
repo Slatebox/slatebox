@@ -9,11 +9,13 @@
 //     member): every upload of that person's is listed in the file store and removed straight away,
 //     except one another slate still shows (a copy someone made, a team slate that stays): that one
 //     is checked again after the grace period, and kept while anything still uses it;
-//   - a note is deleted, or its picture replaced (any save through the save core), or a slate is
-//     deleted: the upload keys the slate used before and no longer uses are queued, and removed after
-//     the grace period (GRACE_MS) only when no stored document still names them. Undo, a duplicated
-//     slate, a copy, a snapshot (kept 3 days), a library item or an open suggestion that still names
-//     the file keeps it;
+//   - a note is deleted, or its picture replaced (any save through the save core): the upload keys the
+//     slate used before and no longer uses are queued, and removed after the grace period (GRACE_MS)
+//     only when no stored document still names them. Undo, a duplicated slate, a copy, a snapshot (kept
+//     3 days), a library item or an open suggestion that still names the file keeps it;
+//   - a slate is deleted for good: its files are looked at after three days (GONE_MS), as nothing brings that
+//     slate back. What anything still names is looked at again after the grace period, and a file that
+//     waits for another reason (the two above and below) keeps that wait;
 //   - an agent suggests a photo (server/agents/suggestions.mjs): its file is queued as the suggestion
 //     is made, due a day after the suggestion expires, and again when a person discards it. Kept, it
 //     is a note on the slate, which keeps it; discarded, withdrawn or left to expire, nothing names it
@@ -34,6 +36,11 @@
 
 /** How long a released file waits before it may be removed: past the 3-day snapshot window and any undo. */
 export const GRACE_MS = 7 * 24 * 60 * 60 * 1000
+/**
+ * How long the files of a slate deleted for good wait: as long as a slate's versions are kept, so that somebody who was
+ * offline over a weekend can still save a copy of what they wrote there, with its pictures.
+ */
+export const GONE_MS = 3 * 24 * 60 * 60 * 1000
 /** How long after a suggestion expires its photo is checked: the database drops expired suggestions within minutes. */
 export const EXPIRY_SLACK_MS = 24 * 60 * 60 * 1000
 /** How long one server holds a claimed queue item before another may take it. */
@@ -248,8 +255,9 @@ export async function referencedKeys(documents, keys) {
 
 /**
  * @param {object} deps
- * @param deps.queue   { put(item), putFiles(items)?, claim({ at, limit, leaseMs }) -> items, done(item), later(item, { dueAt, attempts, failure }) }
- *                     An item: { _id, kind: 'file' | 'account', key?, userId?, since?, dueAt, attempts }.
+ * @param deps.queue   { put(item), putFiles(items)?, claim({ at, limit, leaseMs }) -> items, done(item), later(item, { dueAt, attempts, failure }),
+ *                     waiting(keys) -> Set of those released() queued that are still on the queue }
+ *                     An item: { _id, kind: 'file' | 'account', gone?, key?, userId?, since?, dueAt, attempts }.
  *                     put of a file already queued keeps the later of the two waits, so a release
  *                     never brings a check before a suggestion that names the file has expired.
  *                     putFiles: put for many files at once, in one write.
@@ -275,9 +283,19 @@ export function createUploadRemoval({ queue, files, isUsed, ready = async () => 
     const at = now()
     const dueAt = Math.max(at + graceMs, Number.isFinite(notBefore) ? notBefore : 0)
     // Released again: the grace period starts again (the queue keeps the later wait).
-    const items = [...new Set(keys)].map((key) => ({ _id: `file:${key}`, kind: 'file', key, dueAt, attempts: 0 }))
+    await putAll([...new Set(keys)].map((key) => ({ _id: `file:${key}`, kind: 'file', key, dueAt, attempts: 0 })))
+  }
+
+  async function putAll(items) {
     if (queue.putFiles && items.length > 1) await queue.putFiles(items)
     else await Promise.all(items.map((item) => queue.put(item)))
+  }
+
+  /** The files of slates deleted for good: removed after GONE_MS, if nothing names them then and they wait for nothing else. */
+  async function gone(keys) {
+    const dueAt = now() + GONE_MS
+    // (a row of their own, so the wait of a file released for another reason is neither shortened nor started again)
+    await putAll([...new Set(keys)].map((key) => ({ _id: `gone:${key}`, kind: 'file', gone: true, key, dueAt, attempts: 0 })))
   }
 
   /** An account was removed: its uploads are removed on the next run (run it at once with sweep()). */
@@ -324,12 +342,16 @@ export function createUploadRemoval({ queue, files, isUsed, ready = async () => 
     log('account uploads removed', { removed: removed.length, kept: kept.length })
   }
 
-  async function runFiles(items, used) {
+  // waiting: the files that were released for another reason too, and wait for that.
+  async function runFiles(items, used, waiting) {
     const removed = []
     for (const item of items) {
       try {
-        if (!used.has(item.key) && (await files.remove(item.key)) !== false) removed.push(item.key)
-        // Still named somewhere: kept. A later save or deletion that releases it queues it again.
+        const keeps = used.has(item.key) || (item.gone && waiting.has(item.key))
+        if (!keeps && (await files.remove(item.key)) !== false) removed.push(item.key)
+        // Still named somewhere: kept. A later save or deletion that releases it queues it again. After a slate deleted
+        // for good it may be another slate's version alone, which no save releases: looked at once more, as before.
+        if (item.gone && used.has(item.key)) await released([item.key])
         await queue.done(item)
       } catch (error) {
         await failed(item, error)
@@ -367,8 +389,12 @@ export function createUploadRemoval({ queue, files, isUsed, ready = async () => 
     const asked = new Set(fileItems.map((item) => item.key))
     for (const { keys } of accounts) keys.forEach((key) => asked.add(key))
     let used
+    let waiting = new Set()
     try {
       used = asked.size ? await isUsed(asked) : new Set()
+      // (asked after the check: a save that takes a file off a slate queues it right after its write)
+      const goneKeys = fileItems.filter((item) => item.gone).map((item) => item.key)
+      if (goneKeys.length) waiting = await queue.waiting(goneKeys)
     } catch (error) {
       // The reference check itself failed: every item waits and is tried again.
       for (const { item } of accounts) await failed(item, error)
@@ -384,7 +410,7 @@ export function createUploadRemoval({ queue, files, isUsed, ready = async () => 
     }
     if (fileItems.length) {
       try {
-        await runFiles(fileItems, used)
+        await runFiles(fileItems, used, waiting)
       } catch (error) {
         for (const item of fileItems) await failed(item, error)
       }
@@ -392,7 +418,7 @@ export function createUploadRemoval({ queue, files, isUsed, ready = async () => 
     return { claimed: items.length }
   }
 
-  return { released, accountRemoved, sweep }
+  return { released, gone, accountRemoved, sweep }
 }
 
 // ---- the orphan sweep ------------------------------------------------------------------------
