@@ -20,54 +20,55 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-## [2.87.3] - 2026-12-28
-
 ### Highlights
 
-#### Security
+- **Add cards right on a board.** "+ Add a card" stands under the cards of every column that takes one. Press it, or the free room in the
+  column, and type: Enter adds the card and opens the next, Escape leaves nothing behind. It works on a computer and on a phone, and a full
+  column says why it takes no more. What you type is never lost: a card that is too long, or whose column a teammate just filled, stays open
+  with your words and says why. Typing with a card selected now writes that card anew instead of adding to its end, and a column's name
+  changes only when you press the name.
+- **Paste a whole log, plan or table, and none of it is lost.** A long paste goes with your message as "Pasted text, 214 lines": press it to
+  read it, or take it off. Up to 20,000 characters fit; above that Slatebox says so before you send. Your own sentence stays yours, and what
+  the paste itself asks for is offered as an answer to press, never done by itself. The agent draws what stands in it and names what is
+  missing. A field that holds less than you pasted now says how much was left out.
+- **Tell it in as many messages as you like.** The day in one message, the place in the next, the price in a third: Ask Slatebox now reads
+  everything you said since the last thing it made, not only the newest six messages. What is already made is not made again. When a
+  talk is too long to go along whole, the agent knows the beginning is missing and asks you for what it needs.
+- **Send files with a message to Ask Slatebox.** Press the paperclip, drop the files on the conversation, or paste them: pictures, PDF,
+  Word, Excel, CSV, PowerPoint, text and diagram files. Say what you want from them ("make a newsletter from this", "turn this into a
+  flow", "put this table on the slate"). The agent reads what the file says and sees its pictures. A picture, a table or a diagram can
+  go on the slate as it is, without the agent. A file waits, encrypted, for up to 24 hours (2 for a guest) so you can ask about it
+  again, and is then deleted. What you put on the slate stays there.
+- **Ask Slatebox reads as one conversation.** Your words stand in it as you typed them, once, from the first one on the start page, and
+  the message box is right under what was said last. Everything you can pick is behind Tools, in the box. Tools opens by itself only on
+  an empty slate or when you ask what Slatebox can do, and when you open or close it yourself, it stays that way on this device. What
+  you send while something is being made goes next, and Stop ends what is being made.
+- **Change a preview by saying so.** While a drawing, a design or a change to a board waits for Keep, write what should be different
+  and the preview changes. The one you see stays, and can be kept, until the new one is there. Undo goes one step back.
+  "Keep it", "accept", "discard it" and "never mind" work as words too, and the preview says in plain words what was made. When Slatebox
+  offers something, "yes" does that and "never mind" doesn't; neither keeps or discards the preview. While a change is being made,
+  "never mind" stops that change.
+  Ask for another thing meanwhile, and Slatebox asks whether to keep the one you see first; answer with a tap, a yes or a no.
+- **What you ask for on a new slate is saved right away.** On an empty slate of yours, what Ask Slatebox makes is simply on it: nothing
+  to press first. Under what it says stand Undo and Make it again, and Ctrl+Z or Cmd+Z takes it off too. As soon as anything else is on the
+  slate, changes wait for Keep or Discard as before.
+- **See a new layout before you keep it.** Notes that move show where they go, with their lines, up to 400 changed notes at once.
+  Before, notes with lines, so nearly every presentation, were only told about. Words that change on arrows are listed too, each beside
+  the old ones. A new background shows too. Before and After show both.
+- **Play a change before you keep it.** On a slate you present, press Play on the change that waits, or say "play it": the presentation
+  runs as it would be, and nothing is kept until you say so.
+- **Slatebox names what it changed:** "The border is gold now and the title is bigger." Before, it said something like "The page gets other colors." It also
+  knows the parts of a design by the names you use, so "the border" is the border you see and not a new one around the page.
+- **It says why, too,** in a sentence or two, and remembers more of what you said earlier in the conversation. When it can't
+  show a change it says so. A plain "no" is asked about, never thrown away.
+- **A preview waits for you.** Keep works after a break, a lost connection or loading the page again, for a day, as long as the slate is
+  as it was. It waits in your own browser tab, not on our servers; one made from a file waits only while you are connected. Discarded it too soon?
+  Say "bring it back". When it can't be kept, Slatebox says why and offers to make it again. If a teammate edits while the agent answers, it asks again and that counts once.
+- **Closing Ask Slatebox loses nothing.** Close it to look at the slate: a preview that waits stays there, with Keep and Discard over
+  the canvas, and what you were writing, your files and an answer on its way are there when you open it again.
 
-- Security fixes: update as soon as you can.
+### Added
 
-### Fixed
-
-- **design:** Security fixes: update as soon as you can. ([e2a94abd](https://github.com/Slatebox/slatebox/commit/e2a94abd60942d1a8d0a56585628637ddd8d9657))
-- **design:** Security fixes: update as soon as you can. ([7396f105](https://github.com/Slatebox/slatebox/commit/7396f105291f42bf2f5b8aa205f40a01836993ee))
-- **design:** Security fixes: update as soon as you can. ([4484abf1](https://github.com/Slatebox/slatebox/commit/4484abf16fd3f82e810159528490c795bbd1a9c8))
-
-## [2.87.2] - 2026-12-28
-
-### Highlights
-
-#### Security
-
-- Security fixes: update as soon as you can.
-
-### Fixed
-
-- **design:** Security fixes: update as soon as you can. ([9346c6dc](https://github.com/Slatebox/slatebox/commit/9346c6dc17315925c4609122419b29242da71a7a))
-- **design:** Security fixes: update as soon as you can. ([e4880c2c](https://github.com/Slatebox/slatebox/commit/e4880c2c4651ed5d95aedaec5b47c39f4b425366))
-
-## [2.87.1] - 2026-12-28
-
-### Highlights
-
-#### Security
-
-- Security fixes: update as soon as you can.
-
-### Fixed
-
-- **design:** Security fixes: update as soon as you can. ([25508597](https://github.com/Slatebox/slatebox/commit/25508597774b86dbbc10a06f2565abfe59832d5e))
-
-## [2.87.0] - 2026-12-28
-
-### Highlights
-
-#### Added
-
-- **A teacher can end a class.** On the Classes page, under Students, End this class says what happens now, what is deleted in 30 days,
-  and which of your own slates go with it. Your other slates stay yours, and so does a course you made from the class. You type the class's
-  name to end it, and it can't be undone.
 - **Ask Slatebox knows "sign off this slate".** It knows "sign this board off" and "mark the slate as reviewed" too. It opens the sign-off card,
   and nothing is signed until you press Sign off.
 - **One link for a slate that anyone can open.** Share > **Link for anyone** makes it: a page with the drawing, its PNG, SVG and PDF, and
@@ -84,7 +85,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   team reads it, and so do your agents; someone who only has the link does not. Where a quiz's chips went is told only to whoever may edit it.
   Changes are kept for 30 days, up to the last 500 on a slate, from this release on.
 
-#### Changed
+### Changed
 
 - **Find your slates by what they are.** Tags over **My slates**, **Team slates** and a project's slates say what is there and how many:
   designs, presentations, smart components, courses, infographics, imported diagrams, 3D slates, those a recipe keeps, by the recipe's name,
@@ -122,10 +123,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **New slate also shows what is finished already.** Take a course, or open a copy of an infographic, a presentation or a design, right
   where you would make one. Infographics have a filter of their own, Talks are called Presentations, and the first choices are less
   about design. Name a topic in the box, and what is there on it already stands above the choices.
-- **Find a picture shows what you asked for first.** Pictures whose title or subject names it come before ones that only mention it
-  somewhere, and paintings, prints and photographs come before objects, unless you ask for an object. Where only a few show it, the
-  first page is short, and **More pictures** brings the rest. It counts as a search, and needs an allowance, only when a
-  collection has to be asked again. Where The Met has nothing for "dog", it is asked for "dogs".
+- **Lessons in courses are easy to read.** A lesson's words now show at reading size, on a computer and on a phone, where they were
+  tiny before. Each step shows only itself, a long lesson turns to a second page with **Next**, and on a phone a lesson reads as a
+  column of its own. Every source stands on its lesson's page, where a finger or the Tab key reaches it. Questions fill their frame
+  and stand clear of the buttons. The words, the questions and how they are graded stay the same.
 - **Course certificates are made to frame and to post.** A certificate's page now shows the certificate itself, in the course's own
   color with its own emblem, and has **Download PDF** (US Letter or A4), **Print** and **Save as picture**. The name is large, the date
   is written out, and a code to scan opens the page that proves it. The round badge and the picture that LinkedIn and X show have the
@@ -165,7 +166,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
   your library items made from a slate that goes with the class stop at once, and none can be made again. The slates that stay yours
   keep theirs, and so does a copy. The window before you end a class says so.
 
-#### Fixed
+### Fixed
 
 - **Keep saves what you saw.** An agent may still change what it suggests while you look at it. Pressing **Keep** in that moment saved the
   new version, unseen. Now nothing is saved then: the slate shows the new version, says that the agent changed it, and waits for you.
@@ -186,24 +187,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
   license, in as many rows as that takes, above the controls. Before, two short rows cut off the license.
 - **"Show it in 3D" always gets an answer.** A presentation on a board, which plays in 2D so its cards stay easy to read, says so instead of
   closing the box without a word, and so does a slate that has no notes yet.
-- **Polls, ideas, questions from a phone, nicknames and captions keep < and > as you type them.** "If x < 3 and y > 5" lost its
-  middle there, and in what was written of a note in votes, files and exports.
-- **Ask the room the same question again, and see both rounds side by side.** Everyone answers afresh on their phone, and the reveal draws
-  both in the question's own box: first 3 of 8, now 7 of 8. Before, the phones still held the old answers. Press Ask again in the room
-  panel, or let your agent ask. After a third round the box shows the last two. If you moved on or closed answers too soon, press Take more answers.
-  An agent that opens the question again goes on with answers you have not shown yet, and is told whether a new round started.
-- **Search finds CO₂ when you type CO2, and the other way round.** The same goes for m² and m2, on My slates, in projects, the
-  library and courses, and for agents. Slates you already have are found by name at once, and by the words inside after their next save.
-- **Raised and lowered numbers, such as 3² and H₂O, stay as you write them in polls, courses and imports.**
-- **Whoever takes over a class can turn off its shared link.**
-- **Leaving a slate right after an undo no longer leaves an empty version in its history.** An empty version that is already in the
-  list says that it has no notes in it, and neither a click nor an agent puts it over a slate that has notes any more.
-- **What you type in a note is saved when you click straight onto another note.** Clicking the next note, a line or a handle left the
-  first note's text field open: its words stood on your own screen only, and neither your team nor an agent got them. They are kept now
-  the moment you press anywhere else on the slate, by mouse or by finger, and the press does what it says.
-- **Keeping an agent's suggestion never replaces words someone wrote in the note since.** They stay, the rest of the suggestion is kept, and
-  the page says so, with the agent's words one press away. The agent reads it too, so it can suggest again. A note or a design's page the
-  agent would have removed stays the same way.
 - **On New slate, a request with a colon is a request.** "Plan a two-hour kickoff for a team of six: agenda with times, who prepares what"
   became a board with those two cards. Now Ask Slatebox takes it up. A budget or a pipeline asked for in plain words does too; it used to
   answer with how to write it. A list you type, such as "Launch checklist: design, build, ship", still opens as a board at once.
@@ -219,15 +202,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
   times on a page of boards, with nothing said to a screen reader.
 - **On a phone, a slate somebody shared says what you can do with it.** Drag to look around, pinch to zoom, and tap Edit where you may
   change it. It used to say only that slates open in view mode.
-- A message on the slate stays its time when you press beside it, also when that press closes an agent's panel. So "Use the agent's words"
-  can still be pressed after Keep all.
-- **A picture you add from the chat is easy to see.** On an empty slate it stands in the middle, also on a phone. Beside your notes, the
-  view goes to it when it's out of sight.
-- **Presentations say when picture search is off.** Where you can't search for pictures, **Add images** is gone and a line says why; a
-  guest reads that signing in brings them. A picture's credit no longer goes under the player's buttons.
-- **When the picture collections don't answer, Ask Slatebox says only that.** It no longer asks you to press a picture that isn't there,
-  and on a phone you see why without scrolling.
-- **Photos has its icon in the + menu.**
 - **Names in every script on signed papers.** Sign-off papers and training reports now show names in every script. Download an earlier one
   again to get it with the right letters; the sealed record itself hasn't changed. A letter the server has no font for is an empty box,
   and the small print says which letter it is.
@@ -279,6 +253,96 @@ shipped early. The next release is 2.0.0, which is above both lines.
   that changes others make are not reaching it.
 - **With 3D turned off on your own server, no list of slates says it.** My slates still showed the 3D tag and offered to filter by it. A slate
   made in 3D keeps its values, and the tag is back when 3D is.
+
+### Security
+
+- Security fixes: update as soon as you can.
+
+## [2.87.3] - 2026-12-28
+
+### Highlights
+
+#### Security
+
+- Security fixes: update as soon as you can.
+
+### Fixed
+
+- **design:** Security fixes: update as soon as you can. ([e2a94abd](https://github.com/Slatebox/slatebox/commit/e2a94abd60942d1a8d0a56585628637ddd8d9657))
+- **design:** Security fixes: update as soon as you can. ([7396f105](https://github.com/Slatebox/slatebox/commit/7396f105291f42bf2f5b8aa205f40a01836993ee))
+- **design:** Security fixes: update as soon as you can. ([4484abf1](https://github.com/Slatebox/slatebox/commit/4484abf16fd3f82e810159528490c795bbd1a9c8))
+
+## [2.87.2] - 2026-12-28
+
+### Highlights
+
+#### Security
+
+- Security fixes: update as soon as you can.
+
+### Fixed
+
+- **design:** Security fixes: update as soon as you can. ([9346c6dc](https://github.com/Slatebox/slatebox/commit/9346c6dc17315925c4609122419b29242da71a7a))
+- **design:** Security fixes: update as soon as you can. ([e4880c2c](https://github.com/Slatebox/slatebox/commit/e4880c2c4651ed5d95aedaec5b47c39f4b425366))
+
+## [2.87.1] - 2026-12-28
+
+### Highlights
+
+#### Security
+
+- Security fixes: update as soon as you can.
+
+### Fixed
+
+- **design:** Security fixes: update as soon as you can. ([25508597](https://github.com/Slatebox/slatebox/commit/25508597774b86dbbc10a06f2565abfe59832d5e))
+
+## [2.87.0] - 2026-12-28
+
+### Highlights
+
+#### Added
+
+- **A teacher can end a class.** On the Classes page, under Students, End this class says what happens now, what is deleted in 30 days,
+  and which of your own slates go with it. Your other slates stay yours, and so does a course you made from the class. You type the class's
+  name to end it, and it can't be undone.
+
+#### Changed
+
+- **Find a picture shows what you asked for first.** Pictures whose title or subject names it come before ones that only mention it
+  somewhere, and paintings, prints and photographs come before objects, unless you ask for an object. Where only a few show it, the
+  first page is short, and **More pictures** brings the rest. It counts as a search, and needs an allowance, only when a
+  collection has to be asked again. Where The Met has nothing for "dog", it is asked for "dogs".
+
+#### Fixed
+
+- **Polls, ideas, questions from a phone, nicknames and captions keep < and > as you type them.** "If x < 3 and y > 5" lost its
+  middle there, and in what was written of a note in votes, files and exports.
+- **Ask the room the same question again, and see both rounds side by side.** Everyone answers afresh on their phone, and the reveal draws
+  both in the question's own box: first 3 of 8, now 7 of 8. Before, the phones still held the old answers. Press Ask again in the room
+  panel, or let your agent ask. After a third round the box shows the last two. If you moved on or closed answers too soon, press Take more answers.
+  An agent that opens the question again goes on with answers you have not shown yet, and is told whether a new round started.
+- **Search finds CO₂ when you type CO2, and the other way round.** The same goes for m² and m2, on My slates, in projects, the
+  library and courses, and for agents. Slates you already have are found by name at once, and by the words inside after their next save.
+- **Raised and lowered numbers, such as 3² and H₂O, stay as you write them in polls, courses and imports.**
+- **Whoever takes over a class can turn off its shared link.**
+- **Leaving a slate right after an undo no longer leaves an empty version in its history.** An empty version that is already in the
+  list says that it has no notes in it, and neither a click nor an agent puts it over a slate that has notes any more.
+- **What you type in a note is saved when you click straight onto another note.** Clicking the next note, a line or a handle left the
+  first note's text field open: its words stood on your own screen only, and neither your team nor an agent got them. They are kept now
+  the moment you press anywhere else on the slate, by mouse or by finger, and the press does what it says.
+- **Keeping an agent's suggestion never replaces words someone wrote in the note since.** They stay, the rest of the suggestion is kept, and
+  the page says so, with the agent's words one press away. The agent reads it too, so it can suggest again. A note or a design's page the
+  agent would have removed stays the same way.
+- A message on the slate stays its time when you press beside it, also when that press closes an agent's panel. So "Use the agent's words"
+  can still be pressed after Keep all.
+- **A picture you add from the chat is easy to see.** On an empty slate it stands in the middle, also on a phone. Beside your notes, the
+  view goes to it when it's out of sight.
+- **Presentations say when picture search is off.** Where you can't search for pictures, **Add images** is gone and a line says why; a
+  guest reads that signing in brings them. A picture's credit no longer goes under the player's buttons.
+- **When the picture collections don't answer, Ask Slatebox says only that.** It no longer asks you to press a picture that isn't there,
+  and on a phone you see why without scrolling.
+- **Photos has its icon in the + menu.**
 
 #### Security
 
