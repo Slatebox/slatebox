@@ -40,17 +40,17 @@ function publishWorld({ failKeysAfter = Infinity } = {}) {
   let clock = Date.parse('2026-12-04T06:00:00Z')
   const now = () => clock
   const slates = libraryCollection(); const events = libraryCollection(); const access = libraryCollection(); const presentations = libraryCollection()
-  const keysCol = libraryCollection()
+  const keysCol = libraryCollection(); const boardChanges = libraryCollection()
   const saveCore = createSlateSaveCore({ slates, events, now })
   const realKeys = createLearnKeys({ collection: keysCol, now })
   let keyWrites = 0
   const keys = { ...realKeys, set: async (...args) => { if ((keyWrites += 1) > failKeysAfter) throw new Error('key store down'); return realKeys.set(...args) } }
   let share = 0; let key = 0
   const publisher = createCoursePublisher({
-    saveCore, slates, access, presentations, keys, generateShareId: async () => 'sh' + String(share += 1).padStart(6, '0'),
+    saveCore, slates, access, presentations, keys, boardChanges, generateShareId: async () => 'sh' + String(share += 1).padStart(6, '0'),
     applyPlan: applyPlanToJSON, validate: validateWorkshop, linkTo: (id) => `${ORIGIN}/canvas/${id}`, newKey: () => 'k' + (key += 1), now,
   })
-  return { slates, events, access, presentations, keysCol, keys: realKeys, saveCore, publisher, tick: (ms) => { clock += ms } }
+  return { slates, events, access, presentations, boardChanges, keysCol, keys: realKeys, saveCore, publisher, tick: (ms) => { clock += ms } }
 }
 
 const docOf = (w, slateId) => w.slates.docs.find((doc) => doc._id === slateId)
@@ -348,6 +348,18 @@ test('removing a course\'s slates leaves a slate in one of their places that is 
   for (const id of ids) assert.equal(docOf(w, id), undefined)
   assert.equal(docOf(w, taken).options.name, 'Plan')
   assert.deepEqual(w.access.docs.map((row) => row.slateId), [taken], 'what was left of a slate that is gone goes too')
+})
+
+test('what its owner changed on a course slate\'s boards goes with the slate (a preview is replaced by the next one)', async () => {
+  const w = publishWorld()
+  const out = await w.publisher.publish({ compiled: compiledAI('era'), itemId: 'own-course', version: 1, owner: { userId: 'olga' } })
+  const ids = Object.values(out.slates).map((one) => one.slateId)
+  const row = (slateId) => ({ _id: `${slateId}:2`, slateId, revision: 2, at: new Date(), by: { kind: 'person', userId: 'olga' }, items: [] })
+  await w.slates.insertOne({ _id: 'plan', shareId: 'shplan', userId: 'olga', nodes: [], options: { name: 'Plan' } })
+  for (const id of [...ids, 'plan']) await w.boardChanges.insertOne(row(id))
+  await w.publisher.removeSlates([...ids, 'plan'])
+  assert.deepEqual(w.boardChanges.docs.map((one) => one.slateId), ['plan'], 'a slate that is no course\'s keeps its own')
+  assert.match(readFileSync(new URL('../web/app/server/learn/meteor.js', import.meta.url), 'utf8'), /createCoursePublisher\(\{[\s\S]{0,400}boardChanges: BoardChanges\.rawCollection\(\)/)
 })
 
 test("saves keep a slate's own settings: a course's slates stay its own, any other slate stays an ordinary one", async () => {

@@ -192,6 +192,7 @@ test('every collection the code makes goes with a slate, is cleared by a hook, o
 const NOT_BESIDE = {
   'the slate itself, what is remembered of it when it goes, and the list of opened ones': ['slates', 'slateTrash', 'deletedSlates', 'slatesOpened'],
   'written with a save, which the slate\'s own revision and touches tell': ['slateEvents', 'slateOperationRuns', 'slateSnapshots'],
+  'who changed which card: a row comes only from a save that changed a board on a slate that is there already, never from making one (board-changes/core.mjs)': ['boardChanges'],
   'sharing it changes the slate (sharingRevision, its settings)': ['slateAccess', 'slateLinkSecrets', 'slateLinkUnlocks', 'guestViews', 'slateJoinNotices'],
   'of a note or a board, which is on the slate': ['iconCreditLegends', 'syncedCards', 'recipeNotes', 'workshopRooms', 'learnKeys', 'learnAttempts', 'learnSessions'],
   'parts of a row that is in BESIDE: a room, a call listened to, a piece of music, a walkthrough, a connected agent, a link for anyone': ['roomSeats', 'roomResponses', 'roomTallies', 'roomQuestions',
@@ -235,7 +236,7 @@ test('names opened through a constant are found too (none is listed by hand)', (
 })
 
 test('these collections go with the slate, or are kept for a reason', () => {
-  for (const name of ['workshopRooms', 'slateEvents', 'pendingChatCards', 'guestViews', 'approvalRequests', 'aiContent', 'collaboration', 'mcpConnections', 'integrationSlateSettings', 'googleDocLinks', 'googleSlateFiles', 'syncedCards', 'recipeNotes', 'iconCreditLegends']) {
+  for (const name of ['workshopRooms', 'slateEvents', 'boardChanges', 'pendingChatCards', 'guestViews', 'approvalRequests', 'aiContent', 'collaboration', 'mcpConnections', 'integrationSlateSettings', 'googleDocLinks', 'googleSlateFiles', 'syncedCards', 'recipeNotes', 'iconCreditLegends']) {
     assert.ok(purged.has(name), `${name} goes with the slate`)
   }
   for (const name of ['slatePresentations', 'slatePresentationConversations', 'huddleCalls', 'infographicHeroUses', 'syncedCardBoards']) assert.ok(kept.has(name), `${name} is kept, with why`)
@@ -258,14 +259,14 @@ test('a student\'s account deleted: their slates take their parts, and a present
   await parts('slatePresentations').insertOne({ _id: 'deck-jordan', slateShareId: 'eli-share', userId: 'jordan', name: 'Eli\'s essay, presented' })
   for (const [name, row] of [
     ['comments', { _id: 'c1', slateId: 'eli-essay', userId: 'jordan' }], ['messages', { _id: 'm1', slateShareId: 'eli-share' }],
-    ['slateEvents', { _id: 'eli-essay:1', slateId: 'eli-essay' }], ['workshopRooms', { _id: 'eli-share', slateId: 'eli-essay' }],
+    ['slateEvents', { _id: 'eli-essay:1', slateId: 'eli-essay' }], ['boardChanges', { _id: 'eli-essay:2', slateId: 'eli-essay' }], ['workshopRooms', { _id: 'eli-share', slateId: 'eli-essay' }],
     ['slateAccess', { _id: 'a1', slateId: 'eli-essay', userId: 'maya' }], ['comments', { _id: 'c2', slateId: 'maya-essay', userId: 'eli' }],
   ]) await parts(name).insertOne(row)
   const deleted = createDeletedSlates({ deleted: memoryCollection(), parts })
   // the account's delete (roster/student-removal.mjs → deleted-slates/meteor.js deleteSlatesForGood)
   await deleted.removeForGood(slates, { userId: 'eli' })
   assert.equal(await slates.findOne({ _id: 'eli-essay' }), null)
-  for (const name of ['comments', 'messages', 'slateEvents', 'workshopRooms', 'slateAccess']) {
+  for (const name of ['comments', 'messages', 'slateEvents', 'boardChanges', 'workshopRooms', 'slateAccess']) {
     assert.equal((await parts(name).find({ $or: [{ slateId: 'eli-essay' }, { slateShareId: 'eli-share' }] }).toArray()).length, 0, `${name} of Eli's slate`)
   }
   assert.ok(await parts('slatePresentations').findOne({ _id: 'deck-jordan' }), 'the teacher\'s presentation of Eli\'s slate is still there')

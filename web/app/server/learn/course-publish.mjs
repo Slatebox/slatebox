@@ -166,6 +166,7 @@ export function courseTourDeck(compiled, { itemId, version, shareIds }) {
  *   access          the slate sharing rows (updateOne upsert, updateMany, deleteMany)
  *   presentations   the slate presentations collection (updateOne upsert, deleteMany)
  *   keys            the key store (keys.mjs: set, remove)
+ *   boardChanges    who changed which card (board-changes/core.mjs; deleteMany): an owner's changes on a course slate go with it
  *   generateShareId () → a new share id
  *   applyPlan, validate  the engine's applyPlanToJSON and validateWorkshop
  *   linkTo          (shareId) → the address (http or https) a door note opens; without it doors carry no link
@@ -174,7 +175,7 @@ export function courseTourDeck(compiled, { itemId, version, shareIds }) {
  *                   (Slatebox Classes) is never made readable by address (sharing/sharing-refusal.mjs, kind publicLink),
  *                   whichever door asked; the doors refuse first in their own words. Without it nothing is checked here.
  */
-export function createCoursePublisher({ saveCore, slates, access, presentations, keys, generateShareId, applyPlan, validate = (w) => w, linkTo = null, newKey, loadUser = null, now = () => Date.now() }) {
+export function createCoursePublisher({ saveCore, slates, access, presentations, keys, boardChanges = null, generateShareId, applyPlan, validate = (w) => w, linkTo = null, newKey, loadUser = null, now = () => Date.now() }) {
   if (!saveCore || !slates || !access || !presentations || !keys || !generateShareId || !applyPlan || !newKey) throw new Error('createCoursePublisher needs its stores')
 
   // the one sharing rule, for an owner whose slates would open to anyone holding the address
@@ -304,6 +305,7 @@ export function createCoursePublisher({ saveCore, slates, access, presentations,
     await access.deleteMany({ slateId: { $in: slateIds } })
     for (const id of slateIds) await keys.remove(id)
     await slates.deleteMany({ _id: { $in: slateIds }, 'options.learn.compiled': true })
+    await boardChanges?.deleteMany({ slateId: { $in: slateIds } })
     return rows.length - others.size
   }
 

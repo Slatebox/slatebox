@@ -60,7 +60,7 @@ import { runAIAction } from '../metering/context.mjs'
 import { actionEstimateMicros } from '../metering/prices.mjs'
 import { refusalDetails } from '../metering/refusal-pay.mjs'
 import { problem } from '../actions/errors.mjs'
-import { slateSaveCore, SlateEvents } from '../slate-save'
+import { BoardChanges, slateSaveCore, SlateEvents } from '../slate-save'
 import { slateTrail } from '../methods/slate-trail'
 import { trash } from '../trash/meteor'
 import { moveCountsSince } from '../workshop-move-log.mjs'
@@ -376,6 +376,7 @@ export const coursePublisher = createCoursePublisher({
   access: SlateAccess.rawCollection(),
   presentations: SlatePresentations.rawCollection(),
   keys,
+  boardChanges: BoardChanges.rawCollection(),
   // read when called: methods/slates.js loads its own dependencies
   generateShareId: async () => (await import('../methods/slates')).generateSlateShareId(),
   applyPlan: applyNewPlan,
