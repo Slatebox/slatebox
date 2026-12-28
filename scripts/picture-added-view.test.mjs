@@ -67,17 +67,21 @@ test('beside the notes the view stays where the picture is in sight, and goes to
 
 test('a presentation\'s styles offer no picture to who may not search for one, and say so', async () => {
   const { default: StyleSheet } = await import('../web/app/imports/ui/components/presentations/StyleSheet.jsx')
-  const { outsideSearchTold } = await import('../web/app/imports/ui/components/stylebar/useOutsideSearch.js')
-  const { slateHere } = await import('../web/app/imports/ui/components/stylebar/useOutsideSearch.js')
+  const { Meteor } = await import('meteor/meteor')
   const { createRoot } = appRequire('react-dom/client'), { act } = appRequire('react')
+  let turn = 0
   const pictures = [{ slot: 0, url: 'https://files.example/a.jpg', why: 'Shows the boat', source: 'web' }]
   const shown = async (offered, list) => {
-    outsideSearchTold(slateHere(), { outsideSearch: offered })
+    // (one answer for each slate)
+    const asked = []
+    window.history.replaceState(null, '', `/canvas/slate-${turn += 1}`)
+    Meteor.callAsync = async (...call) => { asked.push(call); return offered }
     const root = createRoot(document.getElementById('host'))
     await act(async () => { root.render(React.createElement(StyleSheet, { anchorEl: document.body, onClose() {}, onPick() {}, onRefine() {}, onRemix() {}, onPicture() {}, pictures: list })) })
+    assert.deepEqual(asked, [['classroom.outsideSearch', { shareId: `slate-${turn}`, deck: true }]])
     const words = document.body.textContent
     await act(async () => { root.unmount() })
-    return ['Add images', 'Another', 'Drawn art', 'Searching for pictures is off here.'].map((said) => words.includes(said))
+    return ['Add images', 'Another', 'Drawn art', 'Slatebox adds no pictures to presentations of this slate.'].map((said) => words.includes(said))
   }
   assert.deepEqual(await shown(true, pictures), [true, true, true, false])
   assert.deepEqual(await shown(false, []), [false, false, false, true])

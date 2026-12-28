@@ -82,10 +82,13 @@ const offered = (rule) => (who) => rule(who).then((words) => !words, (error) => 
 export const outsideSearchOffered = offered(outsideSearchRefusal)
 /** The same for the chat's picture card, by the rule its search has. */
 export const pictureSearchOffered = offered(pictureSearchRefusal)
+const deckPicturesOffered = offered(agentPicturesRefusal)
 
 Meteor.methods({
   async 'classroom.outsideSearch'(input = {}) {
-    check(input, { shareId: Match.Maybe(Match.OneOf(String, null)), making: Match.Maybe(Boolean) })
+    check(input, { shareId: Match.Maybe(Match.OneOf(String, null)), making: Match.Maybe(Boolean), deck: Match.Maybe(Boolean) })
+    // (deck: whether a presentation of this slate may have pictures looked for, by the rule every such search has)
+    if (input.deck) return deckPicturesOffered({ userId: this.userId, shareId: input.shareId, deck: true })
     return outsideSearchOffered({ userId: this.userId, shareId: input.shareId, making: input.making === true })
   },
 })

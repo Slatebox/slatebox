@@ -125,6 +125,10 @@ test('door 1, the page: a slate\'s first answer says whether it has the searches
   assert.equal(await meteor.call('classroom.outsideSearch', guest, { shareId: 'in-class' }), false)
   assert.equal(await meteor.call('classroom.outsideSearch', guest, { shareId: 'plain' }), true)
   assert.equal(await meteor.call('classroom.outsideSearch', teacher, { shareId: 'in-class' }), true)
+  // a presentation's pictures: the rule for what nobody searched for, so with the museums on a class's member has none on their own slate either
+  const deck = (who, shareId) => meteor.call('classroom.outsideSearch', who, { shareId, deck: true })
+  assert.deepEqual([await deck(teacher, 'plain'), await deck(teacher, 'in-class'), await deck(student, 'plain'), await deck(member, 'in-class')], [true, false, false, false])
+  await withOpenverse(async () => assert.equal(await deck(member, 'members-own'), false))
   assert.equal(await meteor.call('images.searchReady', student), false)
   assert.equal(await meteor.call('images.searchReady', teacher), true)
   assert.equal(await meteor.call('images.searchReady', member, { shareId: 'in-class' }), false)
