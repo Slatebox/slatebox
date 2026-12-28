@@ -43,6 +43,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   go on to the next step. Nobody else's view moves.
 - **A recipe on a repository with a dot in its name keeps its own slates** instead of drawing new ones each time. The same goes for a
   cluster made with Terraform. These slates open by link too, where the recipe's setting says so.
+- **An old change opens no other card.** On a board's Versions › Changes, a change of a card that was deleted could open a newer card.
+  Now it says that the card was deleted, and opens nothing.
 - **Show more keeps the keyboard in the list of changes.** On a board's Versions › Changes, the keyboard stays where it was while more
   changes load, and Escape closes the window right after.
 

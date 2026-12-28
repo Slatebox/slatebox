@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { createRequire } from "node:module";
 import { boardItems, changesOfSave, MOST_ITEMS, tellsAnswers } from "../web/app/server/board-changes/between.mjs";
-import { createBoardChangeKeeper, createBoardChanges, noteSince, savedBy } from "../web/app/server/board-changes/core.mjs";
+import { cardLives, createBoardChangeKeeper, createBoardChanges, noteSince, savedBy } from "../web/app/server/board-changes/core.mjs";
 import { KEPT_DAYS, MOST_SAVES } from "../web/app/server/board-changes/limits.mjs";
 import { byDay, changeSentence, keptSince, singleChanges, TOGETHER_MS } from "../web/app/imports/api/common/board-change-words.mjs";
 import { createSlateSaveCore } from "../web/app/server/slate-save-core.mjs";
@@ -560,4 +560,53 @@ test("the window asks anew when the reader's team changes, and a press shows the
   assert.match(read("pages/Canvas.jsx"), /onShowCard=\{\(noteId\) => focusNote\(slate\.current\?\.v2, noteId,/);
   // a change that had to wait for a connection says how long
   assert.match(read("components/workshop/useWorkshopOnCanvas.js"), /'creativeSlates\.play', shareId, changes, \.\.\.\(how \? \[main \? null : boardId, how\] : onBoard\)/);
+});
+
+// A card added by an agent or by chat gets the lowest number that is free: the number of a card that was taken off.
+test("a number used again: the old card's changes stay the old card's, without its words, and lead to no other card", async () => {
+  const w = await world();
+  const add = (id, label) => (b) => { b.cards.push({ id, label, laneId: b.lanes[0].id, lag: 0, duration: 1 }); };
+  const off = (id) => (b) => { b.cards = b.cards.filter((card) => card.id !== id); };
+  await w.save(person("dana"), add("card-1", "Fix refunds"));
+  await w.save(person("dana"), (b) => { cardOf(b, "card-1").label = "Fix all refunds"; });
+  const taken = structuredClone(cardOf(w.slate().creative.model.workshop, "card-1"));
+  await w.save(person("dana"), off("card-1"));
+  // Undo brings the same card back: its changes are its own again
+  await w.save(person("dana"), (b) => { b.cards.push(taken); });
+  const back = await w.changes.list(w.slate(), person("ada"), { canEdit: true });
+  assert.ok(back.changes.every((one) => one.here && one.noteId === "card-card-1"), JSON.stringify(back.changes));
+  assert.match(back.changes.at(-1).text, /“Fix refunds”/);
+  // taken off, and another card gets its number
+  await w.save(person("dana"), off("card-1"));
+  await w.save(person("ada"), add("card-1", "Order the cake"));
+  for (const reader of [person("dana"), { kind: "agent", userId: "ada" }]) {
+    const { changes: [cake, ...older] } = await w.changes.list(w.slate(), reader, { canEdit: true });
+    assert.match(cake.text, /added “Order the cake”/);
+    assert.deepEqual([cake.here, cake.cardId, cake.noteId], [true, "card-1", "card-card-1"]);
+    assert.equal(older.length, 5);
+    for (const one of older) {
+      assert.doesNotMatch(one.text, /refunds|cake/);
+      assert.deepEqual([one.here, one.cardId, one.noteId], [false, undefined, undefined], one.text);
+    }
+  }
+});
+
+test("a number used again, where another change names the card, and a board's own number", () => {
+  const waits = { did: "waits", card: "b", label: "Paint", on: [{ card: "a", label: "Old" }] };
+  const { saves, now } = cardLives([
+    { items: [waits, { did: "moved", card: "b", label: "Paint", under: { card: "a", label: "Old" }, over: null }] },
+    { items: [{ did: "removed", card: "a", label: "Old" }] },
+    { items: [{ did: "added", card: "a", label: "New" }, { did: "board-added", board: "b2", label: "First" }, { did: "added", board: "b2", card: "a", label: "Its own" }] },
+    { items: [{ did: "board-removed", board: "b2", label: "First" }] },
+    { items: [{ did: "board-added", board: "b2", label: "Second" }] },
+  ]);
+  const [[wait, moved], , [fresh, , own]] = saves.map((save) => save.items);
+  assert.notEqual(wait.on[0].life, now("main", "a"));
+  assert.equal(moved.under.life, wait.on[0].life);
+  assert.notEqual(moved.under.life, now("main", "a"));
+  assert.equal(moved.over, null);
+  assert.equal(wait.life, now("main", "b"));
+  assert.equal(fresh.life, now("main", "a"));
+  // a board put in the place of another: what was on the first is not on it
+  assert.notEqual(own.life, now("b2", "a"));
 });

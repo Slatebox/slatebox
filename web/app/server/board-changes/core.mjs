@@ -93,6 +93,27 @@ export function createBoardChangeKeeper({ rows, later = (fn, ms) => setTimeout(f
 }
 
 /**
+ * Which card (or board) a kept change means, now that a card added by an agent or by chat may get the number of one that is gone:
+ * each number's lives are counted, a new one from every `added` on, but for the same words back where they were taken off (Undo).
+ * saves: oldest first, each { items }. → { saves: the same with a `life` on every card they name, now(board, card) → its life today }
+ */
+export function cardLives(saves) {
+  const lives = new Map(), left = new Map()
+  const boardOf = (item) => item.board ?? MAIN_BOARD
+  const lifeOf = (board, card) => `${lives.get(board) ?? 0}/${card ? lives.get(`${board}\n${card}`) ?? 0 : ''}`
+  const begins = (key, label) => { if (left.has(key) && left.get(key) !== label) lives.set(key, (lives.get(key) ?? 0) + 1) }
+  const marked = saves.map((save) => ({ ...save, items: save.items.map((item) => {
+    const board = boardOf(item), key = item.card ? `${board}\n${item.card}` : board
+    if (item.did === 'added' || item.did === 'board-added') begins(key, item.label)
+    if (item.did === 'removed' || item.did === 'board-removed') left.set(key, item.label)
+    const named = (one) => (one?.card ? { ...one, life: lifeOf(board, one.card) } : one)
+    return { ...item, life: lifeOf(board, item.card), ...('under' in item && { under: named(item.under) }), ...('over' in item && { over: named(item.over) }),
+      ...(item.on && { on: item.on.map(named) }), ...(item.off && { off: item.off.map(named) }) }
+  }) }))
+  return { saves: marked, now: lifeOf }
+}
+
+/**
  * deps: { rows: the boardChanges collection (raw), findUsers(ids) → accounts (NAME_FIELDS and VIEWER_FIELDS),
  *   guestName(account, slate) → the name a guest has on that slate for everyone there, or '',
  *   mayReadOthers(userId, slate) → false for a student on it, whichever account they have (slate-versions/emptied-for.mjs),
@@ -125,19 +146,18 @@ export function createBoardChanges({ rows, findUsers, guestName = () => '', mayR
   }
 
   /** An item as it may be told now: a card that is on its board no more goes without its words, also where another change names it. */
-  function told(item, boards, lost) {
+  function told(item, boards, lost, isGone) {
     const at = item.board ?? MAIN_BOARD
-    const gone = (id) => !boards.get(at)?.cards.has(id)
-    const said = (one) => (one && gone(one.card) ? { card: one.card, gone: true } : one)
+    const said = (one) => (one && isGone(at, one) ? { card: one.card, gone: true } : one)
     const out = { ...item }
-    if (item.card && gone(item.card)) {
+    if (item.card && isGone(at, item)) {
       out.gone = true
       delete out.label
     }
     if ('under' in item) out.under = said(item.under)
     if (item.on) out.on = item.on.map(said)
     if (item.off) out.off = item.off.map(said)
-    if (item.did.startsWith('board-') && !boards.has(at)) { out.gone = true; delete out.label }
+    if (item.did.startsWith('board-') && isGone(at, item)) { out.gone = true; delete out.label }
     // (a rule's sentence may name a card)
     if (item.did.startsWith('rule-')) for (const end of ['from', 'to']) if (out[end]) for (const words of lost) out[end] = out[end].split(words).join(DELETED)
     return out
@@ -163,11 +183,15 @@ export function createBoardChanges({ rows, findUsers, guestName = () => '', mayR
       rows.find({ slateId: slate._id, at: { $gt: new Date(oldest) } }).sort({ at: -1, revision: -1 }).limit(MOST_SAVES).toArray(),
     ])
     const since = Math.max(oldest, begun?.since ? new Date(begun.since).getTime() : 0, found.length === MOST_SAVES ? new Date(found.at(-1).at).getTime() : 0)
-    const saves = found.reverse().map(({ _id, at, by, items, more, arrived }) => ({
+    // (counted over every change, also those this reader is not told of)
+    const lives = cardLives(found.reverse())
+    // a card that is on its board no more, or whose number another card has by now
+    const isGone = (board, { card, life }) => (card ? !boards.get(board)?.cards.has(card) : !boards.has(board)) || life !== lives.now(board, card)
+    const saves = lives.saves.map(({ _id, at, by, items, more, arrived }) => ({
       id: _id, at: new Date(at).getTime(), by, more, items: items.filter(mayTell).map((item) => (arrived ? { ...item, offline: new Date(arrived).toISOString() } : item)),
     })).filter((save) => save.items.length)
     // the words of the cards that are gone, longest first
-    const lost = [...new Set(saves.flatMap(({ items }) => items.filter((item) => item.card && !boards.get(item.board ?? MAIN_BOARD)?.cards.has(item.card))
+    const lost = [...new Set(saves.flatMap(({ items }) => items.filter((item) => item.card && isGone(item.board ?? MAIN_BOARD, item))
       .flatMap((item) => [item.label, item.did === 'renamed' ? item.from : null])))].filter((words) => words && words.length > 2).sort((a, b) => b.length - a.length)
 
     const all = singleChanges(saves)
@@ -182,12 +206,14 @@ export function createBoardChanges({ rows, findUsers, guestName = () => '', mayR
         const base = { changeId: id, at: new Date(at).toISOString(), who, by: by.kind, ...(by.source && { source: by.source }) }
         if (!item) return { ...base, text: `${who} made ${more} more ${more === 1 ? 'change' : 'changes'} at the same time`, here: false }
         const boardId = item.board ?? MAIN_BOARD
+        // (a number that means another card by now is not given: neither a press nor an agent goes to that one)
+        const gone = Boolean(item.card) && isGone(boardId, item), another = gone && Boolean(boards.get(boardId)?.cards.has(item.card))
         return {
           ...base,
-          text: changeSentence(who, told(item, boards, lost), { board: boards.size > 1 ? boards.get(boardId)?.title ?? '' : '' }),
+          text: changeSentence(who, told(item, boards, lost, isGone), { board: boards.size > 1 ? boards.get(boardId)?.title ?? '' : '' }),
           boardId,
-          ...(item.card && { cardId: item.card, noteId: noteOfCard(item) }),
-          here: Boolean(item.card && boards.get(boardId)?.cards.has(item.card)),
+          ...(item.card && !another && { cardId: item.card, noteId: noteOfCard(item) }),
+          here: Boolean(item.card) && !gone,
           ...(item.offline && { arrived: item.offline }),
         }
       }),
