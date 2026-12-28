@@ -118,6 +118,52 @@ test('openai.chat: a conversation continues only for its own person or its own s
   assert.equal(reached.req.length + reached.processConversation.length, 0)
 })
 
+// Rows of one conversation, in the order they were said: each [who, the slate's share id].
+const said = (aid, ...rows) => db.aiContent.insertMany(rows.map(([userId, slateShareId], i) => ({
+  _id: `${aid}-${i}`, aid, userId, ...(slateShareId && { slateShareId }), role: 'node', created: i + 1, prompt: { role: 'user', content: `line ${i}` },
+})))
+const goOn = (who, opts) => call('openai.chat', who, { content: ['go on'], errorChecks: [], ...opts })
+
+test('openai.chat: a conversation goes on for its own person, and for whoever may edit the slates it was said on', async () => {
+  await said('aid-mixed', ['stranger', 'share-p'], ['owner', 'share-p'])
+  await said('aid-gone', ['owner', 'share-gone'], ['owner', 'share-gone'])
+  await said('aid-nowhere', ['stranger', 'share-s'], ['owner', null])
+  await db.slates.insertOne({ _id: 'slate-s', shareId: 'share-s', userId: 'stranger', options: { isPrivate: true } })
+  for (const opts of [
+    { aid: 'aid-mixed' }, { aid: 'aid-mixed', shareId: 'share-s' },
+    { aid: 'aid-gone' }, { aid: 'aid-gone', shareId: 'share-gone' },
+    { aid: 'aid-nowhere' }, { aid: 'aid-nowhere', shareId: 'share-s' },
+  ]) {
+    await refused(goOn('stranger', opts), 'conversation-denied', /belongs to another slate/)
+    if (opts.shareId) await refused(call('openai.welcome', 'stranger', { shareId: opts.shareId, slateAid: opts.aid, content: 'go on' }), 'conversation-denied', /belongs to another slate/)
+  }
+  assert.equal(reached.req.length + reached.processConversation.length, 0)
+  // whoever may edit the slate goes on with what was said on it, whoever began
+  for (const who of ['owner', 'editor']) await goOn(who, { aid: 'aid-mixed', shareId: 'share-p' })
+  assert.equal(reached.processConversation.length, 2)
+})
+
+test('openai.chat: a person goes on with their own conversation on a slate that is not saved yet, or is gone', async () => {
+  await said('aid-new', ['stranger', 'share-new'], ['stranger', 'share-new'])
+  // the page's own mark that the drawing has settled names nobody
+  await db.aiContent.insertOne({ _id: 'aid-new_layout_settled', aid: 'aid-new', slateShareId: 'share-new', layoutSettled: true })
+  await goOn('stranger', { aid: 'aid-new', shareId: 'share-new' })
+  await goOn('stranger', { aid: 'aid-new' })
+  assert.equal(reached.processConversation.length, 2)
+})
+
+test('openai.chat: a guest who signs in to an account goes on with what they said as the guest', async () => {
+  await db.users.insertMany([{ _id: 'guest', isAnonymous: true, handedOverTo: 'stranger' }, { _id: 'guest-2', isAnonymous: true, handedOverTo: 'owner' }, { _id: 'member', handedOverTo: 'stranger' }])
+  await said('aid-guest', ['guest', 'share-new'], ['stranger', 'share-new'])
+  await goOn('stranger', { aid: 'aid-guest', shareId: 'share-new' })
+  assert.equal(reached.processConversation.length, 1)
+  // another person's guest, or an account that is no guest, is somebody else
+  await said('aid-guest-2', ['guest', 'share-new'], ['guest-2', 'share-new'])
+  await said('aid-member', ['member', 'share-new'])
+  for (const aid of ['aid-guest-2', 'aid-member']) await refused(goOn('stranger', { aid, shareId: 'share-new' }), 'conversation-denied', /belongs to another slate/)
+  assert.equal(reached.processConversation.length, 1)
+})
+
 test('openai.chat: only files uploaded to Slatebox are read in a conversation', async () => {
   const outside = [{ url: 'http://169.254.169.254/latest/meta-data/', docType: 'text/plain' }]
   await refused(call('openai.chat', 'owner', { content: 'read this', shareId: 'share-p', isConversation: { uploadedDocs: outside } }), 'documents-denied', /Only files uploaded to Slatebox/)

@@ -1234,9 +1234,24 @@ method[CONSTANTS.methods.openai.routeSlateMessage] = metered({ feature: 'welcome
   })
 })
 
+// Whether this person may go on with a conversation: every line of it is their own (also what they said as the guest who
+// became this account), or was said on a slate that is there and that they may edit.
+async function mayGoOnWith(user, aid) {
+  // (the page's mark that a drawing has settled says nothing and names nobody: permissions.js)
+  const others = await AIContent.find({ aid, userId: { $ne: user._id }, _id: { $ne: `${aid}_layout_settled` } }, { fields: { userId: 1, slateShareId: 1 } }).fetchAsync() // bounded: one conversation's rows (aid)
+  if (!others.length) return true
+  const people = [...new Set(others.map(row => row.userId).filter(id => typeof id === 'string' && id))]
+  const asGuest = new Set((await Meteor.users.find({ _id: { $in: people }, isAnonymous: true, handedOverTo: user._id }, { fields: { _id: 1 } }).fetchAsync()).map(guest => guest._id))
+  for (const shareId of new Set(others.filter(row => !asGuest.has(row.userId)).map(row => row.slateShareId))) {
+    const slate = await findSlate({ shareId })
+    if (!slate || !await canEditSlate(user._id, slate)) return false
+  }
+  return true
+}
+
 // Who may run a conversation where: a signed-in account (a guest is one), on a slate it may edit
 // (a slate not saved yet has no one to protect), continuing only a conversation of its own or
-// of that slate.
+// of slates it may edit.
 async function checkConversationTarget(user, opts) {
   if (opts.shareId !== undefined && opts.shareId !== null) {
     check(opts.shareId, String)
@@ -1245,10 +1260,7 @@ async function checkConversationTarget(user, opts) {
   }
   if (opts.aid !== undefined && opts.aid !== null) {
     check(opts.aid, String)
-    const owner = await AIContent.findOneAsync({ aid: opts.aid }, { fields: { userId: 1, slateShareId: 1 } })
-    if (owner && owner.userId !== user._id && !(opts.shareId && owner.slateShareId === opts.shareId)) {
-      throw new Meteor.Error('conversation-denied', 'That conversation belongs to another slate.')
-    }
+    if (!await mayGoOnWith(user, opts.aid)) throw new Meteor.Error('conversation-denied', 'That conversation belongs to another slate.')
   }
   const docs = opts.isConversation?.uploadedDocs
   if (docs !== undefined && docs !== null) {

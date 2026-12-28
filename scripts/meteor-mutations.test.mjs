@@ -128,7 +128,11 @@ const MUTATIONS = [
   ['meteor-social-signin', 'server/social-signin/meteor.js', '    keepIdentityOnly(credential.serviceName, credential.serviceData)\n', '\n'],
   // openai.js
   ['meteor-openai', 'server/methods/openai.js', "if (!canEdit) throw new Meteor.Error('not-authorized')", ''],
-  ['meteor-openai', 'server/methods/openai.js', 'if (owner && owner.userId !== user._id && !(opts.shareId && owner.slateShareId === opts.shareId)) {', 'if (false) {'],
+  ['meteor-openai', 'server/methods/openai.js', 'if (!await mayGoOnWith(user, opts.aid)) throw', 'if (false) throw'],
+  ['meteor-openai', 'server/methods/openai.js', 'if (!slate || !await canEditSlate(user._id, slate)) return false', 'if (slate && !await canEditSlate(user._id, slate)) return false'],
+  ['meteor-openai', 'server/methods/openai.js', 'if (!slate || !await canEditSlate(user._id, slate)) return false', 'if (!slate) return false'],
+  ['meteor-openai', 'server/methods/openai.js', 'isAnonymous: true, handedOverTo: user._id }, { fields: { _id: 1 } }).fetchAsync()).map', 'isAnonymous: true }, { fields: { _id: 1 } }).fetchAsync()).map'],
+  ['meteor-openai', 'server/methods/openai.js', '_id: { $in: people }, isAnonymous: true, handedOverTo: user._id', '_id: { $in: people }, handedOverTo: user._id'],
   ['meteor-openai', 'server/methods/openai.js', 'if (user && shareId && await canReadComments(user._id, await findSlate({ shareId }), { inPage: true })) {', 'if (user && shareId) {'],
   // ai/processConversation.js
   ['meteor-process-conversation', 'server/methods/ai/processConversation.js', '    const delQuery = {\n      slateShareId: aiOpts.shareId,\n', '    const delQuery = {\n'],
