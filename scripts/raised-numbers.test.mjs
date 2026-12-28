@@ -216,6 +216,7 @@ test('a long text with a sign that folds longer keeps its raised numbers, wherev
   assert.equal(writtenText('ab½', 3), 'ab')
   assert.equal(writtenText('ab½', 5), 'ab½')
   assert.equal(writtenText('𝐀𝐀', 1), '')
+  assert.equal(writtenText('½🌱', 4), '½', 'never half a sign, also where the cut is searched for')
 })
 
 test('who spoke is compared, so their name is read in plain letters; what they said stays', () => {

@@ -55,6 +55,6 @@ test('without such a slate, or without a search, the query is the one there was;
   const same = async (query, asked) => (await searchForReader({ query, asked, userId: 'reader', find, mayEdit: async () => false })) === query
   assert.ok(await same(plainList, undefined)); assert.ok(await same(plainList, '')); assert.equal(seen.length, 0); assert.ok(await same(text, 'quokka'))
   const list = readFileSync(new URL('../web/app/server/methods/slates.js', import.meta.url), 'utf8')
-  assert.match(list, /const queryable = opts\.type === 'mine' \? sFilter : await searchForReader\(\{\n\s+query: sFilter, asked: opts\.filterString, userId: user\._id,/)
+  assert.match(list, /const searched = opts\.type === 'mine' \? sFilter : await searchForReader\(\{\n\s+query: sFilter, asked: opts\.filterString, userId: user\._id,/)
   assert.match(list, /'count'\)[\s\S]*slatesByOwnerName\(\{[^\n]*\{ \$and: queryable \}/, 'and the count and the pages go by it')
 })

@@ -59,6 +59,7 @@ import { deletedSlates } from '../deleted-slates/meteor'
 import { createShareIdGenerator, givenShareId } from './share-id.mjs'
 import { rowForCard } from '../common/slate-for-reader.mjs'
 import { searchForReader } from '../common/search-for-reader.mjs'
+import { alsoByName } from '../common/search-by-name.mjs'
 import { checkCopies } from '../learn/check-copy-meteor.js'
 
 // Where published board pictures are served from: the instance itself when self-hosted.
@@ -306,11 +307,12 @@ export async function getSlatesForUser(opts, user, { inPage = false } = {}) {
     if (!sFilter.length) return { slates: [], counts: { total: 0 } }
     if (shut.length) sFilter.push({ _id: { $nin: shut } })
     // A search finds nothing by a note a board still keeps back, for somebody who may not edit that slate (their own always).
-    const queryable = opts.type === 'mine' ? sFilter : await searchForReader({
-      query: sFilter, asked: opts.filterString, userId: user._id,
-      find: (parts, projection) => Slates.rawCollection().find({ $and: parts }, { projection }).toArray(), start: checkCopies.start,
+    const find = (parts, projection) => Slates.rawCollection().find({ $and: parts }, { projection }).toArray()
+    const searched = opts.type === 'mine' ? sFilter : await searchForReader({
+      query: sFilter, asked: opts.filterString, userId: user._id, find, start: checkCopies.start,
       mayEdit: (row) => canEditSlate(user._id, row, { projectKey: opts.linkKey || opts.projectKey || null, inPage: true }),
     })
+    const queryable = await alsoByName({ query: sFilter, searched, asked: opts.filterString, find })
     // const start = new Date().valueOf()
     if (queryable.length === 0) {
       // console.log(
@@ -345,7 +347,7 @@ export async function getSlatesForUser(opts, user, { inPage = false } = {}) {
     // With course slates kept out, how many there are: the Course slates chip shows the count (nothing hidden unsaid)
     let courseSlates
     if (opts.type === 'mine' && opts.courseSlates === 'hide') {
-      const only = await slateFilter({ type: 'mine', filterString: opts.filterString, private: opts.private, useFullText: true, courseSlates: 'only' })
+      const only = await alsoByName({ query: await slateFilter({ type: 'mine', filterString: opts.filterString, private: opts.private, useFullText: true, courseSlates: 'only' }), asked: opts.filterString, find })
       courseSlates = only.length ? await rawMongoSearch(Slates, { $and: only }, 'count') : 0
     }
     // read raw above: the server's own fields come off before the list goes to the browser

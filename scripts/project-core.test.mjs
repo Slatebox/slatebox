@@ -393,6 +393,8 @@ test('listing a project\'s slates: nested by default, whoever owns them, filtere
   assert.deepEqual((await w.core.listSlates(w.person('cy'), drive.projectId, { nested: false })).map((s) => s._id), ['a1'])
   assert.deepEqual((await w.core.listSlates(w.person('cy'), drive.projectId, { q: 'service' })).map((s) => s._id), ['b1'])
   await refuses(w.core.listSlates(w.person('eve'), drive.projectId), 404)
+  await w.slates.updateOne({ _id: 'b1' }, { $set: { 'options.name': 'CO₂ (home)' } })
+  for (const q of ['CO2 (', 'co₂']) assert.deepEqual((await w.core.listSlates(w.person('cy'), drive.projectId, { q })).map((s) => s._id), ['b1'], q)
 })
 
 test('someone who leaves: their drives go by the drive rule, their grants go, the hooks hear it', async () => {
