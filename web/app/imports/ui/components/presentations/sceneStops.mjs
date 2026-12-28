@@ -132,13 +132,15 @@ export function stepHome(at, can, count) {
 /**
  * The panel, the strip, the controls and the stage on a screen of this size: boxes in px, none on another. The stage keeps
  * the screen's own shape. On a narrow screen the controls and the strip run along the foot, under the panel too. tight: a
- * low panel, with smaller things in it; tiny: one that scrolls as a whole.
+ * low panel, with smaller things in it; tiny: one that scrolls as a whole. low: a phone on its side and the like, where the
+ * steps' strip and what stands beside it would leave no room to see the slate: there is none there (strip, total, tools: null).
  */
 export function sceneLayout({ width, height }) {
   const GAP = 12, PANEL = 328, STRIP = 137, TOTAL = 64, TOOLS = 140, BAR = 68, BAR_WIDE = 684 // (the bar with every button of its own, 2D | 3D and the sound among them)
   const beside = width - PANEL - 3 * GAP
   const under = beside < BAR_WIDE
-  const foot = STRIP + BAR + 3 * GAP
+  const low = under && height < 520
+  const foot = low ? BAR + 2 * GAP : STRIP + BAR + 3 * GAP
   const long = under ? width - 2 * GAP : beside
   const tall = height - GAP - (under ? foot : GAP)
   const room = { left: GAP, top: GAP, width: beside, height: Math.max(120, height - foot - GAP) }
@@ -150,12 +152,13 @@ export function sceneLayout({ width, height }) {
   stage.top = Math.round(room.top + (room.height - stage.height) / 2)
   return {
     stage,
-    bar: { left: GAP, width: long, bottom: STRIP + 2 * GAP, height: BAR },
+    low,
+    bar: { left: GAP, width: long, bottom: low ? GAP : STRIP + 2 * GAP, height: BAR },
     // beside the steps: how long all of them are
-    total: { left: GAP, bottom: GAP, width: TOTAL, height: STRIP },
-    strip: { left: 2 * GAP + TOTAL, bottom: GAP, width: long - TOTAL - TOOLS - 2 * GAP, height: STRIP },
+    total: low ? null : { left: GAP, bottom: GAP, width: TOTAL, height: STRIP },
+    strip: low ? null : { left: 2 * GAP + TOTAL, bottom: GAP, width: long - TOTAL - TOOLS - 2 * GAP, height: STRIP },
     // and behind them: one more, other notes, fewer
-    tools: { left: GAP + long - TOOLS, bottom: GAP, width: TOOLS, height: STRIP },
+    tools: low ? null : { left: GAP + long - TOOLS, bottom: GAP, width: TOOLS, height: STRIP },
     panel: { right: GAP, top: GAP, width: PANEL, height: tall },
     tight: tall < 740,
     tiny: tall < 560,

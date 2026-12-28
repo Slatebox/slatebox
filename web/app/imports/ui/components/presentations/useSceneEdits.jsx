@@ -29,7 +29,7 @@ const WORDS = {
  * send(change, steps): saves it, made to these steps, and answers `back`: what takes it back on the server. With no saved copy of the
  * talk yet (id: none) it throws: what is changed waits here, and again() sends it once there is one. land(step): where to look, once
  * steps came or went.
- * → { change, undo, canUndo, again, done, failed, words, waiting }
+ * → { change, undo, canUndo, at (which change an Undo takes back now: another number after every change and every Undo, 0 for none), again, done, failed, words, waiting }
  */
 export default function useSceneEdits({ id, row, saved, keep, send, land = () => {} }) {
   const now = useRef({ ...row, id, shown: row })
@@ -61,8 +61,10 @@ export default function useSceneEdits({ id, row, saved, keep, send, land = () =>
   if (!now.current.id && id) now.current = { ...now.current, id }
   useEffect(() => { keys.current = null }, [id])
   const keyAt = (index) => names()[index]
-  const [, setUndoable] = useState(0)
-  const setUndos = (list) => { undos.current = list; setUndoable(list.length) }
+  // counts every change and every one taken back
+  const turns = useRef(0)
+  const [, setTurn] = useState(0)
+  const setUndos = (list) => { undos.current = list; turns.current += 1; setTurn(turns.current) }
   const [state, setState] = useState({ waiting: 0, failed: 0, words: '' })
   const lastId = useRef(id)
   useEffect(() => {
@@ -102,6 +104,7 @@ export default function useSceneEdits({ id, row, saved, keep, send, land = () =>
     now.current = shownNow({ ...now.current, ...next })
     keys.current = keysAfter(were, change, from, stepsOf(now.current))
     keep(next)
+    turns.current += 1
     const made = now.current
     sent.current.set(named, {
       from,
@@ -136,6 +139,7 @@ export default function useSceneEdits({ id, row, saved, keep, send, land = () =>
   return {
     ...state,
     canUndo: undos.current.length > 0,
+    at: () => (undos.current.length ? turns.current : 0),
     again: () => line.again(),
     /** Once every change so far is answered (what was not saved is sent again first): a style moves the steps, and one still waiting would go to another. */
     done: () => line.again(),

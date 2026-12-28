@@ -297,3 +297,43 @@ test('another version chosen from the list is on the stage as it is kept: what i
   assert.deepEqual(notes(viewpoints), notes(short.viewpoints))
   assert.deepEqual(notes(deckLook.deck.steps), notes(viewpoints))
 })
+
+test('the Undo beside "The step is deleted" takes back that and nothing else: once anything was changed or taken back since, both are gone', async () => {
+  const undo = () => document.querySelector('[data-steps-undo]'), says = () => /The step is deleted/.test(document.body.textContent)
+  const talk = await open()
+  // one change before it, which that Undo must never reach
+  await talk.at(1)
+  await press(await until(() => document.querySelector('[data-present-side="3d"]:not([aria-pressed="true"]), [data-present-side="2d"]:not([aria-pressed="true"])'), 'the other side'))
+  await until(() => talk.sent.length === 1, 'the first change')
+  const before = JSON.stringify(talk.now().viewpoints)
+  await talk.at(2)
+  await cut(2)
+  await until(undo, 'its Undo'); assert.ok(says())
+  await talk.at(1)
+  await press(await until(() => document.querySelector('[data-present-side="3d"]:not([aria-pressed="true"]), [data-present-side="2d"]:not([aria-pressed="true"])'), 'the other side'))
+  await until(() => talk.sent.length === 3, 'a change after it')
+  assert.ok(!undo(), 'no Undo of an older change'); assert.equal(says(), false, 'nor its words')
+  assert.equal(talk.now().viewpoints.length, JSON.parse(before).length - 1)
+})
+
+test('one notice at a time: the timer of an older one never wipes a newer', async (t) => {
+  const waits = [], real = globalThis.setTimeout
+  const talk = await open()
+  await talk.at(2)
+  globalThis.Meteor.callAsync = async (name) => { if (/publish/i.test(name)) throw Object.assign(new Error('no'), { reason: 'Publishing is closed today.' }); return /update/i.test(name) ? { updated: [], deleted: [] } : { presentations: [structuredClone(styled)] } }
+  if (!publishButton()) await press(await until(() => button('More presenter options'), 'More'))
+  // (the timers of the notices are held here, and rung by hand)
+  globalThis.setTimeout = (run, ms, ...rest) => { if (ms === 8000 || ms === 6000) { const one = { run, ms }; waits.push(one); return one } return real(run, ms, ...rest) }
+  const stop = globalThis.clearTimeout
+  globalThis.clearTimeout = (one) => { const at = waits.indexOf(one); if (at >= 0) waits.splice(at, 1); else stop(one) }
+  t.after(() => { globalThis.setTimeout = real; globalThis.clearTimeout = stop })
+  await press(await until(publishButton, 'Publish'))
+  await until(() => /Publishing is closed today/.test(document.body.textContent), 'the refusal')
+  const older = waits.filter(({ ms }) => ms === 8000)
+  assert.equal(older.length, 1)
+  await cut(2)
+  await until(() => /The step is deleted/.test(document.body.textContent), 'the newer notice')
+  assert.ok(!waits.includes(older[0]), 'the older timer is ended with its notice')
+  await act(async () => { for (const one of waits.filter(({ ms }) => ms === 8000)) one.run() })
+  assert.match(document.body.textContent, /The step is deleted/)
+})

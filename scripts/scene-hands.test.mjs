@@ -245,3 +245,17 @@ test('a key takes a slider out of its middle, through it, and never past its end
   assert.equal(slid(0.7, 'Home'), 0)
   assert.equal(slid(0.7, 'Tab'), null)
 })
+
+test('on a phone on its side the slate stays readable, with the panel beside it and the controls at the foot', () => {
+  for (const [width, height] of [[844, 390], [932, 430], [667, 375], [800, 500]]) {
+    const { low, stage, bar, panel, total, strip, tools, tiny } = sceneLayout({ width, height }), at = `${width}x${height}`
+    assert.deepEqual([low, total, strip, tools, tiny], [true, null, null, null, true], at)
+    // half of the screen's width, or all that is left beside the panel; before it was a third
+    assert.ok(stage.width >= Math.min(width * 0.5, width - panel.width - 36), `${at}: ${stage.width} wide`)
+    assert.ok(panel.height >= height - 104, `${at}: a panel ${panel.height} high`)
+    assert.ok(stage.left + stage.width + 11 <= width - panel.right - panel.width, `${at}: beside the panel`)
+    const foot = height - bar.bottom - bar.height
+    assert.ok(stage.top >= 12 && stage.top + stage.height + 11 <= foot && panel.top + panel.height + 11 <= foot, `${at}: over the controls`)
+  }
+  for (const [width, height] of [[1440, 826], [1280, 600], [700, 620], [768, 1024]]) assert.equal(sceneLayout({ width, height }).low, false, `${width}x${height}`)
+})

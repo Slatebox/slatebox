@@ -128,6 +128,8 @@ const PLAN_TIMEOUT_MS = 63_000
 const PLAN_SECOND_MODEL_AFTER_MS = 31_000
 const PLANNING = 'Planning with Slatebox…'
 const PLANNING_SECOND = 'Still planning, trying a second model…'
+/** Said where a change of the sound could not be saved. */
+const SOUND_STAYS = 'The sound could not be changed. It is as it was.'
 const noPlan = (why) => `Slatebox's plan is unavailable: ${why}${/[.!?]$/.test(why) ? '' : '.'} Showing an automatic grouping of the slate.`
 // A plan the model was too slow for (or could not be reached for) is worth asking for again: the provider is often
 // quicker on a second try. A missing key or a refusal by the meter is not (PayNotice has its own way on).
@@ -246,6 +248,16 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   const [customPromptValue, setCustomPromptValue] = useState('')
   const [baseUrl, setBaseUrl] = useState(Meteor.settings.public.baseUrl)
   const [publishMessage, setPublishMessage] = useState(null)
+  const noticeTimer = useRef(null)
+  // the Undo beside it: { stands(): whether what it would take back is still the last thing done, take(): → what is said then }
+  const [undoSaid, setUndoSaid] = useState(null)
+  /** What is said over the stage for a while, one at a time, with one timer and its own Undo: a newer one ends the older, all of it. ms 0: until the next. */
+  const notice = (words, ms = 6000, undo = null) => {
+    clearTimeout(noticeTimer.current)
+    setPublishMessage(words)
+    setUndoSaid(undo)
+    noticeTimer.current = words && ms ? setTimeout(() => setPublishMessage(null), ms) : null
+  }
   // Whether the deck this page has came with the marks of its hidden lines (hidden-lines.mjs). A live talk led again after a
   // reload has it as followers do, without: a blank line of that one is never taken as meant.
   const marked = useRef(true)
@@ -452,8 +464,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   }
   const sayKept = ({ version, says }) => {
     if (!says) return
-    setPublishMessage(`Your change is kept as version ${version}. ${says}`)
-    setTimeout(() => setPublishMessage(null), 8000)
+    notice(`Your change is kept as version ${version}. ${says}`, 8000)
   }
   // "Use it", pressed after a change of their own: the plan is what they chose, so it becomes their newest version, which is what
   // opens next, and their change stays in its version.
@@ -465,8 +476,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     try {
       ({ marks = null, ...now } = await saveChange({ presentationId: readyPlan.presentationId, newest: true }) ?? {})
     } catch (error) {
-      setPublishMessage(`Slatebox's plan plays now, but your own version opens next time: ${error?.reason || 'the choice could not be saved.'}`)
-      setTimeout(() => setPublishMessage(null), 8000)
+      notice(`Slatebox's plan plays now, but your own version opens next time: ${error?.reason || 'the choice could not be saved.'}`, 8000)
     } finally {
       usingPlan.current = false
     }
@@ -793,11 +803,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     await Meteor.callAsync(CONSTANTS.methods.presentations.unpublish, {
       presentationId: presentation._id,
     })
-    setPublishMessage(
-      `This presentation is unpublished. Reopening its viewer or embeds will no longer show it. Direct image links, cached views, and saved or remixed copies may remain.`
-    )
-    // Hide message after 5 seconds
-    setTimeout(() => setPublishMessage(null), 5000)
+    notice(`This presentation is unpublished. Reopening its viewer or embeds will no longer show it. Direct image links, cached views, and saved or remixed copies may remain.`, 5000)
   }
 
   // Publish, pressed: a photo place visitors would see empty is named first. Told once for each press; it is published all the same if they say so.
@@ -822,9 +828,9 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     event?.currentTarget?.parentElement?.closest?.('[tabindex="-1"]')?.focus?.({ preventScroll: true })
     // What is published is the slate as it is saved: a change still on its way is waited for, a little while.
     if (savesWaiting()) {
-      setPublishMessage('Saving your last change first…')
+      notice('Saving your last change first…', 0)
       await savesAnswered(SAVE_WAIT_MS)
-      setPublishMessage(null)
+      notice(null)
     }
     // A refusal (a student account, a slate in last term's class) is shown, never swallowed.
     let own = null
@@ -864,8 +870,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       // (what was written for those lines stays: the steps are read again, and it is published with a second press)
       if (changedMeanwhile(error)) { if (leftOut) setLeftOutLines((now) => ({ ...now, busy: false, changed: true, error: CHANGED })); else setMeanwhile({ at: 'page' }); return null }
       if (leftOut) setLeftOutLines(null)
-      setPublishMessage(error?.reason || error?.message || 'The presentation could not be published.')
-      setTimeout(() => setPublishMessage(null), 8000)
+      notice(error?.reason || error?.message || 'The presentation could not be published.', 8000)
       return null
     })
     if (!published) return
@@ -874,21 +879,26 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     setLeftOutLines(null)
     // (what was written in the dialog is in the presentation now: this page has it too, or its next save would put the old line back)
     if (leftOut?.some(({ text }) => text)) await openAgain()
+    // (shown a while, longer when there is more to read)
     const told = [own.says, shortened, asDrawn && photosDrawn(slate)].filter(Boolean).join(' '), more = told && `. ${told}`
     // Show temporary message and copy URL
     try {
       await navigator.clipboard.writeText(presentationUrl)
-      setPublishMessage(`Published! URL copied to clipboard: ${presentationUrl}${more}`)
+      notice(`Published! URL copied to clipboard: ${presentationUrl}${more}`, told ? 14000 : 5000)
     } catch {
-      setPublishMessage(`Published! Anyone with this link can view: ${presentationUrl}${more}`)
+      notice(`Published! Anyone with this link can view: ${presentationUrl}${more}`, told ? 14000 : 5000)
     }
-    // Hide message after 5 seconds, later when there is more to read
-    setTimeout(() => setPublishMessage(null), told ? 14000 : 5000)
   })
 
   const handleRefinementClose = async ({ addMore, addLess, customPrompt, presentationData = null, slateChanged = false }) => {
     setRefinementAnchorEl(null)
     // "make it 3D" alone changes how it is shown, not what it says: no agent is asked. Of a scene, every word was read.
+    // "no music or 3D" is two switches: both at once, and no agent is asked
+    if (customPrompt && solidsHere()) {
+      const { switchedOff } = await import('../../api/common/switched-off.mjs')
+      const both = switchedOff(customPrompt, talkSound?.sound)
+      if (both) { await handleLiftAsk({ ...both.lift, typed: true, ...(talkSound && (await changeSound(both.change))) }); return }
+    }
     const { more, ...told } = (customPrompt && solidsHere() && (liftAsk(customPrompt, { presenting: true }) ?? liftUnsure(customPrompt))) || {}
     const asked = told.want ? told : null, ask = asked && placed(asked, curPresentation.deckLook && !noStep ? Math.max(0, stepHere) : stepHere)
     if (asked && !more && (asked.left || ['scene', 'copy', 'add', 'auto', 'undo'].includes(asked.want) || (customPrompt.trim().split(/\s+/).length <= 9 && !/[.;\n]\s*\S/.test(customPrompt)))) { if (ask) await handleLiftAsk({ ...ask, typed: true, ...(asked.left && { left: asked.left }) }); else sayLift(sayWhich(asked)); return }
@@ -897,8 +907,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       const { refineSound } = await import('../../api/common/slate-sound.mjs')
       const heard = refineSound(customPrompt, talkSound.sound)
       if (heard?.change) {
-        const got = await talkSound.change(heard.change)
-        sayLift(got ? [got.say, got.words].filter(Boolean).join(' ') : 'The sound could not be changed. It is as it was.')
+        const done = await changeSound(heard.change)
+        sayLift(done.words, undoOf(done))
         return
       }
       if (heard) { if (heard.field) talkSound.suggest(heard.field); sayLift(heard.say); return }
@@ -942,8 +952,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           }
         )
       } catch (err) {
-        setPublishMessage(`The presentation could not be refined: ${planFailureReason(err)}`)
-        setTimeout(() => setPublishMessage(null), 7000)
+        notice(`The presentation could not be refined: ${planFailureReason(err)}`, 7000)
       }
 
       const refined = result && curPresentation.deckLook && styledDeck(result, presentationData || curPresentation.presentationData)
@@ -1006,8 +1015,6 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         if (curPresentation.deckLook?.stage) setLiftNext(asked || (liftedSteps(curPresentation.viewpoints).length && !liftedSteps(processedViewpoints).length ? { want: 'on' } : null))
       }
       setCurPresentation((prev) => ({ ...prev, isAnalyzing: false }))
-    } else {
-      setTimeout(() => setPublishMessage(null), 5000)
     }
   }
 
@@ -1071,12 +1078,11 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         openAgain,
         show: (what) => setCurPresentation((prev) => ({ ...prev, ...what })),
       })
-      if (saved?.linesMissing) setPublishMessage(REVERTED_WITHOUT)
+      if (saved?.linesMissing) notice(REVERTED_WITHOUT, 0)
       else sayKept(own)
     } catch (err) {
       if (changedMeanwhile(err)) { setMeanwhile({ at: 'page' }); return }
-      setPublishMessage(`The original could not be brought back: ${err?.reason || err?.message || 'try again'}`)
-      setTimeout(() => setPublishMessage(null), 6000)
+      notice(`The original could not be brought back: ${err?.reason || err?.message || 'try again'}`, 6000)
     }
   })
   // 3D (docs/3d.md): this step rises or settles where it is, or the whole talk does. Which steps of a talk go into 3D is chosen
@@ -1092,12 +1098,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     setLiftNext(null)
     void handleLiftAsk(liftNext)
   })
-  const liftTimer = useRef(null)
-  const sayLift = (words) => {
-    clearTimeout(liftTimer.current)
-    setPublishMessage(words)
-    liftTimer.current = setTimeout(() => setPublishMessage(null), 6000)
-  }
+  const sayLift = (words, undo = null) => notice(words, 6000, undo)
   // Where this browser shows no 3D ('' where it does): whoever asks for it reads so, each time, and nothing is changed.
   const [liftDark, setLiftDark] = useState('')
   const liftAsked = useRef(false)
@@ -1107,14 +1108,13 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   useEffect(() => { setLiftDark(''); setLiftStuck(null); liftAsked.current = false; liftPressed.current = false }, [presentationId])
   const liftsNow = liftStuck ? { ...lifts, here: false } : lifts
   const sayFlat = (code) => {
-    clearTimeout(liftTimer.current)
-    setPublishMessage(null) // said anew, so that a screen reader reads it again
-    liftTimer.current = setTimeout(() => sayLift(flatWords(code)), 60)
+    notice(null) // said anew, so that a screen reader reads it again
+    noticeTimer.current = setTimeout(() => sayLift(flatWords(code)), 60)
   }
   // What is asked about scenes, by a press, by hand (SceneEditor.jsx) or in words, is shown at once and saved field by field
   const [barRoom, setBarRoom] = useState(null)
   // (what the editor said goes with it: it is about scenes that are not on the page any more)
-  const closeScenes = () => { setScenesOpen(false); setBarRoom(null); clearTimeout(liftTimer.current); setPublishMessage(null) }
+  const closeScenes = () => { setScenesOpen(false); setBarRoom(null); notice(null) }
   // While Slatebox's plan waits to be used it is the kept deck, not the sequence that plays on: each change is kept there, on
   // the step that shows the same notes (otherDeck.mjs)
   const carriedBacks = useRef([])
@@ -1238,29 +1238,58 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   // a talk that does not play on the live canvas has no step in 3D: one sentence says why, wherever 3D is asked for
   const plainWhy = () => simple2D(workshopScenes(workshop).length > 0, !layoutNotes(curPresentation.presentationData).size)
   /** ask: liftApply.mjs applyLift. quiet: nothing is said of what can be seen; what cannot be done always is. words: said before the answer. */
-  const handleLiftAsk = async ({ quiet = false, typed = false, words = '', ...ask }) => {
-    if (!curPresentation.deckLook && stageJSON) { sayLift([words, plainWhy()].filter(Boolean).join(' ')); return false }
+  const soundNow = useRef(null)
+  soundNow.current = talkSound?.sound ?? null
+  /**
+   * The Undo of what was just done: steps, whether the presentation's steps were changed; sound: { back: what sets it as it was, is: how it is now }.
+   * It stands while neither was changed since, and takes back nothing else.
+   */
+  const undoOf = ({ steps = false, sound = null }) => {
+    const at = steps ? edits.at() : 0
+    if (!at && !sound) return null
+    return {
+      sound: Boolean(sound),
+      stands: () => (!at || edits.at() === at) && (!sound || soundNow.current === sound.is),
+      take: async () => {
+        const stays = at && edits.at() === at ? edits.undo() : '', heard = !sound || await talkSound.change(sound.back)
+        return [stays, !heard && SOUND_STAYS].filter(Boolean).join(' ') || 'It is taken back.'
+      },
+    }
+  }
+  /** A change of the sound that was asked for in words → { words: what is said, sound: for undoOf }. */
+  const changeSound = async (change) => {
+    const { takesBack } = await import('../../api/common/switched-off.mjs')
+    const back = takesBack(talkSound.sound, change), got = await talkSound.change(change)
+    return got ? { words: [got.say, got.words].filter(Boolean).join(' '), sound: back && { back, is: got } } : { words: SOUND_STAYS, sound: null }
+  }
+  // sound: what `words` tell was done to the sound in the same sentence, for one Undo of both (undoOf)
+  const handleLiftAsk = async ({ quiet = false, typed = false, words = '', sound = null, ...ask }) => {
+    if (!curPresentation.deckLook && stageJSON) { sayLift([words, plainWhy()].filter(Boolean).join(' '), undoOf({ sound })); return false }
+    const sayDone = (more, steps = false) => sayLift([words, more].filter(Boolean).join(' '), undoOf({ steps, sound }))
     if (ask.want === 'on') {
       const dark = liftDark || (drawsSolids() ? '' : 'no_webgl')
       if (dark) { setLiftDark(dark); sayFlat(dark); return false }
       liftAsked.current = true
       if (liftStuck) { setLiftStuck(null); setLiftSays({ up: false, failed: false }); liftStuck.again() }
     }
+    // (said right after the sound was changed, it is about the sound)
+    if (ask.want === 'undo' && undoSaid?.sound && undoSaid.stands()) { sayLift(await undoSaid.take()); return true }
     if (ask.want === 'undo') { if (!edits.canUndo) { sayLift('There is nothing to take back.'); return false } const stays = edits.undo(); sayLift(stays || 'The last change is taken back.'); return !stays }
     liftPressed.current = ask.want === 'on'
     const world = liftWorld()
-    if (!world) { sayLift([words, curPresentation.deckLook ? 'The presentation is still being made ready. Try again in a moment.' : plainWhy()].filter(Boolean).join(' ')); return false }
+    if (!world) { sayDone(curPresentation.deckLook ? 'The presentation is still being made ready. Try again in a moment.' : plainWhy()); return false }
     // (3D is seen on the stage: a presentation whose boundaries were shown goes back to it)
     if (ask.want !== 'off') setShowViewpointBorders(false)
     try {
       const { applyLiftHere } = await import('./presentations/liftApply.mjs')
       const done = applyLiftHere({ ask, here: ask.want !== 'on' && ask.want !== 'off' && ask.step === undefined ? lifts.step : null, ...world })
       const tell = done.refused || typed || !quiet // (nothing to change: the sentence says how it plays already)
-      if (!done.scenes.length && !done.add) { if (tell || words) sayLift([words, tell && done.say].filter(Boolean).join(' ')); return false }
+      if (!done.scenes.length && !done.add) { if (tell || words) sayDone(tell && done.say); return false }
       const changed = edits.change(done.add ? { addScene: done.add } : { scenes: done.scenes })
       if (changed) setOffered(ask.want === 'on' && Number.isInteger(ask.step) && !lifts.on ? ask.step : null)
       if (!changed) sayLift('Nothing was changed. Open the presentation again and try once more.')
-      else if (!quiet) sayLift([words, done.say].filter(Boolean).join(' '))
+      // (3D turned off in words is a switch: its Undo stands beside the answer)
+      else if (!quiet) sayDone(done.say, typed && ask.want === 'off')
       return changed
     } catch (err) {
       console.error('3D could not be set:', err)
@@ -1270,7 +1299,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   }
   // Steps taken off, one more, or other notes on one (step-changes.mjs). While Slatebox's plan waits, what plays is a version of its own first.
   const [stepsAsked, setStepsAsked] = useState(null) // { change, words }
-  const [undoSaid, setUndoSaid] = useState('') // the words that stand beside an Undo
+  // Once anything else was changed or taken back, words with an Undo are over: it would take back something else.
+  const noticed = undoSaid && !undoSaid.stands() ? null : publishMessage
   const askSteps = async (change, words) => {
     if (planWaits) {
       try { sayKept(await keepOwn()) } catch (error) { sayLift(error?.reason || 'The presentation could not be changed.'); return false }
@@ -1282,8 +1312,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     if (!stepsAsked || planWaits) return
     setStepsAsked(null)
     const why = edits.steps(stepsAsked.change)
-    setUndoSaid(why ? '' : stepsAsked.words)
-    sayLift(why || stepsAsked.words)
+    sayLift(why || stepsAsked.words, why ? null : undoOf({ steps: true }))
   }, [stepsAsked, planWaits])
   const takeSteps = (list) => askSteps({ take: { steps: list.map((step) => ({ step })) } }, list.length === 1 ? 'The step is deleted. Its notes stay on the slate.' : `${list.length} steps are deleted. Their notes stay on the slate.`)
   /** One step after another on these notes, or (`show`) that step on them: framed as the slate stands now, in 3D where the step it is about is. */
@@ -1341,8 +1370,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       if (worn?.leftOut) { setRoomNote({ id, text: `${sayLeftOut(worn.leftOut)} Choose the style again to wear it anyway.` }); return }
       setRoomNote(null)
     } catch (err) {
-      setPublishMessage(`The style could not be worn: ${err?.message || 'try again'}`)
-      setTimeout(() => setPublishMessage(null), 6000)
+      notice(`The style could not be worn: ${err?.message || 'try again'}`, 6000)
       return
     }
     try {
@@ -1353,8 +1381,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       sayKept(own)
     } catch (err) {
       if (changedMeanwhile(err)) { setMeanwhile({ at: 'page' }); return }
-      setPublishMessage(`The style could not be saved: ${planFailureReason(err)}`)
-      setTimeout(() => setPublishMessage(null), 6000)
+      notice(`The style could not be saved: ${planFailureReason(err)}`, 6000)
     }
   })
   // The chat: Slatebox reworks the deck (words, layouts, pictures, style) in its conversation.
@@ -1390,8 +1417,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       sayKept(own)
     } catch (err) {
       if (changedMeanwhile(err)) { setMeanwhile({ at: 'page' }); return }
-      setPublishMessage(err?.reason || 'The picture could not be changed.')
-      setTimeout(() => setPublishMessage(null), 6000)
+      notice(err?.reason || 'The picture could not be changed.', 6000)
     } finally {
       setPictureBusy(false)
     }
@@ -1445,8 +1471,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     if (customPromptValue?.length) {
       handleRefinementClose({ customPrompt: customPromptValue })
     } else {
-      setPublishMessage(`You need to provide instructions!`)
-      setTimeout(() => setPublishMessage(null), 5000)
+      notice(`You need to provide instructions!`, 5000)
     }
   }
 
@@ -1810,7 +1835,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         stayOn(updatedViewpoints, edited)
       } catch (error) {
         if (changedMeanwhile(error)) { setMeanwhile({ at: 'step' }); return }
-        setPublishMessage(error.reason || 'The viewpoint could not be saved.')
+        notice(error.reason || 'The viewpoint could not be saved.', 0)
         return
       }
     }
@@ -1985,11 +2010,10 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     if (!shareUrl) return
     try {
       await navigator.clipboard.writeText(shareUrl)
-      setPublishMessage(`Link copied to clipboard: ${shareUrl}`)
+      notice(`Link copied to clipboard: ${shareUrl}`, 5000)
     } catch {
-      setPublishMessage(`Could not copy automatically. Anyone with this link can view: ${shareUrl}`)
+      notice(`Could not copy automatically. Anyone with this link can view: ${shareUrl}`, 5000)
     }
-    setTimeout(() => setPublishMessage(null), 5000)
   }
 
   const settingsPopoverContent = (
@@ -2498,7 +2522,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
           This slate could not be drawn for the presentation. Close the presenter and try again.
         </Typography>
       )}
-      {publishMessage && (
+      {noticed && (
         <Box
           role="status"
           sx={{
@@ -2506,6 +2530,9 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
             top: '70px',
             left: '50%',
             transform: 'translateX(-50%)',
+            width: 'max-content',
+            maxWidth: 'calc(100% - 32px)',
+            boxSizing: 'border-box',
             zIndex: 1000,
             color: '#000',
             bgcolor: 'background.paper',
@@ -2518,8 +2545,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
             mt: 2,
           }}
         >
-          <Typography variant="body2">{publishMessage}</Typography>
-          {undoSaid === publishMessage && edits.canUndo && <Button size="small" color="inherit" data-steps-undo="" sx={{ flexShrink: 0, fontWeight: 700 }} onClick={() => { const stays = edits.undo(); setUndoSaid(''); sayLift(stays || 'It is taken back.') }}>Undo</Button>}
+          <Typography variant="body2">{noticed}</Typography>
+          {undoSaid && <Button size="small" color="inherit" data-steps-undo="" sx={{ flexShrink: 0, fontWeight: 700 }} onClick={async () => sayLift(await undoSaid.take())}>Undo</Button>}
         </Box>
       )}
       {meanwhile?.at === 'page' && (
@@ -2713,10 +2740,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
                               onClick={(e) => {
                                 e.stopPropagation() // Prevent version selection
                                 navigator.clipboard.writeText(presentation.url)
-                                setPublishMessage(
-                                  `URL copied to clipboard: ${presentation.url}`
-                                )
-                                setTimeout(() => setPublishMessage(null), 5000)
+                                notice(`URL copied to clipboard: ${presentation.url}`, 5000)
                               }}
                               sx={{
                                 p: 0.5,
@@ -2737,11 +2761,10 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
                                 try {
                                   const snippet = presentationEmbed(presentation, slate, baseUrl)
                                   await navigator.clipboard.writeText(snippet)
-                                  setPublishMessage('Embed code copied to clipboard')
+                                  notice('Embed code copied to clipboard', 5000)
                                 } catch {
-                                  setPublishMessage('Could not copy the embed code. Check clipboard access and try again.')
+                                  notice('Could not copy the embed code. Check clipboard access and try again.', 5000)
                                 }
-                                setTimeout(() => setPublishMessage(null), 5000)
                               }}
                               sx={{
                                 p: 0.5,

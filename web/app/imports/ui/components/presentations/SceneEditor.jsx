@@ -303,6 +303,9 @@ export default function SceneEditor({ steps, current, boardBoxes, slate, engine,
     return () => watch.disconnect()
   }, [])
   const layout = useMemo(() => (size && !phone ? sceneLayout(size) : null), [size, phone])
+  // (steps are chosen in the strip: where there is none, in a window made low meanwhile, nobody is asked to)
+  const low = Boolean(layout?.low)
+  useEffect(() => { if (low) { setCopying(null); setChoosing(null) } }, [low])
   const colors = barColors(theme)
   const back = theme.palette.mode === 'dark' ? '#101b15' : '#e4e8d9'
   const sheet = size ? Math.round(Math.min(size.height * 0.56, 452)) : 0
@@ -595,16 +598,16 @@ export default function SceneEditor({ steps, current, boardBoxes, slate, engine,
   return (
     <div ref={root} className="sb-scenes" data-scene-editor data-scene-busy={busy || undefined} style={colors}>
       <div ref={over} className="sb-scene-over" data-scene-stage data-board={board || undefined} style={layout.stage}><Said key={added ?? 'first'} hands={hands} ready={Boolean(lift && free && (again || !lift.set) && !copying && !choosing)} words={again ? `The same view as ${stepName(index - 1).toLowerCase()}. Drag to turn it` : undefined} /></div>
-      <Strip steps={steps} current={index} boards={boards} thumbs={shown} leaning={leaning} copying={copying ?? choosing} any={Boolean(choosing)} box={layout.strip} onGo={(k) => player.current?.goTo(k)} onCheck={choosing ? mark : check}
+      {layout.strip && <Strip steps={steps} current={index} boards={boards} thumbs={shown} leaning={leaning} copying={copying ?? choosing} any={Boolean(choosing)} box={layout.strip} onGo={(k) => player.current?.goTo(k)} onCheck={choosing ? mark : check}
         onJoint={(k) => { player.current?.goTo(k); setTab('Move') }}
-        onFlip={flip} />
-      <p className="sb-scene-total" style={layout.total} title="How long it is when it plays by itself" data-scene-total><b>{lengthOf(steps)}</b><span>in all</span></p>
+        onFlip={flip} />}
+      {layout.total && <p className="sb-scene-total" style={layout.total} title="How long it is when it plays by itself" data-scene-total><b>{lengthOf(steps)}</b><span>in all</span></p>}
       {picking && <NotePicker slate={slate} engine={engine} ground={ground} box={layout.stage} ids={picking.ids} hidden={hidden} onChange={(ids) => setPicking((was) => was && { ...was, ids })} />}
-      <div className="sb-scene-tools" role="group" aria-label="Which steps there are" style={layout.tools}>
+      {layout.tools && <div className="sb-scene-tools" role="group" aria-label="Which steps there are" style={layout.tools}>
         <button type="button" aria-pressed={picking?.kind === 'make'} disabled={busy} onClick={() => pick('make')} data-step-add title="One more after this one, on the notes you choose"><Icon name="add" size={15} />Add a step</button>
         <button type="button" aria-pressed={picking?.kind === 'show'} disabled={busy} onClick={() => pick('show')} data-step-notes title="Choose which notes this step shows"><Icon name="notes" size={15} />Its notes</button>
         <button type="button" aria-pressed={Boolean(choosing)} disabled={busy || steps.length < 2} onClick={() => { setCopying(null); setPicking(null); setChoosing(choosing ? null : new Set()) }} data-steps-choose title="Delete several steps at once"><Icon name="check" size={15} />Choose steps</button>
-      </div>
+      </div>}
       <section className={`sb-scene-panel${layout.tight ? ' tight' : ''}${layout.tiny ? ' tiny' : ''}${layout.held ? ' held' : ''}${layout.snug ? ' snug' : ''}`} data-scene-panel tabIndex={-1} aria-label={ANGLE_AND_LIGHT} style={layout.panel}>
         {head(stepName(index))}
         {!picking && !choosing && <Switch3D lift={lift} board={board} hands={hands} step={index} onAsk={ask} />}
@@ -665,7 +668,7 @@ export default function SceneEditor({ steps, current, boardBoxes, slate, engine,
           <footer>
             {trouble}
             <div className="sb-scene-two">
-              <button type="button" className="sb-scene-plain" onClick={() => setCopying(new Set())} data-scene-copy><Icon name="copy" size={15} />Copy to steps</button>
+              {!low && <button type="button" className="sb-scene-plain" onClick={() => setCopying(new Set())} data-scene-copy><Icon name="copy" size={15} />Copy to steps</button>}
               <button type="button" className="sb-scene-plain" aria-disabled={!adds || undefined} onClick={add} title="These notes once more, from another side" data-scene-add><Icon name="add" size={15} />Add after</button>
             </div>
             {byHand && backToAuto()}

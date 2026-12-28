@@ -10,10 +10,14 @@ import { act, automatic, button, closeAll, layoutOfNodes, nodes, present, press,
 const saved = { _id: 'p1', presentationId: 'p1', version: 1, automatic: false, name: 'The shop', showNarrative: true }
 const styled = { ...saved, ...automatic }
 const plain = { ...saved, viewpoints: automatic.viewpoints.map(({ nodeIds, narrative, duration }) => ({ nodeIds, narrative, duration })) }
-afterEach(async () => { await closeAll() })
+// what the slate's sound is on the server, and whether an agent was asked for anything
+let sound = null, asked = []
+const sounds = (name, { shareId: _slate, ...change } = {}) => { if (name.endsWith('setSound')) sound = { ...sound, ...change, ...(change.piece && { music: 'own' }) }; if (!sound) throw new Error('no sound here'); return { ...sound, words: sound.on ? (sound.music === 'none' ? 'Wood transitions, no music.' : 'Slatebox music, with Wood transitions.') : 'Sound is off.' } }
+const withSound = () => { sound = { on: true, music: 'own', level: 0, effects: { set: 'wood', soft: 0, dark: 0, short: 0 }, made: null } }
+afterEach(async () => { await closeAll(); sound = null; asked = [] })
 
 async function open(own, options) {
-  globalThis.Meteor.callAsync = async (name) => (/update/i.test(name) ? { updated: [], deleted: [] } : /analyze/i.test(name) ? structuredClone(own) : { presentations: [structuredClone(own)] })
+  globalThis.Meteor.callAsync = async (name, input) => (/etSound$/.test(name) ? sounds(name, input) : /style|refine|generate/i.test(name) ? asked.push(name) : /update/i.test(name) ? { updated: [], deleted: [] } : /analyze/i.test(name) ? structuredClone(own) : { presentations: [structuredClone(own)] })
   const talk = await present(options); await settle(60); return talk
 }
 // What the page says of itself: the presenter's own status line, never the words on its buttons.
@@ -62,4 +66,45 @@ test('asked twice, it answers twice: what is so already is said', async () => {
   await settle(6500) // (the first sentence is gone)
   assert.match(await ask('Show it in 3D'), /3D/)
   assert.equal(inThree(talk), on)
+})
+
+const undo = () => document.querySelector('[data-steps-undo]')
+test('"no music", "no 3D" and both in one are switches: done at once, no agent asked, each with an Undo that puts it back', async () => {
+  withSound()
+  const talk = await open(styled)
+  await ask('Show it in 3D')
+  const up = inThree(talk)
+  assert.ok(up > 0, 'THE SETUP IS WRONG: it is in 3D')
+  await settle(6500) // (the first sentence is gone)
+  for (const [words, music, flat] of [['no music', true, false], ['music off', true, false], ['no 3D', false, true], ['stop the 3D', false, true], ['no music or 3D', true, true], ['turn off the 3D and the music', true, true]]) {
+    const said = await ask(words)
+    assert.equal(sound.music, music ? 'none' : 'own', `${words}: ${said}`)
+    assert.equal(inThree(talk), flat ? 0 : up, `${words}: ${said}`)
+    if (music) assert.match(said, /no music/, words)
+    if (flat) assert.match(said, /2D|3D/, words)
+    await press(await until(undo, `${words}: Undo`))
+    await until(() => sound.music === 'own' && inThree(talk) === up, `${words}: as it was`)
+    assert.match(says(), /It is taken back/, words); assert.ok(!undo(), words)
+  }
+  assert.deepEqual(asked, [], 'no agent was asked')
+})
+
+test('music that is turned off leaves the steps alone, and its Undo is gone once the sound was changed again', async () => {
+  withSound()
+  const talk = await open(styled), was = JSON.stringify(talk.now().viewpoints)
+  await ask('no music')
+  assert.ok(undo()); assert.equal(JSON.stringify(talk.now().viewpoints), was)
+  assert.match(await ask('make the music quieter'), /music/i)
+  assert.ok(!undo())
+})
+
+test('"undo" in words right after the music was turned off brings the music back, and no older change of the steps', async () => {
+  withSound()
+  const talk = await open(styled)
+  await ask('Show it in 3D')
+  const up = inThree(talk)
+  await settle(6500)
+  await ask('no music'); assert.equal(sound.music, 'none')
+  await ask('undo')
+  assert.equal(sound.music, 'own'); assert.equal(inThree(talk), up)
 })

@@ -56,6 +56,8 @@ const ABOUT = /\b(?:about|covering|regarding|explaining)\b/i
 const NO_TOO = /\b(?:rid|nope|nah|nobody|no\s+one|everything\s+but|anything\s+but|give\s+up|(?:has|have|must|needs?)\s+(?:to\s+)?go|makes?\s+\w+\s+(?:dizzy|sick))\b/i
 /** "3D? nein", "3D aber nicht jetzt". */
 const NO_GERMAN = /\b(?:nein|nicht|nichts|kein\w*|ohne|niemals)\b/i
+/** Spoken of beside 3D in a short sentence, both are about how it plays: "no music but keep the 3D". */
+const SOUND = /\b(?:music|sounds?|audio)\b/i
 const WHY = /\b(?:why|how\s+come)\b/i
 /** What says no to something else: "no, show it", "not flat", "no motion", "until the end". */
 const OTHER_NO = [/^(?:no|nope|stop|wait|not? that)\s*[,:]\s*(?=\w)/i, /\b(?:not|never|no|instead\s+of|rather\s+than)\s+(?:so\s+|too\s+|in\s+|longer\s+)*(?:flat|2[- ]?d)\b/gi,
@@ -67,12 +69,13 @@ function doubted(text) {
   return NO.test(told) || NO_TOO.test(told) || NO_GERMAN.test(told)
 }
 /**
- * For a place where the only other reading is a new plan (the refine box): a short no or a question about 3D that liftAsk
- * leaves to the agent → the ask that changes nothing and asks back, or null.
+ * For a place where the only other reading is a new plan (the refine box): a question about 3D, or 3D with any no beside it
+ * ("no music or 3D"), that liftAsk leaves to the agent → the ask that changes nothing and asks back, or null.
  */
 export function liftUnsure(text) {
-  const words = String(ownWords(text).text ?? '').trim()
-  return HAS_3D.test(words) && saysHow(words) && !ABOUT.test(words) && (doubted(words) || QUESTION.test(words)) ? UNSURE : null
+  const said = String(text ?? '').trim(), words = String(ownWords(text).text ?? '').trim()
+  if (HAS_3D.test(said) && SOUND.test(said) && NO.test(said) && !THING.test(said) && !ABOUT.test(said) && said.split(/\s+/).length <= 9) return UNSURE
+  return HAS_3D.test(words) && saysHow(words) && !ABOUT.test(words) && (doubted(words) || NO.test(words) || QUESTION.test(words)) ? UNSURE : null
 }
 
 /** options: { presenting } said to the presentation on the screen; { stepIsNote } whether "step 3" is a note of the slate. */
