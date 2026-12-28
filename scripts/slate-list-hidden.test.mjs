@@ -134,6 +134,9 @@ test('a project\'s list holds the slates its reader may open, and no other, at e
       // what a search finds, the numbers beside the project and its folders, and what the agent would read to organize it
       const found = await meteor.call('slates.open', { userId: who }, { type: 'project', projectId, nested: true, filterString: 'words', skip: 0, limit: 50, linkKey })
       assert.deepEqual([names(found.slates), found.counts.total], [want ?? [], (want ?? []).length], `${said}, searched`)
+      // and by the name of one that is shut for some of them: names are looked for beside the words (search-by-name.mjs)
+      const named = await meteor.call('slates.open', { userId: who }, { type: 'project', projectId, nested: true, filterString: 'own', skip: 0, limit: 50, linkKey })
+      assert.deepEqual([names(named.slates), named.counts.total], [want ?? [], (want ?? []).length], `${said}, searched by a name`)
       if (want) {
         const shown = await projectsCore.get({ userId: who, kind: 'user' }, projectId, { linkKey }), inside = want.includes('inside') ? 1 : 0
         assert.deepEqual([shown.slateCount, shown.totalCount, shown.driveFolders.map((one) => one.totalCount)], [want.length - inside, want.length, [inside]], `${said}, counted`)
