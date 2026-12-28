@@ -14,7 +14,10 @@ test('the selector: mine, the team\'s, a project\'s, and a name filter', () => {
   assert.equal(slateListSelector({ userId: 'u', scope: 'team' }), null, 'no team, no team slates')
   assert.equal(slateListSelector({ userId: 'u', scope: 'project', projectIds: [] }), null)
   assert.deepEqual(slateListSelector({ userId: 'u', scope: 'project', projectIds: ['p1', 'f1'] }), { projectId: { $in: ['p1', 'f1'] } })
-  assert.deepEqual(slateListSelector({ userId: 'u', q: 'a.b' }), { $and: [{ userId: 'u' }, { 'options.name': { $regex: 'a\\.b', $options: 'i' } }] })
+  const { $and: [mine, { 'options.name': name }, ...more] } = slateListSelector({ userId: 'u', q: 'a.b' })
+  assert.deepEqual([mine, more, Object.keys(name)], [{ userId: 'u' }, [], ['$regex', '$options']])
+  const found = (text) => new RegExp(name.$regex, name.$options).test(text)
+  assert.deepEqual(['Plan A.B', 'a.b', 'axb', 'ab', 'a b'].map(found), [true, true, false, false, false], 'what is typed is words, never a pattern')
 })
 
 test('each entry says when the slate was made and last edited, as ISO text, or null when unknown', () => {
