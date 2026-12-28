@@ -153,7 +153,7 @@ export const OTHERS = Object.freeze([
     why: 'It changes nothing.',
     methods: {
       architecturePublic: 'view', audit: 'export', auth: 'isAuthenticated', business: 'offer prices',
-      classes: 'lookupCard lookupCode readPhoto signInOptions', classroom: 'outsideSearch', collaborators: 'refresh', colors: 'buildColorPalette',
+      classes: 'lookupCard lookupCode readPhoto signInOptions', classroom: 'outsideSearch', collaborators: 'refresh', colors: 'buildColorPalette', comments: 'mayRemoveOthers',
       confirmAddress: 'look', designSwap: 'ours progress', devices: 'list', education: 'classroomHint status', excalidraw: 'fetchShare', feedback: 'options', iconCredits: 'get',
       iconPacks: 'get', images: 'getColors search searchReady', infographics: 'plan', keys: 'list', madeWith: 'status', media: 'lookup',
       messages: 'mentionAccess priority.sent', meter: 'agentAllowance proOffer summary', nounProject: 'get',

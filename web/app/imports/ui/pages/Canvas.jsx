@@ -830,6 +830,7 @@ export default function Canvas() {
   const commentsHidden = React.useRef(false)
   const commentRights = (opened) => ({
     canComment: [CONSTANTS.slateAccessPermissions.comment.id, CONSTANTS.slateAccessPermissions.edit.id].includes(opened?.accessLevel) || Boolean(opened?.accountMayComment),
+    canEdit: opened?.accessLevel === CONSTANTS.slateAccessPermissions.edit.id,
     commentsHidden: !opened || Boolean(opened.commentsHidden),
   })
   const here = React.useRef(false)
@@ -859,6 +860,7 @@ export default function Canvas() {
       // Readers read; the comment role (or edit) posts and resolves, on a phone in view mode too. The server checks it too.
       // (someone it lets comment who has no account yet is asked to make one: CommentDrawer)
       canComment: Boolean(!accessLevel.current.isReadOnly || accessLevel.current.accountMayComment),
+      canEdit: accessLevel.current.isEditable === true,
       projectKey: projectKeyRef.current,
       commentsHidden: commentsHidden.current,
       own: Boolean(Meteor.userId() && Meteor.userId() === slate.current.userId),
@@ -1977,6 +1979,7 @@ export default function Canvas() {
       Object.assign(accessLevel.current, { isEditable: false, isCommentOnly: comments, isReadOnly: !comments })
       grantedReadOnly.current = !comments
       selection.current.take(slate.current?.v2)
+      setCommentDrawer((was) => (was.open ? { ...was, ...commentRights(now) } : was))
       slate.current?.v2?.clearSelection?.()
       setNativeBoard((board) => board && { ...board, canConverse: false })
     },
@@ -1996,6 +1999,7 @@ export default function Canvas() {
       Object.assign(accessLevel.current, { isEditable: true, isCommentOnly: false, isReadOnly: false })
       grantedReadOnly.current = false
       selection.current.back(slate.current?.v2)
+      setCommentDrawer((was) => (was.open ? { ...was, canComment: true, canEdit: true, commentsHidden: false } : was))
       if (first && slate.current?.options?.ai) setAIContext({ ...slate.current.options.ai })
       const stored = now?.slateBase
       const nativeConversationRevision = stored?.nativeConversationRevision ?? 0

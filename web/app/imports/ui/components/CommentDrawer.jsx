@@ -18,6 +18,7 @@ import Switch from '@mui/material/Switch'
 import { Mention, MentionsInput } from 'react-mentions'
 import { MENTION_DEFAULTS } from './mention-defaults.mjs'
 import { mentionListStyle } from './mention-list-style.mjs'
+import { mayEditComment, mayRemoveComment, removalQuestion } from './comment-rights.mjs'
 import { commentCall, commentOptions, tryNames } from './comment-calls.mjs'
 import { newSaveName } from '../../api/common/slate-save-patch.mjs'
 import { draftKey, keepDraft, readDraft } from './comment-drafts.mjs'
@@ -30,7 +31,6 @@ import Grid from '@mui/material/Grid2'
 import Container from '@mui/material/Container'
 import Divider from '@mui/material/Divider'
 import { commentDisplayText, mentionedIds, mentionMembers, mentionSearch, needsGuestNames, notToldWords } from './comment-members.mjs'
-import AuthManager from '../../api/common/AuthManager'
 import CONSTANTS from '../../api/common/constants'
 import { Comments } from '../../api/common/models'
 
@@ -69,10 +69,19 @@ const StyledMentionsInput = styled(MentionsInput)(({ theme }) => ({
   },
 }))
 
+// The app's own question (common/confirm), loaded when it is first asked.
+async function askFirst(question) {
+  const [{ default: confirmService }, { default: theme }] = await Promise.all([import('../common/confirm'), import('../common/muiThemes')])
+  return await confirmService.show({ theme, ...question,
+    actionItems: [{ key: 'keep', label: 'Keep it', return: false }, { key: 'remove', label: 'Remove', return: true }] }) === true
+}
+
 export default function CommentDrawer({
   shareId,
   // The slate's comment role (COMMENT or EDIT by its sharing): readers see comments, never post.
   canComment = true,
+  // They may edit the slate: the Slatebox agent's replies are theirs to remove too (comment-rights.mjs).
+  canEdit = false,
   // The project link's key the page was opened with (?p=), handed to each comment call.
   projectKey = null,
   // This slate's comments are kept from them: they came by a project's link for viewing (slates.open).
@@ -103,62 +112,24 @@ export default function CommentDrawer({
   const mayWrite = canComment && hasAccount
   const back = commentReturn({ pathname: globalThis.location?.pathname, projectKey })
   const byLink = projectKey ? { projectKey } : {}
+  // whether they hold "Remove comments" in the slate's team, asked each time the drawer opens
+  const [others, setOthers] = useState(false)
+  const askOthers = () => (open && slateId && hasAccount ? Meteor.callAsync('comments.mayRemoveOthers', { slateId, ...byLink }) : Promise.resolve(false)).then((yes) => yes === true, () => false)
+  useEffect(() => {
+    let here = true
+    setOthers(false)
+    askOthers().then((yes) => { if (here) setOthers(yes) })
+    return () => { here = false }
+  }, [open, slateId, hasAccount, projectKey])
   // the words typed for this note and not posted yet (comment-drafts.mjs)
   const draft = draftKey({ userId: user?._id, slateId, nodeId })
   useEffect(() => { setComment(readDraft(draft)) }, [draft])
   const theme = createTheme()
   const listStyle = mentionListStyle(useTheme().palette)
-  const [canRemoveComments, setCanRemoveComments] = useState(false)
   // The canvas mounts this drawer when a thread is first opened (later-parts.mjs): it draws closed once, then opens,
   // so it slides in as it always has (a drawer mounted open appears without its slide).
   const [mounted, setMounted] = useState(false)
   useEffect(() => { setMounted(true) }, [])
-
-  useEffect(() => {
-    async function checkPermissions() {
-      const hasPermission = await AuthManager.userHasClaim(Meteor.userId(), [
-        CONSTANTS.claims.canRemoveComments._id,
-      ])
-      setCanRemoveComments(hasPermission)
-    }
-
-    checkPermissions()
-  }, [])
-
-  const mentionInputStyle = {
-    control: {
-      backgroundColor: '#222',
-      fontSize: 14,
-      fontWeight: 'normal',
-      padding: 0,
-      margin: 0,
-    },
-    '&multiLine': {
-      highlighter: {
-        padding: 9,
-        border: '1px solid transparent',
-      },
-      input: {
-        padding: 9,
-        border: '1px solid silver',
-      },
-    },
-    suggestions: {
-      list: {
-        backgroundColor: 'white',
-        border: '1px solid rgba(0,0,0,0.15)',
-        fontSize: 14,
-      },
-      item: {
-        padding: '5px 15px',
-        borderBottom: '1px solid rgba(0,0,0,0.15)',
-        '&focused': {
-          backgroundColor: '#cee4e5',
-        },
-      },
-    },
-  }
-
 
   const updateComment = (e) => {
     const uc = cloneDeep(editableComment)
@@ -200,7 +171,10 @@ export default function CommentDrawer({
   }
 
   const deleteComment = async (c) => {
-    await commentCall(comment$, 'comments.remove', { shareId, commentId: c._id }, 'The comment could not be removed.')
+    const question = removalQuestion(c, { userId: Meteor.userId() })
+    if (question && !await askFirst(question)) return
+    const done = await commentCall(comment$, 'comments.remove', { shareId, commentId: c._id }, 'The comment could not be removed.')
+    if (!done.ok) setOthers(await askOthers())
   }
 
   const handleCommentChange = (e) => {
@@ -489,7 +463,7 @@ export default function CommentDrawer({
                       </>
                     ) : (
                       <>
-                        {mayWrite && Meteor.userId() === c.createdByUserId && (
+                        {mayEditComment(c, { userId: Meteor.userId(), mayWrite }) && (
                           <Tooltip title="Edit">
                             <IconButton
                               size="small"
@@ -501,8 +475,7 @@ export default function CommentDrawer({
                             </IconButton>
                           </Tooltip>
                         )}
-                        {(canRemoveComments ||
-                          Meteor.userId() === c.createdByUserId) && (
+                        {mayRemoveComment(c, { userId: Meteor.userId(), canEdit, others }) && (
                           <Tooltip title="Delete">
                             <IconButton
                               size="small"

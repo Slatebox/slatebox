@@ -213,6 +213,12 @@ export const FACILITATION_ROWS = [
     } },
   { intent: 'comments.list', actionId: 'comments.list', card: 'comments', mcpTool: 'list_comments',
     match: (w) => re(String.raw`(?:show|list|see|open|read)(?:\s+(?:me|us))?\s+(?:all\s+|the\s+|open\s+)*comments|what\s+are\s+the\s+comments|any\s+comments`).test(w) ? {} : null },
+  // one comment: "remove Ben's comment", "delete my comment on Pricing page". Always asked first (facilitation-run.mjs).
+  { intent: 'comments.remove', actionId: 'comments.remove', card: 'comments', mcpTool: 'remove_comment', confirm: true,
+    match: (w) => {
+      const m = w.match(re(String.raw`(?:remove|delete)\s+(?:(my|the|that|this|a)|(.{1,60}?)['’]s?)\s+comment(?:\s+on\s+(?:the\s+)?(?:note\s+)?(.+))?`))
+      return m ? { whose: m[1] ? (m[1].toLowerCase() === 'my' ? 'me' : null) : m[2].trim().replace(/^the\s+/i, ''), noteWords: m[3] ? quoted(m[3]) : null } : null
+    } },
   { intent: 'comments.resolve', actionId: 'comments.resolve', card: 'comments', mcpTool: 'resolve_comments',
     match: (w) => {
       const m = w.match(re(String.raw`(?:resolve|close)\s+(?:all\s+(?:the\s+)?|the\s+|every\s+|open\s+)*comments?(?:\s+on\s+(?:the\s+)?(?:note\s+)?(.+))?`))

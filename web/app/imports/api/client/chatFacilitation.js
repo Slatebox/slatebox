@@ -34,6 +34,13 @@ export function facilitationContext({ shareId, board, readNodes, readSelection, 
     shareId,
     typed,
     call: (actionId, input) => Meteor.callAsync(actionId, input, ...commentOptions(actionId, pageProjectKey())),
+    // whether this person may remove other people's comments here (the drawer asks the same: CommentDrawer)
+    removesOthers: async () => {
+      const slateId = liveSlate()?.options?.id ?? board?._id
+      if (!slateId || !Meteor.userId()) return false
+      const projectKey = pageProjectKey()
+      return Meteor.callAsync('comments.mayRemoveOthers', { slateId, ...(projectKey && { projectKey }) })
+    },
     now: () => new Date(),
     slate: { name: board?.options?.name || liveSlate()?.options?.name || '', nodes: nodes(), projectId: board?.projectId ?? null, options: liveSlate()?.options ?? board?.options ?? {} },
     selection: selected?.noteId ? { noteId: selected.noteId } : null,

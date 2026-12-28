@@ -24,6 +24,7 @@ import { keptSince } from '../board-change-words.mjs'
 import { KEEPER_RECIPE, namesKeeper } from '../sync-words.mjs'
 import { repoSyncWhere, syncedWhere } from './facilitation-words.mjs'
 import { searchFold } from '../search-fold.mjs'
+import { namesAuthor, removalWords } from '../comment-removal-words.mjs'
 
 const TRASH_DAYS = 30
 
@@ -429,6 +430,18 @@ export async function startIntent(found, ctx) {
       }
       case 'comments.list':
         return await commentsCard(ctx)
+      case 'comments.remove': {
+        const list = await commentsCard(ctx)
+        if (!list.card) return list
+        const inNote = p.noteWords ? findNote(ctx.slate?.nodes, p.noteWords)?.options?.id ?? null : null
+        const all = list.card.notes.flatMap((n) => (p.noteWords && n.noteId !== inNote ? [] : n.comments))
+        const found = all.filter((c) => (p.whose === 'me' ? c.yours : !p.whose || namesAuthor(p.whose, c.author)))
+        if (found.length === 1 && mayGo(found[0])) return removeQuestion(ctx, found[0])
+        // the list doesn't say which comments are the agent's own, so a comment under its name gets a sentence true either way
+        if (found.length === 1 && found[0].author === 'Slatebox agent') return { reply: 'If that is the Slatebox agent\'s own reply, whoever may edit this slate can delete it in the note\'s comments.', card: null }
+        if (found.length === 1) return { reply: 'Only its author can remove that comment, or someone who holds "Remove comments" in this slate\'s team.', card: null }
+        return { reply: found.length ? 'Which one? Press Remove beside it.' : 'I couldn\'t find that comment. These are the comments on this slate.', card: list.card }
+      }
       case 'comments.resolve': {
         const listed = await ctx.call('comments.list', { shareId: ctx.shareId })
         const open = (listed?.comments ?? []).filter((c) => !c.resolved)
@@ -628,15 +641,27 @@ export async function startIntent(found, ctx) {
   }
 }
 
+const mayGo = (comment) => Boolean(comment?.yours || comment?.removable)
+
+/** The question before a comment goes: nothing is removed until Confirm. */
+function removeQuestion(ctx, comment) {
+  const own = comment?.yours !== false
+  const { title, message } = own ? { title: 'Remove your comment?', message: 'It is removed for everyone. This cannot be undone.' } : removalWords(comment.author)
+  return { reply: 'Removing a comment cannot be undone. Confirm to go ahead.', card: { kind: 'confirm', intent: 'comments.remove', tone: 'danger', title, words: message, confirmLabel: 'Remove',
+    action: { actionId: 'comments.remove', input: { shareId: ctx.shareId, commentId: comment.commentId } }, done: own ? 'Removed your comment.' : 'Removed the comment.' } }
+}
+
 async function commentsCard(ctx) {
   const listed = await ctx.call('comments.list', { shareId: ctx.shareId })
   const comments = listed?.comments ?? []
   if (!comments.length) return { reply: 'There are no comments on this slate.', card: null }
+  // whether they hold "Remove comments" in the slate's team (the page asks the server); it is asked again at the removal
+  const others = comments.some((c) => !c.yours) && await Promise.resolve(ctx.removesOthers?.()).then((yes) => yes === true, () => false)
   const byNote = new Map()
   const names = new Map(notePicks(ctx.slate?.nodes).map((n) => [n.id, n.text]))
   for (const c of comments) {
     if (!byNote.has(c.noteId)) byNote.set(c.noteId, { noteId: c.noteId, noteText: names.get(c.noteId) ?? 'A note', comments: [] })
-    byNote.get(c.noteId).comments.push({ commentId: c.commentId, author: c.author, text: c.text, yours: Boolean(c.yours), resolved: Boolean(c.resolved) })
+    byNote.get(c.noteId).comments.push({ commentId: c.commentId, author: c.author, text: c.text, yours: Boolean(c.yours), ...(others && !c.yours && { removable: true }), resolved: Boolean(c.resolved) })
   }
   const open = comments.filter((c) => !c.resolved).length
   return { reply: `${plural(comments.length, 'comment')} on this slate, ${open} open.`, card: { kind: 'comments', notes: [...byNote.values()] } }
@@ -759,7 +784,8 @@ export async function pressCard(card, press, ctx) {
           return { reply: 'Resolved the comments on that note.', card: { ...card, notes: card.notes.map((n) => (n.noteId === values.noteId ? { ...n, comments: n.comments.map((c) => ({ ...c, resolved: true })) } : n)) } }
         }
         if (button === 'remove') {
-          return { reply: 'Removing a comment cannot be undone. Confirm to go ahead.', card: { kind: 'confirm', intent: 'comments.remove', tone: 'danger', title: 'Remove your comment?', words: 'It is removed for everyone. This cannot be undone.', confirmLabel: 'Remove', action: { actionId: 'comments.remove', input: { shareId: ctx.shareId, commentId: values.commentId } }, done: 'Removed your comment.' } }
+          const comment = card.notes.flatMap((n) => n.comments).find((c) => c.commentId === values.commentId)
+          return removeQuestion(ctx, comment ?? { commentId: values.commentId })
         }
         break
       }

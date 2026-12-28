@@ -16,9 +16,8 @@ import { pathToFileURL } from 'node:url'
 const STUB = 'comment-drawer-stub:'
 registerHooks({
   resolve(specifier, context, next) {
-    if (specifier === 'meteor/meteor' || specifier === 'react-mentions') return { url: STUB + specifier, shortCircuit: true }
-    // who may remove others' comments (a claim): the test says, through the call stand-in
-    if (specifier === '../../api/common/AuthManager') return { url: STUB + 'auth', shortCircuit: true }
+    // the app's question (its own root, common/confirm) and the theme it is drawn in
+    if (specifier === 'meteor/meteor' || specifier === 'react-mentions' || specifier === '../common/confirm' || specifier === '../common/muiThemes') return { url: STUB + specifier, shortCircuit: true }
     // the stand-ins' own React: the app's, as the drawer's
     if ((context.parentURL || '').startsWith(STUB)) return next(`app:${specifier}`, context)
     return next(specifier, context)
@@ -34,15 +33,14 @@ export const Meteor = { get settings() { return h().settings }, userId: () => h(
   callAsync: (n, a, o) => h().call(n, a, o), isClient: true, isServer: false, startup: (f) => f() }`,
       }
     }
-    if (url === STUB + 'auth') {
-      return { format: 'module', shortCircuit: true, source: 'export default { userHasClaim: async () => false }' }
-    }
+    if (url === STUB + '../common/confirm') return { format: 'module', shortCircuit: true, source: 'export default { show: async (props) => globalThis.__paySheetTest.ask(props) }' }
+    if (url === STUB + '../common/muiThemes') return { format: 'module', shortCircuit: true, source: "export default 'the theme'" }
     if (url === STUB + 'react-mentions') {
       return {
         format: 'module',
         shortCircuit: true,
         source: `import React from 'react'
-export const MentionsInput = ({ value, onChange, placeholder, children, className }) => React.createElement('div', { className },
+export const MentionsInput = ({ value, onChange, placeholder, children, className, style }) => React.createElement('div', { className, 'data-list-style': JSON.stringify(style?.suggestions || null) },
   React.createElement('textarea', { value, placeholder, onChange: (e) => onChange({ target: { value: e.target.value } }) }), children)
 export const Mention = ({ data, renderSuggestion }) => { globalThis.__paySheetTest.mention = { data, renderSuggestion }; return null }`,
       }
@@ -71,7 +69,7 @@ const COMMENTS = [
   { _id: 'c1', nodeId: 'n1', text: 'First thought', createdByUserId: 'max', createdByUserName: 'Max Lee', timestamp: 1000, resolved: false },
   { _id: 'c2', nodeId: 'n1', text: 'A later one? (v2.1) @[Max Lee](max)', createdByUserId: 'ana', createdByUserName: 'Ana Diaz', timestamp: 2000, resolved: false },
 ]
-const world = { me: PEOPLE[0], subs: [], calls: [] }
+const world = { me: PEOPLE[0], subs: [], calls: [], asked: [], questions: [], answer: false }
 globalThis.__paySheetTest = {
   settings: { public: {} },
   userId: () => world.me?._id ?? null,
@@ -79,7 +77,10 @@ globalThis.__paySheetTest = {
   users: () => PEOPLE,
   subscribe: (name, args) => { world.subs.push({ name, args }); return { ready: () => true, stop() {} } },
   watch: () => () => {},
+  ask: (props) => { world.questions.push(props); return world.answer },
   call: async (name, args, options) => {
+    // (asked as the drawer opens: whether other people's comments are theirs to remove)
+    if (name === 'comments.mayRemoveOthers') { world.asked.push(args); return world.others ?? false }
     world.calls.push({ name, args, ...(options && { options }) })
     if (world.refuse?.[name]) throw Object.assign(new Error('refused'), { reason: world.refuse[name] })
     return { 'comments.resolve': { resolved: 2 }, 'comments.add': { commentId: 'k9' }, 'comments.saveOwn': 1, 'messages.recreateMessagesForComment': { missed: world.missed ?? [] }, 'messages.mentionAccess': { cannot: world.cannot ?? [] } }[name] ?? false
@@ -157,6 +158,55 @@ test('a member of another team on a shared slate: the drawer asks for the slate\
   assert.deepEqual(world.subs.filter((s) => s.name === 'orgUsersForGuest').at(-1)?.args, { orgId: 'org1', slateId: 's1' })
   assert.deepEqual((await mentionList()).map((m) => m.id), ['ana', 'max', 'zed'])
   assert.match(document.body.textContent, /A later one.*First thought/)
+})
+
+test('the "@" list wears the page\'s own card and ink, in both inputs: words at 4.5 to 1 or more, the picked row too, light and dark', async () => {
+  const { contrast } = await import('../web/app/imports/ui/common/canvasTheme.mjs')
+  const { default: theme } = await import('../web/app/imports/ui/common/muiThemes.js')
+  const { mentionListStyle } = await import('../web/app/imports/ui/components/mention-list-style.mjs')
+  const hex = (rgb) => '#' + rgb.map((n) => Math.round(n).toString(16).padStart(2, '0')).join('')
+  const channels = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
+  // a see-through tint as it lands on the card
+  const over = (tint, card) => {
+    const [r, g, b, a] = tint.match(/[\d.]+/g).map(Number)
+    return hex(channels(card).map((c, i) => c * (1 - a) + [r, g, b][i] * a))
+  }
+  for (const mode of ['light', 'dark']) {
+    const { suggestions } = mentionListStyle(theme.colorSchemes[mode].palette)
+    const card = suggestions.backgroundColor
+    assert.ok(contrast(suggestions.color, card) >= 4.5, `${mode}: ${contrast(suggestions.color, card)}`)
+    const picked = over(suggestions.item['&focused'].backgroundColor, card)
+    assert.notEqual(picked, card, `${mode}: the picked row stands out`)
+    assert.ok(contrast(suggestions.color, picked) >= 4.5, `${mode}, picked: ${contrast(suggestions.color, picked)}`)
+    // typed words, on the drawer's own color
+    const { primary } = theme.colorSchemes[mode].palette
+    assert.ok(contrast(primary.contrastText, primary.main) >= 4.5, `${mode}, typed`)
+  }
+  world.me = { ...PEOPLE[0], orgId: 'org1' }
+  await draw()
+  await press(document.querySelector('[data-testid="EditIcon"]').closest('button'))
+  const styles = [...document.querySelectorAll('[data-list-style]')].map((el) => JSON.parse(el.getAttribute('data-list-style')))
+  assert.equal(styles.length, 2, 'the box for a new comment, and the one being changed')
+  for (const style of styles) assert.ok(style?.color && style.backgroundColor && style.color !== style.backgroundColor, JSON.stringify(style))
+  await press(document.querySelector('[data-testid="CancelIcon"]').closest('button'))
+})
+
+test('Delete is on your own comment only, whatever your role in a team; an agent\'s reply has it for whoever may edit', async () => {
+  COMMENTS.push({ _id: 'c3', nodeId: 'n1', text: 'Done', createdByUserId: 'slatebox-agent', createdByUserName: 'Slatebox agent', fromAgent: true, timestamp: 3000, resolved: false })
+  const removable = () => [...document.querySelectorAll('[data-comment-text]')].filter((el) => el.closest('[class*="-container"]').querySelector('[data-testid="DeleteIcon"]')).map((el) => el.textContent)
+  try {
+    world.me = { ...PEOPLE[0], orgId: 'org1' }
+    await draw({ canEdit: false })
+    assert.deepEqual(removable(), ['A later one? (v2.1) @Max Lee'])
+    await draw({ canEdit: true })
+    assert.deepEqual(removable(), ['Done', 'A later one? (v2.1) @Max Lee'])
+    assert.equal(document.querySelectorAll('[data-testid="EditIcon"]').length, 1, 'and only your own words are yours to change')
+    // the right to comment taken back: your own comment can still go, nothing else
+    await draw({ canEdit: false, canComment: false })
+    assert.deepEqual(removable(), ['A later one? (v2.1) @Max Lee'])
+    assert.equal(document.querySelectorAll('[data-testid="EditIcon"]').length, 0)
+  } finally { COMMENTS.pop() }
+  await draw()
 })
 
 const KEY = 'K'.repeat(24)
@@ -272,6 +322,41 @@ test('an edit that is refused stays in its box and says why', async () => {
   assert.equal([...document.querySelectorAll('textarea')].at(-1).value, 'Better words')
   assert.match(store.get(globalMessage).text, /was not changed/)
   await press(document.querySelector('[data-testid="CancelIcon"]').closest('button'))
+})
+
+test('with "Remove comments" in the slate\'s team, Delete is on other people\'s comments too, and asks first', async () => {
+  world.me = { ...PEOPLE[0], orgId: 'org1' }
+  const bins = () => [...document.querySelectorAll('button[aria-label="delete"]')]
+  await draw({ open: false })
+  world.others = false
+  world.asked = []
+  await draw()
+  assert.equal(bins().length, 1, 'their own only')
+  assert.deepEqual(world.asked, [{ slateId: 's1' }])
+  await draw({ open: false })
+  world.others = true
+  await draw({ projectKey: KEY })
+  assert.deepEqual(world.asked.at(-1), { slateId: 's1', projectKey: KEY })
+  assert.equal(bins().length, 2)
+  assert.equal(document.querySelectorAll('[data-testid="EditIcon"]').length, 1, 'their words stay theirs')
+  // newest first: Ana's own, then Max's
+  world.calls = []
+  world.questions = []
+  await press(bins()[1])
+  assert.deepEqual(world.questions.map(({ theme, title, message, actionItems }) => [theme, title, message, actionItems.map((a) => a.label)]), [['the theme', "Remove Max Lee's comment?", "This can't be undone.", ['Keep it', 'Remove']]])
+  assert.deepEqual(world.calls, [], 'kept')
+  world.answer = true
+  await press(bins()[1])
+  assert.deepEqual(world.calls, [{ name: 'comments.remove', args: { shareId: 'share1', commentId: 'c1' }, options: { projectKey: KEY } }])
+  await press(bins()[0])
+  assert.deepEqual([world.questions.length, world.calls.at(-1).args.commentId], [2, 'c2'], 'their own goes at once')
+  // taken back while the drawer was open: refused, said, and the buttons go
+  world.others = false
+  world.refuse = { 'comments.remove': 'Only its author can remove a comment.' }
+  await press(bins()[1])
+  world.refuse = null
+  assert.match(store.get(globalMessage).text, /Only its author/)
+  assert.equal(bins().length, 1)
 })
 
 test('a reader of the slate (no comment role) sees the comments and whether they are resolved, never the input', async () => {

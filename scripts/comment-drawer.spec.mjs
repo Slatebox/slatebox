@@ -13,6 +13,11 @@
 // owner sees it, a guest reads and is told an account is all they need; the owner lowers the link to viewing, and both open
 // drawers empty by themselves, with the words typed in one still there; after a reload the same.
 //
+// And the "@" list itself: its words measured on their row (4.5 to 1 or more), light and dark, on a light and a dark slate, at
+// 1440 and 390 px, the row picked by keyboard and by mouse, in the box for a new comment and in the one being changed. And
+// Delete: on one's own comments; on other people's too for the owner of the slate's team (who holds "Remove comments"
+// there), asked first by name; never for someone who holds it in another team.
+//
 //   SLATEBOX_ORIGIN=http://127.0.0.1:3911 npx playwright test -c scripts/playwright.config.mjs comment-drawer.spec.mjs
 // SLATEBOX_SHOTS names a folder for screenshots; SLATEBOX_CHROMIUM a Chromium executable. Accounts are on .invalid
 // addresses or guests, deleted after the test (spec-cleanup.mjs). The owner's team goes with the owner: users.delete
@@ -227,4 +232,174 @@ test('comments by a project\'s link: post and read on a link for commenting; low
   // the owner's own drawer goes on
   expect(await listed(owner)).toEqual(both)
   expect(errors, 'no page errors').toEqual([])
+})
+
+/** Each row of an open list: its words' contrast with what is painted under them, whether it is picked, and whether it is all on screen. */
+const rowsOf = (list) => list.evaluate((el) => {
+  const rgba = (c) => { const [r, g, b, a = 1] = c.match(/[\d.]+/g).map(Number); return [r, g, b, a] }
+  const light = (c) => { const [r, g, b] = c.map((v) => { const n = v / 255; return n <= 0.03928 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4 }); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+  const under = (node) => {
+    const layers = []
+    for (let n = node; n; n = n.parentElement) { const c = rgba(getComputedStyle(n).backgroundColor); if (c[3] > 0) layers.push(c); if (c[3] === 1) break }
+    return layers.reverse().reduce((base, [r, g, b, a]) => base.map((v, i) => v * (1 - a) + [r, g, b][i] * a), [255, 255, 255])
+  }
+  const card = JSON.stringify(under(el))
+  return [...el.querySelectorAll('[role="option"]')].map((row) => {
+    const ratios = [...row.querySelectorAll('*'), row].filter((n) => [...n.childNodes].some((t) => t.nodeType === 3 && t.textContent.trim())).map((n) => {
+      const paper = under(n), [r, g, b, a] = rgba(getComputedStyle(n).color)
+      const [hi, lo] = [light(paper), light(paper.map((v, i) => v * (1 - a) + [r, g, b][i] * a))].sort((x, y) => y - x)
+      return (hi + 0.05) / (lo + 0.05)
+    })
+    const box = row.getBoundingClientRect()
+    return { text: row.innerText, ratio: Math.min(...ratios), picked: row.getAttribute('aria-selected') === 'true', tinted: JSON.stringify(under(row)) !== card, inside: box.left >= 0 && box.right <= innerWidth }
+  })
+})
+
+test('the "@" list can be read: light and dark, on a light and a dark slate, wide and on a phone, by keyboard and mouse; Delete is on your own comments, and on others\' for who holds "Remove comments" in the slate\'s team', async ({ browser }) => {
+  const errors = []
+  const call = (page, method, input) => page.evaluate(([m, i]) => window.Meteor.callAsync(m, i), [method, input])
+  const owner = await fresh(browser, errors, 'owner')
+  await member(owner, 'Ada')
+  const orgId = await owner.evaluate((name) => window.Meteor.callAsync('organizations.create', { name }), `Lists ${RUN}`)
+  await owner.waitForFunction((id) => window.Meteor.user()?.orgId === id, orgId, { timeout: 30000 })
+  const slates = {}
+  for (const [name, color] of [['light', '#fdf6e3'], ['dark', '#101820']]) {
+    const { shareId } = await call(owner, 'slates.importMermaid', { mermaid: 'flowchart LR\n  a[One] --> b[Two]', name: `${name} ${RUN}` })
+    await owner.goto(P(`${ORIGIN}/canvas/${shareId}`))
+    await owner.waitForFunction(() => window.slate?.v2?.addNode, null, { timeout: 90000 })
+    const { thread, slateId } = await owner.evaluate((backgroundColor) => {
+      const note = window.slate.v2.addNode({ x: 500, y: 180, width: 40, height: 40, text: '', shape: 'rectangle', isComment: true })
+      window.slate.v2.options.containerStyle = { ...window.slate.v2.options.containerStyle, backgroundColor }
+      const board = document.getElementById('slateCanvas')
+      if (board) board.style.backgroundColor = backgroundColor
+      return { thread: note.options.id, slateId: window.slate.v2.options.id }
+    }, color)
+    await expect.poll(() => owner.evaluate(async (s) => (await window.Meteor.callAsync('slates.open', { shareId: s }).catch(() => null))?.slateBase?.nodes?.length ?? 0, shareId), { timeout: 30000 }).toBeGreaterThanOrEqual(3)
+    const { accessKey } = await call(owner, 'slateAccess.configureLink', { slateId, type: 'unlisted', permission: 'COMMENT' })
+    await call(owner, 'comments.add', { shareId, noteId: thread, text: `From Ada ${RUN}` })
+    slates[name] = { shareId, thread, color, at: `${ORIGIN}/canvas/${accessKey}?note=${thread}` }
+  }
+
+  // someone who owns a team of their own (so holds every right there) and may comment here
+  const other = await fresh(browser, errors, 'member')
+  await member(other, 'Max')
+  const own = await other.evaluate((name) => window.Meteor.callAsync('organizations.create', { name }), `Other ${RUN}`)
+  await other.waitForFunction((id) => window.Meteor.user()?.orgId === id, own, { timeout: 30000 })
+  for (const { thread, at } of Object.values(slates)) await call(other, 'comments.add', { shareId: new URL(at).pathname.split('/')[2], noteId: thread, text: `From Max ${RUN}` })
+
+  const deletable = (page) => page.locator('[data-comment-text]').evaluateAll((all) => all
+    .filter((el) => el.closest('[class*="-container"]').querySelector('[data-testid="DeleteIcon"]')).map((el) => el.innerText))
+  const measured = []
+  for (const mode of ['light', 'dark']) for (const [size, viewport] of [['wide', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
+    // the same person in a page of that size and color
+    const context = await browser.newContext({ viewport, storageState: await other.context().storageState(), ...(size === 'phone' && { hasTouch: true, isMobile: true }) })
+    await context.addInitScript((value) => { if (location.href !== 'about:blank') localStorage.setItem('mui-mode', value) }, mode)
+    const page = await context.newPage()
+    page.on('pageerror', (e) => errors.push(`${mode} ${size}: ${e.message}`))
+    for (const [name, { at, color }] of Object.entries(slates)) {
+      const label = `${mode}-${size}-on-${name}`
+      await page.goto(P(at))
+      await ready(page)
+      await page.evaluate((backgroundColor) => { document.getElementById('slateCanvas').style.backgroundColor = backgroundColor }, color)
+      await expect.poll(() => listed(page), { timeout: 20000 }).toEqual([`From Max ${RUN}`, `From Ada ${RUN}`])
+      // (the comments may be there before the page has signed its person in again)
+      await expect.poll(() => deletable(page), { message: `${label}: only their own comment can go`, timeout: 15000 }).toEqual([`From Max ${RUN}`])
+      // a list long enough to scroll, with a long name in it
+      await page.evaluate(() => ['Bartholomew Featherstonehaugh', 'Cy Lee', 'Dee Fox', 'Eli Ray', 'Fay Orr', 'Gus Poe', 'Hal Roe', 'Ida Sun'].forEach((n, i) => {
+        const [firstName, lastName] = n.split(' ')
+        window.Meteor.users._collection.insert({ _id: `look-${i}`, profile: { firstName, lastName } })
+      }))
+      const check = async (what) => {
+        const rows = await rowsOf(page.locator('[role="listbox"]'))
+        expect(rows.length, `${label} ${what}`).toBeGreaterThan(5)
+        for (const row of rows) {
+          expect(row.ratio, `${label} ${what}: ${row.text}`).toBeGreaterThanOrEqual(4.5)
+          expect(row.inside, `${label} ${what}: ${row.text} on screen`).toBe(true)
+          expect(row.tinted, `${label} ${what}: ${row.text} is tinted when picked, and only then`).toBe(row.picked)
+        }
+        expect(rows.filter((row) => row.picked)).toHaveLength(1)
+        measured.push(Math.min(...rows.map((row) => row.ratio)))
+        return rows.findIndex((row) => row.picked)
+      }
+      await input(page).click()
+      // (the pointer away from where the list opens: a row that opens under it is picked by it, not by the keys)
+      await page.mouse.move(5, 300)
+      await input(page).pressSequentially('Hi @', { delay: 30 })
+      await expect(page.getByRole('option').first()).toBeVisible({ timeout: 15000 })
+      const typed = await input(page).evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el.closest('.MuiDrawer-paper')).color])
+      expect(typed[0], `${label}: typed words in the drawer's ink`).toBe(typed[1])
+      expect(await check('first')).toBe(0)
+      await page.keyboard.press('ArrowDown')
+      await page.keyboard.press('ArrowDown')
+      expect(await check('by keyboard')).toBe(2)
+      await shot(page, `mention-${label}-keyboard`)
+      if (size === 'wide') {
+        await page.getByRole('option').nth(3).hover()
+        expect(await check('by mouse')).toBe(3)
+        await shot(page, `mention-${label}-mouse`)
+      }
+      await page.getByRole('option').nth(3).click()
+      await expect(page.getByRole('listbox')).toHaveCount(0)
+      await expect(input(page)).toHaveValue(/^Hi \S/)
+      await input(page).fill('')
+      // the box of a comment being changed has the same list
+      await drawer(page).locator('[data-testid="EditIcon"]').click()
+      const edit = drawer(page).locator('textarea:not([aria-hidden="true"])').nth(1)
+      await edit.click()
+      await edit.press('End')
+      await edit.pressSequentially(' @', { delay: 30 })
+      await expect(page.getByRole('option').first()).toBeVisible({ timeout: 15000 })
+      await check('in an edit')
+      await shot(page, `mention-${label}-edit`)
+      await page.keyboard.press('Escape')
+      await drawer(page).locator('[data-testid="CancelIcon"]').click()
+      expect(await deletable(page), `${label}: still only their own`).toEqual([`From Max ${RUN}`])
+    }
+    // (never closed here: closing a page deletes the account signed in on it, which the next size needs: spec-cleanup.mjs)
+    await page.goto('about:blank')
+  }
+  console.log(`lowest contrast of ${measured.length} lists: ${Math.min(...measured).toFixed(2)}`)
+
+  // the owner of the team the slate belongs to holds "Remove comments" there: Delete is on both, and asks before Max's goes
+  const { shareId, thread } = slates.light
+  await other.goto(P(slates.light.at))
+  await ready(other)
+  const both = [`From Max ${RUN}`, `From Ada ${RUN}`]
+  const question = (page) => page.getByRole('dialog', { name: "Remove Max Note's comment?" })
+  for (const mode of ['light', 'dark']) for (const [size, viewport] of [['wide', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
+    const context = await browser.newContext({ viewport, storageState: await owner.context().storageState(), ...(size === 'phone' && { hasTouch: true, isMobile: true }) })
+    await context.addInitScript((value) => { if (location.href !== 'about:blank') localStorage.setItem('mui-mode', value) }, mode)
+    const page = await context.newPage()
+    page.on('pageerror', (e) => errors.push(`owner ${mode} ${size}: ${e.message}`))
+    await page.goto(P(`${ORIGIN}/canvas/${shareId}?note=${thread}`))
+    await ready(page)
+    await expect.poll(() => listed(page), { timeout: 20000 }).toEqual(both)
+    await expect.poll(() => deletable(page), { timeout: 15000 }).toEqual(both)
+    await shot(page, `comment-drawer-owner-${mode}-${size}`)
+    await drawer(page).locator('[data-testid="DeleteIcon"]').first().click()
+    await expect(question(page)).toBeVisible({ timeout: 15000 })
+    await expect(question(page)).toContainText("This can't be undone.")
+    await page.waitForTimeout(400) // the dialog has faded in
+    await shot(page, `comment-remove-${mode}-${size}`)
+    const last = mode === 'dark' && size === 'phone'
+    if (last) {
+      // closed without an answer: nothing goes
+      await page.keyboard.press('Escape')
+      await expect(question(page)).toHaveCount(0)
+      expect(await listed(page)).toEqual(both)
+      await drawer(page).locator('[data-testid="DeleteIcon"]').first().click()
+      await expect(question(page)).toBeVisible({ timeout: 15000 })
+    }
+    await question(page).getByRole('button', { name: last ? 'Remove' : 'Keep it', exact: true }).click()
+    await expect(question(page)).toHaveCount(0)
+    // removed for everyone, also in the drawer its author has open; Ada's own goes with no question
+    if (last) {
+      for (const open of [page, other]) await expect.poll(() => listed(open), { timeout: 15000 }).toEqual([`From Ada ${RUN}`])
+      await drawer(page).locator('[data-testid="DeleteIcon"]').click()
+      await expect.poll(() => listed(page), { timeout: 15000 }).toEqual([])
+    } else expect(await listed(page)).toEqual(both)
+    await page.goto('about:blank')
+  }
+  expect(errors, 'no page errors').toEqual([])
+  for (const page of [other, owner]) expect(await deleteAccountOn(page)).toMatchObject({ deleted: true })
 })

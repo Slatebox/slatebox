@@ -76,6 +76,51 @@ test("3b. removing a comment from the list waits for Confirm", async () => {
   assert.deepEqual(chat.calls.at(-1), { actionId: "comments.remove", input: { shareId: SHARE, commentId: "k2" } });
 });
 
+test("3c. another person's comment: only for who holds \"Remove comments\" in the slate's team, asked first by name", async () => {
+  const comments = [
+    { commentId: "k1", noteId: "n1", author: "Ben Hale", text: "Too long", yours: false, resolved: false },
+    { commentId: "k2", noteId: "n2", author: "Quinn Quie...", text: "Check", yours: false, resolved: false },
+    { commentId: "k3", noteId: "n2", author: "Me Myself", text: "Mine", yours: true, resolved: false },
+  ];
+  const world = (removesOthers, more = {}) => makeChat({ slate: { nodes: NODES }, removesOthers, actions: { "comments.list": { comments }, "comments.remove": { removed: true }, ...more } });
+  const goes = (card) => card.notes.flatMap((n) => n.comments).filter((c) => c.yours || c.removable).map((c) => c.commentId);
+  for (const no of [undefined, async () => false, async () => { throw new Error("offline"); }, async () => "yes"]) {
+    const chat = world(no);
+    assert.deepEqual(goes((await chat.say("show comments")).card), ["k3"]);
+    const said = await chat.say("remove Ben's comment");
+    assert.equal(said.card, null);
+    assert.match(said.reply, /^Only its author can remove that comment/);
+    assert.equal(chat.called.includes("comments.remove"), false);
+  }
+  // the Slatebox agent's reply: whoever may edit the slate deletes it in the comments, so not "only its author"
+  const replied = makeChat({ slate: { nodes: NODES }, actions: { "comments.list": { comments: [{ commentId: "k9", noteId: "n1", author: "Slatebox agent", text: "Done", yours: false, resolved: false }] } } });
+  const about = await replied.say("remove the Slatebox agent's comment");
+  assert.deepEqual([about.card, about.reply], [null, "If that is the Slatebox agent's own reply, whoever may edit this slate can delete it in the note's comments."]);
+  const chat = world(async () => true);
+  assert.deepEqual(goes((await chat.say("show comments")).card), ["k1", "k2", "k3"]);
+  const ask = await chat.press("remove", { commentId: "k2" });
+  assert.deepEqual([ask.card.kind, ask.card.title, ask.card.words], ["confirm", "Remove Quinn's comment?", "This can't be undone."]);
+  assert.equal((await chat.press("cancel")).reply, "Nothing changed.");
+  // said in one line: by the name, by the note, one's own
+  for (const [words, title, commentId] of [["remove Ben's comment", "Remove Ben Hale's comment?", "k1"], ["delete ben hale's comment on Pricing page", "Remove Ben Hale's comment?", "k1"],
+    ["delete the comment on Pricing page", "Remove Ben Hale's comment?", "k1"], ["delete my comment", "Remove your comment?", "k3"]]) {
+    const removed = () => chat.called.filter((id) => id === "comments.remove").length, before = removed();
+    const out = await chat.say(words);
+    assert.equal(out.card.title, title, words);
+    assert.equal(removed(), before, `${words}: nothing goes before Confirm`);
+    await chat.press("confirm");
+    assert.deepEqual(chat.calls.at(-1), { actionId: "comments.remove", input: { shareId: SHARE, commentId } });
+  }
+  // more than one, or none: the list, and nothing goes
+  const before = chat.calls.filter((c) => c.actionId === "comments.remove").length;
+  for (const words of ["remove the comment on Onboarding email", "remove Zed's comment"]) assert.equal((await chat.say(words)).card.kind, "comments", words);
+  assert.equal(chat.calls.filter((c) => c.actionId === "comments.remove").length, before);
+  // the right was taken away in between: the server's refusal is said
+  const late = world(async () => true, { "comments.remove": () => { throw new ActionError("forbidden", "Only its author can remove a comment"); } });
+  await late.say("remove Ben's comment");
+  assert.match((await late.press("confirm")).reply, /Only its author/);
+});
+
 test("4. versions: list, pick one, Confirm, restored", async () => {
   const versions = [{ versionId: "v2", created: "2026-12-04T10:00:00Z", notes: 4 }, { versionId: "v1", created: "2026-12-03T09:00:00Z", notes: 3 }];
   const chat = makeChat({ actions: { "versions.list": { shareId: SHARE, count: 2, versions }, "versions.restore": { ok: true } } });

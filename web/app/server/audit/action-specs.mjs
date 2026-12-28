@@ -90,7 +90,7 @@ export const ACTION_AUDIT = Object.freeze({
   'comments.add': own('comment.added'),
   'comments.start': own('comment.added'),
   'comments.resolve': own('comment.resolved'),
-  'comments.remove': own('comment.removed'),
+  'comments.remove': { inside: 'its handler records comment.removed, and whose the comment was (server/actions/comments.mjs)' },
   // Export and import
   'team.export': { action: 'export.team', target: () => ({ type: 'team' }) },
   'teamImports.start': { off: 'hands out an upload address; nothing changes until the import is confirmed' },

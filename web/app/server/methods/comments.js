@@ -4,7 +4,8 @@ import { check, Match } from 'meteor/check'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Comments, Messages } from '../../imports/api/common/models'
 import { cleanProjectKey } from '../../imports/api/common/project-link-key.mjs'
-import { canCommentSlate, canEditSlate, findSlate } from '../common/slate-access'
+import { canCommentSlate, canEditSlate, canReadSlate, findSlate } from '../common/slate-access'
+import { mayRemoveOthersComments } from '../common/comment-removal'
 
 const method = {}
 // as long as comments.add takes (server/actions/comments.mjs)
@@ -27,6 +28,14 @@ method[CONSTANTS.methods.comments.saveOwn] = async function saveOwn(opts) {
     ...(text && { text, resolved: false }),
     mentionedTeamMembers: [...new Set(opts.mentionedTeamMembers ?? [])].slice(0, 50),
   } })
+}
+
+// Whether the drawer shows Delete on other people's comments: the caller's own right on this slate, now (comments.remove
+// asks again). A slate they cannot open answers as one where they have none.
+method['comments.mayRemoveOthers'] = async function mayRemoveOthers(opts) {
+  check(opts, { slateId: String, projectKey: Match.Maybe(String) })
+  const slate = this.userId ? await findSlate({ slateId: opts.slateId }) : null
+  return Boolean(slate) && await canReadSlate(this.userId, slate, { projectKey: cleanProjectKey(opts.projectKey), inPage: true }) && mayRemoveOthersComments(this.userId, slate)
 }
 
 // The cascade when a comment note is deleted from the canvas: whoever may edit the slate removes

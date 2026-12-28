@@ -7,7 +7,9 @@
 //                       a link for commenting or editing shows the comments, and an account posts by it; a link for
 //                       viewing shows none (canReadComments, server/common/slate-access.js)
 //   start               a comment on a new bubble, by the same right as add: the page's own ("Comment" in "+"), never a tool
-//   remove              your own comment; the Slatebox agent's replies, by anyone who may edit. The last comment of a
+//   remove              your own comment; the Slatebox agent's replies, by anyone who may edit; anyone's, by a person who
+//                       holds "Remove comments" in the slate's team (deps.mayRemoveOthersComments), in the app only: a
+//                       token, a connected app or a script removes no more than its person's own. The last comment of a
 //                       bubble its author started takes the bubble with it
 // "@Slatebox ..." in a comment asks the Slatebox agent here, on the server, whichever surface
 // posted it (the drawer, REST, MCP add_comment, exec).
@@ -18,6 +20,7 @@ import { problem } from './errors.mjs'
 import { loadSlate, loadSlateForCaller } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { slateboxRequest } from '../../imports/api/common/agent-mention.mjs'
+import { audit } from '../audit/recorder.mjs'
 import { addBubblePlan, bubbleOptions, removeBubblePlan } from '../../imports/api/common/comment-bubble.mjs'
 import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
 import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
@@ -100,6 +103,9 @@ const loadForReading = async (principal, input, ctx) => {
     throw problem(403, 'comment_role_required', 'This project link does not show comments. Ask for a link for commenting, or an invitation to the project.')
   return slate
 }
+
+// The person themself, on a signed-in page: no token, and no script running for them.
+const inTheApp = (principal) => principal.kind === 'person' && !principal.tokenId && !principal.runId && !principal.via
 
 const hasNote = (slate, id) => (slate.nodes || []).some((node) => node?.options?.id === id)
 const noNote = () => problem(404, 'not_found', 'There is no note with that id on this slate.')
@@ -351,9 +357,15 @@ export const commentsRemove = defineAction({
     const row = await deps.comments.get({ slateId: slate._id, commentId: input.commentId })
     if (!row) throw problem(404, 'not_found', 'There is no such comment on this slate.')
     const agentReply = row.fromAgent === true && row.createdByUserId === 'slatebox-agent'
-    if (row.createdByUserId !== principal.userId && !(agentReply && access?.canEdit))
+    const own = row.createdByUserId === principal.userId || (agentReply && Boolean(access?.canEdit))
+    if (!own && !(inTheApp(principal) && await deps.mayRemoveOthersComments?.(principal.userId, slate)))
       throw problem(403, 'forbidden', 'Only its author can remove a comment; the Slatebox agent\'s replies, whoever may edit the slate.')
-    await deps.comments.remove({ slateId: slate._id, commentId: input.commentId })
+    const removed = await deps.comments.remove({ slateId: slate._id, commentId: input.commentId })
+    // whose it was, when it was not their own; never its words
+    if (removed) await audit.record({
+      action: 'comment.removed', target: { type: 'slate', id: slate.shareId }, slateId: slate.shareId,
+      ...(row.createdByUserId !== principal.userId && { details: { mode: 'other', from: row.createdByUserName || 'someone', authorId: row.createdByUserId } }),
+    })
     // (someone who may no longer comment here takes back their words, and changes nothing on the slate)
     const mayComment = access?.canEdit || COMMENT_ROLES.includes(access?.role) ||
       (principal.kind === 'person' && await deps.canComment?.(slate, principal.userId, { projectKey, inPage: inPage === true }))

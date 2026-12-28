@@ -84,7 +84,7 @@ export const AUDIT_ACTIONS = Object.freeze({
   // Comments
   'comment.added': { group: 'comments', text: 'commented on {target}' },
   'comment.resolved': { group: 'comments', text: 'resolved comments on {target}' },
-  'comment.removed': { group: 'comments', text: 'removed a comment on {target}' },
+  'comment.removed': { group: 'comments', text: 'removed a comment on {target}', modes: { other: 'removed a comment by {from} on {target}' } },
   // Agents and API
   'agent.write': { group: 'agents', text: 'made a change through {actionId}' },
   'token.created': { group: 'agents', text: 'made the access token {target}' },
@@ -300,6 +300,8 @@ export const TARGET_TYPES = Object.freeze(['slate', 'team', 'person', 'token', '
 export const DETAIL_KEYS = Object.freeze([
   'from', 'to', 'role', 'mode', 'format', 'count', 'method', 'reason', 'actionId', 'source',
   'reported', 'protocol', 'preset', 'domain', 'group', 'scope', 'staff',
+  // whose comment was removed (their account's id; the name is from)
+  'authorId',
   // projects: the project (drive or folder) an entry is about and where a slate went
   'projectId', 'targetProjectId',
   // recipes

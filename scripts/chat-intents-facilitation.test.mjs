@@ -19,6 +19,7 @@ const PHRASES = {
   "ideas.cluster": ["cluster the ideas", "group the ideas into themes", "cluster ideas"],
   "comments.add": ["comment on Pricing page: too long", "comment on \"Onboarding email\" — needs a CTA", "add a comment on the note Pricing page: check numbers", "comment: looks good"],
   "comments.list": ["show comments", "show me all the comments", "list comments", "what are the comments", "any comments?"],
+  "comments.remove": ["remove Ben's comment", "delete my comment", "Please remove Ben Hale's comment on Pricing page.", "delete the comment on Onboarding email", "remove James' comment"],
   "comments.resolve": ["resolve all comments", "resolve the comments", "close all the comments", "resolve comments on Pricing page"],
   "versions.list": ["show versions", "show version history", "list the earlier versions", "show me the history", "who moved what", "who changed what on this board", "show the changes", "show me the latest changes on the board"],
   "versions.restore": ["restore yesterday's version", "go back to the previous version", "revert to the last version", "roll back to this morning's version"],

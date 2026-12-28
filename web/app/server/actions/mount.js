@@ -30,6 +30,7 @@ import { createSlateInviteOperation } from '../slate-invite-api.mjs'
 import { PERSON_FIELDS } from '../sharing/named-access.mjs'
 import { deleteOwnedSlate, embedViewerOrigin, generateSlateShareId, slateOpenStores } from '../methods/slates'
 import { canCommentSlate, canReadComments, deckAuthorMayKeep } from '../common/slate-access'
+import { mayRemoveOthersComments } from '../common/comment-removal'
 import { resolvePresentationSlate } from '../methods/creative-slates'
 import { guestRefusal, searchPicturesFor, usePicture } from '../methods/images'
 import { slateSaveCore } from '../slate-save'
@@ -226,6 +227,7 @@ export const deps = {
     // The session rule the canvas uses: what this account may open and edit.
     // The drawer's comment rule (comments.add for a signed-in page): the sharing comment role.
     canReadComments: (slate, userId, { projectKey = null, inPage = false } = {}) => canReadComments(userId, slate, { projectKey, inPage }),
+    mayRemoveOthersComments,
     canComment: (slate, userId, { projectKey = null, inPage = false } = {}) => canCommentSlate(userId, slate, { projectKey, inPage }),
     async resolveSlateForUser(shareId, userId, { projectKey = null, inPage = false } = {}) {
       const access = await resolvePresentationSlate(shareId, userId, true, projectKey, { inPage })

@@ -74,7 +74,7 @@ export function CommentsCard({ card, busy, onPress }) {
       <Typography variant="caption" color="text.secondary">{note.noteText}</Typography>
       {note.comments.map((c) => <Box key={c.commentId} sx={{ ...row, justifyContent: 'space-between' }}>
         <Typography variant="body2" sx={{ textDecoration: c.resolved ? 'line-through' : 'none' }}><b>{c.author || 'Someone'}:</b> {c.text}</Typography>
-        {c.yours && <Button size="small" color="error" disabled={busy} onClick={() => onPress('remove', { commentId: c.commentId })} data-card-press="remove">Remove</Button>}
+        {(c.yours || c.removable) && <Button size="small" color="error" disabled={busy} onClick={() => onPress('remove', { commentId: c.commentId })} data-card-press="remove">Remove</Button>}
       </Box>)}
       {note.comments.some((c) => !c.resolved) && <Button size="small" disabled={busy} onClick={() => onPress('resolve', { noteId: note.noteId })} data-card-press="resolve">Resolve</Button>}
     </Box>)}

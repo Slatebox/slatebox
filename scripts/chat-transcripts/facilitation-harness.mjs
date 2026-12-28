@@ -10,13 +10,14 @@ export class ActionError extends Error {
   constructor(error, reason) { super(reason); this.error = error; this.reason = reason; }
 }
 
-export function makeChat({ shareId = "slate-1", slate = {}, actions = {}, now = new Date("2026-12-04T15:00:00Z"), selection = null, typed = true } = {}) {
+export function makeChat({ shareId = "slate-1", slate = {}, actions = {}, now = new Date("2026-12-04T15:00:00Z"), selection = null, typed = true, removesOthers } = {}) {
   const calls = [];
   const local = [];
   let card = null;
   const ctx = {
     shareId,
     typed,
+    ...(removesOthers && { removesOthers }),
     now: () => now,
     selection,
     slate: { name: "Launch plan", nodes: [], projectId: null, options: {}, ...slate },
