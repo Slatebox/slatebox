@@ -10,6 +10,7 @@ import { registerHooks } from 'node:module'
 import { NAMES, OTHER, cleanBreak, errorName, fileInScript, fileOf, framesOf, placesOf, routeOf } from '../web/app/imports/api/common/page-errors.mjs'
 import { unreached } from '../web/app/imports/api/common/unreached.mjs'
 import { KINDS, OF_ONE, createPageErrors } from '../web/app/server/metrics/page-errors.mjs'
+import { seeded } from './seeded.mjs'
 
 const read = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
 // the app's bundler reads a .json import as a module
@@ -199,9 +200,7 @@ test('in Safari too: its stacks leave out what follows the "?" of the script, an
   for (const name of ['window', 'document', 'module', 'fetch']) delete globalThis[name]
 })
 
-test('10,000 errors full of secrets: nothing of theirs leaves the page, and nothing named in one is asked for', async () => {
-  let seed = 20261221
-  const random = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 }
+test('10,000 errors full of secrets: nothing of theirs leaves the page, and nothing named in one is asked for', seeded(20261221, async (random) => {
   const pick = (list) => list[Math.floor(random() * list.length)]
   const secret = () => `zq${Math.floor(random() * 1e9).toString(36)}${pick(['', '-jones', '.salary', '@example.com', '/plan', ' layoffs'])}`
   const page = 'https://app.slatebox.com'
@@ -259,7 +258,7 @@ test('10,000 errors full of secrets: nothing of theirs leaves the page, and noth
   assert.ok(new Set(sent.map((one) => one.file)).size >= 4, 'and it still finds the app\'s own files')
   assert.deepEqual([...new Set(asked)], [built], 'the page\'s own script and no other address')
   for (const name of ['window', 'document', 'module', 'fetch']) delete globalThis[name]
-})
+}))
 
 test('the message of an error never counts as a place in it', () => {
   const error = new Error('could not read /imports/ui/Main.jsx:1:1\n    at x (/imports/ui/App.jsx:1:1)')

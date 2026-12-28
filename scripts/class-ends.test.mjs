@@ -20,6 +20,7 @@ import { mongoUnavailable } from './rooms-mongo.mjs'
 import { makeLinksWorld, makeSlate, person } from './shared-links-world.mjs'
 import { byName, memoryCollection } from './fixtures/roster/memory-store.mjs'
 import { sampleZip, csv, USERS_11, ENROLLMENTS, CLASSES } from './fixtures/roster/oneroster-sample.mjs'
+import { apart, seeded } from './seeded.mjs'
 
 const DAY = 24 * 60 * 60 * 1000
 const HOUR = 60 * 60 * 1000
@@ -259,13 +260,12 @@ test('T4 a course the teacher made in the class\'s project: the window names it,
   assert.ok(await w.stores.projects.findOne({ _id: row.projectId }) || /Cells/.test(JSON.stringify(s)), 'her course was deleted and the window never said so')
 })
 
-test('T7 a press and the daily sweep at the same moment, and stops: one end, one line, marks gone', async () => {
+test('T7 a press and the daily sweep at the same moment, and stops: one end, one line, marks gone', seeded(1, async (random) => {
   for (let n = 0; n < 60; n += 1) {
     const w = await setup()
     const s = await say(w)
     // each write waits a random number of turns
-    let seed = n + 1
-    const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 }
+    const rnd = apart(random)
     for (const name of NAMES) for (const k of WR) { const real = w.stores[name][k]; w.stores[name][k] = async (...a) => { for (let i = 0; i < rnd() * 6; i += 1) await null; return real(...a) } }
     const all = await Promise.allSettled([end(w, s), end(w, s), w.svc.sweep(), w.svc.sweep()])
 
@@ -275,7 +275,7 @@ test('T7 a press and the daily sweep at the same moment, and stops: one end, one
     assert.equal(w.audit.filter((x) => x.action === 'class.ended').length, 1)
     for (const id of w.stores.identities.all().filter((x) => x.role === 'student')) { assert.ok(id.archivedAt); if (id.userId) { const u = await w.stores.users.findOne({ _id: id.userId }); assert.ok(u.classroom.archivedAt); assert.ok(u.teams.every((t) => t.disabled)); assert.equal(await w.stores.projectAccess.countDocuments({ userId: u._id }), 0) } }
   }
-})
+}))
 
 test('T11 the end stops half way and the teacher\'s account goes, then comes back: the class they ended stays ended', async () => {
   const reopened = []
@@ -373,7 +373,7 @@ test('T16 the same with the app\'s own course code: Make this a course on the cl
 })
 
 import { gzipSync as _g } from 'node:zlib'
-test('T17 two students save at once while the class ends, every step waiting a random time: whole or refused', async () => {
+test('T17 two students save at once while the class ends, every step waiting a random time: whole or refused', seeded(1, async (random) => {
   const count = {}
   for (let play = 0; play < 240; play += 1) {
     const own = play % 2 === 1
@@ -386,8 +386,7 @@ test('T17 two students save at once while the class ends, every step waiting a r
     await w.stores.slates.insertOne({ _id: 'board', shareId: 's-board', userId: own ? kids[0] : 'teacher', orgId: row.orgId, projectId: row.projectId, revision: 1, nodes: [note('n1', 'one'), note('n2', 'two')], options: { id: 'board', name: 'Board', isPrivate: true, isUnlisted: false, isPublic: false } })
     await w.more.slateEvents.insertOne({ _id: 'first', slateId: 'board', actor: { userId: own ? kids[0] : 'teacher' } })
     const s = await say(w)
-    let seed = play * 7919 + 13
-    const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 }
+    const rnd = apart(random)
     const pace = play % 5
     const wait = async (most) => { const n = Math.floor(rnd() * most); for (let i = 0; i < n; i += 1) await null }
     const slow = (store, most) => ({ ...Object.fromEntries(['findOne', 'countDocuments', ...WR].map((k) => [k, async (...a) => { await wait(most); return store[k](...a) }])), find: (...a) => ({ toArray: async () => { await wait(most); return store.find(...a).toArray() } }) })
@@ -415,7 +414,7 @@ test('T17 two students save at once while the class ends, every step waiting a r
     }
     if (e === 'ended') { assert.equal(own || board.projectId === null || said.includes('stored'), true) }
   }
-})
+}))
 
 // ---------- a course in the class's project, its ending in every part ----------
 
@@ -543,20 +542,19 @@ test('a course from the class\'s project, the end stopped anywhere: asked again,
   }
 })
 
-test('a course from the class\'s project: two presses beside two sweeps, one project for the class', async () => {
+test('a course from the class\'s project: two presses beside two sweeps, one project for the class', seeded(1, async (random) => {
   for (let n = 0; n < 40; n += 1) {
     const made = await withCourse()
     const { w } = made
     const s = await say(w)
-    let seed = n + 1
-    const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 }
+    const rnd = apart(random)
     for (const name of [...NAMES, 'slateTrash']) for (const k of WR) { const real = w.stores[name][k]; w.stores[name][k] = async (...a) => { for (let i = 0; i < rnd() * 6; i += 1) await null; return real(...a) } }
     await Promise.allSettled([end(w, s), end(w, s), w.svc.sweep(), w.svc.sweep()])
     await w.svc.sweep()
     await courseIsTheirs(made).catch((error) => { error.message = `play ${n}: ${error.message}`; throw error })
     assert.equal(w.stores.projects.all().filter((one) => !one.parentId).length, 2)
   }
-})
+}))
 
 test('a course the teacher makes from an ended class\'s project, in its last 30 days, stays theirs too', async () => {
   const w = await setup()

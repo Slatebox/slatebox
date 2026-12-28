@@ -8,9 +8,12 @@
 import assert from 'node:assert/strict'
 import { readFile, readdir } from 'node:fs/promises'
 import { test } from 'node:test'
+import { isDeepStrictEqual } from 'node:util'
 import { parseMermaid } from '../web/app/imports/api/common/mermaid/parse.mjs'
+import { layoutWays } from '../web/app/imports/api/common/mermaid/layout.mjs'
 import { diagramPlans, NOTE_STYLE, FRAME_STYLE } from '../web/app/imports/api/common/mermaid/plan.mjs'
 import { drawingFromPlans, problems } from './mermaid-geometry.mjs'
+import { mulberry32, seeded } from './seeded.mjs'
 
 const draw = (text, options) => {
   const drawn = diagramPlans(parseMermaid(text), options)
@@ -438,24 +441,122 @@ test('the one that goes round keeps off other labels and off its own two notes',
   n4 --> n1`)), ['n1->n4 right/right'])
 })
 
-test('600 random flowcharts in every direction, sparse and dense, with and without labels: all clear', () => {
-  let seed = 7
-  const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648
-  const failed = []
-  for (let k = 0; k < 600; k += 1) {
-    const dense = k % 2 === 1
-    const n = 3 + Math.floor(random() * (dense ? 14 : 10))
-    const m = n - 1 + Math.floor(random() * (dense ? n : 3))
+test('other ways to lay a diagram out end once the work for them is spent', () => {
+  // 30 notes and 88 lines, a little under what the server lays out in its own process (server/apart/diagrams.mjs).
+  const random = mulberry32(4)
+  const nodes = Array.from({ length: 30 }, (_, i) => ({ id: `n${i}`, width: 150, height: 76, order: i }))
+  const edges = Array.from({ length: 88 }, () => ({ from: `n${Math.floor(random() * 30)}`, to: `n${Math.floor(random() * 30)}`, label: 'yes' })).filter((e) => e.from !== e.to)
+  const budget = { work: 0 }
+  const ways = [...layoutWays({ nodes, edges }, budget)]
+  assert.equal(ways.length, 2, 'the usual way, whose last round is its clearest, and the one the work ends in')
+  // (what the last round had begun is finished)
+  assert.ok(budget.work > 80_000 && budget.work < 80_000 + 3 * edges.length * nodes.length, `${budget.work} checks`)
+})
+
+test('what a line going round a side costs is counted: the notes it is held against, and the lines', () => {
+  const budget = { work: 0 }
+const text = ['flowchart BT', 'n4 --> n0', 'n3 --> n1', 'n1 --> n4', 'n4 --> n1', ...Array.from({ length: 295 }, (_, i) => `n${i + 5}`)].join('\n')
+  diagramPlans(parseMermaid(text), { budget })
+  assert.ok(budget.work > 50_000, `${budget.work} checks`)
+  // 16 notes, each joined to every other, both ways
+  const all = { work: 0 }
+  const names = Array.from({ length: 16 }, (_, i) => `n${i}`)
+  diagramPlans(parseMermaid(['flowchart TD', ...names.flatMap((a) => names.filter((b) => b !== a).map((b) => `${a} --> ${b}`))].join('\n')), { budget: all })
+  assert.ok(all.clearing > 1_000_000, `${all.clearing} checks`)
+})
+
+// Notes joined at random, `two` of the lines with one back between the same two.
+const large = (notes, lines, two, label = 0) => {
+  const random = mulberry32(notes + lines)
+  const any = () => Math.floor(random() * notes)
+  const text = ['flowchart TD']
+  while (text.length <= lines) {
+    const [a, b] = [any(), any()]
+    if (a === b) continue
+    text.push(`  k${a} -->${random() < label ? '|"yes"|' : ''} k${b}`)
+    if (random() < two && text.length <= lines) text.push(`  k${b} --> k${a}`)
+  }
+  return text.join('\n')
+}
+
+test('a very large diagram: looking for a clearer drawing ends early', () => {
+  // Each cost 50 to 260 million checks, 8 to 50 seconds, while nothing ended it.
+  for (const [notes, lines, two] of [[100, 4900, 0.5], [900, 3000, 1], [900, 5000, 1]]) {
+    const budget = { work: 0 }
+    const { lines: drawn } = diagramPlans(parseMermaid(large(notes, lines, two)), { budget })
+    assert.ok(drawn > notes, `${drawn} lines drawn`)
+    assert.ok(budget.clearing <= 5_000_000, `${notes} notes, ${lines} lines: ${budget.clearing} checks`)
+  }
+})
+
+test('wherever that work runs out, the drawing is the usual one, whole, or the clearest one', () => {
+  let clearer = 0
+  for (let lines = 16; clearer < 4; lines += 1) {
+    const text = large(10, lines, 0.5, 0.5)
+    const budget = { work: 0 }
+    const at = (most) => diagramPlans(parseMermaid(text), { budget: { work: 0, most } }).plans
+    const clearest = diagramPlans(parseMermaid(text), { budget }).plans
+    const usual = at(0)
+    if (isDeepStrictEqual(usual, clearest)) continue
+    clearer += 1
+    for (let part = 0; part < 1; part += 0.02) assert.deepEqual(at(budget.clearing * part), usual, `${Math.round(part * 100)}% of the work`)
+    assert.deepEqual(at(budget.clearing), clearest)
+  }
+})
+
+// How many of the 1,500 below still have a line through a note or a title, or a label over something. It only goes down.
+const FRAMES_LEFT = 49
+test('1,500 random flowcharts with frames: no more of them unclear than before', () => {
+  const random = mulberry32(99)
+  const int = (a, b) => a + Math.floor(random() * (b - a + 1))
+  let unclear = 0
+  for (let k = 0; k < 1500; k += 1) {
+    const n = int(5, 14)
     const lines = []
-    for (let j = 0; j < m; j += 1) {
-      const a = Math.floor(random() * n)
-      const b = Math.floor(random() * n)
-      if (a !== b) lines.push(`  n${a} -->${random() < 0.3 ? `|"label ${j}"|` : ''} n${b}`)
+    const left = Array.from({ length: n }, (_, j) => `    n${j}`)
+    for (let f = 0; f < 3 && left.length > 2; f += 1) lines.push(`  subgraph f${f}["Frame number ${f}"]`, ...left.splice(0, int(1, 3)), '  end')
+    for (let j = n - 1 + int(0, 3); j > 0; j -= 1) {
+      const [a, b] = [int(0, n - 1), int(0, n - 1)]
+      if (a !== b) lines.push(`  n${a} -->${random() < 0.3 ? `|"${['yes', 'no', 'asks for a review', `label ${j}`][int(0, 3)]}"|` : ''} n${b}`)
     }
-    const text = `flowchart ${['TD', 'LR', 'BT', 'RL'][Math.floor(random() * 4)]}\n${lines.join('\n')}`
-    if (!lines.length) continue
+    if (problems(draw(`flowchart ${['TD', 'LR', 'BT', 'RL'][int(0, 3)]}\n${lines.join('\n')}`)).length) unclear += 1
+  }
+  assert.ok(unclear <= FRAMES_LEFT, `${unclear} unclear`)
+})
+
+// 600 charts drawn from one seed, sparse and dense in turn.
+const flowcharts = (random) => Array.from({ length: 600 }, (_, k) => {
+  const dense = k % 2 === 1
+  const n = 3 + Math.floor(random() * (dense ? 14 : 10))
+  const m = n - 1 + Math.floor(random() * (dense ? n : 3))
+  const lines = []
+  for (let j = 0; j < m; j += 1) {
+    const a = Math.floor(random() * n)
+    const b = Math.floor(random() * n)
+    if (a !== b) lines.push(`  n${a} -->${random() < 0.3 ? `|"label ${j}"|` : ''} n${b}`)
+  }
+  const head = `flowchart ${['TD', 'LR', 'BT', 'RL'][Math.floor(random() * 4)]}`
+  return lines.length ? `${head}\n${lines.join('\n')}` : null
+})
+
+test('600 random flowcharts in every direction, sparse and dense, with and without labels: the 600 of this seed are clear', seeded(7, (random) => {
+  const failed = []
+  for (const text of flowcharts(random).filter(Boolean)) {
     const found = problems(draw(text))
     if (found.length) failed.push(`${text}\n  ${found.join('\n  ')}`)
   }
   assert.deepEqual(failed, [], failed.slice(0, 3).join('\n\n'))
+}))
+
+// Not every chart is clear: of the 120,000 from seeds 1000 to 1199 these still have one or two faults, none more than
+// before other ways were tried (seed, place in it, faults). The list only gets shorter.
+const NOT_CLEAR = [
+  [1020, 303, 1], [1026, 299, 2], [1050, 545, 1], [1056, 345, 1], [1060, 393, 1], [1065, 403, 1],
+  [1069, 101, 1], [1083, 295, 1], [1083, 397, 1], [1090, 431, 1], [1104, 221, 1], [1121, 27, 1],
+  [1124, 239, 1], [1131, 135, 1], [1150, 183, 1], [1179, 343, 1], [1183, 35, 1], [1193, 297, 1],
+  [1194, 117, 1],
+]
+test('the few of 120,000 random flowcharts that still have a fault', () => {
+  const now = NOT_CLEAR.map(([seed, k]) => [seed, k, problems(draw(flowcharts(mulberry32(seed))[k])).length])
+  assert.deepEqual(now, NOT_CLEAR)
 })

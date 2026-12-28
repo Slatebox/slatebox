@@ -12,6 +12,7 @@ import * as conversation from '../web/app/server/exec/conversation.mjs'
 import { ChatUnavailable } from '../web/app/server/methods/ai/exec-chat.mjs'
 import { createShapeService } from '../web/app/server/shapes/shape-service.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
+import { seeded } from './seeded.mjs'
 
 process.env.SLATEBOX_DESIGN = '1'
 const FOX = await readFile(new URL('./fixtures/drawings/fox.svg', import.meta.url), 'utf8')
@@ -71,8 +72,7 @@ function sitting(agent = []) {
 
 
 const ASKED = 'change the layout and the background of these notes please'
-let seed = Number(process.env.SEED || 1)
-const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 }
+let rnd = null // the test's own numbers
 const pick = (a) => a[Math.floor(rnd() * a.length)], int = (a, b) => a + Math.floor(rnd() * (b - a + 1))
 const COLORS = ['#ffffff', '#111111', '#f6cf86', '#2f6b3a', '#dbeee6', '#d4af37', '#7f1d1d']
 const SHAPES = ['rectangle', 'roundedrectangle', 'ellipse', 'diamond', 'cloud', 'stickynote']
@@ -106,7 +106,8 @@ const code = (operations) => `const slate = await slatebox.slates.get({ shareId:
 return await slatebox.slates.applyOperations({ shareId: 'demo', expectedRevision: slate.revision, userMessage: ${JSON.stringify(ASKED)}, plan: { message: 'Notes', operations: ${JSON.stringify(operations)} } })`
 const LOOK = ['id', 'text', 'xPos', 'yPos', 'width', 'height', 'fontSize', 'foregroundColor', 'backgroundColor', 'borderColor', 'borderWidth', 'gradient', 'vectorPath', 'shapeHint', 'rotate', 'opacity', 'fontFamily', 'textXAlign']
 const look = (o, id = o.id) => Object.fromEntries(LOOK.map((k) => [k, k === 'id' ? id : o[k] ?? null]))
-test('what is shown is what Keep stores: nothing shown is refused, nothing kept was unseen', async () => {
+test('what is shown is what Keep stores: nothing shown is refused, nothing kept was unseen', seeded(1, async (random) => {
+  rnd = random
   const tally = {}, bad = {}, count = (k, ex) => { tally[k] = (tally[k] ?? 0) + 1; (bad[k] ??= []).length < 2 && ex && bad[k].push(ex) }
   for (let i = 0; i < Number(process.env.N || 160); i++) {
     const at = sitting()
@@ -156,4 +157,4 @@ test('what is shown is what Keep stores: nothing shown is refused, nothing kept 
   assert.ok(tally.previewed > 100, JSON.stringify(tally))
   // (a draft that is not one, or of placeholder notes, is never shown, and that is said)
   for (const [kind, some] of Object.entries(bad)) assert.match(kind, /^(?:previewed$|refused: I )/, JSON.stringify(some).slice(0, 1500))
-})
+}))

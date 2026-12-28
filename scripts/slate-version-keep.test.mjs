@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { finish } from "../web/app/imports/api/common/steps.mjs";
 import * as keeping from "../web/app/server/slate-versions/keep.mjs";
 import * as back from "../web/app/imports/api/common/notes-back.mjs";
+import { seeded } from "./seeded.mjs";
 
 const { SAME, keepVersion, likeness } = keeping;
 
@@ -58,17 +59,16 @@ test("the same version sent twice at once is kept once", async () => {
   assert.equal(kept.length, 1);
 });
 
-test("two large versions are compared in short turns, whatever letters they hold", async () => {
+test("two large versions are compared in short turns, whatever letters they hold", seeded(1, async (random) => {
   // (letters of every kind)
-  let seed = 1;
-  const letters = (count) => { const parts = []; for (let i = 0; i < count; i += 1) { seed = (Math.imul(seed, 48271) >>> 0) % 0x7fffffff; parts.push(String.fromCharCode(0x3000 + (seed % 0xa000))); } return parts.join(""); };
+  const letters = (count) => { const parts = []; for (let i = 0; i < count; i += 1) { parts.push(String.fromCharCode(0x3000 + Math.floor(random() * 0xa000))); } return parts.join(""); };
   for (const [one, other] of [[slate(90_000), slate(90_000, { 5: "x" })], [letters(3_000_000), letters(3_000_000)]]) {
     const longest = await longestStretch(() => keepVersion("s2", one, { last: async () => other, insert: async () => {} }));
     assert.ok(longest < 100, `held for ${Math.round(longest)} ms of work`);
     // and one step, the least a turn can be, reads no more than 2 ** 18 letters
     assert.ok([...likeness(one, other)].length >= (one.length + other.length) / 2 ** 18, "in small steps");
   }
-});
+}));
 
 test("almost the same is the same version", () => assert.equal(SAME, 0.998));
 

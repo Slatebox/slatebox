@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createMemoryDb } from './fakes/mongo-memory.mjs'
+import { apart, seeded } from './seeded.mjs'
 import './meteor-stubs.mjs' // so that meteor-mutations.test.mjs can load a file under test with a part taken out
 
 const { askedTogether } = await import('../web/app/server/common/asked-together.mjs')
@@ -40,9 +41,7 @@ function school() {
   return { db, stores, access, reach, api: createProjectsApi({ stores, access, driveTree }), prints: createProjectPrints(stores), counted, away: (yes) => { away = yes } }
 }
 
-function dice(seed) {
-  let at = seed
-  const next = () => { at = (at * 1103515245 + 12345) % 2147483648; return at / 2147483648 }
+function dice(next) {
   return { chance: (p) => next() < p, of: (list) => list[Math.floor(next() * list.length)], up: (n) => Math.floor(next() * n) }
 }
 const PEOPLE = ['a', 'b', 'c', 'd']
@@ -107,12 +106,12 @@ async function change(db, { of, chance }) {
   return name
 }
 
-test('whatever row changes: where an answer changed, what it rests on reads differently; and unchanged rows read the same', async () => {
+test('whatever row changes: where an answer changed, what it rests on reads differently; and unchanged rows read the same', seeded(1, async (random) => {
   const showed = new Set()
   let [differed, quiet] = [0, 0]
-  for (let seed = 1; seed <= 160; seed += 1) {
+  for (let nth = 1; nth <= 160; nth += 1) {
     const w = school()
-    const roll = dice(seed * 7919)
+    const roll = dice(apart(random))
     await fill(w.db, roll)
     const seats = PEOPLE.flatMap((userId) => [[roll.of(DRIVES)], [roll.of(PLACES)], [roll.of(DRIVES), roll.of(DRIVES), 'p0/f']].map((projectIds) => ({ userId, projectIds: [...new Set(projectIds)] })))
     // what each has open is asked with one of these (projects/api.mjs roleFor, projects/meteor.js, live-role.mjs)
@@ -123,7 +122,7 @@ test('whatever row changes: where an answer changed, what it rests on reads diff
       ])
     }
     // read together with everyone's, or by itself
-    const rests = async (list = seats) => (seed % 2 ? w.prints(list) : new Map((await Promise.all(list.map((one) => w.prints([one])))).flatMap((one) => [...one])))
+    const rests = async (list = seats) => (nth % 2 ? w.prints(list) : new Map((await Promise.all(list.map((one) => w.prints([one])))).flatMap((one) => [...one])))
     let were = await Promise.all(seats.map(answers))
     let rested = await rests()
     for (let step = 0; step < 10; step += 1) {
@@ -137,7 +136,7 @@ test('whatever row changes: where an answer changed, what it rests on reads diff
         if (are[i] === were[i]) continue
         differed += 1
         showed.add(what)
-        assert.equal(same, false, `seed ${seed}, step ${step}: ${what} changed ${JSON.stringify(seat)} from ${were[i]} to ${are[i]}`)
+        assert.equal(same, false, `school ${nth}, step ${step}: ${what} changed ${JSON.stringify(seat)} from ${were[i]} to ${are[i]}`)
       }
       were = are
       rested = rest
@@ -145,7 +144,7 @@ test('whatever row changes: where an answer changed, what it rests on reads diff
   }
   assert.ok(differed > 150 && quiet > 2000, `${differed} answers changed, ${quiet} were not to be asked`)
   assert.ok(showed.size >= 16, `kinds of change that took an answer with them: ${[...showed].sort().join(', ')}`)
-})
+}))
 
 test('a class of a roster someone left, named as its co-teacher\'s: shows in what they have there, though no row of theirs changed', async () => {
   const w = school()
@@ -192,17 +191,17 @@ test('a grant of a project that is gone still lists it: when the grant goes, tha
   assert.notEqual(print, reads)
 })
 
-test('roles in many projects at once are the roles in each', async () => {
+test('roles in many projects at once are the roles in each', seeded(1, async (random) => {
   let given = 0
-  for (let seed = 1; seed <= 150; seed += 1) {
+  for (let nth = 1; nth <= 150; nth += 1) {
     const w = school()
-    await fill(w.db, dice(seed * 104729))
+    await fill(w.db, dice(apart(random)))
     for (const options of [{}, { token: true }]) {
       for (const user of [...PEOPLE.map((_id) => ({ _id })), { _id: 'nobody' }, null]) {
         const together = await w.access.rolesFor(user, PLACES, options)
         for (const id of PLACES) {
           const alone = await w.access.roleFor(user, id, options)
-          assert.equal(together.get(id), alone, `seed ${seed}: ${user?._id} in ${id}`)
+          assert.equal(together.get(id), alone, `school ${nth}: ${user?._id} in ${id}`)
           if (alone) given += 1
         }
       }
@@ -212,7 +211,7 @@ test('roles in many projects at once are the roles in each', async () => {
     assert.deepEqual([drives.get(null), drives.get(7)], [null, null])
   }
   assert.ok(given > 1500, `${given} roles`)
-})
+}))
 
 /** People with projects of their own, nothing else: what nearly everyone has. */
 async function own(db, people, projects) {

@@ -14,6 +14,7 @@ import { createAnswerCount } from '../web/app/server/sso/saml-answers.mjs'
 import { SSO_LIMITS, SSO_REFUSED } from '../web/app/server/sso/policy.mjs'
 import { documentPosition, knowOrder } from '../web/app/server/sso/xml-order.mjs'
 import { WIDER } from '../web/app/server/address-limit.mjs'
+import { seeded } from './seeded.mjs'
 
 const app = fileURLToPath(new URL('../web/app/', import.meta.url))
 const fromApp = createRequire(app + 'package.json')
@@ -188,7 +189,7 @@ test('the route counts an answer before its body is read, by the address the pro
   assert.match(index, /admit: \(elements\) => admitAnswer\(requestBucket\(req\), elements\)/)
 })
 
-test('the order of nodes is the one xpath finds by itself, in every copy of it, also after the document changed', () => {
+test('the order of nodes is the one xpath finds by itself, in every copy of it, also after the document changed', seeded(7, (random) => {
   const NodeProto = (() => {
     let proto = Object.getPrototypeOf(new xmldom.DOMParser().parseFromString('<a/>', 'text/xml'))
     while (Object.getPrototypeOf(proto) !== Object.prototype) proto = Object.getPrototypeOf(proto)
@@ -196,8 +197,7 @@ test('the order of nodes is the one xpath finds by itself, in every copy of it, 
   })()
   assert.equal(typeof NodeProto.compareDocumentPosition, 'function', 'the copy node-saml parses with has it')
   const copies = [fromSaml('xpath'), createRequire(fromSaml.resolve('xml-crypto'))('xpath'), createRequire(fromSaml.resolve('xml-encryption'))('xpath')]
-  let seed = 7
-  const roll = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor((seed / 2147483648) * n) }
+  const roll = (n) => Math.floor(random() * n)
   const make = (deep) => {
     const own = list(roll(4), (i) => ` ${['b', 'c', 'x:d', 'ID'][i]}="${roll(9)}"`).join('')
     const inside = deep ? list(roll(6), () => [() => make(deep - 1), () => 'text', () => '<!--c-->', () => '<![CDATA[d]]>', () => make(0)][roll(5)]()).join('') : ''
@@ -237,4 +237,4 @@ test('the order of nodes is the one xpath finds by itself, in every copy of it, 
   const mine = NodeProto.compareDocumentPosition
   knowOrder()
   assert.equal(NodeProto.compareDocumentPosition, mine)
-})
+}))

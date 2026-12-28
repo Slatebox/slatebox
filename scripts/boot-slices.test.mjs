@@ -16,6 +16,7 @@ import { importInSlices, isStylesheet, warmOrder } from '../web/app/imports/api/
 import { IN_TURNS, nextShown, shownNow } from '../web/app/imports/api/client/in-turns.mjs'
 import { BUNDLE_LOADER, PAGEHIDE_FOR_UNLOAD, bundleAfterPaint, bundleTag } from '../web/app/server/first-load/bundle-after-paint.mjs'
 import { firstPaintOf } from './public-paint-budget.mjs'
+import { seeded } from './seeded.mjs'
 
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '../web/app')
 const repo = resolve(app, '../..')
@@ -449,9 +450,8 @@ const reaches = (graph, from, to) => {
   return false
 }
 
-test('on 4,000 random module graphs: without cycles the import\'s exact order; with them, each step one module or one cycle, whole', () => {
-  let seed = 12112026
-  const rand = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n }
+test('on 4,000 random module graphs: without cycles the import\'s exact order; with them, each step one module or one cycle, whole', seeded(12112026, (random) => {
+  const rand = (n) => Math.floor(random() * n)
   for (let round = 0; round < 4000; round += 1) {
     const acyclic = round % 2 === 0
     const size = 2 + rand(30)
@@ -486,7 +486,7 @@ test('on 4,000 random module graphs: without cycles the import\'s exact order; w
     assert.deepEqual([...sliced.order].sort(), [...plain.order].sort(), `round ${round}: the same modules run`)
     if (acyclic && !ids.some((id) => id.endsWith('.css'))) assert.deepEqual(sliced.order, plain.order, `round ${round}: ${JSON.stringify(graph)}`)
   }
-})
+}))
 
 test('importInSlices: fetch without running, warm in slices, then the import; any doubt is the plain import', async () => {
   const log = []

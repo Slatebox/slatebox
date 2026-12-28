@@ -15,6 +15,7 @@ import { quietBoard } from '../web/app/server/common/quiet-boards.mjs'
 import { compiledCourse } from '../web/app/server/learn/course-pack.mjs'
 import { componentsOf, packCompiled } from '../web/app/server/learn/component-answers.mjs'
 import { createWorkshopOperations } from '../web/app/server/workshop-operation-api.mjs'
+import { seeded } from './seeded.mjs'
 
 const ITEMS = ['Sow', 'Reap', 'Mill', 'Bake', 'Sell']
 const edit = (board, one) => { const made = applyWorkshopEdits(board, [one]); assert.ok(made.workshop, JSON.stringify(made.refused)); return made.workshop }
@@ -61,9 +62,8 @@ test('a saved change to the questions keeps their lists in the tray\'s order, on
   assert.equal(withQuestionsInOrder(open, same), same)
 })
 
-test('every quiz of the library\'s courses, tried by hand and left or put back: it starts as an untried one', () => {
-  let seed = 7
-  const chance = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648, pick = (list) => list[Math.floor(chance() * list.length)]
+test('every quiz of the library\'s courses, tried by hand and left or put back: it starts as an untried one', seeded(7, (chance) => {
+  const pick = (list) => list[Math.floor(chance() * list.length)]
   // (a tree's keys are its own: what counts is the order they put its cards in)
   const plain = (board) => (board.kind !== 'nest' ? board : { ...board, cards: board.cards.map(({ order, ...card }) => card), drawn: [...board.cards].sort((a, b) => ((a.order ?? '') < (b.order ?? '') ? -1 : 1)).filter(({ laneId }) => laneId === board.quiz.tray).map(({ id }) => id) })
   let count = 0
@@ -82,7 +82,7 @@ test('every quiz of the library\'s courses, tried by hand and left or put back: 
     }
   }
   assert.ok(count > 200, String(count))
-})
+}))
 
 test('a card somebody put under an answer goes to the tray with it', () => {
   const [tree] = LIBRARY_COURSES.flatMap((course) => { const pack = packCompiled(compiledCourse(course)); return [...componentsOf(pack.content, pack.secrets)].map(([, { model }]) => model).filter((model) => model?.kind === 'nest' && model.quiz) })

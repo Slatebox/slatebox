@@ -8,6 +8,7 @@ import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
 import { saveBaseOf, savePatch } from '../web/app/imports/api/common/slate-save-patch.mjs'
 import { LOAD_GUARD, hasLoadGuard, keepLines } from '../web/app/imports/api/common/keep-lines.mjs'
 import { linesKeptBy, memoryBackend, offlineSlates, withKeptLines } from '../web/app/imports/api/common/offline-slates.mjs'
+import { seeded } from './seeded.mjs'
 
 linesKeptBy(keepLines) // (as the canvas does, offlineCanvas.js)
 
@@ -207,9 +208,7 @@ test('a marker that is no number of at least 1 is no guard', async () => {
   }
 })
 
-test('ordinary saves of slates it can draw are stored and answered exactly as with the guard', async () => {
-  let seed = 7
-  const random = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648 }
+test('ordinary saves of slates it can draw are stored and answered exactly as with the guard', seeded(7, async (random) => {
   const pick = list => list[Math.floor(random() * list.length)]
   for (let round = 0; round < 400; round += 1) {
     const count = 2 + Math.floor(random() * 6)
@@ -228,7 +227,7 @@ test('ordinary saves of slates it can draw are stored and answered exactly as wi
     assert.deepEqual(b.lines, [])
     assert.deepEqual(now.board.nodes, old.board.nodes)
   }
-})
+}))
 
 test('changes an old page kept are neither sent nor drawn before the canvas has handed the rule in, and stay as they were', async () => {
   const backend = memoryBackend()

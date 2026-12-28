@@ -14,6 +14,7 @@ import { cleanPhoto } from '../web/app/server/common/photo-clean.mjs'
 import { PICTURE_KINDS } from '../web/app/server/diagram-import/pictures.mjs'
 import { createImportPlaces } from '../web/app/server/diagram-import/places.mjs'
 import { importRoad } from '../web/app/server/diagram-import/road.mjs'
+import { mulberry32 } from './seeded.mjs'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..')
 const APP = join(REPO, 'web/app')
@@ -133,9 +134,9 @@ export async function photo() {
 export const seeThroughInk = () => {
   const [width, height] = [2600, 1900]
   const pixels = Buffer.alloc(width * height * 4)
-  let seed = 1
+  const random = mulberry32(1)
   for (let i = 0; i < pixels.length; i += 4) {
-    seed = (seed * 1103515245 + 12345) & 0x7fffffff
+    const seed = Math.floor(random() * 0x80000000)
     pixels.set([(seed >> 8) & 31, (seed >> 13) & 31, (seed >> 18) & 31, (seed >> 16) & 15], i)
   }
   return sharp(pixels, { raw: { width, height, channels: 4 } }).png({ compressionLevel: 1 }).toBuffer()
