@@ -180,9 +180,18 @@ const LATER = /^(?:then|afterwards?|followed by|after that|later)(?!\p{L})/iu
 const RUN = `(?:(?:on|at|the|this|am|um|le|el) )*[${D.slice(1, -1)}${T.slice(1, -1)}](?:[ ,]*(?:(?:on|at|and|from) )?[${D.slice(1, -1)}${T.slice(1, -1)}])*`
 const AT_END = re(`^(.*?)(?:^|[\\s,]+)(${RUN})$`, 'iu'), AMID = re(`^(.+?)[\\s,]+(${RUN})[\\s,]+(.+)$`, 'iu'), IN_FRONT = re(`^(?:on )?(${D}(?:[ ,]*(?:at |from )?${T})?)[\\s,]+(.+)$`, 'iu')
 
-const PRICED = re(`^(?:[-•*]\\s*)?(.*\\p{L}.*?)\\s*[-–:.…]*\\s+(${PRICE}|\\d{1,4}(?:[.,]\\d{1,2})?(?: ?\\/ ?\\d{1,4}(?:[.,]\\d{1,2})?)?)$`, 'u')
+// "Lentil soup ... 6.50": the price a line ends with, and what is before it without a bullet or the dots between them
+const LAST_PRICE = re(`\\s(${PRICE}|\\d{1,4}(?:[.,]\\d{1,2})?(?: ?\\/ ?\\d{1,4}(?:[.,]\\d{1,2})?)?)$`, 'u')
+function pricedIn(piece) {
+  const found = LAST_PRICE.exec(piece)
+  if (!found) return []
+  let name = piece.slice(0, found.index).trimEnd(), end = name.length
+  while (end && '-–:.…'.includes(name[end - 1])) end--
+  name = name.slice(0, end).trimEnd().replace(/^[-•*]\s*/u, '')
+  return /\p{L}/u.test(name) && !/[\n\r\u2028\u2029]/.test(name) ? [name, found[1]] : []
+}
 function dishOf(piece, full) {
-  const [, name, price] = PRICED.exec(piece) ?? []
+  const [name, price] = pricedIn(piece)
   if (!name || name.length > 80 || /(?:^|\s)(?:for|to|of|at|no|number|table|grade|room|ages?|and|x|or|than|from|until|by|serves|aged|since|est)$/iu.test(name) || re(`[${D.slice(1, -1)}${T.slice(1, -1)}]`, 'u').test(name)) return null
   // "coffee 3 tea 2.50": which number is whose is not for us to say
   if (/\p{L} \d+(?:[.,]\d+)? \p{L}/u.test(full(name))) return { name: capital(tidy(full(piece))), price: '' }
@@ -260,7 +269,12 @@ function honoredIn(texts, occasion) {
 const LABELED = /(^|[\n.,;!?•·|]\s*|\s[-–—]\s)(?:(what|event|title)|(when|date|day|(?:date|day) (?:and|&) time)|(time)|(where|place|location|venue|address)) ?:\s*(?=[^\s,.;:])/giu
 // ("WHO: the Lees WHAT: Housewarming WHEN: May 2": each on a line of its own, and what it is before who is behind it)
 const LABELS_ON = /\s+(?=(?:WHO|WHAT|WHEN|WHERE|DATE|TIME|PLACE|LOCATION|VENUE|ADDRESS|EVENT|RSVP|Who|What|When|Where|Date|Time|Place|Location|Venue|Address|Event) ?: ?\S)/gu
-const inLines = (words) => (words.match(LABELS_ON)?.length > 1 ? words.replace(LABELS_ON, '\n') : words).replace(/^\s*(who ?:[^\n.;]+)[\n.;]+\s*(?=[^]*?(?:what|event|title) ?: ?([^\n.;]+))([^]*)$/iu, (all, who, what, after) => `${after}\n${who}`)
+const WHO_FIRST = /^\s*(who ?:[^\n.;]+)[\n.;]+\s*/iu, SAYS_WHAT = /(?:what|event|title) ?: ?[^\n.;]/iu
+function inLines(words) {
+  const said = words.match(LABELS_ON)?.length > 1 ? words.replace(LABELS_ON, '\n') : words
+  const [first, who] = WHO_FIRST.exec(said) ?? [], after = said.slice(first?.length ?? 0)
+  return who && SAYS_WHAT.test(after) ? `${after}\n${who}` : said
+}
 const unlabeled = (words) => inLines(words).replace(LABELED, (all, before, what, when, time, where, at) => {
   const value = words.slice(at + all.length)
   return before + (time && /^\d{1,2}(?=\s*(?:$|[,.;\n]))/.test(value) || where && !/^(?:(?:[Aa]t|[Ii]n|[Oo]n|[Bb]y|[Nn]ear|[Bb]ehind|[Oo]utside|[Ii]nside|[Oo]nline|[Zz]oom)(?!\p{L})|\p{Lu}[\p{L} .'’-]+, \p{Lu}{2}(?!\p{L}))/u.test(value) ? 'at ' : '')

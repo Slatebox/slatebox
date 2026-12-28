@@ -166,3 +166,17 @@ test('a number that may be a day or an hour stays in one line with the day, as t
   assert.match(await on('flyer: camp June 5, 6, 7 hours a day'), /June 5, 6(?: \||$)/)
   assert.match(await on('flyer: hike June 5, 7 miles'), /7 miles/)
 })
+
+test('a price at the end of a line and who comes before what are read as before, in a short message and a long one', () => {
+  const dishes = [['Lentil soup ... 6.50', 'Lentil soup', '6.50'], ['- Tomato tart: 9', 'Tomato tart', '9'], ['• Tea – 3 / 4', 'Tea', '3 / 4'], ['Flat white  $4.50', 'Flat white', '$4.50']]
+  const menu = saidOf(`Menu\n${dishes.map(([line]) => line).join('\n')}`, now, 'menu').parts
+  for (const [line, name, price] of dishes) assert.ok(JSON.stringify(menu).includes(name) && JSON.stringify(menu).includes(price), `${line}: ${JSON.stringify(menu)}`)
+  const { title, names } = saidOf('WHO: the Lees\nWHAT: Housewarming\nWHEN: May 2', now, 'invitation').parts
+  assert.match(JSON.stringify([title, names]), /Housewarming/)
+  for (const kind of ['menu', 'invitation', 'flyer']) for (const start of ['', 'Soup', 'who:€e9.', 'Soup 5']) for (const sign of [' ', '\t', '\n', '\n ', '.', '. ', '-', ' - ', ';']) for (const end of ['', ' a', ' zq', '12345 5']) for (const long of [1200, 4000, 20000]) {
+    const words = `${start}${sign.repeat(long)}`.slice(0, long - end.length) + end, began = performance.now()
+    saidOf(words, now, kind)
+    const took = performance.now() - began
+    assert.ok(took < 400, `${kind}, ${long}, ${JSON.stringify(words.slice(0, 24))}: ${Math.round(took)} ms`)
+  }
+})
