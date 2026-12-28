@@ -21,7 +21,7 @@ import { wrapWords } from '../web/app/server/common/note-words.mjs'
 import { noteFont } from '../web/app/server/common/note-fonts.mjs'
 import { linesToSet, MOST_WORK, textWork, visualPieces } from '../web/app/server/common/set-text.mjs'
 import { courseOgSvg, loadFaces, measure, textPath, wrapTitle } from '../web/app/server/learn/course-og.mjs'
-import { badgeLines } from '../web/app/server/learn/certificate-render.mjs'
+import { fitLines } from '../web/app/server/learn/certificate-type.mjs'
 import { EMOJI, isBox, SAMPLES, undrawn } from '../web/app/scripts/letters/check.mjs'
 
 const root = new URL('../', import.meta.url)
@@ -45,8 +45,10 @@ test('lines of a language written without spaces break between letters, a closin
   assert.deepEqual(breaksOf('roadmap'), ['roadmap'])
   assert.deepEqual(breaksOf('（草稿）完成。'), ['（草', '稿）', '完', '成。'])
   assert.deepEqual(breaksOf('计划2026年'), ['计', '划', '2026', '年'])
-  assert.deepEqual(badgeLines('下一季度的产品路线图与发布计划'), ['下一季度的产品路', '线图与发布计划'])
-  assert.deepEqual(badgeLines('Reading a company\'s numbers'), ['Reading a', 'company\'s', 'numbers'])
+  // a badge's name (certificate-look.mjs): evenly, no part left out
+  const badge = (name) => fitLines('title', name, { width: 200, sizes: [24], most: 3 }).lines
+  assert.deepEqual(badge('下一季度的产品路线图与发布计划'), ['下一季度的产品路', '线图与发布计划'])
+  assert.deepEqual(badge('Reading a company\'s numbers'), ['Reading a', 'company\'s numbers'])
 })
 
 test('the letters a server holds, from fontconfig\'s own list', async () => {
@@ -307,6 +309,8 @@ test('share pictures of courses leave letters their faces lack to the server\'s 
   const line = (text) => textPath(faces.display, { text, x: 0, y: 50, size: 40, fill: '#fff' })
   assert.match(line('Plain title'), /^<path d="M[^<]*"\/>$/)
   assert.match(line('Plan 计划 now'), /^<path [^>]*\/><text x="[\d.]+" y="50" text-anchor="middle" [^>]*xml:lang="zh-Hans"[^>]*>计划 ?<\/text>$/)
+  // at a line's end it starts at the words before it
+  assert.match(line('by 王'), /^<path [^>]*\/><text x="[\d.]+" y="50" font-family/)
   // right to left, whole
   assert.match(line('Plan خطة'), /^<text x="0" [^>]*>Plan خطة<\/text>$/)
   assert.ok(measure(faces.display, '计划', 40) > 75)

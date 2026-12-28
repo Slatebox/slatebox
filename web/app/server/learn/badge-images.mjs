@@ -4,25 +4,22 @@
 //   preview LinkedIn (and a chat, or X) shows for a link to it. The badge's seal, the course, who issued it and where it
 //   is verified, and the learner's name only when its holder turned that on (certificates.mjs setSharing). The course's
 //   own cover (its palette, illustrated scene and display type, as course-og.mjs draws its card) with the course pages'
-//   certificate seal over it; words as paths in the app's own faces, so the PNG renderer needs no font.
+//   certificate seal over it (its medal, with the course's emblem); words as paths in the app's own faces, so the PNG renderer needs no font.
 // - The live README badge, GET /badges/<id>.svg: "Slatebox · <course> · verified" (or expired, or revoked), read fresh
 //   (a short cache), for a GitHub or Hugging Face profile. Never a name unless the holder turned it on, and then only
 //   in its tooltip.
 // Pure given the record (certificates.mjs forPicture) and the faces; createShareCards keeps the drawn PNGs.
 import { createHash } from 'node:crypto'
-import { badgeColor } from './certificate-render.mjs'
+import { badgeColor, emblemShapes, medalRound, ribbonTails, tones, writtenDate } from './certificate-look.mjs'
+import { shapesSvg } from './certificate-render.mjs'
 import { loadFaces, measure, sceneIn, textPath, wrapTitle } from './course-og.mjs'
+import { emblemFor } from '../../imports/api/common/learn/badge-emblems.mjs'
 import { SCENES, findScenes } from '../../imports/api/common/infographics/kit/index.mjs'
 import { readableOn } from '../../imports/api/common/infographics/compile.mjs'
 import { cardPalette } from '../../imports/api/common/learn/public-catalog.mjs'
 import { SHARE_CARD_SIZE, verifiedAtHost } from '../../imports/api/common/learn/badge-share.mjs'
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
-const monthOf = (iso) => {
-  const at = new Date(iso)
-  return Number.isNaN(at.getTime()) ? '' : `${MONTHS[at.getUTCMonth()]} ${at.getUTCFullYear()}`
-}
 
 /** What state a certificate is in for its pictures: revoked, expired, or verified. */
 export const badgeState = (record) => (record?.revoked ? 'revoked' : record?.expired ? 'expired' : 'verified')
@@ -32,16 +29,11 @@ export function cardFooter(record) {
   return `issued by ${String(record?.issuedBy?.name || record?.issuer || 'Slatebox').slice(0, 60)}`
 }
 
-// The course-page certificate seal (the site's course pages, course-pages.mjs BADGE_SVG): a disc with two ribbon tails
-// and a tick, in the badge's color, drawn here at `scale` with its top left at (x, y) (viewBox 64 by 64).
-function ribbonSeal(x, y, scale, color) {
-  return `<g transform="translate(${x} ${y}) scale(${scale})">`
-    + '<circle cx="32" cy="27" r="23.5" fill="#ffffff" fill-opacity="0.92"/>'
-    + `<path d="M22 42l-5 17 9-4 6 7 3-18zM42 42l5 17-9-4-6 7-3-18z" fill="${color}" stroke="#ffffff" stroke-opacity="0.9" stroke-width="1.2" stroke-linejoin="round"/>`
-    + `<circle cx="32" cy="26" r="20" fill="${color}"/>`
-    + '<circle cx="32" cy="26" r="16.5" fill="none" stroke="#ffffff" stroke-opacity="0.55" stroke-width="1" stroke-dasharray="1.6 2"/>'
-    + '<path d="M24 26l6 6 11-12" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>'
-    + '</g>'
+/** The certificate's own medal with its ribbon and the course's emblem, its middle at (x, y) and `r` round. */
+function medal(record, { x, y, r }) {
+  const color = record?.badge?.color
+  const emblem = emblemFor({ title: record?.course?.title, badge: record?.badge?.name, projectId: record?.course?.projectId })
+  return shapesSvg([...ribbonTails({ x, y, r, color }), ...medalRound({ x, y, r, color }), ...emblemShapes(emblem, { x, y, size: r * 0.88, color: tones(color).gold, weight: 5 })])
 }
 
 /**
@@ -57,9 +49,9 @@ export function shareCover(record, cover = null) {
 
 /**
  * The share card as an SVG document (1200 by 627): the course's own cover (its palette, its illustrated scene, its
- * display type, as course-og.mjs draws the course's card), the certificate seal in the badge's color, "Certificate of
+ * display type, as course-og.mjs draws the course's card), the certificate's medal in the badge's color, "Certificate of
  * completion", the course title, "Earned by <name>" (only when the holder turned that on: name is null otherwise), the
- * month, and "Verified · Open Badges 3.0 · <host>" (Open Badges only for a signed credential). An author's badge never
+ * date, and "Verified · Open Badges 3.0 · <host>" (Open Badges only for a signed credential). An author's badge never
  * leads with Slatebox (cardFooter). cover: shareCover's input; faces: course-og.mjs loadFaces().
  */
 export function shareCardSvg(record, { name = null, faces = {}, cover = null } = {}) {
@@ -82,7 +74,7 @@ export function shareCardSvg(record, { name = null, faces = {}, cover = null } =
   const lines = []
   const who = typeof name === 'string' && name.trim() ? name.trim().slice(0, 60) : null
   if (who) { lines.push(textPath(faces.strong, { text: `Earned by ${who}`, x: LEFT, y, size: 32, fill: ink, family: 'sans-serif', weight: 800 })); y += 46 }
-  const issued = monthOf(record?.issuedAt)
+  const issued = writtenDate(record?.issuedAt)
   if (issued) { lines.push(textPath(faces.text, { text: `${issued}${lapsed ? ' · lapsed' : ''}`, x: LEFT, y, size: 28, fill: muted, family: 'sans-serif', weight: 600 })); y += 44 }
   const host = verifiedAtHost(record?.verifyUrl)
   const verified = ['Verified', record?.credential ? 'Open Badges 3.0' : null, host || null].filter(Boolean).join(' · ')
@@ -97,8 +89,8 @@ export function shareCardSvg(record, { name = null, faces = {}, cover = null } =
     + sceneIn(scene, p, { x: 400, y: 0, w: 800, h: H })
     + `<rect width="${W}" height="${H}" fill="url(#sc-fade)"/>`
     // the seal over the art, with a soft pool of the background behind it so it reads on any scene
-    + `<circle cx="1000" cy="292" r="230" fill="url(#sc-glow)"/>`
-    + ribbonSeal(840, 112, 5, color)
+    + `<circle cx="975" cy="290" r="260" fill="url(#sc-glow)"/>`
+    + medal(record, { x: 975, y: 270, r: 168 })
     + `<rect x="${LEFT}" y="86" width="44" height="6" rx="3" fill="${color}"/>`
     + textPath(faces.mono, { text: kicker, x: LEFT + 60, y: 96, size: 22, fill: accent, tracking: 2.5, family: 'monospace', weight: 700 })
     + titleSvg

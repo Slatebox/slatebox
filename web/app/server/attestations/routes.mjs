@@ -12,6 +12,8 @@
 // to anyone with its address (that is what it is for); it never names the learner's account or address.
 // Its signed Open Badges 3.0 credential downloads from /verify/<id>/credential.json, and baked into the badge
 // (Open Badges 3.0 baking) from /verify/<id>/credential.png and credential.svg.
+// The certificate itself, to print, frame or post: /verify/<id>/certificate.pdf, .png and .svg (?paper=letter or a4),
+// never for a revoked one.
 // Sharing it (server/learn/badge-images.mjs): /verify/<id>/share.png is the page's share card (1200 by 627, its og:image)
 // and /badges/<id>.svg the live README badge (verified, expired or revoked); neither shows the learner's name unless
 // the holder turned that on.
@@ -20,7 +22,7 @@ import { principalFromVisitor } from '../actions/principal.mjs'
 import { noteRefusal } from '../limit-refusals.mjs'
 import { ERASED_WORDS, erasedPage, expiredDownloadPage, movedPage, notFoundPage, verifyHeaders, verifyPage } from './verify-page.mjs'
 import { MOVED_WORDS } from '../learn/certificate-move.mjs'
-import { badgeSvg } from '../learn/certificate-render.mjs'
+import { badgeSvg, certificatePdf, certificateSvg, PAPERS, paperFor } from '../learn/certificate-render.mjs'
 import { bakePng, bakeSvg } from '../credentials/bake.mjs'
 import { createShareCards, liveBadgeSvg } from '../learn/badge-images.mjs'
 
@@ -63,7 +65,7 @@ const newNonce = () => randomBytes(18).toString('base64').replace(/[^A-Za-z0-9]/
  * deps: attestations (core.mjs createAttestations), addressOf(req), budget? (createBudget),
  * nonce?(), log?(message, detail), certificates? ({ publicRecord(id) → record | null, credentialFor(id) →
  * { record, credential } | null, forPicture(id) → { record, name } | null }: server/learn/certificates.mjs),
- * badgePng?(svg) → Buffer (render-svg), sharePng?(svg) → Buffer (the share card's renderer), coverFor?(record) → the
+ * badgePng?(svg) → Buffer (render-svg), certificatePng?(svg) → Buffer (the whole certificate as a picture), sharePng?(svg) → Buffer (the share card's renderer), coverFor?(record) → the
  * course's catalog card or null (the share card's cover art), faces? (course-og.mjs
  * loadFaces: loaded on the first card when not given), madeWith?() → whether a certificate's page shows "Made with
  * Slatebox" (made-with.mjs; a promise too; off when it fails), madeWithCloud? (false on a self-hosted server: the
@@ -80,7 +82,7 @@ export function mountAttestationRoutes(app, deps) {
   const erasedOf = async (id) => Boolean(deps.certificates?.erased && await deps.certificates.erased(id))
   // moved to its holder's own account: /verify says only that (410), with no link, no name and no course
   const movedOf = async (id) => Boolean(deps.certificates?.movedAway && await deps.certificates.movedAway(id))
-  const badgeOf = (record) => badgeSvg({ name: record.badge?.name || record.course?.title, color: record.badge?.color, issuer: record.issuer, expired: record.expired })
+  const badgeOf = (record) => badgeSvg({ name: record.badge?.name || record.course?.title, title: record.course?.title, projectId: record.course?.projectId, color: record.badge?.color, issuer: record.issuer, expired: record.expired })
   const cards = deps.certificates?.forPicture && deps.sharePng ? createShareCards({ pictures: deps.certificates, render: deps.sharePng, coverFor: deps.coverFor, faces: deps.faces ?? null }) : null
   // the live README badges, read again after a minute (a README shown often asks often: the record is read once a minute)
   const live = new Map()
@@ -124,6 +126,31 @@ export function mountAttestationRoutes(app, deps) {
     } catch (error) {
       log('[learn] live badge failed', error?.message)
       return res.status(500).type('text/plain').send('The badge could not be made. Try again shortly.')
+    }
+  })
+
+  // The certificate, to print, frame or post: a PDF, a PNG, or the SVG its page shows. A revoked one is no longer given out.
+  app.get('/verify/:id/certificate.:ext', async (req, res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    const { ext } = req.params
+    if (!(ext === 'svg' || ext === 'pdf' || (ext === 'png' && deps.certificatePng))) return res.status(404).type('text/plain').send('Not found.')
+    if (!allowed(addressOf(req), ext === 'svg' ? 2 : 10, 120)) return res.status(429).type('text/plain').send('Too many requests. Try again in a minute.')
+    try {
+      const record = await certificateOf(req.params.id)
+      if (!record) return res.status(404).type('text/plain').send('There is no certificate with this id.')
+      if (record.revoked) return res.status(410).type('text/plain').send('This certificate was revoked by its issuer.')
+      const paper = Object.hasOwn(PAPERS, String(req.query?.paper)) ? req.query.paper : paperFor(req.headers?.['accept-language'])
+      res.setHeader('Cache-Control', 'private, max-age=300')
+      res.setHeader('X-Robots-Tag', 'noindex')
+      res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+      res.setHeader('Content-Disposition', `${ext === 'svg' ? 'inline' : 'attachment'}; filename="certificate-${record.certificateId}.${ext}"`)
+      if (ext === 'pdf') return res.status(200).type('application/pdf').send(await certificatePdf(record, { paper }))
+      const svg = certificateSvg(record, { paper })
+      if (ext === 'svg') return res.status(200).type('image/svg+xml').send(svg)
+      return res.status(200).type('image/png').send(await deps.certificatePng(svg))
+    } catch (error) {
+      log('[learn] certificate file failed', error?.message)
+      return res.status(error?.code === 'busy' ? 503 : 500).type('text/plain').send('The certificate could not be made. Try again shortly.')
     }
   })
 
@@ -203,7 +230,7 @@ export function mountAttestationRoutes(app, deps) {
         res.set(verifyHeaders(nonce))
         // "Made with Slatebox · Make your own" at the certificate's foot, as this server shows it (off when unreadable)
         const madeWith = deps.madeWith ? await Promise.resolve().then(deps.madeWith).then((on) => on === true, () => false) : false
-        return res.status(200).send(verifyPage(certificate, { nonce, badge: badgeOf(certificate), shareCard: Boolean(cards), madeWith, cloud: deps.madeWithCloud !== false }))
+        return res.status(200).send(verifyPage(certificate, { nonce, badge: badgeOf(certificate), shareCard: Boolean(cards), madeWith, cloud: deps.madeWithCloud !== false, paper: paperFor(req.headers?.['accept-language']), picture: Boolean(deps.certificatePng) }))
       }
       if (await erasedOf(req.params.id)) {
         res.set(verifyHeaders(nonce))

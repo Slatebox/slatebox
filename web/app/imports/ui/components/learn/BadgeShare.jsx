@@ -1,4 +1,4 @@
-// An earned badge's sharing, for its holder (My courses): Add to LinkedIn (with the fields to copy), Share on LinkedIn
+// An earned badge's sharing, for its holder (My courses): the certificate as a PDF, Add to LinkedIn (with the fields to copy), Share on LinkedIn
 // (the post's preview is the badge's share card), Copy a suggested post, Copy Markdown for a README badge, and the one
 // choice: their name on the share card and the README badge, off unless they turn it on (learn.setCertificateSharing).
 // The words and addresses are badge-share.mjs, the same /verify uses. Nothing here posts anywhere.
@@ -36,6 +36,7 @@ export default function BadgeShare({ cert, title }) {
     <Box data-badge-share={cert.certificateId} sx={{ display: 'grid', gap: 0.75 }}>
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
         {cert.linkedInUrl && <AddToLinkedIn linkedInUrl={cert.linkedInUrl} issuer={cert.issuer || 'Slatebox'} />}
+        <Button size="small" component="a" href={`${cert.verifyUrl}/certificate.pdf`} download data-certificate-pdf="">Download PDF</Button>
         <Button size="small" component="a" href={linkedInShareUrl(cert.verifyUrl)} target="_blank" rel="noopener noreferrer" data-badge-share-linkedin="">Share on LinkedIn</Button>
         <Button size="small" onClick={() => copyText(suggestedPost(record), setSaid, 'Suggested post copied. Paste it into your LinkedIn post.')} data-badge-share-post="">Copy a suggested post</Button>
         <Button size="small" onClick={() => copyText(readmeMarkdown(record), setSaid, 'Markdown copied. Paste it into your README.')} data-badge-share-markdown="">Copy Markdown</Button>

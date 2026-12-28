@@ -6,6 +6,7 @@
 // swap it for its own loader, which the page's policy refuses, and the check would never run.
 import { MOVED_WORDS } from '../learn/certificate-move.mjs'
 import { ownChangeWords, STATEMENT_NOTE } from '../../imports/api/common/sign-off-words.mjs'
+import { certificateLabel, PAPERS, writtenDate } from '../learn/certificate-render.mjs'
 import { MADE_WITH_REF, madeWithLinkHtml } from '../../imports/api/common/made-with.mjs'
 import { SHARE_CARD_SIZE, linkedInFields, linkedInShareUrl, readmeMarkdown, shareCardUrl, suggestedPost } from '../../imports/api/common/learn/badge-share.mjs'
 
@@ -85,8 +86,8 @@ a { color: #1f6feb; }
 `
 
 /** The page for a record (core.mjs get), or for a course certificate (server/learn/certificates.mjs publicRecord). */
-export function verifyPage(record, { nonce, appName = 'Slatebox', badge = '', shareCard = false, madeWith = false, cloud = true } = {}) {
-  if (record?.kind === 'certificate') return certificatePage(record, { nonce, appName, badge, shareCard, madeWith, cloud })
+export function verifyPage(record, { nonce, appName = 'Slatebox', badge = '', shareCard = false, madeWith = false, cloud = true, paper = null, picture = false } = {}) {
+  if (record?.kind === 'certificate' || record?.kind === 'completion-record') return certificatePage(record, { nonce, appName, badge, shareCard, madeWith, cloud, paper, picture })
   const chain = record.chainOk === false
     ? '<span class="badge warn">The chain of sign-offs on this slate does not check out</span>'
     : '<span class="badge good">Unbroken</span>'
@@ -163,8 +164,10 @@ export function expiredDownloadPage(id, { appName = 'Slatebox' } = {}) {
 
 // A course certificate (Slatebox Learn): the badge, who earned it, the course and the version they took, the score,
 // when it was issued and when it lapses, whether the course's chain of certificates checks out, and what to do with it
-// (download the badge, copy the address, add it to LinkedIn, share it). The page's one script copies: the address, each
-// LinkedIn field, the suggested post and the README Markdown (a button's data-copy, and data-said for what it says).
+// (save it as a PDF or a picture, print it, download the badge, copy the address, add it to LinkedIn, share it). The
+// certificate itself is a picture on the page (/verify/<id>/certificate.svg) and is all that is printed; every fact on it
+// is in the page's own words below. The page's one script prints, and copies: the address, each LinkedIn field, the
+// suggested post and the README Markdown (a button's data-copy, and data-said for what it says).
 const CERT_SCRIPT = `
 const said = document.getElementById('shared')
 const put = (text, done) => {
@@ -176,8 +179,9 @@ if (copy) copy.addEventListener('click', () => put(document.body.dataset.url, 'A
 for (const button of document.querySelectorAll('button[data-copy]')) {
   button.addEventListener('click', () => put(button.dataset.copy, button.dataset.said || 'Copied.'))
 }
+const print = document.getElementById('print')
+if (print) print.addEventListener('click', () => window.print())
 `
-const dateOnly = (iso) => new Date(iso).toLocaleDateString('en-US', { dateStyle: 'long', timeZone: 'UTC' })
 
 /**
  * What the page says of the certificate's signed credential (certificates.mjs credentialCheck): verified and by whom,
@@ -185,7 +189,7 @@ const dateOnly = (iso) => new Date(iso).toLocaleDateString('en-US', { dateStyle:
  */
 export function credentialStatus(record) {
   const check = record.credentialCheck
-  if (record.revoked || check?.revoked) return { cls: 'bad', text: `Revoked${record.revokedAt ? ` on ${dateOnly(record.revokedAt)}` : ''} · the issuer withdrew this certificate` }
+  if (record.revoked || check?.revoked) return { cls: 'bad', text: `Revoked${record.revokedAt ? ` on ${writtenDate(record.revokedAt)}` : ''} · the issuer withdrew this certificate` }
   if (!check) return null
   if (check.ok) return { cls: 'good', text: `Verified · signed by ${check.signedBy}` }
   const why = (check.problems || []).map((p) => p.message).filter(Boolean).join(' ')
@@ -247,19 +251,77 @@ export function linkedInFieldsPanel(record) {
   return `<details id="linkedin-fields" class="fields"><summary>If LinkedIn didn't fill these in</summary><p class="small">Paste each one into LinkedIn's Add license or certification form.</p><dl>${rows}</dl></details>`
 }
 
-/** A certificate's page. badge: the badge SVG markup (certificate-render.mjs badgeSvg), drawn inline. shareCard: its share card (/verify/<id>/share.png) is served. */
-export function certificatePage(record, { nonce, appName = 'Slatebox', badge = '', shareCard = false, madeWith = false, cloud = true } = {}) {
+const CERT_STYLE = `
+:root { --page: #f3f2ee; --card: #ffffff; --ink: #1c2230; --quiet: #565d6d; --line: rgba(28,34,48,.14); --act: #1f5fd0; --act-ink: #ffffff; }
+@media (prefers-color-scheme: dark) { :root { --page: #14161b; --card: #1d2027; --ink: #f1f2f5; --quiet: #b0b6c3; --line: rgba(241,242,245,.18); --act: #8ab4ff; --act-ink: #10131a; } }
+body { background: var(--page); color: var(--ink); }
+main { width: min(62rem, 100% - 2rem); padding: 2rem 0 4rem; }
+h1 { font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2.2rem); line-height: 1.2; letter-spacing: -.01em; text-wrap: balance; overflow-wrap: anywhere; }
+h2 { font-size: 1.15rem; margin: 0 0 .75rem; }
+.lead, .small { opacity: 1; color: var(--quiet); }
+.issued-by { margin: 0 0 .25rem; font-weight: 600; }
+.lead { margin: 0 0 1.25rem; }
+dt { opacity: 1; color: var(--quiet); }
+a { color: var(--act); }
+.certificate { margin: 0 0 1.25rem; }
+.certificate img { display: block; width: 100%; height: auto; border-radius: 3px; background: #fffefa; box-shadow: 0 1px 2px rgba(20,24,35,.18), 0 18px 44px -18px rgba(20,24,35,.42); }
+.actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: 0 0 1rem; }
+.actions a, .actions button, .markdown button { display: inline-flex; align-items: center; min-height: 2.75rem; box-sizing: border-box; padding: .4rem 1rem; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: inherit; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
+.actions a.main { background: var(--act); border-color: var(--act); color: var(--act-ink); }
+.markdown button { display: flex; margin-top: .6rem; }
+.actions a:hover, .actions button:hover, .markdown button:hover { border-color: currentColor; }
+:focus-visible { outline: 3px solid var(--act); outline-offset: 2px; }
+#shared { min-height: 1.5em; margin: 0 0 1rem; overflow-wrap: anywhere; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1.5rem; margin: 0 0 1.25rem; }
+.card dl { margin: 0; }
+.card p:last-child { margin-bottom: 0; }
+.show { display: grid; grid-template-columns: 10rem 1fr; gap: 1.5rem; align-items: center; }
+.seal svg { display: block; width: 100%; height: auto; }
+.files { margin: 0 0 .75rem; padding: 0; list-style: none; display: grid; gap: .5rem; }
+.fields { margin: 0 0 1.25rem; }
+.fields summary { cursor: pointer; font-weight: 600; padding: .5rem 0; }
+.fields dl { margin: .75rem 0 0; }
+.made-with { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center; margin: 2rem 0 0; padding-top: 1rem; border-top: 1px solid var(--line); }
+.made-with a { display: inline-block; padding: .5rem 0; }
+@media (max-width: 40rem) {
+  main { padding-top: 1.25rem; }
+  dl { grid-template-columns: 1fr; gap: .1rem; }
+  dd { margin: 0 0 .75rem; }
+  .card { padding: 1.1rem; }
+  .show { grid-template-columns: 1fr; }
+  .seal { width: 9rem; margin: 0 auto; }
+}
+@media print {
+  html { color-scheme: light; }
+  body { background: none; }
+  main { width: auto; padding: 0; }
+  .framed > :not(.certificate) { display: none; }
+  .certificate, .certificate img { margin: 0; width: 100vw; height: 100vh; }
+  .certificate img { object-fit: contain; border-radius: 0; box-shadow: none; }
+}
+`
+
+/**
+ * A certificate's page, or a completion record's (a server with no signing key: it says so, and offers nothing that would
+ * pass it for a badge that can be verified). badge: the badge SVG markup (certificate-render.mjs badgeSvg), drawn inline.
+ * shareCard: its share card (/verify/<id>/share.png) is served. paper: 'letter' or 'a4', the paper this reader most
+ * likely has; with none, no certificate picture or PDF is served. picture: /verify/<id>/certificate.png is served.
+ */
+export function certificatePage(record, { nonce, appName = 'Slatebox', badge = '', shareCard = false, madeWith = false, cloud = true, paper = null, picture = false } = {}) {
   const lapsed = record.expired === true
   const status = credentialStatus(record)
   const signed = record.credential && record.credentialCheck
+  // a server with no signing key: a record, never something that reads as a verifiable badge
+  const plain = record.kind === 'completion-record'
+  const word = plain ? 'record' : 'certificate'
   const chain = record.chainOk === false
-    ? '<span class="badge warn">The chain of certificates for this course does not check out</span>'
+    ? `<span class="badge warn">The chain of ${word}s for this course does not check out</span>`
     : '<span class="badge good">Unbroken</span>'
   const validity = !record.expiresAt
     ? 'Does not lapse'
     : lapsed
-      ? `<span class="badge warn">Lapsed on ${esc(dateOnly(record.expiresAt))}</span>`
-      : `Valid until ${esc(dateOnly(record.expiresAt))}`
+      ? `<span class="badge warn">Lapsed on ${esc(writtenDate(record.expiresAt))}</span>`
+      : `Valid until ${esc(writtenDate(record.expiresAt))}`
   const score = record.score?.max ? `${esc(record.score.score)} of ${esc(record.score.max)} (${esc(record.score.percent)}%)` : 'No knowledge checks in this course'
   const rows = [
     status && ['Signature', `<span id="vc-status" class="badge ${status.cls}">${esc(status.text)}</span>`],
@@ -274,28 +336,39 @@ export function certificatePage(record, { nonce, appName = 'Slatebox', badge = '
     Array.isArray(record.checks) && record.checks.length > 1 && ['Checks', record.checks.map((c) => `${esc(c.title || 'Knowledge check')}: ${esc(c.percent)}%${Number.isFinite(c.passMark) ? ` (pass mark ${esc(c.passMark)}%)` : ''}`).join('<br>')],
     Array.isArray(record.badge?.alignment) && record.badge.alignment.length && ['Aligned to', record.badge.alignment.map((a) => `<a href="${esc(a.targetUrl)}" rel="noopener noreferrer">${esc([a.targetFramework, a.targetCode].filter(Boolean).join(' '))}${a.targetFramework || a.targetCode ? ': ' : ''}${esc(a.targetName)}</a>`).join('<br>')],
     Array.isArray(record.badge?.basedOn) && record.badge.basedOn.length && ['Based on', `${record.badge.basedOn.map((b) => `<a href="${esc(b.url)}" rel="noopener noreferrer">${esc(b.title)}</a>${b.author ? ` (${esc(b.author)})` : ''}, ${b.licenseUrl ? `<a href="${esc(b.licenseUrl)}" rel="noopener noreferrer">${esc(b.license)}</a>` : esc(b.license)}`).join('<br>')}<br><small>Adapted from these sources. Their authors do not issue or endorse this badge.</small>`],
-    ['Issued', `${esc(dateOnly(record.issuedAt))} by ${esc(record.issuer)}`],
+    ['Issued', `${esc(writtenDate(record.issuedAt))} by ${esc(record.issuer)}`],
     ['Validity', validity],
     record.renews && ['Renews', `<a href="${esc(record.renews)}">The certificate before this one</a>`],
     ['Record SHA-256', `<code>${esc(record.entryHash)}</code>`],
     ['Chain', chain],
   ].filter(Boolean)
-  const links = [
+  const at = esc(`${new URL(record.verifyUrl, 'http://x').pathname}/certificate`)
+  const framed = paper && !record.revoked ? PAPERS[paper] : null
+  const other = paper === 'a4' ? 'letter' : 'a4'
+  const PAPER_WORDS = { letter: 'US Letter', a4: 'A4' }
+  const actions = [
+    framed && `<a class="main" id="certificate-pdf" href="${at}.pdf?paper=${paper}" download>Download PDF</a>`,
+    !record.revoked && !plain && `<a id="linkedin" href="${esc(record.linkedInUrl)}" rel="noopener noreferrer">Add to LinkedIn</a>`,
+    framed && '<button id="print" type="button">Print</button>',
+    framed && picture && `<a id="certificate-png" href="${at}.png?paper=${paper}" download>Save as picture</a>`,
+    ...(plain ? [] : shareLinks(record).map((link) => `<a id="${link.id}" href="${esc(link.href)}" rel="noopener noreferrer">${esc(link.label)}</a>`)),
+    !record.revoked && !plain && `<button id="suggested-post" type="button" data-copy="${esc(suggestedPost(record))}" data-said="Suggested post copied. Paste it into your LinkedIn post.">Copy a suggested post</button>`,
+    '<button id="share" type="button">Copy the address</button>',
+  ].filter(Boolean)
+  const files = [
     signed && `<a href="${esc(record.credential.json)}" download>Download the credential (JSON)</a>`,
     signed && `<a href="${esc(record.credential.png)}" download>Badge with credential (PNG)</a>`,
     signed && `<a href="${esc(record.credential.svg)}" download>Badge with credential (SVG)</a>`,
     !signed && `<a href="${esc(record.badgeUrls?.svg)}" download>Download the badge (SVG)</a>`,
     !signed && `<a href="${esc(record.badgeUrls?.png)}" download>Download the badge (PNG)</a>`,
-    !record.revoked && `<a id="linkedin" href="${esc(record.linkedInUrl)}" rel="noopener noreferrer">Add to LinkedIn</a>`,
-    ...shareLinks(record).map((link) => `<a id="${link.id}" href="${esc(link.href)}" rel="noopener noreferrer">${esc(link.label)}</a>`),
-    !record.revoked && `<button id="suggested-post" type="button" data-copy="${esc(suggestedPost(record))}" data-said="Suggested post copied. Paste it into your LinkedIn post.">Copy a suggested post</button>`,
+    framed && `<a href="${at}.pdf?paper=${other}" download>The certificate as a PDF for ${PAPER_WORDS[other]} paper</a>`,
     `<a href="${esc(record.verifyUrl)}.json">The record as JSON</a>`,
   ].filter(Boolean)
   // the holder's live README badge (GitHub, Hugging Face): its Markdown, linking back here
-  const readme = record.revoked ? '' : `<p class="small" id="readme-badge">Your badge? Show it on a GitHub or Hugging Face profile: it stays current (verified, expired or revoked). <button id="copy-markdown" type="button" data-copy="${esc(readmeMarkdown(record))}" data-said="Markdown copied. Paste it into your README.">Copy Markdown</button></p>`
+  const readme = record.revoked || plain ? '' : `<p class="small markdown" id="readme-badge">Your badge? Show it on a GitHub or Hugging Face profile: it stays current (verified, expired or revoked). <button id="copy-markdown" type="button" data-copy="${esc(readmeMarkdown(record))}" data-said="Markdown copied. Paste it into your README.">Copy Markdown</button></p>`
   // what a link preview shows (LinkedIn, X, a chat): the badge picture, who earned it, who issued and verified it
-  const heading = `${record.learner?.name} earned ${record.badge?.name || record.course?.title}`
-  const preview = record.revoked ? '' : [
+  const heading = plain ? `${record.learner?.name} finished ${record.course?.title}` : `${record.learner?.name} earned ${record.badge?.name || record.course?.title}`
+  const preview = record.revoked || plain ? '' : [
     ['og:type', 'website'], ['og:title', heading], ['og:description', issuedByLine(record)], ['og:url', record.verifyUrl],
     ...(shareCard
       ? [['og:image', shareCardUrl(record.verifyUrl)], ['og:image:type', 'image/png'], ['og:image:width', String(SHARE_CARD_SIZE.width)], ['og:image:height', String(SHARE_CARD_SIZE.height)], ['og:image:alt', `${record.badge?.name || record.course?.title} badge, ${issuedByLine(record)}`]]
@@ -303,35 +376,33 @@ export function certificatePage(record, { nonce, appName = 'Slatebox', badge = '
     ['og:site_name', appName],
   ].filter(Boolean).map(([key, value]) => `<meta property="${key}" content="${esc(value)}">`)
     .concat(shareCard ? [`<meta name="twitter:card" content="summary_large_image">`, `<meta name="twitter:image" content="${esc(shareCardUrl(record.verifyUrl))}">`] : ['<meta name="twitter:card" content="summary">']).join('\n')
+  const lead = record.revoked
+    ? `This ${word} was revoked by its issuer.`
+    : lapsed ? `This ${word} has lapsed: the course must be taken again to renew it.` : `A ${word} for finishing a course in ${esc(appName)}.`
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>${esc(record.badge?.name || record.course?.title)} · Certificate · ${esc(appName)}</title>
+<title>${esc(record.badge?.name || record.course?.title)} · ${plain ? 'Completion record' : 'Certificate'} · ${esc(appName)}</title>
 ${preview}
-<style>${STYLE}
-.seal { width: 9rem; height: 9rem; float: right; margin: 0 0 1rem 1rem; }
-.seal svg { width: 100%; height: 100%; }
-.actions { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center; margin: 0 0 1.5rem; }
-.fields { margin: 0 0 1.5rem; }
-.fields summary { cursor: pointer; font-weight: 600; }
-.fields dl { margin: .75rem 0 0; }
-.made-with { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center; margin: 2rem 0 0; padding-top: 1rem; border-top: 1px solid rgba(127,127,127,.3); }
-.made-with a { display: inline-block; padding: .5rem 0; }
-</style>
+<style>${STYLE}${CERT_STYLE}${framed ? '@page { size: landscape; margin: 0; }' : ''}</style>
 </head>
 <body data-url="${esc(record.verifyUrl)}">
-<main>
-<div class="seal">${badge}</div>
+<main${framed ? ' class="framed"' : ''}>
 <h1>${esc(heading)}</h1>
 <p id="issued-by" class="issued-by">${esc(issuedByLine(record))}</p>
-<p class="lead">${record.revoked ? 'This certificate was revoked by its issuer.' : lapsed ? 'This certificate has lapsed: the course must be taken again to renew it.' : `A certificate for finishing a course in ${esc(appName)}.`} Anyone with this address can check it.</p>
-<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
-<div class="actions"><button id="share" type="button">Copy the address</button>${links.join('')}<span id="shared" class="small" role="status" aria-live="polite"></span></div>
-${linkedInFieldsPanel(record)}
-${readme}
+<p class="lead">${lead} Anyone with this address can check it.${record.note ? ` ${esc(record.note)}` : ''}</p>
+${framed ? `<figure class="certificate"><img id="certificate" src="${at}.svg?paper=${paper}" width="${Math.round(framed.width)}" height="${Math.round(framed.height)}" alt="${esc(certificateLabel(record))}"></figure>` : ''}
+<div class="actions">${actions.join('')}</div>
+<p id="shared" class="small" role="status" aria-live="polite"></p>
+${plain ? '' : linkedInFieldsPanel(record)}
+<section class="card" aria-labelledby="facts"><h2 id="facts">What this ${word} says</h2>
+<dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></section>
+<section class="card show" aria-labelledby="badge-files"><div class="seal">${badge}</div><div><h2 id="badge-files">The badge and the files</h2>
+<ul class="files">${files.map((link) => `<li>${link}</li>`).join('')}</ul>
+${readme}</div></section>
 <p class="small">The record's hash covers who earned it, the course version and its content, the score and the dates. Each certificate for this course is chained to the one before it, and the course team's activity log keeps an entry for each, so a changed or removed certificate shows here.</p>
 ${signed ? `<p class="small">The signed credential is checked on this server against the issuer's published key (<code>${esc(record.credentialCheck.issuer)}</code>, its DID document) and its revocation list. Any Open Badges 3.0 verifier can check the downloaded file, or the badge with the credential baked in, the same way.</p>` : ''}
 ${certificateFoot(record, { madeWith, cloud })}

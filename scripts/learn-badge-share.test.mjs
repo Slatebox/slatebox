@@ -15,6 +15,7 @@ import { CATALOG_COURSE_BADGES } from '../web/app/imports/api/common/learn/libra
 import {
   SHARE_CARD_SIZE, linkedInAddUrl, linkedInFields, linkedInShareUrl, readmeBadgeUrl, readmeMarkdown, suggestedPost, verifiedAtHost,
 } from '../web/app/imports/api/common/learn/badge-share.mjs'
+import { EMBLEMS } from '../web/app/imports/api/common/learn/badge-emblems.mjs'
 import { badgeEntry } from '../web/app/imports/api/common/learn/public-catalog.mjs'
 import { claimAction } from '../web/app/imports/api/common/learn/course-play.mjs'
 import { completedSection } from '../web/app/imports/api/common/learn/my-courses.mjs'
@@ -213,10 +214,10 @@ test('2: the card\'s words, the suggested post (factual, aligned to, no hype) an
   const record = { course: { title: 'AI literacy at work' }, badge: { name: 'AI literacy at work', color: '#2d6cdf', alignment: [{ targetFramework: 'EU AI Act (Regulation (EU) 2024/1689)', targetCode: 'Article 4' }] }, issuer: 'Slatebox', issuedBy: { name: 'Slatebox', library: true }, issuedAt: '2026-12-03T10:00:00Z', verifyUrl: 'https://app.slatebox.com/verify/abcdefghijklmnopqrst' }
   assert.equal(cardFooter(record), 'issued by Slatebox')
   assert.equal(verifiedAtHost('https://selfhost.example.org/verify/x'), 'selfhost.example.org')
-  // the course's own cover: its palette and scene (the catalog card's), the certificate seal in the badge's color
+  // the course's own cover: its palette and scene (the catalog card's), the certificate's medal in the badge's color with the course's emblem, the day written out
   const cover = { palette: { bg: '#1d0e2c', bg2: '#3a1650', ink: '#fbf3ea', accent: '#ff9f6b', accent2: '#c9a8ff', muted: '#d6c3e0' }, scene: 'science-lab' }
   const svg = shareCardSvg({ ...record, credential: { id: 'vc1' } }, { name: 'Hal Smith', cover })
-  for (const words of ['Earned by Hal Smith', '>Slatebox<', 'CERTIFICATE OF COMPLETION', 'December 2026', 'Verified · Open Badges 3.0 · slatebox.com', '#1d0e2c', '#2d6cdf', 'M22 42l-5 17']) assert.ok(svg.includes(words), words)
+  for (const words of ['Earned by Hal Smith', '>Slatebox<', 'CERTIFICATE OF COMPLETION', 'Dec 3, 2026', 'Verified · Open Badges 3.0 · slatebox.com', '#1d0e2c', '#2d6cdf', EMBLEMS.columns.lines]) assert.ok(svg.includes(words), words)
   // a record with no signed credential never says Open Badges
   assert.ok(shareCardSvg(record).includes('Verified · slatebox.com') && !shareCardSvg(record).includes('Open Badges'))
   const author = shareCardSvg({ ...record, issuer: 'Ana Lima', issuedBy: { name: 'Ana Lima', library: false } })

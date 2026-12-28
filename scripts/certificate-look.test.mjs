@@ -1,0 +1,192 @@
+// The certificate as something to frame and post (owner, 2026-12-27): the page, the PDF and the picture of it, and the
+// round badge, each in the course's own color with its own emblem.
+//   - the PDF's words are real text in the certificate's own fonts, on US Letter and A4, whatever script the name is in
+//   - a long name and a long title keep their whole words, inside the frame, clear of the medal
+//   - what a certificate claims is its record's: no more, and never a badge standard for a plain completion record
+//   - the files stay light, and the badge fits the limit its PNG is drawn under
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { badgeSvg, certificateLabel, certificatePdf, certificateSvg, paperFor, writtenDate } from '../web/app/server/learn/certificate-render.mjs'
+import { badgeLook, certificateLook, learnedOf, PAPERS } from '../web/app/server/learn/certificate-look.mjs'
+import { fitLines, shape, widthOf } from '../web/app/server/learn/certificate-type.mjs'
+import { COURSE_EMBLEMS, EMBLEMS, emblemFor } from '../web/app/imports/api/common/learn/badge-emblems.mjs'
+import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
+import { verifyPage } from '../web/app/server/attestations/verify-page.mjs'
+import { linesToSet } from '../web/app/server/common/set-text.mjs'
+import { routesFor, world } from './learn-test-world.mjs'
+import { pdfWords } from './certificate-pdf-read.mjs'
+
+const view = (more = {}) => ({
+  kind: 'certificate', certificateId: '7Kq2mZx9Pb4RtW8cYd3LnFhs', learner: { name: 'Maya Okafor' },
+  course: { projectId: 'lib:builtin-course-ai-literacy-at-work', title: 'AI literacy at work', version: 7 },
+  badge: { name: 'AI literacy at work', color: '#2b6cb0', criteria: 'Finished every lesson and passed each check.' },
+  score: { score: 12, max: 14, percent: 86 }, checks: [{ title: 'Check: what Article 4 asks', percent: 86 }, { title: 'Check: sorted by risk', percent: 86 }],
+  issuer: 'Slatebox', issuedBy: { name: 'Slatebox', library: true }, issuedAt: '2026-12-27T10:00:00Z', expiresAt: '2027-12-27T10:00:00Z',
+  entryHash: '9f2c4d8a71b0e35c6d1f48a2b7c93e05d6f8a1427be39c50d4e7f8126a3b9c0d', verifyUrl: 'https://app.slatebox.com/verify/7Kq2mZx9Pb4RtW8cYd3LnFhs', ...more,
+})
+const LONG = {
+  learner: { name: 'Alexandra-Konstantina Papadopoulou-Wolfeschlegelstein' },
+  course: { projectId: 'p1', title: 'Handling personal data at work: GDPR and UK GDPR basics', version: 2 },
+  badge: { name: 'Handling personal data at work', color: '#0f766e' },
+  checks: ['what counts as personal data', 'collect less, with a reason', 'when someone asks for their data', 'the first 72 hours', 'who may see what', 'when something goes wrong'].map((title) => ({ title: `Check: ${title}` })),
+  issuer: 'Westside Middle School, Department of Science and Technology', issuedBy: { name: 'Westside Middle School, Department of Science and Technology', library: false },
+}
+const words = (look) => look.shapes.filter((s) => s.text !== undefined)
+const said = (look) => words(look).map((s) => s.text).join('\n')
+
+test('every library course has an emblem of its own, and a copy of one keeps it by its badge\'s name', () => {
+  assert.equal(LIBRARY_COURSES.length, 19)
+  const own = LIBRARY_COURSES.map(({ slug, course }) => {
+    const emblem = COURSE_EMBLEMS[slug]
+    assert.ok(EMBLEMS[emblem], `${slug} has an emblem`)
+    assert.equal(emblemFor({ projectId: `lib:builtin-course-${slug}` }), emblem)
+    assert.equal(emblemFor({ projectId: 'a-copy', title: 'My own title', badge: course.badge.name }), emblem, `${slug}'s copy`)
+    return emblem
+  })
+  assert.equal(new Set(own).size, 19, 'no two courses share one')
+  assert.ok(EMBLEMS[emblemFor({ title: 'Something else entirely' })], 'any other course gets one too')
+})
+
+test('the badge: its whole name, its issuer, the course\'s color; it says when it lapsed; it is light', () => {
+  for (const { course, slug } of LIBRARY_COURSES) {
+    const look = badgeLook({ name: course.badge.name, projectId: `lib:builtin-course-${slug}`, color: course.badge.color })
+    const lines = words(look)
+    assert.equal(lines.slice(0, -1).map((s) => s.text).join(' '), course.badge.name, `${slug}: the whole name`)
+    for (const s of lines) assert.ok(widthOf(s.role, s.text, s.size, s.tracking) <= 230, `${slug}: "${s.text}" stays inside the round`)
+    const svg = badgeSvg({ name: course.badge.name, color: course.badge.color })
+    assert.ok(svg.length < 32 * 1024, `${slug}: ${svg.length} bytes`)
+    assert.ok(svg.includes(course.badge.color.toLowerCase()))
+  }
+  assert.match(badgeSvg({ name: 'A "b" <c>', expired: true }), /aria-label="Badge: A &quot;b&quot; &lt;c&gt;\. Lapsed"/)
+})
+
+test('the certificate says who, what, when, how it went, who issued it and where to check it, and nothing its record does not', () => {
+  const text = said(certificateLook(view()))
+  for (const line of ['Certificate of Completion', 'Maya Okafor', 'AI literacy at work', 'What Article 4 asks  ·  Sorted by risk', 'Score 12 of 14 (86%) · Version 7', 'Dec 27, 2026', 'Issued by Slatebox', 'Valid until Dec 27, 2027', 'app.slatebox.com/verify/7Kq2mZx9Pb4RtW8cYd3LnFhs']) assert.ok(text.includes(line), line)
+  assert.ok(text.includes(view().entryHash), 'the record\'s hash')
+  // a course with no checks says what its badge takes, and claims no check and no score
+  const bare = said(certificateLook(view({ checks: [], score: null, expiresAt: null })))
+  assert.ok(bare.includes('Finished every lesson and passed each check.') && !/knowledge checks on|Score|Valid until/.test(bare))
+  assert.ok(said(certificateLook(view({ expired: true, expiresAt: '2026-12-01T00:00:00Z' }))).includes('Lapsed on Dec 1, 2026'))
+  // an author's own course: its issuer, and the server that keeps the record
+  const own = said(certificateLook(view(LONG)))
+  assert.ok(own.includes('verified by app.slatebox.com') && !own.includes('Issued by Slatebox'))
+  assert.deepEqual(learnedOf({ checks: [{ title: 'Badge check: reading' }, { title: 'Knowledge check' }, { title: 'Check: reading' }] }).topics, ['Reading'])
+  assert.equal(writtenDate('nothing'), '')
+})
+
+test('long names and titles keep every word, inside the frame and clear of the medal, on both papers', () => {
+  for (const paper of Object.keys(PAPERS)) for (const one of [view(), view(LONG), view({ ...LONG, learner: { name: 'Bartholomew Montgomery-Featherstonehaugh de la Fontaine y Santillana' } })]) {
+    const look = certificateLook(one, { paper })
+    const lines = words(look)
+    const name = lines.filter((s) => s.role === 'name')
+    assert.equal(name.map((s) => s.text).join(' '), one.learner.name, 'the whole name')
+    assert.ok(name[0].size >= 34, `the name stays large (${name[0].size})`)
+    assert.ok(said(look).replaceAll('\n', ' ').includes(one.course.title), 'the whole title')
+    for (const s of lines) {
+      const half = widthOf(s.role, s.text, s.size, s.tracking) / 2
+      assert.ok(s.x - half > 62 && s.x + half < look.width - 62, `${paper}: "${s.text}" is inside the frame`)
+      assert.ok(s.y < look.height - 62)
+    }
+    // the middle ends above the medal
+    const middle = lines.filter((s) => s.x === look.width / 2 && s.role !== 'mono')
+    assert.ok(Math.max(...middle.map((s) => s.y)) < look.height - 192 - 66, `${paper}: nothing under the medal`)
+    // the lines in the lower left stand clear of each other and of the record's line
+    const mono = lines.filter((s) => s.role === 'mono' && s.x === look.width / 2)[0]
+    const left = lines.filter((s) => s.x < look.width / 3).sort((a, b) => a.y - b.y)
+    for (const [i, s] of left.entries()) assert.ok(s.y + 3 < (left[i + 1]?.y ?? mono.y - mono.size - 24), `${paper}: "${s.text}"`)
+    assert.ok(mono.size >= 8, 'the record\'s number can be read in print')
+  }
+})
+
+test('names in every script the app writes are set in our own fonts; right to left stays whole', () => {
+  for (const name of ['Nguyễn Thị Ánh Tuyết', 'Łukasz Żółć', 'Александра Шевченко', 'Ελένη Παπαδοπούλου', 'प्रिया शर्मा', 'Zoë Çelik']) {
+    const made = shape('name', name)
+    assert.ok(made.runs.every((run) => run.face), `${name}: drawn in our fonts`)
+    assert.ok(!certificateSvg(view({ learner: { name } })).includes('<text'), name)
+  }
+  // no font of ours holds these: they stay text, drawn with the fonts of whoever opens it
+  for (const name of ['山田 花子', 'فاطمة الزهراء', 'สมชาย ใจดี']) {
+    assert.deepEqual(fitLines('name', name, { width: 700, sizes: [90, 60], most: 1 }).lines, [name])
+    assert.ok(certificateSvg(view({ learner: { name } })).includes('<text'), name)
+  }
+  assert.ok(certificateSvg(view({ learner: { name: 'فاطمة الزهراء' } })).includes('>فاطمة الزهراء</text>'), 'one run, in its own order')
+  // for this server's own picture: the forms of the name's language, and a width it stays within
+  assert.match(certificateSvg(view({ learner: { name: '山田 はなこ' } })), /<text [^>]*font-family="serif, sans-serif"[^>]* xml:lang="ja"[^>]* data-room="[\d.]+">山田 はなこ<\/text>/)
+  assert.ok(linesToSet(certificateSvg(view({ learner: { name: 'Zoë 🎓' } })))?.emoji === 1, 'an emoji is drawn in color')
+  assert.deepEqual(shape('name', 'Zoë 🎓 Çelik').runs.map((run) => run.text), ['Zoë ', '🎓', ' Çelik'], 'the space after it stays')
+  // a title without spaces breaks between its words (Thai) or letters (Chinese), a closing sign kept with its word
+  assert.deepEqual(fitLines('title', 'การดูแลข้อมูลส่วนบุคคล', { width: 330, sizes: [40], most: 2 }).lines.map((line) => line.length > 3), [true, true])
+  assert.ok(fitLines('title', '在工作中处理个人数据，基础知识', { width: 330, sizes: [40], most: 2 }).lines.every((line) => !line.startsWith('，')))
+})
+
+test('the PDF: one page on the paper asked for, its words real text, its address to press, light', async () => {
+  for (const [paper, size] of [['letter', [792, 612]], ['a4', [841.89, 595.28]]]) {
+    const pdf = await certificatePdf(view(), { paper })
+    assert.ok(pdf.length < 90 * 1024, `${pdf.length} bytes`)
+    const read = await pdfWords(pdf)
+    assert.equal(read.pages, 1)
+    for (const i of [0, 1]) assert.ok(Math.abs(read.size[i] - size[i]) < 0.5, `${paper}: ${read.size}`)
+    for (const line of ['Certificate of Completion', 'Maya Okafor', 'AI literacy at work', 'Score 12 of 14 (86%) · Version 7', 'Dec 27, 2026', 'Issued by Slatebox', 'Valid until Dec 27, 2027', view().entryHash]) assert.ok(read.text.includes(line.replace(/\s+/g, '')), `${paper}: ${line}`)
+    assert.deepEqual(read.links, [view().verifyUrl])
+    assert.equal(read.title, 'Certificate of completion: Maya Okafor, AI literacy at work')
+  }
+  const other = await pdfWords(await certificatePdf(view({ learner: { name: 'Александра Шевченко' } })))
+  assert.ok(other.text.includes('АлександраШевченко'), 'a Cyrillic name is text too')
+  // Hindi: outlines of the very letters the page's picture has (its signs stand before and over their letters), the words with them
+  const hindi = view({ learner: { name: 'प्रिया शर्मा' } })
+  const file = await pdfWords(await certificatePdf(hindi, { picture: () => assert.fail('no picture of letters we have') }))
+  assert.ok(file.said.includes('प्रिया शर्मा'))
+  assert.ok(!/[\u0900-\u097f]/.test(file.text), 'none set one letter after the other')
+  // a name no font of ours holds: a picture of it, and the words themselves with it
+  const asked = []
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+  const drawn = await certificatePdf(view({ learner: { name: '山田 花子' } }), { picture: async (run) => { asked.push(run.text); return { png, wide: 200, tall: 100 } } })
+  assert.deepEqual(asked, ['山田 花子'])
+  assert.ok((await pdfWords(drawn)).said.includes('山田 花子'))
+})
+
+test('the certificate for the page is light, one picture with its words told, and safe with any name', () => {
+  const svg = certificateSvg(view(LONG))
+  assert.ok(svg.length < 200 * 1024, `${svg.length} bytes`)
+  assert.ok(svg.includes(`role="img" aria-label="${certificateLabel(view(LONG))}"`))
+  assert.ok(!certificateSvg(view({ learner: { name: '<script>x</script>' } })).includes('<script>'))
+})
+
+test('the paper a reader most likely has', () => {
+  assert.deepEqual(['en-US,en;q=0.9', 'en-CA', 'es-MX', 'en-GB,en', 'de-DE', 'zh-Hant-TW', 'en', undefined].map(paperFor), ['letter', 'letter', 'letter', 'a4', 'a4', 'a4', 'letter', 'letter'])
+})
+
+test('/verify: the certificate on the page, its PDF and picture; none of them once it is revoked', async () => {
+  const t = await world()
+  await t.run(t.person('ana'), 'projects.share', { projectId: t.projectId, userId: 'ben', role: 'viewer' })
+  await t.read(t.person('ben'))
+  const { credential } = await t.submit(t.person('ben'), 2)
+  const id = credential.certificateId
+  const call = routesFor(t, { certificatePng: async () => Buffer.from('png') })
+  const page = (await call('/verify/:id', { id })).body
+  const label = 'Certificate of completion: Ben finished the course AI 2010-2026, issued by Team One'
+  assert.ok(page.includes(`<img id="certificate" src="/verify/${id}/certificate.svg?paper=letter" width="1056" height="816" alt="${label}">`))
+  for (const words of [`href="/verify/${id}/certificate.pdf?paper=letter" download>Download PDF<`, `href="/verify/${id}/certificate.pdf?paper=a4" download>`, `href="/verify/${id}/certificate.png?paper=letter" download>`, 'id="print"', '@page { size: landscape; margin: 0; }']) assert.ok(page.includes(words), words)
+  const files = Object.fromEntries(await Promise.all(['svg', 'pdf', 'png'].map(async (ext) => [ext, await call('/verify/:id/certificate.:ext', { id, ext }, { query: { paper: 'a4' } })])))
+  assert.deepEqual(Object.values(files).map((f) => [f.statusCode, f.kind]), [[200, 'image/svg+xml'], [200, 'application/pdf'], [200, 'image/png']])
+  assert.match(files.svg.body, /viewBox="0 0 1122\.52 793\.7"/)
+  assert.equal(files.pdf.headers['X-Robots-Tag'], 'noindex')
+  assert.match(files.pdf.headers['Content-Disposition'], /^attachment; filename="certificate-[\w-]+\.pdf"$/)
+  // the reader's own paper when none is asked for
+  assert.match((await call('/verify/:id/certificate.:ext', { id, ext: 'svg' }, { headers: { 'accept-language': 'de-DE' } })).body, /viewBox="0 0 1122\.52/)
+  assert.equal((await call('/verify/:id/certificate.:ext', { id, ext: 'exe' })).statusCode, 404)
+  assert.equal((await call('/verify/:id/certificate.:ext', { id: 'certnope0000000000000', ext: 'pdf' })).statusCode, 404)
+  await t.run(t.person('ana'), 'learn.revokeCertificate', { certificateId: id })
+  const gone = (await call('/verify/:id', { id })).body
+  assert.ok(!gone.includes('/certificate.') && gone.includes('was revoked by its issuer'))
+  for (const ext of ['svg', 'pdf', 'png']) assert.equal((await call('/verify/:id/certificate.:ext', { id, ext })).statusCode, 410, ext)
+})
+
+test('a completion record (a server with no signing key) has a page that opens, and never passes for a verifiable badge', () => {
+  const record = view({ kind: 'completion-record', note: 'Completion record from Slatebox at learn.example. Not a verifiable badge.', issuer: 'Slatebox at learn.example', issuedBy: { name: 'Slatebox at learn.example', library: true }, verifyUrl: 'https://learn.example/verify/7Kq2mZx9Pb4RtW8cYd3LnFhs', linkedInUrl: 'https://www.linkedin.com/profile/add?name=x', badgeUrls: { svg: '/b.svg', png: '/b.png' } })
+  const page = verifyPage(record, { nonce: 'n', badge: badgeSvg({ name: 'x' }), shareCard: true, paper: 'letter' })
+  for (const words of ['Maya Okafor finished AI literacy at work', 'Not a verifiable badge.', 'Download PDF', 'What this record says']) assert.ok(page.includes(words), words)
+  for (const words of ['Open Badges', 'Add to LinkedIn', 'Copy Markdown', 'og:image', 'Share on LinkedIn']) assert.ok(!page.includes(words), words)
+  assert.ok(said(certificateLook(record)).startsWith('Slatebox at learn.example\nRecord of Completion'))
+})

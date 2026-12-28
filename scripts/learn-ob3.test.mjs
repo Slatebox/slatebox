@@ -7,11 +7,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createHash } from 'node:crypto'
-import { inflateSync } from 'node:zlib'
 import { readFileSync } from 'node:fs'
 import Ajv2019 from 'ajv/dist/2019.js'
 import addFormats from 'ajv-formats'
 import { routesFor, TEST_ISSUER, TEST_KEY, world } from './learn-test-world.mjs'
+import { pdfWords } from './certificate-pdf-read.mjs'
 import { certificatePdf, linkedInAddUrl, SLATEBOX_LINKEDIN_ORGANIZATION_ID } from '../web/app/server/learn/certificate-render.mjs'
 import { authorIssuerName, CREDENTIAL_REF, initialsOf, ISSUED_ON } from '../web/app/server/learn/certificates.mjs'
 import { checkProof, OB_V3, OB_V3_EXTENSIONS, VC_V2 } from '../web/app/server/credentials/proofs.mjs'
@@ -25,22 +25,6 @@ addFormats(ajv)
 const validateOb3 = ajv.compile(fixture('ob_v3p0_achievementcredential_schema.json'))
 const schemaErrors = (credential) => (validateOb3(credential) ? [] : validateOb3.errors.map((e) => `${e.instancePath} ${e.message}`))
 // A 1x1 PNG (the route's renderer is faked in the tests).
-// How pdf-lib writes a standard-font string into a page: hex, upper case; pageText: a PDF's page streams, inflated.
-const pdfText = (text) => `<${Buffer.from(text, 'latin1').toString('hex').toUpperCase()}>`
-function pageText(pdf) {
-  const out = []
-  let at = 0
-  for (;;) {
-    const start = pdf.indexOf('stream', at)
-    if (start < 0) break
-    const from = start + (pdf[start + 6] === 0x0d ? 8 : 7)
-    const end = pdf.indexOf('endstream', from)
-    if (end < 0) break
-    try { out.push(inflateSync(pdf.subarray(from, end)).toString('latin1')) } catch { out.push(pdf.subarray(from, end).toString('latin1')) }
-    at = end + 9
-  }
-  return out.join('\n')
-}
 const PNG_1X1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
 
 async function certified({ signing = true } = {}) {
@@ -529,9 +513,9 @@ test('a student under 13 (or of unknown age) is named by initials only: on /veri
       assert.equal(got.certificate.credential, null, 'no signed credential under 13')
     }
     // the PDF a team keeps as evidence (from the record)
-    const pdf = pageText(await certificatePdf(got.t.learn.certificates.view(got.row)))
-    assert.ok(pdf.includes(pdfText(shown)), label)
-    if (shown !== 'Hal Ross') assert.ok(!pdf.includes(pdfText('Hal')), label)
+    const pdf = await pdfWords(await certificatePdf(got.t.learn.certificates.view(got.row)))
+    assert.ok(pdf.text.includes(shown.replace(/\s/g, '')) && pdf.title.includes(shown), label)
+    if (shown !== 'Hal Ross') assert.ok(!pdf.text.includes('Hal') && !pdf.title.includes('Hal'), label)
   }
   // a certificate issued before (full name in the record): /verify shows the initials once the account says under 13
   const before = await earnedOn(async (t) => { await t.w.users.updateOne({ _id: 'hal' }, { $set: { profile: { firstName: 'Hal', lastName: 'Ross' } } }) })

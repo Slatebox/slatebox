@@ -7,8 +7,8 @@
 // Run: node --test scripts/learn-credentials-issuer.test.mjs
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { inflateSync } from 'node:zlib'
 import { routesFor, TEST_ISSUER, world } from './learn-test-world.mjs'
+import { pdfWords } from './certificate-pdf-read.mjs'
 import { certificatePdf } from '../web/app/server/learn/certificate-render.mjs'
 import { CERTIFICATE_POLICY, ISSUED_ON, credentialInput, heldOf, issuedOnNote, platformIssuerName, policyHeldMessage, registeredLabel, verifiedOrgName } from '../web/app/server/learn/certificates.mjs'
 import { claimAction } from '../web/app/imports/api/common/learn/course-play.mjs'
@@ -236,30 +236,13 @@ test('shareable outside Slatebox: /verify with post links and a link preview, th
   // the PDF says who verified it
   const view = got.t.learn.certificates.view(got.rows[0])
   const pdf = await certificatePdf(view)
-  const text = pdfStreams(pdf)
-  assert.ok(text.includes(hex('verified by app.example')), 'PDF: verified by')
+  assert.ok((await pdfWords(pdf)).text.includes('verifiedbyapp.example'), 'PDF: verified by')
   // revoked: no post links and no preview
   await got.t.run(got.t.person('ana'), 'learn.revokeCertificate', { certificateId: id })
   const gone = (await routesFor(got.t)('/verify/:id', { id })).body
   assert.ok(!gone.includes('Share on LinkedIn') && !gone.includes('Post on X') && !gone.includes('og:image'))
   assert.deepEqual(shareLinks({ verifyUrl, revoked: true }), [])
 })
-
-const hex = (text) => Buffer.from(text, 'latin1').toString('hex').toUpperCase()
-function pdfStreams(pdf) {
-  const out = []
-  let at = 0
-  for (;;) {
-    const start = pdf.indexOf('stream', at)
-    if (start < 0) break
-    const from = start + (pdf[start + 6] === 0x0d ? 8 : 7)
-    const end = pdf.indexOf('endstream', from)
-    if (end < 0) break
-    try { out.push(inflateSync(pdf.subarray(from, end)).toString('latin1')) } catch { out.push(pdf.subarray(from, end).toString('latin1')) }
-    at = end + 9
-  }
-  return out.join('\n')
-}
 
 // ---- the library everywhere (owner, 2026-12-05): a library course on a self-hosted install is the install's to issue ----
 

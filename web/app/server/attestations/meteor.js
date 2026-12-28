@@ -103,6 +103,8 @@ export function mountAttestationRoutes(app) {
     // course certificates (server/learn/certificates.mjs) share /verify/<id>; their badge as a PNG too
     certificates: learn.certificates,
     badgePng: async (svg) => (await renderSvgToPng(svg, { density: 144, timeoutMs: 15000, maxInputBytes: 64 * 1024, limitInputPixels: 4e6 })).png,
+    // the whole certificate at twice its size on paper, to post or to frame
+    certificatePng: async (svg) => (await renderSvgToPng(svg, { density: 144, timeoutMs: 15000, maxInputBytes: 1024 * 1024, limitInputPixels: 8e6, waitMs: 8000 })).png,
     // a badge's share card (1200 by 627, its words drawn as paths: course-og.mjs), as the course cards are rendered
     // the card wears the course's own cover: a library course's catalog card (palette and scene); else the default look
     coverFor: async (record) => {

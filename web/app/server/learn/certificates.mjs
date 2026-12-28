@@ -314,7 +314,7 @@ const defaultCriteria = checks => checks.length
  * is one nobody proved they control, and the issuer would sign that its holder earned the course.
  */
 export function credentialInput(row, user, { verifyUrl, description = null, host = PLATFORM_ISSUER }) {
-  const art = badgeSvg({ name: row.badge?.name || row.course.title, color: row.badge?.color, issuer: row.issuer })
+  const art = badgeSvg({ name: row.badge?.name || row.course.title, title: row.course.title, projectId: row.course.projectId, color: row.badge?.color, issuer: row.issuer })
   // a course that is not Slatebox's own: the author is the issuer the credential names (signed by this server still)
   const author = row.issuedBy?.kind === 'library' ? null : {
     id: row.issuedBy?.kind === 'team' && row.orgId ? `urn:slatebox:team:${row.orgId}` : `urn:slatebox:course:${row.course.projectId}:author`,

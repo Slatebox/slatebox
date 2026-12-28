@@ -82,13 +82,18 @@ version and `contentHash`, the score, the dates and the issuer. The team's activ
 
 Anyone with a certificate's address checks it:
 
-- `/verify/<id>`: the badge, who earned it, the course and version, the score, the dates, and whether the course's
-  chain of certificates checks out, with Copy the address, Add to LinkedIn (LinkedIn's own add-to-profile link) and
-  the badge to download;
+- `/verify/<id>`: the certificate itself, who earned it, the course and version, the score, the dates, and whether the
+  course's chain of certificates checks out, with Download PDF, Print, Save as picture, Copy the address, Add to LinkedIn
+  (LinkedIn's own add-to-profile link) and the badge to download;
+- `/verify/<id>/certificate.pdf`, `certificate.png` and `certificate.svg`: the certificate to print, frame or post, on US
+  Letter or A4 (`?paper=letter` or `?paper=a4`; with neither, the paper the reader's language and region use). The PDF's
+  words are real text. Its color is the badge's, its emblem the course's (`imports/api/common/learn/badge-emblems.mjs`),
+  its code to scan opens this page. Older certificates are drawn the same way from the facts they always had. A revoked
+  certificate gives none of these;
 - `/verify/<id>.json`: the record;
 - `/verify/<id>/badge.svg` and `/verify/<id>/badge.png`: the badge;
 - `/verify/<id>/share.png`: the share card (1200 by 627), the page's `og:image`, so a LinkedIn post of the address
-  shows a large preview: the badge, the course, "issued by … · verified at …", and the learner's name only when they
+  shows a large preview: the course's medal, the course, the date, "issued by … · verified at …", and the learner's name only when they
   turned that on (`learn.setCertificateSharing`, the holder only; off by default);
 - `/badges/<id>.svg`: the live README badge ("Slatebox · <course>" and verified, expired or revoked; cached 5 minutes,
   rate-limited per address; no name unless the holder turned it on, and then only in its tooltip). /verify's Copy

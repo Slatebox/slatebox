@@ -117,11 +117,12 @@ export function textPath(fonts, { text, x, y, size, fill, tracking = 0, family =
   let d = ''
   let at = x
   let texts = ''
-  for (const run of runsOf(fonts, text)) {
+  const runs = runsOf(fonts, text)
+  for (const run of runs) {
     if (!run.font) {
       const width = widthOf(run, size, tracking)
-      // In the middle of its place, as its width is a guess; at the start of a line, from the line's edge.
-      texts += at === x ? asText(run.text, at) : asText(run.text, at + width / 2, true)
+      // In the middle of its place, as its width is a guess; at a line's start or end, from that place's edge.
+      texts += at === x || run === runs.at(-1) ? asText(run.text, at) : asText(run.text, at + width / 2, true)
       at += width
       continue
     }

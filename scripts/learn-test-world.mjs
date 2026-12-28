@@ -147,12 +147,12 @@ export async function world({ signing = true, key = TEST_KEY, teams = { t1: 'Tea
   return { w, clock, learn, run, person, guest, token, projectId, read, submit, issued, certCollection, store, routes: null, credentials, vcCollections, ring, libraryItems, teams, teamDomains, moves, moveCollection, closedSchools, noRoster, schools }
 }
 
-export function routesFor(t) {
+export function routesFor(t, more = {}) {
   const routes = new Map()
   const app = { get: (path, handler) => routes.set(path, handler) }
   const attestations = { get: async () => { throw Object.assign(new Error('nope'), { status: 404 }) } }
-  mountAttestationRoutes(app, { attestations, certificates: t.learn.certificates, addressOf: () => '1.2.3.4', budget: createBudget(), nonce: () => 'n0nce', badgePng: async () => Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'), log: () => {} })
-  return async (path, params) => {
+  mountAttestationRoutes(app, { attestations, certificates: t.learn.certificates, addressOf: () => '1.2.3.4', budget: createBudget(), nonce: () => 'n0nce', badgePng: async () => Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'), log: () => {}, ...more })
+  return async (path, params, { query = {}, headers = {} } = {}) => {
     const res = { headers: {}, statusCode: 0, body: null, kind: null }
     Object.assign(res, {
       setHeader: (k, v) => { res.headers[k] = v },
@@ -162,7 +162,7 @@ export function routesFor(t) {
       send: (body) => { res.body = body; return res },
       type: (kind) => { res.kind = kind; return res },
     })
-    await routes.get(path)({ params, query: {}, headers: {} }, res)
+    await routes.get(path)({ params, query, headers }, res)
     return res
   }
 }

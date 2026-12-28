@@ -1,0 +1,34 @@
+// What a PDF made with pdf-lib says, for the tests: its words as a reader gets them (each letter by the font's own list
+// of what its glyphs mean), the words told of a picture (ActualText), its addresses, size and title.
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, PDFString, decodePDFRawStream } from 'pdf-lib'
+
+const hexText = (hex) => { let out = ''; for (let i = 0; i < hex.length; i += 4) out += String.fromCharCode(Number.parseInt(hex.slice(i, i + 4), 16)); return out }
+
+/** → { pages, size: [width, height], title, text (without its spaces), said: [words], links: [address] } */
+export async function pdfWords(bytes) {
+  const pdf = await PDFDocument.load(bytes, { updateMetadata: false })
+  const [page] = pdf.getPages()
+  const content = (ref) => { const stream = pdf.context.lookup(ref); return stream instanceof PDFRawStream ? Buffer.from(decodePDFRawStream(stream).decode()).toString('latin1') : '' }
+  const maps = new Map()
+  const fonts = page.node.Resources().lookup(PDFName.of('Font'), PDFDict)
+  for (const [name, ref] of fonts.entries()) {
+    const map = new Map()
+    const list = content(pdf.context.lookup(ref).get(PDFName.of('ToUnicode')))
+    for (const [, glyph, letters] of list.matchAll(/<([0-9A-Fa-f]{4})>\s*<([0-9A-Fa-f]+)>/g)) map.set(glyph.toUpperCase(), hexText(letters))
+    maps.set(name.asString().slice(1), map)
+  }
+  const contents = page.node.Contents()
+  const drawn = (contents instanceof PDFArray ? contents.asArray() : [page.node.get(PDFName.of('Contents'))]).map(content).join('\n')
+  let font = null
+  let text = ''
+  for (const [, name, hex] of drawn.matchAll(/\/(\S+) [\d.]+ Tf|<([0-9A-Fa-f]*)> Tj/g)) {
+    if (name) font = maps.get(name)
+    else for (let i = 0; i < hex.length; i += 4) text += font?.get(hex.slice(i, i + 4).toUpperCase()) ?? '?'
+  }
+  const links = (page.node.Annots()?.asArray() || []).map((ref) => pdf.context.lookup(ref).lookup(PDFName.of('A'), PDFDict).lookup(PDFName.of('URI'), PDFString).asString())
+  const { width, height } = page.getSize()
+  return {
+    pages: pdf.getPageCount(), size: [width, height], title: pdf.getTitle(), text: text.replace(/\s+/g, ''), links,
+    said: [...drawn.matchAll(/\/ActualText <([0-9A-Fa-f]+)>/g)].map(([, hex]) => PDFHexString.of(hex).decodeText()),
+  }
+}

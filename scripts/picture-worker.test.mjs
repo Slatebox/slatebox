@@ -198,6 +198,7 @@ test('nothing on the server decodes a picture or draws an SVG but through the on
   assert.deepEqual(holding(new RegExp(`(?:\\bfrom|\\bimport|\\bimport\\(|\\brequire\\(|createRequire\\([^)]*\\)\\()\\s*['"](?:${packages})(?:/[^'"]*)?['"]`)), ['web/app/server/common/picture-worker.mjs', 'web/app/server/common/render-svg.mjs'], 'use drawPicture (picture-worker.mjs) or renderSvgToPng (render-svg.mjs)')
   assert.deepEqual(holding(/\bstartSharp\(/), ['web/app/server/common/picture-worker.mjs', 'web/app/server/common/render-svg.mjs', 'web/app/server/common/sharp-process.mjs'], 'their process, with its limit on memory')
   assert.deepEqual(holding(/\bpictureTurn\(/), ['web/app/server/common/picture-worker.mjs', 'web/app/server/common/render-svg.mjs'], 'each in its turn')
-  // pdf-lib decodes a PNG in the app: only one this server drew
-  assert.deepEqual(holding(/\bembedPng\(/), ['web/app/imports/api/common/export-pdf.mjs', 'web/app/server/attestations/render.mjs'])
+  // pdf-lib decodes a PNG in the app: only one this server drew (a certificate's: the letters of a name that no font here
+  // holds, drawn through the one line just before)
+  assert.deepEqual(holding(/\bembedPng\(/), ['web/app/imports/api/common/export-pdf.mjs', 'web/app/server/attestations/render.mjs', 'web/app/server/learn/certificate-render.mjs'])
 })
