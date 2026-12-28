@@ -299,6 +299,7 @@ test('the window before a class ends: every name a line leaves out is behind Sho
   assert.deepEqual(endClassAll(undefined), [])
   const page = readFileSync(new URL('../web/app/imports/ui/pages/Classes.jsx', import.meta.url), 'utf8')
   assert.match(page, /endClassAll\(said\)\.map\(\(list\) => <ShowAll /)
+  assert.ok(page.includes('{open ? `Show fewer ${what}` : `Show all ${names.length} ${what}`}'), 'with two lists open, each button says which one')
   // the same words as the window that deletes one student
   assert.ok(page.includes('and so are the certificates and badges they earned.'))
   for (const line of ['links', 'course', 'steps', 'others']) assert.ok(page.includes(`lines.${line}`), `the window leaves out ${line}`)

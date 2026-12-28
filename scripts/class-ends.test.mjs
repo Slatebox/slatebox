@@ -722,6 +722,34 @@ test('the new owner of a class\'s project sees that its link is open and turns i
   for (const id of ['colleague', 'maya', 'nobody']) await assert.rejects(core.share({ kind: 'person', userId: id }, row.projectId, { link: 'none' }), undefined, id)
 })
 
+test('turning a link off cancels the unused invitations of that taken-over class only', async () => {
+  const { w, row } = await withCourse()
+  const { stores } = w
+  const reach = createStaffReach({ identities: stores.identities, classes: stores.classes, users: stores.users, projects: stores.projects })
+  w.access = createProjectAccess({ projects: stores.projects, projectAccess: stores.projectAccess, users: stores.users, driveRight: (user, drive) => reach.driveRight(user, drive) })
+  const { core } = realProjects(w)
+  const sam = { kind: 'person', userId: 'sam' }
+  await stores.projects.insertOne({ _id: 'plain', rootId: 'plain', parentId: null, ownerId: 'sam', orgId: row.orgId, name: 'Plain', sharingRevision: 0 })
+  await stores.projectAccess.deleteMany({ kind: 'user', userId: null })
+  const invited = (projectId) => stores.projectAccess.countDocuments({ projectId, kind: 'user', userId: null })
+  for (const [who, projectId] of [[me, row.projectId], [sam, 'plain']]) {
+    await core.share(who, projectId, { link: 'viewer' })
+    await stores.projectAccess.insertOne({ _id: `invite_lee_${projectId}`, projectId, kind: 'user', userId: null, email: 'lee@example.test', role: 'editor' })
+    // whoever sees the invitations takes them back one by one: their link is no more than their link
+    await core.share(who, projectId, { link: 'none' })
+    assert.equal(await invited(projectId), 1, projectId)
+    await core.share(who, projectId, { link: 'viewer' })
+  }
+  await core.personLeftTeam('teacher', row.orgId, { handOverTo: 'sam', keepOutside: true })
+  await stores.users.updateOne({ _id: 'teacher' }, { $set: { teams: [], orgId: 'elsewhere' } })
+  await stores.projectAccess.insertOne({ _id: `user_lab_${row.projectId}`, projectId: row.projectId, kind: 'user', userId: 'lab', role: 'viewer' })
+  await core.share(sam, row.projectId, { link: 'none' })
+  assert.deepEqual([await invited(row.projectId), await invited('plain')], [0, 1], 'another project keeps its own')
+  assert.equal(await stores.projectAccess.countDocuments({ _id: `user_lab_${row.projectId}` }), 1, 'and whoever came by an invitation is in')
+  // the teacher who left has no way back, and cannot open it again
+  for (const input of [{ link: 'viewer' }, { link: 'none' }, { email: 'x@example.test', role: 'viewer' }]) await assert.rejects(core.share(me, row.projectId, input), { status: 404 }, JSON.stringify(input))
+})
+
 test('the live rooms on a class\'s slates end with it, before any of its slates leaves it', async () => {
   const { w } = await withCourse()
   await end(w)

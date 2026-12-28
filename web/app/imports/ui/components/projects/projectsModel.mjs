@@ -304,6 +304,7 @@ export function newSlatePath(projectId) {
  * What Projects says of a class's project that came to this person without the class, while somebody can still get in by its
  * link (role) or by an invitation nobody has used ({ name, role, invites }).
  */
+// button: what a screen reader says of the button; it begins with the words that stand on it
 export function openLinkWords({ name, role, invites = 0 }) {
   const one = invites === 1
   const came = 'This class project came to you when its teacher left the team. It doesn\'t open for you, because you don\'t teach the class.'
@@ -311,7 +312,7 @@ export function openLinkWords({ name, role, invites = 0 }) {
     open: `${invites} ${one ? 'invitation' : 'invitations'} to “${name}” ${one ? 'hasn\'t' : 'haven\'t'} been used`,
     why: came,
     press: one ? 'Cancel it' : 'Cancel them',
-    button: `Cancel the unused ${one ? 'invitation' : 'invitations'} to “${name}”`,
+    button: `${one ? 'Cancel it: the unused invitation' : 'Cancel them: the unused invitations'} to “${name}”`,
     off: one ? `The invitation to “${name}” is canceled.` : `The ${invites} invitations to “${name}” are canceled.`,
   }
   const can = { viewer: 'open', commenter: 'comment on', editor: 'change' }[role] || 'open'
@@ -319,7 +320,7 @@ export function openLinkWords({ name, role, invites = 0 }) {
     open: `Anyone with the link can ${can} “${name}”`,
     why: `${came} You can turn its link off.${invites ? ` This also cancels ${invites} ${one ? 'invitation' : 'invitations'} nobody has used.` : ''}`,
     press: 'Turn off link',
-    button: `Turn off the link to “${name}”`,
+    button: `Turn off link to “${name}”`,
     off: `The link to “${name}” is off${invites ? `, and ${invites} ${one ? 'invitation is' : 'invitations are'} canceled` : ''}.`,
   }
 }

@@ -369,7 +369,7 @@ function ShowAll({ what, names }) {
   const [open, setOpen] = useState(false)
   return (
     <Box sx={{ mb: 1 }} data-show-all={what}>
-      <Button size="small" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? 'Show fewer' : `Show all ${names.length} ${what}`}</Button>
+      <Button size="small" onClick={() => setOpen(!open)} aria-expanded={open}>{open ? `Show fewer ${what}` : `Show all ${names.length} ${what}`}</Button>
       {open && <Box component="ul" sx={{ m: 0, pl: 3, maxHeight: 200, overflow: 'auto', typography: 'body2', overflowWrap: 'anywhere' }} tabIndex={0} aria-label={`All ${names.length} ${what}`}>{names.map((name, i) => <li key={i}>{name}</li>)}</Box>}
     </Box>
   )

@@ -346,6 +346,27 @@ test('an address: a person with that address is granted; one with no account get
   assert.equal((await w.core.getAccess(w.person('ana'), drive.projectId)).grants.filter((g) => g.pending).length, 0)
 })
 
+test('an invitation used later never lowers a role held by then, and gives an owner nothing in their own project', async () => {
+  const { w, drive } = await withDrive()
+  await w.users.insertOne({ _id: 'neo', orgId: 't9', emails: [{ address: 'neo@example.com', verified: true }] })
+  const invite = (projectId, role) => w.projectAccess.insertOne({ _id: `invite_neo_${projectId}`, projectId, kind: 'user', userId: null, email: 'neo@example.com', role, grantedBy: 'ana' })
+  const claim = async () => w.core.claimInvites(await w.users.findOne({ _id: 'neo' }))
+  const grant = async (projectId) => (await w.projectAccess.find({ projectId, kind: 'user' }).toArray()).filter((one) => one.userId === 'neo' || one.userId === null).map((one) => [one.userId, one.role])
+  await w.core.share(w.person('ana'), drive.projectId, { userId: 'neo', role: 'manager' })
+  await invite(drive.projectId, 'viewer')
+  await claim()
+  assert.deepEqual(await grant(drive.projectId), [['neo', 'manager']], 'a higher role stays')
+  await w.core.share(w.person('ana'), drive.projectId, { userId: 'neo', role: 'viewer' })
+  await invite(drive.projectId, 'editor')
+  await claim()
+  assert.deepEqual(await grant(drive.projectId), [['neo', 'editor']], 'a lower one rises')
+  await w.projects.insertOne({ _id: 'own', rootId: 'own', parentId: null, ownerId: 'neo', orgId: 't9', name: 'Own', sharingRevision: 0 })
+  await invite('own', 'viewer')
+  await claim()
+  assert.deepEqual(await grant('own'), [], 'the invitation goes and leaves no grant')
+  assert.equal(await w.access.roleFor({ _id: 'neo' }, 'own'), 'owner')
+})
+
 test('only managers read who a project is shared with', async () => {
   const { w, drive } = await withDrive()
   await w.core.share(w.person('ana'), drive.projectId, { userId: 'ben', role: 'editor' })
