@@ -10,7 +10,12 @@ import {
 import { closeChrome, expectSlate, seedSlate } from './slate.mjs'
 
 const get = (url, headers) => fetch(url, { headers, redirect: 'manual', signal: AbortSignal.timeout(30_000) })
-const exited = id => waitFor(async () => (await inspect(id, '{{.State.Status}}')) === 'exited', { timeout: 180, what: `${id} to exit` })
+// Docker calls a container ended a moment before its last lines can be read: ended here means it said why, and says no more.
+const exited = async id => {
+  await waitFor(async () => (await inspect(id, '{{.State.Status}}')) === 'exited', { timeout: 180, what: `${id} to exit` })
+  let said = null
+  await waitFor(async () => { const now = await logs(id), done = Boolean(now) && now === said; said = now; return done }, { timeout: 20, what: `the last words of ${id}` })
+}
 
 // Kill the process whose command line matches, as a crash would. The
 // patterns allow for an emulator (an amd64 image on an arm64 host) that puts
