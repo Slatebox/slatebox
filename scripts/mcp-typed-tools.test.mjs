@@ -57,6 +57,7 @@ function stubServices(world) {
     appOrigin: () => 'https://app.slatebox.test',
     trash: { list: note('trash.list', () => ({ slates: [] })) },
     sharedLinks: { mine: note('links.mine', () => []) },
+    teamInvitations: { list: note('teamInvitations.list', () => ({ invitations: [] })) },
     teamTransfer: {
       listImports: note('teamTransfer.listImports', () => []),
       startImport: note('teamTransfer.startImport', () => ({ uploadUrl: 'https://uploads.example.test/x', method: 'PUT', expiresAt: new Date(Date.now() + 60_000).toISOString() })),
@@ -122,7 +123,7 @@ test('every typed tool reaches the action that declares it, and answers as that 
   // most tools need an input: {} is refused by the action's own input check, before anything runs
   assert.ok(statuses[400] >= 150, JSON.stringify(statuses))
   // the services stubbed here were reached by their own actions, for the caller
-  for (const name of ['ai.view', 'ai.check', 'projects.list', 'trash.list', 'teamTransfer.listImports', 'teamTransfer.startImport'])
+  for (const name of ['ai.view', 'ai.check', 'projects.list', 'trash.list', 'teamInvitations.list', 'teamTransfer.listImports', 'teamTransfer.startImport'])
     assert.ok(reached.some(([which, who]) => which === name && who === 'owner'), `${name} was not reached for the caller`)
 })
 
