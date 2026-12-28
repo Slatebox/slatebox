@@ -18,8 +18,9 @@ test('the dock\'s order: the guest card nearest Undo/Redo, then the viewer card,
   // Restated (owner's picture, 2026-12-24): a board's status joined the stack, at its top.
   // Restated (a slate an agent made opens readable, 2026-12-28): See the whole slate, over the chips that stay.
   // Restated (2026-12-27): "A teammate updated this slate" with Reload joined it above that; a card lay over its button.
-  assert.deepEqual(Object.entries(DOCK_ORDER).sort((a, b) => a[1] - b[1]).map(([name]) => name), ['joinerKeep', 'guestSave', 'viewerCopy', 'together', 'ownSlate', 'teammate', 'live', 'facts', 'recipes', 'source', 'whole', 'board', 'newer'])
-  assert.equal(new Set(Object.values(DOCK_ORDER)).size, 13)
+  // Restated (the foot of a phone, 2026-12-28): "Try it with an example" joined it.
+  assert.deepEqual(Object.entries(DOCK_ORDER).sort((a, b) => a[1] - b[1]).map(([name]) => name), ['joinerKeep', 'guestSave', 'viewerCopy', 'together', 'ownSlate', 'teammate', 'live', 'facts', 'recipes', 'source', 'starters', 'whole', 'board', 'newer'])
+  assert.equal(new Set(Object.values(DOCK_ORDER)).size, 14)
 })
 
 test('dockReserve: from the canvas\'s foot to the dock\'s top, never under the Undo/Redo row', () => {
@@ -58,10 +59,11 @@ test('every corner item renders into the dock in its place; none keeps its own f
     'web/app/imports/ui/components/workshop/WorkshopChrome.jsx': 'board',
     'web/app/imports/ui/components/SeeWholeSlate.jsx': 'whole',
     'web/app/imports/ui/components/infographics/LazyFactsPanel.jsx': 'facts',
+    'web/app/imports/ui/components/NewerSlate.jsx': 'newer',
   }
   for (const [path, order] of Object.entries(items)) {
     const source = read(path)
-    assert.match(source, /import \{ CornerDockItem, DOCK_ORDER \} from '[^']*CanvasCornerDock'/, path)
+    assert.match(source, /import \{ (CORNER_CARD, )?CornerDockItem, DOCK_ORDER \} from '[^']*CanvasCornerDock'/, path)
     assert.match(source, new RegExp(`<CornerDockItem order=\\{DOCK_ORDER\\.${order}\\}`), path)
     // An item's own box never places itself: its fixed place is only the fallback where no dock shows.
     for (const line of source.split('\n').filter((l) => /position: 'fixed'/.test(l)))
@@ -112,6 +114,7 @@ test('the canvas mounts one dock above Undo/Redo and who\'s here; the Pen and th
   // visitor's Made with mark); until measured, the old row
   assert.equal(DOCK_BOTTOM, 'max(var(--sb-dock-foot, calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + 67px)), calc(var(--sb-canvas-bottom, 0px) + var(--sb-board-footer, 0px) + var(--sb-undo-redo-rise, 0px) + 8px), calc(var(--sb-huddle-top, 0px) + 8px))')
   assert.match(dock, /bottom: DOCK_BOTTOM,/)
+  assert.match(dock, /export const CORNER_CARD = Object\.freeze\(\{ position: 'fixed', left: 16, bottom: DOCK_BOTTOM, zIndex: 1250 \}\)/)
   assert.match(dock, /zIndex: 1200/)
   assert.match(dock, /flexDirection: 'column-reverse'/)
   assert.match(dock, /data-canvas-chrome=""/)
@@ -122,7 +125,8 @@ test('the canvas mounts one dock above Undo/Redo and who\'s here; the Pen and th
   assert.match(ink, /top: calc\(\(100% - var\(--sb-corner-reserve, 0px\)\) \/ 2\);/)
   assert.match(ink, /max-height: calc\(100% - var\(--sb-corner-reserve, 0px\) - 24px\)/)
   const presence = read('web/app/imports/ui/components/AgentPresenceListener.jsx')
-  assert.match(presence, /export const CANVAS_CHROME = '\[data-canvas-chrome\], \.sb-undo-redo'/)
+  // (the names of the tools live in one place, canvas-reserve.mjs; what they stand for is in screen-room.test.mjs)
+  assert.match(presence, /export const CANVAS_CHROME = over\('chrome', 'undo'\)/)
   assert.match(presence, /bottom: Math\.max\(panelBottom, chromeFootInset\(chrome, svg\)\)/)
   assert.match(presence, /window\.addEventListener\(DOCK_RESIZED, redraw\)/)
   assert.match(read('web/app/imports/ui/components/presence/CornerPresence.jsx'), /data-corner-presence="" data-canvas-chrome=""/)
@@ -216,7 +220,7 @@ test('dockRightRoom: without a zoom column beside the dock, the room is the canv
 
 test('the dock measures the zoom column as it places itself, and again once the engine has drawn it', () => {
   const dock = read('web/app/imports/ui/components/CanvasCornerDock.jsx')
-  assert.match(dock, /const zoom = document\.querySelector\('#slateCanvas \.slatebox-zoom-slider, \.slatebox-zoom-slider'\)\?\.getBoundingClientRect\(\) \|\| null/)
+  assert.match(dock, /const zoom = document\.querySelector\(OVER\.zoom\)\?\.getBoundingClientRect\(\) \|\| null/)
   // Restated (corner, 2026-12-24): measured once, after the dock has moved to its foot and left edge
   assert.match(dock, /\n\s*const room = dockRightRoom\(\{ innerWidth: window\.innerWidth, canvasRight, zoom, dockBottom: box\.bottom \}\)\n/)
   assert.match(dock, /if \(node\.style\.getPropertyValue\(DOCK_RIGHT_VAR\) !== `\$\{room\}px`\) node\.style\.setProperty\(DOCK_RIGHT_VAR, `\$\{room\}px`\)/)
@@ -335,8 +339,8 @@ test('the dock measures what it stands on and its left edge; an item is never wi
   const dock = read('web/app/imports/ui/components/CanvasCornerDock.jsx')
   assert.equal(DOCK_FOOT_VAR, '--sb-dock-foot')
   assert.equal(DOCK_LEFT_VAR, '--sb-dock-left')
-  assert.match(dock, /dockLeft\(\{ undo: cornerBox\('\.sb-undo-redo'\), mark: cornerMark\(\) \}\)/)
-  assert.match(dock, /const below = \[cornerBox\('\.sb-undo-redo'\), cornerBox\('\[data-corner-presence\]'\), cornerMark\(\)\]/)
+  assert.match(dock, /dockLeft\(\{ undo: cornerBox\(OVER\.undo\), mark: cornerMark\(\) \}\)/)
+  assert.match(dock, /const below = \[cornerBox\(OVER\.undo\), cornerBox\(OVER\.people\), cornerMark\(\)\]/)
   assert.match(dock, /dockFoot\(\{ dock: node\.getBoundingClientRect\(\), below, innerHeight: window\.innerHeight, floor \}\)/)
   // it moves first and measures afterwards; the reserve and the room are read where it now is
   const place = dock.split('const place = () => {')[1].split('window.dispatchEvent(new Event(DOCK_RESIZED))')[0]

@@ -260,8 +260,7 @@ body[data-choosing] .sb-style-anchor{display:none}
   body[data-has-page]:has(aside [data-design-about]) .slatebox-zoom-slider,body[data-has-page]:has(aside [data-conversation-composer]) #slateCanvas .slatebox-zoom-slider{visibility:hidden}
   /* On a slate with a page (data-has-page: canvasTheme.mjs markPages), Undo and the zoom buttons lie in one row along the foot, a finger high: standing up, they
      covered the page's lower corners (the place and the date of an invitation), for its maker and its guests. */
-  /* (a phone's canvas ends over the cookie notice already: its room counted twice lifted the zoom row onto the page) */
-  #slateCanvas[data-has-page] .slatebox-zoom-slider{--slatebox-zoom-offset:0px;flex-direction:row-reverse!important;padding:0 4px!important}
+  #slateCanvas[data-has-page] .slatebox-zoom-slider{flex-direction:row-reverse!important;padding:0 4px!important}
   #slateCanvas[data-has-page] .slatebox-zoom-slider button{width:44px!important;height:44px!important}
   #slateCanvas[data-has-page] .slatebox-zoom-slider>[aria-hidden]{width:1px!important;height:20px!important;margin:0 2px!important}
   #slateCanvas[data-has-page] .slatebox-zoom-label{display:none!important}
@@ -289,6 +288,10 @@ body[data-choosing] .sb-style-anchor{display:none}
 /* The zoom control keeps clear of a cookie notice not yet answered: here, with the page, so it is drawn in its place at
    once (with the board chrome's styles, which arrive later, it jumped up after it was drawn). */
 .slatebox-zoom-slider{--slatebox-zoom-offset:var(--sb-cookie-room,0px)}
+/* A slate's own page ends over that notice already (its padding, above). Its room counted twice lifted the zoom bar's + out of the
+   strip a phone has left over Ask Slatebox. */
+:is(.sb-canvas-page,.sb-workshop-page) .slatebox-zoom-slider{--slatebox-zoom-offset:0px}
+:is(.slatebox-zoom-slider,.sb-undo-redo)[data-no-room]{visibility:hidden}
 /* Until the slate is drawn (page-drawn.mjs: the app, or its 12 s limit) the controls over the canvas's foot wait unseen:
    a board's own rows take their place under the canvas then, and the controls moved up with it after they were drawn. */
 html:not(.sb-drawn):has(.sb-canvas-page) :is(.slatebox-zoom-slider,[data-corner-presence]){visibility:hidden}

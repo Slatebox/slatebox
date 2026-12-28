@@ -4,6 +4,7 @@
 // (useWorkshopOnCanvas.js). Checked when the view moves (the canvas's viewBox) and when notes come,
 // go or move (the drawing changes).
 import { useEffect } from 'react'
+import { OVER } from '../../api/client/canvas-reserve.mjs'
 
 /** Whether every note of the engine `v2` lies inside what the canvas shows. An empty slate is all in view. */
 export function wholeInView(v2) {
@@ -23,7 +24,7 @@ export function wholeInView(v2) {
  * and each change says Undo in the conversation. Marked data-map-over-page and data-undo-over-page (main.css keeps their place, so
  * where they would be can still be read).
  */
-export function overPage(v2, element, pages, what = '.slateboxjs-birdseye') {
+export function overPage(v2, element, pages, what = OVER.map) {
   const map = element.querySelector(what)?.getBoundingClientRect()
   return Boolean(map?.width) && pages(v2).some((page) => page.left < map.right && page.right > map.left && page.top < map.bottom && page.bottom > map.top)
 }
@@ -34,7 +35,7 @@ export function useMapOffDesigns(v2, element, pages, undo = false) {
     let frame = 0
     const mark = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => {
       element.toggleAttribute('data-map-over-page', overPage(v2, element, pages))
-      element.toggleAttribute('data-undo-over-page', undo && overPage(v2, element, pages, '.sb-undo-redo'))
+      element.toggleAttribute('data-undo-over-page', undo && overPage(v2, element, pages, OVER.undo))
     }) }
     const seen = [new MutationObserver(mark), new MutationObserver(mark)]
     seen[0].observe(svg, { attributes: true, attributeFilter: ['viewBox'] })

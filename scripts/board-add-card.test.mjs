@@ -282,6 +282,32 @@ test('on a phone the card being written stands above the keyboard; words stay wh
   assert.deepEqual(now.said, [], 'under the card, and not a second time behind it')
 })
 
+test('on a phone the line under a card that is too long ends clear of the zoom bar and of Undo', { timeout: 60000 }, async (t) => {
+  const { page, press } = await opened(t, { phone: true })
+  // the two as the app has them on a phone: 12 px in from the canvas's sides and its foot
+  await page.evaluate(() => { for (const [name, place] of [['slatebox-zoom-slider', 'right:12px;width:42px;height:202px'], ['sb-undo-redo', 'left:12px;width:46px;height:98px']]) window.slate.element.append(Object.assign(document.createElement('div'), { className: name, style: `position:absolute;bottom:12px;${place};z-index:1000` })) })
+  const meets = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+  for (const id of ['todo', 'doing', 'done']) {
+    // as a phone shows a board: the column as wide as the screen, 24 px each side; its button low, where a thumb reaches it
+    await page.evaluate((id) => {
+      const { slate } = window, { x, y, width } = slate.nodes.one('column-' + id).options
+      slate.fitToWidth({ x, y, width, height: 10 }, (24 * width) / 342, Infinity)
+      const { top } = document.querySelector(`[data-add-card="${id}"] rect`).getBoundingClientRect()
+      slate.panBy({ x: 0, y: slate.clientToWorld({ x: 0, y: top }).y - slate.clientToWorld({ x: 0, y: 700 }).y })
+    }, id)
+    await press('button', id)
+    await page.keyboard.type('Call the landlord about the heating in the back room before the first cold days of the year')
+    const { say, card, over, words } = await page.evaluate(() => {
+      const at = (el) => { const { left, top, right, bottom } = el.getBoundingClientRect(); return { left, top, right, bottom } }
+      return { words: document.querySelector('.sb-new-card-say').textContent, say: at(document.querySelector('.sb-new-card-say')), card: at(document.querySelector('.sb-new-card')), over: [...document.querySelectorAll('.slatebox-zoom-slider, .sb-undo-redo')].map(at) }
+    })
+    assert.match(words, /of 80 characters/)
+    for (const box of over) assert.ok(!meets(say, box) && !meets(card, box), `${id}: ${JSON.stringify({ say, card, box })}`)
+    assert.ok(card.top >= 0 && say.bottom <= 844, JSON.stringify({ say, card }))
+    await page.keyboard.press('Escape')
+  }
+})
+
 test('the button is a button for the keyboard, and in no file made of the slate', { timeout: 60000 }, async (t) => {
   const { page, state } = await opened(t)
   await page.focus('[data-add-card="done"]')

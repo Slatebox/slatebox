@@ -267,7 +267,10 @@ for (const [name, id, label] of [['a note', 'note', 'Color'], ['a note', 'note',
     for (let i = 0; i < 6; i += 1) { await wait(40); same(document.querySelector('.sb-sheet'), sheet, 'the very same sheet') }
     assert.deepEqual(on.counts(), before)
     press(sheet.querySelector('[aria-label="Close"]'))
+    // (the notice comes back, the canvas moves for it and the bar is made once more when it rests: waited for, however busy the machine)
+    for (let i = 0; i < 100 && !(on.card('cookie') && on.counts().sizes > before.sizes); i += 1) await wait(20)
     await wait(120)
+    for (let i = 0; i < 100 && !on.bar(); i += 1) await wait(20)
     absent(document, '.sb-sheet')
     assert.equal(on.card('cookie'), true, 'and the notice is back')
     await rests(on, 'after the sheet')

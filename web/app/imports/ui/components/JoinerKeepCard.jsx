@@ -24,7 +24,7 @@ import {
 import usePhoneView from '../common/usePhoneView'
 import useDialogOpen from '../common/useDialogOpen'
 import { useSaveYourWork } from './saveYourWork'
-import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
+import { CORNER_CARD, CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 import { keepPendingJoiner, reportJoiner } from './joinerReport'
 import JoinerKeepView from './JoinerKeepView'
 
@@ -178,7 +178,7 @@ export default function JoinerKeepCard({ shareId, loaded = false, overlay = fals
   }
 
   if (!showing) return null
-  return <CornerDockItem order={DOCK_ORDER.joinerKeep} growth="joinerKeep" fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
+  return <CornerDockItem order={DOCK_ORDER.joinerKeep} growth="joinerKeep" fallback={CORNER_CARD}>
     <JoinerKeepView moment={moment} canKeep={Boolean(keep) && account === 'none'} status={status} message={message} armed={armed} phone={phone}
       cardRef={card} keepRef={keepButton} onKeep={keepIt} onStart={started} onSave={() => saveYourWork({ message: JOINER_WORDS.saveMessage, returnAfterSave: true })} onDismiss={putAway} />
   </CornerDockItem>

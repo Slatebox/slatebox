@@ -21,6 +21,7 @@ import { collaborationUsers, huddleSpeaking, openChatWithAtom } from '../../jota
 import { AgentDetails, inviteAvailableAtom, inviteRequestAtom, openAgentAtom, rosterOnSlateAtom, togglePaused, useRosterAgents } from '../AgentPresenceListener'
 import AgentTasksPanel, { agentTasksOpenAtom, useAgentTasks } from '../AgentTasksPanel'
 import { agentChanges, cornerModel, cornerPlace } from '../../../api/common/corner-model.mjs'
+import { OVER } from '../../../api/client/canvas-reserve.mjs'
 import { DOCK_MOVE } from '../../../api/common/corner-dock.mjs'
 import { pillColors, triggerSx } from './marks'
 import PeopleStack from './PeopleStack'
@@ -46,7 +47,7 @@ function useShortRoom(off) {
     const measure = () => {
       const css = getComputedStyle(root)
       const start = Math.max(parseFloat(css.getPropertyValue('--sb-undo-redo-end')) || 8, parseFloat(css.getPropertyValue('--sb-made-with-end')) || 0) + 8
-      const zoom = document.querySelector('.slatebox-zoom-slider')
+      const zoom = document.querySelector(OVER.zoom)
       const box = zoom?.getBoundingClientRect()
       const end = box && box.width ? box.left : window.innerWidth - (parseFloat(css.getPropertyValue('--sb-canvas-right')) || 0) - 260
       setShort(end - start - 12 < FULL_PILL)

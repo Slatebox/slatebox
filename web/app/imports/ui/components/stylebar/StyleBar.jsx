@@ -7,6 +7,7 @@ import { notePos } from 'slateboxjs/operations'
 import { workshopDestinations, workshopNodeIds, workshopOverrideCandidate } from 'slateboxjs/workshops/model'
 import { placeBar, barMode, barOffWords, cardBar, forNote, raisedOverBar } from '../../../api/common/note-style.mjs'
 import { CORNER_RAISED, DOCK_MOVE } from '../../../api/common/corner-dock.mjs'
+import { over, OVER } from '../../../api/client/canvas-reserve.mjs'
 import { boxOf, EDITOR, noteWords } from '../../common/noteWords.mjs'
 import NoteBar from './NoteBar'
 import LineBar from './LineBar'
@@ -37,7 +38,7 @@ ThingBar.what = 'The bar of a photo or a drawing'
 // The dot vote / timer and ideas bars along the top of the canvas (Canvas.jsx): the bar keeps clear of them.
 const FACILITATION_BARS = '[data-facilitation-bars]'
 // What the bar keeps clear of where it can choose: the canvas's own tools, and the buttons of the slate's call.
-const TOOLS = '.sb-undo-redo, [data-corner-presence], .slatebox-zoom-slider, [data-corner-dock-item], .sb-add-dock, [data-call-controls]'
+const TOOLS = over('undo', 'people', 'zoom', 'dock', 'add', 'call')
 function facilitationRects(root = typeof document === 'undefined' ? null : document) {
   const host = root?.querySelector?.(FACILITATION_BARS)
   // The photo layer's card (PhotoLayer.jsx): there too on a phone, at the foot on a computer.
@@ -68,7 +69,7 @@ function pathClientRect(el) {
   return { left, top, right, bottom, width: right - left, height: bottom - top }
 }
 
-const cornerControls = () => [...document.querySelectorAll('.slatebox-zoom-slider, .sb-undo-redo, [data-corner-presence], .sb-add-dock .MuiSpeedDial-fab')]
+const cornerControls = () => [...document.querySelectorAll(over('zoom', 'undo', 'people', 'addButton'))]
   .map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
 
 // Undo and who's here on a phone, raised while a bar has their corner (bar.css).
@@ -79,18 +80,18 @@ function raise(to) {
   else document.documentElement.style.removeProperty(RAISED)
   window.dispatchEvent(new Event(CORNER_RAISED))
 }
-const IN_CORNER = '.sb-undo-redo, [data-corner-presence]'
+const IN_CORNER = over('undo', 'people')
 /**
  * The box of one of the canvas's tools; one that is raised, or stands on what is (the dock on Undo), where it stands otherwise. How far
  * is read from the page: a raise that moved nothing, taken as done, had the two go up and down until React stopped the bar.
  */
 const restBox = (el) => {
-  const box = boxOf(el), raised = box && (el.matches(IN_CORNER) ? el : el.matches('[data-corner-dock-item]') && document.querySelector('.sb-undo-redo'))
+  const box = boxOf(el), raised = box && (el.matches(IN_CORNER) ? el : el.matches(OVER.dock) && document.querySelector(OVER.undo))
   const up = raised ? parseFloat(getComputedStyle(raised).marginBottom) || 0 : 0
   return up ? { left: box.left, right: box.right, top: box.top + up, bottom: box.bottom + up } : box
 }
 
-const smallMap = () => [...document.querySelectorAll('#slateCanvas .slateboxjs-birdseye')].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
+const smallMap = () => [...document.querySelectorAll(`#slateCanvas ${OVER.map}`)].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
 
 /**
  * The small bar over whatever is selected on the canvas, drawn from the engine's selection

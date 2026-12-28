@@ -10,7 +10,7 @@ import { dismissOwnSlate, ownSlateDismissed, ownSlateDue, ownSlateEligible, ownS
 import { OWN_CHANGE_EVENT } from '../common/ownChange.mjs'
 import usePhoneView from '../common/usePhoneView'
 import useDialogOpen from '../common/useDialogOpen'
-import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
+import { CORNER_CARD, CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 import OwnSlateView from './OwnSlateView'
 
 const report = (step, kind) => { try { Meteor.callAsync(CONSTANTS.methods.growth.starter, { step, kind }).catch(() => {}) } catch { /* not counted */ } }
@@ -72,7 +72,7 @@ export default function OwnSlateCard({ shareId, premade = false, firstRun = null
   if (!showing) return null
   const putAway = () => { dismissOwnSlate(shareId); setDismissed(true); report('ownDismissed', kind) }
   const go = () => { dismissOwnSlate(shareId); report('ownUsed', kind) }
-  return <CornerDockItem order={DOCK_ORDER.ownSlate} growth="ownSlate" fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
+  return <CornerDockItem order={DOCK_ORDER.ownSlate} growth="ownSlate" fallback={CORNER_CARD}>
     <OwnSlateView cardRef={card} armed={armed} phone={phone} onGo={go} onDismiss={putAway} />
   </CornerDockItem>
 }

@@ -32,6 +32,7 @@ import { boardActivity, startOfDay } from '../../api/common/agent-board-moves.mj
 import { undoMoves, useAgentBoardMoves } from './presence/AgentBoardMoves'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import Hexagon from './AgentMark'
+import { canvasSeen, over } from '../../api/client/canvas-reserve.mjs'
 import { canvasOpened, expectOwnRuns, openCanvas } from '../../api/client/ownRuns.mjs'
 import { asSeen, notKeptWords, suggestionView, wholePageCss, withoutCards, wordsLeftOut } from '../../api/common/suggestion-view.mjs'
 import { nextStep, sendEdit } from '../../api/client/photoSteps.mjs'
@@ -88,22 +89,18 @@ export function useAgentSuggestions(shareId) {
   }, [shareId])
 }
 
-// The canvas's edges a panel covers, in screen pixels: Canvas.jsx keeps the visible canvas area's
-// distance from the window's right and bottom edges in --sb-canvas-right and --sb-canvas-bottom.
+// The canvas's edges a panel covers, in screen pixels (canvas-reserve.mjs canvasSeen).
 // The chrome along its foot (Undo/Redo, who's here, the corner dock: data-canvas-chrome) covers it
 // too, so an agent's pointer, tag and steps resting in a bottom corner sit above it, never under
 // Listen to a call or the dock's cards (owner, 2026-12-02).
-export const CANVAS_CHROME = '[data-canvas-chrome], .sb-undo-redo'
+export const CANVAS_CHROME = over('chrome', 'undo')
 export function coveredEdges(engine) {
   try {
     const svg = engine?.canvas?.node?.getBoundingClientRect?.()
-    if (!svg?.width) return null
-    const css = getComputedStyle(document.documentElement)
-    const right = parseFloat(css.getPropertyValue('--sb-canvas-right')) || 0
-    const bottom = parseFloat(css.getPropertyValue('--sb-canvas-bottom')) || 0
-    const panelBottom = Math.max(0, svg.bottom - (window.innerHeight - bottom))
+    const seen = svg?.width ? canvasSeen(engine.canvas.node) : null
+    if (!seen) return null
     const chrome = [...document.querySelectorAll(CANVAS_CHROME)].map((element) => element.getBoundingClientRect())
-    return { right: Math.max(0, svg.right - (window.innerWidth - right)), bottom: Math.max(panelBottom, chromeFootInset(chrome, svg)) }
+    return { right: svg.right - seen.right, bottom: Math.max(svg.bottom - seen.bottom, chromeFootInset(chrome, svg)) }
   } catch {
     return null
   }

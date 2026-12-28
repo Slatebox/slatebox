@@ -9,7 +9,8 @@
 // It is drawn on the canvas, in the board's own units, so it moves and scales with it, and never into a file
 // (data-export-never). Fetched only for whoever may change the board.
 import { cardSlots, cardWords, withNewCard, wordsLeft } from '../../../api/common/lane-add.mjs'
-import { seenCanvas } from '../../../api/common/clear-room.mjs'
+import { canvasReserve, canvasSeen } from '../../../api/client/canvas-reserve.mjs'
+import { CLEAR, clearRooms, moveInto, roomFor } from '../../../api/common/clear-room.mjs'
 
 const SVG = 'http://www.w3.org/2000/svg'
 const EDITOR = 'sb-inline-editor' // the engine's own name for its box: it selects nothing under an open one, and leaving saves it
@@ -102,13 +103,18 @@ export function attachLaneAdd({ engine, board, names, kit = null, look, add, ref
     const slot = room(slotOf(open.laneId))
     if (slot) for (const key of ['x', 'y', 'width', 'height']) open.box.setAttribute(key, px(slot[key]))
   }
-  /** The card being written stands on the screen, above a phone's keyboard: where it does not, the view moves just enough. */
+  /**
+   * The card being written, with the line under it, stands on the screen: above a phone's keyboard, and clear of what lies over the
+   * canvas (on a phone the line ended under the zoom bar). Where it does not, the view moves just enough.
+   */
   function inSight() {
-    const seen = open && seenCanvas(host.getBoundingClientRect(), page.defaultView.visualViewport)
+    const seen = open && canvasSeen(host, page.defaultView)
     if (!seen) return
-    const at = open.card.getBoundingClientRect(), foot = open.say.textContent ? open.say.getBoundingClientRect().bottom : at.bottom, a = engine.clientToWorld({ x: 0, y: 0 }), b = engine.clientToWorld({ x: 100, y: 0 })
-    const by = (from, to, low, high) => (from < low + ROOM ? low + ROOM - from : to > high - ROOM ? Math.max(high - ROOM - to, low + ROOM - from) : 0)
-    const x = by(at.left, at.right, seen.left, seen.right), y = by(at.top, foot, seen.top, seen.bottom), world = (b.x - a.x) / 100
+    const edge = ROOM - CLEAR, { left, top, right, bottom } = open.card.getBoundingClientRect()
+    const note = { left, top, right, bottom: open.say.textContent ? open.say.getBoundingClientRect().bottom : bottom }
+    const room = roomFor(clearRooms({ left: seen.left + edge, top: seen.top + edge, right: seen.right - edge, bottom: seen.bottom - edge }, canvasReserve.taken()), { note, words: note, line: note })
+    if (!room) return
+    const a = engine.clientToWorld({ x: 0, y: 0 }), b = engine.clientToWorld({ x: 100, y: 0 }), { x, y } = moveInto(room, { note }), world = (b.x - a.x) / 100
     if (Math.abs(x) >= 1 || Math.abs(y) >= 1) engine.panBy({ x: -x * world, y: -y * world })
   }
   /** Where a card of a column is written: its next place, or the foot of a column that shows none. */

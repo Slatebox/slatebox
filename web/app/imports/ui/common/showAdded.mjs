@@ -1,5 +1,6 @@
 // A picture added from the conversation is seen where the person looks: the only thing on the slate stands in the middle at its own
 // size, and one beside the notes brings the view to it only when it is out of sight. What the conversation covers is not in sight.
+import { canvasSeen } from '../../api/client/canvas-reserve.mjs'
 import { inClear, showPage } from './showPage.mjs'
 
 const WAIT = 4000, LOOK = 60, AIR = 24, LEAST = 0.05
@@ -9,11 +10,10 @@ const boxOf = (o) => ({ x: Number(o?.x ?? o?.xPos), y: Number(o?.y ?? o?.yPos), 
 /** Whether nothing is on the slate this page has open; false where that is not known. */
 export const nothingOn = (slate) => notesOf(slate)?.length === 0
 
-// what lies over the canvas's right side and foot, on the screen (Canvas.jsx writes both)
+// what lies over the canvas's right side and foot, on the screen
 function coveredBy(engine) {
-  const at = engine.element?.getBoundingClientRect?.(), css = getComputedStyle(document.documentElement)
-  const edge = (name) => parseFloat(css.getPropertyValue(name)) || 0
-  return at ? { right: Math.max(0, at.right - (window.innerWidth - edge('--sb-canvas-right'))), foot: Math.max(0, at.bottom - (window.innerHeight - edge('--sb-canvas-bottom'))) } : { right: 0, foot: 0 }
+  const at = engine.element?.getBoundingClientRect?.(), seen = canvasSeen(engine.element)
+  return seen ? { right: at.right - seen.right, foot: at.bottom - seen.bottom } : { right: 0, foot: 0 }
 }
 
 /** Brings the note `id` into sight once this page has drawn it. alone: nothing else was on the slate. → whether the view moved. */

@@ -1,6 +1,6 @@
 // Where 2D opens for a note opened from 3D: the note in the middle of the room that is free on the canvas, close enough
 // to read its words. noteView is plain numbers; freeRoom measures the page.
-import { canvasReserve } from '../../../api/client/canvas-reserve.mjs'
+import { canvasReserve, canvasSeen, over } from '../../../api/client/canvas-reserve.mjs'
 import { freeRegions, panelsOn } from '../../../api/common/fit-clear.mjs'
 
 /** 2D opens no further out than this for a note to write in, and comes closer by itself no nearer than that. */
@@ -47,23 +47,22 @@ export function noteView({ note, seen, left = seen, size, free = size, covered =
 }
 
 /** What stands over the canvas in 2D. (In 3D some of it is out of sight, and still where it will be.) */
-const OVER = '[data-corner-dock-item], [data-corner-presence], [aria-label="Huddle"][data-canvas-chrome], .sb-undo-redo, .slatebox-zoom-slider, .sb-add-dock .MuiSpeedDial-fab, .sb-ink, .slateboxjs-birdseye, [data-slate-trail], [data-learn-bar], [data-check-bar], [data-question-strip], [data-facilitation-bars] > *'
+const IN_2D = over('dock', 'people', 'callAll', 'undo', 'zoom', 'addButton', 'ink', 'map', 'trail', 'learn', 'check', 'question', 'bars')
 /** The most a phone's keyboard takes of the screen: it is not there yet when the note is given its place. */
 const KEYBOARD = { share: 0.55, most: 400 }
 
 /** What is free of the canvas, in its pixels, and what small things cover it. writes: a touch keyboard is about to come up. */
 export function freeRoom(element, { writes = false } = {}) {
-  const at = element.getBoundingClientRect(), css = window.getComputedStyle(document.documentElement), edge = (name) => parseFloat(css.getPropertyValue(name)) || 0
-  const right = window.innerWidth - edge('--sb-canvas-right'), touch = writes && Boolean(window.matchMedia?.('(pointer: coarse)').matches)
-  const bottom = Math.min(window.innerHeight - edge('--sb-canvas-bottom'), touch ? window.innerHeight - Math.min(KEYBOARD.share * window.innerHeight, KEYBOARD.most) : Infinity)
+  const at = element.getBoundingClientRect(), seen = canvasSeen(element) ?? at, touch = writes && Boolean(window.matchMedia?.('(pointer: coarse)').matches)
+  const bottom = Math.min(seen.bottom, touch ? window.innerHeight - Math.min(KEYBOARD.share * window.innerHeight, KEYBOARD.most) : Infinity)
   // The small map is away while the whole slate is in view, and back beside a note that fills the room: measured as if it were there.
   const all = document.querySelector('[data-whole-in-view]'), said = all?.getAttribute('data-whole-in-view')
   all?.removeAttribute('data-whole-in-view')
-  const covered = [...[...document.querySelectorAll(OVER)].map((one) => one.getBoundingClientRect()), ...canvasReserve.boxes()]
+  const covered = [...[...document.querySelectorAll(IN_2D)].map((one) => one.getBoundingClientRect()), ...canvasReserve.boxes()]
     .filter(({ width, height }) => width > 0 && height > 0).map((one) => ({ x: one.left - at.left, y: one.top - at.top, width: one.width, height: one.height }))
   all?.setAttribute('data-whole-in-view', said)
   return {
-    free: { w: Math.max(1, Math.min(right, at.right) - at.left), h: Math.max(1, Math.min(bottom, at.bottom) - at.top) },
+    free: { w: Math.max(1, seen.right - at.left), h: Math.max(1, bottom - at.top) },
     covered,
     // On a computer the note that is written in keeps room for its bar, over it or under it.
     margin: writes && !touch && at.width >= 600 ? { x: 32, y: Math.min(112, at.height / 6) } : { x: 16, y: 16 },

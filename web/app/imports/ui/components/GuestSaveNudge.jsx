@@ -16,7 +16,7 @@ import CONSTANTS from '../../api/common/constants'
 import { saveCardMethodKind, saveCardOutcomeKind, saveCardShownKind } from '../../api/common/growth.mjs'
 import { useSaveYourWork } from './AccountMenu'
 import { reportPrompt, reportSaveCard, reportSaveConverted, reportSaveMethod } from './billing/report-prompt'
-import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
+import { CORNER_CARD, CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 import { markTeammateKept } from '../../api/common/teammate-nudge.mjs'
 import { markOwnUse } from '../common/ownChange.mjs'
 import { startSocialSignIn } from '../../api/client/social-signin'
@@ -468,7 +468,7 @@ export default function GuestSaveNudge() {
       touched.current = true
       setFolded(null); setCard(again)
     }
-    return <CornerDockItem order={DOCK_ORDER.guestSave} fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
+    return <CornerDockItem order={DOCK_ORDER.guestSave} fallback={CORNER_CARD}>
       <Button variant="contained" size="small" data-guest-save-pill="" startIcon={<SaveOutlined />} onClick={reopen}
         sx={{ textTransform: 'none', fontWeight: 600, borderRadius: 999, minHeight: phone ? 44 : 32, maxWidth: phone ? 'min(100%, calc(100vw - 32px))' : 320, boxShadow: 3 }}>
         <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name ? `Save “${name}”` : 'Save this slate'}</Box>
@@ -556,7 +556,7 @@ export default function GuestSaveNudge() {
 
   // On a phone: the compact card (SaveCardPhone), with the same handlers and counts.
   if (phone) {
-    return <CornerDockItem order={DOCK_ORDER.guestSave} growth="guestSave" fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
+    return <CornerDockItem order={DOCK_ORDER.guestSave} growth="guestSave" fallback={CORNER_CARD}>
       <SaveCardPhone title={words.title} body={words.body} google={Boolean(google)} passkey={passkeyHere} asking={asking} form={passkeyForm}
         error={error} armed={armed} data={data} GoogleMark={GoogleMark}
         onGoogle={continueWithGoogle} onPasskey={askPasskey} onMore={moreWays} onDismiss={fold} onTouch={touch} />
@@ -565,7 +565,7 @@ export default function GuestSaveNudge() {
 
   // On a canvas it sits in the corner dock (CanvasCornerDock.jsx), nearest Undo/Redo, below Listen to a call;
   // elsewhere in its own fixed place. On a phone it is the one growth card shown (growth: CanvasCornerDock.jsx).
-  return <CornerDockItem order={DOCK_ORDER.guestSave} growth="guestSave" fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
+  return <CornerDockItem order={DOCK_ORDER.guestSave} growth="guestSave" fallback={CORNER_CARD}>
   <Paper elevation={6} role="region" aria-label={words.title} data-guest-save-nudge={afterKeep ? 'kept' : ''} data-guest-save-moment={moment || ''}
     data-guest-save-reason={card.reason} data-guest-save-one-click={oneClick ? '' : undefined} data-guest-save-armed={armed ? '' : undefined}
     onPointerEnter={touch} onFocus={touch} onKeyDown={(event) => { if (event.key === 'Escape') fold() }}

@@ -19,12 +19,14 @@ import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { createPortal } from 'react-dom'
 import Box from '@mui/material/Box'
 import { DOCK_BOTTOM, DOCK_FOOT_VAR, DOCK_LEFT_VAR, DOCK_MAX_WIDTH, DOCK_MOVE, DOCK_ORDER, DOCK_RIGHT_VAR, dockFoot, dockLeft, dockReserve, dockRightRoom, overDesign, setCornerReserve, visibleCards } from '../../api/common/corner-dock.mjs'
-import { canvasReserve } from '../../api/client/canvas-reserve.mjs'
+import { canvasReserve, OVER } from '../../api/client/canvas-reserve.mjs'
 import { useBottomTurn } from '../../api/client/bottom-popups.mjs'
 import { onHandsOff } from '../../api/client/hands.mjs'
 import useDialogOpen from '../common/useDialogOpen'
 
 export { DOCK_ORDER }
+/** Where a card of the corner stands on a page that has no dock. */
+export const CORNER_CARD = Object.freeze({ position: 'fixed', left: 16, bottom: DOCK_BOTTOM, zIndex: 1250 })
 
 // The dock's element while a canvas shows it (one at a time), for the items to render into.
 let dockElement = null
@@ -94,11 +96,11 @@ export default function CanvasCornerDock({ hidden = false, designs = null }) {
       const canvasBottom = parseFloat(css.getPropertyValue('--sb-canvas-bottom')) || 0
       // First where it stands: on what lies under it, at one left edge with it (Undo/Redo, who's here, the Made with mark in
       // the bottom-left corner; a visitor has no Undo/Redo). Then it is measured once, where it now is.
-      const left = dockLeft({ undo: cornerBox('.sb-undo-redo'), mark: cornerMark() })
+      const left = dockLeft({ undo: cornerBox(OVER.undo), mark: cornerMark() })
       if (left === null) node.style.removeProperty(DOCK_LEFT_VAR)
       else if (node.style.getPropertyValue(DOCK_LEFT_VAR) !== `${left}px`) node.style.setProperty(DOCK_LEFT_VAR, `${left}px`)
       const floor = canvasBottom + (parseFloat(css.getPropertyValue('--sb-board-footer')) || 0) + 8
-      const below = [cornerBox('.sb-undo-redo'), cornerBox('[data-corner-presence]'), cornerMark()]
+      const below = [cornerBox(OVER.undo), cornerBox(OVER.people), cornerMark()]
       const foot = dockFoot({ dock: node.getBoundingClientRect(), below, innerHeight: window.innerHeight, floor })
       if (node.style.getPropertyValue(DOCK_FOOT_VAR) !== `${foot}px`) node.style.setProperty(DOCK_FOOT_VAR, `${foot}px`)
       // Hidden (a narrow window showing the chat): only the Undo/Redo row is reserved.
@@ -106,7 +108,7 @@ export default function CanvasCornerDock({ hidden = false, designs = null }) {
       const box = node.getBoundingClientRect()
       setCornerReserve(`${dockReserve({ dockTop: hiddenNow ? null : box.top, innerHeight: window.innerHeight, canvasBottom })}px`)
       // Clear of a phone's zoom control (the engine's slim column at the canvas's right edge), never under it.
-      const zoom = document.querySelector('#slateCanvas .slatebox-zoom-slider, .slatebox-zoom-slider')?.getBoundingClientRect() || null
+      const zoom = document.querySelector(OVER.zoom)?.getBoundingClientRect() || null
       const canvasRight = parseFloat(css.getPropertyValue('--sb-canvas-right')) || 0
       const room = dockRightRoom({ innerWidth: window.innerWidth, canvasRight, zoom, dockBottom: box.bottom })
       if (node.style.getPropertyValue(DOCK_RIGHT_VAR) !== `${room}px`) node.style.setProperty(DOCK_RIGHT_VAR, `${room}px`)

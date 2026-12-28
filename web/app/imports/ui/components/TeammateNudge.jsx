@@ -12,7 +12,7 @@ import Close from '@mui/icons-material/Close'
 import ContentCopy from '@mui/icons-material/ContentCopy'
 import { conversationMinimised, conversationOpen, currentSlate, isShareDialogOpen, slatePrivacy } from '../jotai/atoms'
 import CONSTANTS from '../../api/common/constants'
-import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
+import { CORNER_CARD, CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 import { nudgeSeenKey, slateNoteCount } from '../../api/common/guest-save.mjs'
 import { TEAMMATE_COPY, TEAMMATE_KEPT_EVENT, TEAMMATE_SEEN_KEY, agentMadeAway, agentMadeAwayKey, editLinkUrl, quietOver, teammateCopy, teammateKeptAt, teammateKeptKey, teammateReason, teammateWaitMs } from '../../api/common/teammate-nudge.mjs'
 import { growthOn, privacySignal } from '../../api/common/growth.mjs'
@@ -220,7 +220,7 @@ export default function TeammateNudge() {
   const copy = teammateCopy(why, agentMade)
   const words = result?.state === 'copied' ? TEAMMATE_COPY.copied : result?.state === 'sent' ? TEAMMATE_COPY.sent
     : result?.state === 'manual' ? TEAMMATE_COPY.selectToCopy : result?.state === 'failed' ? TEAMMATE_COPY.failed : copy.body
-  return <CornerDockItem order={DOCK_ORDER.teammate} growth="teammate" fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
+  return <CornerDockItem order={DOCK_ORDER.teammate} growth="teammate" fallback={CORNER_CARD}>
   <Paper elevation={4} role="region" aria-label={copy.title} data-teammate-nudge={result?.state || ''} data-teammate-why={why || ''}
     sx={{ ...cardSurface, p: `${CARD.pad}px`, width: 320, maxWidth: 'min(100%, calc(100vw - 32px))' }}>
     <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>

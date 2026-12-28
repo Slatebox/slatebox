@@ -1,10 +1,11 @@
 // Where an empty slate's start card stands while the slate's call is on: its buttons are never under the call
 // (startRoom, api/common/corner-dock.mjs). The call says when it grows, shrinks or moves (DOCK_MOVE).
 import { useLayoutEffect, useState } from 'react'
+import { over } from '../../api/client/canvas-reserve.mjs'
 import { DOCK_MOVE, startRoom } from '../../api/common/corner-dock.mjs'
 
-const CALL = '[data-call-people], [data-call-hint], [data-call-controls]'
-const TOOLS = '.sb-undo-redo, [data-people-open], .slatebox-zoom-slider'
+const CALL = over('callPeople', 'callHint', 'call')
+const TOOLS = over('undo', 'who', 'zoom')
 const boxes = (selector) => [...document.querySelectorAll(selector)].filter((one) => one.getClientRects().length).map((one) => one.getBoundingClientRect())
 
 /** node: the box the card is centered in. foot: what it keeps clear at its foot without a call, in px. → startRoom's answer */

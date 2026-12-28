@@ -205,7 +205,8 @@ test('the nudge counts the slate\'s notes (comments left out) and is mounted onc
   assert.match(nudge, /write\(nudgeSeenKey\(shareId\), today\(\)\)/)
   assert.match(nudge, /matches\('\(max-width: 600px\)'\)/)
   assert.match(nudge, /\[data-live-bar\],\[data-live-badge\]/)
-  assert.match(nudge, /position: 'fixed', left: 16/)
+  // (its place on a page without the corner's dock is the one all these cards have: corner-dock.test.mjs)
+  assert.equal(nudge.match(/<CornerDockItem /g).length, nudge.match(/fallback=\{CORNER_CARD\}/g).length)
 })
 
 // Growth tick 24 (2026-12-01): every guest who reached the agent on prod in 24h did so on a library board (its example run

@@ -14,7 +14,8 @@ export const DOCK_ORDER = Object.freeze({
   facts: 25, // an infographic's Facts and sources (LazyFactsPanel)
   recipes: 30, // the recipe row (CanvasRecipes): the Synced chip and "Kept up to date by N recipes", side by side
   source: 35, // where a made board's cards come from (BoardSourceCard): a tool's items, or examples to clear
-  whole: 38, // "See the whole slate" while an agent's slate is shown at its beginning (SeeWholeSlate)
+  starters: 36, // "Try it with an example" while Ask Slatebox is closed under the canvas (AgentStarters)
+  whole: 37, // "See the whole slate" while an agent's slate is shown at its beginning (SeeWholeSlate)
   board: 40, // a board's status (WorkshopStatus): saving, a refusal, a rule changed, Join to edit. It comes and goes: on top, so nothing under it moves
   newer: 45, // "A teammate updated this slate" with Reload (NewerSlate): said once, above whatever stands there
 })

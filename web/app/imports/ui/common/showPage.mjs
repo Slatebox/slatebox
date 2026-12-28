@@ -1,9 +1,11 @@
+import { over } from '../../api/client/canvas-reserve.mjs'
+
 // around a page on the screen: room for a bar above it, or below (bar-place.mjs offPage); less on a phone's short strip
 const SIDE = 22, ENDS = 60
 // on a phone the zoom buttons stand over the canvas's right edge and Undo over its left (42 wide, 12 from the edge): a page stands in
 // the middle, as wide as it can be without going under either, and in the strip over a conversation a little nearer its ends
 const PHONE = 600, NEAR = 12, CLEAR = 60, STRIP = 420, STRIP_ENDS = 18
-const CONTROLS = '.slatebox-zoom-slider, .sb-undo-redo'
+const CONTROLS = over('zoom', 'undo')
 /** What stands over the canvas's lower corners, as boxes inside the canvas. */
 function controlsOn(el) {
   const at = el.getBoundingClientRect?.()

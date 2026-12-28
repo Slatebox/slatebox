@@ -7,7 +7,7 @@ import { collaborationUsers, currentSlate, huddleEnabled, presentersOnScreen } f
 import CONSTANTS from '../../api/common/constants'
 import { ASK_EVERY_MS, LISTEN_LOOK_MS, guestAwayKey, shouldAsk, togetherHeld } from '../../api/common/together-card.mjs'
 import { presentingPage } from '../../api/common/presenting.mjs'
-import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
+import { CORNER_CARD, CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 import TogetherTeamCard from './TogetherTeamCard'
 import useSlateEmpty from '../common/slateEmpty'
 
@@ -98,7 +98,7 @@ export default function TogetherCardDock() {
     else write(guestAwayKey(shareId), '1')
     setData(null)
   }
-  return <CornerDockItem order={DOCK_ORDER.together} growth="together" fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
+  return <CornerDockItem order={DOCK_ORDER.together} growth="together" fallback={CORNER_CARD}>
     <TogetherTeamCard shareId={shareId} data={data} onDismiss={dismiss} kept={saved} onResult={(value) => { if (openShare.current === shareId) setSaved(value) }} />
   </CornerDockItem>
 }

@@ -167,6 +167,8 @@ export default function useConversationPreview(engine, preview, { plainCards = f
       if (preview.canvas && !artwork.page && zoom < READABLE_ZOOM && sheetUnderCanvas()) {
         return wholeView({ content: kept ? artwork.bounds : whole, view, size, reserved, maxZoom: READABLE_ZOOM, again: again || (!kept && view.zoom < READABLE_ZOOM) })
       }
+      // Kept there at a size only a phone shows it at (previewPlace): whole still, larger as the canvas grows.
+      if (kept && preview.canvas && !artwork.page && mine.small()) return wholeView({ content: artwork.bounds, view, size, reserved, maxZoom: READABLE_ZOOM, again })
       const box = previewShown(whole, preview.focus ?? null, view)
       if (alone && !change && !kept && !(artwork.page && zoom < READABLE_ZOOM)) {
         // (the canvas changed size meanwhile: from their own zoom again, not the one it was shown at)

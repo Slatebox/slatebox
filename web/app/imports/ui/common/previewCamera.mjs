@@ -4,14 +4,14 @@
 // Keep holds it to the pixel (kept-view.mjs), or, kept too small to be read, lets it grow with the canvas (`keep`).
 // The view is moved at once, never glided, so reduced motion needs nothing of its own. A person who moves the view
 // themselves has it from then on.
-import { canvasReserve } from '../../api/client/canvas-reserve.mjs'
+import { canvasReserve, over } from '../../api/client/canvas-reserve.mjs'
 
 /** On the canvas's element while a preview, or a drawing just kept, has the view: a board leaves it alone (useWorkshopOnCanvas.js). */
 export const VIEW_HELD = 'data-view-held'
 
 // What floats over the canvas: the corner's rows, Undo and Redo, the zoom control, the minimap, Add, and Keep while Ask
 // Slatebox is closed. (A panel beside or under the canvas takes its room from the canvas itself.)
-const OVER_CANVAS = '[data-canvas-chrome], .sb-undo-redo, .slatebox-zoom-slider, .slateboxjs-birdseye, .sb-add-dock, [data-preview-bar]'
+const OVER_CANVAS = over('chrome', 'undo', 'zoom', 'map', 'add', 'preview')
 
 /** The view now: its box, the zoom (from the canvas's width in pixels) and its centre, or null before it is laid out. */
 export function viewOf(engine) {
@@ -30,7 +30,7 @@ const ROW_WIDTH = 176
 
 /** The boxes that lie over the canvas now, in its own pixels. */
 export function overCanvas(rect) {
-  const boxes = [...document.querySelectorAll(OVER_CANVAS)].map((el) => {
+  const boxes = [...document.querySelectorAll(OVER_CANVAS)].filter((el) => !el.hasAttribute('data-no-room')).map((el) => {
     const { left, top, width, height } = el.getBoundingClientRect()
     return { left, top, height, width: width > 0 && el.hasAttribute('data-corner-presence') ? Math.max(width, ROW_WIDTH) : width }
   }).concat(canvasReserve.boxes())

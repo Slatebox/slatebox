@@ -1,5 +1,5 @@
 import { chromeScaleAt, chromeTagScaleAt, workshopToSlate } from 'slateboxjs/workshops/model'
-import { freeRegions, overlaps, panelsOn, sameView, toScreen } from './fit-clear.mjs'
+import { freeRegions, overlaps, panelsOn, sameView, toScreen, wholeView } from './fit-clear.mjs'
 import { listWords } from './chat-words.mjs'
 import { PANE_WORDS } from './ask-pane.mjs'
 
@@ -250,6 +250,8 @@ function pageNames(designs, yours) {
 
 /** The smallest scale at which a preview note's text can still be read (1 = 100%). */
 export const READABLE_ZOOM = 0.6
+/** On a phone a drawing that does not fit at that scale is still shown whole down to this one: three steps in a row, all of them. */
+export const WHOLE_ZOOM = 0.4
 
 /**
  * Where the canvas should look to show a preview (`box`, world units, caption included), given
@@ -303,6 +305,9 @@ function previewCentered(art, box, view, { margin = 8, readable = READABLE_ZOOM 
  * `bars`: what floats over the canvas (Undo, the zoom control; canvas pixels). When the preview would lie under one, it is
  * placed in the part of the canvas they leave free, unless that would make it much smaller. Null when nothing need move.
  * `readable`: how small it may get; 0 for designs, which are looked at whole before they are read.
+ * `sheetUnder` (a phone): what is cut off, or lies under a bar, at a size that can be read is shown whole a little smaller
+ * (WHOLE_ZOOM), and where even that is too small its start stands clear of the bars: a third step was drawn beside the
+ * screen, behind the zoom bar, and nobody saw that it was there (2026-12-28).
  */
 export function previewPlace({ box, art = box, view, bars = [], center = false, sheetUnder = false, readable = READABLE_ZOOM }) {
   if (!box || !art || !view || !(view.width > 0) || !(view.height > 0) || !(view.zoom > 0)) return null
@@ -326,6 +331,24 @@ export function previewPlace({ box, art = box, view, bars = [], center = false, 
       if (!whole || zoomOf(next) < least - 1e-9) continue
       if (!best || zoomOf(next) > zoomOf(best) + 1e-9 || (zoomOf(next) > zoomOf(best) - 1e-9 && far(next) < far(best))) best = next
     }
+  }
+  if (!best && sheetUnder && readable > 0) {
+    const on = toScreen(box, usual, size), cut = on.x < -0.5 || on.y < -0.5 || on.x + on.width > size.w + 0.5 || on.y + on.height > size.h + 0.5
+    if (cut || panels.some(panel => overlaps(on, panel))) {
+      const whole = wholeView({ content: box, view, size, reserved: bars, margin: 8, maxZoom: Math.min(readable, view.zoom), again: true })
+      best = whole && zoomOf(whole) >= WHOLE_ZOOM ? whole : clearStart()
+    }
+  }
+  // Its start, in the free part of the canvas that shows the most of it with nothing of it under a bar.
+  function clearStart() {
+    let most = null
+    for (const region of freeRegions(panels, size)) {
+      const next = placedIn(region), on = toScreen(box, next, size)
+      if (panels.some(panel => overlaps(on, panel))) continue
+      const shown = Math.max(0, Math.min(on.x + on.width, size.w) - Math.max(on.x, 0)) * Math.max(0, Math.min(on.y + on.height, size.h) - Math.max(on.y, 0))
+      if (shown > (most?.shown ?? 0)) most = { ...next, shown }
+    }
+    return most && { x: most.x, y: most.y, width: most.width, height: most.height }
   }
   const next = best ?? usual
   return sameView(next, view, 1e-6) ? null : next

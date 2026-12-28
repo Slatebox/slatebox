@@ -4,12 +4,13 @@
 // small canvas the call is slim and stays as it is. Where a larger one has no room for all of a note, the line about the
 // microphone and the circles wait until the person is done with it; the call's buttons always stay. The places themselves are api/common/clear-room.mjs's.
 import { useEffect, useState } from 'react'
+import { canvasSeen, over, OVER } from '../../../api/client/canvas-reserve.mjs'
 import { DOCK_MOVE } from '../../../api/common/corner-dock.mjs'
 import { boxOf, EDITOR, wordsBox } from '../../common/noteWords.mjs'
-import { barBeside, clearRooms, moveInto, newNoteAt, placeForNote, seenCanvas } from '../../../api/common/clear-room.mjs'
+import { barBeside, clearRooms, moveInto, newNoteAt, placeForNote } from '../../../api/common/clear-room.mjs'
 
-const TOOLS = '.sb-undo-redo, [data-people-open], .slatebox-zoom-slider, [data-corner-dock-item], [data-facilitation-bars] > *'
-const PARTS = { bar: '[data-call-controls]', line: '[data-call-hint]', people: '[data-call-people]' }
+const TOOLS = over('undo', 'who', 'zoom', 'dock', 'bars')
+const PARTS = { bar: OVER.call, line: OVER.callHint, people: OVER.callPeople }
 const GLIDE = 160
 
 /** slate: the open slate. corner: the call's section, once it is on the page. → what waits: 'line', 'people', both or '' */
@@ -27,7 +28,7 @@ export default function useWordsInSight(slate, corner) {
 
     const zoom = () => { const [a, b] = [v2.worldToClient({ x: 0, y: 0 }), v2.worldToClient({ x: 100, y: 0 })]; return (b.x - a.x) / 100 || 1 }
     const around = () => ({
-      canvas: seenCanvas(v2.element.getBoundingClientRect(), window.visualViewport),
+      canvas: canvasSeen(v2.element),
       ...parts(),
     })
     // (a slim call, on a small canvas, stays as it is: its people are one more thing to keep clear of, and nothing of it waits)

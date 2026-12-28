@@ -34,7 +34,7 @@ import copySlate from '../../api/client/copySlate'
 import { openMadeSlateEditing } from '../common/phoneView.mjs'
 import usePhoneView from '../common/usePhoneView'
 import useDialogOpen from '../common/useDialogOpen'
-import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
+import { CORNER_CARD, CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 import { keepPendingViewer, reportViewer } from './viewerCopyReport'
 import BalancedCard from './cards/BalancedCard'
 import { globalMessage } from '../jotai/atoms'
@@ -211,7 +211,7 @@ export default function ViewerCopyCard({ shareId, name = '', loaded = false, ove
     </BalancedCard>
   )
   if (embedded) return <Box sx={PLACE}>{content}</Box>
-  return <CornerDockItem order={DOCK_ORDER.viewerCopy} growth="viewerCopy" fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
+  return <CornerDockItem order={DOCK_ORDER.viewerCopy} growth="viewerCopy" fallback={CORNER_CARD}>
     {content}
   </CornerDockItem>
 }

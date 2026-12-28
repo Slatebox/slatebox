@@ -14,15 +14,7 @@ const tall = (box) => box.bottom - box.top
 const real = (box) => Boolean(box) && [box.left, box.top, box.right, box.bottom].every(Number.isFinite) && wide(box) > 0 && tall(box) > 0
 const holds = (room, box) => box.left >= room.left - 0.5 && box.right <= room.right + 0.5 && box.top >= room.top - 0.5 && box.bottom <= room.bottom + 0.5
 
-/** The canvas as the person sees it: without what the phone's keyboard covers (view: window.visualViewport). */
-export function seenCanvas(canvas, view = null) {
-  if (!real(canvas)) return null
-  const { left, right, top, bottom } = canvas
-  if (!view || !(view.height > 0)) return { left, right, top, bottom }
-  const from = view.offsetTop || 0
-  const seen = { left, right, top: Math.max(top, from), bottom: Math.min(bottom, from + view.height) }
-  return real(seen) ? seen : { left, right, top, bottom }
-}
+export { seenCanvas } from './seen-canvas.mjs'
 
 /** Every place of `canvas` that none of `taken` reaches into, each as large as it can be. */
 export function clearRooms(canvas, taken = [], gap = CLEAR) {

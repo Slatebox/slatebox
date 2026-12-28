@@ -118,7 +118,7 @@ import useDrillLinks from '../common/useDrillLinks'
 import { opensOnClick } from '../../api/common/drill-links.mjs'
 import useFitClear from '../common/useFitClear'
 import useEmbedFrame from '../common/useEmbedFrame'
-import { canvasReserve } from '../../api/client/canvas-reserve.mjs'
+import { canvasReserve, onlyWhole } from '../../api/client/canvas-reserve.mjs'
 import { forExport, slatePng, slateSvg } from '../common/slatePicture.mjs'
 import { registerCapture } from '../components/feedback/capture.mjs'
 import AgentStarters from '../components/AgentStarters'
@@ -2956,6 +2956,7 @@ export default function Canvas() {
       root.setProperty('--sb-canvas-right', Math.max(0, Math.round(innerWidth - box.right)) + 'px')
       root.setProperty('--sb-canvas-bottom', Math.max(0, Math.round(innerHeight - box.bottom)) + 'px')
       root.setProperty('--sb-board-footer', `${Math.max(0, Math.round(body ? box.bottom - body.bottom : 0))}px`)
+      onlyWhole(canvasBody.current)
     }
     placeCorner.current = place
     place()
@@ -3068,7 +3069,7 @@ export default function Canvas() {
 
   // The bar takes its room from the canvas as it comes and goes: the corner is placed again in that same commit. The
   // ResizeObserver can answer a frame later, and the presence pill, shown with the bar, then jumped up by its height.
-  React.useLayoutEffect(() => { placeCorner.current?.() }, [narrow, overlayKind, canShowConversation, showHuddle, addInBar, showTools, Boolean(phoneModeControl)]) // eslint-disable-line react-hooks/exhaustive-deps
+  React.useLayoutEffect(() => { placeCorner.current?.() }, [narrow, overlayKind, canShowConversation, showHuddle, addInBar, showTools, Boolean(phoneModeControl), boardLoaded]) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <Grid container className={'sb-canvas-page' + (workshopSlate ? ' sb-workshop-page' : '')} style={{ ...gstyle, width: '100%' }}>
       <Grid size={12} sx={{ display: 'flex', height: '100%', minHeight: 0, flexDirection: 'column', '@media (min-width:1000px)': { flexDirection: 'row' } }}>

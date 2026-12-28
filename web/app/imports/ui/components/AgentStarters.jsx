@@ -19,6 +19,7 @@ import {
 } from '../../api/common/agent-starters.mjs'
 import { agentStarterRun, conversationIntroSlot, conversationOpen, exampleDecision } from '../jotai/atoms'
 import useOnceDrawn from '../common/useOnceDrawn'
+import { CORNER_CARD, CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 
 const read = (key) => { try { return localStorage.getItem(key) } catch { return null } }
 const write = (key, value) => { try { localStorage.setItem(key, value) } catch { /* private mode: shown this visit only */ } }
@@ -259,11 +260,12 @@ export default function AgentStarters({ shareId = null, slate = null, available 
     return createPortal(<Box role="region" aria-label={STARTER_COPY.heading} data-agent-starters="panel"
       sx={{ my: 1, p: 1.5, border: 1, borderColor: 'divider', borderRadius: 2 }}>{body}</Box>, slot)
   }
-  // Ask Slatebox closed: a small card under its button (the header's from 1000px wide, the bar's under a narrower canvas).
+  // Ask Slatebox closed: a small card under its button (the header's from 1000px wide; over a narrower
+  // canvas it stands in the corner with the other cards, clear of Undo and the zoom bar).
   const wide = matches('(min-width: 1000px)')
-  return <Paper elevation={4} role="region" aria-label={STARTER_COPY.heading} data-agent-starters="chip"
-    sx={{ position: 'fixed', right: 16, zIndex: 1240, width: 300, maxWidth: 'calc(100vw - 32px)', p: 1.5, borderRadius: 2,
-      ...(wide ? { top: 76 } : { bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)' }) }}>
+  const chip = <Paper elevation={4} role="region" aria-label={STARTER_COPY.heading} data-agent-starters="chip"
+    sx={{ width: 300, maxWidth: 'min(100%, calc(100vw - 32px))', p: 1.5, borderRadius: 2, ...(wide && { position: 'fixed', right: 16, top: 76, zIndex: 1240 }) }}>
     {body}
   </Paper>
+  return wide ? chip : <CornerDockItem order={DOCK_ORDER.starters} fallback={CORNER_CARD}>{chip}</CornerDockItem>
 }

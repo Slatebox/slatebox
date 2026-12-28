@@ -22,7 +22,7 @@ import { useLocation } from '../router'
 import { onHandsOff } from '../../api/client/hands.mjs'
 import useQuestionTurn, { useOnStage } from '../common/useQuestionTurn'
 import SignupTips from './SignupTips'
-import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
+import { CORNER_CARD, CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 
 const matches = (query) => typeof window.matchMedia === 'function' && window.matchMedia(query).matches
 const call = (input) => Meteor.callAsync(CONSTANTS.methods.growth.foundUs, input)
@@ -162,7 +162,7 @@ function ReferralSurvey() {
     return <Box sx={{ position: 'fixed', left: 12, right: 12, bottom: FOUND_US_ABOVE_COOKIE, zIndex: 1250 }}>{card}</Box>
   }
   // On a canvas, in the corner dock where the guest's save card was (CanvasCornerDock.jsx); elsewhere, its own place.
-  return <CornerDockItem order={DOCK_ORDER.guestSave} growth="foundUs" fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
+  return <CornerDockItem order={DOCK_ORDER.guestSave} growth="foundUs" fallback={CORNER_CARD}>
     {card}
   </CornerDockItem>
 }

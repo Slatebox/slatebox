@@ -1,5 +1,6 @@
 // The room the slate's call has in the canvas's corner. It follows the window and the page's own measures (the root's style).
 import { useLayoutEffect, useState } from 'react'
+import { OVER } from '../../../api/client/canvas-reserve.mjs'
 import { smallCanvas } from '../../../api/common/call-corner.mjs'
 import { dockRightRoom } from '../../../api/common/corner-dock.mjs'
 
@@ -20,7 +21,7 @@ export default function useCornerRoom(node) {
     const measure = () => {
       const css = getComputedStyle(root)
       const px = (name) => parseFloat(css.getPropertyValue(name)) || 0
-      const zoom = seen('.slatebox-zoom-slider')
+      const zoom = seen(OVER.zoom)
       const canvasRight = px('--sb-canvas-right')
       const right = dockRightRoom({ innerWidth: window.innerWidth, canvasRight, zoom, dockBottom: node.getBoundingClientRect().bottom })
       const height = document.getElementById('slateCanvas')?.getBoundingClientRect().height
@@ -32,7 +33,7 @@ export default function useCornerRoom(node) {
           // (a slim call on a phone stands elsewhere: the room of the whole one is not asked there)
           width: column ? was.width : Math.max(0, Math.round(window.innerWidth - 16 - right)), canvas, small, column,
           between: column ? Math.round((zoom?.left ?? window.innerWidth - canvasRight) - 8 - (Math.max(px('--sb-undo-redo-end') || 4, px('--sb-made-with-end')) + 8)) : null,
-          pill: column && Boolean(seen('[data-corner-presence]')),
+          pill: column && Boolean(seen(OVER.people)),
         }
         return Object.keys(next).every((key) => next[key] === was[key]) ? was : next
       })
