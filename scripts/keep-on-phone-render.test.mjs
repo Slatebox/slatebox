@@ -74,7 +74,7 @@ async function mount(t, element) {
   return host
 }
 /** The slate on a phone's canvas, 390 by 724, with what stands along its lower edge. */
-async function onPhone(t, list = waits(), { canEdit = true } = {}) {
+async function onPhone(t, list = waits(), { canEdit = true, draws = true } = {}) {
   asked.length = 0
   globalThis.__keeps.list = list
   const container = win.document.body.appendChild(win.document.createElement('div'))
@@ -83,6 +83,7 @@ async function onPhone(t, list = waits(), { canEdit = true } = {}) {
   slate.shareId = 'share'
   await slate.loadJSON(JSON.stringify({ options: { id: 's', name: 'Plan', containerStyle: { backgroundColor: '#ffffff' } }, nodes: [note('mine', 'Ours', 40)] }))
   const engine = slate.v2 ?? slate, element = engine.element
+  if (!draws) engine.canvas.group = undefined
   element.getBoundingClientRect = () => ({ x: 0, y: 64, left: 0, top: 64, right: 390, bottom: 788, width: 390, height: 724 })
   t.after(() => { slate.destroy?.(); container.remove() })
   await mount(t, h(AgentPresenceListener, { slate, canEdit }))
@@ -248,6 +249,12 @@ test('what is selected has its tools beside the bar, never over Keep all; where 
   assert.equal(bar().getAttribute('data-placed'), 'no')
   assert.deepEqual(heard, [1, 0])
   await publish([]); await settle()
+  assert.equal(bar(), null)
+})
+
+test('no bar before the changes are drawn: nobody keeps what the canvas does not show', async (t) => {
+  const { element, bar } = await onPhone(t, waits(), { draws: false })
+  assert.ok(!element.querySelector('[data-suggestion-all]'), 'nothing is drawn')
   assert.equal(bar(), null)
 })
 
