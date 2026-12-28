@@ -59,7 +59,7 @@ export const STAYS_BEHIND = Object.freeze({
   approvalRequests: 'asked for as the closed account', execRuns: 'no student runs any', voiceSessions: 'off for students', agentFirstActions: 'no student has an agent',
   apiLinks: 'no student makes any', ltiFirstLaunches: 'an account being made', userPersonalities: 'nothing writes it any more', archivedSlates: 'nothing writes it any more',
   // what others see of them, under the name it was written with
-  slateEvents: 'a record of who saved', slateAttestations: 'a signed record', slateIdeas: 'a round on a slate, by the account that took part', slateVotes: 'a round on a slate, by the account that took part',
+  slateEvents: 'a record of who saved', boardChanges: 'a record of who changed a board, gone after 30 days', slateAttestations: 'a signed record', slateIdeas: 'a round on a slate, by the account that took part', slateVotes: 'a round on a slate, by the account that took part',
   guestViews: 'counts a slate\'s guests', collaboration: 'nothing writes it any more', transcripts: 'what was said, by the account that said it', slateLinkUnlocks: 'asks for the password once more',
   workshopRooms: 'made again from the slate', learnSessions: 'a group exercise, by the account that took part', learnAssignments: 'a class gives its assignments to who is in it', courseRatings: 'one rating for a course: the account from before gives its own',
   audit: 'the log', auditEvents: 'the log', teamInvitations: 'the team\'s', teamJoinRequests: 'the team\'s', githubInstallations: 'no student has any',

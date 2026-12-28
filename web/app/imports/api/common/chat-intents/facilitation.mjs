@@ -221,7 +221,8 @@ export const FACILITATION_ROWS = [
 
   // ── versions ───────────────────────────────────────────────────────────────────────────────────
   { intent: 'versions.list', actionId: 'versions.list', card: 'versions', mcpTool: 'list_slate_versions',
-    match: (w) => re(String.raw`(?:show|list|see|open)(?:\s+(?:me|us))?\s+(?:the\s+)?(?:slate'?s\s+)?(?:versions|version\s+history|history|earlier\s+versions|older\s+versions|previous\s+versions)`).test(w) ? {} : null },
+    match: (w) => re(String.raw`(?:show|list|see|open)(?:\s+(?:me|us))?\s+(?:the\s+)?(?:slate'?s\s+)?(?:versions|version\s+history|history|earlier\s+versions|older\s+versions|previous\s+versions)`).test(w) ? {}
+      : re(String.raw`(?:show|list|see|open)(?:\s+(?:me|us))?\s+(?:the\s+)?(?:board'?s\s+)?(?:latest\s+|recent\s+|last\s+)?changes(?:\s+(?:on|to)\s+(?:this|the|my)\s+board)?|who\s+(?:moved|changed)\s+what(?:\s+(?:on|in)\s+(?:this|the|my)\s+board)?`).test(w) ? { changes: true } : null },
   { intent: 'versions.restore', actionId: 'versions.restore', card: 'versions', confirm: true, mcpTool: 'restore_slate_version',
     match: (w) => {
       const m = w.match(re(String.raw`(?:restore|go\s+back\s+to|roll\s+back\s+to|revert\s+to|bring\s+back|put\s+back)\s+(?:the\s+|an\s+|my\s+)?(yesterday'?s|last|previous|earlier|older|this\s+morning'?s)\s+version`))

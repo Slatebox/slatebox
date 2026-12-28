@@ -22,6 +22,7 @@ import Tab from '@mui/material/Tab'
 import Tabs from '@mui/material/Tabs'
 import { useAtomValue, useSetAtom } from 'jotai'
 import SignedOffVersions from './SignedOffVersions'
+import BoardChanges, { readBoardChanges } from './BoardChanges'
 import { signOffCount, signOffDialog } from '../../jotai/atoms'
 import { Slatebox } from 'slateboxjs'
 import '../../../api/client/stickyShape'
@@ -42,6 +43,8 @@ export default function SlateSnapshots({
   // the workshops of a slate with a board, as far as the page has them: its only versions are those kept before notes went
   boards = null,
   canReview = false,
+  // shows a card on the canvas by its note's id
+  onShowCard = () => {},
 }) {
   // Versions: the signed-off versions (everyone who can open the slate), and the versions kept in the last three days,
   // when this person undid or redid and before a save took all or most of the notes away (the slate's owner and its
@@ -60,6 +63,16 @@ export default function SlateSnapshots({
   const [held, setHeld] = React.useState({ board: false, cards: [] })
   const board = Boolean(boards) || held.board
   const recent = manage && (emptied || !board)
+  // who changed what on its boards ({ changes, total }): read each time the window opens, null for who may not read it
+  const [changed, setChanged] = React.useState(null)
+  useEffect(() => {
+    setChanged(null)
+    if (!open || !board || !slate?.shareId) return undefined
+    let live = true
+    readBoardChanges(slate.shareId).then((first) => live && setChanged(first), () => {}) // (refused: the window has no such tab)
+    return () => { live = false }
+  }, [open, board, slate?.shareId])
+  const shown = (tab === 'recent' && !recent) || (tab === 'changes' && !changed) ? 'signed' : tab
   // how many notes each version kept before notes went brings back, counted as the list arrives
   const [counts, setCounts] = React.useState({})
   const [snapPage, setSnapPage] = React.useState(0)
@@ -214,7 +227,8 @@ export default function SlateSnapshots({
   }
 
   const aboutTab = () => {
-    if (tab === 'signed') return 'Versions someone reviewed and signed off. Free for everyone.'
+    if (shown === 'changes') return 'Who changed what on the board in the last 30 days. Press a change to see its card.'
+    if (shown === 'signed') return 'Versions someone reviewed and signed off. Free for everyone.'
     if (!emptied) return 'A version is kept when you undo or redo, for three days. Click one to go back to it: changes made since are lost.'
     if (board) return 'A version is kept when all or most of the notes beside the board are removed at once, for three days. Click one to put those notes back.'
     return 'A version is kept for three days when you undo or redo: click one to go back to it, and changes made since are lost. One is also kept when all or most of the notes are removed at once: click it to put those notes back.'
@@ -268,13 +282,15 @@ export default function SlateSnapshots({
           title="Versions"
           description={aboutTab()}
         />
-        {recent && (
-          <Tabs value={tab} onChange={(e, next) => setTab(next)} sx={{ px: 3 }} aria-label="Versions">
+        {(recent || changed) && (
+          <Tabs value={shown} onChange={(e, next) => setTab(next)} sx={{ px: 3 }} aria-label="Versions">
             <Tab value="signed" label="Signed off" />
-            <Tab value="recent" label="Recent" />
+            {recent && <Tab value="recent" label="Recent" />}
+            {changed && <Tab value="changes" label="Changes" />}
           </Tabs>
         )}
-        {tab === 'signed' && (
+        {shown === 'changes' && <BoardChanges shareId={slate.shareId} first={changed} onShow={(noteId) => { closeSlateSnapshots(); onShowCard(noteId) }} />}
+        {shown === 'signed' && (
           <SignedOffVersions
             open={open}
             shareId={slate?.shareId}
@@ -284,7 +300,7 @@ export default function SlateSnapshots({
             onMarkReviewed={canReview ? () => openSignOff('review') : undefined}
           />
         )}
-        {tab === 'recent' && recent && (
+        {shown === 'recent' && (
         <Container component="main" sx={{ margin: '5px' }}>
           {failed && <Alert severity="error" sx={{ mb: 2 }}>{failed}</Alert>}
           {!isLoading && snapshots.length === 0 ? (

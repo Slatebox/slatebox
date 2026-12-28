@@ -67,6 +67,7 @@ const SLATE_MENU = [
   { uiAction: 'Mark as reviewed (sign off)', where: 'Slate menu > Versions and sign-off > Mark as reviewed', actionId: 'slates.attest', askIntent: 'signoff', card: 'sign-off', mcpTool: 'list_signed_off_versions', personOnlyReason: 'A sign-off is the person\'s own attestation.', handoff: 'card:signoff' },
   { uiAction: 'Send to a compliance tool', where: 'Signed-off versions > Send', actionId: 'evidence.send', askIntent: 'evidence.send', card: 'evidence', mcpTool: 'evidence_destinations', personOnlyReason: 'Sending evidence is an outward write to the team\'s compliance tool.', handoff: 'card:evidence' },
   { uiAction: 'Versions', where: 'Slate menu > Versions and sign-off > Versions', actionId: 'versions.list', askIntent: 'versions.list', card: 'versions-picker', mcpTool: 'list_slate_versions' },
+  { uiAction: 'Who changed what on a board', where: 'Slate menu > Versions > Changes', actionId: 'versions.list', askIntent: 'versions.list', card: 'versions-picker', mcpTool: 'list_slate_versions' },
   { uiAction: 'Restore a version', where: 'Slate menu > Versions and sign-off > Versions > Restore', actionId: 'versions.restore', askIntent: 'versions.restore', card: 'confirm', mcpTool: 'restore_slate_version' },
   // Make a course from a slate (owner 2026-12-10: team training from your own slates): the builder reads the slate
   // (modules from frames, notes with their ids, lines, linked slates) and talks the course through; publishing stays

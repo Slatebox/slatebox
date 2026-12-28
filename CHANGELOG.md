@@ -365,6 +365,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Changed
 
+- **See who moved what on a board, and when.** On a slate with a board, Versions has Changes: "Dana moved “Sign-off” from Jan 20 to Jan 25",
+  newest first, for people, guests and agents. Press a change to see its card. Your team reads it, and so do your agents; someone who only has
+  the link does not. Changes are kept for 30 days, up to the last 500 on a slate, from this release on.
 - **A deleted student's certificates are deleted too.** When a school deletes a student's account, the course certificates and badges the
   student earned go with it. The certificate's check link then says only that it no longer exists, and anyone who checks a downloaded badge
   is told that it was revoked. Certificates of accounts deleted before this release stay. The student privacy page and the draft school

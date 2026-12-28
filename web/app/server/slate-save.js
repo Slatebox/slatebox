@@ -14,6 +14,7 @@ import { audit, auditContext, viaOf } from './audit/recorder.mjs'
 import { slateWriteEntries } from './audit/slate-entries.mjs'
 import { releaseUploads } from './upload-removal'
 import { recipeHooks } from './recipes-hooks.mjs'
+import { createBoardChangeKeeper } from './board-changes/core.mjs'
 
 // One row per save: { _id: slateId:revision, slateId, revision, at, source, actor, notes, fields }.
 export const SlateEvents = new Mongo.Collection('slateEvents')
@@ -26,12 +27,21 @@ const keepEmptied = createEmptiedKeeper({
   onError: (error, slateId) => console.error('slate not kept before it was emptied', slateId, error?.message ?? error),
 })
 
+// Who changed what on a slate's boards (server/board-changes): read in Versions, under Changes, and by agents (versions.list).
+export const BoardChanges = new Mongo.Collection('boardChanges')
+const keepBoardChanges = createBoardChangeKeeper({
+  rows: BoardChanges.rawCollection(),
+  onError: (error, slateId) => console.error('board change not noted', slateId, error?.message ?? error),
+})
+
 // The activity log: a slate created, copied, renamed or edited, whichever door it came through.
 // A save inside a transaction is written only once the action that ran it succeeds (deferred).
 // Not awaited: the save answers without waiting for the log.
 const logSlateWrite = (change) => {
   // Not awaited either, and it never rejects.
   keepEmptied(change)
+  // (awaited only in a caller's transaction, whose write it is part of; it never rejects either)
+  const noted = keepBoardChanges(change)
   for (const [entry, options] of slateWriteEntries(change)) {
     audit.record(entry, { ...options, deferred: Boolean(change.session) })
   }
@@ -41,6 +51,7 @@ const logSlateWrite = (change) => {
   // Recipes that keep this slate in step with a file hear of the save (not awaited; a slate no
   // recipe watches costs a cached lookup).
   if (change.kind === 'saved' && change.slate?.shareId) recipeHooks.slateSaved({ shareId: change.slate.shareId, actor: change.actor || null })
+  return change.session ? noted : undefined
 }
 
 // A slate a person or guest made counts towards the growth funnel's "first slate" (server/growth,

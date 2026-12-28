@@ -3300,6 +3300,7 @@ export default function Canvas() {
             manage={Boolean(manageNow)}
             boards={workshop?.model ? boards.map(board => board.model) : null}
             canReview={Boolean(Meteor.user() && !Meteor.user().isAnonymous)}
+            onShowCard={(noteId) => focusNote(slate.current?.v2, noteId, { reduced: reducedMotion(), pulse: (one) => pulseNote(canvasRef.current, one) })}
             slate={slate.current}
             open={snapshotOpen}
             onDialogClosed={(e) => {

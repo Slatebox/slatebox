@@ -50,10 +50,11 @@ function parseVersion(row) {
  *   saveCore: the slate save core
  *   emptiedFor(userId, slate) → whether this person is told of versions kept before the notes went (emptied-for.mjs)
  *   readable(rows) → the rows without what people erased since (erased.mjs)
+ *   boardChanges: who changed what on the slate's boards (server/board-changes/core.mjs createBoardChanges), or null
  *   now: the clock (a restore is later than every undo before it)
  * }
  */
-export function createSlateVersions({ snapshots, projectRoleOf, projectCan, saveCore, readable = async (rows) => rows, emptiedFor = async () => true, now = Date.now }) {
+export function createSlateVersions({ snapshots, projectRoleOf, projectCan, saveCore, readable = async (rows) => rows, emptiedFor = async () => true, boardChanges = null, now = Date.now }) {
   // The rule slates.createSnapshot uses: the slate's owner, or a manager or owner of its project.
   async function manages(slate, principal) {
     if (!principal?.userId || !slate) return false
@@ -73,7 +74,12 @@ export function createSlateVersions({ snapshots, projectRoleOf, projectCan, save
     return (await readable([row]))[0]
   }
 
+  // A slate with boards answers who changed what on them, too (`changes`, newest first, by the same skip and limit), to
+  // whoever sees names there; its versions only to who may put them back.
   async function list(principal, slate, { skip = 0, limit = 20 } = {}) {
+    const changed = slate && hasWorkshop(slate) ? await boardChanges?.list(slate, principal, { skip, limit }) : null
+    if (changed && !(await manages(slate, principal) && await snapshots.count(await own(principal, slate))))
+      return { shareId: slate.shareId, count: 0, versions: [], changeCount: changed.count, changes: changed.changes }
     await checked(principal, slate)
     const query = await own(principal, slate)
     const take = Math.min(Math.max(1, limit), VERSION_LIMITS.page)
@@ -82,6 +88,7 @@ export function createSlateVersions({ snapshots, projectRoleOf, projectCan, save
       shareId: slate.shareId,
       count,
       versions: rows.map((row) => ({ versionId: row._id, created: iso(row.created), notes: parseVersion(row)?.nodes.length ?? 0 })),
+      ...(changed && { changeCount: changed.count, changes: changed.changes }),
     }
   }
 

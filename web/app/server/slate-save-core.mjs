@@ -338,7 +338,7 @@ function actorRow(actor = {}) {
  * @param stores.onEventError  told when an event row could not be written (the content is saved)
  * @param stores.onWrite  told of every create and every save that changed something (the activity
  *   log, server/audit/slate-entries.mjs): { kind: 'created' | 'saved', slate, set, actor, source,
- *   notes, fields, session }, slate being the stored slate before the save. Its failure never fails the save.
+ *   notes, fields, session, and a save's revision and at }, slate being the stored slate before the save. Its failure never fails the save.
  * @param stores.onReleased  told the upload keys a save stopped using (a deleted photo note), after
  *   the save is written: (keys, { slateId }). Its failure never fails the save
  *   (common/upload-removal.mjs removes them later, only when nothing names them).
@@ -524,7 +524,7 @@ export function createSlateSaveCore({ slates, events, now = Date.now, onEventErr
           { _id: `${slateId}:${next}`, slateId, revision: next, at, source, ...(classChecked === true && { classChecked }), actor: actorRow(actor), notes, properties: diff.properties, fields: diff.fields, ...(saves.length && { saves }), ...moved },
           session
         )
-        if (touchedSomething || Object.keys(inc).length) await told({ kind: 'saved', slate: current, set, actor, source, notes, fields: diff.fields, session })
+        if (touchedSomething || Object.keys(inc).length) await told({ kind: 'saved', slate: current, set, actor, source, notes, fields: diff.fields, session, revision: next, at })
         await release(current, set, diff, slateId)
         return answer({ revision: next, saved: true, notes, fields: diff.fields, slate: current })
       }

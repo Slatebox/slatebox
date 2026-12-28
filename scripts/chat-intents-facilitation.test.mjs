@@ -20,7 +20,7 @@ const PHRASES = {
   "comments.add": ["comment on Pricing page: too long", "comment on \"Onboarding email\" — needs a CTA", "add a comment on the note Pricing page: check numbers", "comment: looks good"],
   "comments.list": ["show comments", "show me all the comments", "list comments", "what are the comments", "any comments?"],
   "comments.resolve": ["resolve all comments", "resolve the comments", "close all the comments", "resolve comments on Pricing page"],
-  "versions.list": ["show versions", "show version history", "list the earlier versions", "show me the history"],
+  "versions.list": ["show versions", "show version history", "list the earlier versions", "show me the history", "who moved what", "who changed what on this board", "show the changes", "show me the latest changes on the board"],
   "versions.restore": ["restore yesterday's version", "go back to the previous version", "revert to the last version", "roll back to this morning's version"],
   "slate.copy": ["make a copy", "make a copy of this slate", "duplicate this slate", "copy this slate as Plan B", "clone the slate"],
   "slate.delete": ["delete this slate", "Delete the slate.", "trash this slate", "remove this slate", "get rid of this slate"],

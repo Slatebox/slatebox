@@ -23,6 +23,12 @@ const KNOWN = [
   [/gemini/i, 'Gemini'],
 ]
 
+/** The program behind an agent's connection when it is one people know ("Claude"), else null: never the words somebody gave their own token. */
+export function agentBrand(tokenName) {
+  const text = typeof tokenName === 'string' ? tokenName.normalize('NFKC').slice(0, 200) : ''
+  return KNOWN.find(([pattern]) => pattern.test(text))?.[1] ?? null
+}
+
 /** The agent's name to show ("Le Chat" for mistral-mcp-client), a plain short name as given, or AGENT_MADE_FALLBACK. */
 export function agentMadeName(tokenName) {
   if (typeof tokenName !== 'string') return AGENT_MADE_FALLBACK

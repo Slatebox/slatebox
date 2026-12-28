@@ -7,6 +7,7 @@ import { classSlates } from '../classroom/outside-search-meteor.js'
 import { projectCan } from '../../imports/api/common/project-roles.mjs'
 import { slateSaveCore } from '../slate-save'
 import { createSlateVersions } from './core.mjs'
+import { boardChanges } from '../board-changes/meteor'
 import { emptiedFor } from './emptied-for.mjs'
 import { createVersionReader } from './erased.mjs'
 
@@ -26,6 +27,7 @@ export const toldOfEmptied = emptiedFor({
 
 export const slateVersions = createSlateVersions({
   readable: readableVersions,
+  boardChanges,
   emptiedFor: toldOfEmptied,
   snapshots: {
     find: (query, { skip, limit }) => raw().find(query, { sort: { created: -1 }, skip, limit }).toArray(),

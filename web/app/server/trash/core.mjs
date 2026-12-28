@@ -74,6 +74,7 @@ export function purgeSelectors(row) {
     { collection: 'slateSnapshots', selector: { slateId: row._id } },
     // who saved each change, with what changed: the slate's own content
     { collection: 'slateEvents', selector: { slateId: row._id } },
+    { collection: 'boardChanges', selector: { slateId: row._id } },
     // a workshop's live room (its _id is the share id; slateId the slate's)
     { collection: 'workshopRooms', selector: { slateId: row._id } },
     // a guest's receipt for the slate, chat cards waiting to land on it, its icon credits, old approval asks
