@@ -4,7 +4,8 @@
 // on the slate, and readable afterwards. Plans keep to the public limits (50 operations each).
 import { coloredByKind } from './by-kind.mjs'
 import { notePos } from 'slateboxjs/operations'
-import { labelSize, layoutDiagram, layoutMindMap, noteSize } from './layout.mjs'
+import { faultsOf, meetsBox, SIDE_HANDLE } from './faults.mjs'
+import { grow, labelSize, layoutMindMap, layoutWays, noteSize, spend, SPENT } from './layout.mjs'
 import { syncModelPlans } from './sync.mjs'
 import { boardOfChart } from './boards.mjs'
 import { BOARD_KINDS, DRAWN_KINDS } from './kinds.mjs'
@@ -292,8 +293,9 @@ export function drawingOf(model, base = NOTE_STYLE, { dress = base === NOTE_STYL
  * never a move). See sync.mjs.
  * options.arrange: a caller's own layout (draw-link/arrange.mjs): the drawing → what layoutDiagram returns, with
  * lineStyles (a line's place in the drawing → its style), or null to use this module's.
+ * options.budget: { work: 0, most? }, for a caller that wants to know what a clear drawing cost, or allow it less (layoutWays).
  */
-export function diagramPlans(model, { existingIds = [], existingConnectorIds = [], origin = { x: 0, y: 0 }, noteStyle: last, preset, sync = null, arrange = null, byKind = false } = {}) {
+export function diagramPlans(model, { existingIds = [], existingConnectorIds = [], origin = { x: 0, y: 0 }, noteStyle: last, preset, sync = null, arrange = null, byKind = false, budget = { work: 0 } } = {}) {
   // Sync: the diagram read back onto the slate it came from, changing only what it changed (sync.mjs).
   if (sync) return syncModelPlans(model, sync)
   if (byKind && !preset && !last) model = coloredByKind(model)
@@ -329,12 +331,15 @@ export function diagramPlans(model, { existingIds = [], existingConnectorIds = [
   const noteId = new Map(drawing.notes.map((note) => [note.name, idFor(note.name)]))
   const endId = (name) => noteId.get(name) ?? frameIds.get(name)
 
+  const frameOf = new Map()
+  for (const frame of drawing.frames) for (const member of frame.members) frameOf.set(member, frame.name)
   // A mind map is laid out around its root, on two sides (layoutMindMap); every other drawing in layers.
-  const layout = (!drawing.tree && arrange?.(drawing)) || (drawing.tree ? layoutMindMap({
+  const own = (!drawing.tree && arrange?.(drawing)) || (drawing.tree && layoutMindMap({
     nodes: drawing.notes.map((note) => ({ id: note.name, width: note.width, height: note.height })),
     children: drawing.tree.children,
     root: drawing.tree.root,
-  }) : layoutDiagram({
+  }))
+  const { layout, sides } = own ? { layout: own, sides: sideRoutes(drawing, own, frameOf) } : clearestLayout(drawing, {
     nodes: drawing.notes.map((note) => ({ id: note.name, width: note.width, height: note.height, order: note.order })),
     edges: drawing.lines.map((line) => ({ from: line.from, to: line.to, label: line.style.label || '' })),
     groups: drawing.frames.map((frame) => ({
@@ -342,12 +347,10 @@ export function diagramPlans(model, { existingIds = [], existingConnectorIds = [
     })),
     direction: drawing.direction,
     ...(drawing.kind === 'gantt' && { lowest: LOWEST - origin.y }),
-  }))
+  }, frameOf, budget)
   const round = (value) => Math.round(value)
   const operations = []
   // Frames first, outer ones before inner ones, so each is drawn behind what it holds.
-  const frameOf = new Map()
-  for (const frame of drawing.frames) for (const member of frame.members) frameOf.set(member, frame.name)
   const depths = new Map()
   const depth = (name) => {
     const chain = []
@@ -371,8 +374,8 @@ export function diagramPlans(model, { existingIds = [], existingConnectorIds = [
       text: frame.title ?? '',
       x: round(origin.x + box.x),
       y: round(origin.y + box.y),
-      width: round(Math.min(5000, box.width)),
-      height: round(Math.min(5000, box.height)),
+      width: round(Math.min(FRAME_MOST, box.width)),
+      height: round(Math.min(FRAME_MOST, box.height)),
       style: FRAME_STYLE,
     })
   }
@@ -405,7 +408,6 @@ export function diagramPlans(model, { existingIds = [], existingConnectorIds = [
   drawing.lines.forEach((line, index) => {
     if (layout.labelAt.has(index)) line.style = { ...line.style, labelPosition: Math.round(layout.labelAt.get(index) * 100) / 100 }
   })
-  const sides = sideRoutes(drawing, layout, frameOf)
   for (const [index, style] of layout.lineStyles ?? []) if (!sides.has(index)) drawing.lines[index].style = { ...drawing.lines[index].style, ...style }
   const routed = []
   // A mind map's own lines run from the side of an idea that faces its child to the child's facing side,
@@ -488,17 +490,89 @@ export function diagramPlans(model, { existingIds = [], existingConnectorIds = [
 // The canvas draws a line whose ends are pinned to the middle of a side as a cubic curve leaving and entering
 // along that side's outward normal, its handles 0.12 + 0.55 x curviness (0.3, the default) of the span, at
 // least 20 (slateboxjs svg.connectable geometry). sideRoutes samples the same curve.
-const SIDE_HANDLE = 0.12 + 0.55 * 0.3
+const FRAME_MOST = 5000 // a frame is drawn no wider or higher
 const SIDE_ROUTE_MARGIN = 8
+const SIDE_ROUTE_LEAST = 5 // when no side is clear by that much
+const SIDE_WORK = 4 // a note held against a curve, in checks of a straight line
+const CROSS_WORK = 2 // a line held against another line's curve
+const ANY_SIDE = ['right', 'left', 'bottom', 'top']
 const SIDE_NORMAL = { right: [1, 0], left: [-1, 0], bottom: [0, 1], top: [0, -1] }
+
+/**
+ * The layout and the lines' sides a drawing gets: the usual ones when nothing is wrong with them; else the ones with the
+ * fewest faults, the smaller drawing of two alike, and never one that has more of any fault than the usual ones. A
+ * diagram so large that looking for it would take long gets the usual ones.
+ */
+function clearestLayout(drawing, diagram, frameOf, budget) {
+  const sizes = new Map(drawing.notes.map((note) => [note.name, note]))
+  const holds = holdsIn(drawing, frameOf)
+  const round = Math.round
+  const labels = drawing.lines.filter((line) => line.style.label).length
+  const judged = (layout, careful, sides = sideRoutes(drawing, layout, frameOf, careful, budget)) => {
+    spend(budget, drawing.lines.length * (drawing.notes.length + drawing.frames.length) + (labels * labels) / 2)
+    budget.work += drawing.lines.length * (drawing.notes.length + drawing.frames.length)
+    const boxes = [
+      ...[...layout.nodes].map(([name, at]) => ({ name, x: round(at.x), y: round(at.y), width: sizes.get(name).width, height: sizes.get(name).height })),
+      ...drawing.frames.map((frame) => {
+        const box = layout.groups.get(frame.name)
+        return { name: frame.name, title: frame.title ?? '', x: round(box.x), y: round(box.y), width: round(Math.min(FRAME_MOST, box.width)), height: round(Math.min(FRAME_MOST, box.height)) }
+      }),
+    ]
+    const known = new Set(boxes.map((box) => box.name))
+    const lines = drawing.lines.map((line, index) => {
+      const side = sides.get(index)?.name
+      return { from: line.from, to: line.to, label: line.style.label, at: side ? 0.5 : round((layout.labelAt.get(index) ?? 0.5) * 100) / 100, side }
+    }).filter((line) => known.has(line.from) && known.has(line.to))
+    const faults = faultsOf({ boxes, lines, holds })
+    return { layout, sides, faults, all: faults.reduce((sum, n) => sum + n, 0), pairs: faults.at(-1), area: layout.width * layout.height }
+  }
+  let usual = null
+  let best = null
+  const ways = layoutWays(diagram, budget)
+  const first = ways.next().value
+  const asUsual = { layout: first, sides: sideRoutes(drawing, first, frameOf) }
+  const look = (layout) => {
+    // Room is worth a line off a note or a label, or two boxes apart, less so two lines drawn as one: a drawing much larger is not clearer.
+    const [times, more] = usual && usual.all > usual.pairs ? [1.5, 600] : [1.25, 250]
+    if (usual && ['width', 'height'].some((side) => layout[side] > Math.max(usual.layout[side] * times, usual.layout[side] + more))) return
+    for (const careful of usual ? [true] : [false, true]) {
+      if (careful && best === usual && layout === usual.layout && !usual.sides.size && !usual.pairs) continue // no line to route
+      const one = careful ? judged(layout, true) : judged(layout, false, asUsual.sides)
+      usual ??= one
+      const better = !best || one.all < best.all || (one.all === best.all && one.area < best.area)
+      if (better && one.faults.every((n, kind) => n <= usual.faults[kind])) best = one
+      if (!best.all) return
+    }
+  }
+  try {
+    look(first)
+    while (best.all) {
+      const { value, done } = ways.next()
+      if (done) break
+      look(value)
+    }
+  } catch (error) {
+    if (error !== SPENT) throw error
+    return asUsual
+  }
+  return best
+}
+
+/** Whether a frame is `name`, or holds it at any depth. */
+const holdsIn = (drawing, frameOf) => (outer, name) => {
+  if (outer === name || !drawing.frames.length) return outer === name
+  for (let at = name, hops = 0; at != null && hops <= drawing.frames.length + 1; at = frameOf.get(at), hops += 1) if (at === outer) return true
+  return false
+}
 
 /**
  * Lines drawn on top of each other: two lines between the same two ends, running opposite ways, where an end
  * may be a frame holding the other line's end (a note and the frame holding it share a middle line). The
  * one running back against the layout (up, or leftwards) is routed round one side of its notes, a side where
  * the curve meets no other note. Returns line index -> { name, points } (points: the sampled curve).
+ * careful: the whole curve is measured, not its points alone, and when the one finds no free side the other goes round.
  */
-function sideRoutes(drawing, layout, frameOf) {
+function sideRoutes(drawing, layout, frameOf, careful = false, budget = { work: 0 }) {
   const routes = new Map()
   const notes = new Map(drawing.notes.map((note) => [note.name, note]))
   const boxOf = (name) => {
@@ -508,14 +582,17 @@ function sideRoutes(drawing, layout, frameOf) {
     const note = notes.get(name)
     return at && note ? { x: at.x, y: at.y, width: note.width, height: note.height } : null
   }
-  const holds = (outer, name) => {
-    for (let at = name, hops = 0; at != null && hops <= drawing.frames.length + 1; at = frameOf.get(at), hops += 1) if (at === outer) return true
-    return false
-  }
+  const holds = holdsIn(drawing, frameOf)
   const meets = (a, b) => holds(a, b) || holds(b, a)
   const centre = (b) => [b.x + b.width / 2, b.y + b.height / 2]
+  const seen = new Set()
   const lines = drawing.lines.map((line, index) => ({ line, index, from: boxOf(line.from), to: boxOf(line.to) }))
     .filter((l) => l.from && l.to && l.line.from !== l.line.to)
+    // (a line repeating another is not drawn)
+    .filter((l) => {
+      const pair = `${l.line.from}\u0000${l.line.to}`
+      return !careful || (!seen.has(pair) && Boolean(seen.add(pair)))
+    })
   const names = [...drawing.notes.map((note) => note.name), ...drawing.frames.map((frame) => frame.name)]
   const back = (l) => {
     const [fx, fy] = centre(l.from)
@@ -545,23 +622,55 @@ function sideRoutes(drawing, layout, frameOf) {
     else if (route) context.chips.delete(l.index)
     if (route) routes.set(l.index, route)
   }
+  // (what is held against each other through the frames holding it costs more the deeper those lie)
+  const deep = careful ? 1 + Math.max(0, ...drawing.frames.map((frame) => { let n = 0; for (let at = frame.name; at != null && n <= drawing.frames.length; at = frameOf.get(at)) n += 1; return n })) : 0
   for (const a of lines) {
     if (routes.has(a.index)) continue
+    if (careful) spend(budget, lines.length * deep / 4)
     const b = lines.find((o) => o.index !== a.index && !routes.has(o.index) && meets(a.line.from, o.line.to) && meets(a.line.to, o.line.from))
     if (!b) continue
     // The one running back is routed; when both or neither run back, the one written later.
     const routedLine = back(a) !== back(b) ? (back(a) ? a : b) : (a.index > b.index ? a : b)
-    take(routedLine, sideRoute(routedLine, context))
+    if (!careful) {
+      take(routedLine, sideRoute(routedLine, context))
+      continue
+    }
+    const other = routedLine === a ? b : a
+    // Clear by the margin, or by a little less; when neither side has room for this one the other goes round, and
+    // last either of them by any side that is free. The way that crosses the fewest other lines is taken, the earlier of two alike.
+    const tries = [[routedLine, null], [other, null], [routedLine, ANY_SIDE], [other, ANY_SIDE]]
+      .flatMap(([line, only]) => (only ?? [null]).flatMap((side) => [SIDE_ROUTE_MARGIN, SIDE_ROUTE_LEAST]
+        .map((margin) => [line, { only: side && [side], margin, careful }])))
+    let chosen = null
+    const measured = new Set()
+    for (const [line, how] of tries) {
+      if (how.only && measured.has(`${line.index} ${how.only[0]}`)) continue
+      budget.work += names.length * SIDE_WORK
+      spend(budget, names.length * (SIDE_WORK + deep) + chips.size + lines.length * CROSS_WORK)
+      const route = sideRoute(line, context, how)
+      if (!route || measured.has(`${line.index} ${route.name}`)) continue
+      measured.add(`${line.index} ${route.name}`)
+      const most = chosen ? chosen.crossed : Infinity
+      const reach = reachOf(route.points)
+      let crossed = 0
+      for (let k = 0; k < lines.length && crossed < most; k += 1) {
+        const o = lines[k]
+        if (o !== a && o !== b && crosses(route.points, reach, routes.get(o.index)?.points ?? (o.straight ??= straight(o.from, o.to, centre)))) crossed += 1
+      }
+      if (!chosen || crossed < chosen.crossed) chosen = { line, route, crossed }
+      if (!crossed) break
+    }
+    if (chosen) take(chosen.line, chosen.route)
   }
   // A caller's own layout may ask for more of its lines to go round a side (draw-link/arrange.mjs), the sides it names.
   for (const [index, only] of layout.sides ?? []) {
     const l = lines.find((line) => line.index === index)
-    if (l && !routes.has(index)) take(l, sideRoute(l, context, only))
+    if (l && !routes.has(index)) take(l, sideRoute(l, context, { only }))
   }
   return routes
 }
 
-function sideRoute(l, { names, boxOf, holds, centre, titles, frameNames, chips, chipAt }, only = null) {
+function sideRoute(l, { names, boxOf, holds, centre, titles, frameNames, chips, chipAt }, { only = null, margin = SIDE_ROUTE_MARGIN, careful = false } = {}) {
   const [fx, fy] = centre(l.from)
   const [tx, ty] = centre(l.to)
   const upright = Math.abs(ty - fy) >= Math.abs(tx - fx)
@@ -591,11 +700,22 @@ function sideRoute(l, { names, boxOf, holds, centre, titles, frameNames, chips, 
       const u = 1 - t
       points.push([0, 1].map((i) => u * u * u * p1[i] + 3 * u * u * t * c1[i] + 3 * u * t * t * c2[i] + t * t * t * p2[i]))
     }
-    const m = SIDE_ROUTE_MARGIN
+    const m = margin
+    // Only what lies near the curve can be in its way.
+    const reach = reachOf(points)
+    const near = (b) => b.x - m <= reach[2] && b.x + b.width + m >= reach[0] && b.y - m <= reach[3] && b.y + b.height + m >= reach[1]
+    const close = obstacles.filter(near)
     const off = (x, y, b, by) => x < b.x - by || x > b.x + b.width + by || y < b.y - by || y > b.y + b.height + by
     // Clear of every other note and frame, and of every frame title but the ends' own.
-    const titlesInWay = titles.filter((t) => !ends.includes(t.name)).map((t) => t.box)
-    if (!points.every(([x, y]) => obstacles.every((b) => off(x, y, b, m)) && titlesInWay.every((b) => off(x, y, b, 0)))) continue
+    const titlesInWay = titles.filter((t) => !ends.includes(t.name) && near(t.box)).map((t) => t.box)
+    if (!points.every(([x, y]) => close.every((b) => off(x, y, b, m)) && titlesInWay.every((b) => off(x, y, b, 0)))) continue
+    if (careful) {
+      // Between the points too; nor back across its own notes, nor over another line's label.
+      const path = points.map(([x, y]) => ({ x, y }))
+      const labels = [...chips].filter(([index, box]) => index !== l.index && near(box)).map(([, box]) => box)
+      const inTheWay = [...close.map((b) => grow(b, m)), ...titlesInWay, ...labels, grow(l.from, -1), grow(l.to, -1)]
+      if (inTheWay.some((b) => meetsBox(path, b))) continue
+    }
     // The label, halfway along the curve, clear of notes, titles, frames holding neither end, and other labels.
     let chip = null
     if (l.line.style?.label) {
@@ -609,6 +729,38 @@ function sideRoute(l, { names, boxOf, holds, centre, titles, frameNames, chips, 
     return { name, points, chip }
   }
   return null
+}
+
+const reachOf = (points) => {
+  const reach = [Infinity, Infinity, -Infinity, -Infinity]
+  for (const [x, y] of points) {
+    if (x < reach[0]) reach[0] = x
+    if (y < reach[1]) reach[1] = y
+    if (x > reach[2]) reach[2] = x
+    if (y > reach[3]) reach[3] = y
+  }
+  return reach
+}
+
+/** Whether a line, as points along it (reach: reachOf them), crosses another. */
+function crosses(one, reach, other) {
+  for (let k = 1; k < other.length; k += 1) {
+    const [cx, cy] = other[k - 1]
+    const [dx, dy] = other[k]
+    if (Math.max(cx, dx) < reach[0] || Math.min(cx, dx) > reach[2] || Math.max(cy, dy) < reach[1] || Math.min(cy, dy) > reach[3]) continue
+    // The side of the other's stretch each point lies on; only where that changes can the two cross.
+    let was = Math.sign((dx - cx) * (one[0][1] - cy) - (dy - cy) * (one[0][0] - cx))
+    for (let i = 1; i < one.length; i += 1) {
+      const [bx, by] = one[i]
+      const now = Math.sign((dx - cx) * (by - cy) - (dy - cy) * (bx - cx))
+      if (now !== was) {
+        const [ax, ay] = one[i - 1]
+        if (Math.sign((bx - ax) * (cy - ay) - (by - ay) * (cx - ax)) !== Math.sign((bx - ax) * (dy - ay) - (by - ay) * (dx - ax))) return true
+      }
+      was = now
+    }
+  }
+  return false
 }
 
 const straightExit = (b, from, to) => {

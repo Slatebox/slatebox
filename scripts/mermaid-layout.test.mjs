@@ -131,6 +131,21 @@ const HARD = {
   server -->|"response"| client
   server -->|"query"| db[("Database")]
   db -->|"rows"| server`,
+  'three notes, two labels side by side': `flowchart LR
+  n2 -->|"label 0"| n3
+  n0 -->|"label 1"| n3
+  n2 --> n0`,
+  'a line back that curves past a note\'s corner': `flowchart BT
+  n4 -->|"label 0"| n2
+  n5 --> n7
+  n7 -->|"label 2"| n2
+  n2 --> n7
+  n6 --> n7
+  n0 -->|"label 5"| n2
+  n1 --> n3
+  n4 -->|"label 7"| n1
+  n2 --> n4
+  n8 -->|"label 9"| n7`,
   'a crossing in the middle': `flowchart TD
   a --> c & d
   b --> c & d
@@ -285,6 +300,142 @@ test('a mind map with one branch keeps it on the right; a large and deep one sta
 test('frame titles sit top left, so lines into a frame pass beside them', () => {
   assert.equal(FRAME_STYLE.textXAlign, 'left')
   assert.equal(FRAME_STYLE.textYAlign, 'top')
+})
+
+test('a small diagram stays small when its labels meet', () => {
+  const boxes = [...clean('two labels', HARD['three notes, two labels side by side']).boxes.values()]
+  const wide = Math.max(...boxes.map((b) => b.x + b.width)) - Math.min(...boxes.map((b) => b.x))
+  assert.ok(wide < 1000, `${wide} wide`)
+})
+
+test('two lines running opposite ways between two notes: one goes round when there is a free way for either', () => {
+  const drawn = clean('there and back', `flowchart RL
+  n2 --> n3
+  n2 -->|"label 1"| n1
+  n1 --> n2
+  n0 --> n4`)
+  const pair = drawn.lines.filter((l) => drawn.lines.some((o) => o.from === l.to && o.to === l.from))
+  assert.equal(pair.length, 2)
+  assert.equal(pair.filter((l) => l.fromEnd).length, 1)
+})
+
+test('the one that goes round takes the side where it crosses no other line', () => {
+  const drawn = clean('a free side', `flowchart RL
+  n3 --> n4
+  n3 -->|"label 1"| n5
+  n4 -->|"label 3"| n0
+  n2 -->|"label 4"| n4
+  n4 --> n3`)
+  assert.deepEqual(drawn.lines.filter((l) => l.fromEnd).map((l) => l.fromEnd), ['right'])
+})
+
+test('a clearer drawing is taken only when no kind of fault grows, and it is not much larger', () => {
+  const size = ({ drawn }) => `${drawn.bounds.width} x ${drawn.bounds.height}`
+  // Another way has one line through a frame for the one across a title: not better.
+  const titled = draw(`flowchart LR
+  subgraph f0["Phase 0"]
+    n0
+    n1
+  end
+  subgraph f1["Phase 1"]
+    n2
+    n3
+  end
+  subgraph f2["Phase 2"]
+    n4
+    n5
+    n6
+  end
+  n2 -->|"yes"| n5
+  n1 --> n5
+  n1 --> n4
+  n7 --> n0
+  n0 --> n2
+  n0 --> n4
+  n5 -->|"yes"| n0
+  n6 --> n2`)
+  assert.deepEqual(problems(titled), ['the line "n1" to "n5" crosses the title of "Phase 2"'])
+  // Two lines are drawn apart, in a drawing of nearly the same size.
+  assert.equal(size(clean('not much larger', `flowchart LR
+  n4 --> n0
+  n2 -->|"label 1"| n6
+  n0 --> n4
+  n6 --> n0
+  n4 --> n1`)), '630 x 356')
+  // Labels that meet go to a place that is free, before the notes are moved.
+  assert.equal(size(clean('a free place for a label', `flowchart RL
+  n0 -->|"label 0"| n4
+  n0 -->|"label 1"| n1
+  n5 -->|"asks for a review"| n2
+  n5 -->|"yes"| n1
+  n1 -->|"label 4"| n0
+  n0 -->|"no"| n2`)), '590 x 404')
+})
+
+test('a frame is judged as it is drawn, at most 5,000 wide: nothing it holds sticks out of it', () => {
+  clean('a wide frame', `flowchart TD
+  subgraph F0["Phase 0"]
+    k0
+    k1
+    subgraph F1["Phase 1"]
+      k2
+      k3
+      k4
+    end
+  end
+  k4 --> k1
+  k5 --> k1
+  k8 -->|"yes"| k3
+  k7 -->|"yes"| k2
+  k5 --> k4
+  k8 --> k1
+  k6 -->|"yes"| k1
+  k1 --> k0`)
+  // Here a way with fewer lines through frames has one frame out of the other: not taken.
+  const nested = draw(`flowchart TD
+  subgraph f0["Phase 0"]
+    n0
+    subgraph f1["Phase 1"]
+      n1
+    end
+    subgraph f2["Phase 2"]
+      n2
+      n3
+      n4
+    end
+    subgraph f3["Phase 3"]
+      n5
+    end
+  end
+  n7 --> n6
+  n1 -->|"yes"| n10
+  n12 --> n4
+  n13 --> n3
+  n13 --> n2
+  n2 -->|"yes"| n6
+  n0 --> n8
+  n7 --> n5
+  n9 --> n13
+  n8 --> n7
+  n1 -->|"yes"| n2
+  n9 --> n6
+  n7 -->|"yes"| n3
+  n5 --> n13
+  n0 -->|"yes"| n2`)
+  assert.deepEqual(problems(nested).filter((problem) => problem.endsWith('overlap')), [])
+})
+
+test('the one that goes round keeps off other labels and off its own two notes', () => {
+  assert.deepEqual(routes(clean('off a label', `flowchart RL
+  n1 --> n3
+  n2 -->|"label 1"| n3
+  n3 -->|"label 2"| n1
+  n1 --> n0`)), ['n1->n3 top/top'])
+  assert.deepEqual(routes(clean('off its own notes', `flowchart BT
+  n4 --> n0
+  n3 --> n1
+  n1 --> n4
+  n4 --> n1`)), ['n1->n4 right/right'])
 })
 
 test('600 random flowcharts in every direction, sparse and dense, with and without labels: all clear', () => {

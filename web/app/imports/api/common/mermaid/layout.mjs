@@ -34,7 +34,22 @@ const ROUNDS = 40 // rounds of moving notes out of the way
 const PUSH_MAX = 900 // the furthest one move takes a note
 // Where a label may sit along its line (labelPosition), tried in turn when the middle is taken.
 const LABEL_PLACES = [0.35, 0.65, 0.25, 0.75, 0.2, 0.8]
+const LABEL_KINDS = new Set(['label', 'labels', 'own-label'])
 const WORK = 4_000_000 // checks the rounds may spend, so a huge diagram stays quick
+const MORE_WORK = 80_000 // what is spent on a drawing before other ways to lay it out end
+const CLEARING = 5_000_000 // all that looking for a clearer drawing may cost; no diagram small enough to read comes near it
+/** Thrown once that is spent: the diagram is drawn the usual way, whole. */
+export const SPENT = Symbol('spent')
+/** Counts work done to find a clearer drawing (one line held against one box is 1), before it is done. */
+export function spend(budget, work) {
+  const all = (budget.clearing ?? 0) + work
+  if (all > (budget.most ?? CLEARING)) throw SPENT
+  budget.clearing = all
+}
+// Other ways to lay a diagram out, tried while its drawing has a fault (layoutWays). room: how much further apart
+// notes start in a layer. free: a label takes a place that is free, not just the next one.
+const FIRST_WAY = { room: 0, free: false }
+const OTHER_WAYS = [{ room: 0, free: true }, { room: 40, free: true }, { room: 90, free: true }, { room: 160, free: true }]
 const TOP = Symbol('top')
 
 const WIDE = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦\u{1f300}-\u{1faff}]/u
@@ -112,7 +127,31 @@ export function noteSize(text, shape = 'rectangle', letters = 20) {
  * lowest: a plan's lowest place for a note (from the drawing's top edge): one that goes further down is refused once it is
  * first measured, before anything is moved aside.
  */
-export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'TB', lowest = Infinity }) {
+export function layoutDiagram(diagram) {
+  return layoutWays(diagram).next().value
+}
+
+/** The diagram laid out in one way after another, for a caller that looks for the clearest: the usual one first, then
+ * the clearest round on the way to it, then roomier ones, while there is work left to spend. budget.work: what was
+ * spent, the caller's own work on each way included. Throws SPENT when looking for a clearer one has cost too much. */
+export function* layoutWays(diagram, budget = { work: 0 }) {
+  const usual = layOut(diagram, FIRST_WAY, budget, WORK)
+  yield usual.last
+  const clearest = usual.clearest()
+  if (clearest !== usual.last) yield clearest
+  for (const way of OTHER_WAYS) {
+    if (budget.work >= MORE_WORK) return
+    let other
+    try { other = layOut(diagram, way, budget, MORE_WORK) } catch (error) {
+      if (error === SPENT) throw error
+      continue // a roomier way may not fit; the usual one did
+    }
+    yield other.clearest()
+  }
+}
+
+function layOut({ nodes, edges, groups: given = [], direction = 'TB', lowest = Infinity }, { room, free }, budget, most) {
+  const gapCross = GAP_CROSS + room
   const labelled = once(labelSize)
   const titled = once(titleSize)
   const size = new Map(nodes.map((n) => [n.id, { width: n.width, height: n.height }]))
@@ -254,7 +293,7 @@ export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'T
       const row = []
       let span = 0
       for (const id of layer) {
-        const add = crossOf(block, id) + (row.length ? GAP_CROSS : 0)
+        const add = crossOf(block, id) + (row.length ? gapCross : 0)
         if (!joined.has(id) && row.length && span + add > rowMax) {
           loose.push(id)
           continue
@@ -267,7 +306,7 @@ export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'T
     let row = []
     let span = 0
     for (const id of loose) {
-      const add = crossOf(block, id) + (row.length ? GAP_CROSS : 0)
+      const add = crossOf(block, id) + (row.length ? gapCross : 0)
       if (row.length && span + add > rowMax) {
         block.layers.push(row)
         row = []
@@ -278,13 +317,13 @@ export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'T
     }
     if (row.length) block.layers.push(row)
     block.extraGap = block.layers.map(() => 0)
-    const spans = block.layers.map((layer) => layer.reduce((s, id) => s + crossOf(block, id), 0) + GAP_CROSS * (layer.length - 1))
+    const spans = block.layers.map((layer) => layer.reduce((s, id) => s + crossOf(block, id), 0) + gapCross * (layer.length - 1))
     const widest = Math.max(0, ...spans)
     block.layers.forEach((layer, i) => {
       let at = (widest - spans[i]) / 2
       for (const id of layer) {
         block.cross.set(id, at)
-        at += crossOf(block, id) + GAP_CROSS
+        at += crossOf(block, id) + gapCross
       }
     })
     straighten(block)
@@ -316,15 +355,15 @@ export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'T
           const near = (l ? (down ? l.before : l.after) : []).filter((o) => Math.abs(layerAt.get(o) - i) === 1)
           return near.length ? near.reduce((sum, o) => sum + centre(o), 0) / near.length - crossOf(block, id) / 2 : block.cross.get(id)
         })
-        placeInOrder(layer, wanted, (id) => crossOf(block, id) + GAP_CROSS).forEach((x, k) => block.cross.set(layer[k], x))
+        placeInOrder(layer, wanted, (id) => crossOf(block, id) + gapCross).forEach((x, k) => block.cross.set(layer[k], x))
       }
     }
   }
-  // Members of a layer keep their order and at least GAP_CROSS apart, also after a frame grows.
+  // Members of a layer keep their order and at least gapCross apart, also after a frame grows.
   function spread(block) {
     for (const layer of block.layers)
       for (let k = 1; k < layer.length; k += 1) {
-        const least = block.cross.get(layer[k - 1]) + crossOf(block, layer[k - 1]) + GAP_CROSS
+        const least = block.cross.get(layer[k - 1]) + crossOf(block, layer[k - 1]) + gapCross
         if (block.cross.get(layer[k]) < least) block.cross.set(layer[k], least)
       }
   }
@@ -351,7 +390,7 @@ export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'T
       }
       const dx = Math.abs(centreAcross(second) - centreAcross(first))
       if (dx < 1) continue
-      const need = (id, t) => (dx * (t / 2)) / Math.max(1, crossOf(block, id) / 2 + GAP_CROSS / 2 - CLEAR)
+      const need = (id, t) => (dx * (t / 2)) / Math.max(1, crossOf(block, id) / 2 + gapCross / 2 - CLEAR)
       const span = Math.max(need(first, thickness[i]), need(second, thickness[i + 1]))
       gaps[i] = Math.max(gaps[i], Math.min(4000, span - thickness[i] / 2 - thickness[i + 1] / 2))
     }
@@ -391,13 +430,13 @@ export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'T
     for (const id of block.members) {
       const { width, height } = sizeOf(id)
       if (x > 0 && x + width > INNER_MAX_WIDTH) {
-        y += rowHeight + GAP_CROSS
+        y += rowHeight + gapCross
         x = 0
         rowHeight = 0
       }
       at.set(id, { x, y })
-      x += width + GAP_CROSS
-      widthUsed = Math.max(widthUsed, x - GAP_CROSS)
+      x += width + gapCross
+      widthUsed = Math.max(widthUsed, x - gapCross)
       rowHeight = Math.max(rowHeight, height)
     }
     const heightUsed = y + rowHeight
@@ -486,12 +525,16 @@ export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'T
     drawnLines.push({ ...e, index, ends, holders, behind, at: 0.5, tried: 0 })
   })
   const everything = [...size.keys(), ...groupById.keys()]
-  let work = 0
 
+  // (the usual way's own rounds are not part of the search for a clearer one)
+  const labels = drawnLines.filter((line) => line.label).length
+  let counted = most !== WORK
   function findProblems(drawn) {
+    if (counted) spend(budget, drawnLines.length * everything.length + (labels * labels) / 2)
     const found = []
     const chips = []
     const boxOf = (id) => drawn.boxes.get(id)
+    const boxes = everything.map(boxOf)
     for (const line of drawnLines) {
       const a = boxOf(line.from)
       const b = boxOf(line.to)
@@ -503,13 +546,20 @@ export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'T
         const mid = { x: p.x + (q.x - p.x) * line.at, y: p.y + (q.y - p.y) * line.at }
         chip = { x: mid.x - s.width / 2, y: mid.y - s.height / 2, width: s.width, height: s.height }
         // Another line's label in the same place.
-        for (const other of chips) if (overlaps(chip, grow(other.chip, LABELS_APART))) found.push({ id: null, kind: 'labels', chip, line })
+        for (const other of chips) if (overlaps(chip, grow(other.chip, LABELS_APART))) found.push({ id: null, kind: 'labels', chip, line, other: other.line })
         chips.push({ chip, line })
       }
-      for (const id of everything) {
-        work += 1
+      budget.work += everything.length
+      // Only what lies near the line or its label can be in their way.
+      const left = Math.min(seg.x, chip?.x ?? Infinity) - CLEAR
+      const top = Math.min(seg.y, chip?.y ?? Infinity) - CLEAR
+      const right = Math.max(seg.x + seg.width, chip ? chip.x + chip.width : -Infinity) + CLEAR
+      const bottom = Math.max(seg.y + seg.height, chip ? chip.y + chip.height : -Infinity) + CLEAR
+      for (let k = 0; k < boxes.length; k += 1) {
+        const box = boxes[k]
+        if (box.x > right || box.y > bottom || box.x + box.width < left || box.y + box.height < top) continue
+        const id = everything[k]
         if (line.ends.has(id) || line.behind.has(id)) continue
-        const box = boxOf(id)
         const frame = groupById.has(id)
         const held = line.holders.has(id)
         if (!held) {
@@ -534,6 +584,18 @@ export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'T
       }
     }
     return found
+  }
+
+  /** A place along `line` where its label meets no note, no title and no other label, if there is one. */
+  function freePlace(drawn, line) {
+    if (budget.work >= most) return undefined
+    const was = line.at
+    const place = [0.5, ...LABEL_PLACES].find((at) => {
+      line.at = at
+      return !findProblems(drawn).some((p) => LABEL_KINDS.has(p.kind) && (p.line === line || p.other === line))
+    })
+    line.at = was
+    return place
   }
 
   /** Move `id` aside in its own layer, with the members beyond it on that side. */
@@ -596,8 +658,10 @@ export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'T
   const swapped = new Set()
   let drawn = measure()
   checkHeight()
-  for (let round = 0; round < ROUNDS && work < WORK; round += 1) {
+  let best = null // the clearest round so far
+  for (let round = 0; round < ROUNDS && budget.work < most; round += 1) {
     const found = findProblems(drawn)
+    if (!best || found.length < best.left) best = { left: found.length, drawn, places: drawnLines.map((line) => line.at) }
     if (!found.length) break
     const moved = new Set()
     for (const problem of found) {
@@ -605,7 +669,7 @@ export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'T
       if ((problem.kind === 'label' || problem.kind === 'labels' || problem.kind === 'own-label') && !moved.has(`label:${problem.line.index}`)) {
         const line = problem.line
         if (line.tried < LABEL_PLACES.length) {
-          line.at = LABEL_PLACES[line.tried]
+          line.at = (free ? freePlace(drawn, line) : undefined) ?? LABEL_PLACES[line.tried]
           line.tried += 1
           moved.add(`label:${line.index}`)
           continue
@@ -678,7 +742,7 @@ export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'T
           if (Math.abs(lineAt - first) > Math.abs(lineAt - last)) row.unshift(problem.id)
           else row.push(problem.id)
           const wanted = row.map((id) => block.cross.get(id)).sort((a, b) => a - b)
-          placeInOrder(row, wanted, (id) => crossOf(block, id) + GAP_CROSS).forEach((x, k) => block.cross.set(row[k], x))
+          placeInOrder(row, wanted, (id) => crossOf(block, id) + gapCross).forEach((x, k) => block.cross.set(row[k], x))
           sideOf.delete(problem.id)
           moved.add(problem.id)
           continue
@@ -691,7 +755,7 @@ export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'T
           row.splice(from <= at ? at + 1 : at, 0, problem.id)
           const wanted = row.map((id) => block.cross.get(id))
           wanted.sort((a, b) => a - b)
-          placeInOrder(row, wanted, (id) => crossOf(block, id) + GAP_CROSS).forEach((x, k) => block.cross.set(row[k], x))
+          placeInOrder(row, wanted, (id) => crossOf(block, id) + gapCross).forEach((x, k) => block.cross.set(row[k], x))
           straighten(block)
           moved.add(problem.id)
           continue
@@ -741,8 +805,13 @@ export function layoutDiagram({ nodes, edges, groups: given = [], direction = 'T
   checkHeight()
 
   // Where each line's label sits, by the line's place in `edges`, when not the middle.
-  const labelAt = new Map(drawnLines.filter((l) => l.label && l.at !== 0.5).map((l) => [l.index, l.at]))
-  return { nodes: drawn.nodes, groups: drawn.groups, width: drawn.width, height: drawn.height, labelAt }
+  const laid = (from, places) => ({
+    nodes: from.nodes, groups: from.groups, width: from.width, height: from.height,
+    labelAt: new Map(drawnLines.map((l, k) => [l, places[k]]).filter(([l, at]) => l.label && at !== 0.5).map(([l, at]) => [l.index, at])),
+  })
+  const last = laid(drawn, drawnLines.map((line) => line.at))
+  counted = true
+  return { last, clearest: () => (best && best.left < findProblems(drawn).length ? laid(best.drawn, best.places) : last) }
 }
 
 // ─── Mind maps ─────────────────────────────────────────────────────────────────────────
@@ -875,9 +944,9 @@ export function layoutMindMap({ nodes, children, root }) {
 }
 
 // ─── Geometry ──────────────────────────────────────────────────────────────────────────
-const grow = (b, by) => ({ x: b.x - by, y: b.y - by, width: b.width + by * 2, height: b.height + by * 2 })
+export const grow = (b, by) => ({ x: b.x - by, y: b.y - by, width: b.width + by * 2, height: b.height + by * 2 })
 const overlaps = (a, b) => a.x <= b.x + b.width && b.x <= a.x + a.width && a.y <= b.y + b.height && b.y <= a.y + a.height
-const titleBox = (frame, title) => ({ x: frame.x, y: frame.y, width: Math.min(frame.width, title.width), height: title.height })
+export const titleBox = (frame, title) => ({ x: frame.x, y: frame.y, width: Math.min(frame.width, title.width), height: title.height })
 function exitPoint(box, p, q) {
   const dx = q.x - p.x
   const dy = q.y - p.y
@@ -889,12 +958,14 @@ function exitPoint(box, p, q) {
   return { x: p.x + dx * t, y: p.y + dy * t }
 }
 /** The drawn line between two boxes: from border to border, aimed centre to centre. */
-function segment(a, b) {
+export function segment(a, b) {
   const ca = { x: a.x + a.width / 2, y: a.y + a.height / 2 }
   const cb = { x: b.x + b.width / 2, y: b.y + b.height / 2 }
   return [exitPoint(a, ca, cb), exitPoint(b, cb, ca)]
 }
-function segmentHitsBox(p, q, box) {
+export function segmentHitsBox(p, q, box) {
+  if ((p.x < box.x && q.x < box.x) || (p.y < box.y && q.y < box.y)) return false
+  if ((p.x > box.x + box.width && q.x > box.x + box.width) || (p.y > box.y + box.height && q.y > box.y + box.height)) return false
   let t0 = 0
   let t1 = 1
   const dx = q.x - p.x

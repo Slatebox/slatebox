@@ -1,7 +1,7 @@
 // Made by scripts/draw-page.mjs (that script says what these are). Do not edit by hand: node scripts/draw-page.mjs --write
 export const DRAW_FILES = Object.freeze({
-  'page': '/draw-link/page.7bba484c38.js',
-  'layout': '/draw-link/layout.81499344d9.js',
+  'page': '/draw-link/page.d2467bd01f.js',
+  'layout': '/draw-link/layout.94d80bb087.js',
   'code': '/draw-link/code.a8802747fb.js',
 })
 /** Each source and a hash of it: the check (scripts/draw-page.mjs) compares them. */
@@ -37,14 +37,16 @@ export const DRAW_SOURCES = Object.freeze({
   'imports/api/common/growth.mjs': '070abf18901a',
   'imports/api/common/kept-text.mjs': '642b1a8bc33d',
   'imports/api/common/mermaid/boards.mjs': '0d91baae7938',
+  'imports/api/common/mermaid/by-kind.mjs': '49e4ecd40269',
   'imports/api/common/mermaid/canonical.mjs': '019c590e2c7c',
   'imports/api/common/mermaid/errors.mjs': '4372e1e43f0d',
   'imports/api/common/mermaid/export-kinds.mjs': 'd6345b2e9161',
   'imports/api/common/mermaid/export.mjs': '4079688673df',
+  'imports/api/common/mermaid/faults.mjs': 'fd18e1bae927',
   'imports/api/common/mermaid/kinds.mjs': '9cca5a85ea10',
-  'imports/api/common/mermaid/layout.mjs': '12defe8a01d4',
+  'imports/api/common/mermaid/layout.mjs': 'e2eb7b4db312',
   'imports/api/common/mermaid/parse.mjs': '93c47b06850f',
-  'imports/api/common/mermaid/plan.mjs': 'ed04d4fd385a',
+  'imports/api/common/mermaid/plan.mjs': '6d4fa4ba476a',
   'imports/api/common/mermaid/sync.mjs': 'e9754eee89e3',
   'imports/api/common/mermaid/text-scan.mjs': '34afe45233bb',
   'imports/api/common/mermaid/text.mjs': '1f37cf671ff1',
