@@ -68,12 +68,12 @@ import {
   findPresentationViewpointElements,
   withPresentationTimeout,
 } from './presentations/presentationRuntime.mjs'
-import { completeDeck, isTrivialLayout, planFailureReason, presentedDeck, publishOffer, refineGlow, workshopDeck } from './presentations/presentationPlan.mjs'
+import { changedByHand, completeDeck, isTrivialLayout, planFailureReason, playedSteps, presentedDeck, publishOffer, refineGlow, workshopDeck } from './presentations/presentationPlan.mjs'
 import { planArrival } from './presentations/presentationSteps.mjs'
 import { carryImages, composeDeck, pictureSlots, remixDirection } from './presentations/presentationCompose.mjs'
 import { pushInDeckRecord } from './presentations/presentationPushIns.mjs'
 import { replaceInOwnStep } from '../../api/client/replaceSlate.mjs'
-import { hasStyleOriginal, isBakedDeck, ownLayout, ownNotesOf, playableDeck, playsLook, playsWornStyle, revertToOriginal, revertedPresentation, wearStyle } from './presentations/presentationBake.mjs'
+import { hasStyleOriginal, isBakedDeck, ownLayout, ownNotesOf, playableDeck, playsLook, playsWornStyle, revertToOriginal, revertedPresentation, wearStyle, withOwnSteps } from './presentations/presentationBake.mjs'
 import { layoutOfNodes, wordless } from '../../api/common/slate-layout-core.mjs'
 import { carried, isHiddenLine, withoutMarks } from '../../api/common/hidden-lines.mjs'
 import { keptByHand } from '../../api/common/refinement-words.mjs'
@@ -126,7 +126,7 @@ const CHANGED = 'This presentation was changed in the meantime.'
 const REVERTED_WITHOUT = 'The original is back, but some of its lines are missing. Look through your steps.'
 const changedMeanwhile = (error) => error?.error === 'presentation-changed'
 // A deck with its look (an art direction and a style) is composed from the slate as it is now:
-// its steps are the viewpoints played, its look what the live canvas draws. → { viewpoints, look }
+// its steps are the viewpoints played (somebody's own, when they changed them), its look what the live canvas draws. → { viewpoints, look }
 // or null for a deck without a look.
 function styledDeck(saved, layout) {
   // A style the slate wears: its deck is the camera over the slate's own notes and art.
@@ -134,7 +134,7 @@ function styledDeck(saved, layout) {
   if (!saved?.direction?.steps || !layout) return null
   try {
     const deck = composeDeck(layout, saved.direction, { style: saved.style || saved.direction.style })
-    return { viewpoints: deck.steps, look: { direction: saved.direction, style: deck.style } }
+    return { viewpoints: playedSteps(saved, deck.steps, layout), look: { direction: saved.direction, style: deck.style } }
   } catch (error) {
     console.error('The styled deck could not be composed:', error)
     return null
@@ -920,6 +920,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   // cards, captions and art as real notes), as one step of this person's undo; the deck is the
   // camera over it. Present never draws a look the slate does not have. → the worn { slate, deck }.
   // (keepHand: worn again where nobody chose a style, a picture changed: presentationBake.mjs wearStyle)
+  // The steps on the page, and what somebody changed of them, as the kept row has both.
+  const handmade = () => ({ viewpoints: curPresentation.viewpoints, viewpointsManuallyChanged: manualViewpointChanges })
   const wearOnSlate = async (direction, styleRef, { keepHand = false } = {}) => {
     const engine = slate?.v2 ?? slate
     const current = slateCopy(slate)
@@ -929,6 +931,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     const presentation = look ? { style: look.style ?? null, direction: look.direction ?? null, deck: look.deck ?? null } : null
     const hidden = hiddenNotes(slate)
     const worn = wearStyle(current, styleRef, { direction, name: slate.options.name, presentation, hidden, keepHand })
+    // (nobody chose a style: the steps somebody changed stay theirs)
+    if (keepHand) worn.deck = withOwnSteps({ ...handmade(), deck: worn.deck }).deck
     // The room and the save path take the styled slate (as an undo's replacement is sent).
     const snapshot = await replaceInOwnStep(engine, worn.slate, 'style')
     setCurPresentation((prev) => ({ ...prev, slateJSON: hidden.size ? stageCopy(slate) : snapshot, deckLook: { deck: worn.deck, direction: worn.direction, style: worn.deck.style }, viewpoints: worn.deck.steps }))
@@ -1127,8 +1131,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         const worn = await wearOnSlate(result.direction, dressed, { keepHand: true })
         if (worn) await Meteor.callAsync(CONSTANTS.methods.presentations.update, { presentationId, marks: marked.current, style: worn.deck.style, deck: worn.deck, direction: worn.direction, original: worn.original })
       } else if (result?.direction && look) {
-        const deck = composeDeck(curPresentation.presentationData, result.direction, { style: look.style })
-        setCurPresentation((prev) => ({ ...prev, deckLook: { direction: result.direction, style: deck.style }, viewpoints: deck.steps }))
+        const played = styledDeck({ ...handmade(), direction: result.direction, style: look.style }, curPresentation.presentationData)
+        if (played) setCurPresentation((prev) => ({ ...prev, deckLook: played.look, viewpoints: played.viewpoints }))
       }
     } catch (err) {
       if (changedMeanwhile(err)) { setMeanwhile({ at: 'page' }); return }
@@ -1287,6 +1291,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       setCurPresentation((prev) => ({
         ...prev,
         viewpoints: updateData.viewpoints,
+        // (a worn style's deck is what plays: it takes the change too)
+        ...(isBakedDeck(prev.deckLook?.deck) && { deckLook: { ...prev.deckLook, deck: withOwnSteps({ deck: prev.deckLook.deck, viewpoints: updateData.viewpoints, viewpointsManuallyChanged }).deck } }),
       }))
       setManualViewpointChanges(viewpointsManuallyChanged)
     }
@@ -2502,6 +2508,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
         onRefine={handleStyleRefine}
         onRemix={handleRemix}
         busy={planning || Boolean(curPresentation.isAnalyzing) || pictureBusy}
+        ownSteps={changedByHand({ viewpointsManuallyChanged: manualViewpointChanges })}
         pictures={deckPictures}
         noPictures={picturesNeedHttpsHere() ? 'Pictures need an https address on this server.' : ''}
         onPicture={presentationId ? handlePicture : null}

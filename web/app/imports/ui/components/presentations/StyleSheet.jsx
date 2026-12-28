@@ -28,7 +28,7 @@ export const REFINE_PILLS = [
  * keeps an original: `canRevert`), and the chat refines the deck with Slatebox (`onRefine`, the
  * planner's conversation). Present plays exactly what the slate wears.
  */
-export default function StyleSheet({ anchorEl, onClose, current, onPick, onRevert = null, canRevert = false, onRefine, onRemix, busy = false, pictures = [], onPicture = null, noPictures = '' }) {
+export default function StyleSheet({ anchorEl, onClose, current, onPick, onRevert = null, canRevert = false, onRefine, onRemix, busy = false, ownSteps = false, pictures = [], onPicture = null, noPictures = '' }) {
   const [text, setText] = useState('')
   const send = (ask) => {
     const said = String(ask || '').trim()
@@ -62,6 +62,7 @@ export default function StyleSheet({ anchorEl, onClose, current, onPick, onRever
           )}
         </Box>
       </Box>
+      {ownSteps && <Typography variant="body2" data-style-own-steps sx={{ mx: 0.5, mb: 1.25 }}>You changed the steps of this presentation. A new style makes the steps again and replaces yours.</Typography>}
       <Box role="radiogroup" aria-label="Slate style" sx={{ display: 'flex', gap: 1.25, overflowX: 'auto', pb: 0.5, scrollbarWidth: 'none' }}>
         {STYLE_CHIPS.map((chip) => {
           const on = chip.id === current

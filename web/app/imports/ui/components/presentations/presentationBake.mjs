@@ -30,6 +30,7 @@ import { citeFromText, isPictureCredits } from '../../../api/common/picture-cred
 import { layoutOfNodes, wordless } from '../../../api/common/slate-layout-core.mjs'
 import { readBackground, withBackground } from './presentationBackground.mjs'
 import { liftField, stepFields } from '../../../api/common/presentation-lift.mjs'
+import { ownSteps } from '../../../api/common/kept-steps.mjs'
 
 /** The version of the deck a worn style plays: steps over the slate's own notes. */
 export const BAKED_DECK_VERSION = 5
@@ -906,6 +907,13 @@ function emptied(step, boxes) {
 /** Whether a saved deck plays a worn style (version 5). */
 export const isBakedDeck = (deck) => deck?.version === BAKED_DECK_VERSION && Array.isArray(deck.steps)
 
+/** A kept row whose worn style's deck plays the steps somebody changed by hand, in their order, words and time (ownSteps). → the row, itself when nothing differs */
+export function withOwnSteps(row) {
+  if (!isBakedDeck(row?.deck)) return row
+  const steps = ownSteps(row, row.deck.steps)
+  return steps === row.deck.steps || JSON.stringify(steps) === JSON.stringify(row.deck.steps) ? row : { ...row, deck: { ...row.deck, steps } }
+}
+
 /**
  * Whether a deck plays with its look on the live canvas. Slatebox's own styled sequence is not
  * made for a slate with boards (`boards`) or one of a note or two (`trivial`); a kept deck whose
@@ -981,8 +989,10 @@ export function playableDeck({ deck = null, viewpoints = null, slateJSON = null 
   if (isBakedDeck(deck)) {
     if (!slateJSON) return deck
     const boxes = boxesOf(typeof slateJSON === 'string' ? JSON.parse(slateJSON) : slateJSON)
-    if (!boxes.size || !deck.steps.some((step) => emptied(step, boxes))) return deck
-    return { ...deck, steps: deck.steps.map((step) => (emptied(step, boxes) && cameraDeck(slateJSON, [step]).steps[0]) || step) }
+    // (one somebody added is not the style's: it has no frame of its own)
+    const bare = (step) => !step.box || emptied(step, boxes)
+    if (!boxes.size || !deck.steps.some(bare)) return deck
+    return { ...deck, steps: deck.steps.map((step) => (bare(step) && cameraDeck(slateJSON, [step]).steps[0]) || step) }
   }
   if (!slateJSON) return null
   return cameraDeck(slateJSON, viewpoints || deck?.steps || [])

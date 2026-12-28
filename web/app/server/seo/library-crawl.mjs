@@ -28,6 +28,7 @@ import { READER_FIELDS } from '../library/content-for-reader.mjs'
 import { QUICK_WORDS, offersQuick, quickRunPath } from '../../imports/api/common/learn/course-quick.mjs'
 import { relatedFor } from '../../imports/api/common/learn/library-courses/related.mjs'
 import { presentationNext } from '../../imports/api/common/library-decks/listing.mjs'
+import { changedByHand } from '../../imports/api/common/kept-steps.mjs'
 import { actionLabel, libraryLead, playPath } from '../../imports/ui/components/library/gallery/galleryCopy.mjs'
 import { NEXT_WORDS, moreLikeThis, nextStepsFor } from '../../imports/ui/components/library/nextSteps.mjs'
 
@@ -172,6 +173,7 @@ const firstSentence = (text) => {
 }
 
 function deckSteps(deck) {
+  if (changedByHand(deck) && deck.viewpoints?.length) return deck.viewpoints
   if (Array.isArray(deck?.direction?.steps) && deck.direction.steps.length) return deck.direction.steps
   if (Array.isArray(deck?.deck?.steps) && deck.deck.steps.length) return deck.deck.steps
   if (Array.isArray(deck?.viewpoints) && deck.viewpoints.length) return deck.viewpoints
@@ -272,7 +274,7 @@ export const OUTLINE_FIELDS = Object.freeze({
   'content.kind': 1, 'content.script.eras': 1, 'content.script.steps.title': 1, 'content.script.steps.era': 1, 'content.script.v': 1,
   'content.script.steps.quick': 1, 'content.script.steps.kind': 1,
   'content.course.path.title': 1, ...READER_FIELDS, // (a note's id and text, and what says whether it waits)
-  'content.deck.direction.steps': 1, 'content.deck.deck.steps': 1, 'content.deck.viewpoints': 1, 'content.workshop.lanes': 1,
+  'content.deck.direction.steps': 1, 'content.deck.deck.steps': 1, 'content.deck.viewpoints': 1, 'content.deck.viewpointsManuallyChanged': 1, 'content.workshop.lanes': 1,
   'content.workshop.cards.id': 1, 'content.workshop.cards.label': 1, 'content.workshop.cards.laneId': 1,
 })
 

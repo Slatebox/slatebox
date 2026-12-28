@@ -34,6 +34,7 @@ import {
   OPEN_PUBLISH_KINDS, OPEN_PUBLISH_FORMATS, opensAtOnce, OPEN_FEATURE_ACTIONS, isOpenPublished, isIndexedItem, openListingShape,
 } from '../../imports/api/common/library-model.mjs'
 import { openPublishChecks } from './open-publish.mjs'
+import { changedByHand } from '../../imports/api/common/kept-steps.mjs'
 import { CHECKING_WORDS, isPublicCourse, publicCourseShape } from '../../imports/api/common/learn/public-course-model.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { STUDENT_LOCKS, isStudentAccount } from '../../imports/api/common/classroom.mjs'
@@ -104,7 +105,7 @@ export function previewOf(content) {
   }
 }
 // How many steps a deck plays, when it says.
-const deckSteps = (deck) => (Array.isArray(deck?.direction?.steps) && deck.direction.steps.length) || (Array.isArray(deck?.viewpoints) && deck.viewpoints.length) || 0
+const deckSteps = (deck) => (!changedByHand(deck) && Array.isArray(deck?.direction?.steps) && deck.direction.steps.length) || (Array.isArray(deck?.viewpoints) && deck.viewpoints.length) || 0
 // The kinds a slate is published as (its notes, and for a presentation its deck): everything but a board, a recipe and an integration.
 const SLATE_KINDS = new Set(['slate', 'presentation'])
 

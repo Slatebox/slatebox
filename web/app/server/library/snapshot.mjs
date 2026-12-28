@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { sourceOnly, sourceOnlyOptions, withoutSecurityRevision } from '../actions/slate-copy.mjs'
 import { canonicalJson, scrubSecrets, SLATE_FLAGS, OPTION_FLAGS } from '../team-export/format.mjs'
 import { LIBRARY_LIMITS, libraryError } from '../../imports/api/common/library-model.mjs'
+import { changedByHand } from '../../imports/api/common/kept-steps.mjs'
 import { describeSpec, specIntegrations, stripRecipe, validateSpec } from '../../imports/api/common/recipe-spec.mjs'
 
 // Beyond what a copy leaves behind (slate-copy.mjs): the people and conversations on the slate,
@@ -91,6 +92,8 @@ export function snapshotDeck(row) {
   if (!row || typeof row !== 'object') return null
   const deck = {}
   for (const key of DECK_FIELDS) if (row[key] !== undefined) deck[key] = structuredClone(row[key])
+  // (its own steps play in a copy too, never the ones its style would make: kept-steps.mjs)
+  if (changedByHand(row)) deck.viewpointsManuallyChanged = true
   return scrubSecrets(deck)
 }
 

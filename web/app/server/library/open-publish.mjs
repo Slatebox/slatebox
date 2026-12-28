@@ -11,6 +11,7 @@
 //     claims one, and a copy of someone else's item (a reviewer confirms the credit).
 import { checkText, claimedAuthority } from '../../imports/api/common/learn/course-policy.mjs'
 import { checkRecord, checkContent } from '../../imports/api/common/infographics/model.mjs'
+import { changedByHand } from '../../imports/api/common/kept-steps.mjs'
 import { UNNAMED_AUTHOR } from '../../imports/api/common/library-model.mjs'
 import { personalDataChecks } from './refine-ai.mjs'
 
@@ -33,7 +34,7 @@ export function readableText(content) {
   return out.filter(Boolean)
 }
 
-const deckSteps = (deck) => (Array.isArray(deck?.direction?.steps) && deck.direction.steps.length) || (Array.isArray(deck?.viewpoints) && deck.viewpoints.length) || 0
+const deckSteps = (deck) => (!changedByHand(deck) && Array.isArray(deck?.direction?.steps) && deck.direction.steps.length) || (Array.isArray(deck?.viewpoints) && deck.viewpoints.length) || 0
 
 export function openPublishChecks({ kind, meta = {}, content = {}, author = null, parent = null, principalId = null } = {}) {
   const texts = readableText(content)

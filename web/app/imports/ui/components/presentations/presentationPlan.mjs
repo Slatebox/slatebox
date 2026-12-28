@@ -8,6 +8,7 @@ import { roomDrawingKey } from '../../../api/common/rooms/layout.mjs'
 import { QUALITY_BAR, layoutKeyOf, presentationQuality } from '../../../api/common/presentation-quality.mjs'
 import { STYLES, STYLE_IDS, cleanStyleRef } from './presentationStyles.mjs'
 import { liftField, stepFields } from '../../../api/common/presentation-lift.mjs'
+import { changedByHand, ownSteps, stepNotes } from '../../../api/common/kept-steps.mjs'
 
 /**
  * Decks planned by this planner. An older deck is planned again: one note per step (1), an AI
@@ -508,8 +509,7 @@ function regroup(viewpoints, layout, { isLane, scenes, cap }) {
     .map(({ at: _at, ...viewpoint }) => viewpoint)
 }
 
-/** Whether somebody changed or took out a step of this deck themselves. */
-export const changedByHand = (deck) => Boolean(deck?.viewpointsManuallyChanged?.updated?.length || deck?.viewpointsManuallyChanged?.deleted?.length)
+export { changedByHand }
 
 /** Every note a deck shows (a lane brings its column, caption and picture). */
 const deckNotes = (deck) => new Set((deck?.viewpoints || []).flatMap((viewpoint) => (viewpoint?.nodeIds || []).flatMap(presentationNodeParts).map(String)))
@@ -691,13 +691,14 @@ export function publishOffer(decks, version, { isPublic = false } = {}) {
  * A kept deck (published, or edited by hand) played over the slate as it is now: its overviews
  * frame every note, and notes added since it was made are shown in their groups before it closes.
  * `viewpoints` are already reconciled (see reconcileViewpoints): notes that are gone are out.
+ * known: notes it was made with that no step shows any more (somebody took their step out): they are not new.
  */
-export function completeDeck(viewpoints, layout) {
+export function completeDeck(viewpoints, layout, { known = [] } = {}) {
   const notes = layoutNotes(layout)
   const all = [...notes.keys()]
   if (!viewpoints?.length || !all.length) return viewpoints || []
   const shown = deckNotes({ viewpoints })
-  const fresh = all.filter((id) => !shown.has(id))
+  const before = new Set(known.map(String)), fresh = all.filter((id) => !shown.has(id) && !before.has(id))
   if (!fresh.length) return viewpoints
   // An overview shows every note the deck shows.
   const everything = new Set(viewpoints.flatMap((viewpoint) => viewpoint.nodeIds.map(String)))
@@ -710,6 +711,16 @@ export function completeDeck(viewpoints, layout) {
   }))
   const closes = isOverview(viewpoints.at(-1)) && viewpoints.length > 1
   return closes ? [...opened.slice(0, -1), ...added, opened.at(-1)] : [...opened, ...added]
+}
+
+/**
+ * The steps a deck with an art direction plays: `made`, those its direction composes over the slate as it is now (`layout`),
+ * or, when somebody changed its steps by hand, exactly those (ownSteps), brought up to date as any kept deck is.
+ */
+export function playedSteps(saved, made, layout) {
+  const own = ownSteps(saved, made, new Set(layoutNotes(layout).keys()))
+  if (own === made) return made
+  return completeDeck(own, layout, { known: [...(saved.direction?.steps || []), ...(saved.viewpointsManuallyChanged.deleted || [])].flatMap(stepNotes) })
 }
 
 /** Why Slatebox could not plan, in words for the presenter. */

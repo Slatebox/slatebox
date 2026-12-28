@@ -37,6 +37,7 @@ import { applyAll as applyImportPlans, createImportedSlate } from './slate-impor
 import { mermaidProblem } from './slate-mermaid-export.mjs'
 import { diagramPlans, importOrigin } from '../../imports/api/common/mermaid/index.mjs'
 import { LIFT_LOOKS, LIFT_MOVES, keyed, liftScenes } from '../../imports/api/common/presentation-lift.mjs'
+import { ownSteps } from '../../imports/api/common/kept-steps.mjs'
 import { SCENE_PROBLEMS } from '../methods/presentationScenes.mjs'
 import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
 import { talkPlans } from '../../imports/api/common/talk-drawing.mjs'
@@ -691,10 +692,10 @@ export const presentationsCoach = defineAction({
     if (!layout?.nodes) throw problem(409, 'conflict', 'This presentation was made before decks were composed. Open the slate and press Present to plan it again.')
     const style = row.style || row.direction.style
     const kept = applyCoaching(stored.direction, suggestion)
-    const deck = composeDeck(layout, kept, { style })
+    const deck = composeDeck(layout, kept, { style }), steps = ownSteps(stored, deck.steps)
     // On the presentation alone: a deck of a style the slate no longer wears (or the camera a revert left) stops playing,
     // the steps just composed play instead. The slate is not touched.
-    return saved(stampQuality({ direction: kept, style, viewpoints: deck.steps, quality: deckQuality(deck, style), ...(isBakedDeck(stored.deck) && { deck: null }) }))
+    return saved(stampQuality({ direction: kept, style, viewpoints: steps, quality: deckQuality(deck, style), ...(isBakedDeck(stored.deck) && { deck: null }) }))
   },
 })
 

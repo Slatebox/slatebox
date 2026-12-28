@@ -24,6 +24,7 @@ import { layoutOfNodes, wordless } from '../../imports/api/common/slate-layout-c
 import { publishedPicture } from '../../imports/api/common/published-photos.mjs'
 import { waitsForPhoto } from '../../imports/api/common/design/empty-place.mjs'
 import { liftField } from '../../imports/api/common/presentation-lift.mjs'
+import { ownSteps } from '../../imports/api/common/kept-steps.mjs'
 import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { piecesIn } from '../../imports/api/common/design/piece.mjs'
@@ -194,7 +195,7 @@ export async function pictureChange(row, { slot, action }, { search = null, copy
     target.set({ url: picked.url, source: 'search', credit: picked.credit, seen: seen.slice(-SEEN_PICTURES) })
   } else return null
   const deck = composeDeck(layout, direction, { style: row.style || direction.style })
-  return { direction, viewpoints: deck.steps }
+  return { direction, viewpoints: ownSteps(row, deck.steps) }
 }
 
 /**

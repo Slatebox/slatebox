@@ -70,9 +70,10 @@ import { draftedNotes, notesCarried, notesMoved, stepKey, stepPairs, withoutSpea
 import { BEFORE_STYLE, HELD_WORDS, REWRITTEN, SAVE_MARK } from '../../imports/api/common/presentation-private.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 import { heldDirection, heldSteps, keptScenes, liftField, liftedStep, stepFields, turnLifts, withLifts } from '../../imports/api/common/presentation-lift.mjs'
+import { ownSteps as asOwned } from '../../imports/api/common/kept-steps.mjs'
 import { liftAsk } from '../../imports/api/common/lift-ask.mjs'
 import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
-import { isBakedDeck, playableDeck } from '../../imports/ui/components/presentations/presentationBake.mjs'
+import { isBakedDeck, playableDeck, withOwnSteps } from '../../imports/ui/components/presentations/presentationBake.mjs'
 import { applyLift } from '../../imports/ui/components/presentations/liftApply.mjs'
 import { plannedLifts } from '../../imports/ui/components/presentations/liftPlan.mjs'
 import { boardAreas } from '../actions/beside-boards.mjs'
@@ -325,13 +326,13 @@ export async function deckPictures(direction, { user, slateShareId, earlier = []
 
 // A picture that arrived after its deck was saved: kept in the deck (never an orphaned file).
 async function keepLatePicture(presentationId, hit) {
-  const row = await asStored(await SlatePresentations.findOneAsync({ _id: presentationId }, { fields: { direction: 1, style: 1, presentationData: 1, imagesDay: 1, imagesFound: 1 } }))
+  const row = await asStored(await SlatePresentations.findOneAsync({ _id: presentationId }, { fields: { direction: 1, style: 1, presentationData: 1, viewpoints: 1, viewpointsManuallyChanged: 1, imagesDay: 1, imagesFound: 1 } }))
   if (!row?.direction?.steps) return
   const direction = carryImages(row.direction, [[hit]])
   if (JSON.stringify(direction) === JSON.stringify(row.direction)) return
   let layout = row.presentationData
   try { layout = typeof layout === 'string' ? JSON.parse(layout) : layout } catch { return }
-  const viewpoints = composeDeck(layout, direction, { style: row.style }).steps
+  const viewpoints = asOwned(row, composeDeck(layout, direction, { style: row.style }).steps)
   const found = (row.imagesDay === today() ? Number(row.imagesFound) || 0 : 0) + 1
   await saveDeck(presentationId, { direction, viewpoints, imagesDay: today(), imagesFound: found })
 }
@@ -399,7 +400,7 @@ export async function publishedDeckOf(slateDetails, { withSteps = false } = {}) 
     ...deck,
     ...(withSteps && { 'viewpoints.0': { $exists: true } }),
   }, { sort: PUBLISHED_ORDER }).fetchAsync()
-  return playingDeck(published, slateDetails, (userId) => deckAuthorMayKeep(userId, slateDetails))
+  return playingDeck(published, slateDetails, (userId) => deckAuthorMayKeep(userId, slateDetails)).then(withOwnSteps)
 }
 
 /**
@@ -931,14 +932,14 @@ export async function asStored(kept) {
   if (!kept || (Array.isArray(kept) && !kept.length)) return kept
   if (Array.isArray(kept)) {
     const held = new Map((await SlatePresentations.find({ _id: { $in: kept.map((row) => row._id) }, [HELD_WORDS]: { $exists: true } }, { fields: { [HELD_WORDS]: 1 } }).fetchAsync()).map((row) => [row._id, row[HELD_WORDS]]))
-    return kept.map((row) => storedDeck(row, held.get(row._id)))
+    return kept.map((row) => withOwnSteps(storedDeck(row, held.get(row._id))))
   }
   // One is read to be changed: its words and those held back in one read, for it may be published, or given its words back, right now.
   const now = await SlatePresentations.findOneAsync({ _id: kept._id }, { fields: Object.fromEntries([...SAID_FIELDS, HELD_WORDS].map((key) => [key, 1])) })
   if (!now) return kept
   const { _id, [HELD_WORDS]: held, ...said } = now
   const changed = Object.keys(said).some((key) => key in kept && JSON.stringify(said[key]) !== JSON.stringify(kept[key]))
-  return held ? storedDeck({ ...kept, ...said }, held) : changed ? { ...kept, ...said } : kept
+  return withOwnSteps(held ? storedDeck({ ...kept, ...said }, held) : changed ? { ...kept, ...said } : kept)
 }
 /**
  * Every change to a deck but its publishing. set: made from the deck as it is stored (asStored), never from what was shown of it.
@@ -997,6 +998,8 @@ async function loadPresentation({ slate, selectVersion }) {
     // Its name, as its owner gave it: the presenter's bar shows it, not "<slate> — automatic".
     name: existingPresentation.name || null,
     viewpoints: existingPresentation.viewpoints,
+    // (steps somebody changed play as they are, never as the direction makes them)
+    viewpointsManuallyChanged: existingPresentation.viewpointsManuallyChanged ?? null,
     automatic: existingPresentation.automatic === true,
     // Keep the live sequence installed by Present, including in copies made before
     // posters had steps. Keep the version and id for subsequent edits and publishing.
@@ -1811,6 +1814,11 @@ async function updateOnce({
     viewpointsManuallyChanged.updated.length > 0
   ) {
     updateFields.viewpointsManuallyChanged = viewpointsManuallyChanged
+  }
+  // A worn style's deck is what plays: it takes the change too.
+  if (viewpoints && !updateFields.deck) {
+    const next = withOwnSteps({ ...existingPresentation, viewpoints: updateFields.viewpoints, viewpointsManuallyChanged })
+    if (next.deck !== existingPresentation.deck) updateFields.deck = next.deck
   }
 
   // A published version whose look changes (another style, another picture) gets a new share card:

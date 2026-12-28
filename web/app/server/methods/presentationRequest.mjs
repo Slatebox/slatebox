@@ -7,6 +7,7 @@ import buildFallbackPresentation from '../../imports/ui/components/presentations
 import {
   isTrivialLayout, normalizePresentationPlan, planFailureReason, planHints, PLAN_VERSION,
 } from '../../imports/ui/components/presentations/presentationPlan.mjs'
+import { changedByHand } from '../../imports/api/common/kept-steps.mjs'
 import { isPictureCredits } from '../../imports/api/common/picture-credit.mjs'
 import { refusalOf } from '../metering/refusal-pay.mjs'
 import { STEP_LAYOUTS, normalizeDirection, CAPTION_WORDS } from '../../imports/ui/components/presentations/presentationCompose.mjs'
@@ -441,8 +442,6 @@ export function planFlight(key, fn, { refining = false } = {}) {
     return fn()
   })
 }
-
-const changedByHand = (deck) => Boolean(deck?.viewpointsManuallyChanged?.updated?.length || deck?.viewpointsManuallyChanged?.deleted?.length)
 
 /**
  * The deck a new automatic plan replaces in place (the person's latest, when it is an automatic
