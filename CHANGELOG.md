@@ -20,20 +20,24 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Added
+## [2.87.0] - 2026-12-28
+
+### Highlights
+
+#### Added
 
 - **A teacher can end a class.** On the Classes page, under Students, End this class says what happens now, what is deleted in 30 days,
   and which of your own slates go with it. Your other slates stay yours, and so does a course you made from the class. You type the class's
   name to end it, and it can't be undone.
 
-### Changed
+#### Changed
 
 - **Find a picture shows what you asked for first.** Pictures whose title or subject names it come before ones that only mention it
   somewhere, and paintings, prints and photographs come before objects, unless you ask for an object. Where only a few show it, the
   first page is short, and **More pictures** brings the rest. It counts as a search, and needs an allowance, only when a
   collection has to be asked again. Where The Met has nothing for "dog", it is asked for "dogs".
 
-### Fixed
+#### Fixed
 
 - **Polls, ideas, questions from a phone, nicknames and captions keep < and > as you type them.** "If x < 3 and y > 5" lost its
   middle there, and in what was written of a note in votes, files and exports.
@@ -63,9 +67,54 @@ shipped early. The next release is 2.0.0, which is above both lines.
   and on a phone you see why without scrolling.
 - **Photos has its icon in the + menu.**
 
-### Security
+#### Security
 
 - Security fixes: update as soon as you can.
+
+### Added
+
+- **pictures:** The Met is asked in the plural for a word it has nothing for ([f33bbd1f](https://github.com/Slatebox/slatebox/commit/f33bbd1fd0412f4c891ea6554a3da2ecf065d313))
+- **classes:** a teacher can end a class ([94de7ba0](https://github.com/Slatebox/slatebox/commit/94de7ba0853a2b2cc20f16e6f79b2962252ccb0a))
+- **classes:** a course made from a class stays its teacher's when the class ends ([28ea8c56](https://github.com/Slatebox/slatebox/commit/28ea8c569cac12c745370ec2de252b2d57704d8d))
+
+### Changed
+
+- a class that ends closes its project's link, whoever has the project by now ([fd245b01](https://github.com/Slatebox/slatebox/commit/fd245b01e217404b21e7ef80096f702b006703f6))
+
+### Fixed
+
+- **suggestions:** Keep never replaces words someone wrote in the note since, and says what it left out ([3df664c8](https://github.com/Slatebox/slatebox/commit/3df664c89d2d6756b62ec7c5b8f724d10f3efbc6))
+- **suggestions:** a Keep that left words out says so and offers the agent's words; a design's page somebody wrote on stays ([3167140a](https://github.com/Slatebox/slatebox/commit/3167140ab33f681f467dfcad01ef31d74445a2bb))
+- **suggestions:** the offer of the agent's words can be pressed after Keep all ([0738a895](https://github.com/Slatebox/slatebox/commit/0738a895b4bf12e70bf69aaed1844a5f7f46cc56))
+- **versions:** leaving a slate right after an undo no longer leaves an empty version ([87d903ca](https://github.com/Slatebox/slatebox/commit/87d903ca9d144ced9014fe90f53da3bdd04e1238))
+- **pictures:** the first page of a museum search is what shows the thing ([67f72485](https://github.com/Slatebox/slatebox/commit/67f724854b2939fbc5eb88ab3474bf579f8f892b))
+- **pictures:** an added picture is seen, students are told, the credit is clear of the bar ([4d14d29f](https://github.com/Slatebox/slatebox/commit/4d14d29f74bf37c27f7ff5b4fb850d8fef492976))
+- **pictures:** sketchbook pages go behind finished pictures; fishermen is the plural of fisherman ([6c0d1abe](https://github.com/Slatebox/slatebox/commit/6c0d1abec78146ff0f76aae46f2f247f80996836))
+- **pictures:** a picture two museums keep stands once on the first page ([18e77f0e](https://github.com/Slatebox/slatebox/commit/18e77f0ecae16d56829dab13ca1fe0150a7c129d))
+- **presentations:** a school team's students are told too that no pictures are added ([b142072d](https://github.com/Slatebox/slatebox/commit/b142072d48aeb67b3ded69bf1be3602a6c4e7479))
+- **pictures:** words a title says side by side are what was asked for, a full first page, and a free press where nobody is asked ([e5b3873d](https://github.com/Slatebox/slatebox/commit/e5b3873dbf6556c0780d75f0cf80e9e858a99cad))
+- **pictures:** guests read that signing in brings pictures, and "More pictures" needs no allowance where nobody is asked ([7a4d3307](https://github.com/Slatebox/slatebox/commit/7a4d3307ccf1a9e05aeae1084c5056696ba6b500))
+- **pictures:** where no pictures came, nothing asks for a press on one, and a phone shows why ([2f135a1a](https://github.com/Slatebox/slatebox/commit/2f135a1accadbb3aea8bb6f923eda5b45d8a50b2))
+- **slates:** Security fixes: update as soon as you can. ([3f754a3e](https://github.com/Slatebox/slatebox/commit/3f754a3e01a04bb26a4a609b67206f344847fbcf))
+- **classes:** the link of a class that ends stops with it, and the window says that certificates go too ([3b1df0c1](https://github.com/Slatebox/slatebox/commit/3b1df0c1c35951c30c3837a407c6a4ca3aebbf73))
+- **classes:** a project that is a colleague's by now keeps its link when a class ends, and the window says so ([52d9bc43](https://github.com/Slatebox/slatebox/commit/52d9bc43f2303f915e51c2a6647f000850fbea0f))
+- **classes:** removing a student and disconnecting a roster say that certificates go too ([2485410b](https://github.com/Slatebox/slatebox/commit/2485410bdd6f4a9778c843fce37c82072f373f5c))
+- **classes:** the served tool list keeps its words while it is under review ([6f59767a](https://github.com/Slatebox/slatebox/commit/6f59767adf73d8702e32bfca278ef22d1df2dd3a))
+- **classes:** turning off a taken-over class's link cancels its unused invitations ([75b495ce](https://github.com/Slatebox/slatebox/commit/75b495ced0e06633d4357e5aa32d75499f3b84fd))
+- **classes:** unused invitations to a taken-over class are named and canceled too ([2bdc6f85](https://github.com/Slatebox/slatebox/commit/2bdc6f8586559ad10e6571bd5f58a59f7ff497b0))
+- **classes:** buttons say which list, and are heard as they read ([97c79d99](https://github.com/Slatebox/slatebox/commit/97c79d99c3b39db4d8a0d91e30efb112f02425fc))
+- **text:** a limit on kept words counts what the checks read ([1aceecb4](https://github.com/Slatebox/slatebox/commit/1aceecb4ee92936002262ea9ee01e858662bb422))
+- **text:** long texts keep raised numbers; search compares plain letters ([d1d8e21d](https://github.com/Slatebox/slatebox/commit/d1d8e21d705046c1b15becbcba55a11db9dc94fd))
+- **search:** words with ½ or … find themselves again; older slates by name ([327da5c7](https://github.com/Slatebox/slatebox/commit/327da5c7666e6c835e3605d87027dd56f3806b58))
+- **search:** a search sorted by name works beside names found directly ([ff7280b1](https://github.com/Slatebox/slatebox/commit/ff7280b1d3c8803f30aa48000683b4d09cc1124e))
+- **rooms:** a step too far and back goes on with the same poll ([f8efbb2f](https://github.com/Slatebox/slatebox/commit/f8efbb2f21c51e6851f4933215c0edd1392e8d75))
+- **rooms:** a question opened again goes on until its answers were shown ([6dae5c9c](https://github.com/Slatebox/slatebox/commit/6dae5c9cb03a7cdd350148038ff17aaa0b3fddec))
+- **text:** words with < and > stay as they were typed ([c3f1a97e](https://github.com/Slatebox/slatebox/commit/c3f1a97ea5bbc20d004de8d9c07ed9357f5f8339))
+- **draw:** the drawing page's layout made again; words in notes held as typed ([1ecd9921](https://github.com/Slatebox/slatebox/commit/1ecd99215331e6d4f8f71ebbac4519d972094f74))
+- **text:** the two built readers made again; the note says where < and > stay ([e56d86d4](https://github.com/Slatebox/slatebox/commit/e56d86d4afe5c618f5b03bd48588ffe473a3439d))
+- **present:** Security fixes: update as soon as you can. ([6f24ca23](https://github.com/Slatebox/slatebox/commit/6f24ca23ab57bae0d9243f437d938596ded8ec6d))
+- **present:** Security fixes: update as soon as you can. ([8b6c7c61](https://github.com/Slatebox/slatebox/commit/8b6c7c61321d5bc3baeee1994066671eba7e8b51))
+- **present:** Security fixes: update as soon as you can. ([c4e08a9a](https://github.com/Slatebox/slatebox/commit/c4e08a9a28b9e9dd2676fc33383aae261745d3cc))
 
 ## [2.86.1] - 2026-12-28
 
@@ -7587,7 +7636,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.86.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.87.0...HEAD
+[2.87.0]: https://github.com/Slatebox/slatebox/compare/v2.86.1...v2.87.0
 [2.86.1]: https://github.com/Slatebox/slatebox/compare/v2.86.0...v2.86.1
 [2.86.0]: https://github.com/Slatebox/slatebox/compare/v2.85.1...v2.86.0
 [2.85.1]: https://github.com/Slatebox/slatebox/compare/v2.85.0...v2.85.1
