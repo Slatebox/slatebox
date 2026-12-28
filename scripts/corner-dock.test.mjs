@@ -150,7 +150,7 @@ test('a huddle\'s row of call tiles (over the canvas\'s foot, above Undo/Redo) k
 test('on a phone Undo/Redo is a column (two 40px buttons): the dock rests above its top, not on the row\'s 67px line', () => {
   assert.equal(UNDO_RISE_VAR, '--sb-undo-redo-rise')
   const undo = read('web/app/imports/ui/components/UndoRedoControls.jsx')
-  assert.match(undo, /import \{ DOCK_MOVE, UNDO_RISE_VAR \} from '[^']*corner-dock\.mjs'/)
+  assert.match(undo, /import \{ CORNER_RAISED, DOCK_MOVE, UNDO_RISE_VAR \} from '[^']*corner-dock\.mjs'/)
   // measured from the canvas's foot (the engine's element), so the canvas's own moves do not stale it
   assert.match(undo, /const foot = element\?\.getBoundingClientRect\?\.\(\)\.bottom/)
   assert.match(undo, /Math\.max\(0, Math\.round\(foot - box\.top\)\)/)

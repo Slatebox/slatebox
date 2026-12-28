@@ -5,8 +5,8 @@ import { useTheme } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { notePos } from 'slateboxjs/operations'
 import { workshopDestinations, workshopNodeIds, workshopOverrideCandidate } from 'slateboxjs/workshops/model'
-import { placeBar, barMode, barOffWords, cardBar, forNote } from '../../../api/common/note-style.mjs'
-import { DOCK_MOVE } from '../../../api/common/corner-dock.mjs'
+import { placeBar, barMode, barOffWords, cardBar, forNote, raisedOverBar } from '../../../api/common/note-style.mjs'
+import { CORNER_RAISED, DOCK_MOVE } from '../../../api/common/corner-dock.mjs'
 import { boxOf, EDITOR, noteWords } from '../../common/noteWords.mjs'
 import NoteBar from './NoteBar'
 import LineBar from './LineBar'
@@ -68,6 +68,25 @@ function pathClientRect(el) {
 
 const cornerControls = () => [...document.querySelectorAll('.slatebox-zoom-slider, .sb-undo-redo, [data-corner-presence], .sb-add-dock .MuiSpeedDial-fab')]
   .map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
+
+// Undo and who's here on a phone, raised while a bar has their corner (bar.css).
+const RAISED = '--sb-raised'
+function raise(to) {
+  if (to === (parseFloat(document.documentElement.style.getPropertyValue(RAISED)) || 0)) return
+  if (to) document.documentElement.style.setProperty(RAISED, `${to}px`)
+  else document.documentElement.style.removeProperty(RAISED)
+  window.dispatchEvent(new Event(CORNER_RAISED))
+}
+const IN_CORNER = '.sb-undo-redo, [data-corner-presence]'
+/**
+ * The box of one of the canvas's tools; one that is raised, or stands on what is (the dock on Undo), where it stands otherwise. How far
+ * is read from the page: a raise that moved nothing, taken as done, had the two go up and down until React stopped the bar.
+ */
+const restBox = (el) => {
+  const box = boxOf(el), raised = box && (el.matches(IN_CORNER) ? el : el.matches('[data-corner-dock-item]') && document.querySelector('.sb-undo-redo'))
+  const up = raised ? parseFloat(getComputedStyle(raised).marginBottom) || 0 : 0
+  return up ? { left: box.left, right: box.right, top: box.top + up, bottom: box.bottom + up } : box
+}
 
 const smallMap = () => [...document.querySelectorAll('#slateCanvas .slateboxjs-birdseye')].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0)
 
@@ -191,6 +210,7 @@ export default function StyleBar({
     document.querySelector('#slateCanvas')?.toggleAttribute('data-narrow-part', Boolean(clearOf) && canvasWidth < 1000)
     // While a call is on, a note being written has its bar where neither covers its words (huddle/useWordsInSight.js).
     const call = slate?.duringCall
+    if (!what || spoken || !phone || ofDesign) raise(0)
     if (!layer || !bar || !what || spoken) { call?.bar(null); set(null); return }
     const box = layer.getBoundingClientRect()
     const seen = ofDesign && frame?.rect
@@ -200,7 +220,7 @@ export default function StyleBar({
     const planned = placeBar({ frame: what === 'path' ? pathFrame : placed, bar: { width: size.width, height: size.height }, canvas: box, anchorTop, keepClear: facilitationRects() })
     let place = planned
     if (beside === 'none') place = null
-    else if (what === 'note' && kind === 'node') place = barOffWords({ places: [beside, planned], bar: size, canvas: box, keepClear: facilitationRects(), ...noteWords(v2, frame.ids[0]), tools: () => [...document.querySelectorAll(TOOLS)].map(boxOf).filter(Boolean) })
+    else if (what === 'note' && kind === 'node') place = barOffWords({ places: [beside, planned], bar: size, canvas: box, keepClear: facilitationRects(), ...noteWords(v2, frame.ids[0]), tools: () => [...document.querySelectorAll(TOOLS)].map(restBox).filter(Boolean) })
     const own = bar.hasAttribute('data-page-bar')
     // (on a phone the bar of what lies on a page comes as low as those controls too, and was under them)
     if (place && (own || (phone && ofDesign))) Object.assign(place, studio.besideControls(place, size, box, cornerControls()))
@@ -213,7 +233,11 @@ export default function StyleBar({
     // Never a NaN place: NaN !== NaN, so set would take it as new on every render and loop (React #185).
     const ok = place && Number.isFinite(place.left) && Number.isFinite(place.top)
     set(ok ? { left: Math.round(place.left - box.left), top: Math.round(place.top - box.top) } : null)
+    // (while the view moves the bar has no place, and they stay where they are: they would jump at every touch)
+    if (ok && phone && !ofDesign) raise(raisedOverBar({ bar: { left: place.left, top: place.top, right: place.left + size.width, bottom: place.top + size.height },
+      tools: [...document.querySelectorAll(IN_CORNER)].map(restBox).filter(Boolean) }))
   }
+  React.useEffect(() => () => raise(0), [])
   // As a note's words grow, and when the writing ends.
   React.useEffect(() => {
     let frames = []

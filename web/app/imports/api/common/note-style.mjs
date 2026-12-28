@@ -786,6 +786,15 @@ export function barMode({ kind = 'note', canvasWidth, phone = false }) {
 }
 
 /**
+ * How far Undo and who's here are raised on a phone, so that a bar in their corner (a large note's, which has no other place)
+ * covers neither: until they stand `gap` over it, or 0. `tools`: their boxes where they stand when they are not raised.
+ */
+export function raisedOverBar({ bar, tools, gap = 8 }) {
+  if (!tools.some((t) => t.left < bar.right && t.right > bar.left && t.top < bar.bottom && t.bottom > bar.top)) return 0
+  return Math.max(0, Math.ceil(Math.max(...tools.map((t) => t.bottom)) - bar.top + gap))
+}
+
+/**
  * Where the bar goes: centred over the selection, 12px clear of the engine's handles above it,
  * or below when there is no room above; always inside the visible canvas. Null while the
  * selection moves or is off the canvas.

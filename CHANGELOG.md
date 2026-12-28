@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Fixed
+
+- **On a phone, every tool of a large note can be read.** Undo, Redo and who is here stand above the note's tools now. Before, they lay
+  over **Text** and **Color** when a note filled the screen.
 
 ### Security
 

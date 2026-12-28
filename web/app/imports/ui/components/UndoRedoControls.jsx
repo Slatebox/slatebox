@@ -7,7 +7,7 @@ import Tooltip from '@mui/material/Tooltip'
 import UndoIcon from '@mui/icons-material/Undo'
 import RedoIcon from '@mui/icons-material/Redo'
 import { undoRedoKeys } from '../../api/common/undo-redo-keys.mjs'
-import { DOCK_MOVE, UNDO_RISE_VAR } from '../../api/common/corner-dock.mjs'
+import { CORNER_RAISED, DOCK_MOVE, UNDO_RISE_VAR } from '../../api/common/corner-dock.mjs'
 import { undoAway } from '../common/undo-away.mjs'
 
 const stop = (event) => event.stopPropagation()
@@ -55,9 +55,11 @@ export default function UndoRedoControls({ slate, narrow = false }) {
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null
     watch?.observe(node)
     window.addEventListener('resize', place)
+    window.addEventListener(CORNER_RAISED, place)
     return () => {
       watch?.disconnect()
       window.removeEventListener('resize', place)
+      window.removeEventListener(CORNER_RAISED, place)
       root.style.removeProperty('--sb-undo-redo-end')
       root.style.removeProperty(UNDO_RISE_VAR)
       window.dispatchEvent(new Event(DOCK_MOVE))

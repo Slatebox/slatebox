@@ -53,6 +53,8 @@ export function overDesign({ pages = [], dockBottom, innerWidth }) {
  */
 export const HUDDLE_TOP_VAR = '--sb-huddle-top'
 export const DOCK_MOVE = 'sb-corner-dock-move'
+/** Undo and who's here were raised over a note's bar, or stand at the foot again (StyleBar.jsx raise). */
+export const CORNER_RAISED = 'sb-corner-raised'
 
 /**
  * How far the Undo/Redo pill's top rises above the canvas's foot, in px (UndoRedoControls.jsx keeps it):

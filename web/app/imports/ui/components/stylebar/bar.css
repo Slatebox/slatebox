@@ -69,6 +69,9 @@
   touch-action: manipulation;
 }
 .sb-style-bar[data-mode='phone'] { gap: 0; padding: 4px; border-radius: 14px; box-sizing: border-box; max-width: calc(100vw - 16px); }
+/* While that bar has the corner of a phone, Undo and who's here stand over it, a call's row with them. StyleBar.jsx alone says when
+   (raise): no width is asked here, a phone on its side is wider than 600 px. */
+:is(.sb-undo-redo, [data-corner-presence], [aria-label='Huddle'][data-canvas-chrome]) { margin-bottom: var(--sb-raised, 0px); }
 
 /* A map's picked path: what it is, before "Change this board". */
 .sb-bar-note { padding: 0 8px 0 4px; color: var(--sb-secondary-ink); font-weight: 600; }

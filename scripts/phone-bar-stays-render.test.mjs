@@ -47,6 +47,7 @@ const { BOTTOM_POPUPS, mayShow } = await import('../web/app/imports/api/common/b
 const { useBottomTurn } = await import('../web/app/imports/api/client/bottom-popups.mjs')
 const { default: StyleBar } = await import('../web/app/imports/ui/components/stylebar/StyleBar.jsx')
 const { default: CookieNotice } = await import('../web/app/imports/ui/components/CookieNotice.jsx')
+const { default: UndoRedoControls } = await import('../web/app/imports/ui/components/UndoRedoControls.jsx')
 const { default: CanvasCornerDock, CornerDockItem } = await import('../web/app/imports/ui/components/CanvasCornerDock.jsx')
 const { applyPlanToJSON } = await import('slateboxjs/operations')
 const { sizeOf } = await import('../web/app/imports/api/common/design/sizes.mjs')
@@ -60,7 +61,7 @@ const PEAR = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect 
 const { id: PAGE, operations } = newPageOps(sizeOf('post'), { x: 0, y: 0 })
 const made = applyPlanToJSON({ options: { name: 'Test' }, nodes: [] }, { message: 'A page', operations }, { requireMatches: true }).slate
 const on = (id, more) => ({ options: { id, pageId: PAGE, text: '', xPos: 40, yPos: 400, width: 200, height: 150, opacity: 1, ...more } })
-const NODES = [...made.nodes, on('photo', { image: '/files/pear.jpg' }), on('drawing', { svgContent: PEAR, artwork: { title: 'A pear' } }), on('words', { text: 'Back in July', fontSize: 40 }), on('note', { pageId: undefined, text: 'Buy milk', backgroundColor: '#ffffff' })]
+const NODES = [...made.nodes, on('photo', { image: '/files/pear.jpg' }), on('drawing', { svgContent: PEAR, artwork: { title: 'A pear' } }), on('words', { text: 'Back in July', fontSize: 40 }), on('large', { pageId: undefined, xPos: -200, yPos: -400, width: 900, height: 1600 }), on('note', { pageId: undefined, text: 'Buy milk', backgroundColor: '#ffffff' })]
   .map(({ options }) => ({ id: options.id, options, canEditTextInline: () => true }))
 
 /** The cards at the foot, by their place in the queue: the cookie notice and a card of the corner are the app's own; the others stand in with their name. */
@@ -69,20 +70,27 @@ const CARDS = Object.fromEntries(BOTTOM_POPUPS.filter((kind) => kind !== 'barInU
 CARDS.cookie = [() => h(CookieNotice), '.sb-cookie']
 CARDS.saveCard = [() => h(React.Fragment, null, h(CanvasCornerDock), h(CornerDockItem, { order: 1, growth: 'together' }, h('p', null, '2 people worked on this together'))), '[data-growth-card]']
 
+const UNDO_SLATE = { v2: { element: document.body }, onUndoRedo: () => () => {}, undo() {}, redo() {} }
 const TALL = 724, SHORT = 668, RESTS = 30 // (the engine's rest is 240 ms; here the wheel turns faster, so less waiting shows it)
 const box = (left, top, right, bottom) => ({ left, top, right, bottom, width: right - left, height: bottom - top })
+/** Undo and who's here, as far up as the app raises them (bar.css), or left where they are by a page whose css does not (`still`). */
+let still = false
+const raised = () => (still ? 0 : parseFloat(document.documentElement.style.getPropertyValue('--sb-raised')) || 0)
+const risen = (at) => box(at.left, at.top - raised(), at.right, at.bottom - raised())
+const styleOf = win.getComputedStyle.bind(win)
+globalThis.getComputedStyle = win.getComputedStyle = (el, part) => (el.matches('.sb-undo-redo, [data-corner-presence]') ? new Proxy(styleOf(el, part), { get: (style, key) => (key === 'marginBottom' ? `${raised()}px` : typeof style[key] === 'function' ? style[key].bind(style) : style[key]) }) : styleOf(el, part))
 let undo = []
 afterEach(async () => { for (const back of undo.splice(0).reverse()) await back(); document.body.replaceChildren(); localStorage.clear() })
 
 /**
  * A canvas with `cards` at its foot, a phone's unless `width` says more. Each of them takes its room from the canvas while it shows (as the cookie notice does; the
  * others don't today, and are tried as if they did), and a canvas that changes its size is told as the engine tells it: the view moves,
- * and rests a moment later.
+ * and rests a moment later. `side`: a phone held on its side ({ pill: how wide who's here is }), with Undo's row as main.css has it there.
  */
-async function phone({ cards, height = 844, width: wide = 390 }) {
+async function phone({ cards, height = 844, width: wide = 390, side = null }) {
   const real = win.Element.prototype.getBoundingClientRect, tallWindow = win.innerHeight
   const taken = () => cards.some((kind) => shown(document.querySelector(CARDS[kind][1])))
-  let size = SHORT, middle = TALL / 2, sheetTop = 640, ids = [], tell = () => {}, timer = null
+  let size = side ? 268 : SHORT, middle = TALL / 2, sheetTop = 640, ids = [], tell = () => {}, timer = null
   const top = () => middle - size / 2 // (the canvas keeps its middle when it grows)
   const node = (id) => NODES.find((one) => one.id === id)
   const frame = (moving) => {
@@ -91,14 +99,14 @@ async function phone({ cards, height = 844, width: wide = 390 }) {
     return { kind: 'node', ids, moving, rect: box(x, y - up, x + width, y - up + tall) }
   }
   win.innerHeight = height
-  win.Element.prototype.getBoundingClientRect = function rect() { return this.matches('.sb-style-layer, body') ? box(0, 0, wide, size) : this.matches('.sb-sheet') ? box(0, sheetTop, wide, 844) : this.matches('.sb-style-bar') ? box(0, 0, 300, 52) : real.call(this) }
+  win.Element.prototype.getBoundingClientRect = function rect() { return this.matches('.sb-style-layer, body') ? box(0, 0, wide, size) : this.matches('.sb-sheet') ? box(0, sheetTop, wide, 844) : this.matches('.sb-style-bar') ? box(0, 0, ...(side ? [351, 62] : [300, 52])) : this.matches('.sb-undo-redo') ? risen(side ? box(16, size - 63, 110, size - 15) : box(12, size - 94, 54, size - 12)) : this.matches('[data-corner-presence]') ? risen(side ? box(118, size - 59, 118 + side.pill, size - 21) : box(62, size - 50, 108, size - 12)) : real.call(this) }
   const v2 = { options: { events: {} }, nodes: { allNodes: NODES }, element: document.body, getAllNodes: () => NODES, getNode: node, getSelectedNodes: () => ids.map(node), governanceOf: () => null, capabilitiesOf: () => ({ canEdit: true }), getZoom: () => 1,
     canvas: { viewbox: () => ({ x: 0, y: top(), width: wide, height: size }) }, worldToClient: ({ x, y }) => ({ x, y: y - top() }), panBy: ({ y }) => moved(middle + y), fitToWidth: ({ y, height: tall }) => moved(y + tall / 2) }
   const tellMove = () => { clearTimeout(timer); timer = setTimeout(() => tell(frame(false)), RESTS); tell(frame(true)) }
   const moved = (to) => { middle = to; tellMove() }
   function Page() {
     const [is, set] = React.useState(() => frame(false)); tell = set
-    return h('div', null, h(StyleBar, { slate: { v2, options: { id: 's' } }, frame: is, editable: true, simple: wide < 600, conversation: true, updateNode() {}, updateLine() {}, onAsk() {} }), cards.map((kind) => h(React.Fragment, { key: kind }, CARDS[kind][0]())))
+    return h('div', null, h(StyleBar, { slate: { v2, options: { id: 's' } }, frame: is, editable: true, simple: wide < 600 || Boolean(side), conversation: true, updateNode() {}, updateLine() {}, onAsk() {} }), side && h(UndoRedoControls, { narrow: false, slate: UNDO_SLATE }), cards.map((kind) => h(React.Fragment, { key: kind }, CARDS[kind][0]())))
   }
   const host = document.body.appendChild(document.createElement('div')), root = createRoot(host), bars = new Set()
   let sizes = 0, laid = 0
@@ -106,7 +114,7 @@ async function phone({ cards, height = 844, width: wide = 390 }) {
   const look = () => {
     now()
     // (as in a browser: what was asked for this frame runs first, then the canvas has its new size and says so)
-    if (!laid && (taken() ? SHORT : TALL) !== size) laid = requestAnimationFrame(() => {
+    if (!laid && !side && (taken() ? SHORT : TALL) !== size) laid = requestAnimationFrame(() => {
       laid = 0
       const next = taken() ? SHORT : TALL
       if (next === size) return
@@ -172,6 +180,64 @@ for (const [name, [id, how]] of Object.entries(THINGS)) {
     }
   })
 }
+
+// A note that fills the screen leaves its bar no place but the foot, where Undo and who's here stand: they covered Text and Color.
+for (const width of [390, 360, 320]) test(`at ${width} Undo and who's here stand over the bar of a note that fills the screen, and at the foot again after it`, async () => {
+  await fetched('large', { width })
+  const on = await phone({ cards: [], width }), corner = ['sb-undo-redo', 'presence'].map((name) => document.body.appendChild(Object.assign(document.createElement('div'), { className: name })))
+  corner[1].setAttribute('data-corner-presence', '')
+  for (const el of corner) el.getClientRects = () => [el.getBoundingClientRect()] // (jsdom lays nothing out)
+  let told = 0
+  const hear = () => { told += 1 }
+  window.addEventListener('sb-corner-raised', hear); undo.push(() => window.removeEventListener('sb-corner-raised', hear))
+  const at = () => { const { left, top } = on.bar().closest('.sb-style-anchor').style; return box(parseFloat(left), parseFloat(top), parseFloat(left) + 300, parseFloat(top) + 52) }
+  const meets = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
+  assert.equal(raised(), 0)
+  await on.select('large'); await wait(120)
+  const bar = at()
+  assert.ok(bar.top > 600 && corner.some((el) => meets(bar, box(el.getBoundingClientRect().left, 630, el.getBoundingClientRect().right, 712))), 'the bar has their corner')
+  for (const el of corner) assert.ok(el.getBoundingClientRect().bottom <= bar.top - 8, `${el.className} stands over the bar`)
+  await rests(on, 'the bar'); assert.equal(told, 1, 'raised once, and at rest')
+  const high = raised()
+  on.v2.panBy({ y: 0 }); assert.equal(raised(), high, 'while the view moves they stay'); await wait(120)
+  assert.equal(raised(), high)
+  await on.select('note'); await wait(60)
+  assert.equal(raised(), 0, 'a small note has its bar elsewhere')
+  await on.select('large'); await wait(60); assert.equal(raised(), high)
+  await on.select(null); await wait(60)
+  assert.equal(raised(), 0, 'nothing in hand')
+})
+
+// A phone on its side is wider than 600 px. The code raised them there and the css did not: raised by its own word, at the foot on the
+// screen, the two were sent up and down until React stopped the bar ("Maximum update depth exceeded"), and it was gone. Both are tried
+// here: a page that raises them, and one that does not. Notes as people have them: [name, x, y (from the canvas's top), width, height].
+const PEOPLE = [['a note of 260x150 in the lower left', 40, 40, 260, 150], ['a note that fills the height', 60, -20, 400, 320], ['one of 180x90 high up on the left', 60, 90, 180, 90], ['a wide one in the middle', 200, 20, 300, 200]]
+for (const moves of [true, false]) for (const [width, pill] of [[844, 46], [667, 46], [667, 109]]) for (const [name, x, y, w, t] of PEOPLE) test(`a phone on its side, ${width}, who's here ${pill} wide${moves ? '' : ', a page that raises nothing'}: the bar of ${name} comes and rests`, async () => {
+  still = !moves; undo.push(() => { still = false })
+  const errors = [], boom = (event) => { errors.push(String(event.error?.message ?? event.message)); event.preventDefault() }, was = console.error
+  let told = 0
+  const hear = () => { told += 1 }
+  console.error = () => {}
+  win.addEventListener('error', boom); win.addEventListener('sb-corner-raised', hear)
+  undo.push(() => { console.error = was; win.removeEventListener('error', boom); win.removeEventListener('sb-corner-raised', hear) })
+  const large = NODES.find(({ id }) => id === 'large'), before = { ...large.options }
+  undo.push(() => { large.options = before })
+  large.options = { ...before, xPos: x, yPos: TALL / 2 - 134 + y, width: w, height: t }
+  const on = await phone({ cards: [], width, side: { pill } })
+  document.body.appendChild(document.createElement('div')).setAttribute('data-corner-presence', '')
+  const corner = [...document.querySelectorAll('.sb-undo-redo, [data-corner-presence]')]
+  for (const el of corner) el.getClientRects = () => [el.getBoundingClientRect()]
+  await on.select('large')
+  for (let i = 0; i < 40 && !on.bar(); i += 1) await wait(20)
+  await wait(120)
+  assert.deepEqual(errors, [])
+  const count = told
+  assert.ok(count <= 1, `raised ${count} times`)
+  await rests(on, name)
+  assert.equal(told, count, 'and at rest')
+  const { left, top } = on.bar().closest('.sb-style-anchor').style, at = box(parseFloat(left), parseFloat(top), parseFloat(left) + 351, parseFloat(top) + 62)
+  if (moves) for (const el of corner) { const one = el.getBoundingClientRect(); assert.ok(one.top >= 0 && !(at.left < one.right && at.right > one.left && at.top < one.bottom && at.bottom > one.top), `${el.className || "who's here"} is clear of the bar`) }
+})
 
 test('the cookie notice has a strip of its own: the canvas does not jump under the finger that selects something', async () => {
   await fetched('drawing'); await fetched(PAGE)
