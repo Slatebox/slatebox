@@ -76,9 +76,10 @@ test('no key: a member’s and a guest’s words build a board; a key added in A
 
     const admin = await signedIn(box.url, FIRST_ADMIN)
     try {
-      // what Admin > AI > Add a provider sends
-      const added = await call(admin.page, 'ai.providers.add', { provider: { preset: 'meta' }, models: ['muse-ember-1.0'] })
-      await call(admin.page, 'ai.keys.add', { provider: added.provider.id, apiKey: 'sk-test-start-talk-0000000001' })
+      // what Admin > AI > Add a key sends: a new server has its first provider already, without a key
+      const { providers } = await call(admin.page, 'ai.control.get', {})
+      assert.ok(providers.some(one => one.id === 'meta'), 'a new server has its first provider')
+      await call(admin.page, 'ai.keys.add', { provider: 'meta', apiKey: 'sk-test-start-talk-0000000001' })
       await admin.page.waitForTimeout(10_000)
       assert.equal((await typeWords(admin, box.url, '2-key-added-admin-1440')).opened, 'talk')
     } finally { await admin.close() }
