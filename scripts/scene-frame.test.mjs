@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-const { BY_HAND, bareIn, clearOfWords, closerFrame, costOf, cutAt, marginsIn, missedAt, placeOf, setEdge, setFrame, setOn, stageIn, standsIn, takenIn, topIn } = await import('../web/app/imports/ui/components/presentations/sceneFrame.mjs')
+const { BY_HAND, bareIn, clearOfWords, closerFrame, costOf, cutAt, marginsIn, missedAt, placeOf, setEdge, setFrame, setOn, stageIn, standsIn, takenIn, thingsOf, topIn } = await import('../web/app/imports/ui/components/presentations/sceneFrame.mjs')
 const { pointsIn } = await import('../web/app/imports/ui/components/presentations/liftMoves.mjs')
 
 const WIDE = { w: 960, h: 540 }, TALL = { w: 432, h: 768 }, SQUARE = { w: 540, h: 540 }, SHAPES = { WIDE, TALL, SQUARE }
@@ -110,6 +110,18 @@ test('in a scene set by hand bare ground over what may be weighs more than a wor
   assert.equal(costOf(0.36, [], screen, BY_HAND), 0)
   assert.ok(costOf(0.45, [], screen, BY_HAND) > costOf(0.3, [cut], screen, BY_HAND))
   assert.ok(BY_HAND.most < 0.4)
+})
+
+test('a thing the step names is never cut to fill a picture; a floor that carries everything is no such thing', () => {
+  const screen = { w: 100, h: 200 }, whole = { left: 0, right: 100, top: 20, bottom: 150 }, cut = { ...whole, right: 101 }
+  assert.ok(costOf(1, [], screen, BY_HAND, [whole]) < costOf(0, [], screen, BY_HAND, [cut]), 'any bare ground rather than that')
+  const card = (x, y) => ({ x, y, width: 1080, height: 1920 }), print = { x: 100, y: 100, width: 500, height: 80 }, three = [card(0, 0), card(1100, 1200), card(0, 2400)]
+  assert.deepEqual(thingsOf([print, ...three]), three, 'three cards, not the print on one')
+  assert.deepEqual(thingsOf([print]), [print])
+  const floor = { x: 0, y: 0, width: 1200, height: 800 }, table = { x: 200, y: 200, width: 200, height: 100 }
+  assert.deepEqual(thingsOf([floor, table]), [])
+  assert.deepEqual(thingsOf([floor, table, { x: 1210, y: 0, width: 100, height: 60 }]), [], 'a label beside it changes nothing')
+  assert.equal(thingsOf([print, { ...print }]).length, 0)
 })
 
 test('the first hand on a camera of Slatebox\'s own finds the scene where that stood', () => {

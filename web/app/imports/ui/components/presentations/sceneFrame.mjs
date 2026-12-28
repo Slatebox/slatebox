@@ -13,7 +13,7 @@ const SET_ON = Object.freeze({ w: 1152, h: 648, top: 64, bottom: 70, side: 0.05 
 /** In a scene set by hand, which keeps what its person had in view: what may be bare, and what more than that weighs against words cut. */
 export const BY_HAND = Object.freeze({ most: 0.37, weighs: 8, whole: true })
 const BARE = 0.34, CLOSER = 2.2, WIDER = 1.25
-const STEPS = 16, CUT = 0.3
+const STEPS = 16, CUT = 0.3, HELD = 100
 
 /** The wide stage inside a screen: as large as goes in, in its middle. high: how many times higher the screen is than that. */
 export function stageIn({ w, h }) {
@@ -77,8 +77,22 @@ export function missedAt(r, { w, h }, type, gone = false) {
   const share = (from, to, end) => Math.max(0, Math.min(to, end) - Math.max(from, 0)) / Math.max(1, to - from)
   return type >= READ * w && (gone || share(r.left, r.right, w) * share(r.top, r.bottom, h) < 1 - QUARTER)
 }
-/** What a picture costs: the bare ground over what may be, and each of `words` (rectangles) that is cut (whole: or is not in it). Nothing: a good one. */
-export const costOf = (bare, words, screen, { most, weighs, whole } = { most: BARE, weighs: 1 }) => weighs * Math.max(0, bare - most) + CUT * words.filter((r) => (whole ? lostAt : cutAt)(r, screen)).length
+/**
+ * The things a step is about: its notes, without those that stand on another of them. None where one carries nearly all: that is a floor
+ * or a plate, and a picture may end inside it. boxes: [{ x, y, width, height }]
+ */
+export function thingsOf(boxes) {
+  const on = (a, b) => a.x >= b.x - 1 && a.y >= b.y - 1 && a.x + a.width <= b.x + b.width + 1 && a.y + a.height <= b.y + b.height + 1, area = (b) => b.width * b.height
+  const out = boxes.filter((a, i) => !boxes.some((b, k) => k !== i && on(a, b) && (area(b) > area(a) || k < i)))
+  if (out.length < 2) return boxes.length > 1 ? [] : out
+  const x = Math.min(...out.map((b) => b.x)), y = Math.min(...out.map((b) => b.y)), all = (Math.max(...out.map((b) => b.x + b.width)) - x) * (Math.max(...out.map((b) => b.y + b.height)) - y)
+  return out.some((b) => area(b) > FLOOR * all) ? [] : out
+}
+const FLOOR = 0.7
+/** Whether all of a rectangle is in the picture. */
+export const wholeAt = (r, { w, h }) => r.left >= 0 && r.right <= w && r.top >= 0 && r.bottom <= h
+/** What a picture costs: the bare ground over what may be, and each of `words` (rectangles) that is cut (whole: or is not in it), and before all else each of `things` that is not whole. Nothing: a good one. */
+export const costOf = (bare, words, screen, { most, weighs, whole } = { most: BARE, weighs: 1 }, things = []) => HELD * things.filter((r) => !wholeAt(r, screen)).length + weighs * Math.max(0, bare - most) + CUT * words.filter((r) => (whole ? lostAt : cutAt)(r, screen)).length
 /** The first of these, from the widest to the closest, that costs nothing; else the cheapest. */
 function filled(most, at, cost) {
   if (!(most > 1.001)) return at(1)
