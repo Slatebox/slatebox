@@ -201,6 +201,21 @@ test('a rating asked again says both averages, and a poll of ten options fits th
   for (const id of plan.noteIds) assert.ok(pollPart(id) && isAnswersNote(id) && roomDrawingKey(id) === roomDrawingKey(askNoteIds('x').card), id)
 })
 
+test('two rounds of a few short options fill their box in large letters; long options, ten rows and a hall full of people keep the small ones', () => {
+  const area = { x: 100, y: 100, width: 720, height: 400 }
+  const plan = (labels, all = 8) => {
+    const rows = (n) => labels.map((label, i) => ({ label, count: i === n ? all : 0, percent: i === n ? 100 : 0 }))
+    return resultsPlan({ activity: { id: 'x-r2', askId: 'x', kind: 'poll' }, results: { responders: all, rows: rows(1) }, earlier: { round: 1, results: { responders: all, rows: rows(0) } }, area }).operations
+  }
+  const part = (ops, id) => ops.find((op) => op.ids[0].endsWith(`-${id}`))
+  const few = plan(['2/5', '5/6', '1/6'], 99)
+  for (const id of ['h', 'h1', 'l0', 'c0', 'c10']) assert.equal(part(few, id).style.fontSize, 24, id)
+  assert.ok(Math.max(...few.map((op) => op.y + op.height)) > area.y + area.height * 0.85, 'down to the foot of the box')
+  few.forEach((a, i) => { assert.ok(inside(a, area), a.ids[0]); few.slice(i + 1).forEach((b) => assert.ok(!overlap(a, b), `${a.ids[0]} ${b.ids[0]}`)) })
+  assert.notEqual(part(few, 'c0').style.foregroundColor, part(few, 'c10').style.foregroundColor, 'the round now is the stronger one')
+  for (const ops of [plan(['The pieces are not the same size', '5/6']), plan(['Electroencephalogram', 'X-ray']), plan(Array.from({ length: 10 }, (_, i) => `${i}`)), plan(['2/5', '5/6'], 100)]) assert.equal(part(ops, 'l0').style.fontSize, 16)
+})
+
 // Two questions on two steps, and what the presenter's screen makes of the room as it is stored.
 async function twoSteps(count = 5, settings = {}) {
   const c = await asked(HALF, count, settings)

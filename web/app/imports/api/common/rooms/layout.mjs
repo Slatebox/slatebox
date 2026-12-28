@@ -165,7 +165,7 @@ export function resultsPlan({ activity, results, earlier = null, area = null, no
   const barMax = Math.max(LINE, width - labelWidth - countWidth - 24)
   const top = Math.max(...rows.map((row) => (Number.isInteger(row?.count) ? row.count : 0)), 0)
 
-  if (earlier?.results?.responders > 0) return roundsPlan({ prefix, group, at, width, headingHeight, rowGap, rowHeight, activity, earlier, results: { ...results, rows, responders } })
+  if (earlier?.results?.responders > 0) return roundsPlan({ prefix, group, at, width, height, headingHeight, rowGap, activity, earlier, results: { ...results, rows, responders } })
 
   const answered = responders === 1 ? '1 answer' : `${responders} answers`
   const average = activity?.kind === 'rating' && finite(results?.average) ? ` · average ${results.average} of 5` : ''
@@ -206,24 +206,31 @@ export function resultsPlan({ activity, results, earlier = null, area = null, no
  * for now, each a bar as long as its share of that round's answers with the count over them ("3 of 8", "7 of 8"). The round now
  * has the ids of a single drawing (h, l0, b0, c0), the one before h1, b10, c10, so either drawing replaces the other.
  */
-function roundsPlan({ prefix, group, at, width, headingHeight, rowGap, rowHeight, activity, earlier, results }) {
+function roundsPlan({ prefix, group, at, width, height, headingHeight, rowGap, activity, earlier, results }) {
+  // a few options take the whole box, in letters read from the back of a room; ten rows, long options or a hall's counts stay small
+  const rowHeight = Math.max(LINE + 4, Math.min(96, Math.floor((height - headingHeight - rowGap * results.rows.length) / Math.max(1, results.rows.length))))
+  const counted = String(Math.max(earlier.results.responders, results.responders)).length
+  const large = rowHeight >= 60 && counted <= 2 && results.rows.every((row) => /^(?=.{0,24}$)\S{0,13}(\s+\S{1,13})*$/.test(String(row?.label ?? '').trim()))
+  const size = large ? 24 : 16
   const gap = 20
-  const labelWidth = Math.round(width * 0.28)
+  // short options (2/5, Yes) leave their room to the bars
+  const longest = Math.max(0, ...results.rows.map((row) => String(row?.label ?? '').trim().length))
+  const labelWidth = Math.min(Math.round(width * 0.28), large ? Math.max(90, longest * 15 + 24) : Infinity)
   const column = Math.floor((width - labelWidth - gap * 2) / 2)
-  const countWidth = Math.max(84, Math.round(column * 0.4))
+  const countWidth = large ? 120 : Math.max(84, Math.round(column * 0.4))
   const barMax = Math.max(LINE, column - countWidth - 8)
   const average = (r) => (activity?.kind === 'rating' && finite(r?.average) ? ` · average ${r.average}` : '')
   const columns = [
-    { name: earlier.round === 1 ? 'First' : 'Before', results: earlier.results, x: at.x + labelWidth + gap, color: BAR_BEFORE, ids: { h: 'h1', b: 10, c: 10 } },
-    { name: 'Now', results, x: at.x + labelWidth + gap + column + gap, color: BAR, ids: { h: 'h', b: 0, c: 0 } },
+    { name: earlier.round === 1 ? 'First' : 'Before', results: earlier.results, x: at.x + labelWidth + gap, color: BAR_BEFORE, ink: MUTED, ids: { h: 'h1', b: 10, c: 10 } },
+    { name: 'Now', results, x: at.x + labelWidth + gap + column + gap, color: BAR, ink: INK, ids: { h: 'h', b: 0, c: 0 } },
   ]
   const operations = columns.map((c) => note(`${prefix}${c.ids.h}`, group, {
-    text: `${c.name}${average(c.results)}`, x: c.x, y: at.y, width: column, height: headingHeight, style: label({ fontSize: 20, textXAlign: 'left' }),
+    text: `${c.name}${average(c.results)}`, x: c.x, y: at.y, width: column, height: headingHeight, style: label({ fontSize: large && !average(c.results) ? 24 : 20, textXAlign: 'left' }),
   }))
   results.rows.forEach((row, i) => {
     const y = at.y + headingHeight + rowGap + i * (rowHeight + rowGap)
     operations.push(note(`${prefix}l${i}`, group, {
-      text: truncate(row?.label ?? ''), x: at.x, y, width: labelWidth, height: rowHeight, style: label({ textXAlign: 'right', fontSize: 16 }),
+      text: truncate(row?.label ?? ''), x: at.x, y, width: labelWidth, height: rowHeight, style: label({ textXAlign: 'right', fontSize: size }),
     }))
     columns.forEach((c) => {
       const all = c.results.responders || 0
@@ -233,7 +240,7 @@ function roundsPlan({ prefix, group, at, width, headingHeight, rowGap, rowHeight
         style: { backgroundColor: c.color, borderWidth: 0, opacity: count ? 1 : 0.25 },
       }))
       operations.push(note(`${prefix}c${c.ids.c + i}`, group, {
-        text: `${count} of ${all}`, x: c.x + column - countWidth, y, width: countWidth, height: rowHeight, style: label({ textXAlign: 'left', fontSize: 16, foregroundColor: MUTED }),
+        text: `${count} of ${all}`, x: c.x + column - countWidth, y, width: countWidth, height: rowHeight, style: label({ textXAlign: 'left', fontSize: size, foregroundColor: c.ink }),
       }))
     })
   })
@@ -408,6 +415,9 @@ export function pollPart(id) {
   const m = /-([a-z])\d*$/.exec(String(id))
   return (m && PART_OF[m[1]]) || null
 }
+
+/** Whether a note is a bar of the round before, of a question asked twice (roundsPlan: b10 to b19). */
+export const isEarlierBar = (id) => pollPart(id) === 'bar' && /-b1\d$/.test(String(id))
 
 /** Taking notes off the slate, the ones of `ids` it still has: a delete_nodes operation, or none. */
 export function removeNotes(nodes = [], ids = []) {

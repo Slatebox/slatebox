@@ -9,7 +9,7 @@ import { HOST, SHARE, applyPlanToJSON, normalizePlan, roomWithSeats, roomsWorld 
 import { askCardPlan, askNoteIds, joinCardPlan, pollPart, resultsPlan, revealedAreaChanges, roomDrawingKey, shortKey } from '../web/app/imports/api/common/rooms/layout.mjs'
 import { ACTIVITY_KINDS } from '../web/app/imports/api/common/rooms/activity.mjs'
 import { groupNotes } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
-import { localDirection, composeDeck } from '../web/app/imports/ui/components/presentations/presentationCompose.mjs'
+import { localDirection, composeDeck, pollLook } from '../web/app/imports/ui/components/presentations/presentationCompose.mjs'
 import { STYLE_IDS, resolveStyle } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
 import { wearStyle } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
 import { stepHolding } from '../web/app/server/rooms/steps.mjs'
@@ -140,6 +140,18 @@ test('pollPart names each note of a poll; a join card and other notes are none',
   const k = shortKey(ASK)
   assert.deepEqual([`ra${k}-q`, `ra${k}-r`, `rr${k}-h`, `rr${k}-l2`, `rr${k}-b0`, `rr${k}-c1`].map(pollPart), ['card', 'area', 'heading', 'label', 'bar', 'count'])
   for (const other of [`rj${k}-qr`, `rq${k}-q0`, 'root', null]) assert.equal(pollPart(other), null)
+})
+
+test('a question asked twice: in every style the first round is outlined and the round now filled', () => {
+  const k = shortKey(ASK)
+  for (const id of STYLE_IDS) {
+    const style = resolveStyle(id)
+    const [now, before] = [`rr${k}-b0`, `rr${k}-b10`].map((one) => pollLook(one, style))
+    assert.deepEqual(now, { backgroundColor: style.palette[0], borderWidth: 0 }, id)
+    assert.ok(before.backgroundColor === 'transparent' && before.borderWidth > 0, id)
+    assert.ok(Math.abs(luminance(before.borderColor) - luminance(style.bg)) > 100, `${id}: ${before.borderColor} on ${style.bg}`)
+  }
+  assert.equal(pollLook(`rr${k}-b9`, resolveStyle(STYLE_IDS[0])).backgroundColor, resolveStyle(STYLE_IDS[0]).palette[0], 'the tenth option of one round is no earlier round')
 })
 
 test('a style worn by the slate keeps a poll a chart in the style: same boxes, words readable on its ground, bars in its accent, no dashed edge', () => {
