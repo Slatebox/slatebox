@@ -20,6 +20,13 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A presentation keeps the steps you changed.** A step you deleted, moved, reworded or timed yourself stays that way when the presentation
+  is opened and published again, and so does a copy from the library. Keeping one of Slatebox's suggestions changes only what it names.
+- **The presenter's settings show only switches that do something.** "Show Scene Boundaries" and "Show narratives in scenes" are gone where
+  a presentation's style or 3D leaves them without effect.
+
 ### Security
 
 - Security fixes: update as soon as you can.
