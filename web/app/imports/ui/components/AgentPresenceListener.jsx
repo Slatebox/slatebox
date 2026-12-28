@@ -31,7 +31,7 @@ import { undoMoves, useAgentBoardMoves } from './presence/AgentBoardMoves'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import Hexagon from './AgentMark'
 import { canvasOpened, expectOwnRuns, openCanvas } from '../../api/client/ownRuns.mjs'
-import { suggestionView, withoutCards } from '../../api/common/suggestion-view.mjs'
+import { notKeptWords, suggestionView, withoutCards } from '../../api/common/suggestion-view.mjs'
 import held from '../../api/common/design/held.mjs'
 import useOutsideApps from '../common/useOutsideApps'
 
@@ -111,6 +111,8 @@ export function coveredEdges(engine) {
 // action's Undo is that agent's own (per action), drawn as anyone else's change.
 const decide = (shareId, input) => {
   const asked = Meteor.callAsync('suggestions.decide', { shareId, ...input })
+  // (what could not be kept is said, whichever Keep it was: a person's own newer words in the note, for one)
+  asked.then((out) => { const left = notKeptWords(out); if (left) window.dispatchEvent(new CustomEvent(NOT_KEPT, { detail: { shareId, left } })) }).catch(() => {})
   const slate = input.decision === 'keep' ? openCanvas(shareId) : null
   return slate ? expectOwnRuns(slate, asked, (out) => (out?.kept?.length ? out.revisions ?? out.revision : null)) : asked
 }
@@ -127,6 +129,8 @@ export function revealSuggestion(shareId, actionId) {
   wantedInView.set(shareId, actionId)
   window.dispatchEvent(new CustomEvent(REVEAL_SUGGESTION, { detail: { shareId } }))
 }
+
+const NOT_KEPT = 'slatebox:not-kept'
 
 // Edit directly is offered to the person who brought the agent, and to the slate's owner (the server checks again).
 export const mayDirect = (controls, agentId) => Boolean(controls?.owner || (Array.isArray(controls?.mine) && controls.mine.includes(agentId)))
@@ -162,6 +166,11 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
   const engineOf = (s) => s?.v2 ?? s
   // (on a phone a page of a design fills the canvas: no name is drawn over it)
   const pointed = (records) => held.bar?.offPages(records, engineOf(slate)) ?? records
+  useEffect(() => {
+    const left = ({ detail }) => { if (detail.shareId === slate?.shareId) setTold(detail.left) }
+    window.addEventListener(NOT_KEPT, left)
+    return () => window.removeEventListener(NOT_KEPT, left)
+  }, [slate?.shareId])
   const said = (error) => setTold(error?.reason || error?.message || 'That did not work. Try again.')
   // The view moves only for the suggestion asked for, once its group is drawn: as a conversation preview does
   // (previewView), at once (no animation), so reduced motion is respected.

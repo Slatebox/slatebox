@@ -81,6 +81,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Fixed
 
+- **What you type in a note is saved when you click straight onto another note.** Clicking the next note, a line or a handle left the
+  first note's text field open: its words stood on your own screen only, and neither your team nor an agent got them. They are kept now
+  the moment you press anywhere else on the slate, by mouse or by finger, and the press does what it says.
+- **Keeping an agent's suggestion never replaces words someone wrote in the note since.** They stay, the rest of the suggestion is kept, and
+  the page says so. The agent reads it too, so it can suggest again. A note the agent would have removed stays the same way.
 - **A shared quiz can be taken.** Somebody who opens its link reads the questions, turns them, and answers after one press, without an
   account. Before, the page showed a server's message instead. On a class's slate it says "Sign in to answer."
 - **Presenting a quiz shows its questions,** one step each, with its own answers under it, also in a published presentation and in a PDF or

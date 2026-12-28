@@ -1349,6 +1349,42 @@ test("a suggestion made on an older revision is suggested on the slate as it is 
   });
 });
 
+test("Keep never replaces words a person wrote in the note since the agent read it: it says so, and theirs stay", async (t) => {
+  const w = world();
+  t.after(() => w.close());
+  const agent = await w.principalFor(["slates:read", "slates:write"]);
+  const write = (id, options) => w.saveCore.save({ slateId: w.slate("demo")._id, actor: person(), source: "autosave", build: (now) => ({ set: { nodes: structuredClone(now.nodes).map((n) => (n.options.id === id ? { ...n, options: { ...n.options, ...options } } : n)) } }) });
+  const note = (id) => w.slate("demo").nodes.find((n) => n.options.id === id).options;
+  const reword = (id, text, more) => ({ kind: "update_nodes", target: { ids: [id] }, changes: { text, ...more } });
+  const made = await edit(w, agent, [reword("welcome", "The agent's words", { backgroundColor: "#ffcc00" }), reword("second", "The agent's second"), add("New")]);
+  const { backgroundColor } = note("welcome");
+  await write("welcome", { text: "First send five to ourselves" });
+  // (a move is no word: it holds nothing)
+  await write("second", { xPos: 777 });
+  const all = await keepAll(w, person(), made.body.suggestion.agentId);
+  assert.deepEqual(all.refused.map(({ reason }) => reason), ["Someone changed the words in a note since, so they stay."]);
+  assert.deepEqual([note("welcome").text, note("welcome").backgroundColor], ["First send five to ourselves", backgroundColor]);
+  assert.equal(note("second").text, "The agent's second");
+  assert.equal(all.kept.length, 2);
+  // What a person kept of an agent's is no word of theirs: its next suggestion for the note, made before that Keep, still lands.
+  const one = await edit(w, agent, [reword("second", "Sharper")]);
+  const two = await edit(w, agent, [reword("second", "Sharper still")]);
+  for (const { body } of [one, two]) assert.equal((await decide(w, person(), { decision: "keep", actionId: body.suggestion.actionId })).body.refused.length, 0);
+  assert.equal(note("second").text, "Sharper still");
+  // The person wrote the very words the agent suggests: nothing of theirs goes.
+  const three = await edit(w, agent, [reword("welcome", "Send five first", { backgroundColor: "#ffcc00" })]);
+  await write("welcome", { text: "Send five first" });
+  assert.equal((await decide(w, person(), { decision: "keep", actionId: three.body.suggestion.actionId })).body.refused.length, 0);
+  assert.equal(note("welcome").backgroundColor, "#ffcc00");
+  // A note it would take away stays with such words as well; only moved, it goes.
+  const four = await edit(w, agent, [{ kind: "delete_nodes", target: { ids: ["welcome", "second"] } }]);
+  await write("welcome", { text: "Keep this one" });
+  await write("second", { xPos: 111 });
+  const gone = await decide(w, person(), { decision: "keep", actionId: four.body.suggestion.actionId });
+  assert.deepEqual(gone.body.refused.map(({ reason }) => reason), ["Someone changed the words in a note since, so it stays."]);
+  assert.deepEqual([ids(w).includes("welcome"), ids(w).includes("second")], [true, false]);
+});
+
 // A line an agent changes waits as the line as it was, taken away, and the line as it becomes, under the same id. Kept
 // apart they lost the line: the new one was refused as already there, and the old one went.
 const linesHere = (w) => w.slate("demo").nodes.flatMap((node) => (node.relationships?.associations ?? []).filter((line) => /^l\d/.test(line.id)).map((line) => [line.id, line.lineColor, line.label ?? ""]));

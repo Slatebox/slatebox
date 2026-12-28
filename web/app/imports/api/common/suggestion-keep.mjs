@@ -160,8 +160,21 @@ export const removeOps = (nodeId) => [{ kind: 'delete_nodes', target: { ids: [no
 /** Whether a note (its stored options) is part of this page of a design. */
 export const isOnPage = (options, pageId) => !options?.page && options?.pageId === pageId
 
+const WORDS_STAY = 'Someone changed the words in a note since, so they stay.'
+const WROTE_IN = 'Someone changed the words in a note since, so it stays.'
+/**
+ * Whether the words of this item's note are someone's own, written since the agent read it (`was`: the words it read): no
+ * Keep takes those away. Words a person kept from an agent, or an agent wrote directly, are nobody's of that kind, and
+ * neither are the very words this item brings.
+ */
+const wroteSince = (item, was, note, actions) => {
+  const now = note.options.text ?? ''
+  if (was === undefined || now === (was ?? '') || now === item.changes?.text) return false
+  return !actions.some(({ items }) => items.some((one) => one.nodeId === item.nodeId && ['kept', 'applied'].includes(one.state) && (one.changes ?? one.node?.options)?.text === now))
+}
+
 // Whether an item can still land on the slate as it is now, and why not.
-function refusal(item, nodes, adding, pagesGoing, changes) {
+function refusal(item, nodes, adding, pagesGoing, changes, actions) {
   const notes = nodesById(nodes)
   const locked = (id) => notes.get(id)?.options?.isLocked === true
   const has = (id) => notes.has(id) || adding.has(id)
@@ -170,14 +183,15 @@ function refusal(item, nodes, adding, pagesGoing, changes) {
       return notes.has(item.nodeId) ? 'A note with this id is already on the slate.' : null
     case 'update':
       if (!notes.has(item.nodeId)) return 'The note is no longer on the slate.'
-      return locked(item.nodeId) && item.changes?.locked !== false ? 'The note is locked. Unlock it first.' : null
+      if (locked(item.nodeId) && item.changes?.locked !== false) return 'The note is locked. Unlock it first.'
+      return item.changes && 'text' in item.changes && wroteSince(item, item.previous?.text, notes.get(item.nodeId), actions) ? WORDS_STAY : null
     case 'remove': {
       const note = notes.get(item.nodeId)
       if (!note) return 'The note is no longer on the slate.'
       // the engine passes over what is locked, unless its page goes; a page that is locked keeps what is on it
       const page = [...pagesGoing].find((id) => isOnPage(note.options, id))
       if (page !== undefined) return locked(page) ? 'Its page is locked. Unlock the page first.' : null
-      if (!locked(item.nodeId)) return null
+      if (!locked(item.nodeId)) return wroteSince(item, item.node?.options?.text, note, actions) ? WROTE_IN : null
       return note.options.page ? 'The page is locked. Unlock it first.' : 'The note is locked. Unlock it first.'
     }
     case 'link':
@@ -296,7 +310,7 @@ export function planKeep(nodes, actions, picked) {
   for (const entry of picked) {
     if (halves.has(entry.item.id)) continue
     const was = wasOf.get(entry.item.id)
-    const why = left.has(entry.item.id) ? LINE_STAYS : refusal(entry.item, nodes, adding, removing, Boolean(was))
+    const why = left.has(entry.item.id) ? LINE_STAYS : refusal(entry.item, nodes, adding, removing, Boolean(was), actions)
     if (was) (why ? refused : landing).push({ ...was, ...(why && { why }) })
     if (why) {
       refused.push({ ...entry, why })

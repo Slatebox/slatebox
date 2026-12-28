@@ -4,7 +4,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { CHOICE_WORDS, actionChoice, groupBox, placedActionId, suggestionView } from '../web/app/imports/api/common/suggestion-view.mjs'
+import { notKeptWords, CHOICE_WORDS, actionChoice, groupBox, placedActionId, suggestionView } from '../web/app/imports/api/common/suggestion-view.mjs'
 import { usedLookWords } from '../web/app/imports/ui/components/infographics/picker-model.mjs'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
@@ -87,4 +87,14 @@ test('Use this one offers Keep and Discard in the conversation and asks the canv
   assert.match(listener, /const next = suggestionView\(group,/)
   assert.equal(usedLookWords(1), 'Placed look B on the slate as a suggestion. Keep or discard it here or on the slate.')
   assert.equal(usedLookWords(0, { suggested: false }), 'Placed look A on the slate.')
+})
+
+test('what a Keep left out is said on the page, each reason once, whichever Keep it was', () => {
+  assert.equal(notKeptWords({ kept: [1], refused: [] }), null)
+  assert.equal(notKeptWords(undefined), null)
+  const stay = 'Someone changed the words in a note since, so they stay.'
+  assert.equal(notKeptWords({ refused: [{ reason: stay }, { reason: stay }, { reason: 'The note is no longer on the slate.' }] }), `${stay} The note is no longer on the slate.`)
+  const listener = read('web/app/imports/ui/components/AgentPresenceListener.jsx')
+  assert.match(listener, /asked\.then\(\(out\) => \{ const left = notKeptWords\(out\); if \(left\) window\.dispatchEvent/)
+  assert.match(listener, /window\.addEventListener\(NOT_KEPT, left\)/)
 })
