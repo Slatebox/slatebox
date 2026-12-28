@@ -1,5 +1,6 @@
 // The activity log as a file: CSV for a spreadsheet, JSON for a script or a SIEM. Streams, so an
 // export of up to 100,000 entries never sits in memory whole. Pure: rows in, text out.
+import { csvOf } from '../../imports/api/common/csv.mjs'
 import { describeEntry } from './events.mjs'
 
 export const CSV_COLUMNS = Object.freeze([
@@ -7,20 +8,8 @@ export const CSV_COLUMNS = Object.freeze([
   'slate', 'via', 'addressHash', 'details', 'entryHash', 'chain',
 ])
 
-// A cell a spreadsheet would run as a formula (= + - @, and a leading tab or carriage return,
-// which some spreadsheets strip before looking) starts with a ' so it stays text.
-export function csvCell(value) {
-  if (value === undefined || value === null) return ''
-  let text = String(value)
-  if (value instanceof Date) text = value.toISOString()
-  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`
-  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
-}
-
-export const csvLine = (cells) => `${cells.map(csvCell).join(',')}\r\n`
-
 export function csvRow(event) {
-  return csvLine([
+  return csvOf([[
     event.seq,
     event.at instanceof Date ? event.at.toISOString() : event.at,
     event.action,
@@ -38,7 +27,7 @@ export function csvRow(event) {
     event.details ? JSON.stringify(event.details) : '',
     event.entryHash,
     event.chain,
-  ])
+  ]])
 }
 
 // The JSON form of one entry: what the API answers (audit.list) and the JSON export holds.
@@ -68,7 +57,7 @@ export function publicEvent(event) {
 export async function writeExport(rows, format, write) {
   let count = 0
   if (format === 'csv') {
-    await write(csvLine(CSV_COLUMNS))
+    await write(csvOf([CSV_COLUMNS]))
     for await (const row of rows) {
       await write(csvRow(row))
       count += 1

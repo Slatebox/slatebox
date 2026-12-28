@@ -4,6 +4,7 @@
 // The team learning report screen's data (Team settings › Data › Team learning report, enterprise/client/
 // TeamLearningReport.jsx), from learn.teamReport: the rows a course filter shows, and the whole report as a CSV file.
 // Pure: no Meteor, no React.
+import { csvOf } from '/imports/api/common/csv.mjs'
 import { STATUS_WORDS } from '/imports/api/common/learn/report.mjs'
 
 export const REPORT_WORDS = Object.freeze({
@@ -67,25 +68,18 @@ export function peopleRows(report, projectId = '') {
   return rows
 }
 
-// A cell a spreadsheet would run as a formula (=, +, -, @, a tab or a return first) is written as text.
-function cell(value) {
-  let text = value === null || value === undefined ? '' : String(value)
-  if (/^[=+\-@\t\r]/.test(text)) text = "'" + text
-  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
-}
-
 /** The whole report as CSV: one row per person and course (every course, whatever the screen's filter). */
 export function teamReportCsv(report) {
   const head = ['Name', 'Course', 'Assigned', 'Status', 'Progress', 'Score', 'Knowledge checks', 'Due', 'Overdue', 'Started', 'Finished', 'Certificate', 'Lapses']
-  const lines = [head.map(cell).join(',')]
+  const lines = [head]
   for (const row of peopleRows(report)) {
     const checks = row.checks.filter((check) => check.max).map((check) => `${check.title || 'Check'}: ${check.score} of ${check.max}`).join('; ')
     lines.push([
       row.name, row.course, row.assigned ? 'Yes' : 'No', row.statusText, percentText(row.percent), percentText(row.score), checks,
       day(row.dueAt), row.overdue ? 'Yes' : '', day(row.startedAt), day(row.completedAt), row.certificateUrl || '', day(row.expiresAt),
-    ].map(cell).join(','))
+    ])
   }
-  return lines.join('\r\n') + '\r\n'
+  return csvOf(lines)
 }
 
 /** The CSV's file name. */

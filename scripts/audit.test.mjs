@@ -9,7 +9,8 @@ import {
   AUDIT_ACTIONS, AUDIT_GROUPS, AuditEntryError, DETAIL_KEYS, buildEntry, createAddressHasher, describeEntry, expiryFor, retentionDays,
 } from '../web/app/server/audit/events.mjs'
 import { GENESIS, canonical, chainHash, entryHash, verifyChain } from '../web/app/server/audit/chain.mjs'
-import { CSV_COLUMNS, csvCell, csvRow, publicEvent, writeExport } from '../web/app/server/audit/export.mjs'
+import { csvCell } from '../web/app/imports/api/common/csv.mjs'
+import { CSV_COLUMNS, csvRow, publicEvent, writeExport } from '../web/app/server/audit/export.mjs'
 import { audit, auditContext, completeEntry, viaOf, withAuditContext } from '../web/app/server/audit/recorder.mjs'
 import { slateWriteEntries } from '../web/app/server/audit/slate-entries.mjs'
 import { createAuditService } from '../web/app/server/audit/service.mjs'

@@ -2,6 +2,8 @@
 // Audit rows never carry a key: a key-bearing value is { redacted: true, fingerprint } or a
 // keyFingerprint field ("…a91f", "sha256:1a2b3c4d…a91f"). The diff shows those as which key it is.
 
+import { csvOf } from '../../../../api/common/csv.mjs'
+
 const isPlain = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value) && !(value instanceof Date)
 const isRedacted = (value) => isPlain(value) && value.redacted === true
 
@@ -62,13 +64,6 @@ export function actorText(actor = {}) {
   return `${who}${actor.principal === 'agent' ? ' (agent)' : ''}${how ? ` ${how}` : ''}`
 }
 
-const cell = (value) => {
-  const text = value === null || value === undefined ? '' : String(value)
-  // a cell a spreadsheet would run as a formula is kept as text
-  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text
-  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
-}
-
 /** The rows as CSV: when, who (account and name), via, action, what, reason, outcome, changes. */
 export function auditCsv(rows) {
   const head = ['when', 'account', 'name', 'principal', 'via', 'token', 'action', 'kind', 'id', 'reason', 'outcome', 'changes']
@@ -76,8 +71,8 @@ export function auditCsv(rows) {
     new Date(row.at).toISOString(), row.actor?.userId, row.actor?.name, row.actor?.principal, row.actor?.via, row.actor?.tokenId, row.action,
     row.target?.kind, row.target?.id, row.reason, row.outcome || 'ok',
     diffRows(row.before, row.after).map((d) => `${d.path}: ${d.before} -> ${d.after}`).join('; '),
-  ].map(cell).join(','))
-  return [head.join(','), ...lines].join('\n') + '\n'
+  ])
+  return csvOf([head, ...lines], '\n')
 }
 
 const ACTIONS = {

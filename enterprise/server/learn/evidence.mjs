@@ -24,7 +24,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { canonicalJson } from '/server/attestations/canonical.mjs'
 import { needsLetters, paperLetters, pdfSafe, within } from '/server/common/paper-letters.mjs'
-import { csvCell } from '/imports/api/common/learn/report.mjs'
+import { csvOf } from '/imports/api/common/csv.mjs'
 
 export const TRAINING_CONTROLS = Object.freeze([
   Object.freeze({ framework: 'SOC 2', code: 'CC1.4', label: 'Commitment to competence: security awareness training' }),
@@ -246,7 +246,7 @@ export function seal(record) {
 
 // ------------------------------------------------------------------ files
 
-export const csv = (header, rows) => [header, ...rows].map((row) => row.map(csvCell).join(',')).join('\n') + '\n'
+export const csv = (header, rows) => csvOf([header, ...rows], '\n')
 
 export function recordCsvFiles(record) {
   if (record.kind === 'training') {
