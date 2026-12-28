@@ -159,6 +159,8 @@ export function boardStepLabel(changes, workshop) {
       const where = typeof change.to === 'string' && change.to ? ' ' + change.to : lane(change.laneId) ? ' to ' + lane(change.laneId) : ''
       return `Move ${card(change.cardId) ?? 'a card'}${where}${change.override ? ' anyway' : ''}`
     }
+    // A card added on the board itself (lane-add.mjs).
+    if (change.edits?.length === 1 && change.edits[0]?.kind === 'add_card') return `Add ${change.edits[0].label || 'a card'}${lane(change.laneId) ? ' to ' + lane(change.laneId) : ''}`
     // A rule control's change (library spec §4.3): its rule edits alone.
     if (Array.isArray(change.edits) && change.edits.length && change.edits.every((edit) => RULE_CONTROL_KINDS.includes(edit?.kind))) return 'Change the rules'
   }

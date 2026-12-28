@@ -10,6 +10,18 @@ import { boardChromeStyles } from 'slateboxjs/workshops/model'
 const css = boardChromeStyles + `
 [data-board-chrome], [data-board-layer] { --slatebox-board-font: Manrope, system-ui, sans-serif; }
 [data-board-layer="focus-done-box"]:focus-visible { outline: 2px solid #1f4a3a; outline-offset: 2px; }
+[data-add-card] { cursor: pointer; outline: none; }
+[data-add-card] rect { fill: var(--slatebox-board-chip-ink, #3d4b46); fill-opacity: 0; }
+[data-add-card] text { fill: var(--slatebox-board-chip-ink, #3d4b46); font: 500 16px Manrope, system-ui, sans-serif; pointer-events: none; user-select: none; }
+[data-add-card]:hover rect { fill-opacity: 0.08; }
+[data-add-card]:active rect { fill-opacity: 0.14; }
+[data-add-card]:focus-visible rect { stroke: var(--slatebox-board-focus, #1f4a3a); stroke-width: 2; }
+[data-lane-add][data-aside] [data-add-card], svg:has(> [data-drop-cues]):not(:has(.sb-inline-editor)) [data-add-card] { visibility: hidden; }
+/* a card whose words are being written is not on its way to a column: none is lit for it */
+svg:has(.sb-inline-editor) > :is([data-drop-cues], [data-drop-cues-top]) { visibility: hidden; }
+.sb-new-card { box-sizing: border-box; width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 4px 8px; overflow: hidden;
+  text-align: center; line-height: 1.3; word-break: break-word; border-radius: 8px; outline: 2px solid var(--slatebox-board-focus, #1f4a3a); cursor: text; user-select: text; }
+.sb-new-card:empty::before { content: attr(data-hint); opacity: 0.6; }
 div:has(> [data-check-bar] > [data-check-question]) [data-board-scope="main"] [data-board-layer="board-title"] { display: none; }
 `
 

@@ -3,6 +3,7 @@ import {
   workshopHardLimit, workshopLineRefusal, workshopNoteCandidate, workshopNoteRefusal, workshopOverrideCandidate, workshopRefusal, workshopWithLine, workshopWithoutLine,
 } from 'slateboxjs/workshops/model'
 import { unsafeKeyPath } from '../common/document-keys.mjs'
+import { isCardAdd, takesNewCards } from '../../imports/api/common/lane-add.mjs'
 // A launch plan's, pipeline's or budget's rules: the same modules the canvas plays them by.
 import 'slateboxjs/workshops/rules'
 // A rule control's edits are the rulebook's (add_rule, set_rule, remove_rule).
@@ -167,7 +168,9 @@ export function playWorkshopChanges(workshop, changes, noteIds, trades, actor = 
       // A launch plan, a pipeline or a budget is played by its edits; so is a map's path changed on the canvas in
       // focus (its grips, a path removed): the path edits chat and exec make (boards S2b).
       const paths = board.lanes[0]?.station && change.edits.every(edit => edit?.kind === 'connect_stations' || edit?.kind === 'disconnect_stations')
-      if (!businessKind(board) && !paths) return refuse(at, { reason: 'This workshop is played by moves and renames.', laneId: null })
+      // So is a card added on the board itself ("+ Add a card"): one card, in a column, with its words (lane-add.mjs).
+      const adds = isCardAdd(change.edits) && takesNewCards(board)
+      if (!businessKind(board) && !paths && !adds) return refuse(at, { reason: 'This workshop is played by moves and renames.', laneId: null })
       // An edit made anyway is marked with who (the server's name for them, never the page's) and when.
       const made = applyWorkshopEdits(board, change.edits, change.override ? { actor: { by: actor?.by || 'Someone', via: 'chat' }, ...(actor?.at && { now: actor.at }) } : {})
       if ('refused' in made) {

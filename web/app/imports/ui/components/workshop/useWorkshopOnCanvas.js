@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Tracker } from 'meteor/tracker'
 import { useTracker } from 'meteor/react-meteor-data'
-import { attachWorkshop, revealRule, rulebookLoaded, validateWorkshop, workshopLanePlaces, workshopCandidate, workshopNodeIds, workshopOverrideCandidate, workshopRefusal, workshopReserve, workshopWithoutCardLines } from 'slateboxjs/workshops/model'
+import { attachWorkshop, revealRule, rulebookLoaded, validateWorkshop, workshopLanePlaces, workshopCandidate, workshopNodeIds, workshopOverrideCandidate, workshopRefusal, workshopReserve, workshopToSlate, workshopWithoutCardLines } from 'slateboxjs/workshops/model'
 import { CreativeStates, NativePresentationStates } from '../../../api/client/creativeSlateStates'
 import createAnonymousUser from '../../../api/client/createAnonymousUser'
 import { markOwnChange } from '../../common/ownChange.mjs'
@@ -19,6 +19,7 @@ import { boardOff, boardsCounterRecordId, listedWithout } from '../../../api/com
 import { BOARD_STEP_SAID, boardStepLabel, drawingOwnsBoardChange, rebaseBoardStep, settleBoardSide, laneGone, putBackAnyway } from '../../../api/common/board-undo.mjs'
 import { lineGone, undoAway, undoPartEarly } from '../../common/undo-away.mjs'
 import { ensureBoardChromeStyles } from './boardChromeStyles'
+import { addCardChange, withNewCard } from '../../../api/common/lane-add.mjs'
 import { FOOT_ROW, wideBoardView } from './wideBoardView.mjs'
 import { cookieNoticeBox, shownBox } from '../../../api/client/shown-box.mjs'
 import { KIT_KINDS } from './boardRender'
@@ -951,6 +952,37 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     return () => { gone = true }
   }, [wantsControls, controller, controlsMode])
   useEffect(() => { if (controller && !wantsControls) controller.setControls?.('off') }, [controller, wantsControls])
+
+  // Cards added on the board itself, and typing on a selected card (laneAdd.mjs): for whoever may change the board, never over a
+  // proposal waiting for Keep or a card on its way.
+  const addsHere = Boolean(controller && editsBoard), laneAdd = useRef(null), addsNow = useRef(false)
+  addsNow.current = !preview && !candidate
+  useEffect(() => {
+    if (!addsHere) return undefined
+    let gone = false
+    const kit = boardKind ? kits.kitFor(boardKind) : null
+    import('./laneAdd.mjs').then(({ attachLaneAdd }) => {
+      if (gone) return
+      const style = workshopStyle(engine.freeNodes?.() ?? [], { plainCards })
+      laneAdd.current = attachLaneAdd({
+        engine, board: controller, kit, names: workshopNodeIds.of(main ? undefined : boardId),
+        look: (next, name) => (kit ? kit.notes(next, controller.layout, controller.origin, style) : workshopToSlate(next, { native: true, layout: controller.layout, style }).nodes)
+          .map(node => node.options).find(options => options.id === name || options.id === name.slice(name.indexOf(':') + 1)),
+        refuse: (laneId, reason) => { if (live.current === controller && reason) controller.refuse(laneId, reason) },
+        add: (laneId, label) => {
+          const made = withNewCard(controller.value, laneId, label)
+          if (made.reason || live.current !== controller) return made.reason ?? 'That was not saved.'
+          controller.update(made.workshop)
+          queueChange(addCardChange(laneId, label))
+          playRef.current()
+          return null
+        },
+      })
+      laneAdd.current.draw(addsNow.current)
+    }).catch(err => console.warn('Adding a card on the board could not be loaded.', err))
+    return () => { gone = true; laneAdd.current?.destroy(); laneAdd.current = null }
+  }, [addsHere, controller, engine, boardKind])
+  useEffect(() => { laneAdd.current?.draw(addsNow.current) })
 
   // A save that did not go through is said once; it does not stay over the canvas.
   useEffect(() => {
