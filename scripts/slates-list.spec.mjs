@@ -287,7 +287,7 @@ test('Select all takes the page of the filtered list; another choice lets go of 
 for (const width of [1440, 390]) {
   test(`${width}px: nothing moves while the page loads, once it has been open here`, async ({ browser }) => {
     const world = busy({ late: { 'slates.open': 150, 'slates.kinds': 600, 'personal.ideas.line': 900 } })
-    const page = await open(browser, width, world)
+    const page = await open(browser, width, world, { touch: width < 600 })
     const at = await top(page)
     await page.reload()
     const seen = []

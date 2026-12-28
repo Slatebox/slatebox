@@ -510,7 +510,7 @@ for (const [who, guest] of [['a guest', true], ['someone signed in who is not a 
     await expect(page).toHaveURL(`${ORIGIN}/projects/drive?p=${KEY}`)
     await expect(slateNamed(page, 'Lab notes')).toBeVisible()
     await page.goBack()
-    await expect(page.getByText(width >= 900 ? 'Lab 1' : 'Osmosis lab', { exact: true })).toBeVisible()
+    await expect(slateNamed(page, width >= 900 ? 'Lab 1' : 'Osmosis lab')).toBeVisible()
     await expect(missing(page)).toHaveCount(0)
     // every list of slates named the key, and it went nowhere else (projects.get is asked once more without it: what they may
     // do of their own accord)
