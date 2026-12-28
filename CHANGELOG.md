@@ -75,6 +75,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
   somewhere, and paintings, prints and photographs come before objects, unless you ask for an object. Where only a few show it, the
   first page is short, and **More pictures** brings the rest. It counts as a search, and needs an allowance, only when a
   collection has to be asked again. Where The Met has nothing for "dog", it is asked for "dogs".
+- **Course certificates are made to frame and to post.** A certificate's page now shows the certificate itself, in the course's own
+  color with its own emblem, and has **Download PDF** (US Letter or A4), **Print** and **Save as picture**. The name is large, the date
+  is written out, and a code to scan opens the page that proves it. The round badge and the picture that LinkedIn and X show have the
+  same new look. You can search a certificate's PDF for a name and copy it, in any script. Certificates you already have get all of
+  this too, and what they say stays the same.
 
 #### Fixed
 
@@ -105,6 +110,18 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **When the picture collections don't answer, Ask Slatebox says only that.** It no longer asks you to press a picture that isn't there,
   and on a phone you see why without scrolling.
 - **Photos has its icon in the + menu.**
+- **Names in every script on signed papers.** Sign-off papers and training reports now show names in every script. Download an earlier one
+  again to get it with the right letters; the sealed record itself hasn't changed. A letter the server has no font for is an empty box,
+  and the small print says which letter it is.
+- **A certificate is made whatever stands in a name.** A hidden sign in a name or a course title, as copied text can hold, stopped the
+  certificate and its badge from being drawn. Now it is left out of them, and a signed paper names it in its small print. The records stay
+  as they are. A badge also shows its whole name when that is one long word or in Khmer, and a picture that could not be made once is made
+  when you ask again.
+- **Chinese, Arabic, Thai, Hindi and emoji show in the pictures and PDFs of your slates, presentations and certificates.** Letters that a
+  font does not have, in names like Nguyễn or Işık too, could print as an empty box or not at all in a PNG, a PDF, a PowerPoint file or a
+  shared picture. They are drawn now, on Slatebox Cloud and self-hosted, with emoji in color and lines from right to left in their order.
+  If a server has no font for a letter, the result names it. Thousands of such letters or emoji can be too much for one picture: the
+  export then says so, and what helps. The self-host image is about 59 MB larger for it.
 
 #### Security
 
