@@ -10,7 +10,7 @@ import express from 'express'
 import { applyWorkshopEdits, validateWorkshop } from 'slateboxjs/workshops/model'
 import 'slateboxjs/workshops/rules'
 import 'slateboxjs/workshops/behaviour'
-import { addCardChange, cardWords, isCardAdd, takesNewCards } from '../web/app/imports/api/common/lane-add.mjs'
+import { addCardChange, CARD_HOLDS, cardWords, isCardAdd, newCardId, takesNewCards, wordsLeft } from '../web/app/imports/api/common/lane-add.mjs'
 import { boardStepLabel } from '../web/app/imports/api/common/board-undo.mjs'
 import { playWorkshopChanges, readWorkshopChanges } from '../web/app/server/methods/workshop-play.mjs'
 
@@ -53,15 +53,15 @@ before(async () => {
 after(async () => { await browser?.close(); await new Promise((resolve) => { listening.close(resolve); listening.closeAllConnections() }) })
 
 /** A page with the board on it, as useWorkshopOnCanvas.js attaches it. */
-async function opened(t, { board = week(), phone = false, name = null, look = false } = {}) {
+async function opened(t, { board = week(), phone = false, name = null, look = false, two = false } = {}) {
   const context = await browser.newContext(phone ? { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } : { viewport: { width: 1440, height: 900 } })
   t.after(() => context.close())
   const page = await context.newPage(), wrong = []
   page.on('pageerror', (error) => wrong.push(String(error)))
   t.after(() => assert.deepEqual(wrong, [], 'the page threw nothing'))
   await page.goto(`http://127.0.0.1:${listening.address().port}/`)
-  await page.evaluate(async ({ board, phone, name, look }) => {
-    const [{ Slate }, model, , , { attachLaneAdd }, { addCardChange, takesNewCards, withNewCard }, { ensureBoardChromeStyles }, { columnLayout, workshopStyle }] = await Promise.all([
+  await page.evaluate(async ({ board, phone, name, look, two }) => {
+    const [{ Slate }, model, , , { attachLaneAdd }, { addCardChange, newCardId, takesNewCards, withNewCard }, { ensureBoardChromeStyles }, { columnLayout, workshopStyle }] = await Promise.all([
       import('slateboxjs'), import('slateboxjs/workshops/model'), import('slateboxjs/workshops/rules'), import('slateboxjs/workshops/behaviour'),
       import('/app/imports/ui/components/workshop/laneAdd.mjs'), import('/app/imports/api/common/lane-add.mjs'), import('/app/imports/ui/components/workshop/boardChromeStyles.js'), import('/app/imports/api/common/workshop-look.mjs')])
     ensureBoardChromeStyles()
@@ -84,15 +84,26 @@ async function opened(t, { board = week(), phone = false, name = null, look = fa
       look: (next, id) => (kit ? kit.notes(next, live.layout, live.origin, style) : model.workshopToSlate(next, { native: true, layout: live.layout, style }).nodes).map((node) => node.options).find((one) => one.id === id),
       refuse: (laneId, reason) => { said.push([laneId, reason]); live.refuse(laneId, reason) },
       add: (laneId, label) => {
-        const made = withNewCard(live.value, laneId, label)
-        if (made.reason) return made.reason
+        const cardId = newCardId(), made = withNewCard(live.value, laneId, label, cardId)
+        if (made.reason ?? window.away) return made.reason ?? window.away
         live.update(made.workshop)
-        sent.push(addCardChange(laneId, label))
+        sent.push(addCardChange(laneId, label, cardId))
         return null
       } })
     adds.draw(true)
-    Object.assign(window, { slate, live, adds, sent, said, takesNewCards })
-  }, { board, phone, name, look })
+    // somebody else's change, as the page hears of it: the board is drawn anew
+    const theirs = (laneId, ...labels) => { for (const label of labels) live.update(withNewCard(live.value, laneId, label, newCardId()).workshop); adds.draw() }
+    Object.assign(window, { slate, live, adds, sent, said, takesNewCards, theirs })
+    if (two) {
+      // a second board from the same preset, beside the first
+      const beside = { x: live.frame.x + live.frame.width + 80, y: 0 }, names = model.workshopNodeIds.of('second'), other = model.attachWorkshop(slate, value, { origin: beside, layout, style, scope: 'second', onSelect() {}, onChange: () => Promise.resolve(true) })
+      await other.whenDrawn()
+      const wrongly = []
+      window.second = attachLaneAdd({ engine: slate, board: other, names, kit, look: () => ({}), refuse() {}, add: (laneId, label) => { wrongly.push([laneId, label]); return null } })
+      window.second.draw(true)
+      window.wrongly = wrongly
+    }
+  }, { board, phone, name, look, two })
   const at = (what, id) => page.evaluate(([what, id]) => {
     const { live, slate } = window
     const el = what === 'button' ? document.querySelector(`[data-add-card="${id}"]`) : slate.nodes.one((what === 'room' ? 'column-' : what + '-') + id)?.svgGroup.node
@@ -108,7 +119,8 @@ async function opened(t, { board = week(), phone = false, name = null, look = fa
   const press = async (what, id) => { const spot = await at(what, id); await (phone ? page.touchscreen.tap(spot.x, spot.y) : page.mouse.click(spot.x, spot.y)); return spot }
   const state = () => page.evaluate(() => ({ lanes: window.live.value.lanes.map((lane) => lane.label), notes: window.slate.nodes.allNodes.length, sent: window.sent, said: window.said, value: window.live.value,
     open: document.querySelector('.sb-new-card') ? { lane: document.querySelector('.sb-new-card').getAttribute('aria-label'), focused: document.activeElement === document.querySelector('.sb-new-card') } : null,
-    editing: document.querySelector('.sb-inline-editor')?.textContent ?? null,
+    editing: document.querySelector('.sb-inline-editor')?.textContent ?? null, says: document.querySelector('.sb-new-card-say')?.textContent ?? null,
+    at: document.activeElement?.getAttribute('data-add-card') ?? null,
     buttons: [...document.querySelectorAll('[data-add-card]')].map((one) => one.getAttribute('data-add-card')) }))
   return { page, at, press, state, words: (value) => Object.fromEntries(value.lanes.map((lane) => [lane.id, value.cards.filter((card) => card.laneId === lane.id).map((card) => card.label)])) }
 }
@@ -313,5 +325,186 @@ test('the server takes one card with its words on a board of columns, and nothin
   const quiz = { ...week(), quiz: { mode: 'practice', tray: 'todo', questions: [] } }
   assert.equal(takesNewCards(quiz), false)
   assert.equal(cardWords('  two\n lines  '), 'two lines')
-  assert.equal(boardStepLabel([add], week()), 'Add Call the landlord to Done')
+  assert.equal(cardWords('x'.repeat(300)).length, 300, 'words are never cut in silence')
+  // the length a card holds is the engine's
+  assert.equal(playWorkshopChanges(week(), [addCardChange('done', 'x'.repeat(CARD_HOLDS))]).refused, undefined)
+  assert.match(playWorkshopChanges(week(), [addCardChange('done', 'x'.repeat(CARD_HOLDS + 1))]).refused.reason, /80 characters/)
+  assert.deepEqual([70, 71, 80, 81].map((n) => wordsLeft('x'.repeat(n))), [null, { over: false, text: '71 of 80 characters' }, { over: false, text: '80 of 80 characters' }, { over: true, text: '81 of 80 characters. Make it shorter to add it.' }])
+  assert.equal(boardStepLabel([addCardChange('done', 'Call the landlord', newCardId())], week()), 'Add Call the landlord to Done')
+})
+
+test('a card is one card by its own name: sent twice it is added once, and two people adding at once keep theirs apart', () => {
+  const mine = addCardChange('done', 'Call the landlord', newCardId()), theirs = addCardChange('done', 'Water the plants', newCardId())
+  const send = (board, ...changes) => { const got = playWorkshopChanges(board, readWorkshopChanges(JSON.parse(JSON.stringify(changes)))); assert.equal(got.refused, undefined); return got.workshop }
+  const once = send(week(), mine)
+  assert.deepEqual(send(once, mine), once, 'delivered twice')
+  const renamed = send(once, { rename: { cardId: mine.cardId, label: 'Call the owner' } })
+  assert.deepEqual(send(renamed, mine), renamed, 'and after it was renamed')
+  // the teammate's card came first; what I then do to mine reaches mine
+  const both = send(send(week(), theirs), mine, { cardId: mine.cardId, laneId: 'todo' }, { rename: { cardId: mine.cardId, label: 'Mine' } })
+  const said = (id) => both.cards.filter((card) => card.laneId === id).map((card) => card.label)
+  assert.deepEqual([said('done'), said('todo').at(-1)], [['Water the plants'], 'Mine'])
+  assert.equal(new Set(Array.from({ length: 2000 }, newCardId)).size, 2000)
+  assert.equal(both.cards.every((card) => /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(card.id)), true)
+})
+
+for (const phone of [false, true]) {
+  const where = phone ? 'on a phone' : 'on a laptop'
+  test(`${where} a teammate's cards, in this column or another, leave the card being written as it is, with the caret in it`, { timeout: 60000 }, async (t) => {
+    const { page, press, state, words } = await opened(t, { phone })
+    await press('button', 'todo')
+    for (const [word, lane, theirs] of [['Call ', 'done', ['One']], ['the ', 'done', ['Two', 'Three']], ['landlord ', 'todo', ['Four']], ['about ', 'doing', ['Five', 'Six']], ['May', 'todo', ['Seven']]]) {
+      await page.keyboard.type(word)
+      await page.evaluate(([lane, theirs]) => window.theirs(lane, ...theirs), [lane, theirs])
+      assert.deepEqual((await state()).open, { lane: 'New card in To do', focused: true }, `after ${theirs}`)
+    }
+    assert.deepEqual([(await state()).sent, (await state()).editing], [[], 'Call the landlord about May'])
+    await page.keyboard.press('Enter')
+    const now = await state()
+    assert.deepEqual(words(now.value).todo.slice(-3), ['Four', 'Seven', 'Call the landlord about May'])
+    assert.equal(now.sent.length, 1)
+  })
+
+  test(`${where} a card that is not taken stays open with every word, however it is left, and says why`, { timeout: 90000 }, async (t) => {
+    const { page, press, state, words } = await opened(t, { phone }), long = 'Call the landlord about the lease and the water bill and the broken window in the back', other = 'Ask Ana for the keys'
+    const leave = { enter: () => page.keyboard.press('Enter'), tab: () => page.keyboard.press('Tab'), elsewhere: () => press('room', 'todo'), 'the keyboard put away': () => page.evaluate(() => document.activeElement.blur()) }
+    await press('button', 'doing')
+    await page.keyboard.type(long.slice(0, 70))
+    assert.equal((await state()).says, '')
+    await page.keyboard.type(long.slice(70, 76))
+    assert.equal((await state()).says, '76 of 80 characters')
+    await page.keyboard.type(long.slice(76))
+    assert.match((await state()).says, new RegExp(`^${long.length} of 80 characters`))
+    for (const [how, go] of Object.entries(leave)) {
+      await go()
+      const now = await state()
+      assert.deepEqual([now.editing, now.sent, now.says.slice(0, 10)], [long, [], `${long.length} of 80 c`], `too long, left by ${how}`)
+    }
+    // it is written on, and shorter it goes
+    await page.evaluate(() => { document.querySelector('.sb-new-card').focus(); getSelection().selectAllChildren(document.querySelector('.sb-new-card')) })
+    await page.keyboard.type(other)
+    assert.equal((await state()).says, '')
+    // the column fills up meanwhile
+    await page.evaluate(() => window.theirs('doing', 'One', 'Two'))
+    for (const [how, go] of Object.entries(leave)) {
+      await go()
+      const now = await state()
+      assert.deepEqual([now.editing, now.sent], [other, []], `a full column, left by ${how}`)
+      assert.match(now.says, /full/)
+    }
+    // a press on another column's button does not throw the words away either
+    await press('button', 'done')
+    assert.deepEqual([(await state()).open, (await state()).editing], [{ lane: 'New card in Doing', focused: true }, other])
+    await page.keyboard.press('Escape')
+    assert.equal((await state()).open, null)
+    // offline
+    await page.evaluate(() => { window.away = 'You are offline.' })
+    await press('button', 'done')
+    await page.keyboard.type(other)
+    await press('room', 'todo')
+    assert.deepEqual([(await state()).editing, (await state()).says], [other, 'You are offline.'])
+    await page.evaluate(() => { window.away = null })
+    await press('room', 'todo')
+    assert.deepEqual([words((await state()).value).done, (await state()).open], [[other], null])
+  })
+
+  test(`${where} a card the server did not take opens again with its words, one after the other, beside the one being written`, { timeout: 60000 }, async (t) => {
+    const { page, press, state } = await opened(t, { phone })
+    await press('button', 'done')
+    await page.evaluate(() => window.adds.giveBack('doing', 'First'))
+    assert.deepEqual([(await state()).open, (await state()).editing], [{ lane: 'New card in Doing', focused: true }, 'First'], 'an empty card makes way')
+    await page.evaluate(() => { window.adds.giveBack('full', 'Second'); window.adds.giveBack('done', 'Third') })
+    assert.equal((await state()).editing, 'First', 'one with words does not')
+    await page.keyboard.press('Escape')
+    assert.deepEqual([(await state()).open, (await state()).editing], [{ lane: 'New card in Review', focused: true }, 'Second'], 'a full column too')
+    await page.keyboard.press('Escape')
+    assert.equal((await state()).editing, 'Third')
+    await page.keyboard.press('Enter')
+    assert.deepEqual((await state()).sent.map((change) => change.edits[0].label), ['Third'])
+  })
+}
+
+test('two boards made from one preset: a button is its own board\'s, by key and by press', { timeout: 60000 }, async (t) => {
+  const { page, state } = await opened(t, { two: true })
+  assert.equal(await page.locator('[data-add-card="done"]').count(), 2)
+  for (const how of ['key', 'press']) {
+    // the first board's is the one further left (the layer used last lies on top, so the order in the page says nothing)
+    const spot = await page.evaluate((how) => {
+      const [button] = [...document.querySelectorAll('[data-add-card="done"]')].sort((a, b) => a.getBoundingClientRect().x - b.getBoundingClientRect().x)
+      if (how === 'key') button.focus()
+      const { x, y, width, height } = button.getBoundingClientRect()
+      return { x: x + width / 2, y: y + height / 2 }
+    }, how)
+    if (how === 'key') await page.keyboard.press('Enter')
+    else await page.mouse.click(spot.x, spot.y)
+    await page.keyboard.type(`By ${how}`)
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Escape')
+  }
+  assert.deepEqual([(await state()).sent.map((change) => change.edits[0].label), await page.evaluate(() => window.wrongly)], [['By key', 'By press'], []])
+})
+
+test('after Escape and Tab the keyboard stands on that column\'s button, also when the board is drawn anew', { timeout: 60000 }, async (t) => {
+  const { page, press, state, words } = await opened(t)
+  await press('button', 'done')
+  await page.keyboard.type('Dropped')
+  await page.keyboard.press('Escape')
+  assert.deepEqual([(await state()).at, (await state()).sent], ['done', []])
+  await page.evaluate(() => window.theirs('todo', 'One'))
+  assert.equal((await state()).at, 'done')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Kept')
+  await page.keyboard.press('Tab')
+  assert.deepEqual([(await state()).at, words((await state()).value).done, (await state()).open], ['done', ['Kept'], null])
+})
+
+test('a dot of the pen in a column is the pen\'s: no card opens, on the free room or on the button', { timeout: 60000 }, async (t) => {
+  const { page, press, state } = await opened(t), before = (await state()).notes
+  await page.evaluate(async () => { const { startInkTool } = await import('slateboxjs'); window.pen = startInkTool(window.slate, {}) })
+  await press('room', 'done')
+  await press('button', 'done')
+  assert.equal((await state()).open, null)
+  assert.equal((await state()).notes, before + 2, 'two dots')
+  await page.evaluate(() => window.pen.stop())
+  await press('button', 'todo')
+  assert.equal((await state()).open?.lane, 'New card in To do')
+})
+
+test('on a phone in the old look long words are seen whole while they are typed', { timeout: 60000 }, async (t) => {
+  const { page, press } = await opened(t, { phone: true, name: 'team-board' })
+  await press('button', 'todo')
+  await page.keyboard.type('Call the landlord about the lease and the water bill and the broken window')
+  const { cut, box } = await page.evaluate(() => { const card = document.querySelector('.sb-new-card'), range = document.createRange(); range.selectNodeContents(card); const a = range.getBoundingClientRect(), b = card.getBoundingClientRect(); return { cut: Math.max(b.top - a.top, a.bottom - b.bottom), box: b.height } })
+  assert.ok(cut <= 0, `${cut} px of the words lie outside their card (${box} high)`)
+})
+
+test('a press that ends the writing of a card never carries it off, however slow the computer', { timeout: 90000 }, async (t) => {
+  const { page, at, press, state } = await opened(t), cdp = await page.context().newCDPSession(page)
+  for (const rate of [1, 6, 20]) {
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate })
+    for (const how of ['typed', 'double pressed']) {
+      const spot = await at('card', 'a')
+      if (how === 'typed') await page.mouse.click(spot.x, spot.y)
+      else await page.mouse.dblclick(spot.x, spot.y)
+      await page.waitForTimeout(500)
+      await page.keyboard.type('Y')
+      assert.equal((await state()).editing, 'Y')
+      const away = await at('room', 'done')
+      // down and up in one breath
+      await page.mouse.move(away.x, away.y)
+      await Promise.all([page.mouse.down(), page.mouse.up()])
+      await page.waitForTimeout(600)
+      const held = (await state()).value.cards.find((card) => card.id === 'a')
+      assert.deepEqual([held.label, held.laneId, (await state()).open], ['Y', 'todo', null], `${how}, ${rate} times slower`)
+      await press('card', 'a')
+      await page.waitForTimeout(500)
+      await page.keyboard.type('X')
+      await page.keyboard.press('Enter')
+      const next = await at('room', 'done')
+      await Promise.all([page.mouse.move(next.x, next.y), page.mouse.down(), page.mouse.up()])
+      await page.waitForTimeout(500)
+      assert.equal((await state()).value.cards.find((card) => card.id === 'a').laneId, 'todo', `after Enter, ${rate} times slower`)
+      await page.keyboard.press('Escape')
+    }
+  }
 })

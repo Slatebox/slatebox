@@ -112,8 +112,9 @@ test('a move made anyway is one step of its own, named as one, and the words tha
   assert.equal((hook.match(/queue\.current\.push\(/g) || []).length, 1, 'only queueChange queues a change')
   assert.match(hook, /queueChange\(\{ cardId, laneId, override: true, reason: agreed \}\)/)
   assert.match(hook, /queueChange\(\{ \.\.\.again, reason: err\.reason \}\)/)
-  // Restated (shared library): a rule control's change is played alone as well, a step of its own.
-  assert.match(hook, /const alone = queue\.current\.findIndex\(change => change\.override \|\| isRuleChange\(change\)\)/)
+  // Restated (shared library): a rule control's change is played alone as well, a step of its own. Restated again: so is each
+  // card added on the board itself, one Undo each.
+  assert.match(hook, /const alone = queue\.current\.findIndex\(change => change\.override \|\| isRuleChange\(change\) \|\| isCardAdd\(change\.edits\)\)/)
   assert.match(hook, /queue\.current\.splice\(0, alone === 0 \? 1 : alone > 0 \? alone : queue\.current\.length\)/)
   // The board's one-step "Undo last change" is gone: the dialog, the board's chat and the card bar name the canvas Undo.
   for (const path of ['workshop/MoveAnywayDialog.jsx', 'workshop/WorkshopConversation.jsx', 'stylebar/CardBar.jsx']) {

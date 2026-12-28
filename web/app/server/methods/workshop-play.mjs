@@ -3,7 +3,7 @@ import {
   workshopHardLimit, workshopLineRefusal, workshopNoteCandidate, workshopNoteRefusal, workshopOverrideCandidate, workshopRefusal, workshopWithLine, workshopWithoutLine,
 } from 'slateboxjs/workshops/model'
 import { unsafeKeyPath } from '../common/document-keys.mjs'
-import { isCardAdd, takesNewCards } from '../../imports/api/common/lane-add.mjs'
+import { isCardAdd, nameNewCard, takesNewCards } from '../../imports/api/common/lane-add.mjs'
 // A launch plan's, pipeline's or budget's rules: the same modules the canvas plays them by.
 import 'slateboxjs/workshops/rules'
 // A rule control's edits are the rulebook's (add_rule, set_rule, remove_rule).
@@ -171,6 +171,8 @@ export function playWorkshopChanges(workshop, changes, noteIds, trades, actor = 
       // So is a card added on the board itself ("+ Add a card"): one card, in a column, with its words (lane-add.mjs).
       const adds = isCardAdd(change.edits) && takesNewCards(board)
       if (!businessKind(board) && !paths && !adds) return refuse(at, { reason: 'This workshop is played by moves and renames.', laneId: null })
+      // Its name is the page's own (as a note's that becomes a card). Already there: this change was delivered twice.
+      if (adds && change.cardId && board.cards.some(item => item.id === change.cardId)) continue
       // An edit made anyway is marked with who (the server's name for them, never the page's) and when.
       const made = applyWorkshopEdits(board, change.edits, change.override ? { actor: { by: actor?.by || 'Someone', via: 'chat' }, ...(actor?.at && { now: actor.at }) } : {})
       if ('refused' in made) {
@@ -182,7 +184,7 @@ export function playWorkshopChanges(workshop, changes, noteIds, trades, actor = 
       // breaks something else): asked again with the sentence as it is now, never saved under one they did not agree to.
       const unseen = change.override && typeof change.reason === 'string' && (made.report.overrides ?? []).find(item => item.sentence !== change.reason)
       if (unseen) return refuse(at, { reason: unseen.sentence, laneId: unseen.laneId, overridable: true })
-      board = made.workshop
+      board = adds && change.cardId ? nameNewCard(board, made.workshop, change.cardId) : made.workshop
       continue
     }
     if (change.rename) {

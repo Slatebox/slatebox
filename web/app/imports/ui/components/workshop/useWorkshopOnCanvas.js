@@ -19,7 +19,7 @@ import { boardOff, boardsCounterRecordId, listedWithout } from '../../../api/com
 import { BOARD_STEP_SAID, boardStepLabel, drawingOwnsBoardChange, rebaseBoardStep, settleBoardSide, laneGone, putBackAnyway } from '../../../api/common/board-undo.mjs'
 import { lineGone, undoAway, undoPartEarly } from '../../common/undo-away.mjs'
 import { ensureBoardChromeStyles } from './boardChromeStyles'
-import { addCardChange, withNewCard } from '../../../api/common/lane-add.mjs'
+import { addCardChange, isCardAdd, newCardId, withNewCard } from '../../../api/common/lane-add.mjs'
 import { FOOT_ROW, wideBoardView } from './wideBoardView.mjs'
 import { cookieNoticeBox, shownBox } from '../../../api/client/shown-box.mjs'
 import { KIT_KINDS } from './boardRender'
@@ -275,10 +275,10 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
   async function play() {
     const board = live.current
     if (!board || inFlight.current || !queue.current.length) return
-    // A move made anyway, or a change of the rules, goes alone, so it is one step of the person's undo history by itself
+    // A move made anyway, a card added or a change of the rules goes alone, so it is one step of the person's undo history by itself
     // (a batch is one step); the changes before it go together, and those after it follow in the next batch (reconcile
     // plays what is left).
-    const alone = queue.current.findIndex(change => change.override || isRuleChange(change))
+    const alone = queue.current.findIndex(change => change.override || isRuleChange(change) || isCardAdd(change.edits))
     const changes = queue.current.splice(0, alone === 0 ? 1 : alone > 0 ? alone : queue.current.length)
     inFlight.current = true
     setSaving(true)
@@ -970,10 +970,14 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
           .map(node => node.options).find(options => options.id === name || options.id === name.slice(name.indexOf(':') + 1)),
         refuse: (laneId, reason) => { if (live.current === controller && reason) controller.refuse(laneId, reason) },
         add: (laneId, label) => {
-          const made = withNewCard(controller.value, laneId, label)
+          const cardId = newCardId(), made = withNewCard(controller.value, laneId, label, cardId)
           if (made.reason || live.current !== controller) return made.reason ?? 'That was not saved.'
+          if (!Meteor.status().connected) return 'You are offline. Your words stay here: add the card when you are back.'
           controller.update(made.workshop)
-          queueChange(addCardChange(laneId, label))
+          const change = addCardChange(laneId, label, cardId)
+          queueChange(change)
+          // the server did not take it after all: the card opens again with its words
+          answers.current.set(change, saved => { if (saved !== true && live.current === controller) laneAdd.current?.giveBack(laneId, label) })
           playRef.current()
           return null
         },

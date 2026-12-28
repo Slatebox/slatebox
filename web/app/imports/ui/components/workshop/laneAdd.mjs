@@ -2,11 +2,13 @@
 // column's free room and then typing wrote into the column's NAME, and typing with a card selected hung the words on its end).
 // - "+ Add a card" stands under each column's last card, where the new card will be. A press on it, or on the column's free
 //   room, opens an empty card there: Enter keeps it and opens the next, a press elsewhere keeps it, Escape leaves nothing.
+// - A card the board does not take (too long, the column full meanwhile, offline) stays open with every word, however it was
+//   left, and says why; one the server refuses later opens again (giveBack).
 // - Typing with one card selected starts its words anew, as a double press does (Undo brings them back).
 // - Typing reaches a column's name only when the name itself was pressed.
 // It is drawn on the canvas, in the board's own units, so it moves and scales with it, and never into a file
 // (data-export-never). Fetched only for whoever may change the board.
-import { cardSlots, cardWords, withNewCard } from '../../../api/common/lane-add.mjs'
+import { cardSlots, cardWords, withNewCard, wordsLeft } from '../../../api/common/lane-add.mjs'
 import { seenCanvas } from '../../../api/common/clear-room.mjs'
 
 const SVG = 'http://www.w3.org/2000/svg'
@@ -25,17 +27,20 @@ const px = (n) => Math.round(n * 100) / 100
 /**
  * engine: the page's slate. board: the attached board. names: its notes' names (workshopNodeIds.of). look(made, layout): the
  * note the new card will be, so the empty card looks like it. add(laneId, label): adds it; why not, or null.
- * refuse(laneId, reason): says on the column why it takes no card.
+ * refuse(laneId, reason): says on the column why it takes no card. → { draw(show), giveBack(laneId, words), destroy() }
  */
 export function attachLaneAdd({ engine, board, names, kit = null, look, add, refuse }) {
   const host = engine.element, page = host.ownerDocument, root = engine.canvas.node
   const layer = make('g', { 'data-lane-add': '', 'data-export-never': '' })
-  let on = false, slots = [], drawn = null, open = null, press = null, opened = null, nameOf = null, typed = null
+  let on = false, slots = [], drawn = null, open = null, press = null, opened = null, nameOf = null, typed = null, written = null, keeping = false, closing = false
+  const back = [] // [laneId, words] of cards the server did not take, waiting to be opened again
 
   /** The second press of a double press that just opened a card: at the same place, a moment later, nothing typed yet. */
   const again = (event) => Boolean(open && opened && !open.card.textContent && Date.now() - opened.at < 450 && Math.hypot(event.clientX - opened.x, event.clientY - opened.y) <= 2 * TAP)
   /** A card picked up by a press waits for the column to go to (the engine lights them): the board is about that card then. */
   const inHand = () => Boolean(root.querySelector('[data-drop-cues]'))
+  /** The pen, or a line being drawn, takes every press on the canvas for itself. */
+  const drawing = () => Boolean(engine._inkTool || engine.isDrawingLine?.())
   /** Put it down, still selected: the engine does so once it is told (a microtask later) that another note is selected. */
   function putDown(node) {
     const other = noteOf(board.value.lanes.map((lane) => names.lane(lane.id)).find(noteOf))
@@ -54,6 +59,7 @@ export function attachLaneAdd({ engine, board, names, kit = null, look, add, ref
     const now = JSON.stringify([on, board.origin, board.layout, board.value, open?.laneId ?? null])
     if (now === drawn && layer.parentNode === root) return
     drawn = now
+    const at = page.activeElement?.closest?.('[data-add-card]'), focused = layer.contains(at) ? at.getAttribute('data-add-card') : null
     slots = on ? cardSlots(board.value, board.layout, kit) : []
     layer.setAttribute('transform', `translate(${board.origin.x} ${board.origin.y})`)
     for (const old of layer.querySelectorAll('[data-add-card]')) old.remove()
@@ -65,30 +71,42 @@ export function attachLaneAdd({ engine, board, names, kit = null, look, add, ref
       layer.append(button)
     }
     if (open) place()
-    if (layer.parentNode !== root || root.lastChild !== layer) root.append(layer)
+    // While a card is being written the layer stays where it is: moving it takes the focus from the card, and the rest of what
+    // is typed would go nowhere. It is on top again once the card is closed.
+    if (layer.parentNode !== root || (!open && root.lastChild !== layer)) root.append(layer)
+    if (focused) toButton(focused)
+    if (!closing) openBack()
   }
+  /** The keyboard's place, once a card is closed: its column's button (a full column has none: the next one). */
+  const toButton = (laneId) => ([...layer.querySelectorAll('[data-add-card]')].find((one) => one.getAttribute('data-add-card') === laneId) ?? layer.querySelector('[data-add-card]'))?.focus({ preventScroll: true })
 
   // ─── The empty card ──────────────────────────────────────────────
 
   function place() {
-    const slot = slotOf(open.laneId)?.slot
+    const slot = room(slotOf(open.laneId))
     if (slot) for (const key of ['x', 'y', 'width', 'height']) open.box.setAttribute(key, px(slot[key]))
   }
   /** The card being written stands on the screen, above a phone's keyboard: where it does not, the view moves just enough. */
   function inSight() {
     const seen = open && seenCanvas(host.getBoundingClientRect(), page.defaultView.visualViewport)
     if (!seen) return
-    const at = open.card.getBoundingClientRect(), a = engine.clientToWorld({ x: 0, y: 0 }), b = engine.clientToWorld({ x: 100, y: 0 })
+    const at = open.card.getBoundingClientRect(), foot = open.say.textContent ? open.say.getBoundingClientRect().bottom : at.bottom, a = engine.clientToWorld({ x: 0, y: 0 }), b = engine.clientToWorld({ x: 100, y: 0 })
     const by = (from, to, low, high) => (from < low + ROOM ? low + ROOM - from : to > high - ROOM ? Math.max(high - ROOM - to, low + ROOM - from) : 0)
-    const x = by(at.left, at.right, seen.left, seen.right), y = by(at.top, at.bottom, seen.top, seen.bottom), world = (b.x - a.x) / 100
+    const x = by(at.left, at.right, seen.left, seen.right), y = by(at.top, foot, seen.top, seen.bottom), world = (b.x - a.x) / 100
     if (Math.abs(x) >= 1 || Math.abs(y) >= 1) engine.panBy({ x: -x * world, y: -y * world })
   }
-  function openIn(laneId, first = '') {
-    if (open) keep()
+  /** Where a card of a column is written: its next place, or the foot of a column that shows none. */
+  const room = (at) => at?.slot ?? (at ? { x: at.column.x + 8, y: at.column.y + at.column.height - 84, width: at.column.width - 16, height: 76 } : null)
+  /** `given`: the words of a card the board did not take, opened again whether or not the column has room now. */
+  function openIn(laneId, first = '', given = false) {
+    // the one that is open and cannot be added comes first
+    if (open && !keep(false, false)) { open.card.focus({ preventScroll: true }); return false }
     const at = slotOf(laneId), made = at?.slot && !at.reason ? withNewCard(board.value, laneId, 'New card') : null
-    if (!made?.workshop) { if (at) refuse(laneId, at.reason ?? made?.reason); return false }
-    const note = look(made.workshop, names.card(made.cardId)) ?? {}
-    const box = make('foreignObject', { style: 'overflow:visible' }), card = page.createElement('div')
+    if (!made?.workshop && !given) { if (at) refuse(laneId, at.reason ?? made?.reason); return false }
+    const note = (made?.workshop && look(made.workshop, names.card(made.cardId))) ?? {}
+    const box = make('foreignObject', { style: 'overflow:visible' }), card = page.createElement('div'), say = page.createElement('div')
+    say.className = 'sb-new-card-say'
+    say.setAttribute('role', 'status')
     card.className = EDITOR + ' sb-new-card'
     card.setAttribute('contenteditable', 'true')
     card.setAttribute('role', 'textbox')
@@ -98,11 +116,14 @@ export function attachLaneAdd({ engine, board, names, kit = null, look, add, ref
     Object.assign(card.style, { fontFamily: `${note.fontFamily ?? 'Manrope'}, sans-serif`, fontSize: `${note.fontSize ?? 16}px`, color: note.fontColor ?? note.foregroundColor ?? '#1d2b2a',
       backgroundColor: note.backgroundColor ?? '#fffdf6' })
     card.textContent = first
-    box.append(card)
-    open = { laneId, box, card }
+    box.append(card, say)
+    open = { laneId, box, card, say }
+    count()
     listen(card)
     layer.append(box)
     draw()
+    // (a card given back while the person writes somewhere else on the page waits there for them)
+    if (given && page.activeElement && page.activeElement !== page.body && !host.contains(page.activeElement)) return true
     engine.clearSelection?.()
     card.focus({ preventScroll: true })
     const range = page.createRange()
@@ -118,22 +139,40 @@ export function attachLaneAdd({ engine, board, names, kit = null, look, add, ref
     const was = open
     open = null
     was?.box.remove()
+    closing = true
     draw()
+    closing = false
     return was
   }
-  /** Keep what was typed as a card; `next`: then open the one after it. Nothing typed leaves nothing. */
-  function keep(next = false) {
-    if (!open) return
-    const { laneId, card } = open, words = cardWords(card.innerText ?? card.textContent)
-    // the column filled up meanwhile (someone else's card): what was typed stays, for the person to take along
-    const full = next && words && withNewCard(board.value, laneId, words).reason
-    if (full) { refuse(laneId, full); return }
+  const wordsNow = () => cardWords(open.card.innerText ?? open.card.textContent)
+  /** What stands under the card: how much of its room is used, or why it was not added. */
+  function count(reason = null) {
+    const left = wordsLeft(wordsNow())
+    open.say.toggleAttribute('data-over', Boolean(reason || left?.over))
+    const text = left?.over ? left.text : reason ?? left?.text ?? ''
+    if (open.say.textContent !== text) open.say.textContent = text
+  }
+  /**
+   * Keep what was typed as a card; `next`: then open the one after it. Nothing typed leaves nothing. → whether it is closed: a
+   * card the board does not take stays open with every word and says why, however it was left.
+   */
+  function keep(next = false, more = true) {
+    if (!open || keeping) return !open
+    const { laneId } = open, words = wordsNow(), long = wordsLeft(words)
+    keeping = true
+    let reason = null
+    try { reason = words ? (long?.over ? long.text : add(laneId, words)) : null } finally { keeping = false }
+    if (reason) { count(reason); refuse(laneId, reason); return false }
     shut()
-    if (!words) return
-    const reason = add(laneId, words)
-    if (reason) { refuse(laneId, reason); return }
-    draw()
-    if (next && !slotOf(laneId)?.reason) openIn(laneId)
+    if (next && words && !slotOf(laneId)?.reason) openIn(laneId)
+    else if (more) openBack()
+    return true
+  }
+  /** The next card that was given back, once nothing is being written. */
+  function openBack() {
+    if (open || keeping || !on || !back.length || !slots.length) return
+    const [laneId, words] = back.shift()
+    openIn(slotOf(laneId) ? laneId : slots[0]?.laneId, words, true)
   }
   function listen(card) {
     const mine = () => open?.card === card
@@ -141,9 +180,12 @@ export function attachLaneAdd({ engine, board, names, kit = null, look, add, ref
       event.stopPropagation()
       // Enter and Escape of an input method choose or drop its words
       if (event.isComposing || event.keyCode === 229) return
-      if (event.key === 'Escape') { event.preventDefault(); if (mine()) shut() }
+      const { laneId } = open ?? {}
+      if (event.key === 'Escape') { event.preventDefault(); if (mine()) { shut(); toButton(laneId); openBack() } }
+      if (event.key === 'Tab') { event.preventDefault(); if (mine() && keep(false, false)) { toButton(laneId); openBack() } }
       if (event.key === 'Enter') { event.preventDefault(); if (mine() && !event.repeat) keep(true) }
     })
+    card.addEventListener('input', () => { if (mine()) { count(); inSight() } })
     // a phone's keyboard may ask for a new line without saying Enter
     card.addEventListener('beforeinput', (event) => {
       if (event.inputType !== 'insertParagraph' && event.inputType !== 'insertLineBreak') return
@@ -163,7 +205,7 @@ export function attachLaneAdd({ engine, board, names, kit = null, look, add, ref
   const within = (event) => event.target instanceof page.defaultView.Element && host.contains(event.target)
   /** The column whose free room (under its name) is at a press on the bare canvas, or null. */
   function roomAt(event) {
-    if (!on || !within(event) || inHand() || engine.isDrawingLine?.() || event.target.closest('[data-node-id], [data-connection-id], [data-lane-add], [role="button"], [data-rule-controls]')) return null
+    if (!on || !within(event) || inHand() || event.target.closest('[data-node-id], [data-connection-id], [data-lane-add], [role="button"], [data-rule-controls]')) return null
     // With something else selected a press on the canvas lets it go, as anywhere on the slate (the card just written is done with).
     const lanes = new Set(board.value.lanes.map((lane) => names.lane(lane.id)))
     if (engine.getSelectedLine?.() || (engine.getSelectedNodes?.() ?? []).some((node) => !lanes.has(node.id) && node.id !== typed)) return null
@@ -173,6 +215,7 @@ export function attachLaneAdd({ engine, board, names, kit = null, look, add, ref
   }
   function onDown(event) {
     press = null
+    written = null
     if (!within(event)) return
     nameOf = event.target.closest('[data-node-id]')?.getAttribute('data-node-id') ?? ''
     if (nameOf) typed = null
@@ -183,6 +226,7 @@ export function attachLaneAdd({ engine, board, names, kit = null, look, add, ref
     if (again(event)) { event.preventDefault(); return }
     const wrote = Boolean(open || host.querySelector('.' + EDITOR)) // that press ends the writing, no more
     if (open) keep()
+    if (drawing()) return
     const laneId = layer.contains(button) ? button.getAttribute('data-add-card') : wrote ? null : roomAt(event)
     if (laneId) press = { laneId, id: event.pointerId, x: event.clientX, y: event.clientY, button: Boolean(button) }
     // a card on its way somewhere passes over the board: the buttons step aside
@@ -202,10 +246,11 @@ export function attachLaneAdd({ engine, board, names, kit = null, look, add, ref
     openIn(was.laneId)
   }
   // The press on a button is the button's: the canvas starts no pan, box or drag with it.
-  const hold = (event) => { if (event.target.closest?.('[data-add-card]') || again(event.touches?.[0] ?? event)) { event.stopPropagation(); if (event.type !== 'touchstart') event.preventDefault() } }
+  const hold = (event) => { if (drawing()) return; if (event.target.closest?.('[data-add-card]') || again(event.touches?.[0] ?? event)) { event.stopPropagation(); if (event.type !== 'touchstart') event.preventDefault() } }
   const onKeyOnButton = (event) => {
     const button = event.target.closest?.('[data-add-card]')
-    if (!button || (event.key !== 'Enter' && event.key !== ' ')) return
+    // (each board on the slate hears every key: a button is its own board's)
+    if (!layer.contains(button) || (event.key !== 'Enter' && event.key !== ' ')) return
     event.preventDefault()
     event.stopPropagation()
     openIn(button.getAttribute('data-add-card'))
@@ -215,6 +260,9 @@ export function attachLaneAdd({ engine, board, names, kit = null, look, add, ref
 
   // Heard before the engine's own keys (it adds a key to the end of the selected note's words).
   function onKey(event) {
+    written = null
+    // a card that stayed open without the focus (it could not be added) goes with Escape too
+    if (open && event.key === 'Escape' && [page.body, page.documentElement, host, root].includes(event.target)) { const { laneId } = open; shut(); toButton(laneId); openBack(); return }
     if (event.key === 'Tab' || event.key.startsWith?.('Arrow')) { nameOf = null; return }
     if (event.defaultPrevented || event.isComposing || (event.key.length !== 1 && event.key !== 'Enter') || event.key === '?' || event.ctrlKey || event.metaKey || event.altKey) return
     const chosen = engine.getSelectedNodes?.() ?? [], node = chosen[0]
@@ -233,22 +281,24 @@ export function attachLaneAdd({ engine, board, names, kit = null, look, add, ref
     const { key } = event, text = node.options.text ?? ''
     node.editor.startInline(key === ' ' ? { caret: 'all' } : { text: key, caret: 'end', heldKey: key, since: { text } })
   }
-  // A card whose words were written after a press on it is done with once they are: with the focus back on it the engine picks
-  // it up again (for the keyboard), and the next press on a column would carry it there.
+  // A card whose words are written after a press on it is not on its way anywhere: it is put down as the writing starts, so the
+  // press that ends the writing finds none in hand. With the focus back on it the engine would pick it up again (for the
+  // keyboard), so the focus goes on to the page in that same moment.
   const cardOf = (event) => { const id = event.target.classList?.contains(EDITOR) && event.target.closest('[data-node-id]')?.getAttribute('data-node-id'); return isCard(id) ? id : null }
-  const onEditorIn = (event) => { typed = cardOf(event) ?? typed }
-  function onEditorOut(event) {
+  function onEditorIn(event) {
     const id = cardOf(event)
-    if (!id || nameOf !== id) return
-    setTimeout(() => {
-      const node = noteOf(id), chosen = engine.getSelectedNodes?.() ?? []
-      if (layer.parentNode && node && chosen.length === 1 && chosen[0] === node && !host.querySelector('.' + EDITOR)) putDown(node)
-    }, 0)
+    if (!id) return
+    typed = id
+    if (nameOf === id && noteOf(id)) putDown(noteOf(id))
   }
+  const onEditorOut = (event) => { const id = cardOf(event); if (id && nameOf === id) written = id }
+  const onBackOnCard = (event) => { if (written && event.target.closest?.('[data-node-id]')?.getAttribute('data-node-id') === written && !event.target.classList.contains(EDITOR)) event.target.blur() }
 
-  const listeners = [[page, 'pointerdown', onDown], [page, 'pointermove', onMove], [page, 'pointerup', onUp], [page, 'pointercancel', onUp], [page, 'keydown', onKey],
+  // Presses are heard on the window, before an editor that ends with them closes.
+  const listeners = [[page.defaultView, 'pointerdown', onDown], [page, 'pointermove', onMove], [page, 'pointerup', onUp], [page, 'pointercancel', onUp], [page, 'keydown', onKey],
     [host, 'mousedown', hold], [host, 'touchstart', hold], [host, 'dblclick', hold], [host, 'keydown', onKeyOnButton], [host, 'focusin', onEditorIn], [host, 'focusout', onEditorOut]]
   for (const [target, type, run] of listeners) target.addEventListener(type, run, { capture: true, passive: false })
+  page.addEventListener('focusin', onBackOnCard) // after the engine's own
   const sized = typeof ResizeObserver === 'function' ? new ResizeObserver(() => setTimeout(() => { if (layer.parentNode) draw() }, 60)) : null
   sized?.observe(host)
   const view = page.defaultView.visualViewport
@@ -256,10 +306,18 @@ export function attachLaneAdd({ engine, board, names, kit = null, look, add, ref
 
   return {
     draw,
+    /** The server did not take a card that was added here: it opens again with its words, after the one being written. */
+    giveBack(laneId, words) {
+      back.push([laneId, words])
+      if (open && !wordsNow()) shut()
+      openBack()
+    },
     /** The card being written is kept, then everything goes. */
     destroy() {
+      back.length = 0
       if (open) keep()
       for (const [target, type, run] of listeners) target.removeEventListener(type, run, { capture: true })
+      page.removeEventListener('focusin', onBackOnCard)
       sized?.disconnect()
       view?.removeEventListener('resize', inSight)
       layer.remove()

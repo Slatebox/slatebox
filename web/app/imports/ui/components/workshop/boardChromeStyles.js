@@ -19,9 +19,13 @@ const css = boardChromeStyles + `
 [data-lane-add][data-aside] [data-add-card], svg:has(> [data-drop-cues]):not(:has(.sb-inline-editor)) [data-add-card] { visibility: hidden; }
 /* a card whose words are being written is not on its way to a column: none is lit for it */
 svg:has(.sb-inline-editor) > :is([data-drop-cues], [data-drop-cues-top]) { visibility: hidden; }
-.sb-new-card { box-sizing: border-box; width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 4px 8px; overflow: hidden;
+.sb-new-card { box-sizing: border-box; width: 100%; min-height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 4px 8px; overflow: hidden;
   text-align: center; line-height: 1.3; word-break: break-word; border-radius: 8px; outline: 2px solid var(--slatebox-board-focus, #1f4a3a); cursor: text; user-select: text; }
 .sb-new-card:empty::before { content: attr(data-hint); opacity: 0.6; }
+.sb-new-card-say { box-sizing: border-box; width: 100%; margin-top: 6px; padding: 4px 8px; border-radius: 6px; font: 500 14px/1.35 Manrope, system-ui, sans-serif; text-align: center;
+  background: var(--slatebox-board-chip, #f2efe4); color: var(--slatebox-board-chip-ink, #3d4b46); }
+.sb-new-card-say[data-over] { background: var(--slatebox-board-preview-fill, #f6cf86); color: var(--slatebox-board-preview-ink, #1f3d33); }
+.sb-new-card-say:empty { display: none; }
 div:has(> [data-check-bar] > [data-check-question]) [data-board-scope="main"] [data-board-layer="board-title"] { display: none; }
 `
 

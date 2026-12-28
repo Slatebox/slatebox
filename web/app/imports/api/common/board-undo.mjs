@@ -154,13 +154,13 @@ export function boardStepLabel(changes, workshop) {
     const change = list[0] || {}
     if (change.rename?.laneId) return `Rename ${lane(change.rename.laneId) ?? 'a lane'}`
     if (change.rename?.title !== undefined) return 'Rename the board'
+    // A card added on the board itself (lane-add.mjs): it names its card, as a move does.
+    if (change.edits?.length === 1 && change.edits[0]?.kind === 'add_card') return `Add ${change.edits[0].label || 'a card'}${lane(change.laneId) ? ' to ' + lane(change.laneId) : ''}`
     // `to`: where a move made anyway took the card in the words it was asked in ("to start day 21"), else the lane.
     if (change.cardId && (change.laneId || change.to)) {
       const where = typeof change.to === 'string' && change.to ? ' ' + change.to : lane(change.laneId) ? ' to ' + lane(change.laneId) : ''
       return `Move ${card(change.cardId) ?? 'a card'}${where}${change.override ? ' anyway' : ''}`
     }
-    // A card added on the board itself (lane-add.mjs).
-    if (change.edits?.length === 1 && change.edits[0]?.kind === 'add_card') return `Add ${change.edits[0].label || 'a card'}${lane(change.laneId) ? ' to ' + lane(change.laneId) : ''}`
     // A rule control's change (library spec §4.3): its rule edits alone.
     if (Array.isArray(change.edits) && change.edits.length && change.edits.every((edit) => RULE_CONTROL_KINDS.includes(edit?.kind))) return 'Change the rules'
   }
