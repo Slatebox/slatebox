@@ -18,6 +18,7 @@ export const DESIGN_ACTIONS = Object.freeze([
   row('sizes', 'Page bar: Size, Also as', ['a post, a story and a poster of this'], OPS, 'keep', { on: 'page' }),
   row('addPage', 'Page bar: Add page', ['add a back', 'add a page for directions'], OPS, 'now', { on: 'page' }),
   row('copyPage', 'Page bar: More, Duplicate', ['copy this page'], OPS, 'now', { on: 'page' }),
+  row('renamePage', 'Page bar: its name', ['call this page Front window'], OPS, 'now', { on: 'page' }),
   row('removePage', 'Page bar: More, Delete, or the Delete key', ['delete the back'], OPS, 'now', { on: 'page' }),
   row('pageOrder', 'Page bar: More, Move earlier or Move later', ['put the map page second'], OPS, 'now', { on: 'page' }),
   row('words', 'Double-click the words', ['it starts at three', 'change "in the orchard" to "at the farm"'], OPS, 'now', { on: 'words' }),

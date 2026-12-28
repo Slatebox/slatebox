@@ -35,6 +35,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   and every line you wrote stays on the page: a size too small for all of them is not made, and the reply names the line that has no room.
 - **Change a design in German or Spanish too.** Colors, the paper size and the date: "mach es grün", "hazlo en A4", "ändere das Datum auf
   9. Oktober", also two in one sentence. It is done at once and costs nothing, as in English.
+- **More of a design by saying it.** "Call this page Front window", "change the drawing", "align the headline left", and two things in one
+  sentence, also when one of them is so already.
 
 ### Changed
 
@@ -49,6 +51,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
   names it, instead of telling you to get Slatebox Pro or a balance.
 - **The Branding page is easy to read for everyone in the team.** Who can't change the brand kit sees its colors, logos, fonts and note colors, each beside
   a picture of where it shows, without upload boxes and fields that only admins can use.
+- **On a phone, every tool of a large note can be read.** Undo, Redo and who is here stand above the note's tools now. Before, they lay
+  over **Text** and **Color** when a note filled the screen.
+- **Answers about a headline fit what you see.** "Center the headline" looks at the letters, and a color is said to be hard to read only when
+  it is, on what the words really stand on.
 
 ## [2.93.0] - 2026-12-30
 

@@ -49,10 +49,10 @@ const TAKES = Object.freeze({
   order: { say: 'to ("front", "back")', read: { to: pick(['front', 'back']) } },
   align: { say: 'side', read: { side } }, space: { say: 'way ("across", "down")', read: { way: pick(['across', 'down']) } },
   group: { say: 'off (true to let go)', read: { off: yes } }, lock: { say: 'off (true to unlock)', read: { off: yes } },
-  copyPage: { say: 'nothing', read: {} }, copyThing: { say: 'side', read: { side } }, remove: { say: 'nothing', read: {} },
+  copyPage: { say: 'nothing', read: {} }, renamePage: { say: 'name (what the page is called in its bar and its files, never printed)', read: { name: text(60) } }, copyThing: { say: 'side', read: { side } }, remove: { say: 'nothing', read: {} },
   check: { say: 'nothing', read: {} }, download: { say: 'as ("pdf", "png", "svg", "pptx")', read: { as: pick(['pdf', 'png', 'svg', 'pptx']) } }, print: { say: 'nothing', read: {} },
 })
-const NEEDS = Object.freeze({ photoShape: ['shape'], words: ['text'], rewrite: ['takes'], addWords: ['text'], background: ['color'], findPicture: ['query'], recolorDrawing: ['color'], textSize: ['by', 'size'], textStyle: ['fontWeight', 'fontStyle', 'textTransform'], size: ['width', 'turn'], sizes: ['sizes'], move: ['way'], resize: ['by', 'times'], turn: ['by', 'to'], order: ['to'], fade: ['to'], crop: ['by', 'shape'] })
+const NEEDS = Object.freeze({ renamePage: ['name'], photoShape: ['shape'], words: ['text'], rewrite: ['takes'], addWords: ['text'], background: ['color'], findPicture: ['query'], recolorDrawing: ['color'], textSize: ['by', 'size'], textStyle: ['fontWeight', 'fontStyle', 'textTransform'], size: ['width', 'turn'], sizes: ['sizes'], move: ['way'], resize: ['by', 'times'], turn: ['by', 'to'], order: ['to'], fade: ['to'], crop: ['by', 'shape'] })
 
 function readTakes(value) {
   if (!Array.isArray(value)) return undefined
@@ -81,7 +81,7 @@ export function createDesignActions({ board, pageId = null, selection = null, do
   if (!rows.length) return null
   return {
     page,
-    place: { page: facts, how: `This page is a design. When the request is one of these changes to it, answer with designAction and the code "return null": the change is then made exactly, and nothing else moves. target: the ids it is about. ${does ? 'It is this one:' : 'Only for a request that is wholly one of them; anything else is made with code as usual, on this page, keeping every fact on it.'}\n${rows.map(({ id, says }) => `${id} (${says[0]}): ${TAKES[id].say}`).join('\n')}` },
+    place: { page: facts, how: `This page is a design. When the request is one of these changes to it, answer with designAction and the code "return null": the change is then made exactly, and nothing else moves. target: the ids it is about. ${does ? 'It is this one:' : 'Only for a request that is wholly one of them; anything else is made with code as usual, on this page, keeping every fact on it. A request for two or more things is one piece of code that does all of them, and the answer names each: done, or that it is not and why.'}\n${rows.map(({ id, says }) => `${id} (${says[0]}): ${TAKES[id].say}`).join('\n')}` },
     tool: (tool) => ({ ...tool, parameters: { ...tool.parameters, properties: { ...tool.parameters.properties, designAction: { type: 'object', description: 'One of the changes to the page in view, by name. See page.', properties: { id: { type: 'string', enum: rows.map(({ id }) => id) }, target: { type: 'array', items: { type: 'string' }, maxItems: 40 }, input: { type: 'object' } }, required: ['id', 'target', 'input'] } } } }),
     /** The change it named, with nothing in it that is not on the page or not known: { id, input, target } or null. */
     read(said) {

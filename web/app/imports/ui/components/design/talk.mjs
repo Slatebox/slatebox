@@ -221,7 +221,7 @@ export function createDesignTalk(host) {
   }
 
   // ("change the time to 2 and make it pink": two changes in one sentence, one step to undo)
-  const PARTS = /(?:,? and (?:then |also )?|,? then |,? (?:also|plus) |[.,;] )(?=(?:please )?(?:make|change|move|put|take|remove|delete|add|give|create|do|i (?:also )?need|we (?:also )?need|also|swap|switch|turn|set|start|use|drop|it['’]?s|its|the \p{L}+ (?:is|should))(?!\p{L}))|,? und (?:dann )?(?=(?:mache?|änder[en]?|ändre|färbe?|setze?|gib)(?!\p{L}))|,? y (?:luego )?(?=(?:haz|hazlo|pon|ponlo|cambia|dame)(?!\p{L}))/iu
+  const PARTS = /(?:,? and (?:then |also )?|,? then |,? (?:also|plus) |[.,;] )(?=(?:please )?(?:make|change|move|put|take|remove|delete|add|give|create|do|i (?:also )?need|we (?:also )?need|also|swap|switch|turn|set|start|use|drop|align|cent(?:er|re)|rename|call|paint|colou?r|copy|duplicate|enlarge|shrink|it['’]?s|its|the \p{L}+ (?:is|should))(?!\p{L}))|,? und (?:dann )?(?=(?:mache?|änder[en]?|ändre|färbe?|setze?|gib)(?!\p{L}))|,? y (?:luego )?(?=(?:haz|hazlo|pon|ponlo|cambia|dame)(?!\p{L}))/iu
   const together = (words, at, { turn }) => withLogo((logo, now) => allOf(words, now ?? at, { turn, logo }))
   async function allOf(words, at, { turn, logo }) {
     // ("make the date red and bigger")
@@ -251,6 +251,8 @@ export function createDesignTalk(host) {
       if (out?.need === 'logo') return out
       // (one of them has two readings: the others are done, and that one is asked)
       if (out?.ask && !out.ops && !question) { question = out.ask; continue }
+      // (one of them is so already: that is said, and the rest is done)
+      if (['sizes', 'align', 'move', 'renamePage'].includes(found?.id) && !found.ask && /(?<!\p{L})already(?!\p{L})/iu.test(out?.say ?? '') && !out.ops && !out.ask) { told.push(out.say); continue }
       if (found?.id === 'sizes' && out?.say && !out.ops && !out.ask) { told.push(out.say); continue }
       if (!out?.ops?.length || (out.lands ?? 'now') !== 'now' && found.id !== 'sizes' || out.missing) return null
       if (found.id === 'sizes') made = [...(made ?? []), ...out.pages]

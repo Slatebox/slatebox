@@ -142,6 +142,9 @@ function readsAt(page, letters, ink, ground, share = 0.25) {
   return all.every((color) => /^#[0-9a-f]{6}$/i.test(color ?? '') && contrast(ink, color) >= 4.2) && (all.length === 1 || all.every((color) => ground.has(color)))
 }
 
+/** The colors these words stand on, or null where that cannot be known (a photo, a line drawn there). */
+export const groundUnder = (page, o) => { const under = behind({ ...page, parts: page.parts.slice(0, Math.max(0, page.parts.findIndex(({ id }) => id === o.id))) }, inkOf(o)); return under && [...new Set(under)].filter((color) => /^#[0-9a-f]{6}$/i.test(color ?? '')) }
+
 const stood = new WeakMap() // page → how its words read where they stood
 /** Whether words that read where they stood read there still, with their letters grown or moved: { letters, ink, was, size }. */
 export function readsStill(page, { letters, was, ink, size }) {

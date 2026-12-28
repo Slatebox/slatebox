@@ -21,7 +21,7 @@ import { PANEL, VEIL, linesOn, partsChanged, pieceOf, sizeMark, sizesRenamed } f
 import { refit } from './refit.mjs'
 import { CONTACT, bareContacts, dayFirst, isDayFirst, pieceOn, capital, daysIn, daysOn, meantOf, pairOn, partIs, placeInside, placeOn, readFacts, isSite, replyAnew, replyOn, replyTo, same, sameKind, timeAnew, timesIn, timesOn } from './facts.mjs'
 import { gridOf, isPlain, stretchedTo } from './paint-grid.mjs'
-import { ON_A_PLATE, inkOf as lettersOf, lineOn, logosOn, lostIn, readsStill, roomSaid, safeOf, foldsOf, setterOf } from './room.mjs'
+import { ON_A_PLATE, inkOf as lettersOf, lineOn, logosOn, lostIn, readsStill, roomSaid, safeOf, foldsOf, groundUnder, setterOf } from './room.mjs'
 import { photosPlan } from '../photos/photos.mjs'
 import { alone } from './alone.mjs'
 import { writtenLike } from './heard.mjs'
@@ -224,9 +224,10 @@ const nearFonts = (name, count = 3, skip = []) => {
   for (const font of pool) if (font && font.name !== own?.name && font.set !== 'system' && !skip.includes(font.name) && !out.includes(font.name)) out.push(font.name)
   return out.slice(0, count)
 }
-const measured = (ink, behind) => {
-  const how = contrast(ink, behind)
-  return how >= 4.5 ? '' : ` It is hard to read on ${lightOf(behind) > 0.5 ? 'that light' : 'that dark'} color.`
+// (against what the words stand on, a drawing too, not the paper of the page; large letters are read at less, as everywhere)
+const measured = (ink, o, page) => {
+  const under = groundUnder(page, o), behind = under?.sort((a, b) => contrast(ink, a) - contrast(ink, b))[0]
+  return !behind || contrast(ink, behind) >= (Number(o.fontSize) >= 32 ? 3 : 4.5) ? '' : ` It is hard to read on the ${colorWord(behind).toLowerCase()} behind it. “Undo” takes it back.`
 }
 
 /** A drawing in one color, its shades with it. */
@@ -636,6 +637,12 @@ const ACTS = {
       { kind: 'add_nodes', count: 1, ids: [id], shape: 'rectangle', text: '', x: at.x, y: at.y, width: page.box.width, height: page.box.height, style: { backgroundColor: page.options.backgroundColor, borderWidth: 0, role: 'background', page: { ...page.size, name, set: page.set ?? page.id, index: last.index + 1 } } }],
     say: `${input.back ? 'An empty back' : 'An empty page'}, the same size. Say what goes on it.` }
   },
+  renamePage({ input, page, pages }) {
+    const name = String(input.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 80)
+    if (!name) return { say: 'What should the page be called?' }
+    if (name === page.name) return { say: `It is called ${name} already.` }
+    return { ops: [...stampPage(page), update([page.id], { page: { name } }), ...sizesRenamed(pages, page, name)], say: `The page is called ${name} now.` }
+  },
   copyPage({ page, nodes, newId }) {
     const at = besidePage(nodes, page, page.box), ids = new Map([page.id, ...page.parts.map((o) => o.id)].map((id) => [id, newId()]))
     const stacked = optionsOf(nodes).filter((o) => ids.has(o.id)).map((o) => o.id)
@@ -792,7 +799,7 @@ const ACTS = {
       hex = from ? drawing ? drawing.tokens.accent ?? drawing.tokens.main ?? Object.values(drawing.tokens)[0] : filled(from) ? from.backgroundColor : inkOf(from) : null
       if (!hex) return { say: `Which color is that? I do not see ${input.as}.` }
     }
-    if (hex) return { ops: merged(set(hex)), say: `${Cap(called(free))}: ${input.said ?? (input.as ? `the color of ${input.as}` : input.shift ?? colorWord(hex).toLowerCase())}.${page && !filled(one) && wordsOf(one) ? measured(hex, colorsOf(page).paper) : ''}` }
+    if (hex) return { ops: merged(set(hex)), say: `${Cap(called(free))}: ${input.said ?? (input.as ? `the color of ${input.as}` : input.shift ?? colorWord(hex).toLowerCase())}.${page && !filled(one) && wordsOf(one) ? measured(hex, one, page) : ''}` }
     const { paper, ink, others } = page ? colorsOf(page) : { paper: '#ffffff', ink: '#141414', others: ['#c8372d', '#2b62b8', '#2f7d4f'] }
     const pool = [...new Set([...others, ink, '#c8372d', '#2b62b8', '#2f7d4f'])].filter((c) => c !== now && (filled(one) || contrast(c, paper) >= 3)).slice(0, 3)
     return { say: 'Three colors, beside yours. Yours stays as it is until you choose.', takes: pool.map((c) => ({ id: c, name: colorWord(c), ops: merged(set(c)) })) }
@@ -991,7 +998,15 @@ const ACTS = {
       return { ops: [{ kind: 'arrange_nodes', target: { ids: free.map((o) => o.id) }, layout: `align-${side}` }], say: `Lined up ${called(free)} ${['middle', 'center'].includes(side) ? 'through the middle' : `on the ${side}`}.` }
     }
     if (!page) return { say: 'Select two or more things to line up.' }
-    const box = around(free), edge = page.box.width * 0.06
+    // (a line of words: its letters are what is seen, not the box they stand in)
+    const [one] = free, edge = page.box.width * 0.06
+    if (free.length === 1 && wordsOf(one) && !filled(one) && !(one.rotate?.rotationAngle || one.rotationAngle)) {
+      const side = { left: 'left', right: 'right' }[input.side] ?? 'middle', is = { ...one, textXAlign: side }, ink = lettersOf(is), x = side === 'left' ? page.box.x + edge : side === 'right' ? page.box.x + page.box.width - edge - ink.width : page.box.x + (page.box.width - ink.width) / 2, dx = x - ink.x
+      const same = (one.textXAlign ?? 'middle') === side && Math.abs(dx) < Math.max(1, page.box.width * 0.004), name = Cap(called(free)), where = side === 'middle' ? 'in the middle of the page' : `on the ${side} of the page`
+      if (same) return { say: `${name} is ${where} already, side to side.${side === 'middle' ? ' To move it up or down, say “move the headline up”.' : ''}` }
+      return { ops: [update([one.id], { x: round(boxOf(one).x + dx), textXAlign: side })], say: `${name}: ${where}${side === 'middle' ? ', side to side' : ''}.` }
+    }
+    const box = around(free)
     const dx = input.side === 'left' ? page.box.x + edge - box.x : input.side === 'right' ? page.box.x + page.box.width - edge - box.x - box.width : page.box.x + (page.box.width - box.width) / 2 - box.x
     return Math.abs(dx) < 1 ? { say: 'It is there already.' } : shift(free, [dx, 0], `${Cap(called(free))}: ${input.side === 'center' ? 'in the middle of the page, side to side' : `on the ${input.side} of the page`}.`)
   },
@@ -1369,7 +1384,7 @@ const lostOn = (drawings, paper) => drawings.every((o) => { const { main } = o.a
 
 let made = 0
 const freshId = () => globalThis.crypto?.randomUUID?.() ?? `design-${Date.now().toString(36)}-${(made += 1)}`
-const PAGE_ACTS = new Set(['size', 'sizes', 'addPage', 'copyPage', 'removePage', 'pageOrder', 'addWords', 'colors', 'look', 'brand', 'background', 'check', 'download', 'print', 'sendOut', 'present', 'ownPhoto'])
+const PAGE_ACTS = new Set(['size', 'sizes', 'addPage', 'copyPage', 'renamePage', 'removePage', 'pageOrder', 'addWords', 'colors', 'look', 'brand', 'background', 'check', 'download', 'print', 'sendOut', 'present', 'ownPhoto'])
 const NO_NOTE = new Set(['start', 'pick', 'more', 'undo', 'share', 'draw', 'findPicture'])
 
 /** What is locked stays as it is, whatever is done around it, and the reply says so. */
