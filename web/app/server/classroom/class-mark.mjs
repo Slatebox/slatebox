@@ -10,10 +10,22 @@
 // The writers (the save log's source) that put something on a slate which stood somewhere else before. Each asks for the mark of what
 // it puts there and then names itself to the save core with classChecked: true, which its row in the log keeps. A row of theirs
 // without it was written before anybody asked, or by one that does not ask: the slate is of unknown origin (outside-search.mjs).
-export const MADE_FROM = Object.freeze(['copy', 'library', 'infographic', 'learn-build', 'learn-publish', 'import'])
+export const MADE_FROM = Object.freeze(['copy', 'library', 'infographic', 'learn-build', 'learn-publish', 'import', 'copied-notes'])
 
 /** The one that counts of several: a class slate's, then unknown, then neither. */
 export const strongest = (...marks) => (marks.includes(true) ? true : marks.includes('unsure') ? 'unsure' : false)
+
+/**
+ * What a slate carries once notes of another are put on it. Both are what a copy of each would carry (outside-search.mjs copyMark):
+ * own, the slate's they come to, and taken, the slate's they are from. null: nothing changes. from: the classes the words are of, or
+ * null where one side's are not all known: then nobody is named as their teacher.
+ */
+export function markWith(own, taken) {
+  if (!taken?.classCopy) return null
+  if (taken.classCopy !== true) return { classCopy: taken.classCopy, from: null }
+  const theirs = own?.classCopy ? own.classCopyFrom : []
+  return { classCopy: true, from: theirs && taken.classCopyFrom ? [...new Set([...theirs, ...taken.classCopyFrom])] : null }
+}
 
 /**
  * What a copy of a library item carries: what the item says of itself; for one saved before items said it, what its slate says

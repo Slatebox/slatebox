@@ -6,6 +6,8 @@ import { inkNote } from 'slateboxjs/operations'
 import {
   boxOfNotes, CLIPBOARD_LIMITS, clipboardOf, movedTo, NOTES_ATTRIBUTE, packedIn, packNotes, pastedLine, readNotes, wordsOfNotes,
 } from '../web/app/imports/api/common/notes-clipboard.mjs'
+import { selectedNotes } from '../web/app/imports/ui/components/clipboard/copyLayer.mjs'
+import { hideInFiles } from '../web/app/imports/ui/common/hiddenNotes.mjs'
 import { citeWithPicture, pictureCreditOf } from '../web/app/imports/api/common/picture-credit.mjs'
 
 const ORIGIN = 'https://app.example.com'
@@ -160,4 +162,41 @@ test('they arrive with the middle of them at the point', () => {
 test('what stayed behind is said in one sentence', () => {
   assert.equal(pastedLine({ cards: 1 }), "The card arrived as a plain note, without the board's rules.")
   assert.equal(pastedLine({ cards: 3, left: { pictures: 2, drawings: 1 } }), "Cards arrived as plain notes, without the board's rules; 2 pictures and 1 drawing could not come along.")
+})
+
+// What a board keeps back until it is answered, on a canvas as the engine marks it: at opacity 0 for whoever does not see it
+// yet, faint for whoever may edit, in full once this person has answered.
+function canvasWith(shown) {
+  const REVEAL = 'data-workshop-reveal', marks = { answer: shown, 'answer-2': shown }
+  const nodes = [note('intro'), note('answer', { text: 'Forty-two' }), note('answer-2', { text: 'Because of 42' }), note('title', { text: '42', styleRole: 'number' })].map((options) => {
+    const held = Object.hasOwn(marks, options.id) && marks[options.id] !== undefined, attributes = { 'data-node-id': options.id, ...(held && { [REVEAL]: '', opacity: String(marks[options.id]) }) }
+    const node = { hasAttribute: (name) => name in attributes, getAttribute: (name) => attributes[name] ?? null }
+    return { id: options.id, options, svgGroup: { node }, relationships: { assocMap: new Map(options.id === 'intro' ? [['l', { id: 'l', parentId: 'intro', childId: 'answer', label: 'It is forty-two' }]] : []) } }
+  })
+  const marked = nodes.map(({ svgGroup }) => svgGroup.node).filter((el) => el.hasAttribute(REVEAL) && el.hasAttribute('opacity'))
+  const engine = { nodes: { allNodes: nodes, one: (id) => nodes.find((each) => each.id === id) ?? null }, element: { querySelectorAll: () => marked }, getSelectedNodes: () => nodes }
+  const stop = hideInFiles(engine, 'main', () => ['answer', 'answer-2'], () => (all, ids) => new Set(ids.size ? ['title'] : []))
+  return { engine, stop }
+}
+const clipboardFrom = ({ engine, stop }) => {
+  const taken = selectedNotes(engine), made = clipboardOf(packNotes(taken))
+  stop()
+  return { ids: taken.notes.map(({ id }) => id), kept: taken.kept, waiting: taken.waiting, text: made.text, packet: Buffer.from(packedIn(made.html), 'base64').toString('utf8') }
+}
+
+test('what a board still hides from the person who copies is in neither form of the clipboard', () => {
+  // (undefined: the board has not been drawn yet, and nobody can say that they see it)
+  for (const unseen of [0, undefined]) {
+    const got = clipboardFrom(canvasWith(unseen))
+    assert.deepEqual([got.ids, got.kept], [['intro'], 2], String(unseen))
+    for (const form of [got.text, got.packet]) assert.doesNotMatch(form, /forty-two|42/i)
+  }
+})
+
+test('whoever sees such a note takes it along, and hears that the board still hides it', () => {
+  const faint = clipboardFrom(canvasWith(0.45))
+  assert.deepEqual([faint.ids, faint.kept, faint.waiting], [['intro', 'answer', 'answer-2'], 0, 2], 'what a style wrote out of it is not in sight for an editor either')
+  assert.match(faint.text, /Forty-two/)
+  const answered = clipboardFrom(canvasWith(1))
+  assert.deepEqual([answered.ids, answered.kept], [['intro', 'answer', 'answer-2', 'title'], 0])
 })

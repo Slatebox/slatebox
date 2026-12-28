@@ -46,7 +46,7 @@ await import('../web/app/server/methods/nounProject.js')
 const { deckPictures } = await import('../web/app/server/methods/presentations.js')
 await import('../web/app/server/methods/stabilityai.js')
 await import('../web/app/server/methods/slates.js')
-const { agentIconsRefusal, agentMakingRefusal, agentPicturesRefusal, classCopyMark, keepAssignedMarks, keepClassMarksIn, outsideSearchRefusal } = await import('../web/app/server/classroom/outside-search-meteor.js')
+const { agentIconsRefusal, agentMakingRefusal, agentPicturesRefusal, classCopyMark, keepAssignedMarks, keepClassMarksIn, markClassCopy, outsideSearchRefusal } = await import('../web/app/server/classroom/outside-search-meteor.js')
 const { createInfographicsService } = await import('../web/app/server/infographics/meteor.js')
 const { makeHero } = await import('../web/app/server/infographics/pipeline.mjs')
 const { installMeter } = await import('../web/app/server/metering/context.mjs')
@@ -496,7 +496,7 @@ test('a slate made from something else before the log said whether that was a cl
     for (const [revision, source, says] of rows) await db.slateEvents.insertOne({ _id: `${id}:${revision}`, slateId: id, revision, source, actor, ...says })
     return id
   }
-  for (const source of ['copy', 'library', 'infographic', 'learn-build', 'learn-publish', 'import']) {
+  for (const source of ['copy', 'library', 'infographic', 'learn-build', 'learn-publish', 'import', 'copied-notes']) {
     const old = await made([[1, source]])
     assert.equal(await why(old), UNASKED_CLASS_WORDS, source)
     assert.equal(await agentIconsRefusal({ userId: 'tess', shareId: old }), UNASKED_ICONS_UNKNOWN_WORDS); assert.equal(await agentMakingRefusal({ userId: 'tess', shareId: old }), UNASKED_MAKING_UNKNOWN_WORDS); assert.equal(await outsideSearchRefusal({ userId: 'tess', shareId: old }), null, 'a search somebody types stays')
@@ -725,6 +725,21 @@ test('every place that makes a slate asks for the class mark of what it puts the
     'web/app/server/personal/open-slate.mjs': [0, 2], 'web/app/server/projects/api.mjs': [0, 1], 'web/app/server/projects/core.mjs': [1, 0], 'web/app/server/roster/meteor.js': [1, 0], 'web/app/server/team-export/meteor.js': [1, 0],
     'enterprise/server/recipes/runner.mjs': [0, 1],
   }, 'a new way to make a slate: if what it puts there stood on a slate or in the library before, ask classCopyMark for it, keep its answer as classCopy, name the source in MADE_FROM (classroom/class-mark.mjs) and pass classChecked: true; then list it here')
+})
+
+test('a slate that takes notes in from a class slate is of that class too, and names the classes only where all are known', async () => {
+  const kept = async (id) => { const { classCopy, classCopyFrom } = await db.slates.findOne({ _id: id }); return [classCopy, classCopyFrom] }
+  await db.slates.insertMany(['taken-1', 'taken-2'].map((id) => ({ _id: id, shareId: id, userId: 'tess', orgId: 'other-team', revision: 1, options: { id, name: 'S' } })))
+  await markClassCopy('taken-1', true, ['class-x'])
+  assert.deepEqual(await kept('taken-1'), [true, ['class-x']])
+  assert.deepEqual(await classCopyMark({ slateId: 'taken-1' }), { classCopy: true, classCopyFrom: ['class-x'] })
+  assert.equal(await agentPicturesRefusal({ userId: 'tess', shareId: 'taken-1' }), UNASKED_CLASS_WORDS)
+  await markClassCopy('taken-1', true, null)
+  assert.deepEqual(await kept('taken-1'), [true, undefined])
+  await markClassCopy('taken-1', 'unsure')
+  assert.deepEqual(await kept('taken-1'), [true, undefined], 'unknown never stands in for a class slate\'s')
+  await markClassCopy('taken-2', 'unsure', ['class-x'])
+  assert.deepEqual(await kept('taken-2'), ['unsure', undefined])
 })
 
 test('every place that has a picture made asks the rule first: a new one fails here until it does', () => {

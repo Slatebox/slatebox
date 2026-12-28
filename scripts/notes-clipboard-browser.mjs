@@ -50,6 +50,8 @@ import 'slateboxjs/style.css'
 import { createTheme, ThemeProvider } from '@mui/material/styles'
 import './meteor.mjs'
 import { globalMessage } from ${JSON.stringify(join(ui, 'jotai/atoms.js'))}
+import { attachWorkshop } from 'slateboxjs/workshops/model'
+import { hideInFiles } from ${JSON.stringify(join(ui, 'common/hiddenNotes.mjs'))}
 import PhotoLayer from ${JSON.stringify(join(ui, 'components/photos/PhotoLayer.jsx'))}
 ${LAYER ? `import NotesClipboard from ${JSON.stringify(join(ui, 'components/clipboard/NotesClipboard.jsx'))}` : 'const NotesClipboard = () => null'}
 import StyleBar from ${JSON.stringify(join(ui, 'components/stylebar/StyleBar.jsx'))}
@@ -70,6 +72,14 @@ function Page() {
       const made = await new Slatebox.slate({ container: 'slateCanvas', name: asked.get('slate'), viewPort: { allowDrag: true, useInertiaScrolling: false, showGrid: false }, containerStyle: { backgroundColor: '#ffffff' }, contextToolbar: 'host', showbirdsEye: false },
         { onInitCollaboration: async () => null, onSelectionFrame: setFrame, isReadOnly: () => reads, onSlateChanged: (...given) => { window.sent.push(...structuredClone(JSON.parse(JSON.stringify(given.flat(3))))); setTick((n) => n + 1) } }).init()
       window.slate = made
+      window.playBoard = async (editable) => {
+        const workshop = ${JSON.stringify({ version: 1, title: 'Guess', lanes: ['tray', 'yes', 'no'].map((id) => ({ id, label: id })), cards: [{ id: 'chip', label: 'Chip', laneId: 'tray' }], quiz: { mode: 'practice', tray: 'tray', questions: [{ qid: 'q', prompt: 'Well?', lanes: ['yes', 'no'], cards: ['chip'] }] }, behaviour: { version: 1, rev: 1, rules: [{ id: 'r', kind: 'reveal', on: true, severity: 'warn', set: { by: 'p', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, after: 'answer', notes: ['answer'] }] } })}
+        const board = attachWorkshop(made.v2, workshop, { origin: { x: 760, y: 420 }, readOnly: !editable })
+        await board.whenDrawn()
+        window.stopHiding?.()
+        window.stopHiding = hideInFiles(made.v2, 'main', () => ['answer'])
+        return board
+      }
       setSlate(made)
     })()
   }, [])
@@ -379,6 +389,33 @@ try {
     await paste(b)
     assert.equal(byText(await read(b), 'web')[0].image, `${origin}/elsewhere/barn.png`)
     await undo(b)
+  })
+
+  // ---- a quiz's answer, before it is shown ----
+  await part('what a board still hides is in neither form of the clipboard, and the page says so', async () => {
+    const quiz = await open(context, 'Quiz', '&reads=1&copy=1')
+    await draw(quiz, [{ id: 'question', x: 300, y: 200, text: 'What is six times seven?' }, { id: 'answer', x: 300, y: 340, text: 'Forty-two' }], [['question', 'answer', { label: 'It is 42' }]])
+    const shown = async (editable) => {
+      await quiz.evaluate(async (may) => { window.board?.destroy(); window.board = await window.playBoard(may) }, editable)
+      await quiz.waitForTimeout(500)
+      return quiz.evaluate(() => window.slate.v2.nodes.one('answer').svgGroup.node.getAttribute('opacity'))
+    }
+    const taken = async (ids) => { await quiz.evaluate(() => navigator.clipboard.writeText('before')); await select(quiz, ids); await copy(quiz); return quiz.evaluate(async () => { const [item] = await navigator.clipboard.read(); const read = async (type) => (item.types.includes(type) ? (await item.getType(type)).text() : ''); const html = await read('text/html'); return { text: await read('text/plain'), packet: atob(/data-slatebox-notes="([^"]+)"/.exec(html)?.[1] ?? '') } }) }
+    assert.equal(await shown(false), '0', 'a reader does not see it')
+    let got = await taken(['question', 'answer'])
+    assert.match(got.text, /six times seven/)
+    for (const form of [got.text, got.packet]) assert.doesNotMatch(form, /forty-two|42/i)
+    assert.match(await said(quiz), /1 note copied\. .*1 note stays hidden until its board is answered\./)
+    got = await taken(['answer'])
+    assert.deepEqual([got.text, got.packet], ['before', ''], 'alone it is not copied at all')
+    assert.equal(await said(quiz), '1 note stays hidden until its board is answered.')
+    const faint = Number(await shown(true))
+    assert.ok(faint > 0 && faint < 1, `who may edit sees it faint: ${faint}`)
+    got = await taken(['question', 'answer'])
+    assert.match(got.text, /Forty-two/)
+    assert.match(await said(quiz), /This copy also holds notes a board still hides/)
+    await shot(quiz, '3b-quiz-editor')
+    await quiz.close()
   })
 
   // ---- a phone ----

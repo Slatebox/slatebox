@@ -12,10 +12,16 @@
 // Pasted where they came from, the notes are the same ones, a little to the side. Elsewhere they come through the reader
 // and land under the mouse, else in the middle of the view. One step for Undo, and sent to everyone as any new note is.
 //
+// What a board still hides from this person (a quiz's answer before it is shown) is not theirs to copy: it is in neither form
+// of the clipboard, by the canvas's own rule (common/unseenNotes.mjs).
+//
 // No Meteor and no React: scripts/notes-clipboard-browser.mjs runs it on the real engine.
 import {
-  boxOfNotes, clipboardOf, copiedLine, movedTo, NOTHING_TO_COPY, NOTHING_TO_PASTE, packedIn, packNotes, PART_OF_A_BOARD, pastedLine, readNotes, TOO_MUCH_TO_COPY,
+  alsoWaiting, boxOfNotes, clipboardOf, copiedLine, movedTo, NOTHING_TO_COPY, NOTHING_TO_PASTE, packedIn, packNotes, PART_OF_A_BOARD, pastedLine, readNotes, TOO_MUCH_TO_COPY,
 } from '../../../api/common/notes-clipboard.mjs'
+import { waitingWords } from '../../../api/common/waiting-words.mjs'
+import { hiddenNotes } from '../../common/hiddenNotes.mjs'
+import { unseenOn } from '../../common/unseenNotes.mjs'
 import { CLIPBOARD_EVENT, COPIED_KEY } from './clipboardBus.js'
 
 export const MAY_NOT_COPY = 'The notes of this slate can\'t be copied by someone who only views it.'
@@ -41,13 +47,18 @@ const remember = async (packed) => {
 
 const copyOf = (value) => { try { return JSON.parse(JSON.stringify(value)) } catch { return { ...value } } }
 
-/** The notes selected on this canvas, ready to pack: { notes, lines, cards, whole: Map(id → every option, for the same slate) }. */
+/**
+ * The notes selected on this canvas, ready to pack: { selected, notes, lines, cards }. kept: how many of them a board hides from
+ * this person, which stay behind; waiting: how many it still hides from others, and this person sees.
+ */
 export function selectedNotes(engine) {
   const selected = engine.getSelectedNodes?.() ?? []
   const picked = new Set(engine.pages?.withParts?.(selected) ?? selected)
-  const nodes = [], cards = new Set()
+  const nodes = [], cards = new Set(), hides = hiddenNotes(engine), unseen = unseenOn(engine)
+  let kept = 0
   for (const node of engine.nodes.allNodes) {
     if (!picked.has(node)) continue
+    if (unseen.has(node.id)) { if (hides.has(node.id)) kept += 1; continue }
     const held = engine.governanceOf?.(node)?.capabilities
     // A board's card goes along as what it says and how it looks. Its lanes and grips are the board's, and an answer is its learner's.
     if (held && !(held.canMove && held.canEditText && !held.viewOnlyMove && !held.viewOnlyEdit)) continue
@@ -63,7 +74,7 @@ export function selectedNotes(engine) {
     const { parentArrowForChildren: _a, noChildArrowForChildren: _b, associations: _c, relationships: _d, customRender: _e, ...options } = copyOf(node.options)
     return { ...options, id: node.id }
   })
-  return { selected: selected.length, notes, lines, cards }
+  return { selected: selected.length, notes, lines, cards, kept, waiting: nodes.filter((node) => hides.has(node.id)).length }
 }
 
 export function createNotesClipboard({ engine, may, say = () => {}, designParts = async () => {}, knowsFonts = async () => true, target = engine.element.ownerDocument, view = target.defaultView }) {
@@ -78,9 +89,9 @@ export function createNotesClipboard({ engine, may, say = () => {}, designParts 
   // → { text, html }, or null with the reason said
   function take() {
     if (!may().copy) { say(MAY_NOT_COPY); return null }
-    const { notes, lines, cards } = selectedNotes(engine)
+    const { notes, lines, cards, kept, waiting: hidden } = selectedNotes(engine)
     const packet = packNotes({ notes, lines, cards: cards.size })
-    if (!packet) { say(engine.getSelectedNodes().every((node) => !node.options.isComment) ? PART_OF_A_BOARD : NOTHING_TO_COPY); return null }
+    if (!packet) { say(kept ? `${waitingWords(kept)[0]}.` : engine.getSelectedNodes().every((node) => !node.options.isComment) ? PART_OF_A_BOARD : NOTHING_TO_COPY); return null }
     const made = clipboardOf(packet)
     if (!made) { say(TOO_MUCH_TO_COPY, 'warning'); return null }
     // (pasted on this same slate, a note is the same note: every option it has, not only those that travel)
@@ -89,7 +100,10 @@ export function createNotesClipboard({ engine, may, say = () => {}, designParts 
     remember(made.packed)
     pastes = { of: null, at: null, count: 0 }
     engine.announce?.(copiedLine(packet.notes.length))
-    return { ...made, count: packet.notes.length }
+    // (said on the page, whoever pressed the keys too: something is missing, or goes where nothing hides it)
+    const more = kept ? `${waitingWords(kept)[0]}.` : hidden ? alsoWaiting(hidden) : ''
+    if (more) say(`${copiedLine(packet.notes.length)} ${more}`)
+    return { ...made, count: packet.notes.length, told: Boolean(more) }
   }
 
   async function write(made) {
@@ -173,12 +187,16 @@ export function createNotesClipboard({ engine, may, say = () => {}, designParts 
   const onAsk = async (event) => {
     if (event.detail?.what === 'which') {
       if (!may().copy) event.detail.refused = MAY_NOT_COPY
-      else event.detail.ids = selectedNotes(engine).notes.filter((note) => !note.isComment && note.hidden !== true).map((note) => note.id)
+      else {
+        const { notes, kept } = selectedNotes(engine)
+        event.detail.ids = notes.filter((note) => !note.isComment && note.hidden !== true).map((note) => note.id)
+        if (!event.detail.ids.length && kept) event.detail.refused = `${waitingWords(kept)[0]}.`
+      }
       return
     }
     if (event.detail?.what === 'copy') {
       const made = take()
-      if (made) { say(copiedLine(made.count)); await write(made) }
+      if (made) { if (!made.told) say(copiedLine(made.count)); await write(made) }
       return
     }
     if (event.detail?.what !== 'paste') return

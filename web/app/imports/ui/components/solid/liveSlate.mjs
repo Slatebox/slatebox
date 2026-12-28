@@ -3,22 +3,8 @@
 // a note that did not change is the same object as before.
 import { CANVAS, liftInk, parseColor } from '../../common/canvasTheme.mjs'
 import { boardsOn, onBoardsChange } from '../../common/boardPlaces.mjs'
-import { hiddenNotes, leftOut, onHiddenChange } from '../../common/hiddenNotes.mjs'
-
-const MARK = 'data-workshop-reveal' // the engine's own, on a note that a board on the canvas shows or hides
-/**
- * The ids of the notes this person does not see on the canvas: a board shows them once it is answered. Who may edit sees
- * them there (faint), and so here. forFile: a file is handed on, so whatever still waits stays out, whoever makes it.
- * What a style wrote out of such a note goes and comes with it, as on the canvas (hiddenNotes.mjs).
- */
-function unseenOn(v2, forFile) {
-  const markOf = (id) => v2.nodes?.one?.(id)?.svgGroup?.node, held = hiddenNotes(v2), out = new Set(forFile ? leftOut(v2) : [])
-  for (const id of held) if (!markOf(id)?.hasAttribute(MARK)) out.add(id)
-  for (const el of v2.element?.querySelectorAll?.(`[${MARK}][opacity]`) ?? []) if (Number(el.getAttribute('opacity')) === 0) out.add(el.getAttribute('data-node-id'))
-  const inFull = (id) => { const el = markOf(id); return el?.hasAttribute(MARK) && Number(el.getAttribute('opacity') ?? 1) === 1 }
-  if (![...held].every(inFull)) for (const id of leftOut(v2)) if (!held.has(id)) out.add(id)
-  return out
-}
+import { onHiddenChange } from '../../common/hiddenNotes.mjs'
+import { MARK, unseenOn } from '../../common/unseenNotes.mjs'
 
 /** Whether a note has no fill of its own, so its words stand on the canvas. */
 const clear = ({ backgroundColor, opacity }) => /^(transparent|none|)$/i.test(String(backgroundColor ?? 'x').trim()) || parseColor(backgroundColor)?.a === 0 || Number(opacity ?? 1) === 0

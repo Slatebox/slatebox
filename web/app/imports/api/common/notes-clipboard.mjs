@@ -22,6 +22,7 @@ import { isStoredPhotoKey } from './stored-photo.mjs'
 import { webAddress } from './web-link.mjs'
 import { placeOf } from './free-spot.mjs'
 import { isPictureFact } from './picture-credit.mjs'
+import { waitingWords } from './waiting-words.mjs'
 
 export const NOTES_ATTRIBUTE = 'data-slatebox-notes'
 /** The most one copy holds. (A slate takes more; a paste is one step on one canvas.) */
@@ -289,6 +290,8 @@ export function storedCopies({ notes, lines }, { at, newId }) {
 
 const many = (count, one, more = `${one}s`) => `${count} ${count === 1 ? one : more}`
 export const copiedLine = (count) => `${many(count, 'note')} copied. Paste ${count === 1 ? 'it' : 'them'} on any slate.`
+/** Said to who sees such notes and takes them along: where they arrive, no board hides them. */
+export const alsoWaiting = (count) => `This copy also holds notes a board still hides: ${waitingWords(count)[0]}.`
 export const TOO_MUCH_TO_COPY = `That is more than one copy holds (${CLIPBOARD_LIMITS.notes} notes). Copy the slate instead, or a part of it at a time.`
 export const NOTHING_TO_COPY = 'Comments stay on their slate, so there is nothing to copy here.'
 export const PART_OF_A_BOARD = 'This belongs to the board here, so it can\'t be copied by itself.'

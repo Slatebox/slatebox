@@ -6,7 +6,8 @@
 //
 // The notes go through what a copy and a paste go through (imports/api/common/notes-clipboard.mjs), so nothing travels
 // here that would not travel there: no comment, vote, answer or name. Who may take them is who may copy the slate
-// (slates.copy); where they may go is where the person may edit. An agent's arrive as any edit of its own does: as a
+// (slates.copy), who only reads it without what a board there still hides; where they may go is where the person may edit. Words
+// of a class carry its mark along, as in a copy of the slate (classroom/class-mark.mjs). An agent's arrive as any edit of its own does: as a
 // suggestion, or saved and undoable where a person lets it edit directly (canvasEdit); it finds the slate with slates.list.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
@@ -14,12 +15,14 @@ import { shareIdInput } from './slate-schemas.mjs'
 import slatesCopy from './slate-copy.mjs'
 import { slateListEntry } from './slate-list.mjs'
 import { editableSlate, refuseOwnDrawing } from './slate-import-core.mjs'
-import { applyToCanvas, canvasEdit } from './slate-operations.mjs'
+import { applyToCanvas, canvasEdit, refuseWhilePaused } from './slate-operations.mjs'
 import { stepPlan, undoRecord } from './slate-undo-record.mjs'
+import { markWith } from '../classroom/class-mark.mjs'
+import { waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
 import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
 import { importOrigin } from '../../imports/api/common/mermaid/index.mjs'
-import { CLIPBOARD_LIMITS, clipboardOf, NOTHING_TO_COPY, packNotes, pastedLine, readNotes, storedCopies, TOO_MUCH_TO_COPY } from '../../imports/api/common/notes-clipboard.mjs'
+import { alsoWaiting, CLIPBOARD_LIMITS, clipboardOf, NOTHING_TO_COPY, packNotes, pastedLine, readNotes, storedCopies, TOO_MUCH_TO_COPY } from '../../imports/api/common/notes-clipboard.mjs'
 
 const SHOWN = 6
 const plain = (name) => String(name ?? '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim()
@@ -108,6 +111,8 @@ export const takeNotes = defineAction({
     // (a board's cards are drawn from the board: each goes along as what it says and how it looks)
     const nodes = slatePreview(source).nodes.filter((node) => node?.options && wanted.has(node.options.id))
     const ids = new Set(nodes.map((node) => node.options.id)), cards = nodes.filter((node) => !own.has(node.options.id) && !node.options.isComment && node.options.hidden !== true).length
+    // (who may edit the slate has them in the copy too, and hears it)
+    const hides = waitingNotes(source), waiting = nodes.filter((node) => hides.has(node.options.id) && !node.options.isComment && node.options.hidden !== true).length
     const packet = packNotes({ notes: nodes.map((node) => node.options), lines: linesAmong(nodes, ids), cards })
     if (!packet) throw problem(400, 'nothing_to_copy', nodes.length ? NOTHING_TO_COPY : 'Those notes are not on the slate any more.')
     const made = clipboardOf(packet)
@@ -124,13 +129,17 @@ export const takeNotes = defineAction({
       return stepPlan(undoRecord({ ...current, nodes: [...current.nodes, ...copies] }, current), current, 'undo')
     }
     const message = `${got.notes.length === 1 ? 'A note' : `${got.notes.length} notes`} copied here.`, userMessage = 'Copy notes to another slate', expectedRevision = target.revision ?? 0
-    const answer = { shareId: target.shareId, name: target.options?.name || '', count: got.notes.length, said: pastedLine(got) }
+    const answer = { shareId: target.shareId, name: target.options?.name || '', count: got.notes.length, said: [pastedLine(got), waiting && alsoWaiting(waiting)].filter(Boolean).join(' ') }
+    // the slate they come to says so before they are on it, for the server alone (nothing is asked for a paused agent's)
+    await refuseWhilePaused(principal, { ...ctx, resource: target })
+    const taken = await ctx.deps.classCopyMark?.({ slateId: source._id }), mark = taken?.classCopy ? markWith(await ctx.deps.classCopyMark({ slateId: target._id }), taken) : null
+    if (mark) await ctx.deps.markClassCopy(target._id, mark.classCopy, mark.from)
     if (principal.kind === 'agent') {
       const { body } = await canvasEdit(principal, { plan: { message, operations: step(target).drawing }, userMessage, expectedRevision }, { ...ctx, resource: target })
       return { ...answer, revision: body.revision, ...(body.outcome && { outcome: body.outcome }) }
     }
     // (a step that brings back what an edit took away, and there was no such edit: it is only drawn as one)
-    const { body } = await applyToCanvas(principal, { plan: { message, operations: [] }, userMessage, expectedRevision }, { ...ctx, mode: 'save', resource: target, stepOf: { undo: 'copied' }, step, source: 'copied-notes' })
+    const { body } = await applyToCanvas(principal, { plan: { message, operations: [] }, userMessage, expectedRevision }, { ...ctx, mode: 'save', resource: target, stepOf: { undo: 'copied' }, step, source: 'copied-notes', classChecked: true })
     return { ...answer, revision: body.revision }
   },
 })

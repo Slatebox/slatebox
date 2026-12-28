@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createBudgetWorkshop } from 'slateboxjs/workshops/model'
 import { putBackPackages } from '../web/app/imports/api/client/drawPutBack.mjs'
+import { problem } from '../web/app/server/actions/errors.mjs'
 import { slatePreview } from '../web/app/imports/api/common/slate-preview.mjs'
 import { matchChatIntent } from '../web/app/imports/api/common/chat-intents/index.mjs'
 import { find, letEditDirectly, person, world } from './import-undo-world.mjs'
@@ -91,6 +92,55 @@ test('from a slate one may copy, to a slate one may edit, and nothing else', asy
   assert.equal(there().length, 2)
 })
 
+// a board that shows the notes `b` once its question is answered
+const quizOn = (from, notes) => { from.creative = { revision: 0, model: { kind: 'workshop', version: 1, workshop: { version: 1, title: 'Guess', lanes: ['tray', 'yes', 'no'].map((id) => ({ id, label: id })), cards: [{ id: 'chip', label: 'Chip', laneId: 'tray' }],
+  quiz: { mode: 'practice', tray: 'tray', questions: [{ qid: 'q', prompt: 'Well?', lanes: ['yes', 'no'], cards: ['chip'] }] },
+  behaviour: { version: 1, rev: 1, rules: [{ id: 'r', kind: 'reveal', on: true, severity: 'warn', set: { by: 'p', at: '2026-12-01T00:00:00.000Z', via: 'canvas' }, after: 'answer', notes }] } } } } }
+
+test('what a board still hides goes with nobody who only reads the slate; who may edit it hears that it is hidden there', async (t) => {
+  const { take, there, w } = two(t, ({ from }) => { quizOn(from, ['b']); from.options.isPublic = true })
+  const eve = { ...person, userId: 'eve' }
+  w.deps.resolveSlateForUser = async (shareId, userId) => { const slate = w.slate(shareId); return slate && { slate, canRead: true, canEdit: shareId === 'launch' || slate.userId === userId } }
+  await take(['a', 'b'], {}, eve)
+  assert.deepEqual([there().slice(1).map(({ options }) => options.text), there()[1].relationships.associations], [['A'], []])
+  await assert.rejects(take(['b'], {}, eve), { status: 400, code: 'nothing_to_copy' })
+  assert.equal(there().length, 2)
+  const { body } = await take(['a', 'b'])
+  assert.deepEqual(there().slice(2).map(({ options }) => options.text), ['A', 'B'])
+  assert.match(body.said, /1 note stays hidden until its board is answered/)
+})
+
+test('words of a class carry its mark onto the slate they come to, before they are on it', async (t) => {
+  const run = async (marks, who = person, more = {}) => {
+    const { take, there, w } = two(t), set = [], from = w.slate('demo')._id
+    w.deps.classCopyMark = async ({ slateId }) => { const mark = marks[slateId === from ? 'from' : 'to']; if (mark instanceof Error) throw mark; return mark }
+    w.deps.markClassCopy = async (...given) => { set.push([...given, there().length]) }
+    Object.assign(w.deps, more)
+    const save = w.deps.saveCore.save, saves = []
+    w.deps.saveCore = { ...w.deps.saveCore, save: (request) => { saves.push([request.source, request.classChecked]); return save(request) } }
+    const failed = await take(['a', 'b'], {}, typeof who === 'function' ? await who(w) : who).then(() => null, (error) => error)
+    return { set, saves, failed, count: there().length, to: w.slate('launch')._id }
+  }
+  const plain = await run({ from: {}, to: {} })
+  assert.deepEqual([plain.set, plain.count, plain.saves], [[], 3, [['copied-notes', true]]], 'a slate of no class sets none, and its row says that it was asked')
+  const X = { classCopy: true, classCopyFrom: ['class-x'] }, Y = { classCopy: true, classCopyFrom: ['class-y'] }
+  const one = await run({ from: X, to: {} })
+  assert.deepEqual([one.set, one.count], [[[one.to, true, ['class-x'], 1]], 3], 'marked first: one note was there')
+  assert.deepEqual((await run({ from: X, to: Y })).set[0].slice(1, 3), [true, ['class-y', 'class-x']], 'of both classes')
+  assert.deepEqual((await run({ from: X, to: X })).set[0].slice(1, 3), [true, ['class-x']])
+  // where one side's classes are not known, none is named: nobody is their teacher then
+  for (const [from, to] of [[{ classCopy: true }, {}], [{ classCopy: true }, Y], [X, { classCopy: true }], [X, { classCopy: 'unsure' }]]) assert.deepEqual((await run({ from, to })).set[0].slice(1, 3), [true, null])
+  assert.deepEqual((await run({ from: { classCopy: 'unsure' }, to: {} })).set[0].slice(1, 3), ['unsure', null])
+  // it cannot be read just now: nothing is copied
+  const unread = await run({ from: problem(503, 'try_again', 'Try again in a moment.'), to: {} })
+  assert.deepEqual([unread.failed?.code, unread.set, unread.count], ['try_again', [], 1])
+  // an agent's suggestion holds the words already; one that is paused brings none, and marks nothing
+  const agent = async (w) => { w.deps.authorizeTokenForSlate = async (token, shareId) => ({ slate: w.slate(shareId), authorized: true }); return w.principalFor(['slates:read', 'slates:write']) }
+  assert.equal((await run({ from: X, to: {} }, agent)).set.length, 1)
+  const paused = await run({ from: X, to: {} }, async (w) => { const who = await agent(w); await w.registry.run(person, 'agents.control', { shareId: 'launch', paused: true }); return who })
+  assert.deepEqual([paused.failed?.code, paused.set], ['agents_paused', []])
+})
+
 test('a card of a board arrives as a plain note, and that is said', async (t) => {
   const { take, there, w } = two(t, ({ from }) => { from.creative = { revision: 0, model: { kind: 'workshop', version: 1, workshop: createBudgetWorkshop() } } })
   const card = slatePreview(w.slate('demo')).nodes.find(({ options }) => /card/.test(options.id) && options.text)
@@ -117,6 +167,9 @@ test('a design goes whole: its parts are on the copy of the page', async (t) => 
 })
 
 test('an agent\'s copy is a suggestion, and saved and undoable where a person lets it edit directly', async (t) => {
+  const was = process.env.SLATEBOX_3D
+  t.after(() => { if (was === undefined) delete process.env.SLATEBOX_3D; else process.env.SLATEBOX_3D = was })
+  process.env.SLATEBOX_3D = '0'
   const { take, there, w } = two(t)
   w.deps.authorizeTokenForSlate = async (token, shareId) => ({ slate: w.slate(shareId), authorized: w.slate(shareId)?.userId === token.userId })
   const agent = await w.principalFor(['slates:read', 'slates:write'])
@@ -134,8 +187,6 @@ test('an agent\'s copy is a suggestion, and saved and undoable where a person le
   assert.equal('solidDepth' in there()[1].options, false, '3D is off on this server')
   await w.registry.run(agent, 'slates.undo', { shareId: 'launch' })
   assert.deepEqual(there().map(({ options }) => options.id), ['there'])
-  const was = process.env.SLATEBOX_3D
-  t.after(() => { if (was === undefined) delete process.env.SLATEBOX_3D; else process.env.SLATEBOX_3D = was })
   process.env.SLATEBOX_3D = '1'
   await take(['a'], {}, agent)
   assert.equal(there()[1].options.solidDepth, 30)
