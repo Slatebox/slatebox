@@ -103,15 +103,17 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
   }
 
   // The steps as sent: each names its slate by slateId or shareId; both become the slate's id. A slate outside the
-  // project (or one the project does not hold at all) is refused.
-  async function resolvePath(drive, path) {
+  // project (or one the project does not hold at all) is refused, and so is a new step on one its author may not open.
+  async function resolvePath(drive, path, principal) {
     if (!Array.isArray(path)) return path
     const { byId, inDrive } = await slatesOf(drive, path.flatMap((step) => [step?.slateId, step?.shareId]))
+    const before = new Set((drive.course?.path || []).map((step) => step.slateId))
+    const shut = [...byId.values()].some((doc) => !before.has(doc._id)) ? await shutFor(drive, { principal }) : new Set()
     return path.map((step, i) => {
       if (!step || typeof step !== 'object') return step
       const { shareId, ...rest } = step
       const doc = byId.get(step.slateId) || byId.get(shareId)
-      if (!doc || !inDrive.has(doc.projectId)) {
+      if (!doc || !inDrive.has(doc.projectId) || (shut.has(doc._id) && !before.has(doc._id))) {
         throw fail(400, 'slate_outside_project', `Step ${i + 1} names a slate that is not in this project. Add the slate to the project first.`, { stepId: step.stepId ?? null })
       }
       return { ...rest, slateId: doc._id }
@@ -224,7 +226,7 @@ export function createCourses({ projects, slates, access, keys, attempts, progre
     needAuthor(principal, role)
     let course
     try {
-      const resolved = input && typeof input === 'object' && 'path' in input ? { ...input, path: await resolvePath(drive, input.path) } : input
+      const resolved = input && typeof input === 'object' && 'path' in input ? { ...input, path: await resolvePath(drive, input.path, principal) } : input
       course = cleanCourse(resolved, drive.course || null)
     } catch (error) { throw fromCourseError(error) }
     const kept = await keep(drive, course, rev)

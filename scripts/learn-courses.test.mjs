@@ -166,6 +166,28 @@ async function world() {
   return { w, clock, learn, run, person, guest, token, drive, folder, path, answers, progressStore, parents }
 }
 
+test('a new step names a slate its author may open; the steps already there stay as they are', async () => {
+  const t = await world(), { projectId } = t.drive
+  await t.run(t.person('ana'), 'learn.setCourse', { projectId, course: { title: 'AI 2010-2026', path: t.path } })
+  await t.w.slate('new', 'ana', projectId, { revision: 1 })
+  const asked = []
+  t.w.access.shutSlates = async (user, _ids, how) => { asked.push([user._id, how.token]); return ['new', 'les'] }
+  const kept = (await t.w.projects.findOne({ _id: projectId })).course
+  for (const principal of [t.person('ana'), t.token('ana')]) {
+    for (const named of [{ shareId: 's-new' }, { slateId: 'new' }]) {
+      const path = [...t.path, { stepId: 'x', kind: 'read', ...named }]
+      const same = (e) => e.status === 400 && e.code === 'slate_outside_project' && /Step 5 names a slate that is not in this project/.test(e.message)
+      await assert.rejects(t.run(principal, 'learn.updatePath', { projectId, path }), same)
+      await assert.rejects(t.run(principal, 'learn.setCourse', { projectId, course: { path } }), same)
+    }
+  }
+  assert.deepEqual([...new Set(asked.map(String))], ['ana,false', 'ana,true'])
+  assert.deepEqual((await t.w.projects.findOne({ _id: projectId })).course, kept, 'nothing kept')
+  // the lesson was in the path before: it may be moved and renamed with the others
+  const moved = await t.run(t.person('ana'), 'learn.updatePath', { projectId, path: [t.path[2], t.path[0], t.path[1], t.path[3]] })
+  assert.deepEqual(moved.course.path.map((s) => s.slateId), ['les', 'ov', 'm1', 'chk'])
+})
+
 test('learn.setCourse makes a project a course: slates by shareId or slateId, names and learn-mode addresses; a slate outside the project is refused', async () => {
   const t = await world()
   const set = await t.run(t.person('ana'), 'learn.setCourse', { projectId: t.drive.projectId, course: { title: 'AI 2010-2026', minutes: 25, path: t.path } })
