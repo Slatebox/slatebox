@@ -9,16 +9,18 @@ import { fileURLToPath } from 'node:url'
 import { meteor } from './meteor-stubs.mjs'
 import * as plan from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
 import * as bake from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
-import { composeDeck } from '../web/app/imports/ui/components/presentations/presentationCompose.mjs'
+import { carryImages, composeDeck } from '../web/app/imports/ui/components/presentations/presentationCompose.mjs'
 import { publishedLook } from '../web/app/imports/ui/components/presentations/libraryPlay.mjs'
 import { presentationSteps } from '../web/app/imports/ui/components/slate/slatePdf.js'
 import { slateLayout } from '../web/app/server/methods/presentationLayout.mjs'
 import { deckRecord, pictureChange, wearDeckOnSlate } from '../web/app/server/methods/presentationDeck.mjs'
 import { snapshotDeck } from '../web/app/server/library/snapshot.mjs'
 import { deckStepTitles } from '../web/app/server/seo/library-crawl.mjs'
+import { ownSteps } from '../web/app/imports/api/common/kept-steps.mjs'
 import { stepKey } from '../web/app/imports/api/common/speaker-notes.mjs'
 
 const PAGE = readFileSync(new URL('../web/app/imports/ui/components/PresentSlate.jsx', import.meta.url), 'utf8')
+const METHODS = readFileSync(new URL('../web/app/server/methods/presentations.js', import.meta.url), 'utf8')
 process.chdir(fileURLToPath(new URL('../web/app', import.meta.url)))
 await import('../web/app/server/permissions.js')
 await import('../web/app/server/methods/presentations.js')
@@ -133,21 +135,75 @@ test('one stored before in a worn style, its change in one place only, opens wit
   assert.equal(then.viewpoints[3].lift.turn, 20); assert.equal(then.deck.steps[3].lift.turn, 20); assert.equal(then.deck.steps.length, kept.length)
 })
 
-test('another picture, or a suggestion kept, leaves the steps somebody changed as they are', async () => {
+test('another picture leaves the steps somebody changed as they are', async () => {
   await ready({ direction: (one) => { one.steps[1] = { ...one.steps[1], layout: 'photo', image: { url: 'https://example.com/a.jpg', query: 'shop', why: 'the shop', source: 'search' } } } })
   const mine = await changeByHand(), row = await db.slatePresentations.findOne({})
   const change = await pictureChange(row, { slot: 0, action: 'art' })
   assert.ok(change, 'there is a picture'); assert.deepEqual(said(change.viewpoints), mine)
-  await db.slatePresentations.updateOne({ _id: 'deck' }, { $unset: { quality: '' } })
-  let kept = 0
-  for (const { id } of qualityOf(row, await db.slates.findOne({}))?.coaching ?? []) {
-    if (id.startsWith('style')) continue // (a style is chosen: it makes the steps again)
-    const done = await presentationsCoach.handler(me, { shareId: 'shopShare', coachId: id }, { deps, now: () => Date.now(), resource: await db.slates.findOne({}) }).then(() => true, () => false)
-    if (!done) continue
-    kept += 1
-    assert.deepEqual((await db.slatePresentations.findOne({})).viewpoints.map((step) => [stepKey(step), step.duration]), mine.map(([key, , ms]) => [key, ms]), id)
+})
+
+for (const worn of [false, true]) test(`a suggestion of Slatebox kept ${worn ? 'in a style the slate wears' : 'with its art direction'} changes the step it is about and leaves the others as somebody made them`, async () => {
+  const long = Array.from({ length: 40 }, (_, i) => `word${i}`).join(' ')
+  const seen = new Set()
+  for (const wordy of [false, true]) {
+    await ready({ worn }); await changeByHand()
+    if (wordy) {
+      const now = await opened(), at = 3, before = now.viewpoints[at], edited = { ...before, narrative: long }
+      await page('update', { presentationId: now.id, viewpoints: now.viewpoints.with(at, edited), updatedViewpoint: edited, before })
+    }
+    await db.slatePresentations.updateOne({ _id: 'deck' }, { $unset: { quality: '' } })
+    const start = await db.slatePresentations.findOne({}), look = await db.slates.findOne({})
+    for (const { id, change } of qualityOf(start, look)?.coaching ?? []) {
+      if (['style', 'compose', 'lanes'].includes(change.kind)) continue // (these are chosen to make the steps again)
+      await db.slatePresentations.replaceOne({ _id: 'deck' }, structuredClone(start)); await db.slates.replaceOne({ _id: 'shop' }, structuredClone(look))
+      const mine = (await opened()).viewpoints, resource = await db.slates.findOne({})
+      if (!await presentationsCoach.handler(me, { shareId: 'shopShare', coachId: id }, { deps, now: () => Date.now(), resource }).then(() => true, () => false)) continue
+      const now = (await opened()).viewpoints, other = said(now).filter((one, i) => JSON.stringify(one) !== JSON.stringify(said(mine)[i]))
+      seen.add(change.kind)
+      assert.equal(now.length, mine.length, id); assert.ok(other.length <= 1, `${id}: ${JSON.stringify(other)}`)
+      assert.deepEqual(now.map((step) => step.duration), mine.map((step) => step.duration), id)
+      if (change.kind === 'trim' && mine.some((step) => step.narrative === long)) assert.ok(now.every((step) => step.narrative !== long), 'cut as it says')
+    }
   }
-  assert.ok(kept, 'a suggestion was kept')
+  assert.ok(seen.size, 'suggestions were kept'); console.log('kept:', [...seen].join(', '))
+})
+
+// The server's own function that keeps a picture found after the presentation was saved, as it stands in methods/presentations.js: it SAVES.
+test('a picture that comes in late is kept in the look, and the steps somebody changed stay as they are in what is saved', async () => {
+  const from = METHODS.match(/\nasync function keepLatePicture\(presentationId, hit\) \{[\s\S]*?\n\}\n/)[0]
+  const { asStored, saveDeck } = await import('../web/app/server/methods/presentations.js')
+  const rows = { findOneAsync: (where, { fields }) => db.slatePresentations.findOne(where, { projection: fields }) }
+  const hit = { url: 'https://example.com/late.jpg', query: 'shop', why: 'the shop', source: 'search' }
+  const late = new Function('asStored', 'SlatePresentations', 'carryImages', 'composeDeck', 'asOwned', 'saveDeck', 'today', `${from}; return keepLatePicture`)(asStored, rows, carryImages, composeDeck, ownSteps, saveDeck, () => '2026-12-28')
+  for (const worn of [false, true]) {
+    await ready({ worn, direction: (one) => { one.steps[1] = { ...one.steps[1], layout: 'photo', image: { query: 'shop', why: 'the shop' } } } })
+    const mine = await changeByHand()
+    await late('deck', hit)
+    const row = await db.slatePresentations.findOne({})
+    assert.ok(JSON.stringify(row.direction).includes('late.jpg'), 'THE SETUP IS WRONG: the picture was not kept')
+    assert.deepEqual(said(row.viewpoints), mine); assert.deepEqual(said((await opened()).viewpoints), mine)
+  }
+})
+
+test('published in a worn style before this was put right: its link, a file and an agent play the steps somebody changed', async () => {
+  const row = await ready({ worn: true }), mine = await changeByHand()
+  await publish(await opened())
+  await db.slatePresentations.updateOne({ _id: 'deck' }, { $set: { deck: row.deck } }) // (as it was stored then: the deck without the change)
+  assert.deepEqual(said(publishedLook(await visitor()).deck.steps), mine)
+  assert.deepEqual(said((await playedDeckOf(deps, 'shopShare', { userId: 'mate' }, await db.slates.findOne({}))).deck.steps), mine)
+})
+
+test('a step taken out whose notes no other step shows does not come back, and one the look has no step for has a frame', async () => {
+  await ready(); let now = await opened()
+  const few = now.viewpoints.filter((step) => step.nodeIds.length === 1 && ['goal', 'lease'].includes(String(step.nodeIds[0]))), out = now.viewpoints.filter((step) => !few.includes(step))
+  assert.equal(few.length, 2)
+  for (const gone of out) await page('update', { presentationId: now.id, viewpoints: (await opened()).viewpoints.filter((step) => stepKey(step) !== stepKey(gone) || step.layout !== gone.layout), deletedViewpoint: gone })
+  assert.deepEqual(said((await opened()).viewpoints), said(few))
+  const row = await ready({ worn: true })
+  await db.slatePresentations.updateOne({ _id: 'deck' }, { $set: { viewpoints: [...row.viewpoints, { nodeIds: ['goal', 'day'], narrative: 'Both ends', duration: 4000 }], viewpointsManuallyChanged: { updated: [{ nodeIds: ['goal', 'day'] }], deleted: [] } } })
+  now = await opened()
+  const { steps } = bake.playableDeck({ deck: now.look.deck, viewpoints: now.viewpoints, slateJSON: JSON.stringify(await db.slates.findOne({})) })
+  assert.equal(steps.at(-1).narrative, 'Both ends'); assert.ok(steps.every(({ box }) => box))
 })
 
 test('a note that is gone is left out, one added since is shown, and a step taken out does not come back as new', async () => {

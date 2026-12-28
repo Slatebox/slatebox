@@ -18,7 +18,7 @@ import { pictureFonts } from '../common/served-fonts.mjs'
 import { ogCardMeasure, ogCardText } from './presentationCard.mjs'
 import { artImage } from '../../imports/ui/components/presentations/presentationArt.mjs'
 import { MASKS, swoosh } from '../../imports/ui/components/presentations/presentationPaths.mjs'
-import { ownNotesOf, wearStyle } from '../../imports/ui/components/presentations/presentationBake.mjs'
+import { ownNotesOf, wearStyle, withOwnSteps } from '../../imports/ui/components/presentations/presentationBake.mjs'
 import { waitingNotes, withoutWaitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { layoutOfNodes, wordless } from '../../imports/api/common/slate-layout-core.mjs'
 import { publishedPicture } from '../../imports/api/common/published-photos.mjs'
@@ -558,6 +558,8 @@ export function wearDeckOnSlate(slateDoc, row, styleRef, { remix = true, keepHan
   const direction = remix ? remixDirection(row.direction, layout, style, { name }) : { ...row.direction, style }
   // The deck the slate played before, kept with the slate's original the first time it wears a style.
   const worn = wearStyle(slateDoc, style, { direction, name, hidden, keepHand, presentation: { style: row.style ?? null, direction: row.direction ?? null, deck: row.deck ?? null } })
+  // (worn again where nobody chose a style: the steps somebody changed stay theirs)
+  if (keepHand) worn.deck = withOwnSteps({ ...row, deck: worn.deck }).deck
   return {
     slate: worn.slate,
     deck: worn.deck,

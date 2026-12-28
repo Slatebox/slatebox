@@ -37,7 +37,7 @@ import { applyAll as applyImportPlans, createImportedSlate } from './slate-impor
 import { mermaidProblem } from './slate-mermaid-export.mjs'
 import { diagramPlans, importOrigin } from '../../imports/api/common/mermaid/index.mjs'
 import { LIFT_LOOKS, LIFT_MOVES, keyed, liftScenes } from '../../imports/api/common/presentation-lift.mjs'
-import { ownSteps } from '../../imports/api/common/kept-steps.mjs'
+import { changedByHand, ownSteps } from '../../imports/api/common/kept-steps.mjs'
 import { SCENE_PROBLEMS } from '../methods/presentationScenes.mjs'
 import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
 import { talkPlans } from '../../imports/api/common/talk-drawing.mjs'
@@ -558,15 +558,24 @@ export const presentationsSetStyle = defineAction({
   },
 })
 
+// Steps somebody changed by hand, with one suggestion kept: the step it is about changes as it says, and keeps its time, its
+// scene and, unless its words are what is cut, its words. The others stay as they are (kept-steps.mjs).
+function coachedSteps({ viewpoints, viewpointsManuallyChanged }, suggestion) {
+  if (!changedByHand({ viewpointsManuallyChanged })) return { viewpoints, viewpointsManuallyChanged }
+  const { steps } = applyCoaching({ steps: viewpoints }, suggestion), put = steps.length - viewpoints.length
+  const kept = put ? steps : steps.map(({ caption: _made, ...step }, i) => ({ ...viewpoints[i], ...step, ...(suggestion.change.kind !== 'trim' && { narrative: viewpoints[i].narrative }) }))
+  return { viewpoints: kept, viewpointsManuallyChanged }
+}
+
 // A deck worn on the slate itself (the slate IS the presentation): inside the save core, so a person's save that
 // lands first is built on, and the deck is the camera over it. One edit of the caller's own: slates.undo takes the
 // whole style back. directionOf(the deck, its hidden lines marked): the direction to wear. `remix: false` wears the direction as given (a kept suggestion), not remixed for the style.
 const WEAR_TRIES = 4
-async function wearOnSlate(principal, ctx, row, directionOf, styleRef, { message, remix = true, keepHand = false } = {}) {
+async function wearOnSlate(principal, ctx, row, directionOf, styleRef, { message, remix = true, keepHand = false, stepsOf = null } = {}) {
   const { deps } = ctx
   const slate = ctx.resource
   const extra = await asAgentWearing(principal, slate, ctx)
-  const wearing = async () => { const kept = await storedOf(deps, row); return { kept, deck: { ...row, direction: directionOf(kept.marked) } } }
+  const wearing = async () => { const kept = await storedOf(deps, row); return { kept, deck: { ...row, ...(keepHand && stepsOf(kept.marked)), direction: directionOf(kept.marked) } } }
   let { kept, deck } = await wearing()
   let worn = null
   let before = null
@@ -688,11 +697,11 @@ export const presentationsCoach = defineAction({
     const direction = applyCoaching(row.direction, suggestion)
     if (direction === row.direction) throw problem(409, 'conflict', 'That suggestion no longer fits this presentation. Read the checklist again (presentations.get).', { details: { reason: 'stale_suggestion' } })
     const ask = suggestion.ask.replace(/\?$/, '')
-    if (worn) return wearOnSlate(principal, ctx, row, (deck) => applyCoaching(deck.direction, suggestion), { id: deckWornStyle(row).id }, { remix: false, keepHand: true, message: `Kept a suggestion for the presentation: ${ask.charAt(0).toLowerCase()}${ask.slice(1)}.` })
+    if (worn) return wearOnSlate(principal, ctx, row, (deck) => applyCoaching(deck.direction, suggestion), { id: deckWornStyle(row).id }, { remix: false, keepHand: true, stepsOf: (deck) => coachedSteps(deck, suggestion), message: `Kept a suggestion for the presentation: ${ask.charAt(0).toLowerCase()}${ask.slice(1)}.` })
     if (!layout?.nodes) throw problem(409, 'conflict', 'This presentation was made before decks were composed. Open the slate and press Present to plan it again.')
     const style = row.style || row.direction.style
     const kept = applyCoaching(stored.direction, suggestion)
-    const deck = composeDeck(layout, kept, { style }), steps = ownSteps(stored, deck.steps)
+    const deck = composeDeck(layout, kept, { style }), steps = ownSteps({ ...stored, ...coachedSteps(stored, suggestion) }, deck.steps)
     // On the presentation alone: a deck of a style the slate no longer wears (or the camera a revert left) stops playing,
     // the steps just composed play instead. The slate is not touched.
     return saved(stampQuality({ direction: kept, style, viewpoints: steps, quality: deckQuality(deck, style), ...(isBakedDeck(stored.deck) && { deck: null }) }))
