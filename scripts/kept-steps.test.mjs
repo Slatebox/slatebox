@@ -17,6 +17,7 @@ import { deckRecord, pictureChange, wearDeckOnSlate } from '../web/app/server/me
 import { snapshotDeck } from '../web/app/server/library/snapshot.mjs'
 import { deckStepTitles } from '../web/app/server/seo/library-crawl.mjs'
 import { ownSteps } from '../web/app/imports/api/common/kept-steps.mjs'
+import { stampQuality } from '../web/app/imports/api/common/presentation-quality.mjs'
 import { stepKey } from '../web/app/imports/api/common/speaker-notes.mjs'
 
 const PAGE = readFileSync(new URL('../web/app/imports/ui/components/PresentSlate.jsx', import.meta.url), 'utf8')
@@ -185,7 +186,12 @@ for (const worn of [false, true]) test(`the title and the ending taken out ${wor
   assert.equal((await db.slatePresentations.findOne({})).viewpoints.length, left)
   // a plain plan is offered a style, which makes the steps again: it says so where they are somebody's own
   const plain = { ...row, direction: null, style: null, deck: null }, asks = (one) => qualityOf(one, null).coaching.map(({ ask }) => ask).join(' ')
-  assert.match(asks(plain), /styled.* and new steps in place of the ones you changed\?$/); assert.match(asks({ ...plain, viewpointsManuallyChanged: null }), /styled.*an ending\?$/)
+  assert.match(asks(plain), /styled.*, with new steps in place of yours\?$/); assert.match(asks({ ...plain, viewpointsManuallyChanged: null }), /styled.*an ending\?$/)
+  // so do a board's styled deck and another style, and nothing else of the checklist says it
+  const entry = (kind) => ({ id: kind, ask: `Try ${kind}?`, change: { kind } }), kinds = ['style', 'lanes', 'narrow']
+  const said = (one) => qualityOf(stampQuality({ ...one, quality: { score: 1, total: 2, items: [], coaching: kinds.map(entry) } }), null).coaching.map(({ ask }) => ask)
+  assert.deepEqual(said(row), ['Try style, with new steps in place of yours?', 'Try lanes, with new steps in place of yours?', 'Try narrow?'])
+  assert.deepEqual(said({ ...row, viewpointsManuallyChanged: null }), ['Try style?', 'Try lanes?', 'Try narrow?'])
 })
 
 // The server's own function that keeps a picture found after the presentation was saved, as it stands in methods/presentations.js: it SAVES.

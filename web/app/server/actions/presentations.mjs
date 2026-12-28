@@ -87,10 +87,10 @@ export function qualityOf(row, slate = null) {
   const quality = row ? barOver(row, slate) : null
   if (!quality?.coaching?.length || !changedByHand(row)) return quality
   // A suggestion never makes steps again that somebody changed by hand without saying so: a title or an ending they took out of
-  // a styled one is not offered, and what makes all of it anew (a style, a plain plan styled) says that it replaces their steps.
-  const says = ({ kind } = {}) => kind === 'style' || kind === 'compose'
+  // a styled one is not offered, and what makes all of it anew (a style, a plain plan or a board's styled) says that it replaces their steps.
+  const says = ({ kind } = {}) => kind === 'style' || kind === 'compose' || kind === 'lanes'
   const coaching = quality.coaching.filter(({ change }) => change?.kind !== 'compose' || !row.direction?.steps)
-    .map((entry) => (says(entry.change) ? { ...entry, ask: entry.ask.replace(/\?$/, ' and new steps in place of the ones you changed?') } : entry))
+    .map((entry) => (says(entry.change) ? { ...entry, ask: entry.ask.replace(/\?$/, ', with new steps in place of yours?') } : entry))
   return { ...quality, coaching }
 }
 function barOver(row, slate) {
