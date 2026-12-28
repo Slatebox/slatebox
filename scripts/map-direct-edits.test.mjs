@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { isStarterMap, proposeDirectMapEdit } from '../web/app/imports/api/common/map-direct-edits.mjs'
+import { workshopStarters } from '../web/app/imports/api/common/workshop-starters.mjs'
 import { createRequire } from 'node:module'
-const {createWorkshopMap, moveWorkshopCard} = createRequire(new URL('../web/app/package.json', import.meta.url))('slateboxjs/workshops/model')
+const {createWorkshopMap, moveWorkshopCard, studioBoard} = createRequire(new URL('../web/app/package.json', import.meta.url))('slateboxjs/workshops/model')
 
 test('an arrow path previews a real playable map without changing the source', () => {
   const source = createWorkshopMap()
@@ -293,4 +294,21 @@ test('no map proposal claims its change before Keep: the reply says what Keep wi
   assert.equal(proposals, asked.length)
   const renamed = proposeDirectMapEdit(source, 'Rename this map to Night transfer')
   assert.deepEqual([renamed.reply, renamed.kept], ['Renames the map to “Night transfer”. Keep it?', 'Renamed the map to “Night transfer”.'])
+})
+
+test('a new map in the studio look is still a new map: the first typed steps become it, and it keeps its look', () => {
+  const fresh = studioBoard(createWorkshopMap())
+  assert.ok(fresh.look, 'a new map wears the look')
+  assert.equal(isStarterMap(fresh), true)
+  const steps = proposeDirectMapEdit(fresh, 'First upload → Preview 10 rows → Import clients').workshop
+  assert.deepEqual(steps.lanes.map(lane => lane.label), ['First upload', 'Preview 10 rows', 'Import clients'])
+  assert.equal(steps.look, fresh.look)
+  const asked = proposeDirectMapEdit(fresh, 'Who approves the refund?').workshop
+  assert.equal(asked.lanes[1].label, 'Next decision')
+  assert.equal(asked.look, fresh.look)
+  assert.deepEqual(workshopStarters(fresh).map(({ text }) => text), workshopStarters(createWorkshopMap()).map(({ text }) => text))
+  // One in the look that somebody has changed is theirs, as before.
+  const changed = structuredClone(fresh)
+  changed.cards[0].label = 'Ana'
+  assert.equal(isStarterMap(changed), false)
 })

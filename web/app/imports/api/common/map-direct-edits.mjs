@@ -11,8 +11,10 @@ const fail = message => { throw new Error(message) }
 
 export function isStarterMap(model) {
   // Compare canonical data. A moved token, added rule, photo or edited outcome
-  // makes this an authored map, even if the title is still “Untitled map”.
-  return JSON.stringify(validateWorkshop(model)) === JSON.stringify(validateWorkshop(createWorkshopMap()))
+  // makes this an authored map, even if the title is still “Untitled map”. The look a new map is
+  // made in (component-add.mjs) is no edit of anybody's.
+  const { look, ...canonical } = validateWorkshop(model)
+  return JSON.stringify(canonical) === JSON.stringify(validateWorkshop(createWorkshopMap()))
 }
 
 function shortLabel(text, limit) {
@@ -446,7 +448,7 @@ function read(workshop, written, selection) {
     .replace(/^first,?\s+(?=.*\bthen\b)/i, '') : message
   const names = when ? when.slice(1).map(s => s.trim()) : route.split(/\s*(?:→|->|,\s*then\s+|\s+then\s+)\s*/i).map(s => s.trim())
   if (names.length === 1 && isStarterMap(model)) {
-    return {workshop:mapFromQuestion(message), reply:'What are the two possible next steps? You can write “Approve the request or ask for a review”.'}
+    return {workshop:{...mapFromQuestion(message), ...(model.look && {look:model.look})}, reply:'What are the two possible next steps? You can write “Approve the request or ask for a review”.'}
   }
   if (names.length < 2 || names.some(name => !name)) throw notUnderstood(model)
   if (new Set(names.map(name => name.toLowerCase())).size !== names.length) throw new Error('Give each step in the path a distinct name.')
