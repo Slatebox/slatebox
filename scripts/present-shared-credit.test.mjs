@@ -100,3 +100,55 @@ test('in every style, no lit words stand under the credit of three pictures on a
   assert.deepEqual(bad, [])
   assert.equal(seen, Object.keys(STYLES).length * 4)
 })
+
+// Each of these goes red when the presenter stops doing what it names: its line for several pictures, and the credit's room in 3D.
+test('the presenter writes several pictures\' credits as one text, and a single picture\'s as it is', { skip: missing }, async (t) => {
+  const played = talk('editorial', CREDITS[150])
+  const single = played.deck.steps.findIndex((step) => !step.credits?.length), several = played.deck.steps[played.step].credits
+  assert.ok(single >= 0 && several.length === 3)
+  played.deck.steps[single].credits = [several[0]]
+  const h = await openHarness({ talks: { played } })
+  t.after(() => h.close())
+  const tab = await h.page({ width: 667, height: 375 })
+  const said = await tab.evaluate(async ([one, more]) => {
+    await window.play('played', { lift: false, reduced: true })
+    const line = async (step) => { await window.player.goTo(step, { instant: true }); return document.querySelector('[data-presentation-credit]').textContent }
+    return [await line(one), await line(more)]
+  }, [single, played.step])
+  assert.deepEqual(said, [`Pictures: ${played.deck.steps[single].credits[0]}`, `Pictures: ${sharedCredits(several)}`])
+  assert.notEqual(sharedCredits(several), several.join(', '), 'and that is another text than the credits in a row')
+})
+
+test('in 3D the camera leaves the credit of several pictures its room too', { skip: missing }, async (t) => {
+  const talks = Object.fromEntries(Object.keys(STYLES).map((style) => {
+    const one = talk(style, CREDITS[240])
+    one.deck.steps[one.step].lift = { move: 'rise', set: true }
+    return [style, one]
+  }))
+  const h = await openHarness({ talks })
+  t.after(() => h.close())
+  const seen = []
+  for (const [width, height] of [[667, 375], [320, 568]]) {
+    // the room the 3D view is asked to leave free, as it is asked for it
+    const tab = await h.page({ width, height, init: () => {
+      let view = null
+      Object.defineProperty(window, 'view', { get: () => view, set: (made) => { view = made; const { frameFor } = made; made.frameFor = (shot, cast, room) => { window.room = room; return frameFor.call(made, shot, cast, room) } } })
+    } })
+    for (const [style, { step }] of Object.entries(talks)) {
+      const got = await tab.evaluate(async ({ style, step }) => {
+        window.room = null
+        document.getElementById('host').style.setProperty('--sbp-bar-gap', '16px')
+        await window.play(style, { reduced: true })
+        window.player.setInset(52)
+        await window.player.goTo(step, { instant: true })
+        for (const end = performance.now() + 12000; !window.player.lifted() && performance.now() < end;) await new Promise((done) => { setTimeout(done, 50) })
+        const all = document.querySelectorAll('[data-presentation-credit]')
+        return { up: window.player.lifted(), room: window.room, needs: innerHeight - all[all.length - 1].getBoundingClientRect().top }
+      }, { style, step })
+      seen.push({ where: `${style} ${width}x${height}`, ...got })
+    }
+    await tab.context().close()
+  }
+  assert.deepEqual(seen.filter(({ up }) => !up).map(({ where }) => where), [], 'every one of them stands in 3D')
+  assert.deepEqual(seen.filter(({ room, needs }) => !(room?.bottom >= needs)), [], 'nothing it lights is framed under the credit')
+})
