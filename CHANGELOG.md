@@ -78,6 +78,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
   and lists a colleague also runs, stay.
 - **Before a student is deleted, Slatebox says that their slates go for everyone,** also the notes classmates added, and how many there are.
 - **self-host:** once no company directory is connected any more, an administrator can turn an account on again in Admin.
+- **Find a picture shows what you asked for first.** Pictures whose title or subject names it come before ones that only mention it
+  somewhere, and paintings, prints and photographs come before objects, unless you ask for an object. There may be fewer pictures at
+  first, and **More pictures** brings the rest. Where The Met has nothing for "dog", it is asked for "dogs".
 
 #### Fixed
 
@@ -129,6 +132,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
   it. They are white now, like the slate.
 - **In a quiz, two answers with the same words count the same.** When a question had two cards that read alike and belong in different
   columns, it could be graded wrong although each column had the right card.
+- **A picture you add from the chat is easy to see.** On an empty slate it stands in the middle, also on a phone. Beside your notes, the
+  view goes to it when it's out of sight.
+- **Presentations say when picture search is off.** Where you can't search for pictures, **Add images** is gone and a line says why. A
+  picture's credit no longer goes under the player's buttons.
+- **Photos has its icon in the + menu.**
 
 #### Security
 
