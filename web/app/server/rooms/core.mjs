@@ -537,11 +537,15 @@ export function createRooms({
     return hostView((await endRoom(room, 'host')) || (await readRoom(roomId)))
   }
 
-  /** Opens an activity (and closes the one before it). → the host view. */
+  /**
+   * Opens an activity (and closes the one before it). → the host view; for a question kept with the slate also message:
+   * whether a new round started or the last one went on.
+   */
   async function openActivity(roomId, userId, { activity, caption } = {}, tries = 3) {
     const room = await hostRoom(roomId, userId)
     if (!LIVE_STATUSES.includes(room.status)) refuse(410, 'room_ended', 'This room has ended.')
-    const round = activity?.askId ? await roundToOpen(room, activity.askId, activity.id) : null
+    const opening = activity?.askId ? await roundToOpen(room, activity.askId, activity.id) : null
+    const round = opening?.round ?? null
     const checked = checkActivity({ ...activity, id: round ? roundId(activity.askId, round) : activity?.id || newId(), status: 'open', privatePart: activity?.privatePart ?? null }, kinds)
     if (!checked.ok) refuse(400, 'invalid_activity', checked.error)
     const next = { ...checked.value, ...(round && { askId: activity.askId, round }), status: 'open', openedAt: at() }
@@ -559,8 +563,8 @@ export function createRooms({
     // a round is counted once: written only over the count it was worked out from
     const counted = round ? `asked.${next.askId}` : null
     const before = room.asked?.[next.askId]
-    const after = await hostWrite(room, { $set: { ...set, ...(counted && { [counted]: round }) } }, counted ? { [counted]: before === undefined ? { $exists: false } : before } : {})
-    if (after) return hostView(after)
+    const after = await hostWrite(room, { $set: { ...set, ...(counted && { [counted]: round, [`askedAs.${next.askId}`]: opening.name }) } }, counted ? { [counted]: before === undefined ? { $exists: false } : before } : {})
+    if (after) return { ...hostView(after), ...(opening && { message: opening.message }) }
     const now = counted && tries > 0 ? await readRoom(roomId) : null
     if (now && LIVE_STATUSES.includes(now.status)) return openActivity(roomId, userId, { activity, caption }, tries - 1)
     return refuse(410, 'room_ended', 'This room has ended.')
@@ -570,18 +574,36 @@ export function createRooms({
   // screen offers by it: open, take more answers, ask again (room-chrome.mjs pressesFor).
   const lastRoundIs = (activity, state) => (activity.askId ? { [`lastRound.${activity.askId}`]: state } : {})
 
-  // Which round of a question kept with the slate to open (room.asked: how many each had here). The one that is open, or one
-  // that nobody answered, is opened again; so is the last one when it is named (activityId). Otherwise it is a new one.
+  // Which round of a question kept with the slate to open (room.asked: how many each had here). → { round, name, message }.
+  // Answers nobody was shown yet are never left behind by default: the last round goes on. A new one starts when the last was
+  // revealed, or when the caller asks for one: with an id (activityId) that no round has yet, its own or the next round's.
+  // room.askedAs keeps the caller's own id for the last round, so the same id opens it again.
   async function roundToOpen(room, askId, named) {
     const tallyOf = (n) => tallies.findOne({ _id: tallyId(room._id, roundId(askId, n)) }, { projection: { counts: 1 } })
     // a room opened before rounds were counted: the question's own id was its one round
     const last = room.asked?.[askId] ?? ((await tallyOf(1)) ? 1 : 0)
-    if (!last) return 1
+    const next = roundId(askId, last + 1)
+    const known = Array.from({ length: last }, (_, i) => roundId(askId, i + 1)).includes(named)
+    const own = named && !known && named !== next ? named : null
+    if (!last) return { round: 1, name: own, message: 'Opened: this room is asked this question for the first time.' }
     const id = roundId(askId, last)
-    if (named === id) return last
+    const name = room.askedAs?.[askId] ?? null
+    const answers = (await tallyOf(last))?.counts?.responders || 0
+    if (!answers) return { round: last, name: own ?? name, message: `Opened again: nobody has answered round ${last} yet, so no new round was started.` }
+    const isLast = named === id || (own !== null && own === name)
+    const shown = isShown(room, askId, id)
+    if (isLast || ((!named || known) && !shown)) {
+      const afresh = shown ? 'open the question without an activityId' : `reveal it first, or open the question with activityId "${next}"`
+      return { round: last, name, message: `Went on with round ${last}, no new round was started: its ${answers === 1 ? 'answer still counts' : `${answers} answers still count`}. To ask afresh, ${afresh}.` }
+    }
+    return { round: last + 1, name: own, message: `Started round ${last + 1}: everyone answers afresh. The answers to round ${last} are kept.` }
+  }
+
+  // Whether the last round of a question was shown to the room, or is being drawn now.
+  function isShown(room, askId, id) {
     const { activity } = room
-    const open = activity?.id === id && activity.status === 'open' && !(Number.isFinite(activity.closesAt) && at() >= activity.closesAt)
-    return open || !((await tallyOf(last))?.counts?.responders > 0) ? last : last + 1
+    if (activity?.id !== id) return room.lastRound?.[askId] === 'revealed'
+    return activity.status === 'revealed' || (activity.claimAt != null && activity.claimAt >= at() - REVEAL_CLAIM_MS)
   }
 
   /** The round before this one of the same question, for the picture beside it: { round, results }, or null. */
@@ -676,6 +698,8 @@ export function createRooms({
       { $set: { 'activity.status': 'revealed', 'activity.revealedAt': t, 'activity.noteIds': [...noteIds], ...lastRoundIs(activity, 'revealed'), updatedAt: t }, $unset: { 'activity.claimAt': '' }, $inc: { rev: 1 } },
       { returnDocument: 'after', includeResultMetadata: false },
     ))
+    // the room moved on while this was drawn: the round is shown all the same, unless a later one of the question has begun
+    if (!after && askId) await rooms.updateOne({ _id: roomId, [`asked.${askId}`]: round, 'activity.id': { $ne: activityId } }, { $set: lastRoundIs(activity, 'revealed'), $inc: { rev: 1 } })
     const room = after || (await readRoom(roomId))
     if (room && (room.settings?.identity || 'anonymous') === 'anonymous') {
       // the round drawn beside it is shown now too

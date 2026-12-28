@@ -78,7 +78,9 @@ export const lastRoundOf = (room, ask) => (isAskOf(room?.activity, ask) ? room.a
  * yet are never given up by a press nobody meant: a step too far and back, and Take more answers goes on with the same poll.
  */
 export function pressesFor(room, ask) {
-  const again = { words: 'Ask again', input: { askId: ask.askId } }
+  // the next round by its id: that is asking for a new one (server/rooms/core.mjs roundToOpen)
+  const next = (room?.asked?.[ask.askId] || 1) + 1
+  const again = { words: 'Ask again', input: { askId: ask.askId, activityId: roundId(ask.askId, next) } }
   return {
     new: [{ words: 'Open', input: { askId: ask.askId } }],
     open: [],
@@ -96,14 +98,15 @@ export function opensOnArrival(room, ask) {
 /**
  * One arrival at a step opens its question at most once. had: what the last call gave back ({ view, done, last }; last: the
  * question this screen opened by itself last). → { had, open }. While the room has not yet told that the next question took the
- * place of this one (back again within a moment), it waits for the room.
+ * place of this one (back again within a moment), it waits for the room; somebody else's question that comes then is left alone.
  */
 export function arrivalAt(had, { view, ask, room }) {
   const now = { view, done: had?.view === view && had.done === true, last: had?.last ?? null }
   if (now.done || !ask || !room) return { had: now, open: false }
   const waits = isAskOf(room.activity, ask) && now.last !== null && now.last !== ask.askId
-  const open = opensOnArrival(room, ask)
-  return { had: { view, done: !waits, last: open ? ask.askId : now.last }, open }
+  const others = had?.view === view && had.waited === true && !isAskOf(room.activity, { askId: now.last })
+  const open = !others && opensOnArrival(room, ask)
+  return { had: { view, done: !waits, last: open ? ask.askId : now.last, ...(waits && { waited: true }) }, open }
 }
 
 /** Reactions to float: the counts of a new bucket, as one entry per reaction to draw (at most `max`). */

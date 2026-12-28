@@ -1,6 +1,7 @@
 // Join by phone, the same question asked again in one room (2026-12-28): before, the same askId opened the old round with its
-// old answers. Now each time is a round of its own. The first round's answers stay as they are, every phone answers afresh, and
-// the reveal draws the last two rounds side by side in the question's own results box.
+// old answers. Now Ask again, or opening it after a reveal, is a round of its own; opened again before that, the last round goes on.
+// The first round's answers stay as they are, every phone answers afresh, and the reveal draws the last two rounds side by side in
+// the question's own results box.
 // Run: node --import ./scripts/one-engine.mjs --test scripts/rooms-ask-again.test.mjs
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -22,6 +23,7 @@ async function asked(kind = HALF, count = 8, settings = {}) {
   const open = (more = {}) => w.run('rooms.openActivity', { roomId: room.roomId, askId: ask.askId, ...more })
   const answers = async (activityId, choices) => { for (const [i, c] of choices.entries()) await w.rooms.respond(room.roomId, room.tokens[i], { activityId, response: kind.kind === 'rating' ? { value: c } : { choices: [c] } }) }
   const stored = () => w.rooms.hostRoom(room.roomId, HOST)
+  const again = async () => open(pressesFor(await stored(), ask).find((one) => one.words === 'Ask again').input)
   const onPhone = async (i) => {
     const doc = await w.rooms.viewState(room.roomId)
     const view = buildRoomView({ room: doc.room, activity: doc.activity, tally: doc.tally })
@@ -30,7 +32,7 @@ async function asked(kind = HALF, count = 8, settings = {}) {
   }
   const text = (part) => w.nodeText(resultsPrefix(ask.askId) + part)
   const box = (id) => { const o = w.current().nodes.find((n) => n.options.id === id).options; return { x: o.xPos, y: o.yPos, width: o.width, height: o.height } }
-  return { w, ask, room, open, answers, stored, onPhone, text, box, reveal: () => w.run('rooms.reveal', { roomId: room.roomId }) }
+  return { w, ask, room, open, again, answers, stored, onPhone, text, box, reveal: () => w.run('rooms.reveal', { roomId: room.roomId }) }
 }
 const inside = (a, b) => a.x >= b.x && a.y >= b.y && a.x + a.width <= b.x + b.width && a.y + a.height <= b.y + b.height
 const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
@@ -43,7 +45,7 @@ test('asked again after its answers closed: every phone answers afresh, and the 
   await c.w.run('rooms.closeActivity', { roomId: c.room.roomId })
   const kept = JSON.stringify(await c.w.collections.responses.find({ activityId: first.id }).toArray())
 
-  const second = (await c.open()).activity
+  const second = (await c.again()).activity
   assert.notEqual(second.id, first.id, 'a round of its own')
   assert.deepEqual([second.status, second.kind, second.publicPart, second.stepIndex], ['open', first.kind, first.publicPart, first.stepIndex])
   assert.equal((await c.w.run('rooms.results', { roomId: c.room.roomId })).results.responders, 0)
@@ -66,7 +68,7 @@ test('after the reveal both rounds stand side by side in the question\'s own box
   const c = await asked()
   await c.answers((await c.open()).activity.id, [LOST, LOST, LOST, LOST, LOST, RIGHT, RIGHT, RIGHT])
   await c.w.run('rooms.closeActivity', { roomId: c.room.roomId })
-  await c.answers((await c.open()).activity.id, [RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, LOST])
+  await c.answers((await c.again()).activity.id, [RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, RIGHT, LOST])
   const out = await c.reveal()
   assert.equal(out.drawn, true)
   assert.equal(out.results.rows[RIGHT].count, 7, 'the answer is the round just asked')
@@ -121,7 +123,7 @@ test('the same open question is one round however often it is opened; one nobody
   assert.equal((await c.w.run('rooms.results', { roomId: c.room.roomId })).results.responders, 1)
   // two presses at once are one new round
   await c.w.run('rooms.closeActivity', { roomId: c.room.roomId })
-  const both = await Promise.all([c.open(), c.open()])
+  const both = await Promise.all([c.again(), c.again()])
   assert.equal(new Set(both.map((r) => r.activity.id)).size, 1)
   assert.equal((await c.stored()).asked[c.ask.askId], 2)
   // more answers to the round that was closed: it is named
@@ -131,13 +133,13 @@ test('the same open question is one round however often it is opened; one nobody
   assert.equal((await c.w.run('rooms.results', { roomId: c.room.roomId })).results.responders, 1)
 })
 
-test('another question in between, then the first again: a new round of the first', async () => {
+test('another question in between, then the first asked again: a new round of the first', async () => {
   const c = await asked()
   const first = (await c.open()).activity.id
   await c.answers(first, [LOST, LOST])
   const help = await c.w.run('rooms.openActivity', { roomId: c.room.roomId, kind: 'poll', publicPart: { question: 'Is 2/5 more or less than 1/2?', options: ['More', 'Less'] } })
   await c.w.rooms.respond(c.room.roomId, c.room.tokens[0], { activityId: help.activity.id, response: { choices: [1] } })
-  const again = (await c.open()).activity.id
+  const again = (await c.again()).activity.id
   assert.notEqual(again, first)
   await c.answers(again, [RIGHT, RIGHT])
   await c.reveal()
@@ -152,7 +154,10 @@ test('a room opened before rounds were counted goes on with the round it had', a
   assert.equal((await c.open()).activity.id, first)
   await c.w.run('rooms.closeActivity', { roomId: c.room.roomId })
   await c.w.collections.rooms.updateOne({ _id: c.room.roomId }, { $unset: { asked: '', 'activity.askId': '', 'activity.round': '' } })
-  assert.notEqual((await c.open()).activity.id, first)
+  assert.equal((await c.open()).activity.id, first, 'its answers are not shown yet')
+  await c.w.run('rooms.closeActivity', { roomId: c.room.roomId })
+  await c.w.collections.rooms.updateOne({ _id: c.room.roomId }, { $unset: { asked: '', 'activity.askId': '', 'activity.round': '' } })
+  assert.notEqual((await c.again()).activity.id, first)
 })
 
 test('another room asks the question for the first time: its picture is that room\'s alone', async () => {
@@ -175,7 +180,7 @@ test('in an anonymous room, no answer that is shown keeps its seat, in either ro
   const second = (await c.open({ })).activity.id
   assert.equal(second, first)
   await c.w.run('rooms.closeActivity', { roomId: c.room.roomId })
-  const now = (await c.open()).activity.id
+  const now = (await c.again()).activity.id
   await c.answers(now, [RIGHT, RIGHT])
   await c.reveal()
   assert.deepEqual((await c.w.collections.responses.find({}).toArray()).map((r) => r.seatId), [null, null, null, null])
@@ -185,7 +190,7 @@ test('a rating asked again says both averages, and a poll of ten options fits th
   const c = await asked({ kind: 'rating', publicPart: { question: 'How sure are you?' } }, 2)
   await c.answers((await c.open()).activity.id, [1, 2])
   await c.w.run('rooms.closeActivity', { roomId: c.room.roomId })
-  await c.answers((await c.open()).activity.id, [4, 5])
+  await c.answers((await c.again()).activity.id, [4, 5])
   await c.reveal()
   assert.deepEqual([c.text('h1'), c.text('h')], ['First · average 1.5', 'Now · average 4.5'])
   const rows = (n) => Array.from({ length: 10 }, (_, i) => ({ label: `Option ${i}`, count: i === n ? 500 : 0, percent: i === n ? 100 : 0 }))
@@ -280,10 +285,77 @@ test('one arrival opens a question once, and waits for the room when it is back 
   at = arrivalAt(at.had, { view: 1, ask: one, room: open(one) })
   assert.equal(at.open, false)
   assert.equal(arrivalAt(at.had, { view: 1, ask: one, room: open(two, { lastRound: { [one.askId]: 'empty', [two.askId]: 'open' } }) }).open, true)
+  const three = { askId: 'askThreeAAAA' }
+  assert.equal(arrivalAt(at.had, { view: 1, ask: one, room: open(three, { lastRound: { [one.askId]: 'empty', [two.askId]: 'empty' } }) }).open, false, 'an agent opened another one')
   const answered = arrivalAt(at.had, { view: 1, ask: one, room: open(two, { asked: { [one.askId]: 1 }, lastRound: { [one.askId]: 'closed' } }) })
   assert.equal(answered.open, false)
   assert.equal(arrivalAt(null, { view: 1, ask: one, room: { ...none, status: 'ended' } }).open, false)
   assert.equal(arrivalAt(null, { view: 3, ask: null, room: none }).open, false)
+})
+
+// An agent opens a kept question by its askId alone, and reads in the answer (message) which of the two happened.
+test('opened again without naming a round: unshown answers go on, a new round starts once they were revealed', async () => {
+  const c = await twoSteps()
+  const first = await c.open()
+  assert.equal(first.message, 'Opened: this room is asked this question for the first time.')
+  assert.equal((await c.open()).message, 'Opened again: nobody has answered round 1 yet, so no new round was started.')
+  await c.answers(first.activity.id, [LOST, LOST, RIGHT])
+  const goesOn = 'Went on with round 1, no new round was started: its 3 answers still count. To ask afresh, reveal it first, or open the question with activityId "' + c.ask.askId + '-r2".'
+  const before = {
+    'while it is open': () => {},
+    'after another question': c.openNext,
+    'after Close': () => c.w.run('rooms.closeActivity', { roomId: c.room.roomId }),
+    'after its time ran out': async () => {
+      await c.w.rooms.openActivity(c.room.roomId, HOST, { activity: { ...HALF, askId: c.ask.askId, stepIndex: 1, closesAt: c.w.clock.t + 5_000 } })
+      c.w.clock.t += 6_000
+    },
+  }
+  for (const [when, happens] of Object.entries(before)) {
+    await happens()
+    const out = await c.open()
+    assert.deepEqual([out.activity.id, out.activity.status, out.message], [first.activity.id, 'open', goesOn], when)
+    assert.equal(await c.responders(), 3, when)
+  }
+  await c.reveal()
+  await c.openNext()
+  const second = await c.open()
+  assert.deepEqual([second.activity.id, second.message], [`${c.ask.askId}-r2`, 'Started round 2: everyone answers afresh. The answers to round 1 are kept.'])
+  assert.equal(await c.responders(), 0)
+  await c.answers(second.activity.id, [RIGHT])
+  assert.match((await c.open()).message, /^Went on with round 2, .*: its answer still counts\. /)
+  // the first round's id, from a screen or an agent that missed the second: no answer of the second is left behind
+  assert.equal((await c.open({ activityId: c.ask.askId })).activity.id, second.activity.id)
+  await c.reveal()
+  const shown = await c.open({ activityId: second.activity.id })
+  assert.deepEqual([shown.activity.id, shown.message.split('To ask afresh, ')[1]], [second.activity.id, 'open the question without an activityId.'])
+  const own = await c.w.run('rooms.openActivity', { roomId: c.room.roomId, kind: 'pulse' })
+  assert.equal('message' in own, false, 'a question not kept with the slate has no rounds')
+})
+
+test('an agent asks for a new round with an id of its own, and the same id goes on with that round', async () => {
+  const c = await twoSteps()
+  const first = (await c.open({ activityId: 'warmup' })).activity.id
+  assert.equal(first, c.ask.askId)
+  await c.answers(first, [LOST])
+  await c.openNext()
+  assert.equal((await c.open({ activityId: 'warmup' })).activity.id, first)
+  const second = await c.open({ activityId: 'after-the-help' })
+  assert.deepEqual([second.activity.id, second.message], [`${first}-r2`, 'Started round 2: everyone answers afresh. The answers to round 1 are kept.'])
+  await c.answers(second.activity.id, [RIGHT])
+  await c.openNext()
+  assert.equal((await c.open()).activity.id, second.activity.id)
+  await c.openNext()
+  assert.equal((await c.open({ activityId: 'after-the-help' })).activity.id, second.activity.id, 'the same id, also after it was opened without')
+  assert.equal(await c.responders(), 1)
+  // two calls at once with one id are one round
+  const both = await Promise.all([c.open({ activityId: 'last' }), c.open({ activityId: 'last' })])
+  assert.deepEqual([...new Set(both.map((one) => one.activity.id))], [`${first}-r3`])
+  // a round started without an id does not keep the one before's
+  await c.answers(`${first}-r3`, [RIGHT])
+  await c.openNext()
+  assert.equal((await c.again()).activity.id, `${first}-r4`)
+  await c.answers(`${first}-r4`, [RIGHT])
+  assert.equal((await c.open({ activityId: 'last' })).activity.id, `${first}-r5`)
 })
 
 test('in an anonymous room a round that is shown keeps no seat, also when the question is asked again while it is drawn', async () => {
@@ -311,6 +383,29 @@ test('in an anonymous room a round that is shown keeps no seat, also when the qu
   }
 })
 
+test('the next question opens while a reveal is drawn: the round is shown all the same', async () => {
+  const c = await twoSteps()
+  const first = (await c.open()).activity.id
+  // closed once before anybody answered
+  await c.w.run('rooms.closeActivity', { roomId: c.room.roomId })
+  await c.open()
+  await c.answers(first, [LOST, RIGHT])
+  const claim = await c.w.rooms.claimReveal(c.room.roomId, HOST)
+  await c.openNext()
+  assert.deepEqual(words(await c.offered()), ['Take more answers', 'Ask again'], 'not drawn yet; the drawing may still fail')
+  await c.w.rooms.finishReveal(c.room.roomId, claim.activity, { noteIds: [] })
+  assert.equal((await c.stored()).activity.id, c.next.askId, 'the next question stays open')
+  assert.deepEqual(words(await c.offered()), ['Ask again'])
+  assert.equal((await c.open()).activity.id, `${first}-r2`)
+  // a later round that began while the one before was drawn is not taken for shown
+  await c.answers(`${first}-r2`, [RIGHT])
+  const slow = await c.w.rooms.claimReveal(c.room.roomId, HOST)
+  await c.answers((await c.open()).activity.id, [LOST])
+  await c.openNext()
+  await c.w.rooms.finishReveal(c.room.roomId, slow.activity, { noteIds: [] })
+  assert.deepEqual(words(await c.offered()), ['Take more answers', 'Ask again'])
+})
+
 test('a press that was slow takes no round back: the later one stays', async () => {
   const c = await twoSteps(2)
   const first = (await c.open()).activity.id
@@ -322,12 +417,12 @@ test('a press that was slow takes no round back: the later one stays', async () 
   let third
   rooms.findOneAndUpdate = async (...args) => {
     rooms.findOneAndUpdate = write
-    await c.answers((await c.open()).activity.id, [RIGHT])
+    await c.answers((await c.again()).activity.id, [RIGHT])
     await c.w.run('rooms.closeActivity', { roomId: c.room.roomId })
-    third = (await c.open()).activity.id
+    third = (await c.again()).activity.id
     return write(...args)
   }
-  const slow = (await c.open()).activity.id
+  const slow = (await c.again()).activity.id
   assert.ok(third.endsWith('-r3'))
   assert.equal(slow, third)
   assert.equal((await c.stored()).asked[c.ask.askId], 3)
@@ -341,9 +436,9 @@ test('the presenter: how a question stands, and what the panel offers for it', (
   assert.deepEqual([undefined, 'empty', 'closed', 'revealed'].map((last) => opensOnArrival(room(last), ask)), [true, true, false, false])
   const second = { id: 'askOneAAAAAA-r2', askId: 'askOneAAAAAA', round: 2 }
   assert.deepEqual(['open', 'closed', 'revealed'].map((status) => words(pressesFor(room(status, { ...second, status }), ask))), [[], ['Take more answers', 'Ask again'], ['Ask again']])
-  assert.deepEqual(pressesFor(room('closed'), ask).map((one) => one.input), [{ askId: ask.askId, activityId: second.id }, { askId: ask.askId }])
+  assert.deepEqual(pressesFor(room('closed'), ask).map((one) => one.input), [{ askId: ask.askId, activityId: second.id }, { askId: ask.askId, activityId: 'askOneAAAAAA-r3' }])
   // a room opened before rounds were counted
-  assert.deepEqual(pressesFor({ status: 'open', activity: { id: ask.askId, status: 'closed' } }, ask)[0].input, { askId: ask.askId, activityId: ask.askId })
+  assert.deepEqual(pressesFor({ status: 'open', activity: { id: ask.askId, status: 'closed' } }, ask).map((one) => one.input.activityId), [ask.askId, `${ask.askId}-r2`])
   assert.equal(isAskOf(second, ask), true)
   assert.equal(isAskOf({ id: 'askOneAAAAAA' }, ask), true)
   assert.equal(isAskOf(other, ask), false)

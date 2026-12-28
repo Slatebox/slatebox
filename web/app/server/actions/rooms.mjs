@@ -270,8 +270,8 @@ export const roomsOpenActivity = hostWrite(
   'openRoomActivity',
   'open_room_activity',
   async (rooms, input, userId, deps) => {
-    // A question kept with the slate (rooms.ask): its kind, words and step. Asked again after answers came in, it
-    // is a round of its own (core.mjs roundToOpen); activityId names the last round to take more answers to that one.
+    // A question kept with the slate (rooms.ask): its kind, words and step. Opened again it goes on with its last round
+    // until that was revealed; an activityId no round has yet starts a new one. message says which (core.mjs roundToOpen).
     let ask = null
     if (input.askId) {
       const room = await rooms.hostRoom(input.roomId, userId)
