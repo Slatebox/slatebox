@@ -30,7 +30,7 @@ meteor.mock('@aws-sdk/client-s3', {
     destroy() {}
   },
 })
-const { moveStoredFile } = await import('../web/app/server/common/set-aside.js')
+const { moveStoredFile, storedFileThere } = await import('../web/app/server/common/set-aside.js')
 const FROM = '2026/12/28/u_ana_a photo+1.png'
 const TO = `held/${'a'.repeat(32)}.png`
 
@@ -38,6 +38,7 @@ beforeEach(() => { sent.length = 0; lies.clear(); failing = null; meteor.Meteor.
 
 test('in the bucket: it lies under the other key alone, and back; no such file is said', async () => {
   lies.set(FROM, 'bytes')
+  assert.deepEqual([await storedFileThere(FROM), await storedFileThere(TO)], [true, false])
   assert.equal(await moveStoredFile(FROM, TO), true)
   assert.deepEqual([...lies], [[TO, 'bytes']])
   assert.equal(await moveStoredFile(TO, FROM), true)
@@ -70,6 +71,7 @@ test('in the database of a self-hosted server: every file of that name takes the
   }
   assert.equal(await moveStoredFile(FROM, TO), true)
   assert.deepEqual(rows.map((row) => row.filename), [TO, TO, 'other.png'])
+  assert.deepEqual([await storedFileThere(FROM), await storedFileThere(TO)], [false, true])
   assert.equal(await moveStoredFile(FROM, TO), false)
   assert.deepEqual(sent, [], 'the bucket is not asked')
 })

@@ -18,7 +18,7 @@
 //   { shareId, name, ownerId, classId, teacherIds, status: 'open'|'closed', hidden: null|'checking'|'removed', why, urgent,
 //     child, open, firstAt, lastAt, again, automatic, restoredAt, restoredRevision, decision, history, teacher, toldAt (the
 //     administrators' one alert was taken), tellWaits (it waits for the joined message), filesDue (its files are
-//     looked at then), aside: [{ from, to }] (a removed slate's files, out of reach until it is back or gone: files.mjs) }.
+//     looked at then), aside: [{ from, to }] (a removed slate's files, out of reach until it is back or gone) and asked (files.mjs) }.
 // slateReportState, two rows written by compare and set (change): 'closes' { rows: who closed a slate by saying a child is
 //   at risk, in the last day }, 'alerts' { sent: when the last single alerts went, joinedAt }.
 import {

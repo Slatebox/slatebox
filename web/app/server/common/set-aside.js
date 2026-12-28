@@ -5,6 +5,12 @@ import { Meteor } from 'meteor/meteor'
 import { MongoInternals } from 'meteor/mongo'
 import * as bucket from './s3Utils'
 
+/** Whether a file lies at this address. */
+export async function storedFileThere(key) {
+  if (Meteor.settings.aws?.imageBucket) return bucket.s3ObjectExists(key)
+  return (await databaseFiles().find({ filename: key }, { projection: { _id: 1 } }).toArray()).length > 0
+}
+
 function databaseFiles() {
   const { db } = MongoInternals.defaultRemoteCollectionDriver().mongo
   return new MongoInternals.NpmModules.mongodb.module.GridFSBucket(db, { bucketName: 'files' })

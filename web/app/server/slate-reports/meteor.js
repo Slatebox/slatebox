@@ -25,7 +25,7 @@ import { audit } from '../audit/recorder.mjs'
 import { blocks } from '../blocks/meteor'
 import { openSlateRole } from '../common/slate-open-role.mjs'
 import { deleteStoredFile, storedFileBase, storedFileKey } from '../common/fileStore'
-import { moveStoredFile } from '../common/set-aside'
+import { moveStoredFile, storedFileThere } from '../common/set-aside'
 import { heldKey } from '../common/stored-file-headers.mjs'
 import { slateSvgInTime } from '../common/slate-export.mjs'
 import { slatePicture } from '../common/slate-picture.mjs'
@@ -191,7 +191,7 @@ const library = {
 
 // What a removed slate alone used in the file store (files.mjs). A server without the file keys index yet waits and tries again.
 const settleFiles = createSlateFiles({
-  collection: raw, checked: trash.checked, removeNow: uploadRemoval.removeNow, uncache: uploadRemoval.uncache, move: moveStoredFile, remove: deleteStoredFile,
+  collection: raw, checked: trash.checked, removeNow: uploadRemoval.removeNow, uncache: uploadRemoval.uncache, there: storedFileThere, move: moveStoredFile, remove: deleteStoredFile,
   newKey: (key) => heldKey(key, Random.id(32)), base: storedFileBase, keyOf: storedFileKey,
 })
 

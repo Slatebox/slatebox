@@ -45,7 +45,7 @@ async function world({ state = 'removed', ready = true } = {}) {
     _id: 's1', shareId: 'share1', userId: OWNER, checking: { state },
     slate: { _id: 's1', shareId: 'share1', options: { id: 'opt1', name: 'x', staticImage: url('2026/12/02/opt1_1765000000000.png') }, nodes: [{ options: { image: url(pic(1)) } }, { options: { image: url(pic(2)) } }] },
   })
-  const remove = createSlateFiles({ collection, checked: (_id) => db.slateTrash.findOne({ _id, checking: { $exists: true } }), removeNow: removal.removeNow, uncache: removal.uncache, move, remove: async (key) => { store.deleted.push(key); return store.files.delete(key) }, newKey: (key) => heldKey(key, String(n += 1).padStart(32, '0')), base: () => BASE, keyOf: (at) => (typeof at === 'string' && at.startsWith(`${BASE}/`) ? at.slice(BASE.length + 1) : null), now: () => NOW })
+  const remove = createSlateFiles({ collection, checked: (_id) => db.slateTrash.findOne({ _id, checking: { $exists: true } }), removeNow: removal.removeNow, uncache: removal.uncache, there: async (key) => !removed.includes(key), move, remove: async (key) => { store.deleted.push(key); return store.files.delete(key) }, newKey: (key) => heldKey(key, String(n += 1).padStart(32, '0')), base: () => BASE, keyOf: (at) => (typeof at === 'string' && at.startsWith(`${BASE}/`) ? at.slice(BASE.length + 1) : null), now: () => NOW })
   const aside = async () => (await db.slateReportCases.findOne({ _id: 's1' })).aside || []
   return { db, removed, invalidated, failing, store, aside, run: () => remove({ slateId: 's1', shareId: 'share1' }) }
 }
@@ -166,14 +166,15 @@ async function shelf(pics) {
   const names = ['slates', 'slateTrash', 'slateSnapshots', 'slatePresentations', 'libraryItems', 'libraryVersions', 'messages']
   const collection = (name) => db[name]
   const bytes = new Map()
-  const crash = { afterCopy: null }
+  const crash = { afterCopy: null, beforeMove: null, afterMove: null }
+  const invalidated = []
   const index = { ready: true }
   let n = 0
   const refs = createFileKeyReferences({ collections: async () => names, collection, stamp: async () => ({ modifiedCount: 0 }), ready: async () => index.ready })
-  const removal = createUploadRemoval({ queue: {}, isUsed: refs.isUsed, ready: async () => index.ready, files: { remove: async () => { throw new Error('never deleted from here') } } })
-  const close = async (id) => {
+  const removal = createUploadRemoval({ queue: {}, isUsed: refs.isUsed, ready: async () => index.ready, cdn: { invalidate: async (keys) => { invalidated.push(...keys) } }, files: { remove: async () => { throw new Error('never deleted from here') } } })
+  const close = async (id, own = pics[id]) => {
     await db.slates.deleteOne({ _id: id })
-    await db.slateTrash.insertOne({ _id: id, shareId: `share-${id}`, checking: { state: 'removed' }, slate: { _id: id, shareId: `share-${id}`, options: { id: `opt-${id}` }, nodes: pics[id].map((p) => ({ options: { image: url(pic(p)) } })) } })
+    await db.slateTrash.insertOne({ _id: id, shareId: `share-${id}`, checking: { state: 'removed' }, slate: { _id: id, shareId: `share-${id}`, options: { id: `opt-${id}` }, nodes: own.map((p) => ({ options: { image: url(pic(p)) } })) } })
   }
   for (const [id, own] of Object.entries(pics)) {
     for (const p of own) bytes.set(pic(p), `bytes ${p}`)
@@ -183,12 +184,16 @@ async function shelf(pics) {
   const server = () => createSlateFiles({
     collection, checked: async (_id) => { const row = await db.slateTrash.findOne({ _id, checking: { $exists: true } }); return row?.purgingAt ? null : row },
     removeNow: removal.removeNow, uncache: removal.uncache, now: () => NOW,
+    there: async (key) => bytes.has(key),
     move: async (from, to) => {
       if (!bytes.has(from)) return false
+      if (!from.startsWith('held/')) await crash.beforeMove?.(from)
       bytes.set(to, bytes.get(from))
       await new Promise((resolve) => { setTimeout(resolve, 2) })
       if (crash.afterCopy === from) { crash.afterCopy = null; throw new Error('stopped') }
-      return bytes.delete(from)
+      bytes.delete(from)
+      if (crash.afterMove === from) { crash.afterMove = null; throw new Error('stopped') }
+      return true
     },
     remove: async (key) => bytes.delete(key), newKey: (key) => heldKey(key, String(n += 1).padStart(32, '0')), base: () => BASE, keyOf: (at) => (at?.startsWith?.(`${BASE}/`) ? at.slice(BASE.length + 1) : null),
   })
@@ -196,7 +201,8 @@ async function shelf(pics) {
   const restore = async (id) => { const row = await db.slateTrash.findOne({ _id: id }); await db.slates.insertOne(row.slate); await db.slateTrash.deleteOne({ _id: id }) }
   const purge = (id) => db.slateTrash.deleteOne({ _id: id })
   const aside = async (id) => (await db.slateReportCases.findOne({ _id: id })).aside || []
-  return { db, bytes, crash, index, run, close, restore, purge, aside, open: (p) => bytes.get(pic(p)) }
+  const asked = async (id) => (await db.slateReportCases.findOne({ _id: id })).asked || []
+  return { db, bytes, crash, index, invalidated, run, close, restore, purge, aside, asked, open: (p) => bytes.get(pic(p)) }
 }
 
 test('two removed slates name one picture: it is out of reach, and whichever comes back first has it, in every order', async () => {
@@ -285,32 +291,104 @@ test('two servers at once, and one that stops between a copy and its delete: the
   assert.deepEqual([[1, 2, 3].map(again.open), again.bytes.size], [['bytes 1', 'bytes 2', 'bytes 3'], 3])
 })
 
-test('a slate that names the picture only after it was set aside has it once the removed one is gone, never a deleted one', async () => {
+// Where an address can be written: every way in which something may name a picture.
+const NAMERS = {
+  slates: (p, at) => ({ options: { id: 'late' }, lastSaved: at, nodes: [{ options: { image: url(pic(p)) } }] }),
+  slateSnapshots: (p, at) => ({ slateId: 'elsewhere', created: new Date(at), snapshot: JSON.stringify({ image: url(pic(p)) }) }),
+  slatePresentations: (p, at) => ({ slateShareId: 'elsewhere', updatedAt: new Date(at), direction: { image: url(pic(p)) } }),
+  libraryVersions: (p, at) => ({ itemId: 'template', createdAt: new Date(at).toISOString(), content: { image: url(pic(p)) } }),
+}
+
+test('an address written into a slate, a version, a presentation or a template later opens nothing and keeps nothing', async () => {
+  for (const [name, doc] of Object.entries(NAMERS)) {
+    const w = await shelf({ a: [1] })
+    await w.run('a')
+    await w.db[name].insertOne({ _id: 'late', ...doc(1, NOW + 1000) })
+    assert.equal(await w.run('a'), null, `${name}: there is nothing more to look at`)
+    assert.equal(w.open(1), undefined, name)
+    await w.purge('a')
+    await w.run('a')
+    assert.deepEqual([w.open(1), w.bytes.size, await w.aside('a')], [undefined, 0, []], `${name}: gone at the end`)
+  }
+  // only its own slate, restored, brings it back
   const w = await shelf({ a: [1] })
   await w.run('a')
-  await w.db.slates.insertOne({ _id: 'late', options: { id: 'late' }, nodes: [{ options: { image: url(pic(1)) } }] })
+  await w.db.slates.insertOne({ _id: 'late', ...NAMERS.slates(1, NOW + 1000) })
+  await w.restore('a')
   await w.run('a')
-  assert.equal(w.open(1), undefined, 'not while the removed slate can come back')
+  assert.equal(w.open(1), 'bytes 1')
+})
+
+test('what names a picture when it would be set aside keeps it at its address, wherever it is named', async () => {
+  for (const [name, doc] of Object.entries(NAMERS)) {
+    const w = await shelf({ a: [1, 2] })
+    await w.db[name].insertOne({ _id: 'early', ...doc(1, NOW - 1000) })
+    assert.equal(await w.run('a'), NOW + AGAIN_USED_MS, name)
+    assert.deepEqual([w.open(1), w.open(2)], ['bytes 1', undefined], name)
+    assert.deepEqual((await w.aside('a')).map((one) => one.from), [pic(2)], `${name}: never set aside at all`)
+    await w.purge('a')
+    await w.run('a')
+    assert.deepEqual([w.open(1), w.bytes.size], ['bytes 1', 1], name)
+  }
+})
+
+test('named between the look and the move: saved before it went, it is back at once; saved after, it stays shut', async () => {
+  for (const [name, doc] of Object.entries(NAMERS)) {
+    for (const [when, back] of [[-1, true], [0, true], [1, false]]) {
+      const w = await shelf({ a: [1, 2] })
+      w.crash.beforeMove = async (from) => { if (from === pic(1)) await w.db[name].insertOne({ _id: 'meanwhile', ...doc(1, NOW + when) }) }
+      assert.equal(await w.run('a'), back ? NOW + AGAIN_USED_MS : null, `${name} ${when}`)
+      assert.deepEqual([w.open(1), w.open(2), w.bytes.size], [back ? 'bytes 1' : undefined, undefined, 2], `${name} ${when}`)
+      assert.deepEqual((await w.aside('a')).map((one) => one.from), back ? [pic(2)] : [pic(1), pic(2)])
+      assert.deepEqual(await w.asked('a'), [], 'the question is closed')
+      if (back) assert.ok(w.invalidated.filter((key) => key === pic(1)).length > 1, 'and the cache is told that it is there again')
+    }
+  }
+})
+
+test('the server stops after the move, before who names it was asked again: the next look asks, by the time the file went', async () => {
+  for (const [when, back] of [[-1, true], [1, false]]) {
+    const w = await shelf({ a: [1] })
+    w.crash.beforeMove = () => w.db.slates.insertOne({ _id: 'meanwhile', ...NAMERS.slates(1, NOW + when) })
+    w.crash.afterMove = pic(1)
+    await assert.rejects(w.run('a'), /stopped/)
+    assert.equal(w.open(1), undefined)
+    assert.equal((await w.asked('a')).length, 1)
+    w.crash.beforeMove = null
+    await w.run('a')
+    assert.deepEqual([w.open(1), await w.asked('a')], [back ? 'bytes 1' : undefined, []])
+  }
+})
+
+test('a slate that names the picture later and is then removed itself has no share in it', async () => {
+  const w = await shelf({ a: [1], b: [] })
+  await w.db.slates.insertOne({ _id: 'late', ...NAMERS.slates(1, NOW + 1000) })
+  await w.db.slates.deleteOne({ _id: 'late' })
+  await w.run('a')
+  await w.close('late', [1])
+  await w.db.slateReportCases.insertOne({ _id: 'late', hidden: 'removed' })
+  await w.close('later', [1])
+  await w.db.slateReportCases.insertOne({ _id: 'later', hidden: 'removed' })
+  for (const id of ['late', 'later', 'a']) await w.run(id)
+  assert.deepEqual([await w.aside('late'), await w.aside('later')], [[], []])
+  await w.restore('late')
+  await w.run('late')
+  assert.equal(w.open(1), undefined, 'brought back, it does not open the other one\'s picture')
   await w.purge('a')
   await w.run('a')
-  assert.deepEqual([w.open(1), w.bytes.size, await w.aside('a')], ['bytes 1', 1, []])
-  // something of the deleted slate itself was left behind: that is nobody using it
-  const left = await shelf({ a: [1] })
-  await left.run('a')
-  await left.purge('a')
-  await left.db.agentSuggestions.insertOne({ _id: 'left', slateId: 'a', nodes: [{ options: { image: url(pic(1)) } }] })
-  await left.run('a')
-  assert.deepEqual([left.open(1), left.bytes.size], [undefined, 0])
-  // the check of who names it can't be made yet: nothing is deleted
-  const wait = await shelf({ a: [1] })
-  await wait.run('a')
-  await wait.purge('a')
-  wait.index.ready = false
-  assert.equal(await wait.run('a'), NOW + AGAIN_FAILED_MS)
-  assert.deepEqual([wait.bytes.size, (await wait.aside('a')).length], [1, 1])
-  wait.index.ready = true
-  assert.equal(await wait.run('a'), null)
-  assert.equal(wait.bytes.size, 0)
+  assert.deepEqual([w.open(1), w.bytes.size], [undefined, 0])
+})
+
+test('its link\'s picture and a presentation\'s, shown elsewhere between the look and the move, go back the same way', async () => {
+  for (const [when, back] of [[-1, true], [1, false]]) {
+    const w = await shelf({ a: [] })
+    const card = '2026/12/03/present_deck1_gen.png'
+    w.bytes.set(card, 'card')
+    await w.db.slatePresentations.insertOne({ _id: 'deck1', slateShareId: 'share-a', isPublished: true, snapshotGeneration: 'gen', imageUrl: url(card) })
+    w.crash.beforeMove = () => w.db.slatePresentations.insertOne({ _id: 'copy', slateShareId: 'share2', isPublished: true, updatedAt: new Date(NOW + when), imageUrl: url(card) })
+    await w.run('a')
+    assert.equal(w.bytes.get(card), back ? 'card' : undefined)
+  }
 })
 
 test('a file set aside has a random name the store’s own address never serves, and the list of them keeps no file', async () => {

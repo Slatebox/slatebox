@@ -28,7 +28,7 @@ async function world(ids, pics) {
   const server = () => createSlateFiles({ collection,
     checked: async (_id) => { const r = await db.slateTrash.findOne({ _id, checking: { $exists: true } }); return r?.purgingAt ? null : r },
     removeNow: removal.removeNow, uncache: removal.uncache,
-    move: async (from, to) => { if (!bytes.has(from)) return false; bytes.set(to, bytes.get(from)); await new Promise((r) => setTimeout(r, 2)); if (crash.afterCopy === from) { crash.afterCopy = null; throw new Error('stopped') } bytes.delete(from); return true },
+    there: async (key) => bytes.has(key), move: async (from, to) => { if (!bytes.has(from)) return false; bytes.set(to, bytes.get(from)); await new Promise((r) => setTimeout(r, 2)); if (crash.afterCopy === from) { crash.afterCopy = null; throw new Error('stopped') } bytes.delete(from); return true },
     remove: async (k) => bytes.delete(k), newKey: (k) => heldKey(k, String(n += 1).padStart(32, '0')), base: () => BASE, keyOf: (at) => (at?.startsWith?.(`${BASE}/`) ? at.slice(BASE.length + 1) : null) })
   const restore = async (id) => { const r = await db.slateTrash.findOne({ _id: id }); await db.slates.insertOne(r.slate); await db.slateTrash.deleteOne({ _id: id }) }
   const aside = async (id) => (await db.slateReportCases.findOne({ _id: id })).aside || []
@@ -76,9 +76,9 @@ test('restored while it is set aside by another server', async () => {
   for (const p of [1, 2, 3, 4]) assert.equal(w.bytes.get(pic(p)), `bytes ${p}`)
   assert.equal(w.bytes.size, 4)
 })
-test('named by another slate after it was set aside, then the removed one is gone', async () => {
+test('named by another slate after it was set aside, then the removed one is gone: it goes too', async () => {
   const w = await world(['a'], { a: [1] }); const s = w.server(); await w.go(s, 'a')
   await w.db.slates.insertOne({ _id: 'late', shareId: 'l', options: { id: 'l' }, nodes: [{ options: { image: url(pic(1)) } }] })
   await w.go(s, 'a'); await w.db.slateTrash.deleteOne({ _id: 'a' }); await w.go(s, 'a')
-  assert.equal(w.bytes.get(pic(1)), 'bytes 1', 'the other slate has its picture, at its address')
+  assert.equal(w.bytes.size, 0, 'an address written later keeps no removed picture')
 })

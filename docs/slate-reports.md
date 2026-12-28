@@ -67,8 +67,9 @@ A file that something else uses is kept where it is: another slate, a copy someb
 looked at again once a day until the slate is deleted for good. If the file store fails, it is tried again every hour.
 
 Two removed slates that name the same file: it stays set aside until neither is removed any more, and comes back with the first
-one that is brought back. Something that names a file only after it was set aside doesn't open it while the removed slate can
-still come back; who names it is asked again right before the files are deleted, and a file in use then goes back to its address.
+one that is brought back. What decides is the moment a file is set aside: what names it by then keeps it where it is. An address
+written into a slate, a version or a presentation later doesn't open the file again and doesn't keep it; it goes with the removed
+slate.
 
 Not reached: a copy somebody saved, or another service that keeps a preview it fetched; an old picture of the slate that nothing
 names any more; and uploads from before 2026 that kept their original file name. A cache in front of the file store may serve
