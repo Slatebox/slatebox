@@ -14,7 +14,7 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import 'slateboxjs/workshops/behaviour'
-import { rulebook, validateWorkshop, workshopToSlate } from 'slateboxjs/workshops/model'
+import { rulebook, studioBoard, validateWorkshop, workshopToSlate } from 'slateboxjs/workshops/model'
 import '../../../web/app/imports/api/common/library.mjs'
 import { builderBrief, builderDescription, builderTitle, componentQuality, componentStarter, placeholderLabel } from '../../../web/app/imports/api/common/builder-freeform.mjs'
 import { gridDescription, gridQuality, gridStarter } from '../../../web/app/imports/api/common/builder-grid.mjs'
@@ -98,6 +98,7 @@ test('every free-form prompt in the eval set takes the builder path on a builder
 })
 
 test('every prompt makes a valid smart component with no agent at all: the starter named after the words', async () => {
+  // (a new board shown in the chat wears the look the one Keep adds has: studioBoard, scripts/studio-look-roads.test.mjs)
   for (const { id, prompt } of PROMPTS) {
     const { preview, error, sent } = await replay.turn(prompt, [], { noAI: true })
     assert.ifError(error)
@@ -107,11 +108,11 @@ test('every prompt makes a valid smart component with no agent at all: the start
     assert.match(preview.said, /^Started “/, id)
     if (isPage[prompt]) {
       // A printable page: the starter kit its words pick, a finished example page that passes the sheet's own gate.
-      assert.deepEqual(workshop, validateWorkshop(gridStarter(prompt, { now: new Date(workshop.behaviour.rules[0].set.at) })), id)
+      assert.deepEqual(workshop, studioBoard(validateWorkshop(gridStarter(prompt, { now: new Date(workshop.behaviour.rules[0].set.at) }))), id)
       assert.deepEqual(gridQuality(workshop, { message: prompt }), [], id)
       continue
     }
-    assert.deepEqual(workshop, validateWorkshop(componentStarter(prompt, { now: new Date(workshop.behaviour.rules[0].set.at) })), id)
+    assert.deepEqual(workshop, studioBoard(validateWorkshop(componentStarter(prompt, { now: new Date(workshop.behaviour.rules[0].set.at) }))), id)
     // Built from the words, it passes the same quality gate a draft must: named pieces, no repeats, behavior.
     assert.deepEqual(componentQuality(workshop, { message: prompt }), [], id)
     assert.doesNotMatch(JSON.stringify(workshop.cards), /"Piece [A-D]"/, id)
