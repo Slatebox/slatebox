@@ -160,13 +160,15 @@ export const classesEnding = defineAction({
   kind: 'read',
   id: 'classes.ending',
   title: 'What ends with a class',
-  description: 'What the class\'s teacher reads before ending it: how many students lose their accounts, who keeps an account of their own, and which of the teacher\'s slates go with the class, and what becomes of a course the teacher made from it.',
+  description: 'What the class\'s teacher reads before ending it: how many students lose their accounts, who keeps an account of their own, and which of the teacher\'s slates go with the class, what becomes of a course the teacher made from it, and whose the class\'s project is when it is somebody else\'s by now.',
   input: { type: 'object', properties: { classId: id }, required: ['classId'], additionalProperties: false },
   output: {
     type: 'object',
     properties: {
       classId: { type: 'string' }, name: { type: 'string' }, ended: { type: 'boolean' }, key: { type: 'string' }, students: { type: 'integer' }, ownAccounts: { type: 'array', items: { type: 'string' } },
       slates: { type: 'object', properties: { count: { type: 'integer' }, names: { type: 'array', items: { type: 'string' } } } },
+      // whose the class's project is by now, when it isn't the teacher's: it stays theirs, with its link and invitations
+      projectOf: { type: 'string' },
       // a course the teacher made from the class's project: it stays theirs, less the steps that go (out); others: steps with somebody else's slate
       course: {
         type: 'object',
@@ -186,7 +188,7 @@ export const classesEnd = defineAction({
   kind: 'write',
   id: 'classes.end',
   title: 'End a class',
-  description: 'End a class the teacher made: its students lose access and its project\'s link stops at once, and their accounts, work and certificates are deleted after 30 days. It takes the class\'s name as typed and the key of what classes.ending said.',
+  description: 'End a class the teacher made: its students lose access and its project\'s link stops at once (a project that is a colleague\'s by now stays theirs), and their accounts, work and certificates are deleted after 30 days. It takes the class\'s name as typed and the key of what classes.ending said.',
   destructive: true,
   idempotent: false,
   successStatus: 200,

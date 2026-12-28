@@ -3001,13 +3001,15 @@ export function createRosterService({ stores: allStores, io: server }) {
     for (const slate of await teachersSlatesIn(row)) if (!(await heldSlatesNow().noStudentWrote(slate._id, row.teacherUserId, slate.revision, slate.studentTouched === true))) goes.push(slate)
     const ids = goes.map((one) => one._id)
     const course = await keptCourse.survey(row, ids)
+    const other = await keptCourse.otherOwner(row)
     return {
       ids,
-      key: hashOf(io.codeKey, 'end-class', JSON.stringify([row._id, [...(row.studentIds || [])].sort(), ids, ...(course ? [course.key] : [])])),
+      key: hashOf(io.codeKey, 'end-class', JSON.stringify([row._id, [...(row.studentIds || [])].sort(), ids, ...(course ? [course.key] : []), ...(other ? [['project', other._id]] : [])])),
       students: people.length - own.size,
       ownAccounts: people.filter((one) => own.has(one._id)).map((one) => studentName(one)),
       slates: { count: goes.length, names: goes.map((one) => one.options?.name || 'Untitled slate') },
       ...(course && { course: course.said }),
+      ...(other && { projectOf: shownName(other) || 'someone else' }),
     }
   }
   /** What the teacher reads before they end a class (classes.ending). */
@@ -3064,8 +3066,9 @@ export function createRosterService({ stores: allStores, io: server }) {
     // a phone's seat in a live room is no account: it ends with the room, asked for before any slate leaves the class
     await io.endRoomsOn?.(await slatesIn(row))
     // the project's link and the invitations nobody took stop, before whoever has a slate open is asked again. The link of a
-    // course the teacher made from the project is the course's: the class's rest moves out from under it (kept-course.mjs)
-    if (row.projectId && !(await keptCourse.holdsCourse(row))) await closeProjectLinks(row.projectId)
+    // course the teacher made from the project is the course's: the class's rest moves out from under it (kept-course.mjs).
+    // A project that is somebody else's by now stays theirs (ownersProject), and so does whom they let in
+    if (row.projectId && !(await keptCourse.linksGoOn(row))) await closeProjectLinks(row.projectId)
     // their places first, then the class says it is closed (a student being taken out by hand keeps that mark: the sweep
     // finishes it by itself)
     if (!row.archivedAt) await closeClass(connection, row, when)

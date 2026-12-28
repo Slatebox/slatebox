@@ -277,6 +277,7 @@ test('the window before a class ends: what happens now, in 30 days, and which of
   assert.equal(many.now, 'Now: its 24 students are signed out and lose access to the class.')
   assert.match(many.later, /^In 30 days: their accounts and work are deleted, and so are the certificates and badges they earned\. /)
   assert.equal(many.links, 'The link that shares the class\'s project, and invitations nobody has accepted yet, stop working now.')
+  assert.equal(endClassLines({ students: 24, slates: none, projectOf: 'Sam P.' }).links, 'The class\'s project belongs to Sam P. now, so it stays open: its link and invitations keep working.')
   assert.equal(many.own, 'Robin O. keeps their own account and slates.')
   assert.equal(many.slates, '7 of your slates go with the class then, because a student wrote on them or may have: A, B, C, D, E and 2 more. If you delete the team before then, they go at once. Your other slates in it move to My slates.')
   const one = endClassLines({ students: 1, slates: { count: 1, names: ['Plan'] } })
