@@ -10,7 +10,7 @@ import { React } from './jsx-render.mjs'
 
 registerHooks({
   resolve: (spec, context, next) => (spec === 'meteor/react-meteor-data' && context.parentURL?.endsWith('/RoomChrome.jsx') ? { url: 'stand-in:tracker', shortCircuit: true, format: 'commonjs' } : next(spec, context)),
-  load: (url, context, next) => (url === 'stand-in:tracker' ? { format: 'commonjs', shortCircuit: true, source: 'exports.useTracker = () => ({})' } : next(url, context)),
+  load: (url, context, next) => (url === 'stand-in:tracker' ? { format: 'commonjs', shortCircuit: true, source: 'exports.useTracker = () => ({ room: globalThis.__room })' } : next(url, context)),
 })
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
 const { JSDOM } = appRequire('jsdom')
@@ -37,12 +37,12 @@ const qr = () => code()?.querySelector('svg[aria-label^="QR code"]') ?? null
 const button = (words) => [...document.querySelectorAll('button')].find((one) => one.textContent === words || one.getAttribute('aria-label') === words)
 
 /** The room chrome on the presenter's screen. draws: the server's own drawing of the card, when it is done. */
-async function pressed({ adopt = null, playing = null, presenting = 0, draws = Promise.resolve({ noteIds: ['rj1-card'] }) } = {}) {
+async function pressed({ adopt = null, status = 'open', playing = null, presenting = 0, draws = Promise.resolve({ noteIds: ['rj1-card'] }) } = {}) {
   const calls = [], store = createStore(), root = createRoot(document.body.appendChild(document.createElement('div')))
   Meteor.callAsync = async (name, input) => {
     calls.push([name, input])
     if (name === 'rooms.showJoinCard') return draws
-    if (['rooms.open', 'rooms.rotateCode'].includes(name)) return { room: { roomId: `room-${Math.random()}` }, code: 'ABC-DEF', link: LINK, card: null }
+    if (['rooms.open', 'rooms.rotateCode'].includes(name)) return { room: { roomId: `room-${Math.random()}`, status }, code: 'ABC-DEF', link: LINK, card: null }
     return { asks: [], people: [] }
   }
   store.set(presentersOnScreen, presenting)
@@ -79,7 +79,7 @@ test('it goes with its close button, with Escape (which then leaves the presenta
         else document.body.dispatchEvent(new window.Event('pointerdown', { bubbles: true }))
       })
       await settle(1)
-      assert.equal(code(), null, away)
+      assert.ok(!code(), away)
       assert.equal(heard, 0, 'nobody else heard that Escape')
       document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
       assert.equal(heard, 1, 'and the next one is the page\'s own')
@@ -87,16 +87,28 @@ test('it goes with its close button, with Escape (which then leaves the presenta
   }
 })
 
+test('in the browser\'s full screen the browser may keep that Escape for itself: it ends the presentation, and the code stays until the next one', async () => {
+  // Chrome, Safari and Firefox leave full screen on Escape and tell the page nothing of the key, only that full screen is over;
+  // PresenterFrame ends the presentation on that, as it always did. Only where the key does reach the page does it close the code first.
+  const page = await pressed({ presenting: 1, playing: { currentView: 0, isPlaying: false } })
+  try {
+    await act(async () => { document.dispatchEvent(new window.Event('fullscreenchange')); page.store.set(presentersOnScreen, 0) }); await settle(1)
+    assert.ok(qr(), 'the code is still in sight, over the canvas now')
+    await act(async () => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) }); await settle(1)
+    assert.ok(!code(), 'and this Escape closes it')
+  } finally { await page.close() }
+})
+
 test('presenting: "Show join card here" shows the code over the step, and it goes when the presenter goes on', async () => {
   const page = await pressed({ adopt: 'room-taken-up', presenting: 1, playing: { currentView: 1, viewpoints: [{ nodeIds: ['a'] }, { nodeIds: ['b'] }, { nodeIds: ['c'] }] } })
   try {
-    assert.equal(code(), null, 'a room taken up when presenting started asks for nothing: no window over the first step')
+    assert.ok(!code(), 'a room taken up when presenting started asks for nothing: no window over the first step')
     await act(async () => { document.querySelector('.sb-room-badge').click() }); await settle()
     await act(async () => { button('Show join card here').click() }); await settle()
     assert.ok(qr(), 'the code')
     assert.equal(page.calls.filter(([name]) => name === 'rooms.showJoinCard').at(-1)[1].stepIndex, 1)
     await act(async () => { page.store.set(currentPresentation, (was) => ({ ...was, currentView: 2 })) }); await settle(1)
-    assert.equal(code(), null, 'on the next step it is gone')
+    assert.ok(!code(), 'on the next step it is gone')
   } finally { await page.close() }
 })
 
@@ -105,7 +117,53 @@ test('presenting a design, whose pages have the card before them, "Show join car
   try {
     await act(async () => { document.querySelector('.sb-room-badge').click() }); await settle()
     await act(async () => { button('Show join card here').click() }); await settle()
-    assert.equal(code(), null)
+    assert.ok(!code())
+  } finally { await page.close() }
+})
+
+test('closed with its button or Escape, the keyboard is back on the room\'s badge', async () => {
+  for (const away of ['close', 'escape']) {
+    const page = await pressed()
+    try {
+      assert.ok(code().contains(document.activeElement), 'THE SETUP IS WRONG: the window has the keyboard')
+      await act(async () => { if (away === 'close') button('Close the code').click(); else document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) })
+      await settle(3)
+      assert.ok(document.activeElement === document.querySelector('.sb-room-badge'), `${away}: not on ${document.activeElement?.tagName}`)
+    } finally { await page.close() }
+  }
+})
+
+test('a locked room shows no code, but that it is locked, and unlocks', async () => {
+  const page = await pressed({ status: 'locked' })
+  try {
+    assert.ok(!qr())
+    assert.match(code().textContent, /This room is locked/)
+    assert.doesNotMatch(code().textContent, /ABC-DEF/)
+    await act(async () => { button('Unlock the room').click() }); await settle(1)
+    assert.equal(page.calls.filter(([name]) => name === 'rooms.unlock').length, 1)
+    globalThis.__room = { status: 'open' } // (as the server publishes it then)
+    for (const on of [1, 0]) await act(async () => { page.store.set(presentersOnScreen, on) }) // (drawn again)
+    assert.ok(qr(), 'unlocked: the code')
+  } finally { globalThis.__room = undefined; await page.close() }
+})
+
+test('presenting, a screen reader hears that the code is up', async () => {
+  const page = await pressed({ presenting: 1 })
+  try {
+    await settle(10)
+    assert.equal(code().querySelector('[role=status]').textContent, 'Join code shown')
+  } finally { await page.close() }
+})
+
+test('Escape closes what was opened last: the room panel over the code first, then the code', async () => {
+  const page = await pressed(), escape = () => act(async () => { document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) }), panel = () => document.querySelector('[aria-label="Room panel"]')
+  try {
+    await act(async () => { document.querySelector('.sb-room-badge').click() }); await settle() // (as Enter on it does: no press of the pointer)
+    assert.ok(panel() && qr(), 'THE SETUP IS WRONG: both are open')
+    await escape(); await settle(30)
+    assert.deepEqual([Boolean(panel()), Boolean(qr())], [false, true])
+    await escape(); await settle(3)
+    assert.ok(!code())
   } finally { await page.close() }
 })
 

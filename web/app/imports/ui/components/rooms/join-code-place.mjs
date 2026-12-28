@@ -6,9 +6,11 @@
 export const LEAST_QR = 240
 /** The most it takes: over the canvas, and over a presentation (a room looks at that from further away). */
 const MOST_QR = 420, MOST_QR_PRESENTING = 560
-/** The window around the code: its edges, and its heading, typed code and address together. */
+/** The window around the code: its edges; its heading, and the typed code with its address, each as far from the code as the other. */
 export const EDGE = 24
-export const WORDS = 184
+export const HEADING = 40, GAP = 8, LETTERS = 88
+const PAD = 16
+export const WORDS = 2 * PAD + HEADING + 2 * GAP + LETTERS
 const AWAY = 16 // from what is around it
 
 const real = (box) => Boolean(box) && [box.left, box.top, box.right, box.bottom].every(Number.isFinite) && box.right > box.left && box.bottom > box.top

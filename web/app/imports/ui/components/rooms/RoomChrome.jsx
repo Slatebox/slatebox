@@ -174,6 +174,12 @@ export default function RoomChrome({ shareId, slate = null, adopt = null, onClos
   const [busy, setBusy] = useState(false)
   const [panel, setPanel] = useState(false)
   const [codeShown, setCodeShown] = useState(false)
+  // Closed with its button or Escape, the keyboard goes back to the badge. (A press elsewhere takes it there itself, and a
+  // presentation keeps its own keys.)
+  const closeCode = ({ keyboard = false } = {}) => {
+    setCodeShown(false)
+    if (keyboard && !presenting) requestAnimationFrame(() => document.querySelector('.sb-room-badge')?.focus({ preventScroll: true }))
+  }
   const [asks, setAsks] = useState([])
   const [people, setPeople] = useState([])
   const playing = useAtomValue(currentPresentation)
@@ -224,7 +230,7 @@ export default function RoomChrome({ shareId, slate = null, adopt = null, onClos
       try {
         const opened = await roomForPresenter(call, shareId, adopt)
         if (gone) return
-        setState({ roomId: opened.room.roomId, code: opened.code, link: opened.link })
+        setState({ roomId: opened.room.roomId, code: opened.code, link: opened.link, status: opened.room.status })
         // The card lands beside the slate's notes, often off the screen: whoever let people join sees the code at once.
         if (!adopt) setCodeShown(true)
         // rooms.rotateCode draws the card again when the slate has one; a new room's goes on the first step (a room
@@ -338,7 +344,8 @@ export default function RoomChrome({ shareId, slate = null, adopt = null, onClos
     {roomId && room?.settings?.reactions !== false && <FloatingReactions roomId={roomId} />}
     <RoomPanel open={panel} onClose={() => setPanel(false)} room={room} tally={tally} questions={questions} code={code} busy={busy} act={act}
       asks={asks} view={view} keptStep={keptStep} steps={steps} people={people} onPeople={loadPeople} />
-    {codeShown && code && link && room?.status !== 'ended' && <JoinCodeWindow slate={slate} code={code} link={link} presenting={presenting} foot={bar.height} zIndex={OVER_FRAME} onClose={() => setCodeShown(false)} />}
+    {codeShown && code && link && room?.status !== 'ended' && <JoinCodeWindow slate={slate} code={code} link={link} presenting={presenting} foot={bar.height} zIndex={OVER_FRAME}
+      busy={busy} under={panel} onUnlock={(room?.status ?? state.status) === 'locked' ? () => act('rooms.unlock') : null} onClose={closeCode} />}
   </>
 }
 
