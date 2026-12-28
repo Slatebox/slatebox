@@ -151,6 +151,39 @@ test('a flat step its deck laid out for a phone keeps that layout and fills the 
   assert.deepEqual([square.camera.cover, square.camera.fill], [false, 0.9], 'whole, with air at its sides')
 })
 
+test('what is lit and in full view on a wide screen is lit in a tall film too: a heading over the frame, a card beside it', () => {
+  const head = note('head', 0, -300, 1800, 160, 'A heading over it all', 90), far = note('far', 0, 4000, 1800, 160, 'Lit, and far out of view', 90), all = [head, far, ...cards]
+  const { steps } = composed([{ ...row, nodeIds: ['card1', 'words1'], lit: ['head', 'far', ...cards.map(({ options }) => options.id)], box: box(0, 60, 2040, 480), camera: { fill: 0.7 } }], all, screen), lit = new Set(steps.flatMap((step) => step.lit))
+  for (const { options: { id } } of [head, ...cards]) assert.ok(lit.has(id), `${id} is dark`)
+  assert.ok(!lit.has('far'))
+})
+
+test('a card is lit whole: its heading comes with the part of it the step is about, but a ground under everything brings nothing', () => {
+  const card = note('card', 0, 0, 1200, 1500), head = note('head', 60, 60, 1000, 160, 'The heading of it', 90), part = note('part', 60, 1000, 1080, 440, words, 60), ground = note('ground', -4000, -4000, 9000, 9000), other = note('other', 3000, 3000, 900, 400, words, 60), all = [ground, card, head, part, other]
+  const { steps } = composed([{ ...row, nodeIds: ['part'], lit: all.map(({ options }) => options.id), box: box(60, 1000, 1080, 440), camera: { fill: 0.9 } }], all, screen)
+  assert.deepEqual([...new Set(steps.flatMap((step) => step.lit))].sort(), ['card', 'head', 'part'])
+  const beside = [note('next', 1300, 0, 1200, 1500), note('its', 1360, 1000, 1080, 440, words, 60)]
+  assert.deepEqual(composed([{ ...row, nodeIds: ['part'], lit: ['card', 'head', 'part'], box: box(60, 1000, 1080, 440) }], [...all, ...beside], screen).steps[0].cut, ['its'], 'words on a card beside it stay dark with their card')
+  const bar = note('bar', 700, 500, 300, 900, '61 %', 90)
+  assert.deepEqual(composed([{ ...row, nodeIds: ['bar'], lit: ['card', 'head', 'bar'], box: box(700, 500, 300, 900) }], [card, head, bar], screen).steps[0].lit, ['bar'], 'a close look at one bar stays close')
+})
+
+test('a source stays with the words it belongs to, a line under its heading too; rows of a table are things of their own', () => {
+  const said = note('said', 860, 0, 2700, 170, '“Think of it like a port for all of your tools.”', 72), source = note('source', 860, 190, 2700, 56, 'The documentation, What is this protocol?', 40), port = note('port', 0, 0, 760, 300)
+  for (const { nodeIds } of composed([{ ...row, nodeIds: ['port', 'said', 'source'], box: box(0, 0, 3600, 300) }], [port, said, source], screen).steps) assert.equal(nodeIds.includes('said'), nodeIds.includes('source'))
+  const rows = Array.from({ length: 6 }, (_, k) => note(`r${k}`, 0, k * 420, 1500, 400, words, 24))
+  assert.ok(composed([{ ...row, nodeIds: rows.map(({ options }) => options.id), box: box(0, 0, 1500, 2500) }], rows, screen).steps.length > 1)
+})
+
+test('where the map of everything is left out, a film begins with its title, unless the next step shows it', () => {
+  const title = note('title', 0, -500, 3000, 260, 'Blame the system', 200), under = note('under', 0, -220, 3000, 80, 'How a team learns from an outage', 60), number = note('number', 3400, -500, 300, 300, '7', 300)
+  const many = [title, under, number, ...Array.from({ length: 60 }, (_, k) => note(`n${k}`, (k % 10) * 700, Math.floor(k / 10) * 500, 600, 400, words))], map = { sid: 'map', box: box(0, -500, 7000, 3500), nodeIds: many.map(({ options }) => options.id), lit: 'all' }
+  const one = { sid: 'one', nodeIds: ['n0'], lit: ['n0'], box: box(0, 0, 600, 400), camera: { fill: 0.9 } }, begun = composed([map, one], many, screen)
+  assert.deepEqual([begun.from, [...begun.steps[0].lit].sort()], [[0, 1], ['title', 'under']])
+  assert.deepEqual(begun.steps[0].phone.box, box(0, -500, 3000, 360))
+  assert.deepEqual(composed([map, { ...one, lit: ['title', 'under'], nodeIds: ['title', 'under'], box: box(0, -500, 3000, 360) }], many, screen).from, [1])
+})
+
 test('a film does not begin with a map of everything', () => {
   const many = Array.from({ length: 60 }, (_, k) => note(`n${k}`, (k % 10) * 700, Math.floor(k / 10) * 500, 600, 400, words)), map = { sid: 'map', box: box(0, 0, 7000, 3000), nodeIds: many.map(({ options }) => options.id), lit: 'all' }
   const { steps, from } = composed([map, { ...map, sid: 'one', nodeIds: ['n0'], lit: ['n0'], box: box(0, 0, 600, 400) }, { ...map, sid: 'end' }], many, screen)

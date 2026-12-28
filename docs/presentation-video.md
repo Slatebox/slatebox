@@ -11,7 +11,7 @@ works for it, and it costs nothing.
 | File | What it does |
 | --- | --- |
 | `source.mjs` | Finds the presentation Present would play, its words, and the music it may take along. |
-| `compose.mjs` | Tall and square: a step too wide to be read there becomes up to four stops, each with whole notes. The slate is not changed. |
+| `compose.mjs` | Tall and square: a step too wide to be read there becomes up to four stops, each with whole notes. What is lit and in full view on a wide screen is lit there too, a card is lit whole, and a source stays with its words. Where the first step is a map nobody could read, the film begins with the slate's title. The slate is not changed. |
 | `plan.mjs` | When each step moves. Every landing is on a stroke of the music, and nothing is on for less time than it takes to read. Out comes a timetable (`presentation-timetable.md`). |
 | `room.mjs` | How the presentation is laid out for a shape: its steps, and what of the page is kept clear. The scene editor asks here too. |
 | `make.mjs` | Mounts the presenter out of sight at the film's shape, puts it at each picture's second, paints it, and gives it to the browser's encoder. |

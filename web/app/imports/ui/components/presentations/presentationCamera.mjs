@@ -343,7 +343,7 @@ const shareOn = (b, onScreen) => Array.from({ length: 400 }, (_, i) => onScreen(
  * The step as a phone lights it: on a phone (PHONE_SCREEN) a lit note that the landed camera does not show whole
  * (between the caption band and the controls) is dimmed like any neighbor, so a hand-written phone frame never shows a
  * half-lit note at its edge. `lit: 'all'` becomes the notes on screen; `cut` lists every note the phone does not show
- * whole (a label there is not lit with its row). The step's own picture is lit also where the screen cuts its edge off,
+ * whole (a label there is not lit with its row), with those the step names itself (video/compose.mjs). The step's own picture is lit also where the screen cuts its edge off,
  * while at least half of it shows: it has no words to end halfway, and dimmed it was hardly seen. Wide screens and
  * exports keep the step's lit.
  * boxes: each note's box on the slate, by id. inset, over: as in stepTarget. spoken: ids that are never cut (a note's box may be
@@ -379,7 +379,7 @@ export function litOnScreen(step, screen = {}, boxes = null, { inset = 0, over =
   const slack = framed ? 0.01 * Math.max(framed.width, framed.height) : 0
   const kept = lit.filter(shows).filter((id) => !framed || read.has(String(id)) || !validBox(boxes.get(String(id))) || inside(framed, boxes.get(String(id)), slack))
   // every note the phone cuts, so a cut label in a lit row is not lit with it (presentationDim litWithGround `off`)
-  const cut = [...boxes.keys()].map(String).filter((id) => !shows(id))
+  const cut = [...new Set([...(step.cut ?? []), ...[...boxes.keys()].map(String).filter((id) => !shows(id))])]
   if (!every && kept.length === lit.length && !cut.length) return step
   return { ...step, lit: kept, cut }
 }
