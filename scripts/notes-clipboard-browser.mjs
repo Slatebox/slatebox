@@ -51,6 +51,7 @@ import { createTheme, ThemeProvider } from '@mui/material/styles'
 import './meteor.mjs'
 import { globalMessage } from ${JSON.stringify(join(ui, 'jotai/atoms.js'))}
 import { attachWorkshop } from 'slateboxjs/workshops/model'
+import 'slateboxjs/workshops/behaviour'
 import { hideInFiles } from ${JSON.stringify(join(ui, 'common/hiddenNotes.mjs'))}
 import PhotoLayer from ${JSON.stringify(join(ui, 'components/photos/PhotoLayer.jsx'))}
 ${LAYER ? `import NotesClipboard from ${JSON.stringify(join(ui, 'components/clipboard/NotesClipboard.jsx'))}` : 'const NotesClipboard = () => null'}
