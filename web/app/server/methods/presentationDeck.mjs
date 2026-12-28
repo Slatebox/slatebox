@@ -17,6 +17,7 @@ import { presentationQuality, stampQuality } from '../../imports/api/common/pres
 import { pictureFonts } from '../common/served-fonts.mjs'
 import { breaksOf, lengthOf } from '../common/letters.mjs'
 import { ogCardMeasure, ogCardText } from './presentationCard.mjs'
+import { PUBLIC_DOMAIN_ONLY } from '../pictures/choice.mjs'
 import { artImage } from '../../imports/ui/components/presentations/presentationArt.mjs'
 import { MASKS, swoosh } from '../../imports/ui/components/presentations/presentationPaths.mjs'
 import { ownNotesOf, wearStyle, withOwnSteps } from '../../imports/ui/components/presentations/presentationBake.mjs'
@@ -51,8 +52,8 @@ export const MAX_DECK_IMAGES = 6
 export const MAX_DECK_GENERATIONS = 2
 /** The most new pictures one person's decks of one slate find in a day (refines included). */
 export const MAX_DECK_IMAGES_PER_DAY = 18
-/** Google search: only pictures in the public domain. Its answer names no maker and no license, so one that asks for either could not be given it. */
-export const LICENCE_FILTER = '&rights=cc_publicdomain'
+/** What a presentation asks Google for. */
+export const LICENCE_FILTER = PUBLIC_DOMAIN_ONLY
 // "Another picture" looks through this many pages of what the search found, and tries to copy this many of them.
 const NEXT_PICTURE_PAGES = [0, 1, 2]
 const NEXT_PICTURE_TRIES = 4

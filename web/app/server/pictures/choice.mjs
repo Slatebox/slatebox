@@ -26,6 +26,9 @@
 import { museumPicturesOn } from '../../imports/api/common/design/parts.mjs'
 
 export const GOOGLE_PICTURES_END = Date.UTC(2027, 0, 1)
+/** What Google is asked for where nobody looks at the picture first (a drawing, a presentation): pictures in the public domain alone.
+ *  Its answer names no maker and no license, so one that asks for either could not be given it. */
+export const PUBLIC_DOMAIN_ONLY = '&rights=cc_publicdomain'
 
 const filled = (value) => typeof value === 'string' && value.trim() !== ''
 

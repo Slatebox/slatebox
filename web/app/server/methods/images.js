@@ -23,7 +23,7 @@ import { redactText } from '../exec/redact.mjs'
 import { UNASKED_CLASS_WORDS, UNASKED_UNSURE_WORDS } from '../classroom/outside-search.mjs'
 import { agentPicturesRefusal, pictureSearchRefusal, refuseAgentPictures, refusePictureSearch } from '../classroom/outside-search-meteor.js'
 import { isStudentAnywhere } from '../../imports/api/common/classroom.mjs'
-import { GOOGLE_PICTURES_END, openverseKeys, pictureSource, pictureSwitches } from '../pictures/choice.mjs'
+import { GOOGLE_PICTURES_END, PUBLIC_DOMAIN_ONLY, openverseKeys, pictureSource, pictureSwitches } from '../pictures/choice.mjs'
 import { mayGoOutUnasked, unsafeSearch } from '../pictures/safety.mjs'
 import { foldWords, searchWords, stem } from '../pictures/words.mjs'
 import { copiesLeft, keepPicture, openPictures } from '../pictures/meteor.js'
@@ -95,7 +95,8 @@ export async function searchPictures(opts) {
   let source = await pictureSourceNow()
   if (careful && (opts?.withoutOpen === true || !carefulPicturesNow()) && source !== 'off') {
     if (opts?.open === true) throw new Meteor.Error('not-configured', NOT_FOR_THEM)
-    return searchGoogleImages(opts)
+    // (nobody looks at it first: never one whose license asks for a name Google does not give)
+    return searchGoogleImages({ ...opts, filter: opts.filter || PUBLIC_DOMAIN_ONLY })
   }
   const { museums: museumsOn } = switches()
   // the collections are not turned on: Google's search, as it always was
@@ -251,7 +252,7 @@ async function inWords(work) {
 /**
  * One picture for a note the agent makes, where nobody chooses. With the open collections on for agents: only one whose own words
  * say all that was asked for and whose collection's labels vouch for it (careful), copied into the file store, with its credit.
- * Off (the default): Google's first result, linked, as in 2.70.1. null when there is none (the note is made without a picture).
+ * Off (the default): Google's first result in the public domain, linked. null when there is none (the note is made without a picture).
  */
 export async function pictureForNote({ query, userId }) {
   if (!carefulPicturesNow()) {

@@ -306,6 +306,29 @@ test('a picked picture is kept for the person who picked it; refusals and failur
   assert.equal(seen.charged.length, 0)
 })
 
+test('a picture nobody looks at first is one Google holds to be in the public domain; a person who picks sees what they always saw', async () => {
+  const asked = () => seen.google.map((url) => new URL(url).searchParams.get('rights'))
+  for (const settings of [GOOGLE, KEYS]) await at('2026-12-28T12:00:00Z', async () => {
+    Meteor.settings = { public: {}, ...settings }
+    clear()
+    const note = () => pictureForNote({ query: 'lighthouse', userId: 'ada' })
+    const drawing = (free = () => false) => googleOrOwnPictureForNote({ query: 'lighthouse', userId: 'ada', used: new Set(), free })
+    assert.equal((await note()).url, 'https://example.org/a.jpg')
+    assert.equal((await drawing()).url, 'https://example.org/a.jpg')
+    await searchPictures({ query: 'lighthouse', careful: true, withoutOpen: true })
+    assert.deepEqual(asked(), ['cc_publicdomain', 'cc_publicdomain', 'cc_publicdomain'])
+    // none there: the note is made without one, and nobody pays for it
+    const some = google
+    google = () => ({ queries: {} })
+    clear()
+    assert.deepEqual([await note(), await drawing(), seen.charged.length], [null, null, 0])
+    google = some
+    clear()
+    await meteor.call('images.search', person, { query: 'lighthouse' })
+    assert.deepEqual(asked(), [null], 'their own search')
+  })
+})
+
 test('on: a picture for a note the agent makes is a strict match, copied and credited, or no picture', async () => {
   Meteor.settings = { ...TURNED_ON, public: {} }
   const made = await pictureForNote({ query: 'lighthouse', userId: 'ada' })

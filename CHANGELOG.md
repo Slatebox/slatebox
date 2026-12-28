@@ -162,6 +162,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Fixed
 
+- **A web picture the agent puts in a drawing is one in the public domain.** Before, it could be any picture from the web. Where there is
+  none, the note is drawn without a picture, as before. Slates that have one keep it.
 - **A web picture in a presentation is one in the public domain.** Before, the search also gave pictures whose license asks to name the maker,
   and named only the site. Where there is none, the museums are searched if they are on, or Slatebox says that it found no other picture.
 - **Several pictures on one step share one credit.** A museum and a license they have in common are named once, and a long title is shortened,

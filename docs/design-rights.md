@@ -26,6 +26,7 @@ A museum frees the work itself. A person or a brand shown in it may have rights 
 | A photo or a file you add | It is yours to clear: you need its owner's leave, and that of people in it |
 | Photographs from Openverse | Only on a server set up for them. They are listed as CC0 or public domain, but Openverse does not check that. Look at the page a photograph is from |
 | Pictures from Google, in **More › Picture** | Until January 1, 2027, on servers with Google's keys. They come from any website and carry no license here. Use one only when you know its owner allows it |
+| Pictures Google finds for a drawing or a presentation the agent makes | Until January 1, 2027, on servers with Google's keys. Only pictures Google says are in the public domain. Google names neither the maker nor the license, so look at the site a picture is from before you print or sell it |
 | Icons from The Noun Project | Each has its creator's own license, and its credit is shown beside it. Some need that credit wherever the design is used. No finished design has one |
 | AWS, Azure, Google Cloud and Kubernetes icons | For diagrams of those services, with the credit shown ([THIRD_PARTY.md](../THIRD_PARTY.md)). Not for a flyer or a product. No finished design has one |
 | A drawing or words the agent made for you | Slatebox asks for no credit. Nobody has checked whether it looks like someone else's work. Before you register a logo or a name, have a lawyer check it |
