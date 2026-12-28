@@ -431,24 +431,32 @@ const sameFocus = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || nu
 
 // ---- a stop's beats as a deck keeps them --------------------------------------------------------------------------
 
-// three before, the rest, a lesson's further pages and two after
+// the camera's moves with the rest among them (a script writes up to three before it and two after), and a lesson's further
+// pages, counted apart: pages hold words
 const BEATS_MAX = 10
+const PAGES_MAX = 30
 const finiteN = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0)
 const cleanBox = (b) => (b && typeof b === 'object' ? { x: finiteN(b.x), y: finiteN(b.y), width: Math.max(1, finiteN(b.width)), height: Math.max(1, finiteN(b.height)) } : null)
 const BEAT_TOKEN = /^[A-Za-z0-9][A-Za-z0-9_.:>-]{0,95}$/
 
 /**
  * A stop's beats from a stored deck (the course's tour as its presentation keeps it, server/methods/presentationDeck.mjs),
- * made safe: at most BEATS_MAX, each with a known move and reason, boxes of numbers, exactly one rest. → beats, or null
+ * made safe: each with a known move and reason, boxes of numbers, exactly one rest; at most BEATS_MAX moves and PAGES_MAX
+ * pages. No page is dropped, since its words would go with it: the last one kept is framed over all that are left. → beats, or null
  * (the stop then plays its implicit rest).
  */
 export function cleanBeats(raw) {
   if (!Array.isArray(raw) || !raw.length) return null
   const out = []
-  for (const b of raw.slice(0, BEATS_MAX)) {
+  let moves = 0
+  const pages = []
+  for (const b of raw) {
+    const page = b?.page === true && b.rest !== true
+    if (!page && moves >= BEATS_MAX) continue
     if (!plain(b) || typeof b.id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,47}$/.test(b.id) || !JOURNEY_MOVES.includes(b.move) || !JOURNEY_REASONS.includes(b.reason)) return null
     const box = cleanBox(b.box)
     if (!box) return null
+    if (page && pages.length >= PAGES_MAX) { const last = pages.at(-1); last.box = unionOf([last.box, box]); continue }
     out.push({
       id: b.id, move: b.move, reason: b.reason, box,
       ...(b.rest === true && { rest: true }), ...(b.page === true && { page: true }), ...(b.after === true && { after: true }),
@@ -462,6 +470,8 @@ export function cleanBeats(raw) {
       ...(Number.isFinite(b.duration) && { duration: Math.min(JOURNEY_LIMITS.durationMax, Math.max(JOURNEY_LIMITS.durationMin, Math.round(b.duration))) }),
       ...(b.phone === false && { phone: false }),
     })
+    if (page) pages.push(out.at(-1))
+    else moves += 1
   }
   if (out.filter((b) => b.rest).length !== 1 || new Set(out.map((b) => b.id)).size !== out.length) return null
   return out

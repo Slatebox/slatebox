@@ -9,7 +9,8 @@ import { JSDOM } from 'jsdom'
 import { Camera } from 'slateboxjs'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { compileCourse } from '../web/app/imports/api/common/learn/course-compile.mjs'
-import { KEY_FACTS_MAX, SCRIPT_LIMITS, validateScript } from '../web/app/imports/api/common/learn/course-script.mjs'
+import { CODE_LIMITS, KEY_FACTS_MAX, SCRIPT_LIMITS, validateScript } from '../web/app/imports/api/common/learn/course-script.mjs'
+import { cleanBeats } from '../web/app/imports/api/common/learn/course-journey.mjs'
 import { mountLiveDeck } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
 import { sanitizeBakedDeck } from '../web/app/server/methods/presentationDeck.mjs'
 import { courseTourDeck } from '../web/app/server/learn/course-publish.mjs'
@@ -86,6 +87,10 @@ async function playedToTheEnd({ script, compiled, stored, notes }) {
     assert.ok(own.length, `${words.slice(0, 12)} is drawn`)
     assert.ok(unseen(own).length < own.length, `${words.slice(0, 12)} comes on the stage, whole`)
   }
+  // its paper or its code stands beside the pages and is read in the push after them
+  const paper = notes.filter((n) => /__(?:specimen|code)__/.test(n.id))
+  assert.ok(paper.length > 3, 'the paper or the code has words')
+  assert.deepEqual(unseen(paper), [], 'every word of the paper or the code comes on the stage')
   // the last page by name: what a bound too small takes first
   const pages = compiled.beats.filter(isPage)
   const ending = notes.filter((n) => within(n, pages.at(-1).box))
@@ -102,4 +107,29 @@ test('a lesson of ten beats is played to its last word: on the stage and in what
   assert.equal(long.compiled.beats.length, 10, long.compiled.beats.map((b) => b.id).join(' '))
   await playedToTheEnd(long)
   assert.deepEqual(long.stored.beats.map((b) => b.id), long.compiled.beats.map((b) => b.id), 'the stored deck keeps all ten')
+})
+
+test('the eleventh beat is played too: a lesson never loses words because it is long', async () => {
+  const lines = Array.from({ length: CODE_LIMITS.lines }, (_, i) => `line_${i + 1} = read(${i + 1})`)
+  const long = longLesson({
+    journey,
+    code: { ...LIBRARY_COURSES.flatMap((e) => e.script.steps).find((s) => s.code).code, lines, highlight: undefined },
+    artifacts: Array.from({ length: SCRIPT_LIMITS.artifacts }, (_, i) => ({ type: 'paper', title: `Source ${i + 1} of a long list, a report whose title runs over more than one line of its card, as titles of reports do`, org: 'Google DeepMind', date: '2016', url: `https://example.org/source-${i + 1}`, check: 'source' })),
+  })
+  assert.ok(long.compiled.beats.length > 10, long.compiled.beats.map((b) => b.id).join(' '))
+  await playedToTheEnd(long)
+  assert.deepEqual(long.stored.beats.map((b) => b.id), long.compiled.beats.map((b) => b.id))
+})
+
+test('a stored deck stays bounded, and past the most pages the last one shows all that is left', () => {
+  const box = (i) => ({ x: 0, y: i * 100, width: 80, height: 90 })
+  const page = (i) => ({ id: `page-${i + 2}`, move: 'pan', reason: 'detail', page: true, after: true, box: box(i + 1) })
+  const rest = { id: 'rest', move: 'zoom', reason: 'arrive', rest: true, box: box(0) }
+  const kept = cleanBeats([rest, ...Array.from({ length: 200 }, (_, i) => page(i)), { id: 'inspect', move: 'push', reason: 'detail', after: true, box: box(500) }])
+  assert.ok(kept.length <= 40, `${kept.length} beats kept`)
+  assert.equal(kept.at(-1).id, 'inspect', 'what comes after the pages is kept')
+  for (let i = 0; i <= 200; i += 1) assert.ok(kept.filter(isPage).some((b) => within(box(i), b.box)), `page ${i + 1} is framed`)
+  // moves of the camera hold no words of their own: they stay at ten
+  const moves = Array.from({ length: 30 }, (_, i) => ({ id: `walk-${i}`, move: 'pan', reason: 'follow', box: box(i) }))
+  assert.equal(cleanBeats([rest, ...moves]).length, 10)
 })
