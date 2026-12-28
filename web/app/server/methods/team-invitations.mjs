@@ -18,7 +18,6 @@ export const inNoTeam = (user) => ofNoTeam(user) && !user.isDisabled
 const REFUSED = 'This address is unavailable for a new enrollment invitation.'
 // On a self-hosted server (io.selfHosted) an account its directory turned off stays off once it is out of its team
 // (methods/team-member-slates.js), so its address is told apart there. Never on Slatebox Cloud: one answer for all.
-// (invitations come as a list, and one refused stops them all: the sentence names the address it is about)
 const turnedOff = (address) => `${address}: This account is turned off on this server. The company directory can turn it on again by adding the person.`
 const turnedOffHere = (user, io) => io.selfHosted === true && ownAccount(user) && user.isDisabled === true && user.disabledBy === DISABLED_BY_SCIM
 
@@ -61,6 +60,9 @@ export async function deliverTeamInvitations({ org, invites, memberIds, io }) {
   if (!several && !io.mailAvailable()) throw io.error('mail-disabled', 'Enrollment email is disabled on this instance. Configure email and try again.')
   const pending = []
   const existing = []
+  // Invitations come as a list: a refused address is named (refused: one sentence each, with the address) and the others go
+  // out. Only when nothing else is left is the list refused as a whole. On Slatebox Cloud every refused one reads the same.
+  const refused = []
   for (const [key, profile] of requested) {
     const user = resend ? await io.byTeamId(org._id, key) : await io.byEmail(key)
     if (!user && !resend) {
@@ -68,7 +70,7 @@ export async function deliverTeamInvitations({ org, invites, memberIds, io }) {
       continue
     }
     // where people may be in several teams: in a team or in none, nobody could accept it
-    if (!resend && several && turnedOffHere(user, io)) throw io.error('invalid-invitation', turnedOff(key))
+    if (!resend && several && turnedOffHere(user, io)) { refused.push(turnedOff(key)); continue }
     if (!resend && io.inviteExisting && (several ? user && !user.isAnonymous && user.orgId !== org._id : inNoTeam(user))) {
       if (!isMemberOf(user, org._id)) existing.push({ user, typed: profile })
       continue
@@ -77,10 +79,15 @@ export async function deliverTeamInvitations({ org, invites, memberIds, io }) {
     if (!user || user.orgId !== org._id || user.isAnonymous ||
         user.services?.password?.bcrypt || user.services?.password?.argon2 || user.emails?.[0]?.verified || !user.emails?.[0]?.address) {
       // (in one team only: someone in a team reads what everyone in a team does)
-      throw io.error('invalid-invitation', resend ? REFUSED : refusedWords(user, org, io, key))
+      if (resend) throw io.error('invalid-invitation', REFUSED)
+      const why = refusedWords(user, org, io, key)
+      // (one address alone: the sentence without it)
+      refused.push(why === REFUSED && requested.size > 1 ? `${key}: ${REFUSED}` : why)
+      continue
     }
     pending.push({ id: user._id, email: user.emails[0].address })
   }
+  if (refused.length && !pending.length && !existing.length) throw io.error('invalid-invitation', refused.join(' '))
   if ((pending.length || resend) && !io.mailAvailable()) throw io.error('mail-disabled', 'Enrollment email is disabled on this instance. Configure email and try again.')
   for (const member of pending) {
     if (!member.id) {
@@ -106,5 +113,5 @@ export async function deliverTeamInvitations({ org, invites, memberIds, io }) {
       throw io.error('enrollment-delivery', 'Enrollment email failed for ' + member.email + '. The member is saved. Retry the invitations or resend from the team member list.')
     }
   }
-  return { success: true, sent }
+  return { success: true, sent, ...(refused.length && { refused }) }
 }

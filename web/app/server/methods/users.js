@@ -7,6 +7,7 @@ import { slateAdmin } from '../common/slate-access'
 import { Random } from 'meteor/random'
 import { JoinedSlates } from './joined-slates'
 import { deliverTeamInvitations } from './team-invitations.mjs'
+import { invitationPath } from '../../imports/api/common/invitation-link.mjs'
 import { forgetGrowthOf, growthStep } from '../growth/meteor'
 import { adoptGuestLearning } from '../learn/adopt-guest'
 import { automatedFromHeaders, stepSource } from '../../imports/api/common/growth.mjs'
@@ -473,8 +474,9 @@ method[CONSTANTS.methods.users.update] = async function updateUser(opts) {
   return `The user was successfully updated`
 }
 
-// The mail for an invitation to another team: the person accepts it in the app (account menu, Teams).
-async function sendTeamInvitation({ to, teamId, inviter }) {
+// The mail for an invitation to a team, to the address the inviter typed. Its link opens the invitation (pages/TeamInvitation.jsx):
+// Join or Decline there, after signing in if need be.
+async function sendTeamInvitation({ to, teamId, inviter, invitationId }) {
   if (!to) return
   const team = await Organizations.findOneAsync(teamId, { fields: { name: 1 } })
   const who = nameInMail(shownName(inviter)) || 'A teammate'
@@ -484,7 +486,7 @@ async function sendTeamInvitation({ to, teamId, inviter }) {
     from: Meteor.settings.mailFrom || 'no-reply@slatebox.com',
     to,
     subject: `${who} invited you to ${name} on Slatebox`,
-    text: `${who} invited you to join ${name} on Slatebox.\n\n${multiTeam() ? 'Your other teams stay as they are. ' : ''}Sign in to Slatebox with this email address, then accept the invitation from your account menu, under Teams:\n\n${origin}/team?invitations=1\n\nIf you have no password, or forgot it, choose "Forgot password?" on the sign-in page to set a new one.\n\nIf you did not expect this, you can decline it there or ignore this email.\n`,
+    text: `${who} invited you to join ${name} on Slatebox.\n\n${multiTeam() ? 'Your other teams stay as they are. ' : ''}Open the invitation to join or decline it:\n\n${origin}${invitationPath(invitationId)}\n\nIf you have no password, or forgot it, choose "Forgot password?" on the sign-in page to set a new one.\n\nIf you did not expect this, you can decline it there or ignore this email.\n`,
   })
 }
 
@@ -545,11 +547,11 @@ async function inviteTeam(opts = {}, resend) {
         selfHosted: !isCloudEdition(Meteor.settings),
         inviteExisting: async (teamId, user, typed) => {
           await refresh()
-          const { state } = await teamsCore.invite({ orgId: teamId, user, invitedBy: actor._id, typed })
+          const { state, invitationId } = await teamsCore.invite({ orgId: teamId, user, invitedBy: actor._id, typed })
           // invited by this address already: extended, and nothing sent, as for a new address (Resend invite sends it again)
           if (state === 'member' || state === 'again') return false
-          // the mail only tells them: the invitation waits in the app (account menu, Teams) either way
-          if (enrollmentMailAvailable()) await sendTeamInvitation({ to: typed.email, teamId, inviter: actor }).catch((error) => console.warn('[teams] invitation mail', error?.message)) // eslint-disable-line no-console
+          // the invitation waits in the app (account menu, Teams) either way; the mail's link opens it
+          if (enrollmentMailAvailable()) await sendTeamInvitation({ to: typed.email, teamId, inviter: actor, invitationId }).catch((error) => console.warn('[teams] invitation mail', error?.message)) // eslint-disable-line no-console
           return true
         },
       },
@@ -597,8 +599,8 @@ function invitedRowsFor(invocation, actor) {
       multi: multiTeam,
       renewInvitation: (orgId, id, actorId) => teamsCore.renew(orgId, id, actorId),
       // the same activity entry as a new address's resend (inviteTeam): one per row, of the same shape
-      mailInvitation: async ({ to, orgId }) => {
-        await sendTeamInvitation({ to, teamId: orgId, inviter: actor })
+      mailInvitation: async ({ to, orgId, invitationId }) => {
+        await sendTeamInvitation({ to, teamId: orgId, inviter: actor, invitationId })
         await audit.record({ action: 'member.invited', orgId, target: { type: 'team', id: orgId }, details: { count: 1, reason: 'resent' } })
       },
       // the same activity entry as a new address's removal (team-member-slates.js): the typed name and address, no slates

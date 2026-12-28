@@ -49,6 +49,7 @@ import { AdvancedPermissionsDialog, ChangeEmailDialog, RemoveMemberDialog, TakeB
 import {
   ADMIN, SERVER_ADMIN, assignableRoles, claimWords, displayName, extraClaims, holds, initials, memberStatus, roleChanges, roleOf, withInvited,
 } from './team-roles.mjs'
+import { inviteSentWords, refusedIn } from './create-team-words.mjs'
 import { multiTeamHere } from './TeamSwitcher'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
@@ -509,7 +510,7 @@ export default function ManageOrganization() {
           taken={everyone.map((m) => m.emails?.[0]?.address).filter(Boolean)}
           own={(Meteor.user()?.emails || []).map((e) => e.address)}
           onClose={() => setInviting(null)}
-          onSent={(delivery) => { setInviting(null); readSentAgain(); say(delivery?.sent ? `${delivery.sent === 1 ? 'Invitation' : `${delivery.sent} invitations`} sent.` : 'These invitations were already sent.', 'success') }}
+          onSent={(delivery) => { setInviting(null); readSentAgain(); say(inviteSentWords(delivery), refusedIn(delivery) ? 'warning' : 'success') }}
         />
       )}
       {dialog?.kind === 'email' && <ChangeEmailDialog member={dialog.member} onClose={() => setDialog(null)} say={say} />}

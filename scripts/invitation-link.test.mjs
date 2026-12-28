@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { accountKind } from '../web/app/imports/api/common/account-kind.mjs'
-import { INVITATIONS_PATH, invitationSignIn } from '../web/app/imports/api/common/invitation-link.mjs'
+import { INVITATIONS_PATH, invitationLogin, invitationPath, invitationSignIn, isInvitationPath } from '../web/app/imports/api/common/invitation-link.mjs'
 import { loginDestination, recalledLoginReturn, rememberLoginReturn, untilPlaceCanBeChecked } from '../web/app/imports/api/common/login-return.mjs'
 import { INVITED_WELCOME } from '../web/app/imports/ui/common/accountCopy.mjs'
 import { joinedTeamWords } from '../web/app/imports/ui/common/after-reload-message.mjs'
@@ -18,9 +18,15 @@ const MEMBER = accountKind({ userId: 'm', user: { isAnonymous: false } })
 test('the mail leads to the page the routes and the sign-in page know', () => {
   const users = read('server/methods/users.js')
   const mail = users.slice(users.indexOf('async function sendTeamInvitation('), users.indexOf('async function inviteTeam('))
-  assert.ok(mail.includes('${origin}' + INVITATIONS_PATH + '\\n'), 'the link in the mail')
+  assert.ok(mail.includes('${origin}${invitationPath(invitationId)}\\n'), 'the link in the mail: the invitation itself')
+  const id = 'Ab3dEf5hJk7mNp9qR'
+  assert.match(read('imports/ui/SBRoutes.jsx'), /<Route path="\/team\/invitation\/:invitationId" element=\{<TeamInvitation \/>\} \/>/, 'not behind PrivateRoute: signed out it asks to sign in')
+  assert.equal(invitationPath(id), `/team/invitation/${id}`)
+  assert.equal(loginDestination(new URLSearchParams(searchOf(invitationLogin(id)))), invitationPath(id))
+  for (const bad of ['/team/invitation/', `${invitationPath(id)}/`, `${invitationPath(id)}\n`, `/${invitationPath(id)}`, `/x${id}`, '/team/invitation/../../login?to=x', '/team/invitation/Ab3dEf5hJk7mNp9q0', null]) assert.equal(isInvitationPath(bad), false, String(bad))
 })
 
+// (INVITATIONS_PATH: the link in mails sent before an invitation had its own page)
 test('signed out, or as a guest: sign in first, and come back to the invitation', () => {
   for (const kind of [NOBODY, GUEST]) {
     const signIn = invitationSignIn(searchOf(INVITATIONS_PATH), kind)
@@ -166,7 +172,7 @@ test('the pages do it: the team route asks, the sign-in page says what waits, th
   // it names neither the address nor the team, and nothing about an account
   assert.equal(INVITED_WELCOME.lede, 'Sign in to see your invitation.')
   const login = read('imports/ui/pages/Login.jsx')
-  assert.match(login, /query\.get\('to'\) === 'invitations' \? INVITED_WELCOME : greeting/)
+  assert.match(login, /query\.get\('to'\) === 'invitations' \|\| invitationAsked\(query\) \? INVITED_WELCOME : greeting/)
   assert.match(login, /to="\/recover" state=\{\{ back: destination \}\} size="small" data-auth="forgot">Forgot password\?/)
   assert.match(login, /rememberLoginReturn\(localStorage, destination, Date\.now\(\), em\)/)
   assert.match(login, /rememberLoginReturn\(globalThis\.localStorage, '\/', Date\.now\(\)\)\n\s+history\(destination\)/)

@@ -24,6 +24,7 @@ import { providersKnown } from '../../api/client/social-signin'
 import { useSso } from '../sso/sso'
 import { SsoForAddress, SsoSignIn } from '../sso/sso-sign-in'
 import { loginReturn } from '../components/billing/pay/pay-url.mjs'
+import { invitationAsked } from '../../api/common/invitation-link.mjs'
 import { INVITED_WELCOME, loginWelcome, rememberSignedIn, signedInBefore } from '../common/accountCopy.mjs'
 import { connectLoginWelcome } from '../../api/common/oauth-connect-copy.mjs'
 import PasskeySignIn from '../passkeys/PasskeySignIn'
@@ -77,7 +78,7 @@ export default function Login() {
   // Opened from an MCP app's consent page (?oauth=<request id>): say what is being connected, "Connect Slatebox to
   // Claude" (the app's own name, from the request), instead of a plain welcome.
   const connecting = useConnectingApp(query.get('oauth'))
-  const invited = query.get('to') === 'invitations' ? INVITED_WELCOME : greeting
+  const invited = query.get('to') === 'invitations' || invitationAsked(query) ? INVITED_WELCOME : greeting
   const welcome = connecting ? connectLoginWelcome(connecting) : invited
   const sso = useSso()
   // No field takes focus on load on a touch device: a focused webauthn field raised iOS's passkey

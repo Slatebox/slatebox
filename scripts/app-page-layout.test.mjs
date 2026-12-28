@@ -64,6 +64,7 @@ const LAYOUT = {
   Classes: ['pages/Classes.jsx'],
   // outside the app's frame (client/main.jsx): pads 24px as the main area does, then AppPage
   TeamMoveJoin: ['pages/TeamMoveJoin.jsx'],
+  TeamInvitation: ['pages/TeamInvitation.jsx'],
 }
 
 // Routed pages that are not pages of the app's own: each says why.

@@ -190,3 +190,19 @@ test('the method itself: Slatebox Cloud answers a turned-off address exactly as 
     delete meteor.Meteor.settings.public.edition
   }
 })
+
+test('one refused address no longer stops the list: the others go out, and each refused one is named', async () => {
+  const { run, members, envelopes } = fixture()
+  // the second address is an account's that has a password already: refused, in the words of any refused one
+  const taken = { _id: 'taken', orgId: 'elsewhere', emails: [{ address: 'second@local.invalid', verified: true }], services: { password: { bcrypt: 'x' } } }
+  members.push(taken)
+  const out = await run()
+  assert.equal(out.sent, 1)
+  assert.deepEqual(envelopes, ['first@local.invalid'])
+  assert.deepEqual(out.refused, [`second@local.invalid: ${REFUSED}`])
+  // nothing else left to send: the list is refused as a whole, one address alone in the words of before
+  members.push({ ...taken, _id: 'too', emails: [{ address: 'first@local.invalid', verified: true }] })
+  members.splice(0, members.length, ...members.filter((m) => m.services?.password?.bcrypt))
+  await assert.rejects(run(), (error) => error.code === 'invalid-invitation' && error.message === `first@local.invalid: ${REFUSED} second@local.invalid: ${REFUSED}`)
+  await assert.rejects(run({ invites: [first] }), (error) => error.message === REFUSED)
+})

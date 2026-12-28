@@ -54,7 +54,7 @@ export function placesOf(error) {
 // Every fixed word in the app's routes (client/main.jsx, ui/SBRoutes.jsx; the test holds them equal). Anything else in an
 // address is somebody's: a slate, a person, a key, a name.
 const WORDS = new Set(('account-review admin ai audit branding business c canvas class classes classroom cloud-connect consent copy courses credits '
-  + 'device done draw education email enroll-account feedback growth i infographics install installed installs integrations join learn library link login '
+  + 'device done draw education email enroll-account feedback growth i infographics install installed installs integrations invitation join learn library link login '
   + 'login-link lti map messages mine more new oauth p panel phones pick play present presentations pro profile projects recipes recover registration rejoin '
   + 'reset-password results review s schools settings shared-links sign-in signed-in signup slack slate slates sso start teach team team-move tips trash updates '
   + 'verify verify-email workshops zoom').split(' '))

@@ -32,7 +32,7 @@ export const KNOWN_ROUTES = Object.freeze([
   '/tips/:link', '/login/:email?', '/oauth/consent', '/device', '/team-move/join', '/sso/done', '/lti/done', '/lti/rejoin', '/lti/pick/:launchId',
   '/lti/class/:classId', '/c/*', '/c', '/classes/signed-in', '/schools/sign-in',
   // imports/ui/SBRoutes.jsx
-  '/', '/admin', '/admin/ai', '/admin/audit', '/admin/cloud-connect', '/admin/education', '/admin/email', '/admin/feedback',
+  '/', '/team/invitation/:invitationId', '/admin', '/admin/ai', '/admin/audit', '/admin/cloud-connect', '/admin/education', '/admin/email', '/admin/feedback',
   '/admin/growth', '/admin/installs', '/admin/library', '/admin/library/review/:itemId', '/admin/messages', '/admin/phones',
   '/admin/registration', '/admin/sign-in', '/admin/updates', '/ai/:prompt?', '/business',
   '/canvas/:id?/:nodeId?/:asEmbed?', '/classes', '/classroom', '/courses', '/courses/mine', '/courses/new', '/credits',

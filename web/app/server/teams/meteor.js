@@ -32,6 +32,11 @@ Meteor.methods({
     check(orgId, String)
     return teamsCore.switchTo(this.userId, orgId, { connectionId: this.connection?.id })
   }),
+  // the link in the mail: signed out too (the page then asks to sign in, and comes back)
+  async [names.invitation](invitationId) {
+    check(invitationId, String)
+    return teamsCore.view(this.userId || null, invitationId)
+  },
   [names.accept]: run(function accept(invitationId) {
     check(invitationId, String)
     return teamsCore.accept(this.userId, invitationId)
@@ -52,7 +57,7 @@ Meteor.methods({
   }),
 })
 
-for (const name of [names.switch, names.accept, names.decline, names.leave]) {
+for (const name of [names.switch, names.accept, names.decline, names.leave, names.invitation]) {
   DDPRateLimiter.addRule({ type: 'method', name, connectionId: () => true }, 20, 60000)
 }
 DDPRateLimiter.addRule({ type: 'method', name: 'teams.formerOf', connectionId: () => true }, 30, 60000)

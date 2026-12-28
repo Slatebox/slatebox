@@ -14,7 +14,7 @@
 //   multi() → whether people may be in more than one team (with one team per person, an invitation counts while the
 //            account it is for is in no other team: as view and accept, teams-core.mjs),
 //   renewInvitation(orgId, invitationId, actorId) → { email }   (teams-core renew),
-//   mailInvitation({ to, orgId }),
+//   mailInvitation({ to, orgId, invitationId }),
 //   withdrawInvitation(orgId, invitationId),
 //   resendEnrollment(orgId, userId) (the new address's enrollment mail again),
 //   removeEnrollment(orgId, userId) (its account, which nobody got into, with the team's ordinary removal),
@@ -121,7 +121,7 @@ export function createInvitedRows({ stores, io }) {
     if (!found) throw new RowError()
     if (found.invitation) {
       const { email } = await io.renewInvitation(orgId, rowId, actorId)
-      await io.mailInvitation({ to: email, orgId })
+      await io.mailInvitation({ to: email, orgId, invitationId: rowId })
     } else {
       await io.resendEnrollment(orgId, rowId)
     }

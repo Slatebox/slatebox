@@ -54,6 +54,7 @@ const InstallRecipe = lazy(() => import('./pages/InstallRecipe'))
 const AdminTools = lazy(() => import('./pages/AdminTools'))
 const AdminEducation = lazy(() => import('./pages/admin/AdminEducation'))
 const EducationVerify = lazy(() => import('./pages/EducationVerify'))
+const TeamInvitation = lazy(() => import('./pages/TeamInvitation'))
 const EducatorStart = lazy(() => import('./pages/EducatorStart'))
 const Classroom = lazy(() => import('./pages/Classroom'))
 const AIControl = lazy(() => import('./pages/admin/ai/AIControl'))
@@ -339,6 +340,8 @@ export default function SBRoutes() {
       {/* Google Classroom for teachers: classes in, assignments out, scores back (signed out, it asks to sign in) */}
       <Route path="/classroom" element={<Classroom />} />
       <Route path="/pro" element={<GetPro />} />
+      {/* the link in an invitation's mail: signed out, it asks to sign in and comes back */}
+      <Route path="/team/invitation/:invitationId" element={<TeamInvitation />} />
       <Route path="/business" element={<GetBusiness />} />
       <Route
         path="/team/slates"

@@ -80,6 +80,26 @@ test('the store passes on every function the teams core has', () => {
   assert.deepEqual(missing, [])
 })
 
+test('teams.invitation, as its page calls it: for the invited account, signed out, and a wrong id', async () => {
+  const invitation = (who, id) => meteor.call('teams.invitation', who ? as(who) : {}, id)
+  assert.deepEqual(await invitation('ben', ID), { state: 'yours', who: 'Olga Ortiz', teamName: 'Printers Guild' })
+  assert.equal((await invitation(null, ID)).state, 'sign-in')
+  assert.deepEqual(await invitation('olga', ID), { state: 'other', who: 'Olga Ortiz', teamName: 'Printers Guild', address: 'b•••@work.invalid' })
+  for (const id of ['Zz3dEf5hJk7mNp9qR', 'nope', DORA]) assert.deepEqual(await invitation(null, id), { state: 'gone' }, id)
+})
+
+test('the mail leads to that invitation\'s page, sent the first time and sent again, to the typed address', async (t) => {
+  const mails = []
+  t.mock.method(packages['meteor/email']?.Email || packages.email.Email, 'sendAsync', async (mail) => { mails.push(mail) })
+  await db.teamInvitations.deleteMany({})
+  const out = await answer(meteor.call('users.invite', as('olga'), { orgId: 'P', invites: [{ email: 'ben@home.invalid', firstName: 'Ben', lastName: 'Baker' }] }))
+  assert.equal(out.value?.sent, 1, JSON.stringify(out))
+  const row = await db.teamInvitations.findOne({ userId: 'ben' })
+  await meteor.call('teamInvitations.resend', as('olga'), { invitationId: row._id })
+  assert.deepEqual(mails.map((mail) => mail.to), ['ben@home.invalid', 'ben@home.invalid'])
+  for (const mail of mails) assert.ok(mail.text.includes(`/team/invitation/${row._id}\n`), mail.text)
+})
+
 test('teamInvitations.list, as the team page calls it: both kinds of row, the same shape', async () => {
   const rows = await listed('olga')
   assert.deepEqual(rows, [

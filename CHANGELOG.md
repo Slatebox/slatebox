@@ -35,6 +35,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Questions people send from their phones are no longer part of a signed-off version.** The results stay, as counts, and so does everything
   else a person can read on the slate, a question somebody wrote in too. "Mark as reviewed" says how many are left out before you sign, and so
   does the record. When one of them changes later, the slate counts as changed since the sign-off. Versions signed off before stay as they are.
+- **The link in a team invitation opens that invitation.** Join and Decline stand on one page, after signing in if need be. Signed in with
+  another account, or too late, you read why you can't join with it.
 
 ### Fixed
 
@@ -50,6 +52,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   Now it says that the card was deleted, and opens nothing.
 - **Show more keeps the keyboard in the list of changes.** On a board's Versions › Changes, the keyboard stays where it was while more
   changes load, and Escape closes the window right after.
+- **One address that can't be invited no longer stops the whole list.** The other invitations go out, and the team page names each address
+  that got none, with the reason.
 
 ## [2.88.1] - 2026-12-29
 

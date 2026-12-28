@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { refusedIn, teamMadeNotInvited } from '../web/app/imports/ui/components/teams/create-team-words.mjs'
+import { inviteSentWords, refusedIn, teamMadeNotInvited } from '../web/app/imports/ui/components/teams/create-team-words.mjs'
 import { afterReloadShown, leftTeamWords, sayAfterReload, takeAfterReloadMessage } from '../web/app/imports/ui/common/after-reload-message.mjs'
 
 const read = (file) => readFileSync(new URL(`../web/app/imports/ui/${file}`, import.meta.url), 'utf8')
@@ -41,4 +41,11 @@ test('the form: refused invitations never read as a team that was not made, and 
   assert.match(finalize, /if \(another\) sayAfterReload\(window\.sessionStorage, text, 'warning'\)\n\s+else setGlobalMessage\(\{ visible: true, isSnackBar: true, text, severity: 'warning'/)
   assert.match(finalize, /setWarningText\(`The team could not be made: \$\{err\.reason \|\| err\.message\}`\)/)
   assert.match(read('Main.jsx'), /if \(said\) setGlobalMessage\(\{ visible: true, isSnackBar: true, \.\.\.afterReloadShown\(said\), autoHide: said\.length > 120 \? 20000 : 10000 \}\)/)
+})
+
+test('the team page says how many invitations went out, and names each refused address', () => {
+  assert.equal(inviteSentWords({ sent: 2 }), '2 invitations sent.')
+  assert.equal(inviteSentWords({ sent: 0 }), 'These invitations were already sent.')
+  assert.equal(inviteSentWords({ sent: 1, refused: ['b@x.invalid: one.', 'c@x.invalid: two.'] }), 'Invitation sent. Not sent: b@x.invalid: one. c@x.invalid: two.')
+  assert.equal(inviteSentWords({ sent: 0, refused: ['c@x.invalid: one.'] }), 'Nothing new was sent. c@x.invalid: one.')
 })

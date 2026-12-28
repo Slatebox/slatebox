@@ -490,6 +490,8 @@ const CONSTANTS = {
       accept: 'teams.accept',
       decline: 'teams.decline',
       leave: 'teams.leave',
+      // an invitation's own page: the mail's link, signed in or not (server/teams/teams-core.mjs view)
+      invitation: 'teams.invitation',
       // the team page's rows for everyone invited and not in yet (server/teams/invited-rows.mjs): only what the inviter typed
       sentInvitations: 'teamInvitations.list',
       resendInvitation: 'teamInvitations.resend',

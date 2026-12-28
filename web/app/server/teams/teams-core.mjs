@@ -23,6 +23,7 @@ import {
 import { endRoles } from './end-roles.mjs'
 import { isBeingDeleted, isDeletionUnfinished } from './deleting-mark.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
+import { maskEmail } from '../../imports/api/common/signin-methods.mjs'
 import { confirmedOn } from '../confirm-address/given.mjs'
 
 export const INVITATION_DAYS = 14
@@ -168,6 +169,33 @@ export function createTeamsCore({ stores, io }) {
     return { withdrawn: true }
   }
 
+  /**
+   * What the link in an invitation's mail shows (/team/invitation/<id>), to whoever opens it (userId null: signed out):
+   *   { state: 'yours', who, teamName }           the account it was made for: Join or Decline
+   *   { state: 'sign-in', who, teamName }         signed out, or a guest: sign in, then back here
+   *   { state: 'other', who, teamName, address }  another account: the address it is for, masked (j•••@example.com)
+   *   { state: 'joined', teamName }               the account it was made for is in the team already
+   *   { state: 'gone' }                           none such, answered, taken back, expired, or nobody could take it up now
+   * who: the inviter's name, never their address ('A teammate' without one).
+   */
+  async function view(userId, invitationId) {
+    const gone = { state: 'gone' }
+    const row = typeof invitationId === 'string' && invitationId ? await invitations.findOne({ _id: invitationId }) : null
+    const team = row && (await teamsByIds([row.orgId])).get(row.orgId)
+    if (!team || isBeingDeleted(team, now())) return gone
+    const teamName = team.name || 'a team'
+    const invited = await account(row.userId)
+    const caller = userId === row.userId ? invited : await account(userId)
+    const theirs = Boolean(caller) && caller._id === row.userId
+    if (theirs && isMemberOf(caller, row.orgId)) return { state: 'joined', teamName }
+    if (row.status !== 'pending' || !(row.expiresAt > new Date(now()))) return gone
+    // as accept: turned off in this team, or (one team per person) in another one by now
+    if (!invited || membershipsOf(invited).some((m) => (m.orgId === row.orgId ? m.disabled : !io.multi()))) return gone
+    const who = shownName(row.invitedBy ? await users.findOne({ _id: row.invitedBy }, { projection: { profile: 1 } }) : null) || 'A teammate'
+    if (!caller || caller.isAnonymous) return { state: 'sign-in', who, teamName }
+    return theirs ? { state: 'yours', who, teamName } : { state: 'other', who, teamName, address: maskEmail(row.email) }
+  }
+
   async function openInvitation(userId, invitationId) {
     if (typeof invitationId !== 'string' || !invitationId) throw new TeamError('invitation-gone', INVITATION_GONE)
     // only the account it was made for: never another account, whatever id it names
@@ -266,5 +294,5 @@ export function createTeamsCore({ stores, io }) {
     return { current: (await users.findOne({ _id: userId }, { projection: { orgId: 1 } }))?.orgId || null }
   }
 
-  return { mine, switchTo, invite, renew, withdraw, accept, decline, leave }
+  return { mine, switchTo, invite, renew, withdraw, view, accept, decline, leave }
 }
