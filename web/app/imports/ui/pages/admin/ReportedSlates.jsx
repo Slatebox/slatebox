@@ -75,10 +75,10 @@ function DecideDialog({ one, action, api, onClose, onDone }) {
   }
   const title = restore ? `Restore “${one.name}”?` : action === 'remove' ? `Remove “${one.name}”?` : `Remove “${one.name}” and turn the account off?`
   const text = restore ? (one.hidden === 'removed'
-    ? 'It opens again with its sharing, comments and versions. Pictures and files that only this slate used were deleted when it was removed. Its owner is told.'
+    ? 'It opens again just as it was, with its sharing, comments, versions, pictures and files. Its owner is told.'
     : 'It opens again just as it was, with its sharing, comments and versions. Its owner is told.')
-    : action === 'remove' ? 'It closes for everyone, its owner included, and the pictures and files only it used are deleted now. You can bring the slate back for 30 days, without them.'
-      : 'The slate closes for everyone, the pictures and files only it used are deleted now, and its owner is signed out everywhere and can’t sign in. You can undo the rest for 30 days. Their other slates stay as they are. Apps they connected are disconnected, and stay so.'
+    : action === 'remove' ? 'It closes for everyone, its owner included, and so do the pictures and files only it used. You can bring all of it back for 30 days. Then it is deleted for good.'
+      : 'The slate and the pictures and files only it used close for everyone, and its owner is signed out everywhere and can’t sign in. You can undo this for 30 days. Then the slate is deleted for good. Their other slates stay as they are. Apps they connected are disconnected, and stay so.'
   return (
     <Dialog open onClose={busy ? undefined : onClose} fullWidth maxWidth="xs" aria-labelledby="reported-decide">
       <DialogTitle id="reported-decide" sx={{ overflowWrap: 'anywhere' }}>{title}</DialogTitle>

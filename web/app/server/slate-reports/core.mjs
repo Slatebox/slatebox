@@ -17,8 +17,8 @@
 //   status: 'open'|'resolved', outcome, resolvedAt }. slateReportCases, one a slate (_id: its id):
 //   { shareId, name, ownerId, classId, teacherIds, status: 'open'|'closed', hidden: null|'checking'|'removed', why, urgent,
 //     child, open, firstAt, lastAt, again, automatic, restoredAt, restoredRevision, decision, history, teacher, toldAt (the
-//     administrators' one alert was taken), tellWaits (it waits for the joined message), filesDue (a removed slate's files
-//     are looked at again then) }.
+//     administrators' one alert was taken), tellWaits (it waits for the joined message), filesDue (its files are
+//     looked at then), aside: [{ from, to }] (a removed slate's files, out of reach until it is back or gone: files.mjs) }.
 // slateReportState, two rows written by compare and set (change): 'closes' { rows: who closed a slate by saying a child is
 //   at risk, in the last day }, 'alerts' { sent: when the last single alerts went, joinedAt }.
 import {
@@ -51,8 +51,8 @@ const openToAll = (slate) => Boolean(slate?.options?.isPublic || slate?.options?
  *   takeReport({ userId, address }) → throws when the day's limit is reached; hashes(address) → { addressHash, networkHash }
  *   confirmHarmful({ slate, note }) → whether an automatic check agrees that a public slate is harmful
  *   library.hide({ slateId, shareId, ownerId }) / library.show({ slateId })   what its owner published from it
- *   removeFiles({ slateId, shareId, ownerId }) → the time to look again (ms), or null when nothing is left to do: the stored
- *     files only this slate used, once an administrator removed it
+ *   settleFiles({ slateId, shareId }) → the time to look again (ms), or null when nothing is left to do: the stored files only
+ *     this slate used are out of reach while it is removed, back when it is, and deleted when it is gone (files.mjs)
  *   trashSlate(slate, by)   a teacher's Delete: into the trash, as everywhere else
  *   suspend(userId), reinstate(userId)
  *   tellAdministrators({ slateId, name, reason, child, why, again }) one slate; tellJoined({ total, closed, child }) how many
@@ -66,7 +66,7 @@ export function createSlateReports(deps) {
     reports, cases, state, trash, blocks, newId, now = Date.now, config = DEFAULT_SLATE_REPORTS, on = () => false,
     openSlate, openChecked = async () => null, findSlate, isAdministrator = async () => false, accountsOf, sameTeam = async () => false,
     classOf = async () => null, teaches = async () => false, takeReport = async () => {}, hashes = async () => ({ addressHash: null, networkHash: null }),
-    confirmHarmful = async () => false, library = { hide: async () => {}, show: async () => {} }, removeFiles = async () => null, trashSlate, suspend = async () => false, reinstate = async () => false,
+    confirmHarmful = async () => false, library = { hide: async () => {}, show: async () => {} }, settleFiles = async () => null, trashSlate, suspend = async () => false, reinstate = async () => false,
     tellAdministrators = async () => {}, tellJoined = async () => {}, tellOwner = async () => {}, tellTeachers = async () => {}, canReply = async () => false, picture = async () => null, words = async () => '',
     log = console,
   } = deps
@@ -376,15 +376,18 @@ export function createSlateReports(deps) {
     if (!gone) await quietly('library', () => library.hide({ slateId, shareId: one.shareId, ownerId: one.ownerId }))
     const suspended = action === 'suspend' ? Boolean(await suspend(one.ownerId)) : false
     await close(one, { action, reason, by: principal.userId, suspended, gone }, 'removed', { hidden: gone ? null : 'removed', filesDue: gone ? null : at() })
-    if (!gone) await quietly('files', () => dropFiles({ ...one, hidden: 'removed' }))
+    if (!gone) await quietly('files', () => doFiles(one))
     await quietly('owner', () => tellOwner({ userId: one.ownerId, slateId, name: one.name, kind: suspended ? 'suspended' : 'removed', reason, message: said }))
     return { slateId, action, suspended, gone }
   }
 
-  // The stored files only a removed slate used: at once, and again later for what could not be done now (sweep).
-  async function dropFiles(one) {
-    const next = await removeFiles({ slateId: one._id, shareId: one.shareId, ownerId: one.ownerId })
-    await cases.updateOne({ _id: one._id, hidden: 'removed' }, { $set: { filesDue: next ? new Date(next) : null } })
+  // The stored files only a removed slate used: at once, and again later for what could not be done now (sweep). due: the
+  // time this is for; one written meanwhile (another decision, the slate gone) stays, and is done next.
+  async function doFiles({ _id }) {
+    const one = await cases.findOne({ _id }, { projection: { shareId: 1, filesDue: 1 } })
+    if (!one?.filesDue) return
+    const next = await settleFiles({ slateId: _id, shareId: one.shareId })
+    await cases.updateOne({ _id, filesDue: one.filesDue }, { $set: { filesDue: next ? new Date(next) : null } })
   }
 
   async function maySuspend(principal, one) {
@@ -402,7 +405,8 @@ export function createSlateReports(deps) {
     const slate = back?.restored || !one.hidden ? await findSlate(one._id) : null
     const reinstated = turnOn && one.decision?.action === 'suspend' ? Boolean(await reinstate(one.ownerId)) : false
     await close(one, { action: 'restore', by: principal.userId, ...(reinstated && { reinstated }), ...(back?.gone && { gone: true }) }, 'restored',
-      { hidden: null, filesDue: null, restoredAt: at(), restoredRevision: revisionOf(slate) })
+      { hidden: null, filesDue: one.hidden === 'removed' ? at() : null, restoredAt: at(), restoredRevision: revisionOf(slate) })
+    if (one.hidden === 'removed') await quietly('files', () => doFiles(one))
     // an owner who was never told anything is not told that nothing happened
     if (back?.restored) await quietly('owner', () => tellOwner({ userId: one.ownerId, slateId: one._id, name: one.name, kind: 'restored', wasRemoved: one.hidden === 'removed' }))
     return { slateId: one._id, action: 'restore', restored: Boolean(back?.restored), reinstated, gone: Boolean(back?.gone), trashed: Boolean(back?.trashed) }
@@ -488,10 +492,10 @@ export function createSlateReports(deps) {
       await close(one, { action: 'gone', by: null }, 'gone', { hidden: null })
       ended += 1
     }
-    for (const one of await cases.find({ hidden: 'removed', filesDue: { $lte: at() } }, { sort: { filesDue: 1 }, limit }).toArray()) await quietly('files', () => dropFiles(one))
+    for (const one of await cases.find({ filesDue: { $lte: at() } }, { sort: { filesDue: 1 }, limit }).toArray()) await quietly('files', () => doFiles(one))
     await change('closes', ({ rows = [] }) => (rows.some((one) => one.at <= now() - DAY) ? { rows: rows.filter((one) => one.at > now() - DAY) } : null))
     const gone = await reports.deleteMany({ status: 'resolved', resolvedAt: { $lt: before } })
-    const decided = await cases.deleteMany({ status: 'closed', lastAt: { $lt: before } })
+    const decided = await cases.deleteMany({ status: 'closed', lastAt: { $lt: before }, 'aside.0': { $exists: false } })
     return { ended, reports: gone?.deletedCount || 0, cases: decided?.deletedCount || 0 }
   }
 
@@ -501,10 +505,10 @@ export function createSlateReports(deps) {
    */
   async function slatesGone(ids) {
     const list = Array.isArray(ids) ? ids.filter(isId) : []
-    const rows = list.length ? await cases.find({ _id: { $in: list } }, { projection: { _id: 1, ownerId: 1 } }).toArray() : []
+    const rows = list.length ? await cases.find({ _id: { $in: list } }, { projection: { _id: 1, ownerId: 1, aside: 1 } }).toArray() : []
     if (!rows.length) return 0
     const accounts = await accountsOf(rows.map((one) => one.ownerId))
-    for (const one of rows) await cases.updateOne({ _id: one._id }, { $set: { name: GONE_NAME, shareId: null, ...(one.ownerId && !accounts.has(one.ownerId) && { ownerId: null }) } })
+    for (const one of rows) await cases.updateOne({ _id: one._id }, { $set: { name: GONE_NAME, shareId: null, ...(one.aside?.length && { filesDue: at() }), ...(one.ownerId && !accounts.has(one.ownerId) && { ownerId: null }) } })
     return rows.length
   }
 

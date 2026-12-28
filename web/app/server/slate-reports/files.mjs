@@ -1,5 +1,7 @@
-// The stored files that only a removed slate used (docs/slate-reports.md): gone at once when an administrator decides
-// Remove, so their own addresses answer nothing any more. While a slate is only closed nothing here runs. No Meteor.
+// The stored files that only a removed slate used (docs/slate-reports.md): out of reach at once when an administrator decides
+// Remove, so their own addresses answer nothing any more, and deleted when the slate is (30 days later, or with its owner's
+// account). Restored before that, the slate has them again at the same addresses. While a slate is only closed nothing here
+// runs. No Meteor.
 //
 // Which files: what the slate, its versions, what waits on it, its chat, its presentations and what was hidden with it in
 // the library name (common/upload-removal.mjs uploadKeysIn), the picture its link showed (options.staticImage) and its
@@ -32,10 +34,34 @@ export function ownDocuments({ slateId, shareId, items = [] }) {
 
 /**
  * deps: collection(name) → a raw collection; checked(slateId) → its row in the trash's store, or null;
- *   removeNow(keys, { except(name, doc), also }) → { removed, kept, waiting } (common/upload-removal.mjs);
- *   base() → the file store's address; keyOf(url) → the key of a stored file's address, or null; now
+ *   removeNow(keys, { except(name, doc), also, take(key) }) → { removed, kept, waiting } (common/upload-removal.mjs);
+ *   move(from, to) → whether there was such a file (common/set-aside.js); remove(key); uncache(keys): the CDN forgets them;
+ *   newKey(key) → a random name for a file set aside; base() → the file store's address; keyOf(url) → the key of a stored
+ *   file's address, or null; now
+ * What was set aside stands on the slate's case, `aside: [{ from, to }]`, written before a file is moved.
  */
-export function createSlateFiles({ collection, checked, removeNow, base, keyOf, now = Date.now }) {
+export function createSlateFiles({ collection, checked, removeNow, move, remove, uncache = async () => {}, newKey, base, keyOf, now = Date.now }) {
+  const cases = () => collection('slateReportCases')
+  const asideOf = async (slateId) => (await cases().findOne({ _id: slateId }, { projection: { aside: 1 } }))?.aside || []
+  const isRemoved = async (slateId) => (await checked(slateId))?.checking?.state === 'removed'
+  const isThere = async (slateId) => Boolean(await collection('slates').findOne({ _id: slateId }, { projection: { _id: 1 } }) || await collection('slateTrash').findOne({ _id: slateId }, { projection: { _id: 1 } }))
+
+  // The slate is back, or gone for good: its files are too. One after another, each off the list once it is done.
+  async function settle(slateId) {
+    const back = await isThere(slateId)
+    const returned = []
+    try {
+      for (const { from, to } of await asideOf(slateId)) {
+        if (back) { if (await move(to, from)) returned.push(from) } else await remove(to)
+        await cases().updateOne({ _id: slateId }, { $pull: { aside: { to } } })
+      }
+    } finally {
+      // (a cache may hold the answer that nothing is there)
+      if (returned.length) await uncache(returned)
+    }
+    return null
+  }
+
   // The picture the slate's link showed, when it is this slate's own: the name the server gave it, and no other slate shows it.
   async function preview(slate) {
     const url = slate?.options?.staticImage
@@ -45,8 +71,14 @@ export function createSlateFiles({ collection, checked, removeNow, base, keyOf, 
     return await collection('slates').findOne({ 'options.id': id, 'options.staticImage': url }, { projection: { _id: 1 } }) ? null : key
   }
 
-  /** → when to look again (ms), or null: nothing is left to do, or the slate is not a removed one any more. */
-  return async function removeFiles({ slateId, shareId }) {
+  /** Set the files of a removed slate aside, bring back those of a restored one, delete those of one that is gone. → when to look again (ms), or null: nothing is left to do. */
+  return async function settleFiles({ slateId, shareId }) {
+    const next = await setAside({ slateId, shareId })
+    // restored, or deleted for good, before this or while it ran
+    return await isRemoved(slateId) ? next : settle(slateId)
+  }
+
+  async function setAside({ slateId, shareId }) {
     const row = await checked(slateId)
     if (row?.checking?.state !== 'removed') return null
     const items = (await collection('libraryItems').find({ hiddenBySlate: slateId }, { projection: { _id: 1 } }).toArray()).map((one) => one._id)
@@ -68,13 +100,19 @@ export function createSlateFiles({ collection, checked, removeNow, base, keyOf, 
     }
     if (!keys.size && !also.length) return null
     // restored while this read: its files stay
-    if ((await checked(slateId))?.checking?.state !== 'removed') return null
+    if (!(await isRemoved(slateId))) return null
     const except = (name, doc) => own.some((one) => one.collection === name && fits(doc, one.selector))
-    const done = await removeNow([...keys], { except, also })
+    const before = new Map((await asideOf(slateId)).map(({ from, to }) => [from, to]))
+    const take = async (key) => {
+      let to = before.get(key)
+      if (!to) {
+        to = newKey(key)
+        await cases().updateOne({ _id: slateId }, { $push: { aside: { from: key, to } } })
+      }
+      return move(key, to)
+    }
+    const done = await removeNow([...keys], { except, also, take })
     if (done.waiting) return now() + AGAIN_FAILED_MS
-    // what is gone is not named as a picture to show: brought back, the slate's link has the plain card until its next picture
-    if (shown) await collection('slateTrash').updateOne({ _id: slateId, checking: { $exists: true } }, { $unset: { 'slate.options.staticImage': '', 'slate.options.staticImageTimestamp': '' } })
-    for (const card of cards) if (also.includes(card.key)) await collection('slatePresentations').updateOne({ _id: card._id, imageUrl: card.url }, { $unset: { imageUrl: '', imageWidth: '', imageHeight: '' } })
     return done.kept ? now() + AGAIN_USED_MS : null
   }
 }

@@ -3,6 +3,7 @@
 import { Buffer } from 'buffer'
 import { Meteor } from 'meteor/meteor'
 import {
+  CopyObjectCommand,
   DeleteObjectCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
@@ -154,6 +155,12 @@ export async function putS3Object({ body, key, contentType, contentDisposition, 
     })
   )
   console.log('uploading s3 success', key)
+}
+
+// A second copy under another key, with the type and headers the first was stored with (common/set-aside.js).
+export async function copyS3Object(from, to) {
+  const Bucket = Meteor.settings.aws.imageBucket
+  await sendS3(new CopyObjectCommand({ Bucket, Key: to, CopySource: `${Bucket}/${from.split('/').map(encodeURIComponent).join('/')}` }))
 }
 
 export async function deleteS3Object(key) {

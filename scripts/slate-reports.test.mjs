@@ -71,7 +71,7 @@ function world({ on = true, config = {}, harmful = false } = {}) {
     trashSlate: (slate, by) => trash.put(slate, { by }),
     suspend: async (id) => { told.suspended.push(id); await users.updateOne({ _id: id }, { $set: { isDisabled: true, disabledBy: 'moderation' } }); return true },
     reinstate: async (id) => { await users.updateOne({ _id: id }, { $unset: { isDisabled: '', disabledBy: '' } }); return true },
-    removeFiles: async (input) => { told.files.push(input.slateId); if (failing.files instanceof Error) throw failing.files; return failing.files },
+    settleFiles: async (input) => { told.files.push(input.slateId); if (failing.files instanceof Error) throw failing.files; return failing.files },
     tellAdministrators: async (row) => { if (failing.administrators) throw new Error('no mail'); told.administrators.push(row) },
     tellJoined: async (row) => { if (failing.joined) throw new Error('no mail'); told.joined.push(row) }, tellOwner: async (row) => told.owner.push(row), tellTeachers: async (row) => told.teachers.push(row),
     picture: async () => '<svg/>', words: slateWords, log: { error() {} },
@@ -590,7 +590,7 @@ test('more reported slates than a page holds: what puts a child at risk is still
   assert.deepEqual(list.cases.slice(0, 3).map((one) => one.slateId), ['o3', 'o1', 'o2'])
 })
 
-test('Remove deletes the files only that slate used, at once; while it is only closed they stay; what failed is tried again', async () => {
+test('Remove closes the files only that slate used, at once; while it is only closed they stay; what failed is tried again', async () => {
   const w = world()
   await w.send('a', child)
   await w.service.sweep()
@@ -610,15 +610,34 @@ test('Remove deletes the files only that slate used, at once; while it is only c
   await w.service.sweep()
   await w.service.sweep()
   assert.equal(w.told.files.length, 4, 'and not again once nothing is left')
-  // restored: nothing of it is looked for again
+  // restored: its files come back at once, and nothing of it is looked for again
   const v = world()
   await v.send('a')
   v.failing.files = T0
   await v.service.decide(v.who('admin'), { slateId: 's1', action: 'remove', reason: 'scam' })
   await v.service.decide(v.who('admin'), { slateId: 's1', action: 'restore' })
   assert.equal(v.told.owner.at(-1).wasRemoved, true)
+  assert.deepEqual(v.told.files, ['s1', 's1'])
+  v.failing.files = null
   await v.service.sweep()
-  assert.deepEqual(v.told.files, ['s1'])
+  await v.service.sweep()
+  assert.equal(v.told.files.length, 3)
+  // gone for good with files set aside: they are looked at once more, and the case stays until they are gone
+  const u = world()
+  await u.send('a')
+  await u.service.decide(u.who('admin'), { slateId: 's1', action: 'remove', reason: 'scam' })
+  await u.cases.updateOne({ _id: 's1' }, { $set: { aside: [{ from: 'x.png', to: 'held/x.png' }] } })
+  await u.service.slatesGone(['s1'])
+  u.later(400)
+  u.failing.files = new Error('the store is down')
+  await u.service.sweep()
+  assert.ok(await u.cases.findOne({ _id: 's1' }))
+  u.failing.files = null
+  await u.service.sweep()
+  assert.deepEqual(u.told.files, ['s1', 's1', 's1'])
+  await u.cases.updateOne({ _id: 's1' }, { $set: { aside: [] } })
+  await u.service.sweep()
+  assert.equal(await u.cases.findOne({ _id: 's1' }), null)
 })
 
 test('a removed slate’s address says nothing, whoever could open it; a closed one’s says so only to them', async () => {

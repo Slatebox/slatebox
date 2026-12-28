@@ -24,7 +24,9 @@ import { drawnSlate } from '../actions/slate-view.mjs'
 import { audit } from '../audit/recorder.mjs'
 import { blocks } from '../blocks/meteor'
 import { openSlateRole } from '../common/slate-open-role.mjs'
-import { storedFileBase, storedFileKey } from '../common/fileStore'
+import { deleteStoredFile, storedFileBase, storedFileKey } from '../common/fileStore'
+import { moveStoredFile } from '../common/set-aside'
+import { heldKey } from '../common/stored-file-headers.mjs'
 import { slateSvgInTime } from '../common/slate-export.mjs'
 import { pictureBounds } from '../common/slate-export-svg.mjs'
 import { PUBLIC_MAIL_PROVIDERS } from '../education/domains.mjs'
@@ -183,7 +185,10 @@ const library = {
 }
 
 // What a removed slate alone used in the file store (files.mjs). A server without the file keys index yet waits and tries again.
-const removeFiles = createSlateFiles({ collection: raw, checked: trash.checked, removeNow: uploadRemoval.removeNow, base: storedFileBase, keyOf: storedFileKey })
+const settleFiles = createSlateFiles({
+  collection: raw, checked: trash.checked, removeNow: uploadRemoval.removeNow, uncache: uploadRemoval.uncache, move: moveStoredFile, remove: deleteStoredFile,
+  newKey: (key) => heldKey(key, Random.id(32)), base: storedFileBase, keyOf: storedFileKey,
+})
 
 const credentials = { apiTokens: SlateApiTokens, loginLinks: LoginLinks, apiLinks: APILinks, passkeys: Passkeys }
 async function suspend(userId) {
@@ -245,7 +250,7 @@ export const slateReports = createSlateReports({
   openSlate: (principal, input) => opens(slateOpenStores, principal, input), openChecked,
   findSlate: (slateId) => Slates.rawCollection().findOne({ _id: slateId }),
   isAdministrator: isLibraryReviewer, accountsOf, sameTeam, classOf, teaches: (userId, classId) => staffReach.teaches(userId, classId),
-  takeReport: (who) => publicCourseCaps.takeReport(who), hashes, confirmHarmful, library, removeFiles, suspend, reinstate, picture, words,
+  takeReport: (who) => publicCourseCaps.takeReport(who), hashes, confirmHarmful, library, settleFiles, suspend, reinstate, picture, words,
   async trashSlate(slate, by) {
     const row = await trash.put(slate, { by })
     if (row) await audit.record({ action: 'slate.deleted', target: { type: 'slate', id: slate.shareId || slate._id, name: row.name }, slateId: slate.shareId || slate._id, ...(slate.orgId && { orgId: slate.orgId }) })

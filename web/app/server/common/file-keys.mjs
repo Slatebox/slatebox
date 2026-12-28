@@ -42,6 +42,7 @@ export const NOT_REFERENCES = new Set([
   'aiAudit', 'audit', 'aiControlAudit', 'cachedImages', 'nounProjectResults', 'nounProjectResultsMetaData',
   'startupLeases', // start-up and singleton leases
   'photoLinks', 'photoLinkCounts', // links people add photos through, and their limits (the photos waiting are in linkPhotos, which is read)
+  'slateReportCases', // decisions about reported slates; they name the files set aside for one, until they go or come back
   'endedConnections', // apps whose connection is over, by id, until what they left is forgotten (server/connections)
   // Delivery channels, not places a picture is kept (2026-12-14: the backfill read all 818k + 150k of them on PROD).
   // collaboration holds a slate's live edits; a canvas reads only those dated after its own last save

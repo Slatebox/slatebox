@@ -35,7 +35,7 @@ Closed, the slate opens for nobody: not the page, an embed, a drawing of it, a d
 API, an agent or the library. Its owner and whoever could open it see "This slate is being checked." Nothing is deleted.
 
 **Pictures and files on it still open at their own address while it is only closed.** Someone who saved that long address before,
-or a page that shows the picture from there, still gets it. They are deleted when an administrator chooses Remove.
+or a page that shows the picture from there, still gets it. They close when an administrator chooses Remove.
 
 ## For administrators
 
@@ -46,7 +46,7 @@ its own heading. Then:
 | Choice | What it does |
 | --- | --- |
 | **Restore**, or **Nothing wrong** | It opens again just as it was, with its sharing, comments and versions |
-| **Remove** | It stays closed, its owner reads the reason you chose, and the pictures and files only this slate used are deleted at once. You can bring the slate back for 30 days, without those pictures |
+| **Remove** | It stays closed, its owner reads the reason you chose, and the pictures and files only this slate used stop opening at once. You can bring the slate back for 30 days, with all of them. Then it is deleted for good |
 | **Remove and suspend the account** | The owner is signed out everywhere and can't sign in. Restore can undo both, but apps they connected are disconnected and stay so. Never a student or an administrator |
 
 You get a notification and an email at once for harm, for anything sexual, and whenever a slate closes: one for a slate until
@@ -55,12 +55,15 @@ many more slates wait. Everything else comes in one email a day. The queue has e
 people while somebody says a child is at risk, closed, urgent, reported again after a restore, the rest. Nothing is sent to
 Slatebox from a self-hosted server.
 
-### What Remove deletes, and what it can't
+### What Remove closes, and what it can't
 
 At once: uploads, pictures an agent made, files on the slate, its versions, its suggestions, its presentations and what was hidden with
-it in the library, the picture its link showed, and its presentations' share pictures. A file that something else uses is kept:
-another slate, a copy somebody made, a library item somebody else has. It is looked at again once a day until the slate is
-deleted for good. If the file store fails, it is tried again every hour.
+it in the library, the picture its link showed, and its presentations' share pictures. Each file is set aside under a random name
+that nobody is told, so its own address answers nothing. Restore puts it back at the same address. When the slate is deleted for
+good, after 30 days or with its owner's account, the files are deleted within the hour.
+
+A file that something else uses is kept where it is: another slate, a copy somebody made, a library item somebody else has. It is
+looked at again once a day until the slate is deleted for good. If the file store fails, it is tried again every hour.
 
 Not reached: a copy somebody saved, or another service that keeps a preview it fetched; an old picture of the slate that nothing
 names any more; and uploads from before 2026 that kept their original file name. A cache in front of the file store may serve
