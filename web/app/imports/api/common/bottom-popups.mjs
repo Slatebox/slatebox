@@ -29,6 +29,9 @@
  *   barInUse  the bar of what is selected, on a phone, where a card in the corner would lie over it: something on a page of a
  *             design, and anything on a phone held on its side (StyleBar.jsx). It draws nothing here either. The cookie notice
  *             doesn't wait for it (BESIDE)
+ *   suggestion a phone's bar in which an agent's waiting changes are kept or discarded (KeepBar.jsx): it asks something about
+ *             the slate itself, so what only tells or offers waits. The cookie notice (its own strip) and the Made with mark
+ *             (under it) stay beside it (BESIDE)
  *   saveCard  a guest's growth card in the canvas's corner dock (save your work, keep what you made, make it your own,
  *             worked together, bring a teammate: corner-dock.mjs GROWTH_CARDS). Never on arrival, only once they have done
  *             something, so it goes before a cookie notice nobody pressed: behind it, a guest who left the notice alone was never asked
@@ -43,11 +46,11 @@
  *   madeWith  the "Made with Slatebox · Make your own" mark (MadeWithSlatebox.jsx): the quietest, and the bar says the
  *             same thing
  */
-export const BOTTOM_POPUPS = Object.freeze(['stopped', 'feedback', 'release', 'inHand', 'photos', 'sizes', 'typed', 'agentMove', 'proOffer', 'barInUse', 'saveCard', 'cookie', 'archBar', 'madeWith'])
+export const BOTTOM_POPUPS = Object.freeze(['stopped', 'feedback', 'release', 'inHand', 'photos', 'sizes', 'typed', 'agentMove', 'proOffer', 'barInUse', 'suggestion', 'saveCard', 'cookie', 'archBar', 'madeWith'])
 
 // The cookie notice has a strip of its own under the canvas and never lies over a bar in it. Taken away for the bar, it gave the
 // strip back: the canvas grew at each press on something, under the finger.
-const BESIDE = Object.freeze({ cookie: 'barInUse' })
+const BESIDE = Object.freeze({ cookie: ['barInUse', 'suggestion'], madeWith: ['suggestion'] })
 
 /** The popup whose turn it is among those that want one (any list or Set of names), or null. Unknown names never win. */
 export function bottomTurn(wanting) {
@@ -59,7 +62,7 @@ export function bottomTurn(wanting) {
 export function mayShow(kind, wanting) {
   if (!BOTTOM_POPUPS.includes(kind)) return true
   const up = new Set(wanting || [])
-  up.delete(BESIDE[kind])
+  for (const beside of BESIDE[kind] ?? []) up.delete(beside)
   up.add(kind)
   return bottomTurn(up) === kind
 }

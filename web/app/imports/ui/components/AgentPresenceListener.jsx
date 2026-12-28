@@ -39,6 +39,8 @@ import { nextStep, sendEdit } from '../../api/client/photoSteps.mjs'
 import held from '../../api/common/design/held.mjs'
 import { showingGhosts, waitingIds, withoutLanded } from '../../api/common/suggestion-ghosts.mjs'
 import useOutsideApps from '../common/useOutsideApps'
+import KeepBar from './suggestions/KeepBar'
+import { boxAround, changeView } from '../../api/common/keep-bar.mjs'
 
 // The roster's shared atoms and colours live in agentPresenceAtoms.mjs (no canvas code), the one copy of each.
 import { agentDetailsClosed } from './presence/agentDetailsFocus.mjs'
@@ -147,6 +149,7 @@ export function revealSuggestion(shareId, actionId) {
 }
 
 const NOT_KEPT = 'slatebox:not-kept'
+const NONE = []
 
 // Edit directly is offered to the person who brought the agent, and to the slate's owner (the server checks again).
 export const mayDirect = (controls, agentId) => Boolean(controls?.owner || (Array.isArray(controls?.mine) && controls.mine.includes(agentId)))
@@ -165,7 +168,8 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
   const ghosts = useRef(null)
   // The suggestions as they were last drawn on the canvas: what its Keep is about.
   const drawn = useRef([])
-  const drawGhosts = (list) => { if (!ghosts.current) return; drawn.current = list; ghosts.current.set(list) }
+  const [onCanvas, setOnCanvas] = useState([]) // the same list, for a phone's bar
+  const drawGhosts = (list) => { if (!ghosts.current) return; drawn.current = list; ghosts.current.set(list); setOnCanvas(list) }
   const latest = useRef({ all, actions })
   latest.current = { all, actions }
   const canAct = useRef(canEdit)
@@ -265,6 +269,7 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
       gone = true
       ghosts.current?.destroy()
       ghosts.current = null
+      setOnCanvas([])
     }
   }, [slate, wantGhosts])
   useEffect(() => {
@@ -298,11 +303,27 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
   useEffect(() => {
     presence.current?.set(pointed(all))
   }, [all])
+  // A phone's bar (KeepBar): all of one agent's waiting changes, as they are drawn, in the order they came, and the way to them.
+  const decideAll = async (decision, { actions: waiting }) => {
+    try {
+      for (const { actionId } of waiting) await decide(slate.shareId, { decision, actionId }, onCanvas)
+    } catch (error) { said(error) }
+  }
+  const showChange = ({ actions: waiting }, foot) => {
+    const engine = engineOf(slate), box = engine?.canvas?.viewbox?.(), rect = engine?.element?.getBoundingClientRect?.()
+    if (!ghosts.current || !box || !rect || !(rect.width > 0) || !(box.width > 0)) return
+    const its = boxAround(ghosts.current.shown().filter(({ actionId }) => waiting.some((action) => action.actionId === actionId)).map((one) => one.box))
+    const next = changeView(its, { x: box.x, y: box.y, width: box.width, height: box.height, zoom: rect.width / box.width }, { foot })
+    if (!next) return
+    engine.canvas.viewbox(next.x, next.y, next.width, next.height)
+    engine.frameViewChanged?.()
+  }
   const over = () => { setTold(''); setLeftOut([]) }
   // (over the agent's panel, whose Keep all this may be about: it can be pressed there, and the press that closes the panel leaves it)
   const css = useMemo(() => wholePageCss(actions), [actions])
   return <>
     {css && <style data-whole-page-suggestions="">{css}</style>}
+    <KeepBar element={engineOf(slate)?.element ?? null} actions={canEdit ? onCanvas : NONE} decide={decideAll} show={showChange} />
     <Portal><Snackbar open={Boolean(told)} autoHideDuration={leftOut.length ? 12000 : 5000} message={told}
       onClose={(_, reason) => { if (reason !== 'clickaway') over() }}
       action={leftOut.length ? <Button color="inherit" size="small" data-agent-words-use="" onClick={() => { const put = putAgentWords(slate?.shareId, leftOut); over(); if (!put) setTold(NOTE_NOT_THERE) }}>Use the agent’s words</Button> : null} /></Portal>

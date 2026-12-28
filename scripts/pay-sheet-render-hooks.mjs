@@ -134,6 +134,8 @@ registerHooks({
       const real = JSON.stringify(url.slice(0, -MUI_WRAP.length))
       return { format: 'module', source: `export * from ${real}; import m from ${real}; export default (m && m.__esModule && 'default' in m ? m.default : m);`, shortCircuit: true }
     }
+    // a part's own style sheet: there is nothing to draw it with here
+    if (appFile(url) && url.endsWith('.css')) return { format: 'module', source: '', shortCircuit: true }
     if (appFile(url) && /\.(jsx|js)$/.test(url)) {
       const filename = fileURLToPath(url)
       const { code } = babel.transformSync(readFileSync(filename, 'utf8'), {

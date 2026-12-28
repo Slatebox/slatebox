@@ -28,6 +28,7 @@ export const OVER = Object.freeze({
   check: '[data-check-bar]',
   question: '[data-question-strip]',
   bars: '[data-facilitation-bars] > *',
+  madeWith: '[data-made-with-chip]',
 })
 /** The selector of these parts. */
 export const over = (...names) => names.map((name) => OVER[name]).join(', ')
@@ -61,12 +62,15 @@ const listeners = new Set()
 const tell = () => { for (const listener of [...listeners]) listener() }
 
 export const canvasReserve = {
-  /** Register an element docked over the canvas; returns its release. */
-  add(element) {
+  /**
+   * Register an element docked over the canvas; returns its release. quiet: it comes and goes by itself, so the next fit
+   * keeps clear of it and nothing is fitted again because of it.
+   */
+  add(element, { quiet = false } = {}) {
     if (!element) return () => {}
     docked.add(element)
-    tell()
-    return () => { if (docked.delete(element)) tell() }
+    if (!quiet) tell()
+    return () => { if (docked.delete(element) && !quiet) tell() }
   },
   /** The docked elements' boxes on screen (those shown). */
   boxes() {

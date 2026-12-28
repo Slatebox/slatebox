@@ -1,0 +1,81 @@
+// The one bar in which an agent's waiting changes are kept or discarded on a phone (KeepBar.jsx): whose turn it is, where
+// the bar stands, and where the canvas looks when the person asks to see the change. No DOM, no engine.
+import { READABLE_ZOOM } from './conversation-preview.mjs'
+
+const waits = (action) => (action?.items ?? []).filter((item) => item.state === 'pending' && !item.card)
+
+/**
+ * The agent whose changes wait longest: { agentId, label, colorIndex, actions, count, sets, more }, or null when none waits.
+ * actions: as published, oldest first. A change outside Slatebox (an item's card) has its own Approve on the canvas and is
+ * not counted. sets: what Keep all also does to the slate's real size; more: how many other agents wait behind this one.
+ */
+export function keepBarAgent(actions) {
+  const waiting = (actions ?? []).filter((action) => waits(action).length > 0)
+  if (!waiting.length) return null
+  const { agentId, colorIndex } = waiting[0]
+  const own = waiting.filter((action) => action.agentId === agentId)
+  return {
+    agentId, colorIndex, actions: own, label: String(own.at(-1).label ?? '').trim() || 'An agent',
+    count: own.reduce((sum, action) => sum + waits(action).length, 0),
+    sets: own.filter((action) => action.alsoSets).at(-1)?.alsoSets ?? '',
+    more: new Set(waiting.map((action) => action.agentId)).size - 1,
+  }
+}
+
+export const EDGE = 12
+const GAP = 8
+/** As wide as one line needs for the name, Show me, Keep all and Discard all. */
+export const ONE_LINE = 410
+
+/** How tall it is: in one line, and with its buttons under the name. */
+const TALL = { line: 52, two: 106 }
+/** From this height down the canvas has room for one line only. */
+const LOW = 300
+
+/**
+ * Where the bar stands on a canvas of width by height, in its px: { left, right, bottom, line }, or null where there is no room
+ * for it (a keyboard is up on a small phone: the canvas's own buttons stay then).
+ * foot: the boxes of what stands along the canvas's lower edge (Undo, the faces, a card); zoom: the zoom bar's, or null.
+ * It lies over none of them. Upright it stands over Undo and the faces, beside the zoom bar's column. Held sideways there is
+ * little height: it is one line, in their own row when it fits between them, else over them.
+ */
+export function keepBarPlace({ width, height, foot = [], zoom = null }) {
+  const beside = zoom ? Math.max(EDGE, width - zoom.left + GAP) : EDGE
+  const line = width >= 600 || (height < LOW && width - beside - EDGE >= ONE_LINE)
+  if (line) {
+    const left = Math.max(EDGE, ...foot.map((box) => box.right + GAP))
+    if (width - beside - left >= ONE_LINE) return { left, right: beside, bottom: EDGE, line }
+  }
+  // (upright the zoom bar is a column the bar stands beside; in a corner of its own it is a row, as Undo is)
+  const column = !zoom || zoom.bottom - zoom.top > zoom.right - zoom.left
+  const right = column ? beside : EDGE
+  const under = [...foot, ...(column ? [] : [zoom])].filter((box) => box.right > EDGE && box.left < width - right)
+  const bottom = Math.round(Math.max(EDGE, ...under.map((box) => height - box.top + GAP)))
+  return height - bottom - (line ? TALL.line : TALL.two) < 4 ? null : { left: EDGE, right, bottom, line }
+}
+
+/**
+ * The view box that shows `box` (slate units) in the part of the canvas the bar leaves free, large enough to read, or null
+ * without either. view: { x, y, width, height, zoom }; foot: px the bar takes from the canvas's lower edge. The person's own
+ * zoom stays when all of it can be seen and read with it.
+ */
+export function changeView(box, view, { foot = 0, margin = 20 } = {}) {
+  if (!box || !view || !(view.width > 0) || !(view.height > 0) || !(view.zoom > 0)) return null
+  const wide = view.width * view.zoom, tall = view.height * view.zoom, free = Math.max(tall - foot, tall * 0.3)
+  const fit = Math.min((wide - margin * 2) / Math.max(box.width, 1), (free - margin * 2) / Math.max(box.height, 1))
+  const zoom = view.zoom >= READABLE_ZOOM && view.zoom <= fit ? view.zoom : Math.max(READABLE_ZOOM / 2, Math.min(1, fit))
+  const room = margin / zoom, seenW = wide / zoom, seenH = free / zoom
+  return {
+    x: box.width + room * 2 <= seenW ? box.x + box.width / 2 - seenW / 2 : box.x - room,
+    y: box.height + room * 2 <= seenH ? box.y + box.height / 2 - seenH / 2 : box.y - room,
+    width: seenW, height: tall / zoom,
+  }
+}
+
+/** The box round these boxes ({ x, y, w, h }), as { x, y, width, height }; null for none. */
+export function boxAround(boxes) {
+  const all = boxes.filter((box) => box && [box.x, box.y, box.w, box.h].every(Number.isFinite))
+  if (!all.length) return null
+  const x = Math.min(...all.map((box) => box.x)), y = Math.min(...all.map((box) => box.y))
+  return { x, y, width: Math.max(...all.map((box) => box.x + box.w)) - x, height: Math.max(...all.map((box) => box.y + box.h)) - y }
+}

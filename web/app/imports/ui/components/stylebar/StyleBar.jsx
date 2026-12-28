@@ -40,10 +40,11 @@ ThingBar.what = 'The bar of a photo or a drawing'
 const FACILITATION_BARS = '[data-facilitation-bars]'
 // What the bar keeps clear of where it can choose: the canvas's own tools, and the buttons of the slate's call.
 const TOOLS = over('undo', 'people', 'zoom', 'dock', 'add', 'call')
-function facilitationRects(root = typeof document === 'undefined' ? null : document) {
+export function facilitationRects(root = typeof document === 'undefined' ? null : document) {
   const host = root?.querySelector?.(FACILITATION_BARS)
   // The photo layer's card (PhotoLayer.jsx): there too on a phone, at the foot on a computer.
-  const cards = root?.querySelectorAll?.('[data-photo-card]') ?? []
+  // and a phone's bar in which an agent's changes are kept or discarded (KeepBar.jsx), at the foot
+  const cards = root?.querySelectorAll?.('[data-photo-card], .sb-keep-bar[data-placed=yes]') ?? []
   // and of a course's strips along the top: the course bar, a check's question and result
   const strips = root?.querySelectorAll?.(LEARN_STRIPS) ?? []
   // and of the words that a board was deleted, with their Undo: on a phone they stand where this bar would

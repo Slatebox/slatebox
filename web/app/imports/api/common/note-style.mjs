@@ -851,8 +851,12 @@ export function placeBar({ frame, bar, canvas, anchorTop = null, keepClear = [] 
     area = { ...area, top: Math.max(area.top, ...hits.filter((c) => !atFoot(c)).map((c) => c.bottom + BAR_GAP - 8)),
       bottom: Math.min(area.bottom, ...hits.filter(atFoot).map((c) => c.top - BAR_GAP + 8)) }
     const next = placeWithin({ frame, bar, canvas: area, anchorTop })
-    // The selection itself is under those bars (or the numbers went wrong): nothing better than where it was.
-    if (!next || !Number.isFinite(next.left) || !Number.isFinite(next.top)) return place
+    if (!next || !Number.isFinite(next.left) || !Number.isFinite(next.top)) {
+      // The selection itself is behind what stands at the foot (a phone's Keep all and Discard all): over that, so that both can be
+      // pressed. Under the bars along the top (or the numbers went wrong) there is nothing better than where it was.
+      const over = { left: place.left, top: area.bottom - 8 - bar.height, below: false }
+      return area.bottom < canvas.bottom && over.top >= area.top + 8 && !clear.some((c) => covers(over, c)) ? over : place
+    }
     place = next
   }
   return place

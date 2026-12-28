@@ -8,6 +8,7 @@ import Button from '@mui/material/Button'
 import Paper from '@mui/material/Paper'
 import Typography from '@mui/material/Typography'
 import { CHECK_INK } from '../ConversationPanel'
+import { useAsksToKeep } from '../suggestions/otherKeep.mjs'
 
 // Beside Keep a plain preview says "Keep it, or say what to change."; over the canvas, with
 // the conversation out of sight, it says what is there instead. Any other line (saving, a teammate's change, the
@@ -25,6 +26,7 @@ export function previewBarReason(reason, writeAgain, example = null) {
 
 /** At the top of the canvas, in the "not kept yet" amber. `actions`: Keep changes and Discard preview (or Move anyway and Cancel). `check`: what to check on a drawing first; `charged`: that showing it was charged. */
 export default function PreviewBar({ reason, actions, example = false, check = '', charged = '', onOpen = null }) {
+  useAsksToKeep()
   return <Paper elevation={3} role="group" aria-label={PREVIEW_BAR.label} data-preview-bar="" data-example={example ? '' : undefined}
     sx={{ position: 'absolute', top: 12, left: '50%', transform: 'translateX(-50%)', zIndex: 6, boxSizing: 'border-box',
       width: 'max-content', maxWidth: 'min(640px, calc(100% - 24px))', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1,

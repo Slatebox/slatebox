@@ -1,0 +1,31 @@
+/* An agent's waiting changes on a phone (KeepBar.jsx). Its colors come from the theme (--sb-*, set on it). */
+.sb-keep-bar { position: absolute; z-index: 5; box-sizing: border-box; max-width: 640px; padding: 4px 8px 8px 12px; border: 1px solid var(--sb-border); border-radius: 18px; background: var(--sb-surface); color: var(--sb-ink); box-shadow: 0 8px 24px rgba(20, 40, 30, 0.18); font: 500 14px/1.35 'Manrope', system-ui, sans-serif; cursor: default; touch-action: manipulation; }
+.sb-keep-bar[data-placed='no'] { visibility: hidden; }
+.sb-keep-bar p { margin: 0; }
+.sb-keep-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sb-keep-who svg { flex: none; }
+.sb-keep-who p { flex: 1; min-width: 0; }
+.sb-keep-who :is(b, span) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-keep-who b { font-weight: 700; }
+.sb-keep-who span { font-size: 12.5px; color: var(--sb-secondary-ink); }
+.sb-keep-sets { padding: 0 0 6px; font-size: 12.5px; color: var(--sb-secondary-ink); }
+.sb-keep-do { display: flex; gap: 6px; }
+.sb-keep-bar button { appearance: none; box-sizing: border-box; min-height: 44px; min-width: 44px; padding: 0 10px; border: 0; border-radius: 22px; background: none; color: inherit; font: 600 14px/1 'Manrope', system-ui, sans-serif; white-space: nowrap; cursor: pointer; }
+.sb-keep-bar button:focus-visible { outline: 2px solid var(--sb-focus); outline-offset: 2px; }
+.sb-keep-bar button[aria-disabled='true'] { opacity: 0.55; cursor: default; }
+.sb-keep-bar .sb-keep-show { flex: none; color: var(--sb-selected-ink); text-decoration: underline; text-underline-offset: 3px; }
+.sb-keep-do button { flex: 1 1 0; }
+.sb-keep-bar .sb-keep-main { background: var(--sb-add); color: var(--sb-add-ink); }
+.sb-keep-bar .sb-keep-other { border: 1px solid var(--sb-edge); }
+/* Held sideways: one line. */
+.sb-keep-bar[data-line] { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; padding: 3px 6px 3px 12px; border-radius: 26px; }
+.sb-keep-bar[data-line] .sb-keep-who { flex: 1 1 0; }
+.sb-keep-bar[data-line] .sb-keep-do button { flex: none; padding: 0 14px; }
+.sb-keep-bar[data-line] .sb-keep-sets { flex: 1 0 100%; order: 3; }
+.sb-keep-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* While the bar asks, the canvas's own Keep all and Discard all are out of the way: never two of them. */
+[data-keep-bar='on'] [data-suggestion-all] { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .sb-keep-bar[data-placed='yes'] { animation: sb-keep-in 140ms ease-out; }
+  @keyframes sb-keep-in { from { opacity: 0; } }
+}
