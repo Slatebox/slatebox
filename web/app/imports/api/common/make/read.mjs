@@ -37,6 +37,10 @@ const OTHER_WORK = /(?<!\p{L})(?:שלח(?:תי|נו)?|לשלוח|أرسل\p{L}*|
 // ("a back to school night flyer", "an open mic poster": these words are part of what it is for)
 const PART_OF_IT = /(?<!\p{L})(?:back[ -]to[ -]school|open (?:house|day|mic|studio|night|evening|doors)|job fair|support group|(?:run|running) club|(?:fun|color|charity|\d+k) run|meet the \p{L}+|(?:end|start) of (?:the )?(?:year|term|season|school)|welcome back|celebration of life)(?!\p{L})/giu
 const NOT_THIS = { menu: /^\s*of\s+(?:options|choices|services|features|ideas)/i, card: /^\s*for\s+each/i, story: /^\s*(?:points?|map)/i, week: /^\s*ahead/i }
+// "how our services talk to each other", "we talk with the parents first": to talk, not a talk
+const TALKS = /^\s*(?:to|with)\s+(?:each|one)[ -]?(?:other|another)(?!\p{L})/iu
+const WHO_TALKS = /(?<!\p{L})(?:they|we|you|i|it|these|those|to|can|will|should|must|not|never|n['’]t|services?|systems?|servers?|apps?|parts?|teams?|tools?|agents?|components?|machines?|people|clients?)\s+$/iu
+const onlyTalks = (words, before, after) => words === 'talk' && (TALKS.test(after) || (/^\s*(?:to|with)(?!\p{L})/iu.test(after) && WHO_TALKS.test(before)))
 const JOINED = /^(?=.*(?:[,&+/]|(?<!\p{L})(?:and|or|plus|also|then|y|und|et)(?!\p{L})))(?:[\s,&+/]|(?:and|or|plus|also|then|an?|the|one|matching|with|y|und|et)(?!\p{L}))*$/iu
 
 /** The rows a sentence asks for, in the order it names them. */
@@ -45,7 +49,7 @@ function kindsIn(text) {
     const { row, words } = NAMES[Number(Object.entries(match.groups).find(([, value]) => value !== undefined)[0].slice(1))]
     const start = match.index, end = start + match[0].length, before = text.slice(0, start), after = text.slice(end)
     const design = row.group === 'designs'
-    const named = !(NOT_THIS[words] ?? NOT_THIS[row.id])?.test(after) && (!design || (follows(after, words) && !(words === 'invite' && /^\s*(?:for|to)\s+(?:review|comment)/i.test(after))))
+    const named = !onlyTalks(words, before, after) && !(NOT_THIS[words] ?? NOT_THIS[row.id])?.test(after) && (!design || (follows(after, words) && !(words === 'invite' && /^\s*(?:for|to)\s+(?:review|comment)/i.test(after))))
     const posts = ['post', 'story', 'ad'].includes(words) && TO_POST.test(after)
     const asked = !design || ((!LOOSE.has(words) || BEFORE_LOOSE.test(before) || posts || (words === 'menu' && PRICED.test(after))) && !OTHER_WORK.test(before.split(posts ? /[.!?\n;,:]/ : /[.!?\n;]/).at(-1).replace(PART_OF_IT, ' ')))
     return { row, start, end, named, asked, design }

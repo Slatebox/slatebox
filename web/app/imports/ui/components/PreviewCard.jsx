@@ -6,6 +6,7 @@ import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import { CHECK_INK } from './ConversationPanel'
 import { listWords } from '../../api/common/chat-words.mjs'
 import { besideWhat } from '../common/beforeAfter.mjs'
+import { shownPaste } from '../../api/common/pasted.mjs'
 
 /** What waits to be kept, in Slatebox's own bubble: its name, one line of what to do, and only what cannot be seen on the slate (children). */
 export default function PreviewCard({ label = 'Review the preview', heading, what = null, line, children = null }) {
@@ -68,7 +69,7 @@ export function PreviewChanges({ draft }) {
       <Typography variant="body2">Removes {draft.removed.length === 1 ? '1 note' : draft.removed.length + ' notes'}:</Typography>
       <ul>{draft.removed.map(r => <li key={r.id}>{r.text}</li>)}</ul>
     </Box>}
-    {draft.files?.some(file => file.used) && <Typography variant="body2" sx={{ mt: .5 }} data-from-files="">From {listWords(draft.files.filter(file => file.used).map(file => file.name))}.</Typography>}
+    {draft.files?.some(file => file.used) && <Typography variant="body2" sx={{ mt: .5 }} data-from-files="">From {listWords(draft.files.filter(file => file.used).map(file => shownPaste(file.name)))}.</Typography>}
     {draft.files?.filter(file => file.say).map(file => <Typography key={file.id} variant="body2" sx={{ mt: .5 }}>{file.say}</Typography>)}
   </>
 }

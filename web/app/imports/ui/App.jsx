@@ -1,5 +1,5 @@
 /* eslint-disable no-underscore-dangle */
-import React, { Suspense, lazy, useEffect, useRef } from 'react'
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useSetAtom } from 'jotai'
@@ -12,6 +12,8 @@ import Main from './Main'
 import { isMobileOrTouchDevice } from './jotai/atoms'
 import InitSubscriptions from './InitSubscriptions'
 import { usePayHostWanted } from './common/payHostWanted'
+import { pasteCutLine } from './common/pasteCut.mjs'
+import { lazyQuiet } from './common/guarded'
 
 // The one pay sheet's host (?pay= links, the return from a payment, the sheet itself, Pro's one note): a chunk of its own,
 // mounted for anyone with a session, or as soon as a surface that opens the sheet has loaded its module
@@ -30,6 +32,18 @@ function PaySheetMount() {
   if (PAY_LINK.test(useLocation().search)) linked.current = true
   if (!someone && !wanted && !linked.current) return null
   return <Suspense fallback={null}><PaySheetHost /></Suspense>
+}
+// No field shortens a paste in silence: whichever one could not hold it all, the page says so (common/pasteCut.mjs).
+const PasteCutNote = lazyQuiet(() => import('./components/PasteCutNote'))
+function PasteCut() {
+  const [cut, setCut] = useState(null)
+  useEffect(() => {
+    // (the last to hear it: a message box that takes a long paste as a file has done so by then)
+    const heard = (event) => { const line = event.defaultPrevented ? '' : pasteCutLine(event.target, event.clipboardData?.getData('text/plain')); if (line) setCut({ line, at: Date.now() }) }
+    window.addEventListener('paste', heard)
+    return () => window.removeEventListener('paste', heard)
+  }, [])
+  return cut && <Suspense fallback={null}><PasteCutNote key={cut.at} line={cut.line} onClose={() => setCut(null)} /></Suspense>
 }
 // import { ThemeProvider } from '@mui/material/styles' // Moved to main.jsx
 // import CssBaseline from '@mui/material/CssBaseline' // Moved to main.jsx
@@ -52,6 +66,7 @@ export default function App() {
         <Main />
         {/* the one pay sheet: renders nothing until a surface opens it (usePaySheet) */}
         <PaySheetMount />
+        <PasteCut />
       </InitSubscriptions>
   )
 }

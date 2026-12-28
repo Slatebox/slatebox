@@ -29,7 +29,7 @@ export function gptImageSize(width = 1024, height = 1024) {
 
 /** The request body for one picture on this connection. quality: one of IMAGE_QUALITIES (GPT Image models only). */
 export function imageRequestBody(connection, { prompt, width = 512, height = 512, quality = null } = {}) {
-  const base = { model: connection.model, prompt: String(prompt).slice(0, 2000), n: 1 }
+  const base = { model: connection.model, prompt: String(prompt).slice(0, isGptImage(connection) ? 8000 : 2000), n: 1 }
   if (isGptImage(connection)) return { ...base, size: gptImageSize(width, height), ...(IMAGE_QUALITIES.includes(quality) && { quality }) }
   const side = nearest(Math.max(width, height))
   return { ...base, size: `${side}x${side}`, response_format: 'b64_json' }

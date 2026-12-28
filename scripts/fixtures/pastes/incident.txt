@@ -1,0 +1,21 @@
+Here is the chat from the night of the double invoices. Draw the timeline from left to right, with the times. Mark what we still don't know in another color, and say who should find out.
+
+02:00 billing-bot: invoice run for December started, 3,200 due
+02:11 alertmanager: invoice-runner exited with code 137 on worker-2
+02:14 Dev: on it. log ends at customer 1,140. looks like out of memory
+02:16 Dev: restarting the run
+02:17 billing-bot: invoice run for December started, 3,200 due
+02:31 billing-bot: invoice run done, 3,200 sent
+02:32 Dev: done, all 3,200 out. going back to bed
+07:48 Lena (support): 14 tickets since 7, all say they got the invoice twice
+07:55 Mara: how many got two?
+08:02 Dev: everyone up to 1,140. the first run had already mailed them. the run only marks them as sent at the very end
+08:05 Lena: two customers say they paid both. Aldergate and one more, I am looking for the name
+08:09 Mara: stop the reminder job, or they get a reminder on top
+08:12 Dev: reminder job is off
+08:20 Mara: do we write to all 1,140 or only to those who asked?
+08:21 Lena: all, please. I can have a text by 9
+09:06 Lena: text is with Mara
+09:15 Mara: approved, send it
+09:31 billing-bot: 1,140 correction emails sent
+09:40 Dev: still don't know why it ran out of memory. it ran fine in November with 3,050

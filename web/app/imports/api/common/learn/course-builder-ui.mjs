@@ -102,13 +102,14 @@ export function urlsIn(text, max = 5) {
   return out
 }
 
-/** What a message shares: the links in it, a long paste (no link, 600 characters or more) as text, and the words left. */
+/** What a message shares: the links in it, a long paste (600 characters or more beside the links) as text, and the words left. */
 export function sharedIn(text) {
   const raw = String(text ?? '')
   const urls = urlsIn(raw)
   const rest = urls.reduce((t, url) => t.split(url).join(' '), raw).replace(/\s+/g, ' ').trim()
-  const paste = !urls.length && raw.trim().length >= 600 ? raw.trim() : ''
-  return { urls, paste, words: paste ? '' : rest }
+  const paste = (urls.length ? rest : raw.trim()).length >= 600 ? raw.trim() : ''
+  // (a course reads five things: the text is one of them)
+  return { urls: paste ? urls.slice(0, 4) : urls, paste, words: paste ? '' : rest }
 }
 
 /** Whether a message asks for a course from resources at all ("turn my post into a course", a link, a paste). */

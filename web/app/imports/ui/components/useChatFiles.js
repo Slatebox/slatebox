@@ -1,21 +1,31 @@
 import { useEffect, useRef, useState } from 'react'
 import { CHAT_FILE_ACCEPT, CHAT_FILE_LIMITS, cannotTake, likelyKind, mayBeTaken } from '../../api/common/chat-files.mjs'
+import { askInPaste, isLongPaste, isPaste, pasteName, pasteTooLong, shownPaste } from '../../api/common/pasted.mjs'
 
 // The files of the next message (the paperclip, a drop on Ask Slatebox, a paste): they go up at once, one chip each, and belong to
 // the message that is sent next. What sends them (api/client/chatFiles.js) is loaded with the first of them.
 const road = () => import('../../api/client/chatFiles.js')
 let last = 0
-const names = (files) => (files.length === 1 ? files[0].name : `${files.length} files`)
+const names = (files) => (files.length === 1 ? shownPaste(files[0].name) : `${files.length} files`)
 /** The names of the files that did not go up, or '': a message waits for them, and is not sent without them. */
 export const notUp = (items) => { const failed = (items ?? []).filter(({ state }) => state === 'failed'); return failed.length ? names(failed) : '' }
-/** What a paste brings as files. Words and a picture of them together (from Word, from a sheet) are words. */
-export const pastedFiles = (event) => { const files = [...(event.clipboardData?.files ?? [])]; return files.length && !event.clipboardData.getData('text/plain').trim() ? files : [] }
+/**
+ * What a paste brings as files. Words and a picture of them together (from Word, from a sheet) are words; many words pasted into
+ * the message box are a file of their own (pasted.mjs), read before it is sent and never cut.
+ */
+export function pastedFiles(event) {
+  const files = [...(event.clipboardData?.files ?? [])], text = event.clipboardData?.getData('text/plain') ?? ''
+  if (!text.trim()) return files
+  if (event.target?.tagName !== 'TEXTAREA' || !isLongPaste(text)) return []
+  // (its words stay with it: what is said of it is read from them)
+  return [Object.assign(new File([text], pasteName(text), { type: 'text/plain' }), { pasted: text })]
+}
 
 /**
  * shareId: the slate, or null before there is one. before(): done before the first of them goes up (a visitor becomes a guest). refuse(file) → why this person may not attach it, or null: asked before anything
  * goes up. onOpen: the paperclip was pressed or a file came (a countdown stops).
  * → { items: [{ key, name, size, kind, picture, share, state: 'going' | 'ready' | 'failed', attachment }], error, accept, add, remove, retry, onOpen, take, receive }
- * take() → the files of the message being sent, and they leave the box: { files: [{ name, kind }], ready: () => Promise<Attachment[]>, missing: () => [the names
+ * take() → the files of the message being sent, and they leave the box: { files: [{ name, kind }], asks: what a paste among them asks for (pasted.mjs) or '', ready: () => Promise<Attachment[]>, missing: () => [the names
  *   of those that did not go up, why one of them can never be taken or ''], back: (to) => void }: with the words again, in the box of `to` (a useChatFiles) where the message was
  *   handed to another page's box (the start page's to the slate's).
  */
@@ -60,7 +70,7 @@ export default function useChatFiles({ shareId = null, refuse = null, onOpen = n
     let why = ''
     const taken = []
     for (const file of files) {
-      const refused = refuse?.(file) ?? (mayBeTaken(file.name) ? null : cannotTake(file.name))
+      const refused = refuse?.(file) ?? (pasteTooLong(file.pasted) || (mayBeTaken(file.name) ? null : cannotTake(file.name)))
       if (refused) { why = refused; continue }
       taken.push(file)
     }
@@ -76,7 +86,7 @@ export default function useChatFiles({ shareId = null, refuse = null, onOpen = n
       last += 1
       const picture = /^image\/(png|jpe?g|gif|webp)$/.test(file.type) ? URL.createObjectURL(file) : null
       if (picture) pictures.current.push(picture)
-      fresh.push({ key: `file-${last}`, file, name: file.name, size: file.size, kind, share: 0, state: 'going', picture })
+      fresh.push({ key: `file-${last}`, file, name: file.name, size: file.size, kind, share: 0, state: 'going', picture, ...(isPaste(file.name) && file.pasted && { pasted: file.pasted }) })
     }
     setError(why)
     if (!fresh.length) return
@@ -111,7 +121,7 @@ export default function useChatFiles({ shareId = null, refuse = null, onOpen = n
     put(now.current.filter((item) => item.state === 'failed'))
     setError('')
     return {
-      files: sent.map(({ name, kind }) => ({ name, kind })), names: names(sent), done: sent.every((item) => item.state === 'ready'),
+      files: sent.map(({ name, kind }) => ({ name, kind })), names: names(sent), asks: sent.map(({ pasted }) => askInPaste(pasted)).find(Boolean) ?? '', done: sent.every((item) => item.state === 'ready'),
       ready: () => Promise.all(parts.map(({ done }) => done)),
       missing: () => [notUp(parts.map(({ item, failed }) => ({ ...item, state: failed ? 'failed' : 'ready' }))), parts.find(({ never }) => never)?.why ?? ''],
       back: (to = null) => (to?.receive ?? receive)(parts),
@@ -120,6 +130,6 @@ export default function useChatFiles({ shareId = null, refuse = null, onOpen = n
   return { items, error, accept: CHAT_FILE_ACCEPT.join(','), add, remove, retry, take, receive, onOpen }
 }
 /** Two lots of files that go with one message. */
-export const joined = (a, b) => (!a || !b ? a || b || null : { files: [...a.files, ...b.files], names: `${a.files.length + b.files.length} files`, done: a.done && b.done,
+export const joined = (a, b) => (!a || !b ? a || b || null : { files: [...a.files, ...b.files], names: `${a.files.length + b.files.length} files`, asks: a.asks || b.asks, done: a.done && b.done,
   ready: async () => [...await a.ready(), ...await b.ready()], back: (to = null) => { b.back(to); a.back(to) },
   missing: () => { const [one, two] = [a.missing(), b.missing()]; return [[one[0], two[0]].filter(Boolean).join(', '), one[1] || two[1]] } })

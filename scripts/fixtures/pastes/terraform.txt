@@ -1,0 +1,48 @@
+terraform {
+  required_providers {
+    aws = { source = "hashicorp/aws" }
+  }
+}
+
+resource "aws_vpc" "main" {
+  cidr_block = "10.20.0.0/16"
+}
+
+resource "aws_subnet" "public" {
+  vpc_id     = aws_vpc.main.id
+  cidr_block = "10.20.1.0/24"
+}
+
+resource "aws_subnet" "private" {
+  vpc_id     = aws_vpc.main.id
+  cidr_block = "10.20.2.0/24"
+}
+
+resource "aws_lb" "front" {
+  name               = "front"
+  load_balancer_type = "application"
+  subnets            = [aws_subnet.public.id]
+}
+
+resource "aws_instance" "app" {
+  count         = 2
+  ami           = var.app_image
+  instance_type = "t3.small"
+  subnet_id     = aws_subnet.private.id
+}
+
+resource "aws_db_instance" "orders" {
+  engine              = "postgres"
+  instance_class      = "db.t3.micro"
+  allocated_storage   = 20
+  multi_az            = false
+  skip_final_snapshot = true
+}
+
+resource "aws_s3_bucket" "receipts" {
+  bucket = "orders-receipts"
+}
+
+resource "aws_sqs_queue" "mail" {
+  name = "mail-out"
+}

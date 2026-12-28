@@ -1,5 +1,6 @@
 // "@Slatebox …" in a comment or chat line asks the Slatebox agent. The request is the line
-// without the mention; null when the line does not mention it or asks nothing.
+// without the mention, whole (what is too long for the agent is said so, never cut: server/actions/comments.mjs); null when
+// the line does not mention it or asks nothing.
 const MENTION = /(^|[\s(])@slatebox\b[:,]?/i
 
 /** What an invited agent is asked at most, in characters: the box holds longer words back (words-limit.mjs). */
@@ -7,7 +8,7 @@ export const AGENT_ASK_MAX = 1000
 
 export function slateboxRequest(text) {
   if (typeof text !== 'string' || !MENTION.test(text)) return null
-  const request = text.replace(MENTION, '$1').replace(/\s+/g, ' ').trim().slice(0, 500)
+  const request = text.replace(MENTION, '$1').replace(/\s+/g, ' ').trim()
   return request.length >= 2 ? request : null
 }
 

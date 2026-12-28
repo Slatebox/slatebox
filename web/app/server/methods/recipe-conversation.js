@@ -9,6 +9,8 @@ import { chatRecipes, recipesOffReply } from '../recipes-chat-hooks.mjs'
 import { asksForRecipe, isRecipeRequest } from '../../imports/api/common/native-canvas-conversation.mjs'
 import { principalFromUser } from '../actions/principal.mjs'
 
+/** What recipes.draft takes (enterprise/server/recipes/actions.mjs). */
+const RECIPE_WORDS = 2000
 const selfHosted = () => Meteor.settings.public?.env === 'selfhost'
 
 Meteor.methods({
@@ -22,12 +24,14 @@ Meteor.methods({
     const named = fromSlate || asksForRecipe(message)
     const cannot = (reply) => (named ? { reply } : { fallback: true })
     if (!this.userId) return cannot('Sign in to build a recipe.')
+    // (a recipe is described in so many characters: more is said, never cut)
+    if (!fromSlate && message.trim().length > RECIPE_WORDS) return cannot(`A recipe is described in up to ${RECIPE_WORDS.toLocaleString('en-US')} characters, and this has ${message.trim().length.toLocaleString('en-US')}. Say in fewer words what it should watch and what it should keep up to date.`)
     const access = await resolvePresentationSlate(shareId, this.userId)
     if (!access?.slateBase || !access.accessLevel) throw new Meteor.Error('unavailable', 'Open a slate you can see.')
     const projectId = access.slateBase.projectId || null
     if (!projectId) {
       if (fromSlate || !chatRecipes()) return cannot(fromSlate ? 'Recipes keep a project\'s slates up to date. Move this slate into a project first, then try again.' : recipesOffReply({ selfHosted: selfHosted() }))
-      return { reply: 'Set it up in a few steps: it goes in a new project, and you see what it makes before anything is saved.', setUp: { words: String(message).slice(0, 2000) } }
+      return { reply: 'Set it up in a few steps: it goes in a new project, and you see what it makes before anything is saved.', setUp: { words: String(message) } }
     }
     const hooks = chatRecipes()
     if (!hooks) return cannot(recipesOffReply({ selfHosted: selfHosted() }))

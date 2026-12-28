@@ -1,0 +1,40 @@
+My coding agent wrote this plan. Turn it into a board the team can go through in five minutes: the steps in order, who has to say yes and before which step, and what could still go wrong. Keep its words short.
+
+PLAN: no customer gets the same invoice email twice (INC-212)
+
+Why it happened: `src/send.mjs` sends every email first and marks invoices as sent only after the last one. The December run died after 1,140 emails with nothing marked, so the restart began again from the top.
+
+The fix: mark each invoice "sending" in the database just before its email goes out, and "sent" just after. A run only picks up invoices still marked "due", so a restart continues where the last run stopped.
+
+The catch: if a run dies between those two marks, we can't tell whether that email went out. The plan is to hold that invoice for a person to check, never to resend it automatically. Emails go one at a time, so each crash holds at most one invoice.
+
+STEPS
+1. Today: Dev tells on-call not to restart a dead run by hand until this is live.
+2. Get the yeses below. I can start building meanwhile, but nothing goes live without them.
+3. Change `src/invoices.mjs` and `src/send.mjs` to mark each invoice before and after its email. The first mark succeeds only if the invoice is still "due", so two runs at once can't both send it.
+4. On any mail error, hold that invoice and stop the run, as today. The next start skips it and continues.
+5. Have `bin/send-invoices.mjs` list held invoices on every run, including one that fails.
+6. Add tests for a crash before an email, a crash just after one, a mail error, and two runs at once. Each must show no invoice emailed twice.
+7. Update the README: how to restart, and how to mark a held invoice "sent" or "due" once checked, with no run active.
+8. Rehearse on a copy of the database with a fake mail server: 3,200 invoices, kill the run partway, restart, count emails per invoice.
+9. By December 30: you review, then Dev backs up the database and deploys. That leaves December 31 spare.
+10. January 1, 02:00: Dev watches the run, then checks the held list and compares the sent count with the number due.
+
+The code, tests and README should take me a few minutes. The schedule depends on the answers, review and deploy.
+
+YES NEEDED FROM MARA (before step 9)
+- In doubtful cases, an invoice arrives late after a check rather than possibly arriving twice.
+
+YES NEEDED FROM DEV
+- Now: the no-restart rule in step 1.
+- Before step 9: nothing else that reads the invoices table breaks on the new "sending" status. I can only see this repo.
+- Before step 9: on-call can look up in the mail provider's log whether an email was accepted, and will own the held list.
+- The deploy by December 30, and someone watching on January 1.
+
+WHAT COULD STILL GO WRONG
+- Someone sets a held invoice back to "due" without checking, or restores an old database backup after a run. Either can cause a second email.
+- The mail provider delivers one accepted message twice. We can't prevent that from here.
+- The billing data holds two invoices for one customer and month. The table allows it, so Dev should check January's rows before the run.
+- During a mail outage, each restart holds one more invoice. Wait for mail to recover before restarting.
+- The month is computed in UTC, but cron normally uses the server's clock. If that clock is ahead of UTC by more than two hours, the 02:00 run would look for December. Dev should confirm the time zone.
+- If we miss December 31, the old code must not run unattended: Dev pauses the cron job and invoices go out late.

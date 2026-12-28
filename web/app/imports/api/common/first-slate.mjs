@@ -68,6 +68,8 @@ const ADD_TEAM = add('Add a team board')
 
 // "Make it yours": each plan's own tasks, shorter, with the part a person swaps selected.
 const ownPlan = (day, steps) => starter('Plan a launch for day ' + day + ': ' + steps, steps, 'brief')
+// The most items of a list a board opens with: it holds 24 cards, and a few more are always added.
+const LIST_MOST = 20
 const cards = (lane, ...labels) => labels.map(label => ({ lane, label }))
 
 /**
@@ -205,6 +207,8 @@ const titled = text => {
   const line = tidy(text).replace(/\s+/g, ' ')
   return line.length > 60 ? line.slice(0, 59).replace(/\s+\S*$/, '') + '…' : line
 }
+/** The name of a slate opened with these words: their first line, in whole words. */
+export const slateNameOf = (text) => titled(String(text ?? '').trim().split('\n')[0])
 const words = text => text.split(/\s+/).filter(Boolean).length
 // Their list: one item a line (bullets or newlines), or items split by commas. A comma line is a list only when it is
 // clearly one (fun 12-14 P1-1: "Explain how k12.io works, read their site" was a board of two cards):
@@ -271,7 +275,9 @@ export function resolveFirstText(input) {
   // Two kinds named at once ("a kanban and a mind map for the launch") is a mix the agent plans, never only the first.
   const kind = mixedKinds(text) ? { id: 'mixed', board: 'slate' } : namedKind(text)
   const items = kind ? headedItems(text) : itemsOf(text)
-  if (kind?.id === 'kanban' && items.length > 1) return { route: 'list', key: 'text.list', title: headingOf(text) || 'Our board', kind: kind.id, board: { kind: 'preset', preset: 'team-board', lanes: FOUR_LANES, cards: cards('todo', ...items.slice(0, 12)) } }
+  // a list longer than a board opens with is the agent's to lay out, whole: no item is left out in silence
+  if (!['slate', 'infographic'].includes(kind?.board) && Math.max(items.length, headedItems(text).length) > LIST_MOST) return { route: 'phrase', key: 'text.phrase', title: titled(text), board: null }
+  if (kind?.id === 'kanban' && items.length > 1) return { route: 'list', key: 'text.list', title: headingOf(text) || 'Our board', kind: kind.id, board: { kind: 'preset', preset: 'team-board', lanes: FOUR_LANES, cards: cards('todo', ...items) } }
   // an infographic (or a comparison) they name is made by the agent from their words, never a board of their commas
   if (kind?.board === 'slate' || kind?.board === 'infographic') return { route: 'named', key: `text.named.${kind.id}`, kind: kind.id, title: titled(text), board: null }
   if (kind?.id === 'retro') return { route: 'keyword', key: 'text.lookback.team', plan: 'lookback.team', job: 'lookback', with: 'team', kind: kind.id, title: titled(text) }
@@ -281,10 +287,10 @@ export function resolveFirstText(input) {
   // board with their items as its cards; any other heading titles the board, and is never one of its cards.
   const headed = headingOf(text) ? headedItems(text) : []
   if (roadmapNamed(text)) {
-    if (headingOf(text) && headed.length > 1) return { route: 'keyword', key: 'text.roadmap', plan: 'roadmap', job: 'plan', with: null, title: headingOf(text), items: headed.slice(0, 12) }
+    if (headingOf(text) && headed.length > 1) return { route: 'keyword', key: 'text.roadmap', plan: 'roadmap', job: 'plan', with: null, title: headingOf(text), items: headed }
   } else if (headingOf(text) && headed.length > 1) {
-    return { route: 'list', key: 'text.list', title: headingOf(text), board: { kind: 'preset', preset: 'team-board', lanes: FOUR_LANES, cards: cards('todo', ...headed.slice(0, 12)) } }
-  } else if (items.length > 1) return { route: 'list', key: 'text.list', title: 'Our board', board: { kind: 'preset', preset: 'team-board', lanes: FOUR_LANES, cards: cards('todo', ...items.slice(0, 12)) } }
+    return { route: 'list', key: 'text.list', title: headingOf(text), board: { kind: 'preset', preset: 'team-board', lanes: FOUR_LANES, cards: cards('todo', ...headed) } }
+  } else if (items.length > 1) return { route: 'list', key: 'text.list', title: 'Our board', board: { kind: 'preset', preset: 'team-board', lanes: FOUR_LANES, cards: cards('todo', ...items) } }
   const found = KEYWORDS.find(([pattern]) => pattern.test(text))
   if (found) {
     const [job, withId] = KEYWORD_JOB[found[1]] ?? found[1].split('.')

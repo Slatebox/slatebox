@@ -7,7 +7,7 @@ import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import CONSTANTS from '../../imports/api/common/constants'
-import { FIRST_SLATE_VERSION, JOBS, jobOpening, firstSlatePlan, firstTextPlan, keywordPlan, validWith, viaOfAnswer } from '../../imports/api/common/first-slate.mjs'
+import { FIRST_SLATE_VERSION, JOBS, jobOpening, firstSlatePlan, firstTextPlan, keywordPlan, slateNameOf, validWith, viaOfAnswer } from '../../imports/api/common/first-slate.mjs'
 import { growthStep } from '../growth/meteor.js'
 import { WELCOME_KEYS } from '../../imports/api/common/first-slate-route.mjs'
 import { textTalk } from '../start/text-talk-meteor'
@@ -105,7 +105,7 @@ Meteor.methods({
     // their words as typed: line breaks kept, control characters dropped ("<" and ">" stay: it is only ever shown as text)
     const brief = (answer.job ? jobOpening(answer.job) : answer.text).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim()
     if (!brief) throw new Meteor.Error('invalid-answer', 'Say what this slate should do, in a few words.')
-    const title = brief.replace(/\s+/g, ' ').slice(0, 60)
+    const title = slateNameOf(brief)
     const content = {
       options: { name: title, creationBrief: brief, startTalk: { brief, state: 'talk', v: 1, ...(answer.via === 'brief' && answer.waits ? { waits: true } : {}) } },
       // empty: what they typed is said in the talk, never drawn on the slate (owner, 2026-12-26)

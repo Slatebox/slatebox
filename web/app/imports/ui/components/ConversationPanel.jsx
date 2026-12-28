@@ -386,7 +386,7 @@ export function ConversationComposer({ shareId, inputRef, value, onChange, onSub
       {(chips || files?.items.length > 0) && <Box role="list" aria-label="Goes with your message" data-composer-chips="" sx={{display:'flex',flexWrap:'wrap',gap:.75,mb:.75,maxHeight:136,overflowY:'auto',
         [under]:{flexWrap:'nowrap',overflowX:'auto',overflowY:'hidden','& > *':{flex:'none',maxWidth:'84%'}}}}>
         {React.Children.toArray(chips).map((chip, index) => <Box role="listitem" key={chip.key ?? index} sx={{minWidth:0,maxWidth:'100%'}}>{chip}</Box>)}
-        {files?.items.length > 0 && <MessageFiles files={files} inputRef={inputRef} />}
+        {files?.items.length > 0 && <MessageFiles files={files} inputRef={inputRef} onWords={words => onChange([(value ?? '').trim(), words].filter(Boolean).join('\n\n'))} />}
       </Box>}
       <InputBase inputRef={inputRef} multiline fullWidth minRows={isShort || isUnder ? 1 : 2} maxRows={isShort ? 2 : 6} value={value} placeholder={placeholder}
         // 16px: an iPhone does not zoom into it

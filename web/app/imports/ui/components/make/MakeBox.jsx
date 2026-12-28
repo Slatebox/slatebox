@@ -34,7 +34,7 @@ export default function MakeBox({ text, onText, row = null, onClear, onSubmit, r
       border: 1, borderColor: 'text.secondary', borderRadius: big ? '28px' : '24px', bgcolor: 'background.paper', cursor: 'text',
       '&:focus-within': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: '-2px' } }}
       onClick={(event) => { if (event.target === event.currentTarget) inputRef.current?.focus() }}>
-      {files?.items.length > 0 && <Box role="list" aria-label="Goes with your message" sx={{ flex: '1 1 100%', display: 'flex', flexWrap: 'wrap', gap: .75, pt: .5, px: .5 }}><MessageFiles files={files} inputRef={inputRef} /></Box>}
+      {files?.items.length > 0 && <Box role="list" aria-label="Goes with your message" sx={{ flex: '1 1 100%', display: 'flex', flexWrap: 'wrap', gap: .75, pt: .5, px: .5 }}><MessageFiles files={files} inputRef={inputRef} onWords={(words) => onText([text.trim(), words].filter(Boolean).join('\n\n'))} /></Box>}
       {files && <Paperclip files={files} sx={{ width: 44, height: 44, flex: 'none', color: 'text.secondary', mr: -.5 }} />}
       {row && <MakeTag art={pictures[row.id]} onClear={onClear}>{row.label}</MakeTag>}
       <InputBase inputRef={inputRef} value={text} autoFocus={focus} multiline maxRows={4} onChange={(event) => onText(event.target.value)}

@@ -39,6 +39,7 @@ import useNextWords from '../useNextWords'
 import BeganTurns, { useBegan } from '../start/BeganTurns'
 import { PANE_WORDS, TALK_KEPT, askedLast, askedWhatYouDo, eitherAnswer, filesAlong, filesSent, fitWhole, keepRows, bringsBack, otherThing, saidLeft, stopsIt, typedAnswer, wholeOf, withLeftOut } from '../../../api/common/ask-pane.mjs'
 import { fileQuestion, placesApart } from '../../../api/common/chat-files.mjs'
+import { askedFirst } from '../../../api/common/pasted.mjs'
 import { drawingReadHere, mayBeDrawingHere } from '../../../api/common/drawings-here.mjs'
 import { loadLibrary } from '../library/libraryBus'
 import { pickBoard, whichBoard } from '../../../api/common/board-pick.mjs'
@@ -1183,7 +1184,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     if (batch && !words) {
       // a file is the answer to a question of Slatebox's that waits; else it is asked what to do with it, here, with no request spent
       if (!askedFiles && !history.at(-1)?.either && /\?\s*$/.test(history.at(-1)?.content || '') && !waits) return submit(PANE_WORDS.hereIs(batch.names), null, { batch })
-      const { ask: question, answers } = fileQuestion(batch.files, { charts: false })
+      const { ask: question, answers } = askedFirst(fileQuestion(batch.files, { charts: false }), batch.asks)
       append({ role: 'user', content: '', files: sent.files }, { role: 'assistant', content: question, answers, batch })
       return undefined
     }

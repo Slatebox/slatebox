@@ -28,7 +28,7 @@ import {
 } from '../../imports/api/common/models'
 import { PLAN_VERSION, deckBehindSlate, isPagePlaceholder, isTrivialLayout, needsPlan, planFailureReason, planKey, planQuality, presentDeckFind, publishedBoardStyle, workshopDeck } from '../../imports/ui/components/presentations/presentationPlan.mjs'
 import {
-  EMPTY_SLATE, MAX_REFINEMENT_CHARS, TOO_MANY_NOTES,
+  EMPTY_SLATE, MAX_SAID_CHARS, TOO_MANY_NOTES,
   PLAN_HEDGE_MS, PLAN_OUTPUT_TOKENS, planEstimateMicros, planFunctions, planModels, planWithAI, presentationPrompts, planFlight, reusableDeck, sanitizeLayout, singleFlight,
 } from './presentationRequest.mjs'
 import { FIXED_PRICES, actionCeilingMicros, aiPrice } from '../metering/prices.mjs'
@@ -1091,7 +1091,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   if (forget) history = conversationWithout(history, forget, { systemPrompt: prompts.systemFor(intentionArgs), ours: [prompts.user, PLAN_RECEIVED] })
   const systemPrompt = (forget ? history.find((row) => row.systemPrompt) : kept)?.systemPrompt ?? prompts.systemFor(intentionArgs)
   const systemPromptRef = kept ? kept.systemPromptRef ?? null : prompts.systemRefFor(intentionArgs)
-  const asked = String(brief || '').trim().slice(0, MAX_REFINEMENT_CHARS)
+  const asked = String(brief || '').trim().slice(0, MAX_SAID_CHARS)
   const userText = asked ? prompts.withBrief(asked) : prompts.user
   const initPrompt = { role: 'user', content: [{ type: 'text', text: userText, cache_control: { type: 'ephemeral' } }] }
   const refinePrompt = refining && {
@@ -1099,7 +1099,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     content: [{
       type: 'text',
       // (the page may have written a line into it that a board hides by now)
-      text: prompts.refinement((forget ? refinementWithout(refinementMessage, forget.told) : String(refinementMessage)).slice(0, MAX_REFINEMENT_CHARS), slateChanged),
+      text: prompts.refinement((forget ? refinementWithout(refinementMessage, forget.told) : String(refinementMessage)).slice(0, MAX_SAID_CHARS), slateChanged),
     }],
   }
   const earlier = history.filter((row) => row.prompt).map((row) => row.prompt)
@@ -1492,7 +1492,7 @@ export async function createPresentationFor({ userId, shareId, brief = '', style
 export async function planDeckPointsFor({ userId, topic, brief = '' }) {
   const user = userId ? await Meteor.users.findOneAsync(userId) : null
   if (!user) throw new Meteor.Error('sign_in', 'Sign in to make a presentation.')
-  const { system, user: asked } = pointsPrompts({ topic: String(topic || '').slice(0, 400), brief: String(brief || '').slice(0, MAX_REFINEMENT_CHARS), looks: solidsHere() })
+  const { system, user: asked } = pointsPrompts({ topic: String(topic || '').slice(0, 400), brief: String(brief || '').slice(0, MAX_SAID_CHARS), looks: solidsHere() })
   const prompts = [{ role: 'user', content: [{ type: 'text', text: asked }] }]
   const chosen = await resolveRequestConnection({ feature: 'presentation', request: { tools: true }, userId: user._id }).catch(() => null)
   const estimateMicros = pointsEstimateMicros(system.length + asked.length,

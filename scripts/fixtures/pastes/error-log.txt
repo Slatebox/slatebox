@@ -1,0 +1,18 @@
+2026-12-18T21:04:07Z checkout-api INFO  request id=7f1a POST /orders customer=c_2291
+2026-12-18T21:04:07Z checkout-api INFO  7f1a cart loaded, 4 items, total 86.40 EUR
+2026-12-18T21:04:08Z checkout-api INFO  7f1a calling payments POST /charge
+2026-12-18T21:04:18Z checkout-api WARN  7f1a payments timed out after 10000 ms, retry 1 of 3
+2026-12-18T21:04:28Z checkout-api WARN  7f1a payments timed out after 10000 ms, retry 2 of 3
+2026-12-18T21:04:31Z payments     INFO  charge ch_5510 accepted, 86.40 EUR (request 7f1a, attempt 1)
+2026-12-18T21:04:33Z payments     INFO  charge ch_5511 accepted, 86.40 EUR (request 7f1a, attempt 2)
+2026-12-18T21:04:38Z checkout-api WARN  7f1a payments timed out after 10000 ms, retry 3 of 3
+2026-12-18T21:04:41Z payments     INFO  charge ch_5512 accepted, 86.40 EUR (request 7f1a, attempt 3)
+2026-12-18T21:04:48Z checkout-api ERROR 7f1a giving up: PaymentTimeoutError: no answer from payments
+    at charge (/app/src/payments/client.js:88:13)
+    at async placeOrder (/app/src/orders/place.js:41:20)
+    at async handler (/app/src/http/orders.js:17:5)
+2026-12-18T21:04:48Z checkout-api INFO  7f1a answered 502 in 41020 ms
+2026-12-18T21:04:49Z orders-db    INFO  order for c_2291 rolled back
+2026-12-18T21:05:02Z checkout-api INFO  request id=7f3c POST /orders customer=c_2291
+2026-12-18T21:05:04Z payments     INFO  charge ch_5514 accepted, 86.40 EUR (request 7f3c, attempt 1)
+2026-12-18T21:05:04Z checkout-api INFO  7f3c answered 201 in 1980 ms, order o_9917

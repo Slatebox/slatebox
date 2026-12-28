@@ -21,6 +21,7 @@ import { slateboxRequest } from '../../imports/api/common/agent-mention.mjs'
 import { addBubblePlan, bubbleOptions, removeBubblePlan } from '../../imports/api/common/comment-bubble.mjs'
 import { runExpiry } from '../../imports/api/common/slate-operation-runs.mjs'
 import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
+import { TASK_LIMITS } from '../agents/agentTasks.mjs'
 import { leftOutOfRead } from '../common/slate-for-reader.mjs'
 
 const noteId = { type: 'string', minLength: 1, maxLength: 128, description: 'The note\'s id, as slates.get gives it.' }
@@ -77,6 +78,7 @@ async function askFromComment({ principal, deps, slate, canEdit, byLink, text, n
   const request = slateboxRequest(text)
   const tasks = deps.agentTasks
   if (!request || !tasks?.store) return {}
+  if (request.length > TASK_LIMITS.textChars) return { agentNote: `Your comment is posted. The Slatebox agent takes up to ${TASK_LIMITS.textChars} characters from a comment and this one has ${request.length.toLocaleString('en-US')}, so it was not asked. Ask it in Ask Slatebox, or in a shorter comment.` }
   if (!canEdit) return { agentNote: 'The Slatebox agent works only for people who can edit this slate, so it was not asked.' }
   // It works as the asker, without the page's project link: where only that link lets them edit, it could do nothing.
   if (byLink && !(await deps.resolveSlateForUser(slate.shareId, principal.userId))?.canEdit)

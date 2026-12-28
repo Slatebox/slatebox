@@ -1,0 +1,17 @@
+7. TERM AND TERMINATION
+
+7.1 This Agreement starts on 1 February 2027 and runs for an initial period of twelve (12) months.
+
+7.2 It renews for further periods of twelve (12) months each, unless either party gives notice in writing at least ninety (90) days before the end of the current period.
+
+7.3 Either party may terminate this Agreement with immediate effect if the other party (a) commits a material breach and does not remedy it within thirty (30) days after written notice, or (b) becomes insolvent.
+
+7.4 The Customer may terminate for convenience after the initial period with sixty (60) days' written notice.
+
+7.5 If the Customer fails to pay an undisputed invoice within forty-five (45) days after its due date, the Supplier may suspend the Services after giving ten (10) days' written notice. Suspension does not relieve the Customer of its duty to pay.
+
+7.6 On termination for any reason, the Supplier shall make Customer Data available for export for sixty (60) days and shall then delete it within the period set out in Schedule C.
+
+7.7 Fees paid in advance for the time after termination are refunded pro rata, except where the Supplier terminates under clause 7.3(a).
+
+7.8 Clauses 5 (Confidentiality), 9 (Liability) and 7.6 survive termination.

@@ -1,6 +1,7 @@
 // Files a person attaches to a message in Ask Slatebox: what the paperclip offers, how many go with one message, what
 // Slatebox asks when a file comes with no words, and why one is not taken. For the page and the server alike; pure, light.
 // What a file is, the server says from what it holds (server/chat-files/kinds.mjs); a name only chooses the words here.
+import { isPaste, shownPaste } from './pasted.mjs'
 import { IMPORT_ACCEPT, IMPORT_MAX_BYTES, IMPORT_PHOTO_EXTENSIONS } from './diagram-formats.mjs'
 
 // (what the import takes as an old Visio file, it takes only to say how to save it anew)
@@ -68,7 +69,7 @@ export function fileQuestion(files, { charts = false } = {}) {
   const one = list.length === 1
   const labels = [...(ANSWERS[kind] ?? ANSWERS.document), ...(kind === 'table' && charts ? [CHART] : [])]
   return {
-    ask: one ? `What should I do with ${shownName(list[0].name) || 'this file'}?` : `What should I do with these ${list.length} files?`,
+    ask: one ? `What should I do with ${isPaste(list[0].name) ? `the ${shownPaste(list[0].name).slice(0, 1).toLowerCase()}${shownPaste(list[0].name).slice(1)}` : shownName(list[0].name) || 'this file'}?` : `What should I do with these ${list.length} files?`,
     answers: (one || kind === 'mixed' ? labels : labels.map(ofMany)).map((label) => ({ label, message: label })),
   }
 }
@@ -98,10 +99,10 @@ const SAVE_KIND = { table: SAVE_AS[0][1], slides: SAVE_AS[1][1], document: SAVE_
 
 /** The one line under the box for a file that is not taken. code: the server's refusal, or 'not-sent' (it did not arrive). */
 export function cannotTake(name, code = 'file-kind', { found = null } = {}) {
-  const file = `"${shownName(name) || 'That file'}"`
+  const file = `"${shownPaste(shownName(name)) || 'That file'}"`
   if (code === 'file-locked') return `${file} is locked with a password. Save a copy without one, then attach that.`
   if (code === 'file-broken') return `${file} can't be opened. It may be damaged.`
-  if (code === 'file-gone') return `I no longer have ${shownName(name) || 'that file'}. Attach it again.`
+  if (code === 'file-gone') return `I no longer have ${shownPaste(shownName(name)) || 'that file'}. Attach it again.`
   if (code === 'file-count') return tooMany(1)
   if (code === 'file-size') return `${file} is too large to read (one file may have ${IMPORT_MAX_BYTES / 1024 / 1024} MB). Save it with fewer pages or smaller pictures, then attach that.`
   if (code === 'not-sent') return `${file} didn't upload.`

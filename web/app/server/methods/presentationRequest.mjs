@@ -8,6 +8,7 @@ import {
   isTrivialLayout, normalizePresentationPlan, planFailureReason, planHints, PLAN_VERSION,
 } from '../../imports/ui/components/presentations/presentationPlan.mjs'
 import { changedByHand } from '../../imports/api/common/kept-steps.mjs'
+import { WORDS_MAX } from '../../imports/api/common/words-limit.mjs'
 import { isPictureCredits } from '../../imports/api/common/picture-credit.mjs'
 import { refusalOf } from '../metering/refusal-pay.mjs'
 import { STEP_LAYOUTS, normalizeDirection, CAPTION_WORDS } from '../../imports/ui/components/presentations/presentationCompose.mjs'
@@ -27,6 +28,8 @@ export const MAX_NOTE_TEXT = 140
 export const MAX_LAYOUT_CHARS = 1_500_000
 /** The longest refinement request the AI is sent. */
 export const MAX_REFINEMENT_CHARS = 4000
+// (what an action takes, which refuses more. What a person says in the chat is as long as a message may be: nothing of it is cut)
+export const MAX_SAID_CHARS = WORDS_MAX
 /** What the presenter says on a slate with no notes. */
 export const EMPTY_SLATE = 'There are no notes on this slate to present yet.'
 export const TOO_MANY_NOTES = `This slate has more than ${MAX_PLAN_NOTES} notes, too many for Slatebox to plan.`

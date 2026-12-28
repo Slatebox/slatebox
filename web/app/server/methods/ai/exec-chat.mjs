@@ -119,7 +119,7 @@ export function infographicCall({ shareId, message, selection = null, files = nu
     shareId: String(shareId),
     brief: first.slice(0, 4000) || words.slice(0, 4000),
     // (what a file they attached says is text they gave)
-    ...((files?.words || first.length < words.length) && { text: [...(first.length < words.length ? [words] : []), ...(files?.words ? [files.words] : [])].join('\n\n').slice(0, 40000) }),
+    ...((files?.words || first.length < words.length || first.length > 4000) && { text: [...(first.length < words.length || first.length > 4000 ? [words] : []), ...(files?.words ? [files.words] : [])].join('\n\n').slice(0, 40000) }),
     ...(urls.length && { urls }),
     ...(noteIds.length && { noteIds }),
     ...(frame && { frame }),

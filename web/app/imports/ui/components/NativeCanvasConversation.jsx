@@ -28,6 +28,7 @@ import CloseIcon from '@mui/icons-material/Close'
 import IconButton from '@mui/material/IconButton'
 import {PANE_WORDS,TALK_KEPT,TALK_SENT,askedLast,askedWhatYouDo,eitherAnswer,filesAlong,filesSent,fitWhole,keepRows,bringsBack,otherThing,saidLeft,stopsIt,typedAnswer,wholeOf,withLeftOut} from '../../api/common/ask-pane.mjs'
 import {fileQuestion,placesApart} from '../../api/common/chat-files.mjs'
+import {askedFirst} from '../../api/common/pasted.mjs'
 import {firstRunGreeting} from '../../api/common/first-slate-starters.mjs'
 import {drawingReadHere} from '../../api/common/drawings-here.mjs'
 import {aboutKeptDrawing} from '../../api/common/design-art/flag.mjs'
@@ -1040,7 +1041,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     if(batch && !words) {
       // a file is the answer to a question of Slatebox's that waits; else it is asked what to do with it, here, with no request spent
       if(goal || (!askedFiles && !history.at(-1)?.either && /\?\s*$/.test(history.at(-1)?.reply || ''))) return ask(PANE_WORDS.hereIs(batch.names),{batch})
-      const {ask:question,answers}=fileQuestion(batch.files,{charts:infographicsHere() && infographicStartChipHere()})
+      const {ask:question,answers}=askedFirst(fileQuestion(batch.files,{charts:infographicsHere() && infographicStartChipHere()}),batch.asks)
       return remember({id:'turn-'+Date.now(),message:'',files:sent.files,reply:question,answers,batch})
     }
     if(batch) return ask(words,{batch,...(askedFiles && !sent && {shownFiles:true}),...(draft && (stale || draft.run) && !placesApart(words,batch.files) && {sends:wholeOf(draft,words)})})

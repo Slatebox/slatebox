@@ -86,3 +86,11 @@ test('a sentence that names the thing gets its designs, and one that only sounds
     ['invitation dinner party with Mom, May 5 at 7', 'invitation'], ['Launch party for Project Falcon v2.0, Friday 29 January, 16:30 CET, rooftop', 'invitation'], ['launch party Friday 29 January 4:30 pm, Rooftop', 'invitation'], ['launch party', 'ship'], ['plan the launch party for Friday', 'plan'], ['launch party tasks by Friday: book the room, send invites', 'ship'], ['flyer distribution plan for the spring launch', 'plan'], ['invitation only event for our donors next week', null], ['poster contest for the kids', null], ['flyer swim lessons', 'flyer'], ['poster chess lessons Saturday 10am', 'poster'], ['flyer art class, Tuesdays, Oak Hall', 'flyer'], ['lessons about fractions', 'course'], ['course on chess', 'course'], ['sign up card for each student', null],
   ]) assert.equal(kind(text), want, text)
 })
+
+test('to talk is no presentation, a talk is', () => {
+  const first = (text) => readMake(text).kinds[0]?.id ?? readMake(text).kinds[0] ?? null
+  for (const text of ['Draw how our services talk to each other, from this file', 'Draw how these talk to each other', 'how our services talk to the database', 'we talk with the parents first, then sign', 'a map of who should talk to whom'])
+    assert.notEqual(first(text), 'presentation', text)
+  for (const text of ['a talk to the board about hiring', 'a short talk to parents', 'my talk with slides on bees', 'talk about tide pools'])
+    assert.equal(first(text), 'presentation', text)
+})
