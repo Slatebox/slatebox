@@ -9,6 +9,7 @@
 import * as P from './presentationPaths.mjs'
 import * as shapes from 'slateboxjs/shapes'
 import { artImage } from './presentationArt.mjs'
+import { blend } from './presentationBackground.mjs'
 import { DEFAULT_STYLE, STYLES, STYLE_IDS, cleanStyleRef, resolveStyle, textOn } from './presentationStyles.mjs'
 import { groupNotes } from './presentationPlan.mjs'
 import { isEarlierBar, pollPart, roomDrawingKey } from '../../../api/common/rooms/layout.mjs'
@@ -359,8 +360,9 @@ export function pollLook(id, style) {
   const plain = { backgroundColor: 'transparent', borderWidth: 0, fontColor: ink, ...(body ? { fontFamily: body } : {}) }
   if (part === 'card') return { ...plain, ...(style.fonts?.display ? { fontFamily: style.fonts.display } : {}) }
   if (part === 'area') return { backgroundColor: 'transparent', borderColor: ink, borderWidth: 1, borderOpacity: 0.35, borderStyle: 'solid' }
-  // the round before, of a question asked twice: an outline beside the filled bars of now, told apart in every style (an accent can be pale, or a gradient)
-  if (isEarlierBar(id)) return { backgroundColor: 'transparent', borderColor: ink, borderWidth: 2, borderOpacity: 0.7, borderStyle: 'solid' }
+  // the round before, of a question asked twice: a quarter of the words' ink in an outline, beside the accent of now; told apart
+  // in every style (an accent can be pale, or a gradient) and seen from the back of a room
+  if (isEarlierBar(id)) return { backgroundColor: blend([ink, style.bg, style.bg, style.bg]) || 'transparent', borderColor: ink, borderWidth: 2, borderOpacity: 0.7, borderStyle: 'solid' }
   if (part === 'bar') return { backgroundColor: accent, borderWidth: 0 }
   return plain
 }

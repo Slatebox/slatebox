@@ -77,7 +77,10 @@ test('0 responses: every option with its count and no bar, and "No answers yet";
   assert.ok([...notes.values()].every((o) => Number.isFinite(o.xPos) && Number.isFinite(o.yPos)))
 })
 
-test('bars are as long as their numbers: none for zero, and the others in proportion, in one round and in two', () => {
+test('bars are as long as their numbers: none for zero, and the others in proportion, in one round and in two', (t) => {
+  const was = process.env.SLATEBOX_3D
+  t.after(() => { if (was === undefined) delete process.env.SLATEBOX_3D; else process.env.SLATEBOX_3D = was })
+  process.env.SLATEBOX_3D = '1' // without it no note is under 20 (the save itself, both ways: rooms-ask-again.test.mjs)
   const counts = [0, 1, 2, 7, 20]
   const all = 30
   const results = { responders: all, rows: counts.map((count, i) => ({ label: `O${i}`, count, percent: Math.round((count / all) * 100) })) }

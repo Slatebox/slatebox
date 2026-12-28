@@ -16,6 +16,7 @@
 // nickname: only option labels, counts and the questions' own words. Pure, no DOM, no Meteor.
 
 import { askOf } from './activity.mjs'
+import { noteLeast } from '../solids/flag.mjs'
 
 export const LABEL_MAX = 48
 export const QUESTION_NOTE_MAX = 200
@@ -35,7 +36,8 @@ const CARD = '#ffffff'
 const EDGE = '#c9d2cc'
 const LINE = 20 // the smallest side of a note with words
 const CARD_PAD = 12 // the room left and right of words in a box, beside the 5 the engine keeps
-const THIN = 2 // the smallest side the engine takes: a bar for one of a great many
+/** The thinnest bar this server saves, for one of a great many (the engine's own least is 2; without 3D no note is under 20). */
+const thin = () => noteLeast().noteMin ?? 2
 
 // ── Small pure helpers ─────────────────────────────────────────────────────────────────────────────────
 
@@ -140,7 +142,7 @@ const note = (id, group, { text, x, y, width, height, shape = 'rectangle', style
 
 /** A bar as long as its number: count of `of`, `max` long when they are all of them. Zero has none, here or anywhere: a stub looks like an answer. */
 const barOf = (id, group, { count, of, max, x, y, height, color }) => (count > 0 && of > 0
-  ? [{ ...note(id, group, { x, y, width: max, height, style: { backgroundColor: color, borderWidth: 0 } }), width: Math.max(THIN, Math.round((max * count) / of)) }] : [])
+  ? [{ ...note(id, group, { x, y, width: max, height, style: { backgroundColor: color, borderWidth: 0 } }), width: Math.max(thin(), Math.round((max * count) / of)) }] : [])
 
 const WIDE = /[\u1100-\u115f\u2e80-\u303e\u3041-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]|\p{Extended_Pictographic}/u
 /** How many letters wide some words are: Chinese, Japanese and Korean letters and emoji are nearly two. */
@@ -167,93 +169,74 @@ export function resultsPlan({ activity, results, earlier = null, area = null, no
   const at = area && finite(area.x) && finite(area.y) ? area : { ...placeBeside(nodes), ...RESULTS_AREA }
   const width = Math.max(360, finite(at.width) ? at.width : RESULTS_AREA.width)
   const height = Math.max(160, finite(at.height) ? at.height : RESULTS_AREA.height)
-  const headingHeight = 44
-  const rowGap = 8
-  const rowHeight = rows.length ? Math.max(LINE + 4, Math.min(56, Math.floor((height - headingHeight - rowGap * rows.length) / rows.length))) : 0
-  const labelWidth = Math.round(width * 0.36)
-  const countWidth = 130
-  const barMax = Math.max(LINE, width - labelWidth - countWidth - 24)
-  const top = Math.max(...rows.map((row) => (Number.isInteger(row?.count) ? row.count : 0)), 0)
+  const average = (r, of = '') => (activity?.kind === 'rating' && finite(r?.average) ? ` · average ${r.average}${of}` : '')
+  const now = { ...results, rows, responders }
 
-  if (earlier?.results?.responders > 0) return roundsPlan({ prefix, group, at, width, height, headingHeight, rowGap, activity, earlier, results: { ...results, rows, responders } })
+  if (earlier?.results?.responders > 0) {
+    const before = earlier.results
+    const words = (count, of) => `${count} of ${of}`
+    const [first, all] = [earlier.round === 1 ? 'First' : 'Before', Math.max(before.responders, responders)]
+    return chart({ prefix, group, at, width, height, rows, all, share: 0.28, countWidths: [120, 84], message: `Audience results: ${first.toLowerCase()} ${before.responders} answers, now ${responders}.`, columns: [
+      { name: `${first}${average(before)}`, results: before, of: before.responders || 0, words, color: BAR_BEFORE, ink: MUTED, ids: { h: 'h1', from: 10 } },
+      { name: `Now${average(now)}`, results: now, of: responders, words, color: BAR, ink: INK, ids: { h: 'h', from: 0 } },
+    ] })
+  }
 
   const answered = responders === 1 ? '1 answer' : `${responders} answers`
-  const average = activity?.kind === 'rating' && finite(results?.average) ? ` · average ${results.average} of 5` : ''
-  const operations = [
-    note(`${prefix}h`, group, {
-      text: responders ? `${answered}${average}` : 'No answers yet',
-      x: at.x + CARD_PAD, y: at.y, width: width - CARD_PAD * 2, height: headingHeight,
-      style: label({ fontSize: 20, textXAlign: 'left' }),
-    }),
-  ]
-  rows.forEach((row, i) => {
-    const count = Number.isInteger(row?.count) && row.count > 0 ? row.count : 0
-    const percent = Number.isInteger(row?.percent) ? row.percent : 0
-    const y = at.y + headingHeight + rowGap + i * (rowHeight + rowGap)
-    operations.push(note(`${prefix}l${i}`, group, {
-      text: truncate(row?.label ?? ''), x: at.x, y, width: labelWidth, height: rowHeight,
-      style: label({ textXAlign: 'right', fontSize: 16 }),
-    }))
-    operations.push(...barOf(`${prefix}b${i}`, group, { count, of: top, max: barMax, x: at.x + labelWidth + 12, y, height: rowHeight, color: BAR }))
-    operations.push(note(`${prefix}c${i}`, group, {
-      text: `${count} (${percent}%)`, x: at.x + width - countWidth, y, width: countWidth, height: rowHeight,
-      style: label({ textXAlign: 'left', fontSize: 16, foregroundColor: MUTED }),
-    }))
-  })
-  return {
-    message: `Audience results: ${answered}.`,
-    operations,
-    noteIds: operations.map((op) => op.ids[0]),
-  }
+  return chart({ prefix, group, at, width, height, rows, all: responders, share: 0.36, countWidths: [150, 130], message: `Audience results: ${answered}.`, columns: [{
+    name: responders ? `${answered}${average(now, ' of 5')}` : 'No answers yet',
+    results: now,
+    of: Math.max(0, ...rows.map((row) => row?.count || 0)), // the longest bar takes the room
+    words: (count, _, percent) => `${count} (${percent || 0}%)`,
+    color: BAR, ink: MUTED, ids: { h: 'h', from: 0 },
+  }] })
 }
 
 /**
- * A question asked again: two rounds side by side, a row per option. Its label, then a column for the round before and one
- * for now, each a bar as long as its share of that round's answers with the count over them ("3 of 8", "7 of 8"). The round now
- * has the ids of a single drawing (h, l0, b0, c0), the one before h1, b10, c10, so either drawing replaces the other.
+ * One round, or the round before beside this one, as bars over the whole box. The options stand once on the left; each round is a
+ * column of its own (a heading, the bars and their counts), so a glance goes across a row and says what changed. The round now
+ * has the ids h, l0, b0, c0 with or without the one before (h1, b10, c10), so either drawing replaces the other.
+ * share: the part of the width long options may take. countWidths: the counts' room in large letters and in small ones.
  */
-function roundsPlan({ prefix, group, at, width, height, headingHeight, rowGap, activity, earlier, results }) {
-  // a few options take the whole box, in letters read from the back of a room; ten rows, long options or a hall's counts stay small
-  const rowHeight = Math.max(LINE + 4, Math.min(96, Math.floor((height - headingHeight - rowGap * results.rows.length) / Math.max(1, results.rows.length))))
-  const counted = String(Math.max(earlier.results.responders, results.responders)).length
-  const labels = results.rows.map((row) => String(row?.label ?? '').trim())
-  const wide = Math.round(width * 0.28)
+function chart({ prefix, group, at, width, height, rows, all, share, countWidths, message, columns }) {
+  const [headingHeight, rowGap, gap] = [44, 8, 20]
+  const inner = width - CARD_PAD * 2
+  const pitch = Math.max(LINE + 4 + rowGap, (height - headingHeight - CARD_PAD) / Math.max(1, rows.length))
+  const rowHeight = Math.min(96, Math.floor(pitch - rowGap))
+  const columnOf = (labels) => Math.floor((inner - labels - gap * columns.length) / columns.length)
+  const labels = rows.map((row) => String(row?.label ?? '').trim())
+  const wide = Math.round(inner * share)
   // short options (2/5, Yes) leave their room to the bars
   const narrow = Math.min(wide, Math.max(90, Math.round(Math.max(0, ...labels.map(lettersOf)) * 15) + 24))
-  const large = rowHeight >= 60 && counted <= 2 && (width - narrow - 40) / 2 - 128 >= 100 && labels.every((one) => lettersOf(one) <= 24 && one.split(/\s+/).every((word) => lettersOf(word) <= 13))
+  // letters read from the back of a room, for a few short options; ten rows, long options, a hall's counts or a narrow box keep small ones
+  const large = rowHeight >= 60 && all < 100 && columnOf(narrow) - countWidths[0] - 8 >= 100 && labels.every((one) => lettersOf(one) <= 24 && one.split(/\s+/).every((word) => lettersOf(word) <= 13))
   const size = large ? 22 : 16 // under the question's smallest (questionSize)
-  const gap = 20
   const labelWidth = large ? narrow : wide
-  const column = Math.floor((width - labelWidth - gap * 2) / 2)
-  const countWidth = large ? 120 : Math.max(84, Math.round(column * 0.4))
+  const column = columnOf(labelWidth)
+  const countWidth = large ? countWidths[0] : Math.min(countWidths[1], Math.round(column * 0.4))
   const barMax = Math.max(LINE, column - countWidth - 8)
-  const average = (r) => (activity?.kind === 'rating' && finite(r?.average) ? ` · average ${r.average}` : '')
-  const columns = [
-    { name: earlier.round === 1 ? 'First' : 'Before', results: earlier.results, x: at.x + labelWidth + gap, color: BAR_BEFORE, ink: MUTED, ids: { h: 'h1', b: 10, c: 10 } },
-    { name: 'Now', results, x: at.x + labelWidth + gap + column + gap, color: BAR, ink: INK, ids: { h: 'h', b: 0, c: 0 } },
-  ]
-  const operations = columns.map((c) => note(`${prefix}${c.ids.h}`, group, {
-    text: `${c.name}${average(c.results)}`, x: c.x, y: at.y, width: column, height: headingHeight, style: label({ fontSize: large && !average(c.results) ? 22 : 20, textXAlign: 'left' }),
+  const left = at.x + CARD_PAD
+  const xOf = (c) => left + labelWidth + gap + c * (column + gap)
+  const operations = columns.map((c, i) => note(`${prefix}${c.ids.h}`, group, {
+    text: c.name, x: xOf(i), y: at.y, width: column, height: headingHeight,
+    style: label({ fontSize: column < 320 && c.name.length > 12 ? 16 : large ? 22 : 20, textXAlign: 'left' }),
   }))
-  results.rows.forEach((row, i) => {
-    const y = at.y + headingHeight + rowGap + i * (rowHeight + rowGap)
+  rows.forEach((row, i) => {
+    const y = at.y + headingHeight + i * pitch + (pitch - rowHeight) / 2
     operations.push(note(`${prefix}l${i}`, group, {
-      text: truncate(row?.label ?? ''), x: at.x, y, width: labelWidth, height: rowHeight, style: label({ textXAlign: 'right', fontSize: size }),
+      text: truncate(row?.label ?? ''), x: left, y, width: labelWidth, height: rowHeight, style: label({ textXAlign: 'right', fontSize: size }),
     }))
-    columns.forEach((c) => {
-      const all = c.results.responders || 0
-      const count = c.results.rows?.[i]?.count || 0
-      operations.push(...barOf(`${prefix}b${c.ids.b + i}`, group, { count, of: all, max: barMax, x: c.x, y, height: rowHeight, color: c.color }))
-      operations.push(note(`${prefix}c${c.ids.c + i}`, group, {
-        text: `${count} of ${all}`, x: c.x + column - countWidth, y, width: countWidth, height: rowHeight, style: label({ textXAlign: 'left', fontSize: size, foregroundColor: c.ink }),
+    columns.forEach((c, n) => {
+      const mine = c.results.rows?.[i]
+      const count = mine?.count > 0 ? mine.count : 0
+      operations.push(...barOf(`${prefix}b${c.ids.from + i}`, group, { count, of: c.of, max: barMax, x: xOf(n), y, height: rowHeight, color: c.color }))
+      operations.push(note(`${prefix}c${c.ids.from + i}`, group, {
+        text: c.words(count, c.of, mine?.percent), x: xOf(n) + column - countWidth, y, width: countWidth, height: rowHeight,
+        style: label({ textXAlign: 'left', fontSize: size, foregroundColor: c.ink }),
       }))
     })
   })
-  return {
-    message: `Audience results: ${columns[0].name.toLowerCase()} ${earlier.results.responders} answers, now ${results.responders}.`,
-    operations,
-    noteIds: operations.map((op) => op.ids[0]),
-  }
+  return { message, operations, noteIds: operations.map((op) => op.ids[0]) }
 }
 
 // ── Questions ──────────────────────────────────────────────────────────────────────────────────────────

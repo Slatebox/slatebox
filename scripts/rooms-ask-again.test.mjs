@@ -236,6 +236,46 @@ test('two rounds: a label in wide letters gets its width, and a narrow box keeps
   assert.equal(part(plan(['2/5', '5/6'], 460), 'l0').style.fontSize, 16)
 })
 
+test('one answer of a class of 30 is saved and drawn, with 3D on this server and without', async () => {
+  const was = process.env.SLATEBOX_3D
+  try {
+    for (const on of ['1', '0']) {
+      process.env.SLATEBOX_3D = on
+      const c = await asked(HALF, 30)
+      const choices = Array.from({ length: 30 }, (_, i) => (i ? RIGHT : LOST))
+      const bar = (id) => c.box(resultsPrefix(c.ask.askId) + id)
+      await c.answers((await c.open()).activity.id, choices)
+      assert.equal((await c.reveal()).drawn, true, `one round, 3D ${on}`)
+      assert.ok(bar('b0').width < bar('b1').width / 10)
+      await c.answers((await c.again()).activity.id, choices)
+      assert.equal((await c.reveal()).drawn, true, `two rounds, 3D ${on}`)
+      // without 3D no note is under 20
+      for (const id of ['b0', 'b10']) assert.equal(bar(id).width, on === '1' ? Math.round(bar('b1').width / 29) : 20, `${id}, 3D ${on}`)
+    }
+  } finally { if (was === undefined) delete process.env.SLATEBOX_3D; else process.env.SLATEBOX_3D = was }
+})
+
+test('one round is drawn by the rule of two: the same letters and rows, over the whole box, clear of its edges', () => {
+  const area = { x: 100, y: 100, width: 720, height: 400 }
+  for (const [labels, large] of [[['2/5', '5/6'], true], [['2/5', '5/6', '1/6', '3/4'], true], [Array.from({ length: 10 }, (_, i) => `Option ${i}`), false]]) {
+    const results = { responders: 8, rows: labels.map((label, i) => ({ label, count: i ? 0 : 8, percent: i ? 0 : 100 })) }
+    const draw = (earlier) => resultsPlan({ activity: { id: 'x', kind: 'poll' }, results, earlier, area }).operations
+    const [one, two] = [draw(null), draw({ round: 1, results })]
+    const part = (ops, id) => ops.find((op) => op.ids[0].endsWith(`-${id}`))
+    for (const i of labels.keys()) for (const id of [`l${i}`, `c${i}`]) {
+      const [a, b] = [part(one, id), part(two, id)]
+      assert.deepEqual([a.style.fontSize, a.y, a.height], [b.style.fontSize, b.y, b.height], `${labels.length} options, ${id}`)
+      assert.equal(a.style.fontSize, large ? 22 : 16)
+    }
+    for (const ops of [one, two]) {
+      assert.ok(ops.every((op) => op.x >= area.x + 12 && op.x + op.width <= area.x + area.width - 12), 'clear left and right')
+      const rows = labels.map((_, i) => part(ops, `l${i}`)), between = rows[1].y - rows[0].y - rows[0].height
+      const under = area.y + area.height - Math.max(...ops.map((op) => op.y + op.height))
+      assert.ok(under >= 12 && under <= between / 2 + 14, `${labels.length} options end ${under} above the edge, ${between} between them`)
+    }
+  }
+})
+
 test('an option that had answers and has none now: its old bar goes with the new drawing, on the slate and in the step', async () => {
   const c = await asked({ kind: 'poll', publicPart: { question: 'What is a half and a third?', options: ['2/5', '5/6'] } }, 2)
   await c.answers((await c.open()).activity.id, [0, 0])

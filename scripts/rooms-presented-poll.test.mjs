@@ -142,13 +142,15 @@ test('pollPart names each note of a poll; a join card and other notes are none',
   for (const other of [`rj${k}-qr`, `rq${k}-q0`, 'root', null]) assert.equal(pollPart(other), null)
 })
 
-test('a question asked twice: in every style the first round is outlined and the round now filled', () => {
+test('a question asked twice: in every style the first round is a quiet fill in an outline and the round now the accent', () => {
   const k = shortKey(ASK)
   for (const id of STYLE_IDS) {
     const style = resolveStyle(id)
     const [now, before] = [`rr${k}-b0`, `rr${k}-b10`].map((one) => pollLook(one, style))
     assert.deepEqual(now, { backgroundColor: style.palette[0], borderWidth: 0 }, id)
-    assert.ok(before.backgroundColor === 'transparent' && before.borderWidth > 0, id)
+    const [ground, fill, ink] = [style.bg, before.backgroundColor, before.borderColor].map(luminance)
+    const share = (fill - ground) / (ink - ground)
+    assert.ok(before.borderWidth > 0 && before.backgroundColor !== now.backgroundColor && share > 0.2 && share < 0.3, `${id}: ${before.backgroundColor}, ${share} of the way to the ink`)
     assert.ok(Math.abs(luminance(before.borderColor) - luminance(style.bg)) > 100, `${id}: ${before.borderColor} on ${style.bg}`)
   }
   assert.equal(pollLook(`rr${k}-b9`, resolveStyle(STYLE_IDS[0])).backgroundColor, resolveStyle(STYLE_IDS[0]).palette[0], 'the tenth option of one round is no earlier round')
