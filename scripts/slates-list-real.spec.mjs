@@ -14,6 +14,7 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { findDriver } from './rooms-mongo.mjs'
+import { deleteAccountOn } from './spec-cleanup.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || ''
 test.skip(!ORIGIN || !['localhost', '127.0.0.1'].includes(new URL(ORIGIN).hostname), 'NOT RUN: a local app and its own database only')
@@ -34,7 +35,21 @@ test.beforeAll(async () => {
   mongo = await new MongoClient(MONGO, { directConnection: true }).connect()
   db = mongo.db()
 })
-test.afterAll(async () => { await mongo?.close() })
+// What the walk made goes with it: the rows it wrote itself, then each account with its slates; Dana last, with her team,
+// once nobody else is in it.
+test.afterAll(async () => {
+  const people = [made.lee, made.sam, made.dana].filter(Boolean)
+  const ids = people.map(({ id }) => id)
+  if (made.lee) await db.collection('slates').deleteMany({ userId: made.lee.id })
+  await db?.collection('recipeInstances').deleteMany({ ownerId: { $in: ids } })
+  await db?.collection('personalIdeas').deleteMany({ _id: { $in: ids } })
+  for (const { page, context, email } of people) {
+    const gone = await deleteAccountOn(page)
+    if (!gone?.deleted) console.warn(`${email} stayed: ${gone?.kept || 'the page was closed'}`)
+    await context.close().catch(() => null)
+  }
+  await mongo?.close()
+})
 
 const call = (page, name, ...args) => page.evaluate(([n, a]) => window.Meteor.callAsync(n, ...a)
   .catch((error) => { throw new Error(`${n}: ${error?.reason || error?.message || error?.error}`) }), [name, args])
@@ -278,7 +293,7 @@ test('Sam sees only what is shared with the team: no count, kind or name of the 
 })
 
 test('Lee has 5,000 slates kept before there were tags', async ({ browser }) => {
-  const lee = await account(browser, 'Lee', 'Moss')
+  const lee = made.lee = await account(browser, 'Lee', 'Moss')
   const own = await db.collection('slates').find({ userId: made.dana.id }).limit(20).toArray()
   for (let at = 0; at < 5000; at += 500) {
     await db.collection('slates').insertMany(Array.from({ length: 500 }, (_, i) => {

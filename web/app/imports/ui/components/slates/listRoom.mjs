@@ -5,7 +5,8 @@ const read = () => { try { return JSON.parse(window.localStorage.getItem(KEY)) |
 
 export function roomKept(list, part, otherwise = 0) {
   const kept = read()[list]?.[part]
-  return Number.isFinite(kept) && kept >= 0 && kept < 2000 ? kept : otherwise
+  // (it is written into a style: a number, whatever is stored there)
+  return Math.round(Number.isFinite(kept) && kept >= 0 && kept < 2000 ? kept : otherwise)
 }
 
 export function keepRoom(list, part, height) {
