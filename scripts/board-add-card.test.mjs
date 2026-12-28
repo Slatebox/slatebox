@@ -74,7 +74,7 @@ async function opened(t, { board = week(), phone = false, name = null, look = fa
     const boards = value.kind ? await import('slateboxjs/boards') : null, kit = value.kind ? boards.kitFor(value.kind) : null
     const slate = new Slate(document.getElementById('slate'), { showZoom: false, showUndoRedo: false, showbirdsEye: false, showMultiSelect: false }), sent = [], said = []
     const layout = kit ? boards.boardLayoutFor(innerWidth) : columnLayout(innerWidth, value), style = workshopStyle([], {})
-    const live = model.attachWorkshop(slate, value, { origin: { x: 0, y: 0 }, layout, style, ...(kit && { kit }), onSelect() {},
+    const live = model.attachWorkshop(slate, value, { origin: { x: 0, y: 0 }, layout, style, ...(kit && { kit }), onSelect() {}, onRefuse: ({ laneId }) => { if (laneId) window.adds.refused(laneId) },
       onChange(_next, change) { sent.push(change); return Promise.resolve(true) } })
     await live.whenDrawn()
     const { x, y, width, height } = live.frame
@@ -278,7 +278,8 @@ test('on a phone the card being written stands above the keyboard; words stay wh
   await page.keyboard.press('Enter')
   const now = await state()
   assert.deepEqual([now.editing, now.sent], ['Call the landlord', []])
-  assert.match(now.said[0].join(' '), /^doing .*full/)
+  assert.match(now.says, /full/)
+  assert.deepEqual(now.said, [], 'under the card, and not a second time behind it')
 })
 
 test('the button is a button for the keyboard, and in no file made of the slate', { timeout: 60000 }, async (t) => {
@@ -413,10 +414,11 @@ for (const phone of [false, true]) {
     await press('button', 'done')
     await page.evaluate(() => window.adds.giveBack('doing', 'First'))
     assert.deepEqual([(await state()).open, (await state()).editing], [{ lane: 'New card in Doing', focused: true }, 'First'], 'an empty card makes way')
-    await page.evaluate(() => { window.adds.giveBack('full', 'Second'); window.adds.giveBack('done', 'Third') })
+    await page.evaluate(() => { window.adds.giveBack('full', 'Second', 'Review is full.'); window.adds.giveBack('done', 'Third') })
     assert.equal((await state()).editing, 'First', 'one with words does not')
     await page.keyboard.press('Escape')
     assert.deepEqual([(await state()).open, (await state()).editing], [{ lane: 'New card in Review', focused: true }, 'Second'], 'a full column too')
+    assert.deepEqual([(await state()).says, (await state()).said], ['Review is full.', []], 'with the reason, said once')
     await page.keyboard.press('Escape')
     assert.equal((await state()).editing, 'Third')
     await page.keyboard.press('Enter')
@@ -507,4 +509,48 @@ test('a press that ends the writing of a card never carries it off, however slow
       await page.keyboard.press('Escape')
     }
   }
+})
+
+test('in the dark theme the button, its ring and the card being written read well on the columns, which stay light', { timeout: 60000 }, async (t) => {
+  for (const look of [true, false]) {
+    const { page, press } = await opened(t, { name: 'team-board', look })
+    await page.evaluate(async () => { const { themeCanvas } = await import('/app/imports/ui/common/canvasTheme.mjs'); themeCanvas(document.getElementById('slate'), { mode: 'dark' }) })
+    await page.waitForTimeout(100)
+    const contrast = () => page.evaluate(() => {
+      const light = (color) => { const [r, g, b] = color.match(/[\d.]+/g).slice(0, 3).map((n) => { const v = n / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4 }); return 0.2126 * r + 0.7152 * g + 0.0722 * b }
+      const ground = (id) => { const [, hex] = /^#(.{6})$/.exec(window.slate.nodes.one('column-' + id).options.backgroundColor); return `rgb(${[0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16)).join()})` }
+      const least = (color, id) => { const [a, b] = [light(color), light(ground(id))].sort((p, q) => q - p); return (a + 0.05) / (b + 0.05) }
+      const buttons = [...document.querySelectorAll('[data-add-card]')].map((one) => [one.getAttribute('data-add-card'), least(getComputedStyle(one.querySelector('text')).fill, one.getAttribute('data-add-card'))])
+      const card = document.querySelector('.sb-new-card'), at = document.activeElement?.closest?.('[data-add-card]')
+      return { buttons, card: card && least(getComputedStyle(card).outlineColor, 'todo'), ring: at && least(getComputedStyle(at.querySelector('rect')).stroke, at.getAttribute('data-add-card')) }
+    })
+    const rest = await contrast()
+    assert.equal(rest.buttons.length, 4)
+    for (const [id, is] of rest.buttons) assert.ok(is >= 4.5, `${look} ${id}: ${is.toFixed(1)}`)
+    await press('button', 'todo')
+    const writing = await contrast()
+    assert.ok(writing.card >= 3, `${look} the card's edge: ${writing.card}`)
+    await page.keyboard.press('Escape')
+    const { ring } = await contrast()
+    assert.ok(ring >= 3, `${look} the ring: ${ring}`)
+  }
+})
+
+test('while a column says why it took no card, its button is not written over it; a moment later it is back', { timeout: 60000 }, async (t) => {
+  const { page, at, press, state } = await opened(t, { name: 'team-board', look: true })
+  await press('button', 'todo')
+  await page.keyboard.type('Call the landlord')
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Escape')
+  const card = await at('card', (await state()).value.cards[0].id), done = await at('room', 'done')
+  await page.mouse.move(card.x, card.y)
+  await page.mouse.down()
+  await page.mouse.move(card.x + 40, card.y, { steps: 4 })
+  await page.mouse.move(done.x, done.y - 40, { steps: 12 })
+  await page.mouse.up()
+  const shown = () => page.evaluate(() => getComputedStyle(document.querySelector('[data-add-card="done"]')).visibility)
+  assert.equal((await state()).value.cards[0].laneId, 'todo', 'one column at a time: the board did not take it')
+  assert.equal(await shown(), 'hidden')
+  await page.waitForTimeout(2000)
+  assert.equal(await shown(), 'visible')
 })

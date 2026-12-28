@@ -22,18 +22,26 @@ const make = (name, attrs = {}, words) => {
   if (words) el.textContent = words
   return el
 }
+/** The words' color and the ring's on a column: by the column's own color, which stays as it is in the dark theme. */
+const inkOn = (color) => {
+  const hex = /^#([0-9a-f]{6})$/i.exec(color ?? '')?.[1]
+  if (!hex) return null
+  const [r, g, b] = [0, 2, 4].map((at) => (parseInt(hex.slice(at, at + 2), 16) / 255) ** 2.2)
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.2 ? ['#3d4b46', '#1f4a3a'] : ['#e6ebe8', '#f6cf86']
+}
 const px = (n) => Math.round(n * 100) / 100
 
 /**
  * engine: the page's slate. board: the attached board. names: its notes' names (workshopNodeIds.of). look(made, layout): the
  * note the new card will be, so the empty card looks like it. add(laneId, label): adds it; why not, or null.
- * refuse(laneId, reason): says on the column why it takes no card. → { draw(show), giveBack(laneId, words), destroy() }
+ * refuse(laneId, reason): says on the column why it takes no card. → { draw(show), giveBack(laneId, words, reason),
+ * refused(laneId): the column says why it took no card, its button steps aside meanwhile, destroy() }
  */
 export function attachLaneAdd({ engine, board, names, kit = null, look, add, refuse }) {
   const host = engine.element, page = host.ownerDocument, root = engine.canvas.node
   const layer = make('g', { 'data-lane-add': '', 'data-export-never': '' })
   let on = false, slots = [], drawn = null, open = null, press = null, opened = null, nameOf = null, typed = null, written = null, keeping = false, closing = false
-  const back = [] // [laneId, words] of cards the server did not take, waiting to be opened again
+  const back = [], hushed = new Map() // [laneId, words, reason] of cards the server did not take, waiting to be opened again
 
   /** The second press of a double press that just opened a card: at the same place, a moment later, nothing typed yet. */
   const again = (event) => Boolean(open && opened && !open.card.textContent && Date.now() - opened.at < 450 && Math.hypot(event.clientX - opened.x, event.clientY - opened.y) <= 2 * TAP)
@@ -54,6 +62,11 @@ export function attachLaneAdd({ engine, board, names, kit = null, look, add, ref
   const slotOf = (laneId) => slots.find((one) => one.laneId === laneId)
   const laneName = (laneId) => board.value.lanes.find((lane) => lane.id === laneId)?.label ?? ''
 
+  /** The colors a button or a card being written takes on its column. */
+  function tint(el, laneId) {
+    const { backgroundColor, opacity } = noteOf(names.column(laneId))?.options ?? {}, ink = (opacity ?? 1) > 0.5 ? inkOn(backgroundColor) : null
+    if (ink) { el.style.setProperty('--sb-add-ink', ink[0]); el.style.setProperty('--sb-add-ring', ink[1]) }
+  }
   function draw(show = on) {
     on = show
     const now = JSON.stringify([on, board.origin, board.layout, board.value, open?.laneId ?? null])
@@ -68,6 +81,8 @@ export function attachLaneAdd({ engine, board, names, kit = null, look, add, ref
       const button = make('g', { 'data-add-card': laneId, role: 'button', tabindex: '0', 'aria-label': `Add a card to ${laneName(laneId)}` })
       button.append(make('rect', { x: px(slot.x), y: px(slot.y), width: px(slot.width), height: PILL, rx: 8 }),
         make('text', { x: px(slot.x + slot.width / 2), y: px(slot.y + PILL / 2), 'text-anchor': 'middle', 'dominant-baseline': 'central' }, '+ Add a card'))
+      tint(button, laneId)
+      button.toggleAttribute('data-hushed', hushed.has(laneId))
       layer.append(button)
     }
     if (open) place()
@@ -98,7 +113,7 @@ export function attachLaneAdd({ engine, board, names, kit = null, look, add, ref
   /** Where a card of a column is written: its next place, or the foot of a column that shows none. */
   const room = (at) => at?.slot ?? (at ? { x: at.column.x + 8, y: at.column.y + at.column.height - 84, width: at.column.width - 16, height: 76 } : null)
   /** `given`: the words of a card the board did not take, opened again whether or not the column has room now. */
-  function openIn(laneId, first = '', given = false) {
+  function openIn(laneId, first = '', given = false, why = null) {
     // the one that is open and cannot be added comes first
     if (open && !keep(false, false)) { open.card.focus({ preventScroll: true }); return false }
     const at = slotOf(laneId), made = at?.slot && !at.reason ? withNewCard(board.value, laneId, 'New card') : null
@@ -116,9 +131,10 @@ export function attachLaneAdd({ engine, board, names, kit = null, look, add, ref
     Object.assign(card.style, { fontFamily: `${note.fontFamily ?? 'Manrope'}, sans-serif`, fontSize: `${note.fontSize ?? 16}px`, color: note.fontColor ?? note.foregroundColor ?? '#1d2b2a',
       backgroundColor: note.backgroundColor ?? '#fffdf6' })
     card.textContent = first
+    tint(card, laneId)
     box.append(card, say)
     open = { laneId, box, card, say }
-    count()
+    count(why)
     listen(card)
     layer.append(box)
     draw()
@@ -162,7 +178,8 @@ export function attachLaneAdd({ engine, board, names, kit = null, look, add, ref
     keeping = true
     let reason = null
     try { reason = words ? (long?.over ? long.text : add(laneId, words)) : null } finally { keeping = false }
-    if (reason) { count(reason); refuse(laneId, reason); return false }
+    // (said under the card alone: the column's own sentence would stand half behind it)
+    if (reason) { count(reason); return false }
     shut()
     if (next && words && !slotOf(laneId)?.reason) openIn(laneId)
     else if (more) openBack()
@@ -171,8 +188,8 @@ export function attachLaneAdd({ engine, board, names, kit = null, look, add, ref
   /** The next card that was given back, once nothing is being written. */
   function openBack() {
     if (open || keeping || !on || !back.length || !slots.length) return
-    const [laneId, words] = back.shift()
-    openIn(slotOf(laneId) ? laneId : slots[0]?.laneId, words, true)
+    const [laneId, words, why] = back.shift()
+    openIn(slotOf(laneId) ? laneId : slots[0]?.laneId, words, true, why)
   }
   function listen(card) {
     const mine = () => open?.card === card
@@ -307,14 +324,22 @@ export function attachLaneAdd({ engine, board, names, kit = null, look, add, ref
   return {
     draw,
     /** The server did not take a card that was added here: it opens again with its words, after the one being written. */
-    giveBack(laneId, words) {
-      back.push([laneId, words])
+    giveBack(laneId, words, reason = null) {
+      back.push([laneId, words, reason])
       if (open && !wordsNow()) shut()
       openBack()
+    },
+    /** The column says for a moment why it took no card (the engine's own sentence): its button is not written over it. */
+    refused(laneId) {
+      clearTimeout(hushed.get(laneId))
+      const show = (hush) => { for (const button of layer.querySelectorAll('[data-add-card]')) if (button.getAttribute('data-add-card') === laneId) button.toggleAttribute('data-hushed', hush) }
+      hushed.set(laneId, setTimeout(() => { hushed.delete(laneId); show(false) }, 1600))
+      show(true)
     },
     /** The card being written is kept, then everything goes. */
     destroy() {
       back.length = 0
+      for (const timer of hushed.values()) clearTimeout(timer)
       if (open) keep()
       for (const [target, type, run] of listeners) target.removeEventListener(type, run, { capture: true })
       page.removeEventListener('focusin', onBackOnCard)

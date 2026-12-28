@@ -287,9 +287,9 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     // A note and a card trading places has a drawing half: the canvas puts it back when the
     // server does not take the change, so neither the note nor the card is lost. A trade someone
     // else made first is 'taken': this person's copy of the note goes and nothing comes back.
-    const tell = (saved, refused) => {
+    const tell = (saved, refused, why) => {
       changes.forEach((change, at) => {
-        answers.current.get(change)?.(at === refused?.at && refused?.taken ? 'taken' : saved)
+        answers.current.get(change)?.(at === refused?.at && refused?.taken ? 'taken' : saved, why)
         answers.current.delete(change)
       })
     }
@@ -327,14 +327,15 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
       for (const later of queue.current) { answers.current.get(later)?.(false); answers.current.delete(later) }
       settleSteps(queue.current, null)
       queue.current.length = 0
-      tell(false, err.error === 'refused' ? err.details : null)
+      tell(false, err.error === 'refused' ? err.details : null, err.error === 'refused' ? err.reason : 'That was not saved.')
       const current = err.details
       if (current?.model?.kind === 'workshop' && Number.isSafeInteger(current.revision) && current.revision >= known.current.revision) {
         known.current = { revision: current.revision, model: current.model }
       }
       const refused = err.error === 'refused'
       const laneId = current?.laneId ?? changedLane(changes.at(-1), known.current.model.workshop)
-      turnedDown.current = laneId ? { laneId, reason: refused ? err.reason : 'That was not saved.' } : null
+      // (a card added on the board opens again and says it itself)
+      turnedDown.current = laneId && !changes.some(change => isCardAdd(change.edits)) ? { laneId, reason: refused ? err.reason : 'That was not saved.' } : null
       setError(refused ? err.reason + ' Your change was not saved.' : err.reason || 'Could not save this change.')
       // A move made anyway that the board, as it is now, would make past another rule (a teammate's change came
       // first): asked again with the sentence as it is now; confirmed, sent again with it.
@@ -563,6 +564,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
         onFocusDone: () => leaveRef.current?.(),
         // A drop the rules refuse: "Move anyway?" with the rule's sentence; confirmed, the server marks who and when.
         confirmOverride: askMoveAnyway,
+        onRefuse: ({ laneId }) => { if (laneId) laneAdd.current?.refused(laneId) },
         overrideBy: () => nameHere.current ?? moverName(Meteor.user()),
         // The rule controls (drawn once their chunk has loaded): a control's edits go through the same door a drag does,
         // as a change of the rules alone, saved at once with Undo.
@@ -977,7 +979,7 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
           const change = addCardChange(laneId, label, cardId)
           queueChange(change)
           // the server did not take it after all: the card opens again with its words
-          answers.current.set(change, saved => { if (saved !== true && live.current === controller) laneAdd.current?.giveBack(laneId, label) })
+          answers.current.set(change, (saved, why) => { if (saved !== true && live.current === controller) laneAdd.current?.giveBack(laneId, label, why ?? 'That was not saved.') })
           playRef.current()
           return null
         },
