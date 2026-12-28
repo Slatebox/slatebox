@@ -43,6 +43,8 @@ export async function startReplay(appRoot = new URL('../../../web/app/', import.
     })
   })
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  // when what it stands in for does not load, the tests end red instead of waiting for it
+  server.unref()
   const base = `http://127.0.0.1:${server.address().port}/v1`
 
   const { endpointRules } = await import(pathToFileURL(root + 'server/methods/ai/endpoint-policy.mjs').href)
@@ -86,6 +88,8 @@ export async function startReplay(appRoot = new URL('../../../web/app/', import.
     'imports/api/common/workshopRooms': { WorkshopRooms: {} },
     'imports/api/common/constants': { default: {} },
     'imports/api/common/utils': { default: { isJSON: (item) => { try { const parsed = JSON.parse(typeof item === 'string' ? item : JSON.stringify(item)); return Boolean(parsed) && typeof parsed === 'object' } catch { return false } } } },
+    // what waits for Keep is held by the server's own code; here a request is one turn and nothing is kept between two
+    'server/exec/held-meteor': { held: { sealing: (_key, method) => method, find: () => null, bring: () => false, hold() {} } },
     // nothing is attached to these requests
     'server/chat-files/meteor': { filesOfMessage: async () => [] },
     'server/methods/creative-slates': {
