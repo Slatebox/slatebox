@@ -17,6 +17,7 @@
 //   - The model sees descriptions clamped to 1,000 characters, inside a data envelope that names
 //     who wrote them.
 import { createHash } from 'node:crypto'
+import { keptText } from '/imports/api/common/kept-text.mjs'
 
 export const DESCRIPTION_CHARS = 1000
 export const SHOWN_DESCRIPTION_CHARS = 4000
@@ -29,9 +30,14 @@ const canonical = (value) => {
   return value
 }
 
-// One line of plain text: control and invisible characters (bidi overrides included) become spaces.
+// One line of plain text: control and invisible characters (bidi overrides included) become spaces. plainText is the folded form
+// (x² reads x2): for names, and for whatever compares or checks. writtenText is what is shown, sent or stored: x² stays x².
 const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯﻿]/gu
 export const plainText = (text, max) => String(text ?? '').normalize('NFKC').replace(CONTROL, ' ').replace(/[ \t]+/g, ' ').trim().slice(0, max)
+const SPACES = /[ \t\u00a0\u2000-\u200a\u202f\u205f\u3000]+/g
+export const writtenText = (text, max) => keptText(text).replace(CONTROL, ' ').replace(SPACES, ' ').trim().slice(0, max)
+/** Whether two texts are the same words, also when one was stored in its folded form, as they all were once. */
+export const sameWords = (a, b) => plainText(a, Infinity) === plainText(b, Infinity)
 
 /** The hash consent is given to: everything about the tool that can change what it does or what the model reads. */
 export function toolHash(tool) {

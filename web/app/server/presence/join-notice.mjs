@@ -17,8 +17,8 @@ const isId = (value) => typeof value === 'string' && value.length > 0 && value.l
 /** A person's name as the bell shows it: plain words, 40 characters at most; never an address. */
 export function cleanName(name) {
   if (typeof name !== 'string') return null
-  const text = name.normalize('NFKC').replace(/\s+/g, ' ').trim().slice(0, 40)
-  if (!text || /[@/\\:]/.test(text)) return null
+  const text = name.normalize('NFC').replace(/\s+/g, ' ').trim().slice(0, 40)
+  if (!text || /[@/\\:]/.test(text.normalize('NFKC'))) return null
   return text
 }
 

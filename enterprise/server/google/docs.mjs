@@ -6,12 +6,12 @@
 // Google Doc's structure (or a sheet's rows, or a text file) read into groups of notes. What comes
 // from Google is a person's own file but still data: clamped to plain text, only https links kept.
 import { withoutTags } from '/imports/api/common/mermaid/text-scan.mjs'
-import { plainText } from '../tools.mjs'
+import { writtenText } from '../tools.mjs'
 import { safeLink } from '../results.mjs'
 
 export const DOC_LIMITS = Object.freeze({ notes: 400, noteChars: 1000, titleChars: 120, importNotes: 60, importGroups: 8, importChars: 400, slides: 30 })
 
-const textOf = (node) => plainText(withoutTags(String(node?.options?.text ?? '')), DOC_LIMITS.noteChars)
+const textOf = (node) => writtenText(withoutTags(String(node?.options?.text ?? '')), DOC_LIMITS.noteChars)
 const linkOf = (node) => {
   const raw = node?.options?.link?.url || node?.options?.link || node?.options?.style?.link || null
   return typeof raw === 'string' ? safeLink(raw)?.url || null : null
@@ -55,7 +55,7 @@ export function slateOutline(slate) {
   }
   const loose = nodes.filter((node) => !listed.has(node.options.id)).map((node) => ({ text: textOf(node), link: linkOf(node), depth: 0 }))
   if (loose.length) sections.push({ heading: sections.length ? 'Other notes' : 'Notes', link: null, items: loose })
-  return { title: plainText(slate?.options?.name || 'Untitled slate', DOC_LIMITS.titleChars) || 'Untitled slate', sections }
+  return { title: writtenText(slate?.options?.name || 'Untitled slate', DOC_LIMITS.titleChars) || 'Untitled slate', sections }
 }
 
 /**
@@ -100,7 +100,7 @@ export function slideRequests(frames) {
     const slideId = `sb_slide_${index}`
     const titleId = `sb_title_${index}`
     requests.push({ createSlide: { objectId: slideId, insertionIndex: index, slideLayoutReference: { predefinedLayout: 'TITLE_ONLY' }, placeholderIdMappings: [{ layoutPlaceholder: { type: 'TITLE', index: 0 }, objectId: titleId }] } })
-    requests.push({ insertText: { objectId: titleId, insertionIndex: 0, text: plainText(frame.title || `Slide ${index + 1}`, 200) || `Slide ${index + 1}` } })
+    requests.push({ insertText: { objectId: titleId, insertionIndex: 0, text: writtenText(frame.title || `Slide ${index + 1}`, 200) || `Slide ${index + 1}` } })
     if (frame.imageUri) {
       requests.push({
         createImage: {
@@ -113,7 +113,7 @@ export function slideRequests(frames) {
   return requests
 }
 
-const clampNote = (text) => plainText(text, DOC_LIMITS.importChars)
+const clampNote = (text) => writtenText(text, DOC_LIMITS.importChars)
 
 /**
  * A Google Doc (documents.get) as groups of notes: each heading starts a group (its label), each

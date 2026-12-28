@@ -27,7 +27,7 @@ import { guardControlWrite } from '/server/actions/ai-providers.mjs'
 import { GALLERY, GROUPS, NATIVE_CARDS, RETIRED, RETIRED_WORDS, canonicalAddress, cardFor } from '../common/gallery.mjs'
 import { checkMcpUrl } from './mcp-fetch.mjs'
 import { checkAgentPlan, checkPlaces } from './agent-plans.mjs'
-import { plainText } from './tools.mjs'
+import { plainText, writtenText } from './tools.mjs'
 import { PROMPT_IDS } from '/server/ai-control/prompts/index.mjs'
 import { secretInPath } from '/imports/api/common/library-model.mjs'
 
@@ -64,9 +64,9 @@ export function communityCard(item, { from = 'local', devOrigins = [] } = {}) {
   // A per-account secret in its path: whoever connected the card would act as its author. Never a card.
   if (secretInPath(String(fields.address)) || secretInPath(url)) return null
   const name = plainText(item.title, EDITABLE.name)
-  const lands = plainText(item.summary, EDITABLE.lands)
+  const lands = writtenText(item.summary, EDITABLE.lands)
   const group = GROUPS.some((g) => g.id === item.category) ? item.category : null
-  if (!name || !lands || !group || [name, lands].some((text) => /\bhttps?:\/\//i.test(text))) return null
+  if (!name || !lands || !group || [name, lands].some((text) => /\bhttps?:\/\//i.test(plainText(text, Infinity)))) return null
   const auth = ['none', 'oauth', 'key'].includes(fields.auth) ? fields.auth : 'none'
   let homepage = null
   try {
@@ -151,9 +151,9 @@ export function checkCardEdit(id, changes = {}, builtin = GALLERY) {
   const out = {}
   for (const [key, max] of Object.entries(EDITABLE)) {
     if (changes[key] === undefined) continue
-    const text = plainText(changes[key], max)
+    const text = key === 'name' ? plainText(changes[key], max) : writtenText(changes[key], max)
     if (!text && key !== 'keyHint') throw Object.assign(new Error(`A card needs ${key === 'try' ? 'an example ask' : 'its ' + key}.`), { status: 400, code: 'invalid_request' })
-    if (/\bhttps?:\/\//i.test(text) && key !== 'try') throw Object.assign(new Error('Card words carry no web addresses.'), { status: 400, code: 'invalid_request' })
+    if (/\bhttps?:\/\//i.test(plainText(text, Infinity)) && key !== 'try') throw Object.assign(new Error('Card words carry no web addresses.'), { status: 400, code: 'invalid_request' })
     out[key] = text
   }
   if (changes.enabled !== undefined) out.enabled = changes.enabled === true

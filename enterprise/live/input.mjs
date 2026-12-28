@@ -12,6 +12,7 @@
 //     t0, t1        when it was said, in milliseconds from the session's start
 // Each speech-to-text adapter (enterprise/server/live/stt) and the Zoom import produce segments
 // through segment() below, so the window and fold (later parts) read one checked shape. Pure.
+import { keptText } from '/imports/api/common/kept-text.mjs'
 
 export const INPUT_SOURCES = Object.freeze(['device', 'daily', 'zoom.rtms', 'zoom.after'])
 export const INPUT_LIMITS = Object.freeze({
@@ -31,7 +32,7 @@ export class InputError extends Error {
 }
 
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g
-const oneLine = (value, max) => String(value ?? '').normalize('NFKC').replace(CONTROL, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
+const oneLine = (text, max) => text.replace(CONTROL, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
 const SESSION_ID = /^[A-Za-z0-9_:-]{1,80}$/
 const time = (value) => Number.isFinite(value) && value >= 0 && value <= INPUT_LIMITS.maxMs
 
@@ -46,9 +47,10 @@ export function segment({ sessionId, source, speakerLabel = null, text, final, t
   if (typeof final !== 'boolean') throw new InputError('A segment says whether it is final.')
   if (!time(t0) || !time(t1) || t1 < t0) throw new InputError('A segment has its times in order, in milliseconds from the start.')
   if (typeof text !== 'string') throw new InputError('A segment carries text.')
-  const said = oneLine(text, INPUT_LIMITS.text)
+  // what was said stays as it was written (3² is not 32); a speaker's label is compared, so it is folded
+  const said = oneLine(keptText(text), INPUT_LIMITS.text)
   if (!said) throw new InputError('A segment carries text.')
-  const label = speakerLabel === null || speakerLabel === undefined ? null : oneLine(speakerLabel, INPUT_LIMITS.speakerLabel) || null
+  const label = speakerLabel === null || speakerLabel === undefined ? null : oneLine(String(speakerLabel).normalize('NFKC'), INPUT_LIMITS.speakerLabel) || null
   return Object.freeze({ sessionId, source, ...(label && { speakerLabel: label }), text: said, final, t0: Math.round(t0), t1: Math.round(t1) })
 }
 

@@ -11,6 +11,7 @@
 // What a reader receives is publicTask(): labels only, never a token, an account id or the writes
 // a held task keeps for its approval.
 import { problem } from '../actions/errors.mjs'
+import { keptText } from '../../imports/api/common/kept-text.mjs'
 
 export const TASK_LIMITS = Object.freeze({
   openPerSlate: 20,
@@ -31,7 +32,7 @@ const INVISIBLE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯
 /** Task and log text as it may be shown: plain text, no markup, at most 500 characters. */
 export function cleanTaskText(raw) {
   if (typeof raw !== 'string') return ''
-  return raw.normalize('NFKC').replace(INVISIBLE, '').replace(/[<>]/g, '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, TASK_LIMITS.textChars).trim()
+  return keptText(raw).replace(INVISIBLE, '').replace(/[<>]/g, '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, TASK_LIMITS.textChars).trim()
 }
 
 /**

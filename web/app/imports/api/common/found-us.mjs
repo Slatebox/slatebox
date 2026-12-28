@@ -13,6 +13,8 @@
 // - What is kept: the answer on the account (users.foundUs: choice, which agent, the short line) and, in the funnel's
 //   counts, the choice and which agent (never the line), under the source that first brought the browser.
 
+import { keptText } from './kept-text.mjs'
+
 /** The choices, in the order the card shows them. Hacker News and Product Hunt have their own (launch week, 2026-12). */
 export const FOUND_US_CHOICES = Object.freeze(['agent', 'search', 'github', 'hn', 'producthunt', 'friend', 'shared', 'social', 'youtube', 'school', 'other'])
 export const FOUND_US_LABELS = Object.freeze({
@@ -71,8 +73,7 @@ export const FOUND_US_COPY = Object.freeze({
  */
 export function cleanFoundUsOther(value) {
   if (typeof value !== 'string') return null
-  const text = value
-    .normalize('NFKC')
+  const text = keptText(value)
     // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, ' ')
     .replace(/[<>`]/g, '')

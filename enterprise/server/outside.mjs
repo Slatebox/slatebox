@@ -21,7 +21,7 @@
 // Everything shown on a card is built here from the tool's typed arguments (the planner's words
 // from the person's request and slate notes) and Slatebox's own words; a server's answer adds only
 // a checked https link, or a short plain reason when it failed.
-import { plainText } from './tools.mjs'
+import { plainText, writtenText } from './tools.mjs'
 import { safeLink } from './results.mjs'
 
 // unclear: the call was sent but no answer came back (a timeout, a dropped connection, a restart
@@ -58,7 +58,7 @@ const FIELD_DEFAULTS = Object.freeze({
   item: ['issue_number', 'issueNumber', 'issueId', 'issue', 'pullNumber', 'pull_number', 'number', 'identifier', 'id'],
 })
 // One line: every run of white space (new lines included) is one space.
-const oneLine = (text) => plainText(String(text ?? '').replace(/\s+/g, ' '), Infinity)
+const oneLine = (text) => writtenText(String(text ?? '').replace(/\s+/g, ' '), Infinity)
 // A value as a card shows it, in full: text, a number, true/false, a list of those, or compact JSON.
 const fullValue = (value) => {
   if (typeof value === 'string') return oneLine(value)
@@ -196,7 +196,7 @@ export function cardText(card, options) {
     if (card.notice) parts.push(card.notice)
     parts.push(options?.approvers === 'editors' ? 'Approve or Decline it here.' : `Waiting for ${options?.inviter || 'its inviter'} to approve: Approve or Decline it here.`)
   }
-  return parts.filter(Boolean).map((part) => plainText(part, CARD_LIMITS.body + 20)).join('\n').slice(0, CARD_LIMITS.text)
+  return parts.filter(Boolean).map((part) => writtenText(part, CARD_LIMITS.body + 20)).join('\n').slice(0, CARD_LIMITS.text)
 }
 
 const LINK_KEYS = ['url', 'html_url', 'htmlUrl', 'webUrl', 'web_url', 'link', 'permalink', 'href']
@@ -255,7 +255,7 @@ export function linkOf(raw, args = null) {
 /** Why a change failed, in a short plain sentence (the server's text is clamped, never markup). */
 export function failureOf(raw) {
   const text = (Array.isArray(raw?.content) ? raw.content : []).filter((b) => b?.type === 'text').map((b) => b.text).join(' ')
-  const said = plainText(text, CARD_LIMITS.reason)
+  const said = writtenText(text, CARD_LIMITS.reason)
   return said ? `The server said: ${said}` : 'The server refused it.'
 }
 

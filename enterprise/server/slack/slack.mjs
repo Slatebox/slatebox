@@ -29,7 +29,7 @@ import { open, seal } from '/server/metering/vault.mjs'
 import { SCOPE_WRONG, SignInProblem } from '../oauth.mjs'
 import { installReturn } from '../recipes/install-return.mjs'
 import { McpProblem } from '../mcp-session.mjs'
-import { normalizeTools, plainText } from '../tools.mjs'
+import { normalizeTools, plainText, writtenText } from '../tools.mjs'
 import { safeLink } from '../results.mjs'
 import { NATIVE_ADDRESSES, NATIVE_CARDS } from '../../common/gallery.mjs'
 import { SLACK_BOT_SCOPES, SLACK_CALLBACKS, SLACK_USER_SCOPES } from './manifest.mjs'
@@ -512,7 +512,7 @@ export function createSlackService({
       return {
         author: names.get(m.user) || plainText(m.username || '', 60) || 'Someone',
         channel: where,
-        text: plainText(plainMessage(m.text, names), 1200),
+        text: writtenText(plainMessage(m.text, names), 1200),
         ts: typeof m.ts === 'string' ? m.ts : null,
         ...(permalink && { permalink }),
       }
@@ -658,8 +658,8 @@ export function createSlackService({
     return {
       blocks: [{
         type: 'section',
-        text: { type: 'mrkdwn', text: `*<${url}|${escapeSlack(plainText(preview.title, 120))}>*${preview.description ? '\n' + escapeSlack(plainText(preview.description, 300)) : ''}` },
-        ...(image && { accessory: { type: 'image', image_url: image.url, alt_text: plainText(preview.title, 120) } }),
+        text: { type: 'mrkdwn', text: `*<${url}|${escapeSlack(writtenText(preview.title, 120))}>*${preview.description ? '\n' + escapeSlack(writtenText(preview.description, 300)) : ''}` },
+        ...(image && { accessory: { type: 'image', image_url: image.url, alt_text: writtenText(preview.title, 120) } }),
       }],
     }
   }
@@ -742,7 +742,7 @@ export function createSlackService({
       close: { type: 'plain_text', text: 'Cancel' },
       blocks: [{
         type: 'input', block_id: 'slate', label: { type: 'plain_text', text: 'Slate' },
-        element: { type: 'static_select', action_id: 'pick', placeholder: { type: 'plain_text', text: 'Pick a slate' }, options: slates.map((s) => ({ text: { type: 'plain_text', text: plainText(s.name || 'Untitled slate', 75) || 'Untitled slate' }, value: String(s.shareId).slice(0, 150) })) },
+        element: { type: 'static_select', action_id: 'pick', placeholder: { type: 'plain_text', text: 'Pick a slate' }, options: slates.map((s) => ({ text: { type: 'plain_text', text: writtenText(s.name || 'Untitled slate', 75) || 'Untitled slate' }, value: String(s.shareId).slice(0, 150) })) },
       }],
     })
     return { opened: 'slates', slates: slates.length }
@@ -792,10 +792,10 @@ export function createSlackService({
     const link = await call(token, 'chat.getPermalink', { channel: meta.c, message_ts: meta.t }).catch(() => null)
     const permalink = safeLink(link?.permalink)?.url || null
     const author = names.get(message.user) || 'Someone'
-    const text = plainText(`${author}: ${plainMessage(message.text, names)}`, 1200)
+    const text = writtenText(`${author}: ${plainMessage(message.text, names)}`, 1200)
     const runId = 's' + random(9).toString('base64url')
     const groups = [{ label: message.channelName ? `From #${message.channelName}` : 'From Slack', layout: 'column', notes: [{ key: 's1', text, ...(permalink && { link: permalink }) }], lines: [] }]
-    const items = itemsFromLayout({ groups, slate, serverName: 'Slack', view: null, message: `Slack: ${plainText(text, 100)}` })
+    const items = itemsFromLayout({ groups, slate, serverName: 'Slack', view: null, message: `Slack: ${writtenText(text, 100)}` })
     let landed = 0
     for (const item of items) {
       const answer = await applyOperations(slackAgent(row, runId), { shareId: slate.shareId, plan: item.plan, expectedRevision: slate.revision ?? 0 }, 'save').catch(() => null)
@@ -805,7 +805,7 @@ export function createSlackService({
     audit({ kind: 'slack_send_to_slate', userId: row.ownerId, ok: landed > 0, chars: text.length })
     const respond = held?.responseUrl ? responseUrlOf(held.responseUrl) : null
     if (respond && landed) {
-      const name = plainText(slate.options?.name || 'your slate', 80) || 'your slate'
+      const name = writtenText(slate.options?.name || 'your slate', 80) || 'your slate'
       await fetch(respond.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ response_type: 'ephemeral', replace_original: false, text: `Sent to *${escapeSlack(name)}*. Only you see it there until you keep it as a note.` }) }).catch(() => {})
     }
     return { landed }
@@ -845,7 +845,7 @@ export function createSlackService({
     if (!row) return { response_type: 'ephemeral', text: `Connect Slack in Slatebox first: <${origin()}/integrations|Integrations>. Then \`${commandName(form?.command)} help\` shows what you can do.` }
     const slates = await editableSlates(row.ownerId, { query, limit: SLACK_LIMITS.found }).catch(() => [])
     if (!slates.length) return { response_type: 'ephemeral', text: query ? `None of your slates is called "${escapeSlack(query)}".` : 'You have no slates yet.' }
-    return { response_type: 'ephemeral', text: slates.slice(0, SLACK_LIMITS.found).map((s) => `<${origin()}/canvas/${encodeURIComponent(s.shareId)}|${escapeSlack(plainText(s.name || 'Untitled slate', 80))}>`).join('\n') }
+    return { response_type: 'ephemeral', text: slates.slice(0, SLACK_LIMITS.found).map((s) => `<${origin()}/canvas/${encodeURIComponent(s.shareId)}|${escapeSlack(writtenText(s.name || 'Untitled slate', 80))}>`).join('\n') }
   }
 
   // A person whose Slack access ended at Slack: their sign-in is forgotten (no revocation: it is already

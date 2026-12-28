@@ -11,7 +11,7 @@
 // notes, other people's cursors. A scrubber removes email addresses, phone numbers and things
 // that look like keys or tokens from the text. The same packed excerpt is what the person sees
 // under "What leaves Slatebox".
-import { inertJson, plainText } from './tools.mjs'
+import { inertJson, writtenText } from './tools.mjs'
 
 export const CONTEXT_LEVELS = ['request', 'selection', 'slate']
 export const CONTEXT_LIMITS = Object.freeze({ notes: 60, noteChars: 300, requestChars: 1000 })
@@ -25,10 +25,12 @@ const SCRUB = [
   [/\b(?:\d[ -]?){13,19}\b/g, '[number removed]'],
 ]
 
+const without = (text) => SCRUB.reduce((out, [pattern, replacement]) => out.replace(pattern, replacement), text)
 export function scrub(text) {
-  let out = String(text ?? '')
-  for (const [pattern, replacement] of SCRUB) out = out.replace(pattern, replacement)
-  return out
+  const written = String(text ?? '')
+  // an address or a number in other letters ("５５５－０１００") counts too: where only the folded words show one, those are what is sent
+  const folded = written.normalize('NFKC'), out = without(written), checked = without(folded)
+  return out.normalize('NFKC') === checked ? out : checked
 }
 
 const visible = (node) => {
@@ -43,7 +45,7 @@ const visible = (node) => {
  *     byOthers, request, excerpt }
  */
 export function packContext({ slate, level = 'request', selection = [], request = '', viewerId = null }) {
-  const cleanRequest = scrub(plainText(request, CONTEXT_LIMITS.requestChars))
+  const cleanRequest = scrub(writtenText(request, CONTEXT_LIMITS.requestChars))
   const all = (slate?.nodes || []).filter(visible)
   let chosen = []
   if (level === 'slate') chosen = all
@@ -61,7 +63,7 @@ export function packContext({ slate, level = 'request', selection = [], request 
   })
   const notes = chosen.map((node) => ({
     ref: refOf.get(node.options.id),
-    text: scrub(plainText(node.options.text, CONTEXT_LIMITS.noteChars)),
+    text: scrub(writtenText(node.options.text, CONTEXT_LIMITS.noteChars)),
     x: Math.round(Number(node.options.xPos) || 0),
     y: Math.round(Number(node.options.yPos) || 0),
     width: Math.round(Number(node.options.width) || 0),

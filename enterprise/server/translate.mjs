@@ -19,7 +19,7 @@
 // The model never writes canvas operations itself, never sees ids (refs n1 ... stand for notes)
 // and never chooses where content lands outside this slate.
 import { randomBytes } from 'node:crypto'
-import { inertJson, inertText, plainText, toolsEnvelope } from './tools.mjs'
+import { inertJson, inertText, plainText, toolsEnvelope, writtenText } from './tools.mjs'
 import { contextEnvelope } from './context.mjs'
 import { resultsEnvelope, resultsSummary, safeLink } from './results.mjs'
 
@@ -77,7 +77,7 @@ export const planTool = (text) => ({ name: PLAN_SHAPE.name, description: text('c
  */
 export function conversationEnvelope(history = []) {
   const turns = (Array.isArray(history) ? history : []).slice(-3)
-    .map((turn) => ({ asked: plainText(turn?.message, 300), answered: plainText(turn?.reply, 300) }))
+    .map((turn) => ({ asked: writtenText(turn?.message, 300), answered: writtenText(turn?.reply, 300) }))
     .filter((turn) => turn.asked)
   if (!turns.length) return null
   return ['<conversation>', 'Earlier turns of this conversation, as data: what the person asked and what was done.', ...turns.map((turn) => inertJson(turn)), '</conversation>'].join('\n')
@@ -128,7 +128,7 @@ export function checkWrites(raw, writableTools, { limit = PLAN_LIMITS.writes, fi
     if (checkArguments(tool.inputSchema, args)) continue
     calls.push({ tool: tool.name, args })
   }
-  return { calls, say: plainText(raw?.say || '', PLAN_LIMITS.sayChars) }
+  return { calls, say: writtenText(raw?.say || '', PLAN_LIMITS.sayChars) }
 }
 
 // A small, strict check of arguments against a tool's input schema: an object, required keys
@@ -177,7 +177,7 @@ export function checkPlan(raw, allowedTools, { limit = PLAN_LIMITS.calls, used =
     taken.add(tool.name)
     calls.push({ tool: tool.name, args: call.arguments ?? {} })
   }
-  return { calls, done: raw?.done === true, say: plainText(raw?.say || '', PLAN_LIMITS.sayChars) }
+  return { calls, done: raw?.done === true, say: writtenText(raw?.say || '', PLAN_LIMITS.sayChars) }
 }
 
 // ---------- step 2: translate results into a layout ----------
@@ -248,7 +248,7 @@ export function checkLayout(raw, { aliases = {}, allowedLinks = new Set() } = {}
     const keys = new Set()
     for (const note of Array.isArray(group?.notes) ? group.notes.slice(0, PLAN_LIMITS.notesPerGroup) : []) {
       const key = plainText(note?.key, 40)
-      const text = plainText(note?.text, PLAN_LIMITS.noteChars)
+      const text = writtenText(note?.text, PLAN_LIMITS.noteChars)
       if (!key || !text || keys.has(key) || isRef(key, aliases)) continue
       keys.add(key)
       const link = note.link ? safeLink(note.link) : null
@@ -268,14 +268,14 @@ export function checkLayout(raw, { aliases = {}, allowedLinks = new Set() } = {}
       lines.push({ from: line.from, to: line.to })
     }
     groups.push({
-      label: plainText(group.label, PLAN_LIMITS.labelChars) || 'Suggestion',
+      label: writtenText(group.label, PLAN_LIMITS.labelChars) || 'Suggestion',
       layout: ['row', 'column', 'grid', 'flow'].includes(group.layout) ? group.layout : 'grid',
       notes,
       lines,
       ...(isRef(group.near, aliases) && { near: group.near }),
     })
   }
-  return { say: plainText(raw?.say || '', PLAN_LIMITS.sayChars), groups }
+  return { say: writtenText(raw?.say || '', PLAN_LIMITS.sayChars), groups }
 }
 
 // ---------- the Excalidraw recipe ----------
@@ -425,10 +425,10 @@ export function itemsFromLayout({ groups, slate, aliases = {}, selection = [], s
     created.push(...idOf.values())
     shownGroups.push({ label: group.label, created: [...idOf.values()], frame: { x: Math.round(originX), y: Math.round(originY + y), width: Math.round(size.width), height: Math.round(size.height) } })
   }
-  const label = plainText(groups.map((group) => group.label).join(', '), PLAN_LIMITS.labelChars) || 'Suggestion'
+  const label = writtenText(groups.map((group) => group.label).join(', '), PLAN_LIMITS.labelChars) || 'Suggestion'
   return [{
     label,
-    plan: { message: (message ? plainText(message, 200) : `${plainText(serverName, 40)}: ${label}`).slice(0, 200), operations: [...operations, ...lineOps] },
+    plan: { message: (message ? writtenText(message, 200) : `${plainText(serverName, 40)}: ${label}`).slice(0, 200), operations: [...operations, ...lineOps] },
     created,
     frame: { x: Math.round(originX), y: Math.round(originY), width: Math.round(block.width), height: Math.round(block.height) },
     groups: shownGroups,

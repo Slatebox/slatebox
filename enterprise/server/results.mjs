@@ -15,7 +15,7 @@
 //     SVG and anything that is not a PNG, JPEG, GIF or WebP, cleans and stores it as a photo note;
 //   - audio and other embedded files are not copied (they are counted, and the person is told).
 // The quarantined translator reads only the result of quarantine(), inside a data envelope.
-import { inertJson, plainText } from './tools.mjs'
+import { inertJson, plainText, writtenText } from './tools.mjs'
 
 export const RESULT_LIMITS = Object.freeze({ blockChars: 8000, totalChars: 20000, links: 12, structuredBytes: 40000, pictures: 12, pictureBytes: 8 * 1024 * 1024 })
 
@@ -31,7 +31,7 @@ function pictureOf(data, mimeType, alt) {
   if (typeof mimeType !== 'string' || !/^image\/[\w.+-]{1,60}$/i.test(mimeType.trim())) return null
   if (typeof data !== 'string' || !data) return { left: 'unreadable' }
   if (data.length > PICTURE_BASE64_CHARS) return { left: 'large' }
-  const label = typeof alt === 'string' ? plainText(alt, 300) : ''
+  const label = typeof alt === 'string' ? writtenText(alt, 300) : ''
   return { dataUrl: `data:${mimeType.trim().toLowerCase()};base64,${data}`, ...(label && { alt: label }) }
 }
 
@@ -110,7 +110,7 @@ export function quarantine(result, { outputSchema } = {}) {
   }
   const addText = (raw) => {
     if (total >= RESULT_LIMITS.totalChars) return
-    const text = plainText(raw, Math.min(RESULT_LIMITS.blockChars, RESULT_LIMITS.totalChars - total))
+    const text = writtenText(raw, Math.min(RESULT_LIMITS.blockChars, RESULT_LIMITS.totalChars - total))
     if (text) {
       texts.push(text)
       total += text.length
@@ -122,7 +122,7 @@ export function quarantine(result, { outputSchema } = {}) {
       refusedLinks++
       return
     }
-    if (links.length < RESULT_LIMITS.links && !links.some((l) => l.url === link.url)) links.push({ ...link, title: plainText(title || link.host, 120) })
+    if (links.length < RESULT_LIMITS.links && !links.some((l) => l.url === link.url)) links.push({ ...link, title: writtenText(title || link.host, 120) })
   }
   for (const block of Array.isArray(result?.content) ? result.content : []) {
     if (block?.type === 'text') addText(block.text)

@@ -11,7 +11,7 @@
 //              extraction (short ids and names only, never the server's words), so the planner
 //              never reads what the server said; and a fixed way to turn the answer into notes.
 //   dedupe     notes with the same words in one group are one note.
-import { changeClauses, classifyTool, destructiveArgs, plainText, requestClauses } from './tools.mjs'
+import { changeClauses, classifyTool, destructiveArgs, plainText, requestClauses, writtenText } from './tools.mjs'
 import { safeLink } from './results.mjs'
 import { entryKind, entrySends, PLACE_CLIENT_HOOKS, PLACE_FORMATS, PLACE_LIMITS, PLACE_PICK, PLACE_RECIPE, PLACE_TITLES, PLACE_VERBS, PLACES } from '../common/places.mjs'
 import { LISTED_CATALOG } from '../common/recipes/catalog.mjs'
@@ -391,7 +391,7 @@ export function outputNotes(entries, output) {
       const id = item.sha || item.html_url || item.id
       if (id && seen.has(id)) continue
       if (id) seen.add(id)
-      const text = plainText(String(output.text).replace(/\{([A-Za-z0-9_.]+)\}/g, (_, path) => {
+      const text = writtenText(String(output.text).replace(/\{([A-Za-z0-9_.]+)\}/g, (_, path) => {
         if (path === 'sha7') return String(item.sha || '').slice(0, 7)
         if (path === 'repo') return entry.run?.fullName || entry.run?.repo || pick(item, 'repository.full_name')[0] || repoFromUrl(item.repository_url) || ''
         const value = pick(item, path)[0]

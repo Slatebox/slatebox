@@ -9,6 +9,8 @@
 //
 // The deterministic patterns below are the floor: a model may make a verdict stricter, never looser. A topic the
 // patterns block stays blocked whatever the classifier says.
+
+import { keptText } from '../kept-text.mjs'
 export { COURSE_TOPICS, COURSE_TOPIC_SLUGS, MAX_COURSE_TAGS, cleanTags, checkTags, isCourseTopic, slugTag, topicTitle } from './course-topics.mjs'
 
 export const POLICY_VERDICTS = Object.freeze(['ok', 'off_task', 'blocked'])
@@ -180,6 +182,16 @@ const sensitiveIn = (text, { weak = true } = {}) => SENSITIVE_KINDS.filter((kind
 export function normalizeText(value, max = 2000) {
   return String(value ?? '')
     .normalize('NFKC')
+    .replace(/[\u200b-\u200f\u2060\ufeff]/g, '')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, max)
+}
+
+/** The same tidying for words that are kept or shown: x² stays x² (kept-text.mjs). Every check here folds what it reads by itself. */
+export function tidyWords(value, max = 2000) {
+  return keptText(value)
     .replace(/[\u200b-\u200f\u2060\ufeff]/g, '')
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/\s+/g, ' ')
@@ -393,8 +405,14 @@ export function claimedAuthority(value, { brands = PROTECTED_ISSUERS, slatebox =
  * (with the credential word), and then, when the name is still used in a way the mode does not allow, the name itself
  * and any look-alike of it. → the rest, tidied ('' when nothing is left)
  */
-export function withoutAuthority(value, { slatebox = 'product' } = {}) {
-  let text = normalizeText(value, 400)
+export function withoutAuthority(value, options = {}) {
+  const checked = authorityOut(normalizeText(value, 400), options)
+  // as it was written, when that says the same to the check ("Why x² grows"); else what the check read
+  const written = authorityOut(tidyWords(value, 400), options)
+  return normalizeText(written, Infinity) === checked ? written : checked
+}
+function authorityOut(from, { slatebox = 'product' }) {
+  let text = from
   text = text.replace(/\b(?:certified|endorsed|licensed|approved)\s+by\s+\S+/gi, ' ')
   text = text.replace(new RegExp(SLATEBOX_CREDENTIAL.source, 'gi'), ' ')
   for (const word of RESERVED_WORDS) if (word !== 'slatebox') text = text.replace(new RegExp(wholeWord(word).source, 'giu'), '$1 $2')

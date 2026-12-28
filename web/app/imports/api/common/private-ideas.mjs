@@ -38,9 +38,9 @@ const EMPTY_ORIGIN = Object.freeze({ x: 5000, y: 5000 })
 
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`
 
-/** Plain words: no markup, no control characters, one space between words, at most max characters. */
+/** Plain words, as written (3² stays 3²): no markup, no control characters, one space between words, at most max characters. */
 export function plainWords(text, max) {
-  return withoutTags(String(text ?? '').normalize('NFKC'))
+  return withoutTags(String(text ?? '').normalize('NFC'))
     .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()

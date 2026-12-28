@@ -21,7 +21,7 @@
 import { randomBytes } from 'node:crypto'
 import { SignInNeeded } from '../credentials.mjs'
 import { SCOPE_WRONG, tokenResult } from '../oauth.mjs'
-import { normalizeTools, plainText } from '../tools.mjs'
+import { normalizeTools, plainText, writtenText } from '../tools.mjs'
 import { safeLink } from '../results.mjs'
 import { ALL_CLASSROOM_SCOPES } from '/imports/api/common/google-classroom.mjs'
 import { slateOutline, docRequests, replaceRequests, slideRequests, groupsFromDoc, groupsFromCsv, groupsFromText, DOC_LIMITS } from './docs.mjs'
@@ -332,7 +332,7 @@ export function createGoogleService({
     svg: { mimeType: 'image/svg+xml', ext: 'svg' },
     slatebox: { mimeType: 'application/json', ext: 'slatebox' },
   }
-  const fileName = (slate, ext) => `${(plainText(slate.options?.name || 'Slate', 80) || 'Slate').replace(/[\\/:*?"<>|]/g, '-')}.${ext}`
+  const fileName = (slate, ext) => `${(writtenText(slate.options?.name || 'Slate', 80) || 'Slate').replace(/[\\/:*?"<>|]/g, '-')}.${ext}`
 
   // What the page rendered: a data URL (PNG, PDF) or SVG text, checked to be what it says.
   function decode(format, data) {
@@ -374,7 +374,7 @@ export function createGoogleService({
     if (buffer.length > GOOGLE_LIMITS.uploadBytes) refuse(413, 'too_large', 'That is too large to save to Drive.')
     const folderId = await folderOf(userId)
     const link = slateLink(slate)
-    const description = link ? `${plainText(slate.options?.name || 'Slate', 80) || 'Slate'} on Slatebox: ${link}` : ''
+    const description = link ? `${writtenText(slate.options?.name || 'Slate', 80) || 'Slate'} on Slatebox: ${link}` : ''
     const file = await upload(userId, { name: fileName(slate, kind.ext), mimeType: kind.mimeType, buffer, folderId, description })
     audit({ kind: 'google_save', userId, format, bytes: buffer.length })
     return { fileId: file.id, name: file.name, webViewLink: safeLink(file.webViewLink)?.url || `https://drive.google.com/file/d/${encodeURIComponent(file.id)}/view` }
@@ -555,7 +555,7 @@ export function createGoogleService({
     let made = null
     let picture = false
     try {
-      made = await api(principal.userId, 'POST', `${bases().slides}/v1/presentations`, { body: { title: plainText(slate.options?.name || 'Slatebox', DOC_LIMITS.titleChars) } })
+      made = await api(principal.userId, 'POST', `${bases().slides}/v1/presentations`, { body: { title: writtenText(slate.options?.name || 'Slatebox', DOC_LIMITS.titleChars) } })
       if (typeof made.presentationId !== 'string') refuse(502, 'google_failed', 'Google didn\'t make the presentation. Try again.')
       const frames = (withPictures) => chosen.map((slide, i) => ({ title: slide?.title, imageUri: withPictures ? pictures[i]?.url || null : null }))
       try {
@@ -578,7 +578,7 @@ export function createGoogleService({
   async function readFile(userId, fileId) {
     if (!fileIdOk(fileId)) refuse(400, 'invalid_request', 'That is not a Drive file id.')
     const meta = await api(userId, 'GET', `${bases().drive}/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,webViewLink,size`)
-    const name = plainText(meta.name || 'Drive file', 120)
+    const name = writtenText(meta.name || 'Drive file', 120)
     const link = safeLink(meta.webViewLink)?.url || null
     if (meta.mimeType === 'application/vnd.google-apps.document') {
       // Only what becomes notes (a Doc's full JSON is wordy: pictures and styles would overrun the cap).
@@ -620,7 +620,7 @@ export function createGoogleService({
     if (read.link && read.groups[0].notes[0] && !read.groups[0].notes[0].link) read.groups[0].notes[0].link = read.link
     const runId = 'g' + randomBytes(9).toString('base64url')
     const agent = await googleAgent(principal.userId, runId)
-    const items = itemsFromLayout({ groups: read.groups, slate, serverName: 'Google Drive', view, message: `Google Drive: ${plainText(read.name, 120)}` })
+    const items = itemsFromLayout({ groups: read.groups, slate, serverName: 'Google Drive', view, message: `Google Drive: ${writtenText(read.name, 120)}` })
     const actions = []
     for (const item of items) {
       const answer = await applyOperations(agent, { shareId: slate.shareId, plan: item.plan, expectedRevision: slate.revision ?? 0 }, 'save')
@@ -647,7 +647,7 @@ export function createGoogleService({
     await requirePerson(principal)
     const slate = await slateFor(principal, shareId, { edit: true })
     await requireOn(principal)
-    const clean = (Array.isArray(files) ? files : []).filter((file) => fileIdOk(file?.id)).map((file) => ({ id: file.id, name: plainText(file.name || 'Drive file', 120), mimeType: plainText(file.mimeType || '', 120) }))
+    const clean = (Array.isArray(files) ? files : []).filter((file) => fileIdOk(file?.id)).map((file) => ({ id: file.id, name: writtenText(file.name || 'Drive file', 120), mimeType: plainText(file.mimeType || '', 120) }))
     const row = await slateFiles.findOne({ _id: filesId(principal.userId, slate._id) })
     const merged = [...(replace ? [] : row?.files || []), ...clean].filter((file, i, all) => all.findIndex((f) => f.id === file.id) === i).slice(-GOOGLE_LIMITS.files)
     if (row) await slateFiles.update(row._id, { files: merged, updatedAt: new Date(now()) })

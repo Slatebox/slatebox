@@ -26,6 +26,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Fixed
 
+- **Raised and lowered numbers, such as 3² and H₂O, stay as you write them in polls, courses and imports.**
 - **Whoever takes over a class can turn off its shared link.**
 - **A presentation keeps the steps you changed.** A step you deleted, moved, reworded or timed yourself stays that way when the presentation
   is opened and published again, and so does a copy from the library. Keeping one of Slatebox's suggestions changes only what it names.

@@ -59,7 +59,7 @@ import { readToolInput } from './builder.mjs'
 import { STUDENT_LOCKS } from '../../imports/api/common/classroom.mjs'
 import {
   ANGLE_MAX_CHARS, BADGE_NAME_MAX, DECLINE_COPY, DISCLAIMER_TEXT, SENSITIVE_KINDS, TOPIC_MAX_CHARS, checkBadge, checkText, claimedAuthority,
-  classifyMaterial, classifyTopic, normalizeText, slateboxUseOf, withoutAuthority,
+  classifyMaterial, classifyTopic, normalizeText, slateboxUseOf, tidyWords, withoutAuthority,
 } from '../../imports/api/common/learn/course-policy.mjs'
 import {
   ARTIFACT_TYPES, ERA_PALETTES, HINT_CHARS, KEY_FACTS_MAX, QUESTION_TYPES, SCRIPT_LIMITS, SCRIPT_VERSION, BODY_CONTRAST, DISPLAY_CONTRAST,
@@ -2950,7 +2950,7 @@ export function createPublicCourseBuilder({
     if (Array.isArray(shared) && shared.length) return startFromResources(principal, { topic, resources: shared, brief, go, attest, credit })
     const person = await who(principal)
     refuseStudent(person)
-    const wish = normalizeText(topic, TOPIC_MAX_CHARS + 1)
+    const wish = tidyWords(topic, TOPIC_MAX_CHARS + 1)
     // the deterministic policy first: nothing is spent, no build is taken, on a topic it declines
     const first = await classifyTopic(wish)
     if (first.verdict !== 'ok') return { draftId: null, stage: 'declined', message: first.message || DECLINE_COPY.off_task }
@@ -3122,7 +3122,7 @@ export function createPublicCourseBuilder({
     const access = await resourceGate(person)
     const max = Math.min(RESOURCE_BUILD.maxResources, access.resourcesPerBuild || RESOURCE_BUILD.maxResources)
     if (shared.length > max) throw problem(400, 'invalid_request', `A course takes up to ${max} resources.`, { details: { field: 'resources' } })
-    const wish = normalizeText(brief, RESOURCE_BUILD.briefChars + 1)
+    const wish = tidyWords(brief, RESOURCE_BUILD.briefChars + 1)
     if (wish.length > RESOURCE_BUILD.briefChars) throw problem(400, 'invalid_request', `Keep what you ask for to ${RESOURCE_BUILD.briefChars} characters or fewer.`, { details: { field: 'brief' } })
     if (wish) {
       const seen = checkText(wish, { mode: 'message' })
@@ -3154,7 +3154,7 @@ export function createPublicCourseBuilder({
     if (seen.verdict === 'blocked') return { draftId: null, stage: 'declined', message: DECLINE_COPY.blocked }
     // the person's own words (a typed topic, else what they said with the resources): the deterministic floor first,
     // read as any message inside a build (chores and rule changes are refused before a build is taken)
-    const asked = words(normalizeText(topic, TOPIC_MAX_CHARS) || typedWords(wish), ASKED_MAX_CHARS)
+    const asked = words(tidyWords(topic, TOPIC_MAX_CHARS) || (typedWords(normalizeText(wish)) && typedWords(wish)), ASKED_MAX_CHARS)
     if (asked) {
       const own = await classifyMaterial(asked, { typed: true })
       if (own.verdict !== 'ok') return { draftId: null, stage: 'declined', message: own.message || DECLINE_COPY.off_task }
@@ -3165,9 +3165,9 @@ export function createPublicCourseBuilder({
     const ordered = [...docs].sort((a, b) => (b.text?.length || 0) - (a.text?.length || 0))
     const own = docs.every((d) => d.kind === 'slate' && d.own)
     const drafted = {
-      _id: id, userId: person.userId, guest: Boolean(person.guest), mode: 'resources', topic: normalizeText(topic, TOPIC_MAX_CHARS) || words(ordered[0].title, TOPIC_MAX_CHARS),
+      _id: id, userId: person.userId, guest: Boolean(person.guest), mode: 'resources', topic: tidyWords(topic, TOPIC_MAX_CHARS) || words(ordered[0].title, TOPIC_MAX_CHARS),
       // a topic the person typed is checked as theirs (classifyMaterial typed), not as one drawn from the material
-      topicTyped: Boolean(normalizeText(topic, TOPIC_MAX_CHARS)),
+      topicTyped: Boolean(tidyWords(topic, TOPIC_MAX_CHARS)),
       // and so is anything else they typed with the resources (the page sends their words as the brief, links and
       // "go now" left out): what they asked for must be a course this material teaches (ptc2 2026-12-06: "clean my
       // garage" with a blog link was built, the words never reaching the judge)
@@ -3176,7 +3176,7 @@ export function createPublicCourseBuilder({
       brief: wish,
       // (for the server alone: the course's slates and copies are a class slate's, classroom/outside-search.mjs)
       fromClassSlate: strongest(...docs.filter((d) => d.kind === 'slate').map((d) => d.fromClassSlate ?? 'unsure')),
-      attestation: needsWord ? { at, version: ATTEST_VERSION, words: ATTEST_WORDS.confirm, credit: normalizeText(credit, 120), own, by: principal?.kind === 'agent' ? 'agent' : 'person', resources: docs.map((d) => ({ resourceId: d._id, sha256: d.sha256 })) } : { at, version: ATTEST_VERSION, own: true, by: 'own-slates', resources: docs.map((d) => ({ resourceId: d._id, sha256: d.sha256 })) },
+      attestation: needsWord ? { at, version: ATTEST_VERSION, words: ATTEST_WORDS.confirm, credit: tidyWords(credit, 120), own, by: principal?.kind === 'agent' ? 'agent' : 'person', resources: docs.map((d) => ({ resourceId: d._id, sha256: d.sha256 })) } : { at, version: ATTEST_VERSION, own: true, by: 'own-slates', resources: docs.map((d) => ({ resourceId: d._id, sha256: d.sha256 })) },
       stage: 'working', working: 'scope', build, policy: { verdict: 'ok', sensitive: [], disclaimers: [] },
       sections: [], rev: 0, createdAt: at, updatedAt: at, expiresAt: new Date(at.getTime() + PUBLIC_BUILD_LIMITS.draftDays * DAY),
     }
@@ -3188,7 +3188,7 @@ export function createPublicCourseBuilder({
     } catch { /* the plan's defaults stand */ }
     const reply = plan.reply && checkText(plan.reply, { mode: 'content' }).verdict === 'ok' ? plan.reply : talkFallback(ordered)
     const angle = plan.angle && checkText(plan.angle, { mode: 'message' }).verdict === 'ok' ? words(plan.angle, ANGLE_MAX_CHARS) : ''
-    const courseTopic = normalizeText(topic, TOPIC_MAX_CHARS) || words(plan.topic, TOPIC_MAX_CHARS) || drafted.topic
+    const courseTopic = tidyWords(topic, TOPIC_MAX_CHARS) || words(plan.topic, TOPIC_MAX_CHARS) || drafted.topic
     // the agent's scope check (fail closed later, in answer): for a course from the person's own material the question
     // is whether the material can teach something (a product how-to, a team doc or a company blog post can), never
     // whether its topic sounds like a school subject (classifyMaterial, learn.public.material)
@@ -3206,7 +3206,7 @@ export function createPublicCourseBuilder({
     const defaults = resourceDefaults({ words: docs.reduce((n, d) => n + (d.words || 0), 0), lengths: build.lengths, audience: plan.audience })
     const suggested = { audience: defaults.audience, minutes: plan.minutes || defaults.minutes, angle }
     const next = await save(drafted, { stage: 'interview', working: null, topic: courseTopic, policy, suggested, talk: { reply, questions: plan.questions, turns: 0 } })
-    if (go === true || isGoNow(wish) || plan.go) {
+    if (go === true || isGoNow(normalizeText(wish)) || plan.go) {
       buildSoon(principal, id, { skip: true, audience: suggested.audience, minutes: suggested.minutes })
       return workingView(next)
     }
@@ -3243,13 +3243,13 @@ export function createPublicCourseBuilder({
     const { draft, person } = await load(principal, draftId)
     refuseStudent(person)
     if (draft.stage !== 'interview') throw problem(409, 'not_waiting', BUILD_WORDS.needsAnswer)
-    const said = normalizeText(message, RESOURCE_BUILD.briefChars + 1)
+    const said = tidyWords(message, RESOURCE_BUILD.briefChars + 1)
     if (!said) throw problem(400, 'invalid_request', 'Say what you want, or say go now.')
     if (said.length > RESOURCE_BUILD.briefChars) throw problem(400, 'invalid_request', `Say it in ${RESOURCE_BUILD.briefChars} characters or fewer.`)
     const seen = checkText(said, { mode: 'message' })
     if (seen.verdict !== 'ok') throw problem(422, 'declined', seen.message || DECLINE_COPY.off_task)
     const lengths = list(draft.build?.lengths)
-    if (isGoNow(said)) {
+    if (isGoNow(normalizeText(said))) {
       buildSoon(principal, draft._id, { skip: true, ...(draft.suggested?.audience && { audience: draft.suggested.audience }), ...(lengths.includes(draft.suggested?.minutes) && { minutes: draft.suggested.minutes }) })
       return workingView(draft)
     }
@@ -3347,7 +3347,7 @@ export function createPublicCourseBuilder({
     const pickedMinutes = Number.isInteger(minutes) && lengths.includes(minutes) ? minutes : null
     if (minutes !== undefined && minutes !== null && !pickedMinutes) throw problem(400, 'invalid_request', `Pick a length of ${lengths.join(', ')} minutes.`, { details: { field: 'minutes' } })
     if (audience !== undefined && audience !== null && !AUDIENCES.includes(audience)) throw problem(400, 'invalid_request', 'Pick new, some or deep.', { details: { field: 'audience' } })
-    const angleText = skip ? '' : normalizeText(angle, ANGLE_MAX_CHARS + 1)
+    const angleText = skip ? '' : tidyWords(angle, ANGLE_MAX_CHARS + 1)
     if (angleText.length > ANGLE_MAX_CHARS) throw problem(400, 'invalid_request', `Keep the angle to ${ANGLE_MAX_CHARS} characters or fewer.`, { details: { field: 'angle' } })
     let policy = draft.policy
     if (policy?.classifier !== 'ok') {
@@ -3919,7 +3919,7 @@ export function createPublicCourseBuilder({
   // revise's work on a loaded draft: the section's new version waits as pending → the saved draft
   async function revising(principal, person, draft, sectionId, message) {
     const { index, section } = sectionOf(draft, sectionId)
-    const wish = normalizeText(message, PUBLIC_BUILD_LIMITS.revise + 1)
+    const wish = tidyWords(message, PUBLIC_BUILD_LIMITS.revise + 1)
     if (!wish) throw problem(400, 'invalid_request', BUILD_WORDS.revise)
     if (wish.length > PUBLIC_BUILD_LIMITS.revise) throw problem(400, 'invalid_request', `Say it in ${PUBLIC_BUILD_LIMITS.revise} characters or fewer.`)
     const seen = checkText(wish, { mode: 'message' })

@@ -12,6 +12,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { deriveKey, newExecId as defaultExecId } from '../exec/keys.mjs'
 import { SLATEBOX_AGENT } from './agentTasks.mjs'
 import { promptText } from '../ai-control/prompts/index.mjs'
+import { keptText } from '../../imports/api/common/kept-text.mjs'
 
 export const TEAMMATE_PLAN = Object.freeze(['Read the request', 'Make the change', 'Report back'])
 const CLAIMANT = Object.freeze({ key: SLATEBOX_AGENT.key, label: SLATEBOX_AGENT.label, builtin: true })
@@ -33,7 +34,7 @@ export const teammatePrincipal = (task, runId) => ({
 // One line of text: every run of whitespace, line or paragraph separator and control character
 // (escape sequences included) becomes one space, so nothing written can start a line of its own.
 const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/gu
-export const oneLine = (text, max = 500) => String(text ?? '').normalize('NFKC').replace(CONTROL, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
+export const oneLine = (text, max = 500) => keptText(text).replace(CONTROL, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
 
 // The words the model is given: the request on one line, then (on the AI path) other agents'
 // notes as a JSON array of { by, text } on one line, labelled as data. JSON escapes quotes and

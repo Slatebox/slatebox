@@ -2,6 +2,8 @@
 // The owner's first name comes from their account; a client name an MCP client reported is
 // cleaned and only ever shown after "{name}'s agent ·".
 
+import { keptText } from './kept-text.mjs'
+
 export const CLIENT_NAME_CHARS = 40
 export const STEP_CHARS = 80
 
@@ -53,10 +55,10 @@ function clean(raw) {
   return cleaned || null
 }
 
-/** Plain step text: one line, no invisible characters, 1 to 80 characters. */
+/** Plain step text, as written (3² stays 3²): one line, no invisible characters, 1 to 80 characters. */
 export function cleanStepText(raw) {
   if (typeof raw !== 'string') return ''
-  return raw.normalize('NFKC').replace(INVISIBLE, ' ').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, STEP_CHARS).trim()
+  return keptText(raw).replace(INVISIBLE, ' ').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, STEP_CHARS).trim()
 }
 
 const word = (text) => (typeof text === 'string' ? text.slice(0, 1000).normalize('NFKC').replace(INVISIBLE, '').trim().split(/[\s._+\-@]+/)[0] : '')

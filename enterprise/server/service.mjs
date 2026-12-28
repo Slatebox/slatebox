@@ -60,7 +60,7 @@ import { checkMcpUrl, McpFetchRefused } from './mcp-fetch.mjs'
 import { SignInNeeded } from './credentials.mjs'
 import { SignInProblem } from './oauth.mjs'
 import { KEY_PATTERN } from './signin.mjs'
-import { asksForChange, asksToSendSlate, capabilitySummary, defaultPolicy, destructiveArgs, normalizeTools, plainText, POLICIES, reconcile, sendSlatePointer } from './tools.mjs'
+import { asksForChange, asksToSendSlate, capabilitySummary, defaultPolicy, destructiveArgs, normalizeTools, plainText, POLICIES, reconcile, sendSlatePointer, writtenText, sameWords } from './tools.mjs'
 import { quarantine, safeLink } from './results.mjs'
 import { anyPictures, settleAgentPictures } from './result-pictures.mjs'
 import { actsWithoutAsking as actsByChoice, APPROVERS, CARD_LIMITS, cardLabel, cardText, failureOf, isApiToken, linkOf, previewOf, publicCard } from './outside.mjs'
@@ -976,7 +976,7 @@ export function createConnectorService({
         const text = line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim()
         if (text) lines.push(text)
       }
-    const notes = lines.slice(0, 8).map((text, index) => ({ key: 't' + index, text: plainText(text, PLAN_LIMITS.noteChars) }))
+    const notes = lines.slice(0, 8).map((text, index) => ({ key: 't' + index, text: writtenText(text, PLAN_LIMITS.noteChars) }))
     const links = entries.flatMap((entry) => entry.result.links).slice(0, 4)
     links.forEach((link, index) => notes.push({ key: 'l' + index, text: link.title || link.host, link: link.url }))
     return notes.length ? [{ label: 'What it found', layout: 'grid', notes, lines: [] }] : []
@@ -1010,7 +1010,7 @@ export function createConnectorService({
       if (problem?.code === 'rate_limited') {
         const clean = { isError: true, text: '', links: [], structured: null, left: [] }
         audit({ kind: 'call', userId: principal.userId, host: doc.host, tool, ok: false, limited: true, chars: 0 })
-        const entry = { tool, args, result: clean, notice: plainText(problem.message, 300), ...extra }
+        const entry = { tool, args, result: clean, notice: writtenText(problem.message, 300), ...extra }
         entries.push(entry)
         return { raw: { isError: true, content: [] }, entry }
       }
@@ -1029,7 +1029,7 @@ export function createConnectorService({
   // planner must never see what a server said.
   const cleanHistory = (history) => (Array.isArray(history) ? history : []).slice(-3)
     .filter((turn) => turn && typeof turn.message === 'string')
-    .map((turn) => ({ message: plainText(turn.message, 300), reply: addedWords(turn.added) }))
+    .map((turn) => ({ message: writtenText(turn.message, 300), reply: addedWords(turn.added) }))
   const addedWords = (added) => {
     const notes = Math.max(0, Math.min(99, Number(added?.notes) || 0))
     const lines = Math.max(0, Math.min(99, Number(added?.lines) || 0))
@@ -1041,7 +1041,7 @@ export function createConnectorService({
   // after the answer landed): the answer that waits is the answer, nothing new is made.
   async function waitingAnswer(doc, slate, message) {
     const waiting = (await suggestions.waiting?.(slate).catch(() => [])) || []
-    return waiting.find((action) => action.agentId === doc.agentId && action.message === message) || null
+    return waiting.find((action) => action.agentId === doc.agentId && typeof action.message === 'string' && sameWords(action.message, message)) || null
   }
 
   async function callNow(principal, { connectionId, request, selection = [], view = null, history = [] }) {
@@ -1059,11 +1059,13 @@ export function createConnectorService({
     // the slate, so they may resume agents themselves.
     if (await suggestions.paused?.(slate)) refuse(423, 'agents_paused', `Agents are paused on this slate. Resume agents to ask ${doc.name}.`)
     if (doc.status === 'paused') refuse(409, 'tools_changed', `${doc.name}'s tools changed since you invited it. Invite it again from + Invite agent to look at them.`, { changed: (doc.changed || []).map((c) => c.name) })
-    const text = plainText(request, AGENT_LIMITS.requestChars)
+    const text = writtenText(request, AGENT_LIMITS.requestChars)
     if (!text) refuse(400, 'invalid_request', `Ask ${doc.name} something.`)
+    // what the checks and the known asks below read: the same words, folded
+    const read = plainText(request, AGENT_LIMITS.requestChars)
     const ids = Array.isArray(selection) ? selection.filter((id) => typeof id === 'string').slice(0, 60) : []
     const said = cleanHistory(history)
-    const message = `${plainText(doc.name, 40)}: ${plainText(text, 120)}`
+    const message = `${plainText(doc.name, 40)}: ${writtenText(text, 120)}`
     const same = await waitingAnswer(doc, slate, message)
     if (same) {
       // Its action cards are approved or declined on their own (Keep all never approves one).
@@ -1074,7 +1076,7 @@ export function createConnectorService({
     }
     const card = cardFor(doc.address, await gallery())
     const recipe = checkAgentPlan(card?.recipe)
-    const budget = requestBudget(text)
+    const budget = requestBudget(read)
     const runId = newId('r')
     const agent = connectorPrincipal(doc, runId)
     let outcome = 'stopped'
@@ -1132,20 +1134,20 @@ export function createConnectorService({
         const writeRecipe = recipe || checkAgentPlan(cardFor(doc.address, NATIVE_CARDS)?.recipe)
         const writableNames = new Set(writable.map((tool) => tool.name))
         // "Back up the board", "save it to my drive as a PNG": the slate sent out, by a known change here.
-        const sendsSlate = asksToSendSlate(text)
+        const sendsSlate = asksToSendSlate(read)
         // A change elsewhere is planned only when the person's own words ask for one these tools make.
         // A recipe's known change asked in its own words counts too, by one rule for the slate going
         // elsewhere: its changes whose keywords name their own verbs (clauses 'any': "turn this slate
         // into a Gamma deck") on any clause, and any of its changes when the words send the slate itself
         // out ("save this slate to my drive", "export the board to Gamma as a deck").
         const slateAsk = writeRecipe ? (sendsSlate ? writeRecipe : { writes: (writeRecipe.writes || []).filter((write) => write.clauses === 'any') }) : null
-        const wantsChange = writable.length > 0 && (asksForChange(text, writable) || Boolean(slateAsk?.writes?.length && matchWrite(slateAsk, text, writableNames)))
+        const wantsChange = writable.length > 0 && (asksForChange(read, writable) || Boolean(slateAsk?.writes?.length && matchWrite(slateAsk, read, writableNames)))
         // "Save this slate to <vendor>" with no tool here that does it: say where that is done (Export),
         // never a dead end and never a lookup nobody asked for (owner, 2026-12-02).
         // One that makes things from the slate's notes (Gamma), asked to take the slate itself ("post
         // this slate to Gamma"), hears how to ask for what it makes instead.
         const makesFromNotes = `${doc.name} makes that from this slate's notes when you say what to make${card?.try ? `, such as "${plainText(card.try, 80)}"` : ''}.`
-        const toItself = new RegExp(`\\b(?:to|into|onto|in|on|with)\\s+${String(doc.name || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(text)
+        const toItself = new RegExp(`\\b(?:to|into|onto|in|on|with)\\s+${String(doc.name || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(read)
         const madeFromNotes = (writeRecipe?.writes || []).some((write) => write.content && stepTool(write, writableNames))
         if (!wantsChange && sendsSlate) return { groups: [], say: toItself && madeFromNotes ? makesFromNotes : sendSlatePointer(doc.name), entries: [], proposals: [] }
         if (!offered.length && !wantsChange) refuse(409, 'no_tools', writable.length ? `${doc.name} only makes changes. Ask it for one, such as "file an issue for this".` : nothing)
@@ -1162,13 +1164,13 @@ export function createConnectorService({
           const { system, user } = planPrompt({ serverName: doc.name, tools, packed, previous: entries, text: promptOf, calls: limit, history: said, hint })
           return checkPlan(await model({ feature: 'connectors', tool: planTool(promptOf), system, user, userId: principal.userId, shareId: slate.shareId }), tools, { limit, used })
         }
-        const intent = recipe && offered.length ? matchIntent(recipe, text, requestValues(text)) : null
+        const intent = recipe && offered.length ? matchIntent(recipe, read, requestValues(read)) : null
         // A merge step (one more source for a list) may be missing or fail without stopping the recipe.
         const runnable = intent && intent.steps.every((step) => step.merge || stepTool(step, offeredNames))
         if (runnable) {
           // A known ask: this code runs the steps; values pass from one step to the next by typed
           // extraction only (logins, owner/repo names), never the server's words.
-          const values = { ...requestValues(text), request: text }
+          const values = { ...requestValues(read), request: text }
           let calls = 0
           let stopped = false
           for (const step of intent.steps) {
@@ -1237,7 +1239,7 @@ export function createConnectorService({
         const proposals = []
         if (wantsChange) {
           // A recipe's known change, by the clauses that ask for one (never by a read question's words).
-          const known = writeRecipe ? matchWrite(writeRecipe, text, writableNames) : null
+          const known = writeRecipe ? matchWrite(writeRecipe, read, writableNames) : null
           const tools = known ? [toolOf.get(known.tool)] : writable
           const contentTools = new Set((writeRecipe?.writes || []).filter((w) => w.content).flatMap((w) => [].concat(w.tool)))
           const limit = Math.min(limits.calls, PLAN_LIMITS.writes, CARD_LIMITS.perAsk)
@@ -1406,7 +1408,7 @@ export function createConnectorService({
       if (doc.integrationId) await integrations.update(doc.integrationId, { lastUsedAt: new Date(now()) })
       const waiting = cards.filter((card) => card.state === 'waiting').length
       // What to press is said by the chat (agentChatReply: "Approve or decline the Linear issue card on the slate").
-      const sayWords = plainText(result.say, 240) || (waiting ? `${waiting === 1 ? 'One change waits' : `${waiting} changes wait`} for your approval.` : '')
+      const sayWords = writtenText(result.say, 240) || (waiting ? `${waiting === 1 ? 'One change waits' : `${waiting} changes wait`} for your approval.` : '')
       return { items: actions.length + saved, actions, saved, say: sayWords, left, added: dropped ? { notes: 0, lines: 0 } : { notes, lines }, ...(cards.length && { cards: cards.map((card) => publicCard(card, principal.userId)) }) }
     } catch (error) {
       await forgetPictures()
@@ -2050,7 +2052,7 @@ export function createConnectorService({
       const fresh = await outside.findOne({ _id: card._id }).catch(() => null)
       if (!fresh?.result?.following) return Object.assign(card, fresh)
       const system = plainText(card.system, 32) || 'the service'
-      const result = { link: null, following: false, reason: plainText(`Slatebox stopped checking on it before ${system} finished it. Look for it in ${system}.`, CARD_LIMITS.reason) }
+      const result = { link: null, following: false, reason: writtenText(`Slatebox stopped checking on it before ${system} finished it. Look for it in ${system}.`, CARD_LIMITS.reason) }
       await outside.update(card._id, { result, updatedAt: new Date(now()) }).catch(() => {})
       card.result = result
       const doc = await connections.findOne({ _id: card.connectionId })
@@ -2110,9 +2112,9 @@ export function createConnectorService({
     const record = new Date(at.getTime() + CARD_LIMITS.recordDays * 86400000)
     const made = failed ? null : madeOf(raw, card)
     const set = unclear
-      ? { state: 'unclear', error: plainText(`${problem} It may have been made anyway.`, CARD_LIMITS.reason), updatedAt: at }
+      ? { state: 'unclear', error: writtenText(`${problem} It may have been made anyway.`, CARD_LIMITS.reason), updatedAt: at }
       : failed
-        ? { state: 'failed', error: plainText(problem ? `${problem} Try again.` : failureOf(raw), CARD_LIMITS.reason), updatedAt: at }
+        ? { state: 'failed', error: writtenText(problem ? `${problem} Try again.` : failureOf(raw), CARD_LIMITS.reason), updatedAt: at }
         : { state: 'done', error: null, result: { link: made.link, ...(made.followId && { following: true }) }, actedWithoutAsking: acted, decidedBy: by, decidedById: approver?.userId || null, decidedAt: at, updatedAt: at, expiresAt: record }
     try {
       await outside.update(card._id, set)
@@ -2207,14 +2209,14 @@ export function createConnectorService({
             link = pick(data, follow.link).map((value) => (typeof value === 'string' ? safeLink(value) : null)).find(Boolean)?.url || null
             if (!link) reason = `${name} says it is done but sent no link. Look for it in ${name}.`
             // Its saved title, when the lookup names one (the person may have renamed it there).
-            const saved = follow.title ? plainText(pick(data, follow.title).find((value) => typeof value === 'string') || '', 200) : ''
+            const saved = follow.title ? writtenText(pick(data, follow.title).find((value) => typeof value === 'string') || '', 200) : ''
             if (saved) what = saved
             return
           }
           if (follow.failed.includes(status)) {
             // The server's own reason when it gives one in a known place (not its whole answer).
             const said = ['error.message', 'message', 'error', 'reason'].flatMap((path) => pick(data, path)).find((value) => typeof value === 'string' && value.trim())
-            reason = said ? `${name} couldn't make it. It said: ${plainText(said, 200)}` : `${name} couldn't make it and did not say why.`
+            reason = said ? `${name} couldn't make it. It said: ${writtenText(said, 200)}` : `${name} couldn't make it and did not say why.`
             return
           }
         }
@@ -2224,7 +2226,7 @@ export function createConnectorService({
     } catch {
       reason = reason || `Slatebox couldn't reach ${name} to check on it. Look for it in ${name}.`
     } finally {
-      const result = { link, following: false, ...(!link && { reason: plainText(reason || `No link came back from ${name}. Look for it in ${name}.`, CARD_LIMITS.reason) }) }
+      const result = { link, following: false, ...(!link && { reason: writtenText(reason || `No link came back from ${name}. Look for it in ${name}.`, CARD_LIMITS.reason) }) }
       await outside.update(card._id, { result, updatedAt: new Date(now()) }).catch(() => {})
       card.result = result
       audit({ kind: 'outside_followed', userId: doc.ownerId, host: doc.host, connectionId: doc._id, cardId: card._id, tool: card.tool, made: Boolean(link) })
@@ -2240,7 +2242,7 @@ export function createConnectorService({
   function shownInPlace(link, title) {
     const media = parseMediaUrl(link)
     if (!media) return null
-    const words = plainText(title || '', 300)
+    const words = writtenText(title || '', 300)
     return { url: media.url, ...(words && { title: words }) }
   }
 
@@ -2277,9 +2279,9 @@ export function createConnectorService({
     if (await suggestions.paused?.(slate)) return
     const agent = connectorPrincipal(fresh, newId('r'))
     const busy = ((await suggestions.waiting?.(slate).catch(() => [])) || []).flatMap((action) => action.boxes || [])
-    const note = media ? { key: 'made', media, text: plainText(text, CARD_LIMITS.body) } : { key: 'made', wide: true, text: plainText(text, CARD_LIMITS.body), ...(link && { link }) }
+    const note = media ? { key: 'made', media, text: writtenText(text, CARD_LIMITS.body) } : { key: 'made', wide: true, text: writtenText(text, CARD_LIMITS.body), ...(link && { link }) }
     const groups = [{ label: `From ${plainText(fresh.name, 32)}`, layout: 'column', notes: [note], lines: [], ...(card.nodeId && { near: 'card' }) }]
-    const items = itemsFromLayout({ groups, slate, aliases: card.nodeId ? { card: card.nodeId } : {}, selection: [], serverName: fresh.name, view: null, message: `${plainText(fresh.name, 40)}: ${plainText(text, 120)}`, busy })
+    const items = itemsFromLayout({ groups, slate, aliases: card.nodeId ? { card: card.nodeId } : {}, selection: [], serverName: fresh.name, view: null, message: `${plainText(fresh.name, 40)}: ${writtenText(text, 120)}`, busy })
     let landed = null
     for (const item of items) {
       const current = await access.reload(slate.shareId).catch(() => null)
@@ -2473,7 +2475,7 @@ export function createConnectorService({
 
   // An act-without-asking choice, kept in the agent's activity for everyone on the slate.
   async function recordSetting(principal, doc, text) {
-    await outside.insert({ _id: newId('o'), kind: 'setting', slateId: doc.slateId, shareId: doc.shareId, connectionId: doc._id, agentId: doc.agentId || null, ownerId: doc.ownerId, text: plainText(text, 200), by: await firstName(principal.userId).catch(() => 'Someone'), createdAt: new Date(now()), expiresAt: new Date(now() + 90 * 86400000) })
+    await outside.insert({ _id: newId('o'), kind: 'setting', slateId: doc.slateId, shareId: doc.shareId, connectionId: doc._id, agentId: doc.agentId || null, ownerId: doc.ownerId, text: writtenText(text, 200), by: await firstName(principal.userId).catch(() => 'Someone'), createdAt: new Date(now()), expiresAt: new Date(now() + 90 * 86400000) })
   }
 
   /**
