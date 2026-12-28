@@ -13,16 +13,17 @@ Manages core application routing, state stores, fundamental client APIs, and mai
 ```mermaid
 flowchart LR
   subgraph ga_hno4uiz7xrz2["Shared client API"]
-    ga_7gpetgeczeqp["Interface<br>App routes, layouts, and subscriptions"]
-    ga_a3tlx2nhljuk["Draw page<br>Drawing canvas page tools"]
-    ga_lsrrbxg7equa["Shared code<br>Agent, account, and common helpers"]
-    ga_lzdnfkpridmz("Design art<br>Briefs and design flags")
-    ga_mg72cft5n2kr["App client<br>App boot and entry point"]
-    ga_tam6svpexuc5["Client<br>Client state stores and boot"]
-    ga_x65tspiyyxm3("Design helpers<br>Board, place, and cutout helpers")
-    ga_xcb24hfm7tcc("Solid helpers<br>Files, pages, and suggestions")
-    ga_y7hekhht5bmv("Make helpers<br>Lists, panes, messages, starters")
-    ga_znvkkdhj5u5n("Photos<br>Photos, notes, and flags")
+    ga_7gpetgeczeqp["Main layouts and routing<br>App shell, routes, layouts"]
+    ga_a3tlx2nhljuk["Draw page<br>Drawing page client logic"]
+    ga_lsrrbxg7equa["Shared code<br>Shared utilities and domain definitions"]
+    ga_lzdnfkpridmz("Design art<br>Design briefs and flags")
+    ga_mg72cft5n2kr["App client<br>Client entry and boot"]
+    ga_tam6svpexuc5["Client API stores<br>Client-side stores and subscriptions"]
+    ga_u3bjnb6kj7xo("Shared links<br>Link views and flags")
+    ga_x65tspiyyxm3("Design and placement rules<br>Placement and design rules")
+    ga_xcb24hfm7tcc("Solid items<br>Files, pages, suggestions definitions")
+    ga_y7hekhht5bmv("Content creation helpers<br>Builders for boards and messages")
+    ga_znvkkdhj5u5n("Photos<br>Photo notes and flags")
   end
   ga_7gpetgeczeqp -->|"uses"| ga_lsrrbxg7equa
   ga_7gpetgeczeqp <-->|"reads and writes / uses"| ga_tam6svpexuc5
@@ -32,13 +33,13 @@ flowchart LR
   ga_mg72cft5n2kr -->|"uses"| ga_lsrrbxg7equa
   ga_mg72cft5n2kr -->|"reads and writes"| ga_tam6svpexuc5
   ga_tam6svpexuc5 -->|"uses"| ga_lsrrbxg7equa
+  ga_tam6svpexuc5 -->|"uses"| ga_u3bjnb6kj7xo
   ga_tam6svpexuc5 -->|"uses"| ga_x65tspiyyxm3
-  ga_tam6svpexuc5 -->|"uses"| ga_znvkkdhj5u5n
   ga_x65tspiyyxm3 <-->|"uses"| ga_lsrrbxg7equa
   ga_x65tspiyyxm3 -->|"uses"| ga_lzdnfkpridmz
 ```
 
-As of Slatebox/slatebox @ b0f30ef.
+As of Slatebox/slatebox @ aac3fe0.
 
 Shared client API: Manages core application routing, state stores, fundamental client APIs, and main layouts. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 

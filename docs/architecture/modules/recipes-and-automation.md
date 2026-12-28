@@ -22,7 +22,7 @@ flowchart LR
   ga_yeca6hoiuno7 -->|"uses"| ga_2i3hqdoax5cx
 ```
 
-As of Slatebox/slatebox @ b0f30ef.
+As of Slatebox/slatebox @ aac3fe0.
 
 Recipes and automation: Workflows and webhooks to synchronize external platforms like GitHub and Slack directly with workspaces. Each box is one area of its code, with what it holds, and links to its folder on GitHub.
 

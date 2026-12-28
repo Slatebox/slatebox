@@ -101,11 +101,12 @@ flowchart LR
     ga_xkbjtqvhqorl["GET /Groups/:id"]
     ga_xsy3p6xbelut["DELETE /Groups/:id"]
   end
-  ga_ulpbpej455ap["Slatebox/slatebox API · 76 routes"]
+  ga_ulpbpej455ap["Slatebox/slatebox API · 78 routes"]
   subgraph ga_vdjax42mu74i["sbupload"]
     ga_5z5mnqggy65y["POST /sbupload/import"]
     ga_ff5qxlcarddd["POST /sbupload/image"]
     ga_sf5b4dic5lz4["POST /sbupload/photo"]
+    ga_y2gsj6twzzoa["POST /sbupload/attach"]
   end
   subgraph ga_wlismme2lodc["j"]
     ga_dgwy4fx7l43z["GET /j"]
@@ -114,6 +115,7 @@ flowchart LR
   subgraph ga_yxavbpczd24w["verify"]
     ga_5xuvhpxlcufs["GET /verify/:id.json"]
     ga_dl2zws5jtpms["GET /verify/:id"]
+    ga_eewtrsbahvfz["GET /verify/:id/certificate.:ext"]
     ga_ksywxx3d253r["GET /verify/:id/badge.:ext"]
     ga_swwt7igrfpqq["GET /verify/:id/share.png"]
     ga_vkz5svpf7i36["GET /verify/:id/credential.:ext"]
@@ -139,13 +141,13 @@ flowchart LR
   ga_sqxklwmqkkp7 ~~~ ga_ubhouvbd4vmy
   ga_xkbjtqvhqorl ~~~ ga_xsy3p6xbelut
   ga_5xuvhpxlcufs ~~~ ga_dl2zws5jtpms
-  ga_ksywxx3d253r ~~~ ga_swwt7igrfpqq
-  ga_vkz5svpf7i36 ~~~ ga_wcfgqdm4qb6s
+  ga_eewtrsbahvfz ~~~ ga_ksywxx3d253r
+  ga_swwt7igrfpqq ~~~ ga_vkz5svpf7i36
 ```
 
 ## In words
 
-- `Slatebox/slatebox API · 76 routes`
+- `Slatebox/slatebox API · 78 routes`
 - **\_\_vendor**: `POST /__vendor/revoke`, `POST /__vendor/token`
 - **credentials**: `GET /credentials/:id`, `GET /credentials/:id/check.json`, `GET /credentials/:id/ob2`, `GET /credentials/:id/ob2/badge`, `GET /credentials/:id/ob2/issuer`, `GET /credentials/issuer/did.json`, `GET /credentials/issuer/ob2`, `GET /credentials/status/:listId`
 - **cutout**: `GET /cutout/files.json`, `GET /cutout/files/:name`
@@ -157,9 +159,9 @@ flowchart LR
 - **rooms**: `GET /rooms/:id/feed`, `GET /rooms/:id/me`, `GET /rooms/:id/view`, `POST /rooms/:id/ask`, `POST /rooms/:id/nickname`, `POST /rooms/:id/questions/:qid/upvote`, `POST /rooms/:id/react`, `POST /rooms/:id/respond`
 - **root**: `GET /`, `GET /:token`
 - **sbimages**: `GET /sbimages/:url`, `GET /sbimages/icons/:pack/:file`
-- **sbupload**: `POST /sbupload/image`, `POST /sbupload/import`, `POST /sbupload/photo`
+- **sbupload**: `POST /sbupload/attach`, `POST /sbupload/image`, `POST /sbupload/import`, `POST /sbupload/photo`
 - **Schemas**: `GET /Schemas`, `GET /Schemas/:id`
 - **slates**: `GET /slates/:file`, `GET /slates/createOrDisplay`
 - **Users**: `DELETE /Users/:id`, `GET /Users`, `GET /Users/:id`, `PATCH /Users/:id`, `POST /Users`, `PUT /Users/:id`
-- **verify**: `GET /verify/:id`, `GET /verify/:id.json`, `GET /verify/:id/badge.:ext`, `GET /verify/:id/credential.:ext`, `GET /verify/:id/share.png`, `POST /verify/credential`
+- **verify**: `GET /verify/:id`, `GET /verify/:id.json`, `GET /verify/:id/badge.:ext`, `GET /verify/:id/certificate.:ext`, `GET /verify/:id/credential.:ext`, `GET /verify/:id/share.png`, `POST /verify/credential`
 

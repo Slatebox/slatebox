@@ -31,7 +31,7 @@ flowchart LR
   ga_tlmwpeq6srnn -->|"uses [HTTPS]"| ga_sdgyot4mqbhf
 ```
 
-As of Slatebox/slatebox @ b0f30ef.
+As of Slatebox/slatebox @ aac3fe0.
 
 Workflow connectors: Provides integration points for linking the system to external automation platforms. Each part links to its folder on GitHub.
 
