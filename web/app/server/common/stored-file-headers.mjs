@@ -53,7 +53,7 @@ const SERVED = {
 
 /** A shared link's file (fileStore.js storeSharedFile). */
 export const isSharedFileKey = (key) => typeof key === 'string' && /^shared\/[A-Za-z0-9]{32}\.[a-z]{3,4}$/.test(key)
-/** Where a removed slate's file lies until its 30 days end (common/set-aside.js): a random name, the same ending. */
+/** Where a removed slate's file lies until its 30 days end (fileStore.js moveStoredFile): a random name, the same ending. */
 export const heldKey = (key, random) => `held/${random}${/\.[a-z0-9]{2,4}$/.exec(key)?.[0] ?? '.bin'}`
 export const isHeldFileKey = (key) => typeof key === 'string' && /^held\/[A-Za-z0-9]{32}\.[a-z0-9]{2,4}$/.test(key)
 /**

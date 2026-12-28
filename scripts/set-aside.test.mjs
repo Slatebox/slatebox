@@ -1,4 +1,4 @@
-// A stored file moved to another key and back (server/common/set-aside.js), in both stores: the bucket, and the database of
+// A stored file moved to another key and back (server/common/fileStore.js moveStoredFile), in both stores: the bucket, and the database of
 // a self-hosted server. A move that stopped between its two steps is finished by the next one.
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
@@ -30,7 +30,7 @@ meteor.mock('@aws-sdk/client-s3', {
     destroy() {}
   },
 })
-const { moveStoredFile, storedFileThere } = await import('../web/app/server/common/set-aside.js')
+const { moveStoredFile, storedFileThere } = await import('../web/app/server/common/fileStore.js')
 const FROM = '2026/12/28/u_ana_a photo+1.png'
 const TO = `held/${'a'.repeat(32)}.png`
 

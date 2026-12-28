@@ -9,7 +9,7 @@ import { Random } from 'meteor/random'
 import { dateFolder, uploadKey } from './upload-keys.mjs'
 import { accountFileKeyFor, bucketUploadsOf, dayFoldersBetween } from './upload-removal.mjs'
 import { cdnDistributionOf } from './cdn-invalidation.mjs'
-import { createCloudFrontInvalidation, deleteS3Object, listS3Keys, openS3Object, putS3Object, readS3Object, s3ObjectExists } from './s3Utils'
+import { copyS3Object, createCloudFrontInvalidation, deleteS3Object, listS3Keys, openS3Object, putS3Object, readS3Object, s3ObjectExists } from './s3Utils'
 import { EXPORT_KIND, baseType, storedDisposition, isSharedFileKey } from './stored-file-headers.mjs'
 import { cleanSvg } from './clean-svg.mjs'
 import { readExportSvg } from '../../imports/api/common/export-svg-sanitize.mjs'
@@ -126,6 +126,30 @@ export async function deleteStoredFile(key) {
   const files = databaseFiles()
   const ids = await databaseFileIds(key)
   for (const id of ids) await files.delete(id).catch(() => {})
+  return ids.length > 0
+}
+
+/** Whether a file lies at this address. */
+export async function storedFileThere(key) {
+  return inBucket() ? s3ObjectExists(key) : (await databaseFileIds(key)).length > 0
+}
+
+/**
+ * Puts a stored file out of reach without deleting it, and back: the pictures and files of a slate an administrator removed
+ * (slate-reports/files.mjs). It lies under a random name nobody is told (stored-file-headers.mjs heldKey) with everything it
+ * was stored with, so its own address answers nothing, and moved back it is served as before.
+ * → whether there was such a file to move. A move that stopped between its two steps is finished by the next one.
+ */
+export async function moveStoredFile(from, to) {
+  if (inBucket()) {
+    if (!(await s3ObjectExists(from))) return false
+    await copyS3Object(from, to)
+    await deleteS3Object(from)
+    return true
+  }
+  const files = databaseFiles()
+  const ids = await databaseFileIds(from)
+  for (const id of ids) await files.rename(id, to)
   return ids.length > 0
 }
 

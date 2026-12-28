@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createFileKeyReferences } from '../web/app/server/common/file-keys.mjs'
 import { createUploadRemoval } from '../web/app/server/common/upload-removal.mjs'
-import { createSlateFiles } from '../web/app/server/slate-reports/files.mjs'
+import { AGAIN_FAILED_MS, createSlateFiles } from '../web/app/server/slate-reports/files.mjs'
 import { heldKey } from '../web/app/server/common/stored-file-headers.mjs'
 import { createMemoryDb } from './fakes/mongo-memory.mjs'
 const BASE = 'https://files.example.com', OWNER = 'A1111111111111111'
@@ -16,9 +16,10 @@ async function world(ids, pics) {
   const collection = (n) => db[n]
   const bytes = new Map()
   const crash = { afterCopy: null }
+  const asks = { before: async () => true } // before who names a file is asked, each time; false: it can't be answered now
   let n = 0
   const refs = createFileKeyReferences({ collections: async () => names, collection, stamp: async () => ({ modifiedCount: 0 }), ready: async () => true })
-  const removal = createUploadRemoval({ queue: {}, isUsed: refs.isUsed, ready: async () => true, cdn: { invalidate: async () => {} }, files: { remove: async () => { throw new Error('no') } } })
+  const removal = createUploadRemoval({ queue: {}, isUsed: refs.isUsed, ready: () => asks.before(), cdn: { invalidate: async () => {} }, files: { remove: async () => { throw new Error('no') } } })
   for (const id of ids) {
     const slate = { _id: id, shareId: `share-${id}`, options: { id: `opt-${id}` }, nodes: pics[id].map((p) => ({ options: { image: url(pic(p)) } })) }
     for (const p of pics[id]) bytes.set(pic(p), `bytes ${p}`)
@@ -32,7 +33,7 @@ async function world(ids, pics) {
     remove: async (k) => bytes.delete(k), newKey: (k) => heldKey(k, String(n += 1).padStart(32, '0')), base: () => BASE, keyOf: (at) => (at?.startsWith?.(`${BASE}/`) ? at.slice(BASE.length + 1) : null) })
   const restore = async (id) => { const r = await db.slateTrash.findOne({ _id: id }); await db.slates.insertOne(r.slate); await db.slateTrash.deleteOne({ _id: id }) }
   const aside = async (id) => (await db.slateReportCases.findOne({ _id: id })).aside || []
-  return { db, bytes, crash, server, restore, aside, go: (s, id) => s({ slateId: id, shareId: `share-${id}` }) }
+  return { db, bytes, crash, asks, server, restore, aside, go: (s, id) => s({ slateId: id, shareId: `share-${id}` }) }
 }
 test('two removed slates name one picture', async () => {
   const w = await world(['a', 'b'], { a: [1], b: [1] }); const s = w.server()
@@ -81,4 +82,39 @@ test('named by another slate after it was set aside, then the removed one is gon
   await w.db.slates.insertOne({ _id: 'late', shareId: 'l', options: { id: 'l' }, nodes: [{ options: { image: url(pic(1)) } }] })
   await w.go(s, 'a'); await w.db.slateTrash.deleteOne({ _id: 'a' }); await w.go(s, 'a')
   assert.equal(w.bytes.size, 0, 'an address written later keeps no removed picture')
+})
+test('a share picture set aside long ago: a copy of the presentation published later does not bring it back', async () => {
+  const w = await world(['a'], { a: [1] }); const s = w.server()
+  const card = '2026/12/01/present_deck1.png', link = 'opt-a_1700000000000.png'
+  for (const key of [card, link]) w.bytes.set(key, `bytes ${key}`)
+  await w.db.slatePresentations.insertOne({ _id: 'deck1', slateShareId: 'share-a', isPublished: true, imageUrl: url(card) })
+  await w.db.slateTrash.updateOne({ _id: 'a' }, { $set: { 'slate.options.staticImage': url(link) } })
+  await w.go(s, 'a')
+  assert.ok(![card, link, pic(1)].some((key) => w.bytes.has(key)), 'all three out of reach')
+  // published, and shown by a slate, in the middle of a later look
+  w.asks.before = async () => {
+    w.asks.before = async () => true
+    await w.db.slatePresentations.insertOne({ _id: 'copy1', slateShareId: 'share-other', isPublished: true, imageUrl: url(card) })
+    await w.db.slates.insertOne({ _id: 'other', shareId: 'share-other', options: { id: 'opt-a', staticImage: url(link) }, nodes: [] })
+    return true
+  }
+  await w.go(s, 'a'); await w.go(s, 'a')
+  assert.equal(w.bytes.has(card), false, 'the presentation\'s picture is back at its address')
+  assert.equal(w.bytes.has(link), false, 'the link\'s picture is back at its address')
+  assert.deepEqual((await w.aside('a')).map((file) => file.from).sort(), [card, link, pic(1)].sort(), 'a restore still finds them')
+  assert.deepEqual((await w.db.slateReportCases.findOne({ _id: 'a' })).asked || [], [], 'nothing is asked anew')
+})
+test('the look after the move can\'t be answered: every file stays away, and it is asked again', async () => {
+  const w = await world(['a'], { a: [1, 2] }); const s = w.server()
+  let asked = 0
+  w.asks.before = async () => { asked += 1; return asked !== 2 }
+  const next = await w.go(s, 'a')
+  assert.equal(asked, 2, 'the second look was the one that failed')
+  assert.ok(![1, 2].some((p) => w.bytes.has(pic(p))), 'back at their public address')
+  assert.ok(next && next <= Date.now() + AGAIN_FAILED_MS, 'the next look comes soon')
+  assert.deepEqual((await w.db.slateReportCases.findOne({ _id: 'a' })).asked.sort(), [pic(1), pic(2)], 'the question stays open')
+  // by then another slate names one of them: that look counts it
+  await w.db.slates.insertOne({ _id: 'live', shareId: 'l', options: { id: 'l' }, nodes: [{ options: { image: url(pic(2)) } }] })
+  await w.go(s, 'a')
+  assert.deepEqual([w.bytes.has(pic(1)), w.bytes.has(pic(2))], [false, true])
 })

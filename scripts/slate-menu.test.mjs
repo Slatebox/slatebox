@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
+import { offersReport } from '../web/app/imports/api/common/slate-reports/offer.mjs'
 import { SLATE_MENU_GROUPS, SLATE_MENU_PARTS, WAITS, headsFor, slateMenuLines, waitsForOthers } from '../web/app/imports/ui/common/slateMenu.mjs'
 
 const read = (path) => readFileSync(new URL(`../web/app/imports/ui/${path}`, import.meta.url), 'utf8')
@@ -30,11 +31,11 @@ const run = (source, facts) => new Function('facts', `with (facts) { return (${s
 const UNLISTED = { isUnlisted: true }, PUBLIC = { isPublic: true }, PRIVATE = { isPrivate: true }
 const ACCOUNT = { _id: 'me', orgId: 'team' }, GUEST = { _id: 'me', isAnonymous: true }
 function person({ user = ACCOUNT, own = false, edit = false, privacy = UNLISTED, wide = true, phone = false, student = false, team = false, board = false, enterprise = true, overlay = false,
-  library = false, copying = true, others = 0, connected = true, running = {}, busy = false, photos = false } = {}) {
-  const slate = { shareId: 's', orgId: team ? 'team' : 'other', options: { id: 's1', copying } }
+  library = false, copying = true, others = 0, connected = true, running = {}, busy = false, photos = false, reports = false } = {}) {
+  const slate = { shareId: 's', userId: own ? user?._id : 'someone', orgId: team ? 'team' : 'other', options: { id: 's1', copying } }
   const facts = { user, slate, privacy, busy, route: 's', manage: edit, owner: own, guest: Boolean(user?.isAnonymous), narrow: phone || !wide, overlayKind: overlay, onWorkshop: board, draftBoards: board ? [{}] : [],
     syncedCardsSlot: enterprise ? {} : undefined, credit: library ? { text: 'Copied from Retro in the library', href: '/library' } : null, working: busy ? WAITS.busy : null,
-    studentHere: () => student, photoLinksHere: () => photos, copyAllowed: (options) => options.copying, CONNECT_AGENT_WORDS: { label: 'Connect your agent (MCP)', hint: 'Claude, ChatGPT, Cursor and more' }, WAITS,
+    studentHere: () => student, photoLinksHere: () => photos, slateReportsHere: () => reports, offersReport, report: { open: () => {} }, copyAllowed: (options) => options.copying, CONNECT_AGENT_WORDS: { label: 'Connect your agent (MCP)', hint: 'Claude, ChatGPT, Cursor and more' }, WAITS,
     waits: (key) => waitsForOthers({ others, connected, owner: own, running: running[key] }) }
   facts.linkInHeader = run(IN_HEADER, facts)
   return run(LIST, facts).filter(Boolean).filter((item) => !phone || !LARGER.has(item.key))
@@ -97,6 +98,22 @@ test('nine lines at most for everyone; ten only with a library copy\'s credit in
       seen += 1
     }
   assert.ok(seen > 1000)
+})
+
+// Report (public.slateReports.on, off by default; docs/slate-reports.md): the lines above are counted without it. It is one
+// line more, so somebody who edits another person's slate can have ten.
+test('Report on: one line more, the last one, on somebody else\'s slate only; every other line stands as it did', () => {
+  const yes = [true, false]
+  let offered = 0
+  for (const user of [ACCOUNT, GUEST, null]) for (const own of yes) for (const edit of yes) for (const privacy of [PRIVATE, UNLISTED, PUBLIC]) for (const screen of [{}, { wide: false }, { phone: true }]) for (const student of yes) for (const team of yes) for (const board of yes) {
+    if (!user && (own || edit)) continue
+    const facts = { user, own, edit, privacy, ...screen, student, team, board }
+    const before = says(facts), after = says({ ...facts, reports: true })
+    const here = !own && !(team && user === ACCOUNT)
+    assert.deepEqual(after, here ? [...before, '-', 'Report this slate'] : before, JSON.stringify(facts))
+    if (here) offered += 1
+  }
+  assert.ok(offered > 100)
 })
 
 // 3D is no line of this menu: its switch stands beside the zoom control wherever 3D can be opened at all, on a phone, in a

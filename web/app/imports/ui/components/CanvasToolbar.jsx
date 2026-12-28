@@ -452,7 +452,7 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
     user && (manage || owner || (privacy.isPublic && copyAllowed(slate?.options))) && !overlayKind && { key: 'copy', label: 'Make a copy', icon: <ContentCopy />, run: makeCopy },
     owner && manage && { key: 'delete', label: 'Delete slate…', icon: <Delete />, run: deleteSlate, danger: true },
     // on somebody else's slate, for a guest and a visitor too, on a phone too (off until the setting is on)
-    ...(route && offersReport({ on: slateReportsHere(), slate, user }) ? ['divider', { key: 'report', label: 'Report this slate', icon: <FlagOutlined />, run: report.open }] : []),
+    route && offersReport({ on: slateReportsHere(), slate, user }) && { key: 'report', label: 'Report this slate', icon: <FlagOutlined />, run: report.open },
   ].filter(Boolean)
   // On a phone the hint shows only when the menu really left something off for this person.
   const slateMenuLeftOff = !desk && allSlateItems.some((item) => LARGER_SCREEN_ITEMS.has(item.key))

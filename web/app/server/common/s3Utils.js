@@ -157,7 +157,7 @@ export async function putS3Object({ body, key, contentType, contentDisposition, 
   console.log('uploading s3 success', key)
 }
 
-// A second copy under another key, with the type and headers the first was stored with (common/set-aside.js).
+// A second copy under another key, with the type and headers the first was stored with (fileStore.js moveStoredFile).
 export async function copyS3Object(from, to) {
   const Bucket = Meteor.settings.aws.imageBucket
   await sendS3(new CopyObjectCommand({ Bucket, Key: to, CopySource: `${Bucket}/${from.split('/').map(encodeURIComponent).join('/')}` }))

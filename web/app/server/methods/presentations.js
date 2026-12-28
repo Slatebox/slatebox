@@ -561,8 +561,9 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
     ;({ presentationMenuBgColorKey, presentationControlsColorKey, logoUrl } = await playerChrome(slateDetails))
 
     const mayEdit = async () => Boolean(Meteor.userId()) && canEditSlate(Meteor.userId(), slateDetails, { inPage: true })
+    let presentation = await deckGivenOut(await publishedDeckOf(slateDetails), { mayEdit })
     // (kept apart from its owner: as a slate with nothing published, server/blocks)
-    let presentation = slateDetails && await apart(Meteor.userId(), slateDetails.userId) ? null : await deckGivenOut(await publishedDeckOf(slateDetails), { mayEdit })
+    if (presentation && await apart(Meteor.userId(), slateDetails.userId)) presentation = null
 
     // Its author has it as visitors do too, and is told that changes wait for Publish. Presenting it to everyone on the slate (`live`), they have it as it is now.
     let waits = false

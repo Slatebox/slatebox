@@ -199,7 +199,7 @@ test('no tool, action or API path reports, blocks or decides: the served lists s
 })
 
 test('what the switch guards in the page: the menu line, the small Report, the lists', () => {
-  assert.match(read('imports/ui/components/CanvasToolbar.jsx'), /offersReport\(\{ on: slateReportsHere\(\), slate, user \}\) \? \['divider', \{ key: 'report', label: 'Report this slate'/)
+  assert.match(read('imports/ui/components/CanvasToolbar.jsx'), /offersReport\(\{ on: slateReportsHere\(\), slate, user \}\) && \{ key: 'report', label: 'Report this slate'/)
   assert.match(read('imports/ui/pages/Canvas.jsx'), /on: slateReportsHere\(\)/)
   assert.match(read('imports/ui/components/PresentPublishedSlate.jsx'), /slateReportsHere\(\) \? \{ key: slateShareId, presenting: true \} : null/)
   assert.match(read('imports/ui/pages/Profile.jsx'), /\{slateReportsHere\(\) && /)

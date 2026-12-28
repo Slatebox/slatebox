@@ -38,7 +38,7 @@ export function ownDocuments({ slateId, shareId, items = [] }) {
 /**
  * deps: collection(name) → a raw collection; checked(slateId) → its row in the trash's store, or null;
  *   removeNow(keys, { except(name, doc), also, take(key) }) → { removed, kept, waiting } (common/upload-removal.mjs);
- *   there(key) → whether a file lies at that address; move(from, to) → whether there was such a file (both common/set-aside.js);
+ *   there(key) → whether a file lies at that address; move(from, to) → whether there was such a file (both common/fileStore.js);
  *   remove(key); uncache(keys): the CDN forgets them;
  *   newKey(key) → a random name for a file set aside; base() → the file store's address; keyOf(url) → the key of a stored
  *   file's address, or null; now

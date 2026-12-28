@@ -15,6 +15,7 @@ export const SLATE_MENU_PARTS = Object.freeze([
   ['rename', 'colors', 'settings', 'link', 'origin'],
   ['session', 'versions', 'files', 'connect'],
   ['copies', 'delete'],
+  ['report'], // last, and only on somebody else's slate
 ])
 
 /**

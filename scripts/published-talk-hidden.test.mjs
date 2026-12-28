@@ -139,7 +139,9 @@ test('every way out of a published talk goes through that one rule', () => {
   // The others: what only asks whether there is one, what its editors work on, and what cleans it by itself (shownToReaders).
   // mount.js: canvasEmbed, presentations.get, and publishedTalkSlate, which asks only whether there is one, for the slate's sound.
   // (a shared link plays it from versionContent, which leaves out every word of a note a board hides: shared-links/versions.mjs)
-  const OTHERS = { 'server/actions/mount.js': 3, 'server/seo/noindex-meteor.js': 1, 'server/methods/presentations.js': 3, 'server/shared-links/meteor.js': 1 }
+  // slate-reports/meteor.js: whether somebody who reports a slate came by its published talk, a yes or no. (deckGivenOut finds no
+  // slate that is being checked: those lie in the trash's store.)
+  const OTHERS = { 'server/actions/mount.js': 3, 'server/seo/noindex-meteor.js': 1, 'server/methods/presentations.js': 3, 'server/shared-links/meteor.js': 1, 'server/slate-reports/meteor.js': 1 }
   const files = execFileSync('git', ['ls-files', 'server', 'enterprise', 'imports/api'], { cwd: app, encoding: 'utf8' }).split('\n').filter((name) => /\.m?js$/.test(name))
   const left = {}
   for (const name of files) {
@@ -148,4 +150,5 @@ test('every way out of a published talk goes through that one rule', () => {
     if (bare) left[name] = bare
   }
   assert.deepEqual(left, OTHERS)
+  assert.match(readFileSync(`${app}/server/slate-reports/meteor.js`, 'utf8'), /return \(await publishedDeckOf\(slate\)\) \? slate : null/, 'asked, never handed on')
 })
