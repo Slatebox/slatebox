@@ -174,8 +174,8 @@ export default function RoomChrome({ shareId, slate = null, adopt = null, onClos
   const [busy, setBusy] = useState(false)
   const [panel, setPanel] = useState(false)
   const [codeShown, setCodeShown] = useState(false)
-  // Closed with its button or Escape, the keyboard goes back to the badge. (A press elsewhere takes it there itself, and a
-  // presentation keeps its own keys.)
+  // Closed with its button or Escape while it had the keyboard (`keyboard`), that goes back to the badge. (A press elsewhere takes it
+  // there itself, and a presentation keeps its own keys.)
   const closeCode = ({ keyboard = false } = {}) => {
     setCodeShown(false)
     if (keyboard && !presenting) requestAnimationFrame(() => document.querySelector('.sb-room-badge')?.focus({ preventScroll: true }))

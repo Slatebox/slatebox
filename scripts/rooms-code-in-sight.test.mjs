@@ -133,17 +133,31 @@ test('closed with its button or Escape, the keyboard is back on the room\'s badg
   }
 })
 
+test('somebody typing in the chat, who closes the code with Escape, goes on typing there', async () => {
+  const chat = document.body.appendChild(document.createElement('textarea'))
+  chat.focus()
+  const page = await pressed()
+  try {
+    assert.ok(qr() && document.activeElement === chat, 'THE SETUP IS WRONG: the chat has the keyboard, the code is up')
+    await act(async () => { chat.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) }); await settle(3)
+    assert.ok(!code(), 'the code is closed')
+    assert.ok(document.activeElement === chat, `the keyboard is on ${document.activeElement?.className || document.activeElement?.tagName}`)
+  } finally { chat.remove(); await page.close() }
+})
+
 test('a locked room shows no code, but that it is locked, and unlocks', async () => {
   const page = await pressed({ status: 'locked' })
   try {
     assert.ok(!qr())
     assert.match(code().textContent, /This room is locked/)
     assert.doesNotMatch(code().textContent, /ABC-DEF/)
+    button('Unlock the room').focus()
     await act(async () => { button('Unlock the room').click() }); await settle(1)
     assert.equal(page.calls.filter(([name]) => name === 'rooms.unlock').length, 1)
     globalThis.__room = { status: 'open' } // (as the server publishes it then)
     for (const on of [1, 0]) await act(async () => { page.store.set(presentersOnScreen, on) }) // (drawn again)
     assert.ok(qr(), 'unlocked: the code')
+    assert.ok(code().contains(document.activeElement), `the button is gone, the keyboard is still in the window, not on ${document.activeElement?.tagName}`)
   } finally { globalThis.__room = undefined; await page.close() }
 })
 

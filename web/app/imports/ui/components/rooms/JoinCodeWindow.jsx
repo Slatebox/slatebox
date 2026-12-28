@@ -11,9 +11,9 @@ import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
 import { qrSvg } from '../../../api/common/qr-svg.mjs'
 import { shortLinkText } from '../../../api/common/rooms/layout.mjs'
-import visuallyHidden from '@mui/utils/visuallyHidden'
 import { EDGE, GAP, HEADING, LETTERS, codeWindowAt } from './join-code-place.mjs'
 
+const visuallyHidden = { position: 'absolute', width: 1, height: 1, margin: -1, padding: 0, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0 }
 const PRESENTER_HEAD = 48 // PresenterFrame's own bar
 
 /** Where the notes are on this screen now. */
@@ -44,7 +44,9 @@ export default function JoinCodeWindow({ slate = null, code, link, presenting = 
   const [at, setAt] = useState(() => placeNow({ slate, presenting, foot }))
   const paper = useRef(null)
   const now = useRef(null)
-  now.current = { onClose, under }
+  // (whoever types elsewhere meanwhile keeps the keyboard there)
+  const closeByKey = () => onClose({ keyboard: Boolean(paper.current?.contains(document.activeElement)) })
+  now.current = { onClose, closeByKey, under }
   // Said once the window is there: a presentation takes no focus away for it, so a screen reader hears of it this way.
   const [said, setSaid] = useState('')
   useEffect(() => {
@@ -69,7 +71,7 @@ export default function JoinCodeWindow({ slate = null, code, link, presenting = 
       // This Escape closes the code only, not the presentation under it.
       event.preventDefault()
       event.stopImmediatePropagation()
-      now.current.onClose({ keyboard: true })
+      now.current.closeByKey()
     }
     const onPress = (event) => { if (!paper.current?.contains(event.target)) now.current.onClose() }
     window.addEventListener('keydown', onKey, true)
@@ -81,12 +83,13 @@ export default function JoinCodeWindow({ slate = null, code, link, presenting = 
     sx={{ position: 'fixed', zIndex, boxSizing: 'border-box', px: `${EDGE}px`, py: '16px', borderRadius: 3, display: 'flex', flexDirection: 'column', alignItems: 'center', overflow: 'hidden', outline: 'none' }}>
     <Box sx={{ display: 'flex', alignItems: 'center', width: '100%', height: HEADING, mb: `${GAP}px`, flex: 'none' }}>
       <Typography component="h2" noWrap sx={{ flex: 1, fontWeight: 800, fontSize: 20 }}>Join by phone</Typography>
-      <IconButton edge="end" aria-label="Close the code" onClick={() => onClose({ keyboard: true })}><CloseIcon /></IconButton>
+      <IconButton edge="end" aria-label="Close the code" onClick={closeByKey}><CloseIcon /></IconButton>
     </Box>
     <span role="status" style={visuallyHidden}>{said}</span>
+    {/* (the button goes once the room is open: the keyboard stays in the window) */}
     {onUnlock && <Box data-join-code-locked="" sx={{ width: '100%', pb: 1 }}>
       <Typography sx={{ mb: 2 }}>This room is locked. Nobody new can join.</Typography>
-      <Button variant="contained" disabled={busy} onClick={onUnlock}>Unlock the room</Button>
+      <Button variant="contained" disabled={busy} onClick={() => { paper.current?.focus({ preventScroll: true }); onUnlock() }}>Unlock the room</Button>
     </Box>}
     {!onUnlock && <Box component="svg" viewBox={`0 0 ${qr.size} ${qr.size}`} role="img" aria-label={`QR code to join by phone. Or type the code ${code}.`}
       sx={{ width: at.qr, height: at.qr, flex: 'none', background: '#fff', borderRadius: 1, shapeRendering: 'crispEdges' }}>
