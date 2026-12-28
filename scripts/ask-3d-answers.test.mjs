@@ -108,3 +108,31 @@ test('"undo" in words right after the music was turned off brings the music back
   await ask('undo')
   assert.equal(sound.music, 'own'); assert.equal(inThree(talk), up)
 })
+
+test('the Undo of the music is over once a step was changed: "undo" takes back that step, and the music stays off', async () => {
+  withSound()
+  const talk = await open(styled)
+  await talk.at(1)
+  await ask('no music'); assert.ok(undo())
+  const was = inThree(talk)
+  await press(await until(() => document.querySelector('[data-present-side="3d"]:not([aria-pressed="true"]), [data-present-side="2d"]:not([aria-pressed="true"])'), 'the other side'))
+  await until(() => inThree(talk) !== was, 'the step is changed')
+  assert.ok(!undo(), 'no Undo of the music beside a newer change')
+  await ask('undo')
+  assert.equal(inThree(talk), was); assert.equal(sound.music, 'none')
+})
+
+test('"no music or 3D" with the sound off leaves how it is set alone, and where a server has no 3D it is the music alone; no agent either way', async (t) => {
+  withSound(); sound.on = false
+  const talk = await open(styled)
+  await ask('no music or 3D')
+  assert.deepEqual([sound.on, sound.music, inThree(talk)], [false, 'own', 0])
+  await closeAll()
+  t.after(() => { globalThis.Meteor.settings.public.solids = { on: true } })
+  globalThis.Meteor.settings.public.solids = { on: false }
+  withSound()
+  await open(styled)
+  assert.match(await ask('no music or 3D'), /no music/); assert.equal(sound.music, 'none')
+  await press(await until(undo, 'its Undo')); await until(() => sound.music === 'own', 'as it was')
+  assert.deepEqual(asked, [])
+})

@@ -894,10 +894,12 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     setRefinementAnchorEl(null)
     // "make it 3D" alone changes how it is shown, not what it says: no agent is asked. Of a scene, every word was read.
     // "no music or 3D" is two switches: both at once, and no agent is asked
-    if (customPrompt && solidsHere()) {
-      const { switchedOff } = await import('../../api/common/switched-off.mjs')
-      const both = switchedOff(customPrompt, talkSound?.sound)
-      if (both) { await handleLiftAsk({ ...both.lift, typed: true, ...(talkSound && (await changeSound(both.change))) }); return }
+    if (customPrompt) {
+      const both = await import('../../api/common/switched-off.mjs').then(({ switchedOff }) => switchedOff(customPrompt, talkSound?.sound), () => null)
+      // (sound that is off already stays as it is set)
+      const done = both && talkSound?.sound.on ? await changeSound(both.change) : {}
+      if (both && !solidsHere()) { sayLift(done.words ?? 'Sound is off.', undoOf(done)); return }
+      if (both) { await handleLiftAsk({ ...both.lift, typed: true, ...done }); return }
     }
     const { more, ...told } = (customPrompt && solidsHere() && (liftAsk(customPrompt, { presenting: true }) ?? liftUnsure(customPrompt))) || {}
     const asked = told.want ? told : null, ask = asked && placed(asked, curPresentation.deckLook && !noStep ? Math.max(0, stepHere) : stepHere)
@@ -1245,13 +1247,13 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
    * It stands while neither was changed since, and takes back nothing else.
    */
   const undoOf = ({ steps = false, sound = null }) => {
-    const at = steps ? edits.at() : 0
-    if (!at && !sound) return null
+    const at = edits.at(), own = steps && at > 0
+    if (!own && !sound) return null
     return {
       sound: Boolean(sound),
-      stands: () => (!at || edits.at() === at) && (!sound || soundNow.current === sound.is),
+      stands: () => edits.at() === at && (!sound || soundNow.current === sound.is),
       take: async () => {
-        const stays = at && edits.at() === at ? edits.undo() : '', heard = !sound || await talkSound.change(sound.back)
+        const stays = own && edits.at() === at ? edits.undo() : '', heard = !sound || await talkSound.change(sound.back)
         return [stays, !heard && SOUND_STAYS].filter(Boolean).join(' ') || 'It is taken back.'
       },
     }
