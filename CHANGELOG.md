@@ -162,6 +162,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Fixed
 
+- **Several pictures on one step share one credit.** A museum and a license they have in common are named once, and a long title is shortened,
+  never a maker's name or a license. On a small phone the step's own words move up to make room for it.
 - **Signed out, you read what finding pictures takes before you sign in.** The chat and a note's picture search say it in the same words: on
   Slatebox Cloud it comes with Slatebox Pro or a balance; on your own server an account is enough, unless it asks for Pro. A search that is
   refused says only why, never that Slatebox "looked for" pictures.

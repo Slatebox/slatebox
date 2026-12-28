@@ -1,0 +1,102 @@
+// A step with several pictures names them all in one credit: a collection and a license they share once, a long title shortened, a
+// maker and a license never; and in Chromium, in every style on the smallest screens, that credit stands under the step's own words.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { creditLine, sharedCredits } from '../web/app/imports/api/common/picture-credit.mjs'
+import { STYLES, wearStyle } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
+import { missing, openHarness } from './lib/lift-harness.mjs'
+
+const CC0 = { license: 'CC0 1.0', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' }
+const work = (title, by, date, source = 'The Metropolitan Museum of Art', license = CC0) => creditLine({ title, by, date, source, ...license })
+
+test('several credits read as one: what they share is said once, and nothing is shortened while it fits', () => {
+  assert.equal(sharedCredits([work('The Mill', 'John Crome', '1806'), work('Harbor', 'Claude Monet', '1870'), work('Bowl', '', '1200 BC')]),
+    'The Mill, John Crome, 1806; Harbor, Claude Monet, 1870; Bowl, 1200 BC. The Metropolitan Museum of Art. CC0 1.0.')
+  assert.equal(sharedCredits([work('The Mill', 'John Crome', '1806'), work('Harbor', 'Claude Monet', '1870', 'Art Institute of Chicago'), work('Boats', 'Claude Monet', '1871')]),
+    'The Mill, John Crome, 1806; Boats, Claude Monet, 1871. The Metropolitan Museum of Art. Harbor, Claude Monet, 1870. Art Institute of Chicago. All CC0 1.0.')
+  // a license that asks for the name keeps its address, and each work its own license where they differ
+  const by = { license: 'CC BY 4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' }
+  assert.equal(sharedCredits([work('Volcano', 'Ana Ruiz', '', 'Wikimedia Commons', by), work('The Mill', 'John Crome', '1806')]),
+    'Volcano, Ana Ruiz. Wikimedia Commons. CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), resized. The Mill, John Crome, 1806. The Metropolitan Museum of Art. CC0 1.0.')
+  assert.equal(sharedCredits(['example.org', work('The Mill', 'John Crome', '1806')]), 'The Mill, John Crome, 1806. The Metropolitan Museum of Art. CC0 1.0. example.org', 'a credit in other words stays as it is')
+  assert.equal(sharedCredits(['example.org', 'example.com']), 'example.org example.com')
+})
+
+test('a long credit of several pictures is cut in its titles alone', () => {
+  const makers = ['Jean-Baptiste-Camille Corot', 'Unidentified maker of the workshop on the quay', 'Katsushika Hokusai (Japanese, 1760–1849)']
+  const long = makers.map((by, k) => work(`${'A Wooden Bridge over the Tiber near the Mill of Saint Bartholomew '.repeat(2).slice(0, 80).trim()} ${k}`, by, '1826'))
+  const said = sharedCredits(long)
+  assert.ok(said.length <= 260 && said.length > 230, `${said.length} letters`)
+  for (const by of makers) assert.ok(said.includes(`…, ${by}, 1826`), by)
+  assert.ok(said.endsWith('. The Metropolitan Museum of Art. CC0 1.0.'))
+  // where names and licenses alone are longer than that they stay whole
+  const names = [0, 1, 2].map((k) => `${'Unidentified maker of the workshop of the brothers on the quay after a drawing'} ${k}`)
+  const full = sharedCredits(names.map((by, k) => work(`View of the old wooden bridge over the river seen from the mill ${k}`, by, '1895')))
+  assert.ok(full.length > 260)
+  for (const by of names) assert.ok(full.includes(by), by)
+  // the short title stays while a long one can give
+  assert.match(sharedCredits([work('Bowl', makers[1], '1200'), long[0], long[1]]), /^Bowl, /)
+})
+
+const nodes = []
+for (let g = 0; g < 3; g += 1) {
+  const kids = [0, 1, 2].map((k) => `g${g}k${k}`)
+  nodes.push({ options: { id: `g${g}`, xPos: g * 720, yPos: 100, width: 260, height: 90, text: `Group ${g + 1} of the harbor`, fontSize: 20, backgroundColor: '#7c9cc4', shape: 'rectangle' }, relationships: { associations: kids.map((childId) => ({ childId, parentId: `g${g}` })) } })
+  kids.forEach((id, j) => nodes.push({ options: { id, xPos: g * 720 + j * 215 - 120, yPos: 420, width: 190, height: 90, text: `Point ${j + 1} of group ${g + 1}, which matters`, fontSize: 16, backgroundColor: '#ffffff', shape: 'rectangle' }, relationships: { associations: [] } }))
+}
+const CREDITS = {
+  150: (k) => work(`A Wooden Bridge over the Tiber near the Mill of Saint Bartholomew, Evening ${k}`, 'Jean-Baptiste-Camille Corot', '1826'),
+  240: (k) => work(`${'View of the old wooden bridge over the river seen from the mill in the early morning light'.slice(0, 86)} ${k}`, `${'Unidentified maker of the workshop of the brothers on the quay after a drawing'} ${k}`, '1895', 'The Metropolitan Museum of Art, New York'),
+}
+const picture = (color) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="${color}"/></svg>`)}`
+const COLORS = ['#c0392b', '#2471a3', '#1e8449']
+function talk(style, credit) {
+  const images = COLORS.map((_, k) => ({ query: `q${k}`, prompt: '', why: 'pictures it', url: `https://a.example/p${k}.svg`, source: 'search', credit: `${credit(k)} · https://x.example/${k}` }))
+  const { slate, deck } = wearStyle(JSON.stringify({ options: { id: 's', name: 'Harbor' }, nodes }), style, { direction: { style: { id: style }, title: 'Harbor day', steps: [{ layout: 'overview', nodeIds: nodes.map((n) => n.options.id), caption: 'The day.' }, { layout: 'sweep', nodeIds: nodes.map((n) => n.options.id), caption: 'Three places on one river.', images }] } })
+  const text = COLORS.reduce((said, color, k) => said.replaceAll(`https://a.example/p${k}.svg`, picture(color)), typeof slate === 'string' ? slate : JSON.stringify(slate))
+  return { slate: JSON.parse(text), deck, step: deck.steps.findIndex((step) => step.credits?.length > 1) }
+}
+
+test('in every style, no lit words stand under the credit of three pictures on a small phone, upright and on its side', { skip: missing }, async (t) => {
+  // (each style first without its credits: what is lit there is lit with them too)
+  const talks = Object.fromEntries(Object.keys(STYLES).flatMap((style) => {
+    const bare = talk(style, CREDITS[150])
+    bare.deck.steps.forEach((step) => { delete step.credits })
+    return [[`${style}-none`, bare], ...Object.entries(CREDITS).map(([letters, credit]) => [`${style}-${letters}`, talk(style, credit)])]
+  }))
+  for (const [name, { step }] of Object.entries(talks)) assert.ok(step >= 0, `${name} has a step with several pictures`)
+  const h = await openHarness({ talks })
+  t.after(() => h.close())
+  const bad = []
+  let seen = 0, litBare = []
+  for (const [width, height] of [[667, 375], [320, 568]]) {
+    const tab = await h.page({ width, height })
+    for (const [name, { step }] of Object.entries(talks)) {
+      const got = await tab.evaluate(async ({ name, step }) => {
+        window.player?.destroy?.()
+        document.getElementById('host').style.setProperty('--sbp-bar-gap', '16px')
+        await window.play(name, { lift: false, reduced: true })
+        window.player.setInset(52)
+        await window.player.goTo(step, { instant: true })
+        await new Promise((done) => { setTimeout(done, 450) })
+        const all = document.querySelectorAll('[data-presentation-credit]'), credit = all[all.length - 1], r = credit.getBoundingClientRect()
+        const under = [...document.querySelectorAll('g[data-node-id]')].filter((g) => {
+          const words = g.querySelector('text')
+          if (Number(getComputedStyle(g).opacity) < 0.9 || !words?.textContent.trim()) return false
+          const b = words.getBoundingClientRect()
+          return Math.min(b.right, r.right) - Math.max(b.left, r.left) > 2 && Math.min(b.bottom, r.bottom) - Math.max(b.top, r.top) > 2
+        }).map((g) => g.getAttribute('data-node-id'))
+        const lit = [...document.querySelectorAll('g[data-node-id]')].filter((g) => Number(getComputedStyle(g).opacity) >= 0.9 && g.querySelector('text')?.textContent.trim()).map((g) => g.getAttribute('data-node-id'))
+        return { under, lit, text: credit.textContent, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight - 52 - 16, whole: credit.scrollHeight <= credit.clientHeight + 1 }
+      }, { name, step })
+      if (name.endsWith('-none')) { litBare = got.lit; continue }
+      seen += 1
+      const gone = litBare.filter((id) => !got.lit.includes(id))
+      if (process.env.SHOTS) await tab.screenshot({ path: `${process.env.SHOTS}/${name}-${width}x${height}.png` })
+      if (got.under.length || !got.inside || !got.whole || gone.length || !got.text.endsWith('CC0 1.0.')) bad.push(`${name} ${width}x${height} gone ${gone} ${JSON.stringify(got)}`)
+    }
+    await tab.context().close()
+  }
+  assert.deepEqual(bad, [])
+  assert.equal(seen, Object.keys(STYLES).length * 4)
+})

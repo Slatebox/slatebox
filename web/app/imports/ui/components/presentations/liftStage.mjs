@@ -148,7 +148,7 @@ export function mountLift(stage) {
   function margins(index, words, rest, lit) {
     const { w, h } = size()
     const side = Math.round(w * 0.05)
-    const edge = { top: Math.max(64, overOf(index)), bottom: 70 + insetOf(), left: side, right: side }
+    const edge = { top: Math.max(64, overOf(index)), bottom: 70 + insetOf(index), left: side, right: side }
     const k = h / rest.frame.height
     const at = words.map((id) => notes.boxes.get(id)).filter(Boolean).map((b) => ({ left: (b.x - rest.frame.x) * k, top: (b.y - rest.frame.y) * k, right: (b.x + b.width - rest.frame.x) * k, bottom: (b.y + b.height - rest.frame.y) * k }))
     return roomBeside(at.filter((b) => b.right > 0 && b.left < w && b.bottom > 0 && b.top < h), { w, h }, edge, lit)

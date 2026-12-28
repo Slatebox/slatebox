@@ -22,6 +22,7 @@ import { cameraFor, viewboxFor } from 'slateboxjs'
 import { litOnScreen, stepForScreen, stepTarget } from './presentationCamera.mjs'
 import { isPhoneScreen, placesOn } from './presentationCamera.mjs'
 import { litWithGround, slateNoteBoxes } from './presentationDim.mjs'
+import { sharedCredits } from '../../../api/common/picture-credit.mjs'
 import { liftedStep, linesAway } from '../../../api/common/presentation-lift.mjs'
 import { LEARN_WORDS, backMove, beatWords, pageAt, courseSwipe, exploreLimits, matteBox, matteRect, gateOpen, stopBox, gateWords, isDrag, keyAction, nextHeld, nextMove, skipBackMove, skipChip, skipMove, stopBoards, stopWords, tapSide, visibleBox, whereWords } from './learnMode.mjs'
 import { MOVE_FILL, beatDuration, beatIndex, playedBeats, restIndex } from '../../../api/common/learn/course-journey.mjs'
@@ -36,6 +37,8 @@ import { loadsNothing, plainBackground, plainColors } from '../../../api/common/
 const LOCKED = { allowDrag: false, allowMenu: false, allowContext: false, allowResize: false, showMenu: false }
 // What counts as the learner using the course page (mountLearner: boards further on are drawn while it is idle after it).
 const PRIME_EVENTS = Object.freeze(['pointerdown', 'keydown', 'wheel'])
+// What a step's credit needs under and over it, in pixels: the gap to the host's bar, its own place over that, and a little air.
+const CREDIT_CLEAR = 16 + 8 + 6
 const CALM_MOTION = { arc: 'prezi', pace: 1, reveal: 'fade', rollMax: 0 }
 
 // How long a step takes, from the press to settled (plan B22: Back to a far step and the finale took about 3 s). A step
@@ -486,6 +489,32 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   // Learn mode: the course bar's height along the top (the camera keeps below it).
   let top = 0
 
+  const creditOf = (index) => {
+    const names = deck.steps[index]?.credits || []
+    return names.length ? `Pictures: ${names.length > 1 ? sharedCredits(names) : names[0]}` : ''
+  }
+  // The credits of several pictures may take more rows than the camera leaves free under a step (70 pixels, stepTarget): the step's own words
+  // then stand that much higher, by step, for the screen it was measured on. The host's bar may come and go: its gap (16) is always counted.
+  const rooms = new Map()
+  const insetAt = (index) => {
+    if (learning || !(deck.steps[index]?.credits?.length > 1)) return inset
+    const { w, h } = size()
+    const key = `${index} ${w} ${h}`
+    if (!rooms.has(key)) {
+      const probe = credit.cloneNode()
+      probe.removeAttribute('data-presentation-credit')
+      probe.style.visibility = 'hidden'
+      probe.textContent = creditOf(index)
+      root.append(probe)
+      const high = probe.offsetHeight
+      probe.remove()
+      // (not laid out yet: asked again the next time)
+      if (!high) return inset
+      rooms.set(key, Math.max(0, Math.ceil(high) + CREDIT_CLEAR - 70))
+    }
+    return inset + rooms.get(key)
+  }
+
   // What the camera frames on a step: the same target the exports' slides are taken from
   // (presentationCamera.mjs), so a downloaded deck shows where the camera comes to rest here.
   // Learn mode: a stop with a closer framing for a phone frames that there (learnMode.mjs stopBox).
@@ -496,13 +525,13 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   }
   // A phone frames a step's phone box when the deck gives one (stepForScreen); every other screen, the step's box. In
   // present mode a phone frame never cuts one of the step's notes (it grows to hold them); learn mode frames its stops.
-  const targetFor = (index) => stepTarget(stepForScreen(onScreen(deck.steps[index]), size(), { boxes: learning ? null : notes.boxes }), { inset, over: over[index], calm })
+  const targetFor = (index) => stepTarget(stepForScreen(onScreen(deck.steps[index]), size(), { boxes: learning ? null : notes.boxes }), { inset: insetAt(index), over: over[index], calm })
   // The deck as this screen lights step `index`: on a phone a lit note the camera does not show whole is dimmed like a
   // neighbor (litOnScreen), so a hand-written phone frame never shows a half-lit note at its edge. Learn mode lights its
   // own beats.
   const deckOnScreen = (index) => {
     const step = deck.steps[index]
-    const lighted = learning ? step : litOnScreen(step, size(), notes.boxes, { inset, over: over[index] })
+    const lighted = learning ? step : litOnScreen(step, size(), notes.boxes, { inset: insetAt(index), over: over[index] })
     return lighted === step ? deck : { ...deck, steps: deck.steps.map((one, k) => (k === index ? lighted : one)) }
   }
 
@@ -589,8 +618,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     spoken.textContent = [count, told.length ? `On screen: ${told.join('; ')}.` : ''].filter(Boolean).join(' ')
   }
   function showCredit(index) {
-    const names = deck.steps[index]?.credits || []
-    credit.textContent = names.length ? `Pictures: ${names.join(', ')}` : ''
+    credit.textContent = creditOf(index)
   }
 
   // Where the camera rests on the current step once it lands (rest(), view()); null while flying.
@@ -778,7 +806,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
         root, roll, canvas, slate: presented, deck, notes, size, surface, dark: darkBackground(surface), reduced: prefersReduced, phone: isPhoneScreen(size()),
         times: { lift: LIFT_MS, move: LIFT_MOVE_MS, settle: LIFT_SETTLE_MS }, mountView, engine, nodeEl, sound,
         liftOf: (index) => lifts[index] || null, saidOf: (index) => said3d[index], levelsOf: (index) => emphasis(deckOnScreen(index), index, ids, notes),
-        restOf: restFrame, insetOf: () => inset, overOf: (index) => over[index] || 0, shown: () => ({ ...flatFrame(camera.current()), index: current, resting: !flying }),
+        restOf: restFrame, insetOf: insetAt, overOf: (index) => over[index] || 0, shown: () => ({ ...flatFrame(camera.current()), index: current, resting: !flying }),
         onFlat: (code) => { failed = code; if (current >= 0) void toFlat(current); told({ failed: code }) },
       })
       return solid

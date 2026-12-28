@@ -23,16 +23,45 @@ const licenseWords = (credit) => (asksForName(credit.license) && credit.licenseU
 
 /** "The Lighthouse at Two Lights, Edward Hopper, 1929. The Metropolitan Museum of Art. CC0 1.0." */
 export function creditLine(credit) {
-  const part = (text) => cut(text, 90).replace(/ · /g, ', ')
+  const part = (text, most = 90) => cut(text, most).replace(/ · /g, ', ')
   // the collection and the license are never cut away by a long title
   const from = `${cut(credit.source, 60)}. ${licenseWords(credit)}.`
   // nor is who made it, where the license asks for the name
   if (asksForName(credit.license)) {
-    const by = part(credit.by)
+    const by = part(credit.by, 120)
     return `${cut(part(credit.title), 296 - from.length - by.length)}, ${by}. ${from}`
   }
-  const work = [credit.title, credit.by, credit.date].filter(Boolean).map(part).join(', ')
+  const work = [part(credit.title), part(credit.by, 120), part(credit.date)].filter(Boolean).join(', ')
   return `${cut(work, 298 - from.length)}. ${from}`
+}
+
+// A credit line taken apart: what it is, whose collection it is from, its license.
+const LINE = /^(\S.*)\. ([^·]*?)\. ((?:CC0 1\.0|Public domain|CC BY \d\.\d(?: [A-Z]{2})?)(?: \(https:\/\/creativecommons\.org\/[^\s)]+\), resized)?)\.$/
+const SHORTEST = 16
+/**
+ * The credits of several pictures shown at once, as one text (names: creditLine's lines): a collection and a license they share are said
+ * once. Longer than `most` letters, the titles are shortened, the longest first, and nothing else ever is: who made it, the collection and
+ * the license stay whole, however long that is. Only the words up to a line's first comma are surely its title (a maker follows a comma), so
+ * only those are cut. A credit that is no such line (a web picture's) stands as it is.
+ */
+export function sharedCredits(names, { most = 260 } = {}) {
+  const read = names.map((name) => LINE.exec(name))
+  const works = read.filter(Boolean).map(([, work, source, license]) => { const at = work.indexOf(', '); return { title: at < 0 ? work : work.slice(0, at), rest: at < 0 ? '' : work.slice(at), source, license } })
+  const other = names.filter((name, at) => !read[at])
+  const oneLicense = new Set(works.map((work) => work.license)).size === 1
+  const say = (longest) => {
+    const from = new Map()
+    for (const { title, rest, source, license } of works) {
+      const key = oneLicense ? source : `${source}. ${license}`
+      from.set(key, [...(from.get(key) ?? []), `${cut(title, longest)}${rest}`])
+    }
+    const said = [...from].map(([key, list]) => `${list.join('; ')}. ${key}.`)
+    if (oneLicense) said.push(`${from.size > 1 ? 'All ' : ''}${works[0].license}.`)
+    return [...said, ...other].join(' ')
+  }
+  let longest = Math.max(SHORTEST, ...works.map(({ title }) => title.length))
+  while (longest > SHORTEST && say(longest).length > most) longest -= 1
+  return say(longest)
 }
 
 /** The same as a presentation keeps it, one line of text with the page it came from: "<creditLine> · https://…". */
