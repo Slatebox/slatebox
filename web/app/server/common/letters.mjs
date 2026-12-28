@@ -11,7 +11,7 @@ const PICTURE = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u
 export const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u
 
 /** Whether a text is written from the right: its first letter says so, as a browser tells by itself (dir="auto"). */
-export const isFromRight = (text) => RIGHT_TO_LEFT.test(/\p{L}/u.exec(text)?.[0] ?? '')
+export const isFromRight = (text) => RIGHT_TO_LEFT.test(/\p{L}/u.exec(text ?? '')?.[0] ?? '')
 
 export { plainText } from './note-words.mjs'
 

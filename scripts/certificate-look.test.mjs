@@ -167,6 +167,18 @@ test('no two lines touch, whatever marks stand over and under their letters, and
   assert.deepEqual(['개인정보 기초: AI Act', 'データ保護と AI Act', 'สมชาย (Somchai)'].map((line) => shape('title', line).runs.length), [1, 2, 1])
 })
 
+test('nothing of a certificate lies under its seal, however tall the letters and however many topics it names', () => {
+  const people = [['สมชาย ศรีสุวรรณวงศ์ไพบูลย์กิจเจริญรุ่งเรือง', 'พื้นฐานความปลอดภัยของข้อมูลและการป้องกันข้อมูลส่วนบุคคลสำหรับผู้เริ่มต้น'], ['فاطمة الزهراء بنت محمد بن عبد الله الهاشمي القرشي', 'أساسيات حماية البيانات الشخصية وأمن المعلومات في مكان العمل للمبتدئين'], ['အောင်ဆန်းစုကြည် မောင်မောင်လေး အောင်ဆန်းစုကြည်', 'အချက်အလက် ကာကွယ်ရေး အခြေခံ သင်တန်း အလုပ်ခွင် အချက်အလက် ကာကွယ်ရေး'], ['Maximiliane-Theodora Oberhauser-Wolfeschlegelstein', 'Handling personal data at work: GDPR and UK GDPR basics for everyone who joins']]
+  for (const [name, title] of people) for (const person of [name, name.split(' ')[0]]) for (const topics of [0, 3, 9]) for (const paper of ['letter', 'a4']) {
+    const look = certificateLook(view({ learner: { name: person }, course: { projectId: 'p', title, version: 1 }, checks: Array.from({ length: topics }, (_, i) => ({ title: `Check: ${title.slice(0, 28)} ${i + 1}` })) }), { paper })
+    // (the line at the very foot stands under the seal)
+    const column = words(look).filter((s) => s.anchor === 'middle' && s.x === look.width / 2 && s.y < look.height - 100)
+    const lowest = Math.max(...column.map((s) => s.y + inkOf(shape(s.role, s.text).runs).down * s.size))
+    // (the seal: 66 round a point 192 from the foot)
+    assert.ok(lowest < look.height - 258, `${person}, ${topics} topics, ${paper}: ${look.height - lowest} from the foot`)
+  }
+})
+
 test('a name keeps every letter in the PDF, whatever names were drawn before it', async () => {
   // (the font library makes one letter of each shape and keeps it: the A it made as part of an Á belonged to no text)
   for (const name of ['Ánna Örn Éva Čeněk Şule Żółć', 'ÁÉÍÓÚÝÑÇÄËÏÖÜÅÊÔÛÀÈÌÒÙĀĒĪŌŪĐŁŘŠŤŽ áéíóúýñçäëïöüåêôûàèìòùāēīōūđłřšťž', 'Ấ Ậ Ộ Ữ Ỹ', 'Йо Ї Ё', 'Ά Έ Ή ΐ']) {

@@ -30,10 +30,10 @@ export function letterPath(glyph, scale) {
 /**
  * Letters no font of ours holds (a run of shape's, in its line), as SVG text in their place, which begins at x: in color where they
  * are emoji, in the forms of their language, and no wider than that place (common/set-text.mjs), in the picture this server draws of it.
- * A line written from the right is set from the right; not so one of ours that only begins with such a name (s.ours).
+ * A line written from the right is set from the right: as its text is (s.fromRight), else as it begins.
  */
 export function asText(run, line, s, x, y) {
-  const fromRight = !s.ours && isFromRight(line)
+  const fromRight = s.fromRight ?? isFromRight(line)
   return `<text${attrs({
     x: round(run.hangs === 'start' ? x : x + (run.width * s.size) / 2), y: round(y), 'text-anchor': run.hangs === 'start' && fromRight ? 'end' : run.hangs, direction: fromRight ? 'rtl' : null, 'font-family': familiesOf(s.role === 'text' || s.role === 'strong' ? 'sans-serif' : 'serif'),
     'font-size': round(s.size), 'font-weight': s.role === 'strong' || s.role === 'title' ? 600 : 400, 'xml:lang': languageOf(run.text, line), fill: s.color, 'data-room': round(run.width * s.size),
@@ -76,7 +76,7 @@ export function pdfHand(pdf, { k = 1, down }) {
   }
   let unseen = null
   const say = (page, text, { x, y, width, size }) => (unseen ??= wordWriter({ PDFName, PDFString, PDFHexString, PDFNumber, PDFOperator }, pdf))
-    .page(page, page.getHeight(), { words: [{ text, x: x * k, y: page.getHeight() - down(y - size), width: width * k, height: size * 1.25 * k }] })
+    .page(page, page.getHeight(), { words: [{ text, x: x * k, y: page.getHeight() - down(y) - size * k, width: width * k, height: size * 1.25 * k }] })
   async function run(page, one, { size, color, tracking = 0, left, y, count = 0 }) {
     if (JOINED.test(one.text)) {
       const scale = 1000 / one.face.font.unitsPerEm

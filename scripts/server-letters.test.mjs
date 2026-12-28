@@ -89,6 +89,19 @@ test('a line written from the right begins there: other words, numbers and its e
   assert.deepEqual(['דנה Ana', '12 דנה', 'Ana דנה', '…', ''].map(isFromRight), [true, true, false, false, false])
 })
 
+test('brackets, quotes and a % keep to their words on a line of both ways, as a browser and the system set them', () => {
+  const laid = (line, fromRight) => visualPieces(line, { fromRight }).map((piece) => piece.space ? ' '.repeat(piece.space) : /[\u0590-\u05ff\u200f]/.test(piece.text) ? `<${piece.text.replaceAll('\u200f', '')}>` : piece.text).join('')
+  // (between < and >: a run its own font sets from the right, its brackets turned round)
+  const right = { 'דנה (GDPR) 2026': '2026 <)>GDPR<דנה (>', 'דנה (AI Act) 2026': '2026 <)>AI Act<דנה (>', 'דנה GDPR (EU) 2016/679': 'GDPR (EU) 2016/679 <דנה>', 'דנה A (B)': 'A (B) <דנה>', 'דנה "GDPR" 2026': '2026 <">GDPR<דנה ">', '(C) (Ana 7) [2026]': '<]>2026<) [>Ana 7<) (>C<(>', 'דנה 100%': '100% <דנה>' }
+  for (const [line, seen] of Object.entries(right)) assert.equal(laid(line, true), seen, line)
+  const left = { 'Ana (דנה) 2026': 'Ana (<דנה>) 2026', 'Ana דנה (כהן) 2026': 'Ana 2026 <דנה (כהן)>', 'Ana (100% דנה) [7]': 'Ana (100% <דנה>) [7]' }
+  for (const [line, seen] of Object.entries(left)) assert.equal(laid(line, false), seen, line)
+  // many brackets take no longer than as many letters
+  const began = performance.now()
+  for (const many of ['('.repeat(40_000) + 'א' + ')'.repeat(40_000), '(א)'.repeat(25_000)]) visualPieces(many, { fromRight: true })
+  assert.ok(performance.now() - began < 4000, `${performance.now() - began} ms`)
+})
+
 test('only text whose every setting is known is taken apart; the rest stays as it was', () => {
   const svg = (inner) => `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="40">${inner}</svg>`
   assert.equal(linesToSet(svg('<text x="1" y="2" font-size="9">Plain ✓</text>')), null)

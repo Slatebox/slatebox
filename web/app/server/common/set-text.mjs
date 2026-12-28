@@ -52,6 +52,35 @@ const LETTER = /\p{L}/u
 const MAYBE = /[\p{Emoji_Presentation}\p{Regional_Indicator}\ufe0f\u20e3]| data-room=/u
 const EMOJI = /[\p{Emoji_Presentation}\p{Regional_Indicator}\ufe0f\u20e3]/u
 
+const SIGNS = /^[%‰$€£¥₪°]$/
+const CLOSES = { '(': ')', '[': ']', '{': '}', '«': '»', '“': '”', '‘': '’', '‹': '›', '"': '"' }
+/**
+ * Brackets and quotes go together, as Unicode has it for brackets (UAX 9, N0): the line's way, or, with nothing but words the
+ * other way inside and before them, that way. Else "(GDPR) 2026" in a Hebrew line would come out as "GDPR) 2026)".
+ */
+function pairsTogether(letters, base) {
+  const open = [], pairs = []
+  let before = base
+  for (const [i, letter] of letters.entries()) {
+    if (letter.way !== null) before = letter.way
+    letter.goes = letter.way ?? (letter.number ? (before === 0 ? 0 : 1) : null)
+    const from = open.findLastIndex((one) => one.closes === letter.text)
+    if (from >= 0) {
+      pairs.push([open[from].i, i])
+      open.length = from
+    } else if (CLOSES[letter.text] && open.length < 63) open.push({ i, closes: CLOSES[letter.text] })
+  }
+  // in the order they open: one that is settled counts for those after it
+  for (const [first, last] of pairs.sort((a, b) => a[0] - b[0])) {
+    const inside = new Set(letters.slice(first + 1, last).map((one) => one.goes))
+    if (!inside.has(0) && !inside.has(1)) continue
+    let earlier = first - 1
+    while (earlier >= 0 && letters[earlier].goes === null) earlier -= 1
+    const way = inside.has(base) || (letters[earlier]?.goes ?? base) === base ? base : 1 - base
+    for (const one of [letters[first], letters[last]]) one.pair = one.goes = way
+  }
+}
+
 /**
  * A line as pieces from left to right, [{ emoji } | { text } | { space: how many }], in the order a browser shows
  * them on a line that starts at the left: words read from right to left stand in that order around an emoji too.
@@ -61,14 +90,17 @@ export function visualPieces(line, { fromRight = false } = {}) {
   // Each letter: which way it goes (1 to the left), or null for one that goes with its neighbours.
   const letters = lettersOf(line).map((text) => {
     const emoji = inColor(text)
-    return { text, emoji, way: emoji ? null : RIGHT_TO_LEFT.test(text) && !/^[\u0660-\u0669\u06f0-\u06f9]/.test(text) ? 1 : LETTER.test(text) ? 0 : null, number: !emoji && NUMBER.test(text) }
+    return { text, emoji, way: emoji ? null : text === '\u200e' ? 0 : RIGHT_TO_LEFT.test(text) && !/^[\u0660-\u0669\u06f0-\u06f9]/.test(text) ? 1 : LETTER.test(text) ? 0 : null, number: !emoji && NUMBER.test(text) }
   })
+  // (a % or a currency sign beside a number is part of it, as in Hebrew; Arabic writes it after)
+  for (const [i, letter] of letters.entries()) if (SIGNS.test(letter.text) && (letters[i - 1]?.number || letters[i + 1]?.number) && !/\p{Script=Arabic}/u.test(line)) letter.number = true
+  pairsTogether(letters, fromRight ? 1 : 0)
   if (fromRight) {
     let strong = 1 // the way of the last word: a number after a Latin one goes on with it
     for (const letter of letters) {
       if (letter.way !== null) strong = letter.way
       letter.after = strong
-      letter.way = letter.way === 1 ? 1 : letter.way === 0 || letter.number ? 2 : null
+      letter.way = letter.way === 1 ? 1 : letter.way === 0 || letter.number || letter.pair === 0 ? 2 : letter.pair ?? null
     }
     for (let i = 0; i < letters.length; i++) {
       if (letters[i].way !== null) continue
@@ -86,6 +118,7 @@ export function visualPieces(line, { fromRight = false } = {}) {
       if (letter.way !== null) before = letter.way
       else if (letter.number && before === 1) letter.way = 2
       else if (letter.number) letter.way = 0
+      else if (letter.pair !== undefined) letter.way = letter.pair
     }
     // What stands between two that go left goes left; anything else goes with the line.
     for (let i = 0; i < letters.length; i++) {
