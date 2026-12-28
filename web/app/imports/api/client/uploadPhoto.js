@@ -15,10 +15,10 @@ export class PhotoProblem extends Error {
   }
 }
 
-const toBlob = (canvas, type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality))
+export const toBlob = (canvas, type, quality) => new Promise((resolve) => canvas.toBlob(resolve, type, quality))
 
 // The picture as the browser shows it: upright (its EXIF turn is applied) and, for a GIF, its first frame.
-async function open(file) {
+export async function open(file) {
   const address = URL.createObjectURL(file)
   try {
     const image = new Image()
@@ -32,7 +32,7 @@ async function open(file) {
   }
 }
 
-function draw(image, side) {
+export function draw(image, side) {
   const scale = Math.min(1, side / Math.max(image.naturalWidth, image.naturalHeight))
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(image.naturalWidth * scale))

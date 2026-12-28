@@ -78,6 +78,8 @@ test('the reply says which sizes it goes on, and the layer asks and says it once
   assert.match((await w.ask('put our logo on it')).reply, /^Choose the picture file of your logo\. It lands where the page has room, and on the A4 too, and you can drag it anywhere\.$/)
   const layer = readFileSync(new URL('../web/app/imports/ui/components/photos/PhotoLayer.jsx', import.meta.url), 'utf8')
   assert.match(layer, /logo = logoOn \? await logoSpots\(logoOn, sent\[0\]\) : null/)
+  // (the two that go up for one logo are one photo to it)
+  assert.match(layer, /const sent = logoFiles && gone\.length \? \[logoFiles\.photo\(gone\)\] : gone/)
   assert.match(layer, /bad: problems\.length > 0 \|\| Boolean\(logo\?\.bad\)/)
   assert.match(layer, /ids: landed\.slice\(0, 1\), at: 0, alike: landed/)
 })

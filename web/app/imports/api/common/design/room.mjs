@@ -193,6 +193,8 @@ export function logoBox(page, shape = 1, inks = null) {
   if (inks?.length === 0) for (const { width, height } of sizes) for (const y of [safe.y, safe.bottom - height]) for (const x of [rightEdge - width, left]) if (x >= safe.x - 1 && y >= safe.y - 1 && clear({ x, y, width, height })) return given({ x, y, width, height })
   return null
 }
+/** Said after where a logo is, when it is on its plate somewhere. */
+export const ON_A_PLATE = ', on a plate where it could not be seen otherwise'
 const named = (pages) => { const names = [...new Set(pages.map(({ name }) => spoken(name)))]; return names.length > 1 ? `${names.slice(0, -1).join(', the ')} and the ${names.at(-1)}` : names[0] }
 // (the back of a card is as large as its front, and no other size of it)
 const without = (pages, page) => sizesOf(pages, page).filter((mate) => !mate.parts.some(isLogo) && !(Math.abs(mate.box.width - page.box.width) < 1 && Math.abs(mate.box.height - page.box.height) < 1))
@@ -209,13 +211,14 @@ export function logosOn(pages, id, photo, beside) {
   if (!page) return null
   const all = [page, ...without(pages, page)].map((one) => [one, logoPlaces(one, photo)]), full = all.filter(([, place]) => !place).map(([one]) => one), on = all.filter(([, place]) => place)
   const beyond = photo.plated ?? photo, shape = beyond.width / beyond.height || 1, width = round(Math.min(page.box.width * 0.3, page.box.height * 0.2 * shape)), height = round(width / shape), stands = !full.includes(page)
+  const places = [...(stands ? [] : [{ boxes: [{ ...beside({ width, height }, page), width, height }], into: [], page: null, words: [], photo: beyond }]), ...on.map(([, place]) => place)]
   const lacks = full.filter((one) => one !== page), told = [
-    on.length ? `Your logo is on the ${named(on.map(([one]) => one))}.` : '',
+    on.length ? `Your logo is on the ${named(on.map(([one]) => one))}${on.some(([, one]) => one.photo.plate) ? ON_A_PLATE : ''}.` : '',
     stands ? '' : `There is no room for your logo on the ${named([page])}, so it stands beside it. Take something out or make some words smaller, then drag it on.`,
     lacks.length ? `There is no room for it on the ${named(lacks)}, so ${lacks.length > 1 ? 'they are' : 'that one is'} without it.` : '',
   ]
   const lost = Boolean(photo.inks?.length && !photo.plated) && full.some((one) => logoPlaces(one, { ...photo, plated: plateOf(photo, photo.inks) }))
-  return { lost, places: [...(stands ? [] : [{ boxes: [{ ...beside({ width, height }, page), width, height }], into: [], page: null, words: [], photo: beyond }]), ...on.map(([, place]) => place)], bad: full.length > 0, say: told.filter(Boolean).join(' ') }
+  return { lost, places, bad: full.length > 0, say: told.filter(Boolean).join(' ') }
 }
 /** The same as places for a chosen file (photos/photos.mjs photosPlan): on that page, over no words. photo: which of the two goes there, it or its plate. */
 export function logoPlaces(page, photo) {

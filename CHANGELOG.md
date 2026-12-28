@@ -25,6 +25,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - Copy notes from one slate and paste them into another.
 - **Your team's logo, by asking.** Say "put our logo on it" on a design, and the square logo from your team's brand kit goes where each page
   has room. The reply names the file it took, and "choose a logo file" takes another one.
+  That one and a file you pick yourself are placed where their colors are easy to see, or on a small plate where a page has no such place.
 
 ### Changed
 

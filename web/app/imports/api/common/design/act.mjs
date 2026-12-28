@@ -21,7 +21,7 @@ import { PANEL, VEIL, linesOn, partsChanged, pieceOf, sizeMark, sizesRenamed } f
 import { refit } from './refit.mjs'
 import { CONTACT, bareContacts, dayFirst, isDayFirst, pieceOn, capital, daysIn, daysOn, meantOf, pairOn, partIs, placeInside, placeOn, readFacts, isSite, replyAnew, replyOn, replyTo, same, sameKind, timeAnew, timesIn, timesOn } from './facts.mjs'
 import { gridOf, isPlain, stretchedTo } from './paint-grid.mjs'
-import { inkOf as lettersOf, lineOn, logosOn, lostIn, readsStill, roomSaid, safeOf, setterOf } from './room.mjs'
+import { ON_A_PLATE, inkOf as lettersOf, lineOn, logosOn, lostIn, readsStill, roomSaid, safeOf, setterOf } from './room.mjs'
 import { photosPlan } from '../photos/photos.mjs'
 import { alone } from './alone.mjs'
 import { writtenLike } from './heard.mjs'
@@ -790,9 +790,10 @@ const ACTS = {
     if (input.logo && !input.file && logo === undefined) return { need: 'logo' }
     if (input.logo && !input.file && logo) {
       if (!place && page.parts.some(isLogo)) return { say: 'There is a logo on it already. Drag it where you want it, or say “choose a logo file” for another.' }
-      const photo = { ...logo, alt: 'Logo' }, on = place ? { places: [{ boxes: [], into: [place.id], photo: lostIn(page, place, logo.inks) ? logo.plated : photo }], say: `Your logo is on the ${spoken(page.name)}.` } : logosOn(pages, page.id, photo, (box, one) => besidePage(nodes, one, box))
-      if (on.lost || on.places.some((one) => !one.photo)) return { need: 'logo' }
-      return { ops: on.places.flatMap((one) => photosPlan([{ ...one.photo, alt: 'Logo' }], one).operations), say: `${on.say} It is “${logo.name}” from your team’s brand kit${on.places.some((one) => one.photo === logo.plated) ? ', on a plate where it could not be seen otherwise' : ''}.${logo.faint ? ' It may be hard to see on that color.' : ''} For another one, press Undo and say “choose a logo file”.` }
+      const photo = { ...logo, alt: 'Logo' }, there = place && (lostIn(page, place, logo.inks) ? logo.plated : photo)
+      const on = place ? { lost: !there, places: [{ boxes: [], into: [place.id], photo: there }], say: `Your logo is on the ${spoken(page.name)}${there?.plate ? ON_A_PLATE : ''}.` } : logosOn(pages, page.id, photo, (box, one) => besidePage(nodes, one, box))
+      if (on.lost) return { need: 'logo' }
+      return { ops: on.places.flatMap((one) => photosPlan([{ ...one.photo, alt: 'Logo' }], one).operations), say: `${on.say} It is “${logo.name}” from your team’s brand kit.${logo.faint ? ' It may be hard to see on that color.' : ''} For another one, press Undo and say “choose a logo file”.` }
     }
     return { card: 'photos', props: { page: page.id, ...(input.behind && { behind: true }), ...(input.logo && { logo: true }), ...(place && { note: place.id }) } }
   },

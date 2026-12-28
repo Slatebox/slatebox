@@ -137,7 +137,7 @@ test('a logo of the page\'s own color goes where it is seen, else on a plate, an
   // painted in both: nowhere without one
   const both = await talking({ logo: { ...LOGO, inks: [{ color: '#ffffff', least: 3 }, { color: '#111111', least: 3 }] }, onPlate: { ...LOGO, url: 'https://files.example/u_ana_2.png', plate: true } }), got = await at(both)
   assert.deepEqual(both.asked, [undefined, { plate: true }])
-  assert.match(got.reply, /from your team’s brand kit, on a plate where it could not be seen otherwise\./)
+  assert.match(got.reply, /^Your logo is on the .+, on a plate where it could not be seen otherwise\. It is “acme\.png” from your team’s brand kit\./)
   assert.equal(logoOn(got.page).image, 'https://files.example/u_ana_2.png')
   clear(got.page)
   // and none could be made: as it is

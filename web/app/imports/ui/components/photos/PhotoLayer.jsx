@@ -65,7 +65,12 @@ export default function PhotoLayer({ slate, body, phone = false, updateNode, onA
     const chosen = noteId ? photos.slice(0, 1) : photos
     const control = new AbortController()
     stop.current = control
-    const { sent, refused: failed } = await uploadPhotos(chosen, { signal: control.signal, onProgress: setWork, ...(upload && { upload }) })
+    // A logo for a design is cut to what is painted, and put on a plate where the page has its colors (logoFile.js). A picture somebody puts in
+    // the place of another, or drops or pastes, stays as it is.
+    const forLogo = logoOn || (note?.options?.slot === 'logo' && !note.options.image)
+    const logoFiles = forLogo ? await import('../../../api/client/logoFile').then(({ logoToSend }) => logoToSend(chosen[0], engine.nodes.allNodes, { logoOn, noteId })).catch(() => null) : null
+    const { sent: gone, refused: failed } = await uploadPhotos(logoFiles?.files ?? chosen, { signal: control.signal, onProgress: logoFiles ? ({ done: n, total }) => setWork({ done: n === total ? 1 : 0, total: 1 }) : setWork, ...(upload && { upload }) })
+    const sent = logoFiles && gone.length ? [logoFiles.photo(gone)] : gone
     if (stop.current === control) stop.current = null
     setWork(null)
     // Canceled, or the page went: nothing lands. What was already sent is named by nothing, so the store sweeps it.
@@ -81,8 +86,8 @@ export default function PhotoLayer({ slate, body, phone = false, updateNode, onA
       onDone?.()
     } else {
       logo = logoOn ? await logoSpots(logoOn, sent[0]) : null
-      const places = logo?.places[0] ?? placePhotos(sent, at ?? middle(), engine.nodes.allNodes.map((node) => node.options), { pointed: Boolean(at) }), plan = photosPlan(sent, places)
-      if (logo) for (const more of logo.places.slice(1)) plan.operations.push(...photosPlan(sent, more).operations)
+      const places = logo?.places[0] ?? placePhotos(sent, at ?? middle(), engine.nodes.allNodes.map((node) => node.options), { pointed: Boolean(at) }), plan = photosPlan(logo ? [places.photo] : sent, places)
+      if (logo) for (const more of logo.places.slice(1)) plan.operations.push(...photosPlan([more.photo], more).operations)
       const result = await executeSlateOperations({ slate, plan, userMessage: '', as: 'own' })
       landed = [...places.into, ...(result?.report?.created ?? [])]
       const nodes = (logo ? landed.slice(0, 1) : landed).map(byId).filter(Boolean)
