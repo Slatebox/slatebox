@@ -127,7 +127,7 @@ test('the canvas mounts one dock above Undo/Redo and who\'s here; the Pen and th
   const presence = read('web/app/imports/ui/components/AgentPresenceListener.jsx')
   // (the names of the tools live in one place, canvas-reserve.mjs; what they stand for is in screen-room.test.mjs)
   assert.match(presence, /export const CANVAS_CHROME = over\('chrome', 'undo'\)/)
-  assert.match(presence, /bottom: Math\.max\(panelBottom, chromeFootInset\(chrome, svg\)\)/)
+  assert.match(presence, /bottom: Math\.max\(svg\.bottom - seen\.bottom, chromeFootInset\(chrome, svg\)\)/)
   assert.match(presence, /window\.addEventListener\(DOCK_RESIZED, redraw\)/)
   assert.match(read('web/app/imports/ui/components/presence/CornerPresence.jsx'), /data-corner-presence="" data-canvas-chrome=""/)
   // nothing in the corner uses the old in-between layers any more

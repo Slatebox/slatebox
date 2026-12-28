@@ -2,10 +2,11 @@
 // (the slate opening, the zoom bar's Fit, an import) goes through the engine's fitToContent, which this
 // follows with clearView. A panel showing up later (the recipe chips answer after the slate is drawn)
 // fits again only while nobody has moved the view since the last fit, and never over a page being shown (showPage.mjs).
-// On a small canvas (a phone, upright or on its side) the canvas's own tools cover a good part of it: a fit somebody asks for
-// keeps clear of them too. The view a slate opens at stays as the server painted it.
+// On a small canvas (a phone, upright or on its side) the canvas's own tools cover a good part of it: when somebody presses Fit
+// to screen, the notes keep clear of them too. No other fit does. The view a slate opens at keeps its size and place, looked at or
+// edited: words there are only just large enough to read, and a last row under a tool is reached by a drag.
 import { useEffect } from 'react'
-import { canvasReserve } from '/imports/api/client/canvas-reserve.mjs'
+import { canvasReserve, OVER } from '/imports/api/client/canvas-reserve.mjs'
 import { clearView, contentOf, sameView } from '/imports/api/common/fit-clear.mjs'
 import { isPhoneView } from '/imports/api/common/workshop-phone-view.mjs'
 import { smallCanvas } from '/imports/api/common/call-corner.mjs'
@@ -35,16 +36,21 @@ export default function useFitClear(v2, canvas) {
     if (!v2?.fitToContent || !canvas) return undefined
     // The view the slate opened at counts as a fit until someone moves it.
     let fitted = viewOf(v2)
-    let asked = false
+    let asked = false, pressed = false
     const own = Object.prototype.hasOwnProperty.call(v2, 'fitToContent') ? v2.fitToContent : null
     const engineFit = v2.fitToContent
     function fitClearOfPanels(...args) {
       const out = engineFit.apply(this, args)
-      asked = true
+      asked = pressed
       fitted = fitClear(v2, canvas, asked)
       return out
     }
     v2.fitToContent = fitClearOfPanels
+    // (the button's own handler runs between the two; what comes later is not the press any more)
+    const press = (event) => { pressed = Boolean(event.target?.closest?.(OVER.zoom)) }
+    const after = () => { pressed = false }
+    canvas.addEventListener('click', press, true)
+    window.addEventListener('click', after)
     const still = () => { const now = viewOf(v2); return sameView(now, fitted) && !sameView(now, v2.pageView) }
     let frame = 0
     const off = canvasReserve.subscribe(() => {
@@ -54,6 +60,8 @@ export default function useFitClear(v2, canvas) {
     if (canvasReserve.boxes().length && still()) fitted = fitClear(v2, canvas)
     return () => {
       off()
+      canvas.removeEventListener('click', press, true)
+      window.removeEventListener('click', after)
       cancelAnimationFrame(frame)
       if (v2.fitToContent === fitClearOfPanels) {
         if (own) v2.fitToContent = own

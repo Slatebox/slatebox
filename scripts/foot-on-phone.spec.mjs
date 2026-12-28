@@ -3,9 +3,12 @@
 //   1. opens Ask Slatebox with the cookie notice still there: the zoom bar stands whole in the strip over it, or steps aside;
 //   2. asks for three steps: all three are on the screen and free, with the conversation open and once it is closed;
 //   3. presses Fit to screen on a slate with notes to every side: all of them are free;
-//   4. writes a card that is too long, low on a board: the line that says so is free.
+//   4. touches a note that fills the screen: each of its tools at the foot can be pressed, Delete too;
+//   5. opens a tall slate of its own to edit it: it is as large as the canvas allows, whatever stands over it;
+//   6. writes a card that is too long, low on a board: the line that says so is free.
 // Against a running app: cd scripts && SLATEBOX_ORIGIN=http://localhost:18840 npx playwright test foot-on-phone.spec.mjs
 // SLATEBOX_SHOTS=<dir> also saves pictures.
+import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { deleteDisposableAccounts } from './spec-cleanup.mjs'
 import { boardCard, studioOn } from './start-door.mjs'
@@ -75,6 +78,49 @@ for (const [name, [width, height]] of Object.entries(SIZES)) test.describe(name,
     await page.waitForTimeout(800)
     await shot(page, '4-fit')
     await free(page, { texts: STEPS }, 'after Fit to screen', 3)
+
+    // a note that fills the screen has its tools at the foot: each can be pressed at its left, its middle and its right
+    await page.evaluate((text) => {
+      const { v2 } = window.slate, node = v2.nodes.allNodes.find((one) => one.options.text === text), at = node.svgGroup.node.getBoundingClientRect()
+      const area = document.querySelector('#slateCanvas').getBoundingClientRect(), a = v2.clientToWorld({ x: at.left, y: at.top }), b = v2.clientToWorld({ x: at.right, y: at.bottom })
+      const high = (b.y - a.y) / 1.3, wide = (high * area.width) / area.height
+      v2.canvas.viewbox((a.x + b.x - wide) / 2, (a.y + b.y - high) / 2, wide, high)
+      v2.frameViewChanged?.()
+    }, STEPS[1])
+    await page.waitForTimeout(500)
+    const { canvas } = await look(page, { texts: [] })
+    await page.touchscreen.tap((canvas.left + canvas.right) / 2, (canvas.top + canvas.bottom) / 2)
+    await expect(page.locator('.sb-style-bar[data-mode="phone"]')).toBeVisible({ timeout: 10000 })
+    await page.waitForTimeout(900)
+    await shot(page, '6-tools-of-a-large-note')
+    const tools = await page.locator('.sb-style-bar[data-mode="phone"] > button').evaluateAll((buttons) => buttons.map((button) => {
+      const { left, right, top, bottom, width } = button.getBoundingClientRect()
+      return { name: button.textContent, width: Math.round(width), covered: [left + 3, (left + right) / 2, right - 3].filter((x) => !button.contains(document.elementFromPoint(x, (top + bottom) / 2))).length }
+    }))
+    expect(tools.length, JSON.stringify(tools)).toBeGreaterThanOrEqual(5)
+    expect(tools.filter(({ covered, width }) => covered || width < 39), 'covered, or too narrow for a finger').toEqual([])
+  })
+
+  test('a tall slate that is edited opens as large as ever', async ({ page }) => {
+    await page.goto(`${ORIGIN}/new?empty=1`)
+    await page.waitForURL(/\/canvas\/[A-Za-z0-9]+/, { timeout: 90000 })
+    await page.waitForFunction(() => window.slate?.v2?.getAllNodes && window.Meteor?.userId?.(), null, { timeout: 60000 })
+    await gotIt(page)
+    const hex = (n) => randomBytes(n).toString('hex'), shareId = hex(5), names = ['Plan the week', 'Order the parts', 'Fit the pump', 'Call the client']
+    const nodes = names.map((id, i) => ({ options: { id, text: id, xPos: 100, yPos: 100 + i * 430, width: 700, height: 110, shape: 'rectangle', vectorPath: 'rectangle', borderWidth: 0, backgroundColor: '#7c9cc4', fontColor: '#1b1b1b', fontSize: 28 }, relationships: { associations: [] } }))
+    await page.evaluate((slate) => window.Meteor.callAsync('slates.update', { slate }), { shareId, options: { id: hex(10), name: 'Tall', containerStyle: { backgroundColor: '#ffffff' } }, nodes })
+    await page.goto(`${ORIGIN}/canvas/${shareId}`)
+    await page.waitForFunction(() => window.slate?.v2?.nodes?.allNodes?.length === 4, null, { timeout: 60000 })
+    const mode = page.locator('.sb-canvas-bar [data-phone-mode]').first()
+    if (await mode.count() && (await mode.textContent()) === 'Edit') await mode.tap()
+    await page.waitForTimeout(2000)
+    await shot(page, '7-tall-slate-opened')
+    const got = await page.evaluate(() => {
+      const { v2 } = window.slate, all = v2.nodes.allNodes.map((node) => node.options), area = document.querySelector('#slateCanvas').getBoundingClientRect()
+      const wide = Math.max(...all.map((o) => o.x + o.width)) - Math.min(...all.map((o) => o.x)), high = Math.max(...all.map((o) => o.y + o.height)) - Math.min(...all.map((o) => o.y))
+      return { wide, high, zoom: v2.getZoom(), whole: Math.min(area.width / (wide + 100), area.height / (high + 100), 1) }
+    })
+    expect(got.zoom, JSON.stringify(got)).toBeGreaterThanOrEqual(got.whole * 0.99)
   })
 
   test('the line under a card that is too long', async ({ page }) => {

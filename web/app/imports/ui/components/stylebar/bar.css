@@ -147,6 +147,9 @@
 /* Phone: five 44px buttons with words under them. */
 /* Seven buttons (Replace, on a note with a picture) share the smallest phone's width, so Delete is never past its edge. */
 .sb-phone-btn { flex: 0 1 auto; flex-direction: column; height: 52px; min-width: 56px; gap: 3px; font-size: 11px; font-weight: 700; }
+/* Beside the zoom bar (StyleBar.jsx besideZoom): the buttons share the room there is, none narrower than its word or than 40 px. */
+.sb-style-bar[data-mode='phone'][style*='--sb-bar-room'] { width: var(--sb-bar-room); padding-inline: 2px; }
+.sb-style-bar[data-mode='phone'][style*='--sb-bar-room'] > .sb-phone-btn.sb-phone-btn.sb-phone-btn { flex: 1 0 auto; min-width: 40px; padding: 0; }
 .sb-style-bar:has(> :nth-child(6)) > .sb-phone-btn { min-width: min(56px, calc((100vw - 26px) / 6)); }
 .sb-style-bar:has(> :nth-child(7)) > .sb-phone-btn { min-width: min(56px, calc((100vw - 26px) / 7)); }
 @media (max-width: 359.95px) { .sb-phone-btn { padding: 0; font-size: 10px; } }

@@ -14,7 +14,7 @@ const { default: AddIcon } = await import('app:@mui/icons-material/Add')
 const css = readFileSync(new URL('../web/app/imports/ui/components/stylebar/bar.css', import.meta.url), 'utf8')
 const { default: UndoRedoControls } = await load('imports/ui/components/UndoRedoControls.jsx')
 const { cornerPlace } = await load('imports/api/common/corner-model.mjs')
-const { raisedOverBar } = await load('imports/api/common/note-style.mjs')
+const { raisedOverBar, besideZoom } = await load('imports/api/common/note-style.mjs')
 const h = React.createElement
 
 for (const [editing, comment] of [[true, null], [false, null], [false, () => {}]]) test(`${editing ? 'editing' : comment ? 'viewing, with comments' : 'viewing'}: nothing in the bar covers anything else, from 430 down to 320`, { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
@@ -70,5 +70,67 @@ test('a note\'s tools at the foot of a phone: Undo and who\'s here stand over th
     for (const one of [after.undo, after.here]) assert.ok(one.bottom <= after.bar.top - 7.5 && one.top > 0, `${width}: over the tools (${JSON.stringify(after)})`)
     assert.ok(!meets(after.undo, after.here), `${width}: and beside each other`)
     assert.equal(again, by, `${width}: they rest there`)
+  }
+})
+
+// The zoom bar lay over the right end of a note's tools, where Delete is (12 px from the canvas's right and foot, 42 wide, 202 high).
+const box = (left, top, width, height) => ({ left, top, right: left + width, bottom: top + height, width, height })
+const zoomAt = (canvas) => box(canvas.right - 54, canvas.bottom - 214, 42, 202)
+test('a note\'s tools move beside the zoom bar, share the room there is, or stand over it', () => {
+  const at = (width, wide, buttons, more = {}) => {
+    const canvas = box(0, 64, width, 700), zoom = zoomAt(canvas), place = { left: Math.max(8, Math.min((width - wide) / 2, width - 8 - wide)), top: canvas.bottom - 70, below: true }
+    const to = besideZoom({ place, bar: { width: wide, height: 62, least: () => buttons * 40 + 10 }, canvas, zoom, ...more }), mine = box(to.left, to.top, to.room ?? wide, 62)
+    if (!more.words) assert.ok(mine.right <= zoom.left - 8 || mine.bottom <= zoom.top - 8, `${width}, ${buttons}: ${JSON.stringify(mine)}`)
+    assert.ok(mine.left >= 8 && mine.top >= canvas.top + 8)
+    return { ...to, place }
+  }
+  assert.equal(at(390, 351, 6).room, 320)
+  assert.equal(at(390, 374, 7).room, 320)
+  assert.equal(at(360, 344, 6).room, 290)
+  assert.equal(at(320, 304, 6).room, 250)
+  assert.deepEqual([at(320, 304, 7).room, at(320, 304, 7).top], [null, 764 - 214 - 8 - 62], 'seven buttons would be under 40 px: over the zoom bar')
+  assert.equal(at(390, 300, Infinity).room, null, 'a bar that fits only moves'); assert.equal(at(390, 300, Infinity).left, 390 - 54 - 8 - 300)
+  assert.ok(at(390, 351, Infinity).top < 764 - 214, 'one whose buttons cannot share less room stands over it')
+  // on its side: one row at the foot, the bar only moves to the left
+  const side = box(0, 0, 667, 268), row = box(667 - 16 - 190, 268 - 15 - 44, 190, 44), moved = besideZoom({ place: { left: 158, top: 198 }, bar: { width: 351, height: 62, least: () => 250 }, canvas: side, zoom: row })
+  assert.deepEqual([moved.left, moved.top, moved.room], [461 - 8 - 351, 198, null])
+  // nothing in the way, nothing changes; and the words being typed are never covered for it
+  const free = { left: 20, top: 100, below: false }
+  assert.deepEqual(besideZoom({ place: free, bar: { width: 351, height: 62, least: () => 250 }, canvas: box(0, 64, 390, 700), zoom: box(336, 550, 42, 202) }), { ...free, room: null })
+  assert.deepEqual(besideZoom({ place: free, bar: { width: 351, height: 62, least: () => 250 }, canvas: box(0, 64, 390, 700), zoom: null }), { ...free, room: null })
+  const typed = at(320, 304, 7, { words: box(40, 400, 200, 120) })
+  assert.equal(typed.top, typed.place.top, 'over the zoom bar are the words: it stays')
+  // a phone's Keep all and Discard all, one bar over Undo and beside the zoom bar, ends higher than the zoom bar: over that too
+  for (const keep of [box(12, 540, 246, 104), box(12, 500, 246, 144)]) {
+    const both = at(320, 304, 7, { keepClear: [keep] })
+    assert.ok(both.top + 62 <= keep.top - 8 && both.top + 62 <= 550 - 8, JSON.stringify({ both, keep }))
+  }
+  assert.equal(at(390, 351, 6, { keepClear: [box(12, 540, 300, 104)] }).room, 320, 'one that is not in its way changes nothing')
+})
+/** The bar of a note as NoteBar.jsx draws it on a phone, at the foot, with the room the app gives it. */
+const Six = ({ names }) => h('div', { id: 'slateCanvas', style: { position: 'fixed', inset: '0 0 74px' } }, h('div', { className: 'sb-style-anchor', style: { position: 'absolute', left: 8, bottom: 8 } },
+  h('div', { className: 'sb-style-bar', 'data-mode': 'phone', style: { position: 'relative', width: 'max-content' } }, names.map((name) => h('button', { key: name, type: 'button', className: 'sb-btn sb-phone-btn' }, h(AddIcon), name)))))
+for (const names of [['Text', 'Color', 'Style', 'Ask', 'Connect', 'Delete'], ['Text', 'Color', 'Replace', 'Style', 'Ask', 'Connect', 'Delete']]) test(`${names.length} tools beside the zoom bar: each can be read and pressed`, { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
+  const got = await laidOut(h(Six, { names }), [390, 375, 360, 320], `(() => {
+    const besideZoom = ${besideZoom}
+    const bar = document.querySelector('.sb-style-bar'), size = bar.getBoundingClientRect(), canvas = document.querySelector('#slateCanvas').getBoundingClientRect()
+    const zoom = { left: canvas.right - 54, right: canvas.right - 12, top: canvas.bottom - 214, bottom: canvas.bottom - 12 }
+    const least = () => { bar.style.setProperty('--sb-bar-room', 'max-content'); const { width } = bar.getBoundingClientRect(); bar.style.removeProperty('--sb-bar-room'); return Math.ceil(width) }
+    const to = besideZoom({ place: { left: size.left, top: size.top }, bar: { width: size.width, height: size.height, least }, canvas, zoom })
+    if (to.room) bar.style.setProperty('--sb-bar-room', to.room + 'px')
+    const now = bar.getBoundingClientRect()
+    return { zoom, to, natural: size.width, bar: { left: now.left, right: now.right, height: now.height, was: size.height }, buttons: [...bar.children].map((button) => {
+      const range = document.createRange(); range.selectNodeContents(button)
+      const words = range.getBoundingClientRect(), at = button.getBoundingClientRect()
+      return { name: button.textContent, left: at.left, right: at.right, width: at.width, height: at.height, out: Math.max(at.left - words.left, words.right - at.right) }
+    }) }
+  })()`, { css })
+  for (const [width, { zoom, to, bar, natural, buttons }] of Object.entries(got)) {
+    assert.equal(to.top < zoom.top, names.length === 7 && width < 375, `${width}: beside the zoom bar wherever every word is whole there`)
+    const said = `${width}: ${JSON.stringify({ to, natural, bar, buttons })}`
+    assert.equal(bar.height, bar.was, `the narrower bar is as high: ${said}`)
+    if (to.top < zoom.top) { assert.equal(to.room, null, said); continue }
+    assert.ok((to.room ? bar.right : to.left + natural) <= zoom.left - 7.5, `clear of the zoom bar: ${said}`)
+    for (const [i, one] of buttons.entries()) assert.ok(one.width >= 39.5 && one.height >= 44 && one.out <= 0.5 && (!i || one.left >= buttons[i - 1].right - 0.5) && one.right <= bar.right + 0.5, `${one.name}: ${said}`)
   }
 })

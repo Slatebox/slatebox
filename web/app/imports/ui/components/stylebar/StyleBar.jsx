@@ -5,9 +5,10 @@ import { useTheme } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { notePos } from 'slateboxjs/operations'
 import { workshopDestinations, workshopNodeIds, workshopOverrideCandidate } from 'slateboxjs/workshops/model'
-import { placeBar, barMode, barOffWords, cardBar, forNote, raisedOverBar } from '../../../api/common/note-style.mjs'
+import { placeBar, barMode, barOffWords, cardBar, forNote, raisedOverBar, besideZoom } from '../../../api/common/note-style.mjs'
 import { CORNER_RAISED, DOCK_MOVE } from '../../../api/common/corner-dock.mjs'
 import { over, OVER } from '../../../api/client/canvas-reserve.mjs'
+import { shownBox } from '../../../api/client/shown-box.mjs'
 import { boxOf, EDITOR, noteWords } from '../../common/noteWords.mjs'
 import NoteBar from './NoteBar'
 import LineBar from './LineBar'
@@ -74,6 +75,8 @@ const cornerControls = () => [...document.querySelectorAll(over('zoom', 'undo', 
 
 // Undo and who's here on a phone, raised while a bar has their corner (bar.css).
 const RAISED = '--sb-raised'
+/** The width a phone's bar may have beside the zoom bar (bar.css). */
+const ROOM = '--sb-bar-room'
 function raise(to) {
   if (to === (parseFloat(document.documentElement.style.getPropertyValue(RAISED)) || 0)) return
   if (to) document.documentElement.style.setProperty(RAISED, `${to}px`)
@@ -218,12 +221,14 @@ export default function StyleBar({
     const box = layer.getBoundingClientRect()
     const seen = ofDesign && frame?.rect
     if (seen && (seen.right < box.left || seen.left > box.right || seen.bottom < box.top || seen.top > box.bottom)) { set(null); return }
+    bar.style.removeProperty(ROOM) // (measured as wide as it is by itself, then made narrower where the zoom bar stands: besideZoom)
     const size = bar.getBoundingClientRect()
     const beside = what === 'note' ? call?.bar(frame, size) : null
     const planned = placeBar({ frame: what === 'path' ? pathFrame : placed, bar: { width: size.width, height: size.height }, canvas: box, anchorTop, keepClear: facilitationRects() })
+    const writing = what === 'note' && kind === 'node' ? noteWords(v2, frame.ids[0]) : null
     let place = planned
     if (beside === 'none') place = null
-    else if (what === 'note' && kind === 'node') place = barOffWords({ places: [beside, planned], bar: size, canvas: box, keepClear: facilitationRects(), ...noteWords(v2, frame.ids[0]), tools: () => [...document.querySelectorAll(TOOLS)].map(restBox).filter(Boolean) })
+    else if (writing) place = barOffWords({ places: [beside, planned], bar: size, canvas: box, keepClear: facilitationRects(), ...writing, tools: () => [...document.querySelectorAll(TOOLS)].map(restBox).filter(Boolean) })
     const own = bar.hasAttribute('data-page-bar')
     // (on a phone the bar of what lies on a page comes as low as those controls too, and was under them)
     if (place && (own || (phone && ofDesign))) Object.assign(place, studio.besideControls(place, size, box, cornerControls()))
@@ -233,11 +238,24 @@ export default function StyleBar({
       Object.assign(place, studio.offPage(place, size, box, page))
       Object.assign(place, studio.besideControls(place, size, box, [...cornerControls(), ...smallMap()]))
     }
+    if (place && phone && !ofDesign) {
+      const { room, ...at } = besideZoom({ place, canvas: box, zoom: shownBox(document.querySelector(OVER.zoom)),
+        bar: { width: size.width, height: size.height, least: () => {
+          if (bar.dataset.mode !== 'phone') return Infinity // (only the phone's own buttons can share less room)
+          bar.style.setProperty(ROOM, 'max-content')
+          const { width } = bar.getBoundingClientRect()
+          bar.style.removeProperty(ROOM)
+          return Math.ceil(width)
+        } },
+        words: writing?.typing ? writing.words : null, keepClear: facilitationRects() })
+      if (room) bar.style.setProperty(ROOM, `${room}px`)
+      Object.assign(place, at, { width: room ?? size.width })
+    }
     // Never a NaN place: NaN !== NaN, so set would take it as new on every render and loop (React #185).
     const ok = place && Number.isFinite(place.left) && Number.isFinite(place.top)
     set(ok ? { left: Math.round(place.left - box.left), top: Math.round(place.top - box.top) } : null)
     // (while the view moves the bar has no place, and they stay where they are: they would jump at every touch)
-    if (ok && phone && !ofDesign) raise(raisedOverBar({ bar: { left: place.left, top: place.top, right: place.left + size.width, bottom: place.top + size.height },
+    if (ok && phone && !ofDesign) raise(raisedOverBar({ bar: { left: place.left, top: place.top, right: place.left + (place.width ?? size.width), bottom: place.top + size.height },
       tools: [...document.querySelectorAll(IN_CORNER)].map(restBox).filter(Boolean) }))
   }
   React.useEffect(() => () => raise(0), [])

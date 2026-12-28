@@ -60,6 +60,31 @@ test('one number for the foot: a panel, the keyboard or a bar across it counts, 
   assert.equal(canvasReserve.foot(null), 0)
 })
 
+test('the engine is told that one number: at once, again only when it is another, and no more after the slate is gone', async (t) => {
+  const { tellFoot } = await import('../web/app/imports/ui/common/useFootTaken.js')
+  const canvas = { getBoundingClientRect: () => rect(0, 64, 390, 706) }, said = [], heard = new Map(), stopped = []
+  screen(t, { width: 390, height: 844, vars: { '--sb-canvas-bottom': '74px' } })
+  Object.assign(globalThis.window, { addEventListener: (name, run) => heard.set(name, run), removeEventListener: (name) => heard.delete(name) })
+  globalThis.window.visualViewport = null
+  const before = Object.fromEntries(['ResizeObserver', 'MutationObserver', 'requestAnimationFrame', 'cancelAnimationFrame'].map((name) => [name, globalThis[name]]))
+  t.after(() => { for (const [key, value] of Object.entries(before)) if (value === undefined) delete globalThis[key]; else globalThis[key] = value })
+  let next = null
+  Object.assign(globalThis, { ResizeObserver: class { observe() {} disconnect() { stopped.push('size') } }, MutationObserver: class { observe() {} disconnect() { stopped.push('panels') } }, requestAnimationFrame: (run) => { next = run; return 1 }, cancelAnimationFrame: () => { next = null } })
+  const turn = () => { const run = next; next = null; run?.() }
+  const stop = tellFoot({ setTakenBelow: (px) => said.push(px) }, canvas)
+  assert.deepEqual(said, [0], 'a new slate starts anew')
+  const off = canvasReserve.add({ isConnected: true, getBoundingClientRect: () => rect(12, 540, 312, 104) }); turn()
+  assert.deepEqual(said, [0, 230])
+  heard.get('resize')(); heard.get('resize')(); turn()
+  assert.deepEqual(said, [0, 230], 'the same is not said twice')
+  off(); turn()
+  assert.deepEqual(said, [0, 230, 0])
+  stop()
+  assert.deepEqual([stopped.sort(), heard.size], [['panels', 'size'], 0])
+  assert.doesNotThrow(() => tellFoot({}, canvas)(), 'an engine that does not take it')
+  assert.match(read('imports/ui/pages/Canvas.jsx'), /useFootTaken\(boardLoaded && !creativeKind && !asEmbed \? slate\.current\?\.v2 : null, canvasRef\.current\)/)
+})
+
 test('a tool that does not stand whole in the strip over Ask Slatebox steps aside, and comes back with the room', () => {
   const tool = (top, height) => ({ marks: new Set(), getBoundingClientRect: () => rect(300, top, 42, height), toggleAttribute(name, on) { this.marks[on ? 'add' : 'delete'](name) } })
   const zoom = tool(40, 202), undo = tool(140, 98)
@@ -101,7 +126,7 @@ test('a row too long for any phone shows its start, clear of the bars; a compute
 test('wired: the fit somebody asks for, a drawing, a card being written, a note in 3D, a call, an added picture', () => {
   const fit = read('imports/ui/common/useFitClear.js')
   assert.match(fit, /tools && small \? canvasReserve\.taken\(\) : canvasReserve\.boxes\(\)/)
-  // the view a slate opens at is the one the server painted: only a fit that is asked for keeps clear of the tools
+  // the view a slate opens at is the one the server painted: only a press on Fit to screen keeps clear of the tools (phone-opening-view.test.mjs)
   assert.match(fit, /if \(canvasReserve\.boxes\(\)\.length && still\(\)\) fitted = fitClear\(v2, canvas\)\n/)
   assert.match(read('imports/ui/components/workshop/laneAdd.mjs'), /canvasSeen\(host, page\.defaultView\)[^]{0,600}canvasReserve\.taken\(\)/)
   for (const path of ['components/solid/noteView.mjs', 'components/huddle/useWordsInSight.js', 'common/showAdded.mjs', 'components/AgentPresenceListener.jsx']) assert.match(read(`imports/ui/${path}`), /canvasSeen\(/, path)

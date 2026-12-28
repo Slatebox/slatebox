@@ -117,6 +117,7 @@ import { shownGround } from '../common/previewGround.mjs'
 import useDrillLinks from '../common/useDrillLinks'
 import { opensOnClick } from '../../api/common/drill-links.mjs'
 import useFitClear from '../common/useFitClear'
+import useFootTaken from '../common/useFootTaken'
 import useEmbedFrame from '../common/useEmbedFrame'
 import { canvasReserve, onlyWhole } from '../../api/client/canvas-reserve.mjs'
 import { forExport, slatePng, slateSvg } from '../common/slatePicture.mjs'
@@ -2843,6 +2844,7 @@ export default function Canvas() {
   useDrillLinks(boardLoaded && !creativeKind && !asEmbed ? slate.current : null, containerId, openDrillPath, phone)
   // The fit keeps the diagram clear of the chips docked over the canvas (a recipe's, Listen to a call).
   useFitClear(boardLoaded && !creativeKind && !asEmbed ? slate.current?.v2 : null, canvasRef.current)
+  useFootTaken(boardLoaded && !creativeKind && !asEmbed ? slate.current?.v2 : null, canvasRef.current)
   // Heard while the chat is open, minimised or not: the drop that may bring it back comes after it went down.
   const sheetOpen = (canShowConversation || askAfterSignIn) && nativeChatOpen
   React.useEffect(() => {

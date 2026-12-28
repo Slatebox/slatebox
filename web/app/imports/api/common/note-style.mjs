@@ -795,6 +795,27 @@ export function barMode({ kind = 'note', canvasWidth, phone = false }) {
 }
 
 /**
+ * A phone's bar beside the zoom bar, which lay over its right end, where Delete is. place: where the bar would stand; bar: its size
+ * when nothing holds it narrow, and `least`(): how narrow it can be, each word whole and each button 40 px; zoom: the zoom bar's box,
+ * or null. It moves to the left as far as that takes; is made narrower; and stands over the zoom bar where even that is too wide. → { left, top,
+ * room: the width it may have, or null }. Asked with the bar's own width, never the narrowed one: what it says cannot change it.
+ * words: the box of the words being typed: it never moves onto them. keepClear: as placeBar's (a phone's Keep all and Discard all
+ * among them): it never moves onto one of those either, and goes over it as well where it goes over the zoom bar.
+ */
+export function besideZoom({ place, bar, canvas, zoom, words = null, keepClear = [], gap = 8 }) {
+  const free = { ...place, room: null }
+  if (!zoom || place.top >= zoom.bottom + gap || place.top + bar.height <= zoom.top - gap || place.left + bar.width <= zoom.left - gap || place.left >= zoom.right + gap) return free
+  const from = canvas.left + gap, room = Math.floor(zoom.left - gap - from)
+  const covers = ({ left, top, room: width }, box) => Boolean(box) && left < box.right && left + (width ?? bar.width) > box.left && top < box.bottom && top + bar.height > box.top
+  const over = { ...free, top: zoom.top - gap - bar.height }
+  for (const box of [...keepClear].sort((a, b) => b.top - a.top)) if (covers({ ...over, top: over.top + gap }, box)) over.top = box.top - gap - bar.height
+  over.top = Math.max(canvas.top + gap, over.top)
+  const beside = bar.width <= room ? { ...free, left: zoom.left - gap - bar.width } : room >= bar.least() ? { ...free, left: from, room } : null
+  const to = beside && !keepClear.some((box) => covers(beside, box) && !covers(free, box)) ? beside : over
+  return covers(to, words) && !covers(free, words) ? free : to
+}
+
+/**
  * How far Undo and who's here are raised on a phone, so that a bar in their corner (a large note's, which has no other place)
  * covers neither: until they stand `gap` over it, or 0. `tools`: their boxes where they stand when they are not raised.
  */
