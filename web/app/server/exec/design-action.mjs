@@ -4,6 +4,7 @@
 // and on what; the page that asked works it out and puts it on the slate, by the same call as a press. Pure.
 import { DESIGN_ACTIONS, runDesignAction } from '../../imports/api/common/design/actions.mjs'
 import { sizeAsked } from '../../imports/api/common/design/request.mjs'
+import { oneSize } from '../../imports/api/common/design/sizes-said.mjs'
 import { fontNamed } from '../../imports/api/common/design/fonts/find.mjs'
 import { pageFacts, pageFor, readPages } from '../../imports/api/common/design/pages.mjs'
 
@@ -18,6 +19,7 @@ const side = pick(['left', 'right', 'top', 'bottom', 'middle', 'center'])
 // What each may be given, and how it is said to the agent. An action that is not here is for a press or a sentence only.
 const TAKES = Object.freeze({
   size: { say: 'size ("A5", "letter", "1080 x 1920 px", "5 x 7 in") or turn ("wide", "tall")', read: { size: text(40), turn: pick(['wide', 'tall']) } },
+  sizes: { say: 'sizes (the same design made again beside it, once for each: ["post", "story", "18 x 24 in poster", "A3", "LinkedIn post"])', read: { sizes: (value) => { const list = (Array.isArray(value) ? value : []).slice(0, 8).map((one) => (typeof one === 'string' ? oneSize(one) : null)); return list.length && list.every(Boolean) ? list : undefined } } },
   words: { say: 'text (the whole new text of the one note in target)', read: { text: text(600) } },
   rewrite: { say: 'how, takes (three versions: [{name, words: [{id, text}]}], the same notes in each, facts unchanged)', read: { how: text(80), takes: (value) => readTakes(value) } },
   addWords: { say: 'text (only what the person gave you), side ("under", "above", "beside")', read: { text: text(300), side: pick(['under', 'above', 'beside']) } },
@@ -50,7 +52,7 @@ const TAKES = Object.freeze({
   copyPage: { say: 'nothing', read: {} }, copyThing: { say: 'side', read: { side } }, remove: { say: 'nothing', read: {} },
   check: { say: 'nothing', read: {} }, download: { say: 'as ("pdf", "png", "svg", "pptx")', read: { as: pick(['pdf', 'png', 'svg', 'pptx']) } }, print: { say: 'nothing', read: {} },
 })
-const NEEDS = Object.freeze({ photoShape: ['shape'], words: ['text'], rewrite: ['takes'], addWords: ['text'], background: ['color'], findPicture: ['query'], recolorDrawing: ['color'], textSize: ['by', 'size'], textStyle: ['fontWeight', 'fontStyle', 'textTransform'], size: ['width', 'turn'], move: ['way'], resize: ['by', 'times'], turn: ['by', 'to'], order: ['to'], fade: ['to'], crop: ['by', 'shape'] })
+const NEEDS = Object.freeze({ photoShape: ['shape'], words: ['text'], rewrite: ['takes'], addWords: ['text'], background: ['color'], findPicture: ['query'], recolorDrawing: ['color'], textSize: ['by', 'size'], textStyle: ['fontWeight', 'fontStyle', 'textTransform'], size: ['width', 'turn'], sizes: ['sizes'], move: ['way'], resize: ['by', 'times'], turn: ['by', 'to'], order: ['to'], fade: ['to'], crop: ['by', 'shape'] })
 
 function readTakes(value) {
   if (!Array.isArray(value)) return undefined
@@ -87,6 +89,7 @@ export function createDesignActions({ board, pageId = null, selection = null, do
       if (!row) return null
       const input = Object.fromEntries(Object.entries(TAKES[row.id].read).map(([key, read]) => [key, read(said.input?.[key])]).filter(([, value]) => value !== undefined))
       if (row.id === 'size' && input.size) { const size = sizeAsked(input.size); delete input.size; if (size) Object.assign(input, { width: size.width, height: size.height, said: size.said }) }
+      if (row.id === 'sizes') input.once = true
       if (row.id === 'words' && input.text) { input.to = input.text; input.whole = true }
       if (NEEDS[row.id] && !NEEDS[row.id].some((key) => input[key] !== undefined)) return null
       const ids = [...new Set(Array.isArray(said.target) ? said.target : [])].filter((id) => known.has(id))

@@ -29,6 +29,7 @@ import { NO_AGENT, readyFor, readyWhy } from '../../../api/common/design/ready-f
 import { daysOn, placeOn, timesOn } from '../../../api/common/design/facts.mjs'
 import { differNote } from '../../../api/common/design/differ.mjs'
 import { logoAlso, overlaps, roomSaid } from '../../../api/common/design/room.mjs'
+import { oneSize } from '../../../api/common/design/sizes-said.mjs'
 import { anotherDesign, answersIt, forOthers, isKeepIt, noneOfThem, somethingElse, takesMarked, wantsMore, whichOne } from './waiting.mjs'
 import { slidesOf } from '../presentations/presentationPages.mjs'
 
@@ -53,8 +54,8 @@ export const TAP_EDIT = 'You are only looking at the slate, so nothing changed. 
 const OUT_IT_GOES = /^(?:(?:yes|yeah|ok|okay|sure)[,! ]*)?(?:leave|take|cut|drop) (?:it|that|them) (?:out|off)[.! ]*$/i
 // said of what they see, and nothing to do
 const CHAT = /^(?:(?:h+m+|wow|oh|ah|ooh+|nice|cool|great|lovely|beautiful|pretty|awesome|amazing|haha+|lol|thanks|thank you|so|very|these are|they are|love (?:it|them|these)|i (?:like|love) (?:it|them|these|all of them)|let me (?:see|think)|one (?:sec|moment|minute)|hold on|wait)[,.! ]*)+$/i
-const YES = /^(?:(?:yes|yeah|ok|okay|sure|great)[,! ]*)?(?:just do it|do it|keep (?:it|them|that|this)|yes|looks? good|perfect|use (?:it|this one))[.! ]*$/i
-const NO = /^(?:no|none(?: of (?:them|these|those))?|neither|never ?mind|cancel|no thanks|discard(?: it| them)?|drop (?:it|them)|leave it(?: as it is)?)[.! ]*$/i
+const YES = /^(?:(?:yes|yeah|ok|okay|sure|great)[,! ]*)?(?:just do it|do it|keep (?:it|them|that|this)|yes|looks? good|perfect|use (?:it|this one)|ja(?:,? bitte)?|behalt(?:e|en)?(?: es| sie)?|passt|sí|si|vale|guárdal[oa]s?|consérval[oa]s?)[.! ]*$/i
+const NO = /^(?:no|none(?: of (?:them|these|those))?|neither|never ?mind|cancel|no thanks|discard(?: it| them)?|drop (?:it|them)|leave it(?: as it is)?|nein(?: danke)?|verwerfen|lieber nicht|no,? gracias|descartar)[.! ]*$/i
 // what is told to be done is no line of a page
 const TO_DO = /^(?:(?:can|could|would) (?:you|we)|please|let['’]?s|make|change|move|set|remove|delete|erase|take|get|drop|swap|switch|replace|raise|lower|increase|reduce|turn|rename|fix|update|use|try|give|show|put|new|we (?:changed|moved)|i (?:want|need))(?!\p{L})/iu
 // (what is said about the design, and not on it: "its $14", "he's turning 8 not 7", "title: Launch night")
@@ -127,11 +128,14 @@ export function createDesignTalk(host) {
    */
   async function answer(message, { turn }) {
     // ("Shall I add “Sold out”?" is answered with yes, and "Earlier or later?" with earlier)
-    const asked_ = offer, said_ = asked_ ? answersIt(String(message).trim(), asked_) : null
+    // ("How big is a tote bag?" is answered with a size)
+    const open = offer?.open, given = open && oneSize(message, pageOf(here(), offer.target))
+    if (given) { const { target } = offer, { unknown, ...rest } = open; offer = null; return doIt({ id: 'sizes', input: { ...rest, sizes: [...open.sizes, { ...given, name: unknown.replace(/^\p{Ll}/u, (letter) => letter.toUpperCase()), as: `${/^[aeiou]/i.test(unknown) ? 'an' : 'a'} ${unknown}` }] }, target }, here(), { turn, message }) }
+    const asked_ = offer?.choices.length || open ? offer : null, said_ = asked_ ? answersIt(String(message).trim(), asked_) : null
     offer = null
     if (said_?.none) return { reply: 'All right. Nothing changed.' }
-    if (said_?.which) { offer = asked_; return { reply: `Which one? Say “the first one” to ${asked_.choices[0]}, or “the second one” to ${asked_.choices[1]}.` } }
-    if (said_) message = said_.say
+    if (said_?.which && asked_.choices.length) { offer = asked_; return { reply: `Which one? Say “the first one” to ${asked_.choices[0]}, or “the second one” to ${asked_.choices[1]}.` } }
+    if (said_?.say) message = said_.say
     const at = here(), more_ = again_(String(message).trim(), at), words = more_ ?? String(message).trim()
     // (a page that came is selected for them; once they select anything else, what is selected is their own)
     if (memory.given && at.selected && !(at.selected.kind === 'page' && at.selected.page.id === memory.given)) memory.given = null
@@ -168,7 +172,10 @@ export function createDesignTalk(host) {
     // ... and while an agent's own wait, the words are kept for the one they choose
     if (choice?.source === 'run' && choice.phase !== 'finishing' && !['pick', 'more'].includes(found?.id)) return ofTheirs(words, found, { turn })
     if (!found && choice?.source === 'ops') return stillWaiting(words)
-    if (!choice && !(at.selected && at.selected.kind !== 'page')) { const two = await together(words, at, { turn }); if (two) return two }
+    if (!choice && !(at.selected && at.selected.kind !== 'page')) { const two = await together(words, at, { turn }); if (two) return two
+      // ("change Open day to Open house, make it blue and bigger": what else is asked for is never printed. The agent reads the whole)
+      const put = !/["“”]/.test(words) && ['words', 'addWords'].includes(found?.id) ? [found.input.to, found.input.text].find((one) => typeof one === 'string') : null
+      if (put && put.split(PARTS).slice(1).some((one) => asksChange(one) || TO_DO.test(one) && matchDesignAction(one, { pages: at.pages, selected: null, page: at.page ?? null, last: [] }))) return null }
     if (!found && !choice) { const more_ = await toldMore(words, at, { turn }); if (more_) return more_ }
     if (!found || found.id === 'start') return null
     if (found.id === 'pick') return pick(found.input.n ? choice.items.at(found.input.n > 0 ? found.input.n - 1 : found.input.n)?.key : markedOf(choice)?.key, { turn, then: found.input.then })
@@ -214,16 +221,29 @@ export function createDesignTalk(host) {
   }
 
   // ("change the time to 2 and make it pink": two changes in one sentence, one step to undo)
-  const PARTS = /(?:,? and (?:then |also )?|,? then |,? (?:also|plus) |[.,;] )(?=(?:please )?(?:make|change|move|put|take|remove|delete|add|swap|switch|turn|set|start|use|drop|it['’]?s|its|the \p{L}+ (?:is|should))(?!\p{L}))/iu
+  const PARTS = /(?:,? and (?:then |also )?|,? then |,? (?:also|plus) |[.,;] )(?=(?:please )?(?:make|change|move|put|take|remove|delete|add|give|create|do|i (?:also )?need|we (?:also )?need|also|swap|switch|turn|set|start|use|drop|it['’]?s|its|the \p{L}+ (?:is|should))(?!\p{L}))/iu
   const together = (words, at, { turn }) => withLogo((logo, now) => allOf(words, now ?? at, { turn, logo }))
   async function allOf(words, at, { turn, logo }) {
     // ("make the date red and bigger")
     const [, start, a, b] = /^((?:please |can you )?make (?:the |my |our |her |his )(?!page |whole |design |flyer |poster |card |invitation )[\p{L}' ]+? )(\p{L}+) and (?:a (?:bit|little) )?(\p{L}+)[.!]*$/iu.exec(words) ?? []
     const parts = (a && !(colorsAsked(a).asked.length && colorsAsked(b).asked.length) ? `${start}${a}. ${start}${b}` : words).split(PARTS).map((one) => one.trim()).filter(Boolean)
     if (parts.length < 2 || parts.length > 4 || /["“”]/.test(words)) return null
+    const done = await inTurn(parts, at, { logo })
+    if (!done || done.need) return done
+    const { plans, told, notes, page, made } = done, found = { target: { ids: [...new Set(notes)], page } }
+    if (!made) return land(plans, { say: told.join(' ') }, { turn, found })
+    // (other sizes are among them: all of it waits for one Keep, and is one step to undo)
+    setChoice({ turn, source: 'keep', phase: 'choose', items: keepShown(around(at.nodes), plans.flat(), [page, ...made]), chosen: null, message: words, found, parts, ops: plans.flat(), say: told.join(' '), yours: null, removes: false })
+    return { reply: `${told.join(' ')} It waits for your Keep.`, attach: { type: 'design' } }
+  }
+  /** Several changes one after the other, each on the page as the last one left it: { plans, told, notes, page, made: the new pages' ids or null }, or { need: 'logo' } (withLogo). Null when one of them is not read, or lands another way. */
+  async function inTurn(said_, at, { logo } = {}) {
     let nodes = at.nodes, about = at.selected
-    let question = null
+    let question = null, made = null
     const plans = [], told = [], notes = [], page = at.selected?.page?.id ?? at.page ?? at.pages[0]?.id ?? null
+    // ("… and give me a story": a size of this design, made last, of the page as it is by then)
+    const sizeOfIt = (text) => { if (matchDesignAction(text, { pages: at.pages, selected: null, page, last: [] })?.id === 'size') return null; const one = matchDesignAction(`${text} too`, { pages: at.pages, selected: null, page, last: [] }); return one?.id === 'sizes' && !one.ask ? text : null }
+    const last_ = said_.filter(sizeOfIt), parts = [...said_.filter((one) => !last_.includes(one)), ...last_.map((one) => `${one} too`)]
     for (const said of parts) {
       const now = { ...at, nodes, pages: readPages(nodes) }
       const found = matchDesignAction(said, { pages: now.pages, selected: about ? readSelected(nodes, about.ids, now.pages) : null, page, last: [], now: host.now?.() ?? new Date() })
@@ -231,7 +251,9 @@ export function createDesignTalk(host) {
       if (out?.need === 'logo') return out
       // (one of them has two readings: the others are done, and that one is asked)
       if (out?.ask && !out.ops && !question) { question = out.ask; continue }
-      if (!out?.ops?.length || (out.lands ?? 'now') !== 'now' || out.missing) return null
+      if (found?.id === 'sizes' && out?.say && !out.ops && !out.ask) { told.push(out.say); continue }
+      if (!out?.ops?.length || (out.lands ?? 'now') !== 'now' && found.id !== 'sizes' || out.missing) return null
+      if (found.id === 'sizes') made = [...(made ?? []), ...out.pages]
       for (const operations of out.plans ?? [out.ops]) { await host.prepare?.({ operations }); nodes = afterOps(nodes, operations); plans.push(operations) }
       told.push(out.say); notes.push(...(out.notes ?? found.target.ids))
       // ("make the title bigger and make it red": the title)
@@ -240,7 +262,7 @@ export function createDesignTalk(host) {
     }
     if (!plans.length || clashes(at.nodes, plans)) return null
     if (question) told.push(question)
-    return land(plans, { say: told.join(' ') }, { turn, found: { target: { ids: [...new Set(notes)], page } } })
+    return { plans, told, notes, page, made }
   }
 
   const matesOf = (pages, page) => (page ? [page, ...pages.filter((one) => one.id !== page.id && page.set && one.set === page.set)] : [])
@@ -279,9 +301,9 @@ export function createDesignTalk(host) {
     return lines.ops ? land([lines.ops], lib ? { ...lines, say: lines.say.replace(/^Added (“[^”]+”)\.(?=$| )/, '$1 is on it now.') } : lines, { turn, found }) : { reply: said(lines) }
   }
   /** An answer that changes nothing. What a question offers to say is kept: a yes is about that. */
-  function told(out) {
+  function told(out, target = null) {
     const choices = (out.ask && out.choices || []).filter((words) => !/…/.test(words))
-    offer = choices.length ? { ask: out.ask, choices } : null
+    offer = choices.length || out.open ? { ask: out.ask, choices, ...(out.open && { open: out.open, target }) } : null
     return { reply: said(out) }
   }
   const said = (out) => [out.ask ?? out.say, out.choices?.length ? `You can say: ${out.choices.join(', or ')}.` : ''].filter(Boolean).join(' ')
@@ -355,7 +377,7 @@ export function createDesignTalk(host) {
       return { reply: `${out.say.replace(/ (?:is|are) gone\.(?=$| The .* still ha(?:s|ve) it\.$)/, (gone) => (/ are /.test(gone) ? ': take them out?' : ': take that out?'))} ${items.length ? 'It waits for your Keep.' : 'Say “do it”, or press Keep.'}`, attach: { type: 'design' } }
     }
     if (out.ops?.length) return land(out.plans ?? [out.ops], out, { turn, found })
-    return told(out)
+    return told(out, found.target)
   }
   /** What the calendar says, when a change by rule would print a weekday beside a date that is another. */
   const clashes = (nodes, plans) => {
@@ -515,6 +537,10 @@ export function createDesignTalk(host) {
     const now = textsOf(host.nodes(), Object.keys(was.texts ?? {}).map((id) => ({ changes: { text: '' }, target: { ids: [id] } })))
     const typed = Object.keys(was.texts ?? {}).find((id) => now[id] !== was.texts[id])
     if (typed) return { reply: now[typed] === undefined ? 'Those words were taken out meanwhile, so I changed nothing.' : `Somebody changed those words meanwhile. They say “${wordsOf({ text: now[typed] }).slice(0, 60)}” now, so I left them. Ask again and I start from that.` }
+    if (was.parts) {
+      const again = await withLogo((logo, now) => inTurn(was.parts, now ?? here(), { logo }))
+      return again?.plans.length ? land(again.plans, { say: again.told.join(' '), pages: again.made ?? [] }, { turn, found: { target: { ids: [...new Set(again.notes)], page: again.page } }, look: again.page }) : { reply: 'That page has changed. Ask for it again.' }
+    }
     const at = here(), source = was.source === 'keep' ? run(was.found.id, was.found.input, at, was.found) : null
     // worked out again on the page as it is now: somebody may have changed it while this waited
     const fresh = source ?? run(was.found.id, was.found.input, at, was.found)

@@ -54,6 +54,14 @@ const photoOf = (notes) => notes.find((o) => kindOf(o) === 'photo')
 const NO_PHOTO = { say: 'There is no photo in that place yet. Add one first.' }
 const LOCKED = { say: 'That is locked, so I left it. Unlock it first.' }
 
+/** What a design is called in a reply, by its own largest words: "Open day". Null when they are long, or it has none. */
+function titleOn(page) {
+  const words = page.parts.filter((o) => kindOf(o) === 'words'), most = Math.max(...words.map((o) => Number(o.fontSize) || 0)), top = words.filter((o) => Number(o.fontSize) > most * 0.95).sort((a, b) => Number(a.yPos) - Number(b.yPos))
+  // ("Wren" and "& Otis" are two notes and one headline)
+  if (top.length > 2 || (top.length === 2 && !/^(?:&|and|und|y)\s/iu.test(wordsOf(top[1]).trim()))) return null
+  const text = top.map(wordsOf).join(' ').replace(/\s+/g, ' ').trim().replace(/[.!:,]+$/, '')
+  return /\p{L}{2}/u.test(text) && text.length <= 40 ? text : null
+}
 /** Clear of every note: the place right of this box, on its own row, for a box this size. */
 export function besidePage(nodes, page, { width, height }, but = []) {
   const others = optionsOf(nodes).filter((o) => !o.isComment && !but.includes(o.id)).map(boxOf)
@@ -540,13 +548,15 @@ const ACTS = {
       say: `${input.name ? `A ${input.name.toLowerCase()}, ` : ''}${sizeWords(size.page)}${input.name ? '' : ' now'}.${laid.moved ? ' The shape changed, so I laid the words out again.' : ''}${hits ? ' It stands beside your notes, where it has room.' : ''}`, ...(laid.moved && { lands: 'keep' }) }
   },
   sizes({ input, page, pages, nodes, newId }) {
-    // (one of the kind and the size asked for is there already: a second would be the same page again)
-    const there = (one) => { const { width, height } = inBox(one.page ?? asPage(one)); return setOf(pages, page).some((mate) => same(mate.name) === same(one.name) && Math.abs(mate.box.width - width) < 1 && Math.abs(mate.box.height - height) < 1) }
-    const wanted = input.sizes.filter((one, i, all) => !there(one) && all.findIndex((other) => same(other.name) === same(one.name)) === i), had = input.sizes.filter(there).map(({ name }) => name.toLowerCase())
+    if (input.unknown) return { ask: `How big is ${/^[aeiou]/i.test(input.unknown) ? 'an' : 'a'} ${input.unknown}? Say its size, like 5 x 7 in, and I make it with the rest.`, open: input }
+    // (one of the size asked for is there already: a second would be the same page again. A press names the page it wants, and a sentence only its size: `once`)
+    const mateOf = (one) => { const { width, height } = inBox(one.page ?? asPage(one)); return setOf(pages, page).find((mate) => (input.once || same(mate.name) === same(one.name)) && Math.abs(mate.box.width - width) < 1 && Math.abs(mate.box.height - height) < 1) }
+    const there = (one) => Boolean(mateOf(one)), key = (one) => `${same(one.name)}${input.once ? ` ${one.said}` : ''}`, a = (one) => one.as ?? `${/^[aeiou]/i.test(one.name) ? 'an' : 'a'} ${one.name.toLowerCase()}`
+    const wanted = input.sizes.filter((one, i, all) => !there(one) && all.findIndex((other) => key(other) === key(one)) === i), had = input.sizes.filter(there)
     // (what was changed by hand on this page since: the one that is there says it too now, so nobody hands on the old day)
-    const stale = agreeing(pages, page, { mates: setOf(pages, page).filter((mate) => had.includes(mate.name.toLowerCase())).map(({ id }) => id) })
-    const already = had.length ? `There is ${listed(had.map((name) => `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`), 'and')} of it already` : '', now = stale.texts.length ? `, and ${had.length > 1 ? 'they say' : 'it says'} ${stale.texts.length > 3 ? 'what this page says' : listed(stale.texts.map(quoted), 'and')} now too` : ''
-    if (!wanted.length) return stale.ops.length ? { ops: stale.ops, say: `${already}${now}.` } : { say: `${already}. Say “copy the ${had[0]}” for another one.` }
+    const stale = agreeing(pages, page, { mates: had.map((one) => mateOf(one).id) })
+    const already = had.length ? `There is ${listed(had.map(a), 'and')} of it already` : '', now = stale.texts.length ? `, and ${had.length > 1 ? 'they say' : 'it says'} ${stale.texts.length > 3 ? 'what this page says' : listed(stale.texts.map(quoted), 'and')} now too` : ''
+    if (!wanted.length) return stale.ops.length ? { ops: stale.ops, say: `${already}${now}.` } : { say: `${already}. Say “copy the ${spoken(mateOf(had[0]).name)}” for another one.` }
     const ops = [...stampPage(page), ...stale.ops], made = [], all = linesOn(nodes, pages), piece = pieceOf(all, all.find(({ id }) => id === page.id) ?? page)
     const set = page.set ?? page.id
     if (!page.set) ops.push(update([page.id], { page: { set: {} } }))
@@ -568,8 +578,8 @@ const ACTS = {
       taken.push({ options: { id: ids.get(page.id), xPos: at.x, yPos: at.y, width: size.width, height: size.height } })
       made.push(ids.get(page.id))
     }
-    const names = wanted.map(({ name }) => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name.toLowerCase()}`)
-    return { ops, pages: made, lands: 'keep', long: true, say: `${Cap(listed(names, 'and'))}, beside yours. ${already ? `${already}${now || ', so I left that'}. ` : ''}The first page stays as it is.` }
+    const title = titleOn(page)
+    return { ops, pages: made, lands: 'keep', long: true, say: `${Cap(listed(wanted.map(a), 'and'))}${title ? ` of ${title}` : ''}, beside yours. ${already ? `${already}${now || `, so I left ${had.length > 1 ? 'those' : 'that'}`}. ` : ''}The first page stays as it is.` }
   },
   addPage({ input, page, pages, nodes, newId }) {
     if (input.about) return { agent: { does: 'addPage', about: input.about, back: input.back ?? false } }

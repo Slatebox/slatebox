@@ -20,6 +20,14 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Added
+
+- **Ask for a design in several sizes in one sentence.** "Make a post, a story and an 18 x 24 poster of this too" gives the same design in
+  each size, laid out for it, with one Keep and one undo. A size that is there already is not made twice, and Slatebox asks how big a size is
+  when it does not know it. It also works in German and Spanish, and together with other changes: "make it green and give me a story". Before,
+  that sentence drew plain pages that had nothing to do with the design.
+- **A design takes a color set by its name** ("use the Pine colors"), and words like "at the bottom" are no longer printed on the page.
+
 ### Changed
 
 - **A picture your agent makes for an infographic never covers its words.** A page without a place for one gets a strip of its own above
