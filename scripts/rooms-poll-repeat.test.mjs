@@ -178,6 +178,28 @@ test('a poll card lands on free space: never over a board\'s columns or another 
   }
 })
 
+test('a very long question has a taller card, and the room kept free for it is as tall', async () => {
+  const question = 'The leaf we kept in the dark for a week turned yellow while the one by the window stayed green the whole time. Which of these is the best explanation of what happened, going by what we measured today?'
+  const place = async (publicPart, below = null) => {
+    const w = roomsWorld(), doc = w.slates.docs.get('slate-1')
+    doc.nodes = [doc.nodes[0]]
+    w.deck.viewpoints = [{ nodeIds: ['title'], narrative: '' }]
+    if (below) doc.nodes.push({ options: { ...doc.nodes[0].options, id: 'below', text: 'Tomorrow', xPos: below.x, yPos: below.y, width: 300, height: 100 } })
+    const ids = askNoteIds((await w.run('rooms.ask', { shareId: SHARE, stepIndex: 0, kind: 'poll', publicPart })).askId)
+    return { w, card: boxOfNote(w, ids.card), results: boxOfNote(w, ids.results) }
+  }
+  const usual = await place(poll.publicPart), end = usual.results.y + usual.results.height
+  // a note with just enough room above it for a card of the usual height
+  const below = { x: usual.results.x + 100, y: end + 45 }
+  assert.equal((await place(poll.publicPart, below)).card.y, usual.card.y, 'the usual card stays where it was')
+  const { w, card, results } = await place({ ...poll.publicPart, question }, below)
+  assert.ok(card.height > usual.card.height + 45 - 40, `${card.height}`)
+  for (const [name, one] of [['card', card], ['results', results]]) {
+    const clear = { x: one.x - 40, y: one.y - 40, width: one.width + 80, height: one.height + 80 }
+    assert.ok(!overlaps(clear, boxOfNote(w, 'below')), `${name} ${JSON.stringify(one)} keeps clear of the note below`)
+  }
+})
+
 test('the join card lands on free space too: never over a board or a poll', async () => {
   const w = boardWorld()
   const ask = await w.run('rooms.ask', { shareId: SHARE, stepIndex: 0, ...poll })

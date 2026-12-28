@@ -95,6 +95,10 @@ test('bars are as long as their numbers: none for zero, and the others in propor
     const full = width(plan, `b${first + mine.indexOf(20)}`)
     mine.forEach((count, i) => (count ? near(width(plan, `b${first + i}`), (full * count) / 20, `${words}, ${count}`) : assert.equal(width(plan, `b${first + i}`), 0, `${words}, zero`)))
   }
+  // one round: the longest bar takes all the room it has, however few picked it (20 of 30 as 30 of 30)
+  const longest = (counts) => width(resultsPlan({ activity, results: { responders: all, rows: counts.map((count) => ({ label: 'O', count, percent: 50 })) } }), 'b0')
+  assert.equal(longest([20, 10]), longest([30, 10]))
+  assert.equal(longest([12, 9]), longest([30, 10]))
   // 1 of 5,000 is still seen
   assert.ok(width(resultsPlan({ activity, results: { responders: 5000, rows: [{ label: 'A', count: 4999, percent: 100 }, { label: 'B', count: 1, percent: 0 }] } }), 'b1') >= 2)
 })
