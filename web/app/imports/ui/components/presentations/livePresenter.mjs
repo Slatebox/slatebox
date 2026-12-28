@@ -23,7 +23,7 @@ import { litOnScreen, stepForScreen, stepTarget } from './presentationCamera.mjs
 import { isPhoneScreen, placesOn } from './presentationCamera.mjs'
 import { litWithGround, slateNoteBoxes } from './presentationDim.mjs'
 import { liftedStep, linesAway } from '../../../api/common/presentation-lift.mjs'
-import { LEARN_WORDS, backMove, beatWords, courseSwipe, exploreLimits, matteBox, matteRect, gateOpen, stopBox, gateWords, isDrag, keyAction, nextHeld, nextMove, skipBackMove, skipChip, skipMove, stopBoards, stopWords, tapSide, visibleBox, whereWords } from './learnMode.mjs'
+import { LEARN_WORDS, backMove, beatWords, pageAt, courseSwipe, exploreLimits, matteBox, matteRect, gateOpen, stopBox, gateWords, isDrag, keyAction, nextHeld, nextMove, skipBackMove, skipChip, skipMove, stopBoards, stopWords, tapSide, visibleBox, whereWords } from './learnMode.mjs'
 import { MOVE_FILL, beatDuration, beatIndex, playedBeats, restIndex } from '../../../api/common/learn/course-journey.mjs'
 import { CULLED, CULL_MIN_NOTES, cullView, pinView } from '../../common/viewCull.mjs'
 import { composeCamera } from '../../common/gpuCamera.mjs'
@@ -1375,7 +1375,8 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   // The counter: the stop, and on a stop this screen plays as more than one camera move, which move ("Stop 1 of 80 · view 2 of 2").
   // A press that plays a stop's next move moves the counter too (c18/c19 walks: at 1440 the first Next on ~overview
   // plays its pull back over the whole course, and the counter that named only the stop read as a press ignored).
-  // A phone keeps the plain counter: its controls row (Back, the counter, Skip, Next) has no room for more at 390.
+  // A phone keeps the plain counter: its controls row (Back, the counter, Skip, Next) has no room for more at 390. In a
+  // lesson of more pages it says the page: every page had the same count, and nothing told that more follows.
   // The count is the course bar's (`place`, course-bar.mjs stopPlace), in its words (learnMode.mjs whereWords): a quick run
   // read "1 / 15 · 2 of 2" here under the bar's "Stop 1 of 10" (growth-1213 walks).
   const placeOf = (index) => {
@@ -1386,7 +1387,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   const whereText = (index, b = beat()) => {
     const width = size().w
     const moves = journeyed(index) && width >= 600 ? beatsOf(index).length : 1
-    return whereWords(placeOf(index), { move: b, moves, width })
+    return whereWords(placeOf(index), { move: b, moves, page: pageAt(beatsOf(index), b), width })
   }
   const boardOf = (nodeId) => {
     for (const [id, prefix] of scopes) if (nodeId.startsWith(prefix)) return id
@@ -1848,7 +1849,7 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
       const box = steps[index]?.explore?.box
       try { camera.bounds?.(exploreLimits(box, shownNow())) } catch { /* an older engine */ }
       refresh()
-      say(resting ? stopWords(steps[index], placeOf(index).index, placeOf(index).count, { open: open(index) }) : beatWords(beatsOf(index)[b], steps[index]))
+      say(resting ? stopWords(steps[index], placeOf(index).index, placeOf(index).count, { open: open(index), page: pageAt(beatsOf(index), b) }) : beatWords(beatsOf(index)[b], steps[index], pageAt(beatsOf(index), b)))
     },
     destroy() {
       if (exploreTimer) clearTimeout(exploreTimer)

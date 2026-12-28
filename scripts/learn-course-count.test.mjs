@@ -11,13 +11,19 @@ import { JSDOM } from 'jsdom'
 import { Camera } from 'slateboxjs'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { compileCourse, forClient } from '../web/app/imports/api/common/learn/course-compile.mjs'
+import { playedBeats } from '../web/app/imports/api/common/learn/course-journey.mjs'
+import { phoneSlate, phoneTour } from '../web/app/imports/api/common/learn/course-phone-play.mjs'
 import { QUICK_LIMITS, quickTour } from '../web/app/imports/api/common/learn/course-quick.mjs'
 import { openingFirst } from '../web/app/imports/api/common/learn/course-opening.mjs'
 import { groupedCount } from '../web/app/imports/api/common/learn/course-finish.mjs'
 import { courseBarModel, placeLabel, stopPlace, trackLabel } from '../web/app/imports/api/common/learn/course-bar.mjs'
-import { whereWords } from '../web/app/imports/ui/components/presentations/learnMode.mjs'
+import { beatWords, pageAt, stopWords, whereWords } from '../web/app/imports/ui/components/presentations/learnMode.mjs'
 import { mountLiveDeck } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
 
+const phoneStepsOf = (entry) => {
+  const { tour, slates } = compileCourse(entry.script, { path: entry.steps })
+  return phoneTour(tour, Object.assign({}, ...slates.map((slate) => phoneSlate({ nodes: [] }, slate.boards).stops))).steps
+}
 const read = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
 const stopOf = (text) => String(text).match(/^Stop (\d+) of (\d+)/)?.slice(1).map(Number) || null
 const runs = LIBRARY_COURSES.map((entry) => {
@@ -25,6 +31,30 @@ const runs = LIBRARY_COURSES.map((entry) => {
   const quick = quickTour(tour, entry.script)
   return { slug: entry.slug, full: openingFirst(tour), quick: quick ? openingFirst(quick, { from: tour }) : null }
 }).filter((r) => r.quick)
+
+test('a lesson of more pages says which page this is: in a phone\'s counter, and in the words a screen reader hears', () => {
+  const beats = [{ id: 'walk' }, { id: 'rest', rest: true }, { id: 'page-2', page: true }, { id: 'page-3', page: true }, { id: 'out' }]
+  assert.deepEqual(beats.map((_, b) => pageAt(beats, b)), [null, { page: 1, pages: 3 }, { page: 2, pages: 3 }, { page: 3, pages: 3 }, null])
+  assert.equal(pageAt([{ rest: true }, { id: 'out' }], 0), null, 'one page is no page')
+  const place = { index: 5, count: 10, part: 0, parts: 1 }, title = { title: 'Roles' }
+  assert.equal(whereWords(place, { page: pageAt(beats, 2), width: 390 }), 'page 2 of 3')
+  assert.equal(whereWords(place, { page: null, width: 390 }), '6 of 10')
+  assert.equal(whereWords(place, { page: pageAt(beats, 2), move: 2, moves: 5, width: 1440 }), 'Stop 6 of 10 · view 3 of 5')
+  assert.equal(stopWords(title, 5, 10, { page: pageAt(beats, 1) }), 'Stop 6 of 10: Roles. Page 1 of 3.')
+  assert.equal(beatWords(beats[2], title, pageAt(beats, 2)), 'The lesson goes on, page 2 of 3: Roles.')
+  // every lesson of the library on a phone: no two of its pages say the same
+  let turned = 0
+  for (const entry of LIBRARY_COURSES) {
+    for (const step of phoneStepsOf(entry)) {
+      const played = playedBeats(step, { phone: true })
+      const said = played.map((beat, b) => pageAt(played, b)).filter(Boolean).map((page) => whereWords(place, { page, width: 390 }))
+      assert.equal(new Set(said).size, said.length, `${entry.slug} ${step.id}`)
+      assert.equal(said.length, played.some((beat) => beat.page) ? played.filter((beat) => beat.page).length + 1 : 0, `${entry.slug} ${step.id}`)
+      if (said.length) turned += 1
+    }
+  }
+  assert.ok(turned > 50, `${turned} lessons of more pages`)
+})
 
 test('whereWords: the bar\'s words, a question and a camera move named, bare numbers on a phone, one extra part up to 1024', () => {
   const place = { index: 5, count: 10, part: 1, parts: 3 }

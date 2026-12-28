@@ -37,9 +37,17 @@ export const LEARN_WORDS = Object.freeze({
 export const BEAT_WORDS = Object.freeze({
   context: 'The wider view', compare: 'Side by side', follow: 'Along the timeline', detail: 'A closer look', connect: 'How it connects', arrive: 'Arriving',
 })
-/** The words a beat says when it lands (a rest says its stop's words instead). */
-export function beatWords(beat, step) {
-  const why = beat?.page ? 'The lesson goes on' : BEAT_WORDS[beat?.reason] || BEAT_WORDS.arrive
+/** Which page of a lesson beat `b` of a stop's beats is ({ page, pages }): its rest is the first. null on a lesson of one page and on any other move. */
+export function pageAt(beats, b) {
+  if (!beats?.some((beat) => beat.page)) return null
+  const pages = beats.filter((beat) => beat.rest || beat.page), at = pages.indexOf(beats[b])
+  return at < 0 ? null : { page: at + 1, pages: pages.length }
+}
+const pageWords = ({ page, pages }) => `page ${page} of ${pages}`
+
+/** The words a beat says when it lands (a rest says its stop's words instead). page: pageAt. */
+export function beatWords(beat, step, page = null) {
+  const why = beat?.page ? `The lesson goes on${page ? `, ${pageWords(page)}` : ''}` : BEAT_WORDS[beat?.reason] || BEAT_WORDS.arrive
   const title = String(step?.title || '').trim()
   return `${why}${title ? `: ${title}` : ''}.`
 }
@@ -157,14 +165,15 @@ export function gateWords(step, state = new Map()) {
  * The counter beside Back and Next, in the course bar's words and count. `place` is where the stop is as the bar counts
  * it ({ index, count, part, parts }: course-bar.mjs stopPlace; the quick run counts a badge check's questions as one
  * stop), `move` / `moves` the camera move within the stop (camera journeys). A phone (`width` < 600) gets the bare
- * numbers ("6 of 10": its row holds Back, the counter, Skip and Next at 390); up to 1024 px the stop and one more part
+ * numbers ("6 of 10": its row holds Back, the counter, Skip and Next at 390), and in a lesson of more pages the page instead
+ * (`page`, pageAt: "page 2 of 3"; the bar over it says the stop); up to 1024 px the stop and one more part
  * (the question, else the move); wider, all of it: "Stop 6 of 10 · question 2 of 3 · view 1 of 2".
  */
-export function whereWords(place, { move = 0, moves = 1, width = Infinity } = {}) {
+export function whereWords(place, { move = 0, moves = 1, page = null, width = Infinity } = {}) {
   const count = Math.max(0, Math.floor(Number(place?.count) || 0))
   if (!count) return ''
   const n = Math.max(0, Math.min(count - 1, Math.floor(Number(place?.index) || 0))) + 1
-  if (width < NARROW_MAX_WIDTH) return `${n} of ${count}`
+  if (width < NARROW_MAX_WIDTH) return page ? pageWords(page) : `${n} of ${count}`
   const parts = Math.max(1, Math.floor(Number(place?.parts) || 1))
   const more = [
     parts > 1 ? `question ${Math.max(0, Math.min(parts - 1, Number(place?.part) || 0)) + 1} of ${parts}` : '',
@@ -173,10 +182,11 @@ export function whereWords(place, { move = 0, moves = 1, width = Infinity } = {}
   return [LEARN_WORDS.where(n, count), ...(width < 1024 ? more.slice(0, 1) : more)].join(' · ')
 }
 
-/** What a screen reader hears as a stop settles: its place and title, and its question when the gate still holds. */
-export function stopWords(step, index, count, { open = true, paused = false } = {}) {
+/** What a screen reader hears as a stop settles: its place and title, that it has more pages, and its question when the gate still holds. */
+export function stopWords(step, index, count, { open = true, paused = false, page = null } = {}) {
   const title = String(step?.title || '').trim()
   const parts = [`${LEARN_WORDS.where(index + 1, count)}${title ? `: ${title}` : ''}.`]
+  if (page) parts.push(`P${pageWords(page).slice(1)}.`)
   if (step?.gate && !open) parts.push(LEARN_WORDS.gate)
   if (paused) parts.push(LEARN_WORDS.paused(index + 1))
   return parts.join(' ')
