@@ -10,7 +10,7 @@ import { createRegistry, defineAction } from "../web/app/server/actions/registry
 import { API_TOKEN_SCOPES } from "../web/app/server/api-token-core.mjs";
 import { boundActions, NEVER_BOUND } from "../web/app/server/actions/exec-binding.mjs";
 import {
-  ALWAYS_NAMED, NAMES_ONLY, bigLine, buildClientManifest, compactLine, describeClient, wantsInstance, DESCRIBE_BUDGET, DESCRIBE_INDEX_BUDGET, DESCRIPTION_BUDGET, execDescription, renderClientFiles,
+  ALWAYS_NAMED, namesOnly, bigLine, buildClientManifest, compactLine, describeClient, wantsInstance, DESCRIBE_BUDGET, DESCRIBE_INDEX_BUDGET, DESCRIPTION_BUDGET, execDescription, renderClientFiles,
   renderDeclarations, renderExecTool, renderPrelude, RESERVED_WORDS, TOOL_ONLY_TOOLSETS, wrapScript,
 } from "../web/app/server/actions/client-render.mjs";
 import { methodsOfArea } from "../packages/slatebox-mcp/src/describe.js";
@@ -241,10 +241,10 @@ test("describe: a short index by default, an area or a query whole, all within t
   assert.equal(all.limits.callsPerScript, 64);
   assert.match(all.next, /describe\(\{ area \}\)/);
   // Restated (room in the index, 2026-12-28): every method is named once, under its area, those an agent seldom needs
-  // (NAMES_ONLY) without their titles; every area says what it is for
+  // (namesOnly) without their titles; every area says what it is for
   const named = all.areas.flatMap(methodsOfArea);
   assert.deepEqual(named.map(([name]) => name).sort(), manifest.methods.map((m) => m.name).sort());
-  for (const [name, title] of named) assert.equal(title, NAMES_ONLY.some((part) => name.startsWith(`${part}.`)) ? undefined : manifest.methods.find((m) => m.name === name).title, name);
+  for (const [name, title] of named) assert.equal(title, namesOnly(name) ? undefined : manifest.methods.find((m) => m.name === name).title, name);
   for (const area of all.areas) assert.ok(area.purpose && AREA_PURPOSES[area.area] === area.purpose, area.area);
   for (const area of all.areas) for (const [name] of methodsOfArea(area)) assert.ok(name === area.area || name.startsWith(area.area + "."), name);
   assert.deepEqual(Object.keys(manifest.areas), all.areas.map((area) => area.area));

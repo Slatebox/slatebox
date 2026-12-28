@@ -67,8 +67,11 @@ function listedMakes(makes, methods) {
 }
 
 // What an agent seldom needs is named without its title, in one string: "learn.{answer, assign}" (the app's NAMES_ONLY).
-export const NAMES_ONLY = Object.freeze(["accounts", "ai", "classes", "classroom", "learn", "library.review", "ltiClasses", "ltiPlatforms", "personal", "photoLinks", "profile", "projects.organize", "rosters", "teamImports"]);
-const namesOnly = (name) => NAMES_ONLY.find((part) => name.startsWith(`${part}.`));
+export const NAMES_ONLY = Object.freeze(["accounts", "ai", "classes", "classroom", "learn", "library.review", "ltiClasses", "ltiPlatforms", "personal", "photoLinks", "profile", "projects.organize", "rosters", "teamImports", "versions", "walkthroughs"]);
+// Of those, the ones whose title says what the name does not: without it agents picked another method.
+export const TITLED = Object.freeze(["learn.publicCourses.today", "learn.report", "library.review.feature"]);
+/** The part of NAMES_ONLY a method is named in without its title; undefined for a method with its title. */
+export const namesOnly = (name) => TITLED.includes(name) ? undefined : NAMES_ONLY.find((part) => name.startsWith(`${part}.`));
 
 /** Every method an area of the index names, whole: [name, title], the title undefined where the index gives the name only. */
 export function methodsOfArea(area) {

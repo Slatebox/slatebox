@@ -2,7 +2,7 @@
 // for the same input both answer the same, so an agent learns the same client either way.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { describe as describeLocal, describeClient, DESCRIBE_BUDGET, DESCRIBE_INDEX_BUDGET, DESCRIBE_INCLUDES, DESCRIBE_NEXT, NAMES_ONLY, describeIndexText, methodsOfArea } from "../src/describe.js";
+import { describe as describeLocal, describeClient, DESCRIBE_BUDGET, DESCRIBE_INDEX_BUDGET, DESCRIBE_INCLUDES, DESCRIBE_NEXT, NAMES_ONLY, TITLED, namesOnly, describeIndexText, methodsOfArea } from "../src/describe.js";
 import { defaultGenerated } from "../src/generated.js";
 
 const hosted = await import(new URL("../../../web/app/server/actions/client-render.mjs", import.meta.url));
@@ -27,6 +27,7 @@ test("the package's describe constants are the app's", () => {
   assert.equal(DESCRIBE_INDEX_BUDGET, hosted.DESCRIBE_INDEX_BUDGET);
   assert.equal(DESCRIBE_NEXT, hosted.DESCRIBE_NEXT);
   assert.deepEqual(NAMES_ONLY, hosted.NAMES_ONLY);
+  assert.deepEqual(TITLED, hosted.TITLED);
   assert.deepEqual(DESCRIBE_INCLUDES, hostedIncludes);
 });
 
@@ -58,9 +59,9 @@ test("what an agent seldom needs is named without its title, and found by asking
   const index = await describeLocal({}, { generated });
   const titleOf = (name) => generated.manifest.methods.find((method) => method.name === name)?.title;
   for (const area of index.areas) for (const [name, title] of methodsOfArea(area)) {
-    const brief = NAMES_ONLY.some((part) => name.startsWith(`${part}.`));
-    assert.equal(title, brief ? undefined : titleOf(name), name);
+    assert.equal(title, namesOnly(name) ? undefined : titleOf(name), name);
   }
+  for (const name of TITLED) assert.ok(titleOf(name) && NAMES_ONLY.some((part) => name.startsWith(`${part}.`)), `${name} is a method of an area named without titles`);
   for (const part of NAMES_ONLY) {
     const [first] = generated.manifest.methods.filter((method) => method.name.startsWith(`${part}.`));
     assert.ok(first, `${part} names a method`);
@@ -68,7 +69,7 @@ test("what an agent seldom needs is named without its title, and found by asking
     assert.ok((await describeLocal({ area: part }, { generated })).methods.some((method) => method.name === first.name), part);
   }
   // what makes things is never cut to names, nor what the index sends an agent to
-  for (const make of index.makes) for (const name of make.methods) assert.ok(!NAMES_ONLY.some((part) => name.startsWith(`${part}.`)), name);
+  for (const make of index.makes) for (const name of make.methods) assert.equal(namesOnly(name), undefined, name);
   const text = describeIndexText(index, { titleOf });
   for (const { name, title } of generated.manifest.methods) assert.ok(text.split("\n").some((line) => line.startsWith(name) && line.endsWith(title)), name);
 });

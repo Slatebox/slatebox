@@ -727,8 +727,11 @@ const detailedEntry = (method) => ({
 // What an agent seldom needs (settings, school and account work): the index names these methods without their titles, in one
 // string, "learn.{answer, assign}", so nothing is missing from it and it has room (DESCRIBE_INDEX_BUDGET). Whole areas, or a part
 // of one (library.review). Only where the name alone says enough: education and packages were tried, and agents picked wrong. describe({ area }), q and methods give them whole, as every other.
-export const NAMES_ONLY = Object.freeze(['accounts', 'ai', 'classes', 'classroom', 'learn', 'library.review', 'ltiClasses', 'ltiPlatforms', 'personal', 'photoLinks', 'profile', 'projects.organize', 'rosters', 'teamImports'])
-const namesOnly = (name) => NAMES_ONLY.find((part) => name.startsWith(`${part}.`))
+export const NAMES_ONLY = Object.freeze(['accounts', 'ai', 'classes', 'classroom', 'learn', 'library.review', 'ltiClasses', 'ltiPlatforms', 'personal', 'photoLinks', 'profile', 'projects.organize', 'rosters', 'teamImports', 'versions', 'walkthroughs'])
+// Of those, the ones whose title says what the name does not: without it agents picked another method.
+export const TITLED = Object.freeze(['learn.publicCourses.today', 'learn.report', 'library.review.feature'])
+/** The part of NAMES_ONLY a method is named in without its title; undefined for a method with its title. */
+export const namesOnly = (name) => TITLED.includes(name) ? undefined : NAMES_ONLY.find((part) => name.startsWith(`${part}.`))
 
 // The index (no input): every area with its purpose and its methods' names and titles, the rules, limits and recipes.
 function describeIndex(manifest) {
