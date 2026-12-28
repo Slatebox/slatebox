@@ -576,7 +576,7 @@ test('Build it and Keep draw in place: no reload, the drawing brief handed over 
   assert.match(canvas, /!boardArrived && !awaitingOwn && drawingState\.revision >/)
   // with no reload to clear it, Ask Slatebox frees itself after such a Keep (never stuck on "Adding the preview…")
   const native = app('imports/ui/components/NativeCanvasConversation.jsx')
-  assert.match(native, /setDraft\(null\);inFlight\.current=false;setBusy\(null\)\n\s*focusMessageAfterReload\(shareId\)\n\s*onKeep\(null\)/)
+  assert.match(native, /setDraft\(null\);inFlight\.current=false;setBusy\(null\)\n\s*focusMessageAfterReload\(shareId\)\n\s*onKeep\(byItself \? byIt : null\)/)
   // no new engine call on this path (dual-export rule untouched)
   assert.doesNotMatch(built, /slateEngine\.call/)
   const hook = app('imports/ui/components/start/useStartTalk.js')

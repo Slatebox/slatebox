@@ -285,6 +285,8 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
     'start-talk', 'start-site', 'start-plan', 'start-built', 'start-fallback',
     // Restated (growth tick 61, start-first-change.test.mjs): the first change on a slate, with how long it took
     'first-change',
+    // what the agent made on an empty slate is there without a Keep (first-drawing.test.mjs)
+    'made',
     // a public repo's architecture (2026-12-02, architecture-public.test.mjs): opened, made, joined, join asked
     'arch-view', 'arch-make', 'arch-join', 'arch-join-requested', 'map-view', 'map-made', 'map-copy', 'map-badge',
     // listening to a call started (growth tick 31, live-try.test.mjs)
@@ -470,7 +472,7 @@ test('the example\'s preview: said as the agent\'s, asked beside Keep, and count
   const workshop = read('web/app/imports/ui/components/workshop/WorkshopConversation.jsx')
   // only the example's own answer is marked (its words, as sent), on a preview or a drawing
   assert.match(workshop, /const example = starterAsk\.current\?\.text === said \? starterAsk\.current\.kind : null\n\s*starterAsk\.current = null\n\s*if \(example && \(proposal\.drawing \|\| proposal\.workshop\)\) examplePreview\(shareId, example, 'shown'\)/)
-  assert.match(workshop, /if \(example && proposal\.drawing\) proposal\.drawing = \{ \.\.\.proposal\.drawing, example \}\n\s*if \(proposal\.drawing\) \{[\s\S]{0,500}?setDrawing\(\{ \.\.\.proposal\.drawing,/)
+  assert.match(workshop, /if \(example && proposal\.drawing\) proposal\.drawing = \{ \.\.\.proposal\.drawing, example \}\n\s*if \(proposal\.drawing\) \{[\s\S]{0,800}?setDrawing\(\{ \.\.\.proposal\.drawing,/)
   assert.match(workshop, /\.\.\.\(example \? \{ example \} : \{\}\),/)
   // Keep and Discard, of a board change and of a drawing, say how it ended (a preview without one is not counted)
   assert.equal((workshop.match(/examplePreview\(shareId, preview\.example, 'kept'\)/g) || []).length, 2)

@@ -116,13 +116,15 @@ export function previewKeepSentence(draft) {
  * @param canvas   the draft's `canvas` from nativeCanvas.preview: { nodes, links } or { workshop }
  * @param existing the slate's own notes as { id, x, y, width, height } in world units
  * @param style    the workshop note style, for a workshop draft
+ * @param landing  what is being saved this moment (nothing on it to decide): in its own look, with no dashes and no frame
  * @returns { notes, links, bounds, page, change } where each note is a v1 note and each link is
  *   { holderId, targetId, association } (a v1 association held by a preview note), `page` is whether it is one thing to
  *   look at whole (a flyer, a menu, one note), not a drawing to read from its start, `change` that it only changes
  *   what is there, and `unlined` the slate's own lines that are out of sight meanwhile, because they are drawn again (a link
  *   that is `asIs`: a line that was there, in its own look) or go
  */
-export function previewArtwork(canvas, existing = [], style = undefined) {
+export function previewArtwork(canvas, existing = [], style = undefined, { landing = false } = {}) {
+  // (landing: it is on its way onto the slate already, so it is drawn just as it will be)
   const known = new Map(existing.map(note => [note.id, note]))
   let source, outside = []
   if (canvas?.workshop) {
@@ -148,7 +150,7 @@ export function previewArtwork(canvas, existing = [], style = undefined) {
   const shown = designs ?? (around ? [around] : null)
   const fresh = new Set(source.map(node => node.options.id)), drawnOver = new Set(changed.map(({ over }) => over))
   const notes = source.map(node => ({
-    options: { ...node.options, ...(shown ? {} : provisional), id: previewId(node.options.id), ...Object.fromEntries(['pageId', 'pageSet'].filter(key => fresh.has(node.options[key])).map(key => [key, previewId(node.options[key])])) },
+    options: { ...node.options, ...(shown || landing ? {} : provisional), id: previewId(node.options.id), ...Object.fromEntries(['pageId', 'pageSet'].filter(key => fresh.has(node.options[key])).map(key => [key, previewId(node.options[key])])) },
     relationships: { associations: [] },
   }))
   notes.push(...changed)
@@ -156,7 +158,7 @@ export function previewArtwork(canvas, existing = [], style = undefined) {
   // (a shape drawn at its own size, so its line is as thin as it says: a plain rectangle's is stretched with it; and two pixels
   // on the screen, whether the pages in view are invitations or posters)
   const line = shown ? Math.max(2, Math.round((Math.max(...shown.map(one => one.x + one.width)) - Math.min(...shown.map(one => one.x))) / 550)) : 2
-  if (shown) notes.unshift(...shown.map((one, i) => ({ options: { id: PREVIEW_AROUND + (i ? '-' + (i + 1) : ''), text: '', xPos: one.x - 10, yPos: one.y - 10, width: one.width + 20, height: one.height + 20,
+  if (shown && !landing) notes.unshift(...shown.map((one, i) => ({ options: { id: PREVIEW_AROUND + (i ? '-' + (i + 1) : ''), text: '', xPos: one.x - 10, yPos: one.y - 10, width: one.width + 20, height: one.height + 20,
     shape: 'roundedrectangle', backgroundColor: 'transparent', borderStyle: 'dashed', borderWidth: line, borderColor: designs ? quiet.line : accent }, relationships: { associations: [] } })), ...names.slice(1))
   const links = []
   // A see-through preview note laid over an existing note, to hold the lines that start there.
@@ -178,8 +180,8 @@ export function previewArtwork(canvas, existing = [], style = undefined) {
     if (!targetId || !holderId) return
     links.push({ holderId, targetId, ...(asIs && { asIs }), association: { ...association, id: previewId(association.id ?? parentId + '->' + childId), parentId: holderId, childId: targetId, ...(!asIs && { lineColor: accent, lineOpacity: 0.85 }) } })
   }
-  for (const node of source) for (const association of node.relationships?.associations ?? []) add(node.options.id, association)
-  for (const { parentId, association } of outside) add(parentId, association)
+  for (const node of source) for (const association of node.relationships?.associations ?? []) add(node.options.id, association, landing)
+  for (const { parentId, association } of outside) add(parentId, association, landing)
   // the slate's own lines that will not be as they are
   const lines = (canvas.lines ?? []).filter(({ parentId }) => known.has(parentId))
   const fromHere = links.length

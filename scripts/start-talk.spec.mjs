@@ -24,6 +24,7 @@
 // SLATEBOX_START_TALK_PROD=1 allows app.slatebox.com for the read-only check (Scenario A only, one fresh guest).
 import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
+import { onSlate } from './on-slate.mjs'
 import { boardCard, studioOn } from './start-door.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
@@ -105,8 +106,8 @@ test('A: explanation for k12 architecture reads k12.io and builds a specific dra
     if (prod) return // read-only on prod: the talk and the plan, nothing built
     const before = await page.locator('g[data-node-id]').count()
     await plan.locator('[data-start-talk-build]').click()
-    // Build it draws in place (no reload); Ask Slatebox draws it as a preview to keep
-    await page.getByRole('button', { name: 'Keep changes' }).click({ timeout: 90000 })
+    // Build it draws in place (no reload), and what Ask Slatebox draws is on the empty slate at once
+    await onSlate(page, { timeout: 90000 })
     await expect.poll(async () => page.locator('g[data-node-id]').count(), { timeout: 60000 }).toBeGreaterThanOrEqual(before + 5)
     const slate = await slateOf(page, shareId)
     const nodes = (slate?.nodes || []).filter(node => !node?.options?.isComment)
@@ -192,10 +193,8 @@ test('E: nobody answers: the agent goes ahead with what they said and the slate 
     const opened = Date.now()
     await expect(panel(page).locator('[data-start-talk-auto="plan"]')).toBeVisible({ timeout: 20000 })
     await expect(panel(page).locator('[data-start-talk-went]')).toHaveCount(1, { timeout: 30000 })
-    // the plan builds at once (one countdown is enough): a drawing comes as a preview to keep, a board lands on the slate
+    // the plan builds at once (one countdown is enough): a drawing or a board lands on the slate
     await expect.poll(async () => (await slateOf(page, shareId))?.options?.startTalk?.state, { timeout: 120000 }).toBe('built')
-    const keep = page.getByRole('button', { name: 'Keep changes' })
-    if (await keep.isVisible({ timeout: 60000 }).catch(() => false)) await keep.click()
     // the slate holds more than their words: drawn notes, or a board added beside them
     await expect.poll(async () => { const slate = await slateOf(page, shareId); return (slate?.nodes?.length ?? 0) > 1 || Boolean(slate?.creative) }, { timeout: 60000 }).toBe(true)
     console.log(`first change ${Math.round((Date.now() - opened) / 1000)} s after the reload`)
@@ -233,7 +232,7 @@ test('F: a job card opens its working board at once, with the agent beside it, a
   }
 })
 
-test('G: Build it and Keep land in place: one navigation entry, the mark survives', async ({ page }) => {
+test('G: what Build it makes lands in place: one navigation entry, the mark survives', async ({ page }) => {
   test.skip(prod)
   const crashes = []
   page.on('pageerror', (error) => crashes.push(String(error?.message ?? error)))
@@ -254,8 +253,6 @@ test('G: Build it and Keep land in place: one navigation entry, the mark survive
       await expect.poll(async () => await state() === 'built' || await build.isEnabled({ timeout: 500 }).catch(() => false), { timeout: 30000 }).toBe(true)
       if (await state() !== 'built') await build.click()
       await expect.poll(state, { timeout: 120000 }).toBe('built')
-      const keep = page.getByRole('button', { name: 'Keep changes' })
-      if (await keep.isVisible({ timeout: 60000 }).catch(() => false)) await keep.click()
     }
     // the slate holds more than their words, drawn on this page as it is
     // an error that takes the app off the page leaves the first loading screen up for good (AgentStarters.jsx, 2026-12-21)

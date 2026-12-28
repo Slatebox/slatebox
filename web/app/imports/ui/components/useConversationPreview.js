@@ -28,7 +28,8 @@ const fontsOf = notes => [...new Set(notes.filter(({ options: o }) => o.text && 
  *
  * `preview` is { canvas } for a draft from nativeCanvas.preview (drawn in full, in the places
  * Keep would put it), or { frame, focus } for a proposal the canvas already shows in place (a
- * workshop's proposal), which only gains the caption above `frame`. `focus` is what the proposal
+ * workshop's proposal), which only gains the caption above `frame`. `landing` with a `canvas`: it is being saved on an empty
+ * slate this moment, and is drawn as it will be. `focus` is what the proposal
  * changes (boxes, most context first; see previewShown), brought into view when the whole cannot be
  * read at once (stacked lanes on a phone).
  *
@@ -60,7 +61,7 @@ export default function useConversationPreview(engine, preview, { plainCards = f
     let artwork
     try {
       // A workshop draft's cards are drawn as the kept board's will be: as this slate's own notes (workshop-look.mjs).
-      artwork = preview.canvas ? previewArtwork(preview.canvas, existing, workshopStyle(engine.freeNodes?.() ?? [], { plainCards })) : { notes: [], links: [], bounds: preview.frame }
+      artwork = preview.canvas ? previewArtwork(preview.canvas, existing, workshopStyle(engine.freeNodes?.() ?? [], { plainCards }), { landing: preview.landing === true }) : { notes: [], links: [], bounds: preview.frame }
     } catch (err) {
       console.warn('The preview could not be drawn on the canvas.', err)
       return undefined
@@ -71,9 +72,10 @@ export default function useConversationPreview(engine, preview, { plainCards = f
     // and so are drawings painted anew.
     const change = !preview.canvas || Boolean(artwork.change)
     const alone = !existing.length && !engine.nodes?.allNodes?.length
-    const caption = artwork.caption ?? previewCaption(artwork.bounds, { change })
+    // (what is on its way onto an empty slate already is no preview to decide on: no caption)
+    const caption = preview.landing ? null : artwork.caption ?? previewCaption(artwork.bounds, { change })
     const designed = Boolean(preview.canvas?.design || preview.canvas?.designs)
-    const notes = [...artwork.notes, caption]
+    const notes = [...artwork.notes, ...(caption ? [caption] : [])]
     const wanted = new Set(notes.map(note => note.options.id))
     const owned = new Map()
     const linked = new Map()
@@ -106,7 +108,7 @@ export default function useConversationPreview(engine, preview, { plainCards = f
       if (note.options.id.startsWith(PREVIEW_CAPTION)) group.setAttribute('aria-hidden', 'true')
       else {
         group.setAttribute('data-conversation-preview', '')
-        group.setAttribute('aria-label', 'Preview, not kept yet: ' + String(note.options.text ?? ''))
+        if (!preview.landing) group.setAttribute('aria-label', 'Preview, not kept yet: ' + String(note.options.text ?? ''))
       }
     }
 

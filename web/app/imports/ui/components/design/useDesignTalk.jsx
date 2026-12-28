@@ -1,5 +1,7 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { withPreview } from '../useWaitingPreview'
+import { landNow } from '../useLanded'
+import { noNotes } from '../../../api/common/landed.mjs'
 import { Meteor } from 'meteor/meteor'
 import { SlateOperations } from 'slateboxjs'
 import { useSetAtom } from 'jotai'
@@ -47,7 +49,7 @@ const onDesign = (o) => Boolean(o?.page || o?.pageId || o?.sbRole === 'backgroun
  * slateNow() → the open slate; readNodes() → its notes as stored, as JSON; frame: what is selected (Canvas selectionFrame);
  * viewed() → the open slate where somebody who may edit it only looks at it (a phone, before Edit), else null; nearby: with nothing selected, the page that fills the view is spoken about as if it were; onTurn(id, { reply, attach }) says something under a turn; onKeeping, onKeep, onStay: Canvas's own Keep.
  */
-export default function useDesignTalk({ shareId, slateNow, readNodes, selection, readFrame, onTurn, onKeeping, onKeep, onStay, made = null, busy = false, nearby = true, viewed = null, onAgent = null }) {
+export default function useDesignTalk({ shareId, slateNow, readNodes, selection, readFrame, onTurn, onKeeping, onKeep, onStay, onLanded = null, made = null, busy = false, nearby = true, viewed = null, onAgent = null }) {
   const on = designHere() && Boolean(slateNow)
   const phone = useMediaQuery('(max-width:599.95px)')
   const [lib, setLib] = useState(null)
@@ -63,7 +65,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
     const mod = lib_.current ?? (lib_.current = await loadTalk())
     return mod.wantsEdit(nodes.map(({ options }) => ({ options })), message, props.current.readFrame?.()) ? { reply: mod.TAP_EDIT, keep: true } : null
   }
-  props.current = { slateNow, readNodes, readFrame, onTurn, onKeeping, onKeep, onStay, made, phone, whole, near: null, busy, onAgent }
+  props.current = { slateNow, readNodes, readFrame, onTurn, onKeeping, onKeep, onStay, onLanded, made, phone, whole, near: null, busy, onAgent }
   const pressed = selection?.kind === 'node' || selection?.kind === 'nodes' ? selection.ids ?? [] : []
   // nothing selected, and one page fills the view (it was opened from "What should we make?"): that one, with the same tag and chips
   // (looked at all the while, so it is there the moment nothing is selected any more)
@@ -127,8 +129,17 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
         setTimeout(() => askForSwap({ noteId, words }), props.current.phone ? 1100 : 0)
       },
       starters: () => import('../../../api/common/make/starters.mjs'),
-      async keep(id, n) {
-        const { onKeeping: keepingHere, onStay: stay, onKeep: keptHere } = props.current
+      empty: () => noNotes(props.current.readNodes()),
+      async keep(id, n, _label, { byItself = false, turn = null } = {}) {
+        const { onKeeping: keepingHere, onStay: stay, onKeep: keptHere, onLanded: landedHere } = props.current
+        if (byItself) {
+          const { landed } = await landNow({ shareId, draft: { id, via: 'canvasConversation', run: true, n }, onKeeping: keepingHere })
+          if (!landed) return false
+          stay?.()
+          landedHere?.({ turn, id, via: 'canvasConversation', kind: 'design' })
+          keptHere({ landed: true, id, revisions: landed.revisions ?? [], nativeConversationRevision: landed.nativeConversationRevision, stay: true })
+          return true
+        }
         const keeping = told(id, () => Meteor.callAsync('canvasConversation.keep', shareId, id, n))
         keepingHere?.(keeping)
         const kept = await keeping
@@ -136,6 +147,7 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
         stay?.()
         // (stay: the talk goes on, "Say what to change", so on a phone Ask Slatebox stays open under it)
         keptHere(Array.isArray(kept?.revisions) ? { revisions: kept.revisions, nativeConversationRevision: kept.nativeConversationRevision, stay: true } : null)
+        return true
       },
     })
     setLib(mod)

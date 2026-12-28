@@ -8,6 +8,7 @@
 // Against a running app (a fresh guest per run: no cookies, no storage):
 //   cd scripts && SLATEBOX_ORIGIN=http://127.0.0.1:3911 npx playwright test library-nest.spec.mjs
 import { expect, test } from '@playwright/test'
+import { onSlate } from './on-slate.mjs'
 import { askBox } from './ask-box.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
@@ -62,8 +63,7 @@ async function freshSlate(browser, viewport) {
 // Board polish: `line` is read from the board's chrome (its title or a rule's chip), not a rules note.
 async function addFromLibrary(page, message, line) {
   await say(page, message)
-  await expect(panel(page).getByRole('region', { name: 'Rules' }).first()).toBeVisible({ timeout: 60000 })
-  await panel(page).getByRole('button', { name: 'Keep changes' }).click()
+  await onSlate(panel(page))
   await expect(page.locator('[data-creative-revision]')).toBeVisible({ timeout: 60000 })
   await expect.poll(() => canvasText(page), { timeout: 30000 }).toContain(line)
 }

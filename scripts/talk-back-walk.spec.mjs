@@ -32,10 +32,13 @@ async function opened(page) {
   await page.getByRole('button', { name: 'Got it' }).click({ timeout: 1200 }).catch(() => {})
   return new URL(page.url()).pathname.split('/').pop()
 }
+/** One note of their own on the slate, in the database: on an empty slate what is made is there at once, and nothing waits for Keep. */
+const noteOfTheirs = (page) => mongo('async (db, shareId) => { await db.collection("slates").updateOne({ shareId, nodes: { $size: 0 } }, { $set: { nodes: [{ options: { id: "theirs", text: "Our notes", xPos: 5000, yPos: 5760, width: 200, height: 60 }, relationships: { associations: [] } }] }, $inc: { revision: 1 } }) }', new URL(page.url()).pathname.split('/').pop())
 async function begin(page, who) {
   await page.goto(`${ORIGIN}/new?empty=1`)
   await opened(page)
-  if (who === 'guest') return
+  noteOfTheirs(page)
+  if (who === 'guest') { await page.reload(); await opened(page); return }
   const set = { isAnonymous: false, 'profile.firstName': 'Rosa', ...(who === 'student' && { classroom: { student: true } }) }
   mongo('async (db, id, set) => { await db.collection("users").updateOne({ _id: id }, { $set: { ...JSON.parse(set), emails: [{ address: id.toLowerCase() + "@walk.invalid", verified: true }] } }) }', await me(page), JSON.stringify(set))
   await page.waitForFunction(() => window.Meteor.user()?.isAnonymous === false, null, { timeout: 60000 })

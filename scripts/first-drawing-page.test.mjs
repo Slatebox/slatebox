@@ -1,0 +1,336 @@
+// What Slatebox's own agent makes on an empty slate of theirs is on it at once, in the page: the real panels of a plain slate and of
+// a slate with boards, with the server's answers stood in for (first-drawing.test.mjs has the server's half).
+import './pay-sheet-render-hooks.mjs'
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { createRequire, registerHooks } from 'node:module'
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { realServer } from './first-drawing-server.mjs'
+import { LANDED_WORDS, boardStep, landedOn, landedOver, lookAgain, noNotes, nowLanded } from '../web/app/imports/api/common/landed.mjs'
+
+const app = fileURLToPath(new URL('../web/app', import.meta.url))
+const BARE = new Set(['meteor/meteor', 'meteor/react-meteor-data', 'meteor/mongo', 'meteor/tracker', 'meteor/random'])
+globalThis.__nothing = new Proxy(function () {}, { get: (_t, key) => (key === 'then' ? undefined : key === Symbol.toPrimitive ? () => '' : globalThis.__nothing), apply: () => globalThis.__nothing, construct: () => globalThis.__nothing })
+const nothing = (specifier, parent) => {
+  const source = parent?.startsWith('file:') ? readFileSync(fileURLToPath(parent), 'utf8') : ''
+  const names = [...source.matchAll(new RegExp(`import\\s*(?:\\w+\\s*,\\s*)?\\{([^}]*)\\}\\s*from\\s*['"]${specifier}['"]`, 'g'))].flatMap((m) => m[1].split(',').map((n) => n.trim().split(/\s+as\s+/)[0])).filter(Boolean)
+  return 'data:text/javascript,' + encodeURIComponent([...new Set(names)].map((n) => `export const ${n} = globalThis.__nothing;`).join('') + 'export default globalThis.__nothing;')
+}
+const TRACKER = 'data:text/javascript,' + encodeURIComponent('export const Tracker = { autorun: (fn) => { const c = { stop() {}, firstRun: true }; fn(c); return c }, nonreactive: (fn) => fn(), Dependency: class { depend() {} changed() {} } }')
+globalThis.__meteor = new Proxy({
+  isClient: true, isServer: false, startup() {}, userId: () => 'ada', user: () => ({ _id: 'ada', isAnonymous: true, profile: { name: 'Ada' } }), settings: { public: {} },
+  callAsync: (...args) => globalThis.__paySheetTest.call(...args), subscribe: () => ({ ready: () => true, stop() {} }),
+  status: () => ({ connected: true, status: 'connected' }), setTimeout, clearTimeout, setInterval, clearInterval, absoluteUrl: (path = '') => `http://localhost/${path}`,
+  Error: class extends Error { constructor(error, reason) { super(reason || error); this.error = error; this.reason = reason } },
+}, { get: (target, key) => (key in target ? target[key] : globalThis.__nothing) })
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === 'meteor/meteor') return { url: 'data:text/javascript,export const Meteor = globalThis.__meteor', shortCircuit: true }
+    if (specifier === 'meteor/tracker') return { url: TRACKER, shortCircuit: true }
+    if (/^meteor\//.test(specifier) && !BARE.has(specifier)) return { url: nothing(specifier, context.parentURL), shortCircuit: true }
+    if (/\.css$/.test(specifier)) return { url: 'data:text/javascript,', shortCircuit: true }
+    if (specifier.startsWith('/imports/')) {
+      for (const ext of ['', '.mjs', '.js', '.jsx', '/index.jsx', '/index.js']) {
+        const file = app + specifier + ext
+        if (existsSync(file) && statSync(file).isFile()) return { url: pathToFileURL(file).href, shortCircuit: true }
+      }
+    }
+    return next(specifier, context)
+  },
+})
+const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
+const { JSDOM } = await import(pathToFileURL(appRequire.resolve('jsdom')).href)
+const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/canvas/x', pretendToBeVisual: true })
+const win = dom.window
+for (const k of ['window', 'document', 'navigator', 'localStorage', 'sessionStorage', 'HTMLElement', 'Element', 'Node', 'SVGElement', 'DocumentFragment', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'MouseEvent', 'Event', 'CustomEvent', 'KeyboardEvent', 'MutationObserver'])
+  Object.defineProperty(globalThis, k, { value: win[k], configurable: true, writable: true })
+win.matchMedia = (query) => ({ matches: false, media: query, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} })
+globalThis.matchMedia = win.matchMedia
+win.Element.prototype.scrollIntoView = () => {}
+globalThis.ResizeObserver = win.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+process.env.SLATEBOX_DESIGN = '1'
+
+const note = (id, text, x) => ({ options: { id, text, xPos: x, yPos: 0, width: 160, height: 80 } })
+const drawn = (id, names, more = {}) => ({ id, mode: 'draw', format: 'notes', provider: 'ai', title: null, labels: names, links: 0, changes: [], removed: [], warnings: [], calls: [],
+  canvas: { nodes: names.map((name, i) => note('n' + i, name, i * 200)) }, lands: true, ...more })
+const calls = []
+let slate = [], server = {}, kept = [], shown = [], steps = [], marks = []
+const answers = {
+  'workshops.account': () => ({ canGenerate: true }),
+  'canvasConversation.preview': (...params) => server.preview(...params),
+  'canvasConversation.land': (...params) => server.land(...params),
+  'canvasConversation.keep': () => ({ revisions: [], nativeConversationRevision: 2 }),
+}
+globalThis.__paySheetTest = {
+  settings: { public: {} }, userId: () => 'ada', user: () => ({ _id: 'ada', isAnonymous: true, profile: { name: 'Ada' } }), subscribe: () => ({ ready: () => true }), watch: () => () => {},
+  call: async (name, ...args) => { calls.push([name, ...args]); return answers[name] ? answers[name](...args) : undefined },
+}
+const React = (await import('app:react')).default
+const { act } = await import('app:react')
+const { createRoot } = await import('app:react-dom/client')
+const { MemoryRouter } = await import('app:react-router')
+const { getDefaultStore } = await import('app:jotai')
+const { agentStarterRun } = await import('../web/app/imports/ui/jotai/atoms.js')
+await import('../web/app/imports/ui/studioParts.js')
+const { default: Panel } = await import('../web/app/imports/ui/components/NativeCanvasConversation.jsx')
+const { default: BoardPanel } = await import('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx')
+const { markKeptChange, OWN_CHANGE_EVENT } = await import('../web/app/imports/ui/common/ownChange.mjs')
+const { AGENT_KEPT_EVENT, agentKeptKey } = await import('../web/app/imports/api/common/guest-save.mjs')
+const { TEAMMATE_KEPT_EVENT, teammateKeptKey } = await import('../web/app/imports/api/common/teammate-nudge.mjs')
+const { previewArtwork } = await import('../web/app/imports/api/common/conversation-preview.mjs')
+const { createLaneWorkshop } = await import('slateboxjs/workshops/model')
+
+const settle = async (until) => {
+  for (let i = 0; i < 300; i++) {
+    await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 10) }) })
+    if (until()) return
+  }
+  assert.fail(`never came: ${until}\n${document.body.textContent.slice(0, 900)}`)
+}
+const button = (name) => [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === name)
+const press = (name) => act(async () => { button(name).click() })
+const words = () => document.querySelector('[data-conversation]').textContent
+const box = () => document.querySelector('textarea[aria-label="Message Slatebox"]')
+const say = async (text) => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(win.HTMLTextAreaElement.prototype, 'value').set.call(box(), text)
+    box().dispatchEvent(new win.Event('input', { bubbles: true }))
+  })
+  await act(async () => { box().dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
+}
+const named = (name) => calls.filter(([called]) => called === name)
+const left = () => named('canvasConversation.leave').map(([, ...at]) => at)
+for (const event of [OWN_CHANGE_EVENT, AGENT_KEPT_EVENT, TEAMMATE_KEPT_EVENT]) win.addEventListener(event, () => marks.push(event))
+
+// The canvas as the page has it: what landed is drawn a moment after the answer, as one step of its undo history.
+let taken = null
+const props = {
+  shareId: 'share1', canEdit: true, readNodes: () => JSON.stringify(slate), onClose() {}, onStay() {},
+  onPreview: (one) => shown.push(one),
+  onKeep: (one) => { kept.push(one); markKeptChange('share1', one); setTimeout(() => { slate = server.notes ?? ['a', 'b'] }, 30) },
+  onKept: (one) => { kept.push(one); markKeptChange('share1', one); setTimeout(() => { slate = server.notes ?? ['a', 'b'] }, 30) },
+  onCanvasKey: (kind) => {
+    steps.push(kind)
+    if (kind === 'undo') { if (!slate.length) return false; taken = slate; setTimeout(() => { slate = [] }, 20); return true }
+    if (!taken) return false
+    slate = taken; taken = null
+    return true
+  },
+}
+const lane = { boardId: 'b1', model: createLaneWorkshop({ title: 'Launch', lanes: [{ id: 'todo', label: 'To do' }, { id: 'done', label: 'Done' }], cards: [] }), revision: 0, preview: null, setPreview() {}, selection: null, clearSelection() {}, focus: false, save: async () => true, toCanvas: (p) => p, reshape: async () => true }
+const panels = [
+  ['on a plain slate', Panel, { ...props, board: { _id: 's1', shareId: 'share1', nodes: [], options: {} } }],
+  ['beside the boards of the start page', BoardPanel, { ...props, board: lane, boards: [lane, { ...lane, boardId: 'b2', model: createLaneWorkshop({ title: 'Second', lanes: [{ id: 'todo', label: 'To do' }, { id: 'done', label: 'Done' }], cards: [] }) }], onChangeBoard() {} }],
+]
+async function open(t, View, given, ask) {
+  calls.length = 0; slate = []; kept = []; shown = []; steps = []; marks = []; taken = null
+  server = { n: 0, preview: () => drawn('p' + ++server.n, ['Order', 'Pay']), land: async () => { await new Promise((resolve) => { setTimeout(resolve, 20) }); return { landed: { revisions: [7], nativeConversationRevision: 1 } } } }
+  localStorage.clear(); landedOver('share1')
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  t.after(async () => { await act(async () => root.unmount()); host.remove() })
+  await act(async () => root.render(React.createElement(MemoryRouter, null, React.createElement(View, given))))
+  if (ask) await act(async () => getDefaultStore().set(agentStarterRun, { nonce: Math.random(), shareId: 'share1', text: ask }))
+}
+
+for (const [where, View, given] of panels) {
+  test(`${where}: the first drawing is on the slate at once: no Keep, no lock, Undo and Make it again under what it says`, async (t) => {
+    await open(t, View, given, 'draw a flow from order to pay')
+    await settle(() => button(LANDED_WORDS.undo))
+    assert.match(named('canvasConversation.preview')[0].at(-1)?.lands, /^[A-Za-z0-9]{17}$/, 'asked for on an empty slate, by a name of its own')
+    assert.deepEqual(named('canvasConversation.land').map(([, ...at]) => at), [['share1', 'p1']])
+    assert.equal(named('canvasConversation.keep').length, 0)
+    assert.ok(!button('Keep changes') && !button('Discard'), 'nothing to decide')
+    assert.match(words(), /Order/)
+    assert.ok(!box().disabled && !box().readOnly, 'the message box is free')
+    const last = kept.at(-1)
+    assert.equal(last.landed, true)
+    assert.deepEqual(last.revisions, [7])
+    assert.ok(shown.some((one) => one?.landing === true), 'drawn in its own look while it is saved')
+    assert.ok(!shown.some((one) => one && !one.landing), 'never as a preview')
+    assert.equal(shown.at(-1), null)
+  })
+
+  test(`${where}: it is nothing its person did: "How did you hear about Slatebox?", the tips and "Bring a teammate" go on waiting, until they ask for something else`, async (t) => {
+    await open(t, View, given, 'draw a flow from order to pay')
+    await settle(() => button(LANDED_WORDS.undo))
+    assert.deepEqual(marks, [])
+    assert.equal(localStorage.getItem(teammateKeptKey('share1')), null)
+    assert.equal(localStorage.getItem(agentKeptKey('share1')), null)
+    // Make it again is still about the same one
+    await press(LANDED_WORDS.again)
+    await settle(() => named('canvasConversation.land').length === 2 && button(LANDED_WORDS.undo) && !button(LANDED_WORDS.undo).disabled)
+    assert.deepEqual(marks, [])
+    server.preview = () => new Promise(() => {})
+    await say('add a step for refunds')
+    await settle(() => marks.length)
+    assert.deepEqual([...new Set(marks)].sort(), [AGENT_KEPT_EVENT, TEAMMATE_KEPT_EVENT].sort())
+    assert.ok(!button(LANDED_WORDS.undo), 'its time is over')
+  })
+
+  test(`${where}: Undo is the canvas's own step, says so, and Make it again asks the same words for an empty slate`, async (t) => {
+    await open(t, View, given, 'draw a flow from order to pay')
+    await settle(() => button(LANDED_WORDS.undo))
+    await press(LANDED_WORDS.undo)
+    await settle(() => /I took it off/.test(words()))
+    assert.deepEqual(steps, ['undo'])
+    assert.ok(!button(LANDED_WORDS.undo))
+    await settle(() => button(LANDED_WORDS.again) && !button(LANDED_WORDS.again).disabled)
+    await press(LANDED_WORDS.again)
+    await settle(() => button(LANDED_WORDS.undo))
+    assert.equal(named('canvasConversation.preview').length, 2)
+    assert.equal(named('canvasConversation.preview')[1][2], named('canvasConversation.preview')[0][2], 'the same words')
+    assert.notEqual(named('canvasConversation.preview')[1].at(-1).lands, named('canvasConversation.preview')[0].at(-1).lands, 'and another request')
+    assert.deepEqual(steps, ['undo'], 'it was off already')
+  })
+
+  test(`${where}: a key that takes it off and brings it back is told as the buttons are; a change by hand ends the offer`, async (t) => {
+    await open(t, View, given, 'draw a flow from order to pay')
+    await settle(() => button(LANDED_WORDS.undo))
+    const said = words()
+    given.onCanvasKey('undo')
+    await settle(() => /I took it off/.test(words()))
+    given.onCanvasKey('redo')
+    await settle(() => button(LANDED_WORDS.undo))
+    assert.equal(words(), said)
+    slate = ['a', 'moved']
+    await settle(() => !button(LANDED_WORDS.undo))
+    assert.ok(!button(LANDED_WORDS.again))
+  })
+
+  test(`${where}: Make it again that comes to nothing brings the one before back`, async (t) => {
+    await open(t, View, given, 'draw a flow from order to pay')
+    await settle(() => button(LANDED_WORDS.undo))
+    server.preview = () => { throw Object.assign(new Error('no'), { error: 'unavailable', reason: 'The agent could not do that.' }) }
+    await press(LANDED_WORDS.again)
+    await settle(() => steps.includes('redo'))
+    assert.deepEqual(steps, ['undo', 'redo'])
+    assert.deepEqual(slate, ['a', 'b'])
+  })
+
+  test(`${where}: somebody wrote something while it was made: it waits for Keep, as anything does`, async (t) => {
+    await open(t, View, given)
+    server.land = () => { slate = ['theirs']; return { waits: {} } }
+    await act(async () => getDefaultStore().set(agentStarterRun, { nonce: Math.random(), shareId: 'share1', text: 'draw a flow from order to pay' }))
+    await settle(() => button('Keep changes'))
+    assert.equal(kept.length, 0)
+    assert.equal(document.querySelectorAll('[data-preview-card]').length, 1)
+    assert.ok(shown.at(-1) && !shown.at(-1).landing, 'drawn as a preview')
+  })
+
+  test(`${where}: it could not be saved: nothing is lost, it waits for Keep`, async (t) => {
+    await open(t, View, given)
+    server.land = () => { throw Object.assign(new Error('gone'), { error: 503, reason: 'Try again.' }) }
+    await act(async () => getDefaultStore().set(agentStarterRun, { nonce: Math.random(), shareId: 'share1', text: 'draw a flow from order to pay' }))
+    await settle(() => button('Keep changes'))
+    assert.equal(kept.length, 0)
+  })
+
+  test(`${where}: Stop tells the server, so that nothing comes once the page is closed`, async (t) => {
+    await open(t, View, given)
+    server.preview = () => new Promise(() => {})
+    await act(async () => getDefaultStore().set(agentStarterRun, { nonce: Math.random(), shareId: 'share1', text: 'draw a flow from order to pay' }))
+    const stop = () => document.querySelector('[data-ask-stop]')
+    await settle(() => named('canvasConversation.preview').length === 1 && stop())
+    assert.deepEqual(left(), [])
+    await act(async () => { stop().click() })
+    assert.deepEqual(left(), [['share1']])
+  })
+
+  test(`${where}: so does Discard, and a drawing that waits because something of theirs is not saved yet`, async (t) => {
+    await open(t, View, given)
+    server.land = () => ({ waits: {} })
+    await act(async () => getDefaultStore().set(agentStarterRun, { nonce: Math.random(), shareId: 'share1', text: 'draw a flow from order to pay' }))
+    await settle(() => button('Discard preview'))
+    assert.deepEqual(left(), [], 'the server said itself that it waits')
+    await press('Discard preview')
+    assert.deepEqual(left(), [['share1']])
+    calls.length = 0
+    const { landNow } = await import('../web/app/imports/ui/components/useLanded.jsx')
+    const { setOpenPage } = await import('../web/app/imports/api/client/offlineDevice.js')
+    setOpenPage({ save: async () => {}, changed: () => true })
+    t.after(() => setOpenPage(null))
+    const draft = drawn('p9', ['Order'])
+    const { waits } = await landNow({ shareId: 'share1', draft })
+    assert.equal(waits.id, 'p9')
+    assert.equal(named('canvasConversation.land').length, 0)
+    assert.deepEqual(left(), [['share1']])
+  })
+
+  test(`${where}: a slate with something on it is asked about as ever`, async (t) => {
+    await open(t, View, given)
+    slate = ['theirs']
+    server.preview = () => drawn('p1', ['Order', 'Pay'], { lands: undefined })
+    await act(async () => getDefaultStore().set(agentStarterRun, { nonce: Math.random(), shareId: 'share1', text: 'draw a flow from order to pay' }))
+    await settle(() => button('Keep changes'))
+    assert.ok(!named('canvasConversation.preview')[0].at(-1)?.lands)
+    assert.equal(named('canvasConversation.land').length, 0)
+  })
+}
+
+// A board, on the server's real methods (first-drawing-server.mjs): the page takes it, takes it off and puts it back as Canvas.jsx does.
+test('a board that landed: Undo, Redo, and Make it again that comes to nothing, each on the real server', async (t) => {
+  const real = await realServer()
+  t.after(() => real.end())
+  await real.fresh()
+  let line = 'one', draft = null
+  const own = { ...answers }
+  t.after(() => { for (const name of Object.keys(answers)) delete answers[name]; Object.assign(answers, own) })
+  for (const name of ['nativeCanvas.preview', 'nativeCanvas.land', 'nativeCanvas.takeBack', 'canvasConversation.leave']) answers[name] = (...params) => (name === 'nativeCanvas.preview' && draft ? draft() : real.call(line, name, ...params))
+  let step = null, on = null
+  function Page() {
+    const [board, setBoard] = React.useState(null)
+    on = async () => { const { creative } = await real.slate(); setBoard({ ...lane, boardId: 'main', model: creative.model.workshop, revision: creative.revision ?? 0 }) }
+    const key = (kind) => { steps.push(kind); if (!step) return false; step[kind]().then((out) => { if (!out.ok) steps.push(out.message) }); return true }
+    const given = { ...props, onCanvasKey: key, readNodes: () => '[]',
+      onKeep: (one) => { kept.push(one); step = boardStep(one, { call: (method, ...args) => globalThis.__paySheetTest.call(method, 'share1', ...args), off: () => setBoard(null), on: () => on() }); on() } }
+    return board ? React.createElement(BoardPanel, { ...given, board, boards: [board] }) : React.createElement(Panel, { ...given, board: { _id: 's1', shareId: 'share1', nodes: [], options: {} } })
+  }
+  await open(t, Page, {}, 'Add a retro')
+  await settle(() => button(LANDED_WORDS.undo) && !button(LANDED_WORDS.undo).disabled)
+  assert.equal(kept.at(-1).landed, true)
+  const stands = async () => (await real.slate()).creative?.model?.kind === 'workshop'
+  assert.equal(await stands(), true)
+  await press(LANDED_WORDS.undo)
+  await settle(() => /I took it off/.test(words()))
+  assert.equal(await stands(), false)
+  // (its connection is lost meanwhile)
+  await real.close(line); line = 'two'
+  let back = null
+  await act(async () => { back = await step.redo() })
+  assert.deepEqual(back, { ok: true })
+  await settle(() => button(LANDED_WORDS.undo) && !button(LANDED_WORDS.undo).disabled)
+  assert.equal(await stands(), true)
+  // once more, and nothing comes of it: the one before is there again, on the slate too
+  let asks = 0
+  draft = () => { asks += 1; throw Object.assign(new Error('no'), { error: 'unavailable', reason: 'The agent could not do that.' }) }
+  await press(LANDED_WORDS.again)
+  await settle(() => asks && steps.includes('redo'))
+  await settle(() => button(LANDED_WORDS.undo) && !button(LANDED_WORDS.undo).disabled)
+  assert.deepEqual(steps, ['undo', 'undo', 'redo'])
+  assert.equal(await stands(), true)
+  assert.match(words(), /The one before is back/)
+})
+
+test('what is landing is drawn as it will be: no dashes, no frame round a design, its lines in their own color', () => {
+  const canvas = { nodes: [note('a', 'Order', 0), { ...note('b', 'Pay', 300), relationships: { associations: [{ id: 'l1', childId: 'a', lineColor: '#112233' }] } }] }
+  const look = (more) => previewArtwork(structuredClone(canvas), [], undefined, more)
+  const plain = look({ landing: true }), waits = look()
+  assert.ok(waits.notes.some((one) => one.options.borderStyle && one.options.borderStyle !== 'solid'), 'a preview is dashed')
+  assert.ok(!plain.notes.some((one) => one.options.borderStyle && one.options.borderStyle !== 'solid'))
+  assert.equal(plain.notes.length, 2)
+})
+
+test('as it landed: only once its notes stand still, gone when the slate is empty, changed by any other look; a board by its revision too', () => {
+  const at = 'phases'
+  assert.equal(noNotes('[]'), true); assert.equal(noNotes('[1]'), false); assert.equal(noNotes(undefined), false)
+  nowLanded(at, { turn: 't', kind: 'drawing' })
+  const see = (nodes, board = null) => { lookAgain(at, { nodes: JSON.stringify(nodes), board }); return landedOn(at).phase }
+  assert.deepEqual([see([]), see(['a']), see(['a', 'b']), see(['a', 'b']), see([]), see(['a', 'b']), see(['a'])], ['coming', 'coming', 'coming', 'here', 'gone', 'here', 'changed'])
+  nowLanded(at, { turn: 't', kind: 'board' })
+  assert.deepEqual([see([]), see([], { revision: 0 }), see([], { revision: 0 }), see([], { revision: 1 }), see([])], ['coming', 'coming', 'here', 'changed', 'gone'])
+  landedOver(at)
+})

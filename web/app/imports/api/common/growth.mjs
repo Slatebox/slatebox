@@ -210,7 +210,7 @@ export function readPromptKind(kind) {
 // site the person named, proposes a plan and builds it), once per account each, and a talk that could not go on.
 // And (growth tick 61) the first change the agent made on a person's slate, once per account, with how long it took
 // (first-change, kind firstChangeKind: '<surface>.<auto|press>.<bucket>').
-export const START_STEPS = Object.freeze(['start-talk', 'start-site', 'start-plan', 'start-built', 'start-fallback', 'first-change'])
+export const START_STEPS = Object.freeze(['start-talk', 'start-site', 'start-plan', 'start-built', 'start-fallback', 'first-change', 'made'])
 export const START_STEP_LABELS = Object.freeze({
   'start-talk': 'Started a conversation from their own words',
   'start-site': 'Had a site read for their slate',
@@ -218,7 +218,10 @@ export const START_STEP_LABELS = Object.freeze({
   'start-built': 'Built the start conversation’s plan',
   'start-fallback': 'Start conversation could not go on',
   'first-change': 'Got the first change on their slate',
+  made: 'Had something made on their empty slate',
 })
+/** What was made on an empty slate and is there without a Keep (server/exec/landing.mjs): nothing the person changed themselves. */
+export const MADE_KINDS = Object.freeze(['drawing', 'picture', 'design', 'board'])
 
 // Time to the first change (growth tick 61): where it came from (talk: the start conversation's build on its slate;
 // interview: the start page's "Talk it through", whose tile build opens the slate), whether the person

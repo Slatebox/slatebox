@@ -529,18 +529,20 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
   // ownPage: the writes are a design's page this server laid out and showed: saved as it was shown.
   // asSeen: the slate is the one the preview was made on, so a step that did nothing there (it takes away a line that is not there) does
   // nothing here either, and is no reason to refuse the rest.
-  // mayOpen: the preview's own.
-  async function keep({ principal, writes, execId, ownPage = false, asSeen = false, mayOpen = null }) {
+  // mayOpen: the preview's own. fence: what must hold of the slate as the first of them is saved (landing.mjs stillEmpty).
+  async function keep({ principal, writes, execId, ownPage = false, asSeen = false, mayOpen = null, fence = null }) {
     const subject = principal.tokenId || principal.userId
     const saved = []
-    let outcome = 'stopped'
+    let outcome = 'stopped', first = fence
     try {
       for (const write of writes) {
+        const asks = write.method.startsWith('presence.') ? null : first
+        if (asks) first = null
         const result = await withinAddresses(mayOpen, () => registry.run(
           { ...principal, runId: execId },
           write.method,
           { ...write.input, mode: 'save' },
-          { idempotencyKey: deriveKey(subject, execId, write.n), ownPage, asSeen }
+          { idempotencyKey: deriveKey(subject, execId, write.n), ownPage, asSeen, ...(asks && { fence: asks }) }
         ))
         saved.push({ n: write.n, method: write.method, status: result.status, replayed: Boolean(result.meta?.replayed), body: result.body })
       }

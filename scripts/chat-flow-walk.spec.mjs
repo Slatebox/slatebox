@@ -28,7 +28,7 @@ const said = (page) => panel(page).locator(TALK).first()
 const keepRow = (page) => panel(page).locator('[data-keep-row]')
 const input = (page) => panel(page).locator('[data-attach-input]')
 const nodes = (page) => page.evaluate(() => window.slate.v2.getAllNodes().map(({ options: o }) => ({ id: o.id, text: String(o.text ?? ''), page: Boolean(o.page), image: Boolean(o.image) })))
-const kept = async (page) => (await nodes(page)).filter(({ id }) => !/^preview-/.test(id))
+const kept = async (page) => (await nodes(page)).filter(({ id }) => id !== 'theirs' && !/^preview-/.test(id))
 const requests = () => (LOG && existsSync(LOG) ? readFileSync(LOG, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line)) : [])
 const mongo = (work, ...args) => execFileSync(process.execPath, ['-e', `const { MongoClient } = require(process.env.SLATEBOX_DRIVER); (async () => { const c = await MongoClient.connect(process.env.SLATEBOX_MONGO); const db = c.db('meteor'); const args = process.argv.slice(1); const out = await (${work})(db, ...args); console.log(JSON.stringify(out ?? null)); await c.close() })()`, ...args], { env: { ...process.env, NODE_OPTIONS: '' } }).toString().trim()
 /** All of the drafts of a minute again, so a long walk is not a wait. */
@@ -51,7 +51,9 @@ async function member(page) {
   mongo('async (db, id) => { await db.collection("users").updateOne({ _id: id }, { $set: { isAnonymous: false, emails: [{ address: id.toLowerCase() + "@walk.invalid", verified: true }], "profile.firstName": "Rosa" } }) }', await page.evaluate(() => window.Meteor.userId()))
   await page.waitForFunction(() => window.Meteor.user()?.isAnonymous === false, null, { timeout: 60000 })
 }
-const empty = async (page) => { await page.goto(`${ORIGIN}/new?empty=1`); await opened(page); await member(page); await page.reload(); return opened(page) }
+/** One note of their own on the slate, in the database: on an empty slate what is made is there at once, and nothing waits for Keep. */
+const noteOfTheirs = (page) => mongo('async (db, shareId) => { await db.collection("slates").updateOne({ shareId, nodes: { $size: 0 } }, { $set: { nodes: [{ options: { id: "theirs", text: "Our notes", xPos: 5000, yPos: 5760, width: 200, height: 60 }, relationships: { associations: [] } }] }, $inc: { revision: 1 } }) }', new URL(page.url()).pathname.split('/').pop())
+const empty = async (page) => { await page.goto(`${ORIGIN}/new?empty=1`); await opened(page); noteOfTheirs(page); await member(page); await page.reload(); return opened(page) }
 const say = async (page, words) => { await expect(box(page)).toBeEnabled({ timeout: 15000 }); await box(page).fill(words); await box(page).press('Enter') }
 const shows = (page, words, timeout = 60000) => expect(said(page)).toContainText(words, { timeout })
 const inSight = (locator) => locator.evaluate((el) => {
@@ -132,23 +134,23 @@ for (const [view, use] of Object.entries(VIEWS)) test.describe(view, () => {
         await noNote(page, 'newsletter for my church')
         await clean(page)
       })
-      await step('Build it: a preview or designs to choose from', async () => {
+      await step('Build it: on the slate at once, or designs to choose from', async () => {
         await panel(page).locator('[data-start-talk-build]').click({ timeout: 8000 }).catch(() => {}) // (it goes on by itself after a while)
-        await expect(keepRow(page).or(page.locator('[data-design-use]')).first()).toBeVisible({ timeout: 180000 })
+        await expect(panel(page).locator('[data-landed="here"]').or(page.locator('[data-design-use]')).first()).toBeVisible({ timeout: 180000 })
         await page.waitForTimeout(3000)
         await clean(page)
       })
     }
-    await step('make it warmer, while it waits', async () => {
+    await step('make it warmer', async () => {
       await fresh(page)
       await say(page, 'make it warmer')
       await expect(said(page)).toContainText('make it warmer', { timeout: 15000 })
       await page.waitForTimeout(1500)
       await clean(page)
-      expect(await inSight(keepRow(page).or(page.locator('[data-design-use]')).first()), 'Keep in sight').toBe(true)
     })
-    await step('its answer is there', async () => {
+    await step('its answer is there, and waits for Keep', async () => {
       await expect(panel(page).locator('[data-wait-words]')).toHaveCount(0, { timeout: 180000 })
+      expect(await inSight(keepRow(page).or(page.locator('[data-design-use]')).first()), 'Keep in sight').toBe(true)
       await page.waitForTimeout(2500)
       await clean(page)
       expect(await panel(page).innerText()).not.toMatch(/could not|went wrong|not available/i)

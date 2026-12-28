@@ -130,7 +130,7 @@ test('#17 the conversation is anchored at its foot; the first turn and the libra
   // Restated (chat that flows, 2026-12-26): the first turn is a talk like any other, right over the box; only the library opens at its top.
   assert.doesNotMatch(native, /anchor=\{firstTurn/)
   assert.match(native, /<ConversationPanel anchor="top"/)
-  assert.match(native, /keptReply\(draft/)
+  assert.match(native, /keptReply\(d,/)
   assert.doesNotMatch(native, /'Added ' \+ draft\.title/)
   const workshop = ui('components/workshop/WorkshopConversation.jsx')
   assert.match(workshop, /<ConversationPanel anchor="top"/)

@@ -13,6 +13,9 @@ import { slateTarget, specProblem } from '../audit/action-specs.mjs'
 import { APPS } from '../mcp/slate-view.mjs'
 import { agentPolicyRefusal, isOutsideClient, policyProblem } from '../agent-policy/hooks.mjs'
 
+/** A save core that asks `fence(current)` of the slate as each save finds it, however often it is built again. */
+export const fencedCore = (core, fence) => ({ ...core, save: (request) => core.save({ ...request, build: (current) => { fence(current); return request.build(current) } }) })
+
 /** What a call with no token and nobody signed in is told: a program's words. A page says its own (ddp.mjs). */
 export const NO_CALLER = 'A valid Slatebox API token or sign-in is required.'
 
@@ -478,7 +481,7 @@ export function createRegistry({
     return withAuditContext({ principal: caller || null, actionId: id, recorded: [], pending: [] }, (context) => runAction(context, caller, id, rawInput, options))
   }
 
-  async function runAction(context, caller, id, rawInput = {}, { idempotencyKey, projectKey = null, inPage = false, file = null, ownPage = false, asSeen = false } = {}) {
+  async function runAction(context, caller, id, rawInput = {}, { idempotencyKey, projectKey = null, inPage = false, file = null, ownPage = false, asSeen = false, fence = null } = {}) {
     const action = byId.get(id)
     if (!action) throw problem(404, 'unknown_action', 'There is no such action.')
     const meta = {}
@@ -519,7 +522,8 @@ export function createRegistry({
       if (invalid)
         throw problem(400, 'invalid_request', invalid.message, { details: { field: invalid.path } })
       const key = readKey(action, mode, idempotencyKey)
-      const ctx = { action, deps, mode, now, idempotencyKey: key, projectKey, inPage, resource: null,
+      // fence(slate): asked of the slate in the very save (exec/landing.mjs); no caller from outside can hand one in
+      const ctx = { action, deps: fence ? { ...deps, saveCore: fencedCore(deps.saveCore, fence) } : deps, mode, now, idempotencyKey: key, projectKey, inPage, resource: null,
         // a file the person's own page sent beside the input, as bytes (diagram-import/road.mjs); nobody else can hand one in
         ...(inPage && file && { file }),
         // a page this server laid out itself, being kept (exec/conversation.mjs): no caller from outside can say so

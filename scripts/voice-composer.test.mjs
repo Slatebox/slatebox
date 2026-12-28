@@ -62,7 +62,7 @@ test('Ask Slatebox on a board slate: the same, with Keep, Move anyway and the dr
   const sent = workshop.slice(workshop.indexOf('async function submit('), workshop.indexOf('// Leaving a proposal that is still being prepared'))
   assert.ok(sent.length > 1000)
   assert.doesNotMatch(sent + run, /setRequest\(''\)/, 'what the person was typing stays in the box')
-  assert.match(workshop, /if \(proposal\.drawing\) \{[\s\S]{0,700}?return spokenDrawing\(proposal\.drawing\)\n/)
+  assert.match(workshop, /if \(proposal\.drawing\) \{[\s\S]{0,900}?return spokenDrawing\(proposal\.drawing\)\n/)
 })
 
 test('the interview: the mic on its message box; empty words begin, words answer, yes keeps the open chips, no skips them', () => {

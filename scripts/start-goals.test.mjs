@@ -230,7 +230,7 @@ test('the conversation wires it: the question is Slatebox\'s turn, the answer go
   // Restated (designs by talking, 2026-12-22): a change to a page of a design is the design's own words first, so nothing else is made of it.
   assert.match(view, /changed \? \{draw:changed\.send \|\| message\} : board\.library\?\.mode==='build' \? null : makeRequest\(message,\{empty\}\)/, 'never on a board builder slate')
   assert.match(view, /const via=revising \? revising\.via : files\?\.length \? methodsFor\(message,board\) : made \? 'canvasConversation' : methodsFor\(message,board\)/, 'the words a person typed choose the path')
-  assert.match(view, /if\(draft\.present\) remember\(\{id:'present-'\+draft\.id[^\n]*intent:'present\.create',params:draft\.present,typed:true/)
+  assert.match(view, /if\(d\.present\) remember\(\{id:'present-'\+d\.id[^\n]*intent:'present\.create',params:d\.present,typed:true/)
   assert.match(view, /present:\{brief:made\.brief,\.\.\.\(made\.style && \{style:made\.style\}\)/, 'its topic, and the style its words name')
   // Restated (chat that flows, 2026-12-26): a picture or a document comes by the paperclip, and what to make of it is asked in the talk
   // (chat-flow.test.mjs has the answers); an infographic only where on.

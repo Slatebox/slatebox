@@ -18,6 +18,7 @@
 // Chromium executable (else the installed Chrome).
 import { randomBytes } from 'node:crypto'
 import { expect, test } from '@playwright/test'
+import { onSlate } from './on-slate.mjs'
 import { askBox } from './ask-box.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
@@ -108,7 +109,7 @@ test('the bottom-left corner stacks cleanly: no overlap at any size, with Ask Sl
       await page.waitForTimeout(1500)
       await assertNoOverlap(page, `working-${i}`)
     }
-    await panel(page).getByRole('button', { name: 'Keep changes' }).click({ timeout: 120000 }).catch(() => {})
+    await onSlate(panel(page), { timeout: 120000 }).catch(() => {})
 
     for (const viewport of VIEWPORTS) {
       await page.setViewportSize(viewport)

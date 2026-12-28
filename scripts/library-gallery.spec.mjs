@@ -18,6 +18,7 @@
 // SLATEBOX_SHOTS names a folder for screenshots; SLATEBOX_CHROMIUM a Chromium executable.
 import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
+import { onSlate } from './on-slate.mjs'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { askBox } from './ask-box.mjs'
@@ -93,7 +94,7 @@ test.beforeAll(async ({ browser }) => {
   if (!(await panel.isVisible().catch(() => false))) await author.locator('[data-conversation-toggle]').first().click()
   await askBox(panel).fill('Add a launch plan')
   await askBox(panel).press('Enter')
-  await panel.getByRole('button', { name: 'Keep changes' }).click({ timeout: 90000 })
+  await onSlate(panel, { timeout: 90000 })
   await expect(author.locator('[data-node-id]').first()).toBeVisible({ timeout: 60000 })
   await author.waitForTimeout(1500)
   const slate = await publish({ kind: 'slate', shareId: canvasId(author), title: 'Friday launch checklist', summary: 'What to check before a release goes out' })

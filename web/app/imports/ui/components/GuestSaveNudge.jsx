@@ -18,6 +18,7 @@ import { useSaveYourWork } from './AccountMenu'
 import { reportPrompt, reportSaveCard, reportSaveConverted, reportSaveMethod } from './billing/report-prompt'
 import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 import { markTeammateKept } from '../../api/common/teammate-nudge.mjs'
+import { markOwnUse } from '../common/ownChange.mjs'
 import { startSocialSignIn } from '../../api/client/social-signin'
 import { useSocialProviders } from '../social/SocialSignIn'
 import { passkeysAvailable, saveAccountWithPasskey } from '../passkeys/passkeys'
@@ -96,6 +97,8 @@ export function markAgentKept(shareId) {
     write(agentKeptKey(shareId), today())
     window.dispatchEvent(new CustomEvent(AGENT_KEPT_EVENT, { detail: { shareId, at: Date.now() } }))
   } catch { /* never in the way of the Keep */ }
+  // their own step, member or guest: a Keep, or a second ask (useQuestionTurn.js)
+  finally { markOwnUse(shareId) }
 }
 
 /**

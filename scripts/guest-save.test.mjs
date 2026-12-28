@@ -517,7 +517,7 @@ test('one-click save: the card reuses the app\'s own sign-in, offers only what t
   // a share tried: the Share dialog closed on the guest's own slate
   const sharing = read('web/app/imports/ui/components/slate/SlateSharing.jsx')
   assert.match(sharing, /import \{ markShareAttempt \} from '\.\.\/GuestSaveNudge'/)
-  assert.match(sharing, /if \(ownSlate && ownSlate\.userId === Meteor\.userId\(\)\) markShareAttempt\(slate\?\.shareId\)/)
+  assert.match(sharing, /if \(!ownSlate \|\| ownSlate\.userId !== Meteor\.userId\(\)\) return\n\s*markShareAttempt\(slate\?\.shareId\)/)
   assert.match(nudge, /export function markShareAttempt\(shareId\) \{[\s\S]*?if \(!shareId \|\| Meteor\.user\(\)\?\.isAnonymous !== true\) return\n\s*window\.dispatchEvent\(new CustomEvent\(SHARE_ATTEMPT_EVENT/)
 })
 

@@ -7,6 +7,7 @@
 // It prints the guest's id ("guest: <id>") so the run's disposable guest can be removed afterwards.
 // SLATEBOX_CHROMIUM names a Chromium executable (else the installed Chrome).
 import { expect, test } from '@playwright/test'
+import { onSlate } from './on-slate.mjs'
 import { askBox } from './ask-box.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
@@ -40,7 +41,12 @@ test('a guest keeps a change from Ask Slatebox and is asked once to save their w
   const box = askBox(panel(page)).first()
   await box.fill('Add a launch plan')
   await box.press('Enter')
-  await panel(page).getByRole('button', { name: 'Keep changes' }).click({ timeout: 90000 })
+  // The first thing on an empty slate is on it at once: nothing they did yet, so nothing is asked for it.
+  expect(await onSlate(panel(page), { timeout: 90000 })).toBe('landed')
+  await page.waitForTimeout(3000)
+  await expect(page.locator('[data-guest-save-nudge="kept"]')).toHaveCount(0)
+  await box.fill('Add a card called Tell the team to Done')
+  await box.press('Enter')
 
   // Right after the Keep: the after-Keep nudge, with the meter's numbers on Cloud (or the plain line without a meter).
   const card = page.locator('[data-guest-save-nudge="kept"]')

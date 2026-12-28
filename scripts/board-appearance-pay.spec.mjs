@@ -15,6 +15,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
+import { onSlate } from './on-slate.mjs'
 import { askBox } from './ask-box.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3700'
@@ -66,8 +67,7 @@ test('a builder says how the board looks, with no AI call; Undo takes it back; a
   expect(await page.evaluate(() => Boolean(window.Meteor.settings.public.metered))).toBe(true)
   await openPanel(page)
   await panel(page).locator('[data-shape="columns"]').click()
-  await expect(panel(page).getByRole('button', { name: 'Keep changes' })).toBeVisible({ timeout: 60000 })
-  await panel(page).getByRole('button', { name: 'Keep changes' }).click()
+  await onSlate(panel(page))
   await expect(control(page, 'look:emphasis')).toHaveAttribute('aria-label', /Look: standard now/, { timeout: 60000 })
   const before = await strokeOf(page, 'column-lane-2')
 
@@ -127,7 +127,7 @@ test('a builder says how the board looks, with no AI call; Undo takes it back; a
   await page.waitForURL(/\/canvas\/[A-Za-z0-9]+$/, { timeout: 120000 })
   await openPanel(page)
   await say(page, 'Add an impact × effort board')
-  await panel(page).getByRole('button', { name: /^Keep/ }).first().click({ timeout: 60000 })
+  await onSlate(panel(page))
   await expect.poll(() => strokeOf(page, 'column-q-plan'), { timeout: 60000 }).not.toBeNull()
   const square = await strokeOf(page, 'column-q-plan')
   await shot(page, 'appearance-03b-impact-effort-before')

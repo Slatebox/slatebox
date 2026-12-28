@@ -76,7 +76,7 @@ test('an empty slate: the topic is drawn without the style, and the presentation
   }
   const page = readFileSync(new URL('../web/app/imports/ui/components/NativeCanvasConversation.jsx', import.meta.url), 'utf8')
   assert.match(page, /present:\{brief:made\.brief,\.\.\.\(made\.style && \{style:made\.style\}\)/)
-  assert.match(page, /intent:'present\.create',params:draft\.present,typed:true/)
+  assert.match(page, /intent:'present\.create',params:d\.present,typed:true/)
 })
 
 test('in other words: the closest style, and one sentence that says so', async () => {

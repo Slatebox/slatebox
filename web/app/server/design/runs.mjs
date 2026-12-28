@@ -190,6 +190,8 @@ export function createDesignRuns(deps) {
     stop: ({ id, userId }) => store.stop(id, userId),
     /** They took one of the designs side by side: 'finish' (it is being finished), 'made' (theirs as it is drawn) or null. */
     pick: ({ id, userId, n }) => store.pick(id, userId, n),
+    /** The words a run was asked for with, and the slate, or null. */
+    of: ({ id, userId }) => store.read(id, userId, { message: 1, boardId: 1 }),
     /** What a run was asked for, to make three more of: { message, label, boardId, design, ideas } or null. */
     async asked({ id, userId }) {
       const row = await store.read(id, userId, { message: 1, label: 1, boardId: 1, design: 1, takes: 1 })

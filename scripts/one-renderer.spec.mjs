@@ -15,6 +15,7 @@
 //   SLATEBOX_ORIGIN=http://127.0.0.1:7660 npx playwright test -c scripts/playwright.config.mjs one-renderer.spec.mjs
 // SLATEBOX_SHOTS names a folder for the screenshots; SLATEBOX_CHROMIUM a Chromium executable.
 import { expect, test } from '@playwright/test'
+import { ownNote } from './on-slate.mjs'
 import { deleteDisposableAccounts } from './spec-cleanup.mjs'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -181,6 +182,7 @@ for (const width of [1440, 390]) {
     if (!(await panel(page).count()) || !(await panel(page).isVisible())) await page.locator('[data-conversation-toggle]').first().click()
     await expect(panel(page)).toBeVisible()
     await page.waitForTimeout(1500)
+    await ownNote(page)
 
     // 1. A hiring plan: the preview is the plan itself, months, bars and runway, then kept exactly so.
     const hiring = await previewAndKeep(page, { message: 'Add a hiring plan', kind: 'hiring-plan', width })
@@ -266,6 +268,7 @@ for (const width of [1440, 390]) {
       if (!(await panel(page).count()) || !(await panel(page).isVisible())) await page.locator('[data-conversation-toggle]').first().click()
       await expect(panel(page)).toBeVisible()
       await page.waitForTimeout(1200)
+      await ownNote(page)
       const { draft, kept, scope, before, less } = await previewAndKeep(page, { message, kind: 'kinds/' + id, width })
       expect(draft.ids).toEqual(kept.ids)
       expect(draft.places).toEqual(kept.places)

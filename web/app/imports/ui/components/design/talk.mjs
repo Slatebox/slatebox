@@ -374,6 +374,9 @@ export function createDesignTalk(host) {
     if (waited) { extra = `${waited > 1 ? `The ${COUNTED[waited]} before are` : 'The one before is'} put away. Nothing of ${waited > 1 ? 'them' : 'it'} was on your slate.`; host.say(turn, `${extra} The new ones are on their way.`) }
     last = null
     const logo = /\blogo\b/i.test(answered.title ?? '')
+    // on an empty slate the one there is to have is on it at once: with nothing to choose from, there is nothing to ask
+    const lands = Boolean(host.empty?.())
+    let landing = null
     setChoice({ turn, source: 'run', id: answered.id, label: answered.title, phase: 'making', step: 'idea', items: [], chosen: null, message, yours: null, asked })
     const mine = host.watch({ call: host.call, shareId: host.shareId, id: answered.id, onState(now) {
       if (watch !== mine || !choice) return
@@ -389,7 +392,10 @@ export function createDesignTalk(host) {
       const phase = now.running && now.state !== 'choose' ? 'making' : 'choose'
       setChoice({ ...choice, phase, step: now.step, items })
       catchUp().catch(() => {})
-      if (items.length && phase === 'choose') host.say(turn, [extra, chooseWords(items), logo ? LOGO : ''].filter(Boolean).join(' '))
+      if (lands && !now.running && items.length === 1 && phase === 'choose') {
+        landing = keepRun(items[0], choice, { byItself: true })
+        landing.then(({ reply }) => host.say(turn, reply), (error) => host.say(turn, words(error)))
+      } else if (items.length && phase === 'choose') host.say(turn, [extra, chooseWords(items), logo ? LOGO : ''].filter(Boolean).join(' '))
       if (!now.running) watch = null
     } })
     watch = mine
@@ -403,6 +409,7 @@ export function createDesignTalk(host) {
       if (made) return made
       return { reply: designEndWords({ ...now, label: answered.title }), failed: !over }
     }
+    if (landing) return landing
     return { reply: choice?.phase === 'choose' ? [extra, chooseWords(choice.items), logo ? LOGO : ''].filter(Boolean).join(' ') : [extra, 'Here is the first. More are on their way.'].filter(Boolean).join(' '), attach: { type: 'design' } }
   }
   // ---- one drawing for the page ------------------------------------------------------------------------------------------
@@ -476,7 +483,7 @@ export function createDesignTalk(host) {
   }
 
   /** A design of a run, saved by the server as ordinary notes and drawn here as this person's own step. */
-  async function keepRun(item, { turn, id, label, others = [], then = null, message, asked: said_ = [], chosen = null }) {
+  async function keepRun(item, { turn, id, label, others = [], then = null, message, asked: said_ = [], chosen = null }, { byItself = false } = {}) {
     const asked = saidFor(said_, chosen ?? item.key), later = said_.filter(({ agent }) => agent)
     const before = new Set(readPages(host.nodes()).map((page) => page.id))
     leave()
@@ -485,7 +492,11 @@ export function createDesignTalk(host) {
     const shown = choice
     let page = null
     try {
-      await host.keep(id, item.n, label)
+      if (await host.keep(id, item.n, label, { byItself, turn }) === false) {
+        // somebody has something on the slate by now: it is theirs to take or leave, as ever
+        setChoice({ ...shown, phase: 'choose', step: null, chosen: null })
+        return { reply: chooseWords([item]), attach: { type: 'design' } }
+      }
       for (let i = 0; i < 120 && !page; i += 1) {
         page = readPages(host.nodes()).find((one) => !before.has(one.id)) ?? null
         if (!page) await wait(host.beatMs ? host.beatMs : 50)

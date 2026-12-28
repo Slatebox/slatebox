@@ -24,6 +24,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
+import { onSlate } from './on-slate.mjs'
 import { askBox } from './ask-box.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3630'
@@ -140,7 +141,7 @@ test('1. an author builds a smart component from scratch by chat, saves it in Tr
   await expect(panel(page).getByText('What should this board do?')).toBeVisible({ timeout: 30000 })
   await shot(page, '01-build-first-turn')
   await panel(page).locator('[data-shape="columns"]').click()
-  await panel(page).getByRole('button', { name: 'Keep changes' }).click({ timeout: 60000 })
+  await onSlate(panel(page))
   await expect(page.locator('g[data-rule-controls]')).toHaveCount(1, { timeout: 60000 })
   await say(page, 'Let Doing hold 2')
   await expect(panel(page).getByRole('button', { name: 'Keep changes' })).toBeVisible({ timeout: 60000 })
@@ -305,7 +306,7 @@ test('4. a slate goes through the queue, a presentation is public at once, and a
   await page.waitForURL(/\/canvas\/[A-Za-z0-9]+$/, { timeout: 120000 })
   await openPanel(page)
   await say(page, 'Add a launch plan')
-  await panel(page).getByRole('button', { name: 'Keep changes' }).click({ timeout: 90000 })
+  await onSlate(panel(page), { timeout: 90000 })
   await expect(page.locator('[data-node-id]').first()).toBeVisible({ timeout: 60000 })
   await page.waitForTimeout(1500)
   await page.locator('.sb-board-share').first().click()
@@ -404,7 +405,7 @@ test('5. with no AI, a described board gets a starter and the reason; someone wi
   await expect(bar(page)).toBeVisible({ timeout: 60000 })
   await openPanel(page)
   await panel(page).locator('[data-shape="columns"]').click()
-  await panel(page).getByRole('button', { name: 'Keep changes' }).click({ timeout: 60000 })
+  await onSlate(panel(page))
   await expect(page.locator('g[data-rule-controls]')).toHaveCount(1, { timeout: 60000 })
   await bar(page).getByRole('button', { name: /Submit/ }).click()
   const submit = page.locator('[data-build-sheet="submit"]')

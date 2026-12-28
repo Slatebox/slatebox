@@ -1,5 +1,7 @@
 import React, { Suspense, useEffect, useRef, useState } from 'react'
 import useWaitingPreview, { withPreview } from '../useWaitingPreview'
+import useLanded, { landNow, neverLands } from '../useLanded'
+import { landedOn, noNotes } from '../../../api/common/landed.mjs'
 import { createPortal } from 'react-dom'
 import PreviewBar, { previewBarReason } from './PreviewBar'
 import useDraftWait from '../useDraftWait'
@@ -7,6 +9,7 @@ import { DRAFT_WAIT_GAVE_WAY, PREVIEW_WAIT_STEPS, REDRAWING_WORDS, draftWaitWord
 import { moverName } from '../../../api/common/mover-name.mjs'
 import { undoWordsHere } from '../../../api/common/undo-redo-keys.mjs'
 import { Meteor } from 'meteor/meteor'
+import { Random } from 'meteor/random'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import IconButton from '@mui/material/IconButton'
@@ -124,13 +127,16 @@ const onNewSlate = say => { markOwnBrief(String(say).trim()); window.location.as
 
 // A slate that was a drawing before it gained its workshop has one conversation: the turns kept
 // while it was only a drawing come first.
-function loadHistory(key, drawingKey, keep) {
+// justMade: its board landed a moment ago (useLanded.jsx): what was said for it, on the panel before this one, comes after what is kept.
+function loadHistory(key, drawingKey, keep, { justMade = false } = {}) {
   try {
     const saved = JSON.parse(localStorage.getItem(key))
-    if (Array.isArray(saved)) return keep(saved.filter(turn => turn && ['user', 'assistant'].includes(turn.role) && typeof turn.content === 'string'))
+    if (Array.isArray(saved) && !justMade) return keep(saved.filter(turn => turn && ['user', 'assistant'].includes(turn.role) && typeof turn.content === 'string'))
     const drawn = JSON.parse(localStorage.getItem(drawingKey))
-    if (Array.isArray(drawn)) return keep(drawn.filter(turn => typeof turn?.message === 'string' && typeof turn?.reply === 'string')
-      .flatMap(turn => [...(turn.message ? [{ role: 'user', content: turn.message, ...(turn.quiet && { quiet: true }), ...(turn.files && { files: turn.files, ...(turn.shownFiles && { shownFiles: true }) }) }] : []), { role: 'assistant', content: turn.reply }]))
+    const rows = (Array.isArray(saved) ? saved : []).filter(turn => turn && ['user', 'assistant'].includes(turn.role) && typeof turn.content === 'string')
+    if (Array.isArray(drawn)) return keep([...rows, ...drawn.filter(turn => typeof turn?.message === 'string' && typeof turn?.reply === 'string' && !(turn.id && rows.some(row => row.id === turn.id)))
+      .flatMap(turn => [...(turn.message ? [{ role: 'user', content: turn.message, ...(turn.quiet && { quiet: true }), ...(turn.files && { files: turn.files, ...(turn.shownFiles && { shownFiles: true }) }) }] : []), { role: 'assistant', ...(turn.id && { id: turn.id }), content: turn.reply }])])
+    if (rows.length) return keep(rows)
   } catch { /* Local storage is optional. */ }
   return []
 }
@@ -157,7 +163,7 @@ function loadHistory(key, drawingKey, keep) {
 // (nobody talks with it then).
 const NO_NODES = () => ''
 export default function WorkshopConversation({ board: shown, boards: all, onChangeBoard, onKept, onKeeping = null, shareId, onClose, onPreview, onStay = null, readNodes, library = null, firstRun = null, creationBrief = null,
-  canvasBar = null, away = false, onOpen = null, selection: pressedOn = null, slateNow = null, readFrame = null }) {
+  canvasBar = null, away = false, onOpen = null, onCanvasKey = null, selection: pressedOn = null, slateNow = null, readFrame = null }) {
   const { useDesignTalk, besideBoard } = held.ask ?? NO_ASK
   // The talk this slate began with (its first words, what was asked, the plan): the beginning of this same conversation.
   const began = useBegan(shareId)
@@ -201,7 +207,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   // An agent's answer is heard as who was asked (agentHeard), never as Slatebox's own words.
   const spoken = turns => turns.map(turn => ({ role: turn.role, content: agentHeard(turn) })).filter(turn => turn.content?.trim()).slice(map ? -8 : -10)
   // A preview does not outlive the page: a turn still waiting for Keep when it was left was never kept.
-  const [history, setHistory] = useState(() => loadHistory(storageKey, 'slatebox:native-chat:' + Meteor.userId() + ':' + shareId, turns => keep(settlePreviewTurns(turns, 'discarded'))))
+  const [history, setHistory] = useState(() => loadHistory(storageKey, 'slatebox:native-chat:' + Meteor.userId() + ':' + shareId, turns => keep(settlePreviewTurns(turns, 'discarded')), { justMade: landedOn(shareId)?.kind === 'board' && landedOn(shareId).phase === 'coming' }))
   const [request, setRequest] = useState(() => takeAskDraft(shareId))
   // Feedback said here ("feedback: …", "I wish Slatebox could …") is answered with a card to send, never an agent call.
   const openFeedback = useSetAtom(feedbackOpenAtom)
@@ -315,11 +321,16 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   // Designs beside the board, as on a slate of plain notes: what is selected, what a sentence does to it, the cards under its
   // reply. A page is spoken about without being pressed only while the talk is about designs: else the board is.
   const talkingDesign = Boolean(history.findLast(turn => turn.role === 'assistant')?.design)
-  const design = useDesignTalk({ onAgent: message => askDesign(message, 'talk', content => ({ role: 'user', content }), 0, true), shareId, slateNow, readNodes, selection: pressedOn, readFrame, busy, onKeeping, onStay: () => onStay?.(), onKeep: kept => onKept?.(kept),
+  const design = useDesignTalk({ onAgent: message => askDesign(message, 'talk', content => ({ role: 'user', content }), 0, true), shareId, slateNow, readNodes, selection: pressedOn, readFrame, busy, onKeeping, onStay: () => onStay?.(), onKeep: kept => onKept?.(kept), onLanded: one => landed.put(one),
     nearby: talkingDesign && !board.focus && !board.selection,
     onTurn: (id, said) => setHistory(prev => keep(prev.map(turn => (turn.role === 'assistant' && turn.id === id ? { ...turn, retry: false, content: said.reply || turn.content, ...(said.attach?.type === 'design' && { design: true, routed: null }) } : turn)))) })
+  // What was made on an empty slate of theirs is on it at once (useLanded.jsx): a board, or the drawing asked for with the start page's boards.
+  const [landing, setLanding] = useState(null)
+  const landed = useLanded({ shareId, readNodes: readNodes ?? NO_NODES, board: boards[0] ?? null, step: onCanvasKey, busy: Boolean(busy || drawing || preview),
+    say: ({ turn }, content) => setHistory(prev => keep(prev.map(row => (row.role === 'assistant' && row.id === turn ? { ...row, content, retry: false } : row)))),
+    ask: ({ turn }) => { const at = history.findIndex(row => row.role === 'assistant' && row.id === turn), words = at > 0 ? history[at - 1] : null; return words?.role === 'user' ? submit(words.content, null, { anew: true, fresh: true, ...(words.quiet && { quiet: true }), ...(words.files?.some(file => file.id) && { files: words.files, ...(words.shownFiles && { shownFiles: true }) }) }) : undefined } })
   // A drawing proposal is drawn on the canvas while it waits for Keep or Discard.
-  useEffect(() => { onPreview?.(drawing?.canvas && drawingStale !== 'stale' ? { canvas: drawing.canvas } : design.canvas ? { canvas: design.canvas } : null) }, [drawing, drawingStale, design.canvas])
+  useEffect(() => { onPreview?.(landing ? { canvas: landing, landing: true } : drawing?.canvas && drawingStale !== 'stale' ? { canvas: drawing.canvas } : design.canvas ? { canvas: design.canvas } : null) }, [landing, drawing, drawingStale, design.canvas])
   useEffect(() => () => onPreview?.(null), [])
 
   useEffect(() => {
@@ -387,7 +398,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
     // Notes and steps for the slate are drawn through exec (canvasConversation.*); an interactive
     // route keeps its own methods (nativeCanvas.*).
     const via = revise ? revise.via : page || files?.length || nativeRequestKind(message) === 'draw' ? 'canvasConversation' : 'nativeCanvas'
-    const about = { ...(design.on && via === 'canvasConversation' && await seenHere({ page, does })), ...(files?.length && { files }), ...(revise && { revise: revise.id }) }
+    const about = { ...(!revise && !does && noNotes(readNodes?.()) && { lands: Random.id() }), ...(design.on && via === 'canvasConversation' && await seenHere({ page, does })), ...(files?.length && { files }), ...(revise && { revise: revise.id }) }
     const seen = Object.keys(about).length ? about : null
     let before
     try { before = readNodes?.() } catch { /* Checked again on Keep by the server. */ }
@@ -570,6 +581,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   }
   async function runWords(said, chosenId, more) {
     const { notFeedback = false, waits = 0, quiet = false, batch = null, fresh = false, press = false } = more
+    // going on with what landed is their word that it stays: what waited for that (the save card, Bring a teammate) may ask now
+    if (!more.anew) { if (['here', 'changed'].includes(landed.on?.phase)) markAgentKept(shareId); landed.over() }
     const waitsNow = fresh ? null : drawing ?? preview
     // The agent's own example (AgentStarters' auto run): its request is the agent's turn, never one the person typed.
     const byAgent = starterAsk.current?.text === said
@@ -733,6 +746,11 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       if (proposal.drawing) {
         // The preview is this turn's answer: its card stands in it. One it took the place of is named in its own turn.
         const id = 'turn-' + Date.now()
+        if (proposal.drawing.lands) {
+          const on = await land(proposal.drawing, { id, words: userTurn(said) })
+          if (on.said) return on.said
+          proposal = { ...proposal, drawing: on.waits }
+        }
         settleWaiting('changed')
         append(userTurn(said), { role: 'assistant', id, content: '', preview: true })
         const was = waitsNow === drawing ? drawing : null
@@ -852,6 +870,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   // Leaving a proposal that is still being prepared: its answer, when it comes, is dropped. gone: the one it was to change is discarded with it.
   function cancel({ gone = false } = {}) {
     asked.current++
+    neverLands(shareId)
     design.leave()
     draftWait.drop()
     running.current = false
@@ -943,6 +962,21 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
 
   // Keeping notes or steps for the slate saves them with its drawing. The page draws them as they were saved, in place, one
   // step its person can undo; what changed more than the drawing (an interactive route) opens the page again.
+  // Made for a slate with nothing on it but the boards of this very request: on it at once, with Undo under what is said of it.
+  async function land(made, { id, words }) {
+    if (!made.canvas?.workshop) setLanding(made.canvas ?? null)
+    try {
+      const { landed: on, waits } = await landNow({ shareId, draft: made, onKeeping })
+      if (!on) { landed.over(); return { waits: { ...waits, before: readNodes?.() } } }
+      const count = made.labels.length
+      const said = (made.drawing ? 'Added a drawing' : count === 1 ? 'Added a note' : 'Added ' + count + ' notes') + ' · ' + made.labels.join(', ')
+      append(words, { role: 'assistant', id, content: said })
+      landed.put({ turn: id, id: made.id, via: made.via, kind: 'drawing', reply: said })
+      onKept?.({ landed: true, id: made.id, ...(Array.isArray(on.revisions) && { revisions: on.revisions }), nativeConversationRevision: on.nativeConversationRevision })
+      onStay?.()
+      return { said: replyAnswer(said.replace(/ · /g, ': ')) }
+    } finally { setLanding(null) }
+  }
   async function keepDrawing() {
     if (running.current || !drawing || drawingStale || redrawing) return undefined
     running.current = true
@@ -1023,6 +1057,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
 
   function discardDrawing() {
     examplePreview(shareId, drawing.example, 'discarded')
+    neverLands(shareId)
     settleDrawing(PANE_WORDS.discarded)
     setDropped({ drawing })
     setDrawing(null)
@@ -1382,7 +1417,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
         if (turn.preview && drawing?.turn === turn.id) return <ChatTurn who="slatebox" key={index}>{card}</ChatTurn>
         return turn.role === 'user'
           ? yourWords(turn, index)
-          : <ChatTurn who={turn.agent ? 'agent' : 'slatebox'} agent={turn.agent ?? null} key={index} after={(turn.opens || turn.catalog || turn.feedback || turn.routed || turn.design || (last && (turn.retry || turn.signIn || (broughtHere && turn.content === PANE_WORDS.discarded))) || (last && (turn.adds || turn.boards || turn.choices || turn.answers || turn.either))) && <>
+          : <ChatTurn who={turn.agent ? 'agent' : 'slatebox'} agent={turn.agent ?? null} key={index} after={(landed.under(turn.id) || turn.opens || turn.catalog || turn.feedback || turn.routed || turn.design || (last && (turn.retry || turn.signIn || (broughtHere && turn.content === PANE_WORDS.discarded))) || (last && (turn.adds || turn.boards || turn.choices || turn.answers || turn.either))) && <>
             {turn.answers && last && <Answers inSight items={turn.answers.map(({ label, message }) => ({ label, disabled: busy, onClick: () => send(message) }))} />}
             {turn.either && last && waits && <Answers label="Which first" inSight items={[
               { label: PANE_WORDS.keepAnd(turn.either.next), disabled: blocked || stale || drawingStale || redrawing, onClick: keepShown },
@@ -1390,6 +1425,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
               { label: PANE_WORDS.stay, disabled: busy, onClick: stayWith }]} />}
             {/* A reply about a design: the ones to choose from, or Undo and the way back to the others. */}
             {turn.design && design.under(turn.id)}
+            {landed.under(turn.id, { own: Boolean(turn.design) })}
             {last && broughtHere && turn.content === PANE_WORDS.discarded && !turn.preview && <Button {...buttonsInSight()} size="small" data-bring-back="" sx={{ textTransform: 'none' }} onClick={() => bringBack()}>{PANE_WORDS.bringBack}</Button>}
             {last && turn.retry && !busy && <Button {...buttonsInSight()} size="small" variant="outlined" data-turn-next="retry" sx={{ textTransform: 'none' }} onClick={retry}>Try again</Button>}
             {last && turn.signIn && <Box {...buttonsInSight()}><SignInToAsk shareId={shareId} words={request.trim() || (history.findLast(row => row.role === 'user')?.content ?? '')} /></Box>}

@@ -42,6 +42,7 @@ import { Permissions, SlateAccess, Slates } from '../../../api/common/models'
 import { sharedLink, shownVisibility } from '../../../api/common/shared-link.mjs'
 import PublishStatus from '../library/PublishStatus'
 import { markShareAttempt } from '../GuestSaveNudge'
+import { markOwnUse } from '../../common/ownChange.mjs'
 import { publishKindFor } from '../library/libraryCopy.mjs'
 import { libraryInfographicsHere } from '../../../api/common/infographics/flag.mjs'
 import LinkProtection from './LinkProtection'
@@ -324,7 +325,9 @@ export default function SlateSharing({ slate }) {
     if (openShareDialog) { shareWasOpen.current = true; return }
     if (!shareWasOpen.current) return
     shareWasOpen.current = false
-    if (ownSlate && ownSlate.userId === Meteor.userId()) markShareAttempt(slate?.shareId)
+    if (!ownSlate || ownSlate.userId !== Meteor.userId()) return
+    markShareAttempt(slate?.shareId)
+    markOwnUse(slate?.shareId)
   }, [openShareDialog])
 
   // "Run it with your team" (team-start.mjs): a copy opened from slatebox.com's team link (?team=1) opens with Share at

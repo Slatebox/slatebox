@@ -11,6 +11,7 @@
 // prompt is asserted instead. SLATEBOX_SHOTS is a folder for screenshots.
 import { execFileSync } from 'node:child_process'
 import { expect, test } from '@playwright/test'
+import { onSlate } from './on-slate.mjs'
 import { studioOn } from './start-door.mjs'
 import { askBox } from './ask-box.mjs'
 
@@ -115,9 +116,8 @@ for (const size of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'phon
 
     // 1. The Columns shape: a plain chat message, previewed, then kept.
     await panel(page).locator('[data-shape="columns"]').click()
-    await expect(panel(page).getByRole('button', { name: 'Keep changes' })).toBeVisible({ timeout: 60000 })
-    await shot(page, `${size.name}-02-columns-preview`)
-    await keep(page)
+    await onSlate(panel(page))
+    await shot(page, `${size.name}-02-columns`)
     await expect(page.locator('g[aria-label^="Doing"]').first()).toBeVisible({ timeout: 60000 })
 
     // 2. The board's rule controls are drawn on it (native shapes in the canvas's SVG, never HTML).
@@ -206,7 +206,7 @@ for (const size of [{ name: 'desktop', width: 1440, height: 900 }, { name: 'phon
     await expect(yours).toContainText('Doing then done ' + size.name, { timeout: 30000 })
     await shot(page, `${size.name}-07-yours`)
     await yours.getByRole('button', { name: 'Add Doing then done ' + size.name }).click()
-    await panel(page).getByRole('button', { name: 'Keep', exact: true }).click({ timeout: 30000 })
+    await onSlate(panel(page), { timeout: 30000 })
     // The board is drawn on this slate (the conversation then becomes the board's own).
     await expect(page.locator('g[aria-label^="Doing"]').first()).toBeVisible({ timeout: 60000 })
     await shot(page, `${size.name}-08-added`)

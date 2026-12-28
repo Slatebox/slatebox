@@ -21,6 +21,9 @@ import { createMeteorExec } from '../exec/meteor'
 import { canRevise, onePlan, waitingOf } from '../exec/waiting.mjs'
 import { WAITS_MS } from '../exec/held.mjs'
 import { held } from '../exec/held-meteor'
+import { emptyForThem, isRequestName, landedBefore, landsAlone, refusedAsFull, solePlan, stillEmpty } from '../exec/landing.mjs'
+import { arrivals, landing } from '../exec/landing-meteor'
+import { growthStep } from '../growth/meteor.js'
 import { aiQualifies, boardDigest as digest, createCanvasConversation, sessionAuthorization, sessionPrincipal, TurnRefused } from '../exec/conversation.mjs'
 import { ChatUnavailable } from './ai/exec-chat.mjs'
 import { abortWords } from './ai/abort-words.mjs'
@@ -239,7 +242,7 @@ async function canDraw(userId) {
 }
 
 // The picture drawn and previewed: what the page shows, and what Keep, another take and a change go on from.
-async function drawnPreview(call, { shareId, board, base, id, principal, message, wanted }) {
+async function drawnPreview(call, { shareId, board, base, id, principal, message, wanted, still }) {
   const user = await Meteor.userAsync()
   if (!user || user.isAnonymous) throw new Meteor.Error('guest', GUEST_AGENT_REASON)
   const off = await surfaceOffFor({ feature: 'shape', userId: call.userId })
@@ -251,7 +254,7 @@ async function drawnPreview(call, { shareId, board, base, id, principal, message
   const drawn = await drawFor(user, wanted, again, asked)
   call.connection.slateboxLastDrawing = { uid: call.userId, message, asked: asked + 1 }
   const { writes, execId, ...shown } = await conversation.previewDrawing({ principal, shareId, board, message, id, drawn })
-  if (digest(await resolve(shareId, call.userId)) !== base) throw changed()
+  if (!await still(writes)) throw changed()
   held.hold(call.connection, KEY, { id, uid: call.userId, boardId: board._id, base, writes, execId, message, drawn, wanted, asked: asked + 1, picked: shown.drawing.picked,
     workshopOrigin: unrecordedWorkshopOrigin(board) })
   return shown
@@ -480,16 +483,154 @@ async function revised(call, { board, shareId, message, history, selection, view
   }
 }
 
+// What a Keep answered, when it was this one that is on the slate last: { revisions, nativeConversationRevision }, true, or null.
+const keptBefore = (board, id, userId) => {
+  const last = board.lastNativeCanvasProposal
+  if (last?.id !== id || last.uid !== userId) return null
+  return Array.isArray(last.revisions) ? { revisions: last.revisions, nativeConversationRevision: board.nativeConversationRevision ?? 0 } : true
+}
+
+// What a person kept, or what lands by itself (fence: what must still hold of the slate then), saved on the slate.
+async function put(call, { shareId, board, id, p, design = null, fence = null }) {
+  const principal = sessionPrincipal(call.userId, call.connection.id)
+  let saved
+  try {
+    saved = await conversation.keep({ principal, writes: p.writes, execId: p.execId, ownPage: Boolean(design), asSeen: !design, mayOpen: p.mayOpen, fence })
+  } catch (error) {
+    // The same Keep a moment ago is still saving: it stays the one that counts.
+    if (design && error?.code === 'request_in_progress') throw new Meteor.Error('busy', DESIGN_LANDING)
+    // On the slate all the same: an earlier Keep saved it and its answer was lost (another connection's key is another
+    // one), or this one did and failed after. It is theirs, once, and never saved a second time.
+    if (design && holds(await resolve(shareId, call.userId), design.pageId)) saved = []
+    else if (design) await designRuns.unkeep({ id, userId: call.userId, take: design.take }).catch(() => {})
+    if (!saved && fence && refusedAsFull(error)) throw Object.assign(changed(), { details: { notEmpty: true } })
+    // The board moved on since the preview (a note it names is gone, or it changed under the save).
+    if (!saved) {
+      if (error?.status >= 400 && error.status < 500 && !['rate_limited', 'forbidden', 'not_found'].includes(error.code)) throw digest(await resolve(shareId, call.userId)) === p.base ? refusedKeep() : changed()
+      throw fail(error)
+    }
+  }
+  // The conversation changed this drawing: the same mark nativeCanvas.keep sets, which reopens
+  // the conversation after the reload and refuses an older tab's autosave over the kept change.
+  // A Keep that changed the drawing alone also says which runs its notes were saved in, with the conversation revision it
+  // makes: the other open pages draw those runs, and are then up to date instead of asking for a reload.
+  const slates = Slates.rawCollection()
+  const creative = await slates.findOne({ _id: board._id }, { projection: { 'creative.revision': 1 } })
+  const edits = saved.filter(({ method }) => !String(method).startsWith('presence.'))
+  const drawingOnly = edits.length > 0 && edits.every(({ method, body }) => method === 'slates.applyOperations' && !body?.boardId && !body?.workshop) &&
+    (creative?.creative?.revision ?? null) === (board.creative?.revision ?? null)
+  const revisions = edits.map(({ body }) => body?.revision).filter(Number.isInteger)
+  if (!p.kept) {
+    const mark = (query, more) => slates.updateOne({ _id: board._id, ...query }, {
+      $inc: { nativeConversationRevision: 1 }, $set: { lastNativeCanvasProposal: { id, uid: call.userId, ...(p.ask && { ask: p.ask }), ...more } },
+    })
+    const told = drawingOnly && revisions.length === edits.length &&
+      await mark({ nativeConversationRevision: board.nativeConversationRevision ?? null }, { at: (board.nativeConversationRevision ?? 0) + 1, revisions })
+    // (someone kept something else in between: only the mark)
+    if (!told?.matchedCount) await mark({})
+  }
+  if (design) await designRuns.saved({ id, userId: call.userId, take: design.take })
+  p.kept = true
+  // what is on the slate is the person's to use again, on any slate (drawings.list)
+  if (p.drawn?.design && p.picked) {
+    const user = await Meteor.users.findOneAsync({ _id: call.userId }, { fields: { orgId: 1 } })
+    await deps.shapes.keepDrawing({ userId: call.userId, teamId: user?.orgId ?? null }, p.picked).catch(() => {})
+  }
+  // A workshop drawn beside new notes stays where it was: its place, as it was drawn at the
+  // preview, is recorded once the notes are saved.
+  if (p.workshopOrigin) await recordWorkshopOrigin(board, p.workshopOrigin, call.userId).catch(() => {})
+  await inApp.store.writeRun({
+    _id: Random.id() + '-keep', subject: principal.tokenId, userId: call.userId, tokenId: principal.tokenId,
+    tokenName: principal.tokenName, surface: 'app', intent: String(p.message).slice(0, 200), codeSha256: null,
+    mode: 'save', keptFrom: p.execId, status: 'completed',
+    calls: saved.map(({ n, method, status, replayed }) => ({ n, method, mode: 'save', ok: true, status, ...(replayed && { replayed }) })),
+    counters: { calls: saved.length }, startedAt: new Date(), endedAt: new Date(),
+  }).catch(() => {})
+  if (board.userId !== call.userId) await rememberInvitedEdit(call.userId, board, shareId).catch(() => {})
+  // The page that kept it draws the kept change itself, as one step its person can undo, instead of
+  // reloading (which lost their undo history): the revisions its saves were stored at name the runs
+  // it draws as its own (SlateOperationListener), and the conversation revision fences its autosave.
+  // Only for a Keep that changed the drawing alone: one that added a board (add_component, a workshop edit)
+  // opens it the way it always has.
+  if (!drawingOnly) return true
+  const stored = await slates.findOne({ _id: board._id }, { projection: { nativeConversationRevision: 1 } })
+  return { revisions, nativeConversationRevision: stored?.nativeConversationRevision ?? 0 }
+}
+
+// What was made for an empty slate, put on it, once: by its page, or by itself when that page is gone. → { landed } or { waits }
+function landed(call, { shareId, board, id, p }) {
+  p.lands = false
+  p.landing ??= land(call, { shareId, board, id, p }).finally(() => { p.landing = null })
+  return p.landing
+}
+async function land(call, { shareId, board, id, p }) {
+  const about = { message: p.message }
+  if (p.left) return waitsNow(call, { shareId, p })
+  if (p.drawing) throw new Meteor.Error('busy', 'The next drawing is still being made. Keep the one you want when it is done.')
+  if (!p.alone || p.drawn?.candidates?.length > 1 || !await landing.may(board, call.userId, about)) return waitsNow(call, { shareId, p })
+  try {
+    const answer = await put(call, { shareId, board, id, p, fence: stillEmpty(call.userId, about, p) })
+    growthStep(call.userId, 'made', p.drawn ? 'picture' : 'drawing')
+    return { landed: answer }
+  } catch (error) {
+    if (error?.details?.notEmpty) return waitsNow(call, { shareId, p })
+    throw error
+  }
+}
+
+// Somebody put something on the slate meanwhile: the same, clear of what is there, waiting for Keep or Discard.
+async function waitsNow(call, { shareId, p }) {
+  const board = await resolve(shareId, call.userId), principal = sessionPrincipal(call.userId, call.connection.id), plan = solePlan(p.writes)
+  if (!plan) throw changed()
+  try {
+    const { writes, execId, ...shown } = await (p.drawn
+      ? conversation.previewDrawing({ principal, shareId, board, message: p.message, id: p.id, drawn: p.drawn, candidateId: p.picked })
+      : conversation.previewPlan({ principal, shareId, board, message: p.message, id: p.id, plan }))
+    held.hold(call.connection, KEY, { ...p, landing: null, base: digest(board), writes, execId, workshopOrigin: unrecordedWorkshopOrigin(board) })
+    return { waits: held.sealed(call.connection, KEY, { ...shown, ...await presented(shareId, call.userId) }) }
+  } catch (error) {
+    throw fail(error)
+  }
+}
+
+// `view.lands`: the page puts what is made for an empty slate of theirs on it at once (canvasConversation.land). The answer says
+// `lands` when it may; when the page went away meanwhile, it is on the slate all the same. Its value is the request's own name.
+const landsWhenEmpty = (preview) => async function previewOrLand(shareId, message, history, selection, view) {
+  const asked = [shareId, message, history, selection, view]
+  if (!isRequestName(view?.lands) || view.revise || typeof message !== 'string') {
+    if (this.userId) arrivals.leave({ userId: this.userId, shareId })
+    return preview.apply(this, asked)
+  }
+  // (Stop has to be heard while the agent still answers: canvasConversation.leave)
+  this.unblock()
+  const call = { userId: this.userId, connection: this.connection }, name = view.lands
+  const comes = (p) => arrivals.whenGone(call.connection, p, async () => landed(call, { shareId, board: await resolve(shareId, call.userId), id: p.id, p }))
+  const { shown, p, again } = await arrivals.once({ userId: call.userId, shareId, name }, async (left) => {
+    const board = await resolve(shareId, call.userId), there = landedBefore(board, call.userId, name)
+    if (there) return { shown: there, p: null }
+    const may = await landing.may(board, call.userId, { message })
+    const answer = await preview.apply(this, may ? [...asked, true] : asked)
+    const made = may && !answer.reply && call.connection[KEY]?.id === answer.id ? call.connection[KEY] : null
+    if (!made || !landsAlone(answer, made.writes, shareId) || left()) return { shown: answer, p: null }
+    Object.assign(made, { lands: true, alone: true, ask: name })
+    comes(made)
+    return { shown: { ...answer, lands: true }, p: made }
+  })
+  if (again && p) { call.connection[KEY] = p; if (p.lands) comes(p) }
+  return shown
+}
+
 Meteor.methods({
   // `selection` is what is selected on the canvas (a workshop's card or lane, a line, or plain notes
   // by id: chat-selection.mjs), given to the model as context. `view`: { narrow: true } from a phone-wide screen, so
   // the drawing keeps to its width (exec-chat.mjs NARROW_SCREEN); pageId: the page of a design in view; revise: the id of the
   // preview these words are about; files: the ids of the files attached to this message (server/chat-files).
-  'canvasConversation.preview': held.sealing(KEY, async function preview(shareId, message, history = [], selection = null, view = null) {
+  // lands: the server's own word (landing), never the page's.
+  'canvasConversation.preview': held.sealing(KEY, landsWhenEmpty(async function preview(shareId, message, history = [], selection = null, view = null, lands = false) {
     if (typeof message !== 'string' || !message.trim() || !fitsWords(message, MESSAGE_MAX)) throw new Meteor.Error('invalid-turn', `Write a request of up to ${WORDS_SAID} characters.`)
     if (!Array.isArray(history) || history.length > 6 || history.some(turn => !turn || typeof turn.message !== 'string' || !fitsWords(turn.message, MESSAGE_MAX) || typeof turn.reply !== 'string' || turn.reply.length > 4000)) throw new Meteor.Error('invalid-turn', 'Reload the conversation and try again.')
     if (!validSelection(selection)) throw new Meteor.Error('invalid-turn', 'Reload the conversation and try again.')
-    if (view !== null && (typeof view !== 'object' || Array.isArray(view) || Object.keys(view).some(key => !['narrow', 'pageId', 'choose', 'does', 'revise', 'files'].includes(key)) || !(view.revise === undefined || /^[A-Za-z0-9]{17}$/.test(view.revise)) || ![true, undefined].includes(view.choose) || (view.does !== undefined && !actionOf(view.does)) || !['boolean', 'undefined'].includes(typeof view.narrow) || (view.pageId !== undefined && (typeof view.pageId !== 'string' || !view.pageId || view.pageId.length > 200)))) throw new Meteor.Error('invalid-turn', 'Reload the conversation and try again.')
+    if (view !== null && (typeof view !== 'object' || Array.isArray(view) || Object.keys(view).some(key => !['narrow', 'pageId', 'choose', 'does', 'revise', 'files', 'lands'].includes(key)) || !(view.lands === undefined || isRequestName(view.lands)) || !(view.revise === undefined || /^[A-Za-z0-9]{17}$/.test(view.revise)) || ![true, undefined].includes(view.choose) || (view.does !== undefined && !actionOf(view.does)) || !['boolean', 'undefined'].includes(typeof view.narrow) || (view.pageId !== undefined && (typeof view.pageId !== 'string' || !view.pageId || view.pageId.length > 200)))) throw new Meteor.Error('invalid-turn', 'Reload the conversation and try again.')
     // the design the start conversation planned is drawn whatever its words are about ("a flyer: play Peter Pan"); what a
     // person writes here is read as any request, and the agent's answer says whether it makes a design
     const board = await resolve(shareId, this.userId)
@@ -506,6 +647,8 @@ Meteor.methods({
     const problem = design || does || attached ? null : noteRequestProblem(message)
     if (problem) throw new Meteor.Error('invalid-turn', problem)
     const base = digest(board), id = Random.id()
+    // the slate is as it was asked about, or what is made can be put on it as it is now (canvasConversation.land)
+    const still = async (writes) => { const now = await resolve(shareId, this.userId); return digest(now) === base || (lands && (Boolean(solePlan(writes)) || emptyForThem(now, this.userId, { message }))) }
     const principal = sessionPrincipal(this.userId, this.connection.id)
     const { canGenerate } = await Meteor.callAsync('workshops.account')
     if (design && !canGenerate) throw new Meteor.Error(...refusalErrorArgs(await noAgentHere()))
@@ -516,7 +659,7 @@ Meteor.methods({
       if (placed?.reply) return placed.reply
       if (placed) {
         const { writes, execId, ...shown } = placed.preview
-        if (digest(await resolve(shareId, this.userId)) !== base) throw changed()
+        if (!await still(writes)) throw changed()
         held.hold(this.connection, KEY, { id, uid: this.userId, boardId: board._id, base, writes, execId, message, workshopOrigin: unrecordedWorkshopOrigin(board) })
         return shown
       }
@@ -557,7 +700,7 @@ Meteor.methods({
     }
     if (wanted && canGenerate) {
       try {
-        return await drawnPreview(this, { shareId, board, base, id, principal, message, wanted })
+        return await drawnPreview(this, { shareId, board, base, id, principal, message, wanted, still })
       } catch (error) {
         throw fail(error)
       }
@@ -611,13 +754,13 @@ Meteor.methods({
             picture: picture && !does, actions: useAI && designHere() ? createDesignActions({ board, pageId: view?.pageId, selection, does }) : null })
           chosen = answer.picture === true
           // (the slate moved on meanwhile: what was made for it is not shown, and not counted)
-          if (useAI && !chosen && !answer.reply && !answer.action && digest(await resolve(shareId, this.userId)) !== base) throw changed()
+          if (useAI && !chosen && !answer.reply && !answer.action && !await still(answer.writes)) throw changed()
           // a picture search in words the agent chose is one nobody typed (outside-search.mjs unasked)
           const looksFor = picturesFor(answer.action), refusal = looksFor && !typedBy(message, looksFor) ? await agentPicturesRefusal({ userId: this.userId, shareId }) : null
           if (refusal) { markNothingMade(); return heldReply(id, refusal) }
           if (useAI && (answer.nothing || (answer.action && comesToNothing(answer.action, board.nodes)))) markNothingMade()
           // the agent said it is a picture: drawn inside this same request, so the person's ask is counted once
-          return chosen ? await drawnPreview(this, { shareId, board, base, id, principal, message, wanted: drawingTurn(board, message, null, view, true) }) : answer
+          return chosen ? await drawnPreview(this, { shareId, board, base, id, principal, message, wanted: drawingTurn(board, message, null, view, true), still }) : answer
         } catch (error) {
           // The agent could not turn the ask into a change (no draft, or one the check refused even after its
           // repair): the person got nothing, so the ask does not use one of their free requests (what it cost still
@@ -633,7 +776,7 @@ Meteor.methods({
       const result = useAI ? await runAIAction(CANVAS_ASK_METER, turn) : await turn()
       if (result.drawing) return result
       if (result.action) return { id, mode: 'draw', format: 'design-action', provider: 'ai', action: result.action, ...told(files), labels: [], links: 0, changes: [], removed: [], warnings: [], calls: [] }
-      if (digest(await resolve(shareId, this.userId)) !== base) throw changed()
+      if (!result.reply && !await still(result.writes)) throw changed()
       if (result.reply) return { id, mode: 'draw', format: 'drawing', provider: 'ai', reply: result.reply, ...told(files), labels: [], links: 0, warnings: [], calls: [] }
       // a picture of theirs that it puts on the slate becomes an upload of theirs, at the address the agent was given
       if (files) await files.settle(result.writes)
@@ -650,7 +793,7 @@ Meteor.methods({
     } catch (error) {
       throw fail(error, { builder: board.library?.mode === 'build', design: design?.[0] ?? null })
     }
-  }),
+  })),
 
   // Another of a drawing's candidates, in place of the one previewed: no agent is asked again.
   'canvasConversation.pickDrawing': held.sealing(KEY, async function pickDrawing(shareId, id, candidateId) {
@@ -690,6 +833,14 @@ Meteor.methods({
     if (!held.bring(this.connection, KEY, seal, { uid: this.userId, boardId: board._id })) return false
     const p = this.connection[KEY]
     return board.lastNativeCanvasProposal?.id === p.id ? 'kept' : digest(board) === p.base ? 'here' : 'stale'
+  },
+
+  // Stop, and Discard: what they asked for on this slate, there or as a board (nativeCanvas), does not come by itself when their page
+  // is closed (arrivals). What is on the slate already stays: that has its own Undo.
+  'canvasConversation.leave'(shareId) {
+    if (!this.userId || typeof shareId !== 'string' || shareId.length > 200) throw new Meteor.Error('unavailable')
+    arrivals.leave({ userId: this.userId, shareId })
+    return true
   },
 
   // One step back from the last change to the preview (revised, above): no request is spent.
@@ -756,75 +907,42 @@ Meteor.methods({
     const design = await designRuns.kept({ id, userId: this.userId, board, shareId, n, fresh: () => resolve(shareId, this.userId) })
     const p = design ?? held.find(this.connection, KEY, id)
     // kept already, and the answer never came (the connection was lost on the way): it is on the slate once, and this says so
-    const last = board.lastNativeCanvasProposal
-    if (!design && !p?.kept && last?.id === id && last.uid === this.userId) return Array.isArray(last.revisions) ? { revisions: last.revisions, nativeConversationRevision: board.nativeConversationRevision ?? 0 } : true
+    const before = !design && !p?.kept ? keptBefore(board, id, this.userId) : null
+    if (before) return before
     if (!p) throw gone()
     if (p.id !== id || p.uid !== this.userId || p.boardId !== board._id) throw changed()
     // Another take or a change is on its way and already paid for: keeping now would leave it nowhere to go.
     if (p.drawing) throw new Meteor.Error('busy', 'The next drawing is still being made. Keep the one you want when it is done.')
     // A second Keep of the same preview replays the saved writes instead of saving again.
     if (!design && !p.kept && digest(board) !== p.base) throw changed()
-    const principal = sessionPrincipal(this.userId, this.connection.id)
-    let saved
+    return put(this, { shareId, board, id, p, design })
+  },
+
+  /**
+   * What was just made for an empty slate of theirs, on it: no Keep, one Undo. n: a design's version on their screen.
+   * → { landed: what .keep answers }, or { waits } when something is on the slate by now: then it waits for Keep or Discard like any
+   * other. waits: what is shown of it on the slate as it is now; {} for a design, whose page is drawn as it was.
+   */
+  async 'canvasConversation.land'(shareId, id, n = null) {
+    const board = await resolve(shareId, this.userId)
+    if (typeof id !== 'string' || !/^[A-Za-z0-9]{17}$/.test(id)) throw changed()
+    const before = keptBefore(board, id, this.userId)
+    if (before) return { landed: before }
+    const p = held.find(this.connection, KEY, id) ?? arrivals.find(this.userId, id)
+    if (p && (p.uid !== this.userId || p.boardId !== board._id)) throw changed()
+    if (p) return landed(this, { shareId, board, id, p })
+    const asked = await designRuns.of({ id, userId: this.userId })
+    if (!asked || asked.boardId !== board._id) throw gone()
+    if (!await landing.may(board, this.userId, { message: asked.message })) return { waits: {} }
+    const design = await designRuns.kept({ id, userId: this.userId, board, shareId, n, fresh: () => resolve(shareId, this.userId) })
+    if (!design) throw gone()
     try {
-      saved = await conversation.keep({ principal, writes: p.writes, execId: p.execId, ownPage: Boolean(design), asSeen: !design, mayOpen: p.mayOpen })
+      const answer = await put(this, { shareId, board, id, p: design, design, fence: stillEmpty(this.userId, { message: asked.message }) })
+      growthStep(this.userId, 'made', 'design')
+      return { landed: answer }
     } catch (error) {
-      // The same Keep a moment ago is still saving: it stays the one that counts.
-      if (design && error?.code === 'request_in_progress') throw new Meteor.Error('busy', DESIGN_LANDING)
-      // On the slate all the same: an earlier Keep saved it and its answer was lost (another connection's key is another
-      // one), or this one did and failed after. It is theirs, once, and never saved a second time.
-      if (design && holds(await resolve(shareId, this.userId), design.pageId)) saved = []
-      else if (design) await designRuns.unkeep({ id, userId: this.userId, take: design.take }).catch(() => {})
-      // The board moved on since the preview (a note it names is gone, or it changed under the save).
-      if (!saved) {
-        if (error?.status >= 400 && error.status < 500 && !['rate_limited', 'forbidden', 'not_found'].includes(error.code)) throw digest(await resolve(shareId, this.userId)) === p.base ? refusedKeep() : changed()
-        throw fail(error)
-      }
+      if (error?.details?.notEmpty) return { waits: {} }
+      throw error
     }
-    // The conversation changed this drawing: the same mark nativeCanvas.keep sets, which reopens
-    // the conversation after the reload and refuses an older tab's autosave over the kept change.
-    // A Keep that changed the drawing alone also says which runs its notes were saved in, with the conversation revision it
-    // makes: the other open pages draw those runs, and are then up to date instead of asking for a reload.
-    const slates = Slates.rawCollection()
-    const creative = await slates.findOne({ _id: board._id }, { projection: { 'creative.revision': 1 } })
-    const edits = saved.filter(({ method }) => !String(method).startsWith('presence.'))
-    const drawingOnly = edits.length > 0 && edits.every(({ method, body }) => method === 'slates.applyOperations' && !body?.boardId && !body?.workshop) &&
-      (creative?.creative?.revision ?? null) === (board.creative?.revision ?? null)
-    const revisions = edits.map(({ body }) => body?.revision).filter(Number.isInteger)
-    if (!p.kept) {
-      const mark = (query, more) => slates.updateOne({ _id: board._id, ...query }, {
-        $inc: { nativeConversationRevision: 1 }, $set: { lastNativeCanvasProposal: { id, uid: this.userId, ...more } },
-      })
-      const told = drawingOnly && revisions.length === edits.length &&
-        await mark({ nativeConversationRevision: board.nativeConversationRevision ?? null }, { at: (board.nativeConversationRevision ?? 0) + 1, revisions })
-      // (someone kept something else in between: only the mark)
-      if (!told?.matchedCount) await mark({})
-    }
-    if (design) await designRuns.saved({ id, userId: this.userId, take: design.take })
-    p.kept = true
-    // what is on the slate is the person's to use again, on any slate (drawings.list)
-    if (p.drawn?.design && p.picked) {
-      const user = await Meteor.userAsync()
-      await deps.shapes.keepDrawing({ userId: this.userId, teamId: user?.orgId ?? null }, p.picked).catch(() => {})
-    }
-    // A workshop drawn beside new notes stays where it was: its place, as it was drawn at the
-    // preview, is recorded once the notes are saved.
-    if (p.workshopOrigin) await recordWorkshopOrigin(board, p.workshopOrigin, this.userId).catch(() => {})
-    await inApp.store.writeRun({
-      _id: Random.id() + '-keep', subject: principal.tokenId, userId: this.userId, tokenId: principal.tokenId,
-      tokenName: principal.tokenName, surface: 'app', intent: String(p.message).slice(0, 200), codeSha256: null,
-      mode: 'save', keptFrom: p.execId, status: 'completed',
-      calls: saved.map(({ n, method, status, replayed }) => ({ n, method, mode: 'save', ok: true, status, ...(replayed && { replayed }) })),
-      counters: { calls: saved.length }, startedAt: new Date(), endedAt: new Date(),
-    }).catch(() => {})
-    if (board.userId !== this.userId) await rememberInvitedEdit(this.userId, board, shareId).catch(() => {})
-    // The page that kept it draws the kept change itself, as one step its person can undo, instead of
-    // reloading (which lost their undo history): the revisions its saves were stored at name the runs
-    // it draws as its own (SlateOperationListener), and the conversation revision fences its autosave.
-    // Only for a Keep that changed the drawing alone: one that added a board (add_component, a workshop edit)
-    // opens it the way it always has.
-    if (!drawingOnly) return true
-    const stored = await slates.findOne({ _id: board._id }, { projection: { nativeConversationRevision: 1 } })
-    return { revisions, nativeConversationRevision: stored?.nativeConversationRevision ?? 0 }
   },
 })

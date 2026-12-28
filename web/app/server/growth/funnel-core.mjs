@@ -38,7 +38,7 @@
 // - for an account with no people row (one only the browser beacon makes, so an account whose
 //   browser asked not to be tracked is never counted by the server either).
 import {
-  ACTIVATION_STEPS, AGENT_STEPS, ARCH_STEPS, MAP_STEPS, MAP_VIEW_KINDS, COURSE_STEPS, COURSE_QUICK_STEPS, DRAW_STEPS, COURSE_STOP_STEPS, COURSE_STOP_MARKS, PROJECT_COURSE_KIND, courseStopReport, readCourseStop, readFirstChangeKind, LIBRARY_STEPS, libraryStepKind, LIVE_STEPS, LIVE_ENTRY_STEPS, liveEntryKind, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
+  ACTIVATION_STEPS, AGENT_STEPS, ARCH_STEPS, MAP_STEPS, MAP_VIEW_KINDS, COURSE_STEPS, COURSE_QUICK_STEPS, DRAW_STEPS, COURSE_STOP_STEPS, COURSE_STOP_MARKS, PROJECT_COURSE_KIND, courseStopReport, readCourseStop, readFirstChangeKind, MADE_KINDS, LIBRARY_STEPS, libraryStepKind, LIVE_STEPS, LIVE_ENTRY_STEPS, liveEntryKind, courseStepKind, readLiveStartKind, CONVERSION_OFFER, MOMENT_OFFERS, PAID_KINDS, PAY_PLANS, PAY_STEPS, PROMPT_CONVERT_DAYS, PROMPT_MOMENTS, PROMPT_STEPS, SIDE_STEPS, STARTER_STEPS, STEPS, DIRECT, EXISTING, OTHER,
   SAVE_CARD_STEPS, readSaveCardKind, cleanTouch, firstMadeOf, VIEWER_ANONYMOUS_STEPS, VIEWER_STEPS, viewerStepKind, JOINER_ANONYMOUS_STEPS, JOINER_STEPS, joinerStepKind, TEAMMATE_STEPS, TOGETHER_STEPS, TOGETHER_CARD_STEPS, AGENT_SLATE_STEPS, agentSlateKind, teammateReasonKind, togetherKind, automatedFromHeaders, cleanLabel, dayOf, payKind, paySurface, pageConverts, privacySignalFromHeaders, probeFromHeaders, promptKind, promptStep, readPromptKind, stepSource, weekOf,
 } from '../../imports/api/common/growth.mjs'
 import { FOUND_US_AGENTS, FOUND_US_CHOICES, FOUND_US_STEPS, foundUsStepKind } from '../../imports/api/common/found-us.mjs'
@@ -178,7 +178,7 @@ export function firstTouchOf(person, day) {
 const baseSideLabel = (step, kind) => (LIVE_STEPS.includes(step) ? readLiveStartKind(kind) : (STARTER_STEPS.includes(step) || ARCH_STEPS.includes(step)) && kind ? cleanLabel(kind) : stepSource(step, kind))
 // "Bring a teammate" shown: why (kept | notes), a known reason only (growth tick 53)
 // (and the first change on a slate: where from, pressed or on its own, how long; a known kind only, growth tick 61)
-const SIDE_KINDS = { 'first-change': readFirstChangeKind, ...Object.fromEntries(TEAMMATE_STEPS.map((step) => [step, teammateReasonKind])) }
+const SIDE_KINDS = { 'first-change': readFirstChangeKind, made: (kind) => (MADE_KINDS.includes(kind) ? kind : null), ...Object.fromEntries(TEAMMATE_STEPS.map((step) => [step, teammateReasonKind])) }
 const sideLabel = (step, kind) => (SIDE_KINDS[step] ? SIDE_KINDS[step](kind) : baseSideLabel(step, kind))
 
 export function createGrowthFunnel({ events, days, people, signups = null, io, on = () => false, now = () => Date.now(), log = console, recheckMs = RECHECK_MS, remembered = 5000, labelsPerDay = LABELS_PER_DAY }) {

@@ -1,0 +1,98 @@
+// Undo and Make it again under what was just made on an empty slate (api/common/landed.mjs), in either of Ask Slatebox's panels.
+import React, { useEffect, useRef, useState } from 'react'
+import { Meteor } from 'meteor/meteor'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
+import { buttonsInSight } from '../common/newestTurn.mjs'
+import { LANDED_WORDS, landedOn, landedOver, lookAgain, nowLanded } from '../../api/common/landed.mjs'
+import { getOpenPage } from '../../api/client/offlineDevice'
+import { withPreview } from './useWaitingPreview'
+
+/** What was written on this page and is not saved yet, saved. → whether nothing waits */
+export async function pageSaved() {
+  try { await getOpenPage()?.save?.() } catch { return false }
+  return !getOpenPage()?.changed?.()
+}
+
+/** They stopped it or threw it away: the server does not put it on the slate once this page is closed (canvasConversation.leave). */
+export const neverLands = (shareId) => { Meteor.callAsync('canvasConversation.leave', shareId)?.catch?.(() => {}) }
+
+/**
+ * A preview the server says may land (`draft.lands`), put on the slate. → { landed: what .keep answers }, or { waits: the preview that
+ * waits for Keep or Discard after all }: somebody has something there by now, or it could not be saved.
+ */
+export async function landNow({ shareId, draft, onKeeping = null }) {
+  const { lands: _l, ...waits } = draft
+  try {
+    // (words of theirs that are still on their way to the server are something too)
+    if (!await pageSaved()) { neverLands(shareId); return { waits } }
+    const going = withPreview(shareId, draft, () => Meteor.callAsync((draft.via || 'nativeCanvas') + '.land', shareId, draft.id, ...(draft.run ? [draft.n] : [])))
+    // the page hears of it before it is saved: what comes is drawn here as one step its person can undo
+    onKeeping?.(going.then((out) => out?.landed ?? null))
+    const out = await going
+    return out?.landed ? { landed: out.landed } : { waits: { ...waits, ...out?.waits } }
+  } catch (error) { neverLands(shareId); return { waits, error } }
+}
+
+/**
+ * readNodes(): the slate's notes; board: its board ({ revision }) or null; step('undo' | 'redo'): the canvas's own step;
+ * ask(one): the same words once more; say(one, words): the reply under which it stands. What was made may be a board, whose panel is
+ * another one: what goes on after its Undo is done by whichever panel is there then.
+ */
+export default function useLanded({ shareId, readNodes, board = null, step = null, ask, say, busy = false }) {
+  const [, look] = useState(0)
+  const props = useRef(null)
+  props.current = { readNodes, board, step, ask, say }
+  const drawAgain = () => look((n) => n + 1)
+  // Taken off, and asked for once more. Nothing came of it (or it was stopped): the one before is there again.
+  async function onceMore(one, { back }) {
+    one.again = true
+    drawAgain()
+    // (the server has to have the slate empty too, or the next one waits for Keep)
+    await pageSaved()
+    const out = await props.current.ask(one)
+    one.again = false
+    drawAgain()
+    if (!back || landedOn(shareId) !== one || (out && out.ok !== false) || !props.current.step?.('redo')) return
+    one.after = out?.text ?? ''
+  }
+  useEffect(() => {
+    let live = true
+    const timer = setInterval(() => {
+      const one = landedOn(shareId), was = one?.phase
+      try { if (!live || !one || !lookAgain(shareId, { nodes: props.current.readNodes(), board: props.current.board })) return } catch { return /* the slate is loading */ }
+      drawAgain()
+      // its reply says what is true now, whichever way it was undone or brought back (a key, the buttons over the canvas)
+      if (one.phase === 'gone') {
+        if (one.next === 'again') { one.next = null; onceMore(one, { back: true }) } else if (!one.again) props.current.say?.(one, props.current.board ? LANDED_WORDS.goneBeside : LANDED_WORDS.gone)
+      } else if (was === 'gone' && one.phase === 'here') {
+        const failed = one.after !== undefined
+        props.current.say?.(one, failed ? [one.after, LANDED_WORDS.back].filter(Boolean).join(' ') : one.reply)
+        delete one.after
+      }
+    }, 300)
+    return () => { live = false; clearInterval(timer) }
+  }, [shareId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const one = landedOn(shareId)
+  const takeOff = () => { props.current.step?.('undo') }
+  const again = () => {
+    if (one.phase === 'gone') { onceMore(one, { back: false }); return }
+    one.next = 'again'
+    if (!props.current.step?.('undo')) one.next = null
+    drawAgain()
+  }
+  return {
+    put: (made) => { nowLanded(shareId, made); drawAgain() },
+    over: () => landedOver(shareId),
+    on: one,
+    /** What stands under the reply of `turn`, or null. own: Undo stands there already (a design's reply has its own). */
+    under: (turn, { own = false } = {}) => {
+      if (!one || one.turn !== turn || !['here', 'gone'].includes(one.phase)) return null
+      const waits = busy || one.again || Boolean(one.next)
+      return <Box {...buttonsInSight()} data-landed={one.phase} sx={{ display: 'flex', flexWrap: 'wrap', gap: .5 }}>
+        {one.phase === 'here' && !own && step && <Button size="small" variant="outlined" data-landed-undo="" disabled={waits} onClick={takeOff} sx={{ textTransform: 'none' }}>{LANDED_WORDS.undo}</Button>}
+        <Button size="small" variant="outlined" data-landed-again="" disabled={waits} onClick={again} sx={{ textTransform: 'none' }}>{LANDED_WORDS.again}</Button>
+      </Box>
+    },
+  }
+}

@@ -137,6 +137,8 @@ export const BROWSER_STORAGE = Object.freeze([
   e('slatebox:teammate-nudge:seen', 'local', 'device', false, ['never']),
   e('slatebox:teammate-kept:', 'local', 'slate', false, ['never']),
   e('slatebox:agent-made-away:', 'local', 'slate', false, ['never']),
+  // they made something on this slate, for the question to a new account that comes back from Google, GitHub or Microsoft
+  e('slatebox:made-something:', 'session', 'slate', false, ['tab']),
   e('slatebox:agent-starters:', 'local', 'slate', false, ['never']),
   e('slatebox:agent-starters:auto', 'local', 'device', false, ['never']),
   e('slatebox:agent-starters:waiting', 'local', 'device', false, ['taken']),

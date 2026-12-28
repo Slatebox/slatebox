@@ -178,7 +178,7 @@ test('the Keep and the start plan build mark the slate; the card reads the mark 
   }
   // the start conversation's plan built: marked as its boards are drawn in place (posture 12-11: no reload)
   const canvas = read('web/app/imports/ui/pages/Canvas.jsx')
-  assert.match(canvas, /const startBuilt = \(out\) => \{\n\s*markTeammateKept\(id\)/)
+  assert.match(canvas, /const startBuilt = \(out\) => \{\n\s*(?:\/\/[^\n]*\n\s*)?if \(out\?\.boards > 0\) markTeammateKept\(id\)/)
   assert.match(canvas, /onBuilt=\{startBuilt\}/)
   const card = read('web/app/imports/ui/components/TeammateNudge.jsx')
   assert.match(card, /const wait = teammateWaitMs\(\{ guest: Boolean\(user\?\.guest\), sinceMs: since, keptAt, now: Date\.now\(\), agentMade, agentAway \}\)/)

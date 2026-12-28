@@ -27,6 +27,10 @@ import {proposeDirectMapEdit} from '../../imports/api/common/map-direct-edits.mj
 import {canRevise} from '../exec/waiting.mjs'
 import {WAITS_MS} from '../exec/held.mjs'
 import {held as holding} from '../exec/held-meteor'
+import {sessionPrincipal} from '../exec/conversation.mjs'
+import {isRequestName,landedBefore,refusedAsFull,stillEmpty} from '../exec/landing.mjs'
+import {arrivals,landing} from '../exec/landing-meteor'
+import {growthStep} from '../growth/meteor.js'
 import {chatOnPreview} from './workshops'
 import {slateSaveCore} from '../slate-save'
 import {LibraryItems} from '../../imports/api/common/models'
@@ -105,17 +109,135 @@ async function revised(call,{board,base,shareId,message,history,revise,id,rows=[
     ...(['launch-plan','pipeline','budget'].includes(draft.format) && {said:businessBoardSaid(draft.workshop)}),...(told && {files:told}),before:true}
 }
 
+// What a Keep answered, when it was this one that is on the slate last, or null.
+const keptBefore=(board,id,uid)=>{
+  const last=board.lastNativeCanvasProposal
+  if(last?.id!==id || last.uid!==uid) return null
+  const made=slateBoards(board).find(item=>item.id===(last.boardId??'main'))
+  return {kept:true,boardId:made?.id??'main',origin:made?.origin??board.options?.workshopOrigin??null,nativeConversationRevision:board.nativeConversationRevision??0}
+}
+// A board a person kept, or one that lands by itself (lands: what must still hold of the slate as it is saved), put on the slate.
+async function put(call,{shareId,board,id,p,lands=null}) {
+  const {draft}=p
+  if(draft.mode!=='play' || (board.userId!==call.userId && !draft.component) || (board.creative && !draft.component && !draft.beside && !draft.replace)) throw changed()
+  // The board sits beside the slate's notes and its other boards, covering none of them (where its preview
+  // was shown), and the place is stored with it, so every page draws it there. The place and the board's id
+  // are worked out on the slate as the write finds it (the save core fences it on the slate's revision).
+  let made,named
+  try {
+    await slateSaveCore.save({slateId:board._id,actor:lands ? sessionPrincipal(call.userId,call.connection.id) : {kind:'person',userId:call.userId},source:'conversation',
+      conditions:{userId:board.userId,
+        'options.name':board.options?.name??null, 'options.creationBrief':board.options?.creationBrief??null, orgId:board.orgId??null,
+        nodes:board.nodes ?? null, nativeConversationRevision:board.nativeConversationRevision??null,
+        ...(!board.creative && {creative:null}), ...sharedSaveConditions(board,call.userId)},
+      build:current=>{
+        lands?.(current)
+        // The 8th board landed between the preview and Keep: said as the cap, not as a changed drawing.
+        if(slateBoards(current).length>=MAX_BOARDS) throw Object.assign(new Error('full'),{code:'save_refused',full:slateBoards(current).length})
+        if(draft.replace) {
+          // In place of the first-run board: only while it is still as it was made (revision 0, the only board).
+          if(!firstRunReplace(current,draft.workshop)) throw Object.assign(new Error('changed'),{code:'save_refused'})
+          made={boardId:MAIN_BOARD,origin:slateBoards(current)[0].origin}
+          return {set:{lastNativeCanvasProposal:{id,uid:call.userId,boardId:MAIN_BOARD},'creative.model.workshop':draft.workshop,'creative.revision':1},inc:{nativeConversationRevision:1}}
+        }
+        made=componentPlacing(current,draft.workshop)
+        // An untitled slate takes the kept board's title as its name; a name the person gave stays.
+        named=boardNamesSlate(current,draft.workshop)['options.name']
+        return {set:{lastNativeCanvasProposal:{id,uid:call.userId,boardId:made.boardId,...(p.ask && {ask:p.ask}),...(lands && {landed:{...(named && {name:current.options?.name??null})}})},...made.set,...(named && {'options.name':named})},inc:{nativeConversationRevision:1}}
+      }})
+  } catch(error) {
+    if(error?.full) throw new Meteor.Error('opens-new',catalogFits('retro',{hasBoard:true,many:true,boards:error.full}).reason)
+    if(lands && (refusedAsFull(error) || error?.code==='save_refused')) throw Object.assign(changed(),{details:{notEmpty:true}})
+    if(error?.code==='save_refused') throw changed()
+    throw error
+  }
+  const origin=made.origin
+  call.connection.slateboxNativeCanvasDraft=null
+  // One more add of a catalogue board, counted on its built-in library item once per signed-in person (never fails the Keep).
+  if(draft.component) await countUse({items:LibraryItems.rawCollection(),counters:LibraryCounters.rawCollection(),itemId:'builtin-'+draft.component,field:'adds',userId:call.userId,guest:Boolean((await Meteor.users.findOneAsync(call.userId,{fields:{isAnonymous:1}}))?.isAnonymous)}).catch(()=>{})
+  if (board.userId!==call.userId) await rememberInvitedEdit(call.userId,board,shareId).catch(()=>{})
+  // The page takes the board live (no reload): where it sits, and the revision its saves now name.
+  // `name`: the slate's new name, when the board named it (the page shows it, and its saves keep it).
+  return {kept:true,boardId:made.boardId,origin,nativeConversationRevision:(board.nativeConversationRevision??0)+1,...(named && {name:named}),...(draft.replace && {replaced:true})}
+}
+
+// A board made for an empty slate, put on it, once: by its page, or by itself when that page is gone. → { landed } or { waits }
+function landed(call,{shareId,board,id,p}) {
+  p.lands=false
+  p.landing??=land(call,{shareId,board,id,p}).finally(()=>{p.landing=null})
+  return p.landing
+}
+async function land(call,{shareId,board,id,p}) {
+  // (a board beside those of the start page is one more of them, with no Undo of its own there: it waits)
+  const about={message:p.message,beside:false}
+  if(p.left || !p.alone || p.draft.mode!=='play' || !await landing.may(board,call.userId,about)) return waitsNow(call,{shareId,p})
+  try {
+    const answer=await put(call,{shareId,board,id,p,lands:stillEmpty(call.userId,about,p)})
+    p.kept=true
+    if(!p.put) growthStep(call.userId,'made','board')
+    return {landed:{...answer,...toPutBack(call,p)}}
+  } catch(error) {
+    if(error?.details?.notEmpty) return waitsNow(call,{shareId,p})
+    throw error
+  }
+}
+// A board that landed and is taken off again (nativeCanvas.takeBack) can be put back, once more as it was made: Redo, and Make it again
+// that came to nothing. Its page is given it, sealed as a preview's is (held.mjs), so that no lost connection takes it away.
+function toPutBack(call,p) {
+  // (it is on their slate by now: a board made from a file goes along too)
+  const {landing:_l,ofFile:_f,shown:_s,...plain}=p
+  holding.hold(call.connection,KEY,{...plain,lands:false,kept:false,left:false,put:true,before:null,asking:null})
+  const {seal}=holding.sealed(call.connection,KEY,{id:p.id})
+  return seal ? {seal} : {}
+}
+// Somebody put something on the slate meanwhile: the same board, clear of what is there, waiting for Keep or Discard.
+async function waitsNow(call,{shareId,p}) {
+  const board=await resolve(shareId,call.userId), {beside:_b,replace:_r,origin:_o,...plain}=p.draft, held=slateBoards(board).length
+  if(held>=MAX_BOARDS) throw new Meteor.Error('opens-new',catalogFits('retro',{hasBoard:true,many:true,boards:held}).reason)
+  const draft=held && !plain.component ? besideBoards(board,plain) : {...plain,origin:componentPlacing(board,plain.workshop).origin}
+  holding.hold(call.connection,KEY,{...p,landing:null,base:digest(board),draft})
+  const {lands:_l,replace:_was,beside:_too,...shown}=p.shown ?? {}
+  return {waits:holding.sealed(call.connection,KEY,{...shown,...shownOf(p.id,draft,shown.provider)})}
+}
+
+// view.lands: the page puts a board made for an empty slate of theirs on it at once (nativeCanvas.land), as canvasConversation.preview does.
+const landsWhenEmpty=preview=>async function previewOrLand(shareId,message,history,selection,view) {
+  const asked=[shareId,message,history,selection,view]
+  if(!isRequestName(view?.lands) || view.revise || typeof message!=='string') {
+    if(this.userId) arrivals.leave({userId:this.userId,shareId})
+    return preview.apply(this,asked)
+  }
+  // (Stop has to be heard while the agent still answers: canvasConversation.leave)
+  this.unblock()
+  const call={userId:this.userId,connection:this.connection}, name=view.lands
+  const comes=p=>arrivals.whenGone(call.connection,p,async()=>landed(call,{shareId,board:await resolve(shareId,call.userId),id:p.id,p}))
+  const {shown,p,again}=await arrivals.once({userId:call.userId,shareId,name},async left=>{
+    const board=await resolve(shareId,call.userId), there=landedBefore(board,call.userId,name)
+    if(there) return {shown:there,p:null}
+    const may=await landing.may(board,call.userId,{message,beside:false})
+    const answer=await preview.apply(this,may ? [...asked,true] : asked)
+    const made=may && call.connection[KEY]?.id===answer.id ? call.connection[KEY] : null
+    if(!made || made.draft.mode!=='play' || left()) return {shown:answer,p:null}
+    Object.assign(made,{lands:true,alone:true,message,shown:answer,ask:name})
+    comes(made)
+    return {shown:{...answer,lands:true},p:made}
+  })
+  if(again && p) {call.connection[KEY]=p;if(p.lands) comes(p)}
+  return shown
+}
+
 // Drawing requests run on exec (canvasConversation.*, canvas-conversation.js). These methods
 // keep the workshop and interactive-route requests until the registry has actions for them.
 Meteor.methods({
   // `selection` is what is selected on the canvas (a workshop's card or lane, or the board in focus), given to drafting as context.
   // `view`: { revise }, the id of the board's preview these words are about; { files }, the ids of the files attached to this
   // message (server/chat-files): a board is then drafted from both.
-  'nativeCanvas.preview': holding.sealing(KEY, async function preview(shareId,message,history=[],selection=null,view=null) {
+  // lands: the server's own word (landing), never the page's.
+  'nativeCanvas.preview': holding.sealing(KEY, landsWhenEmpty(async function preview(shareId,message,history=[],selection=null,view=null,lands=false) {
     if(typeof message!=='string'||!message.trim()||!fitsWords(message,MESSAGE_MAX)) throw new Meteor.Error('invalid-turn',`Write a request of up to ${WORDS_SAID} characters.`)
     if(!Array.isArray(history)||history.length>6||history.some(turn=>!turn || typeof turn.message!=='string' || !fitsWords(turn.message,MESSAGE_MAX) || typeof turn.reply!=='string'||turn.reply.length>4000)) throw new Meteor.Error('invalid-turn','Reload the conversation and try again.')
     if(selection!==null && (typeof selection!=='object' || !['card','lane','board'].includes(selection.kind) || typeof selection.label!=='string' || selection.label.length>120)) throw new Meteor.Error('invalid-turn','Reload the conversation and try again.')
-    if(view!==null && (typeof view!=='object' || Array.isArray(view) || Object.keys(view).some(key=>!['revise','files'].includes(key)) || !(view.revise===undefined || /^[A-Za-z0-9]{17}$/.test(view.revise)))) throw new Meteor.Error('invalid-turn','Reload the conversation and try again.')
+    if(view!==null && (typeof view!=='object' || Array.isArray(view) || Object.keys(view).some(key=>!['revise','files','lands'].includes(key)) || !(view.lands===undefined || isRequestName(view.lands)) || !(view.revise===undefined || /^[A-Za-z0-9]{17}$/.test(view.revise)))) throw new Meteor.Error('invalid-turn','Reload the conversation and try again.')
     const asked=nativeRequestKind(message)
     const board=await resolve(shareId,this.userId), base=digest(board), id=Random.id()
     const rows=await filesOfMessage(view?.files,{userId:this.userId,slateId:board._id}), attached=rows.length>0
@@ -206,7 +328,8 @@ Meteor.methods({
     // Beside the slate's boards: shown where Keep puts it (Keep places it again on the slate as it stands then).
     if(draft.component && held) draft={...draft,origin:componentPlacing(board,draft.workshop).origin}
     if(beside) draft=besideBoards(board,draft)
-    if(digest(await resolve(shareId,this.userId))!==base) throw changed()
+    // (one that is to land by itself is placed again on the slate as it is then: nativeCanvas.land)
+    if(!lands && digest(await resolve(shareId,this.userId))!==base) throw changed()
     holding.hold(this.connection,KEY,{id,boardId:board._id,uid:this.userId,base,draft,smart:freeform,...(attached && {ofFile:true})})
     return {...shownOf(id,draft,(freeform ? drafted : generated && kind!=='board')?'ai':'direct'),
       ...(kind==='board' && {said:businessBoardSaid(draft.workshop)}),
@@ -214,7 +337,7 @@ Meteor.methods({
       // limits too, which it carries as capacities, not rules).
       ...(freeform && {said:builderSaid(draft.workshop,{drafted,guest,message}),title:draft.workshop.title,rules:rulebook().lines(draft.workshop),smart:true}),
       ...(attached && {files:told ?? rows.map(({_id,name})=>({id:_id,name,used:false,say:`I added the board as it is. To use ${name}, say what to put on it.`}))})}
-  }),
+  })),
   // The previewed board a page shows, handed back by it (canvasConversation.bring).
   async 'nativeCanvas.bring'(shareId,seal) {
     const board=await resolve(shareId,this.userId)
@@ -233,51 +356,51 @@ Meteor.methods({
   async 'nativeCanvas.keep'(shareId,id) {
     const board=await resolve(shareId,this.userId)
     if(typeof id!=='string'||!/^[A-Za-z0-9]{17}$/.test(id)) throw changed()
-    if(board.lastNativeCanvasProposal?.id===id && board.lastNativeCanvasProposal.uid===this.userId) {
-      const made=slateBoards(board).find(item=>item.id===(board.lastNativeCanvasProposal.boardId??'main'))
-      return {kept:true,boardId:made?.id??'main',origin:made?.origin??board.options?.workshopOrigin??null,nativeConversationRevision:board.nativeConversationRevision??0}
-    }
+    const before=keptBefore(board,id,this.userId)
+    if(before) return before
     const p=holding.find(this.connection,KEY,id)
     if(!p) throw gone()
     if(p.id!==id || p.uid!==this.userId || p.boardId!==board._id || digest(board)!==p.base) throw changed()
-    const {draft}=p
-    if(draft.mode!=='play' || (board.userId!==this.userId && !draft.component) || (board.creative && !draft.component && !draft.beside && !draft.replace)) throw changed()
-    // The board sits beside the slate's notes and its other boards, covering none of them (where its preview
-    // was shown), and the place is stored with it, so every page draws it there. The place and the board's id
-    // are worked out on the slate as the write finds it (the save core fences it on the slate's revision).
-    let made,named
+    return put(this,{shareId,board,id,p})
+  },
+  // A board that was just made for an empty slate of theirs, on it: no Keep, one Undo (nativeCanvas.takeBack).
+  // → { landed: what .keep answers, with seal } or { waits: what is shown of it } when something is on the slate by now.
+  // seal: what .land answered of this board before, for one that was taken off and is put back (toPutBack).
+  async 'nativeCanvas.land'(shareId,id,seal=null) {
+    const board=await resolve(shareId,this.userId)
+    if(typeof id!=='string'||!/^[A-Za-z0-9]{17}$/.test(id)) throw changed()
+    const before=keptBefore(board,id,this.userId)
+    if(before) {
+      const one=arrivals.find(this.userId,id)
+      return {landed:{...before,...(one && toPutBack(this,one))}}
+    }
+    if(seal!==null && !holding.find(this.connection,KEY,id)) holding.bring(this.connection,KEY,seal,{uid:this.userId,boardId:board._id})
+    const p=holding.find(this.connection,KEY,id) ?? arrivals.find(this.userId,id)
+    if(!p) throw gone()
+    if(p.uid!==this.userId || p.boardId!==board._id) throw changed()
+    return landed(this,{shareId,board,id,p})
+  },
+  // Undo of a board that landed by itself: the slate is as it was before it. Only while it is as it landed: once anybody
+  // changed the board, taking it off would take their work with it.
+  async 'nativeCanvas.takeBack'(shareId,id) {
+    const board=await resolve(shareId,this.userId), last=board.lastNativeCanvasProposal
+    if(typeof id!=='string' || last?.id!==id || last.uid!==this.userId || !last.landed) throw changed()
+    const boardId=last.boardId??MAIN_BOARD, untouched=slate=>slateBoards(slate).find(item=>item.id===boardId)?.revision===0
+    const refuse=()=>new Meteor.Error('changed-since','Somebody changed this board, so it stays. Delete it from its menu if you no longer want it.')
+    if(!untouched(board)) throw refuse()
     try {
-      await slateSaveCore.save({slateId:board._id,actor:{kind:'person',userId:this.userId},source:'conversation',
-        conditions:{userId:board.userId,
-          'options.name':board.options?.name??null, 'options.creationBrief':board.options?.creationBrief??null, orgId:board.orgId??null,
-          nodes:board.nodes ?? null, nativeConversationRevision:board.nativeConversationRevision??null,
-          ...(!board.creative && {creative:null}), ...sharedSaveConditions(board,this.userId)},
+      await slateSaveCore.save({slateId:board._id,actor:{kind:'person',userId:this.userId},source:'undo',
+        conditions:{userId:board.userId,orgId:board.orgId??null,'lastNativeCanvasProposal.id':id,...sharedSaveConditions(board,this.userId)},
         build:current=>{
-          // The 8th board landed between the preview and Keep: said as the cap, not as a changed drawing.
-          if(slateBoards(current).length>=MAX_BOARDS) throw Object.assign(new Error('full'),{code:'save_refused',full:slateBoards(current).length})
-          if(draft.replace) {
-            // In place of the first-run board: only while it is still as it was made (revision 0, the only board).
-            if(!firstRunReplace(current,draft.workshop)) throw Object.assign(new Error('changed'),{code:'save_refused'})
-            made={boardId:MAIN_BOARD,origin:slateBoards(current)[0].origin}
-            return {set:{lastNativeCanvasProposal:{id,uid:this.userId,boardId:MAIN_BOARD},'creative.model.workshop':draft.workshop,'creative.revision':1},inc:{nativeConversationRevision:1}}
-          }
-          made=componentPlacing(current,draft.workshop)
-          // An untitled slate takes the kept board's title as its name; a name the person gave stays.
-          named=boardNamesSlate(current,draft.workshop)['options.name']
-          return {set:{lastNativeCanvasProposal:{id,uid:this.userId,boardId:made.boardId},...made.set,...(named && {'options.name':named})},inc:{nativeConversationRevision:1}}
+          if(!untouched(current)) throw Object.assign(new Error('changed'),{code:'save_refused'})
+          const name=last.landed.name!==undefined && current.options?.name===slateBoards(current).find(item=>item.id===boardId).model.workshop.title ? {'options.name':last.landed.name} : {}
+          return {set:{lastNativeCanvasProposal:null,...name,...(boardId===MAIN_BOARD ? {creative:null,'options.workshopOrigin':null} : {[`boards.${boardId}`]:null})},inc:{nativeConversationRevision:1}}
         }})
     } catch(error) {
-      if(error?.full) throw new Meteor.Error('opens-new',catalogFits('retro',{hasBoard:true,many:true,boards:error.full}).reason)
-      if(error?.code==='save_refused') throw changed()
+      if(error?.code==='save_refused') throw refuse()
       throw error
     }
-    const origin=made.origin
-    this.connection.slateboxNativeCanvasDraft=null
-    // One more add of a catalogue board, counted on its built-in library item once per signed-in person (never fails the Keep).
-    if(draft.component) await countUse({items:LibraryItems.rawCollection(),counters:LibraryCounters.rawCollection(),itemId:'builtin-'+draft.component,field:'adds',userId:this.userId,guest:Boolean((await Meteor.users.findOneAsync(this.userId,{fields:{isAnonymous:1}}))?.isAnonymous)}).catch(()=>{})
-    if (board.userId!==this.userId) await rememberInvitedEdit(this.userId,board,shareId).catch(()=>{})
-    // The page takes the board live (no reload): where it sits, and the revision its saves now name.
-    // `name`: the slate's new name, when the board named it (the page shows it, and its saves keep it).
-    return {kept:true,boardId:made.boardId,origin,nativeConversationRevision:(board.nativeConversationRevision??0)+1,...(named && {name:named}),...(draft.replace && {replaced:true})}
+    const stored=await resolve(shareId,this.userId)
+    return {boardId,nativeConversationRevision:stored.nativeConversationRevision??0,name:stored.options?.name??null}
   },
 })

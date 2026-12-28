@@ -36,8 +36,9 @@ const { createStore, Provider } = await import('app:jotai')
 const { BrowserRouter } = await import('../web/app/imports/ui/router.js')
 const { default: FoundUsCard } = await import('../web/app/imports/ui/components/FoundUsCard.jsx')
 const { CornerDockItem } = await import('../web/app/imports/ui/components/CanvasCornerDock.jsx')
-const { markOwnChange } = await import('../web/app/imports/ui/common/ownChange.mjs')
+const { markKeptChange, markOwnChange, markOwnUse } = await import('../web/app/imports/ui/common/ownChange.mjs')
 const { markTeammateKept } = await import('../web/app/imports/api/common/teammate-nudge.mjs')
+const { markAgentKept } = await import('../web/app/imports/ui/components/GuestSaveNudge.jsx')
 const h = React.createElement
 
 const pass = async (ms) => { for (let gone = 0; gone < ms; gone += 250) await act(async () => { mock.timers.tick(250) }) }
@@ -76,17 +77,34 @@ test('on a slate it waits for the first change of theirs, and for a pause after 
   await done()
 })
 
-test("an agent's work kept on the slate counts, on the page and after a reload", async () => {
+test('a Keep or a second ask counts, and so it does once the page is opened again', async () => {
   const first = await open('/canvas/kept')
-  await act(async () => markTeammateKept('kept'))
+  await act(async () => markAgentKept('kept'))
   await pass(FOUND_US_PAUSE_MS + 3000)
   assert.ok(card())
   await first.done()
-  // the page opened again: only the mark in the browser's storage says so
-  const second = await open('/canvas/share2', () => null, { 'slatebox:teammate-kept:share2': '1800000000000' })
+  // (this page remembers only the last slate, so another one between: the tab's own mark says it)
+  const other = await open('/canvas/other')
+  await act(async () => markAgentKept('other'))
+  await pass(FOUND_US_PAUSE_MS + 3000)
+  await other.done()
+  const second = await open('/canvas/kept')
   await pass(FOUND_US_PAUSE_MS + 3000)
   assert.ok(card())
   await second.done()
+})
+
+test('a board built from the start talk, which nobody has touched: no question, now or when it is opened again', async () => {
+  // Canvas.jsx startBuilt marks it for "Bring a teammate"; the talk builds by itself after a moment
+  const first = await open('/canvas/built')
+  await act(async () => markTeammateKept('built'))
+  await pass(120_000)
+  assert.ok(!card() && !calls.length, 'they still look at it')
+  await first.done()
+  const again = await open('/canvas/built', () => null, { 'slatebox:teammate-kept:built': '1800000000000' })
+  await pass(120_000)
+  assert.ok(!card() && !calls.length)
+  await again.done()
 })
 
 test('it waits while another card is up, and once up it is not pushed away by the next', async () => {
@@ -101,6 +119,18 @@ test('it waits while another card is up, and once up it is not pushed away by th
   await draw(teammate())
   await pass(3000)
   assert.ok(shown(card()) && !shown(document.querySelector('[data-other]')), 'Bring a teammate waits behind the question')
+  await done()
+})
+
+test('what an agent made for them and saved by itself is nothing they made; Share or a download of it is', async () => {
+  const { nudgeSeenKey } = await import('../web/app/imports/api/common/guest-save.mjs')
+  const { done } = await open('/canvas/landed', () => null, { [nudgeSeenKey('landed')]: '2026-12-28' }) // (the save card came by itself)
+  await act(async () => markKeptChange('landed', { landed: true, revisions: [3] }))
+  await pass(120_000)
+  assert.ok(!card() && !calls.length, 'they still look at it')
+  await act(async () => markOwnUse('landed'))
+  await pass(FOUND_US_PAUSE_MS + 3000)
+  assert.ok(card())
   await done()
 })
 
@@ -136,6 +166,18 @@ test('it never comes while they type, also when they write to the agent and save
   await pass(4000)
   assert.ok(card())
   await other.done()
+})
+
+test('it never comes under a press that is held: a long drag, a resize', async () => {
+  const { done } = await open('/canvas/pressed')
+  await act(async () => markOwnChange('pressed'))
+  await act(async () => { win.dispatchEvent(new win.Event('pointerdown')) })
+  await pass(60_000)
+  assert.ok(!card() && !calls.length, 'not while they hold it')
+  await act(async () => { win.dispatchEvent(new win.Event('pointerup')) })
+  await pass(FOUND_US_PAUSE_MS + 2000)
+  assert.ok(card(), 'once they have let go')
+  await done()
 })
 
 test('a dialog in front of it: not shown, and not counted as shown', async () => {

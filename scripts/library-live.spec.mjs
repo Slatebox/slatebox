@@ -6,6 +6,7 @@
 //   cd scripts && SLATEBOX_ORIGIN=http://127.0.0.1:3911 npx playwright test library-live.spec.mjs
 // SLATEBOX_CHROMIUM may name a Chromium executable when this Playwright's own is not installed.
 import { expect, test } from '@playwright/test'
+import { onSlate } from './on-slate.mjs'
 import { askBox } from './ask-box.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
@@ -168,7 +169,7 @@ test('a board given its first rule shows it live on a page that never loaded the
   if (!(await panel(page).count())) await page.locator('[data-conversation-toggle]').first().click()
   // A sales pipeline starts with its kind's own rules and no rulebook.
   await say(page, 'Add a sales pipeline')
-  await keep(page)
+  await onSlate(panel(page))
   await expect(page.locator('[data-creative-revision]')).toBeVisible({ timeout: 60000 })
   const two = await browser.newContext({ storageState: await one.storageState() })
   const other = await two.newPage()
@@ -199,8 +200,8 @@ test.describe('on a phone', () => {
     if (!(await panel(page).count())) await page.locator('[data-conversation-toggle]').first().click()
     let navigations = 0
     page.on('framenavigated', f => { if (f === page.mainFrame()) navigations++ })
+    // (the first thing on an empty slate: it is on it at once, with nothing to keep)
     await say(page, 'Add a team board')
-    await keep(page)
     await expect(page.locator('[data-creative-revision]')).toBeVisible({ timeout: 60000 })
     // The sheet gives the screen to the board, as it does after a reload.
     await expect(panel(page)).toBeHidden()

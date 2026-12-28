@@ -12,6 +12,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import CircularProgress from '@mui/material/CircularProgress'
 import ExportCard from '../slate/ExportCard.jsx'
+import { markOwnUse } from '../../common/ownChange.mjs'
 import { DOWNLOAD_FORMATS, downloadCall } from '../../../api/common/chat-intents/export.mjs'
 import { copyText, errorWords } from './card-calls.js'
 
@@ -37,6 +38,7 @@ export default function DownloadCard({ shareId, format: asked = null }) {
       a.click()
       a.remove()
       setDone({ fileName: file.fileName, url: file.url })
+      markOwnUse(shareId)
     } catch (e) {
       setError(errorWords(e, format === 'pptx' ? 'This slate has no presentation yet. Press Present to make one, then download it.' : null))
     }

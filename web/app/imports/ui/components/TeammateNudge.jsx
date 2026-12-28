@@ -20,6 +20,8 @@ import { SEND_LABEL, canSendLink, sendLink } from '../../api/client/send-link.mj
 import useOnceDrawn from '../common/useOnceDrawn'
 import { handsBusy, onHandsOff } from '../../api/client/hands.mjs'
 import { cardSurface } from './cards/BalancedCard'
+import { landedOn } from '../../api/common/landed.mjs'
+import { onOwnChange } from '../common/ownChange.mjs'
 import { CARD } from '../../api/common/card-tokens.mjs'
 
 const read = (key) => { try { return localStorage.getItem(key) } catch { return null } }
@@ -81,6 +83,10 @@ export default function TeammateNudge() {
   // an agent result kept on this slate (markTeammateKept: a Keep in either conversation, or the start plan built)
   const keptAt = loaded ? teammateKeptAt(read(teammateKeptKey(shareId))) : null
   const saveShowing = loaded && saveCardShowing()
+  // What landed on their empty slate by itself (landed.mjs) is nothing they added: its notes don't count, until their own hand changes something.
+  const [hand, setHand] = useState(null)
+  useEffect(() => (shareId ? onOwnChange(shareId, () => setHand(shareId)) : undefined), [shareId])
+  const onlyLanded = loaded && hand !== shareId && Boolean(landedOn(shareId))
   // a slate an outside agent made for this person (Canvas.jsx sets it from agent-made.mjs): who made it
   const agentMade = loaded && typeof slate.madeByAgent === 'string' ? slate.madeByAgent : null
   // the owner put "Made by <agent> for you" away on this slate (sticks per slate in this browser)
@@ -99,7 +105,7 @@ export default function TeammateNudge() {
       setResult(null)
     } else if (!shown && (saveShowing || (saveSeen && !base.current.saveSeen))) {
       base.current = { shareId, at: Date.now(), notes, saveSeen }
-    }
+    } else if (onlyLanded) base.current.notes = notes
   })
   const since = base.current.shareId === shareId ? Date.now() - base.current.at : 0
   useEffect(() => {
@@ -128,7 +134,7 @@ export default function TeammateNudge() {
     saveSeen: Boolean(read(nudgeSeenKey(shareId))),
     saveShowing,
     notes,
-    baseNotes: base.current.shareId === shareId ? base.current.notes : notes,
+    baseNotes: base.current.shareId === shareId && !onlyLanded ? base.current.notes : notes,
     sinceMs: since,
     keptAt,
     now: Date.now(),

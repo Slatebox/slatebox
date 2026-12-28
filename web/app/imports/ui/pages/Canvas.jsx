@@ -283,7 +283,7 @@ import ViewerCopyCard from '../components/ViewerCopyCard'
 import { huddleShownTo } from '../../api/common/huddle-visitor.mjs'
 import { copyAllowed, viewerCanCopy } from '../../api/common/viewer-copy.mjs'
 import { premadeBoard } from '../../api/common/own-slate-step.mjs'
-import { markOwnChange, onOwnChange } from '../common/ownChange.mjs'
+import { markKeptChange, markOwnChange, onOwnChange } from '../common/ownChange.mjs'
 import { roomJoined } from '../../api/client/roomCheck.mjs'
 import ViewerDwell from '../components/ViewerDwell'
 import OwnSlateCard from '../components/OwnSlateCard'
@@ -301,6 +301,7 @@ import { formerTeamMessage, noAccessFor, withUnposted } from '../../api/common/n
 import { draftsOn } from '../components/comment-drafts.mjs'
 import { leavesOnce } from './leaves-once.mjs'
 import { agentMadeFor } from '../../api/common/agent-made.mjs'
+import { boardStep } from '../../api/common/landed.mjs'
 
 // The live-editing link (yjs, y-websocket), fetched at start (client/canvas-prefetch.js), runs in slices while the slate
 // is asked for, so the engine's own import() of it finds it ready: run when the room opened, it was a 0.19 s task of a
@@ -581,7 +582,8 @@ export default function Canvas() {
   // boards are drawn in place as they land, and its drawing's brief goes to Ask Slatebox in memory. No reload.
   // Built by the agent and kept: "Bring a teammate" may ask (teammate-nudge.mjs, growth tick 53).
   const startBuilt = (out) => {
-    markTeammateKept(id)
+    // (a drawing alone is still to come, and lands without a press: useLanded.jsx)
+    if (out?.boards > 0) markTeammateKept(id)
     if (out?.boards > 0) setAwaitingOwn(true)
     setNativeBoard(board => board && { ...board, options: { ...board.options, startTalk: { ...board.options?.startTalk, state: 'built' } } })
     if (out?.drawBrief) {
@@ -2359,6 +2361,27 @@ export default function Canvas() {
       setNativeChatOpen(false)
       requestAnimationFrame(() => document.querySelector('[data-conversation-toggle]')?.focus({ preventScroll: true }))
     } })
+  // A board that landed on their empty slate by itself (useLanded.jsx): one step of their undo history, as a drawing's is.
+  // Undo takes it off the slate (nativeCanvas.takeBack), Redo puts it there again.
+  const dropBoard = ({ nativeConversationRevision, name }) => {
+    const drawing = slate.current
+    if (!drawing) return
+    drawing.creativeKind = null
+    drawing.workshopOrigin = null
+    drawing.nativeConversationRevision = nativeConversationRevision
+    setNativeBoard(board => board && { ...board, creative: null, nativeConversationRevision, boardIds: [], options: { ...board.options, workshopOrigin: null } })
+    setCreativeKind(null)
+    takeBoardName(name || 'Untitled slate')
+  }
+  const boardLanded = (one) => slate.current?.v2?.recordHostStep?.(boardStep(one, {
+    call: async (method, ...args) => {
+      // (what the server tells of it meanwhile is this page's own, never a teammate's)
+      setKeepingOwn(n => n + 1)
+      try { return await Meteor.callAsync(method, id, ...args) } finally { setTimeout(() => setKeepingOwn(n => n - 1), 400) }
+    },
+    off: dropBoard,
+    on: (landed) => { takeBoardName(landed.name); takeBoard(landed) },
+  }))
   // Viewing only: on a phone in view mode (whatever the sharing grants), or with read access.
   const viewOnly = phoneView || Boolean(accessLevel.current.isReadOnly)
   // A slate only looked at (a view-only link, the public architecture viewer, a phone in view mode): once it holds 150
@@ -3064,7 +3087,8 @@ export default function Canvas() {
               onKeeping={asked => expectOwnRuns(slate.current, asked, kept => kept?.revisions)}
               onKept={kept => {
                 // an agent change kept by this person: no Make your own slate on this board (own-slate-step.mjs)
-                markOwnChange(id)
+                // (one that landed by itself is nothing they did: useLanded.jsx)
+                markKeptChange(id, kept)
                 if (Array.isArray(kept?.revisions)) { keptDrawing(kept, { stay: kept.stay }); return }
                 takeBoardName(kept?.name)
                 if (kept?.nativeConversationRevision !== undefined) takeBoard({ ...kept, boardIds: [...new Set([...(nativeBoard?.boardIds ?? ['main']), kept.boardId].filter(Boolean))] })
@@ -3072,6 +3096,7 @@ export default function Canvas() {
                 if (kept === null) setAwaitingOwn(true)
               }} onClose={()=>setNativeChatOpen(false)} onPreview={setDrawingPreview} onStay={stayAtKept}
               selection={selectionFrame} slateNow={() => slate.current} readFrame={() => slate.current?.v2?.canvas?.viewbox?.()}
+              onCanvasKey={kind=>canvasStep(slate.current, kind, showTools)}
               away={!nativeChatOpen && !askKept} canvasBar={!conversationVisible ? canvasBody.current : null} onOpen={() => setNativeChatOpen(true)}
               readNodes={()=>JSON.stringify(JSON.parse(slate.current.exportJSON()).nodes)} /></React.Suspense>
           : <React.Suspense fallback={<ConversationRoom />}><NativeCanvasConversation key={id} shareId={id} board={nativeBoard} library={libraryRequest}
@@ -3089,10 +3114,12 @@ export default function Canvas() {
               }}
               onCanvasKey={kind=>canvasStep(slate.current, kind, showTools)}
               onKeep={kept=>{
-                markOwnChange(id)
+                // (what landed by itself is nothing they changed: what waits for their own hand goes on waiting)
+                markKeptChange(id, kept)
                 takeBoardName(kept?.name)
                 if(Array.isArray(kept?.revisions)) { keptDrawing(kept,{stay:kept.stay}); return }
                 if(kept?.board && (slate.current?.creativeKind==='workshop' || takeBoard(kept))) {
+                  if(kept.landed) boardLanded(kept)
                   // On a phone the sheet gives the screen to the board just kept (as it opens after a reload).
                   if(window.innerWidth<600) setNativeChatOpen(false)
                   return
