@@ -157,3 +157,25 @@ test('the walk judges a picture as it says: what is missing, made up or ordered 
   assert.deepEqual(wrongWith(table, { ...notes('North South East West', '52 of 240, 21.7%', 'no figures'), said: 'The November figures of West are missing.' }), [])
   assert.deepEqual(wrongWith(table, notes('North South East West', '52 of 240, 24.1%', 'done')), ['a number the paste does not give: 24.1', `what is missing is not named (${table.tell})`])
 })
+
+// Lead, 2026-12-28: "holds only what stands in them" went to every attached file. It is for a text handed over to be drawn, laid
+// out or summarized; a photo, a flyer made from a file and a wish for ideas need the agent's own hand, with no invented facts.
+test('only a text is held to what stands in it, and only when it is to be drawn; no file ever gets an invented fact', () => {
+  const photo = { id: 'p', name: 'bakery.jpg', kind: 'picture', picture: { bytes: Buffer.from([1]), type: 'image/jpeg', width: 800, height: 600 }, left: [] }
+  const words = { id: 'w', name: 'plan.txt', kind: 'document', text: 'Step one, then step two.', left: [] }
+  const pdf = { id: 'd', name: 'contract.pdf', kind: 'document', document: { bytes: Buffer.from([1]), type: 'application/pdf', pages: 2 }, left: [] }
+  const ONLY = /never add a part, a step, a name, a number or a link that is not there/, FACTS = /Never invent a fact about them/
+  const said = (...files) => filesForAgent(files).parts[0].text
+  assert.doesNotMatch(said(photo), ONLY)
+  for (const files of [[words], [pdf], [photo, words]]) {
+    assert.match(said(...files), ONLY)
+    assert.match(said(...files), /drawn, laid out or summarized/)
+    assert.match(said(...files), /ideas, or for a flyer, an invitation or another design made from it/)
+  }
+  for (const files of [[photo], [words], [pdf], [photo, words]]) assert.match(said(...files), FACTS)
+  // the steps of a design read the short words: no rule there against a design's own parts
+  const { brief } = filesForAgent([words])
+  assert.match(brief, FACTS)
+  assert.match(brief, /Step one, then step two/)
+  assert.doesNotMatch(brief, ONLY)
+})
