@@ -65,7 +65,8 @@ function after(slate, set) {
 
 const days = (n) => (n === 1 ? '1 day' : `${n} days`)
 const labelOf = (card) => cut(card?.label || card?.tile?.body || '') || 'a card'
-const named = (items) => new Map((Array.isArray(items) ? items : []).map((item) => [item.id, item]))
+const listed = (items) => (Array.isArray(items) ? items.filter(Boolean) : [])
+const named = (items) => new Map(listed(items).map((item) => [item.id, item]))
 const PLANS = ['launch-plan', 'hiring-plan']
 
 /** The days a plan's task stands on: "Jan 20", "Jan 12 to Jan 14", "day 3" without a calendar. */
@@ -87,9 +88,9 @@ function datesOf(board) {
       // (the origin too: a day number alone would call two dates a year apart the same)
       return new Map([...times].map(([id, time]) => [id, { at: `${board.clock ? isoAt(board.clock.origin, time.from) : time.from}/${time.start}`, says: dayWord(board, time) }]))
     }
-    if (board.kind === 'axis') return new Map(board.cards.map((card) => [card.id, Number.isFinite(card.at) ? { at: card.at, says: axisText(board, card.at) } : { at: null, says: '' }]))
+    if (board.kind === 'axis') return new Map(listed(board.cards).map((card) => [card.id, Number.isFinite(card.at) ? { at: card.at, says: axisText(board, card.at) } : { at: null, says: '' }]))
     const place = board.kind === 'nest' ? (card) => scoresOf(board, card) : board.kind === 'grid' ? cellOf : null
-    if (place) return new Map(board.cards.map((card) => [card.id, { at: place(card), says: place(card) }]))
+    if (place) return new Map(listed(board.cards).map((card) => [card.id, { at: place(card), says: place(card) }]))
   } catch { /* a plan that can't be worked out has no dates to tell */ }
   return null
 }

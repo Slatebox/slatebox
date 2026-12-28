@@ -509,6 +509,16 @@ test("what did not go into the kept number is said, and a page holds at most 50"
   assert.equal(out.count, 2 * (MOST_ITEMS + 1));
 });
 
+test("a board with an empty place in its list of cards has a history like any other", async () => {
+  const rows = memory(), keep = createBoardChangeKeeper({ rows, onError: (error) => { throw error; } });
+  const model = (workshop) => ({ version: 1, kind: "workshop", workshop });
+  const [before, now] = [plan(), changed((b) => { cardOf(b, "configure").label = "Set up"; })];
+  before.cards.push(null); now.cards.push(null);
+  assert.equal(await keep({ kind: "saved", slate: { _id: "s1", creative: { model: model(before) } }, set: { "creative.model": model(now) }, actor: person("dana"), revision: 1, at: new Date() }), true);
+  const changes = createBoardChanges({ rows, findUsers: async (ids) => ids.map((id) => PEOPLE[id]) });
+  assert.deepEqual(texts(await changes.list({ _id: "s1", userId: "ada", orgId: "team", creative: { model: model(now) } }, person("ada"), { canEdit: true })), ["Dana Reyes renamed “Configure” to “Set up”"]);
+});
+
 test("long names, limits, shares, amounts and what waits on what", () => {
   const { catalogSamples: samples } = appRequire("slateboxjs/workshops/samples");
   const at = (name, after) => { const make = samples[name]; const a = typeof make === "function" ? make("2027-01-04") : structuredClone(make); const b = structuredClone(a); after(b); return said(a, b); };

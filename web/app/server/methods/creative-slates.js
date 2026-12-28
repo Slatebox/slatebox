@@ -246,8 +246,8 @@ Meteor.methods({
   },
 
   // The board reshaped in place, kept from its chat's preview (reshapeSave).
-  'creativeSlates.reshape'(shareId, revision, input, boardId) {
-    return reshapeSave({ userId: this.userId, shareId, boardId, revision, input, inPage: true })
+  'creativeSlates.reshape'(shareId, revision, input, boardId, how) {
+    return reshapeSave({ userId: this.userId, shareId, boardId, revision, input, inPage: true, late: waitedOf(how) })
   },
 
   // A workshop played on its canvas: moves and renames, made here on the workshop as it stands
@@ -337,7 +337,7 @@ Meteor.methods({
 })
 
 // what the board's history keeps of a save that waited for a connection (server/board-changes)
-const waitedOf = how => (how?.waited === undefined ? null : { waited: Number(how.waited) })
+const waitedOf = how => (Number.isFinite(how?.waited) ? { waited: how.waited } : null)
 
 const stale = () => new Meteor.Error('stale', 'A teammate changed this slate. Try your change on the latest version.')
 
@@ -352,7 +352,7 @@ const reshapedBetween = (a, b) => (a?.kind ?? null) !== (b?.kind ?? null) || (a?
  * makes, so it is stored as it is, with the board before it recorded as this person's Undo (and Redo: see save). The
  * notes beside it stay as they are. → { revision, model, said }
  */
-export async function reshapeSave({ userId, shareId, boardId, revision, input, inPage = false }) {
+export async function reshapeSave({ userId, shareId, boardId, revision, input, inPage = false, late = null }) {
   const boardKey = readBoardId(boardId)
   if (!userId || !validKey(shareId) || !Number.isSafeInteger(revision) || revision < 0 || !boardKey) throw unavailable()
   const commands = input?.commands ?? []
@@ -373,7 +373,7 @@ export async function reshapeSave({ userId, shareId, boardId, revision, input, i
   let model
   try { model = config.normalize({ kind: 'workshop', version: 1, workshop: made.workshop }) } catch { throw new Meteor.Error('invalid-model', 'That change could not be saved.') }
   const undo = { revision: revision + 1, by: userId, workshop: before }
-  if (!await storeModel(slate, config, model, revision, userId, null, null, undo, access.slateBase)) throw stale()
+  if (!await storeModel(slate, config, model, revision, userId, null, null, undo, access.slateBase, false, late)) throw stale()
   await rememberInvitedEdit(userId, slate, shareId)
   return { revision: revision + 1, model, said: made.said }
 }

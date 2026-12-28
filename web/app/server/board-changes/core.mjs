@@ -152,7 +152,7 @@ export function createBoardChanges({ rows, findUsers, guestName = () => '', mayR
   async function list(slate, reader, { skip = 0, limit = 20, canEdit = false } = {}) {
     if (!await reads(slate, reader)) return null
     const now_ = slateBoards(slate)
-    const boards = new Map(now_.map((board) => [board.id, { title: boardTitle(board), cards: new Set((board.model.workshop.cards ?? []).map((card) => card.id)) }]))
+    const boards = new Map(now_.map((board) => [board.id, { title: boardTitle(board), cards: new Set((board.model.workshop.cards ?? []).filter(Boolean).map((card) => card.id)) }]))
     const secret = new Set(canEdit ? [] : now_.filter((board) => tellsAnswers(board.model.workshop)).map((board) => board.id))
     if (!canEdit && (now_.every((board) => secret.has(board.id)) || await onCourse(slate))) return null
     const mayTell = (item) => canEdit || (!item.quiet && !secret.has(item.board ?? MAIN_BOARD))

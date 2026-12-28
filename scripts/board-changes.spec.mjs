@@ -50,14 +50,10 @@ async function openVersions(page) {
   await expect(page.getByRole('dialog').getByText('Versions', { exact: true })).toBeVisible()
 }
 
-test('a visitor moves Sign-off, the owner renames a task; the owner reads who did what, and a press shows the card', async ({ browser }) => {
-  const dana = await owner(browser)
-  const { page } = dana
-  const errors = []
-  page.on('pageerror', (error) => errors.push(error.message))
+/** Somebody who came by the edit link and joined: { page, accessKey }. */
+async function visitor(browser, { page }) {
   const slateId = await page.evaluate(() => window.slate.v2.options.id)
   const { accessKey } = await call(page, 'slateAccess.configureLink', { slateId, type: 'unlisted', permission: 'EDIT' })
-
   const guest = await (await browser.newContext(DESK)).newPage()
   await guest.goto(`${ORIGIN}/canvas/${accessKey}?probe=1`)
   await ready(guest)
@@ -65,11 +61,31 @@ test('a visitor moves Sign-off, the owner renames a task; the owner reads who di
   await expect.poll(() => guest.evaluate(() => Boolean(window.Meteor.userId() && !window.slate.v2.isReadOnly())), { timeout: 30000 }).toBe(true)
   await guest.getByRole('button', { name: 'Close conversation' }).click({ timeout: 2500 }).catch(() => {})
   await guest.waitForTimeout(1500)
+  return { guest, accessKey }
+}
+const count = async ({ page, shareId }) => (await call(page, 'versions.list', { shareId })).changeCount
+
+test('a visitor moves Sign-off, the owner renames a task; the owner reads who did what, and a press shows the card', async ({ browser }) => {
+  const dana = await owner(browser)
+  const { page } = dana
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  const { guest, accessKey } = await visitor(browser, dana)
   const at = await center(guest, CARD)
   await drag(guest, at, { x: at.x + 170, y: at.y })
   await expect.poll(async () => (await call(page, 'versions.list', { shareId: dana.shareId })).changeCount, { timeout: 30000 }).toBe(1)
   // the one who came by the link reads none of it
   expect(await call(guest, 'versions.list', { shareId: accessKey }).then(() => 'read', (error) => String(error.message))).not.toBe('read')
+  // nor is there a word of it in their own window: no Changes, and no name of the team
+  await guest.getByRole('button', { name: /slate menu$|^Slate settings and actions$/ }).first().click()
+  await guest.waitForTimeout(500)
+  const line = guest.getByRole('menuitem', { name: /^Versions/ })
+  if (await line.count()) await line.first().click()
+  await guest.waitForTimeout(1500)
+  await expect(guest.getByRole('tab', { name: 'Changes' })).toHaveCount(0)
+  expect(await guest.evaluate(() => document.body.innerText)).not.toMatch(/Dana|Reyes|You moved/)
+  await shot(guest, 'visitor-1440')
+  for (let i = 0; i < 3; i += 1) await guest.keyboard.press('Escape')
 
   // Dana renames a task in the plan's own way: the board's play, as the canvas sends it
   const board = await call(page, 'versions.list', { shareId: dana.shareId })
@@ -113,4 +129,71 @@ test('a visitor moves Sign-off, the owner renames a task; the owner reads who di
   await phone.waitForTimeout(1500)
   await shot(phone, 'card-shown-390')
   expect(errors).toEqual([])
+})
+
+test('undo: a move taken back at once is no change, and one taken back later is told as a move of its own', async ({ browser }) => {
+  const dana = await owner(browser)
+  const { page } = dana
+  const at = await center(page, CARD)
+  await drag(page, at, { x: at.x + 170, y: at.y })
+  await expect.poll(() => count(dana), { timeout: 30000 }).toBe(1)
+  await page.waitForTimeout(1500)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(() => count(dana), { timeout: 30000 }).toBe(0)
+  await expect.poll(async () => Math.abs((await center(page, CARD)).x - at.x), { timeout: 15000 }).toBeLessThan(40)
+  await drag(page, await center(page, CARD), { x: at.x + 170, y: at.y })
+  await expect.poll(() => count(dana), { timeout: 30000 }).toBe(1)
+  await page.waitForTimeout(62000)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect.poll(() => count(dana), { timeout: 30000 }).toBe(2)
+  const { changes: [back, there] } = await call(page, 'versions.list', { shareId: dana.shareId })
+  const days = (one) => one.text.match(/^You moved “Sign-off” from (.+) to (.+)$/)?.slice(1)
+  expect(days(back)).toEqual(days(there).reverse())
+})
+
+test('500 moves by two people: the window opens at once, says since when, and a drag is no slower', async ({ browser }) => {
+  const dana = await owner(browser)
+  const { page, shareId } = dana
+  const { guest, accessKey } = await visitor(browser, dana)
+  const dragged = async () => {
+    const at = await center(page, CARD), start = Date.now()
+    await drag(page, at, { x: at.x + 170, y: at.y })
+    const released = Date.now()
+    await expect.poll(async () => (await call(page, 'versions.list', { shareId, limit: 1 })).changes[0]?.text ?? '', { timeout: 30000, intervals: [20] }).toMatch(/^You moved “Sign-off”/)
+    const told = Date.now() - released
+    await page.waitForTimeout(1200)
+    await page.keyboard.press('ControlOrMeta+z')
+    await page.waitForTimeout(1200)
+    return { drag: released - start, told }
+  }
+  const first = await dragged()
+  // names by turns, so no two of them are joined
+  const send = (who, id, from, n) => who.evaluate(async ([share, start, many]) => {
+    for (let i = 0; i < many; i += 1) await window.Meteor.callAsync('creativeSlates.play', share, [{ rename: { cardId: 'kickoff', label: `Kickoff ${start + i}` } }])
+  }, [id, from, n])
+  for (let n = 0; n < 520; n += 2) { await send(page, shareId, n, 1); await send(guest, accessKey, n + 1, 1) }
+  await page.waitForTimeout(3000)
+  const read = await page.evaluate(async (id) => {
+    const times = []
+    let out
+    for (let i = 0; i < 7; i += 1) { const at = performance.now(); out = await window.Meteor.callAsync('versions.list', { shareId: id, limit: 50 }); times.push(performance.now() - at) }
+    return { median: Math.round(times.sort((a, b) => a - b)[3]), count: out.changeCount, page: out.changes.length }
+  }, shareId)
+  const start = Date.now()
+  await openVersions(page)
+  await page.getByRole('tab', { name: 'Changes' }).click()
+  await expect(page.locator('[data-board-change]')).toHaveCount(50)
+  const opened = Date.now() - start
+  await shot(page, 'changes-500-1440')
+  await page.getByRole('button', { name: 'Show more' }).click()
+  await expect(page.locator('[data-board-change]')).toHaveCount(100)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  const last = await dragged()
+  console.log('BOARD OF 500', JSON.stringify({ read, opened, first, last }))
+  expect(read.count).toBeLessThanOrEqual(500)
+  expect(read.count).toBeGreaterThan(480)
+  expect(read.median).toBeLessThan(1000)
+  expect(opened).toBeLessThan(5000)
+  expect(last.told).toBeLessThan(first.told + 1000)
 })

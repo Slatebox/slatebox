@@ -377,7 +377,10 @@ export default function useWorkshopOnCanvas({ engine, shareId, enabled, embedded
     const settle = undoing ? null : pendingStep('Board change')
     const made = madeNow()
     try {
-      const reshaped = reshape ? await serialRef.current(() => Meteor.callAsync('creativeSlates.reshape', shareId, revision, reshape, ...onBoard)) : null
+      const reshaped = reshape ? await serialRef.current(async () => {
+        const how = await onceConnected(made)
+        return Meteor.callAsync('creativeSlates.reshape', shareId, revision, reshape, ...(how ? [main ? null : boardId, how] : onBoard))
+      }) : null
       const committed = reshaped ? reshaped.revision : await serialRef.current(async () => {
         const how = { ...await onceConnected(made), ...(undoing && { undo: true }) }
         return Meteor.callAsync('creativeSlates.save', shareId, revision, model, ...(Object.keys(how).length ? [main ? null : boardId, how] : onBoard))

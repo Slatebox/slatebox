@@ -84,6 +84,18 @@ test('a move that waited for a connection stands at the time it was made', async
   const { changes } = await history(caller('tom'))
   const renamed = changes.find((change) => /renamed/.test(change.text))
   assert.equal(Date.parse(renamed.arrived) - Date.parse(renamed.at), 60_000)
+  // what is no number of milliseconds says nothing
+  await meteor.call('creativeSlates.save', as('owner'), 'shareboard', 5, { kind: 'workshop', version: 1, workshop: sprint('todo') }, null, { waited: 'long' })
+  await settled()
+  assert.equal((await history(caller('tom'))).changes[0].arrived, undefined)
+})
+
+test('columns made anew by the chat while there was no connection say so too', async () => {
+  await meteor.call('creativeSlates.reshape', as('owner'), 'shareboard', 3, { spec: { as: 'lanes', lanes: ['Now', 'Next', 'Later'] }, commands: [] }, null, { waited: 30_000 })
+  await settled()
+  const { changes } = await history(caller('tom'))
+  assert.ok(changes.length > 0)
+  for (const one of changes) assert.equal(Date.parse(one.arrived) - Date.parse(one.at), 30_000, one.text)
 })
 
 test('what a sync moves is told as the sync’s, never as a person’s or their agent’s', async () => {
