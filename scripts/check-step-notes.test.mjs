@@ -125,7 +125,7 @@ test('a comment on such a note waits too', async () => {
 // one belongs above (more), or here once it is known to give a learner no words of a note.
 // (pictures.search: the slate it names only says whether there are any; it answers with pictures of a collection)
 const NOT_ASKED = `
-  agentTasks.create agentTasks.update audit.recordDownload classroom.post comments.remove comments.resolve comments.start designs.start ideas.clear ideas.start
+  agentTasks.create agentTasks.update audit.recordDownload classroom.post comments.remove comments.resolve comments.start designs.resize designs.start ideas.clear ideas.start
   infographics.facts.update infographics.fonts invites.email learn.answer learn.setKey learn.submit library.submit links.share photoLinks.place photoLinks.remove
   pictures.search presentations.notes.set presentations.soundPart projects.moveSlate rooms.ask rooms.removeAsk security.draw slates.addMedia slates.addPicture slates.attest slates.delete
   slates.takeNotes suggestions.decide timer.set
@@ -311,7 +311,7 @@ const WITH_IDS = {
   'infographics.facts.update': { factId: 'f1', display: '4x', expectedRevision: 1 }, 'infographics.fonts': { fonts: [{ family: 'Inter', weight: 400, style: 'normal', characters: 'abc' }] }, 'invites.email': { email: 'new@x.example', role: 'read' },
   'learn.answer': { attemptId: 'mine', rev: 1, placements: [{ cardId: 'chip', laneId: 'yes', index: 0 }] }, 'learn.setKey': { keys: {} }, 'learn.submit': { attemptId: 'mine' }, 'links.share': {}, 'library.submit': { kind: 'slate' },
   'pictures.search': { q: 'lighthouse' }, 'presentations.notes.set': { notes: [{ step: 0, text: 'hi' }] }, 'presentations.soundPart': { id: 'rain', index: 0 }, 'projects.moveSlate': { projectId: null }, 'rooms.ask': { kind: 'pulse' }, 'rooms.removeAsk': { askId: 'ask1' }, 'security.draw': { what: 'threat-model' },
-  'designs.start': { kind: 'flyer' }, 'photoLinks.place': { photoIds: ['photo-1'] }, 'photoLinks.remove': { photoIds: ['photo-1'] },
+  'designs.resize': { sizes: ['story'] }, 'designs.start': { kind: 'flyer' }, 'photoLinks.place': { photoIds: ['photo-1'] }, 'photoLinks.remove': { photoIds: ['photo-1'] },
   'slates.addMedia': { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }, 'slates.addPicture': { pictureId: 'picture-1' }, 'slates.attest': { note: 'Checked against the plan' }, 'slates.delete': {},
   'slates.takeNotes': { noteIds: ['intro', 'two', 'answer', 'cap'], to: 'sharetheirs' },
   'suggestions.decide': { decision: 'discard', actionId: 's1' }, 'timer.set': { action: 'start', seconds: 60 }, 'trail.setParent': { parent: null }, 'trash.purge': {}, 'versions.restore': { versionId: 'v1' }, 'versions.putBack': { versionId: 'v1', restoreId: 'pressed-restore-0001' }, 'votes.cast': { noteId: 'answer' },

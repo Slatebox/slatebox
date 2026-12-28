@@ -1,7 +1,7 @@
 // The design studio's switch (settings.design.on, imports/api/common/design/flag.mjs), for every action that is part of it:
 // while it is off nothing of the studio works for anyone, by whatever door it is called (the app, exec, MCP, REST, the CLI,
 // Ask Slatebox), and it is in no list a surface shows. Agents get it the same moment people do.
-//   designs.starters, start, check, export, fonts.list, drawings.list, update, remove, recolor     wholly the studio's
+//   designs.starters, start, resize, check, export, fonts.list, drawings.list, update, remove, recolor     wholly the studio's
 //   drawings.create, drawings.place, pictures.cutOut    the studio's, each with a switch of its part below it (design/parts.mjs)
 //   pictures.search, slates.addPicture    not the studio's: the museums' pictures have their own switch (design/parts.mjs), and
 //                          are gated here the same way. A part that is off is off for everyone, a person in the app too, and
@@ -31,7 +31,7 @@ const PICTURES = {
   message: () => (museumPicturesHere() ? AGENT_PICTURES_OFF : PICTURES_OFF),
 }
 
-const WHOLE = { 'designs.starters': DESIGNS_OFF, 'designs.start': DESIGNS_OFF, 'designs.check': DESIGNS_OFF, 'designs.export': DESIGNS_OFF, 'fonts.list': FONTS_OFF, 'drawings.list': DESIGN_ART_OFF, 'drawings.update': DESIGN_ART_OFF, 'drawings.remove': DESIGN_ART_OFF, 'drawings.recolor': DESIGN_ART_OFF }
+const WHOLE = { 'designs.starters': DESIGNS_OFF, 'designs.start': DESIGNS_OFF, 'designs.resize': DESIGNS_OFF, 'designs.check': DESIGNS_OFF, 'designs.export': DESIGNS_OFF, 'fonts.list': FONTS_OFF, 'drawings.list': DESIGN_ART_OFF, 'drawings.update': DESIGN_ART_OFF, 'drawings.remove': DESIGN_ART_OFF, 'drawings.recolor': DESIGN_ART_OFF }
 // The parts with a switch of their own (design/parts.mjs).
 const PARTS = {
   'drawings.create': { here: drawingsHere, message: DRAWINGS_OFF }, 'drawings.place': { here: drawingsHere, message: DRAWINGS_OFF },

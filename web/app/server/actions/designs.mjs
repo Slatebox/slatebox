@@ -1,6 +1,7 @@
 // Designs for an agent, a script or a program, the same ones people get on "What should we make?" and by the page's bar:
 //   designs.starters   the finished designs, by what is asked for, with the words each needs
 //   designs.start      one of them on a new slate, or beside what a slate holds, in the words given. No agent, nothing counted
+//   designs.resize     the same design in other sizes beside it, as people say them: "post", "18 x 24 in poster", "A3"
 //   designs.check      what is wrong with a page before it is handed over, each with the notes it is about
 //   designs.export     a page's file. Files are made where the fonts are, on an open slate, so this answers with the link
 // An agent's design waits on a slate where people work until one of them keeps it: check and export look at the slate with that
@@ -9,6 +10,9 @@
 // While the design studio is off none of these answer (studio-gate.mjs). Their typed tools wait (scripts/held-tools.mjs).
 import * as design from 'slateboxjs/design'
 import * as content from 'slateboxjs/design/content'
+import { runDesignAction } from '../../imports/api/common/design/actions.mjs'
+import { readPages } from '../../imports/api/common/design/pages.mjs'
+import { oneSize } from '../../imports/api/common/design/sizes-said.mjs'
 import { boxOf, SIZES } from '../../imports/api/common/design/sizes.mjs'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
 import { designMeasure, designReach } from '../design/words-width.mjs'
@@ -334,4 +338,71 @@ export const designsExport = defineAction({
   },
 })
 
-export const designActions = [designsStarters, designsStart, designsCheck, designsExport]
+// what one save holds (plan-grammar.mjs)
+const MOST_OPERATIONS = 50
+export const designsResize = defineAction({
+  id: 'designs.resize',
+  title: 'Make a design in other sizes',
+  description:
+    'The same design in other sizes, each laid out again for its shape with all of its words, beside the page it was made from: what "make a post, a story and an 18 x 24 poster of this too" does in Ask Slatebox. Never draw another size yourself. sizes are said as people say them: "post", "story", "reel cover", "square", "LinkedIn post", "poster", "18 x 24 in", "A3", "business card", "1080 x 1350 px"; "18 x 24 in poster" gives the page its name. A size that is there already is not made twice (there names it). One save like slates.applyOperations; what one save had no room for is named in left: ask again for those. mode "preview" saves nothing.',
+  heldTool: true,
+  words: 'resize size sizes format formats post story reel poster banner business card a3 a4 instagram linkedin facebook also same design social usual',
+  tool: { name: 'resize_design', title: 'Make a design in other sizes', description: 'The same design in other sizes beside it: a post, a story, a poster, A3, a business card, each laid out for its shape.' },
+  toolset: 'slates',
+  kind: 'write',
+  scope: 'slates:write',
+  principals: ['person', 'agent'],
+  mounts: { ddp: false, http: { method: 'POST', path: '/slates/{shareId}/design-sizes', operationId: 'resizeDesign' } },
+  modes: ['save', 'preview'],
+  idempotency: 'optional',
+  input: {
+    type: 'object',
+    properties: {
+      shareId: shareIdInput,
+      sizes: { type: 'array', minItems: 1, maxItems: 8, items: { type: 'string', minLength: 2, maxLength: 60 }, description: 'The sizes, as somebody says them: ["post", "story", "18 x 24 in poster"].' },
+      pageId: { type: 'string', minLength: 1, maxLength: 200, description: 'The page to make them from, by its note id. Leave it out when the slate holds one design.' },
+    },
+    required: ['shareId', 'sizes'],
+    additionalProperties: false,
+  },
+  output: {
+    type: 'object',
+    properties: {
+      ok: { type: 'boolean' }, mode: { type: 'string' }, shareId: { type: 'string' }, url: { type: 'string', format: 'uri' }, revision: { type: 'integer' },
+      pages: { type: 'array', items: { type: 'object', properties: { id: { type: 'string', description: 'The new page\'s note id.' }, name: { type: 'string' }, size: sizeOutput }, required: ['id', 'name', 'size'] } },
+      there: { type: 'array', items: { type: 'string' }, description: 'Sizes the design has already, so they were not made.' },
+      left: { type: 'array', items: { type: 'string' }, description: 'Sizes this save had no room for: ask again for these.' },
+      message: { type: 'string', description: 'What to tell the person.' },
+      outcome: { type: 'string', enum: ['saved', 'suggested'] },
+      suggestion: { type: 'object' },
+      operations: { type: 'array', items: { type: 'object' }, description: 'mode "preview": the operations that would be made.' },
+    },
+    required: ['ok', 'shareId', 'url', 'pages', 'there', 'left', 'message'],
+  },
+  load: loadSlateForCaller(true),
+  async handler(principal, input, ctx) {
+    const { deps, mode, resource: slate } = ctx
+    await refuseWhilePaused(principal, ctx)
+    const pages = readPages(slate.nodes)
+    if (input.pageId !== undefined && !pages.some(({ id }) => id === input.pageId) && (await pagesSeen(principal, { pageId: input.pageId }, ctx)).pages[0]?.waiting) throw problem(409, 'no_page', 'This page still waits for a person to keep it. Its other sizes are made once it is kept.')
+    pageAsked(pagesOf(slate), input.pageId)
+    const page = pages.find(({ id }) => id === input.pageId) ?? pages[0]
+    if (input.pageId === undefined && pages.some((one) => one.id !== page.id && !(page.set && one.set === page.set))) throw problem(400, 'invalid_request', `This slate holds more than one design: name the page in pageId. The pages here: ${pages.map(({ id, name }) => `${id} (${name})`).join(', ')}.`.slice(0, 400), { details: { field: 'pageId' } })
+    const sizes = input.sizes.map((said) => oneSize(said, page)), unread = input.sizes.filter((_, i) => !sizes[i])
+    if (unread.length) throw problem(400, 'invalid_request', `No size is called ${unread.map((said) => `"${said}"`).join(' or ')}. Say it in numbers ("5 x 7 in"), or by a name: ${SIZES.map(({ name }) => name.toLowerCase()).join(', ')}.`.slice(0, 600), { details: { field: 'sizes' } })
+    const make = (some) => runDesignAction('sizes', { sizes: some, once: true }, { slate: { nodes: slate.nodes }, pages, target: { ids: [page.id], page: page.id } })
+    const has = (one) => !make([one])?.pages?.length, wanted = sizes.filter((one) => !has(one)), there = [...new Set(sizes.filter(has).map(({ as }) => as))], url = new URL(`/canvas/${slate.shareId}`, deps.appOrigin()).href
+    if (!wanted.length) return { status: 200, body: { ok: true, mode, shareId: slate.shareId, url, revision: slate.revision ?? 0, pages: [], there, left: [], message: 'The design has those sizes already, so nothing was made.' } }
+    // (as many as one save holds, in the order they were said)
+    let count = wanted.length, out = make(wanted)
+    while (count > 1 && out.ops.length > MOST_OPERATIONS) { count -= 1; out = make(wanted.slice(0, count)) }
+    if (out.ops.length > MOST_OPERATIONS) throw problem(400, 'too_many_notes', 'This page has more on it than one save holds. Open the slate and say it to Ask Slatebox there.')
+    const made = out.ops.filter((op) => op.kind === 'update_nodes' && op.changes?.page?.w && out.pages.includes(op.target.ids[0])).map((op) => ({ id: op.target.ids[0], name: op.changes.page.name, size: said({ print: op.changes.page }) }))
+    const result = await canvasEdit(principal, { shareId: slate.shareId, plan: { message: 'Made the design in other sizes', operations: out.ops }, userMessage: `Also as ${input.sizes.join(', ')}`.slice(0, 400), expectedRevision: slate.revision ?? 0 }, ctx)
+    const { body } = result
+    if (mode !== 'preview' && principal.kind === 'agent' && result.status === 201) await showAgent(principal, slate, body, deps)
+    return { status: result.status, body: { ok: true, mode, shareId: body.shareId, url, revision: body.revision, pages: made, there, left: wanted.slice(count).map(({ as }) => as), message: `${body.outcome === 'suggested' ? `${WAITS_WORDS} ` : ''}${out.say}`, ...(mode === 'preview' ? { operations: out.ops } : { outcome: body.outcome || 'saved' }), ...(body.suggestion && { suggestion: body.suggestion }) } }
+  },
+})
+
+export const designActions = [designsStarters, designsStart, designsResize, designsCheck, designsExport]

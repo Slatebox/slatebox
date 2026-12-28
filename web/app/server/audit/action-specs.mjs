@@ -52,6 +52,7 @@ export const ACTION_AUDIT = Object.freeze({
   'slates.addMedia': { inside: SAVE_CORE },
   'slates.addPhoto': { inside: SAVE_CORE },
   'designs.start': { inside: SAVE_CORE },
+  'designs.resize': { inside: SAVE_CORE },
   'slates.addPicture': { inside: SAVE_CORE },
   'slates.delete': { inside: 'deleteOwnedSlate records slate.deleted (server/methods/slates.js)' },
   'trash.restore': { inside: 'the trash records slate.restored (server/trash/meteor.js)' },

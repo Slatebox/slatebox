@@ -39,6 +39,7 @@ const PHOTO = Buffer.from('x').toString('base64')
 const CALLS = {
   'designs.starters': [{}, DESIGNS_OFF],
   'designs.start': [{ kind: 'flyer' }, DESIGNS_OFF],
+  'designs.resize': [{ shareId: 'demo', sizes: ['story'] }, DESIGNS_OFF],
   'designs.check': [{ shareId: 'demo' }, DESIGNS_OFF],
   'designs.export': [{ shareId: 'demo' }, DESIGNS_OFF],
   'fonts.list': [{}, FONTS_OFF],

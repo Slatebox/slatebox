@@ -8,7 +8,7 @@ open-source app; [integrations, recipes and Live](agent-tools-cloud.md) run besi
 enterprise module. Some need a feature the server turned on, an administrator, or a permission your token may not have.
 A row that says "a person's press" is refused to every agent, with whose step it is.
 
-349 methods.
+350 methods.
 
 ## account
 
@@ -182,6 +182,7 @@ Designs to print or post: start one, check it, get its file.
 |---|---|---|---|
 | `designs.check` | Check a design |  | `GET /api/v1/slates/{shareId}/design-check` |
 | `designs.export` | Download a design |  | `GET /api/v1/slates/{shareId}/design-file` |
+| `designs.resize` | Make a design in other sizes |  | `POST /api/v1/slates/{shareId}/design-sizes` |
 | `designs.start` | Start a design |  | `POST /api/v1/designs` |
 | `designs.starters` | Find a design to start from |  | `GET /api/v1/designs/starters` |
 

@@ -4089,6 +4089,52 @@ declare namespace slatebox.designs {
 }
 
 declare namespace slatebox.designs {
+  /** Make a design in other sizes. The same design in other sizes, each laid out again for its shape with all of its words, beside the page it was made from: what "make a post, a story and an 18 x 24 poster of this too" does in Ask Slatebox. Never draw another size yourself. sizes are said as people say them: "post", "story", "reel cover", "square", "LinkedIn post", "poster", "18 x 24 in", "A3", "business card", "1080 x 1350 px"; "18 x 24 in poster" gives the page its name. A size that is there already is not made twice (there names it). One save like slates.applyOperations; what one save had no room for is named in left: ask again for those. mode "preview" saves nothing. @scope slates:write @modes save|preview */
+  function resize(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** The sizes, as somebody says them: ["post", "story", "18 x 24 in poster"]. (1–8 items) */
+    sizes: string[];
+    /** The page to make them from, by its note id. Leave it out when the slate holds one design. (1–200 characters) */
+    pageId?: string;
+    /** preview returns what would change and saves nothing. (default "save") */
+    mode?: "save" | "preview";
+  }): Promise<({
+    ok: boolean;
+    mode?: string;
+    shareId: string;
+    url: string;
+    revision?: number;
+    pages: Array<{
+      /** The new page's note id. */
+      id: string;
+      name: string;
+      size: {
+        w: number;
+        h: number;
+        unit: "px" | "in" | "mm";
+        /** In slate units. */
+        width: number;
+        height: number;
+        [key: string]: unknown;
+      };
+      [key: string]: unknown;
+    }>;
+    /** Sizes the design has already, so they were not made. */
+    there: string[];
+    /** Sizes this save had no room for: ask again for these. */
+    left: string[];
+    /** What to tell the person. */
+    message: string;
+    outcome?: "saved" | "suggested";
+    suggestion?: Record<string, unknown>;
+    /** mode "preview": the operations that would be made. */
+    operations?: Array<Record<string, unknown>>;
+    [key: string]: unknown;
+  }) & { mode: "save" | "preview" }>;
+}
+
+declare namespace slatebox.designs {
   /** Start a design. Start a design from a finished one: an invitation, flyer, poster, menu, card, business card, post or story, as real pages of editable notes. Say what goes on it in words ("Wren and Otis, Saturday June 6, 3 pm, in the orchard"), or by part in parts. What was not said is left off and named in missing; ours names words of Slatebox's own that stayed. What it had no room for is named in left: put it on with slates.applyOperations. Without starter, the best match for the words. Without shareId, a new private slate; with it, the pages go beside what the slate holds, one save like slates.applyOperations, and an agent's are a live suggestion (202) for people on the slate to keep, unless a person lets it edit; the same start again while it waits answers with the one that waits. No agent runs and nothing is counted. For a design of your own, add a note with style.page and its parts with style.design (designs.starters says how); check it with designs.check. @scope slates:write @modes save|preview */
   function start(input: {
     /** What is being made. */

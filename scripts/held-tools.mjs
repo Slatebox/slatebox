@@ -33,6 +33,7 @@ export const HELD_TOOLS = Object.freeze([
   'list_fonts', // fonts.list, since 2026-12-21
   'list_design_starters', // designs.starters, since 2026-12-22
   'start_design', // designs.start, since 2026-12-22
+  'resize_design', // designs.resize, since 2026-12-28
   'check_design', // designs.check, since 2026-12-22
   'export_design', // designs.export, since 2026-12-22
   'get_place_result', // places.result, since 2026-12-25 (Slatebox Cloud)

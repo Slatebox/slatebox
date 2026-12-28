@@ -83,7 +83,7 @@ test('off: the generation actions refuse plainly and are not available; an infog
     pictures()
     const waits = on.list().map((a) => a.id).filter((id) => !on.available().some((a) => a.id === id))
     // (and the design methods, 2026-12-22)
-    assert.deepEqual(waits.sort(), ['designs.check', 'designs.export', 'designs.start', 'designs.starters', 'drawings.create', 'drawings.list', 'drawings.place', 'drawings.recolor', 'drawings.remove', 'drawings.update', 'fonts.list', 'pictures.cutOut', 'pictures.search', 'slates.addPhoto', 'slates.addPicture'])
+    assert.deepEqual(waits.sort(), ['designs.check', 'designs.export', 'designs.resize', 'designs.start', 'designs.starters', 'drawings.create', 'drawings.list', 'drawings.place', 'drawings.recolor', 'drawings.remove', 'drawings.update', 'fonts.list', 'pictures.cutOut', 'pictures.search', 'slates.addPhoto', 'slates.addPicture'])
   } finally { pictures(); delete process.env.SLATEBOX_CUTOUT_DIR; if (studio === undefined) delete process.env.SLATEBOX_DESIGN; else process.env.SLATEBOX_DESIGN = studio }
   // Restated (Join by phone reveal, 2026-12-03): 18 rooms.* now (ask, asks, removeAsk, showJoinCard, reveal, seats, questions).
   assert.equal(createAppRegistry({ infographics: true, rooms: false, photoLinks: true }).available().length, on.available().length - 18)

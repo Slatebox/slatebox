@@ -36,6 +36,7 @@ match. With `shareId`, the pages go beside what that slate holds.
 | --- | --- | --- |
 | `designs.starters` | `GET /api/v1/designs/starters` | Finished designs, their pages, the words they need, and every page size |
 | `designs.start` | `POST /api/v1/designs` | One of them in the words given. No model runs and nothing is counted |
+| `designs.resize` | `POST /api/v1/slates/{shareId}/design-sizes` | The same design in other sizes beside it, said as people say them: `["post", "story", "18 x 24 in poster"]` |
 | `designs.check` | `GET /api/v1/slates/{shareId}/design-check` | Words too long, too faint, over something or cut off; a picture too small. Your own waiting pages too |
 | `designs.export` | `GET /api/v1/slates/{shareId}/design-file` | The link where the person downloads the page |
 | `slates.applyOperations` | `POST /api/v1/slates/{shareId}/operations` | Every change: words, colors, sizes, notes of your own |
