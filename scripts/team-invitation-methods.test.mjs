@@ -108,6 +108,24 @@ test('the mail leads to that invitation\'s page, sent the first time and sent ag
   assert.ok(!JSON.stringify([await listed('olga'), await db.teamInvitations.find({}).toArray()]).includes(keys[1]), 'in the mail only')
 })
 
+test('an account with two addresses: the mail goes to the typed one, its key joins, and anybody else sees that address covered', async (t) => {
+  const mails = []
+  t.mock.method(packages['meteor/email']?.Email || packages.email.Email, 'sendAsync', async (mail) => { mails.push(mail) })
+  await db.teamInvitations.deleteMany({})
+  await db.users.updateOne({ _id: 'ben' }, { $set: { emails: [{ address: 'ben@home.invalid', verified: true }, { address: 'zoe@work.invalid', verified: false }] } })
+  assert.equal((await meteor.call('users.invite', as('olga'), { orgId: 'P', invites: [{ email: 'Zoe@work.invalid', firstName: 'Ben', lastName: 'Baker' }] })).sent, 1)
+  const row = await db.teamInvitations.findOne({ userId: 'ben' })
+  await meteor.call('teamInvitations.resend', as('olga'), { invitationId: row._id })
+  assert.deepEqual(mails.map((mail) => mail.to.toLowerCase()), ['zoe@work.invalid', 'zoe@work.invalid'])
+  const key = /\/team\/invitation\/([A-Za-z0-9_-]{43})\n/.exec(mails[0].text)[1]
+  assert.equal((await meteor.call('teams.invitation', as('olga'), key)).address, 'z•••@work.invalid')
+  // Join as the page sends it (team-invitation-press.test.mjs): with the key; the invitation's id alone asks for the address
+  assert.equal((await answer(meteor.call('teams.accept', as('ben'), row._id))).error[0], 'confirm-address')
+  const joined = await answer(meteor.call('teams.accept', as('ben'), row._id, key))
+  assert.equal(joined.error, undefined, JSON.stringify(joined))
+  assert.ok((await db.users.findOne({ _id: 'ben' })).teams.some((one) => one.orgId === 'P'))
+})
+
 test('teamInvitations.list, as the team page calls it: both kinds of row, the same shape', async () => {
   const rows = await listed('olga')
   assert.deepEqual(rows, [
