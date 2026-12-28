@@ -471,7 +471,7 @@ test('no setting without effect: the scenes switches are there where they show s
     'a style the slate wears': [{ direction: null, style: { id: 'neon' }, deck: { version: 5, steps } }, false],
     'steps in 3D': [{ direction: null, style: null, deck: { steps: steps.map((step) => ({ ...step, lift: { move: 'rise' } })) } }, false],
   }
-  for (const [name, [deckLook, has]] of Object.entries(looks)) {
+  try { for (const [name, [deckLook, has]] of Object.entries(looks)) {
     const page = await present(slate, { plan: Promise.resolve({ presentationId: 'p1', version: 1, name: 'Five steps', viewpoints }) })
     try {
       await settle()
@@ -490,7 +490,5 @@ test('no setting without effect: the scenes switches are there where they show s
       await act(async () => page.store.set(currentPresentation, (prev) => ({ ...prev, deckLook: looks['a style the slate wears'][0] }))); await settle()
       assert.equal(document.querySelectorAll('.viewpoint-overlay').length, 0); assert.equal(scenes(), undefined)
     } finally { await page.close() }
-  }
-  globalThis.__realPlayer = null
-  delete window.SVGSVGElement.prototype.viewBox
+  } } finally { globalThis.__realPlayer = null; delete window.SVGSVGElement.prototype.viewBox }
 })

@@ -84,7 +84,16 @@ const parsedLayout = (value) => {
 // The bar over a saved deck: the checklist kept with it when it was made or restyled, else the bar over its steps as
 // saved (an older deck), the slate's worn style counted.
 export function qualityOf(row, slate = null) {
-  if (!row) return null
+  const quality = row ? barOver(row, slate) : null
+  if (!quality?.coaching?.length || !changedByHand(row)) return quality
+  // A suggestion never makes steps again that somebody changed by hand without saying so: a title or an ending they took out of
+  // a styled one is not offered, and what makes all of it anew (a style, a plain plan styled) says that it replaces their steps.
+  const says = ({ kind } = {}) => kind === 'style' || kind === 'compose'
+  const coaching = quality.coaching.filter(({ change }) => change?.kind !== 'compose' || !row.direction?.steps)
+    .map((entry) => (says(entry.change) ? { ...entry, ask: entry.ask.replace(/\?$/, ' and new steps in place of the ones you changed?') } : entry))
+  return { ...quality, coaching }
+}
+function barOver(row, slate) {
   const stored = storedQuality(row)
   if (stored) return stored
   // (a deck plays its worn style only on a slate that wears it: else its plan is checked as a plain deck's)

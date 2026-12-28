@@ -170,6 +170,24 @@ for (const worn of [false, true]) test(`a suggestion of Slatebox kept ${worn ? '
   assert.ok(seen.size, 'suggestions were kept'); console.log('kept:', [...seen].join(', '))
 })
 
+for (const worn of [false, true]) test(`the title and the ending taken out ${worn ? 'in a style the slate wears' : 'of a planned one'}: neither is offered again, as keeping it would make every step anew`, async () => {
+  await ready({ worn })
+  for (const at of [0, -1]) {
+    const now = await opened(), gone = now.viewpoints.at(at)
+    await page('update', { presentationId: now.id, viewpoints: now.viewpoints.filter((step) => step !== gone), deletedViewpoint: gone })
+  }
+  await db.slatePresentations.updateOne({ _id: 'deck' }, { $unset: { quality: '' } })
+  const row = await db.slatePresentations.findOne({}), slate = await db.slates.findOne({}), left = row.viewpoints.length
+  const { items, coaching } = qualityOf(row, slate)
+  assert.ok(items.some(({ id, pass }) => id === 'title-step' && !pass), 'THE SETUP IS WRONG: it still opens on a title')
+  assert.equal(coaching.some(({ change }) => change.kind === 'compose'), false)
+  await presentationsCoach.handler(me, { shareId: 'shopShare', coachId: 'compose' }, { deps, now: () => Date.now(), resource: slate }).then(() => assert.fail('it was kept'), () => {})
+  assert.equal((await db.slatePresentations.findOne({})).viewpoints.length, left)
+  // a plain plan is offered a style, which makes the steps again: it says so where they are somebody's own
+  const plain = { ...row, direction: null, style: null, deck: null }, asks = (one) => qualityOf(one, null).coaching.map(({ ask }) => ask).join(' ')
+  assert.match(asks(plain), /styled.* and new steps in place of the ones you changed\?$/); assert.match(asks({ ...plain, viewpointsManuallyChanged: null }), /styled.*an ending\?$/)
+})
+
 // The server's own function that keeps a picture found after the presentation was saved, as it stands in methods/presentations.js: it SAVES.
 test('a picture that comes in late is kept in the look, and the steps somebody changed stay as they are in what is saved', async () => {
   const from = METHODS.match(/\nasync function keepLatePicture\(presentationId, hit\) \{[\s\S]*?\n\}\n/)[0]

@@ -107,7 +107,9 @@ test('a suggestion kept while the board is cleared: the deck keeps its words, an
       // (four steps of one kind in a row: one of them is offered another look)
       const alike = ['two', 'three', 'intro', 'two'].map((id, at) => ({ layout: 'focus', nodeIds: [id], kicker: '', caption: ['It tripled!', 'Third', 'Your turn', 'And the merger did it'][at] }))
       const direction = { ...row.direction, steps: [row.direction.steps[0], ...alike, row.direction.steps.at(-2)] }
-      await db.slatePresentations.updateMany({}, { $set: { direction }, $unset: { quality: '' } }); return db.slatePresentations.findOne({})
+      // (its owner changed steps by hand: what is offered is about the steps they have)
+      const viewpoints = alike.map(({ layout, nodeIds, caption }) => ({ layout, nodeIds, narrative: caption, duration: 3000 }))
+      await db.slatePresentations.updateMany({}, { $set: { direction, viewpoints }, $unset: { quality: '' } }); return db.slatePresentations.findOne({})
     }
     const keep = async (coachId) => presentationsCoach.handler(me, { shareId: 'planShare', coachId }, await ctx()).catch((error) => error)
     for (const { id } of qualityOf(await begin(), await db.slates.findOne({}))?.coaching ?? []) {
