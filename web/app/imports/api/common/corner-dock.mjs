@@ -13,6 +13,7 @@ export const DOCK_ORDER = Object.freeze({
   live: 20, // Listen to a call, its Listening bar or badge, Action items, a failure, Carry on listening
   recipes: 30, // the recipe row (CanvasRecipes): the Synced chip and "Kept up to date by N recipes", side by side
   source: 35, // where a made board's cards come from (BoardSourceCard): a tool's items, or examples to clear
+  whole: 38, // "See the whole slate" while an agent's slate is shown at its beginning (SeeWholeSlate)
   board: 40, // a board's status (WorkshopStatus): saving, a refusal, a rule changed, Join to edit. It comes and goes: on top, so nothing under it moves
 })
 

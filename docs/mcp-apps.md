@@ -55,6 +55,29 @@ The view speaks the MCP Apps protocol over `postMessage`:
 - `ui/open-link` opens the slate. `ui/update-model-context` tells the agent which note is selected.
 - `ui/notifications/size-changed` and `ui/request-display-mode` (full screen).
 
+## What an agent sees of the slate it drew
+
+An agent used to draw without seeing the result. Since 2026-12-28:
+
+- **Before it draws**, the answer of `describe` holds `drawing`: how to lay a slate out so a person reads it at first sight
+  (wide, a title of at most 30 letters a line, notes of 24 or more, one filled color for each kind of note). An agent that never reads `describe` gets it
+  once, with its first new slate.
+- **After it draws**, the answer of a call that made a slate, or changed six notes or more, holds a small picture of the slate as
+  it opens on a laptop (about 900 tokens; only for clients whose model is given pictures) and, only where something is wrong,
+  what is wrong and what helps, in up to three sentences: words too small, hidden or over each other, a line through a note,
+  one color for everything. The same words are in `structuredContent.sight`. A small edit is answered as before, and a
+  picture that can't be drawn in four seconds is left out: a save never fails for it. `show_slate` and an export show it too.
+- **A person who opens it to work on it** sees the whole slate while its words can be read. Where they would stand under 11 px, a slate an outside agent made
+  opens at its beginning, as far out as shows its whole title, or round the middle of a mind map; "See the whole slate" in the corner shows
+  all of it, and once more goes back. When the person has moved the view, the slate opens there next time in that browser, while
+  notes still stand there.
+  Slates people make open as they always have, and so does any slate for somebody who may only read it or in another site's frame.
+- **On `/mcp/apps`** nothing of this is in the answers yet: that door answers as it did while a directory reviews it (`directory` in
+  `web/app/server/mcp/endpoint.mjs`).
+
+Code: `web/app/server/mcp/slate-sight.mjs`, `web/app/server/common/slate-sight.mjs`, `web/app/imports/api/common/first-view.mjs`.
+Tests: `scripts/slate-sight.test.mjs`, `scripts/first-view.test.mjs`.
+
 ## Security
 
 **The view token.** It reads one slate, for one account, for 15 minutes. Each `show_slate` call,

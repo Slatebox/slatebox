@@ -2,7 +2,7 @@
 // for the same input both answer the same, so an agent learns the same client either way.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { describe as describeLocal, describeClient, DESCRIBE_BUDGET, DESCRIBE_INDEX_BUDGET, DESCRIBE_INCLUDES, DESCRIBE_NEXT, NAMES_ONLY, TITLED, namesOnly, describeIndexText, methodsOfArea } from "../src/describe.js";
+import { describe as describeLocal, describeClient, DESCRIBE_BUDGET, DESCRIBE_INDEX_BUDGET, DESCRIBE_INCLUDES, DESCRIBE_NEXT, NAMES_ONLY, TITLED, namesOnly, describeIndexText, methodsOfArea, DRAWING_ADVICE } from "../src/describe.js";
 import { defaultGenerated } from "../src/generated.js";
 
 const hosted = await import(new URL("../../../web/app/server/actions/client-render.mjs", import.meta.url));
@@ -28,6 +28,7 @@ test("the package's describe constants are the app's", () => {
   assert.equal(DESCRIBE_NEXT, hosted.DESCRIBE_NEXT);
   assert.deepEqual(NAMES_ONLY, hosted.NAMES_ONLY);
   assert.deepEqual(TITLED, hosted.TITLED);
+  assert.equal(DRAWING_ADVICE, hosted.DRAWING_ADVICE);
   assert.deepEqual(DESCRIBE_INCLUDES, hostedIncludes);
 });
 

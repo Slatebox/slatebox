@@ -870,7 +870,8 @@ test('a workshop slate on a phone: the camera is put on the board before any not
   assert.equal(facade.options.name, 'Loaded')
   // createSlate frames a phone's board first (the same region the canvas fits: phoneBoardRegion), then loads
   const create = read('imports/api/client/createSlate.js')
-  assert.match(create, /const framedBoard = await phoneBoardCamera\(slate, loaded\)\s*\/\/[^\n]*\n[^\n]*\n\s*await loadSlateFaces\(loaded\)\s*await loadSlateInSlices\(slate, loaded, \{ pause, now: \(\) => performance\.now\(\), fit: !framedBoard \}\)\s*framedBoard\?\.\(\)/)
+  // (Restated 2026-12-28: it is told of an embed and of somebody who only reads, for whom an agent's slate opens as any other.)
+  assert.match(create, /const framedBoard = await phoneBoardCamera\(slate, loaded, \{ embed, reads \}\)\s*\/\/[^\n]*\n[^\n]*\n\s*await loadSlateFaces\(loaded\)\s*await loadSlateInSlices\(slate, loaded, \{ pause, now: \(\) => performance\.now\(\), fit: !framedBoard \}\)\s*framedBoard\?\.\(\)/)
   assert.match(create, /if \(!workshop \|\| !width \|\| !isPhoneView\(width\) \|\| typeof engine\?\.fitToWidth !== 'function'\) return null/)
   assert.match(create, /const framed = phoneBoardRegion\(workshop, \{ origin, viewWidth: width, columnLayout, model: workshopModel \}\)/)
   assert.match(create, /const show = \(\) => engine\.fitToWidth\(framed\.region, PHONE_VIEW\.pad, 1\)/)

@@ -707,6 +707,13 @@ export const areaOf = (name) => String(name).split('.')[0]
 export const DESCRIBE_NEXT =
   'describe({ area }) gives an area\'s methods with full declarations and types; describe({ q }) finds methods by words; describe({ methods }) gives named methods; learn.{assign, tally} stands for learn.assign and learn.tally; include ["instance"] adds this server\'s vocabularies. After a run that saves, give the person the slate link (the result\'s url, or forPerson.open).'
 
+// How to draw a slate that is read at first sight, in every answer that gives a method that draws one (describe is what
+// an agent reads before its first drawing). The numbers are what a 1440-wide laptop shows: 2400 units of slate whole, letters
+// of 24 then 14 px high (server/common/slate-sight.mjs measures the same).
+export const DRAWING_ADVICE =
+  'For a slate as a whole (a note or two added to one take its sizes and colors): a person opens it whole, on a laptop, where 2400 units show at 58%. So draw it wide, about 16:9 (up to 2400 x 1350), never one tall column; only a narrow flow may run downward. Title 48 bold, at most 30 letters a line; headings 34 bold; notes 24 or more; line labels 20. Say what must be read or decided, a few words a note, at most 15 notes in a view; the rest goes in a second group far to the right or on another slate. Give each kind of note one filled color (light fill, dark words, a border of the same color), the same all over; a pale group behind notes that belong together. What is read first stands top left, 40 below the title; what waits for a yes is the largest and strongest. Leave 40 between notes and 100 between groups, and lead lines round notes, never through them. Number in reading order.'
+const DRAWING_METHODS = new Set(['slates.create', 'slates.applyOperations', 'slates.importMermaid', 'slates.importDiagram'])
+
 // Whether a describe input asks for the instance descriptor (include ["instance"], or area "instance"): only then does
 // a surface read it (it is large: the canvas and board vocabularies and every route).
 export const wantsInstance = (input) =>
@@ -751,6 +758,7 @@ function describeIndex(manifest) {
     rules: manifest.rules,
     limits: manifest.limits,
     areas: [...areas.values()],
+    drawing: DRAWING_ADVICE,
     recipes: manifest.recipes,
     // "what can you make?": the kinds whose methods this server lists (infographics only where they are on)
     ...(Array.isArray(manifest.makes) && { makes: listedMakes(manifest.makes, manifest.methods.map((method) => method.name)) }),
@@ -761,7 +769,7 @@ function describeIndex(manifest) {
 // A detailed answer: the chosen methods whole, the named types they use and the error codes, within DESCRIBE_BUDGET.
 // Methods past the budget are named in more (ask for them with methods); the types are cut last.
 function describeDetail(manifest, chosen, extra = {}) {
-  const base = { contract: manifest.contract, rules: manifest.rules, methods: [], types: '', errors: manifest.errors, limits: manifest.limits, ...extra }
+  const base = { contract: manifest.contract, rules: manifest.rules, ...(chosen.some((method) => DRAWING_METHODS.has(method.name)) && { drawing: DRAWING_ADVICE }), methods: [], types: '', errors: manifest.errors, limits: manifest.limits, ...extra }
   const entries = chosen.map(detailedEntry)
   const build = (count) => {
     const out = { ...base, methods: entries.slice(0, count) }

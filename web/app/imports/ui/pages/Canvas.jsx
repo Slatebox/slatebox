@@ -256,6 +256,7 @@ import { solidsHere } from '../../api/common/solids/flag.mjs'
 import { sidePanels } from '../../api/common/side-panels.mjs'
 import SlateOutputDialog from '../components/slate/SlateOutputDialog'
 import SlateWelcome from '../components/SlateWelcome'
+import SeeWholeSlate from '../components/SeeWholeSlate'
 import { handsOver, makeAtom } from '../jotai/make.mjs'
 import SlateLoading from '../components/SlateLoading'
 import StartStalled from '../components/StartStalled'
@@ -3392,6 +3393,7 @@ export default function Canvas() {
       {nativeBoard?.routeKey === id && nativeBoard.options?.boardSource && !asEmbed && (
         <React.Suspense fallback={null}><BoardSourceCard key={`source-${id}`} again={id} shareId={nativeBoard.shareId} sources={nativeBoard.options.boardSource} /></React.Suspense>
       )}
+      {boardLoaded && slate.current?.firstView && <Beside again={id}><SeeWholeSlate key={`whole-${id}`} slate={slate.current} shareId={id} /></Beside>}
       {/* Outside agents invited onto this slate (enterprise code: Slatebox Cloud and every self-hosted install whose build carries it): they join the corner's agents, and "+ Invite agent" there opens its panel. Empty where the build has no enterprise code. */}
       <Guarded what="Your invited agents" again={id}>
       {slate.current && !asEmbed && (

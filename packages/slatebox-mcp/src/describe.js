@@ -37,6 +37,11 @@ function checkInput(input) {
 // The area a method is in: its name's first part (slates.applyOperations is in slates).
 export const areaOf = (name) => String(name).split(".")[0];
 
+// How to draw a slate that is read at first sight, in every answer that gives a method that draws one (the app's DRAWING_ADVICE).
+export const DRAWING_ADVICE =
+  "For a slate as a whole (a note or two added to one take its sizes and colors): a person opens it whole, on a laptop, where 2400 units show at 58%. So draw it wide, about 16:9 (up to 2400 x 1350), never one tall column; only a narrow flow may run downward. Title 48 bold, at most 30 letters a line; headings 34 bold; notes 24 or more; line labels 20. Say what must be read or decided, a few words a note, at most 15 notes in a view; the rest goes in a second group far to the right or on another slate. Give each kind of note one filled color (light fill, dark words, a border of the same color), the same all over; a pale group behind notes that belong together. What is read first stands top left, 40 below the title; what waits for a yes is the largest and strongest. Leave 40 between notes and 100 between groups, and lead lines round notes, never through them. Number in reading order.";
+const DRAWING_METHODS = new Set(["slates.create", "slates.applyOperations", "slates.importMermaid", "slates.importDiagram"]);
+
 // What the describe index tells an agent to do next.
 export const DESCRIBE_NEXT =
   "describe({ area }) gives an area's methods with full declarations and types; describe({ q }) finds methods by words; describe({ methods }) gives named methods; learn.{assign, tally} stands for learn.assign and learn.tally; include [\"instance\"] adds this server's vocabularies. After a run that saves, give the person the slate link (the result's url, or forPerson.open).";
@@ -96,6 +101,7 @@ function describeIndex(manifest) {
     rules: manifest.rules,
     limits: manifest.limits,
     areas: [...areas.values()],
+    drawing: DRAWING_ADVICE,
     recipes: manifest.recipes,
     // "what can you make?": the kinds whose methods this client lists (the app's start-goals.mjs listedMakes)
     ...(Array.isArray(manifest.makes) && { makes: listedMakes(manifest.makes, manifest.methods.map((method) => method.name)) }),
@@ -104,7 +110,7 @@ function describeIndex(manifest) {
 }
 
 function describeDetail(manifest, chosen, extra = {}) {
-  const base = { contract: manifest.contract, rules: manifest.rules, methods: [], types: "", errors: manifest.errors, limits: manifest.limits, ...extra };
+  const base = { contract: manifest.contract, rules: manifest.rules, ...(chosen.some((method) => DRAWING_METHODS.has(method.name)) && { drawing: DRAWING_ADVICE }), methods: [], types: "", errors: manifest.errors, limits: manifest.limits, ...extra };
   const entries = chosen.map(detailedEntry);
   const build = (count) => {
     const out = { ...base, methods: entries.slice(0, count) };

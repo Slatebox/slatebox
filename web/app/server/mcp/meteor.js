@@ -19,6 +19,7 @@ import { linkToolsOn } from '../../imports/api/common/shared-links/flag.mjs'
 import { oauth } from '../oauth/meteor'
 import { SlateApiTokens } from '../../imports/api/common/models'
 import { sanitizeClientName } from '../presence/agentPresence.mjs'
+import { createSlateSight, readerOf } from './slate-sight.mjs'
 import { agentUsage, lastClientOf } from '../agent-reach/usage-meteor'
 import { createShareOffers } from './share-offers.mjs'
 import { growthStep } from '../growth/meteor'
@@ -98,6 +99,8 @@ export function mountMcp(app) {
     usage: agentUsage,
     lastClientOf,
     shareOffers,
+    // an agent sees the slate it drew, as a person will open it
+    sight: createSlateSight({ read: readerOf(deps) }),
     recordClient: (principal, name) => {
       const cleaned = sanitizeClientName(name)
       return SlateApiTokens.updateAsync(

@@ -106,7 +106,7 @@ test('a page being shown is a view somebody asked for: no panel fits everything 
 test('an empty slate opens without a fit where designs are on, so what is picked first stays in view; any other slate as before', () => {
   // Restated (chat that flows, 2026-12-26): a slate that began with someone's words is empty too, so it opens the same way
   const source = readFileSync(new URL('../web/app/imports/api/client/createSlate.js', import.meta.url), 'utf8')
-  assert.match(source, /async function phoneBoardCamera\(slate, stored\) \{\n(\s*\/\/.*\n)*\s*if \(designHere\(\) && !stored\?\.creative && !stored\?\.nodes\?\.length\) return \(\) => \{\}/)
+  assert.match(source, /async function phoneBoardCamera\(slate, stored, \{ embed = false, reads = false \} = \{\}\) \{\n(\s*\/\/.*\n)*\s*if \(designHere\(\) && !stored\?\.creative && !stored\?\.nodes\?\.length\) return \(\) => \{\}/)
 })
 
 test('an answer that is no answer is not put on the page: no date yet, show me designs, cancel', () => {

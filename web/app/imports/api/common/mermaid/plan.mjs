@@ -2,6 +2,7 @@
 // (connect_nodes), the same plans an agent or the canvas conversation sends. The engine's
 // applier draws them, so an import is an ordinary edit: saved by the save core, sent to everyone
 // on the slate, and readable afterwards. Plans keep to the public limits (50 operations each).
+import { coloredByKind } from './by-kind.mjs'
 import { notePos } from 'slateboxjs/operations'
 import { labelSize, layoutDiagram, layoutMindMap, noteSize } from './layout.mjs'
 import { syncModelPlans } from './sync.mjs'
@@ -239,11 +240,12 @@ export function drawingOf(model, base = NOTE_STYLE, { dress = base === NOTE_STYL
       // A mind-map app's picture (an imported XMind topic's image, stored as a photo): a photo note.
       if (item.photo) notes.push({ name: item.id, text: '', shape: 'rectangle', style: {}, photo: item.photo, ...photoLeafSize(item.photo) })
       else {
-        const style = wear(noteStyle(item.style), mindLook(shape))
+        // (letters: an agent's map has larger ones in its middle and on its branches, by-kind.mjs)
+        const style = { ...wear(noteStyle(item.style), mindLook(shape)), ...(item.letters && { fontSize: item.letters }) }
         // An idea with no shape of its own is a sticky note, outline and all (it is written back as the plain idea it
         // was, export.mjs); one drawn as a rounded box stays one.
         const sticky = shape === 'rectangle' && style.effect === 'postItNote'
-        notes.push({ name: item.id, text: item.text, shape: sticky ? 'stickynote' : shape, style, ...noteSize(item.text, shape) })
+        notes.push({ name: item.id, text: item.text, shape: sticky ? 'stickynote' : shape, style, ...noteSize(item.text, shape, item.letters) })
       }
       for (const child of item.children) {
         lines.push({ from: item.id, to: child.id, style: { showParentArrow: false, showChildArrow: false } })
@@ -262,7 +264,7 @@ export function drawingOf(model, base = NOTE_STYLE, { dress = base === NOTE_STYL
       const length = task.duration ? `\n${task.duration}` : ''
       const text = `${task.name}${length}`
       const shape = task.tags.includes('milestone') ? 'diamond' : 'rectangle'
-      return { name: task.id, text, shape, style: wear({}, 'card'), ...noteSize(text, shape) }
+      return { name: task.id, text, shape, style: wear(noteStyle(task.style), 'card'), ...noteSize(text, shape) }
     })
     const frames = model.sections.map((section) => ({
       name: section.id,
@@ -291,9 +293,10 @@ export function drawingOf(model, base = NOTE_STYLE, { dress = base === NOTE_STYL
  * options.arrange: a caller's own layout (draw-link/arrange.mjs): the drawing → what layoutDiagram returns, with
  * lineStyles (a line's place in the drawing → its style), or null to use this module's.
  */
-export function diagramPlans(model, { existingIds = [], existingConnectorIds = [], origin = { x: 0, y: 0 }, noteStyle: last, preset, sync = null, arrange = null } = {}) {
+export function diagramPlans(model, { existingIds = [], existingConnectorIds = [], origin = { x: 0, y: 0 }, noteStyle: last, preset, sync = null, arrange = null, byKind = false } = {}) {
   // Sync: the diagram read back onto the slate it came from, changing only what it changed (sync.mjs).
   if (sync) return syncModelPlans(model, sync)
+  if (byKind && !preset && !last) model = coloredByKind(model)
   // A kanban or quadrant chart is a smart component's board, saved as the library adds one; past a board's limits, frames of notes.
   if (BOARD_KINDS.includes(model.type) && !model.asFrames) {
     const made = boardOfChart(model)

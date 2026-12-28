@@ -62,16 +62,32 @@ export function titleSize(text) {
   return { width: charsOf(text) * 9.6 + 28, height: 40 }
 }
 
+/** How many rows a line of words takes, no word parted: large letters leave much of a row empty, and a last word was lost under the note's foot. */
+function rowsOf(line, inner, widthOf) {
+  let rows = 1, at = 0
+  for (const word of line.split(' ')) {
+    const wide = widthOf(word), next = at ? at + widthOf(' ') + wide : wide
+    if (next <= inner) { at = next; continue }
+    if (at) rows += 1
+    rows += Math.ceil(wide / inner) - 1
+    at = wide > inner ? inner : wide
+  }
+  return rows
+}
+
 /** A note's size for its text in the slate's own note font (20px), wrapping a long line. */
-export function noteSize(text, shape = 'rectangle') {
+export function noteSize(text, shape = 'rectangle', letters = 20) {
   const lines = `${text ?? ''}`.split('\n')
-  const widthOf = (line) => charsOf(line) * 11
+  const larger = letters / 20
+  const widthOf = (line) => charsOf(line) * 11 * larger
   const longest = Math.max(0, ...lines.map(widthOf))
-  const width = Math.round(Math.min(360, Math.max(150, longest + 56)))
+  // (a heading's letters wrap sooner, a word still whole in its line)
+  const most = larger > 1.5 ? Math.max(240, ...lines.flatMap((line) => line.split(' ')).map((word) => Math.min(480, widthOf(word) + 56))) : 360
+  const width = Math.round(Math.min(most, Math.max(150, longest + 56)))
   const inner = width - 48
-  const rows = lines.reduce((sum, line) => sum + Math.max(1, Math.ceil(widthOf(line) / inner)), 0)
+  const rows = lines.reduce((sum, line) => sum + (larger > 1 ? rowsOf(line, inner, widthOf) : Math.max(1, Math.ceil(widthOf(line) / inner))), 0)
   let w = width
-  let h = Math.max(76, rows * 28 + 44)
+  let h = Math.max(76, Math.round(rows * 28 * larger) + 44)
   if (shape === 'circle') w = h = Math.max(w, h, 130)
   else if (shape === 'diamond') {
     w = Math.round(w * 1.5)

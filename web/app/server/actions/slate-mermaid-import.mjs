@@ -2,6 +2,7 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { mermaidProblem } from './slate-mermaid-export.mjs'
+import { isOutsideAgent } from '../growth/adoption-core.mjs'
 import { applyAllInTurns, createImportedSlate, editableSlate, importRoute, placementOn, refuseOwnDrawing, saveIntoSlate, suggestInto } from './slate-import-core.mjs'
 import { canonicalFromModel, diagramPlans, importOrigin, lockedWords, parseMermaid, syncMessage, KIND_NAME, MERMAID_MAX_LENGTH } from '../../imports/api/common/mermaid/index.mjs'
 import { parseOutline } from '../../imports/api/common/mermaid/outline.mjs'
@@ -161,7 +162,7 @@ async function importInto(principal, input, model, ctx) {
 async function importNew(principal, input, model, { deps, mode, now }) {
   const user = await deps.loadUser(principal.userId)
   if (!user || user.isAnonymous) throw problem(403, 'registration_required', 'Create an account to do this.')
-  const drawn = await planned(deps, principal, input, model, { origin: importOrigin([]), preset: await teamLook(deps, user.orgId) })
+  const drawn = await planned(deps, principal, input, model, { origin: importOrigin([]), preset: await teamLook(deps, user.orgId), byKind: isOutsideAgent(principal) && !principal.apps })
   const name = (input.name ?? drawn.title ?? 'Imported diagram').toString().trim().slice(0, 200) || 'Imported diagram'
   if (drawn.board) {
     const workshop = checkedBoard(drawn.board)

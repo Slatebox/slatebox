@@ -151,6 +151,8 @@ html:not([data-sb-solid]) .sb-solid-views { display: none; }
 .sb-solid-pick { position: absolute; left: 16px; bottom: 72px; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 14px; border-radius: 18px; border: 1px solid var(--sb-border); background: var(--sb-surface); font-weight: 600; }
 .sb-solid-pick select { height: 30px; max-width: 190px; padding: 0 8px; border: 1px solid var(--sb-edge); border-radius: 9px; background: var(--sb-surface); color: var(--sb-ink); font: 600 13px/1 'Manrope', system-ui, sans-serif; }
 
+/* "See the whole slate" moves the flat canvas's view, not this one's, which has its own Fit (SeeWholeSlate.jsx) */
+html:has(.sb-solid-stage) [data-corner-dock-item]:has(> [data-see-whole]) { display: none; }
 /* A phone: finger-sized, and the card at the foot */
 /* A card at the foot has the corner to itself; Undo, who is here and the Made with mark are back when it is put away. */
 html:has(.sb-solid-stage[data-phone][data-card], .sb-solid-stage[data-phone] .sb-solid-offer) :is(.sb-undo-redo, [data-corner-presence], [data-made-with-chip]) { visibility: hidden; }

@@ -137,7 +137,7 @@ test('the server paints that page where the canvas will draw it on a phone', () 
 
 test('the canvas, the phone editor and the library page all ask the one helper', () => {
   const read = (path) => readFileSync(new URL(`../web/app/imports/${path}`, import.meta.url), 'utf8')
-  assert.match(read('api/client/createSlate.js'), /phoneOpening\(engine, stored\)[\s\S]*framedBoard = await phoneBoardCamera\(slate, loaded\)/)
+  assert.match(read('api/client/createSlate.js'), /phoneOpening\(engine, stored\)[\s\S]*framedBoard = await phoneBoardCamera\(slate, loaded, \{ embed, reads \}\)/)
   assert.match(read('ui/pages/Canvas.jsx'), /slate\.current\.phoneFrame \?\?/)
   assert.match(read('ui/components/library/LibraryLiveSlate.jsx'), /openOnRegion\(json\)/)
 })

@@ -18,7 +18,7 @@ export const DEVICE_WORDS = Object.freeze([
   name('slatebox.keptAnswers', 'session'), name('slatebox.deletingTeam', 'session'), name('sb-slate-trail', 'session'), name('sb-slate-trail-links', 'session'),
 ])
 // What goes at any end of a session, the server's too, and no function of its own clears.
-export const SESSION_END = Object.freeze([name('slatebox:class-account', 'local'), name('slatebox-agent-sign-in', 'local')])
+export const SESSION_END = Object.freeze([name('slatebox:class-account', 'local'), name('slatebox-agent-sign-in', 'local'), name('slatebox:last-view', 'local')])
 
 const keysOf = (storage) => {
   const keys = []

@@ -194,7 +194,7 @@ function missingScope(registry, principal, refusal, calls = []) {
 export function createMcpHandler({
   sdk, registry, manifest, tools, authenticate, appOrigin, version, recordClient = null, typedTools = DEFAULT_TYPED_TOOLS,
   resourceMetadata = null, challengeScopes = null, usage = null, lastClientOf = null, profile = 'full',
-  shareOffers = memoryShareOffers(),
+  shareOffers = memoryShareOffers(), sight = null,
 }) {
   const {
     Server, StreamableHTTPServerTransport, ListToolsRequestSchema, CallToolRequestSchema, ListPromptsRequestSchema,
@@ -313,8 +313,8 @@ export function createMcpHandler({
       const { name, arguments: args } = request.params
       // Counted by name only (agent-reach/usage-core.mjs): never the arguments or the result.
       let client = null
+      if (usage || sight) client = state.client ?? (lastClientOf ? await Promise.resolve(lastClientOf(principal)).catch(() => null) : null)
       if (usage) {
-        client = state.client ?? (lastClientOf ? await Promise.resolve(lastClientOf(principal)).catch(() => null) : null)
         // the directory profile (/mcp/apps) is told apart (apps.calls): which door the directories bring, counts only
         await usage.call({ surface: 'mcp', client, tool: name, ...(directory && { apps: true }) })
         await usage.first({ userId: principal.userId, via: 'mcp', client })
@@ -323,12 +323,20 @@ export function createMcpHandler({
       const ended = async (output) => {
         if (usage?.outcome) await usage.outcome({ surface: 'mcp', client, tool: name, status: output?.status ?? 'failed', calls: output?.calls ?? [] })
       }
+      // What the slate this run drew looks like to a person who opens it (slate-sight.mjs), added to the answer. Not on
+      // /mcp/apps while a directory reviews it: that door answers and draws as it did (apps: slate-mermaid-import, slate-operations).
+      const seen = async (output, reply) => {
+        const look = sight && !directory ? await sight(output, { principal, client, origin: allowedOrigin }) : null
+        if (!look) return reply
+        const { structuredContent } = reply
+        return { ...reply, content: [...reply.content, ...look.content], ...(structuredContent && { structuredContent: { ...structuredContent, sight: look.sight } }) }
+      }
       const typed = typedByName.get(name)
       if (typed) {
         try {
           // Marked as this typed tool's run: a ui tool's result is shaped for its view (uiToolResult
           // moves the view token into _meta), so only show_slate's own run is given one.
-          const ran = await runExec({ ...principal, typedTool: typed.name }, typedExecArgs(typed, args ?? {}))
+          const ran = await runExec({ ...principal, typedTool: typed.name, ...(directory && { apps: true }) }, typedExecArgs(typed, args ?? {}))
           challengeIf(ran.error, ran.calls)
           await ended(ran)
           // the slate's links, read as the same person: all of them where the link tools are listed, else once one is on (link-tools.mjs)
@@ -339,7 +347,7 @@ export function createMcpHandler({
           // who can open what the call made (a new slate is private), for the sentence the agent passes on
           const made = madeAccess(typed.name, args)
           const said = { origin: allowedOrigin, via: inviteVia, view, canShare, offer, made, ready }
-          if (!directory) return typedToolResult(typed, output, said)
+          if (!directory) return seen(output, typedToolResult(typed, output, said))
           // The text the model reads carries the same lean result as structuredContent.
           // A plan refusal says what ran out and links the plans page, never a price or checkout (directoryError).
           const lean = output?.status === 'completed'
@@ -367,6 +375,7 @@ export function createMcpHandler({
           } catch {}
         }
         const out = describeClient(manifest, input, { instance })
+        if (out.drawing) sight?.heard?.(principal)
         return { content: [{ type: 'text', text: JSON.stringify(out) }], structuredContent: out }
       }
       try {
@@ -376,11 +385,11 @@ export function createMcpHandler({
         await ended(output)
         const offer = await offerFor(output)
         const next = forPerson(output, { origin: allowedOrigin, via: 'exec', view, canShare, offer })
-        return {
+        return await seen(output, {
           content: [{ type: 'text', text: execText(output, { origin: allowedOrigin, view, canShare, offer }) }],
           structuredContent: next ? { ...output, forPerson: next } : output,
           isError: output.status === 'failed',
-        }
+        })
       } catch (error) {
         challengeIf(error)
         await ended(null)
@@ -435,10 +444,10 @@ export function createMcpHandler({
     const client = recordClient && principal.tokenId ? reportedClientName(req.body) : null
     if (client !== null) await Promise.resolve(recordClient(principal, client)).catch(() => {})
     const state = {}
-    if (usage) {
+    if (usage || sight) {
       const info = reportedClientInfo(req.body)
       state.client = info ? cleanClient(info.name, info.version) : null
-      if (isInitialize(req.body)) await usage.connection({ surface: 'mcp', client: state.client, ...(directory && { apps: true }) })
+      if (usage && isInitialize(req.body)) await usage.connection({ surface: 'mcp', client: state.client, ...(directory && { apps: true }) })
     }
     const server = serverFor(principal, state, listings[asked || mode])
     // The transport answers 200; a scope challenge turns that into 403 with WWW-Authenticate.

@@ -13,6 +13,10 @@ release's highlights.
 
 ## [Unreleased]
 
+### Highlights
+
+- `describe` also says how to draw a slate people can read at first sight (`drawing`): how wide, how large the words, one color for each kind of note.
+
 ## [0.23.7] - 2026-12-16
 
 ### Highlights

@@ -32,6 +32,8 @@ import { conflictWords, SlateSaveConflict } from '../slate-save-core.mjs'
 import { drawingsIn, TOO_MUCH } from '../common/plain-stored.mjs'
 import { normalizePlan, toStoredSlate } from 'slateboxjs/operations'
 import { stickyPlan } from '../../imports/api/common/sticky-plan.mjs'
+import { isOutsideAgent } from '../growth/adoption-core.mjs'
+import { roomyPlan } from './roomy-words.mjs'
 import { withIconLooks } from '../../imports/api/common/icon-plan.mjs'
 import { forgivePlan, teachPlanError } from './plan-grammar.mjs'
 import { isPictureCredits } from '../../imports/api/common/picture-credit.mjs'
@@ -688,7 +690,10 @@ export default defineAction({
       // A design's page being kept is saved as it was shown: its words are fitted already, and grown notes would push what stands
       // below them down the page.
       if (principal.modelPlans && ctx.ownPage) return canvasEdit(principal, inputs, ctx)
-      if (!principal.modelPlans) return canvasEdit(principal, { ...inputs, plan: stickyPlan(inputs.plan) }, ctx)
+      if (!principal.modelPlans) {
+        const plan = stickyPlan(inputs.plan)
+        return canvasEdit(principal, { ...inputs, plan: isOutsideAgent(principal) && !principal.apps ? roomyPlan(plan) : plan }, ctx)
+      }
       // Its words and notes land as the model meant them: line breaks it escaped twice read as line
       // breaks, and each note it places is as tall as its words, the notes below flowed down so none
       // overlaps (model-plan-fit.mjs).

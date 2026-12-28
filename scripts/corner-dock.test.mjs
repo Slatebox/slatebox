@@ -16,8 +16,9 @@ const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf
 test('the dock\'s order: the guest card nearest Undo/Redo, then the viewer card, then the worked-together card, then Bring a teammate, then Listen, then the recipe row (Synced chip + Kept up to date), then a board\'s status', () => {
   // Restated (activation P5, 2026-12-14): Make your own slate on an untouched ready-made board, after the worked-together card.
   // Restated (owner's picture, 2026-12-24): a board's status joined the stack, at its top.
-  assert.deepEqual(Object.entries(DOCK_ORDER).sort((a, b) => a[1] - b[1]).map(([name]) => name), ['joinerKeep', 'guestSave', 'viewerCopy', 'together', 'ownSlate', 'teammate', 'live', 'recipes', 'source', 'board'])
-  assert.equal(new Set(Object.values(DOCK_ORDER)).size, 10)
+  // Restated (a slate an agent made opens readable, 2026-12-28): See the whole slate, over the chips that stay.
+  assert.deepEqual(Object.entries(DOCK_ORDER).sort((a, b) => a[1] - b[1]).map(([name]) => name), ['joinerKeep', 'guestSave', 'viewerCopy', 'together', 'ownSlate', 'teammate', 'live', 'recipes', 'source', 'whole', 'board'])
+  assert.equal(new Set(Object.values(DOCK_ORDER)).size, 11)
 })
 
 test('dockReserve: from the canvas\'s foot to the dock\'s top, never under the Undo/Redo row', () => {
@@ -54,6 +55,7 @@ test('every corner item renders into the dock in its place; none keeps its own f
     'web/app/imports/ui/components/JoinerKeepCard.jsx': 'joinerKeep',
     'web/app/imports/ui/components/OwnSlateCard.jsx': 'ownSlate',
     'web/app/imports/ui/components/workshop/WorkshopChrome.jsx': 'board',
+    'web/app/imports/ui/components/SeeWholeSlate.jsx': 'whole',
   }
   for (const [path, order] of Object.entries(items)) {
     const source = read(path)

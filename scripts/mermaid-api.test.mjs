@@ -471,8 +471,12 @@ test('import with no slate makes a new private slate of the caller\'s; a mind ma
   assert.equal(row.options.isPrivate, true)
   assert.equal(row.options.mindMapMode, true)
   assert.equal(row.nodes.length, 3)
-  // On a new slate the notes look like the first note a person adds there.
-  assert.ok(row.nodes.every((n) => n.options.backgroundColor === NOTE_STYLE.backgroundColor), row.nodes.map((n) => n.options.backgroundColor).join(' '))
+  // Restated (what an agent draws, 2026-12-28): each branch of an agent's mind map has a color of its own, strong enough for
+  // white words. The rest of the look is the first note's a person adds there, and so is the color where a map says one itself.
+  assert.deepEqual(row.nodes.map((n) => n.options.backgroundColor), ['#22282b', '#1f7a4d', '#1f5fbf'])
+  assert.ok(row.nodes.every((n) => n.options.foregroundColor === '#ffffff'), row.nodes.map((n) => n.options.foregroundColor).join(' '))
+  const own = await call('/api/v1/slates/mermaid', { token, key: 'new-3', method: 'POST', body: { mermaid: 'flowchart TD\n  A[One] --> B[Two]\n  style A fill:#123456', name: 'Own' } })
+  assert.deepEqual(world.byShareId(own.body.shareId).nodes.map((n) => n.options.backgroundColor), ['#123456', NOTE_STYLE.backgroundColor])
   assert.equal(made.body.url, `https://app.example/canvas/${made.body.shareId}`)
   assert.equal(made.body.kind, 'mindmap')
   // The front matter title names a slate when no name is given.

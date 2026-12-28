@@ -22,6 +22,9 @@ import { browserPause } from './boot-slices.mjs'
 import * as workshopModel from 'slateboxjs/workshops/model'
 import { openOnRegion, phoneOpening } from '../common/open-on.mjs'
 import { showPage } from '../../ui/common/showPage.mjs'
+import { firstView, stillShows } from '../common/first-view.mjs'
+import { beginningView } from './beginning-view.mjs'
+import { lastView } from './last-view.mjs'
 import { PHONE_VIEW, boardNeedsRules, isPhoneView, phoneBoardRegion } from '../common/workshop-phone-view.mjs'
 import { columnLayout, workshopOrigin } from '../common/workshop-look.mjs'
 import { slateBoards } from '../common/slate-boards.mjs'
@@ -42,7 +45,7 @@ function openingPage(engine, stored) {
 // the middle of the phone and became the page's largest paint, after the server's first view (9.3 s, walk C 2026-12-13).
 // Returns the framing again (for after the load), or null: not a workshop slate (nor one that names the page it opens
 // on), not a phone, a kit's board, or a board that cannot be laid out here (the load fits the camera as before).
-async function phoneBoardCamera(slate, stored) {
+async function phoneBoardCamera(slate, stored, { embed = false, reads = false } = {}) {
   // An empty slate where designs are on: nothing to frame yet. The engine would wait three seconds for its first notes and
   // fit all of them, over a page picked or added that soon and just shown (make/DoorCanvas.jsx, addPage.mjs).
   if (designHere() && !stored?.creative && !stored?.nodes?.length) return () => {}
@@ -53,6 +56,16 @@ async function phoneBoardCamera(slate, stored) {
   const page = openingPage(engine, stored)
   page?.()
   if (page) return page
+  // a slate an agent made whose words can't be read when it is shown whole opens at its beginning (first-view.mjs);
+  // on another site's page, and for somebody who only reads it, it opens as every other slate does
+  const beginning = !embed && !reads && typeof engine?.fitToWidth === 'function' ? firstView(stored, { width, height: engine?.element?.clientHeight }) : null
+  if (beginning) {
+    // (where this person last looked on it, if they have moved it before and notes still stand there: last-view.mjs)
+    const kept = lastView(stored.shareId)
+    const view = beginningView(engine, stored, stillShows(stored, kept, { width, height: engine.element.clientHeight }) ? kept : null)
+    view.show()
+    return Object.assign(() => view.show(), { beginning: view })
+  }
   if (!workshop || !width || !isPhoneView(width) || typeof engine?.fitToWidth !== 'function') return null
   try {
     // the board's rules lay out its legend (the canvas loads them before it draws the board)
@@ -260,7 +273,7 @@ async function createSlate(
   if (reads) quietPlaces(loaded.nodes); else sayPlaces()
   // an embed shows all of its slate, or the page it names, as every other view does
   if (embed && !openingPage(slate.v2 ?? slate, loaded)) placeEmbed(slate.v2 ?? slate, loaded)
-  const framedBoard = await phoneBoardCamera(slate, loaded)
+  const framedBoard = await phoneBoardCamera(slate, loaded, { embed, reads })
   // Every note drawn in its own face from the start, as Present draws it (slateFaces.mjs): the
   // engine wraps and fits a note's words with the face it has when the note is drawn.
   await loadSlateFaces(loaded)
@@ -271,6 +284,8 @@ async function createSlate(
   ;(slate.v2 ?? slate).collab?.sawTime?.(loaded.roomTime)
   // Canvas.jsx frames it again once a phone's toolbars are in
   if (framedBoard && !loaded.creative) slate.phoneFrame = framedBoard
+  // ("See the whole slate" is offered while this is set: SeeWholeSlate.jsx)
+  if (framedBoard?.beginning) slate.firstView = framedBoard.beginning
   // (a page that checks its room, Canvas.jsx followRoom: any but a new slate, also one whose connection comes later)
   if (!isNew) drawRoomAtOnce(slate)
   letRoomIn()
