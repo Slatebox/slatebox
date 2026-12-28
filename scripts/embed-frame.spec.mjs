@@ -23,9 +23,9 @@ const call = async (page, method, ...input) => {
 let owner = null, context = null
 const made = {}
 
-async function notes(name, count, view = null, across = 6) {
+async function notes(name, count, view = null, across = 6, style = {}) {
   const id = hex(8), shareId = hex(5)
-  const nodes = Array.from({ length: count }, (_, i) => ({ options: { id: `n${i}`, text: `${name} ${i + 1}`, xPos: 9000 + (i % across) * 260, yPos: 9000 + Math.floor(i / across) * 150, width: 220, height: 110 }, relationships: { associations: [] } }))
+  const nodes = Array.from({ length: count }, (_, i) => ({ options: { id: `n${i}`, text: `${name} ${i + 1}`, xPos: 9000 + (i % across) * 260, yPos: 9000 + Math.floor(i / across) * 150, width: 220, height: 110, ...style }, relationships: { associations: [] } }))
   await call(owner, 'slates.update', { slate: { shareId, options: { id, name, isPublic: false, isPrivate: true, isUnlisted: false, ...(view && { viewPort: view }) }, nodes } })
   return { id, shareId }
 }
@@ -49,6 +49,8 @@ test.beforeAll(async ({ browser }) => {
   made['five columns'] = await board(5)
   made['seven columns'] = await notes('Column', 28, null, 7)
   made.notes = await notes('Note', 24)
+  // (the notes above are stored without the size of their words; these name it)
+  made['notes that name a size'] = await notes('Sized', 24, null, 6, { fontSize: 20 })
   made['one long column'] = await notes('Row', 40, null, 1)
   made.large = await notes('Step', 1500)
   made['left zoomed in'] = await notes('Note', 24, { allowDrag: true, zoom: { w: 200, h: 200, r: 6 }, left: 9100, top: 9100 })
@@ -72,22 +74,31 @@ const look = (page) => page.evaluate(() => {
   }
 })
 
-/** In the page: the view of every frame in which the drawing can be seen, and when (ms) it first could. */
+/**
+ * In the page: the view of every frame in which the drawing can be seen, and when (ms) it first could. It follows one note,
+ * the first that is seen in the frame (the first one drawn may lie outside it), from then on wherever it goes.
+ */
 const watch = () => {
   window.__views = []
+  let id = null
   const look = () => {
-    const box = document.querySelector('#slateCanvas'), svg = box?.querySelector('svg'), note = svg?.querySelector('[data-node-id]')?.getBoundingClientRect()
-    if (note?.width && getComputedStyle(box).visibility !== 'hidden' && note.right > 0 && note.bottom > 0 && note.left < innerWidth && note.top < innerHeight) {
-      window.__first ??= Math.round(performance.now())
-      const now = [note.left, note.top, note.width].map(Math.round).join()
-      if (window.__views.at(-1) !== now) window.__views.push(now)
+    const box = document.querySelector('#slateCanvas'), svg = box?.querySelector('svg')
+    if (svg && getComputedStyle(box).visibility !== 'hidden') {
+      const seen = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight }
+      id ??= [...svg.querySelectorAll('[data-node-id]')].find(seen)?.getAttribute('data-node-id') ?? null
+      const note = id === null ? null : svg.querySelector(`[data-node-id="${CSS.escape(id)}"]`)?.getBoundingClientRect()
+      if (note?.width) {
+        window.__first ??= Math.round(performance.now())
+        const now = [note.left, note.top, note.width].map(Math.round).join()
+        if (window.__views.at(-1) !== now) window.__views.push(now)
+      }
     }
     requestAnimationFrame(look)
   }
   requestAnimationFrame(look)
 }
 
-for (const what of ['four columns', 'five columns', 'seven columns', 'notes', 'one long column', 'left zoomed in']) for (const [width, height] of [[1280, 900], [800, 500], [640, 360], [390, 600]]) {
+for (const what of ['four columns', 'five columns', 'seven columns', 'notes', 'notes that name a size', 'one long column', 'left zoomed in']) for (const [width, height] of [[1280, 900], [800, 500], [640, 360], [390, 600]]) {
   test(`embed, ${what}, ${width} by ${height}`, async ({ browser }) => {
     const visitor = await browser.newContext({ viewport: { width, height } })
     const page = await visitor.newPage()
@@ -101,9 +112,12 @@ for (const what of ['four columns', 'five columns', 'seven columns', 'notes', 'o
     await shot('')
     let end = null
     if (seen.cut.length) {
-      for (let i = 0; i < 12; i += 1) {
+      // to its end: until a drag moves it no further (a column of 40 notes is many frames long)
+      const where = () => page.evaluate(() => { const r = document.querySelector('#slateCanvas svg').getBoundingClientRect(); return [r.left, r.top].map(Math.round).join() })
+      for (let i = 0, was = null, now = await where(); i < 80 && now !== was; i += 1) {
         await page.mouse.move(width * 0.8, height * 0.7); await page.mouse.down()
         await page.mouse.move(width * 0.1, height * 0.1, { steps: 4 }); await page.mouse.up()
+        was = now; now = await where()
       }
       await page.waitForTimeout(500)
       end = await look(page)

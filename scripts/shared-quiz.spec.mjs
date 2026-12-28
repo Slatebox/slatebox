@@ -45,7 +45,7 @@ const read = (page, words) => page.evaluate((wanted) => {
     for (let up = el; up instanceof Element; up = up.parentElement) seen *= Number(getComputedStyle(up).opacity)
     return seen > 0.5 && getComputedStyle(el).visibility !== 'hidden' && [0.1, 0.5, 0.9].every((part) => open(el, box.left + box.width * part, y))
   }
-  const all = [...document.querySelectorAll('p, span, div, h1, h2, h3, text, button')]
+  const all = [...document.querySelectorAll('p, span, div, h1, h2, h3, text, tspan, button')]
   // the line that says it, never a box round it: the strip's middle was free while a notice lay over its question
   const says = (el, one) => flat(el.textContent).includes(flat(one))
   return wanted.map((one) => all.some((el) => says(el, one) && ![...el.children].some((inner) => says(inner, one)) && shown(el)))
@@ -109,13 +109,14 @@ for (const [width, height] of [[1440, 900], [390, 844]]) {
 }
 
 test('a visitor whose stored sign-in is out of date is told how to answer, and nothing else', async ({ browser }) => {
-  const quiz = await sharedQuiz(browser), guest = await browser.newContext({ viewport: { width: 1440, height: 900 } }), view = await guest.newPage()
+  // the browser holds the old sign-in once, as a person's does: put there again at every load, each refusal (which loads the
+  // page again without it, sso.jsx) would meet it again, without end
+  const old = { 'Meteor.loginToken': 'a-token-from-long-ago', 'Meteor.userId': 'nobodyNobody12345', 'Meteor.loginTokenExpires': new Date(Date.now() + 86400000).toString() }
+  const quiz = await sharedQuiz(browser), guest = await browser.newContext({ viewport: { width: 1440, height: 900 }, storageState: { cookies: [], origins: [{ origin: new URL(ORIGIN).origin, localStorage: Object.entries(old).map(([name, value]) => ({ name, value })) }] } }), view = await guest.newPage()
+  let loads = 0, refusals = 0
+  view.on('domcontentloaded', () => { loads += 1 })
+  view.on('websocket', (socket) => socket.on('framereceived', ({ payload }) => { if (/logged out by the server/i.test(String(payload))) refusals += 1 }))
   try {
-    await view.addInitScript(() => {
-      if (localStorage.getItem('Meteor.loginToken')) return
-      localStorage.setItem('Meteor.loginToken', 'a-token-from-long-ago'); localStorage.setItem('Meteor.userId', 'nobodyNobody12345')
-      localStorage.setItem('Meteor.loginTokenExpires', new Date(Date.now() + 86400000).toString())
-    })
     await view.goto(`${ORIGIN}/canvas/${quiz.shareId}?probe=1`)
     await view.locator('#slateCanvas [data-node-id="column-answers"]').waitFor({ timeout: 90000 })
     await view.waitForTimeout(8000)
@@ -124,6 +125,10 @@ test('a visitor whose stored sign-in is out of date is told how to answer, and n
     say(`SHARED old sign-in ${JSON.stringify(bar)}`)
     await expect(view.getByRole('button', { name: 'Answer this quiz' })).toBeVisible({ timeout: 3000 })
     expect.soft(/sign in to do this|API token/i.test(bar), 'no refusal beside the button').toBe(false)
+    say(`SHARED old sign-in: refused ${refusals}, loaded ${loads}`)
+    expect.soft(refusals, 'the server refused it, so this is what it says it is').toBeGreaterThan(0)
+    expect.soft(loads, 'the page loads again once at most, never in a circle').toBeLessThanOrEqual(2)
+    expect.soft(await view.evaluate(() => localStorage.getItem('Meteor.loginToken')), 'and the old sign-in is gone from the browser').toBeNull()
   } finally { try { await guest.close() } finally { await quiz.end() } }
 })
 
@@ -148,8 +153,10 @@ test('presenting it, and its published presentation, show one question at a time
     await page.goto(`${ORIGIN}/canvas/${quiz.shareId}?present=1&probe=1`)
     await expect(page.getByRole('button', { name: 'Exit presentation' })).toBeVisible({ timeout: 90000 })
     await played(page, 'presenting')
-    await page.getByRole('button', { name: 'More presenter options' }).click()
-    await page.getByRole('button', { name: 'Publish presentation' }).click({ timeout: 60000 })
+    // on the bar itself where it is wide enough, else behind its More button
+    const publish = page.getByRole('button', { name: 'Publish presentation' })
+    if (!await publish.isVisible()) await page.getByRole('button', { name: 'More presenter options' }).click({ timeout: 60000 })
+    await publish.click({ timeout: 60000 })
     await expect.poll(() => page.evaluate((slateShareId) => window.Meteor.callAsync('presentations.forPlayer', { slateShareId, asPublished: false }).then((all) => Boolean(all?.presentations?.some((row) => row.isPublished))), quiz.shareId), { timeout: 60000 }).toBe(true)
     const guest = await browser.newContext({ viewport: { width: 1440, height: 900 } }), view = await guest.newPage()
     try {
