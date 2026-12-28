@@ -669,3 +669,15 @@ test('launch-day welcome: the start page asks first, and no slate about Slatebox
   assert.match(page, /import \{ welcomeLine \} from '\.\.\/\.\.\/api\/common\/welcome-start\.mjs'/)
   assert.match(page, /\{returning \? 'Say what you need, or pick a job below\.' : welcome \? welcomeLine\(welcome\.name\) : 'Say what you need, or pick a job below\. No account needed\.'\}/)
 })
+
+test('the tile "Our plan" opens a team\'s plan, on the page and as served; the job card opens what it did', async () => {
+  const { tileAnswer } = await import('../web/app/imports/api/common/first-slate.mjs')
+  const { doorHref } = await import('../web/app/server/first-load/new-shell.mjs')
+  const { makeOf } = await import('../web/app/imports/api/common/make/list.mjs')
+  const plan = firstSlatePlan(tileAnswer('plan'))
+  assert.equal(plan.title, 'Our plan')
+  assert.doesNotMatch(JSON.stringify(plan.board), /chapter|problem set|essay/i)
+  assert.equal(doorHref(makeOf('plan')), '/new?job=plan&with=team')
+  assert.equal(cardAnswer('plan').with, 'school')
+  for (const { id } of JOBS) if (id !== 'plan') assert.deepEqual(tileAnswer(id), cardAnswer(id))
+})

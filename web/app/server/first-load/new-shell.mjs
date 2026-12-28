@@ -36,7 +36,7 @@
 // keeps My slates and sees the redirect at most once.
 //
 // MIT, runs without Meteor; server/startup.js appends it to the body of /new and /start, and of /.
-import { JOBS, STORAGE_KEY, cardAnswer } from '../../imports/api/common/first-slate.mjs'
+import { JOBS, STORAGE_KEY, cardAnswer, tileAnswer } from '../../imports/api/common/first-slate.mjs'
 import { LAUNCH_WELCOMES, START_SAVE_KEY, WELCOMED_KEY } from '../../imports/api/common/first-slate-route.mjs'
 import { ARRIVAL_TAGS, SIGNED_OUT_KEY } from '../../imports/api/common/sign-out.mjs'
 import { HOME_START_ATTR } from '../../imports/api/common/home-start.mjs'
@@ -73,8 +73,7 @@ export const NEW_SHELL_ORDER = Object.freeze(['say', 'jobs'])
  * A job's link: the start page's own deep link with the answer a card tap gives (cardAnswer: the second question's first
  * answer for a job that asks one), so a tap before the app has loaded builds the board at once, as the card does.
  */
-export const shellJobHref = (id) => {
-  const answer = cardAnswer(id)
+export const shellJobHref = (id, answer = cardAnswer(id)) => {
   return '/new?job=' + encodeURIComponent(id) + (answer?.with ? '&with=' + encodeURIComponent(answer.with) : '')
 }
 
@@ -306,7 +305,7 @@ const DOOR_STYLE = '<style>'
   + '@media (min-width:600px){#sb-new .sb-new-groups{display:flex;flex-wrap:wrap}#sb-new .sb-new-groups a{flex:none;padding:0 12px}#sb-new .sb-new-groups a[aria-current]{padding:0 11px}#sb-new .sb-new-job{font-size:17px}#sb-new .sb-new-job-line{font-size:14px}}@media (min-width:900px){#sb-new ul{grid-template-columns:repeat(4,minmax(0,1fr))}}'
   + '</style>'
 /** A choice's link before the app is here: a board as a press makes it, anything else picked on the page. */
-export const doorHref = (row) => (row.opens === 'job' ? shellJobHref(row.id) : '/new?make=' + encodeURIComponent(row.id))
+export const doorHref = (row) => (row.opens === 'job' ? shellJobHref(row.id, tileAnswer(row.id)) : '/new?make=' + encodeURIComponent(row.id))
 function doorShellHtml({ home, on }) {
   const rows = firstMakes({ on })
   const tiles = rows.map((row) => `<li><a href="${esc(doorHref(row))}" data-new-make="${esc(row.id)}"><span class="sb-new-well" style="background:${WELLS[row.id]}"></span>`

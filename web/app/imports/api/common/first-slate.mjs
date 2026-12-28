@@ -31,7 +31,7 @@ export const STEP_TWO = Object.freeze({
   week: { question: 'Who’s it with?', chips: WHO },
   lookback: { question: 'Who’s it with?', chips: [{ id: 'team', label: 'My team, a sprint or project' }, { id: 'broke', label: 'Something broke' }, { id: 'me', label: 'Just me, a stubborn problem' }] },
   money: { question: 'Which one?', chips: [{ id: 'team', label: 'A team budget' }, { id: 'personal', label: 'A personal budget' }, { id: 'hires', label: 'Hires and runway' }] },
-  plan: { question: 'Who’s it with?', chips: [{ id: 'school', label: 'School' }, { id: 'life', label: 'Work and life' }] },
+  plan: { question: 'Who’s it with?', chips: [{ id: 'school', label: 'School' }, { id: 'life', label: 'Work and life' }, { id: 'team', label: 'My team' }] },
 })
 
 export const jobOf = id => JOBS.find(job => job.id === id) ?? null
@@ -48,6 +48,8 @@ export const validWith = (job, value) => asksStepTwo(job) ? STEP_TWO[job].chips.
  * once (no step two, no agent, nothing metered); the agent beside it asks the rest ("fit it to your team").
  */
 export const cardAnswer = id => (jobOf(id) ? { job: id, with: asksStepTwo(id) ? STEP_TWO[id].chips[0].id : null } : null)
+/** What a tile of the start page opens: as its job's card, but "Our plan" is a team's, never a term's reading list. */
+export const tileAnswer = id => (id === 'plan' ? { job: 'plan', with: 'team' } : cardAnswer(id))
 /** What the page says while it builds: "Building your launch plan…". */
 export const buildingLine = title => 'Building your ' + String(title || 'board').toLowerCase() + '…'
 
@@ -135,6 +137,10 @@ const PLANS = {
   'plan.life': { title: 'This week', board: { kind: 'preset', preset: 'now-next-later',
     cards: [...cards('now', 'Finish the application', 'Plan the trip'), ...cards('next', 'Call the bank'), ...cards('later', 'Gym 3 times')] },
     starters: [edit('Add Renew the passport to Now', 'Renew the passport'), edit('Move Call the bank to Now'), add('Add a break down a problem board')], share: null },
+
+  'plan.team': { title: 'Our plan', board: { kind: 'preset', preset: 'now-next-later',
+    cards: [...cards('now', 'Finish the current release', 'Fix the top customer issue'), ...cards('next', 'Self-serve onboarding', 'Usage reporting'), ...cards('later', 'Integrations')] },
+    starters: [edit('Add Faster search to Now', 'Faster search'), edit('Move Usage reporting to Now'), ADD_TEAM], share: 'team' },
 
   skip: { title: 'This week', board: { kind: 'preset', preset: 'team-board',
     lanes: [['todo', 'To do'], ['doing', 'Doing'], ['review', 'Review'], ['done', 'Done']],

@@ -45,7 +45,7 @@ import CONSTANTS from '../../api/common/constants'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
 import { forgetShellWords, keepOnReload, keptShellWords, startWait } from '../../api/client/startWait'
 import { backInBox, keepWords, readShell, shellBox, takeOver } from './shellHandover.mjs'
-import { JOBS, STEP_TWO, STORAGE_KEY, asksStepTwo, buildingLine, cardAnswer, firstSlatePlan, jobOf, startRecord, textRoute, validWith } from '../../api/common/first-slate.mjs'
+import { JOBS, STEP_TWO, STORAGE_KEY, asksStepTwo, buildingLine, cardAnswer, firstSlatePlan, jobOf, startRecord, textRoute, tileAnswer, validWith } from '../../api/common/first-slate.mjs'
 import { START_EXTRAS, WELCOMED_KEY, launchWelcome, linkedWords, startExtras, startOrder } from '../../api/common/first-slate-route.mjs'
 import { welcomeLine } from '../../api/common/welcome-start.mjs'
 import { initialPrompt, createSlateWithAIContent } from '../jotai/atoms'
@@ -493,7 +493,7 @@ export default function FirstSlate() {
     const live = { onOpen: () => startEmpty('/new?empty=1'), sx: { card: rowCardSx, icon: iconBox, title: cardTitle, line: cardLine } }
     const act = {
       say: (words, make) => create({ text: words, make, via: oneDoor && textRoute(words) === 'talk' ? 'talk' : 'text' }),
-      board: row => create({ ...cardAnswer(row.id), via: 'card', make: row.id }),
+      board: row => create({ ...tileAnswer(row.id), via: 'card', make: row.id }),
       hand: pick => { setMake({ ...pick, via: 'page', at: Date.now() }); keepStart({ via: 'empty' }, pick.make); navigate('/new?empty=1', { replace: true }) },
       // (what is typed next goes in the slate's own message box; on a phone that would only bring the keyboard up over it)
       empty: () => { if (!phone) setMake({ make: null, text: '', box: true, via: 'page', at: Date.now() }); startEmpty('/new?empty=1') },

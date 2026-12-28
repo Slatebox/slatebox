@@ -251,7 +251,7 @@ export const MEETINGS_SLATES = Object.freeze([
     slug: 'weekly-team-sync',
     title: 'Weekly team sync',
     summary: 'A 30-minute weekly sync: a timed agenda, example notes for each step, and a board for action items.',
-    description: 'A weekly team meeting that stays on time. Five timed steps (check-in, numbers at a glance, updates and wins, blockers and asks, decisions and actions) each with example notes to replace with your own, a short guide for the host, and a Team board for the action items, one owner and one date per card. Copy it once and reuse it every week, or ask the agent to summarize the sync for the team.',
+    description: 'A weekly team meeting that stays on time. Five timed steps (check-in, numbers at a glance, updates and wins, blockers and asks, decisions and actions) each with example notes to replace with your own, and a Team board for the action items, one owner and one date per card. Copy it once and reuse it every week, or ask the agent to summarize the sync for the team.',
     category: 'meetings',
     synonyms: ['standup', 'stand-up', 'team meeting', 'weekly meeting', 'agenda', 'sync', 'status meeting', 'action items', 'team sync'],
     plans: () => weeklySyncDrawing().plans,
