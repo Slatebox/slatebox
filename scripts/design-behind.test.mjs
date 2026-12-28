@@ -203,9 +203,24 @@ test('an arc written close together goes where the same arc written apart goes, 
   assert.deepEqual(matrixOf('translate(3 4) scale (2)'), [2, 0, 0, 2, 3, 4])
   const drawn = (attrs) => `<svg viewBox="0 0 9 9"><path ${attrs}/></svg>`
   assert.equal(shapesOf(drawn('d="M0 0L9 0L9 9z" style="fill : #112233;opacity:1"')).shapes[0].paint.hex, '#112233')
+  for (const fill of ['var(--sb-ink,#112233)', 'var( --sb-ink , #112233 )']) assert.deepEqual(shapesOf(drawn(`d="M0 0L9 0L9 9z" fill="${fill}"`)).shapes[0].paint, shapesOf(drawn('d="M0 0L9 0L9 9z" fill="var(--sb-ink, #112233)"')).shapes[0].paint, fill)
   const quick = (name, read) => { const from = performance.now(); read(); assert.ok(performance.now() - from < 1000, `${name}: ${Math.round(performance.now() - from)} ms`) }
   for (const long of [1500, 60000, 400000]) {
     for (const sign of ['.', '1', '1.', '.1', '-', '+', 'e', '1e', ' ', ',', '0 ', '1,', '5 5 0 0 1 9 9 ', '1 1 0 01']) for (const [before, behind] of [['M0 0A', ''], ['M0 0A5 5 0 0 1 ', 'x'], ['M0 0L', ' z'], ['M0 0C', '']]) quick(`${before}${sign} ${long}`, () => shapesOf(drawn(`d="${before}${sign.repeat(long / sign.length)}${behind}"`)))
     for (const sign of ['a', 'a ', 'a(', '(', ')', 'a:', ':', '-', ';', ' ', 'rotate(', 'scale(1)']) for (const key of ['style', 'transform', 'fill', 'viewBox', 'points']) quick(`${key} ${sign} ${long}`, () => shapesOf(`<svg viewBox="0 0 9 9"><${key === 'points' ? 'polygon' : 'path'} d="M0 0L1 1" ${key}="${sign.repeat(long / sign.length)}"/></svg>`))
+    for (const sign of [' ', '\n', ' ,', 'a', '#']) quick(`a named color ${sign} ${long}`, () => shapesOf(drawn(`d="M0 0L9 0L9 9z" fill="var(--sb-ink,${sign.repeat(long)}rgb(1,2,3))"`)))
+  }
+})
+
+test('the lines the words of a note take are the same in a short note and a long one, and soon told', () => {
+  const note = (text, more) => ({ id: 'a', xPos: 0, yPos: 0, width: 200, height: 100, fontSize: 20, textXAlign: 'left', textYAlign: 'top', text, ...more }), high = (rows) => (rows - 1) * 26 + 20 * 0.94
+  for (const [text, rows, more] of [['River day', 1], ['River day at the old mill', 2], ['River\nday', 2], ['', 1], ['  River  day', 1], ['Donaudampfschifffahrtsgesellschaft', 1], ['a Donaudampfschifffahrtsgesellschaft b', 3], ['River day at the mill', 2, { textTransform: 'uppercase' }], ['River day at the mill', 1], ['River day at the', 2, { letterSpacing: 0.2 }], ['River day at the', 1]]) assert.equal(Math.round(lettersOf(note(text, more)).height * 100), Math.round(high(rows) * 100), text)
+  const words = note('River day at the old mill'), first = lettersOf(words)
+  assert.notDeepEqual(lettersOf({ ...words, width: 90 }), first)
+  assert.deepEqual(lettersOf(words), first)
+  for (const long of [3000, 60000]) for (const sign of ['Aa ', ', ', 'a', '1 A ', '\n', ' ', 'at 5 pm ']) {
+    const from = performance.now()
+    lettersOf(note(`a${sign.repeat(long / sign.length)}b`, { width: 200000 }))
+    assert.ok(performance.now() - from < 1000, `${JSON.stringify(sign)} ${long}: ${Math.round(performance.now() - from)} ms`)
   }
 })
