@@ -173,6 +173,7 @@ export const AREA_PURPOSES = Object.freeze({
   suggestions: 'Keep, discard or undo agent suggestions',
   team: 'Export the team',
   teamImports: 'Import a team from another tool',
+  teamInvitations: 'Whom the team invited: see, resend, take back',
   timer: 'A slate timer',
   trail: 'A slate\'s parents and trail',
   trash: 'Deleted slates',

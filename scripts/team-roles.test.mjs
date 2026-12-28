@@ -97,10 +97,13 @@ test('several invitations at once: addresses read, names guessed, the list check
 test('the team page calls the same server methods, and states no Business amount', () => {
   const page = read('imports/ui/components/teams/ManageOrganization.jsx') + read('imports/ui/components/teams/MemberDialogs.jsx') +
     read('imports/ui/components/teams/InvitePeopleDialog.jsx')
-  for (const call of ['methods.users.update', 'methods.users.changeRoles', 'methods.users.invite', 'methods.users.resendEnrollment',
-    'methods.users.get', "'organizations.removeMember'"]) {
+  // an invited row, whichever kind, is resent and taken back through one method each (server/teams/invited-rows.mjs); a new
+  // address's resend is still users.resendEnrollment's own sending (inviteTeam) on the server
+  for (const call of ['methods.users.update', 'methods.users.changeRoles', 'methods.users.invite', 'methods.teams.resendInvitation',
+    'methods.teams.withdrawInvitation', 'methods.users.get', "'organizations.removeMember'"]) {
     assert.ok(page.includes(call), call)
   }
+  assert.match(read('server/methods/users.js'), /resendEnrollment: \(orgId, userId\) => inviteTeam\(\{ users: \[\{ _id: userId \}\] \}, true\)/)
   assert.doesNotMatch(page, /\$\d/)
   assert.doesNotMatch(page, /Uber Alles|Is Admin/)
   // no account is removed from the browser: removal is the one server call that checks who is removed

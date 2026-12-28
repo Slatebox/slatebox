@@ -15,6 +15,7 @@ import { everyTeam } from './teams/named-team.mjs'
 // team:export: download everything the team owns (the person must be a team admin).
 // slates:delete: delete slates the account owns and remove comments (separate from editing).
 // team:import: import a team export as a new team, and confirm or discard it (administrators).
+// team:invites: see the team's open invitations, send one again or take one back (what the person may do in the team).
 // team:move: move a team here from another Slatebox server (the person owns their team or is in none).
 // library:review: review, refine, publish and unpublish library submissions (administrators).
 // profile:read, profile:write: read, or change, what About you holds about the person (their own facts).
@@ -22,7 +23,7 @@ import { everyTeam } from './teams/named-team.mjs'
 // delete) and share the projects (drives of slates) the person has a role in; what each call may do
 // is still the person's role in that project.
 export const API_TOKEN_SCOPES = [
-  'slates:read', 'slates:write', 'slates:add-photo', 'slates:share', 'slates:delete', 'ai:settings', 'ai:admin', 'ai:admin:read', 'team:export', 'team:import', 'team:move', 'library:review', 'profile:read', 'profile:write', 'audit:read',
+  'slates:read', 'slates:write', 'slates:add-photo', 'slates:share', 'slates:delete', 'ai:settings', 'ai:admin', 'ai:admin:read', 'team:export', 'team:import', 'team:move', 'team:invites', 'library:review', 'profile:read', 'profile:write', 'audit:read',
   'projects:read', 'projects:write', 'projects:share',
   // Slatebox Classes (server/roster): read the person's classes and the school rosters they oversee; add and change
   // classes, sync and set up rosters (what each call may do is still the person's role: their own classes, the
@@ -39,6 +40,11 @@ export const API_TOKEN_SCOPES = [
 // registry built without enterprise code needs none of them (scripts/recipe-actions.test.mjs checks
 // the enterprise registry needs every one).
 export const ENTERPRISE_ONLY_SCOPES = Object.freeze(['recipes:read', 'recipes:write', 'recipes:run', 'recipes:grant', 'live:read', 'live:write'])
+/**
+ * The scopes that wait (scripts/held-tools.mjs): an app that asks for one gets the consent page for it, and the public sign-in
+ * documents and refusals name none, as long as the directories review the server (scripts/sign-in-metadata-frozen.test.mjs).
+ */
+export const HELD_SCOPES = Object.freeze(['team:invites'])
 export const ACTIVE_TOKEN_LIMIT = 10
 
 export function hashApiToken(token) {

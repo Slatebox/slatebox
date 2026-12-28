@@ -21,7 +21,9 @@ const page = principalFromUser({ _id: 'dee' }, API_TOKEN_SCOPES)
 const token = (orgId) => principalFromToken({ token: { _id: 'tok', userId: 'dee', name: 'App', scopes: [...API_TOKEN_SCOPES], ...(orgId !== undefined && { orgId }) } })
 // made in another team of the person, in no team, and before tokens kept their team
 const ELSEWHERE = [['in team A', 'A'], ['in no team', null], ['before tokens kept a team', undefined]]
-const ALLOWED = [['the page', page], ['a token made in team B', token('B')]]
+// what Slatebox runs for the person after their own click (chat-actions/run.mjs): no team of its own
+const itself = { kind: 'agent', userId: 'dee', tokenId: 'chat:app', tokenName: 'Ask Slatebox (your click)', scopes: [...API_TOKEN_SCOPES] }
+const ALLOWED = [['the page', page], ['a token made in team B', token('B')], ['Slatebox itself, for its person', itself]]
 
 // Dee is an admin of A (her current team) and of B; what the calls are about is Bo's, in B
 async function world() {
@@ -72,7 +74,7 @@ for (const { id, input, refusal, done } of CALLS) {
       assert.equal(await done(), false, `a token made ${made}: nothing written`)
     }
   })
-  test(`${id}: the page and a token made in that team do it`, async () => {
+  test(`${id}: the page, a token made in that team and Slatebox itself do it`, async () => {
     for (const [who, principal] of ALLOWED) {
       await world()
       await run(principal, id, input)

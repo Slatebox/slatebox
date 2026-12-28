@@ -245,6 +245,7 @@
     "suggestions": "Keep, discard or undo agent suggestions",
     "team": "Export the team",
     "teamImports": "Import a team from another tool",
+    "teamInvitations": "Whom the team invited: see, resend, take back",
     "timer": "A slate timer",
     "trail": "A slate's parents and trail",
     "trash": "Deleted slates",
@@ -28930,6 +28931,184 @@
           "title": "Import a team",
           "readOnlyHint": false,
           "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "teamInvitations.list",
+      "id": "teamInvitations.list",
+      "title": "Open team invitations",
+      "summary": "Everyone invited to the person's current team who has not answered yet: the name and address as they were typed. For whoever may see the team's people.",
+      "kind": "read",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "team:invites",
+      "modes": [],
+      "idempotency": "none",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/team/invitations",
+        "pathParams": [],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "teamInvitations.list({}): Open team invitations",
+      "toolset": "team",
+      "heldTool": true,
+      "words": "who was invited to the team, open or pending team invitations not answered yet",
+      "types": [],
+      "dts": "declare namespace slatebox.teamInvitations {\n  /** Open team invitations. Everyone invited to the person's current team who has not answered yet: the name and address as they were typed. For whoever may see the team's people. @scope team:invites */\n  function list(input: Record<string, unknown>): Promise<{\n    invitations: Array<{\n      invitationId: string;\n      email: string;\n      firstName?: string;\n      lastName?: string;\n      [key: string]: unknown;\n    }>;\n    [key: string]: unknown;\n  }>;\n}",
+      "tool": {
+        "name": "list_team_invitations",
+        "title": "List open team invitations",
+        "description": "List everyone invited to the person's current team who has not answered yet, with the name and address as they were typed.\n\nEveryone invited to the person's current team who has not answered yet: the name and address as they were typed. For whoever may see the team's people.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "List open team invitations",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "teamInvitations.resend",
+      "id": "teamInvitations.resend",
+      "title": "Resend a team invitation",
+      "summary": "Emails one open team invitation again. For a team inviter; the server must be able to send email.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": true,
+      "confirm": true,
+      "scope": "team:invites",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/team/invitations/{invitationId}/resend",
+        "pathParams": [
+          "invitationId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "teamInvitations.resend({invitationId}): Resend a team invitation",
+      "toolset": "team",
+      "heldTool": true,
+      "words": "send a team invitation again, remind somebody invited",
+      "types": [],
+      "dts": "declare namespace slatebox.teamInvitations {\n  /** Resend a team invitation. Emails one open team invitation again. For a team inviter; the server must be able to send email. @scope team:invites @openWorld @confirm */\n  function resend(input: {\n    /** From teamInvitations.list. */\n    invitationId: string;\n  }): Promise<({\n    invitationId: string;\n    sent: true;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "resend_team_invitation",
+        "title": "Resend a team invitation",
+        "description": "Email one open team invitation again, once the person has agreed. invitationId comes from list_team_invitations.\n\nEmails one open team invitation again. For a team inviter; the server must be able to send email.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "invitationId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9]{1,40}$",
+              "description": "From teamInvitations.list."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "invitationId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Resend a team invitation",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": true
+        }
+      }
+    },
+    {
+      "name": "teamInvitations.takeBack",
+      "id": "teamInvitations.takeBack",
+      "title": "Take back a team invitation",
+      "summary": "Ends one open team invitation: its link and email no longer let anybody into the team. For somebody who may remove people from the team.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": true,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "team:invites",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/team/invitations/{invitationId}/take-back",
+        "pathParams": [
+          "invitationId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "teamInvitations.takeBack({invitationId}): Take back a team invitation",
+      "toolset": "team",
+      "heldTool": true,
+      "words": "cancel withdraw a team invitation, uninvite somebody",
+      "types": [],
+      "dts": "declare namespace slatebox.teamInvitations {\n  /** Take back a team invitation. Ends one open team invitation: its link and email no longer let anybody into the team. For somebody who may remove people from the team. @scope team:invites @destructive */\n  function takeBack(input: {\n    /** From teamInvitations.list. */\n    invitationId: string;\n  }): Promise<({\n    invitationId: string;\n    takenBack: true;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "take_back_team_invitation",
+        "title": "Take back a team invitation",
+        "description": "End one open team invitation, once the person has agreed. invitationId comes from list_team_invitations.\n\nEnds one open team invitation: its link and email no longer let anybody into the team. For somebody who may remove people from the team.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "invitationId": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9]{1,40}$",
+              "description": "From teamInvitations.list."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "invitationId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Take back a team invitation",
+          "readOnlyHint": false,
+          "destructiveHint": true,
           "idempotentHint": false,
           "openWorldHint": false
         }

@@ -17876,6 +17876,104 @@
       "kind": "write"
     },
     {
+      "name": "list_team_invitations",
+      "title": "List open team invitations",
+      "description": "List everyone invited to the person's current team who has not answered yet, with the name and address as they were typed.\n\nEveryone invited to the person's current team who has not answered yet: the name and address as they were typed. For whoever may see the team's people.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List open team invitations",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "teamInvitations.list",
+      "kind": "read",
+      "held": true
+    },
+    {
+      "name": "resend_team_invitation",
+      "title": "Resend a team invitation",
+      "description": "Email one open team invitation again, once the person has agreed. invitationId comes from list_team_invitations.\n\nEmails one open team invitation again. For a team inviter; the server must be able to send email.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "invitationId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{1,40}$",
+            "description": "From teamInvitations.list."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "invitationId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Resend a team invitation",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "method": "teamInvitations.resend",
+      "kind": "write",
+      "held": true
+    },
+    {
+      "name": "take_back_team_invitation",
+      "title": "Take back a team invitation",
+      "description": "End one open team invitation, once the person has agreed. invitationId comes from list_team_invitations.\n\nEnds one open team invitation: its link and email no longer let anybody into the team. For somebody who may remove people from the team.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "invitationId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{1,40}$",
+            "description": "From teamInvitations.list."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "invitationId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Take back a team invitation",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "teamInvitations.takeBack",
+      "kind": "write",
+      "held": true
+    },
+    {
       "name": "set_timer",
       "title": "Set the shared timer",
       "description": "Start, pause, resume or reset a countdown everyone on a slate sees, for a workshop or a vote.\n\nThe slate's shared timer, the same on every screen: start (seconds, 10 to 7200; again with no seconds restarts it), pause, resume or reset. It does not end a vote. Needs edit access.",

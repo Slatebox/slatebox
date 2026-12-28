@@ -29,7 +29,7 @@ import { mountHttp } from "../web/app/server/actions/http.mjs";
 import { gatedRegistry } from "../web/app/server/exec/system.mjs";
 import { EXEC_LIMITS } from "../web/app/server/exec/limits.mjs";
 import { principalFromToken } from "../web/app/server/actions/principal.mjs";
-import { API_TOKEN_SCOPES, ACTIVE_TOKEN_LIMIT, createApiTokenService, hashApiToken } from "../web/app/server/api-token-core.mjs";
+import { API_TOKEN_SCOPES, ACTIVE_TOKEN_LIMIT, createApiTokenService, hashApiToken, HELD_SCOPES } from "../web/app/server/api-token-core.mjs";
 import {
   ACCESS_TOKEN_SECONDS, CONNECTED_APP_LIMIT, DEFAULT_SCOPES, DIRECTORY_SCOPES, REFRESH_TOKEN_SECONDS, REQUEST_SECONDS,
   UPDATE_SCOPES, createOAuthCore, oauthUrls,
@@ -165,7 +165,7 @@ test("protected resource metadata names /mcp, this server as its authorization s
     const body = await response.json();
     assert.equal(body.resource, `${origin}/mcp`);
     assert.deepEqual(body.authorization_servers, [origin]);
-    assert.deepEqual(body.scopes_supported, world.registry.neededScopes());
+    assert.deepEqual(body.scopes_supported, world.registry.neededScopes().filter((scope) => !HELD_SCOPES.includes(scope)));
     assert.deepEqual(body.bearer_methods_supported, ["header"]);
     assert.equal(body.resource_name, "Slatebox");
   }
@@ -183,7 +183,7 @@ test("authorization server metadata: code flow with PKCE S256 only, registration
   assert.deepEqual(body.response_types_supported, ["code"]);
   assert.deepEqual(body.grant_types_supported, ["authorization_code", "refresh_token"]);
   assert.deepEqual(body.token_endpoint_auth_methods_supported, ["none", "client_secret_post"]);
-  assert.deepEqual(body.scopes_supported, world.registry.neededScopes());
+  assert.deepEqual(body.scopes_supported, world.registry.neededScopes().filter((scope) => !HELD_SCOPES.includes(scope)));
   assert.equal(body.authorization_response_iss_parameter_supported, true);
   // MCP clients refuse a server without code_challenge_methods_supported, so it is never absent.
   assert.ok(body.code_challenge_methods_supported.length);
@@ -623,7 +623,7 @@ test("the directory profile /mcp/apps: its own protected resource, the same sign
   assert.deepEqual(metadata.scopes_supported, DIRECTORY_SCOPES.filter((scope) => world.registry.neededScopes().includes(scope)));
   const fullMetadata = await (await fetch(`${origin}/.well-known/oauth-protected-resource/mcp`)).json();
   assert.equal(fullMetadata.resource, `${origin}/mcp`);
-  assert.deepEqual(fullMetadata.scopes_supported, world.registry.neededScopes());
+  assert.deepEqual(fullMetadata.scopes_supported, world.registry.neededScopes().filter((scope) => !HELD_SCOPES.includes(scope)));
   // Its 401 points there.
   const unsigned = await rawMcp({}, "/mcp/apps");
   assert.equal(unsigned.status, 401);

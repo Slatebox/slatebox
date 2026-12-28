@@ -490,6 +490,10 @@ const CONSTANTS = {
       accept: 'teams.accept',
       decline: 'teams.decline',
       leave: 'teams.leave',
+      // the team page's rows for everyone invited and not in yet (server/teams/invited-rows.mjs): only what the inviter typed
+      sentInvitations: 'teamInvitations.list',
+      resendInvitation: 'teamInvitations.resend',
+      withdrawInvitation: 'teamInvitations.takeBack',
     },
     // Team from a shared slate (server/teams/from-slate-core.mjs): the owner's one-time card, and adding the people
     // live on a slate to the owner's team and a project (registry actions team.togetherCard and team.fromSlate)

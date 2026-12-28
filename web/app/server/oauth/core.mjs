@@ -28,7 +28,7 @@
 // account may authorize; a guest (anonymous) account never can.
 /* eslint-disable no-underscore-dangle */
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
-import { API_TOKEN_SCOPES, hashApiToken } from '../api-token-core.mjs'
+import { API_TOKEN_SCOPES, HELD_SCOPES, hashApiToken } from '../api-token-core.mjs'
 import { ClientHousekeepingError, UNUSED_CLIENT_DAYS, createClientHousekeeping } from './client-housekeeping.mjs'
 import { isStudentAccount, STUDENT_APP_ASKS } from '../../imports/api/common/classroom.mjs'
 import { withoutTrailingSlashes } from '../../imports/api/common/trailing-slashes.mjs'
@@ -92,13 +92,16 @@ export function oauthUrls(origin) {
   }
 }
 
+// What is said in public of the scopes: those that wait are given to whoever asks, and named nowhere yet.
+const told = (scopes) => scopes.filter((scope) => !HELD_SCOPES.includes(scope))
+
 // RFC 9728.
 // scopes: what the actions need (registry.neededScopes()), so a client can ask for every scope a
 // tool uses at once; the token vocabulary when no registry is at hand.
 export const protectedResourceMetadata = (urls, scopes = API_TOKEN_SCOPES) => ({
   resource: urls.resource,
   authorization_servers: [urls.issuer],
-  scopes_supported: [...scopes],
+  scopes_supported: told(scopes),
   bearer_methods_supported: ['header'],
   resource_name: 'Slatebox',
   resource_documentation: 'https://docs.slatebox.com/developers/slateboxapi/terminal-and-agents/',
@@ -117,7 +120,7 @@ export const authorizationServerMetadata = (urls, scopes = API_TOKEN_SCOPES) => 
   code_challenge_methods_supported: ['S256'],
   token_endpoint_auth_methods_supported: ['none', 'client_secret_post'],
   revocation_endpoint_auth_methods_supported: ['none', 'client_secret_post'],
-  scopes_supported: [...scopes],
+  scopes_supported: told(scopes),
   authorization_response_iss_parameter_supported: true,
   service_documentation: 'https://docs.slatebox.com/developers/slateboxapi/terminal-and-agents/',
 })
@@ -263,7 +266,7 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       if (!['none', 'client_secret_post'].includes(method))
         throw new InvalidClientMetadataError('token_endpoint_auth_method may be none or client_secret_post.')
       if (info.scope !== undefined && `${info.scope}`.split(' ').some((scope) => scope && !API_TOKEN_SCOPES.includes(scope)))
-        throw new InvalidClientMetadataError(`scope may name ${API_TOKEN_SCOPES.join(', ')}.`)
+        throw new InvalidClientMetadataError(`scope may name ${told(API_TOKEN_SCOPES).join(', ')}.`)
       const name = typeof info.client_name === 'string' && info.client_name.trim() ? info.client_name.trim().slice(0, 80) : 'An MCP app'
       const clientId = info.client_id || random(16).toString('hex')
       if (firstPartyOf(clientId) || reserved(clientId)) throw new InvalidClientMetadataError('That client_id is taken.')
@@ -411,7 +414,7 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       }
       const offered = offeredScopes()
       const unknown = asked.filter((scope) => !offered.includes(scope))
-      if (unknown.length) throw new InvalidScopeError(`Unknown scope ${unknown[0].slice(0, 40)}. Slatebox offers ${offered.join(', ')}.`)
+      if (unknown.length) throw new InvalidScopeError(`Unknown scope ${unknown[0].slice(0, 40)}. Slatebox offers ${told(offered).join(', ')}.`)
       if (!resource) {
         const served = first ? [await resourceOf(client.client_id)] : [urls.resource, urls.directoryResource]
         throw new InvalidTargetError(`This server issues tokens for ${served.join(' and ')} only.`)

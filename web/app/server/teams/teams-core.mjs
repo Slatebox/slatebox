@@ -40,6 +40,8 @@ export const OWNER_STAYS = 'The owner stays with the team. Delete the team in Te
 export const ONE_TEAM_ONLY = 'You are in a team already, and an account here is in one team only. Nothing was changed.'
 export const CONFIRM_FIRST = (address) => `Confirm ${address} first. The invitation waits for you meanwhile.`
 export const INVITATION_GONE = 'This invitation is no longer open. Ask the team admin to invite you again.'
+/** Said to the team when an invitation it shows has been answered or taken back meanwhile. */
+export const TAKEN_BACK = 'This invitation is no longer open. It may have been answered or taken back.'
 
 // leavingTeams: [{ orgId, at }], teams they are out of while the rest of their leaving is still being done (leave;
 // finish-leaving.mjs finishes one that stopped)
@@ -125,21 +127,45 @@ export function createTeamsCore({ stores, io }) {
 
   /**
    * An invitation for an account that already exists to join orgId (it never joins until they
-   * accept). One open invitation per team and account: inviting again extends it. address: the one the inviter typed.
-   * → { invitationId, state: 'new' | 'renewed' | 'member' }
+   * accept). One open invitation per team and account: inviting again extends it, and what was typed first stays;
+   * address: the one typed last, which accept looks at.
+   * typed: { email, firstName, lastName } as the inviter typed them. The team page shows only those until they accept
+   * (invited-rows.mjs), never the account's own name or another address of theirs; an invitation nobody typed an address
+   * for (from a shared slate: from-slate-core.mjs) has no typedName, and no row there.
+   * → { invitationId, state: 'new' | 'renewed' | 'again' | 'member' }; again: typed before, so the team page shows it already
    */
-  async function invite({ orgId, user, invitedBy, address = '' }) {
+  async function invite({ orgId, user, invitedBy, typed = null }) {
     if (isMemberOf(user, orgId)) return { state: 'member' }
     const expiresAt = new Date(now() + INVITATION_DAYS * DAY)
-    const typed = address ? { address } : {}
+    const words = typed?.email ? { email: String(typed.email), typedName: { firstName: String(typed.firstName || ''), lastName: String(typed.lastName || '') } } : null
+    const address = typed?.email ? { address: String(typed.email) } : {}
     const open = await invitations.findOne({ orgId, userId: user._id, status: 'pending' })
     if (open) {
-      await invitations.updateOne({ _id: open._id, status: 'pending' }, { $set: { expiresAt, invitedBy, ...typed } })
-      return { invitationId: open._id, state: 'renewed' }
+      await invitations.updateOne({ _id: open._id, status: 'pending' }, { $set: { expiresAt, invitedBy, ...address, ...(!open.typedName && words) } })
+      return { invitationId: open._id, state: open.typedName && words ? 'again' : 'renewed' }
     }
     const _id = io.newId()
-    await invitations.insertOne({ _id, orgId, userId: user._id, email: user.emails?.[0]?.address || '', ...typed, invitedBy, status: 'pending', createdAt: new Date(now()), expiresAt })
+    await invitations.insertOne({ _id, orgId, userId: user._id, email: user.emails?.[0]?.address || '', ...words, ...address, invitedBy, status: 'pending', createdAt: new Date(now()), expiresAt })
     return { invitationId: _id, state: 'new' }
+  }
+
+  /** Send again: the open invitation is extended from now. → { email } where the mail goes. */
+  async function renew(orgId, invitationId, invitedBy) {
+    const row = typeof invitationId === 'string' && invitationId ? await invitations.findOne({ _id: invitationId, orgId, status: 'pending' }) : null
+    if (!row) throw new TeamError('invitation-gone', TAKEN_BACK)
+    // one team per person: it counts while the account it is for is in no other team (as accept)
+    if (!io.multi() && membershipsOf(await account(row.userId)).some((m) => m.orgId !== orgId)) throw new TeamError('invitation-gone', TAKEN_BACK)
+    const done = await invitations.updateOne({ _id: row._id, status: 'pending' }, { $set: { expiresAt: new Date(now() + INVITATION_DAYS * DAY), invitedBy } })
+    if (!done.matchedCount) throw new TeamError('invitation-gone', TAKEN_BACK)
+    return { email: row.email || '' }
+  }
+
+  /** Take back: it no longer waits for them, and they never join with it. */
+  async function withdraw(orgId, invitationId) {
+    const done = typeof invitationId === 'string' && invitationId
+      ? await invitations.updateOne({ _id: invitationId, orgId, status: 'pending' }, { $set: { status: 'withdrawn', withdrawnAt: new Date(now()) } }) : null
+    if (!done?.matchedCount) throw new TeamError('invitation-gone', TAKEN_BACK)
+    return { withdrawn: true }
   }
 
   async function openInvitation(userId, invitationId) {
@@ -240,5 +266,5 @@ export function createTeamsCore({ stores, io }) {
     return { current: (await users.findOne({ _id: userId }, { projection: { orgId: 1 } }))?.orgId || null }
   }
 
-  return { mine, switchTo, invite, accept, decline, leave }
+  return { mine, switchTo, invite, renew, withdraw, accept, decline, leave }
 }

@@ -8,7 +8,7 @@ open-source app; [integrations, recipes and Live](agent-tools-cloud.md) run besi
 enterprise module. Some need a feature the server turned on, an administrator, or a permission your token may not have.
 A row that says "a person's press" is refused to every agent, with whose step it is.
 
-345 methods.
+348 methods.
 
 ## account
 
@@ -678,6 +678,16 @@ Import a team from another tool.
 | `teamImports.invite` | Invite person | `invite_team_import_person` | `POST /api/v1/team/imports/{importId}/invite` |
 | `teamImports.list` | Imports | `list_team_imports` | `GET /api/v1/team/imports` |
 | `teamImports.start` | Start import | `start_team_import` | `POST /api/v1/team/imports` |
+
+## teamInvitations
+
+Whom the team invited: see, resend, take back.
+
+| Method | What it does | MCP tool | REST |
+|---|---|---|---|
+| `teamInvitations.list` | Open team invitations |  | `GET /api/v1/team/invitations` |
+| `teamInvitations.resend` | Resend a team invitation |  | `POST /api/v1/team/invitations/{invitationId}/resend` |
+| `teamInvitations.takeBack` | Take back a team invitation |  | `POST /api/v1/team/invitations/{invitationId}/take-back` |
 
 ## timer
 

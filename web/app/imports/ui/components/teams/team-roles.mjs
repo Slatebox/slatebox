@@ -117,6 +117,28 @@ export function memberStatus(member) {
   return { id: 'active', label: 'Active' }
 }
 
+/**
+ * A row for someone invited and not in yet (teamInvitations.list), a new address or an account that existed: what the
+ * inviter typed, so the two read the same (Invited · not accepted yet, the typed name and address).
+ */
+export const invitationMember = (row) => ({
+  _id: `invitation:${row.invitationId}`,
+  invitationId: row.invitationId,
+  profile: { firstName: row.firstName || '', lastName: row.lastName || '' },
+  emails: [{ address: row.email || '', verified: false }],
+})
+
+/**
+ * The team page's list: the invited rows stand in for the accounts new addresses got, so each person is there once.
+ * The published list is live and the rows are read now and then: who got in meanwhile is shown as they are.
+ */
+export function withInvited(people = [], rows = []) {
+  const isIn = new Set(people.filter((person) => memberStatus(person).id !== 'invited').map((person) => person._id))
+  const shown = rows.filter((row) => !isIn.has(row.invitationId))
+  const ids = new Set(shown.map((row) => row.invitationId))
+  return [...people.filter((person) => !ids.has(person._id)), ...shown.map(invitationMember)]
+}
+
 export const displayName = (member) => {
   const name = [member?.profile?.firstName, member?.profile?.lastName].map((s) => (s || '').trim()).filter(Boolean).join(' ')
   return name || member?.emails?.[0]?.address || 'Unnamed person'

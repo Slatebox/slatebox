@@ -135,6 +135,22 @@ Only a person can delete a slate for good or empty the trash, on the Trash page.
 without a confirmation: over MCP, exec, the API and the command line. An agent can move a slate to the trash
 (`delete_slate`) and bring it back (`restore_slate`). `list_trash` answers `total`, how many slates are in the trash.
 
+## Team invitations
+
+Everyone you invited to your team shows on the **Team** page until they answer. **Resend invite** emails the invitation
+again, and **Take back invitation** ends it. You see the name and address that were typed, nothing else about the person.
+
+### For agents
+
+- `teamInvitations.list`: who was invited and has not answered yet, each with an `invitationId`.
+- `teamInvitations.resend`: emails that invitation again. It waits for the person's yes.
+- `teamInvitations.takeBack`: ends that invitation. It waits for the person's yes.
+
+An agent can do here what its person can in the team they are in now, and its access must include `team:invites`, which no
+app gets unless it asks for it. An invitation that was answered or taken back answers `invitation_gone`.
+
+An app acts only in the team its access was given in. If you move to another team, connect the app again there.
+
 ## How it works (for developers)
 
 - `server/link-protection/guard.mjs`: the rule. A protected link's grant keeps `slateAccessPermissionId: 'NONE'`

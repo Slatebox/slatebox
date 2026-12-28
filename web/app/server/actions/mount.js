@@ -76,6 +76,7 @@ import { aiBindings, aiCatalog, aiControl, aiControlOps, aiControlStore, aiContr
 import { presence } from '../presence/meteor'
 import { mountTeamExport, teamTransfer } from '../team-export/meteor'
 import { teamScim } from '../scim/meteor'
+import { teamInvitationService } from '../methods/users'
 import { rosters } from '../roster/meteor'
 import { shapeService } from '../shapes/meteor'
 import { iconCreditStore } from '../vendor-icon-credits'
@@ -361,6 +362,8 @@ export const deps = {
     teamScim,
     // a slate that goes with a class its teacher ended is opened to nobody new (sharing/ended-class.mjs)
     goesWithEndedClass: rosters.goesWithEndedClass,
+    // teamInvitations.* (methods/users.js): the team's open invitations
+    teamInvitations: teamInvitationService,
     // classes.* and rosters.* (server/roster/service.mjs): a teacher's classes and a district's school rosters
     rosters,
     // shapes.generate, shapes.list, shapes.searchIcons, shapes.apply (server/shapes)

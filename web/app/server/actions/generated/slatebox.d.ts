@@ -14567,6 +14567,44 @@ declare namespace slatebox.teamImports {
   }) & { mode: "save" }>;
 }
 
+declare namespace slatebox.teamInvitations {
+  /** Open team invitations. Everyone invited to the person's current team who has not answered yet: the name and address as they were typed. For whoever may see the team's people. @scope team:invites */
+  function list(input: Record<string, unknown>): Promise<{
+    invitations: Array<{
+      invitationId: string;
+      email: string;
+      firstName?: string;
+      lastName?: string;
+      [key: string]: unknown;
+    }>;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.teamInvitations {
+  /** Resend a team invitation. Emails one open team invitation again. For a team inviter; the server must be able to send email. @scope team:invites @openWorld @confirm */
+  function resend(input: {
+    /** From teamInvitations.list. */
+    invitationId: string;
+  }): Promise<({
+    invitationId: string;
+    sent: true;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.teamInvitations {
+  /** Take back a team invitation. Ends one open team invitation: its link and email no longer let anybody into the team. For somebody who may remove people from the team. @scope team:invites @destructive */
+  function takeBack(input: {
+    /** From teamInvitations.list. */
+    invitationId: string;
+  }): Promise<({
+    invitationId: string;
+    takenBack: true;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
 declare namespace slatebox.timer {
   /** Timer. The slate's shared timer, the same on every screen: start (seconds, 10 to 7200; again with no seconds restarts it), pause, resume or reset. It does not end a vote. Needs edit access. @scope slates:write */
   function set(input: {

@@ -70,7 +70,7 @@ export async function deliverTeamInvitations({ org, invites, memberIds, io }) {
     // where people may be in several teams: in a team or in none, nobody could accept it
     if (!resend && several && turnedOffHere(user, io)) throw io.error('invalid-invitation', turnedOff(key))
     if (!resend && io.inviteExisting && (several ? user && !user.isAnonymous && user.orgId !== org._id : inNoTeam(user))) {
-      if (!isMemberOf(user, org._id)) existing.push({ user, address: key })
+      if (!isMemberOf(user, org._id)) existing.push({ user, typed: profile })
       continue
     }
     if (!resend && user?.orgId === org._id && user.teamEnrollmentSentAt) continue
@@ -89,11 +89,12 @@ export async function deliverTeamInvitations({ org, invites, memberIds, io }) {
     }
   }
   let sent = 0
-  for (const { user, address } of existing) {
+  // typed: the address and name the inviter typed, all the team page shows of them until they accept
+  for (const { user, typed } of existing) {
     try {
-      if (await io.inviteExisting(org._id, user, address)) sent++
+      if (await io.inviteExisting(org._id, user, typed)) sent++
     } catch {
-      throw io.error('enrollment-delivery', 'The invitation to ' + (user.emails?.[0]?.address || 'that address') + ' was not sent. Retry the invitations.')
+      throw io.error('enrollment-delivery', 'The invitation to ' + typed.email + ' was not sent. Retry the invitations.')
     }
   }
   for (const member of pending) {

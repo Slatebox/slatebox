@@ -123,3 +123,11 @@ export const REMOVAL_WORDS = Object.freeze({
     ? `Removing ${name} from ${team} stopped part way, so some of their slates may have moved already. Nothing is lost. Read what is left, then try again.`
     : `${name} is still in ${team}. The removal stopped part way, so some of what goes with them may be deleted already. Read what is left, then try again.`),
 })
+
+/** Taking back an invitation (MemberDialogs.jsx TakeBackDialog): the same words whoever it was sent to. */
+export const TAKE_BACK_WORDS = Object.freeze({
+  title: (name) => `Take back the invitation to ${name}?`,
+  body: (teamName) => `The invitation in their email no longer counts, and they don't join ${teamName}. You can invite them again later.`,
+  done: (name) => `The invitation to ${name} was taken back.`,
+})
+

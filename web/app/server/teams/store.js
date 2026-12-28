@@ -147,11 +147,13 @@ const coreNow = () => core || (core = createTeamsCore({
   },
 }))
 
-/** The teams core (teams-core.mjs) on this server's collections. */
+/** The teams core (teams-core.mjs) on this server's collections: every function it has (scripts/team-invited-rows.test.mjs). */
 export const teamsCore = Object.freeze({
   mine: (...args) => coreNow().mine(...args),
   switchTo: (...args) => coreNow().switchTo(...args),
   invite: (...args) => coreNow().invite(...args),
+  renew: (...args) => coreNow().renew(...args),
+  withdraw: (...args) => coreNow().withdraw(...args),
   accept: (...args) => coreNow().accept(...args),
   decline: (...args) => coreNow().decline(...args),
   leave: (...args) => coreNow().leave(...args),

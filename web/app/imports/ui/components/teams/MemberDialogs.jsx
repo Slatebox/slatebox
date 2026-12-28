@@ -19,7 +19,7 @@ import Typography from '@mui/material/Typography'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import { useTheme } from '@mui/material/styles'
 import CONSTANTS from '../../../api/common/constants'
-import { CHANGED, PREVIEW_WAIT_MS, REMOVAL_WORDS, REMOVE_WAITS, accountLine, callOnce, handOverLines, isOpenInvitation, projectsLine, removalPlan, removalState, slatesLine } from './remove-member-model.mjs'
+import { CHANGED, PREVIEW_WAIT_MS, REMOVAL_WORDS, REMOVE_WAITS, TAKE_BACK_WORDS, accountLine, callOnce, handOverLines, isOpenInvitation, projectsLine, removalPlan, removalState, slatesLine } from './remove-member-model.mjs'
 import { ADMIN, SERVER_ADMIN, claimWords, displayName, roleOf, sortClaims } from './team-roles.mjs'
 
 const useFullScreen = () => useMediaQuery(useTheme().breakpoints.down('sm'))
@@ -206,6 +206,46 @@ export function RemoveMemberDialog({ member, teamId, teamName, onClose, say, wai
         {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
         <Button ref={cancel} onClick={onClose} disabled={busy} autoFocus>{open ? 'Close' : 'Cancel'}</Button>
         <Button variant="contained" color="error" onClick={remove} disabled={busy || Boolean(open) || plan.state !== 'ready'} data-team-remove-confirm="">Remove</Button>
+      </DialogActions>
+    </Dialog>
+  )
+}
+
+/**
+ * Take back an invitation not accepted yet. The same dialog, words, call and result for a new address and for an existing
+ * account (teamInvitations.takeBack), so the team never learns which it was. Someone who got in meanwhile is no invited
+ * row any more: the answer is that it was taken back or answered already, and the list is read again.
+ */
+// one call for both kinds of invited row (server/teams/invited-rows.mjs): an invitation, or the account a new address got
+export function TakeBackDialog({ member, teamName, onClose, say }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const fullScreen = useFullScreen()
+  const name = displayName(member)
+  const takeBack = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      await Meteor.callAsync(CONSTANTS.methods.teams.withdrawInvitation, { invitationId: member.invitationId })
+      say(TAKE_BACK_WORDS.done(name), 'success')
+      onClose(true)
+    } catch (err) {
+      setError(err?.reason || 'The invitation was not taken back. Try again.')
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog open onClose={busy ? undefined : () => onClose(false)} fullWidth maxWidth="xs" fullScreen={fullScreen} role="alertdialog"
+      aria-labelledby="team-take-back-title" aria-describedby="team-take-back-body" data-team-take-back="">
+      <DialogTitle id="team-take-back-title">{TAKE_BACK_WORDS.title(name)}</DialogTitle>
+      <DialogContent id="team-take-back-body">
+        <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{TAKE_BACK_WORDS.body(teamName || 'the team')}</Typography>
+        {error && <Typography role="alert" variant="body2" color="error" sx={{ mt: 1.5 }}>{error}</Typography>}
+      </DialogContent>
+      <DialogActions sx={{ px: 3, pb: 2 }}>
+        {/* eslint-disable-next-line jsx-a11y/no-autofocus */}
+        <Button onClick={() => onClose(false)} disabled={busy} autoFocus>Cancel</Button>
+        <Button variant="contained" color="error" onClick={takeBack} disabled={busy} data-team-take-back-confirm="">Take back</Button>
       </DialogActions>
     </Dialog>
   )

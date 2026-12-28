@@ -26,6 +26,10 @@ export const LIVE = Object.freeze([
   ['embed a youtube video', ['slates.addMedia', 'media.lookup']],
   ['turn off the grid', ['slates.updateSettings']],
   ['our logo and brand colors', ['brand.get', 'brand.apply']],
+  // the team's open invitations
+  ['who did we invite that has not answered', ['teamInvitations.list']],
+  ['resend the invite to our new designer', ['teamInvitations.resend']],
+  ['cancel the invitation we sent to Ben', ['teamInvitations.takeBack']],
   // files in and out
   ['download as a PDF', ['exports.slate', 'exports.presentation']],
   ['save as an image', ['exports.slate']],

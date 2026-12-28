@@ -77,7 +77,11 @@ import { deleteSlatesForGood } from '../deleted-slates/meteor'
 import { waitingChange } from '../../imports/api/common/confirm-address.mjs'
 import { ADDRESS_TAKEN, ADDRESS_TAKEN_REASON, addressTaken } from '../common/address-taken.mjs'
 import { activeMemberships, ownsTeam, withMembers } from '../teams/memberships.mjs'
-import { madeInTeam, multiTeam, teamsCore } from '../teams/store'
+import { madeInTeam, multiTeam, teamInvitations, teamsCore } from '../teams/store'
+import { createInvitedRows } from '../teams/invited-rows.mjs'
+import { actsForTeam } from '../teams/named-team.mjs'
+import { asPerson } from '../common/as-person'
+import { problem } from '../actions/errors.mjs'
 import { adminAddressRefusal, secondAddress } from '../confirm-address/core.mjs'
 import { confirmAddress } from '../confirm-address/host.mjs'
 import { UNVERIFIED_REFUSALS, teamAllows } from '../../imports/ui/components/teams/team-verify.mjs'
@@ -539,12 +543,13 @@ async function inviteTeam(opts = {}, resend) {
         // people are in one team only, that is an account in no team (deliverTeamInvitations inNoTeam)
         multi: multiTeam(),
         selfHosted: !isCloudEdition(Meteor.settings),
-        inviteExisting: async (teamId, user, address) => {
+        inviteExisting: async (teamId, user, typed) => {
           await refresh()
-          const { state } = await teamsCore.invite({ orgId: teamId, user, invitedBy: actor._id, address })
-          if (state === 'member') return false
+          const { state } = await teamsCore.invite({ orgId: teamId, user, invitedBy: actor._id, typed })
+          // invited by this address already: extended, and nothing sent, as for a new address (Resend invite sends it again)
+          if (state === 'member' || state === 'again') return false
           // the mail only tells them: the invitation waits in the app (account menu, Teams) either way
-          if (enrollmentMailAvailable()) await sendTeamInvitation({ to: user.emails?.[0]?.address, teamId, inviter: actor }).catch((error) => console.warn('[teams] invitation mail', error?.message)) // eslint-disable-line no-console
+          if (enrollmentMailAvailable()) await sendTeamInvitation({ to: typed.email, teamId, inviter: actor }).catch((error) => console.warn('[teams] invitation mail', error?.message)) // eslint-disable-line no-console
           return true
         },
       },
@@ -565,6 +570,82 @@ async function inviteTeam(opts = {}, resend) {
 
 method[CONSTANTS.methods.users.invite] = opts => inviteTeam(opts, false)
 method[CONSTANTS.methods.users.resendEnrollment] = opts => inviteTeam(opts, true)
+
+// A token made in another team of the person has no part in this one's invitations.
+const ownTeamOnly = (principal, orgId) => {
+  if (orgId && !actsForTeam(principal, orgId)) throw problem(403, 'other_team', 'This access was given in another team. Connect the app again while you are in this one.')
+}
+
+// The team page's invited rows (teams/invited-rows.mjs): a new address and an account invited to the team are one kind of
+// row, with one Resend invite and one Take back for both, the same answers, errors and pace. Only for the team the caller
+// is in now: resending with the rights inviting needs, taking back with the rights removing needs (a new address's
+// account, which nobody got into, goes with the team's ordinary removal).
+async function invitationActor(principal, claimIds) {
+  const actor = await Meteor.userAsync()
+  const orgId = actor?.orgId
+  ownTeamOnly(principal, orgId)
+  if (!orgId || !await Permissions.findOneAsync({ userId: actor._id, orgId, claimId: { $in: claimIds } }) ||
+      await departedHolds.heldTeam(actor._id, orgId)) {
+    throw problem(403, 'invite_denied', 'Only a team inviter can do that for this team.')
+  }
+  return { actor, orgId }
+}
+function invitedRowsFor(invocation, actor) {
+  return createInvitedRows({
+    stores: { users: Meteor.users.rawCollection(), invitations: teamInvitations() },
+    io: {
+      multi: multiTeam,
+      renewInvitation: (orgId, id, actorId) => teamsCore.renew(orgId, id, actorId),
+      // the same activity entry as a new address's resend (inviteTeam): one per row, of the same shape
+      mailInvitation: async ({ to, orgId }) => {
+        await sendTeamInvitation({ to, teamId: orgId, inviter: actor })
+        await audit.record({ action: 'member.invited', orgId, target: { type: 'team', id: orgId }, details: { count: 1, reason: 'resent' } })
+      },
+      // the same activity entry as a new address's removal (team-member-slates.js): the typed name and address, no slates
+      withdrawInvitation: async (orgId, id) => {
+        const row = await teamInvitations().findOne({ _id: id, orgId }, { projection: { email: 1, typedName: 1 } })
+        await teamsCore.withdraw(orgId, id)
+        const typed = { profile: { firstName: row?.typedName?.firstName || '', lastName: row?.typedName?.lastName || '' }, emails: [{ address: row?.email || '' }] }
+        await audit.record({ action: 'member.removed', orgId, target: { type: 'person', id, name: personLabel(typed) }, details: { count: 0 } })
+      },
+      resendEnrollment: (orgId, userId) => inviteTeam({ orgId, users: [{ _id: userId }] }, true),
+      removeEnrollment: (orgId, userId) => Meteor.server.method_handlers['organizations.removeMember'].call(invocation, userId, { teamId: orgId, slateCount: 0, account: 'deleted' }),
+      haveSlates: (orgId, ids) => Slates.rawCollection().distinct('userId', { orgId, userId: { $in: ids } }),
+      now: () => Date.now(),
+      wait: (ms) => new Promise((resolve) => { setTimeout(resolve, ms) }),
+    },
+  })
+}
+// an id nobody has, one of another team and one answered meanwhile are the same: no longer open
+const rowErrors = (run) => run().catch((error) => { throw error?.code === 'invitation-gone' ? problem(404, 'invitation_gone', error.message) : error })
+
+/** The team's open invitations, for the team page and for agents (actions/team-invitations.mjs): as the principal's person, in the team they are in now. */
+export const teamInvitationService = {
+  // for whoever may see the team's people (as teamPeople, publications.js)
+  list: (principal) => asPerson(principal.userId, async (invocation) => {
+    const actor = await Meteor.userAsync()
+    ownTeamOnly(principal, actor?.orgId)
+    if (!actor?.orgId || !await AuthManager.userHasClaim(actor._id, [CONSTANTS.claims.canViewUsers._id], undefined, { inTeam: actor.orgId })) {
+      throw problem(403, 'team_people_denied', 'Only somebody who may see the people of this team can see whom it invited.')
+    }
+    const rows = await invitedRowsFor(invocation, actor).rows(actor.orgId)
+    return { invitations: rows.map(({ _id, ...row }) => ({ invitationId: _id, ...row })) }
+  }),
+  resend: (principal, invitationId) => asPerson(principal.userId, async (invocation) => {
+    const { actor, orgId } = await invitationActor(principal, [CONSTANTS.claims.canAddUsers._id, CONSTANTS.claims.admin._id])
+    // what holds for every row alike is said first, before any row is looked at
+    const cloud = Meteor.settings.public?.payments?.cloud === true
+    if (!teamAllows(actor.emails?.[0]?.verified === true ? 'member' : 'unverified', { cloud }).emailInvites) throw problem(403, 'unverified', UNVERIFIED_REFUSALS.invite)
+    if (!enrollmentMailAvailable()) throw problem(409, 'mail_disabled', 'Enrollment email is disabled on this instance. Configure email and try again.')
+    await rowErrors(() => invitedRowsFor(invocation, actor).resend(orgId, invitationId, actor._id))
+    return { invitationId, sent: true }
+  }),
+  takeBack: (principal, invitationId) => asPerson(principal.userId, async (invocation) => {
+    const { actor, orgId } = await invitationActor(principal, [CONSTANTS.claims.canRemoveUsers._id, CONSTANTS.claims.admin._id])
+    await rowErrors(() => invitedRowsFor(invocation, actor).withdraw(orgId, invitationId))
+    return { invitationId, takenBack: true }
+  }),
+}
 
 // → true: a confirmation email went to the new address, and the current one stays in use until it is opened.
 async function changeAddress(invocation, user, address) {
@@ -715,6 +796,9 @@ const limited = [
   [CONSTANTS.methods.users.changeEmail, 5, 60000],
   [CONSTANTS.methods.users.createAnonymous, 10, 60000],
   [CONSTANTS.methods.users.get, 30, 60000],
+  ['teamInvitations.list', 60, 60000],
+  ['teamInvitations.resend', 10, 60000],
+  ['teamInvitations.takeBack', 20, 60000],
 ]
 for (const [name, count, interval] of limited) {
   DDPRateLimiter.addRule({ type: 'method', name, connectionId: () => true }, count, interval)

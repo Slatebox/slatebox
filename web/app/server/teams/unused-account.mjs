@@ -55,7 +55,7 @@ export function neverUsedIn(user, orgId) {
 }
 
 // what a sign-in writes on the account
-const SIGNED_IN = ['resume.loginTokens.0', 'password.bcrypt', 'password.argon2', 'google', 'github', 'microsoft', 'sso', 'lti', 'passkey']
+export const SIGNED_IN = ['resume.loginTokens.0', 'password.bcrypt', 'password.argon2', 'google', 'github', 'microsoft', 'sso', 'lti', 'passkey']
 /** Asked again in the writes themselves: before the first thing goes (goingUpdate) and as the account is deleted. */
 export const stillUnused = (userId, orgId) => ({
   _id: userId, 'neverUsed.orgId': orgId, ...Object.fromEntries(SIGNED_IN.map((path) => [`services.${path}`, { $exists: false }])),

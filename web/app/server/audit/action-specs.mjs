@@ -101,6 +101,8 @@ export const ACTION_AUDIT = Object.freeze({
   'teamMove.start': { off: 'hands out an upload address; nothing changes until the move is confirmed' },
   'teamMove.confirm': { action: 'move.team', target: (_input, output) => ({ type: 'team', id: output?.teamId }), orgId: (_input, output) => output?.teamId, details: () => ({ method: 'move' }) },
   'teamMove.invite': { off: 'an invitation to join a moved team; joining is recorded' },
+  'teamInvitations.resend': { off: 'the invitation records member.invited itself' },
+  'teamInvitations.takeBack': { off: 'taking it back records member.removed itself' },
   'teamMove.join': { action: 'member.joined', target: (_input, output) => ({ type: 'team', id: output?.teamId, name: output?.teamName }), orgId: (_input, output) => output?.teamId },
   'teamMove.discard': { off: 'a pending move that never went live' },
   // Agents and API

@@ -3,8 +3,8 @@
 // Slatebox Business as a compact card, and the people as rows (cards on a phone) with a plain-language
 // role, a status and a "more" menu. Every action is the server method the old table called, checked
 // the same way: users.update (names, address), users.changeRoles (roles, advanced permissions),
-// users.invite / users.resendEnrollment, and organizations.removeMember (their slates here, one call; the account stays: server/methods/team-member-slates.js).
-import React, { useMemo, useState } from 'react'
+// users.invite, teamInvitations.resend / teamInvitations.takeBack (every invited row alike), and organizations.removeMember (their slates here, one call; the account stays: server/methods/team-member-slates.js).
+import React, { useEffect, useMemo, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { educationActive } from '../../../api/education/entitlement.mjs'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -45,9 +45,9 @@ import InvitePeopleDialog from './InvitePeopleDialog'
 import JoinRequestsCard from './JoinRequestsCard'
 import PictureSearchCard from './PictureSearchCard'
 import { AppPageHeader, PAGE_SPACE } from '../../common/AppPage'
-import { AdvancedPermissionsDialog, ChangeEmailDialog, RemoveMemberDialog } from './MemberDialogs'
+import { AdvancedPermissionsDialog, ChangeEmailDialog, RemoveMemberDialog, TakeBackDialog } from './MemberDialogs'
 import {
-  ADMIN, SERVER_ADMIN, assignableRoles, claimWords, displayName, extraClaims, holds, initials, memberStatus, roleChanges, roleOf,
+  ADMIN, SERVER_ADMIN, assignableRoles, claimWords, displayName, extraClaims, holds, initials, memberStatus, roleChanges, roleOf, withInvited,
 } from './team-roles.mjs'
 import { multiTeamHere } from './TeamSwitcher'
 import Dialog from '@mui/material/Dialog'
@@ -125,7 +125,10 @@ function MemberRow({ member, me, claimIds, viewer, nouns, onAction, onRole, send
   const targetIsAdmin = claimIds.includes(ADMIN)
   // the owner and the person themselves are shown, never changed here (as before: the old table left them out)
   const fixed = isSelf || member.isOrgOwner
-  const mayEdit = !fixed && viewer.canEdit && (viewer.isAdmin || !targetIsAdmin)
+  // someone invited and not in yet (a new address, or an account invited to this team: invitationMember) has one row and
+  // one menu whichever it is, so the team never learns which: Resend invite and Take back, nothing set before they accept
+  const invited = Boolean(member.invitationId)
+  const mayEdit = !fixed && !invited && viewer.canEdit && (viewer.isAdmin || !targetIsAdmin)
   const mayResend = !fixed && viewer.canAdd && status.id === 'invited'
   // an admin is changed or removed only by an admin (the server's rule: server/team-guard.mjs)
   const mayRemove = !fixed && viewer.canRemove && (viewer.isAdmin || !targetIsAdmin)
@@ -134,7 +137,8 @@ function MemberRow({ member, me, claimIds, viewer, nouns, onAction, onRole, send
     mayEdit && member.emails?.[0]?.address && { key: 'email', label: 'Change email', icon: <AlternateEmailIcon fontSize="small" />, run: () => onAction('email', member) },
     mayEdit && { key: 'advanced', label: 'Advanced permissions', icon: <TuneIcon fontSize="small" />, run: () => onAction('advanced', member) },
     mayResend && { key: 'resend', label: 'Resend invite', icon: <SendOutlinedIcon fontSize="small" />, run: () => onAction('resend', member), disabled: sending },
-    mayRemove && { key: 'remove', label: `Remove from ${nouns.team.toLowerCase()}`, icon: <PersonRemoveOutlinedIcon fontSize="small" color="error" />, run: () => onAction('remove', member), danger: true },
+    mayRemove && invited && { key: 'takeBack', label: 'Take back invitation', icon: <PersonRemoveOutlinedIcon fontSize="small" color="error" />, run: () => onAction('takeBack', member), danger: true },
+    mayRemove && !invited && { key: 'remove', label: `Remove from ${nouns.team.toLowerCase()}`, icon: <PersonRemoveOutlinedIcon fontSize="small" color="error" />, run: () => onAction('remove', member), danger: true },
   ].filter(Boolean)
   const roles = assignableRoles({ viewerIsAdmin: viewer.isAdmin })
   const showCustom = role.id === 'custom'
@@ -191,7 +195,7 @@ function MemberRow({ member, me, claimIds, viewer, nouns, onAction, onRole, send
                 <MenuItem key={item.key} disabled={item.disabled} onClick={() => { setAnchor(null); item.run() }}
                   sx={item.danger ? { color: 'error.main' } : undefined}>
                   <ListItemIcon>{item.icon}</ListItemIcon>
-                  <ListItemText>{item.label}{item.key === 'remove' || item.key === 'email' ? '…' : ''}</ListItemText>
+                  <ListItemText>{item.label}{['remove', 'email', 'takeBack'].includes(item.key) ? '…' : ''}</ListItemText>
                 </MenuItem>,
               ])}
             </Menu>
@@ -291,15 +295,28 @@ export default function ManageOrganization() {
     if (self && !members.some((m) => m._id === self._id) && self.orgId === org._id) members.push(self)
     return members
   }, [org?._id])
+  // everyone invited and not in yet, a new address or an account invited to the team alike (teamInvitations.list,
+  // server/teams/invited-rows.mjs: only what was typed); read again when the
+  // people change or a row does
+  const [sentRows, setSentRows] = useState([])
+  const [sentRead, setSentRead] = useState(0)
+  useEffect(() => {
+    if (!org?._id || !viewer.canView) { setSentRows([]); return undefined }
+    let live = true
+    Meteor.callAsync(CONSTANTS.methods.teams.sentInvitations, {}).then((answer) => { if (live) setSentRows(answer?.invitations || []) }, () => {})
+    return () => { live = false }
+  }, [org?._id, viewer.canView, people.length, sentRead])
+  const readSentAgain = () => setSentRead((n) => n + 1)
+  const everyone = useMemo(() => withInvited(people, sentRows), [people, sentRows])
   const sorted = useMemo(() => {
     const rank = (m) => {
       if (m.isOrgOwner) return 0
       if (m._id === me) return 1
       return memberStatus(m).id === 'active' ? 2 : 3
     }
-    return [...people].sort((a, b) => rank(a) - rank(b) || displayName(a).localeCompare(displayName(b)))
-  }, [people, me])
-  const invitedCount = people.filter((m) => memberStatus(m).id === 'invited').length
+    return [...everyone].sort((a, b) => rank(a) - rank(b) || displayName(a).localeCompare(displayName(b)))
+  }, [everyone, me])
+  const invitedCount = everyone.filter((m) => memberStatus(m).id === 'invited').length
 
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
@@ -319,10 +336,12 @@ export default function ManageOrganization() {
   async function resend(member) {
     setSending(member._id)
     try {
-      await Meteor.callAsync(CONSTANTS.methods.users.resendEnrollment, { orgId: org?._id ?? null, users: [{ _id: member._id }] })
+      if (member.invitationId) await Meteor.callAsync(CONSTANTS.methods.teams.resendInvitation, { invitationId: member.invitationId })
+      else await Meteor.callAsync(CONSTANTS.methods.users.resendEnrollment, { orgId: org?._id ?? null, users: [{ _id: member._id }] })
       say(`Invitation sent again to ${member.emails[0].address}.`)
     } catch (error) {
       say(error.reason || 'Could not resend the invitation.', 'error')
+      readSentAgain()
     } finally {
       setSending(null)
     }
@@ -368,8 +387,8 @@ export default function ManageOrganization() {
       setLeaving(false)
     }
   }
-  const others = people.filter((m) => m._id !== me && !m.isOrgOwner)
-  const count = people.length
+  const others = everyone.filter((m) => m._id !== me && !m.isOrgOwner)
+  const count = everyone.length
 
   return (
     <Box data-team-page="" sx={{ display: 'grid', gap: PAGE_SPACE.section, pb: { xs: viewer.canAdd ? 10 : 0, sm: 0 } }}>
@@ -487,10 +506,10 @@ export default function ManageOrganization() {
         <InvitePeopleDialog
           teamId={inviting.id}
           teamName={inviting.name}
-          taken={people.map((m) => m.emails?.[0]?.address).filter(Boolean)}
+          taken={everyone.map((m) => m.emails?.[0]?.address).filter(Boolean)}
           own={(Meteor.user()?.emails || []).map((e) => e.address)}
           onClose={() => setInviting(null)}
-          onSent={(delivery) => { setInviting(null); say(delivery?.sent ? `${delivery.sent === 1 ? 'Invitation' : `${delivery.sent} invitations`} sent.` : 'These invitations were already sent.', 'success') }}
+          onSent={(delivery) => { setInviting(null); readSentAgain(); say(delivery?.sent ? `${delivery.sent === 1 ? 'Invitation' : `${delivery.sent} invitations`} sent.` : 'These invitations were already sent.', 'success') }}
         />
       )}
       {dialog?.kind === 'email' && <ChangeEmailDialog member={dialog.member} onClose={() => setDialog(null)} say={say} />}
@@ -499,6 +518,10 @@ export default function ManageOrganization() {
         // and a dialog that started again then would forget that Remove was pressed. Closing it late closes no other.
         <RemoveMemberDialog key={dialog.member._id} member={dialog.member} teamId={dialog.team.id} teamName={dialog.team.name} say={say}
           onClose={() => setDialog((now) => (now?.kind === 'remove' && now.member._id === dialog.member._id ? null : now))} />
+      )}
+      {dialog?.kind === 'takeBack' && (
+        <TakeBackDialog key={dialog.member._id} member={dialog.member} teamName={dialog.team.name} say={say}
+          onClose={() => { setDialog(null); readSentAgain() }} />
       )}
       {dialog?.kind === 'advanced' && (
         <AdvancedPermissionsDialog member={dialog.member} teamId={dialog.team.id} claims={claims.filter((c) => c._id !== SERVER_ADMIN || (claimsOf.get(dialog.member._id) || []).includes(SERVER_ADMIN))}
