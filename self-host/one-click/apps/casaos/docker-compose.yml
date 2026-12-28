@@ -6,7 +6,7 @@
 name: slatebox
 services:
   slatebox:
-    image: ghcr.io/slatebox/slatebox:2.86.0@sha256:374f57ea6ff0f16b9fef1a449bade5e4231aea742b33cad7594793e7ad2dc46d
+    image: ghcr.io/slatebox/slatebox:2.87.3@sha256:876840c6c15f5ce44b7e2bd766e0286c2416ab04a297345c960cc9778c4016e2
     restart: unless-stopped
     ports:
       - target: 7070
