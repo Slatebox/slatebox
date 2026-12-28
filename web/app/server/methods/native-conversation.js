@@ -106,7 +106,7 @@ Meteor.methods({
     if(!freeform && kind!=='board' && kind!=='component' && ai && !direct && !literalWorkshop && message.trim().length>=10 && !/[→]|->/.test(message) && !existingDrawingRequest(board.nodes||[],message)) {
       const tail=history.slice(-2).map(turn=>'Earlier request: '+turn.message.slice(0,120)+'\nKept: '+turn.reply.slice(0,180))
       const brief=board.options?.creationBrief
-      if(brief && brief!==message) tail.unshift('Original brief: '+brief.slice(0,160))
+      if(brief && brief!==message) tail.unshift('Original brief: '+brief.replace(/[<>]/g,'').slice(0,160))
       // After sign-in, the one line the first run keeps about this person ("Works on: shipping by a date").
       const account=await Meteor.users.findOneAsync(this.userId,{fields:{isAnonymous:1,'profile.start':1}})
       const works=!account?.isAnonymous && worksOnLine(account?.profile?.start)

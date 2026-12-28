@@ -3,7 +3,7 @@
 // Pure.
 import { swapWill, thingLabel, titleOf } from './design/swap.mjs'
 
-const wordsOf = (o) => String(o?.text ?? '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+const wordsOf = (o) => String(o?.text ?? '').replace(/\s+/g, ' ').trim()
 // (its own last period goes: the line around it has one)
 const cut = (text, most = 60) => (text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text.replace(/([^.])\.$/, '$1'))
 const json = JSON.stringify

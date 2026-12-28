@@ -75,7 +75,7 @@ test('a voter sees their own dots and the turnout while the vote is open; the ta
   assert.equal(open.round.results, undefined, 'hidden until the reveal')
   assert.doesNotMatch(JSON.stringify(open), /ben/, 'nobody else\'s dots or name')
   const shown = voteView({ round: { ...round, status: 'revealed', revealedAt: 3000 }, timer: null }, 'cy', { now: 4000, nodes })
-  assert.deepEqual(shown.round.results, [{ noteId: 'a', dots: 2, text: 'Ship the & beta' }], 'a note no longer on the slate is left out')
+  assert.deepEqual(shown.round.results, [{ noteId: 'a', dots: 2, text: '<b>Ship</b> the & beta' }], 'a note no longer on the slate is left out')
   assert.deepEqual(shown.round.mine, [])
   assert.doesNotMatch(JSON.stringify(shown), /ada|ben/)
   assert.equal(noteLabel(note('x', 'y'.repeat(200))).length, VOTE_LIMITS.label)

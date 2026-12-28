@@ -17,7 +17,6 @@
 //   - The timer is shared: start, pause, resume and reset show the same time on every screen.
 //     It does not end the round; the person running the session reveals when they are ready.
 
-import { withoutTags } from './mermaid/text-scan.mjs'
 
 export const VOTE_LIMITS = Object.freeze({
   budget: { min: 1, max: 20, default: 3 },
@@ -172,10 +171,10 @@ export function clock(seconds) {
 
 // ---- a note's words, for a result --------------------------------------------------------------
 
-/** A note's words on one line, without markup, at most VOTE_LIMITS.label characters. */
+/** A note's words on one line, as the canvas shows them, at most VOTE_LIMITS.label characters. */
 export function noteLabel(node) {
   const raw = String(node?.options?.text ?? '')
-  const text = withoutTags(raw).replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim()
+  const text = raw.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim()
   return text.length > VOTE_LIMITS.label ? text.slice(0, VOTE_LIMITS.label - 1) + '…' : text
 }
 

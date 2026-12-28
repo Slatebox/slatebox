@@ -26,6 +26,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Fixed
 
+- **What you type is kept letter for letter, also with < and > in it.** "If x < 3 and y > 5" lost its middle in poll questions and
+  answers, ideas, questions from a phone, nicknames and captions, and in what was written of a note in votes, files and exports.
 - **Ask the room the same question again, and see both rounds side by side.** Everyone answers afresh on their phone, and the reveal draws
   both in the question's own box: first 3 of 8, now 7 of 8. Before, the phones still held the old answers. Press Ask again in the room
   panel, or let your agent ask. After a third round the box shows the last two. If you moved on or closed answers too soon, press Take more answers.

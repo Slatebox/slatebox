@@ -132,7 +132,7 @@ test('a card selected on a board is what a dot goes on, named as the server name
   assert.deepEqual(voteSelection({ kind: 'node', ids: ['card-k1'] }, boards), { selectedIds: ['card-k1'], selectedLabel: 'Too many meetings' })
   // A plain note: its words from the engine.
   const slate = { v2: { getNode: (id) => (id === 'n1' ? { options: { text: '<b>Hire</b> a designer' } } : null) } }
-  assert.deepEqual(voteSelection({ kind: 'node', ids: ['n1'] }, [], slate), { selectedIds: ['n1'], selectedLabel: 'Hire a designer' })
+  assert.deepEqual(voteSelection({ kind: 'node', ids: ['n1'] }, [], slate), { selectedIds: ['n1'], selectedLabel: '<b>Hire</b> a designer' })
   assert.deepEqual(voteSelection({ kind: 'nodes', ids: ['n1', 'n2'] }, [], slate), { selectedIds: ['n1', 'n2'], selectedLabel: '' })
   assert.deepEqual(voteSelection({ kind: 'lane', ids: ['x'] }, []), { selectedIds: [], selectedLabel: '' })
 })

@@ -16,7 +16,6 @@
 //     as an agent task (it spends agent requests, as every Slatebox agent task does). The grouping
 //     is a draft: suggestions people keep or discard; nothing is saved until they keep it.
 
-import { withoutTags } from './mermaid/text-scan.mjs'
 import { stickyStyle } from './note-look.mjs'
 export const IDEA_LIMITS = Object.freeze({
   // ideas one person (with their agents) keeps in one round
@@ -38,9 +37,9 @@ const EMPTY_ORIGIN = Object.freeze({ x: 5000, y: 5000 })
 
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`
 
-/** Plain words, as written (3² stays 3²): no markup, no control characters, one space between words, at most max characters. */
+/** The words as written (3² stays 3², "x < 3" and "<b>" stay too: whoever shows them sets them as text): no control characters, one space between words, at most max characters. */
 export function plainWords(text, max) {
-  return withoutTags(String(text ?? '').normalize('NFC'))
+  return String(text ?? '').normalize('NFC')
     .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()

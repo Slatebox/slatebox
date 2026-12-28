@@ -116,6 +116,9 @@ export function meetingIdOf(text) {
   return null
 }
 
+// The marks a WebVTT cue may hold; any other "<" is what somebody said, as Zoom writes it ("if x < 3 and y > 5").
+const CUE_MARK = /<\/?(?:v|c|i|b|u|ruby|rt|lang)(?:[.\s][^<>]{0,80})?>|<\d{1,3}(?::\d{2}){1,2}\.\d{3}>/gi
+
 /**
  * WebVTT (Zoom's audio transcript) into lines: { speaker, text, t0, t1 } (ms from the meeting's
  * start). Zoom writes "Name: words" as each cue's text; a <v Name> voice tag is read too.
@@ -138,7 +141,7 @@ export function parseVtt(text) {
       speaker = voice[1].trim()
       body = body.slice(voice[0].length)
     }
-    body = body.replace(/<[^>]{0,80}>/g, '').trim()
+    body = body.replace(CUE_MARK, '').trim()
     if (!speaker) {
       const said = body.match(/^([^:]{1,80}):\s+(.+)$/)
       if (said && !/^https?$/i.test(said[1])) {

@@ -71,7 +71,7 @@ test('a question from a phone, an idea and a nickname keep them; a blocked word 
   assert.equal(seatNickname({ identity: 'nickname', typed: 'Team H₂O' }), 'Team H₂O')
   for (const word of ['ｓｈｉｔ', 'ˢʰⁱᵗ', '𝐬𝐡𝐢𝐭']) assert.equal(cleanQuestion(`what ${word}`).ok, false, word)
   assert.equal(ideaRefusal({ status: 'open', ideas: [] }, 'u', { text: '\u200b\u202e ' }).code, 'invalid_request')
-  assert.equal(plainWords('a\u0000b\u200bc\u202ed <b>x²</b>\n e', 99), 'a b c d x² e')
+  assert.equal(plainWords('a\u0000b\u200bc\u202ed <b>x²</b>\n e', 99), 'a b c d <b>x²</b> e')
 })
 
 test('a course: what was asked for, its title and its author stay as written', async () => {

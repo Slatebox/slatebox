@@ -171,7 +171,7 @@ test('people as the view takes them', () => {
 })
 
 test('a suggestion is called what it is', () => {
-  const landing = (kinds) => kinds.map((kind) => ({ item: { kind } })), says = (...kinds) => suggestsWords('<b>Codex</b>', landing(kinds))
+  const landing = (kinds) => kinds.map((kind) => ({ item: { kind } })), says = (...kinds) => suggestsWords('  Codex ', landing(kinds))
   assert.equal(says('update', 'update'), 'Codex suggests changes to 2 notes')
   assert.equal(says('update'), 'Codex suggests a change to one note')
   assert.equal(says('add', 'add', 'link'), 'Codex suggests 2 new notes and a line')
@@ -742,7 +742,7 @@ test('the worker is fetched beside the stage, once, and again only when it did n
 
 test('a long text on a note is read once from left to right, and an ordinary one gives its name as before', () => {
   const from = performance.now(); plain('<'.repeat(80000)); assert.ok(performance.now() - from < 500)
-  assert.equal(plain('<b>Lid</b><br>12&nbsp;cm <i>wide</i>'), 'Lid 12&nbsp;cm wide')
+  assert.equal(plain('<b>Lid</b><br>12&nbsp;cm <i>wide</i>'), '<b>Lid</b><br>12&nbsp;cm <i>wide</i>', 'as it stands on the note')
 })
 
 test('the card names every shape it offers: those that stand on the slate and in files, and those that only show when presenting', async () => {

@@ -178,7 +178,7 @@ test('activity: each kind checks its public part', () => {
   assert.equal(poll.validatePublic({ question: '', options: ['a', 'b'] }).ok, false)
   assert.equal(poll.validatePublic({ question: 'Q', options: ['a', '  '] }).ok, false)
   assert.equal(poll.validatePublic({ question: 'Q', options: ['Yes', 'yes'] }).ok, false)
-  assert.deepEqual(poll.validatePublic({ question: '<b>Q</b>', options: ['a', 'b'] }).value, { question: 'Q', options: ['a', 'b'], multi: false })
+  assert.deepEqual(poll.validatePublic({ question: '<b>Q</b>', options: ['a', 'b'] }).value, { question: '<b>Q</b>', options: ['a', 'b'], multi: false })
   assert.equal(rating.validatePublic({}).ok, false)
   assert.equal(pulsePart.question, 'How is the pace?')
   assert.deepEqual(pulsePart.choices.map((c) => c.label), ['Too slow', 'Just right', 'Too fast'])
@@ -267,7 +267,7 @@ test('activity: the registry is namespaced for wave 2 kinds, and privatePart nev
 // ---- questions --------------------------------------------------------------------------------------------------
 
 test('questions: plain words, 280 characters, the blocklist, moderation status and moves', () => {
-  assert.deepEqual(cleanQuestion('  What <i>about</i>\u0000 pricing?  '), { ok: true, text: 'What about pricing?' })
+  assert.deepEqual(cleanQuestion('  What <i>about</i>\u0000 pricing?  '), { ok: true, text: 'What <i>about</i> pricing?' })
   assert.equal(cleanQuestion('   ').ok, false)
   assert.equal(cleanQuestion('a'.repeat(QUESTION_MAX)).ok, true)
   assert.match(cleanQuestion('a'.repeat(QUESTION_MAX + 1)).error, /280/)
@@ -356,7 +356,7 @@ test('view: snapshot of an open poll; results are absent until revealed', () => 
     v: 1,
     rev: 17,
     status: 'open',
-    step: { index: 3, caption: 'Step four : lunch' },
+    step: { index: 3, caption: 'Step <b>four</b>: lunch' },
     seats: 41,
     activity: { id: 'act1', kind: 'poll', publicPart: { question: 'Lunch?', options: ['Pizza', 'Tacos', 'Salad'], multi: false }, status: 'open', closesAt: T0 + 30_000, secondsLeft: 30, responders: 3 },
     questions: [{ id: 'q1', text: 'Is dessert included?', upvotes: 4, answered: false, at: 1 }],
@@ -438,7 +438,7 @@ test('lifetime: seats, identity defaults, classroom mode', () => {
   assert.equal(roomSettings({ classroom: 'yes' }).classroom, false, 'dormant unless the flag is really there')
   const pick = () => 0
   assert.equal(seatNickname({ identity: 'anonymous', typed: 'Ana' }), null)
-  assert.equal(seatNickname({ identity: 'nickname', typed: 'Ana  <b>B</b>' }), 'Ana B')
+  assert.equal(seatNickname({ identity: 'nickname', typed: 'Ana  <b>B</b>' }), 'Ana <b>B</b>')
   assert.equal(seatNickname({ identity: 'nickname', typed: '', pick }), 'Blue Badger 10')
   assert.equal(seatNickname({ identity: 'nickname', typed: 'shit head', pick }), 'Blue Badger 10')
   assert.equal(seatNickname({ identity: 'nickname', typed: 'Ana', classroom: true, pick }), 'Blue Badger 10', 'classroom: made-up names only')

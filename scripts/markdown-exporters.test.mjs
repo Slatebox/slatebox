@@ -60,7 +60,7 @@ test('an outline: headings, nested bullets, links kept (https only)', () => {
   const outline = outlineOfSlate(slate)
   assert.deepEqual(outline.sections.map((s) => s.heading), ['Goals', 'Other notes'])
   const md = outlineToMarkdown(outline, { header: '<!-- Kept by Slatebox -->' })
-  assert.equal(md, '<!-- Kept by Slatebox -->\n\n# Design doc\n\n## Goals\n\n- [Faster checkout](https://example.com/c)\n  - One page\n\n## Other notes\n\n- Loose note\n')
+  assert.equal(md, '<!-- Kept by Slatebox -->\n\n# Design doc\n\n## Goals\n\n- [Faster &lt;b&gt;checkout&lt;/b&gt;](https://example.com/c)\n  - One page\n\n## Other notes\n\n- Loose note\n')
 })
 
 test('determinism: the same input gives the same bytes', () => {

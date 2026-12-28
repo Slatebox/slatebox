@@ -8,9 +8,9 @@ import { MERMAID_LIMITS, tooManyNotes } from './errors.mjs'
 
 export const BOARD_LIMITS = Object.freeze({ lanes: 5, cards: 24, matrixCards: 40, label: 80, title: 120 })
 
-/** Plain words a board takes: one line, no markup, at most `limit` characters. */
+/** Plain words a board takes: one line, at most `limit` characters. */
 function plain(text, limit, cut) {
-  const one = `${text ?? ''}`.replace(/[\u0000-\u001f]+/g, ' ').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim()
+  const one = `${text ?? ''}`.replace(/[\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim()
   if (one.length <= limit) return one
   cut.count += 1
   return `${one.slice(0, limit - 1).trimEnd()}…`

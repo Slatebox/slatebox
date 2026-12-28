@@ -101,8 +101,8 @@ Meteor.methods({
     // the switch is the server's (start/text-talk.mjs): off, the page builds from their words instead (firstSlate.create)
     if (!(await textTalk.forUser(user))) throw new Meteor.Error('turned-off', 'Talking a new slate through is off right now. Reload the page and try again.')
     if (!user) throw new Meteor.Error('sign-in', 'Open Slatebox again to start a slate.')
-    // their words as typed: line breaks kept, control characters and markup brackets dropped
-    const brief = (answer.job ? jobOpening(answer.job) : answer.text).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f<>]/g, '').trim().slice(0, FIRST_TEXT_LIMIT)
+    // their words as typed: line breaks kept, control characters dropped ("<" and ">" stay: it is only ever shown as text)
+    const brief = (answer.job ? jobOpening(answer.job) : answer.text).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim().slice(0, FIRST_TEXT_LIMIT)
     if (!brief) throw new Meteor.Error('invalid-answer', 'Say what this slate should do, in a few words.')
     const title = brief.replace(/\s+/g, ' ').slice(0, 60)
     const content = {

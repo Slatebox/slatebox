@@ -26,7 +26,7 @@ export default function SolidSize({ note, space, slate, onPlan, onDone, onAsks }
   const busy = useRef(false)
   const [saving, setSaving] = useState(false)
   const label = useId(), help = useId()
-  const name = String(note.text ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40)
+  const name = String(note.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 40)
 
   const asks = ask ? `Keep thickness ${ask.words === 'as it is' ? ask.words : `at ${ask.words}`}, or scale it with the drawing?` : FIRST
   useLayoutEffect(() => { onAsks?.(asks) }, [asks]) // eslint-disable-line react-hooks/exhaustive-deps

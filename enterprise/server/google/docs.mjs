@@ -5,13 +5,13 @@
 // Docs batchUpdate built from a slate's outline, the Slides requests for presentation frames, and a
 // Google Doc's structure (or a sheet's rows, or a text file) read into groups of notes. What comes
 // from Google is a person's own file but still data: clamped to plain text, only https links kept.
-import { withoutTags } from '/imports/api/common/mermaid/text-scan.mjs'
 import { writtenText } from '../tools.mjs'
 import { safeLink } from '../results.mjs'
 
 export const DOC_LIMITS = Object.freeze({ notes: 400, noteChars: 1000, titleChars: 120, importNotes: 60, importGroups: 8, importChars: 400, slides: 30 })
 
-const textOf = (node) => writtenText(withoutTags(String(node?.options?.text ?? '')), DOC_LIMITS.noteChars)
+// (a document takes plain text: "x < 3" goes in as it stands on the slate)
+const textOf = (node) => writtenText(String(node?.options?.text ?? ''), DOC_LIMITS.noteChars)
 const linkOf = (node) => {
   const raw = node?.options?.link?.url || node?.options?.link || node?.options?.style?.link || null
   return typeof raw === 'string' ? safeLink(raw)?.url || null : null
