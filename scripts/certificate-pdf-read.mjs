@@ -42,13 +42,14 @@ export async function pdfWords(bytes, which = 0) {
   }
 }
 
-/** Every word of every page, seen and unseen, without spaces, in the order the file has them. */
+/** Every word of every page without spaces: the drawn ones, then the unseen ones, each in the order the file has them. */
 export async function drawnWords(bytes) {
-  let all = ''
+  let [drawn, unseen] = ['', '']
   for (let i = 0, pages = 1; i < pages; i += 1) {
     const page = await pdfWords(bytes, i)
     pages = page.pages
-    all += page.text + page.said.join('').replace(/\s+/g, '')
+    drawn += page.text
+    unseen += page.said.join('').replace(/\s+/g, '')
   }
-  return all
+  return drawn + unseen
 }

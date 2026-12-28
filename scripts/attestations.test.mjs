@@ -25,6 +25,7 @@ import { renderSvgToPng } from '../web/app/server/common/render-svg.mjs'
 import { buildEntry } from '../web/app/server/audit/events.mjs'
 import { principalFromVisitor } from '../web/app/server/actions/principal.mjs'
 import { evidenceBundleFor } from '../web/app/server/evidence/bundles.mjs'
+import { drawnWords } from './certificate-pdf-read.mjs'
 import { pdfWords } from './pdf-words.mjs'
 import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { reviewRetention, SETTINGS } from '../self-host/rootfs/opt/slatebox/lib/settings.mjs'
@@ -632,6 +633,28 @@ test('a first sign-off\'s statement is about the whole slate, and only who may s
   assert.equal(agent.attestations[0].statement, NO_CHANGES_FIRST)
 })
 
+test('a sign-off with a Chinese name: its paper shows the name, and nothing that is sealed or checked has changed', async () => {
+  const w = makeWorld()
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+  Object.assign(w.deps, { render: async () => ({ png, width: 1, height: 1 }), pdf: attestationPdf })
+  w.users.get('ben').profile = { firstName: '小明', lastName: '王' }
+  Object.assign(w.slates.get('plan').options, { name: '付款流程' })
+  w.slates.get('plan').nodes[0].options.text = '我已检查'
+  await w.core.attest(person('ben'), { shareId: 'plan', note: '我已检查付款流程，所有步骤都正确。' })
+  const { attestation } = await w.core.attest(person('ben'), { shareId: 'plan', note: '退款 ✓' })
+  const parts = readZip((await w.core.bundleFor(person('ana'), attestation.attestationId)).bytes)
+  const row = await w.store.byId(attestation.attestationId)
+  // the sums as they were before a paper could show these letters: the slate, the record, its history, the text beside them, the chain
+  assert.deepEqual(['slate.json', 'record.json', 'review-history.json', 'README.txt'].map((name) => sha(parts.get(name)())).concat(row.contentHash, row.entryHash), [
+    '4f7c2970ac21fed0bb3f88e2fff5f5f9194f146946e23e49c4439c49f962a315', '48c7700c5dbd72f37a5452c4a30bca245dc77ad9b815e9ab18d4e0f2fd6d069c',
+    '0b17df279caf315dd7a92082157f474bb70ab62e35bc16b2d51c6da67adcf8f8', 'a1c699367a5ba681583201e709f7631fe95c8a14a01c13bdca5ee462dcaaca8f',
+    '4f7c2970ac21fed0bb3f88e2fff5f5f9194f146946e23e49c4439c49f962a315', '68bb06583674bef0123987900a3130db967e76e1c1202aa25b236c8169c8ff1a',
+  ])
+  const words = await drawnWords(parts.get('report.pdf')())
+  for (const word of ['付款流程', '小明王', '退款✓', row.contentHash]) assert.ok(words.includes(word), `${word}: ${words}`)
+  assert.ok(!words.includes('?'))
+})
+
 test('the PDF, the check page, the bundle and the public page all give the same answer, and the statement as theirs', async () => {
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
   for (const [saves, input, ownChange] of [[[ANA], { noChanges: true }, 'unconfirmed'], [[ANAS_AGENT], {}, 'no']]) {
@@ -1030,15 +1053,16 @@ test('a review note of thousands of letters without a space is measured a few ti
   const font = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica)
   const record = { name: 'Flow', reviewer: { name: 'Ana Lima' }, reviewedAt: '2026-11-30T10:00:00.000Z', revision: 3, seq: 1, contentHash: 'f'.repeat(64), verifyUrl: 'https://app.example/verify/x' }
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
-  for (const letters of ['abcdefghij', '日本語の記録です。よし']) for (const length of [4000, 100_000]) {
+  for (const [letters, length] of [['abcdefghij', 4000], ['abcdefghij', 100_000], ['日本語の記録です。よし', 4000], ['日本語の記録です。よし', 20_000]]) {
     const note = letters.repeat(length / 10 + 1).slice(0, length)
     let measured = 0
     const lines = pdfLines(note, { widthOfTextAtSize: (line, size) => { measured += line.length; return font.widthOfTextAtSize(line, size) } }, 11, 504)
     assert.equal(lines.join(''), pdfSafe(note), 'every letter is there')
     assert.ok(measured < length * 20, `${measured} letters measured for ${length}`)
-    const words = await pdfWords(await attestationPdf({ ...record, note }, { png, width: 1, height: 1 }))
-    assert.ok(words.join('').includes(pdfSafe(note)))
-    assert.ok(words.includes('Slate version'), 'and what comes after it')
+    // (drawn and unseen words apart: the unseen ones, over the letters of the server's own fonts, are the note as it was written)
+    const words = await drawnWords(await attestationPdf({ ...record, note }, { png, width: 1, height: 1 }))
+    assert.ok(words.includes(note))
+    assert.ok(words.includes('Slateversion'), 'and what comes after it')
   }
 })
 

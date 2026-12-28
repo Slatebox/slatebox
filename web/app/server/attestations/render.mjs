@@ -12,6 +12,7 @@ import { slateLineLayout } from 'slateboxjs/lines'
 import { stickyOutlineOf } from '../../imports/api/common/sticky-shape.mjs'
 import { wrapWords } from '../common/note-words.mjs'
 import { breaksOf, widthOfLetters } from '../common/letters.mjs'
+import { paperLetters } from '../common/paper-letters.mjs'
 import { MOST_WORK, textWork } from '../common/set-text.mjs'
 
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
@@ -208,6 +209,7 @@ function lineSvg(assoc, drawn) {
 
 export const MAX_SIDE = 4000
 /** Said under the picture and in the report when the photos together are too large to draw. */
+export { pdfLines, pdfSafe } from '../common/paper-letters.mjs'
 export const PHOTOS_LEFT_OUT = 'Photos are left out of this picture; they are in slate.json.'
 
 /** What the picture leaves out, in one plain line for the person who reads it, or ''. A note's own drawing (an icon, an illustration) is in the signed JSON and not in the picture. */
@@ -283,33 +285,6 @@ export async function signedOffPicture(slate, footer, draw) {
 
 // ------------------------------------------------------------------ PDF
 
-const ASCII = { '‘': "'", '’': "'", '“': '"', '”': '"', '–': '-', '—': '-', '…': '...', ' ': ' ', '•': '*', '·': '-' }
-/** Text the PDF's standard font can write (WinAnsi); anything else becomes '?'. */
-export function pdfSafe(value) {
-  return clean(String(value ?? '')).replace(/[^\n\x20-\x7e¡-ÿ]/g, (c) => ASCII[c] ?? '?')
-}
-
-// More paragraphs than a review note may have (NOTE_MAX letters). What goes on past them is in the record itself.
-const PDF_PARAGRAPHS = 5000
-// Far more letters than any text the app takes.
-const PDF_LETTERS = 120_000
-
-/**
- * A record's words as the lines a PDF page holds (the sign-off's here, the training and exercise reports'): all of them,
- * however many lines that is, with every empty line kept, up to PDF_PARAGRAPHS paragraphs
- * and PDF_LETTERS letters.
- */
-export function pdfLines(text, font, size, maxWidth) {
-  const width = (line) => font.widthOfTextAtSize(line, size)
-  const words = String(text ?? '')
-  const paragraphs = pdfSafe(words.slice(0, PDF_LETTERS)).split('\n')
-  const kept = words.length > PDF_LETTERS || paragraphs.length > PDF_PARAGRAPHS ? [...paragraphs.slice(0, PDF_PARAGRAPHS), '(The rest is in the record itself.)'] : paragraphs
-  return kept.flatMap((paragraph) => {
-    const lines = wrapWords(paragraph, maxWidth, width)
-    return lines.length ? lines : ['']
-  })
-}
-
 /**
  * The PDF of a signed-off version: a page of the record (who, when, the note, the sources, the hash
  * and where to check it) and a page of the picture.
@@ -317,8 +292,9 @@ export function pdfLines(text, font, size, maxWidth) {
  */
 export async function attestationPdf(record, { png, width, height, leftOut = '', photosLeftOut = false }) {
   const pdf = await PDFDocument.create()
+  const letters = await paperLetters(pdf, record)
   const at = new Date(record.reviewedAt)
-  pdf.setTitle(pdfSafe(`Signed-off version: ${record.name}`))
+  pdf.setTitle(letters.title(`Signed-off version: ${record.name}`))
   pdf.setSubject('A diagram version signed off in Slatebox')
   pdf.setProducer('Slatebox')
   pdf.setCreator('Slatebox')
@@ -333,13 +309,14 @@ export async function attestationPdf(record, { png, width, height, leftOut = '',
   const ink = rgb(0.12, 0.16, 0.2)
   const quiet = rgb(0.35, 0.4, 0.45)
   const write = (text, { size = 11, f = font, color = ink, gap = 4 } = {}) => {
-    for (const line of pdfLines(text, f, size, 612 - margin * 2)) {
+    for (const line of letters.lines(text, { font: f, size, width: 612 - margin * 2, role: f === bold ? 'strong' : 'text' })) {
       if (y < margin + size) {
         page = pdf.addPage([612, 792])
         y = 792 - margin
       }
-      page.drawText(line, { x: margin, y: y - size, size, font: f, color })
-      y -= size + gap
+      y -= line.above ?? 0
+      letters.put(page, line, { x: margin, y: y - size, size, font: f, color })
+      y -= size + gap + (line.below ?? 0)
     }
   }
   const field = (label, value, f = font) => {
@@ -367,6 +344,8 @@ export async function attestationPdf(record, { png, width, height, leftOut = '',
   write('Anyone can check this record at the address above: drop the slate JSON file on that page, or run shasum -a 256 slate.json and compare the result with the hash. The picture on the next page was drawn by the Slatebox server from the signed-off JSON.', { size: 9, color: quiet })
   if (leftOut) write(leftOut, { size: 11, f: bold })
   if (photosLeftOut) write(PHOTOS_LEFT_OUT, { size: 9, color: quiet, gap: 3 })
+  if (letters.smallPrint()) write(letters.smallPrint(), { size: 9, color: quiet })
+  await letters.end()
 
   const image = await pdf.embedPng(png)
   const landscape = width > height

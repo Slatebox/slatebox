@@ -23,7 +23,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { canonicalJson } from '/server/attestations/canonical.mjs'
-import { pdfLines, pdfSafe } from '/server/attestations/render.mjs'
+import { needsLetters, paperLetters, pdfSafe, within } from '/server/common/paper-letters.mjs'
 import { csvCell } from '/imports/api/common/learn/report.mjs'
 
 export const TRAINING_CONTROLS = Object.freeze([
@@ -70,12 +70,14 @@ const iso = (value) => {
 }
 const day = (value) => iso(value)?.slice(0, 10) || ''
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
-// A name the PDF's font cannot draw (pdfSafe turned a letter into "?"): the account id goes beside it, so the person is
+// A name with a letter no font here can draw (it shows as an empty box): the account id goes beside it, so the person is
 // still known. So for a name of more than NAME_MOST letters, which is cut. record.json and the CSV files keep the name as it is.
+// draws: whether the paper's fonts hold a text (paper-letters.mjs).
 const NAME_MOST = 500
-export const pdfName = (name, userId) => {
-  const safe = pdfSafe(String(name ?? '').slice(0, NAME_MOST))
-  return safe !== String(name ?? '') && userId ? `${safe} (account ${userId})` : safe
+export const pdfName = (name, userId, draws = () => false) => {
+  const whole = String(name ?? ''), kept = whole.slice(0, NAME_MOST), other = needsLetters(kept)
+  const said = other ? kept.toWellFormed() : pdfSafe(kept)
+  return (other ? kept !== whole || !draws(kept) : said !== whole) && userId ? `${said} (account ${userId})` : said
 }
 const scoreOf = (row) => {
   const taken = (row.checks || []).filter((check) => Number.isFinite(check.percent))
@@ -265,13 +267,18 @@ export function recordCsvFiles(record) {
   }
 }
 
+// (a report of thousands of names lets the server answer others in between)
+const breath = () => new Promise((resolve) => { setImmediate(resolve) })
+
 /** The PDF report of a sealed record. */
 export async function recordPdf(record, contentHash) {
   const pdf = await PDFDocument.create()
+  const letters = await paperLetters(pdf, record)
+  const nameOf = (name, userId) => within(pdfName(name, userId, letters.draws))
   const at = new Date(record.signedAt)
   const training = record.kind === 'training'
   const title = training ? `Training evidence: ${record.course.title}` : `After-action report: ${record.exercise.title}`
-  pdf.setTitle(pdfSafe(title))
+  pdf.setTitle(letters.title(title))
   pdf.setSubject(training ? 'Course completion evidence from Slatebox' : 'Exercise after-action report from Slatebox')
   pdf.setProducer('Slatebox')
   pdf.setCreator('Slatebox')
@@ -295,14 +302,16 @@ export async function recordPdf(record, contentHash) {
   }
   // Wrap once with the same limits as the sign-off PDF. Keep a decision, its author
   // and the vote together. An unusually long group still flows across as many pages as needed.
+  // ours: a line of the report's own that only begins with a name or a text somebody wrote.
   const group = rows => {
-    const lines = rows.flatMap(([text, { size = 10.5, f = font, color = ink, gap = 3.5, indent = 0 } = {}]) =>
-      pdfLines(text, f, size, 612 - margin * 2 - indent).map(line => ({ line, size, f, color, gap, indent })))
-    if (run) reserve(lines.reduce((sum, line) => sum + line.size + line.gap, 0))
-    for (const { line, size, f, color, gap, indent } of lines) {
-      reserve(size)
-      page.drawText(line, { x: margin + indent, y: y - size, size, font: f, color })
-      y -= size + gap
+    const lines = rows.flatMap(([text, { size = 10.5, f = font, color = ink, gap = 3.5, indent = 0, ours = false } = {}]) =>
+      letters.lines(text, { font: f, size, width: 612 - margin * 2 - indent, role: f === bold ? 'strong' : 'text', ours }).map(line => ({ line, size, f, color, gap, indent, above: line.above ?? 0, below: line.below ?? 0 })))
+    if (run) reserve(lines.reduce((sum, line) => sum + line.above + line.size + line.gap + line.below, 0))
+    for (const { line, size, f, color, gap, indent, above, below } of lines) {
+      reserve(size + above)
+      y -= above
+      letters.put(page, line, { x: margin + indent, y: y - size, size, font: f, color })
+      y -= size + gap + below
     }
   }
   const write = (text, options) => group([[text, options]])
@@ -311,9 +320,9 @@ export async function recordPdf(record, contentHash) {
     y -= run ? 10 : 6
     write(text, { size: 12.5, f: bold, gap: 5, color: accent })
   }
-  const field = (label, value, f = font) => {
+  const field = (label, value, f = font, ours = false) => {
     write(label, { size: 8.5, f: bold, color: quiet, gap: 2 })
-    write(value || '-', { f })
+    write(value || '-', { f, ours })
     y -= 4
   }
   if (run) {
@@ -325,21 +334,23 @@ export async function recordPdf(record, contentHash) {
   }
   if (record.team) field('Team', record.team.name || record.team.id)
   if (training) {
-    field('Course', `${record.course.title} (version ${record.course.version})`)
+    field('Course', `${within(record.course.title)} (version ${record.course.version})`, font, true)
     field('Period', `${day(record.period.from)} to ${day(record.period.to)}`)
     field('Summary', `${record.summary.completed} completed in this period; ${record.summary.notCompleted} not yet.${record.summary.nonMembersCompleted ? ` ${record.summary.nonMembersCompleted} of those who completed it are not on the team now.` : ''}`)
     if (record.summary.truncated) field('Not everyone is listed', `The team has ${record.summary.membersTotal} members; this report lists at most ${record.summary.listedAtMost} people.`)
     heading(`Completed (${record.completed.length})`)
     if (!record.completed.length) write('Nobody completed this course in the period.', { color: quiet })
-    for (const r of record.completed) {
-      write(`${pdfName(r.name, r.userId)}: ${day(r.completedAt)}${r.score !== null ? `, score ${r.score}%` : ''}${r.expiresAt ? `, valid until ${day(r.expiresAt)}` : ''}${r.member === false ? ' (not on the team now)' : ''}`, { f: bold, size: 10 })
+    for (const [i, r] of record.completed.entries()) {
+      if (i % 100 === 99) await breath()
+      write(`${nameOf(r.name, r.userId)}: ${day(r.completedAt)}${r.score !== null ? `, score ${r.score}%` : ''}${r.expiresAt ? `, valid until ${day(r.expiresAt)}` : ''}${r.member === false ? ' (not on the team now)' : ''}`, { f: bold, size: 10, ours: true })
       if (r.certificateId) write(`Certificate ${r.certificateId}${r.verifyUrl ? `  ${r.verifyUrl}` : ''}`, { size: 8.5, color: quiet, indent: 12 })
     }
     heading(`Not completed in this period (${record.notCompleted.length})`)
     if (!record.notCompleted.length) write('Everyone completed it.', { color: quiet })
-    for (const r of record.notCompleted) {
+    for (const [i, r] of record.notCompleted.entries()) {
+      if (i % 100 === 99) await breath()
       const said = { completed_outside_period: r.completedAt ? `completed ${day(r.completedAt)}, outside this period` : 'completed outside this period', revoked: `certificate revoked${r.completedAt ? ` (issued ${day(r.completedAt)})` : ''}`, not_started: 'not started', in_progress: 'in progress', invited: 'invited' }[r.status] || r.status
-      write(`${pdfName(r.name, r.userId)}: ${said}${r.dueAt ? `, due ${day(r.dueAt)}${r.overdue ? ' (overdue)' : ''}` : ''}`, { size: 10 })
+      write(`${nameOf(r.name, r.userId)}: ${said}${r.dueAt ? `, due ${day(r.dueAt)}${r.overdue ? ' (overdue)' : ''}` : ''}`, { size: 10, ours: true })
     }
   } else {
     if (run) {
@@ -350,7 +361,7 @@ export async function recordPdf(record, contentHash) {
     field('Scenario', record.exercise.scenario)
     const utc = date => date ? date.replace('T', ' ').replace(/\.\d+Z$/, ' UTC') : '-'
     const date = utc(record.startedAt) + (record.durationMinutes !== null ? `, ${record.durationMinutes} minutes` : '')
-    const facilitator = pdfName(record.facilitator.name, record.facilitator.userId)
+    const facilitator = nameOf(record.facilitator.name, record.facilitator.userId)
     if (run) {
       field('Live session', date + ' · Facilitated by ' + facilitator)
       if (record.summary) field('Summary', record.summary)
@@ -362,12 +373,12 @@ export async function recordPdf(record, contentHash) {
     heading(`Participants (${record.participants.length})`)
     const count = (n, word) => n + ' ' + word + (n === 1 ? '' : 's')
     for (const p of record.participants) {
-      const name = pdfName(p.name, p.userId) + (p.role ? ` (${p.role})` : '')
+      const name = nameOf(p.name, p.userId) + (p.role ? ` (${p.role})` : '')
       const status = p.credited ? 'credited' : 'no credit'
       const { ideas, votes, moves } = p.contributions
       write(run
         ? [name, status, count(ideas, 'idea'), count(votes, 'vote')].join(' · ')
-        : `${name}: ${status}; ${ideas} ideas, ${votes} dots, ${moves} cards moved`, { size: 10 })
+        : `${name}: ${status}; ${ideas} ideas, ${votes} dots, ${moves} cards moved`, { size: 10, ours: true })
     }
     if (run) write('Only direct responses count toward individual participation. Team vote totals can include votes cast by agents.', { size: 9, color: quiet })
     else heading('Injects and decisions')
@@ -381,7 +392,7 @@ export async function recordPdf(record, contentHash) {
           [inject.text.replace(/^(\d{2}:\d{2}) · /, 'Scenario time $1 · '), { size: 10.5, f: bold }],
           [entry ? 'Decision and reason · ' + entry.text : 'No facilitator decision recorded.', { size: 10, indent: 12 }],
         ]
-        if (entry) rows.push(['Recorded by ' + pdfName(entry.recordedBy.name, entry.recordedBy.userId) +
+        if (entry) rows.push(['Recorded by ' + nameOf(entry.recordedBy.name, entry.recordedBy.userId) +
           (entry.recordedBy.via === 'agent' ? ' via agent' : '') + ' · ' + utc(entry.recordedAt), sub])
         if (!inject.decisions.length) rows.push(['No vote was taken.', sub])
         for (const d of inject.decisions) rows.push([count(d.dots, 'vote') + ' · ' + d.text, sub])
@@ -391,9 +402,9 @@ export async function recordPdf(record, contentHash) {
       }
       write(`Inject ${inject.n}: ${inject.text}`, { f: bold, size: 10 })
       if (!inject.decisions.length) write('No vote was taken.', { size: 9.5, color: quiet, indent: 12 })
-      for (const d of inject.decisions) write(`${d.text} (${d.dots} ${d.dots === 1 ? 'dot' : 'dots'})`, { size: 9.5, indent: 12 })
+      for (const d of inject.decisions) write(`${within(d.text)} (${d.dots} ${d.dots === 1 ? 'dot' : 'dots'})`, { size: 9.5, indent: 12, ours: true })
     }
-    for (const d of record.decisions || []) write(`${d.text} (${d.dots} ${d.dots === 1 ? 'dot' : 'dots'})`, { size: 9.5, indent: 12 })
+    for (const d of record.decisions || []) write(`${within(d.text)} (${d.dots} ${d.dots === 1 ? 'dot' : 'dots'})`, { size: 9.5, indent: 12, ours: true })
     heading('Findings and gaps')
     if (!record.findings.length) write('None recorded.', { color: quiet })
     for (const f of record.findings) write(`- ${f}`, { size: 10 })
@@ -402,9 +413,9 @@ export async function recordPdf(record, contentHash) {
     for (const a of record.actionItems) {
       if (run) group([
         [a.text, { size: 10, gap: 2 }],
-        [[a.owner || 'Unassigned', a.dueAt ? 'Due ' + a.dueAt : 'No due date'].join(' · '), { size: 9, color: quiet, gap: 7 }],
+        [[within(a.owner || 'Unassigned'), a.dueAt ? 'Due ' + a.dueAt : 'No due date'].join(' · '), { size: 9, color: quiet, gap: 7, ours: true }],
       ])
-      else write(`- ${a.text} (owner: ${a.owner || 'unassigned'}${a.dueAt ? `, due ${a.dueAt}` : ''})`, { size: 10 })
+      else write(`- ${within(a.text)} (owner: ${within(a.owner || 'unassigned')}${a.dueAt ? `, due ${a.dueAt}` : ''})`, { size: 10, ours: true })
     }
     if (!run && record.summary) field('Summary', record.summary)
   }
@@ -416,10 +427,12 @@ export async function recordPdf(record, contentHash) {
   heading('Sign-off')
   if (record.madeBy?.kind === 'agent') field('Made by', `An agent${record.madeBy.name ? ` (${record.madeBy.name})` : ''}, for the team admin below`)
   if (record.madeBy?.kind === 'schedule') field('Made by', 'A recurring send the team admin below set up')
-  field(training ? 'Generated and signed by' : 'Signed off by', `${pdfName(record.signedBy.name, record.signedBy.userId)}${record.signedBy.role ? ` (${record.signedBy.role})` : ''}, ${record.signedAt.replace('T', ' ').replace(/\.\d+Z$/, ' UTC')}`)
+  field(training ? 'Generated and signed by' : 'Signed off by', `${nameOf(record.signedBy.name, record.signedBy.userId)}${record.signedBy.role ? ` (${record.signedBy.role})` : ''}, ${record.signedAt.replace('T', ' ').replace(/\.\d+Z$/, ' UTC')}`, font, true)
   field('SHA-256 of record.json', contentHash, mono)
   write(`Run shasum -a 256 record.json on the file in the evidence ZIP to verify the hash above.${training ? ' Each certificate\'s address checks it, and its signed Open Badges 3.0 credential is in the ZIP.' : ''}`, { size: 8.5, color: quiet })
   write(EVIDENCE_NOTE, { size: 8.5, color: quiet })
+  if (letters.smallPrint()) write(letters.smallPrint(), { size: 8.5, color: quiet })
+  await letters.end()
   if (run) pdf.getPages().forEach((sheet, i, pages) => {
     sheet.drawLine({ start: { x: margin, y: 42 }, end: { x: 612 - margin, y: 42 }, color: accent, thickness: 0.6 })
     sheet.drawText('Slatebox  /  After-action report  /  ' + contentHash.slice(0, 12), { x: margin, y: 27, font, size: 8.5, color: quiet })
