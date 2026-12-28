@@ -138,9 +138,9 @@ const ROOM = 0.45
 /**
  * The room left around the notes a step holds, as margins of the screen { w, h }: clear of the words (boxes on the screen)
  * on whichever sides leave those notes largest. `edge`: what the page's controls need. Where the words leave too little on
- * every side, the notes keep a share of the screen and go behind them.
+ * every side, the notes keep a share of the screen and go behind them, and with `keep` never into that room of the controls (a credit stands there).
  */
-export function roomBeside(words, { w, h }, edge, lit = []) {
+export function roomBeside(words, { w, h }, edge, lit = [], keep = false) {
   const GAP = 12
   const all = { left: edge.left, top: edge.top, right: w - edge.right, bottom: h - edge.bottom }
   const box = lit.length ? { w: Math.max(...lit.map((b) => b.x + b.width)) - Math.min(...lit.map((b) => b.x)), h: Math.max(...lit.map((b) => b.y + b.height)) - Math.min(...lit.map((b) => b.y)) } : { w, h }
@@ -162,7 +162,10 @@ export function roomBeside(words, { w, h }, edge, lit = []) {
     else out.top = Math.max(out.top, bottom + GAP)
   }
   const over = out.top + out.bottom - h * (1 - ROOM)
-  if (over > 0) { const share = 1 - over / (out.top + out.bottom); out.top *= share; out.bottom *= share }
+  // the least each side keeps: with `keep` only what the words asked for gives way
+  const [top, bottom] = keep ? [edge.top, edge.bottom] : [0, 0]
+  const gives = out.top + out.bottom - top - bottom
+  if (over > 0 && gives > 0) { const share = Math.max(0, 1 - over / gives); out.top = top + (out.top - top) * share; out.bottom = bottom + (out.bottom - bottom) * share }
   return out
 }
 

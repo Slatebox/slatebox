@@ -79,6 +79,16 @@ test('the notes keep clear of the step\'s words, on the sides that leave them la
   const full = [{ left: 60, top: 100, right: 1400, bottom: 380 }, { left: 60, top: 420, right: 1400, bottom: 760 }]
   const left = roomBeside(full, screen, edge, notes)
   assert.ok(810 - left.top - left.bottom >= 0.44 * 810, JSON.stringify(left))
+  // on a phone on its side, under a credit of many rows: the notes go behind the words, never under the credit or the controls
+  const phone = { w: 667, h: 375 }, needs = { top: 64, bottom: 139, left: 33, right: 33 }
+  for (const words of [[{ left: 40, top: 90, right: 640, bottom: 150 }, { left: 40, top: 180, right: 640, bottom: 230 }], [{ left: 40, top: 70, right: 640, bottom: 232 }]]) {
+    const room = roomBeside(words, phone, needs, notes, true)
+    assert.ok(room.top >= needs.top && room.bottom >= needs.bottom, JSON.stringify(room))
+    assert.ok(phone.h - room.top - room.bottom >= 0.44 * phone.h, JSON.stringify(room))
+    // without a credit: both sides give alike, as ever
+    const plain = roomBeside(words, phone, needs, notes)
+    assert.ok(plain.bottom < needs.bottom && Math.abs(plain.top + plain.bottom - 0.55 * phone.h) < 1e-6, JSON.stringify(plain))
+  }
 })
 
 test('each reason a slate stays flat has its own words', () => {

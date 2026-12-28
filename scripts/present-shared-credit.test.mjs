@@ -1,10 +1,12 @@
 // A step with several pictures names them all in one credit: a collection and a license they share once, a long title shortened, a
 // maker and a license never; and in Chromium, in every style on the smallest screens, that credit stands under the step's own words.
 import assert from 'node:assert/strict'
+import { writeFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { creditLine, sharedCredits } from '../web/app/imports/api/common/picture-credit.mjs'
 import { STYLES, wearStyle } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
-import { missing, openHarness } from './lib/lift-harness.mjs'
+import { browserSkip } from './lib/test-skips.mjs'
+import { missing, openHarness, reads } from './lib/lift-harness.mjs'
 
 const CC0 = { license: 'CC0 1.0', licenseUrl: 'https://creativecommons.org/publicdomain/zero/1.0/' }
 const work = (title, by, date, source = 'The Metropolitan Museum of Art', license = CC0) => creditLine({ title, by, date, source, ...license })
@@ -151,4 +153,57 @@ test('in 3D the camera leaves the credit of several pictures its room too', { sk
   }
   assert.deepEqual(seen.filter(({ up }) => !up).map(({ where }) => where), [], 'every one of them stands in 3D')
   assert.deepEqual(seen.filter(({ room, needs }) => !(room?.bottom >= needs)), [], 'nothing it lights is framed under the credit')
+})
+
+// Measured on what is DRAWN in 3D: the flat notes lie hidden under it, in other places.
+test('in 3D the pictures a credit speaks of are drawn whole, and clear of it', { skip: missing, timeout: 180000 }, async (t) => {
+  const talks = Object.fromEntries(['sketch', 'stage', 'editorial'].map((style) => {
+    const one = talk(style, CREDITS[240])
+    one.deck.steps[one.step].lift = { move: 'rise', set: true }
+    return [style, one]
+  }))
+  const h = await openHarness({ talks })
+  t.after(() => h.close())
+  if (/swiftshader|llvmpipe|software/i.test(h.renderer) || !h.renderer) return t.skip(browserSkip(`this browser has no graphics chip (${h.renderer || 'no WebGL2'})`))
+  const bad = []
+  for (const [width, height] of [[667, 375], [320, 568], [1440, 810]]) {
+    const tab = await h.page({ width, height })
+    await reads(tab)
+    for (const [name, { step }] of Object.entries(talks)) {
+      const box = await tab.evaluate(async ({ name, step }) => {
+        document.getElementById('host').style.setProperty('--sbp-bar-gap', '16px')
+        await window.play(name, { reduced: true })
+        window.player.setInset(52)
+        await window.player.goTo(step, { instant: true })
+        if (!await window.risen()) return null
+        await new Promise((done) => { setTimeout(done, 500) })
+        const credit = [...document.querySelectorAll('[data-presentation-credit]')].at(-1), { left, top, right, bottom } = credit.getBoundingClientRect()
+        credit.style.visibility = 'hidden'
+        return { left, top, right, bottom }
+      }, { name, step })
+      assert.ok(box, `${name} ${width}x${height} rises`)
+      const picture = await tab.screenshot()
+      if (process.env.SHOTS) writeFileSync(`${process.env.SHOTS}/3d-${name}-${width}x${height}.png`, picture)
+      // the red, the blue and the green one, by their hue: light and shadow change how bright they are
+      const seen = await tab.evaluate(async ({ b64, box }) => {
+        const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob()), { width, height } = bitmap
+        const pen = new OffscreenCanvas(width, height).getContext('2d')
+        pen.drawImage(bitmap, 0, 0)
+        const { data } = pen.getImageData(0, 0, width, height)
+        const hues = [(r, g, b) => r > 1.8 * g && r > 1.8 * b && r > 90 && Math.abs(g - b) < 45, (r, g, b) => b > 1.3 * g && b > 2.2 * r && g > 70, (r, g, b) => g > 1.6 * r && g > 1.3 * b && r < 90 && g > 70]
+        const all = hues.map(() => ({ drawn: 0, under: 0, cut: 0 }))
+        for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) hues.forEach((is, k) => {
+          const i = 4 * (y * width + x)
+          if (!is(data[i], data[i + 1], data[i + 2])) return
+          all[k].drawn += 1
+          if (x >= box.left && x < box.right && y >= box.top && y < box.bottom) all[k].under += 1
+          if (!x || !y || x === width - 1 || y === height - 1) all[k].cut += 1
+        })
+        return all
+      }, { b64: picture.toString('base64'), box })
+      if (seen.some(({ drawn, under, cut }) => drawn < 500 || under || cut)) bad.push(`${name} ${width}x${height}: ${JSON.stringify(seen)}`)
+    }
+    await tab.context().close()
+  }
+  assert.deepEqual(bad, [])
 })

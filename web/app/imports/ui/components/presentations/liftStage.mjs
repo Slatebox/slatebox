@@ -41,6 +41,8 @@ const isClear = (options) => !options?.backgroundColor || /^(transparent|none)$/
 const wait = (ms) => new Promise((done) => { setTimeout(done, ms) })
 /** A flat picture raises nothing and runs no light. */
 const GROUNDED = { up: undefined, low: undefined, hops: undefined, stand: undefined }
+/** The notes of a style's that are a step's picture, its frame too. */
+const PICTURE_ROLES = new Set(['image', 'polaroid'])
 const LAYER = 'position:absolute;inset:0;pointer-events:none;'
 
 export function mountLift(stage) {
@@ -132,10 +134,13 @@ export function mountLift(stage) {
       const closer = about.length < real([...inLight]).length && about.every((id) => inLight.has(id)) ? about : []
       const found = [whole ? real(named) : [], closer, real(cast.lit || every).filter(framed), all ? [] : real(step.lit), real(every).filter(framed), real(every)].find((ids) => ids.length) || []
       // the plate they stand on may run far past them, off the sides of a phone
-      const held = upright ? withoutPlates(found, notes.boxes, holedNotes(notes.boxes)) : found
+      const seen = upright ? withoutPlates(found, notes.boxes, holedNotes(notes.boxes)) : found
+      // the pictures a style gave the step are what its credit speaks of: whole, and clear of that credit (not one a phone dims)
+      const pictures = step.credits?.length ? real(step.own || []).filter((id) => inLight.has(id) && PICTURE_ROLES.has(parts.nodes.get(id)?.styleRole)) : []
+      const held = pictures.length ? [...new Set([...seen, ...pictures])] : seen
       const lit = held.map((id) => notes.boxes.get(id))
       const box = step.box || frame
-      const angle = angleOf(lift, { rows: areRows(lit) || box.width > 2.2 * box.height, place: placeInRun(index), phone: upright })
+      const angle = angleOf(lift, { rows: areRows(seen.map((id) => notes.boxes.get(id))) || box.width > 2.2 * box.height, place: placeInRun(index), phone: upright })
       if (exact) angle.spread = 0 // a layer pulled up is a height nobody wrote
       if (lift.shadow === false) plan.shadow = false
       plan.look = lookFor(lift, { style: deck.style?.id, dark, singled: !all })
@@ -151,7 +156,7 @@ export function mountLift(stage) {
     const edge = { top: Math.max(64, overOf(index)), bottom: 70 + insetOf(index), left: side, right: side }
     const k = h / rest.frame.height
     const at = words.map((id) => notes.boxes.get(id)).filter(Boolean).map((b) => ({ left: (b.x - rest.frame.x) * k, top: (b.y - rest.frame.y) * k, right: (b.x + b.width - rest.frame.x) * k, bottom: (b.y + b.height - rest.frame.y) * k }))
-    return roomBeside(at.filter((b) => b.right > 0 && b.left < w && b.bottom > 0 && b.top < h), { w, h }, edge, lit)
+    return roomBeside(at.filter((b) => b.right > 0 && b.left < w && b.bottom > 0 && b.top < h), { w, h }, edge, lit, deck.steps[index].credits?.length > 0)
   }
 
   // ── the words ──
