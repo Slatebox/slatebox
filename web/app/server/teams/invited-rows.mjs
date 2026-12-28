@@ -23,6 +23,7 @@
 //   now(), wait(ms),
 // }
 
+import { shownProfile } from '../../imports/api/common/person-name.mjs'
 import { membershipsOf } from './memberships.mjs'
 import { SIGNED_IN } from './unused-account.mjs'
 
@@ -57,7 +58,11 @@ const inTeam = (orgId) => ({ $or: [{ orgId }, { 'teams.orgId': orgId }] })
 /** Users of orgId who are invited and never got in. */
 export const invitedSelector = (orgId) => ({ $and: [inTeam(orgId), NEVER_IN] })
 
-const row = (_id, email, firstName, lastName) => ({ _id, email: email || '', firstName: firstName || '', lastName: lastName || '' })
+// both kinds take their name by the one rule (person-name.mjs), so a long or odd one doesn't tell them apart
+function row(_id, email, named) {
+  const { firstName, lastName } = shownProfile(named) || {}
+  return { _id, email: email || '', firstName: firstName || '', lastName: lastName || '' }
+}
 
 export function createInvitedRows({ stores, io }) {
   const { users, invitations } = stores
@@ -80,8 +85,8 @@ export function createInvitedRows({ stores, io }) {
     // in the team another way meanwhile (single sign-on, a directory): their own row shows, not this one too; with one team
     // per person, one in another team by now can't take it up, so it shows no row either
     const accounts = new Map((await users.find({ _id: { $in: open.map((r) => r.userId) } }, { projection: { orgId: 1, teams: 1 } }).toArray()).map((user) => [user._id, user]))
-    const invited = open.filter((r) => !cannotTake(accounts.get(r.userId), orgId)).map((r) => row(r._id, r.email, r.typedName?.firstName, r.typedName?.lastName))
-    const all = [...enrolled.map((u) => row(u._id, u.emails?.[0]?.address, u.profile?.firstName, u.profile?.lastName)), ...invited]
+    const invited = open.filter((r) => !cannotTake(accounts.get(r.userId), orgId)).map((r) => row(r._id, r.email, r.typedName))
+    const all = [...enrolled.map((u) => row(u._id, u.emails?.[0]?.address, u.profile)), ...invited]
     return all.sort((a, b) => a.email.localeCompare(b.email) || `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`) || a._id.localeCompare(b._id))
   }
 

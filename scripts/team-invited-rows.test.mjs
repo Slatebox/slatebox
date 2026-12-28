@@ -80,6 +80,20 @@ const BEN = async (w) => (await w.rows.rows('P')).find((row) => row.email === 'b
 const said = ({ _id, ...row }) => ({ invitationId: _id, ...row })
 const DORA_ROW = async (w) => (await w.rows.rows('P')).find((row) => row.email === 'dora@new.invalid')
 
+test('a name is cut by the one rule in both kinds of row, so it tells neither of them apart', async () => {
+  const profile = { firstName: `  Ann \n Lee ${'x'.repeat(300)}`, lastName: 7, other: 'kept to itself' }
+  const stores = {
+    users: { find: (q) => ({ toArray: async () => (q.$and ? [{ _id: 'new', emails: [{ address: 'a@new.invalid' }], profile }] : [{ _id: 'has', orgId: null, teams: [] }]) }) },
+    invitations: { find: () => ({ toArray: async () => [{ _id: 'inv', orgId: 'P', userId: 'has', email: 'b@work.invalid', typedName: profile }] }) },
+  }
+  const [one, two] = await createInvitedRows({ stores, io: { multi: () => true, haveSlates: async () => [] } }).rows('P')
+  assert.deepEqual([one._id, two._id], ['new', 'inv'])
+  for (const row of [one, two]) {
+    assert.deepEqual(Object.keys(row), ['_id', 'email', 'firstName', 'lastName'])
+    assert.equal(row.firstName, `Ann Lee ${'x'.repeat(92)}`); assert.equal(row.lastName, '')
+  }
+})
+
 test('the two invited rows, field by field: the same fields, of the same kinds, only what was typed', async () => {
   const w = world()
   await w.inviteBen()
