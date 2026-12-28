@@ -112,12 +112,12 @@ export function studentSlatesLine(name, slates) {
 }
 /** Where students are deleted 30 days after someone confirms: how many they own by then, nobody knows yet. */
 export const WORK_GOES_FOR_ALL = 'A slate a student owns is deleted for everyone then, also the notes classmates added.'
-export const DISCONNECT_QUESTION = `Disconnect this roster? Its students lose access now, and their accounts, classes and work are deleted in 30 days. ${WORK_GOES_FOR_ALL} Teacher accounts stay.`
+export const DISCONNECT_QUESTION = `Disconnect this roster? Its students lose access now, and their accounts, classes and work are deleted in 30 days, and so are the certificates and badges they earned. ${WORK_GOES_FOR_ALL} Teacher accounts stay.`
 /** A student taken out of a class the teacher typed. ownAccount: the account is their own, not one the class made. */
 export function removeFromClassQuestion(name, { ownAccount = false, joined = true } = {}) {
   if (ownAccount) return `Remove ${name} from this class? They lose access to it now. Their account and their slates stay.`
   if (!joined) return `Remove ${name} from this class? They have not joined it yet.`
-  return `Remove ${name} from this class? They lose access now, and their account and work are deleted in 30 days. A slate they own is deleted for everyone then, also the notes classmates added.`
+  return `Remove ${name} from this class? They lose access now, and their account and work are deleted in 30 days, and so are the certificates and badges they earned. A slate they own is deleted for everyone then, also the notes classmates added.`
 }
 
 const listed = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
@@ -343,7 +343,7 @@ export const REMOVE_STOPPED_QUESTION = 'Confirm that your roster is right? They 
 export const missingNote = ({ sourceLabel, count, of, names = [] }) => ({
   title: `${sourceLabel} no longer lists ${count} of ${howMany(of, 'district', 'districts')}`,
   text: 'They are still connected. If they come back on the list, this clears by itself.',
-  after: `When you confirm, they are disconnected: their students lose access now, and their accounts, classes and work are deleted in 30 days. ${WORK_GOES_FOR_ALL} Teachers keep their accounts.`,
+  after: `When you confirm, they are disconnected: their students lose access now, and their accounts, classes and work are deleted in 30 days, and so are the certificates and badges they earned. ${WORK_GOES_FOR_ALL} Teachers keep their accounts.`,
   lines: names,
   more: Math.max(0, count - names.length),
 })

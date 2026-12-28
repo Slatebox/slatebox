@@ -196,6 +196,8 @@ test('every button that deletes a student, now or in 30 days, says that the slat
   const words = /A slate (a student owns|they own) is deleted for everyone then, also the notes classmates added\./
   for (const said of [DISCONNECT_QUESTION, stoppedNote({ people: 1, of: 2 }).after, missingNote({ sourceLabel: 'ClassLink', count: 1, of: 2 }).after,
     waitingNote({ on: '2026-12-04T10:00:00Z', peopleCount: 1, people: ['Maya R'] }).after, removeFromClassQuestion('Maya R.', { joined: true })]) assert.match(said, words)
+  // one student taken out, a roster disconnected (by its button, or as gone): the certificates go too, and it is said
+  for (const said of [DISCONNECT_QUESTION, missingNote({ sourceLabel: 'ClassLink', count: 1, of: 2 }).after, removeFromClassQuestion('Maya R.', { joined: true })]) assert.match(said, /in 30 days, and so are the certificates and badges they earned\./)
   // a teacher who deletes their account, and this server's administrator who lets such classes end
   assert.match(CLASSES_END, words)
   assert.match(read('web/app/imports/ui/pages/Classes.jsx'), /deleted 30 days later\. \$\{WORK_GOES_FOR_ALL\} Nothing ends until you say so\./)
