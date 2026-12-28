@@ -165,6 +165,9 @@ const SAFE = {
   'a plan\'s own key, never an element\'s style: the engine reads it as data': [
     'web/app/imports/api/common/design-art/plan.mjs | style | design | { page, slot: target.slot, ...(target.partName && { part: target.partName }) }',
   ],
+  'one of two numbers written in Canvas.jsx (52 or 12), the only page that draws it; QuestionHere hands them on (learn-check-canvas.test.mjs)': [
+    'web/app/imports/ui/components/learn/QuestionStrip.jsx | css | top | top',
+  ],
   'the router\'s own redirect, checked there': [
     'web/app/imports/ui/router.vendor.mjs | address | href | target',
   ],

@@ -51,7 +51,7 @@ test('whoever does not take the check sees what it asks and what its columns mea
   const hook = readFileSync(new URL('../web/app/imports/ui/components/workshop/useWorkshopOnCanvas.js', import.meta.url), 'utf8')
   assert.ok(hook.includes("document.querySelector(checkRef.current ? '[data-check-bar]' : '[data-question-strip]')"))
   assert.match(hook, /const unstrip = canvasReserve\.subscribe\(\(\) => \{[\s\S]{0,200}if \(live\.current === board && !viewIsTheirs && !stays && !inView\(bounds\(viewNow\(engine\)\?\.zoom\)\)\) fitSoon\(\)/)
-  assert.ok(canvas.includes('workshopSlate && !asEmbed && !overlayKind && slate.current && !learnMode.projectId && !checksTaken.length && !nativeBoard?.library?.mode && (\n              <Guarded what="The question" again={id}><QuestionHere boards={boardModels} shareId={id}'), 'on the canvas, never beside the check strip')
+  assert.ok(canvas.includes('workshopSlate && !asEmbed && !overlayKind && slate.current && !learnMode.projectId && !checksTaken.length && !nativeBoard?.library?.mode && (\n              <Guarded what="The question" again={id}><QuestionHere boards={boardModels} shareId={id} canvas={canvasRef.current} top={trailOn && (slateTrail.trail.length > 1 || slateTrail.links.length > 0) ? 52 : 12} /></Guarded>'), 'on the canvas, never beside the check strip')
   assert.ok(ui('components/learn/learnStripsClear.mjs').includes('[data-question-strip]'), 'the facilitation bars go under it')
 })
 
