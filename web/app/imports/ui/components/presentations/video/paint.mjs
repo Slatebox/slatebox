@@ -26,7 +26,7 @@ export function linesIn(pen, text, most) {
   return out
 }
 const strengthOf = (el) => { const v = el?.style.opacity; return v === '' || v === undefined ? 1 : Number(v) }
-const seen = (el) => el?.style.visibility !== 'hidden'
+const stands = (el) => el?.style.visibility !== 'hidden'
 
 /**
  * What of the slate is drawn: its notes and lines, each a picture of its own, in the order they lie.
@@ -100,16 +100,16 @@ export async function createPainter({ root, engine, size, scale, camera, solid, 
 
   /** How far the flat camera sees, on the slate, turned as it is. */
   const view = ({ cx, cy, scale: k, dy = 0 }) => { const half = Math.hypot(w, h) / 2 / k + Math.abs(dy) / k; return (box) => box.x < cx + half && box.x + box.width > cx - half && box.y < cy + half && box.y + box.height > cy - half }
-  const shown = () => {
-    if (!seen(roll)) return []
+  const itemsNow = () => {
+    if (!stands(roll)) return []
     const inView = view(camera())
-    return sheet.items.filter(({ el, box }) => strengthOf(el) > 0 && seen(el) && inView(box))
+    return sheet.items.filter(({ el, box }) => strengthOf(el) > 0 && stands(el) && inView(box))
   }
   function flat() {
-    if (!seen(roll)) return
+    if (!stands(roll)) return
     const { cx, cy, scale: k, roll: turn = 0, dy = 0 } = camera()
     if (ground.paint) { pen.setTransform(scale, 0, 0, scale, (w / 2) * scale, (h / 2) * scale); pen.rotate((turn * Math.PI) / 180); pen.translate(-side / 2, -side / 2); pen.fillStyle = ground.color; pen.fillRect(0, 0, side, side); ground.paint(pen) }
-    for (const { el, box, image } of shown()) {
+    for (const { el, box, image } of itemsNow()) {
       if (!image) continue
       const [x = 0, y = 0] = el.style.translate ? el.style.translate.split(' ').map(parseFloat) : []
       pen.setTransform(scale, 0, 0, scale, (w / 2) * scale, (h / 2 + dy) * scale); pen.rotate((turn * Math.PI) / 180); pen.scale(k, k); pen.translate(-cx + x, -cy + y)
@@ -151,13 +151,13 @@ export async function createPainter({ root, engine, size, scale, camera, solid, 
     canvas,
     /** Everything the picture that is on now needs is there. */
     async ready() {
-      await Promise.all([...shown().filter(({ image }) => image === undefined).map(sheet.ready), ...layers().filter(({ key }) => !words.has(key)).map(async ({ el, key }) => { words.set(key, null); words.set(key, await wordPicture(el).catch(() => null)) })])
+      await Promise.all([...itemsNow().filter(({ image }) => image === undefined).map(sheet.ready), ...layers().filter(({ key }) => !words.has(key)).map(async ({ el, key }) => { words.set(key, null); words.set(key, await wordPicture(el).catch(() => null)) })])
     },
     /** What the presenter has on now, painted. */
     paint() {
       pen.globalAlpha = 1; pen.fillStyle = surface; pen.fillRect(0, 0, canvas.width, canvas.height)
       flat()
-      const wrap = root.querySelector('[data-lift]'), up = wrap && seen(wrap) ? strengthOf(wrap) : 0
+      const wrap = root.querySelector('[data-lift]'), up = wrap && stands(wrap) ? strengthOf(wrap) : 0
       if (up > 0) {
         const drawn = solid(), own = wrap.firstElementChild
         // (a film without its 3D is no film of this presentation: better none, and said so)

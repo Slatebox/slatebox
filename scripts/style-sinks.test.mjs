@@ -46,6 +46,7 @@ const SAFE = {
     'enterprise/client/TeamLearningReport.jsx | address | href | url',
     'enterprise/client/TrainingEvidence.jsx | address | href | url',
     'enterprise/client/recipes/ProjectRecipes.jsx | address | href | url',
+    'web/app/imports/ui/components/presentations/video/open.jsx | address | href | url',
   ],
   'one fixed host, and an id from the server\'s own list': [
     'web/app/imports/ui/common/VideoHelpGuides.jsx | address | src | `https://embed.app.guidde.com/playbooks/${g.id}`',
@@ -75,6 +76,7 @@ const SAFE = {
     'web/app/imports/ui/components/presentations/SceneEditor.jsx | style | backgroundImage | `url(${thumbs[k]})`',
     'web/app/imports/ui/components/presentations/SceneEditor.jsx | style | backgroundImage | `url(${shown[k]})`',
     'web/app/imports/ui/components/presentations/SceneEditor.jsx | style | --sb-flat | `url(${thumbs[k]})`',
+    'web/app/imports/ui/components/presentations/video/paint.mjs | address | src | url',
   ],
   'written in the code: a table, a helper or a package\'s own sheet': [
     'web/app/imports/ui/components/CanvasCornerDock.jsx | css | order | order',

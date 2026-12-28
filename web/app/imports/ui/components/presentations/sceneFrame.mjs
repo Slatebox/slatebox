@@ -147,7 +147,7 @@ export function setFrame({ screen, lift, angle, edge, fits, cost, ease = null })
  * its height alone, and by its width alone, against the frame that holds both. It lies in the middle of the room. → a rectangle
  */
 export function takenIn({ screen: { w, h }, room, stood, fits }) {
-  const FREE = 1e5, seen = (f) => Math.max(f.height, (f.width * h) / w), by = (margins) => Math.min(1, seen(fits({ ...room, ...margins })) / seen(stood))
+  const FREE = 1e5, reach = (f) => Math.max(f.height, (f.width * h) / w), by = (margins) => Math.min(1, reach(fits({ ...room, ...margins })) / reach(stood))
   const high = (h - room.top - room.bottom) * by({ left: -FREE, right: -FREE }), wide = (w - room.left - room.right) * by({ top: -FREE, bottom: -FREE }), x = (room.left + w - room.right) / 2, y = (room.top + h - room.bottom) / 2
   return { left: x - wide / 2, top: y - high / 2, right: x + wide / 2, bottom: y + high / 2 }
 }

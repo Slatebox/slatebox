@@ -35,7 +35,7 @@ export function laidFor({ deck: written, notes, told: spoken = null, timetable =
   const made = narrow && !timetable ? composed(written.steps.map((step) => ({ ...step, lift: scened(step) })), notes, { page, by, room: { y: clear.top, w: page.w, h: page.h - clear.top - foot } }) : { steps: written.steps, from: written.steps.map((_, k) => k), small: [] }
   const again = loop && !timetable && made.steps.length > 1 ? [{ ...made.steps[0], sid: 'again' }] : [], steps = [...made.steps, ...again], from = [...made.from, ...again.map(() => made.from[0])]
   const told = spoken ? from.map((k, i) => (from[i - 1] === k ? '' : spoken[k])) : null, lines = linesOf(steps, told, notes)
-  const shown = (k) => Boolean(timetable?.captions) || lines[k].written, textOf = (k) => (!timetable?.captions && lines[k].written ? lines[k].said : ''), highOf = (text) => heightOfSaid(pen, text, page, large), air = airOfSaid(page, large)
+  const hasLine = (k) => Boolean(timetable?.captions) || lines[k].written, textOf = (k) => (!timetable?.captions && lines[k].written ? lines[k].said : ''), highOf = (text) => heightOfSaid(pen, text, page, large), air = airOfSaid(page, large)
   // (a flat step that says where its words stand on a tall screen has that air in its own layout: it is as wide as ever, and its foot lies lower)
   const laid = (step) => shape === 'tall' && !step.lift && Object.keys(step.phone?.place ?? {}).length > 0
   const own = (step) => ({ ...step, camera: { ...step.camera, whole: true }, phone: { ...step.phone, box: { ...step.phone.box, height: (step.phone.box.height * (page.h - HEAD)) / (page.h - HEAD - OWN_FOOT) } } })
@@ -50,10 +50,10 @@ export function laidFor({ deck: written, notes, told: spoken = null, timetable =
     const away = cutBy({ x: box.x + box.width / 2 - wide / 2, y: box.y - begins / scale, width: wide, height: page.h / scale }, box, new Set((step.lit ?? step.nodeIds ?? []).map(String)), hidden, all)
     return { ...step, hide: [...(step.hide ?? []), ...away], aside: [...(step.aside ?? []), ...away], camera: { ...step.camera, whole: true }, phone: { ...step.phone, fill: SIDES, box: { ...box, height: (below * SIDES) / scale } } }
   }
-  const seen = (step, k) => (over[k] ? over[k] : laid(step) ? own(step) : shown(k) || narrow || step.camera?.cover ? step : { ...step, camera: { ...step.camera, whole: true, fill: (step.camera?.fill ?? 0.94) * AIR } })
-  const heads = steps.map((step, k) => (laid(step) && !(top && shown(k)) ? HEAD : top ? headOf(k) : narrow ? clear.top : 0))
+  const filmed = (step, k) => (over[k] ? over[k] : laid(step) ? own(step) : hasLine(k) || narrow || step.camera?.cover ? step : { ...step, camera: { ...step.camera, whole: true, fill: (step.camera?.fill ?? 0.94) * AIR } })
+  const heads = steps.map((step, k) => (laid(step) && !(top && hasLine(k)) ? HEAD : top ? headOf(k) : narrow ? clear.top : 0))
   return {
-    steps, from, lifts: steps.map(scened), lines, narrow, page, by, room, large, small: made.small, deck: { ...written, steps: steps.map(seen) },
+    steps, from, lifts: steps.map(scened), lines, narrow, page, by, room, large, small: made.small, deck: { ...written, steps: steps.map(filmed) },
     footOf: (text) => (top ? page.h - clear.top - highOf(text) : foot),
     // (the camera keeps 70 clear by itself, for a bar that is not here)
     inset: Math.max(0, Math.round(Math.max(room, narrow ? foot : 0) - BARS)),
