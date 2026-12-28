@@ -325,7 +325,7 @@ async function revealActivity(principal, ctx) {
     const asked = ask?.stepIndex ?? activity.stepIndex ?? 0
     const stepIndex = ask ? stepHolding(deck, [ask.noteIds.card, ask.noteIds.results], asked) : asked
     await addToStep(deps, { slate, deck, stepIndex, add: plan.noteIds, remove: before })
-    room = await rooms.finishReveal(stored._id, activity.id, { noteIds: plan.noteIds })
+    room = await rooms.finishReveal(stored._id, activity, { noteIds: plan.noteIds })
   } catch (error) {
     await rooms.releaseReveal(stored._id, activity.id).catch(() => {})
     throw asProblem(error)

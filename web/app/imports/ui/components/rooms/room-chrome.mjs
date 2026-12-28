@@ -1,7 +1,7 @@
 // Join by phone on the presenter's screen, the rules the room chrome (RoomChrome.jsx) follows. Pure, so
 // scripts/rooms-presenter.test.mjs reads them without a browser.
 import { REACTIONS } from '../../../api/common/rooms/reactions.mjs'
-import { askOf } from '../../../api/common/rooms/activity.mjs'
+import { askOf, roundId } from '../../../api/common/rooms/activity.mjs'
 import { stepHolding } from '../../../api/common/rooms/layout.mjs'
 
 /**
@@ -58,19 +58,53 @@ export function asksInPanel(asks, view, steps = null) {
   return [...(asks || [])].sort((a, b) => (a.stepIndex ?? 0) - (b.stepIndex ?? 0))
 }
 
-/**
- * Whether arriving at a step opens its ask: the room is live, the step asks the room something, and that is not
- * something it was asked before (arriving again does not ask again: Ask again in the panel does).
- */
-export function opensOnArrival(room, ask) {
-  if (!room || !ask || !['open', 'locked'].includes(room.status)) return false
-  return !askedBefore(room, ask)
-}
-
 /** Whether what the room has open (or had last) is this question, whichever round of it. */
 export const isAskOf = (activity, ask) => Boolean(activity) && askOf(activity) === ask?.askId
-/** Whether the room was asked this question before: opened now, it is a round of its own (server/rooms/core.mjs roundToOpen). */
-export const askedBefore = (room, ask) => Boolean(room?.asked?.[ask?.askId]) || isAskOf(room?.activity, ask)
+
+/** How a question stands in the room: new (never asked, or nobody answered), open, closed (answers in, not shown yet) or revealed. */
+export function askState(room, ask) {
+  const known = room?.lastRound?.[ask?.askId]
+  if (isAskOf(room?.activity, ask)) return known === 'empty' && room.activity.status === 'closed' ? 'new' : room.activity.status
+  if (known === 'empty') return 'new'
+  if (known) return known
+  return room?.asked?.[ask?.askId] ? 'closed' : 'new'
+}
+
+/** The id of the question's last round here: opening it by this id goes on with that round, never a new one. */
+export const lastRoundOf = (room, ask) => (isAskOf(room?.activity, ask) ? room.activity.id : roundId(ask.askId, room?.asked?.[ask.askId] || 1))
+
+/**
+ * What the panel offers for a question: [{ words, input }], the first one the harmless one. Answers that came in and are not shown
+ * yet are never given up by a press nobody meant: a step too far and back, and Take more answers goes on with the same poll.
+ */
+export function pressesFor(room, ask) {
+  const again = { words: 'Ask again', input: { askId: ask.askId } }
+  return {
+    new: [{ words: 'Open', input: { askId: ask.askId } }],
+    open: [],
+    closed: [{ words: 'Take more answers', input: { askId: ask.askId, activityId: lastRoundOf(room, ask) } }, again],
+    revealed: [again],
+  }[askState(room, ask)] ?? []
+}
+
+/** Whether arriving at a step opens its question: the room is live, and nobody has answered it yet (answered, the panel offers what next). */
+export function opensOnArrival(room, ask) {
+  if (!room || !ask || !['open', 'locked'].includes(room.status)) return false
+  return !isAskOf(room.activity, ask) && askState(room, ask) === 'new'
+}
+
+/**
+ * One arrival at a step opens its question at most once. had: what the last call gave back ({ view, done, last }; last: the
+ * question this screen opened by itself last). → { had, open }. While the room has not yet told that the next question took the
+ * place of this one (back again within a moment), it waits for the room.
+ */
+export function arrivalAt(had, { view, ask, room }) {
+  const now = { view, done: had?.view === view && had.done === true, last: had?.last ?? null }
+  if (now.done || !ask || !room) return { had: now, open: false }
+  const waits = isAskOf(room.activity, ask) && now.last !== null && now.last !== ask.askId
+  const open = opensOnArrival(room, ask)
+  return { had: { view, done: !waits, last: open ? ask.askId : now.last }, open }
+}
 
 /** Reactions to float: the counts of a new bucket, as one entry per reaction to draw (at most `max`). */
 export function floatsFor(counts, { max = 24 } = {}) {

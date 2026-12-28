@@ -552,8 +552,8 @@ export function createRooms({
       { $setOnInsert: { roomId: room._id, activityId: next.id, counts: def.emptyTally(next.publicPart), rev: 0, final: false, expiresAt: room.expiresAt } },
       { upsert: true },
     )
-    // The same activity opened again: answers count again, from the recount it closed with.
-    if (room.activity?.id === next.id) await tallies.updateOne({ _id: tallyId(room._id, next.id) }, { $set: { final: false } })
+    // Opened again, also after another question was open: answers count again, from the recount it closed with.
+    await tallies.updateOne({ _id: tallyId(room._id, next.id), final: true }, { $set: { final: false } })
     const set = { activity: next, stepIndex: next.stepIndex }
     if (caption !== undefined) set.caption = plainWords(caption ?? '', 140) || null
     // a round is counted once: written only over the count it was worked out from
@@ -565,6 +565,10 @@ export function createRooms({
     if (now && LIVE_STATUSES.includes(now.status)) return openActivity(roomId, userId, { activity, caption }, tries - 1)
     return refuse(410, 'room_ended', 'This room has ended.')
   }
+
+  // How the last round of a question kept with the slate ended: empty (nobody answered), closed or revealed. The presenter's
+  // screen offers by it: open, take more answers, ask again (room-chrome.mjs pressesFor).
+  const lastRoundIs = (activity, state) => (activity.askId ? { [`lastRound.${activity.askId}`]: state } : {})
 
   // Which round of a question kept with the slate to open (room.asked: how many each had here). The one that is open, or one
   // that nobody answered, is opened again; so is the last one when it is named (activityId). Otherwise it is a new one.
@@ -595,7 +599,7 @@ export function createRooms({
     const list = await responses.find({ roomId: room._id, activityId: activity.id }, { projection: { response: 1 } }).toArray()
     const counts = def.recount(list.map((r) => r.response), activity.publicPart)
     await tallies.updateOne({ _id: tallyId(room._id, activity.id) }, { $set: { counts, final: true }, $inc: { rev: 1 } }, { upsert: true })
-    const after = await hostWrite(room, { $set: { 'activity.status': status, 'activity.closedAt': at() } }, { 'activity.id': activity.id })
+    const after = await hostWrite(room, { $set: { 'activity.status': status, 'activity.closedAt': at(), ...lastRoundIs(activity, counts.responders > 0 ? 'closed' : 'empty') } }, { 'activity.id': activity.id })
     return { after, counts, results: def.resultRows(counts, activity.publicPart) }
   }
 
@@ -647,7 +651,7 @@ export function createRooms({
         'activity.status': { $in: ['open', 'closed'] },
         $or: [{ 'activity.claimAt': null }, { 'activity.claimAt': { $lt: t - REVEAL_CLAIM_MS } }],
       },
-      { $set: { 'activity.claimAt': t, 'activity.status': 'closed', 'activity.closedAt': activity.closedAt ?? t, updatedAt: t, lastActiveAt: t }, $inc: { rev: 1 } },
+      { $set: { 'activity.claimAt': t, 'activity.status': 'closed', 'activity.closedAt': activity.closedAt ?? t, ...lastRoundIs(activity, 'closed'), updatedAt: t, lastActiveAt: t }, $inc: { rev: 1 } },
       { returnDocument: 'after', includeResultMetadata: false },
     ))
     if (!claimed) {
@@ -662,18 +666,18 @@ export function createRooms({
 
   /**
    * The reveal is drawn: the activity is revealed (phones see the results), the notes it drew are kept, and in an
-   * anonymous room no answer keeps its seat.
+   * anonymous room no answer keeps its seat, also when the question was asked again while this was drawn. activity: the one claimed.
    */
-  async function finishReveal(roomId, activityId, { noteIds = [] } = {}) {
+  async function finishReveal(roomId, activity, { noteIds = [] } = {}) {
     const t = at()
+    const { id: activityId, askId, round } = activity
     const after = docOf(await rooms.findOneAndUpdate(
       { _id: roomId, 'activity.id': activityId, 'activity.status': { $ne: 'revealed' } },
-      { $set: { 'activity.status': 'revealed', 'activity.revealedAt': t, 'activity.noteIds': [...noteIds], updatedAt: t }, $unset: { 'activity.claimAt': '' }, $inc: { rev: 1 } },
+      { $set: { 'activity.status': 'revealed', 'activity.revealedAt': t, 'activity.noteIds': [...noteIds], ...lastRoundIs(activity, 'revealed'), updatedAt: t }, $unset: { 'activity.claimAt': '' }, $inc: { rev: 1 } },
       { returnDocument: 'after', includeResultMetadata: false },
     ))
     const room = after || (await readRoom(roomId))
     if (room && (room.settings?.identity || 'anonymous') === 'anonymous') {
-      const { askId, round } = room.activity?.id === activityId ? room.activity : {}
       // the round drawn beside it is shown now too
       const shown = round > 1 ? [activityId, roundId(askId, round - 1)] : [activityId]
       await responses.updateMany({ roomId, activityId: { $in: shown } }, { $set: { seatId: null } })
@@ -690,7 +694,7 @@ export function createRooms({
   async function reveal(roomId, userId) {
     const claim = await claimReveal(roomId, userId)
     if (!claim.claimed) return { room: claim.room, results: claim.results }
-    return { room: await finishReveal(roomId, claim.activity.id), results: claim.results }
+    return { room: await finishReveal(roomId, claim.activity), results: claim.results }
   }
 
   /**

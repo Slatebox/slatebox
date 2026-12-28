@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs'
 import { HOST, SHARE, roomWithSeats, roomsWorld } from './rooms-test-world.mjs'
 import { askNoteIds, isAnswersNote, pollPart, resultsPlan, resultsPrefix, roomDrawingKey } from '../web/app/imports/api/common/rooms/layout.mjs'
 import { buildRoomView } from '../web/app/imports/api/common/rooms/view.mjs'
-import { answerArrived, askedBefore, isAskOf, liveCount, opensOnArrival } from '../web/app/imports/ui/components/rooms/room-chrome.mjs'
+import { answerArrived, arrivalAt, askState, isAskOf, lastRoundOf, liveCount, opensOnArrival, pressesFor } from '../web/app/imports/ui/components/rooms/room-chrome.mjs'
 import { screenModel } from '../web/app/private/rooms/phone-logic.mjs'
 
 const read = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
@@ -196,23 +196,161 @@ test('a rating asked again says both averages, and a poll of ten options fits th
   for (const id of plan.noteIds) assert.ok(pollPart(id) && isAnswersNote(id) && roomDrawingKey(id) === roomDrawingKey(askNoteIds('x').card), id)
 })
 
-test('the presenter: arriving at a step never asks again by itself; the panel offers Ask again, and more answers to a closed round', () => {
+// Two questions on two steps, and what the presenter's screen makes of the room as it is stored.
+async function twoSteps(count = 5, settings = {}) {
+  const c = await asked(HALF, count, settings)
+  const next = await c.w.run('rooms.ask', { shareId: SHARE, stepIndex: 2, kind: 'poll', publicPart: { question: 'And 1/2 + 1/4?', options: ['3/4', '2/6'] } })
+  const openNext = () => c.w.run('rooms.openActivity', { roomId: c.room.roomId, askId: next.askId })
+  const responders = async () => (await c.w.run('rooms.results', { roomId: c.room.roomId })).results.responders
+  const offered = async (ask = c.ask) => pressesFor(await c.stored(), ask)
+  const press = async (words) => (await c.open((await offered()).find((one) => one.words === words).input)).activity.id
+  return { ...c, next, openNext, responders, offered, press }
+}
+const words = (presses) => presses.map((one) => one.words)
+
+test('a step too far and back: the first poll goes on with the answers it had, and its count runs', async () => {
+  const c = await twoSteps()
+  const first = (await c.open()).activity.id
+  await c.answers(first, [LOST, LOST, RIGHT])
+  await c.openNext()
+  assert.equal(opensOnArrival(await c.stored(), c.ask), false, 'answers are in: nothing opens by itself')
+  assert.deepEqual(words(await c.offered()), ['Take more answers', 'Ask again'], 'the harmless one first')
+  assert.equal(await c.press('Take more answers'), first)
+  for (const i of [3, 4]) await c.w.rooms.respond(c.room.roomId, c.room.tokens[i], { activityId: first, response: { choices: [RIGHT] } })
+  assert.equal(await c.responders(), 5, 'counted while it is open')
+  await c.reveal()
+  assert.equal(c.text('h1'), undefined, 'one round: nothing beside it')
+  assert.equal(c.text('c1'), '3 (60%)')
+  assert.deepEqual(words(await c.offered()), ['Ask again'], 'what the class has seen is not added to')
+  await c.openNext()
+  assert.deepEqual(words(await c.offered()), ['Ask again'], 'nor after another question')
+  // and once more after a real second round
+  const second = await c.press('Ask again')
+  await c.answers(second, [RIGHT, RIGHT])
+  await c.openNext()
+  assert.equal(await c.press('Take more answers'), second)
+  await c.w.rooms.respond(c.room.roomId, c.room.tokens[2], { activityId: second, response: { choices: [RIGHT] } })
+  assert.equal(await c.responders(), 3)
+})
+
+test('only the round that is opened counts again', async () => {
+  const c = await twoSteps()
+  const first = (await c.open()).activity.id
+  await c.answers(first, [LOST])
+  await c.w.run('rooms.closeActivity', { roomId: c.room.roomId })
+  const second = await c.press('Ask again')
+  await c.answers(second, [RIGHT])
+  await c.openNext()
+  await c.press('Take more answers')
+  const final = Object.fromEntries((await c.w.collections.tallies.find({}).toArray()).map((one) => [one.activityId, one.final]))
+  assert.deepEqual(final, { [first]: true, [second]: false, [c.next.askId]: true })
+})
+
+test('a step too far and back before anybody answered: the same poll opens by itself again', async () => {
+  const c = await twoSteps()
+  const first = (await c.open()).activity.id
+  await c.openNext()
+  const room = await c.stored()
+  assert.equal(opensOnArrival(room, c.ask), true)
+  assert.equal((await c.open({ activityId: lastRoundOf(room, c.ask) })).activity.id, first)
+  // closed by hand with no answer, on the step still: it stays closed, and Open opens it
+  await c.w.run('rooms.closeActivity', { roomId: c.room.roomId })
+  assert.equal(opensOnArrival(await c.stored(), c.ask), false)
+  assert.deepEqual(words(await c.offered()), ['Open'])
+  // an arrival names the last round: whatever this screen has missed, it starts no new one
+  await c.open()
+  await c.answers(first, [LOST])
+  await c.openNext()
+  assert.equal((await c.open({ activityId: lastRoundOf(room, c.ask) })).activity.id, first)
+})
+
+test('one arrival opens a question once, and waits for the room when it is back within a moment', () => {
+  const [one, two] = [{ askId: 'askOneAAAAAA' }, { askId: 'askTwoAAAAAA' }]
+  const open = (ask, more = {}) => ({ status: 'open', asked: { [ask.askId]: 1 }, lastRound: { [ask.askId]: 'open' }, activity: { id: ask.askId, askId: ask.askId, round: 1, status: 'open' }, ...more })
+  const none = { status: 'open', activity: null }
+  let at = arrivalAt(null, { view: 1, ask: one, room: undefined })
+  assert.equal(at.open, false, 'the room is not there yet')
+  at = arrivalAt(at.had, { view: 1, ask: one, room: none })
+  assert.equal(at.open, true)
+  // somebody opens another question while the presenter stands there: it is left alone
+  assert.equal(arrivalAt(at.had, { view: 1, ask: one, room: open(two, { lastRound: { [one.askId]: 'empty' } }) }).open, false)
+  at = arrivalAt(at.had, { view: 2, ask: two, room: open(one) })
+  assert.equal(at.open, true)
+  // back at once: the room still tells of the first; then it tells of the second
+  at = arrivalAt(at.had, { view: 1, ask: one, room: open(one) })
+  assert.equal(at.open, false)
+  assert.equal(arrivalAt(at.had, { view: 1, ask: one, room: open(two, { lastRound: { [one.askId]: 'empty', [two.askId]: 'open' } }) }).open, true)
+  const answered = arrivalAt(at.had, { view: 1, ask: one, room: open(two, { asked: { [one.askId]: 1 }, lastRound: { [one.askId]: 'closed' } }) })
+  assert.equal(answered.open, false)
+  assert.equal(arrivalAt(null, { view: 1, ask: one, room: { ...none, status: 'ended' } }).open, false)
+  assert.equal(arrivalAt(null, { view: 3, ask: null, room: none }).open, false)
+})
+
+test('in an anonymous room a round that is shown keeps no seat, also when the question is asked again while it is drawn', async () => {
+  for (const early of [true, false]) {
+    const c = await twoSteps(3, { identity: 'anonymous' })
+    const first = (await c.open()).activity.id
+    await c.answers(first, [LOST, LOST, RIGHT])
+    await c.w.run('rooms.closeActivity', { roomId: c.room.roomId })
+    const second = await c.press('Ask again')
+    await c.answers(second, [RIGHT, RIGHT, RIGHT])
+    const { finishReveal } = c.w.rooms
+    let third
+    const claim = await c.w.rooms.claimReveal(c.room.roomId, HOST)
+    if (early) third = (await c.open()).activity.id
+    await finishReveal(c.room.roomId, claim.activity, { noteIds: [] })
+    if (!early) third = (await c.open()).activity.id
+    assert.ok(![first, second].includes(third))
+    const rows = await c.w.collections.responses.find({}).toArray()
+    assert.equal(rows.length, 6)
+    assert.deepEqual(rows.filter((one) => one.seatId).map((one) => one.activityId), [], early ? 'asked again meanwhile' : 'asked again after')
+    assert.equal((await c.stored()).activity.status, 'open', 'the new round goes on')
+    assert.deepEqual(await c.offered(), [], 'and is not taken for a shown one')
+    await c.answers(third, [LOST])
+    assert.equal((await c.w.collections.responses.find({ activityId: third }).toArray())[0].seatId !== null, true)
+  }
+})
+
+test('a press that was slow takes no round back: the later one stays', async () => {
+  const c = await twoSteps(2)
+  const first = (await c.open()).activity.id
+  await c.answers(first, [LOST])
+  await c.w.run('rooms.closeActivity', { roomId: c.room.roomId })
+  // the slow press has read the room (one round) when a second and a third are asked and answered
+  const { rooms } = c.w.collections
+  const write = rooms.findOneAndUpdate.bind(rooms)
+  let third
+  rooms.findOneAndUpdate = async (...args) => {
+    rooms.findOneAndUpdate = write
+    await c.answers((await c.open()).activity.id, [RIGHT])
+    await c.w.run('rooms.closeActivity', { roomId: c.room.roomId })
+    third = (await c.open()).activity.id
+    return write(...args)
+  }
+  const slow = (await c.open()).activity.id
+  assert.ok(third.endsWith('-r3'))
+  assert.equal(slow, third)
+  assert.equal((await c.stored()).asked[c.ask.askId], 3)
+})
+
+test('the presenter: how a question stands, and what the panel offers for it', () => {
   const ask = { askId: 'askOneAAAAAA', noteIds: askNoteIds('askOneAAAAAA') }
-  const room = { status: 'open', asked: { askOneAAAAAA: 2 }, activity: { id: 'other', status: 'open' } }
-  assert.equal(opensOnArrival(room, ask), false)
-  assert.equal(opensOnArrival({ ...room, asked: {} }, ask), true)
-  const second = { id: 'askOneAAAAAA-r2', askId: 'askOneAAAAAA', round: 2, status: 'open' }
+  const other = { id: 'other', status: 'open' }
+  const room = (last, activity = other) => ({ status: 'open', ...(last && { asked: { askOneAAAAAA: 2 }, lastRound: { askOneAAAAAA: last } }), activity })
+  assert.deepEqual([undefined, 'empty', 'closed', 'revealed'].map((last) => askState(room(last), ask)), ['new', 'new', 'closed', 'revealed'])
+  assert.deepEqual([undefined, 'empty', 'closed', 'revealed'].map((last) => opensOnArrival(room(last), ask)), [true, true, false, false])
+  const second = { id: 'askOneAAAAAA-r2', askId: 'askOneAAAAAA', round: 2 }
+  assert.deepEqual(['open', 'closed', 'revealed'].map((status) => words(pressesFor(room(status, { ...second, status }), ask))), [[], ['Take more answers', 'Ask again'], ['Ask again']])
+  assert.deepEqual(pressesFor(room('closed'), ask).map((one) => one.input), [{ askId: ask.askId, activityId: second.id }, { askId: ask.askId }])
+  // a room opened before rounds were counted
+  assert.deepEqual(pressesFor({ status: 'open', activity: { id: ask.askId, status: 'closed' } }, ask)[0].input, { askId: ask.askId, activityId: ask.askId })
   assert.equal(isAskOf(second, ask), true)
   assert.equal(isAskOf({ id: 'askOneAAAAAA' }, ask), true)
-  assert.equal(isAskOf(room.activity, ask), false)
-  assert.equal(askedBefore(room, ask), true)
-  assert.equal(askedBefore({ activity: { id: 'askOneAAAAAA' } }, ask), true)
-  assert.equal(askedBefore({ activity: null }, ask), false)
-  const seen = answerArrived({ activityId: second.id, responders: 1 }, { activity: second }, { counts: { responders: 2 } }, [ask])
+  assert.equal(isAskOf(other, ask), false)
+  const seen = answerArrived({ activityId: second.id, responders: 1 }, { activity: { ...second, status: 'open' } }, { counts: { responders: 2 } }, [ask])
   assert.equal(seen.noteId, ask.noteIds.card, 'an answer to the second round pulses the same card')
-  assert.equal(liveCount({ activity: second }, { counts: { responders: 2 } }).text, 'Asked again · 2 answers · answering')
+  assert.equal(liveCount({ activity: { ...second, status: 'open' } }, { counts: { responders: 2 } }).text, 'Asked again · 2 answers · answering')
   const src = read('imports/ui/components/rooms/RoomChrome.jsx')
-  assert.match(src, /askedBefore\(room, each\) \? 'Ask again' : 'Open'/)
-  assert.match(src, /act\('rooms\.openActivity', \{ askId: opened\.askId, activityId: activity\.id \}\)/)
-  assert.match(src, />Take more answers</)
+  assert.match(src, /\{pressesFor\(room, each\)\.map\(\(\{ words, input \}, i\) => <Button key=\{words\} [^\n]*onClick=\{\(\) => act\('rooms\.openActivity', input\)\}>\{words\}<\/Button>\)\}/)
+  assert.match(src, /if \(open\) call\('rooms\.openActivity', \{ roomId, askId: ask\.askId, activityId: lastRoundOf\(room, ask\) \}\)/)
 })

@@ -28,7 +28,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 - **Ask the room the same question again, and see both rounds side by side.** Everyone answers afresh on their phone, and the reveal draws
   both in the question's own box: first 3 of 8, now 7 of 8. Before, the phones still held the old answers. Press Ask again in the room
-  panel, or let your agent ask. After a third round the box shows the last two. If you closed answers too soon, press Take more answers.
+  panel, or let your agent ask. After a third round the box shows the last two. If you moved on or closed answers too soon, press Take more answers.
 - **Search finds CO₂ when you type CO2, and the other way round.** The same goes for m² and m2, on My slates, in projects, the
   library and courses, and for agents. Slates you already have are found by name at once, and by the words inside after their next save.
 - **Raised and lowered numbers, such as 3² and H₂O, stay as you write them in polls, courses and imports.**

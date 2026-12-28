@@ -13,7 +13,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { SHARE, roomWithSeats, roomsWorld } from './rooms-test-world.mjs'
 import { askNoteIds, clearSpot, resultsPrefix } from '../web/app/imports/api/common/rooms/layout.mjs'
-import { askForStep, askInPanel, asksInPanel } from '../web/app/imports/ui/components/rooms/room-chrome.mjs'
+import { askForStep, askInPanel, asksInPanel, pressesFor } from '../web/app/imports/ui/components/rooms/room-chrome.mjs'
 import { boardBoxes } from '../web/app/imports/api/common/slate-boards.mjs'
 import { boardRoom } from '../web/app/server/board-room.mjs'
 
@@ -106,7 +106,8 @@ test('two polls a deck frames on one step are both listed in the room panel, eac
   assert.deepEqual(asksInPanel([two, one], -1).length, 2, 'not presenting: every question')
   const src = read('imports/ui/components/rooms/RoomChrome.jsx')
   assert.match(src, /listed\.map\(\(each\) =>/)
-  assert.match(src, /act\('rooms\.openActivity', \{ askId: each\.askId \}\)/)
+  assert.match(src, /pressesFor\(room, each\)\.map\(/)
+  assert.deepEqual([one, two].map((each) => pressesFor({ status: 'open' }, each)), [one, two].map(({ askId }) => [{ words: 'Open', input: { askId } }]))
 })
 
 test('rooms.asks answers the step a deck made later shows each poll on', async () => {
