@@ -300,6 +300,17 @@ export function newSlatePath(projectId) {
 }
 
 /** A refusal from a projects.* action, in words to show (the action's own reason when it gave one). */
+/** What Projects says of a class's project that came to this person without the class, while its link is open ({ name, role }). */
+export function openLinkWords({ name, role }) {
+  const can = { viewer: 'open', commenter: 'comment on', editor: 'change' }[role] || 'open'
+  return {
+    open: `Anyone with the link can ${can} “${name}”`,
+    why: 'This class project came to you when its teacher left the team. It opens only for whoever teaches the class, but you can turn its link off.',
+    button: `Turn off the link to “${name}”`,
+    off: `The link to “${name}” is off.`,
+  }
+}
+
 export function projectErrorWords(error) {
   const code = error?.error || error?.code
   const words = {

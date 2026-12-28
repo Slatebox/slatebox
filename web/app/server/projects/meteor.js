@@ -170,4 +170,9 @@ Meteor.methods({
     if (typeof linkKey !== 'string') return null
     return projectsCore.resolveLink(linkKey)
   },
+  // Class projects that came to this person without the class, whose link is still open (core.mjs openLinks).
+  async 'projects.openLinks'() {
+    if (!this.userId) return []
+    return projectsCore.openLinks({ kind: 'person', userId: this.userId })
+  },
 })

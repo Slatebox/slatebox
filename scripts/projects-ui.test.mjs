@@ -360,7 +360,8 @@ test('project copy is sentence case, says agent not AI, and uses US spelling', (
     'components/projects/ProjectFolders.jsx', 'components/projects/ProjectShareDialog.jsx', 'components/projects/MoveToProjectDialog.jsx',
     'components/projects/NewProjectDialog.jsx', 'components/projects/ProjectsNav.jsx',
     'components/projects/projectsModel.mjs', 'components/projects/ProjectTree.jsx', 'components/projects/ProjectViewBar.jsx',
-    'components/projects/MoveToFolderDialog.jsx', 'components/projects/OrganizeDialog.jsx', 'components/projects/ProjectSlateTable.jsx']
+    'components/projects/MoveToFolderDialog.jsx', 'components/projects/OrganizeDialog.jsx', 'components/projects/ProjectSlateTable.jsx',
+    'components/projects/ClassLinksLeftOpen.jsx']
   for (const f of files) {
     const src = ui(f)
     assert.doesNotMatch(src, /\bAI\b/, f)

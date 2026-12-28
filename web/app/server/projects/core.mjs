@@ -875,10 +875,41 @@ export function createProjectsCore({
     }
   }
 
+  // A class's project whose owner does not teach the class (project-access.mjs ownsWithoutClass): only whether its link is
+  // open, never its address, which would open the project to them, nor who is in it.
+  async function openLinkOf(drive) {
+    const link = await projectAccess.findOne({ projectId: drive._id, kind: 'link', role: { $ne: 'none' } }, { projection: { role: 1 } })
+    return link?.role || null
+  }
+  const linkOnlyView = (view) => ({ ...view, link: { role: view.link.role, url: null }, grants: [] })
+  // The project for a call about its sharing. linkOff: the call only looks, or only turns the link off.
+  async function sharedBy(who, projectId, { linkOff }) {
+    try {
+      return { ...(await withRole(who, projectId, 'share')), linkOnly: false }
+    } catch (error) {
+      const drive = linkOff && error?.code !== undefined ? await access.driveOf(projectId) : null
+      if (drive && (await access.ownsWithoutClass(who.user, drive)) && (await openLinkOf(drive))) return { drive: await projects.findOne({ _id: drive._id }), linkOnly: true }
+      throw error
+    }
+  }
+
   async function getAccess(principal, projectId) {
     const who = await caller(principal)
-    const { drive } = await withRole(who, projectId, 'share')
-    return accessView(drive)
+    const { drive, linkOnly } = await sharedBy(who, projectId, { linkOff: true })
+    const view = await accessView(drive)
+    return linkOnly ? linkOnlyView(view) : view
+  }
+
+  /** The class projects this person owns without teaching the class, whose link still lets people in: [{ projectId, name, role }]. */
+  async function openLinks(principal) {
+    const who = await caller(principal)
+    if (!who.user?._id) return []
+    const out = []
+    for (const drive of await projects.find({ ownerId: who.user._id, parentId: null, 'roster.classId': { $exists: true } }).toArray()) {
+      const role = (await access.ownsWithoutClass(who.user, drive)) ? await openLinkOf(drive) : null
+      if (role) out.push({ projectId: drive._id, name: drive.name, role })
+    }
+    return out.sort((a, b) => a.name.localeCompare(b.name)).slice(0, PROJECT_LIMITS.listMax)
   }
 
   // Whoever has one of these drives' slates open is asked again whether they still may: their comments, chat, transcripts
@@ -905,7 +936,7 @@ export function createProjectsCore({
   async function share(principal, projectId, input = {}) {
     const who = await caller(principal)
     registered(who)
-    const { drive } = await withRole(who, projectId, 'share')
+    const { drive, linkOnly } = await sharedBy(who, projectId, { linkOff: input.link === 'none' && Object.keys(input).every((key) => key === 'link' || input[key] === undefined) })
     // the one sharing rule (sharing/sharing-refusal.mjs): a student account (Slatebox Classes) makes no links and
     // invites nobody; taking access away stays open. Last term's class is refused by withRole above.
     const refusal = input.link === 'none' || input.role === 'none' ? null
@@ -999,7 +1030,8 @@ export function createProjectsCore({
     })
     await record({ action, target: target(drive), ...orgOf(drive), details: { ...details, projectId: drive._id } })
     if (lost) await fire(hooks.accessLost, lost)
-    return accessView({ ...drive, sharingRevision: (drive.sharingRevision || 0) + 1 })
+    const view = await accessView({ ...drive, sharingRevision: (drive.sharingRevision || 0) + 1 })
+    return linkOnly ? linkOnlyView(view) : view
   }
 
   // A drive link (/p/<key>): which drive it opens, for the link route's redirect.
@@ -1316,6 +1348,7 @@ export function createProjectsCore({
     moveSlates,
     deleteOwnSlate,
     getAccess,
+    openLinks,
     share,
     resolveLink,
     setRecipesPaused,

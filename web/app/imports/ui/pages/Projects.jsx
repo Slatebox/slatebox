@@ -13,6 +13,7 @@ import EmptyState from '../components/EmptyState'
 import usePhoneView from '../common/usePhoneView'
 import useProjects, { useProjectsChanged } from '../components/projects/useProjects'
 import NewProjectDialog from '../components/projects/NewProjectDialog'
+import ClassLinksLeftOpen from '../components/projects/ClassLinksLeftOpen'
 import MyLearning from '../components/projects/MyLearning'
 import ProjectsLive from '../components/projects/ProjectsLive'
 import ProjectDot, { LiveWords } from '../components/projects/ProjectDot'
@@ -55,6 +56,7 @@ export default function Projects() {
       {githubNote && (
         <Alert severity={githubNote.severity} sx={{ mb: 2 }} data-github-returned="" onClose={() => { params.delete('github'); setParams(params, { replace: true }) }}>{githubNote.text}</Alert>
       )}
+      <ClassLinksLeftOpen />
       {projects === null && <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}><CircularProgress aria-label="Finding your projects" /></Box>}
       {projects && !owned.length && !shared.length && (
         <EmptyState title="No projects yet"

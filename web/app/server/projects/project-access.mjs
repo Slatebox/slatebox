@@ -224,6 +224,14 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
     },
     drivesOf,
     /**
+     * Whether this drive is a school class's that came to this person without the class: they own it and do not teach it (its
+     * teacher left the team), so owning it opens nothing (driveRight). All they may do is turn its link off (core.mjs share).
+     */
+    async ownsWithoutClass(user, drive) {
+      if (!user?._id || !drive?.roster?.classId || drive.ownerId !== user._id || (await heldDrives(user._id))?.has(drive._id)) return false
+      return !(await driveRight(user._id, drive))
+    },
+    /**
      * roleFor in several projects at once: a Map of each to its role, or null. The same answers for one read a collection,
      * however many projects there are; only a right a class decides is still asked project by project (driveRight).
      */

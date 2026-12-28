@@ -128,6 +128,8 @@ const projectsApi = {
   },
   /** @param {{projectId: string}} input @returns {Promise<{grants: ProjectAccess[]}>} the link first, then people and teams */
   access: async (input) => ({ grants: toGrants(await call('projects.access', input)) }),
+  /** Class projects that came to this person without the class, whose link is still open. @returns {Promise<Array<{projectId: string, name: string, role: string}>>} */
+  openLinks: async () => (await Meteor.callAsync('projects.openLinks')) || [],
   /**
    * One change to who may open the drive. role 'none' removes a person's or team's grant.
    * @param {{projectId: string} & ({userId: string, role: string} | {email: string, role: string} | {orgId: string, role: string} | {link: 'none'|'viewer'|'commenter'|'editor', rotate?: boolean})} input

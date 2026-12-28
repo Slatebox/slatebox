@@ -640,6 +640,56 @@ for (const course of [true, false]) test(`a class's project handed to the team's
   await shut('30 days on')
 })
 
+// Until the class ends, that link lets anyone in, and the only one to answer for it is the project's owner, whom the project
+// does not open for (staff-reach.mjs). They learn that it is open, in no more words than that, and can turn it off.
+test('the new owner of a class\'s project sees that its link is open and turns it off, and gets nothing else by it', async () => {
+  const { w, row } = await withCourse()
+  const { stores } = w
+  const reach = createStaffReach({ identities: stores.identities, classes: stores.classes, users: stores.users, projects: stores.projects })
+  const held = new Set()
+  w.access = createProjectAccess({ projects: stores.projects, projectAccess: stores.projectAccess, users: stores.users, isTeamAdmin: async (userId) => userId === 'sam', driveRight: (user, drive) => reach.driveRight(user, drive), heldDrives: async (userId) => (userId === 'sam' ? held : new Set()) })
+  const { core } = realProjects(w)
+  const linkKey = await sharedOut({ w, row, core })
+  const sam = { kind: 'person', userId: 'sam' }
+  await stores.projectAccess.deleteMany({ projectId: row.projectId, userId: 'sam' })
+  const none = { status: 404, code: 'not_found' }
+  assert.deepEqual(await core.openLinks(me), [], 'whoever has the project shares it as ever')
+  assert.deepEqual(await core.openLinks(sam), [], 'not theirs yet')
+  await assert.rejects(core.share(sam, row.projectId, { link: 'none' }), none)
+  await core.personLeftTeam('teacher', row.orgId, { handOverTo: 'sam', keepOutside: true })
+  await stores.users.updateOne({ _id: 'teacher' }, { $set: { teams: [], orgId: 'elsewhere' } })
+  const { name } = await stores.projects.findOne({ _id: row.projectId })
+
+  assert.deepEqual(await core.openLinks(sam), [{ projectId: row.projectId, name, role: 'editor' }])
+  const seen = await core.getAccess(sam, row.projectId)
+  assert.deepEqual([seen.link, seen.grants], [{ role: 'editor', url: null }, []], 'neither its address nor who is in it')
+  // let in by name as a reader, they still have no say in its sharing but this
+  await stores.projectAccess.insertOne({ _id: `user_sam_${row.projectId}`, projectId: row.projectId, kind: 'user', userId: 'sam', role: 'viewer', granted: new Date(w.at()) })
+  assert.equal((await core.openLinks(sam)).length, 1)
+  assert.equal((await core.getAccess(sam, row.projectId)).link.url, null)
+  await assert.rejects(core.share(sam, row.projectId, { link: 'viewer' }), { status: 403 })
+  await stores.projectAccess.deleteMany({ projectId: row.projectId, userId: 'sam' })
+  // nothing but turning it off
+  for (const input of [{ link: 'viewer' }, { link: 'editor', rotate: true }, { email: 'kim@example.test', role: 'none' }, { userId: 'sam', role: 'viewer' }, { userId: 'colleague', role: 'none' }])
+    await assert.rejects(core.share(sam, row.projectId, input), none, JSON.stringify(input))
+  for (const ask of [() => core.get(sam, row.projectId), () => core.listSlates(sam, row.projectId), () => core.update(sam, row.projectId, { name: 'Mine' })]) await assert.rejects(ask(), none)
+  // off a roster themselves, the class is no concern of theirs any more
+  held.add(row.projectId)
+  assert.deepEqual(await core.openLinks(sam), [])
+  await assert.rejects(core.share(sam, row.projectId, { link: 'none' }), none)
+  held.clear()
+
+  const before = (await stores.projects.findOne({ _id: row.projectId })).sharingRevision || 0
+  const after = await core.share(sam, row.projectId, { link: 'none' })
+  assert.deepEqual([after.link, after.grants], [{ role: 'none', url: null }, []])
+  assert.equal((await stores.projects.findOne({ _id: row.projectId })).sharingRevision, before + 1, 'open pages ask again')
+  assert.equal(await w.access.roleFor(null, row.projectId, { linkKey }), null)
+  assert.equal(await stores.projectAccess.countDocuments({ projectId: row.projectId, email: 'kim@example.test' }), 1, 'an invitation by name stays')
+  assert.deepEqual(await core.openLinks(sam), [])
+  assert.equal(await w.access.roleFor({ _id: 'sam' }, row.projectId), null)
+  await assert.rejects(core.getAccess(sam, row.projectId), none, 'nothing is left to say')
+})
+
 test('the live rooms on a class\'s slates end with it, before any of its slates leaves it', async () => {
   const { w } = await withCourse()
   await end(w)

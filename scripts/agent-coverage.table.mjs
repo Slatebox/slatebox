@@ -330,6 +330,7 @@ export const OUTSIDE_THE_REGISTRY = Object.freeze([
   { kind: 'covered', by: 'shapes.searchIcons', methods: 'nounProject.get iconCredits.get', why: 'Finding an icon, and its credit.' },
   { kind: 'covered', by: 'brand.get', methods: 'organizationSettings.get organizationSettings.getByQuery organizationSettings.getAll', why: 'Reading the team\'s style.' },
   { kind: 'covered', by: 'recipes.draft', methods: 'nativeCanvas.recipe', why: 'Chat\'s way to a recipe.' },
+  { kind: 'covered', by: 'projects.access', methods: 'projects.openLinks', why: 'Whether the link of a class project that came to its owner without the class is open; projects.share turns it off.' },
   { kind: 'covered', by: 'projects.get', methods: 'projects.openLink', why: 'Opening a project by its link.' },
   { kind: 'covered', by: 'trail.get', methods: 'trail.visitor', why: 'The trail, for a visitor.' },
   { kind: 'page', methods: 'slates.movedHere', why: 'Where a pressed link goes: a slate of a team that moved here.' },
