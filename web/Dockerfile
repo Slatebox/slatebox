@@ -35,8 +35,9 @@ RUN cd $APP_BUNDLE_FOLDER/bundle/programs/web.browser.legacy/app/fonts && rm -rf
 FROM scratch AS source-maps
 COPY --from=meteor-build /source-maps /source-maps
 
-# Meteor 3.6.1 bundles against Node 26.13.1. Keep both runtime stages identical.
-FROM node:26.13.1-alpine AS server-dependencies
+# Meteor 3.6.1 bundles against Node 26.13.1; the server runs on the newest release of the same line, for its fixes.
+# Keep both runtime stages identical.
+FROM node:26.15.1-alpine AS server-dependencies
 
 ENV APP_BUNDLE_FOLDER /opt/bundle
 ENV SCRIPTS_FOLDER /docker
@@ -94,7 +95,7 @@ RUN SERVER_ROOT="$APP_BUNDLE_FOLDER/bundle/programs/server" && \
 
 # Start another Docker stage, so that the final image doesn’t contain the layer with the build dependencies
 # See previous FROM line; this must match
-FROM node:26.13.1-alpine AS runtime
+FROM node:26.15.1-alpine AS runtime
 
 ENV APP_BUNDLE_FOLDER /opt/bundle
 ENV SCRIPTS_FOLDER /docker

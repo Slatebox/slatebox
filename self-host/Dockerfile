@@ -15,7 +15,7 @@
 #
 # See DESIGN.md for the reasoning behind each stage.
 
-ARG NODE_VERSION=26.13.1
+ARG NODE_VERSION=26.15.1
 ARG MONGO_VERSION=8.0.17
 ARG CADDY_VERSION=2.11.9
 ARG METEOR_BASE=geoffreybooth/meteor-base:3.6.1
@@ -29,7 +29,8 @@ ARG CLOUDFLARED_VERSION=2026.11.2
 # version here and by checksum below and in build/docker-cli.sha256 (a bump changes both files).
 ARG DOCKER_CLI_VERSION=29.10.1
 
-# Meteor 3.6.1 bundles against Node 26.13.1. Every stage that runs or compiles
+# Meteor 3.6.1 bundles against Node 26.13.1; the app runs on the newest release of
+# the same line, for its fixes. Every stage that runs or compiles
 # for the app takes its Node binary from this one image.
 FROM node:${NODE_VERSION}-bookworm-slim AS node
 FROM mongo:${MONGO_VERSION} AS mongo

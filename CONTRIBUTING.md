@@ -54,7 +54,7 @@ Versioning, tags and releases are described in [docs/releasing.md](docs/releasin
 
 ## Development setup
 
-You need Node 22.13 or later for the npm packages (`web/app/.nvmrc` pins 26.13.1, the Node that Meteor 3.6.1 bundles, for the app), [Meteor 3.6.1](https://docs.meteor.com/about/install.html)
+You need Node 22.13 or later for the npm packages (`web/app/.nvmrc` pins 26.15.1, the Node the app runs on in production), [Meteor 3.6.1](https://docs.meteor.com/about/install.html)
 and Git. Meteor runs its own MongoDB in development.
 
 1. Clone this repository and, next to it, the engine. The app links the engine from a sibling

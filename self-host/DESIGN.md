@@ -263,7 +263,7 @@ committed files of the three repositories and runs one multi-stage
   and the database tools, fetched at the released versions and pinned by
   checksum (the official `mongo` image leaves its documentation out).
 - `runtime`: Ubuntu 24.04 (the platform MongoDB 8.0 publishes builds for),
-  Node 26.13.1, `mongod`, `mongodump` and `mongorestore` from the official
+  Node 26.15.1, `mongod`, `mongodump` and `mongorestore` from the official
   `mongo` image, Caddy from the official `caddy` image, tini.
 
 The result is about 585 MB to download and 1.6 GB on disk, of which Keycloak
