@@ -13,20 +13,23 @@ const ease = (u) => { const c = Math.min(1, Math.max(0, u)); return c * c * (3 -
 export const facesReady = (doc = document) => Promise.all([`700 40px ${FACE}`, `800 40px ${FACE}`, `600 20px ${FACE}`].map((face) => doc.fonts.load(face, CLOSING_WORDS[0]).catch(() => []))).then(() => {})
 
 /**
- * Words under the picture, on a panel of their own. page: { w, h }, scale: pixels to one of the page's; strength 0..1; foot: how far from
+ * Words under the picture, on a panel of their own. page: { w, h }, scale: pixels to one of the page's; on 0..1: how far they
+ * are open, from the middle to both sides (never half seen through: pale words on a pale panel are an empty panel); foot: how far from
  * the page's lower edge they end (the places that show tall films lay their own buttons over it)
  */
-export function writeSaid(pen, text, { page: { w, h }, scale, strength = 1, foot }) {
-  if (!text || strength <= 0) return
+export function writeSaid(pen, text, { page: { w, h }, scale, on = 1, foot }) {
+  if (!text || on <= 0) return
   const size = sizeOfSaid({ w, h }), pad = size * 0.62
-  pen.save(); pen.setTransform(scale, 0, 0, scale, 0, 0); pen.globalAlpha = strength
+  pen.save(); pen.setTransform(scale, 0, 0, scale, 0, 0); pen.globalAlpha = 1
   pen.font = `600 ${size}px ${FACE}`; pen.textAlign = 'center'; pen.textBaseline = 'middle'
   const lines = evenLines(pen, text, w * (w > h ? 0.72 : 0.86) - 2 * pad), wide = Math.max(...lines.map((line) => pen.measureText(line).width)) + 2 * pad, high = lines.length * size * 1.32 + pad * 1.1, top = h - foot - high
-  pen.fillStyle = 'rgba(16, 26, 22, .84)'; pen.beginPath(); pen.roundRect((w - wide) / 2, top, wide, high, size * 0.55); pen.fill()
+  pen.fillStyle = 'rgba(16, 26, 22, .84)'; const open = wide * ease(on); pen.beginPath(); pen.roundRect((w - open) / 2, top, open, high, Math.min(size * 0.55, open / 2)); pen.fill(); pen.clip()
   pen.fillStyle = CREAM
   lines.forEach((line, k) => pen.fillText(line, w / 2, top + pad * 0.55 + size * 1.32 * (k + 0.5) + size * 0.04))
   pen.restore()
 }
+/** How far a step's words are open at `second` (writeSaid's `on`): all of them before the camera has landed (`to`), from the first picture on the film's first step, and gone as the next one begins (`next`). */
+export const saidOn = (second, { to, next = Infinity, first = false }) => Math.min(1, first ? 1 : Math.max(0, (second - to + 0.4) / 0.25), Math.max(0, (next - second + 0.05) / 0.2))
 export const sizeOfSaid = ({ w, h }) => (w > h ? h * 0.042 : w * 0.05)
 /** As few lines as it takes, and those as even as they get: no single word on the last one. */
 export function evenLines(pen, text, most) {

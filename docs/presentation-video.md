@@ -28,7 +28,18 @@ made from), and a small picture of each step to go to. The whole length, the fil
 anything is made. **What apps cover**, in a tall one, shades what TikTok and YouTube Shorts lay their own buttons and words over, by
 what each of them publishes for 1080 x 1920 (the larger of the two at each edge: 288 at the top, 672 at the foot, 192 at the right
 in the middle). `SHAPES.tall.clear` in `plan.mjs` keeps words out of the top and the foot of it: a step in 3D and a step the video
-lays out itself end above it. A step with a tall layout of its own (`phone.place`) keeps that.
+lays out itself end above it. A flat step with a tall layout of its own (`phone.place`) keeps that, without the air at its sides.
+
+## Steps in 3D, in each shape
+
+`sceneFrame.mjs` (beside `liftStage.mjs`) frames every step in 3D, for the video and for the scene editor's own preview of a shape.
+Nobody else does it, so the two show the same.
+
+- **A scene somebody set** is one place to stand. The eye stays there and looks at the same middle in every shape. A tall or a square
+  picture is the wide one with more above it and below it, drawn in from the sides only until it is full. The lens is that much
+  higher (up to 4 in the engine, where 1 is the strongest in the editor), so the drawing keeps its look.
+- **A camera of Slatebox's own** fits what the step is about into the shape. While more than a third of the picture is bare ground it
+  comes closer, up to 2.2 times. The drawing then grows downward, never up under the words over it, and no label of the step is cut.
 
 ## Music
 

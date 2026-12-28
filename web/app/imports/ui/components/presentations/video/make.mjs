@@ -12,7 +12,7 @@ import { createDrive } from '../timed/drive.mjs'
 import { readFilm } from '../timed/film.mjs'
 import { linesOf } from '../timed/lines.mjs'
 import { composed } from './compose.mjs'
-import { closeOver, facesReady, roomForSaid, writeSaid } from './closing.mjs'
+import { closeOver, facesReady, roomForSaid, saidOn, writeSaid } from './closing.mjs'
 import { mp4Of } from './mp4.mjs'
 import { createPainter } from './paint.mjs'
 import { CLOSING, FPS, SHAPES, planOf, planOwn, sizeOf } from './plan.mjs'
@@ -70,11 +70,11 @@ export async function openFilm({ deck: written, slateJSON, name = '', told: spok
     const load = async () => { const all = await loadLift(); return { ...all, mountView: (el, options) => { const { presenting } = options; Object.defineProperties(presenting, { film: { value: by, enumerable: true } }); view = all.mountView(el, options); return view } } }
     const timed = (stage) => { const { camera } = stage, was = camera.apply; camera.apply = (to) => { cam = to; return was.call(camera, to) }; return createDrive({ film })(stage) }
     // (reduced: false. Less motion is a wish about one's own screen; a film is for others, and nothing here is on this one.)
-    mounted = await mountLiveDeck({ host, Slatebox, slateJSON, deck: seen, name, reduced: false, timed, lift: solid ? { load, onLift: () => {} } : null })
+    mounted = await mountLiveDeck({ host, Slatebox, slateJSON, deck: seen, name, reduced: false, timed, shape: { narrow }, lift: solid ? { load, onLift: () => {} } : null })
     live()
     mounted.setLifts?.(deck.steps.map(({ lift }) => lift))
     // (the camera keeps 70 clear by itself, for a bar that is not here)
-    const keep = Math.max(room, narrow ? foot - BARS : 0)
+    const keep = Math.max(room, narrow ? foot : 0) - BARS
     if (keep > 0) mounted.setInset(Math.round(keep))
     // (in 3D a number beside the subject can lie across the edge of a narrow film: half a word is worse than none, so it steps aside)
     if (narrow) { mounted.setCovers(sidesOf(page)); mounted.setWords(deck.steps.map((step) => (laid(step) ? HEAD : clear.top))) }
@@ -92,7 +92,7 @@ export async function openFilm({ deck: written, slateJSON, name = '', told: spok
     const draw = (second) => {
       painter.paint()
       const now = film.at(second), text = timetable?.captions ? now.caption : lines[now.step].written ? lines[now.step].said : ''
-      if (text) { const { to } = film.steps[now.step], next = film.steps[now.step + 1]?.from ?? Infinity, strength = timetable?.captions ? 1 : Math.min(1, (second - to + 0.35) / 0.3, (next - second + 0.05) / 0.2); writeSaid(ink, text, { page, scale: by, strength, foot }) }
+      if (text) writeSaid(ink, text, { page, scale: by, foot, on: timetable?.captions ? 1 : saidOn(second, { to: film.steps[now.step].to, next: film.steps[now.step + 1]?.from, first: !now.step }) })
       if (closing) closeOver(ink, second - plan.closes, { width, height })
       return painter.canvas
     }

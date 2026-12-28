@@ -285,7 +285,7 @@ const unfailing = (sound) => sound && {
 /**
  * Mount the deck in `host` and play it. `Slatebox` is the engine's v1 facade (slateboxjs), so the
  * presenter uses the app's engine build. `deck` is a version 5 deck (presentationBake). →
- * controller { goTo(index, { instant }), index(), resize(), setInset(px), setWords([px]), setCovers({ all, steps }), view(), look(box), destroy(), slate }.
+ * controller { goTo(index, { instant }), index(), resize(), setInset(px), setWords([px]), setCovers({ all, steps }), setShape({ narrow }), view(), look(box), destroy(), slate }.
  * `onStep({ index, step, flying })` reports moves.
  *
  * `mode: 'learn'` plays a course slate for a learner (see the top of this file and learnMode.mjs). `learn` then holds:
@@ -318,7 +318,7 @@ const unfailing = (sound) => sound && {
  * `timed` (present mode, a presentation with a timetable: timed/drive.mjs): a function given this presenter's own camera, notes and
  * 3D, which shows any second of it; then nothing here moves by itself, and the controller's `timed` is what it returns.
  */
-export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced = null, onStep = null, name = '', mode = 'present', learn: learnOptions = null, start = null, lift = null, sound: given = null, timed = null }) {
+export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced = null, onStep = null, name = '', mode = 'present', learn: learnOptions = null, start = null, lift = null, sound: given = null, timed = null, shape: made = null }) {
   const sound = unfailing(given)
   const doc = host.ownerDocument
   ensureStyles(doc)
@@ -513,6 +513,8 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   let over = [], under = []
   // What of the page's lies over the stage, as rectangles on it (setCovers): { all: [rect], steps: [a step's own words, by step] }.
   let covers = null
+  // The shape the picture is made for, when it is made for one (the option shape, or setShape): { narrow }, tall or square. How its steps in 3D are framed: sceneFrame.mjs.
+  let shape = made
   let framedBefore = null // they changed during a flight: what the camera flies to (uncover, once it lands)
   // Learn mode: the course bar's height along the top (the camera keeps below it).
   let top = 0
@@ -851,7 +853,11 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     if (!cam.roll) { frame.x -= nudge(w) * frame.width / w; frame.y -= nudge(h) * frame.height / h }
     return { frame, wide: viewboxFor(cam, { w, h }, side), roll: cam.roll || 0 }
   }
-  const restFrame = (index) => { const target = targetFor(index); return flatFrame(cameraFor(target.bbox, size(), target)) }
+  // (on: another screen it is asked for, which has nothing over it and is wide)
+  const restFrame = (index, on = null) => {
+    const target = on ? stepTarget(played(index), { calm }) : targetFor(index), cam = cameraFor(target.bbox, on ?? size(), target)
+    return on ? { frame: viewboxFor(cam, on), roll: cam.roll || 0 } : flatFrame(cam)
+  }
   const idle = () => new Promise((done) => { if (win0?.requestIdleCallback) win0.requestIdleCallback(done, { timeout: 400 }); else setTimeout(done, 50) })
   const toFlat = async (index) => { paint(index); await camera.flyTo(targetFor(index), { arc: 'cut', reduced: true }) }
   function openSolid() {
@@ -861,7 +867,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
         root, roll, canvas, slate: asPlaced(), deck, notes, size, surface, dark: darkBackground(surface), reduced: prefersReduced, phone: isPhoneScreen(size()),
         times: { lift: LIFT_MS, move: LIFT_MOVE_MS, settle: LIFT_SETTLE_MS }, mountView, engine, nodeEl, sound,
         liftOf: (index) => lifts[index] || null, saidOf: (index) => said3d[index], levelsOf: (index) => emphasis(deckOnScreen(index, { clear: !lifts[index] }), index, ids, notes), coversOf, asideOf: (index) => framedStep(index).aside,
-        restOf: restFrame, insetOf: (index) => (deck.steps[index]?.camera?.whole ? 0 : insetAt(index)), overOf: (index) => over[index] || 0, underOf: (index) => under[index] || 0, shown: () => ({ ...flatFrame(camera.current()), index: current, resting: !flying }),
+        restOf: restFrame, shapeOf: () => shape, insetOf: (index) => (deck.steps[index]?.camera?.whole ? 0 : insetAt(index)), overOf: (index) => over[index] || 0, underOf: (index) => under[index] || 0, shown: () => ({ ...flatFrame(camera.current()), index: current, resting: !flying }),
         onFlat: (code) => { failed = code; placeNotes(); if (steady) steady.refit(); else if (current >= 0) void toFlat(current); told({ failed: code }) },
       })
       return solid
@@ -1080,6 +1086,11 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     remeasure()
   }
 
+  function setShape(next = null) {
+    if (JSON.stringify(next) === JSON.stringify(shape)) return
+    shape = next
+    resize()
+  }
   function setCovers(next = null) {
     if (JSON.stringify(next) === JSON.stringify(covers)) return
     const was = current >= 0 && !learner ? JSON.stringify(targetFor(current)) : ''
@@ -1115,7 +1126,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   if (!early) cullView(slate)
 
   const controller = {
-    goTo, index: () => current, resize, setInset, setWords, setCovers, view, look, destroy, slate, reduced: calm,
+    goTo, index: () => current, resize, setInset, setWords, setCovers, setShape, view, look, destroy, slate, reduced: calm,
     ...(lift && !learning && {
       setLifts,
       scene,

@@ -1110,7 +1110,7 @@ test('a reader the slate is shared with may download its diagram files; the form
   const action = world.registry.get('exports.slate')
   assert.deepEqual(action.input.properties.format.enum, ['pdf', 'png', 'svg', 'drawio', 'excalidraw', 'mermaid'])
   assert.match(action.tool.description, /draw\.io, Excalidraw or Mermaid file/)
-  assert.deepEqual(world.registry.get('audit.recordDownload').input.properties.format.enum, ['png', 'svg', 'pdf', 'pptx', 'drawio', 'excalidraw', 'mermaid'])
+  assert.deepEqual(world.registry.get('audit.recordDownload').input.properties.format.enum, ['png', 'svg', 'pdf', 'pptx', 'drawio', 'excalidraw', 'mermaid', 'mp4'])
 })
 
 test('people: Export saves a draw.io or an Excalidraw file of the slate as it is, written in the browser, and notes the download', () => {

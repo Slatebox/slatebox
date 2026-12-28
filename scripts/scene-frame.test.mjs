@@ -1,0 +1,90 @@
+// How a step in 3D is framed for a wide, a tall and a square picture (sceneFrame.mjs): a scene set by hand is the same place to stand
+// in each, looking at the same middle, and a camera of Slatebox's own comes closer while the picture is bare, never up under the
+// words over it, never through a label. (The whole way, from the editor to a film's pictures: scene-film.test.mjs.)
+import test from 'node:test'
+import assert from 'node:assert/strict'
+
+const { bareIn, closerFrame, costOf, cutAt, marginsIn, setEdge, setFrame, setOn, stageIn, takenIn, topIn } = await import('../web/app/imports/ui/components/presentations/sceneFrame.mjs')
+const { pointsIn } = await import('../web/app/imports/ui/components/presentations/liftMoves.mjs')
+
+const WIDE = { w: 960, h: 540 }, TALL = { w: 432, h: 768 }, SQUARE = { w: 540, h: 540 }, SHAPES = { WIDE, TALL, SQUARE }
+const slate = { x: 0, y: 0, width: 1600, height: 900 }
+/** The engine's own fit, near enough: the box in the room the margins leave, seen from the front. */
+const fits = (_angle, m, { w, h }) => {
+  const scale = Math.min((w - m.left - m.right) / slate.width, (h - m.top - m.bottom) / slate.height), width = w / scale, height = h / scale
+  return { x: slate.width / 2 - (m.left + (w - m.left - m.right) / 2) / scale, y: slate.height / 2 - (m.top + (h - m.top - m.bottom) / 2) / scale, width, height, z: 0 }
+}
+const none = () => 0
+const setIn = (screen, lift, cost = none, angle = { turn: 20, tilt: 50, lens: 0.6 }) => ({ angle, ...setFrame({ screen, lift, angle, edge: setEdge(), fits: (to, m) => fits(to, m, screen), cost }) })
+const middle = (f) => [f.x + f.width / 2, f.y + f.height / 2]
+const near = (a, b, most, why) => assert.ok(Math.abs(a - b) <= most, `${why}: ${a} and ${b}`)
+
+test('a scene set by hand looks at the same middle in every shape, however far it was moved and however near it stands', () => {
+  for (const lift of [{ set: true }, { set: true, near: 3.3, x: 0.2, y: 0.49 }, { set: true, near: 0.6, x: -0.7, y: -0.4 }]) {
+    const wide = setIn(WIDE, lift)
+    for (const [name, screen] of Object.entries(SHAPES)) {
+      const here = setIn(screen, lift)
+      near(middle(here.frame)[0], middle(wide.frame)[0], 1e-6 * slate.width, `${name} across`)
+      near(middle(here.frame)[1], middle(wide.frame)[1], 1e-6 * slate.width, `${name} down`)
+    }
+  }
+})
+
+test('nothing the person had in view is lost while that fills the picture: a tall one is the wide one, with more over it and under it', () => {
+  const lift = { set: true, near: 1.6, x: 0.1 }, wide = setIn(WIDE, lift)
+  for (const screen of [TALL, SQUARE]) {
+    const here = setIn(screen, lift)
+    near(here.frame.width, wide.frame.width, 0.01 * wide.frame.width, 'as wide')
+    near(here.frame.height / here.frame.width, screen.h / screen.w, 1e-6, 'the shape of its screen')
+    // (the eye stays where it was: the picture is higher by as much as the lens is)
+    near(here.lens / 0.6, stageIn(screen).high, 1e-6, 'the lens')
+    // what stood at the sides of the wide picture stands at the sides of this one
+    for (const [x, y] of [[-300, -200], [250, 100]]) {
+      const at = (shot, to) => { const [m, n] = middle(wide.frame), [p] = pointsIn({ ...shot.angle, lens: shot.lens, frame: shot.frame }, to, [[m + x, n + y, 60]]); return [(p.x - to.w / 2) / to.w, (p.y - to.h / 2) / to.w] }
+      const [a, b] = [at(wide, WIDE), at(here, screen)]
+      near(a[0], b[0], 0.01, 'across'); near(a[1], b[1], 0.01, 'down')
+    }
+  }
+})
+
+test('where that leaves bare ground, the picture is drawn in from its sides until it is full, and never closer than the wide one is high', () => {
+  const lift = { set: true }, wide = setIn(WIDE, lift), full = setIn(TALL, lift), drawn = setIn(TALL, lift, ({ frame }) => Math.max(0, frame.height - 0.6 * full.frame.height))
+  assert.ok(drawn.frame.height <= 0.6 * full.frame.height && drawn.frame.height > 0.5 * full.frame.height, 'only as far as it takes')
+  assert.deepEqual(middle(drawn.frame).map(Math.round), middle(wide.frame).map(Math.round))
+  const most = setIn(TALL, lift, ({ frame }) => frame.height)
+  near(most.frame.height, wide.frame.height, 0.01 * wide.frame.height, 'as high as the wide one')
+})
+
+test('a camera of Slatebox\'s own comes closer without going up under the words, and only while what it is about stays in the picture', () => {
+  const angle = { turn: 0, tilt: 0, lens: 0.4 }, screen = TALL, room = { top: 200, bottom: 150, left: 20, right: 20 }, frame = fits(angle, room, screen)
+  const about = takenIn({ screen, room, stood: frame, fits: (m) => fits(angle, m, screen) })
+  near(about.right - about.left, 392, 1, 'it fills the width'); near((about.bottom - about.top) / 392, 900 / 1600, 0.01, 'and is as high as it is')
+  const top = (f) => topIn({ ...angle, frame: f }, screen, slate, 0).top
+  const closer = closerFrame({ screen, frame, angle, about, cost: ({ frame: f }) => f.height })
+  assert.ok(closer.height < 0.95 * frame.height, 'closer')
+  near(top(closer), top(frame), 2, 'its upper edge stays')
+  const at = topIn({ ...angle, frame: closer }, screen, slate, 0)
+  assert.ok(at.bottom <= screen.h + 1 && at.right - at.left <= 1.26 * screen.w, 'not past the foot, and little past the sides')
+  assert.equal(closerFrame({ screen, frame, angle, about, cost: none }), frame, 'a full picture stays as it was')
+})
+
+test('half a label is worse than bare ground', () => {
+  const screen = { w: 100, h: 200 }, whole = { left: 20, right: 60, top: 20, bottom: 40 }, cut = { ...whole, right: 99 }
+  assert.deepEqual([cutAt(whole, screen), cutAt(cut, screen), cutAt({ ...whole, left: -5 }, screen), cutAt({ ...whole, top: 190, bottom: 210 }, screen), cutAt({ ...whole, left: 120, right: 140 }, screen)], [false, true, true, true, false])
+  assert.equal(costOf(0.2, [whole], screen), 0)
+  assert.ok(costOf(0.6, [whole], screen) < costOf(0.34, [cut], screen))
+})
+
+test('bare ground is what neither a thing nor the words cover', () => {
+  const shot = { turn: 0, tilt: 0, lens: 0, frame: { x: 0, y: 0, width: 100, height: 100, z: 0 } }, screen = { w: 200, h: 200 }
+  near(bareIn(shot, screen, [], []), 1, 0, 'all of it')
+  near(bareIn(shot, screen, [{ box: { x: 0, y: 0, width: 50, height: 100 }, high: 0 }]), 0.5, 0.03, 'half')
+  near(bareIn(shot, screen, [{ box: { x: 0, y: 0, width: 50, height: 100 }, high: 0 }], [{ left: 100, right: 200, top: 0, bottom: 100 }]), 0.25, 0.03, 'a quarter')
+})
+
+test('the stage a scene is set on stands in the middle of any screen, and its margins with it', () => {
+  assert.deepEqual(setOn(), { w: 1152, h: 648 })
+  const { k, left, top, high } = stageIn(TALL)
+  near(k * 1152, 432, 1e-9, 'as wide'); near(left, 0, 1e-9, 'no air beside it'); near(top, (768 - 648 * k) / 2, 1e-9, 'in the middle'); near(high, 768 / (648 * k), 1e-9, 'so much higher')
+  assert.ok(marginsIn(TALL, setEdge()).top > top)
+})

@@ -520,5 +520,5 @@ test('people: Export downloads the presentation as PowerPoint; Present has Speak
   // scripts/speaker-notes-box.test.mjs; to the presentation the words were typed for, id)
   assert.match(view, /Meteor\.callAsync\('presentations\.notes\.set', \{ shareId, presentationId: id, notes: \[\{ step, \.\.\.idField\(viewpoints\[shown\]\), text, was \}\] \}\)/)
   assert.match(view, /onBlur=\{save\}/)
-  assert.match(app('server/actions/audit.mjs'), /enum: \['png', 'svg', 'pdf', 'pptx', 'drawio', 'excalidraw', 'mermaid'\]/)
+  assert.match(app('server/actions/audit.mjs'), /enum: \['png', 'svg', 'pdf', 'pptx', 'drawio', 'excalidraw', 'mermaid', 'mp4'\]/)
 })

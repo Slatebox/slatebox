@@ -25,8 +25,9 @@ import { plainBackground, plainColor } from '../../../api/common/svg-values.mjs'
 import { contrast } from '../../common/canvasTheme.mjs'
 import { CULLED } from '../../common/viewCull.mjs'
 import { besideStep, clearOf, isTall } from './presentationCamera.mjs'
-import { holedNotes } from './presentationDim.mjs'
+import { holedNotes, withWords, wordsIn as textIn } from './presentationDim.mjs'
 import { LEAN_MOST, angleOf, areRows, asksScenes, captionIds, castOf, drawnSlate, drawnToScale, edgeIn, exactHeights, glideOf, groundIn, highIn, inkIn, inkOver, lookFor, moveOf, placed, readsAt, rectIn, roomBeside, slateParts, spaceOf, withoutPlates } from './liftMoves.mjs'
+import { bareIn, closerFrame, costOf, setEdge, setFrame, setOn, takenIn, topIn } from './sceneFrame.mjs'
 
 /**
  * How long the 3D picture takes to cover the flat one it is drawn over, and to leave it. The two are the same picture, and
@@ -54,7 +55,7 @@ const PICTURE_ROLES = new Set(['image', 'polaroid'])
 const LAYER = 'position:absolute;inset:0;pointer-events:none;'
 
 export function mountLift(stage) {
-  const { root, roll, canvas, slate, deck, notes, size, surface, dark, times, liftOf, saidOf, levelsOf, restOf, shown, insetOf, overOf = () => 0, underOf = () => 0, coversOf = () => [], asideOf = () => [], reduced, mountView, engine, onFlat, sound } = stage
+  const { root, roll, canvas, slate, deck, notes, size, surface, dark, times, liftOf, saidOf, levelsOf, restOf, shown, insetOf, overOf = () => 0, underOf = () => 0, coversOf = () => [], asideOf = () => [], shapeOf = () => null, reduced, mountView, engine, onFlat, sound } = stage
   const doc = root.ownerDocument
   const layer = (css) => {
     const el = doc.createElement('div')
@@ -123,7 +124,8 @@ export function mountLift(stage) {
     const all = !step.lit || step.lit === 'all'
     const { w, h } = size()
     // a tablet held upright too, where the step says where its words stand on one
-    const upright = (w < 600 && h > w) || (Boolean(step.phone?.place) && isTall({ w, h }))
+    // (a scene set by hand, in a shape that was asked for, is seen as it was set: sceneFrame.mjs)
+    const setBy = Boolean(shapeOf() && lift?.set), upright = setBy ? false : (w < 600 && h > w) || (Boolean(step.phone?.place) && isTall({ w, h }))
     // An upright phone cuts a wide step and dims what it cut. Leaning back, the camera gets the notes the step names whole
     // whenever they can still be read that small: then they are all in the light.
     const named = lift && upright && !all ? step.lit.map(String).filter((id) => notes.boxes.get(id) && levels.get(id) !== 0 && !words.includes(id)) : []
@@ -160,35 +162,50 @@ export function mountLift(stage) {
       plan.ownLook = lookFor({ ...lift, look: undefined }, by)
       plan.space = spaceOf(lift.space)
       plan.ground = groundIn(plan.look, surface, dark)
+      // What stands on the slate and can be seen, for how much of a picture is bare ground; own: the notes whose words its edge may not cut
+      // (in a scene set by hand the edge is where the person put it).
+      const highOf = (id) => highIn(cast, id, notes.boxes.get(id)), texts = held.filter((id) => withWords(parts.nodes.get(id))), textAt = (shot, screen, id) => topIn(shot, screen, textIn(parts.nodes.get(id), notes.boxes.get(id)), highOf(id))
+      const costIn = (screen, flat, own = []) => {
+        const bodies = every.filter((id) => notes.boxes.get(id) && !cast.hidden.includes(id) && !cast.flat.includes(id)).map((id) => ({ box: notes.boxes.get(id), high: highOf(id) }))
+        return (at) => { const shot = { ...angle, ...at }; return costOf(bareIn(shot, screen, bodies, flat), own.map((id) => textAt(shot, screen, id)), screen) }
+      }
+      const setIn = () => {
+        const screen = size(), stage = setOn(), wide = restOf(index, stage)
+        return setFrame({ screen, lift, angle, edge: roomBeside(wordsIn(words, wide, stage).filter((b) => b.right > 0 && b.left < stage.w && b.bottom > 0 && b.top < stage.h), stage, setEdge(), lit), fits: (to, room) => view.frameFor({ ...to, rise: 1 }, held.length ? { ...cast, lit: held } : cast, room), cost: costIn(screen, wordsIn(words, rest, screen)) })
+      }
       plan.shot = () => {
         if (!hands) angle.tilt = Math.min(angle.tilt, LEAN_MOST)
         // no words half under the caption, the bar or the badge, and nothing in full light cut by the foot of the screen (clearOf)
         const others = own || step.camera?.whole || !held.length ? [] : besideStep({ about: held, levels, nodes: parts.nodes, boxes: notes.boxes, skip: [...words, ...cast.hidden, ...cast.flat] })
-        const screen = size(), covers = others.length ? [...coversOf(index), { left: 0, top: screen.h, right: screen.w, bottom: Infinity, edge: true }] : []
+        const screen = size(), shape = shapeOf()
+        const covers = others.length ? [...coversOf(index), { left: 0, top: screen.h, right: screen.w, bottom: Infinity, edge: true }] : []
+        let shot = null
         const { fit: { frame }, aside } = clearOf({
-          others, covers, grows: !upright,
+          others, covers, grows: !upright && !setBy && !shape?.narrow,
           fit(taken) {
+            if (setBy) { const at = shot = setIn(); return { far: at.frame.height, frame: at.frame, at: ({ id, box }) => topIn({ ...angle, ...at }, screen, textIn(parts.nodes.get(id), box), highIn(cast, id, box)) } }
             const ids = [...held, ...taken.map(({ id }) => id)]
-            const stood = view.frameFor({ ...angle, rise: 1 }, held.length ? { ...cast, lit: ids } : cast, margins(index, words, rest, taken.length ? ids.map((id) => notes.boxes.get(id)) : lit)), at = placed(stood, lift, angle)
+            const fits = (room) => view.frameFor({ ...angle, rise: 1 }, held.length ? { ...cast, lit: ids } : cast, room), room = margins(index, words, rest, taken.length ? ids.map((id) => notes.boxes.get(id)) : lit), stood = fits(room), as = placed(stood, lift, angle)
+            const at = shape?.narrow && as === stood ? closerFrame({ screen, frame: as, angle, about: takenIn({ screen, room, stood, fits }), cost: costIn(screen, wordsIn(words, rest, screen), texts) }) : as
             return { far: stood.height, frame: at, at: ({ id, box }) => rectIn({ ...angle, frame: at }, screen, box, highIn(cast, id, box)) }
           },
         })
         const gone = new Set(aside), left = (ids) => ids?.filter((id) => !gone.has(id))
         plan.cast = gone.size ? { ...cast, hidden: [...cast.hidden, ...gone], ...(cast.lit && { lit: left(cast.lit) }), ...(cast.low && { low: left(cast.low) }) } : cast
-        return { ...angle, rise: 1, look: plan.look, shadow: plan.shadow, frame, ...(hands && lift.light && { light: lift.light }), ...(hands && plan.space && { space: plan.space }) }
+        return { ...angle, ...(shot && { lens: shot.lens }), rise: 1, look: plan.look, shadow: plan.shadow, frame, ...(hands && lift.light && { light: lift.light }), ...(hands && plan.space && { space: plan.space }) }
       }
     }
     plans.set(index, plan)
     return plan
   }
+  /** Where the notes that are a step's words are on a screen, as the step rests there. */
+  const wordsIn = (words, rest, { h }) => { const k = h / rest.frame.height; return words.map((id) => notes.boxes.get(id)).filter(Boolean).map((b) => ({ left: (b.x - rest.frame.x) * k, top: (b.y - rest.frame.y) * k, right: (b.x + b.width - rest.frame.x) * k, bottom: (b.y + b.height - rest.frame.y) * k })) }
   /** Room for the page's controls and for the words, wherever the step has them. `lit`: the boxes of the notes the camera holds. */
   function margins(index, words, rest, lit) {
     const { w, h } = size()
     const side = Math.round(w * 0.05)
     const edge = { top: Math.max(64, overOf(index)), bottom: insetOf(index) + Math.max(70, underOf(index)), left: side, right: side }
-    const k = h / rest.frame.height
-    const at = words.map((id) => notes.boxes.get(id)).filter(Boolean).map((b) => ({ left: (b.x - rest.frame.x) * k, top: (b.y - rest.frame.y) * k, right: (b.x + b.width - rest.frame.x) * k, bottom: (b.y + b.height - rest.frame.y) * k }))
-    return roomBeside(at.filter((b) => b.right > 0 && b.left < w && b.bottom > 0 && b.top < h), { w, h }, edge, lit, deck.steps[index].credits?.length > 0)
+    return roomBeside(wordsIn(words, rest, { w, h }).filter((b) => b.right > 0 && b.left < w && b.bottom > 0 && b.top < h), { w, h }, edge, lit, deck.steps[index].credits?.length > 0)
   }
 
   // ── scenes ──

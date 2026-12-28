@@ -4,6 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { around, composed } from '../web/app/imports/ui/components/presentations/video/compose.mjs'
+import { saidOn, writeSaid } from '../web/app/imports/ui/components/presentations/video/closing.mjs'
 import { gradientOf, layersOf, readLayer } from '../web/app/imports/ui/components/presentations/video/ground.mjs'
 import { mp4Of } from '../web/app/imports/ui/components/presentations/video/mp4.mjs'
 import { CLOSING, FPS, SHAPES, TOO_LONG, planOf, planOwn, sizeOf, standsFor } from '../web/app/imports/ui/components/presentations/video/plan.mjs'
@@ -124,15 +125,23 @@ test('what can be read at once stays one stop, a drawing never stands alone, and
   for (const step of composed([{ ...row, nodeIds: ['pic', 'w'], box: box(0, 0, 1900, 900) }], drawn, screen).steps) assert.ok(step.nodeIds.includes('w'))
   const solid = { ...row, lift: lift() }
   assert.equal(composed([solid], cards, screen).steps[0], solid)
-  const placed = { ...row, phone: { box: box(0, 0), place: { a: { x: 1, y: 1 } } } }
-  assert.equal(composed([placed], cards, screen).steps[0], placed)
+})
+
+test('a flat step its deck laid out for a phone keeps that layout and fills the width; on a square one, where it has no place, it shows all it is about', () => {
+  const all = [note('w', 0, 0, 400, 100, 'A heading'), note('pic', 900, 0, 600, 500)]
+  const step = { sid: 's', box: box(0, 0, 1500, 500), nodeIds: ['w', 'pic'], camera: { cover: true, fill: 1 }, phone: { box: box(800, -300, 800, 900), fill: 0.94, place: { w: { x: 900, y: -200 } } } }
+  const [tall] = composed([step], all, screen).steps
+  assert.deepEqual(tall.phone, { ...step.phone, box: box(900, -200, 600, 700), fill: 0.9 }, 'the words over the drawing, and no air beside them')
+  const [square] = composed([step], all, { page: { w: 540, h: 540 }, room: { y: 20, w: 540, h: 500 }, by: 2 }).steps
+  assert.deepEqual(square.box, box(0, 0, 1500, 500))
+  assert.deepEqual([square.camera.cover, square.camera.fill], [false, 0.9], 'whole, with air at its sides')
 })
 
 test('a film does not begin with a map of everything', () => {
   const many = Array.from({ length: 60 }, (_, k) => note(`n${k}`, (k % 10) * 700, Math.floor(k / 10) * 500, 600, 400, words)), map = { sid: 'map', box: box(0, 0, 7000, 3000), nodeIds: many.map(({ options }) => options.id), lit: 'all' }
   const { steps, from } = composed([map, { ...map, sid: 'one', nodeIds: ['n0'], lit: ['n0'], box: box(0, 0, 600, 400) }, { ...map, sid: 'end' }], many, screen)
   assert.deepEqual(from, [1, 2])
-  assert.deepEqual(steps[1].phone.box, map.box)
+  assert.deepEqual(steps[1].phone.box, box(0, 0, 6900, 2900), 'as large as its notes are, not as the frame round them')
   assert.equal(composed([map], many, screen).steps.length, 1, 'unless there is nothing else')
 })
 test('around', () => assert.deepEqual(around([box(0, 0, 10, 10), box(20, 5, 10, 10)]), box(0, 0, 30, 15)))
@@ -218,4 +227,20 @@ test('in a tall video no words are laid where TikTok and YouTube Shorts put thei
   const { page, by, clear } = SHAPES.tall
   assert.deepEqual([page.w * by, page.h * by], [1080, 1920])
   assert.ok(clear.top * by >= 288 && clear.foot * by >= 672, `${clear.top * by} and ${clear.foot * by}`)
+})
+
+// ── the words said ──
+test('the words of a step are all there before the camera lands, and no panel is ever seen without them', () => {
+  assert.equal(saidOn(9.6, { to: 10 }), 0)
+  assert.equal(saidOn(9.86, { to: 10 }), 1, 'before it lands')
+  assert.equal(saidOn(0, { to: 0, first: true }), 1, 'the first picture has them')
+  assert.equal(saidOn(14.06, { to: 10, next: 14 }), 0, 'gone as the next step begins')
+  // a panel half open shows its words at full strength, cut by its edge: never pale words on a pale panel
+  const did = [], pen = new Proxy({ measureText: (text) => ({ width: text.length * 10 }) }, { get: (all, key) => all[key] ?? ((...args) => did.push([key, ...args])), set: (all, key, value) => { all[key] = value; did.push([key, value]); return true } })
+  writeSaid(pen, 'Room to turn', { page: { w: 432, h: 768 }, scale: 1, on: 0.5, foot: 200 })
+  assert.deepEqual(did.filter(([key]) => key === 'globalAlpha').map(([, value]) => value), [1])
+  const at = (key) => did.findIndex(([name]) => name === key)
+  assert.ok(at('fill') < at('clip') && at('clip') < at('fillText'), 'the panel, then its words inside it')
+  assert.ok(did.find(([key]) => key === 'roundRect')[3] > 0)
+  did.length = 0; writeSaid(pen, 'Room to turn', { page: { w: 432, h: 768 }, scale: 1, on: 0, foot: 200 }); assert.equal(did.length, 0)
 })
