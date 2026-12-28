@@ -5,12 +5,13 @@ import { changedNotes, groundChanged, slateChanged, whatChanged } from '../web/a
 import { previewArtwork, previewShownLine } from '../web/app/imports/api/common/conversation-preview.mjs'
 import { keptReply } from '../web/app/imports/api/common/chat-words.mjs'
 import { besideWhat, hasBefore } from '../web/app/imports/ui/common/beforeAfter.mjs'
-import { canvasOfWrites, partMissed, whatOfWrites, whatSince } from '../web/app/server/exec/conversation.mjs'
+import { canvasOfWrites, lineWordsOf, partMissed, whatOfWrites, whatSince } from '../web/app/server/exec/conversation.mjs'
 import { paintGround, shownGround } from '../web/app/imports/ui/common/previewGround.mjs'
 import { slateWith } from '../web/app/imports/ui/components/presentations/previewPlay.mjs'
 import { partNames } from '../web/app/imports/api/common/part-names.mjs'
 import { nativeDrawingContext } from '../web/app/imports/api/common/native-graph-draft.mjs'
 import { pageFacts, readPages } from '../web/app/imports/api/common/design/pages.mjs'
+import { applyNewPlan } from '../web/app/server/common/apply-plan.mjs'
 import { cone, pop } from './fixtures/pops.mjs'
 
 const note = (id, more = {}, links = []) => ({ options: { id, text: id, xPos: 0, yPos: 0, width: 100, height: 60, backgroundColor: '#ffffff', ...more }, relationships: { associations: links } })
@@ -90,7 +91,7 @@ test('a new layout of a large slate is drawn too; past that the card says it is 
 
 test('the card says it once', () => {
   const draft = { labels: ['Moves or restyles 3 notes'], changes: [{ id: 'a', before: 'one', after: 'two' }], what: ['x'], canvas: { nodes: [], changed: [{}] } }
-  assert.deepEqual(besideWhat(draft), { labels: [], changes: [] })
+  assert.deepEqual(besideWhat(draft), { labels: [], changes: [], lineWords: [] })
   assert.equal(besideWhat({ ...draft, changes: [{ id: 'a', before: 'long '.repeat(30), after: 'two' }] }).changes.length, 1)
   assert.deepEqual(besideWhat({ labels: draft.labels, changes: draft.changes }).labels, draft.labels)
   assert.equal(previewShownLine(draft), 'It is on the slate to look at. Keep it, or tell me what to change.')
@@ -185,4 +186,37 @@ test('the waiting background is painted on the canvas and taken off again, with 
 test('a presentation played while a new background waits has it', () => {
   const played = slateWith({ options: { containerStyle: { backgroundColor: '#ffffff' } }, nodes: [] }, { nodes: [], links: [], background: { backgroundColor: '#12305a' } })
   assert.equal(played.options.containerStyle.backgroundColor, '#12305a')
+})
+
+const arrow = (from, to, more = {}) => ({ id: `${from}-${to}`, childId: to, lineColor: '#333333', showChildArrow: true, ...more })
+const services = () => ({ nodes: [note('proxy', {}, [arrow('proxy', 'web', { label: 'depends_on' }), arrow('proxy', 'api', { label: 'depends_on' })]), note('web', { xPos: 200 }, [arrow('web', 'api', { label: 'api:4000' })]), note('api', { xPos: 400 }, [arrow('api', 'db')]), note('db', { xPos: 600 })] })
+const relabel = (from, to, changes) => ({ kind: 'update_connections', from: { ids: [from] }, to: { ids: [to] }, changes })
+
+test('words that change on arrows are said, listed and drawn before Keep, also where notes change too', () => {
+  const board = services(), said = (operations) => whatOfWrites(board, writes(operations), 's')
+  const both = [update(['web'], { text: 'Shop' }), relabel('proxy', 'web', { label: 'visits' }), relabel('web', 'api', { label: 'orders' })]
+  assert.deepEqual(said(both), ['It says “Shop” instead of “web”.', 'The words on 2 arrows change.'])
+  assert.deepEqual(lineWordsOf(board, writes(both), 's').map(({ on, before, after }) => [on, before, after]), [['proxy → web', 'depends_on', 'visits'], ['web → api', 'api:4000', 'orders']])
+  assert.deepEqual(canvasOfWrites(board, writes(both), 's').lines.map(({ association }) => association.label), ['visits', 'orders'], 'and the slate shows them')
+  assert.deepEqual(said([relabel('api', 'db', { label: 'billing data' })]), ['The arrow from “api” to “db” says “billing data” now.'])
+  assert.deepEqual(said([relabel('proxy', 'web', { label: '' }), relabel('proxy', 'api', { label: '' }), relabel('web', 'api', { label: '' })]), ['The words come off 3 arrows.'])
+  assert.deepEqual(said([relabel('proxy', 'web', { label: 'visits' }), relabel('web', 'api', { lineColor: '#ff0000' })]), ['The arrow from “proxy” to “web” says “visits” now and the arrow from “web” to “api” looks different.'])
+  assert.deepEqual(said([relabel('api', 'db', { label: '' })]), [], 'no words taken off an arrow that has none')
+  assert.equal(canvasOfWrites(board, writes([relabel('api', 'db', { label: '' })]), 's'), null)
+  assert.deepEqual(said([update(['db'], { y: 90 })]), ['“db” moves.'], 'a line that only goes along with its note is not spoken of')
+})
+
+test('what is said of the lines is what Keep does, whatever the plan', () => {
+  const pairs = [['proxy', 'web'], ['proxy', 'api'], ['web', 'api'], ['api', 'db']], label = (nodes, [from, to]) => nodes.find((node) => node.options.id === from).relationships.associations.find((line) => line.childId === to)?.label ?? ''
+  for (let plan = 1; plan < 81; plan += 1) {
+    const board = services(), how = pairs.map((_, i) => Math.floor(plan / 3 ** i) % 3)
+    const operations = pairs.flatMap(([from, to], i) => (how[i] ? [relabel(from, to, { label: how[i] === 1 ? `word ${i}` : '' })] : []))
+    const kept = applyNewPlan(structuredClone(board), { message: 'Keep', operations }, { requireMatches: false }).slate.nodes
+    const changes = pairs.filter((pair) => label(kept, pair) !== label(board.nodes, pair)), what = whatOfWrites(board, writes(operations), 's').join(' ')
+    const listed = lineWordsOf(board, writes(operations), 's')
+    assert.deepEqual(listed.map(({ on, after }) => [on, after]), changes.map((pair) => [pair.join(' → '), label(kept, pair)]), JSON.stringify(how))
+    if (!changes.length) assert.equal(what, '')
+    else if (changes.length === 1) assert.ok(what.includes(`from “${changes[0][0]}” to “${changes[0][1]}”`), what)
+    else assert.ok(what.includes(`${changes.length} arrows`), what)
+  }
 })

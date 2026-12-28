@@ -869,7 +869,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     finally {inFlight.current=false;setBusy(null)}
   }
   // A preview as a voice session's agent hears it: what the screen shows under "Review the preview".
-  const spokenPreview = d => previewAnswer({heading:previewHeading(d),shown:previewShownLine(d),repaints:Boolean(d.repaints),labels:d.labels||[],changes:d.changes||[],removed:d.removed||[],
+  const spokenPreview = d => previewAnswer({heading:previewHeading(d),shown:previewShownLine(d),repaints:Boolean(d.repaints),labels:d.labels||[],changes:[...(d.changes||[]),...(d.lineWords||[]).map(({on,before,after})=>({before:`${on ? on+': ' : ''}${before}`,after}))],removed:d.removed||[],
     warnings:(d.warnings||[]).map(w=>WARNINGS[w.rule]?.(w.count,w)).filter(Boolean),
     extra:[...(d.run ? designWordNotes(d) : []),previewSaidLine(d),!d.said && (d.component || d.mode==='play') ? previewKeepSentence(d) : null,previewAsksForCards(d) ? 'Add your cards in the workshop after Keep.' : null].filter(Boolean)})
   // A starter fills the message with something that can be previewed as it stands. The part

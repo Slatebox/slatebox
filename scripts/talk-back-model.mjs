@@ -7,6 +7,7 @@ import { answered as others } from './chat-flow-model.mjs'
 
 const textOf = (content) => (typeof content === 'string' ? content : (content ?? []).map((part) => part.text ?? '').join('\n'))
 const STEPS = [['tb0', 'The planet is warming'], ['tb1', 'We burn coal, oil and gas'], ['tb2', 'That gas keeps the heat in'], ['tb3', 'Ice melts and seas rise'], ['tb4', 'What we can do']]
+const ARROWS = ['because', 'so', 'then', 'and now']
 const program = (shareId, message, operations, userMessage = '') => `const slate = await slatebox.slates.get({ shareId: ${JSON.stringify(shareId)} })
 return await slatebox.slates.applyOperations({ shareId: ${JSON.stringify(shareId)}, expectedRevision: slate.revision, userMessage: ${JSON.stringify(userMessage)}, plan: { message: ${JSON.stringify(message)}, operations: ${JSON.stringify(operations)} } })`
 
@@ -28,6 +29,7 @@ function layout(words) {
   if (/two rows/i.test(words)) STEPS.slice(1).forEach(([id], i) => ops.push(set(id, { x: 5000 + (i % 2) * 420, y: 5190 + Math.floor(i / 2) * 190 })))
   if (/heading/i.test(words)) ops.push(set('tb0', { width: 650, fontSize: 34 }))
   if (/second step/i.test(words)) ops.push(set('tb1', { fill: '#f6cf86' }))
+  if (/on each arrow/i.test(words)) STEPS.slice(1).forEach(([id], i) => ops.push({ kind: 'update_connections', from: { ids: [STEPS[i][0]] }, to: { ids: [id] }, changes: { label: ARROWS[i] } }))
   if (/dark blue/i.test(words)) ops.push({ kind: 'update_slate', changes: { background: { color: '#12305a' } } })
   return ops
 }

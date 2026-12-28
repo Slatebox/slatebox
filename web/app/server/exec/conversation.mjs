@@ -18,7 +18,7 @@ import { besideExisting, previewCanvasOf } from '../../imports/api/common/conver
 import { applyNewPlan } from '../common/apply-plan.mjs'
 import { stickyApply } from '../../imports/api/common/sticky-plan.mjs'
 import { drawingPlan, redrawPlan } from 'slateboxjs/draw'
-import { allChanged, changedNotes, groundChanged } from '../../imports/api/common/what-changed.mjs'
+import { allChanged, changedNotes, groundChanged, lineWords, sameLine } from '../../imports/api/common/what-changed.mjs'
 import { partNames } from '../../imports/api/common/part-names.mjs'
 import { namedParts } from '../../imports/api/common/native-graph-draft.mjs'
 import { placeArt } from '../../imports/api/common/design-art/plan.mjs'
@@ -172,9 +172,12 @@ export const whatOfWrites = (board, writes, shareId) => {
   return slate ? allChanged({ options: board?.options, nodes: board?.nodes ?? [] }, slate) : []
 }
 
+/** The words the writes change on lines that are there (what-changed.mjs lineWords), for the card's list. */
+export const lineWordsOf = (board, writes, shareId) => lineWords(board?.nodes, slateAfter(board, writes, shareId)?.nodes ?? board?.nodes)
+
 /** Whether the writes leave the slate as it is (a row put in the row it is in): nothing to look at, and nothing to keep. */
 function changesNothing(board, writes, shareId) {
-  const slate = slateAfter(board, writes, shareId), said = (nodes) => JSON.stringify((nodes ?? []).map(({ options, relationships }) => [options, relationships?.associations ?? []]))
+  const slate = slateAfter(board, writes, shareId), said = (nodes) => JSON.stringify((nodes ?? []).map(({ options, relationships }) => [options, (relationships?.associations ?? []).map((line) => ({ ...line, label: line.label || undefined }))]))
   return Boolean(slate) && said(slate.nodes) === said(board?.nodes) && JSON.stringify(slate.options ?? {}) === JSON.stringify(board?.options ?? {})
 }
 
@@ -251,13 +254,11 @@ function linesThatChange(board, slate, all) {
   const place = (o) => JSON.stringify([o.xPos, o.yPos, o.width, o.height, o.rotate?.rotationAngle ?? 0])
   const moves = new Set(all.filter(({ was, now }) => !now || place(was) !== place(now)).map(({ was }) => was.id))
   const after = new Map(slate.nodes.map((node) => [node.options?.id, node]))
-  // (a plan writes the line's own note into it, and nothing more, where it was not said)
-  const same = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].every((key) => key === 'parentId' || JSON.stringify(a[key] ?? null) === JSON.stringify(b[key] ?? null))
   return (board?.nodes || []).flatMap((node) => {
     const parentId = node.options?.id, next = after.get(parentId)?.relationships?.associations || []
     return (node.relationships?.associations || []).flatMap((was) => {
       const now = next.find((one) => (was.id == null ? one.childId === was.childId : one.id === was.id)) ?? null
-      if (now && !moves.has(parentId) && !moves.has(was.childId) && same(now, was)) return []
+      if (now && !moves.has(parentId) && !moves.has(was.childId) && sameLine(now, was)) return []
       return [{ parentId, id: was.id ?? null, childId: was.childId, association: now && after.has(now.childId) ? now : null }]
     })
   })
@@ -342,7 +343,7 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
     const result = await registry.run(principal, 'slates.applyOperations', { ...input, mode: 'preview' })
     const writes = [{ n: 1, method: 'slates.applyOperations', input, body: result.body }]
     return {
-      id, mode: 'draw', format: 'drawing', provider: 'direct', ...(labels ? { labels, links: 0, changes: [], removed: [] } : describeWrites(board, writes)), what: whatOfWrites(board, writes, shareId),
+      id, mode: 'draw', format: 'drawing', provider: 'direct', ...(labels ? { labels, links: 0, changes: [], removed: [] } : describeWrites(board, writes)), what: whatOfWrites(board, writes, shareId), lineWords: lineWordsOf(board, writes, shareId),
       canvas: canvasOfWrites(board, writes, shareId, { art }),
       warnings: await warningsFor(principal, writes, null, shareId, board),
       calls: [{ n: 1, method: 'slates.applyOperations', mode: 'preview', ok: true, status: result.status }],
@@ -510,6 +511,7 @@ export function createCanvasConversation({ registry, gate, service, manifest, to
       changes,
       removed,
       what: was ? whatSince(board, was, writes, shareId) : whatOfWrites(board, writes, shareId),
+      lineWords: lineWordsOf(board, writes, shareId),
       ...(tell && { tell }),
       canvas,
       ...(!canvas && writes.length > 0 && changesNothing(board, writes, shareId) && { nothing: true }),

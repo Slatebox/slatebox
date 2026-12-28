@@ -599,3 +599,14 @@ test("a board's own change that waited is brought back after Discard, as it was,
   await settle(() => saved.length === 1)
   assert.match(JSON.stringify(saved[0]), /Print the posters/)
 })
+
+test('the card lists the words that change on arrows beside the notes it rewrites', async () => {
+  const { PreviewChanges } = await import('../web/app/imports/ui/components/PreviewCard.jsx')
+  const host = document.createElement('div'), root = createRoot(host), lineWords = [{ id: 'l1', on: 'api → db', before: 'DATABASE_URL', after: 'billing data' }, { id: 'l2', on: 'web → api', before: 'api:4000', after: '' }]
+  await act(async () => root.render(React.createElement(PreviewChanges, { draft: { labels: ['Changes 2 lines'], changes: [], what: ['The words on 2 arrows change.'], lineWords } })))
+  const list = host.querySelector('[aria-label="Words this changes on lines"]')
+  assert.deepEqual([...list.querySelectorAll('li')].map((li) => li.textContent), ['api → db: DATABASE_URL → billing data', 'web → api: api:4000 → no words'])
+  await act(async () => root.render(React.createElement(PreviewChanges, { draft: { labels: [], changes: [], what: ['The arrow from “api” to “db” says “billing data” now.'], lineWords: lineWords.slice(0, 1) } })))
+  assert.equal(host.querySelectorAll('li').length, 0, 'said once')
+  await act(async () => root.unmount())
+})

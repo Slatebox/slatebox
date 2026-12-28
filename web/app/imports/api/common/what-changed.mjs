@@ -142,5 +142,33 @@ export function slateChanged(before, after) {
   if (!out.length && ['description', 'mindMapMode', 'autoResizeNodesBasedOnText'].some((key) => changed(key, was, now))) out.push('The slate’s settings change.')
   return out
 }
-/** Both: the slate's own changes and what happens to its notes, three lines at most. before, after: whole slates. */
-export const allChanged = (before, after) => [...slateChanged(before, after), ...whatChanged(before?.nodes, after?.nodes)].slice(0, 3)
+const lineSaid = (line) => String(line?.label ?? '').replace(/\s+/g, ' ').trim()
+/** Whether two lines look and read alike. (A plan writes the line's own note into it, and nothing more, where it was not said.) */
+export const sameLine = (a, b) => [...new Set([...Object.keys(a), ...Object.keys(b)])].every((key) => key === 'parentId' || (key === 'label' && !lineSaid(a) && !lineSaid(b)) || json(a[key] ?? null) === json(b[key] ?? null))
+/** The lines that were there: [{ from, to: what their notes say, was, now, or null when it goes though its notes stay }]. before, after: the slate's notes. */
+function linesOf(before, after) {
+  const next = new Map((after ?? []).map((node) => [node?.options?.id, node])), old = new Map((before ?? []).map((node) => [node?.options?.id, node.options]))
+  return (before ?? []).flatMap((node) => {
+    const id = node?.options?.id, later = next.get(id)?.relationships?.associations ?? []
+    if (!next.has(id)) return []
+    return (node.relationships?.associations ?? []).filter(({ childId }) => next.has(childId))
+      .map((was) => ({ from: wordsOf(node.options), to: wordsOf(old.get(was.childId)), id: was.id ?? `${id} ${was.childId}`, was, now: later.find((one) => (was.id == null ? one.childId === was.childId : one.id === was.id)) ?? null }))
+  })
+}
+/** The words that change on lines, each as it was and as it will be, for the card's list: [{ id, on: “api → db”, before, after }]. */
+export const lineWords = (before, after) => linesOf(before, after).filter(({ was, now }) => now && lineSaid(was) !== lineSaid(now))
+  .map(({ id, from, to, was, now }) => ({ id, on: from && to ? `${cut(from, 24)} → ${cut(to, 24)}` : '', before: lineSaid(was), after: lineSaid(now) }))
+/** What happens to the lines that were there, in one line; '' when nothing does. */
+export function linesChanged(before, after) {
+  const all = linesOf(before, after), words = all.filter(({ was, now }) => now && lineSaid(was) !== lineSaid(now)), gone = all.filter(({ now }) => !now)
+  const look = all.filter((one) => one.now && !words.includes(one) && !sameLine(one.was, one.now)), touched = [...words, ...gone, ...look]
+  if (!touched.length) return ''
+  const word = touched.every(({ was, now }) => (now ?? was).showChildArrow || (now ?? was).showParentArrow) ? 'arrow' : 'line'
+  const which = (list) => (list.length > 1 ? `${list.length} ${word}s` : list[0].from && list[0].to ? `the ${word} from “${cut(list[0].from, 24)}” to “${cut(list[0].to, 24)}”` : `one ${word}`)
+  const [one] = words, bare = words.length > 0 && words.every(({ now }) => !lineSaid(now))
+  const said = [words.length && (words.length === 1 && !bare ? `${which(words)} says “${cut(lineSaid(one.now), 40)}” now` : bare ? `the words come off ${which(words)}` : `the words on ${which(words)} change`),
+    gone.length && `${which(gone)} ${gone.length === 1 ? 'is' : 'are'} taken out`, look.length && `${which(look)} ${look.length === 1 ? 'looks' : 'look'} different`].filter(Boolean)
+  return `${Cap(and(said))}.`
+}
+/** All of it: the slate's own changes and what happens to its notes, three lines at most, and one for its lines. before, after: whole slates. */
+export const allChanged = (before, after) => [...[...slateChanged(before, after), ...whatChanged(before?.nodes, after?.nodes)].slice(0, 3), linesChanged(before?.nodes, after?.nodes)].filter(Boolean)

@@ -212,6 +212,36 @@ for (const [view, use] of Object.entries(VIEWS)) test.describe(view, () => {
     done()
   })
 
+  test('words on arrows: said, listed and seen before Keep, and what is kept is what was shown', async ({ page }) => {
+    const { step, done } = walker(page, `arrows-${view}`), WORDS = ['and now', 'because', 'so', 'then']
+    /** The words on lines that a person sees, and the ones the slate itself holds. */
+    const onLines = () => page.evaluate((all) => [...document.querySelectorAll('svg text')].filter((el) => el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== 'hidden').map((el) => el.textContent.trim()).filter((text) => all.includes(text)).sort(), WORDS)
+    const held = () => page.evaluate(() => JSON.parse(window.slate.exportJSON()).nodes.filter(({ options }) => /^tb/.test(options.id)).flatMap(({ relationships }) => (relationships?.associations ?? []).map(({ label }) => label ?? '')).filter(Boolean).sort())
+    await begin(page, 'member')
+    await presented(page, step)
+    await step('one or two words on each arrow: the card says and lists all four, the slate shows them', async () => {
+      await say(page, 'on each arrow one or two plain words, and a bigger heading')
+      await expect(card(page).locator('[data-what-changed]')).toContainText('The words on 4 arrows change', { timeout: 90000 })
+      await expect(card(page).locator('[aria-label="Words this changes on lines"] li')).toHaveCount(4)
+      await expect.poll(onLines, { timeout: 10000 }).toEqual(WORDS)
+      expect(await held(), 'nothing is on the slate yet').toEqual([])
+      await open(page)
+    })
+    await step('Before has none of them', async () => {
+      await keys(page).locator('[data-look="before"]').click()
+      await expect.poll(onLines).toEqual([])
+      await keys(page).locator('[data-look="after"]').click()
+      await expect.poll(onLines).toEqual(WORDS)
+    })
+    await step('kept: the same words are on the slate, once each', async () => {
+      await say(page, 'keep it')
+      await expect(keys(page)).toHaveCount(0, { timeout: 60000 })
+      await expect.poll(held, { timeout: 60000 }).toEqual(WORDS)
+      await expect.poll(onLines).toEqual(WORDS)
+    })
+    done()
+  })
+
   test('a new background is seen before it is kept, a yes does what was offered, and it waits through a reload, a Discard taken back and a lost line', async ({ page }) => {
     const { step, done } = walker(page, `ground-${view}`)
     const DARK = 'rgb(18, 48, 90)'

@@ -54,11 +54,15 @@ export function Answers({ label = 'Suggested answers', inSight = false, items })
 
 /** What a preview does that cannot be seen by looking at the slate: words it changes, notes it takes away. */
 export function PreviewChanges({ draft }) {
-  const { changes } = besideWhat(draft)
+  const { changes, lineWords } = besideWhat(draft)
   return <>
     {changes.length > 0 && <Box component="section" aria-label="Notes this rewrites" sx={{ mt: .5 }}>
       <Typography variant="body2">Rewrites {changes.length === 1 ? '1 note' : changes.length + ' notes'}:</Typography>
       <ul>{changes.map(c => <li key={c.id}><s>{c.before}</s> → {c.after}</li>)}</ul>
+    </Box>}
+    {lineWords.length > 0 && <Box component="section" aria-label="Words this changes on lines" sx={{ mt: .5 }}>
+      <Typography variant="body2">Changes the words on {lineWords.length === 1 ? '1 line' : lineWords.length + ' lines'}:</Typography>
+      <ul>{lineWords.map(({ id, on, before, after }) => <li key={id}>{on && `${on}: `}{before && <s>{before}</s>}{before ? ' → ' : ''}{after || 'no words'}</li>)}</ul>
     </Box>}
     {draft.removed?.length > 0 && <Box component="section" aria-label="Notes this removes" sx={{ mt: .5 }}>
       <Typography variant="body2">Removes {draft.removed.length === 1 ? '1 note' : draft.removed.length + ' notes'}:</Typography>
