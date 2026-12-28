@@ -109,6 +109,26 @@ test('an answer in the start talk that fails gives the file back with the words'
   await page.done()
 })
 
+test('the start talk writes nothing more once its person signs out, also when an answer comes after', async () => {
+  const { forgetWordsHere, wordsBack } = await import('../web/app/imports/api/common/clear-browser-storage.mjs'), kept = () => localStorage.getItem('slatebox.startTalk.share2')
+  localStorage.removeItem('slatebox.startTalk.share2')
+  let answer
+  answers['start.interview.turn'] = () => new Promise((resolve) => { answer = () => resolve({ reply: 'Who is the letter for?' }) })
+  const out = {}, Talk = () => { out.talk = useStartTalk({ shareId: 'share2', brief: '', onBuilt() {}, typing: false }); return null }
+  const page = await mount(h(Talk))
+  let sent
+  await act(async () => { sent = out.talk.send('the letter to Mrs. Hill') })
+  assert.match(kept(), /Mrs\. Hill/, 'kept while they are here')
+  // Sign out clears the browser while the page still stands and the answer is on its way
+  forgetWordsHere({ local: localStorage, session: sessionStorage, userId: 'ada', everyone: true })
+  assert.equal(kept(), null)
+  await act(async () => { answer(); await sent })
+  assert.equal(out.talk.turns.at(-1).content, 'Who is the letter for?', 'the answer did come')
+  assert.equal(kept(), null, 'and none of it is written for whoever sits here next')
+  await page.done()
+  wordsBack('ada')
+})
+
 /** The box under "What should we make?" with a file, as /new has it. */
 const Make = ({ got, items = [], made = [], over = false }) => {
   const input = useRef(null), [text, setText] = useState('a newsletter')

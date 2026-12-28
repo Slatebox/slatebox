@@ -80,6 +80,9 @@ test('a tab that slept through it clears its own when it wakes, or is loaded aga
   talks('ben', asleep); browser.asleep.add(asleep)
   await here.out.signOut(); await settle()
   assert.equal(left('ben', asleep).length, 1)
+  // nobody told it, and still it writes nothing more of theirs: the mark in the browser says they left
+  assert.equal(inTab(asleep, () => asleep.words.mayKeepWords('ben')), false)
+  assert.equal(inTab(asleep, () => asleep.words.mayKeepWords('ada')), true)
   await open(null, { keeps: asleep.session })
   assert.deepEqual(left('ben', asleep), [])
   // (brought back from the browser's memory, with somebody else here by now)
@@ -123,7 +126,9 @@ test('what an earlier release kept under nobody\'s name goes as a page opens, an
 
 test('whose words a page may keep: nobody\'s never, a member\'s only as theirs, a guest\'s go along to the account they get', async () => {
   fresh()
-  const tab = await open(guest), { ownerOf, wordsBelong } = tab.words
+  const tab = await open(guest), { mayKeepWords, ownerOf, wordsBelong } = tab.words
+  for (const nobody of [null, undefined, '']) assert.equal(mayKeepWords(nobody), false)
+  assert.equal(mayKeepWords('g1'), true)
   let whose = ownerOf('g1')
   assert.deepEqual([wordsBelong(whose, 'g1'), wordsBelong(whose, null)], ['g1', null])
   tab.user = ben; session('ben'); for (const run of tab.runs) run()
