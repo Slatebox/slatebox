@@ -229,17 +229,33 @@ function downloadMatch(format, asked) {
 
 // A video of the presentation: "make a TikTok of this", "turn this into a video for YouTube", "download as MP4", "can I get a reel of
 // this presentation". A video of anything else ("a video about cats"), or one to show on the slate, is not this row's.
-const FILM = String.raw`(?:(?:short|vertical|tall|square|wide|landscape|portrait|quick)\s+)*(?:(?:tik\s*tok|youtube|you\s+tube|instagram|insta|facebook|linkedin)\s+)?(?:videos?|mp4s?|movie|film|reels?|shorts?|tik\s*toks?)(?:\s+(?:file|clip|version))?`
-const FOR_PLACE = String.raw`(?:\s+(?:for|to\s+(?:post|share|put)\s+(?:on|to))\s+(?:my\s+|our\s+)?(?:tik\s*tok|you\s*tube(?:\s+shorts)?|instagram|insta|facebook|linkedin|x|twitter|reels|shorts|social(?:\s+media)?))?`
+// "Short" by itself is a wish for a shorter slate ("make a short version of this"), so it counts only beside a word for a video.
+const PLACE = String.raw`(?:tik\s*tok|you\s*tube(?:\s+shorts)?|instagram|insta|facebook|linkedin|x|twitter|reels|shorts|social(?:\s+media)?)`
+const FILM = String.raw`(?:(?:short|vertical|tall|square|wide|landscape|portrait|quick)\s+)*(?:(?:(?:tik\s*tok|you\s*tube|instagram|insta|facebook|linkedin)\s+)?(?:videos?|mp4s?|movie|film|reels?|tik\s*toks?)(?:\s+(?:file|clip|version))?|you\s*tube\s+shorts?|shorts)`
+const FOR_PLACE = String.raw`(?:\s+(?:for|to\s+(?:post|share|put)\s+(?:on|to))\s+(?:my\s+|our\s+)?${PLACE})?`
+// The same in German and Spanish: "mach ein Video daraus", "als MP4 exportieren", "haz un video de esto", "descargar en MP4"
+const said = (body) => new RegExp(`^${body}$`, 'i')
+const DE_THIS = String.raw`(?:(?:diese[srnm]?|de[rnm]|die|das|meine[srnm]?|unsere[srnm]?)\s+(?:slate|board|tafel|diagramm|pr(?:ä|ae)sentation|folien)|das|dies|es)`
+const DE_FILM = String.raw`(?:(?:kurze[sn]?|quadratische[sn]?|vertikale[sn]?|senkrechte[sn]?|schnelle[sn]?)\s+)*(?:(?:tik\s*tok|youtube|instagram|insta)[\s-]+)?(?:videos?|mp4s?|film|reels?|shorts|tik\s*toks?)(?:-?datei)?`
+const DE_FROM = String.raw`(?:\s+(?:daraus|davon|hieraus|hiervon|(?:von|aus)\s+${DE_THIS}))?`
+const DE_FOR = String.raw`(?:\s+f(?:ü|ue)r\s+${PLACE})?`
+const DE_WHAT = String.raw`(?:(?:${DE_THIS}|daraus|davon|hieraus|hiervon)\s+)?(?:(?:als|in)\s+)?(?:(?:eine?n?|das|den)\s+)?${DE_FILM}${DE_FOR}${DE_FROM}${DE_FOR}`
+const ES_THIS = String.raw`(?:(?:est[ea]|el|la|mi|nuestr[oa])\s+(?:slate|pizarra|tablero|diagrama|presentaci[oó]n)|esto|ello)`
+const ES_FILM = String.raw`(?:v[ií]deos?|mp4|pel[ií]cula|reels?|shorts|tik\s*toks?)(?:\s+(?:cort[oa]|vertical|cuadrad[oa]|horizontal|r[aá]pid[oa]|(?:de|para)\s+${PLACE}))*`
+const ES_WHAT = String.raw`(?:(?:de\s+)?${ES_THIS}\s+)?(?:(?:en|como|a)\s+)?(?:(?:una?|el|la)\s+)?${ES_FILM}(?:\s+(?:de|con|a\s+partir\s+de)\s+${ES_THIS})?(?:\s+para\s+${PLACE})?`
 const VIDEO = [
-  re(String.raw`(?:make|create|generate|give\s+me|get|export|download|save|i\s+(?:want|need)|(?:can|could|may)\s+i\s+(?:get|have))\s+(?:me\s+)?(?:an?\s+|the\s+)?${FILM}\s+(?:of|from|out\s+of|with)\s+${board}${FOR_PLACE}`),
+  re(String.raw`(?:make|create|generate|give\s+me|get|export|download|save|i\s+(?:want|need)|(?:can|could|may)\s+i\s+(?:get|have))\s+(?:me\s+)?(?:an?\s+|the\s+)?${FILM}${FOR_PLACE}\s+(?:of|from|out\s+of|with)\s+${board}${FOR_PLACE}`),
   re(String.raw`(?:turn|convert|make|export|download|save|get|i\s+(?:want|need))\s+(?:${board}\s+)?(?:into|to|as|in)\s+(?:an?\s+)?${FILM}${FOR_PLACE}`),
-  re(String.raw`(?:make|export|download)\s+(?:an?\s+)?(?:mp4|tik\s*tok|reel)s?`),
+  // nothing said of what it shows: this slate ("make a video", "export video", "can I download the video", "make a video for TikTok")
+  re(String.raw`(?:(?:(?:can|could|may)\s+i|how\s+(?:do|can)\s+i)\s+)?(?:make|create|generate|export|download|save)\s+(?:me\s+)?(?:an?\s+|the\s+|my\s+)?${FILM}${FOR_PLACE}`),
+  said(String.raw`(?:bitte\s+)?(?:mache?|erstelle?|erzeuge|generiere|exportiere?|speichere?|lade?|verwandle|wandle|gib)\s+(?:(?:mir|uns|bitte)\s+)*${DE_WHAT}(?:\s+(?:herunter|runter|um|bitte))*`),
+  said(String.raw`(?:(?:kannst|k(?:ö|oe)nntest)\s+du\s+|(?:kann|m(?:ö|oe)chte|will)\s+ich\s+|ich\s+(?:m(?:ö|oe)chte|will|w(?:ü|ue)rde\s+gerne?)\s+|wie\s+kann\s+ich\s+)?(?:(?:mir|uns|bitte)\s+)*${DE_WHAT}\s+(?:machen|erstellen|erzeugen|exportieren|speichern|herunterladen|runterladen|umwandeln|verwandeln)`),
+  said(String.raw`(?:por\s+favor,?\s+)?(?:(?:puedes|podr[ií]as|puedo|quiero|quisiera|c[oó]mo\s+puedo)\s+)?(?:haz(?:me)?|hacer(?:me)?|cr[eé]a(?:r|me)?|genera(?:r|me)?|exp[oó]rta(?:r|lo|la)?|desc[aá]rga(?:r|lo|la)?|gu[aá]rda(?:r|lo|la)?|convi[eé]rte(?:lo|la)?|convertir(?:lo|la)?|dame)\s+${ES_WHAT}(?:,?\s+por\s+favor)?`),
 ]
 /** The shape the words ask for, or null: tall where a phone is held upright, square, else the usual wide one. */
 export function videoShape(words) {
-  if (/\b(?:tik\s*toks?|reels?|shorts?|vertical|tall|portrait)\b/i.test(words)) return 'tall'
-  return /\bsquare\b/i.test(words) ? 'square' : 'wide'
+  if (/\b(?:tik\s*toks?|reels?|shorts|you\s*tube\s+short|vertical|tall|portrait|vertikale[sn]?|senkrechte[sn]?)\b/i.test(words)) return 'tall'
+  return /\b(?:square|quadratische[sn]?|cuadrad[oa])\b/i.test(words) ? 'square' : 'wide'
 }
 export const VIDEO_REASON = 'The video is made in the person\'s own browser, picture by picture, so nothing is uploaded and it costs nothing.'
 
@@ -279,7 +295,7 @@ export const EXPORT_ROWS = Object.freeze([
     mcpTool: null,
     reply: () => EXPORT_WORDS.video,
     match(message) {
-      const text = clean(message)
+      const text = clean(message).replace(/^¿/, '')
       return short(text) && firstMatch(VIDEO, text) ? { args: { shape: videoShape(text) } } : null
     },
   }),
