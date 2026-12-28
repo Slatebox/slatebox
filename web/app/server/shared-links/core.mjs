@@ -538,6 +538,11 @@ export function createSharedLinks({
     return over
   }
 
+  /** Slates that go with a class its teacher ended (roster/service.mjs endLinksOf), in the trash or not: their links stop, whoever made them. */
+  async function endOn(slateIds) {
+    for (const link of await links.find({ slateId: { $in: slateIds }, on: true }).toArray()) await close(link)
+  }
+
   /** An account removed: its name and id go from links on slates that stay (another person's, or handed over). */
   async function accountRemoved(userId) {
     await links.updateMany({ 'madeBy.userId': userId }, { $set: { 'madeBy.userId': null, 'madeBy.name': null } })
@@ -567,5 +572,5 @@ export function createSharedLinks({
     for (const row of left) await dropVersion(row._id)
   }
 
-  return { on, mayShare, refusal, plan, ask, share, open, linkOf, versionOf, pageVersionOf, notMade, playing, copyOf, isEnded: ended, planOff, turnOff, idFor, mine, opened, mayPutPictures, putPictures, slatesRemoved, endHeld, accountRemoved, sweep, versionId }
+  return { on, mayShare, refusal, plan, ask, share, open, linkOf, versionOf, pageVersionOf, notMade, playing, copyOf, isEnded: ended, planOff, turnOff, idFor, mine, opened, mayPutPictures, putPictures, slatesRemoved, endHeld, endOn, accountRemoved, sweep, versionId }
 }

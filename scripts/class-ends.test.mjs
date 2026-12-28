@@ -15,6 +15,8 @@ import { readOneRosterZip } from '../web/app/server/roster/oneroster-csv.mjs'
 import { NEVER_STORED, RosterError } from '../web/app/server/roster/model.mjs'
 import { createProjectAccess } from '../web/app/server/projects/project-access.mjs'
 import { createStaffReach } from '../web/app/server/roster/staff-reach.mjs'
+import { mongoUnavailable } from './rooms-mongo.mjs'
+import { makeLinksWorld, makeSlate, person } from './shared-links-world.mjs'
 import { byName, memoryCollection } from './fixtures/roster/memory-store.mjs'
 import { sampleZip, csv, USERS_11, ENROLLMENTS, CLASSES } from './fixtures/roster/oneroster-sample.mjs'
 
@@ -417,13 +419,16 @@ test('T17 two students save at once while the class ends, every step waiting a r
 // ---------- a course in the class's project, its ending in every part ----------
 
 /** A class with a course: a lesson and a map of the teacher's, a colleague's lab, one step a student wrote on, a student's own, and slates that are no step. */
-async function withCourse() {
+async function withCourse(stores = {}) {
   const w = await setup()
+  Object.assign(w.stores, stores)
   w.rooms = []
   w.io.endRoomsOn = async (ids) => { w.rooms.push([...ids].sort()) }
   w.marked = []
   w.io.keepClassMark = async (id) => { w.marked.push([id, Boolean((await w.stores.projects.findOne({ _id: w.made.projectId }))?.roster)]) }
-  w.stores.slateTrash = memoryCollection()
+  w.linksEnded = []
+  w.io.endLinksOn = async (ids) => { w.linksEnded.push([...ids].sort()) }
+  w.stores.slateTrash ??= memoryCollection()
   w.svc = createRosterService({ stores: { collection: byName(), ...w.stores, ...w.more }, io: w.io })
   const real = realProjects(w)
   const row = await w.stores.classes.findOne({ _id: w.made.classId })
@@ -757,6 +762,55 @@ test('the live rooms on a class\'s slates end with it, before any of its slates 
   const rooms = readFileSync(new URL('../web/app/server/rooms/meteor.js', import.meta.url), 'utf8')
   assert.match(rooms, /export async function endRoomsOn\(slateIds\)[\s\S]{0,200}slateId: \{ \$in: slateIds \}, live: true/)
   assert.match(readFileSync(new URL('../web/app/server/roster/meteor.js', import.meta.url), 'utf8'), /endRoomsOn: async \(slateIds\) => \(await import\('\.\.\/rooms\/meteor'\)\)\.endRoomsOn\(slateIds\)/)
+})
+
+// (server/shared-links/core.mjs endOn, over a real database: scripts/shared-links-world.mjs)
+test('the shared links of the slates that go with a class stop as it ends; the teacher\'s own slates, a course\'s steps and a copy keep theirs', { skip: mongoUnavailable() }, async (t) => {
+  const world = await makeLinksWorld(t, { slates: [], people: [{ _id: 'teacher' }, { _id: 'sam' }] })
+  const server = await world.server()
+  const slates = world.db.collection('slates'), slateTrash = world.db.collection('slateTrash')
+  const course = await withCourse({ slates, slateTrash })
+  const { w, row } = course
+  w.io.endLinksOn = (ids) => server.links.endOn(ids)
+  // a slate copied from the class into the teacher's own slates, before it ended, and one of theirs in its trash
+  await slates.insertOne({ ...(await slates.findOne({ _id: 'worked' })), _id: 'copied', shareId: 's-copied', projectId: null, copiedFrom: 'worked' })
+  await slateTrash.insertOne({ _id: 'binned', userId: 'sam', orgId: row.orgId, projectId: 'groups', slate: { _id: 'binned', projectId: 'groups' } })
+  const linkOn = async (slateId, ownerId) => {
+    const slate = await slates.findOne({ _id: slateId })
+    const { nodes, options } = makeSlate({ _id: slateId })
+    if (slate) await slates.updateOne({ _id: slateId }, { $set: { nodes, options, created: 900, lastSaved: 1000 } })
+    const link = await server.links.share(person(ownerId), await slates.findOne({ _id: slateId }))
+    return `/s/${link._id}`
+  }
+  const links = {}
+  for (const [id, owner] of [['worked', 'teacher'], ['talk', 'teacher'], ['sams', 'sam'], ['plan', 'teacher'], ['lesson', 'teacher'], ['lab', 'sam'], ['copied', 'teacher']]) links[id] = await linkOn(id, owner)
+  // (shared, then thrown away)
+  await slateTrash.deleteOne({ _id: 'binned' })
+  await slates.insertOne({ _id: 'binned', shareId: 's-binned', userId: 'sam', orgId: row.orgId, projectId: 'groups', revision: 1 })
+  links.binned = await linkOn('binned', 'sam')
+  const binned = await slates.findOne({ _id: 'binned' })
+  await slates.deleteOne({ _id: 'binned' })
+  await slateTrash.insertOne({ _id: 'binned', shareId: 's-binned', userId: 'sam', orgId: row.orgId, projectId: 'groups', slate: binned })
+  const opens = async () => Object.fromEntries(await Promise.all(Object.entries(links).map(async ([id, path]) => [id, (await server.get(path)).status])))
+  const { binned: _hidden, ...before } = await opens()
+  assert.deepEqual(before, { worked: 200, talk: 200, sams: 200, plan: 200, lesson: 200, lab: 200, copied: 200 })
+  await end(w)
+  assert.deepEqual(await opens(), { worked: 410, talk: 410, sams: 410, binned: 410, plan: 200, lesson: 200, lab: 200, copied: 200 })
+  for (const id of ['worked', 'talk', 'sams', 'binned']) assert.equal((await server.get(`${links[id]}/diagram.png`)).status, 410, `${id}: its picture`)
+})
+
+test('a class with no course, and an end that stops before the links: asked again, they stop', async () => {
+  const { w, row } = await withCourse()
+  await w.stores.projects.updateOne({ _id: row.projectId }, { $unset: { course: '' } })
+  let stops = 1
+  const kept = w.io.endLinksOn
+  w.io.endLinksOn = async (ids) => { if (stops) { stops -= 1; throw new Error('the server stopped') } return kept(ids) }
+  await assert.rejects(end(w), /the server stopped/)
+  assert.ok((await w.stores.classes.findOne({ _id: row._id })).ending, 'it is not said to be over')
+  await w.svc.endClass({ kind: 'person', userId: 'teacher' }, { classId: row._id })
+  assert.deepEqual(w.linksEnded, [['copy', 'hers', 'lab', 'sams', 'talk', 'thrown', 'worked']], 'the teacher\'s lesson, map and plan stay theirs')
+  assert.equal((await w.stores.classes.findOne({ _id: row._id })).ending, undefined)
+  assert.match(readFileSync(new URL('../web/app/server/roster/meteor.js', import.meta.url), 'utf8'), /endLinksOn: \(slateIds\) => sharedLinks\.endOn\(slateIds\)/)
 })
 
 test('a name added to a class that is ending or has ended is refused in plain words, and nothing of it stays', async () => {

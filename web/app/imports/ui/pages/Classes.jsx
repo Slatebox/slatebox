@@ -353,7 +353,7 @@ function EndClassDialog({ cls, onClose, onDone }) {
       <DialogContent data-end-class={cls.classId}>
         {problem && <Alert severity="warning" sx={{ mb: 2 }}>{problem}</Alert>}
         {!said && !problem && <CircularProgress size={20} />}
-        {lines && [lines.now, lines.links, lines.later, lines.own, lines.course, lines.steps, lines.others, lines.slates, lines.last].filter(Boolean).map((line) => <Typography key={line} variant="body2" sx={{ mb: 1 }}>{line}</Typography>)}
+        {lines && [lines.now, lines.links, lines.shared, lines.later, lines.own, lines.course, lines.steps, lines.others, lines.slates, lines.last].filter(Boolean).map((line) => <Typography key={line} variant="body2" sx={{ mb: 1 }}>{line}</Typography>)}
         {said && endClassAll(said).map((list) => <ShowAll key={list.what} {...list} />)}
         {said && <TextField label="Type the class's name to end it" helperText={said.name} value={typed} onChange={(e) => setTyped(e.target.value)} fullWidth size="small" sx={{ mt: 1 }} disabled={busy} inputProps={plainInputAttrs} />}
       </DialogContent>

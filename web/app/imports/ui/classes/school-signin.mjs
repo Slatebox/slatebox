@@ -150,6 +150,7 @@ export function endClassLines({ students = 0, ownAccounts = [], slates = { count
     later: students > 0 ? `In 30 days: ${one ? 'their account and work are' : 'their accounts and work are'} deleted, and so are the certificates and badges they earned. ${WORK_GOES_FOR_ALL}` : 'In 30 days: the class is deleted.',
     // (with a course they are the course's, and go on)
     links: course ? null : 'The link that shares the class\'s project, and invitations nobody has accepted yet, stop working now.',
+    shared: 'Links that show a slate to anyone stop working now on the slates that go with the class. Slates that stay yours keep theirs.',
     own: ownAccounts.length ? `${listed(ownAccounts)} ${ownAccounts.length === 1 ? 'keeps their own account and slates' : 'keep their own accounts and slates'}.` : null,
     slates: count > 0
       ? `${count === 1 ? 'One of your slates goes' : `${count} of your slates go`} with the class then, because a student wrote on ${count === 1 ? 'it' : 'them'} or may have: ${someOf(names)}. If you delete the team before then, ${count === 1 ? 'it goes' : 'they go'} at once. Your other slates in it move to My slates.`

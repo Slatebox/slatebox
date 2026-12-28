@@ -3039,6 +3039,19 @@ export function createRosterService({ stores: allStores, io: server }) {
     return (await slates.find({ projectId: { $in: tree } }, { projection: { _id: 1 } }).toArray()).map((one) => one._id)
   }
   /**
+   * The shared links of the slates that go with an ended class stop, whoever made them, those of slates in the trash too: a
+   * link opens by the slate's id, whatever project it is in. The teacher's own slates that stay theirs keep their links, and
+   * so does a copy that is elsewhere. row: the class once those have left its project (keepTeachersWork).
+   */
+  async function endLinksOf(row) {
+    if (!io.endLinksOn || !slates || !row.projectId) return
+    const goes = ({ _id, userId }) => userId !== row.teacherUserId || (row.endedWith || []).includes(_id)
+    const tree = [row.projectId, ...(await projects.find({ rootId: row.projectId }, { projection: { _id: 1 } }).toArray()).map((one) => one._id)]
+    const ids = []
+    for (const stored of [slates, slateTrash]) if (stored) ids.push(...(await stored.find({ projectId: { $in: tree } }, { projection: { _id: 1, userId: 1 } }).toArray()).filter(goes).map((one) => one._id))
+    if (ids.length) await io.endLinksOn(ids)
+  }
+  /**
    * A teacher ends a class they typed: everyone in it is out at once, as each would be by hand (takeStudentOut), and the
    * class is closed. Its 30 days start now (retention.mjs goneSince). Nothing opens it again: it does not say it went out
    * with its list (outWithList), so a list that goes on after all leaves it closed (bringBack). Marked first (ending): one
@@ -3070,7 +3083,9 @@ export function createRosterService({ stores: allStores, io: server }) {
     // finishes it by itself)
     if (!row.archivedAt) await closeClass(connection, row, when)
     await classes.updateOne({ _id: row._id }, { $unset: { ...NO_CODE, hadPlace: '' } })
-    const { projectId } = await keepTeachersWork(row)
+    const rest = await keepTeachersWork(row)
+    const { projectId } = rest
+    await endLinksOf(rest)
     const theirs = { connectionId: connection._id, externalId: { $in: ids }, role: 'student' }
     await identities.updateMany({ ...theirs, archivedAt: null }, { $set: { archivedAt: when } })
     // out by their teacher's press, not with the teacher's list (endStudents): a list that goes on brings none of them back

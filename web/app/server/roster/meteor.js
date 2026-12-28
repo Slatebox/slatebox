@@ -218,6 +218,8 @@ export const rosters = createRosterService({
     keepClassMark,
     // a class that ends: the rooms open on its slates end (rooms loads after the roster)
     endRoomsOn: async (slateIds) => (await import('../rooms/meteor')).endRoomsOn(slateIds),
+    // ...and so do the shared links of those that go with it
+    endLinksOn: (slateIds) => sharedLinks.endOn(slateIds),
     // a page still open on one of their sessions says why it ended (sso/index.js endedSessions)
     sessionsEndWith: async (userId, text) => (await import('../sso')).rememberSessionsEnd(userId, text),
     async returned(userId, orgId) {
