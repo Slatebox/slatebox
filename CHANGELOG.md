@@ -33,6 +33,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 ### Fixed
 
 - **Restoring a signed-off version leaves the questions people sent as they are now.** It brings none back that it left out, and takes none away.
+- **The code is in sight the moment you let people join.** After **Present ▾ › Let people join** the card with the QR code is drawn beside your
+  notes, which was often off the screen. Now your screen shows the code large at once, at any zoom, with Ask Slatebox open, and over a
+  presentation with **Show join card here**. It stands where it covers least of your notes and goes when you close it, press anywhere else or
+  go on to the next step. Nobody else's view moves.
 
 ## [2.88.1] - 2026-12-29
 

@@ -30,6 +30,7 @@ import { currentPresentation, openRoom, presenterWindowOpen, presentersOnScreen 
 import { ROOM_BADGE_RISE_VAR, answerArrived, arrivalAt, askForStep, askInPanel, asksInPanel, badgeAway, badgeBottom, badgeRise, badgeText, drawnOnSlate, floatsFor, isAskOf, lastRoundOf, liveCount, pressesFor, questionQueue, personLabel } from './room-chrome.mjs'
 import { rememberRoomCode, roomForPresenter } from './room-codes.mjs'
 import { HostRooms } from './host-rooms'
+import JoinCodeWindow from './JoinCodeWindow'
 import { cheerEverywhere } from '../../delight/cheer'
 import { useCornerReserve } from '../../../api/client/corner-reserve.mjs'
 
@@ -164,13 +165,15 @@ function RoomPanel({ open, onClose, room, tally, questions, code, busy, act, ask
  * is taken up, with the code this screen was shown, else a new one). adopt: a room already open on the slate, taken up
  * when presenting started (opened from Ask Slatebox, by an agent, in another tab): its badge shows at once, it is
  * never opened again, and no join card is added to the slate being presented.
+ * slate: the open slate, where its notes are on the screen (JoinCodeWindow: the code large, on this screen only).
  */
-export default function RoomChrome({ shareId, adopt = null, onClose }) {
+export default function RoomChrome({ shareId, slate = null, adopt = null, onClose }) {
   const reserve = useCornerReserve()
   const [state, setState] = useState({ roomId: null, code: null, link: null })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [panel, setPanel] = useState(false)
+  const [codeShown, setCodeShown] = useState(false)
   const [asks, setAsks] = useState([])
   const [people, setPeople] = useState([])
   const playing = useAtomValue(currentPresentation)
@@ -212,6 +215,8 @@ export default function RoomChrome({ shareId, adopt = null, onClose }) {
     return () => clearTimeout(timer)
   }, [error, roomId])
   useEffect(() => { setError('') }, [view])
+  // The presenter goes on to another step: the code has been seen. (A presentation that plays by itself does not take it away.)
+  useEffect(() => { if (!playing?.isPlaying) setCodeShown(false) }, [view])
 
   useEffect(() => {
     let gone = false
@@ -220,6 +225,8 @@ export default function RoomChrome({ shareId, adopt = null, onClose }) {
         const opened = await roomForPresenter(call, shareId, adopt)
         if (gone) return
         setState({ roomId: opened.room.roomId, code: opened.code, link: opened.link })
+        // The card lands beside the slate's notes, often off the screen: whoever let people join sees the code at once.
+        if (!adopt) setCodeShown(true)
         // rooms.rotateCode draws the card again when the slate has one; a new room's goes on the first step (a room
         // taken up while presenting adds nothing to the slate on the screen).
         cardDrawn(shareId, opened.card)
@@ -293,6 +300,8 @@ export default function RoomChrome({ shareId, adopt = null, onClose }) {
     if (!roomId || busy) return
     setBusy(true)
     setError('')
+    // (a design's pages have the card before them: that one is shown, below)
+    if (name === 'rooms.showJoinCard' && !playing?.stepsOfPages) { setPanel(false); setCodeShown(true) }
     try {
       const input = { roomId, ...extra, ...(name === 'rooms.showJoinCard' && { code, link }) }
       const answer = await call(name, input)
@@ -329,6 +338,7 @@ export default function RoomChrome({ shareId, adopt = null, onClose }) {
     {roomId && room?.settings?.reactions !== false && <FloatingReactions roomId={roomId} />}
     <RoomPanel open={panel} onClose={() => setPanel(false)} room={room} tally={tally} questions={questions} code={code} busy={busy} act={act}
       asks={asks} view={view} keptStep={keptStep} steps={steps} people={people} onPeople={loadPeople} />
+    {codeShown && code && link && room?.status !== 'ended' && <JoinCodeWindow slate={slate} code={code} link={link} presenting={presenting} foot={bar.height} zIndex={OVER_FRAME} onClose={() => setCodeShown(false)} />}
   </>
 }
 

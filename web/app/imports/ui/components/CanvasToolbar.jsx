@@ -660,7 +660,7 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
     {live.view}
     {walkthroughs.view}
     {rooms && (roomOpen || askRoomOpen) && <Suspense fallback={null}>
-      {roomOpen && <RoomChrome shareId={route} adopt={roomAdopted} onClose={() => { setRoomOpen(false); setRoomAdopted(null) }} />}
+      {roomOpen && <RoomChrome shareId={route} adopt={roomAdopted} slate={slate} onClose={() => { setRoomOpen(false); setRoomAdopted(null) }} />}
       {askRoomOpen && <AskTheRoomDialog shareId={route} open onClose={(added) => { setAskRoomOpen(false); if (added) setTold('Added a question for the room to the step.') }} />}
     </Suspense>}
     <Snackbar open={Boolean(told)} autoHideDuration={projectLinkOffer || told.includes('://') ? 12000 : 4000} onClose={(_, reason) => { if (reason !== 'clickaway') { setTold(''); setProjectLinkOffer(null) } }} message={told}
