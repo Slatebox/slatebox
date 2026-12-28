@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { boxOf, optionsOf, readPages, wordsOf } from '../web/app/imports/api/common/design/pages.mjs'
+import { readFacts } from '../web/app/imports/api/common/design/facts.mjs'
 import { isRemark, isWritten, saysLook } from '../web/app/imports/api/common/design/remarks.mjs'
 import { loadStarter, pagedPlans, startersFit, wordStarter } from '../web/app/imports/api/common/make/starters.mjs'
 import { pageWords } from './design-starters-still.mjs'
@@ -77,4 +78,22 @@ test('a place they name is printed as they said it, and one that may be a remark
   const told = await opened('party')
   await told.ask('change the place to jump city')
   assert.equal(wordsOf(told.note('Place')), 'Jump city')
+})
+test('a dividing line in what is asked is read past, and what stands around it as before', async () => {
+  assert.equal(readFacts('the date is -- May 5 --', NOW)?.day?.bare, 'May 5')
+  assert.equal(readFacts('make it 6 pm, please, now', NOW)?.time?.from, '6 pm')
+  const w = await opened('party'), quick = async (said, read) => {
+    const from = performance.now()
+    await read()
+    assert.ok(performance.now() - from < 600, `${said.length}, ${JSON.stringify(said.slice(0, 60))}: ${Math.round(performance.now() - from)} ms`)
+  }
+  for (const sign of ['-', '–', '—', '.', ',', ';', ':', '/', '*', '_', '=', '~', ' ', '\n', ', ', '- ', '-.', ' –']) for (const many of [10, 24, 40, 100, 200]) for (const [before, behind] of [['', ''], ['', ' May 5'], ['make the date May 5\n', '\nand the place the gym'], ['the date is ', ' x'], ['move it to Saturday ', '']]) {
+    const said = `${before}${sign.repeat(many)}${behind}`
+    await quick(said, () => { readFacts(said, NOW); isRemark(said); saysLook(said) })
+  }
+  for (const more of ['nicer ', 'handwritten ', 'much bigger ']) for (const many of [5, 29, 60]) await quick(more.repeat(many), () => saysLook(`in ${more.repeat(many)}x`))
+  for (const [start, more] of [['the address should be ', 'nicer '], ['the headline in ', 'handwritten '], ['the entry', ' costs'], ['make the date May 5 ', '-']]) for (const many of [5, 14, 24, 40]) {
+    const said = `${start}${more.repeat(many)}`.slice(0, 158)
+    await quick(said, () => { readFacts(said, NOW); saysLook(said.slice(start.length)); return w.ask(`${said} x`) })
+  }
 })

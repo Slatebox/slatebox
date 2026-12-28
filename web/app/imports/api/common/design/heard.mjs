@@ -417,7 +417,7 @@ function sum(words, page) {
   // ("20 each not 20 a person" is about the words beside it)
   if (to && digits(to) === from) return null
   if (to) { const hits = [...new Set([...money, ...shares].map(({ text }) => text).filter((text) => digits(text) === from))]; return hits.length === 1 ? put(hits[0], digits(to)) : null }
-  const { price } = one(`(?:(?:change|make|set|put) )?(?:the )?(?:tickets?|entry|entrance|admission|price|cost|fee|ticket price)(?:['’]?s| is| are| costs?|:| to| should be| now)* (?<price>[$€£]? ?\\d{1,4}(?:[.,]\\d{2})?)(?: (?:dollars|bucks|euros?|pounds))?${EACH}`).exec(words)?.groups ?? {}
+  const { price } = one(`(?:(?:change|make|set|put) )?(?:the )?(?:tickets?|entry|entrance|admission|price|cost|fee|ticket price)(?:['’]?s| is| are| cost|:| to| should be| now)* (?<price>[$€£]? ?\\d{1,4}(?:[.,]\\d{2})?)(?: (?:dollars|bucks|euros?|pounds))?${EACH}`).exec(words)?.groups ?? {}
   if (price) { const all = [...new Set(money.map(({ text }) => text))]; return all.length === 1 ? put(all[0], digits(price)) : all.length ? told({ ask: `It says ${all.slice(0, 3).join(' and ')}. Which of them is ${price} now?` }) : told({ ask: `It says no price. Is that ${/^\d/.test(price) ? `$${price}` : price}?` }, [`add “Tickets ${/^\d/.test(price) ? `$${price}` : price}”`]) }
   const { what, share } = /^(?:the )?(?<what>\p{L}[\p{L} ]{1,30}?)(?: (?:is|are|now|at))* (?<share>\d{1,2}) ?%(?: off)?$/iu.exec(words)?.groups ?? {}, its = what ? shares.filter(({ o }) => wordAt(line(o.text), what) >= 0) : []
   if (its.length === 1) return digits(its[0].text) === share ? told({ say: `It says ${its[0].text} already.` }) : put(its[0].text, share)

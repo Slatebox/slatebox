@@ -217,7 +217,7 @@ const LEADS = [
 ]
 const GENERIC = /^(?:it|this|that|we|they|now|party|event|start|starting|time|wedding|ceremony|shower|birthday|celebration|gathering|open day|meeting|sale|day|night|evening|bake sale|yard sale)$/iu
 const whose = (of) => { const word = String(of ?? '').toLowerCase().replace(/^(?:the|our) /, '').trim(); return !word || GENERIC.test(word) ? null : word }
-const JOINS = /^(?:[\s,;.:–-]+|(?:and|also|plus|but|on|at|from|for|starting|the date is|the time is|it['’]s|it is|now|instead|please|sharp|onwards?)(?![\p{L}'’]))+|(?:[\s,;.:–-]+|(?<![\p{L}])(?:the|and|also|on|at|from|now|instead|please|sharp|onwards?))+$/giu
+const JOINS = /^(?:[\s,;.:–-]|(?:and|also|plus|but|on|at|from|for|starting|the date is|the time is|it['’]s|it is|now|instead|please|sharp|onwards?)(?![\p{L}'’]))+|(?:[\s,;.:–-]|(?<![\p{L}])(?:the|and|also|on|at|from|now|instead|please|sharp|onwards?))+$/giu
 const trimmed = (words) => { let was, now = words; do { was = now; now = now.replace(JOINS, '') } while (now !== was); return now }
 const NAME = "\\p{Lu}[\\p{L}'’.-]*(?: \\p{Lu}[\\p{L}'’.-]*){0,3}"
 const PAIR = new RegExp(`^(${NAME}) (?:and|&|\\+|y|und|et) (${NAME})$`, 'u')
