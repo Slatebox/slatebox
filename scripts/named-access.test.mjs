@@ -284,7 +284,7 @@ test('two joins at once: in the team once, with nothing from before; a name give
 })
 
 test('nobody is named before they join, so a first join ends nothing they were given', async () => {
-  await db.users.insertOne({ _id: 'soon', orgId: 'B', teams: [team('B')], profile: {} })
+  await db.users.insertOne({ _id: 'soon', orgId: 'B', teams: [team('B')], profile: {}, emails: [{ address: 's@a.example', verified: true }] })
   await db.teamInvitations.insertOne({ _id: 'inv2', orgId: 'A', userId: 'soon', email: 's@a.example', status: 'pending', expiresAt: new Date(Date.now() + 1e6) })
   await assert.rejects(name('soon'), { error: 'unavailable' })
   await teamsCore.accept('soon', 'inv2')

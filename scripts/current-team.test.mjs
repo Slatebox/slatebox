@@ -79,7 +79,7 @@ const PLACES = [
       'methods/workshop-rooms.js': 'accessTo',
       'permissions.js': 'update',
       'projects/api.mjs': 'createProjectsApi roleInItsTeam listSlates',
-      'projects/core.mjs': 'share',
+      'projects/core.mjs': 'share accountAt accessView',
       'projects/meteor.js': 'roleOf',
       'projects/project-access.mjs': 'roleIn',
       'roster/staff-reach-meteor.js': 'slateAdminOf',

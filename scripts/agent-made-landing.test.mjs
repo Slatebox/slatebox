@@ -174,6 +174,6 @@ test('the canvas leaves a slate it may not open through noAccessFor, a guest cou
   const leave = canvas.slice(canvas.indexOf('async function leaveWithoutAccess()'), canvas.indexOf('const mayManageNow'))
   assert.match(leave, /const told = noAccessFor\(\{ signedIn: Boolean\(Meteor\.userId\(\) && !Meteor\.user\(\)\?\.isAnonymous\), shareId: id \}\)/)
   assert.match(leave, /history\(told\.place\)/)
-  assert.match(leave, /actionItems: \[\{ label: told\.action, return: true \}\]/)
+  assert.match(leave, /actionItems: \[\.\.\.\(waits \? \[\{ label: 'Not now', return: false \}\] : \[\]\), \{ label: told\.action, return: true \}\]/)
   assert.doesNotMatch(canvas, /history\(Meteor\.user\(\) \? '\/' : '\/login'\)/)
 })

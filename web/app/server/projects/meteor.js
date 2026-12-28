@@ -28,7 +28,7 @@ import { SLATE_CHANGES_PUBLICATION, WATCHED_SLATE_FIELDS, createSlateChangesPubl
 import { PROJECT_ROLE_PUBLICATION } from '../../imports/api/common/projectSlateChanges.mjs'
 import { createLiveRolePublisher } from './live-role.mjs'
 import { projectsHost } from './host.mjs'
-import { verificationMailAvailable } from '../instance/meteor'
+import { verificationMailAvailable } from '../instance/mail'
 import { singleton } from '../singleton'
 import { keepProjectList } from '../link-protection/live-recheck-meteor'
 
