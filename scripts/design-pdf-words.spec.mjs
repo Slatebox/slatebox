@@ -283,6 +283,30 @@ test('words that cannot be written cost neither the PDF of a slate nor that of a
   expect(await Promise.all(out.map(async ({ file }) => (await readPdf(Buffer.from(file, 'base64'))).map(({ text }) => text)))).toEqual([[''], ['', '', '']])
   expect(out.map(({ says }) => says)).toEqual(['The words in this PDF', 'The words on pages 1, 3'].map((words) => `${words} are part of the picture: they cannot be selected, searched or read aloud.`))
 })
+test('a slate cut into tiles whose words cannot be looked for has its file, and says that they are part of the picture', async ({ page }) => {
+  await page.goto(`${origin}/`)
+  await page.waitForFunction(() => window.kit)
+  const box = (id, text, xPos) => ({ options: { id, text, xPos, yPos: 0, width: 300, height: 80, vectorPath: 'rectangle', shape: 'rectangle', borderWidth: 0, fontFamily: 'Roboto', fontSize: 24, foregroundColor: '#111111', fontColor: '#111111', backgroundColor: '#ffffff' } })
+  const out = await page.evaluate(async (json) => {
+    const { Slate } = await import('/dist/canvas.mjs'), slate = new Slate(document.getElementById('c'), { viewPort: {} })
+    await slate.loadJSON(json, false, true)
+    const { toBlob } = HTMLCanvasElement.prototype, files = []
+    for (const broken of [false, true]) {
+      // (the words are read from one small picture of the whole slate, at most 200 pixels a side)
+      HTMLCanvasElement.prototype.toBlob = function (done, ...how) { return broken && Math.max(this.width, this.height) <= 201 ? done(null) : toBlob.call(this, done, ...how) }
+      const { bytes, says, pages } = await window.kit.slatePdfBytes(slate, { layout: 'tiled' })
+      let text = ''
+      for (const byte of bytes) text += String.fromCharCode(byte)
+      files.push({ says, pages, file: btoa(text) })
+    }
+    return files
+  }, JSON.stringify({ options: { id: 'n', name: 'N' }, nodes: [box('one', 'Spring plan', 0), box('two', 'Another room', 1800)] }))
+  const [whole, broken] = await Promise.all(out.map(async ({ file, ...more }) => ({ ...more, text: (await readPdf(Buffer.from(file, 'base64'))).map(({ text }) => text).join(' ').trim() })))
+  expect(whole.pages).toBeGreaterThan(1)
+  expect(whole.text).toContain('Spring plan')
+  expect(whole.says).toBe('')
+  expect(broken).toEqual({ pages: whole.pages, text: '', says: 'The words in this PDF are part of the picture: they cannot be selected, searched or read aloud.' })
+})
 test('a presentation\'s PDF has the words each step shows: none of a note the step hides, none of its caption, and turned with its camera', async ({ page }) => {
   await made(page, 'before-the-talk', PAGES.accents.slate)
   const box = (id, text, xPos, yPos, more) => ({ options: { id, text, xPos, yPos, width: 260, height: 90, vectorPath: 'rectangle', fontSize: 22, fontFamily: 'Inter', backgroundColor: '#ffffff', foregroundColor: '#111111', ...more } })

@@ -305,7 +305,7 @@ export function fileWords(engine, { most = Infinity, tiles = 0, ms = Infinity } 
     async on(svg, page) {
       return (await given([page], async (how) => [svg ? await pageWords(page.roll ? rolledDrawing(svg, page) : svg, page.size, { ...how, ...(page.place && { place: page.place }) }) : null]))[0]
     },
-    onSheets: (svg, cut) => given(cut, (how) => sheetWords(svg, cut, how)),
+    onSheets: (svg, cut) => given(cut, async (how) => (svg ? await sheetWords(svg, cut, how) : null)),
     none,
     async fileOf(sheets, meta) {
       const { bytes, bare } = await pdfOfPages(sheets, meta)
