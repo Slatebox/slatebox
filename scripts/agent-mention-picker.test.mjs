@@ -208,7 +208,14 @@ test('a board slate\'s Ask Slatebox labels an invited agent\'s answer with the a
   assert.match(renderToStaticMarkup(React.createElement(ChatWait, { words: 'Walk Ideas is working…', agent })), /data-chat-agent="Walk Ideas"/)
   // the board's AI and drawing calls hear an agent's answer as who was asked
   assert.match(workshop, /const spoken = turns => turns\.map\(turn => \(\{ role: turn\.role, content: agentHeard\(turn\) \}\)\)/)
-  assert.match(workshop, /reply: agentHeard\(history\[i \+ 1\]\)\.slice\(0, 4000\)/)
+  assert.match(workshop, /message: history\[i\]\.content, reply: agentHeard\(history\[i \+ 1\]\) \}\)/)
+  // Restated (every message heard, 2026-12-28): talkSent keeps Slatebox's own answer within what the server takes, and leaves who was asked as it is.
+  assert.match(workshop, /Meteor\.callAsync\(via \+ '\.preview', shareId, message, talkSent\(turns, /)
+  const { talkSent } = await import('../web/app/imports/api/common/talk-sent.mjs')
+  const asked = agentHeard({ role: 'assistant', content: 'x'.repeat(9000), agent }), own = agentHeard({ role: 'assistant', content: 'y'.repeat(9000) })
+  const sent = talkSent([{ message: '@Walk Ideas ideas', reply: asked }, { message: 'Add a lane', reply: own }])
+  assert.equal(sent[0].reply, '(Walk Ideas was asked this.)')
+  assert.ok(sent[1].reply.length <= 4000 && sent[1].reply.startsWith('yyyy'))
 })
 // The same close in a real MUI Popover (Escape back to the trigger, Ask in chat gives none back): agent-details-focus.test.mjs
 // (its own file: MUI must load after the page exists, and this file loads it first for the server render).
