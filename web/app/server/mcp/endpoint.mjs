@@ -19,7 +19,7 @@
 // results without the run's own data.
 import { DEFAULT_SCOPES } from '../oauth/core.mjs'
 import { DEFAULT_TYPED_TOOLS, TYPED_TOOLS_MODES, clientGuide, forPerson, forPersonLines, invitedIn, linksForPerson, madeAccess, matchSlateResource, memoryShareOffers, offeredShareIds, savedSomething, slateLinksIn, promptMessages, resourceExecArgs, servedPrompt, typedExecArgs, typedToolResult, typedToolsMode } from '../actions/agent-surface.mjs'
-import { describeClient, instructionsFor, wantsInstance, listedPrompts, listedTemplates, listedTools, renderDeclarations } from '../actions/client-render.mjs'
+import { DRAWING_ADVICE, describeClient, instructionsFor, wantsInstance, listedPrompts, listedTemplates, listedTools, renderDeclarations } from '../actions/client-render.mjs'
 import { ActionError } from '../actions/errors.mjs'
 import { holdsScope } from '../actions/registry.mjs'
 import { DESCRIBE_INCLUDES, describeInput } from '../actions/exec-schemas.mjs'
@@ -375,7 +375,8 @@ export function createMcpHandler({
           } catch {}
         }
         const out = describeClient(manifest, input, { instance })
-        if (out.drawing) sight?.heard?.(principal)
+        // (the index says it in short only: that is not yet all of it)
+        if (out.drawing === DRAWING_ADVICE) sight?.heard?.(principal)
         return { content: [{ type: 'text', text: JSON.stringify(out) }], structuredContent: out }
       }
       try {

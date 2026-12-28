@@ -6,7 +6,7 @@ import test from 'node:test'
 import { slatePicture } from '../web/app/server/common/slate-picture.mjs'
 import { pointsOn, sightAdvice, sightOf } from '../web/app/server/common/slate-sight.mjs'
 import { createSlateSight, sightWanted, takesPictures } from '../web/app/server/mcp/slate-sight.mjs'
-import { DESCRIBE_INDEX_BUDGET, DRAWING_ADVICE, describeClient } from '../web/app/server/actions/client-render.mjs'
+import { DESCRIBE_INDEX_BUDGET, DRAWING_ADVICE, DRAWING_BRIEF, describeClient } from '../web/app/server/actions/client-render.mjs'
 import { createMcpHandler } from '../web/app/server/mcp/endpoint.mjs'
 import { makeExecWorld } from './exec-test-world.mjs'
 
@@ -138,16 +138,19 @@ test('an agent that never read describe hears how to draw with its first new sla
 
 test("describe's answer says how to draw where it gives a method that draws, and nowhere else", () => {
   const { exec: { manifest } } = makeExecWorld()
-  for (const input of [{}, { methods: ['slates.applyOperations'] }, { area: 'slates' }]) assert.equal(describeClient(manifest, input).drawing, DRAWING_ADVICE, JSON.stringify(input))
+  // the index has little room: in short, and where the whole of it is
+  assert.equal(describeClient(manifest, {}).drawing, DRAWING_BRIEF)
+  assert.equal(describeClient(manifest, { methods: ['slates.create'] }).drawing, DRAWING_ADVICE)
+  for (const input of [{ methods: ['slates.applyOperations'] }, { area: 'slates' }]) assert.equal(describeClient(manifest, input).drawing, DRAWING_ADVICE, JSON.stringify(input))
   for (const input of [{ area: 'comments' }, { methods: ['slates.list'] }]) assert.equal(describeClient(manifest, input).drawing, undefined)
   assert.ok(JSON.stringify(describeClient(manifest, {})).length <= DESCRIBE_INDEX_BUDGET)
-  assert.ok(DRAWING_ADVICE.length < 900)
+  assert.ok(DRAWING_ADVICE.length < 900 && DRAWING_BRIEF.length < 220)
   assert.doesNotMatch(DRAWING_ADVICE, /\bAI\b/)
 })
 
 // Through the handler, as a client asks: the hosted /mcp and the directory's /mcp/apps.
 const generated = JSON.parse(readFileSync(new URL('../web/app/server/actions/generated/exec-tool.json', import.meta.url), 'utf8'))
-async function ask({ profile = 'full', name = 'create_slate', sight, seen = [] }) {
+async function ask({ profile = 'full', name = 'create_slate', sight, seen = [], manifest = { methods: [] }, args = name === 'exec' ? { code: 'return 1' } : { kind: 'diagram', brief: 'a -> b' }, heard }) {
   let onCall
   const replies = []
   class Server { setRequestHandler(schema, fn) { if (schema === 'call') onCall = fn } async connect() {} async close() {} }
@@ -155,12 +158,12 @@ async function ask({ profile = 'full', name = 'create_slate', sight, seen = [] }
   const output = { execId: 'x', status: 'completed', mode: 'save', idempotencyKey: 'k', logs: [], usage: { calls: 1, maxCalls: 64 }, calls: [{ n: 1, method: 'slates.create', mode: 'save', ok: true, status: 200, ms: 3 }], result: { shareId: 's1', url: 'https://app.slatebox.com/canvas/s1' } }
   const handle = createMcpHandler({
     sdk: { Server, StreamableHTTPServerTransport, ListToolsRequestSchema: 'list', CallToolRequestSchema: 'call' }, registry: { get: () => null, run: async () => ({ body: output }) },
-    manifest: { methods: [] }, tools: generated, version: '1', appOrigin: 'https://app.slatebox.com', typedTools: 'core', profile, lastClientOf: async () => 'claude-code',
+    manifest, tools: generated, version: '1', appOrigin: 'https://app.slatebox.com', typedTools: 'core', profile, lastClientOf: async () => 'claude-code',
     authenticate: async () => ({ kind: 'agent', userId: 'ann', tokenId: 'tok', scopes: ['slates:read', 'slates:write'] }),
-    ...(sight && { sight: async (...args) => { seen.push(args); return sight } }),
+    ...(sight && { sight: Object.assign(async (...asked) => { seen.push(asked); return sight }, { heard }) }),
   })
   const res = { setHeader() {}, on() {}, writeHead() {}, status() { return res }, json() { return res } }
-  await handle({ method: 'POST', headers: {}, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: name === 'exec' ? { code: 'return 1' } : { kind: 'diagram', brief: 'a -> b' } } } }, res)
+  await handle({ method: 'POST', headers: {}, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } } }, res)
   return replies[0]
 }
 
@@ -179,4 +182,15 @@ test('the answer only grows: the words and the picture come after what a call an
   assert.equal(seen.length, 0)
   // no tool that draws says its answer holds nothing more than it names
   for (const tool of [...generated.typed, generated.exec ?? {}]) assert.notEqual(tool.outputSchema?.additionalProperties, false, tool.name)
+})
+
+test('only an agent that was given the whole of how to draw has heard it: the index says it in short', async () => {
+  const { exec: { manifest } } = makeExecWorld(), told = []
+  const heard = (who) => told.push(who.tokenId)
+  const index = await ask({ name: 'describe', args: {}, manifest, sight: {}, heard })
+  assert.equal(index.structuredContent.drawing, DRAWING_BRIEF)
+  assert.deepEqual(told, [])
+  const whole = await ask({ name: 'describe', args: { methods: ['slates.create'] }, manifest, sight: {}, heard })
+  assert.equal(whole.structuredContent.drawing, DRAWING_ADVICE)
+  assert.deepEqual(told, ['tok'])
 })

@@ -60,8 +60,8 @@ The view speaks the MCP Apps protocol over `postMessage`:
 An agent used to draw without seeing the result. Since 2026-12-28:
 
 - **Before it draws**, the answer of `describe` holds `drawing`: how to lay a slate out so a person reads it at first sight
-  (wide, a title of at most 30 letters a line, notes of 24 or more, one filled color for each kind of note). An agent that never reads `describe` gets it
-  once, with its first new slate.
+  (wide, a title of at most 30 letters a line, notes of 24 or more, one filled color for each kind of note). The answers that give a method that draws hold all of it, the index only the few
+  numbers that matter most. An agent that was not given all of it gets it once, with its first new slate.
 - **After it draws**, the answer of a call that made a slate, or changed six notes or more, holds a small picture of the slate as
   it opens on a laptop (about 900 tokens; only for clients whose model is given pictures) and, only where something is wrong,
   what is wrong and what helps, in up to three sentences: words too small, hidden or over each other, a line through a note,
