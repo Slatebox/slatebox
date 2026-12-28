@@ -424,6 +424,30 @@ test('a guest\'s drawing asks Google for no picture either, where nothing is cou
   }
 })
 
+test('"More pictures" from what is here needs no allowance; where a collection has to be asked, or for a first page, it does', async () => {
+  Meteor.settings = { public: {}, ...MUSEUMS }
+  meterRefuses = true
+  let all = true
+  open = ({ here }) => (here ? (all ? { records: [{ ...RECORD, small: 'data:image/webp;base64,AA' }], more: false, asked: false } : null) : { records: [RECORD], more: false })
+  const ways = [(page) => meteor.call('images.search', person, { query: 'lighthouse', page, open: true }), (page) => searchPicturesFor({ _id: 'ada' }, { query: 'lighthouse', page })]
+  for (const more of ways) {
+    all = true
+    assert.equal((await more(1)).items.length, 1)
+    await assert.rejects(more(0), { error: 'payment-required' })
+    all = false
+    await assert.rejects(more(1), { error: 'payment-required' })
+  }
+  assert.deepEqual([seen.charged.length, seen.open.filter(({ here }) => here).length], [0, 4])
+  // who may not search has none this way either
+  all = true
+  await assert.rejects(meteor.call('images.search', { userId: 'guest' }, { query: 'lighthouse', page: 1, open: true }), { error: 'register' })
+  await assert.rejects(searchPicturesFor({ _id: 'pupil' }, { query: 'lighthouse', page: 1 }))
+  // Google's own pages are asked of Google
+  Meteor.settings = { public: {}, ...KEYS }
+  await at('2026-12-28T12:00:00Z', () => assert.rejects(meteor.call('images.search', person, { query: 'lighthouse', page: 1 }), { error: 'payment-required' }))
+  assert.equal(seen.open.filter(({ here }) => here).length, 4)
+})
+
 test('a search that asks no collection costs nothing; one that asks Google does, whoever answers', async () => {
   Meteor.settings = { public: {}, ...MUSEUMS }
   open = ({ page }) => ({ records: [RECORD], more: true, ...(page && { asked: false }) })

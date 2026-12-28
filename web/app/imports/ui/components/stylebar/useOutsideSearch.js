@@ -11,6 +11,8 @@ export const slateHere = () => canvasShareId(window.location.pathname)
 export const SEARCH_NOT_HERE = 'Searching for pictures and icons is off here.'
 /** In a presentation's styles, where its slate or its person has none looked for. */
 export const DECK_PICTURES_NOT_HERE = 'Slatebox adds no pictures to presentations of this slate.'
+/** The same for a guest, where an account brings them. */
+export const DECK_PICTURES_ACCOUNT = 'Sign in to add pictures. An account is free.'
 
 // the answers this page has, each for one person on one slate: signing in on the slate asks again. what: 'search', or
 // 'make' for "Make a picture" (a team's switch turns off the searches only), 'free' for the chat's card of free pictures, 'deck' for a presentation's
@@ -27,7 +29,7 @@ export function outsideSearchTold(shareId, opened) {
 /** Whether the chat may answer with free pictures to press, as far as this page knows now; else the request is the agent's. */
 export const freePicturesHere = () => answers.get(asker(slateHere(), 'free')) === true
 
-/** true, false, or null while it is not known (nothing of it shows then). wanted: false asks nothing yet. */
+/** true, false, 'account' (for 'deck': a guest, and an account brings them), or null while it is not known (nothing of it shows then). wanted: false asks nothing yet. */
 export default function useOutsideSearch(what = 'search', wanted = true) {
   const shareId = slateHere()
   const key = asker(shareId, what)
@@ -35,7 +37,7 @@ export default function useOutsideSearch(what = 'search', wanted = true) {
   React.useEffect(() => {
     if (!wanted || answers.has(key)) return undefined
     let live = true
-    Meteor.callAsync('classroom.outsideSearch', { shareId, ...(what === 'make' && { making: true }), ...(what === 'deck' && { deck: true }) }).then((yes) => { answers.set(key, yes === true); if (live) show() }).catch(() => {})
+    Meteor.callAsync('classroom.outsideSearch', { shareId, ...(what === 'make' && { making: true }), ...(what === 'deck' && { deck: true }) }).then((yes) => { answers.set(key, yes === true || (yes === 'account' && yes)); if (live) show() }).catch(() => {})
     return () => { live = false }
   }, [key, wanted])
   return answers.get(key) ?? null

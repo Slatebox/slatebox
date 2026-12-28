@@ -80,8 +80,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **self-host:** once no company directory is connected any more, an administrator can turn an account on again in Admin.
 - **Find a picture shows what you asked for first.** Pictures whose title or subject names it come before ones that only mention it
   somewhere, and paintings, prints and photographs come before objects, unless you ask for an object. Where only a few show it, the
-  first page is short, and **More pictures** brings the rest. It counts as a search only when a collection has to be asked again. Where
-  The Met has nothing for "dog", it is asked for "dogs".
+  first page is short, and **More pictures** brings the rest. It counts as a search, and needs an allowance, only when a
+  collection has to be asked again. Where The Met has nothing for "dog", it is asked for "dogs".
 
 #### Fixed
 
@@ -135,8 +135,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   columns, it could be graded wrong although each column had the right card.
 - **A picture you add from the chat is easy to see.** On an empty slate it stands in the middle, also on a phone. Beside your notes, the
   view goes to it when it's out of sight.
-- **Presentations say when picture search is off.** Where you can't search for pictures, **Add images** is gone and a line says why. A
-  picture's credit no longer goes under the player's buttons.
+- **Presentations say when picture search is off.** Where you can't search for pictures, **Add images** is gone and a line says why; a
+  guest reads that signing in brings them. A picture's credit no longer goes under the player's buttons.
 - **Photos has its icon in the + menu.**
 
 #### Security

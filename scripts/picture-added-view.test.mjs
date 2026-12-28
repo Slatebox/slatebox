@@ -81,11 +81,12 @@ test('a presentation\'s styles offer no picture to who may not search for one, a
     assert.deepEqual(asked, [['classroom.outsideSearch', { shareId: `slate-${turn}`, deck: true }]])
     const words = document.body.textContent
     await act(async () => { root.unmount() })
-    return ['Add images', 'Another', 'Drawn art', 'Slatebox adds no pictures to presentations of this slate.'].map((said) => words.includes(said))
+    return ['Add images', 'Another', 'Drawn art', 'Slatebox adds no pictures to presentations of this slate.', 'Sign in to add pictures. An account is free.'].map((said) => words.includes(said))
   }
-  assert.deepEqual(await shown(true, pictures), [true, true, true, false])
-  assert.deepEqual(await shown(false, []), [false, false, false, true])
-  assert.deepEqual(await shown(false, pictures), [false, false, true, true], 'drawn art asks nobody')
+  assert.deepEqual(await shown(true, pictures), [true, true, true, false, false])
+  assert.deepEqual(await shown(false, []), [false, false, false, true, false])
+  assert.deepEqual(await shown(false, pictures), [false, false, true, true, false], 'drawn art asks nobody')
+  for (const list of [[], pictures]) assert.deepEqual(await shown('account', list), [false, false, list.length > 0, false, true], 'a guest')
 })
 
 test('the pictures\' credit stands clear of a styled presentation\'s floating bar, and Photos has an icon as its neighbors have', () => {

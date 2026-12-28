@@ -9,7 +9,7 @@ import Chip from '@mui/material/Chip'
 import SendIcon from '@mui/icons-material/Send'
 import UndoIcon from '@mui/icons-material/Undo'
 import { STYLE_CHIPS } from './presentationStyles.mjs'
-import useOutsideSearch, { DECK_PICTURES_NOT_HERE } from '../stylebar/useOutsideSearch'
+import useOutsideSearch, { DECK_PICTURES_ACCOUNT, DECK_PICTURES_NOT_HERE } from '../stylebar/useOutsideSearch'
 
 /** What the chat suggests: each is a request the planner reads in plain language. */
 export const REFINE_PILLS = [
@@ -33,7 +33,8 @@ export default function StyleSheet({ anchorEl, onClose, current, onPick, onRever
   const [text, setText] = useState('')
   // Where no picture may be looked for (a student, a class slate, a team that turned it off) none is offered: said once.
   const search = useOutsideSearch('deck', Boolean(anchorEl))
-  const why = noPictures || (search === false ? DECK_PICTURES_NOT_HERE : '')
+  const none = search === false || search === 'account'
+  const why = noPictures || (search === 'account' ? DECK_PICTURES_ACCOUNT : none ? DECK_PICTURES_NOT_HERE : '')
   const send = (ask) => {
     const said = String(ask || '').trim()
     if (!said) return
@@ -95,7 +96,7 @@ export default function StyleSheet({ anchorEl, onClose, current, onPick, onRever
           )
         })}
       </Box>
-      {why && (search === false || !pictures.length) && <Typography variant="caption" component="p" data-no-pictures="" sx={{ mt: 1.5, mx: 0.5, opacity: 0.75 }}>{why}</Typography>}
+      {why && (none || !pictures.length) && <Typography variant="caption" component="p" data-no-pictures="" sx={{ mt: 1.5, mx: 0.5, opacity: 0.75 }}>{why}</Typography>}
       {pictures.length > 0 && (
         // The deck's pictures, each with why it is there and where it came from: the person sees
         // them (and can swap one) before the deck is published.
@@ -111,7 +112,7 @@ export default function StyleSheet({ anchorEl, onClose, current, onPick, onRever
                   {picture.source === 'generated' ? 'Generated for this deck' : picture.credit ? `${/\. (?:CC0 1\.0|Public domain)\.$/.test(picture.credit.split(' · ')[0]) ? '' : 'From '}${picture.credit.split(' · ')[0]}` : 'Found picture'}
                 </Typography>
                 <Box sx={{ display: 'flex', gap: 0.5, mt: 0.5 }}>
-                  {search && <Chip size="small" label="Another" disabled={busy || !onPicture || picture.source === 'generated'} onClick={() => onPicture?.(picture.slot, 'next')} sx={{ color: '#fff', bgcolor: 'rgba(255,255,255,.14)' }} />}
+                  {search === true && <Chip size="small" label="Another" disabled={busy || !onPicture || picture.source === 'generated'} onClick={() => onPicture?.(picture.slot, 'next')} sx={{ color: '#fff', bgcolor: 'rgba(255,255,255,.14)' }} />}
                   <Chip size="small" label="Drawn art" disabled={busy || !onPicture} onClick={() => onPicture?.(picture.slot, 'art')} sx={{ color: '#fff', bgcolor: 'rgba(255,255,255,.14)' }} />
                 </Box>
               </Box>
@@ -134,7 +135,7 @@ export default function StyleSheet({ anchorEl, onClose, current, onPick, onRever
             <SendIcon fontSize="small" />
           </IconButton>
         </Box>
-        {REFINE_PILLS.filter((pill) => !pill.pictures || search).map((pill) => (
+        {REFINE_PILLS.filter((pill) => !pill.pictures || search === true).map((pill) => (
           <Chip key={pill.label} label={pill.label} variant="outlined" disabled={busy} onClick={() => send(pill.ask)} sx={{ color: '#fff', borderColor: 'rgba(255,255,255,.3)' }} />
         ))}
         <Chip label="Remix for this style" disabled={busy} onClick={onRemix} sx={{ color: '#111', bgcolor: '#fff', '&:hover': { bgcolor: '#eee' } }} />

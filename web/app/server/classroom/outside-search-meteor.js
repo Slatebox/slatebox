@@ -8,6 +8,7 @@ import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { museumPicturesOn } from '../../imports/api/common/design/parts.mjs'
+import { pictureSwitches } from '../pictures/choice.mjs'
 import { createClassLeaving } from './class-leaving.mjs'
 import { createClassPeople } from './class-people.mjs'
 import { createClassSlates } from './class-slates.mjs'
@@ -83,12 +84,20 @@ export const outsideSearchOffered = offered(outsideSearchRefusal)
 /** The same for the chat's picture card, by the rule its search has. */
 export const pictureSearchOffered = offered(pictureSearchRefusal)
 const deckPicturesOffered = offered(agentPicturesRefusal)
+// Whether a presentation of this slate may have pictures looked for, by the rule every such search has: true, false, or 'account' for a
+// guest where an account would bring them (methods/images.js ownPicturesOpen: they are never a guest's).
+async function deckPictures({ userId, shareId }) {
+  if (!(await deckPicturesOffered({ userId, shareId, deck: true }))) return false
+  const user = userId ? await Meteor.users.findOneAsync(userId, { fields: { isAnonymous: 1 } }) : null
+  if (user && !user.isAnonymous) return true
+  const { museums, wikipedia } = pictureSwitches({ settings: Meteor.settings, env: process.env })
+  return (museums || wikipedia) && 'account'
+}
 
 Meteor.methods({
   async 'classroom.outsideSearch'(input = {}) {
     check(input, { shareId: Match.Maybe(Match.OneOf(String, null)), making: Match.Maybe(Boolean), deck: Match.Maybe(Boolean) })
-    // (deck: whether a presentation of this slate may have pictures looked for, by the rule every such search has)
-    if (input.deck) return deckPicturesOffered({ userId: this.userId, shareId: input.shareId, deck: true })
+    if (input.deck) return deckPictures({ userId: this.userId, shareId: input.shareId })
     return outsideSearchOffered({ userId: this.userId, shareId: input.shareId, making: input.making === true })
   },
 })

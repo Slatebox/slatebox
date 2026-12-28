@@ -422,7 +422,8 @@ method[CONSTANTS.methods.images.search] = async (opts) => {
   if (!user || user.isAnonymous) throw new Meteor.Error('register', 'Register (it takes a second) to search for pictures.')
   // a student's words never go to an outside search (classroom/outside-search.mjs), and nothing is counted
   await refusePictureSearch({ userId: user._id, shareId: opts.shareId })
-  return runAIAction({ feature: 'image-search', kind: 'imageSearch' }, () => searchForNote(user, opts, { open: opts.open === true }))
+  const how = { open: opts.open === true }
+  return await moreFromHere(user, opts, how) ?? runAIAction({ feature: 'image-search', kind: 'imageSearch' }, () => searchForNote(user, opts, how))
 }
 
 // Whether a picture search is there to offer: a registered person who may search from this slate, on a server whose operator
@@ -473,7 +474,8 @@ export async function refusePastCopies(userId) {
 
 export async function searchPicturesFor(user, opts, { careful = false } = {}) {
   await refuseFor(careful)({ userId: user._id, shareId: opts.shareId ?? null })
-  return runAIAction({ feature: 'image-search', kind: 'imageSearch', userId: user._id }, () => searchForNote(user, opts, { open: true, careful }))
+  const how = { open: true, careful }
+  return await moreFromHere(user, opts, how) ?? runAIAction({ feature: 'image-search', kind: 'imageSearch', userId: user._id }, () => searchForNote(user, opts, how))
 }
 
 // Whether a drawing may ask for searched pictures: there for an agent here (Google's while it lasts, the open collections only
@@ -487,6 +489,22 @@ export async function picturesOpen({ userId, shareId }) {
   // never a guest's, also on a server that counts nothing
   if ((await mayAsk(userId)).guest) return false
   return fixedUseOpen({ kind: 'imageSearch', costMicros: FIXED_PRICES.imageSearch })
+}
+
+// "More pictures" where every collection's answer is here already: nobody is asked and nothing is counted, so nobody needs an allowance for
+// it. null where a request would go out (then it is a search like any), and where it cannot be told.
+async function moreFromHere(user, opts, { open = false, careful = false }) {
+  if (!(opts.page > 0) || !switches().museums || (careful && !carefulPicturesNow())) return null
+  const source = await pictureSourceNow()
+  if (source === 'off' || (source === 'google' && !open)) return null
+  let here = true
+  const search = async (asked) => {
+    const found = await openPictures.search({ ...asked, thumbnails: true, who: user._id, careful, here: true })
+    here = Boolean(found)
+    return found && asItems(found)
+  }
+  const found = await searchImagesForNote({ search }, user, opts).catch(() => null)
+  return here ? found : null
 }
 
 async function searchForNote(user, opts, { open = false, careful = false } = {}) {

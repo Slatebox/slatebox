@@ -133,7 +133,8 @@ const onlyName = (title, word) => !NO_NAME.has(word) && (OF_SOMEBODY.test(title)
  * things: the search asks for a thing, so things are as good as pictures.
  */
 export function shows(words, record, { things = asksForThing(words) } = {}) {
-  const labels = (record.labels || []).filter((label) => !/\(colou?r\)/i.test(label))
+  // ("white (color)" beside "Roses in a Bowl" is a white rose; "rose (color)" alone is none)
+  const labels = (record.labels || []).filter((label) => words.length > 1 || !/\(colou?r\)/i.test(label))
   const title = has([record.title, ...(record.titles || [])])
   const subject = has(labels)
   const written = has([said(record.alt)])

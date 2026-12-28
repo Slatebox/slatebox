@@ -888,6 +888,30 @@ test('a search says when no collection was asked for it: its answers were here',
   assert.deepEqual((await Promise.all([1, 2].map(() => two.search.search({ query: 'dog', thumbnails: false })))).map(({ asked }) => asked), [undefined, undefined])
 })
 
+test('here: only what is here already, and no request; null where a collection would have to be asked', async () => {
+  const { memory } = rowsOf()
+  const w = world({ aic: ofDogs(1, 9, { subject_titles: ['dogs'] }), met: dogs, memory })
+  const here = async (one, more = {}) => { const before = one.asked.length; const found = await one.search.search({ query: 'dog', limit: 6, page: 1, here: true, thumbnails: false, ...more }); return [found && found.records.length, one.asked.length - before] }
+  assert.deepEqual(await here(w), [null, 0])
+  await w.search.search({ query: 'dog', limit: 6, thumbnails: false })
+  assert.deepEqual([await here(w), await here(w, { query: 'cat' })], [[6, 0], [null, 0]])
+  await settle()
+  assert.deepEqual(await here(world({ memory })), [null, 0], 'another server has The Met\'s answer only')
+  // one left out is no reason to wait, and is not tried by this either; all of them left out is
+  const down = world({ aic: ofDogs(1, 9, { subject_titles: ['dogs'] }), fail: { 'openaccess-api.clevelandart.org': 500 }, limits: { downAfter: 1 } })
+  await down.search.search({ query: 'dog', limit: 6, thumbnails: false })
+  for (const ms of [0, 10 * 60_000]) { down.tick(ms); assert.deepEqual(await here(down), [3, 0]) }
+  const none = world({ fail: { 'openaccess-api.clevelandart.org': 500, 'api.artic.edu': 500, 'collectionapi.metmuseum.org': 500 }, limits: { downAfter: 1 } })
+  await assert.rejects(none.search.search({ query: 'dog', thumbnails: false }))
+  assert.deepEqual(await here(none), [null, 0])
+})
+
+test('a color a museum lists counts beside the thing, and is no thing alone', async () => {
+  const { shows } = await import('../web/app/server/pictures/words.mjs')
+  const step = (wish, title, labels) => shows(searchWords(wish), { title, labels, kind: 'picture' }).step
+  assert.deepEqual([step('white rose', 'Roses in a Bowl', ['still life', 'white (color)']), step('rose', 'Lady Reading', ['rose (color)'])], [1, 4])
+})
+
 test('an answer of The Met that makes no sense says nothing about the word for longer than an hour', async () => {
   for (const [name, body, told] of [['empty', { total: 0, objectIDs: [] }, true], ['as it said it before', { total: 0, objectIDs: null }, true], ['null', null], ['a list', []], ['an error said with 200', { message: 'busy' }], ['words', { objectIDs: 'x' }], ['no numbers', { total: 3, objectIDs: [null, 'x', 1.5] }]]) {
     const { rows, memory } = rowsOf()

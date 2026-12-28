@@ -322,10 +322,12 @@ export function createPictureSearch(deps, given = PICTURE_SEARCH_LIMITS) {
   // bring, where they found nothing as they are.
   // signal: this one waits no longer. The request ends when nobody else does either. went(): a request went out for it, its own or one it
   // waits for with others; never called when the answer was here.
-  function recordsFrom(source, query, words, signal, went) {
+  // here: never asks, not even to try one that is left out.
+  function recordsFrom(source, query, words, signal, went, here) {
     const key = `${source.key}|${words.join(' ')}`
     const had = answers.get(key)
     if (had) return Promise.resolve(had)
+    if (here) return Promise.reject(new Busy('not here'))
     if (!asking.has(key)) {
       const stop = new AbortController()
       const memory = source.kept ? deps.memory : null
@@ -378,9 +380,24 @@ export function createPictureSearch(deps, given = PICTURE_SEARCH_LIMITS) {
     return one.work
   }
 
+  // Whether every collection this search would ask has answered these words already: nothing goes out for it then. One that is left out
+  // is not asked either way; when all of them are, that is no answer.
+  async function allHere(query, careful) {
+    const words = searchWords(query)
+    const each = await Promise.all(searched({ careful }).map(async (source) => {
+      const key = `${source.key}|${words.join(' ')}`
+      if (!answers.get(key) && source.kept) {
+        const kept = await Promise.resolve(deps.memory?.get(key)).catch(() => null)
+        if (Array.isArray(kept)) answers.set(key, kept)
+      }
+      return answers.get(key) ? 'here' : down.has(source.key) || rests(source.key) ? 'out' : 'ask'
+    }))
+    return each.includes('here') && !each.includes('ask')
+  }
+
   // Every record for the words, best first: photographs, then what surely shows it at the museums (words.mjs inOrder), and how many of
   // them make the first page; asked: whether a request went out for it.
-  async function gather(query, { strict, careful, enough, limit, until, signal }) {
+  async function gather(query, { strict, careful, enough, limit, here, until, signal }) {
     const words = searchWords(query)
     const lanes = new Map()
     // the sources that gave a whole answer: one that failed, or was out of its minute's requests, has not said "nothing"
@@ -404,7 +421,7 @@ export function createPictureSearch(deps, given = PICTURE_SEARCH_LIMITS) {
     const later = []
     let first
     const oneIsEnough = new Promise((resolve) => { first = resolve })
-    const all = Promise.all(list.map((source) => recordsFrom(source, query, words, signal, () => { wentOut = true }).then(async (records) => {
+    const all = Promise.all(list.map((source) => recordsFrom(source, query, words, signal, () => { wentOut = true }, here).then(async (records) => {
       const lane = await good(records)
       lanes.set(source.key, lane)
       // it stands on this page only if it comes before the others are done, or if they have nothing
@@ -498,20 +515,22 @@ export function createPictureSearch(deps, given = PICTURE_SEARCH_LIMITS) {
      * → { records, more, notice?, asked? }: records as sources.mjs gives them, with `small` (a data: URL) when thumbnails are asked for.
      * notice: words to show with them, what Openverse asks for or that they are a museum's.
      * asked: false where no collection was asked: the answers were here (small pictures are no search).
+     * here: only if no collection has to be asked for it, else null.
      * strict: only pictures whose words say all of the search (for a picture nobody looks at first).
      * careful: only pictures their collection's labels vouch for (safety.mjs): nobody looks first.
      * signal: ends the search's requests when its answer is needed no more (another's request for the same words goes on).
      * withinMs: the most this search may take. who: the person it is for (people take turns: common/picture-turns.mjs).
      */
-    async search({ query: said, page = 0, limit = 9, strict = false, careful = false, thumbnails = true, withinMs = limits.searchMs, who, signal }) {
+    async search({ query: said, page = 0, limit = 9, strict = false, careful = false, thumbnails = true, withinMs = limits.searchMs, here = false, who, signal }) {
       if (unsafeSearch(said)) throw new PictureRefused('invalid', NOT_OFFERED)
       const query = thingAsked(said)
       // the one place a search leaves from, with articles() below: few words, and no names
       if (careful && !mayGoOutUnasked(query)) return { records: [], more: false }
       if (!mayGoOut(query, { typed: true })) throw new PictureRefused('invalid', FEW_WORDS)
       if (signal?.aborted) throw new PicturesUnavailable(UNAVAILABLE)
+      if (here && !(await allHere(query, careful))) return null
       const until = Date.now() + Math.min(withinMs, limits.searchMs)
-      const { records: found, first: own, missing, asked } = await gather(query, { strict, careful, enough: page * limit + 1, limit, until: thumbnails ? Math.min(until, Date.now() + limits.sourceMs) : until, signal })
+      const { records: found, first: own, missing, asked } = await gather(query, { strict, careful, enough: page * limit + 1, limit, here, until: thumbnails ? Math.min(until, Date.now() + limits.sourceMs) : until, signal })
       if (signal?.aborted) throw new PicturesUnavailable(UNAVAILABLE)
       const orderKey = `${searchWords(query).join(' ')}|${strict}|${careful}|${limit}`
       const before = page ? orders.get(orderKey) : null
