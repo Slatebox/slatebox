@@ -77,6 +77,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **In a quiz, two answers with the same words count the same.** When a question had two cards that read alike and belong in different
   columns, it could be graded wrong although each column had the right card.
 
+### Security
+
+- Security fixes: update as soon as you can.
+
 ## [2.85.1] - 2026-12-28
 
 ### Highlights
