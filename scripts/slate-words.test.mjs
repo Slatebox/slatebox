@@ -691,6 +691,16 @@ test('a poster is larger than one picture may be: it comes a little less sharp, 
     read.forEach((page, i) => assert.equal(said(page), `Poster ${i}`))
   }
 })
+test('a page that says no size, or none that is one, is as large as it stands on the slate, and its PDF is made', async () => {
+  const paper = PAGES.resume.slate.nodes.find(({ options }) => options.page).options
+  const sizes = [{}, { width: 600, height: 400 }, { unit: 'px', w: 0, h: 400 }, { unit: 'cm', w: 6, h: 4 }, { unit: 'px', w: '600', h: NaN }]
+  for (const [i, page] of sizes.entries()) {
+    const nodes = [{ options: { ...structuredClone(paper), id: 'pg', page, xPos: 0, yPos: 0, width: 600, height: 400 } }, like('t', { text: 'Bring a coat', fontSize: 20, xPos: 40, yPos: 40, width: 300, height: 60, pageId: 'pg' })]
+    const { read, pages, width, height, warnings } = await made(`no-size-${i}`, { options: { name: 'P' }, nodes })
+    assert.deepEqual([pages, width, height, said(read[0])], [1, 450, 300, 'Bring a coat'], JSON.stringify(page))
+    assert.equal(warnings[0], 'This PDF is the design\'s page at its true size: 600 x 400 px.')
+  }
+})
 test('one loose note beside a design leaves its pages as they are, and the answer names what is not in the file', async () => {
   const two = twoPages(), beside = await made('beside', { ...two, nodes: [...two.nodes, loose('sticky', 'Ask Ana first', 3000)] })
   assert.deepEqual(beside.read.map((page) => page.size), [[612, 792], [612, 792]])

@@ -44,6 +44,8 @@ function nameOf(o, size) {
   return 'Page'
 }
 
+// (one written by a program may say no size, or none that is one: it is then as large as it stands on the slate)
+const sound = ({ unit, w, h }) => ['in', 'mm', 'px'].includes(unit) && [w, h].every((side) => Number.isFinite(side) && side > 0)
 /** The pages of a slate, in the order they are read: a set by its index, else left to right. */
 export function readPages(nodes) {
   const all = optionsOf(nodes)
@@ -51,7 +53,7 @@ export function readPages(nodes) {
     const real = isPage(o)
     const box = boxOf(o)
     const parts = all.filter((p) => p.id !== o.id && !p.isComment && !p.set && !isPage(p) && (real ? p.pageId === o.id || (!p.pageId && o.groupId && p.groupId === o.groupId) : p.groupId === o.groupId))
-    const size = real ? { unit: o.page.unit, w: o.page.w, h: o.page.h } : sizeOfBox(box)
+    const size = real && sound(o.page) ? { unit: o.page.unit, w: o.page.w, h: o.page.h } : sizeOfBox(box)
     const set = o.pageSet ? all.find((p) => p.id === o.pageSet) : null
     return { id: o.id, real, plain: !real, box, size, name: nameOf(o, size), set: o.pageSet ?? (o.set && typeof o.set === 'object' ? o.id : null), index: num(o.pageIndex), look: (set?.look ?? o.look) || null, options: o, parts }
   }).filter((page) => page.real || page.parts.length)
