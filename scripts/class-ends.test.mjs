@@ -15,6 +15,7 @@ import { readOneRosterZip } from '../web/app/server/roster/oneroster-csv.mjs'
 import { NEVER_STORED, RosterError } from '../web/app/server/roster/model.mjs'
 import { createProjectAccess } from '../web/app/server/projects/project-access.mjs'
 import { createStaffReach } from '../web/app/server/roster/staff-reach.mjs'
+import { ARCHIVE_SHARING } from '../web/app/server/sharing/sharing-refusal.mjs'
 import { mongoUnavailable } from './rooms-mongo.mjs'
 import { makeLinksWorld, makeSlate, person } from './shared-links-world.mjs'
 import { byName, memoryCollection } from './fixtures/roster/memory-store.mjs'
@@ -801,6 +802,48 @@ test('the shared links of the slates that go with a class stop as it ends; the t
   for (const id of ['worked', 'talk', 'mixed', 'binned']) assert.equal((await server.get(`${links[id]}/diagram.png`)).status, 410, `${id}: its picture`)
 })
 
+test('while a class ends and after it, no link is made for a slate that goes with it, in the words of a class of a past term; the others still get one', { skip: mongoUnavailable() }, async (t) => {
+  const world = await makeLinksWorld(t, { slates: [], people: [{ _id: 'teacher' }, { _id: 'sam' }] })
+  const server = await world.server()
+  const slates = world.db.collection('slates')
+  const { w, row } = await withCourse({ slates, slateTrash: world.db.collection('slateTrash') })
+  w.io.endLinksOn = (ids) => server.links.endOn(ids)
+  world.goesWithClass = (board) => w.svc.goesWithEndedClass(board._id)
+  for (const { _id } of await slates.find({}).toArray()) { const { nodes, options } = makeSlate({ _id }); await slates.updateOne({ _id }, { $set: { nodes, options, created: 900, lastSaved: 1000 } }) }
+  const share = async (id, owner = 'teacher') => server.links.share(person(owner), await slates.findOne({ _id: id }))
+  const refused = { status: 409, code: 'read_only', message: ARCHIVE_SHARING }
+  const linksOf = async (id) => world.db.collection('sharedLinks').countDocuments({ slateId: id, on: true })
+  assert.equal(await w.svc.goesWithEndedClass('talk'), false, 'a class that goes on')
+  const kept = w.io.endLinksOn
+  let looks = 0
+  w.io.endLinksOn = async (ids) => {
+    await kept(ids)
+    // the mark stands while it ends: the one who shares now is told, and one that slipped in is found by the last look
+    if ((looks += 1) > 1) return
+    await assert.rejects(share('talk'), refused)
+    await world.db.collection('sharedLinks').insertOne({ _id: 'slipped', slateId: 'worked', ownerId: 'teacher', on: true, version: 1, forms: [], updatedAt: new Date() })
+  }
+  await end(w)
+  assert.equal(looks, 2)
+  assert.equal(await linksOf('worked'), 0, 'made meanwhile')
+  for (const id of ['talk', 'worked']) await assert.rejects(share(id), refused, id)
+  assert.deepEqual([await linksOf('talk'), await linksOf('worked')], [0, 0])
+  for (const [id, owner] of [['plan', 'teacher'], ['lesson', 'teacher'], ['sams', 'sam'], ['lab', 'sam']]) assert.ok((await share(id, owner))._id, id)
+  assert.equal((await w.stores.classes.findOne({ _id: row._id })).ending, undefined)
+})
+
+test('a link that is being made as its class is ended: made and gone again, or never made', { skip: mongoUnavailable() }, async (t) => {
+  const world = await makeLinksWorld(t)
+  const server = await world.server()
+  let ended = false
+  world.goesWithClass = () => ended
+  await world.db.collection('slates').updateOne({ _id: 'slate-1' }, { $set: { projectId: 'p1' } })
+  world.whileKeeping = () => { ended = true } // (after its plan was allowed, before its address stands)
+  await assert.rejects(server.links.share(person('owner'), await world.slate()), { status: 409, code: 'read_only' })
+  assert.equal(await world.db.collection('sharedLinks').countDocuments({ on: true }), 0)
+  assert.match(readFileSync(new URL('../web/app/server/shared-links/meteor.js', import.meta.url), 'utf8'), /goesWithClass: async \(board\) => \(await import\('\.\.\/roster\/meteor'\)\)\.rosters\.goesWithEndedClass\(board\._id\)/)
+})
+
 test('a class with no course, and an end that stops before the links: asked again, they stop', async () => {
   const { w, row } = await withCourse()
   await w.stores.projects.updateOne({ _id: row.projectId }, { $unset: { course: '' } })
@@ -810,7 +853,7 @@ test('a class with no course, and an end that stops before the links: asked agai
   await assert.rejects(end(w), /the server stopped/)
   assert.ok((await w.stores.classes.findOne({ _id: row._id })).ending, 'it is not said to be over')
   await w.svc.endClass({ kind: 'person', userId: 'teacher' }, { classId: row._id })
-  assert.deepEqual(w.linksEnded, [['copy', 'hers', 'talk', 'thrown', 'worked']], 'the teacher\'s lesson, map and plan stay theirs, and Sam\'s two stay Sam\'s')
+  assert.deepEqual(w.linksEnded, Array(2).fill(['copy', 'hers', 'talk', 'thrown', 'worked']), 'as its slates leave and once more at last; the teacher\'s lesson, map and plan stay theirs, and Sam\'s two stay Sam\'s')
   assert.equal((await w.stores.classes.findOne({ _id: row._id })).ending, undefined)
   assert.match(readFileSync(new URL('../web/app/server/roster/meteor.js', import.meta.url), 'utf8'), /endLinksOn: \(slateIds\) => sharedLinks\.endOn\(slateIds\)/)
 })

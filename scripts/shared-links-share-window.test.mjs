@@ -112,6 +112,18 @@ test('unticked, the link for anyone stays on and the window says it still opens'
   assert.match(privateRow().textContent, /Its link for anyone, below, still opens too/)
 })
 
+test('a paused link opens nothing: the Private row says so, as the block below it does', async (t) => {
+  const paused = { ...answers['links.get'](), link: { ...LINK, paused: true } }
+  await openShare(t, () => ({ ...paused, links: [file('view')] }))
+  t.after(() => { looks = null })
+  await click(privateRow())
+  await click(find('[data-share-also-link]'))
+  await click(button('Make private'))
+  assert.match(block('on').textContent, /This link is paused/)
+  assert.match(privateRow().textContent, /Its link for anyone, below, is paused/)
+  assert.doesNotMatch(privateRow().textContent, /still opens/)
+})
+
 test('opened from Export, the block is never wider than its window: its one column gives way, whatever is ticked in it', async (t) => {
   linkOn = false
   const host = win.document.body.appendChild(win.document.createElement('div'))

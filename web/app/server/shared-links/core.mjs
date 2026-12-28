@@ -14,7 +14,7 @@
 //                       being removed, and takes no more files
 // No Meteor: what it needs is passed in, so the tests run two servers over one database.
 import { problem } from '../actions/errors.mjs'
-import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
+import { ARCHIVE_SHARING, sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { projectCan } from '../../imports/api/common/project-roles.mjs'
 import { copyAllowed } from '../../imports/api/common/viewer-copy.mjs'
 import { AGENT_MADE_FIELD } from '../../imports/api/common/agent-made.mjs'
@@ -103,6 +103,7 @@ export function agreementWords({ name, forms, copy, endsAt, photos, shortened = 
 
 /**
  * slates, users: raw collections. projectRoleOf(board, { _id }, { token }) and inArchive(board): the sharing rule's own.
+ * goesWithClass(board): whether it goes with a class its teacher ended (roster/service.mjs goesWithEndedClass).
  * deckOf(shareId, principal, slate): the presentation a reader would play, with steps, or null. plain(slate): its values
  * made plain. inviteOf(slate): { protected } of its invite link, or null. solids(): whether 3D is on here. copies():
  * whether visitors may be offered a copy here at all (a self-hosted server's guests are its company's own).
@@ -112,7 +113,7 @@ export function agreementWords({ name, forms, copy, endsAt, photos, shortened = 
  */
 export function createSharedLinks({
   links, versions, slates, users, files, draw,
-  projectRoleOf = null, inArchive = async () => false, deckOf = async () => null, plain = async (slate) => slate, inviteOf = async () => null,
+  projectRoleOf = null, inArchive = async () => false, goesWithClass = async () => false, deckOf = async () => null, plain = async (slate) => slate, inviteOf = async () => null,
   solids = () => false, copies: offered = () => true, on = () => true, linksName = 'sharedLinks', newId, now = Date.now, count = {}, log = () => {},
 }) {
   const versionId = (linkId, version) => `${linkId}:${version}`
@@ -143,7 +144,8 @@ export function createSharedLinks({
     const people = await peopleOf([principal.userId, board.userId])
     const [me, owner] = [people.get(principal.userId), people.get(board.userId)]
     if (!me || !owner || me.isAnonymous || owner.isAnonymous) return problem(403, 'registration_required', LINK_WORDS.guest)
-    const archived = Boolean(board.projectId) && Boolean(await inArchive(board))
+    // (a slate that goes with an ended class is shared no more than one of a class of a past term)
+    const archived = Boolean(board.projectId) && Boolean((await inArchive(board)) || (await goesWithClass(board)))
     for (const user of [me, owner]) {
       const said = refusalFor(user, board, archived)
       if (said) return problem(said.status, said.code, said.message)
@@ -408,9 +410,15 @@ export function createSharedLinks({
         throw error
       }
       // the slate was deleted for good meanwhile: nobody else would remove what was just made
-      if (!(await slates.findOne({ _id: slate._id }, { projection: { _id: 1 } }))) {
+      const still = await slates.findOne({ _id: slate._id }, { projection: { _id: 1, projectId: 1 } })
+      if (!still) {
         await close(row, { bare: true })
         throw problem(404, 'not_found', 'Slate not found or unavailable.')
+      }
+      // its class was ended meanwhile: the end may have looked for its links before this one stood
+      if (still.projectId && (await goesWithClass(still))) {
+        await close(row)
+        throw problem(409, 'read_only', ARCHIVE_SHARING)
       }
     }
     // what the address showed before goes, once the new version stands behind it

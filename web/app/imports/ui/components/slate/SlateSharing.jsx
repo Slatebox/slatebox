@@ -258,7 +258,7 @@ export default function SlateSharing({ slate }) {
   const privateSays = <>
     {privateSaid.who}
     {privateSaid.link && <Box component="span" data-share-project-link="" sx={{ display: 'block', mt: .5 }}>{privateSaid.link}</Box>}
-    {visibility === 'private' && anyoneLink && <Box component="span" sx={{ display: 'block', mt: .5 }}>Its link for anyone, below, still opens too.</Box>}
+    {visibility === 'private' && anyoneLink && <Box component="span" sx={{ display: 'block', mt: .5 }}>{anyoneLink.paused ? 'Its link for anyone, below, is paused and opens nothing now.' : 'Its link for anyone, below, still opens too.'}</Box>}
   </>
   const [panel, setPanel] = useState(null)
   const expandedPanel = panel ?? visibility

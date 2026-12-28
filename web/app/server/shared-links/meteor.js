@@ -100,6 +100,8 @@ export const sharedLinks = createSharedLinks({
   draw: createDrawNow({ quota }),
   projectRoleOf: (board, user, { token = false } = {}) => slateProjectRoleOf(board, user, { token }),
   inArchive: slateInArchive,
+  // (the roster loads after this: it ends these links itself)
+  goesWithClass: async (board) => (await import('../roster/meteor')).rosters.goesWithEndedClass(board._id),
   deckOf,
   // the same reading every save gives a slate: only plain styles and drawings go into what a link shows
   plain: (slate) => plainSetInTurns(slate),

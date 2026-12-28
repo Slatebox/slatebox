@@ -3039,6 +3039,27 @@ export function createRosterService({ stores: allStores, io: server }) {
     return (await slates.find({ projectId: { $in: tree } }, { projection: { _id: 1 } }).toArray()).map((one) => one._id)
   }
   /**
+   * Whether a slate in an ended class's project goes with the class: the teacher's own that the window named, a student's, and
+   * one a student wrote on. Any other goes back to its owner. slate: { _id, userId, revision, studentTouched }, or its row in the trash.
+   */
+  async function goesWith(row, slate, { trashed = false, ownerOf = (userId) => users.findOne({ _id: userId }, { projection: { classroom: 1 } }) } = {}) {
+    if (!trashed && slate.userId === row.teacherUserId) return (row.endedWith || []).includes(slate._id)
+    const owner = slate.userId ? await ownerOf(slate.userId) : null, { revision, studentTouched } = trashed ? slate.slate || {} : slate
+    return !owner || isStudentAccount(owner) || !(await heldSlatesNow().noStudentWrote(slate._id, slate.userId, revision, studentTouched === true))
+  }
+  /**
+   * Whether the slate goes with a class its teacher has ended, from the moment the end begins: no link for anyone is made for
+   * it then (shared-links/core.mjs). Its project says whose class it is, as long as a slate of the class's lies in it.
+   */
+  async function goesWithEndedClass(slateId) {
+    const slate = slates && await slates.findOne({ _id: slateId }, { projection: { _id: 1, userId: 1, projectId: 1, revision: 1, studentTouched: 1 } })
+    const project = slate?.projectId && await projects.findOne({ _id: slate.projectId }, { projection: { rootId: 1 } })
+    if (!project) return false
+    const classId = (await projects.findOne({ _id: project.rootId || project._id }, { projection: { 'roster.classId': 1 } }))?.roster?.classId
+    const row = classId ? await classes.findOne({ _id: classId }) : null
+    return Boolean(row) && Array.isArray(row.endedWith) && Boolean(row.ending || row.archivedAt) && goesWith(row, slate)
+  }
+  /**
    * The shared links of the slates that go with an ended class stop, whoever made them, those of slates in the trash too: a
    * link opens by the slate's id, whatever project it is in. The teacher's own slates that stay theirs keep their links, a
    * slate no student wrote on of somebody with an account of their own does (it goes back to them when the project is
@@ -3048,20 +3069,15 @@ export function createRosterService({ stores: allStores, io: server }) {
     if (!io.endLinksOn || !slates || !row.projectId) return
     const owners = new Map()
     const ownerOf = async (userId) => {
-      if (!owners.has(userId)) owners.set(userId, userId ? await users.findOne({ _id: userId }, { projection: { classroom: 1 } }) : null)
+      if (!owners.has(userId)) owners.set(userId, await users.findOne({ _id: userId }, { projection: { classroom: 1 } }))
       return owners.get(userId)
-    }
-    const goes = async ({ _id, userId, ...slate }, trashed) => {
-      if (!trashed && userId === row.teacherUserId) return (row.endedWith || []).includes(_id)
-      const owner = await ownerOf(userId), { revision, studentTouched } = trashed ? slate.slate || {} : slate
-      return !owner || isStudentAccount(owner) || !(await heldSlatesNow().noStudentWrote(_id, userId, revision, studentTouched === true))
     }
     const tree = [row.projectId, ...(await projects.find({ rootId: row.projectId }, { projection: { _id: 1 } }).toArray()).map((one) => one._id)]
     const ids = []
     for (const stored of [slates, slateTrash]) {
       if (!stored) continue
       const fields = { _id: 1, userId: 1, ...(stored === slateTrash ? { 'slate.revision': 1, 'slate.studentTouched': 1 } : { revision: 1, studentTouched: 1 }) }
-      for (const one of await stored.find({ projectId: { $in: tree } }, { projection: fields }).toArray()) if (await goes(one, stored === slateTrash)) ids.push(one._id)
+      for (const one of await stored.find({ projectId: { $in: tree } }, { projection: fields }).toArray()) if (await goesWith(row, one, { trashed: stored === slateTrash, ownerOf })) ids.push(one._id)
     }
     if (ids.length) await io.endLinksOn(ids)
   }
@@ -3114,6 +3130,8 @@ export function createRosterService({ stores: allStores, io: server }) {
     const userIds = people.map((one) => one.userId)
     if (userIds.length) await settleTeams(connection._id, { only: userIds, byHand: true })
     for (const userId of userIds) if (row.orgId && !(await hasClassIn(userId, row.orgId))) await io.forgetLeft?.(userId, row.orgId)
+    // a link that was being made as the mark was set (share asks for the mark once more itself, shared-links/core.mjs)
+    await endLinksOf(rest)
     // the mark goes last, and whoever takes it off writes the log's one line (two presses at the same moment)
     const last = await classes.updateOne({ _id: row._id, ending: { $exists: true } }, { $unset: { ending: '', outWithList: '' } })
     if (last.matchedCount) await record({ action: 'class.ended', orgId: row.orgId, actor: { kind: 'person', userId: by }, target: { type: 'project', id: projectId, name: row.name }, details: { count: ids.length } })
@@ -4077,7 +4095,7 @@ export function createRosterService({ stores: allStores, io: server }) {
   return Object.freeze({
     teacherGone, classesEndingWith,
     run, connectOneRoster, importCsv, syncNow, status, opensFromPortal, disconnect, setPolicy, setCertificateMoves, setSchoolBand, studentsOf, deleteStudent, exportAll, deletionConfirmation,
-    createClass, classEnding, endClass, readPhoto, listClasses, closeMoved, sameStudent, sameAfterAll, sameAfterAllOf, sameStaff, confirmRenamed, cardsPrinted, cardsNotPrinted, cardsSafe, confirmRemoval, confirmGone, putBack, unattendedRosters, missingDistricts, confirmDistricts, heldOwnLists, confirmOwnLists, rotateCode, cards, addStudents, removeStudent, setGroupWork, copyForward,
+    createClass, classEnding, endClass, goesWithEndedClass, readPhoto, listClasses, closeMoved, sameStudent, sameAfterAll, sameAfterAllOf, sameStaff, confirmRenamed, cardsPrinted, cardsNotPrinted, cardsSafe, confirmRemoval, confirmGone, putBack, unattendedRosters, missingDistricts, confirmDistricts, heldOwnLists, confirmOwnLists, rotateCode, cards, addStudents, removeStudent, setGroupWork, copyForward,
     lookupCode, claimSeat, signInWithCard, cardName, signInRostered, linkAccount, schoolOf, upsertVendorDistrict, vendorDropped,
     dueForSync, sweep, teacherTeam,
     classView: (principal, classId) => classOf(principal, classId).then((row) => classView(row._id, principal.userId)),

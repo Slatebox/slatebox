@@ -109,6 +109,7 @@ export async function makeLinksWorld(t, { slates = [makeSlate()], decks = [makeD
       draw: createDrawNow({ lane, ...options.draw }), newId: randomId, now: world.now, on: () => world.on, solids: () => world.solids, copies: options.copies, plain: options.plain,
       projectRoleOf: async (board, user) => world.roles[user._id] || null,
       inArchive: async (board) => world.archived.has(board.projectId),
+      goesWithClass: async (board) => Boolean(await world.goesWithClass?.(board)),
       deckOf: (shareId, principal) => db.collection('slatePresentations').findOne({ slateShareId: shareId, userId: principal.userId }, { sort: { version: -1 } }),
       inviteOf: async () => world.invite,
       count: { made: (link, by) => world.counted.push(['made', by.kind]), off: (link, by) => world.counted.push(['off', by.kind]) },

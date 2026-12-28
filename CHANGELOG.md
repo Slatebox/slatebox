@@ -161,8 +161,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   a preview to keep, a form, a check or a survey half done, a file or photos on their way, a crop open, or a huddle or a voice session
   on, while a presentation or a course is playing, or while Slatebox cannot be reached. A page that is still opening takes the new
   version right away. After a reload, Undo and your place on the slate start fresh.
-- **When a class ends, so do the links to its slates.** A link for anyone to a slate that goes with the class stops at once. The slates that stay
-  yours keep theirs, and so does a copy. The window before you end a class says so.
+- **When a class ends, so do the links to its slates.** A link for anyone to a slate that goes with the class stops at once, and
+  no new one can be made for it. The slates that stay yours keep theirs, and so does a copy. The window before you end a class says so.
 
 #### Fixed
 
