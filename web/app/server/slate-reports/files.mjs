@@ -8,8 +8,8 @@
 // presentations' share pictures. A file anything else names is kept: another slate, a copy, somebody's own library item.
 // Another removed slate is no such use: a picture two of them name is out of reach once both are removed. It stands on the
 // case of each, lies in one place, and whichever is restored first brings it back; gone for good with one, the other has it.
-// What decides is the moment a file is set aside. What names it by then keeps it where it is, so who names it is asked again
-// right after the move, and a file that something saved before the move names goes back at once. A name written later, into a
+// What decides is the moment a file is set aside. What names it by then keeps it where it is, so who names it is asked once
+// more, straight after the move, and a file that anything names there goes back at once. A name written later, into a
 // slate, a version or a presentation, neither brings a file back nor keeps it: only the removed slate itself, restored, does.
 //
 // A name like Logo.png from before 2026 is not one the reference check reads, so such a file stays; so does an earlier
@@ -22,13 +22,6 @@ const HOUR = 3600_000
 /** When to look again: after a failure, and while something else still names one of the files. */
 export const AGAIN_FAILED_MS = HOUR
 export const AGAIN_USED_MS = 24 * HOUR
-
-/** When a document was last written, as far as it says so itself, or null: the latest time it carries. */
-const WRITTEN = ['lastSaved', 'updatedAt', 'editedAt', 'publishedAt', 'savedAt', 'createdAt', 'created', 'timestamp', 'at', 'date']
-export function writtenAt(doc) {
-  const times = WRITTEN.map((field) => doc?.[field]).filter((value) => value instanceof Date || typeof value === 'number' || typeof value === 'string').map((value) => new Date(value).getTime()).filter(Number.isFinite)
-  return times.length ? Math.max(...times) : null
-}
 
 /** Where a slate's own documents are: { collection, selector }, one field each. items: library items hidden with it. */
 export function ownDocuments({ slateId, shareId, items = [] }) {
@@ -50,7 +43,7 @@ export function ownDocuments({ slateId, shareId, items = [] }) {
  *   newKey(key) → a random name for a file set aside; base() → the file store's address; keyOf(url) → the key of a stored
  *   file's address, or null; now
  * What was set aside stands on the slate's case, `aside: [{ from, to }]`, written before a file is moved, and until who names it
- * was asked again, `asked: [{ from, at }]` with the time it went: a server that stops in between leaves the question open.
+ * was asked once more, `asked: [from]`: a server that stops in between leaves the question open for the next look.
  */
 export function createSlateFiles({ collection, checked, removeNow, there, move, remove, uncache = async () => {}, newKey, base, keyOf, now = Date.now }) {
   const cases = () => collection('slateReportCases')
@@ -72,7 +65,7 @@ export function createSlateFiles({ collection, checked, removeNow, there, move, 
   // At its address again, and so on nobody's list: set aside anew, who names it is asked anew.
   async function bringBack(place, from) {
     if (!(await move(place, from))) return false
-    await cases().updateMany({ 'aside.from': from }, { $pull: { aside: { from }, asked: { from } } })
+    await cases().updateMany({ 'aside.from': from }, { $pull: { aside: { from }, asked: from } })
     return true
   }
 
@@ -87,7 +80,7 @@ export function createSlateFiles({ collection, checked, removeNow, there, move, 
         if (where === 'back') {
           for (const place of [to, ...others]) if (await bringBack(place, from)) { returned.push(from); break }
         } else if (!others.length || !(await move(to, others[0]))) await remove(to)
-        await cases().updateOne({ _id: slateId }, { $pull: { aside: { to }, asked: { from } } })
+        await cases().updateOne({ _id: slateId }, { $pull: { aside: { to }, asked: from } })
       }
     } finally {
       // (a cache may hold the answer that nothing is there)
@@ -160,13 +153,13 @@ export function createSlateFiles({ collection, checked, removeNow, there, move, 
     const shown = await preview(row.slate)
     const pictures = new Map(shown ? [[shown.key, { name: 'slates', find: shown.named }]] : [])
     for (const card of cards) pictures.set(card.key, { name: 'slatePresentations', find: () => collection('slatePresentations').find({ _id: { $ne: card._id }, isPublished: true, imageUrl: card.url }).toArray() })
-    const namedBy = async ({ name, find }, by = () => true) => (await find()).some((doc) => (name === 'slates' || !except(name, doc)) && by(doc))
+    const namedBy = async ({ name, find }) => (await find()).some((doc) => name === 'slates' || !except(name, doc))
 
     // restored while this read: its files stay
     if (!(await isRemoved(slateId))) return null
     const noted = await cases().findOne({ _id: slateId }, { projection: { aside: 1, asked: 1 } })
     const before = new Map((noted?.aside || []).map(({ from, to }) => [from, to]))
-    const open = new Map((noted?.asked || []).map(({ from, at }) => [from, at])) // file → when it went, while who names it is still to be asked again
+    const open = new Set(noted?.asked || []) // moved, and who names it is still to be asked once more
     // Only what still lies at its address is asked about: what was set aside, here or with another removed slate, stays so.
     const mine = []
     for (const key of keys) if (await there(key)) mine.push(key)
@@ -181,39 +174,25 @@ export function createSlateFiles({ collection, checked, removeNow, there, move, 
         before.set(key, newKey(key))
         await cases().updateOne({ _id: slateId }, { $push: { aside: { from: key, to: before.get(key) } } })
       }
-      await went(key)
-      const moved = await move(key, before.get(key))
-      if (moved) await went(key)
-      return moved
-    }
-    // (the time before the move stands there first: a server that stops half way leaves the earlier one)
-    const went = async (key) => {
-      const at = now()
-      await cases().updateOne({ _id: slateId }, { $push: { asked: { from: key, at } } })
-      await cases().updateOne({ _id: slateId }, { $pull: { asked: { from: key, at: { $lt: at } } } })
-      open.set(key, at)
+      await cases().updateOne({ _id: slateId }, { $addToSet: { asked: key } })
+      open.add(key)
+      return move(key, before.get(key))
     }
     const done = await removeNow(mine, { except, also, take })
     if (done.waiting) return now() + AGAIN_FAILED_MS
     if (!open.size) return done.kept ? now() + AGAIN_USED_MS : null
 
-    // Named meanwhile, by something saved before the file went: it goes back.
-    const by = (key) => (doc) => !(writtenAt(doc) > open.get(key))
-    const named = new Set()
-    const again = await removeNow([...open.keys()].filter((key) => keys.has(key)), {
-      except: (name, doc) => {
-        if (!except(name, doc)) for (const key of uploadKeysIn(doc)) if (open.has(key) && by(key)(doc)) named.add(key)
-        return true
-      },
-      take: async () => false,
-    })
+    // The one look after the move: what anything names there goes back. When that was written is not asked: an address written
+    // in just these moments is worth less than a slate in use losing its picture.
+    const free = new Set()
+    const again = await removeNow([...open], { except, take: async (key) => { free.add(key); return false } })
     if (again.waiting) return now() + AGAIN_FAILED_MS
-    for (const [key, picture] of pictures) if (open.has(key) && await namedBy(picture, by(key))) named.add(key)
+    for (const [key, picture] of pictures) if (open.has(key) && await namedBy(picture)) free.delete(key)
     const returned = []
     try {
-      for (const key of open.keys()) {
-        if (named.has(key) && await bringBack(before.get(key), key)) returned.push(key)
-        else await cases().updateOne({ _id: slateId }, { $pull: { asked: { from: key } } })
+      for (const key of open) {
+        if (!free.has(key) && await bringBack(before.get(key), key)) returned.push(key)
+        else await cases().updateOne({ _id: slateId }, { $pull: { asked: key } })
       }
     } finally {
       if (returned.length) await uncache(returned)

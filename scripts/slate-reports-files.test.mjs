@@ -166,7 +166,7 @@ async function shelf(pics) {
   const names = ['slates', 'slateTrash', 'slateSnapshots', 'slatePresentations', 'libraryItems', 'libraryVersions', 'messages']
   const collection = (name) => db[name]
   const bytes = new Map()
-  const crash = { afterCopy: null, beforeMove: null, afterMove: null }
+  const crash = { afterCopy: null, beforeMove: null, moved: null, afterMove: null }
   const invalidated = []
   const index = { ready: true }
   let n = 0
@@ -192,6 +192,7 @@ async function shelf(pics) {
       await new Promise((resolve) => { setTimeout(resolve, 2) })
       if (crash.afterCopy === from) { crash.afterCopy = null; throw new Error('stopped') }
       bytes.delete(from)
+      if (!from.startsWith('held/')) await crash.moved?.(from)
       if (crash.afterMove === from) { crash.afterMove = null; throw new Error('stopped') }
       return true
     },
@@ -332,32 +333,43 @@ test('what names a picture when it would be set aside keeps it at its address, w
   }
 })
 
-test('named between the look and the move: saved before it went, it is back at once; saved after, it stays shut', async () => {
+test('named between the look and the move: it is back at once, also when what names it is saved again before the second look', async () => {
   for (const [name, doc] of Object.entries(NAMERS)) {
-    for (const [when, back] of [[-1, true], [0, true], [1, false]]) {
+    for (const again of [false, true]) {
       const w = await shelf({ a: [1, 2] })
-      w.crash.beforeMove = async (from) => { if (from === pic(1)) await w.db[name].insertOne({ _id: 'meanwhile', ...doc(1, NOW + when) }) }
-      assert.equal(await w.run('a'), back ? NOW + AGAIN_USED_MS : null, `${name} ${when}`)
-      assert.deepEqual([w.open(1), w.open(2), w.bytes.size], [back ? 'bytes 1' : undefined, undefined, 2], `${name} ${when}`)
-      assert.deepEqual((await w.aside('a')).map((one) => one.from), back ? [pic(2)] : [pic(1), pic(2)])
+      w.crash.beforeMove = async (from) => { if (from === pic(1)) await w.db[name].insertOne({ _id: 'meanwhile', ...doc(1, NOW - 1) }) }
+      if (again) w.crash.moved = async (from) => { if (from === pic(1)) await w.db[name].updateOne({ _id: 'meanwhile' }, { $set: doc(1, NOW + 5000) }) }
+      assert.equal(await w.run('a'), NOW + AGAIN_USED_MS, name)
+      assert.deepEqual([w.open(1), w.open(2), w.bytes.size], ['bytes 1', undefined, 2], name)
+      assert.deepEqual((await w.aside('a')).map((one) => one.from), [pic(2)])
       assert.deepEqual(await w.asked('a'), [], 'the question is closed')
-      if (back) assert.ok(w.invalidated.filter((key) => key === pic(1)).length > 1, 'and the cache is told that it is there again')
+      assert.ok(w.invalidated.filter((key) => key === pic(1)).length > 1, 'and the cache is told that it is there again')
     }
   }
 })
 
-test('the server stops after the move, before who names it was asked again: the next look asks, by the time the file went', async () => {
-  for (const [when, back] of [[-1, true], [1, false]]) {
-    const w = await shelf({ a: [1] })
-    w.crash.beforeMove = () => w.db.slates.insertOne({ _id: 'meanwhile', ...NAMERS.slates(1, NOW + when) })
-    w.crash.afterMove = pic(1)
-    await assert.rejects(w.run('a'), /stopped/)
-    assert.equal(w.open(1), undefined)
-    assert.equal((await w.asked('a')).length, 1)
-    w.crash.beforeMove = null
-    await w.run('a')
-    assert.deepEqual([w.open(1), await w.asked('a')], [back ? 'bytes 1' : undefined, []])
-  }
+test('the server stops after the move, before who names it was asked once more: the next look asks, once', async () => {
+  const w = await shelf({ a: [1, 2] })
+  w.crash.beforeMove = (from) => from === pic(1) && w.db.slates.insertOne({ _id: 'meanwhile', ...NAMERS.slates(1, NOW - 1) })
+  w.crash.afterMove = pic(1)
+  await assert.rejects(w.run('a'), /stopped/)
+  assert.deepEqual([w.open(1), await w.asked('a')], [undefined, [pic(1)]])
+  w.crash.beforeMove = null
+  await w.run('a')
+  assert.deepEqual([w.open(1), w.open(2), await w.asked('a')], ['bytes 1', undefined, []])
+  // that was the one look: a name written after it brings nothing back
+  await w.db.slates.insertOne({ _id: 'late', ...NAMERS.slates(2, NOW - 1) })
+  await w.run('a')
+  assert.equal(w.open(2), undefined)
+  // what the removed slate's own version named, and the version ran out meanwhile: nobody names it, so it stays shut
+  const v = await shelf({ a: [] })
+  v.bytes.set(pic(3), 'bytes 3')
+  await v.db.slateSnapshots.insertOne({ _id: 'v', slateId: 'a', snapshot: JSON.stringify({ image: url(pic(3)) }) })
+  v.crash.afterMove = pic(3)
+  await assert.rejects(v.run('a'), /stopped/)
+  await v.db.slateSnapshots.deleteOne({ _id: 'v' })
+  await v.run('a')
+  assert.deepEqual([v.open(3), v.bytes.size, await v.asked('a')], [undefined, 1, []])
 })
 
 test('a slate that names the picture later and is then removed itself has no share in it', async () => {
@@ -379,14 +391,16 @@ test('a slate that names the picture later and is then removed itself has no sha
   assert.deepEqual([w.open(1), w.bytes.size], [undefined, 0])
 })
 
-test('its link\'s picture and a presentation\'s, shown elsewhere between the look and the move, go back the same way', async () => {
-  for (const [when, back] of [[-1, true], [1, false]]) {
+test('its link\'s picture and a presentation\'s, shown elsewhere between the look and the move, go back the same way; shown later, they don\'t', async () => {
+  for (const back of [true, false]) {
     const w = await shelf({ a: [] })
     const card = '2026/12/03/present_deck1_gen.png'
     w.bytes.set(card, 'card')
     await w.db.slatePresentations.insertOne({ _id: 'deck1', slateShareId: 'share-a', isPublished: true, snapshotGeneration: 'gen', imageUrl: url(card) })
-    w.crash.beforeMove = () => w.db.slatePresentations.insertOne({ _id: 'copy', slateShareId: 'share2', isPublished: true, updatedAt: new Date(NOW + when), imageUrl: url(card) })
+    const copy = () => w.db.slatePresentations.insertOne({ _id: 'copy', slateShareId: 'share2', isPublished: true, imageUrl: url(card) })
+    if (back) w.crash.beforeMove = copy
     await w.run('a')
+    if (!back) { await copy(); await w.run('a') } // after the one look
     assert.equal(w.bytes.get(card), back ? 'card' : undefined)
   }
 })
