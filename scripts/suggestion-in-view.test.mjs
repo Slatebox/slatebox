@@ -78,11 +78,11 @@ test('a Keep that kept nothing never reads Discarded: it says why, and has the a
 test('the panel\'s Keep and Discard are the canvas frame\'s Keep all / Discard all: one decide, one action, the same published list', () => {
   const listener = read('web/app/imports/ui/components/AgentPresenceListener.jsx')
   // the canvas frame's buttons and the panel's go through the same decide (suggestions.decide with the action id)
-  assert.match(listener, /onKeepAll: \(actionId\) => decide\(shareId, \{ decision: 'keep', actionId \}\)/)
+  assert.match(listener, /onKeepAll: \(actionId\) => decide\(shareId, \{ decision: 'keep', actionId \}, latest\.current\.actions\)/)
   assert.match(listener, /onDiscardAll: \(actionId\) => decide\(shareId, \{ decision: 'discard', actionId \}\)/)
   assert.match(listener, /export const decideSuggestions = decide\n/)
   const choice = read('web/app/imports/ui/components/SuggestionChoice.jsx')
-  assert.match(choice, /await decideSuggestions\(shareId, \{ decision, actionId \}\)/)
+  assert.match(choice, /await decideSuggestions\(shareId, \{ decision, actionId \}, actions\)/)
   assert.match(choice, /onClick=\{\(\) => choose\('keep'\)\}>Keep</)
   assert.match(choice, /onClick=\{\(\) => choose\('discard'\)\}>Discard</)
   // both read the action from agentSuggestions.forSlate: deciding in one place resolves the other

@@ -44,7 +44,7 @@ export default function SuggestionChoice({ shareId, actionId }) {
     setBusy(true)
     setError('')
     try {
-      await decideSuggestions(shareId, { decision, actionId })
+      await decideSuggestions(shareId, { decision, actionId }, actions)
     } catch (e) {
       setError(e?.reason || e?.message || 'That did not work. Try again.')
     } finally {

@@ -56,6 +56,16 @@ export function actionChoice(action) {
 /** The conversation's words once an action is decided (null while it waits or is gone). */
 export const CHOICE_WORDS = Object.freeze({ kept: 'Kept on the slate.', discarded: 'Discarded.', left: 'Nothing was kept.', mixed: 'Partly kept on the slate.' })
 
+/**
+ * How a decision names its action. A Keep sends along the marks of what was on the screen that was pressed (prints, from the subscription), all of that
+ * agent's, since a Keep may bring a line or a note of another answer. The server saves nothing the agent has changed since.
+ */
+export function asSeen(shown, { decision, actionId }) {
+  const agentId = decision === 'keep' ? shown?.find((action) => action.actionId === actionId)?.agentId : null
+  const seen = agentId ? shown.filter((action) => action.agentId === agentId).flatMap(({ prints }) => prints ?? []) : []
+  return seen.length ? { id: actionId, seen } : actionId
+}
+
 /** Why a Keep left something out, each reason once, or null when it kept all (suggestions.decide's answer). */
 export const notKeptWords = (out) => [...new Set((out?.refused ?? []).map(({ reason }) => reason).filter(Boolean))].join(' ') || null
 

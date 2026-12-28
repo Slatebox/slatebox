@@ -6,6 +6,6 @@ export default function SolidSuggestions({ shareId, onList, decide }) {
   const { actions } = useAgentSuggestions(shareId)
   const print = JSON.stringify(actions)
   useEffect(() => { onList(actions) }, [print, onList]) // eslint-disable-line react-hooks/exhaustive-deps
-  decide.current = (actionId, answer) => decideSuggestions(shareId, { decision: answer === 'keep' ? 'keep' : 'discard', actionId })
+  decide.current = (actionId, answer) => decideSuggestions(shareId, { decision: answer === 'keep' ? 'keep' : 'discard', actionId }, actions)
   return null
 }

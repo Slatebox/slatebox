@@ -167,6 +167,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Fixed
 
+- **Keep saves what you saw.** An agent may still change what it suggests while you look at it. Pressing **Keep** in that moment saved the
+  new version, unseen. Now nothing is saved then: the slate shows the new version, says that the agent changed it, and waits for you.
 - **Pick a web picture knowing whose it is.** Above the results of your own search stands that they belong to their owners, and to use
   one only where its owner allows it, with a link to what you may use. It is there in a note's Picture and in a slate's background.
 - **A web picture the agent puts in a drawing is one in the public domain.** Before, it could be any picture from the web. Where there is

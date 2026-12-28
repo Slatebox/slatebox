@@ -32,7 +32,7 @@ import { undoMoves, useAgentBoardMoves } from './presence/AgentBoardMoves'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import Hexagon from './AgentMark'
 import { canvasOpened, expectOwnRuns, openCanvas } from '../../api/client/ownRuns.mjs'
-import { notKeptWords, suggestionView, withoutCards, wordsLeftOut } from '../../api/common/suggestion-view.mjs'
+import { asSeen, notKeptWords, suggestionView, withoutCards, wordsLeftOut } from '../../api/common/suggestion-view.mjs'
 import { nextStep, sendEdit } from '../../api/client/photoSteps.mjs'
 import held from '../../api/common/design/held.mjs'
 import useOutsideApps from '../common/useOutsideApps'
@@ -111,8 +111,9 @@ export function coveredEdges(engine) {
 // names for ownRuns.mjs) as one step of their undo history (ownRuns.mjs, SlateOperationListener
 // draws it with ownStep), and on every other page as someone else's change. Discard saves nothing; an agent
 // action's Undo is that agent's own (per action), drawn as anyone else's change.
-const decide = (shareId, input) => {
-  const asked = Meteor.callAsync('suggestions.decide', { shareId, ...input })
+// shown: the actions as they stood on the screen that was pressed (asSeen: a Keep saves nothing the agent has changed since).
+const decide = (shareId, input, shown) => {
+  const asked = Meteor.callAsync('suggestions.decide', { shareId, ...input, actionId: asSeen(shown, input) })
   // (what could not be kept is said, whichever Keep it was: a person's own newer words in the note, for one)
   asked.then((out) => { const left = notKeptWords(out); if (left) window.dispatchEvent(new CustomEvent(NOT_KEPT, { detail: { shareId, left, refused: out.refused } })) }).catch(() => {})
   const slate = input.decision === 'keep' ? openCanvas(shareId) : null
@@ -228,10 +229,10 @@ export default function AgentPresenceListener({ slate, canEdit = false }) {
         if (gone) return
         ghosts.current = createAgentSuggestions(engine, {
           canAct: () => canAct.current,
-          onKeep: ({ actionId, itemId }) => decide(shareId, { decision: 'keep', actionId, itemIds: [itemId] }).catch(said),
+          onKeep: ({ actionId, itemId }) => decide(shareId, { decision: 'keep', actionId, itemIds: [itemId] }, latest.current.actions).catch(said),
           onDiscard: ({ actionId, itemId }) => decide(shareId, { decision: 'discard', actionId, itemIds: [itemId] }).catch(said),
           // Keep all / Discard all on an answer's frame: its waiting items at once (one save, one Undo).
-          onKeepAll: (actionId) => decide(shareId, { decision: 'keep', actionId }).catch(said),
+          onKeepAll: (actionId) => decide(shareId, { decision: 'keep', actionId }, latest.current.actions).catch(said),
           onDiscardAll: (actionId) => decide(shareId, { decision: 'discard', actionId }).catch(said),
           // An action card (a change outside Slatebox) shows Approve and Decline, which are Keep and Discard of its note
           // alone. Try again anyway, on a card whose change may have been made already, sends it once more on purpose.
@@ -322,7 +323,7 @@ export function AgentDetails({ agent, anchorEl = null, onClose, shareId = null }
     }
   }
   const decideAll = (which, decision) => run(async () => {
-    for (const action of which.actions.filter((a) => pendingCount(a) > 0)) await decide(shareId, { decision, actionId: action.actionId })
+    for (const action of which.actions.filter((a) => pendingCount(a) > 0)) await decide(shareId, { decision, actionId: action.actionId }, which.actions)
   })
   const openAgent = agent
   // Its changes to the slate's boards today (their receipts: agent-board-moves.mjs), with Undo while nothing changed since.

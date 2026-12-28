@@ -24,6 +24,12 @@ const id64 = { type: 'string', minLength: 1, maxLength: 64, pattern: '^[A-Za-z0-
 const agentIdInput = { ...id64, description: "The agent's id on this slate, as suggestions.list gives it (agents[].agentId)." }
 const actionIdInput = { ...id64, description: 'The action, as list_suggestions gives it (actions[].actionId).' }
 
+// How the page names what it keeps: with what it showed when Keep was pressed (seen: each action's prints, as its subscription
+// gives them), so nothing an agent changed since is saved (store.asShown). Told to no tool.
+const seenInput = { type: 'array', maxItems: 1000, items: { type: 'string', maxLength: 90, pattern: '^[A-Za-z0-9_-]+[.][A-Za-z0-9_-]+$' } }
+const shownInput = (id) => ({ oneOf: [id, { type: 'object', properties: { id, seen: seenInput }, required: ['id', 'seen'], additionalProperties: false }] })
+const namedIn = ({ actionId }) => (typeof actionId === 'object' && !Array.isArray(actionId) ? actionId : { id: actionId })
+
 const storeOf = (deps) => {
   if (!deps.suggestions) throw problem(501, 'not_available', 'Agent suggestions are not available on this server.')
   return deps.suggestions
@@ -209,6 +215,17 @@ const decide = defineAction({
     required: ['shareId', 'decision', 'actionId'],
     additionalProperties: false,
   },
+  pageInput: {
+    type: 'object',
+    properties: {
+      shareId: shareIdInput,
+      decision: { type: 'string', enum: ['keep', 'discard', 'undo'] },
+      actionId: shownInput(actionIdInput),
+      itemIds: { type: 'array', minItems: 1, maxItems: 200, items: id64 },
+    },
+    required: ['shareId', 'decision', 'actionId'],
+    additionalProperties: false,
+  },
   output: {
     type: 'object',
     properties: {
@@ -232,15 +249,17 @@ const decide = defineAction({
   load: loadFor(true),
   failure: { code: 'decide_failed', message: 'The agent\'s work could not be kept, discarded or undone. Retry.' },
   tool: { name: 'decide_suggestions', title: 'Keep, discard or undo agent work', description: 'Keep (save) or discard what an agent suggested on a shared slate (one action or some of its items), or undo one agent action that was kept or saved directly.' },
-  async handler(principal, input, ctx) {
-    const { deps, resource: slate } = ctx
+  async handler(principal, sent, ctx) {
+    const { deps, resource: slate } = ctx, { id: actionId, seen } = namedIn(sent), input = { ...sent, actionId }
     decide.precheck(principal, input)
     const store = storeOf(deps)
-    const choice = { actionId: input.actionId, itemIds: input.itemIds }
+    const choice = { actionId: input.actionId, itemIds: input.itemIds, seen }
     // An answer shown only to the person who asked (Slack's) is not there for anyone else: refused
     // before the gate, so nobody else approves, declines or keeps any part of it.
     if (await store.hiddenFrom?.(slate._id, input.actionId, principal.userId))
       throw problem(404, 'not_found', 'There is no such suggestion on this slate.')
+    // (before the gate: a change outside Slatebox is made there)
+    if (input.decision === 'keep' && seen) await store.asShown(slate, choice, principal.userId)
     // A host's gate (deps.suggestionGate, set where enterprise code runs): some waiting notes stand
     // for a change outside Slatebox (an invited agent's action card). Keeping one approves that
     // change, so the gate runs it first, only for whoever may approve it, and says what it held

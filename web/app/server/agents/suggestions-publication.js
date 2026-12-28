@@ -12,7 +12,7 @@ import { followSlate } from '../link-protection/slate-marks-meteor'
 import { resolvePresentationSlate } from '../methods/creative-slates'
 import { followReader } from '../common/outside-names-meteor'
 import { AgentSlateControls, suggestions } from './suggestions-meteor'
-import { publicAction, readerOf, shownTo } from './suggestions.mjs'
+import { publicAction, readerOf, shownTo, waitingPrints } from './suggestions.mjs'
 import { suggestedForReader } from '../common/slate-for-reader.mjs'
 import { checkCopies } from '../learn/check-copy-meteor.js'
 
@@ -28,6 +28,8 @@ async function read(shareId, userId) {
   const { slate: seen } = await checkCopies.open(slate, userId ? await Meteor.users.findOneAsync(userId, { fields: { isAnonymous: 1 } }) : null, { canEdit: Boolean(access.canEdit) })
   const actions = (await reader.actions(shownTo(all, userId))).map((action) => suggestedForReader(seen, action))
   const controls = reader.controls(set)
+  // (of what is stored, before anything is left out for this reader: what the page's Keep sends back)
+  const prints = new Map(access.canEdit ? all.map((doc) => [doc._id, waitingPrints(doc)]) : [])
   const editDirectly = editDirectlyEnabled(Meteor.settings)
   return {
     slateId: slate._id,
@@ -35,7 +37,7 @@ async function read(shareId, userId) {
     rows: [
       // mine: this subscriber's own agents (they may let those edit directly); owner: the slate is theirs (any agent).
       { _id: CONTROLS_ID, paused: controls.paused, pausedBy: controls.pausedBy, modes: editDirectly ? controls.modes : {}, modeBy: editDirectly ? controls.modeBy : {}, editDirectly, mine, owner: Boolean(userId && slate.userId === userId) },
-      ...actions.map((doc) => ({ _id: doc._id, ...publicAction(doc) })),
+      ...actions.map((doc) => ({ _id: doc._id, ...publicAction(doc), ...(prints.get(doc._id)?.length && { prints: prints.get(doc._id) }) })),
     ],
   }
 }

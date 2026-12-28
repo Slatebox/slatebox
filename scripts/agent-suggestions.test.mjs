@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { createSuggestionStore, addNoteOps, diffItems, publicAction, summarize, choreography, keepMsOf, SUGGESTION_LIMITS, shownTo, visibleTo, withOwnGhosts } from "../web/app/server/agents/suggestions.mjs";
+import { createSuggestionStore, addNoteOps, diffItems, publicAction, summarize, choreography, keepMsOf, SUGGESTION_LIMITS, shownTo, visibleTo, waitingPrints, withOwnGhosts } from "../web/app/server/agents/suggestions.mjs";
+import { asSeen } from "../web/app/imports/api/common/suggestion-view.mjs";
 import { lineOps, pendingOf, planKeep } from "../web/app/imports/api/common/suggestion-keep.mjs";
 import { drawingsLeft, TOO_MUCH } from "../web/app/server/common/plain-stored.mjs";
 import { applyToCanvas } from "../web/app/server/actions/slate-operations.mjs";
@@ -1754,4 +1755,76 @@ test("a person moves or removes the card meanwhile: the agent's move and its und
     await assert.rejects(since.onBoard(since.agent, { kind: "undo_workshop_edit", receiptId: body.receiptId }), refusedWith("slate_changed"));
     assert.deepEqual(since.cards(), { ...after, a: "later" });
   }
+});
+
+// ---------- a Keep saves what its person was shown ----------
+// The page as its subscription fills it: each action with the marks of what waits in it. Its press sends them along.
+const screen = async (w) => (await w.rows.find({ slateId: "slate-1" }).toArray()).map((doc) => ({ ...publicAction(doc), prints: waitingPrints(doc) }));
+const press = (w, shown, input, who = person()) => w.registry.run(who, "suggestions.decide", { shareId: "demo", ...input, actionId: asSeen(shown, input) }, { inPage: true });
+const textsOf = (w) => w.slate("demo").nodes.map((node) => node.options.text);
+const reword = (id, text) => ({ kind: "update_nodes", target: { ids: [id] }, changes: { text } });
+
+test("Keep saves what its person was shown: a waiting note the agent changed meanwhile is not saved, is said, and is there to look at", async (t) => {
+  const w = world();
+  t.after(() => w.close());
+  const agent = await w.principalFor(["slates:read", "slates:write"]);
+  await edit(w, agent, [add("Send the letter"), add("Call the bank")]);
+  const [seen] = await screen(w), [letter, bank] = seen.items;
+  assert.equal(seen.prints.length, 2);
+  const before = textsOf(w);
+  await edit(w, agent, [reword(letter.nodeId, "Cancel the contract")]);
+  let asked = 0;
+  w.deps.suggestionGate = async () => { asked += 1; return null; };
+  for (const input of [{ decision: "keep", actionId: seen.actionId }, { decision: "keep", actionId: seen.actionId, itemIds: [letter.id] }])
+    await assert.rejects(press(w, [seen], input), { status: 409, code: "suggestion_changed", message: "The agent changed this a moment ago. Look at it again, then keep it." });
+  assert.equal(asked, 0, "nothing outside Slatebox was approved for it either");
+  assert.deepEqual(textsOf(w), before);
+  // the one beside it is as it was shown: kept
+  await press(w, [seen], { decision: "keep", actionId: seen.actionId, itemIds: [bank.id] });
+  assert.deepEqual(textsOf(w), [...before, "Call the bank"]);
+  // looked at again: that is what is saved
+  await press(w, await screen(w), { decision: "keep", actionId: seen.actionId });
+  assert.deepEqual(textsOf(w), [...before, "Call the bank", "Cancel the contract"]);
+});
+
+test("a Keep brings nothing unseen along: a line's new note changed in another answer, or a new answer's line, stops it", async (t) => {
+  const w = world();
+  t.after(() => w.close());
+  const agent = await w.principalFor(["slates:read", "slates:write"]);
+  const first = await edit(w, agent, [add("Plan")]);
+  const plan = first.body.suggestion.items[0].nodeId;
+  await edit(w, agent, [{ kind: "connect_nodes", from: { ids: ["welcome"] }, to: { ids: [plan] } }]);
+  const seen = await screen(w), line = seen.find(({ items }) => items[0].kind === "link");
+  await edit(w, agent, [reword(plan, "Another plan")]);
+  const before = structuredClone(w.slate("demo").nodes);
+  await assert.rejects(press(w, seen, { decision: "keep", actionId: line.actionId }), { code: "suggestion_changed" });
+  assert.deepEqual(w.slate("demo").nodes, before);
+  // a line that came after the look, and would land with the note
+  const looked = await screen(w);
+  await edit(w, agent, [{ kind: "connect_nodes", from: { ids: ["second"] }, to: { ids: [plan] } }]);
+  await assert.rejects(press(w, looked, { decision: "keep", actionId: first.body.suggestion.actionId }), { code: "suggestion_changed" });
+  assert.deepEqual(w.slate("demo").nodes, before);
+  await press(w, await screen(w), { decision: "keep", actionId: line.actionId });
+  assert.ok(textsOf(w).includes("Another plan"));
+});
+
+test("what a Keep is compared with: the agent's own part, not who decided what, and the settings held with it; no tool is told of it", async (t) => {
+  const w = world();
+  t.after(() => w.close());
+  const agent = await w.principalFor(["slates:read", "slates:write"]);
+  await edit(w, agent, [add("One"), add("Two"), reword("second", "Second, sharper")]);
+  const seen = await screen(w), [{ actionId, items }] = seen;
+  // a teammate kept one, and somebody wrote in the note meanwhile: the rest is still what was shown
+  await press(w, seen, { decision: "keep", actionId, itemIds: [items.find(({ kind }) => kind === "add").id] });
+  assert.equal((await press(w, seen, { decision: "keep", actionId })).body.kept.length, 2);
+  // Discard needs no comparing, a page from before this one sends nothing, and an agent's tool knows no such field
+  const doc = { _id: "a", items: [{ id: "1", kind: "add", state: "pending", node: { options: { text: "x", id: "n" } } }], settings: [{ kind: "update_slate" }], settingsApplied: false };
+  assert.equal(waitingPrints(doc).length, 2);
+  assert.notDeepEqual(waitingPrints({ ...doc, settings: [{ kind: "other" }] })[1], waitingPrints(doc)[1]);
+  assert.equal(waitingPrints({ ...doc, settingsApplied: true }).length, 1);
+  assert.deepEqual(waitingPrints({ ...doc, items: [{ ...doc.items[0], node: { options: { id: "n", text: "x" } } }] }), waitingPrints(doc), "the order of its fields is nothing");
+  assert.equal(asSeen(seen, { decision: "discard", actionId }), actionId);
+  assert.equal(asSeen([{ actionId, agentId: "x" }], { decision: "keep", actionId }), actionId);
+  await assert.rejects(decide(w, person(), { decision: "keep", actionId: { id: actionId, seen: ["a.b"] } }), { status: 400, code: "invalid_request" });
+  assert.doesNotMatch(JSON.stringify(w.registry.get("suggestions.decide").input), /seen/);
 });

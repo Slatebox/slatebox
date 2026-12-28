@@ -159,3 +159,22 @@ test('a feed told twice in a row, the first read still running when the second r
     await wait(5)
   }
 })
+
+test('who may edit is sent the marks a Keep sends back, and gets new ones as soon as an agent changes what waits; a reader gets none', async () => {
+  const item = (text) => ({ id: 'i1', kind: 'add', state: 'pending', nodeId: 'n1', node: { options: { id: 'n1', text }, relationships: { associations: [] } } })
+  const stored = { _id: 'act', slateId: 'slate-s', agentId: 'claude', label: 'Claude', mode: 'suggest', createdAt: new Date(1), items: [item('Send the letter')] }
+  await db.agentSuggestions.insertOne(stored)
+  const { waitingPrints } = await import('../web/app/server/agents/suggestions.mjs')
+  const one = await page('agentSuggestions.forSlate')
+  assert.deepEqual(one.rows.get('act').prints, waitingPrints(stored))
+  assert.match(one.rows.get('act').prints[0], /^i1[.]/)
+  one.stop()
+  await db.agentSuggestions.updateOne({ _id: 'act' }, { $set: { items: [item('Cancel the contract')] } })
+  const later = await page('agentSuggestions.forSlate')
+  assert.notDeepEqual(later.rows.get('act').prints, waitingPrints(stored))
+  later.stop()
+  await db.slateAccess.updateOne({ _id: 'g' }, { $set: { slateAccessPermissionId: 'READ' } })
+  const reader = await page('agentSuggestions.forSlate')
+  assert.ok(reader.rows.has('act') && !('prints' in reader.rows.get('act')))
+  reader.stop()
+})

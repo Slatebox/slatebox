@@ -258,6 +258,28 @@ export async function removeSuggestionsOn(slateIds, { suggestions, controls, rel
 const PUBLIC_ITEM_FIELDS = ['id', 'kind', 'state', 'nodeId', 'node', 'changes', 'previous', 'parentId', 'association', 'reason', 'decidedBy', 'card']
 
 /** An action as a screen and an agent receive it: no account, token or run ids. */
+const sorted = (value) => (Array.isArray(value) ? value.map(sorted)
+  : value && typeof value === 'object' && !(value instanceof Date) ? Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted(value[key])])) : value)
+const printOf = (value) => createHash('sha256').update(JSON.stringify(sorted(value))).digest('base64url').slice(0, 12)
+/**
+ * What waits in an action, as marks a page sends back with its Keep ("id.mark" of each waiting item, and of the settings held
+ * with it under the action's id): an agent may change what waits, and a Keep saves only what its person was shown.
+ */
+export const waitingPrints = (doc) => (waits(doc) ? [
+  ...doc.items.filter(({ state }) => state === 'pending').map(({ id, kind, nodeId, node, changes, parentId, association }) => `${id}.${printOf({ kind, nodeId, node, changes, parentId, association })}`),
+  ...(doc.settings?.length && !doc.settingsApplied ? [`${doc._id}.${printOf(doc.settings)}`] : []),
+] : [])
+/** Refuses a Keep of what these actions' items (ids) were not shown as. No list (a page from before it, a server's own call): nothing to compare. */
+function refuseUnseen(actions, ids, seen) {
+  if (!Array.isArray(seen)) return
+  const shown = new Set(seen)
+  for (const action of actions)
+    for (const print of waitingPrints(action)) {
+      const id = print.slice(0, print.lastIndexOf('.'))
+      if ((id === action._id || ids.has(id)) && !shown.has(print)) throw problem(409, 'suggestion_changed', 'The agent changed this a moment ago. Look at it again, then keep it.')
+    }
+}
+
 export function publicAction(doc) {
   return {
     actionId: doc._id,
@@ -655,6 +677,8 @@ export function createSuggestionStore({
       throw problem(403, 'people_only', 'Only a person on the slate keeps what agents suggest (or lets an agent edit directly).')
     if (!picked.length) return { kept: [], refused: [], revision: slate.revision ?? 0, revisions: [] }
     const { landing, refused, batches, onSlate, pagesGoing } = planKeep(nodes, actions, picked)
+    // (a card was compared before its change outside Slatebox was approved, which writes on it: asShown)
+    refuseUnseen(new Set([...landing, ...refused].map(({ action }) => action)), new Set([...landing, ...refused].filter(({ item }) => !item.card).map(({ item }) => item.id)), choice.seen)
     for (const { item, why } of refused) Object.assign(item, { state: 'refused', reason: why, decidedAt: at() })
     let revision = slate.revision ?? 0
     // Every revision this Keep was stored at: the page that asked draws each of them as its person's own step, and
@@ -1021,6 +1045,11 @@ export function createSuggestionStore({
     return actions.filter((action) => shown.has(action._id))
   }
 
+  /** Refuses (409) a Keep of what an agent has changed since its person's page showed it (choice.seen: waitingPrints). */
+  async function asShown(slate, choice, userId) {
+    const picked = chosen(shownTo(await forSlate(slate._id), userId), choice)
+    refuseUnseen(new Set(picked.map(({ action }) => action)), new Set(picked.map(({ item }) => item.id)), choice.seen)
+  }
   /** Whether this action is on the slate and shown only to someone else (onlyFor): to this person it is not there. */
   async function hiddenFrom(slateId, actionId, userId) {
     const action = typeof actionId === 'string' ? await collection.findOne({ _id: actionId, slateId }) : null
@@ -1053,5 +1082,5 @@ export function createSuggestionStore({
     await collection.createIndex({ slateId: 1, createdAt: 1 })
   }
 
-  return { suggest, applied, keep, discard, undo, retext, list, reader, hiddenFrom, ghostIds, controlsOf, modeOf, pause, setMode, agentsOf, maySetDirect, ensureIndexes, withOwnGhosts }
+  return { suggest, applied, keep, discard, undo, retext, list, reader, hiddenFrom, asShown, ghostIds, controlsOf, modeOf, pause, setMode, agentsOf, maySetDirect, ensureIndexes, withOwnGhosts }
 }
