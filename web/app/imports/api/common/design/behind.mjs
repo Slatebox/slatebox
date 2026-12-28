@@ -41,7 +41,7 @@ function inside(rings, [x, y], evenOdd) {
 /** A color as the drawing says it: { name, hex } of a color that can change, { hex } of one that stays, or UNKNOWN. */
 function paintOf(value, token) {
   if (token) return { name: token, hex: value }
-  const named = /^var\(\s*--(?:sb-)?([\w-]+)\s*(?:,\s*([^()]*))?\)$/.exec(value)
+  const named = /^var\(\s*--(?:sb-)?([\w-]+)\s*(?:,([^()]*))?\)$/.exec(value)
   if (named) return { name: named[1], hex: named[2]?.trim() }
   return /^#[0-9a-f]{6}$/i.test(value) ? { hex: value.toLowerCase() } : UNKNOWN
 }

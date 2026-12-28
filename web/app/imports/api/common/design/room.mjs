@@ -11,16 +11,37 @@ const round = (n, places = 1) => Math.round(n * 10 ** places) / 10 ** places
 // a letter's width by its kind, as a share of the size, and how much wider or narrower a face is than most
 const WIDTHS = [[/[ilj.,:;'’|!1tfr\s()-]/u, 0.34], [/[mwMW@]/u, 0.88], [/&/u, 0.75], [/[\d$€£+=#]/u, 0.64], [/\p{Lu}/u, 0.66]]
 const FACES = { Anton: 0.71, 'Space Grotesk': 0.99, 'PT Sans': 0.9, 'Courier Prime': 1.16, Caveat: 0.74, 'Archivo Black': 1.2, 'Bebas Neue': 0.76, 'League Gothic': 0.68, Oswald: 0.86 }
-const wideOf = (o, line) => { const said = o.textTransform === 'uppercase' ? line.toUpperCase() : line; return ([...said].reduce((sum, letter) => sum + (WIDTHS.find(([kind]) => kind.test(letter))?.[1] ?? 0.56), 0) * (FACES[o.fontFamily] ?? 1) * (Number(o.fontWeight) >= 600 ? 1.06 : 1) + (Number(o.letterSpacing) || 0) * said.length) * (Number(o.fontSize) || 14) }
+const widths = new Map()
+const widthOf = (letter) => { let wide = widths.get(letter); if (wide === undefined) { wide = WIDTHS.find(([kind]) => kind.test(letter))?.[1] ?? 0.56; if (widths.size > 4000) widths.clear(); widths.set(letter, wide) } return wide }
+const saidIn = (o, line) => (o.textTransform === 'uppercase' ? line.toUpperCase() : line)
+const sumOf = (said, from = 0) => { let sum = from; for (const letter of said) sum += widthOf(letter); return sum }
+const spanOf = (o, sum, length) => (sum * (FACES[o.fontFamily] ?? 1) * (Number(o.fontWeight) >= 600 ? 1.06 : 1) + (Number(o.letterSpacing) || 0) * length) * (Number(o.fontSize) || 14)
+const wideOf = (o, line) => { const said = saidIn(o, line); return spanOf(o, sumOf(said), said.length) }
+const widest = (o, rows) => rows.reduce((most, row) => Math.max(most, wideOf(o, row)), -Infinity)
 const turned = (o) => Boolean(o.rotate?.rotationAngle || o.rotationAngle)
 const filled = (o) => !['', 'transparent', 'none'].includes(String(o.backgroundColor ?? '').toLowerCase())
 /** The lines words take in a width. (Widths are near, not exact: words that nearly fit do.) */
-function linesOf(o, width) {
+const linesOf = (o, width) => laidOf(o, width).rows
+// (asked again and again for the same words while a place is looked for: the last ones are kept)
+const laid = new Map()
+function laidOf(o, width) {
+  const key = JSON.stringify([width, o.fontSize, o.fontFamily, o.fontWeight, o.letterSpacing, o.textTransform]), text = String(o.text)
+  if (laid.size > 40 && !laid.has(text)) laid.clear()
+  const known = laid.get(text) ?? laid.set(text, new Map()).get(text)
+  if (known.size > 40 && !known.has(key)) known.clear()
+  if (!known.has(key)) { const rows = brokenOf(o, width); known.set(key, { rows, wide: widest(o, rows) }) }
+  return known.get(key)
+}
+function brokenOf(o, width) {
   const rows = []
   for (const line of String(o.text).split('\n')) {
-    let now = ''
-    for (const word of line.split(' ')) { const next = now ? `${now} ${word}` : word; if (now && wideOf(o, next) > width * 1.1) { rows.push(now); now = word } else now = next }
-    rows.push(now)
+    // (a line is measured as it grows, one word more at a time)
+    let now = [], sum = 0, length = 0
+    for (const word of line.split(' ')) {
+      const said = saidIn(o, word), more = now.length ? sumOf(said, sumOf(' ', sum)) : sumOf(said), long = now.length ? length + 1 + said.length : said.length
+      if (now.length && spanOf(o, more, long) > width * 1.1) { rows.push(now.join(' ')); [now, sum, length] = [word ? [word] : [], sumOf(said), said.length] } else { if (now.length || word) now.push(word); [sum, length] = [more, long] }
+    }
+    rows.push(now.join(' '))
   }
   return rows
 }
@@ -28,8 +49,8 @@ const highOf = (o) => (Number(o.fontSize) || 14) * (Number(o.lineHeight) || 1.3)
 /** Where the letters of a piece are. */
 export function inkOf(o, box = boxOf(o)) {
   if (turned(o) || filled(o)) return box
-  const inset = Number(o.textBox?.x) || 0, room = box.width * (1 - 2 * inset) - 14, rows = linesOf(o, Math.max(room, 1)), size = Number(o.fontSize) || 14
-  const width = Math.min(box.width, Math.max(...rows.map((row) => wideOf(o, row))))
+  const inset = Number(o.textBox?.x) || 0, room = box.width * (1 - 2 * inset) - 14, { rows, wide } = laidOf(o, Math.max(room, 1)), size = Number(o.fontSize) || 14
+  const width = Math.min(box.width, wide)
   const from = box.width * inset + 7, x = (Number(o.textOffset?.x) || 0) + (o.textXAlign === 'left' ? box.x + from : o.textXAlign === 'right' ? box.x + box.width - from - width : box.x + (box.width - width) / 2)
   // as a page sets them (slateboxjs design/content.ts): lines of one height, from 5 px under the top, to 5 px over the foot, or in the middle
   const more = (rows.length - 1) * highOf(o), all = more + highOf(o), part = Number(o.textBox?.h) ? { y: box.y + box.height * (Number(o.textBox.y) || 0), height: box.height * Number(o.textBox.h) } : box
@@ -46,7 +67,7 @@ export function setterOf(o) {
   if (turned(o) || filled(o) || !(Number(o.fontSize) > 0)) return null
   // (words with an outline of their own, a design made here, keep a share of their box clear on each side)
   const across = 1 - 2 * (Number(o.textBox?.x) || 0), down = Number(o.textBox?.h) || 1
-  const box = boxOf(o), size = Number(o.fontSize), room = Math.max(box.width * across - 14, 1), were = linesOf(o, room), wide = Math.max(...were.map((row) => wideOf(o, row))) * 1.03
+  const box = boxOf(o), size = Number(o.fontSize), room = Math.max(box.width * across - 14, 1), { rows: were, wide: most } = laidOf(o, room), wide = most * 1.03
   return (asked, most = Infinity, least = 0) => {
     const fits = most / wide, narrow = asked > fits, whole = String(o.text).includes('\n')
     let scale = narrow && (whole || fits > asked * 0.72) ? Math.max(least, Math.min(asked, fits)) : asked
