@@ -12215,6 +12215,84 @@
       "kind": "write"
     },
     {
+      "name": "lift_presentation_steps",
+      "title": "Present in 3D",
+      "description": "Show steps of your presentation of a slate in 3D, or flat again: the camera goes from the flat slate into 3D and back. Answers the steps in 3D, or why the slate stays flat.\n\nShow steps of your latest presentation of a slate in 3D (lift the boxes off the slide: three-dimensional, with a cinematic camera), or flat again. want \"on\" chooses the steps where depth says something (or, with step, puts that one in 3D); the camera goes from the flat slate into 3D and back, and the presentation opens and ends flat. \"off\" plays it flat (all of it, or one step), \"calm\" fades into 3D and does not travel, \"look\" changes its light. Mostly words, or a board? Then it stays flat, and words says why. Slides downloaded from the server stay flat pictures. Create a presentation first (presentations.create), or say \"present it in 3D\" in its brief.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "want": {
+            "type": "string",
+            "enum": [
+              "on",
+              "off",
+              "calm",
+              "look"
+            ]
+          },
+          "step": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 199,
+            "description": "One step only (0 is the first, as presentations.get numbers them). Left out: the whole presentation."
+          },
+          "move": {
+            "type": "string",
+            "enum": [
+              "rise",
+              "follow",
+              "layers",
+              "hold"
+            ],
+            "description": "What the step does in 3D: rise (its notes gain height), follow (light runs along its links), layers (its frames come apart), hold (a part floats up). Left out: chosen from the step."
+          },
+          "look": {
+            "type": "string",
+            "enum": [
+              "day",
+              "dusk",
+              "night",
+              "paper",
+              "drafting"
+            ],
+            "description": "The light, for want \"look\"."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId",
+          "want"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Present in 3D",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "presentations.setLift",
+      "kind": "write",
+      "held": true
+    },
+    {
       "name": "set_presentation_sound",
       "title": "Presentation sound",
       "description": "Give a slate's presentation music and transition sounds, or turn them off. describe makes a piece of music from a few words about its mood. The full reference is in describe, methods [\"presentations.setSound\"].",
