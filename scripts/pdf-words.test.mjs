@@ -2,7 +2,7 @@
 // (api/common/design/reading-order.mjs), without a browser: design-pdf-words.spec.mjs has the drawn pages.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { picturesToPdf } from '../web/app/imports/api/common/export-pdf.mjs'
+import { pdfOfPages, picturesToPdf } from '../web/app/imports/api/common/export-pdf.mjs'
 import { inReadingOrder, readingSteps } from '../web/app/imports/api/common/design/reading-order.mjs'
 import { shapelessFont } from '../web/app/imports/api/common/pdf-words.mjs'
 import { readPdf } from './pdf-words-read.mjs'
@@ -31,6 +31,12 @@ test('the runs of a line are written as one line, and a new line says where it s
 test('any alphabet, a letter of two halves, and words read from the right as they lie on the page', async () => {
   const [read] = await readPdf(await picturesToPdf([page([run('春節'), run('🎉'), run('שלום'), run('12'), run('ב12.5')])]))
   assert.deepEqual(read.runs.map((one) => one.text), ['春節', '🎉', 'םולש', '12', '12.5ב'])
+})
+test('words that cannot be written leave a file of the pictures alone, and that is told', async () => {
+  const odd = { get text() { throw new Error('no') }, x: 1, y: 1, width: 9, height: 9 }
+  assert.deepEqual(await pdfOfPages([page([run('One')]), page([odd])], { title: 'T' }), { bytes: await picturesToPdf([page([]), page([])], { title: 'T' }), bare: true })
+  assert.deepEqual(await pdfOfPages([page([run('One')])], { title: 'T' }), { bytes: await picturesToPdf([page([run('One')])], { title: 'T' }), bare: false })
+  await assert.rejects(pdfOfPages([{ ...page([]), png: Buffer.from('no picture') }]), 'a picture that cannot be read is no file')
 })
 test('a turned run turns about its own corner', async () => {
   const [{ runs: [one] }] = await readPdf(await picturesToPdf([page([run('Up', 50, 50, { angle: 90 })])]))

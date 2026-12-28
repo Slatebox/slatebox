@@ -62,13 +62,13 @@ test.beforeAll(async () => {
 test.afterAll(async () => { if (server) await new Promise((ok) => { server.close(ok) }); if (out) rmSync(out, { recursive: true, force: true }) })
 
 /** The file Download › PDF saves of every page of a slate, and the letters the canvas shows on them. */
-async function made(page, name, slate, { hide = [], atOnce = false } = {}) {
+async function made(page, name, slate, { hide = [], atOnce = false, unwritten = false } = {}) {
   const errors = [], warned = []
   page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'warning') warned.push(m.text()) })
   await page.setViewportSize({ width: 1400, height: 1000 })
   await page.goto(`${origin}/`)
   await page.waitForFunction(() => window.kit)
-  const seen = await page.evaluate(async ({ json, hide, atOnce }) => {
+  const seen = await page.evaluate(async ({ json, hide, atOnce, unwritten }) => {
     const { Slate } = await import('/dist/canvas.mjs'), slate = new Slate(document.getElementById('c'), { viewPort: {} })
     await Promise.all([...document.fonts].map((f) => f.load()))
     await slate.loadJSON(json, false, true)
@@ -79,11 +79,13 @@ async function made(page, name, slate, { hide = [], atOnce = false } = {}) {
     if (hide.length) window.kit.hideInFiles(slate, 'b1', () => new Set(hide))
     const pages = window.kit.readPages(JSON.parse(json).nodes), files = []
     const started = performance.now()
+    const { normalize } = String.prototype // (a file's words are written with it, and named with another form)
+    if (unwritten) String.prototype.normalize = function (form) { if (form === 'NFC') throw new Error('no'); return normalize.call(this, form) }
     const { says } = await window.kit.downloadPages(slate, pages, { format: 'pdf', slateName: 'Words', save: (bytes) => files.push(bytes) })
     let text = ''
     for (const byte of files[0]) text += String.fromCharCode(byte)
     return { says, file: btoa(text), pages: pages.map(({ box }) => box), took: performance.now() - started, left: document.querySelectorAll('svg[aria-hidden="true"] text').length }
-  }, { json: JSON.stringify(slate), hide, atOnce })
+  }, { json: JSON.stringify(slate), hide, atOnce, unwritten })
   expect(errors, name).toEqual([])
   expect(warned.filter((one) => /words of this page/.test(one)), name).toEqual([])
   expect(seen.left, 'nothing of the measuring stays on the page').toBe(0)
@@ -136,6 +138,11 @@ test('pressed while its font is still on its way, the page is drawn in its own f
     expect(lines(early)).toEqual(lines(usual))
     expect(early.bytes.length / usual.bytes.length, 'the same picture').toBeCloseTo(1, 1)
   } finally { late = 0 }
+})
+test('words that cannot be written never cost the download: it is saved with its pictures, and says so', async ({ page }) => {
+  const { read, says } = await made(page, 'unwritten', PAGES.resume.slate, { unwritten: true })
+  expect(read.map(({ text, links }) => [text, links])).toEqual([['', []]])
+  expect(says).toBe('The words in this PDF are part of the picture: they cannot be selected, searched or read aloud.')
 })
 test('each word lies where the picture shows it', async ({ page }) => {
   const { read: [one], pages: [box] } = await made(page, 'resume-place', PAGES.resume.slate)

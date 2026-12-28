@@ -186,12 +186,19 @@ export async function wordsPlacedBy(picture, render = null, pause = async () => 
   return { ...how, widths }
 }
 
-/** Every word of the picture that reaches into the frame: [{ id, item, lines }], measured from the frame's corner. One whose font cannot be read is left out, as it is from the picture. beyond: only the lines beside the frame whose ink may still reach into it. */
+/** Whether a note whose words could not be read may show some on the frame: nobody knows where in it they stand. (One that could not be laid out has none in the picture either, which is said by itself.) */
+const standsOn = (node, { x, y, width, height }) => {
+  try { if (!layoutOf(node)) return false } catch { return false }
+  const reach = Math.hypot(node.w, node.h) / 2, cx = node.x + node.w / 2, cy = node.y + node.h / 2
+  return !(cx + reach < x || cx - reach > x + width || cy + reach < y || cy - reach > y + height)
+}
+
+/** Every word of the picture that reaches into the frame: [{ id, item, lines }], measured from the frame's corner. One that cannot be read is left out, and `unread` of the list is true. beyond: only the lines beside the frame whose ink may still reach into it. */
 export function pictureWords(picture, frame, how = { around: () => writtenIn(picture), widths: null }, beyond = false) {
   const page = { x: 0, y: 0, width: frame.width, height: frame.height }, out = []
   const add = (id, item, read) => {
     let lines
-    try { lines = read() } catch { return }
+    try { lines = read() } catch { if (!item.text || standsOn(item, frame)) out.unread = true; return }
     lines = lines.map((runs) => runs.map((run) => ({ ...run, x: run.x - frame.x, y: run.y - frame.y }))).filter((runs) => runs.some((run) => run.text !== ' ') && (across(around(runs), page) ? !beyond : beyond && across(around(runs.map(inkBox)), page)))
     if (lines.length) out.push({ id, item, lines })
   }
@@ -251,7 +258,7 @@ export async function wordsOfPages(picture, pages, { draw, render, linkOf, pause
       for (const page of some) {
         const { x, y, width, height } = page.frame, there = pictureWords(picture, page.frame, how), count = there.reduce((sum, { lines }) => sum + lines.reduce((all, runs) => all + runs.length, 0), 0), full = count > room
         if (!full) { room -= count; for (const { item } of there) inside.add(item) }
-        sheets.push({ page, full, notes: there, x: x - frame.x, y: y - frame.y, width, height, doubt: false })
+        sheets.push({ page, full, notes: there, x: x - frame.x, y: y - frame.y, width, height, doubt: Boolean(there.unread) })
         await pause()
       }
       if (sheets.every(({ full }) => full)) return null

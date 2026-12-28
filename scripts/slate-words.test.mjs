@@ -10,6 +10,7 @@ import { exportSlateFile } from '../web/app/server/common/slate-export.mjs'
 import { pagesSaid, pictureLine } from '../web/app/imports/api/common/design/page-words.mjs'
 import exportSlate, { makeSlateFile } from '../web/app/server/actions/slate-export.mjs'
 import { createRegistry } from '../web/app/server/actions/registry.mjs'
+import { noteFont } from '../web/app/server/common/note-fonts.mjs'
 import { renderSvgToPng } from '../web/app/server/common/render-svg.mjs'
 import { slatePicture } from '../web/app/server/common/slate-picture.mjs'
 import { MOST_TILES_WITH_WORDS, MOST_WORDS, pictureWords } from '../web/app/server/common/slate-words.mjs'
@@ -383,6 +384,36 @@ test('signs that are not drawn are not in the file, nor in its links, but for th
   for (const text of [hidden, '\ufe00\ufe01\ufe02', '\u200b\u200d\u200c\u2060', '\u2066\u2069\u034f', '\u3164\uffa0\u115f', '\u2800\u2800']) assert.equal(await words(`Plan${text}`), 'Plan', [...text].map((one) => one.codePointAt(0).toString(16)).join(' '))
   for (const text of joined) assert.equal(await words(text), text)
   assert.equal(await words(`\u{1f3f4}${hidden}`), '\u{1f3f4}')
+})
+test('a note opens its address only where it shows that it does', async () => {
+  const link = (show) => ({ link: { show, type: 'url', data: 'https://example.com/plan' } })
+  assert.deepEqual((await inFile([plainNote('a', 'Seen', link(true))]))[2], ['https://example.com/plan'])
+  for (const show of [false, undefined]) assert.deepEqual((await inFile([plainNote('a', 'Seen', link(show))]))[2], [], String(show))
+})
+test('words that fail never cost the file: at any moment it goes on with its pictures, and says what they lack', async () => {
+  const slate = { options: { name: 'n' }, nodes: [plainNote('a', 'Plain words'), plainNote('b', 'Half hidden words', { yPos: 200 }), plainNote('c', '', { xPos: 60, yPos: 190, width: 60 })] }
+  let calls = 0, drawn = 0, fails = Infinity
+  const now = () => { calls += 1; if (calls === fails) throw new Error('no clock'); return Date.now() }
+  const render = async (svg, how) => { const out = await renderSvgToPng(svg, how); if (!how?.raw) drawn = calls; return out }
+  const file = async (at) => { calls = 0; fails = at; return makeSlateFile(slateOf(slate, 'NOW'), { format: 'pdf', render, now, deadline: Date.now() + 60_000 }) }
+  await file(Infinity)
+  const from = drawn + 2, to = calls - 1 // (the first after the picture asks whether its own time is up, the last how long all of it took)
+  assert.ok(to - from > 5, `${from} to ${to}`)
+  let without = 0
+  for (let at = from; at <= to; at += 1) {
+    const { bytes, warnings } = await file(at), [{ text }] = await readPdf(bytes)
+    if (!text) { without += 1; assert.ok(warnings.includes(ALONE), `${at}: ${warnings}`) }
+  }
+  assert.ok(without > 0)
+})
+test('a note whose words cannot be read is missed on its own page, and only there', async (t) => {
+  const font = noteFont({ family: 'Roboto' }), { long } = font, slate = { options: { name: 'n' }, nodes: [plainNote('a', 'Plain words'), plainNote('b', 'Peculiar words', { yPos: 1500 })] }
+  t.after(() => { font.long = long })
+  const render = async (svg, how) => { font.long = (word, ...rest) => { if (word === 'Peculiar') throw new Error('no'); return long(word, ...rest) }; return renderSvgToPng(svg, how) }
+  const { read, warnings } = await made('unread', slate, { layout: 'tiled', render }), at = read.findIndex(({ text }) => /Plain/.test(text))
+  assert.ok(read.length > 1 && at >= 0); assert.ok(read.every(({ text }) => !/Peculiar/.test(text)))
+  const [line] = warnings.filter((one) => /selected, searched/.test(one))
+  assert.ok(line, 'it says so'); assert.doesNotMatch(line, new RegExp(`page ${at + 1}\\b`))
 })
 test('of two notes with one id, neither one\'s words open the other\'s address', async () => {
   const [there, , links] = await inFile([plainNote('a', 'Seen'), plainNote('a', 'Other', { yPos: 200, link: { show: true, type: 'url', data: 'https://example.com/other' } })])

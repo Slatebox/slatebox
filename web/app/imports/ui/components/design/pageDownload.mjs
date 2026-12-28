@@ -2,7 +2,7 @@
 // (api/common/design/page-file.mjs). Free, with nothing added.
 import { slatePictures, slatePng } from '../../common/slatePicture.mjs'
 import { saveFile } from '../slate/slatePdf.js'
-import { picturesToPdf } from '../../../api/common/export-pdf.mjs'
+import { pdfOfPages } from '../../../api/common/export-pdf.mjs'
 import { pageWords } from './pageWords.mjs'
 import { loadSlateFaces } from '../presentations/slateFaces.mjs'
 import { fontsSettled } from '../../../api/common/settled-sizes.mjs'
@@ -53,7 +53,8 @@ async function lettersIn(engine, pages) {
 export async function downloadPages(engine, pages, { format = 'png', twice = false, slateName = '', onPage = null, save = saveFile } = {}) {
   const pictures = slatePictures({ pages: pages.length > 1 })
   const { type } = PAGE_FORMATS.find((one) => one.id === format)
-  const sheets = [], without = [], partly = []
+  const sheets = []
+  let without = [], partly = []
   await lettersIn(engine, pages)
   for (const [i, page] of pages.entries()) {
     onPage?.(i + 1, pages.length)
@@ -66,6 +67,10 @@ export async function downloadPages(engine, pages, { format = 'png', twice = fal
       sheets.push({ size: pagePoints(page), png: bytes, ...read })
     } else save(bytes, fileNameOf(slateName, page, format), type)
   }
-  if (format === 'pdf') save(await picturesToPdf(sheets, { title: slateName, date: new Date() }), fileNameOf(slateName, pages[0], format, pages.length > 1), type)
+  if (format === 'pdf') {
+    const { bytes, bare } = await pdfOfPages(sheets, { title: slateName, date: new Date() })
+    if (bare) { without = pages.flatMap((page, i) => (hasText(engine, page) ? [i + 1] : [])); partly = [] }
+    save(bytes, fileNameOf(slateName, pages[0], format, pages.length > 1), type)
+  }
   return { files: format === 'pdf' ? 1 : pages.length, missing: pictures.missing, says: pictureLine({ without, partly }, pages.length) }
 }

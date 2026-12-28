@@ -294,11 +294,16 @@ function pictureWarnings({ without = [], partly = [] }, pages, picture) {
   return line ? [line] : []
 }
 
+/** The pages with their words (readWords), or as they are when these cannot be read: a file is never refused for them. */
+async function withWords(picture, pictures, ...rest) {
+  try { return await readWords(picture, pictures, ...rest) } catch { return pictures }
+}
+
 /**
- * The pages' words over their pictures (slate-words.mjs), while there is time: a file is never late or refused for them. A
+ * The pages' words over their pictures (slate-words.mjs), while there is time: a file is never late for them. A
  * slate the renderer was slow to draw goes without.
  */
-async function withWords(picture, pictures, pages, drawn, { render, deadline, now, over, linkOf }) {
+async function readWords(picture, pictures, pages, drawn, { render, deadline, now, over, linkOf }) {
   if (drawn.small || drawn.left) return pictures
   const until = now() + Math.min(WORDS_MS, (deadline - now()) / 2), pause = turns()
   const drawnTogether = async (sheet) => {

@@ -40,3 +40,11 @@ export async function picturesToPdf(pages, { title = '', date = null } = {}) {
   said?.end()
   return pdf.save()
 }
+
+/** The same file, also where the words cannot be written: its pages are then their pictures alone. → { bytes, bare: whether that is so } */
+export async function pdfOfPages(pages, meta) {
+  try { return { bytes: await picturesToPdf(pages, meta), bare: false } } catch (error) {
+    if (!pages.some((page) => page.words?.length || page.links?.length)) throw error
+    return { bytes: await picturesToPdf(pages.map(({ words, links, ...page }) => page), meta), bare: true }
+  }
+}
