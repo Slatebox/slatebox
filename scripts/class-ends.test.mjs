@@ -765,16 +765,19 @@ test('the live rooms on a class\'s slates end with it, before any of its slates 
 })
 
 // (server/shared-links/core.mjs endOn, over a real database: scripts/shared-links-world.mjs)
-test('the shared links of the slates that go with a class stop as it ends; the teacher\'s own slates, a course\'s steps and a copy keep theirs', { skip: mongoUnavailable() }, async (t) => {
+test('the shared links of the slates that go with a class stop as it ends; the teacher\'s own slates, a colleague\'s, a course\'s steps and a copy keep theirs', { skip: mongoUnavailable() }, async (t) => {
   const world = await makeLinksWorld(t, { slates: [], people: [{ _id: 'teacher' }, { _id: 'sam' }] })
   const server = await world.server()
   const slates = world.db.collection('slates'), slateTrash = world.db.collection('slateTrash')
   const course = await withCourse({ slates, slateTrash })
   const { w, row } = course
   w.io.endLinksOn = (ids) => server.links.endOn(ids)
-  // a slate copied from the class into the teacher's own slates, before it ended, and one of theirs in its trash
+  // a slate copied from the class into the teacher's own slates, before it ended
   await slates.insertOne({ ...(await slates.findOne({ _id: 'worked' })), _id: 'copied', shareId: 's-copied', projectId: null, copiedFrom: 'worked' })
-  await slateTrash.insertOne({ _id: 'binned', userId: 'sam', orgId: row.orgId, projectId: 'groups', slate: { _id: 'binned', projectId: 'groups' } })
+  // a colleague's slate that a student wrote on, and one of the teacher's in the trash that a student wrote on
+  await w.more.slateEvents.insertOne({ _id: 'mixed-0', slateId: 'mixed', actor: { userId: 'sam' } }); await w.more.slateEvents.insertOne({ _id: 'mixed-1', slateId: 'mixed', actor: { userId: course.maya.userId } })
+  await slates.insertOne({ ...(await slates.findOne({ _id: 'sams' })), _id: 'mixed', shareId: 's-mixed', revision: 2 })
+  await w.more.slateEvents.insertOne({ _id: 'binned-0', slateId: 'binned', actor: { userId: 'teacher' } }); await w.more.slateEvents.insertOne({ _id: 'binned-1', slateId: 'binned', actor: { userId: course.maya.userId } })
   const linkOn = async (slateId, ownerId) => {
     const slate = await slates.findOne({ _id: slateId })
     const { nodes, options } = makeSlate({ _id: slateId })
@@ -783,20 +786,19 @@ test('the shared links of the slates that go with a class stop as it ends; the t
     return `/s/${link._id}`
   }
   const links = {}
-  for (const [id, owner] of [['worked', 'teacher'], ['talk', 'teacher'], ['sams', 'sam'], ['plan', 'teacher'], ['lesson', 'teacher'], ['lab', 'sam'], ['copied', 'teacher']]) links[id] = await linkOn(id, owner)
+  for (const [id, owner] of [['worked', 'teacher'], ['talk', 'teacher'], ['sams', 'sam'], ['mixed', 'sam'], ['plan', 'teacher'], ['lesson', 'teacher'], ['lab', 'sam'], ['copied', 'teacher']]) links[id] = await linkOn(id, owner)
   // (shared, then thrown away)
-  await slateTrash.deleteOne({ _id: 'binned' })
-  await slates.insertOne({ _id: 'binned', shareId: 's-binned', userId: 'sam', orgId: row.orgId, projectId: 'groups', revision: 1 })
-  links.binned = await linkOn('binned', 'sam')
+  await slates.insertOne({ _id: 'binned', shareId: 's-binned', userId: 'teacher', orgId: row.orgId, projectId: 'groups', revision: 2 })
+  links.binned = await linkOn('binned', 'teacher')
   const binned = await slates.findOne({ _id: 'binned' })
   await slates.deleteOne({ _id: 'binned' })
-  await slateTrash.insertOne({ _id: 'binned', shareId: 's-binned', userId: 'sam', orgId: row.orgId, projectId: 'groups', slate: binned })
+  await slateTrash.insertOne({ _id: 'binned', shareId: 's-binned', userId: 'teacher', orgId: row.orgId, projectId: 'groups', slate: binned })
   const opens = async () => Object.fromEntries(await Promise.all(Object.entries(links).map(async ([id, path]) => [id, (await server.get(path)).status])))
   const { binned: _hidden, ...before } = await opens()
-  assert.deepEqual(before, { worked: 200, talk: 200, sams: 200, plan: 200, lesson: 200, lab: 200, copied: 200 })
+  assert.deepEqual(before, { worked: 200, talk: 200, sams: 200, mixed: 200, plan: 200, lesson: 200, lab: 200, copied: 200 })
   await end(w)
-  assert.deepEqual(await opens(), { worked: 410, talk: 410, sams: 410, binned: 410, plan: 200, lesson: 200, lab: 200, copied: 200 })
-  for (const id of ['worked', 'talk', 'sams', 'binned']) assert.equal((await server.get(`${links[id]}/diagram.png`)).status, 410, `${id}: its picture`)
+  assert.deepEqual(await opens(), { worked: 410, talk: 410, mixed: 410, binned: 410, sams: 200, plan: 200, lesson: 200, lab: 200, copied: 200 })
+  for (const id of ['worked', 'talk', 'mixed', 'binned']) assert.equal((await server.get(`${links[id]}/diagram.png`)).status, 410, `${id}: its picture`)
 })
 
 test('a class with no course, and an end that stops before the links: asked again, they stop', async () => {
@@ -808,7 +810,7 @@ test('a class with no course, and an end that stops before the links: asked agai
   await assert.rejects(end(w), /the server stopped/)
   assert.ok((await w.stores.classes.findOne({ _id: row._id })).ending, 'it is not said to be over')
   await w.svc.endClass({ kind: 'person', userId: 'teacher' }, { classId: row._id })
-  assert.deepEqual(w.linksEnded, [['copy', 'hers', 'lab', 'sams', 'talk', 'thrown', 'worked']], 'the teacher\'s lesson, map and plan stay theirs')
+  assert.deepEqual(w.linksEnded, [['copy', 'hers', 'talk', 'thrown', 'worked']], 'the teacher\'s lesson, map and plan stay theirs, and Sam\'s two stay Sam\'s')
   assert.equal((await w.stores.classes.findOne({ _id: row._id })).ending, undefined)
   assert.match(readFileSync(new URL('../web/app/server/roster/meteor.js', import.meta.url), 'utf8'), /endLinksOn: \(slateIds\) => sharedLinks\.endOn\(slateIds\)/)
 })

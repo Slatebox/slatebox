@@ -3040,15 +3040,29 @@ export function createRosterService({ stores: allStores, io: server }) {
   }
   /**
    * The shared links of the slates that go with an ended class stop, whoever made them, those of slates in the trash too: a
-   * link opens by the slate's id, whatever project it is in. The teacher's own slates that stay theirs keep their links, and
-   * so does a copy that is elsewhere. row: the class once those have left its project (keepTeachersWork).
+   * link opens by the slate's id, whatever project it is in. The teacher's own slates that stay theirs keep their links, a
+   * slate no student wrote on of somebody with an account of their own does (it goes back to them when the project is
+   * deleted), and so does a copy that is elsewhere. row: the class once the teacher's have left its project (keepTeachersWork).
    */
   async function endLinksOf(row) {
     if (!io.endLinksOn || !slates || !row.projectId) return
-    const goes = ({ _id, userId }) => userId !== row.teacherUserId || (row.endedWith || []).includes(_id)
+    const owners = new Map()
+    const ownerOf = async (userId) => {
+      if (!owners.has(userId)) owners.set(userId, userId ? await users.findOne({ _id: userId }, { projection: { classroom: 1 } }) : null)
+      return owners.get(userId)
+    }
+    const goes = async ({ _id, userId, ...slate }, trashed) => {
+      if (!trashed && userId === row.teacherUserId) return (row.endedWith || []).includes(_id)
+      const owner = await ownerOf(userId), { revision, studentTouched } = trashed ? slate.slate || {} : slate
+      return !owner || isStudentAccount(owner) || !(await heldSlatesNow().noStudentWrote(_id, userId, revision, studentTouched === true))
+    }
     const tree = [row.projectId, ...(await projects.find({ rootId: row.projectId }, { projection: { _id: 1 } }).toArray()).map((one) => one._id)]
     const ids = []
-    for (const stored of [slates, slateTrash]) if (stored) ids.push(...(await stored.find({ projectId: { $in: tree } }, { projection: { _id: 1, userId: 1 } }).toArray()).filter(goes).map((one) => one._id))
+    for (const stored of [slates, slateTrash]) {
+      if (!stored) continue
+      const fields = { _id: 1, userId: 1, ...(stored === slateTrash ? { 'slate.revision': 1, 'slate.studentTouched': 1 } : { revision: 1, studentTouched: 1 }) }
+      for (const one of await stored.find({ projectId: { $in: tree } }, { projection: fields }).toArray()) if (await goes(one, stored === slateTrash)) ids.push(one._id)
+    }
     if (ids.length) await io.endLinksOn(ids)
   }
   /**
