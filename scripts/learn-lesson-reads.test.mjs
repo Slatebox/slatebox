@@ -91,7 +91,9 @@ test('a lesson too long for one page goes on to the next before anything else, s
       for (const said of [x.title, x.whatChanged, x.whyItMattered, x.quote && `“${x.quote.text}”`, x.beforeAfter?.before, x.beforeAfter?.after].filter(Boolean)) {
         assert.equal(own.filter((n) => n.text === said.trim()).length >= 1, true, `${slug} ${x.id}: ${said.slice(0, 40)}`)
       }
-      const pages = (step.beats || []).filter((b) => b.page)
+      // (its list of sources is a page of its own, after its paper: the test under this one)
+      const tray = notes.find((n) => n.id === `${x.id}__sources`)
+      const pages = (step.beats || []).filter((b) => b.page && !(tray && meets(tray, b.box)))
       if (!pages.length) continue
       long += 1
       const rest = step.beats.findIndex((b) => b.rest)
@@ -100,11 +102,35 @@ test('a lesson too long for one page goes on to the next before anything else, s
       const facts = own.filter((n) => /__fact\d+$/.test(n.id))
       for (const n of facts) assert.equal(boxes.filter((b) => meets(n, b)).length, 1, `${slug} ${n.id}: on one page`)
       // the deck a course is played from keeps them (server/methods/presentationDeck.mjs)
-      assert.equal(cleanBeats(step.beats).filter((b) => b.page).length, pages.length)
+      assert.equal(cleanBeats(step.beats).filter((b) => b.page).length, step.beats.filter((b) => b.page).length)
     }
   }
   assert.ok(long > 10, `${long} lessons of more than one page`)
 })
+
+for (const screen of SCREENS) {
+  test(`at ${screen.w} by ${screen.h} every source a course links is framed by one of its steps, so Tab and a thumb reach it`, () => {
+    const lost = []
+    let links = 0, listed = 0
+    for (const { slug, out } of COMPILED) {
+      const { slates, steps, phone } = played(out, screen)
+      const linked = new Map()
+      for (const s of out.slates) for (const n of s.nodes.filter((q) => q.style?.link)) {
+        links += 1
+        const at = slates.get(s.key).notes.find((q) => q.id === n.id)
+        const frames = steps.filter((q) => q.slate === s.key && !WIDE.has(q.kind)).flatMap((q) => readBeats(q, phone).map((b) => ({ id: q.id, box: b.rest ? q.box : b.box })))
+        // (as the presenter has it, livePresenter inStop: a control is the frame's that holds its middle)
+        const mx = at.x + at.width / 2, my = at.y + at.height / 2
+        const holding = frames.filter(({ box }) => mx >= box.x && mx <= box.x + box.width && my >= box.y && my <= box.y + box.height)
+        if (/__src\d+__card$/.test(n.id)) listed += 1
+        linked.set(n.id, holding.length)
+      }
+      for (const [id, frames] of linked) if (!frames) lost.push(`${slug} ${id}`)
+    }
+    assert.ok(links > 180 && listed > 60, `${links} links, ${listed} of them on a list of sources`)
+    assert.deepEqual(lost.slice(0, 8), [], `${lost.length} sources no step frames`)
+  })
+}
 
 test('a question stands on a plate as wide as it needs: its board is never lost in the middle of an empty one', () => {
   const lost = []

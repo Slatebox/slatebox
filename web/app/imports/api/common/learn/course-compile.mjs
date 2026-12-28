@@ -251,14 +251,14 @@ function cardWords(a) {
     by: [a.authors || a.org, a.venue].filter(Boolean).join(' · '),
   }
 }
-/** A source card's type: as it walked, on a wide screen, and on a phone. */
-const CARD_TYPE = Object.freeze({ walked: { head: 17, by: 12, top: 34 }, wide: { head: 22, by: 16, top: 42 }, phone: { head: 28, by: 22, top: 56 } })
+/** A source card's type: as it walked, beside a lesson's page, on the page itself, and on a phone. */
+const CARD_TYPE = Object.freeze({ walked: { head: 17, by: 12, top: 34 }, wide: { head: 22, by: 16, top: 42 }, page: { head: 28, by: 20, top: 42, least: 0 }, phone: { head: 28, by: 22, top: 56 } })
 const CARD_HEAD = (T, type) => ({ family: T.display, size: type.head, weight: 600 })
 const CARD_BY = (T, type) => ({ family: T.text, size: type.by })
 /** How tall a source card must be to hold its words at width w. */
 const cardHeight = (a, w, T, type = CARD_TYPE.walked) => {
   const { head, by } = cardWords(a)
-  return Math.max(150, type.top + textHeight(head, CARD_HEAD(T, type), w - 28) + 10 + textHeight(by, CARD_BY(T, type), w - 28) + 10)
+  return Math.max(type.least ?? 150, type.top + textHeight(head, CARD_HEAD(T, type), w - 28) + 10 + textHeight(by, CARD_BY(T, type), w - 28) + 10)
 }
 
 /** A source card: its type and date, its headline and who made it; the card opens its page. */
@@ -751,7 +751,7 @@ const labelsOf = (x) => ({ changed: text(x.labels?.changed) || 'What changed', w
  * The same words and the same notes at either measure: only sizes and widths differ. onPaper: what the moment's paper says
  * instead (its quote, why it mattered), never said twice.
  */
-function storyBlocks(x, m, colW, era, ctx, { onPaper = {} } = {}) {
+function storyBlocks(x, m, colW, era, ctx, { onPaper = {}, open = [] } = {}) {
   const p = era.palette, T = ctx.T, L = looks(p, T)
   const id = (part) => noteId(x.id, part)
   const inner = m.width - 2 * m.pad
@@ -815,6 +815,13 @@ function storyBlocks(x, m, colW, era, ctx, { onPaper = {} } = {}) {
     const h = textHeight(fact, L.body(m.body), colW), top = i ? 0 : kh + 4
     blocks.push({ kind: 'fact', height: top + h, ...(top && { label: top }), nodes: [...(i ? [] : [words(id('facts-k'), 0, 0, colW, kh, 'Key facts', L.kicker(m.kicker, p.accent2))]), words(id(`fact${i + 1}`), 0, top, colW, h, fact, L.body(m.body))] })
   })
+  // the sources, each a card that says what it is (its type and date, its headline, who made it)
+  open.forEach(([base, a]) => {
+    const own = cell(), type = phone ? CARD_TYPE.phone : CARD_TYPE.page
+    const h = cardHeight(a, colW, T, type)
+    sourceCard(own, base, a, 0, 0, colW, h, p, T, type)
+    blocks.push({ kind: 'source', height: h, nodes: own.nodes })
+  })
   return { head, blocks }
 }
 
@@ -831,20 +838,23 @@ function leadText(block, m) {
   block.height = story.y + story.height
 }
 
+/** The room before a block: `gap`, and between two source cards, which are one list, less. */
+const gapTo = (before, block, gap) => (!before ? 0 : before.kind === 'source' && block.kind === 'source' ? Math.min(gap, 14) : gap)
 /** Blocks stacked from (x, y), `gap` apart: their notes into `body`; → the bottom, and each block's box by its kind. */
 function stackBlocks(blocks, x, y, w, gap, body, boxes = {}) {
   let at = y
-  for (const b of blocks) {
+  blocks.forEach((b, i) => {
+    at += gapTo(blocks[i - 1], b, gap)
     shift(b.nodes, x, at)
     body.push(...b.nodes)
     if (b.kind) boxes[b.kind] = { x, y: at, width: w, height: b.height }
-    at += b.height + gap
-  }
-  return blocks.length ? at - gap : y
+    at += b.height
+  })
+  return at
 }
 /** Where a list of blocks is cut into two columns so the taller one is as short as it can be (reading order kept). */
 function columnCut(blocks, gap) {
-  const tall = (list) => list.reduce((sum, b) => sum + b.height, 0) + Math.max(0, list.length - 1) * gap
+  const tall = (list) => list.reduce((sum, b, i) => sum + gapTo(list[i - 1], b, gap) + b.height, 0)
   let best = { at: blocks.length, height: Infinity }
   for (let i = 1; i <= blocks.length; i++) {
     const height = Math.max(tall(blocks.slice(0, i)), tall(blocks.slice(i)))
@@ -871,6 +881,24 @@ function storyPages(head, blocks, m) {
   return pages
 }
 
+/** The room over a page's sources and under them: a little less than elsewhere, so they seldom ask for a page more. */
+const FOOT = Object.freeze({ gap: 28, under: 40 })
+/**
+ * A lesson's sources at the foot of its last page, side by side (up to four to a row), or null when they do not fit there:
+ * they then go on in its columns, after the story. pages: storyPages of the story alone. → { nodes, height }
+ */
+function sourcesFoot(open, pages, m, p, T) {
+  if (!open.length) return null
+  const page = pages.at(-1), across = Math.min(4, Math.max(2, open.length)), inner = m.width - 2 * m.pad
+  const w = Math.floor((inner - (across - 1) * 20) / across), type = CARD_TYPE.page
+  const h = Math.max(...open.map(([, a]) => cardHeight(a, w, T, type)))
+  const own = cell()
+  open.forEach(([base, a], i) => sourceCard(own, base, a, (i % across) * (w + 20), Math.floor(i / across) * (h + 20), w, h, p, T, type))
+  const height = Math.ceil(open.length / across) * (h + 20) - 20
+  const story = (page.head ? page.head.height + 44 : 0) + columnCut(page.blocks, m.block).height
+  return story + FOOT.gap + height <= m.tall * 1.03 - m.top - FOOT.under ? { nodes: own.nodes, height } : null
+}
+
 /** Notes as a phone draws them: where, how large, and their type, by id (course-phone-play.mjs moves the same notes). */
 const phoneNotes = (nodes) => Object.fromEntries(nodes.map((n) => [n.id, { x: n.x, y: n.y, width: n.width, height: n.height, ...(n.text && n.style?.fontSize && { size: n.style.fontSize }) }]))
 /**
@@ -883,8 +911,8 @@ function phoneReading(stopId, blocks, { plate = null, gap = PAGE.phone.block, al
     const pages = [[]]
     let used = 0
     for (const b of blocks) {
-      if (pages.at(-1).length && used + gap + b.height > tall - 2 * top) { pages.push([]); used = 0 }
-      used += (pages.at(-1).length ? gap : 0) + b.height
+      if (pages.at(-1).length && used + gapTo(pages.at(-1).at(-1), b, gap) + b.height > tall - 2 * top) { pages.push([]); used = 0 }
+      used += gapTo(pages.at(-1).at(-1), b, gap) + b.height
       pages.at(-1).push(b)
     }
     return pages
@@ -939,11 +967,20 @@ function roomCell(room, era, ctx) {
   const pushed = Boolean(lead) && pushesIn(x, room)
   const onPaper = { quote: pushed && x.quote && x.quote.source === lead.url ? x.quote : null, why: pushed ? text(x.whyItMattered) : '' }
   const colW = (inner - m.gap) / 2
-  const { head, blocks } = storyBlocks(x, m, colW, era, ctx, { onPaper })
+  // what else it rests on: a source with a stop of its own stands beside the page, every other one on the page itself, where
+  // its link is in reach of everybody (Tab reaches what is framed, and a phone frames nothing beside its pages)
+  const sources = x.artifacts.filter((a) => a !== lead)
+  for (const { artifact } of room.readers) if (artifact.url !== lead?.url && !sources.some((item) => item.url === artifact.url)) sources.push(artifact)
+  const sourceId = (a) => `${x.id}__src${sources.indexOf(a) + 1}`
+  const hasStop = (a) => room.readers.some((r) => r.artifact.url === a.url)
+  const cards = sources.filter(hasStop), open = sources.filter((a) => !hasStop(a)).map((a) => [sourceId(a), a])
+  const { head, blocks } = storyBlocks(x, m, colW, era, ctx, { onPaper, open })
   const body = []
   const boxes = {}
   const pages = []
-  storyPages(head, blocks, m).forEach((page, i) => {
+  const story = storyPages(head, blocks.filter((b) => b.kind !== 'source'), m), foot = sourcesFoot(open, story, m, p, T)
+  const laid = foot || !open.length ? story : storyPages(head, blocks, m)
+  laid.forEach((page, i) => {
     if (page.head && page.blocks.length === 1) leadText(page.blocks[0], m)
     const from = i ? pages[i - 1].y + pages[i - 1].height + SIDE.between : 0
     let y = from + m.top
@@ -951,10 +988,16 @@ function roomCell(room, era, ctx) {
     const cut = columnCut(page.blocks, m.block)
     // two columns of one list start level: the second under the line its label takes in the first
     const level = page.blocks[0]?.label && page.blocks[cut.at] && page.blocks[cut.at].kind === page.blocks[0].kind ? page.blocks[0].label : 0
-    const bottom = Math.max(
+    let bottom = Math.max(
       stackBlocks(page.blocks.slice(0, cut.at), m.pad, y, colW, m.block, body, boxes),
       stackBlocks(page.blocks.slice(cut.at), m.pad + colW + m.gap, y + level, colW, m.block, body, boxes),
     )
+    if (foot && i === laid.length - 1) {
+      const at = Math.round(bottom + FOOT.gap)
+      shift(foot.nodes, m.pad, at)
+      body.push(...foot.nodes)
+      bottom = at + foot.height + FOOT.under - m.top
+    }
     pages.push({ x: 0, y: from, width: m.width, height: Math.round(bottom + m.top) - from })
   })
   for (const b of blocks) c.lines.push(...(b.lines || []))
@@ -984,21 +1027,18 @@ function roomCell(room, era, ctx) {
     beside(drawn.box)
     units.push(phoneSheet(v.id, videoCard(v, 0, 0, PHONE.width, p, T, 26)))
   }
-  const cards = x.artifacts.filter((a) => a !== lead)
-  for (const a of room.readers) if (a.artifact.url !== lead?.url && !cards.some((item) => item.url === a.artifact.url)) cards.push(a.artifact)
   room.cardBox = new Map()
   if (cards.length) {
-    const cw = (sw - 48 - 16) / 2
+    const across = Math.min(2, cards.length)
+    const cw = (sw - 48 - (across - 1) * 16) / across
     const chh = Math.max(...cards.map((a) => cardHeight(a, cw, T, CARD_TYPE.wide)))
-    const rows = Math.ceil(cards.length / 2)
+    const rows = Math.ceil(cards.length / across)
     const trayH = 64 + rows * chh + (rows - 1) * 16 + 24
     body.push(panel(id('sources'), sx, ry, sw, trayH, { fill: p.bg, edge: p.accent2, edgeWidth: 1.5, edgeOpacity: 0.5 }))
-    body.push(words(id('sources-k'), sx + 24, ry + 18, sw - 48, 32, 'The sources · zoom in', looks(p, T).kicker(18)))
+    body.push(words(id('sources-k'), sx + 24, ry + 18, sw - 48, 32, 'The sources', looks(p, T).kicker(18)))
     cards.forEach((a, i) => {
-      const base = `${x.id}__src${i + 1}`
-      room.cardBox.set(a.url, sourceCard(c, base, a, sx + 24 + (i % 2) * (cw + 16), ry + 64 + Math.floor(i / 2) * (chh + 16), cw, chh, p, T, CARD_TYPE.wide))
-      const reader = room.readers.find((r) => r.artifact.url === a.url)
-      if (!reader) return
+      const reader = room.readers.find((r) => r.artifact.url === a.url), base = sourceId(a)
+      room.cardBox.set(a.url, sourceCard(c, base, a, sx + 24 + (i % across) * (cw + 16), ry + 64 + Math.floor(i / across) * (chh + 16), cw, chh, p, T, CARD_TYPE.wide))
       const own = cell()
       const box = sourceCard(own, base, a, 0, 0, PHONE.width, cardHeight(a, PHONE.width, T, CARD_TYPE.phone), p, T, CARD_TYPE.phone)
       units.push(phoneSheet(reader.id, { nodes: own.nodes, box }))
@@ -1031,7 +1071,7 @@ function roomCell(room, era, ctx) {
     if (b) mark(c, ctx, `artifact:${r.id}`, 'artifact', b, { era: era.id, of: x.id })
   }
   // on a phone: the story in pages, then the paper or the code, a page (or two) of its own
-  const small = storyBlocks(x, PAGE.phone, PHONE.width - 2 * PAGE.phone.pad, era, ctx, { onPaper })
+  const small = storyBlocks(x, PAGE.phone, PHONE.width - 2 * PAGE.phone.pad, era, ctx, { onPaper, open })
   if (sheets.length && leadReader) sheets[0].stopId = leadReader.id
   c.phone.push(phoneReading(x.id, [small.head, ...small.blocks], { plate: id('room'), also: sheets }), ...units)
   // the stations that test this moment, under it

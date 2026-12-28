@@ -135,7 +135,7 @@ test('K5: the keyboard row waits for the stop\'s rest beat', () => {
 
 // ---- K3, K5, K6 in the presenter (jsdom, the real Camera) --------------------------------------------------------------
 
-async function stage(learn = {}, { start = null } = {}) {
+async function stage(learn = {}, { start = null, linked = [] } = {}) {
   const dom = new JSDOM('<!doctype html><html><head></head><body><div id="host"></div></body></html>')
   const win = dom.window
   const doc = win.document
@@ -156,6 +156,15 @@ async function stage(learn = {}, { start = null } = {}) {
   slate.camera = new Camera(slate)
   const Slatebox = { slate: function Facade() { this.init = async () => ({ v2: slate }) } }
   const ns = 'http://www.w3.org/2000/svg'
+  // the slate's own source links, drawn as the engine draws a linked note
+  const drawLinks = () => {
+    const canvas = doc.querySelector('.sbp-canvas'), svg = canvas.querySelector('svg') || canvas.appendChild(doc.createElementNS(ns, 'svg'))
+    for (const n of linked) {
+      const g = svg.appendChild(doc.createElementNS(ns, 'g')), a = g.appendChild(doc.createElementNS(ns, 'a'))
+      g.setAttribute('data-node-id', n.id)
+      a.setAttribute('href', n.style.link)
+    }
+  }
   const attach = (_slate, model, opts) => {
     const canvas = doc.querySelector('.sbp-canvas')
     let svg = canvas.querySelector('svg')
@@ -175,13 +184,34 @@ async function stage(learn = {}, { start = null } = {}) {
   }
   const steps = []
   const player = await mountLiveDeck({
-    host, Slatebox, slateJSON: { options: { containerStyle: { backgroundColor: '#10231c' } }, nodes: [] }, deck: TOUR, name: SLATE.title,
+    host, Slatebox, slateJSON: { options: { containerStyle: { backgroundColor: '#10231c' } }, nodes: linked.map((n) => ({ options: { id: n.id, xPos: n.x, yPos: n.y, width: n.width, height: n.height } })) }, deck: TOUR, name: SLATE.title,
     onStep: (e) => steps.push(e), mode: 'learn', start,
     learn: { boards: SLATE.boards, attach, isMet: () => true, onAnswer: async () => true, ...learn },
   })
+  if (linked.length) drawLinks()
   return { doc, host, player, slate, said, steps, q: (sel) => host.querySelector(sel) }
 }
 const stopOf = (pred) => TOUR.steps.findIndex((s) => (s.gate?.component || s.boards?.[0]) && pred(SLATE.boards.find((b) => b.id === (s.gate?.component || s.boards?.[0]))))
+
+test('Tab reaches the sources the screen shows: on a lesson\'s last page each of its links, and none of them while another page is framed', async () => {
+  const linked = SLATE.nodes.filter((n) => n.style?.link)
+  const s = await stage({}, { linked })
+  const reach = () => [...s.host.querySelectorAll('g[data-node-id] > a')].filter((a) => a.getAttribute('tabindex') !== '-1').map((a) => a.parentNode.getAttribute('data-node-id')).filter((id) => linked.some((n) => n.id === id))
+  const inside = (box) => linked.filter((n) => n.x >= box.x && n.x + n.width <= box.x + box.width && n.y >= box.y && n.y + n.height <= box.y + box.height).map((n) => n.id)
+  let pages = 0
+  for (const [i, step] of TOUR.steps.entries()) for (const [b, beat] of (step.beats || []).entries()) {
+    if (!beat.page || !inside(beat.box).length || pages > 5) continue
+    pages += 1
+    await s.player.goTo(i, { instant: true, beat: b }) // eslint-disable-line no-await-in-loop
+    await wait() // eslint-disable-line no-await-in-loop
+    assert.deepEqual(reach().sort(), inside(beat.box).sort(), `${step.id} ${beat.id}`)
+    await s.player.goTo(i, { instant: true }) // eslint-disable-line no-await-in-loop
+    await wait() // eslint-disable-line no-await-in-loop
+    assert.deepEqual(reach().sort(), inside(step.box).sort(), `${step.id}: back on its first page`)
+  }
+  assert.ok(pages > 3, `${pages} pages with links`)
+  s.player.destroy()
+})
 
 test('K3: a board answered from the keyboard row keeps its notes out of the tab order; its links and a written board stay', async () => {
   const s = await stage({ keyAnswered: (spec) => keyAnswerable(spec?.model) })

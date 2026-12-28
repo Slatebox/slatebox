@@ -333,8 +333,9 @@ the course's editors read them.
 
 The compiler (`course-compile.mjs`) lays every course out the same way: the library's, a new one and one a person makes. A
 lesson is a page a 1440 by 900 screen shows whole with its text at 18 px or more. One that is longer goes on to a second page,
-which Next turns to. The paper, videos and sources stand beside the page and its questions stand under it, and the player
-covers all of them until the course goes there. On a phone the same notes are set again in a column (`course-phone.mjs`), cut
+which Next turns to. The paper and the videos stand beside the page and its questions stand under it, and the player
+covers all of them until the course goes there. The other sources stand at the foot of the page, so every link is in reach on a
+phone and with the Tab key, which reaches what the screen shows. On a phone the same notes are set again in a column (`course-phone.mjs`), cut
 into pages a phone shows whole, with the text at 16 px or more. Lines of code, file names and credits are smaller.
 `scripts/learn-lesson-reads.test.mjs` measures every step of every library course at both sizes.
 

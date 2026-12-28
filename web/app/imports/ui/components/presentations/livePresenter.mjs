@@ -1403,7 +1403,9 @@ async function mountLearner({ doc, root, canvas, slate, camera, deck, calm, size
   let reachIndex = -1
   const inStop = (nodeId) => {
     const step = steps[reachIndex]
-    const box = step?.box
+    // on a further page of a lesson, or its paper, what is framed now; else the stop's own frame
+    const at = reachIndex === current() && journeyed(reachIndex) ? beatsOf(reachIndex)[beat()] : null
+    const box = (at && !at.rest && matteBox(step, at, size().w)) || step?.box
     const note = noteBoxes.get(nodeId)
     // the overview shows the whole slate: nothing on it is that stop's own control
     if (!box || !note || step.kind === 'overview' || !Number.isFinite(note.x)) return false

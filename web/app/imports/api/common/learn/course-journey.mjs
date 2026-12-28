@@ -231,7 +231,10 @@ export function defaultJourney(ctx) {
     const shown = room && ctx.frame && holdsMiddle(ctx.frame, room) && ctx.frame.width < room.width * 2.5
     if (R.get(`pin:${s.id}`) && place.rail && !shown) before.push('walk')
     const detail = R.get(`specimen:${s.id}`) || R.get(`quote:${s.id}`)
-    const reads = next && next.kind === 'artifact' && R.get(`artifact:${next.id}`)?.of === s.id
+    // (the stop after it reads the same paper: not twice; it reads another source of this moment: both are read)
+    const read = next && next.kind === 'artifact' ? R.get(`artifact:${next.id}`) : null
+    const own = R.get(`specimen:${s.id}`)
+    const reads = read?.of === s.id && (!own || ['x', 'y', 'width', 'height'].every((side) => own.box[side] === read.box[side]))
     if (detail && !reads) after.push('inspect')
     if (buildsOnList(s).some((b) => R.get(`pin:${b.id}`) || R.get(`mark:${b.id}`))) after.push('connect')
   } else if (kind === 'eraCheck' && stop.id === s?.id) {
