@@ -206,7 +206,7 @@ test("signed out, the consent page says what is being connected and offers Googl
   // the sign-in page it links to says the same
   assert.match(login, /const connecting = useConnectingApp\(query\.get\('oauth'\)\)/);
   // the app being connected goes before an invitation's words, and those before the plain greeting
-  assert.match(login, /const invited = query\.get\('to'\) === 'invitations' \? INVITED_WELCOME : greeting\n\s*const welcome = connecting \? connectLoginWelcome\(connecting\) : invited/);
+  assert.match(login, /const invited = query\.get\('to'\) === 'invitations' \|\| invitationAsked\(query\) \? INVITED_WELCOME : greeting\n\s*const welcome = connecting \? connectLoginWelcome\(connecting\) : invited/);
   assert.match(login, /CONSTANTS\.methods\.oauth\.describe, \{ requestId \}/);
 });
 
