@@ -20,6 +20,16 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Changed
+
+- **Questions people send from their phones are no longer part of a signed-off version.** The results stay, as counts, and so does everything
+  else a person can read on the slate, a question somebody wrote in too. "Mark as reviewed" says how many are left out before you sign, and so
+  does the record. When one of them changes later, the slate counts as changed since the sign-off. Versions signed off before stay as they are.
+
+### Fixed
+
+- **Restoring a signed-off version leaves the questions people sent as they are now.** It brings none back that it left out, and takes none away.
+
 ## [2.88.1] - 2026-12-29
 
 ### Highlights

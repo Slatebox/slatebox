@@ -153,6 +153,7 @@ export function SignOffCard({ card, busy, onPress }) {
       <FormControlLabel control={<Checkbox size="small" checked={noChanges} onChange={(e) => setNoChanges(e.target.checked)} />} label={<Typography variant="body2">{card.statement}</Typography>} />
       <Typography variant="caption" color="text.secondary" component="div">{STATEMENT_HELP}</Typography>
     </Box>}
+    {card.leftOut && <Typography variant="body2" data-questions-left-out="">{card.leftOut}</Typography>}
     <Typography variant="caption" color="text.secondary">Your name, the date and this version's content are recorded. Anyone with the link can check it.</Typography>
     <Box sx={row}>
       <Button size="small" variant="contained" disableElevation disabled={busy || !note.trim()} onClick={() => onPress('signoff', { note, ...(card.statement && noChanges && { noChanges: true }) })} data-card-press="signoff">Sign off</Button>

@@ -7,7 +7,7 @@ import { notePos } from 'slateboxjs/operations'
 import getBounds from 'svg-path-bounds'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
-import { ownChangeWords, STATEMENT_NOTE, saversWords } from '../../imports/api/common/sign-off-words.mjs'
+import { ownChangeWords, questionsNotice, STATEMENT_NOTE, saversWords } from '../../imports/api/common/sign-off-words.mjs'
 import { slateLineLayout } from 'slateboxjs/lines'
 import { stickyOutlineOf } from '../../imports/api/common/sticky-shape.mjs'
 import { wrapWords } from '../common/note-words.mjs'
@@ -336,6 +336,7 @@ export async function attestationPdf(record, { png, width, height, leftOut = '',
   if (record.statement) field('Statement by the person who signed off', `"${within(record.statement)}" ${STATEMENT_NOTE}`, font, true)
   const savers = saversWords({ ...record, changedBy: record.changedBy?.map((who) => ({ ...who, name: within(who.name) })) })
   if (savers) field(savers.label, savers.text, font, true)
+  if (questionsNotice(record)) field('Left out', questionsNotice(record), font, true)
   if (record.sources?.length) field('Sources', record.sources.map((s) => `${s.label ? `${within(s.label)}: ` : ''}${s.url}`).join('\n'), font, true)
   if (record.imported) field('Imported from', record.imported.sourceUrl
     ? `${record.imported.format}: ${record.imported.fileName}, ${record.imported.sourceUrl} (SHA-256 ${record.imported.fileSha256})`

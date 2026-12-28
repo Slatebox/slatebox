@@ -18,6 +18,7 @@ import { createRooms } from './core.mjs'
 import { createRoomFeeds } from './feed.mjs'
 import { createRoomsRouter } from './http.mjs'
 import { createRoomAsks } from './asks.mjs'
+import { createDrawnQuestions } from './drawn-questions.mjs'
 import { mountPhonePage as mountPage, phoneScript, PHONE_SCRIPT_FILES } from './phone-page.mjs'
 import { madeWith } from '../made-with/meteor'
 import { isCloudEdition } from '../../imports/api/common/edition.mjs'
@@ -34,6 +35,9 @@ export const RoomQuestions = new Mongo.Collection('roomQuestions')
 // Ask the room: questions kept with a slate (no TTL: they are the slate's, removed with it).
 export const RoomAsks = new Mongo.Collection('roomAsks')
 export const roomAsks = createRoomAsks({ collection: RoomAsks.rawCollection() })
+// Which notes on a slate are questions this server drew (no words, no TTL: removed with the slate). Published nowhere.
+export const DrawnQuestions = new Mongo.Collection('drawnQuestions')
+export const drawnQuestions = createDrawnQuestions({ collection: DrawnQuestions.rawCollection() })
 
 // One key per server, shared by every pod: SLATEBOX_ROOMS_KEY or settings.private.roomsKey, else made once and kept
 // in the database (the agent presence key's pattern). Codes are hashed and seat tokens signed with it.
@@ -136,6 +140,7 @@ addRemovalHooks({
     const live = await Rooms.rawCollection().find({ slateId: { $in: ids } }, { projection: { _id: 1, hostUserId: 1 } }).toArray()
     await Promise.all(live.map((room) => rooms.end(room._id, room.hostUserId).catch(() => {})))
     await roomAsks.removeForSlates(ids).catch(() => {})
+    await drawnQuestions.removeForSlates(ids).catch(() => {})
   },
   async accountRemoved(userId) {
     const live = await Rooms.rawCollection().find({ hostUserId: userId, live: true }, { projection: { _id: 1 } }).toArray()

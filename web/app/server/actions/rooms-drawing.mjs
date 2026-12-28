@@ -346,6 +346,8 @@ async function revealQuestions(principal, ctx) {
     const at = previous || placeBeside(slate.nodes || [], stepBox(slate, deck, stepIndex))
     plan = questionsPlan({ roomId: stored._id, questions: claim.questions, area: at, nodes: slate.nodes || [] })
     await save(principal, slate, ctx, { message: plan.message, operations: [...removeNotes(slate.nodes, claim.noteIds), ...plan.operations] }, 'Audience results', 'reveal')
+    // (whose they are, for a sign-off; not kept, they are signed like any other note)
+    await deps.drawnQuestions?.drew(slate._id, { before: claim.noteIds, notes: plan.asked }).catch((error) => console.error('[rooms] drawn questions', error?.message)) // eslint-disable-line no-console
     await addToStep(deps, { slate, deck, stepIndex, add: plan.noteIds, remove: claim.noteIds })
     await rooms.finishQuestionsReveal(stored._id, { questionRev: claim.questionRev, noteIds: plan.noteIds })
   } catch (error) {

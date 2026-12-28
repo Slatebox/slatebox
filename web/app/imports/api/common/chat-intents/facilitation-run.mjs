@@ -19,7 +19,7 @@
 
 import { pressFactCard, startFact, startRelayout } from './infographic-facts.mjs'
 import { leftOutNotice } from '../left-out.mjs'
-import { hiddenNotice, unconfirmedNotice } from '../sign-off-words.mjs'
+import { hiddenNotice, unconfirmedNotice, questionsNotice, QUESTIONS_LEFT_OUT } from '../sign-off-words.mjs'
 import { keptSince } from '../board-change-words.mjs'
 import { KEEPER_RECIPE, namesKeeper } from '../sync-words.mjs'
 import { repoSyncWhere, syncedWhere } from './facilitation-words.mjs'
@@ -374,7 +374,7 @@ async function latestSignOff(ctx) {
 async function signOffCard(ctx, fields = {}) {
   const listed = await Promise.resolve(ctx.call('attestations.list', { shareId: ctx.shareId, limit: 1 })).catch(() => null)
   const current = listed?.current
-  return { kind: 'sign-off', note: '', ...(current?.ownChange === 'unconfirmed' && current.statement && { statement: current.statement }), ...(hiddenNotice(current) && { stillHidden: hiddenNotice(current) }), ...fields }
+  return { kind: 'sign-off', note: '', ...(current?.ownChange === 'unconfirmed' && current.statement && { statement: current.statement }), ...(hiddenNotice(current) && { stillHidden: hiddenNotice(current) }), ...(questionsNotice(current) && { leftOut: questionsNotice(current) }), ...fields }
 }
 
 /** Answer a matched request: a reply, with the card it shows (or none). */
@@ -835,7 +835,14 @@ export async function pressCard(card, press, ctx) {
         }
         const note = String(values.note ?? card.note ?? '').trim()
         if (!note) return { reply: 'Say what you reviewed, in a few words.', card }
-        const out = await ctx.call('slates.attest', { shareId: ctx.shareId, note, ...(card.statement && values.noChanges === true && { noChanges: true }) })
+        let out
+        try {
+          out = await ctx.call('slates.attest', { shareId: ctx.shareId, note, ...(card.statement && values.noChanges === true && { noChanges: true }), ...(card.leftOut && { withoutQuestions: true }) })
+        } catch (error) {
+          // The questions came onto the slate after this card did: it says so now, and the next press signs.
+          if (codeOf(error) !== 'questions_left_out') throw error
+          return { reply: `${QUESTIONS_LEFT_OUT} Press Sign off again if that's right.`, card: { ...card, note, leftOut: QUESTIONS_LEFT_OUT } }
+        }
         if (card.pendingId) await ctx.call('pendingCards.resolve', { cardId: card.pendingId, outcome: 'done' }).catch(() => null)
         const unconfirmed = unconfirmedNotice(out?.attestation)
         const signed = { reply: `Signed off. Anyone with the link can check it.${unconfirmed ? ` ${unconfirmed}` : ''}`, card: out?.attestation?.verifyUrl ? { kind: 'link', label: 'See the sign-off', href: out.attestation.verifyUrl } : null, closed: true }

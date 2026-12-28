@@ -132,6 +132,10 @@ test("an agent asks for a sign-off or a send: a card for its person, never the a
   assert.match(asked.url, /^https:\/\/slatebox\.test\/canvas\/demo\?card=/);
   const again = await run(agent, "signoffs.request", { shareId: "demo", note: "Q4 numbers" });
   assert.equal(again.cardId, asked.cardId, "the same ask answers the card already waiting");
+  // it hears what its person will read: how many questions from phones a sign-off leaves out
+  assert.equal(again.notice, undefined);
+  w.deps.attestations = { list: async (who, { shareId }) => (who.kind === "agent" && shareId === "demo" ? { current: { canonicalVersion: 2, leftOut: { questions: 3 } } } : null) };
+  assert.equal((await run(agent, "signoffs.request", { shareId: "demo", note: "Q4 numbers" })).notice, "3 questions people sent from their phones aren't part of the signed version.");
   const send = await run(agent, "evidence.request", { shareId: "demo", destination: "vanta", target: "DCF-12" });
   assert.equal(send.pending, true);
   // the agent can never sign or send itself

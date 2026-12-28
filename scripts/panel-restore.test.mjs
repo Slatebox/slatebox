@@ -80,7 +80,8 @@ test("both lists of versions restore that way, one at a time, and say when a ver
   // its save says what could not be kept: marked only once the version is drawn, so a restore that fails marks nothing
   assert.match(panel, /await replaceInOwnStep\(.*\)\n\s*slate\.restored = true/);
   assert.equal(panel.split('slate.restored = true').length, 2);
-  assert.match(panel, /onRestore=\{\(json\) => restore\(\(\) => versionOnto\(slate, json\)\)\}/);
+  assert.match(panel, /onRestore=\{\(json\) => restore\(\(\) => signedDocOf\(json\)\)\}/);
+  assert.match(panel, /const signedDocOf = \(json\) => \{\n\s*const doc = versionOnto\(slate, json\)\n\s*return \{ \.\.\.doc, nodes: withQuestionsOf\(exportForSave\(slate\)\.nodes, doc\.nodes\) \}/);
   assert.match(panel, /restoreRecent\(ssnap\)/);
   // the version's security properties are written only once it is drawn
   // a failed one leaves the list where it is, to try again

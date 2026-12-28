@@ -2,6 +2,7 @@
 // recount, layout, ONE save through the save core credited as "Audience results", finish. Two reveals at once draw
 // once; an anonymous room's notes and answers keep no seat; off, it is refused. Phones never write to the slate.
 // Run: node --test scripts/rooms-reveal.test.mjs
+import { ownQuestions } from '../web/app/server/rooms/drawn-questions.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { HOST, SHARE, roomWithSeats, roomsWorld } from './rooms-test-world.mjs'
@@ -169,6 +170,31 @@ test('reveal questions: the shown and answered ones as a list, answered struck t
   assert.equal(redrawn.drawn, true)
   const listed = w.nodeIds().filter((id) => id.startsWith(out.noteIds[0].slice(0, -1)))
   assert.equal(listed.length, redrawn.noteIds.length, 'the old list is replaced, not added to')
+})
+
+test('the server knows the questions it drew: a sign-off leaves exactly those out, until somebody writes in one or the slate goes', async () => {
+  const w = roomsWorld()
+  const { roomId, tokens } = await roomWithSeats(w, 2)
+  for (const [i, words] of ['What about pricing?', 'When does it ship?'].entries()) {
+    const { id } = await w.rooms.ask(roomId, tokens[i], words)
+    await w.run('rooms.moderateQuestion', { roomId, questionId: id, status: 'shown' })
+  }
+  const own = async () => [...ownQuestions(w.current(), await w.deps.drawnQuestions.of('slate-1'))].sort()
+  assert.deepEqual(await own(), [])
+  const { noteIds } = await w.run('rooms.reveal', { roomId, what: 'questions' })
+  const [heading, ...asked] = noteIds
+  assert.deepEqual([w.nodeText(heading), await own()], ['Questions from the room', asked], 'the heading is the server\'s own words, signed like any note')
+  assert.doesNotMatch(JSON.stringify(await w.deps.drawnQuestions.of('slate-1')), /pricing|ship/)
+  // drawn again, struck through as answered: the same notes, by their words now
+  const [first] = (await w.run('rooms.questions', { roomId })).questions
+  await w.run('rooms.moderateQuestion', { roomId, questionId: first.questionId ?? first.id, status: 'answered' })
+  await w.run('rooms.reveal', { roomId, what: 'questions' })
+  assert.deepEqual(await own(), asked)
+  // somebody writes in one: it is theirs
+  w.slates.docs.get('slate-1').nodes.find((node) => node.options.id === asked[0]).options.text = 'DECIDED'
+  assert.deepEqual(await own(), [asked[1]])
+  await w.deps.drawnQuestions.removeForSlates(['slate-1'])
+  assert.deepEqual(await own(), [])
 })
 
 test('the host panel: seats by nickname in a named room, none named in an anonymous one; remove by seat', async () => {

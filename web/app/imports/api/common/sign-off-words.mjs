@@ -27,6 +27,14 @@ export const STILL_HIDDEN = "This slate still hides some notes. They're part of 
 /** For the slate as it would be signed now (attestations.list current): the sentence, or null. */
 export const hiddenNotice = (current) => (current?.hidesNotes ? STILL_HIDDEN : null)
 
+// Questions people sent from their phones are left out of what is signed (server/attestations/canonical.mjs): the record
+// says how many. Said before someone signs, and wherever the record is shown.
+export const WITHOUT_QUESTIONS = 2
+export const QUESTIONS_LEFT_OUT = "Questions people sent from their phones aren't part of the signed version."
+const leftOutWords = (count) => (count === 1 ? "1 question somebody sent from their phone isn't part of the signed version." : `${count} questions people sent from their phones aren't part of the signed version.`)
+/** For a record, or for the slate as it would be signed now (attestations.list current): the sentence, or null. */
+export const questionsNotice = (version) => (version?.canonicalVersion !== WITHOUT_QUESTIONS ? null : version.leftOut?.questions > 0 ? leftOutWords(version.leftOut.questions) : QUESTIONS_LEFT_OUT)
+
 /** "2 people", for a reader who is told how many changed the slate and not who. */
 export const howManyPeople = (count) => (count === 1 ? '1 person' : `${count} people`)
 

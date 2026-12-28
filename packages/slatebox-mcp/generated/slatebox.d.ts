@@ -762,7 +762,13 @@ declare namespace slatebox.attestations {
     /** SHA-256 of the version's canonical slate JSON (the bytes of slate.json). */
     contentHash: string;
     algorithm?: "sha256";
+    /** 2 when questions people sent from their phones were left out of the version, else 1. */
     canonicalVersion?: number;
+    leftOut?: {
+      /** How many questions people sent from their phones were left out. */
+      questions: number;
+      [key: string]: unknown;
+    };
     reviewer: {
       name: string;
       [key: string]: unknown;
@@ -840,6 +846,12 @@ declare namespace slatebox.attestations {
     current: {
       revision: number;
       contentHash: string;
+      canonicalVersion?: number;
+      leftOut?: {
+        /** How many questions people sent from their phones a sign-off now would leave out. */
+        questions: number;
+        [key: string]: unknown;
+      };
       reviewed: boolean;
       /** What a sign-off by this person now would say about their own changes to what is on the slate. */
       ownChange?: "yes" | "no" | "unconfirmed";
@@ -861,7 +873,13 @@ declare namespace slatebox.attestations {
       /** SHA-256 of the version's canonical slate JSON (the bytes of slate.json). */
       contentHash: string;
       algorithm?: "sha256";
+      /** 2 when questions people sent from their phones were left out of the version, else 1. */
       canonicalVersion?: number;
+      leftOut?: {
+        /** How many questions people sent from their phones were left out. */
+        questions: number;
+        [key: string]: unknown;
+      };
       reviewer: {
         name: string;
         [key: string]: unknown;

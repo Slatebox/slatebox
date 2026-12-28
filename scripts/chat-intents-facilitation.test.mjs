@@ -401,3 +401,26 @@ test("a restore confirmed in chat says when something of the version could not b
   assert.match(plain, /^Restored the version from /);
   assert.equal(await press({ ok: true, warnings: [LEFT_OUT] }), `${plain} ${LEFT_OUT}`);
 });
+
+test("the sign-off card says before the press that questions people sent stay out, also when they came onto the slate after it", async () => {
+  const words = "Questions people sent from their phones aren't part of the signed version.";
+  for (const there of [true, false]) {
+    const sent = [];
+    const ctx = { shareId: "s", call: async (id, input) => {
+      if (id === "attestations.list") return { current: { canonicalVersion: there ? 2 : 1 }, attestations: [] };
+      sent.push(input);
+      if (input.withoutQuestions !== true) throw Object.assign(new Error("no"), { error: "questions_left_out" });
+      return { ok: true, attestation: { verifyUrl: "https://app.example/verify/a" } };
+    } };
+    const { card } = await startIntent({ intent: "signoff", params: {} }, ctx);
+    assert.equal(card.leftOut, there ? words : undefined);
+    let out = await pressCard(card, { button: "signoff", values: { note: "Checked it" } }, ctx);
+    if (!there) {
+      assert.ok(out.reply.startsWith(words) && !out.closed, "nothing is signed before they read it");
+      assert.deepEqual([out.card.leftOut, out.card.note], [words, "Checked it"]);
+      out = await pressCard(out.card, { button: "signoff", values: {} }, ctx);
+    }
+    assert.equal(out.closed, true);
+    assert.deepEqual(sent.map((input) => input.withoutQuestions), there ? [true] : [undefined, true]);
+  }
+});

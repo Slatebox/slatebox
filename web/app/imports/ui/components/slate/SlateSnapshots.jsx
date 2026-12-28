@@ -30,7 +30,7 @@ import '../../../api/client/stickyShape'
 import CONSTANTS from '../../../api/common/constants'
 import { followWebLink } from '../../../api/common/web-link.mjs'
 import { mirrorLoadedOptions, versionOnto } from '../../../api/client/slate-load-slices.mjs'
-import { cardIds, comingBack, holdsNoNotes, notesPutBack, withAnswersOf } from '../../../api/common/notes-back.mjs'
+import { cardIds, comingBack, holdsNoNotes, notesPutBack, withAnswersOf, withQuestionsOf } from '../../../api/common/notes-back.mjs'
 import { exportForSave } from '../../../api/client/saveSlateLite'
 import { replaceInOwnStep } from '../../../api/client/replaceSlate.mjs'
 
@@ -195,6 +195,10 @@ export default function SlateSnapshots({
     const doc = versionOnto(slate, snapshot)
     return { ...doc, nodes: withAnswersOf(now.nodes, doc.nodes) }
   }
+  const signedDocOf = (json) => {
+    const doc = versionOnto(slate, json)
+    return { ...doc, nodes: withQuestionsOf(exportForSave(slate).nodes, doc.nodes) }
+  }
   /** What a version kept before notes went says of itself: how many of them come back. */
   const countOf = ({ snapshot, gone }, onBoards = cards()) => comingBack(exportForSave(slate).nodes, JSON.parse(snapshot).nodes, gone ?? [], onBoards).length
   const countsOf = (versions, onBoards) => Object.fromEntries([...versions.filter(({ kept }) => kept === 'emptied').map((version) => {
@@ -299,7 +303,7 @@ export default function SlateSnapshots({
             shareId={slate?.shareId}
             canRestore={manage && !board}
             reloadKey={reloadKey}
-            onRestore={(json) => restore(() => versionOnto(slate, json))}
+            onRestore={(json) => restore(() => signedDocOf(json))}
             onMarkReviewed={canReview ? () => openSignOff('review') : undefined}
           />
         )}

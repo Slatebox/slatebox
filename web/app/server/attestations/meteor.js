@@ -23,6 +23,7 @@ import { createAttestations, retentionDays } from './core.mjs'
 import { createAttestationStore, ensureAttestationIndexes, lastAttestedFrom, slateChangersFrom } from './store.mjs'
 import { attestationPdf, signedOffPicture, slateSvg } from './render.mjs'
 import { writeZip } from '../diagram-import/zip.mjs'
+import { drawnQuestions } from '../rooms/meteor'
 import { mountAttestationRoutes as mountRoutes } from './routes.mjs'
 import { EvidenceRefused, registerEvidenceBundles } from '../evidence/bundles.mjs'
 import { checkCopies } from '../learn/check-copy-meteor.js'
@@ -62,6 +63,7 @@ export const attestations = createAttestations({
   slateChangers: slateChangersFrom(SlateEvents.rawCollection()),
   lastAttested: lastAttestedFrom(AuditEvents.rawCollection(), { cloud: isCloudEdition(Meteor.settings) }),
   findSlate: (shareId) => Slates.rawCollection().findOne({ shareId }, { projection: { userId: 1, orgId: 1, studentTouched: 1, 'options.isPublic': 1 } }),
+  questionsDrawn: (slateId) => drawnQuestions.of(slateId),
   // Whether a board of the slate hides notes now from whoever only reads it: on a course's knowledge check by how every learner
   // starts it, never by its author's own try (learn/check-copy.mjs). (a slate that cannot be found may hide some)
   heldBack: async (slate) => {

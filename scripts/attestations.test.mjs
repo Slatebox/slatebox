@@ -10,7 +10,7 @@ import { applyPlanToJSON } from 'slateboxjs/operations'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import { readFileSync } from 'node:fs'
 import { slateLineLayout } from 'slateboxjs/lines'
-import { canonicalJson, canonicalSlate, checkFile, slateFromCanonical } from '../web/app/server/attestations/canonical.mjs'
+import { canonicalJson, canonicalSlate, checkFile, signedAsIs, slateFromCanonical } from '../web/app/server/attestations/canonical.mjs'
 import { createAttestations, studentReviewer, retentionDays, verifyRecords, sourcesOf, recordHash, chainOf, GENESIS, MIN_RETENTION_DAYS, DAY, V1_FROM } from '../web/app/server/attestations/core.mjs'
 import { createAttestationStore, ensureAttestationIndexes, lastAttestedFrom, slateChangersFrom, slateChangersPipeline } from '../web/app/server/attestations/store.mjs'
 import { createBudget, mountAttestationRoutes } from '../web/app/server/attestations/routes.mjs'
@@ -31,7 +31,10 @@ import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { reviewRetention, SETTINGS } from '../self-host/rootfs/opt/slatebox/lib/settings.mjs'
 import { createStudentMarks } from '../web/app/server/roster/student-marks.mjs'
 import { memoryCollection } from './sharing-test-stores.mjs'
-import { NO_CHANGES_FIRST, NO_CHANGES_SINCE_LAST, STATEMENT_NOTE, ownChangeWords, saversWords, unconfirmedNotice, selfReviewWarning, selfReviewTooltip, SELF_REVIEW_FIRST, SELF_REVIEW_SINCE_LAST, SELF_REVIEW_TOOLTIP_FIRST, SELF_REVIEW_TOOLTIP_SINCE_LAST } from '../web/app/imports/api/common/sign-off-words.mjs'
+import { createDrawnQuestions, sealOf } from '../web/app/server/rooms/drawn-questions.mjs'
+import { createMemoryCollection } from './fakes/mongo-memory.mjs'
+import { withQuestionsOf } from '../web/app/imports/api/common/notes-back.mjs'
+import { questionsNotice, NO_CHANGES_FIRST, NO_CHANGES_SINCE_LAST, STATEMENT_NOTE, ownChangeWords, saversWords, unconfirmedNotice, selfReviewWarning, selfReviewTooltip, SELF_REVIEW_FIRST, SELF_REVIEW_SINCE_LAST, SELF_REVIEW_TOOLTIP_FIRST, SELF_REVIEW_TOOLTIP_SINCE_LAST } from '../web/app/imports/api/common/sign-off-words.mjs'
 
 const sha = (text) => createHash('sha256').update(text).digest('hex')
 const note = (id, text, extra = {}) => ({ options: { id, text, xPos: 5000, yPos: 5000, width: 160, height: 80, ...extra }, relationships: { associations: [] } })
@@ -130,6 +133,8 @@ function makeWorld({ cloud = true } = {}) {
   const attestationsCol = fakeCollection()
   const keys = fakeCollection()
   const store = createAttestationStore({ attestations: attestationsCol, keys })
+  const drawnCol = createMemoryCollection('drawnQuestions')
+  const drawn = createDrawnQuestions({ collection: drawnCol })
   const users = new Map([
     ['ana', { _id: 'ana', orgId: 'org', profile: { firstName: 'Ana', lastName: 'Lima' }, emails: [{ address: 'ana@example.com' }] }],
     ['ben', { _id: 'ben', orgId: 'org', profile: { firstName: 'Ben', lastName: 'Ode' } }],
@@ -171,6 +176,7 @@ function makeWorld({ cloud = true } = {}) {
     lastAttested: (target) => lastAttestedFrom(fakeAuditEvents(recorded, () => clock), { cloud })(target),
     findSlate: async (shareId) => slates.get(shareId) ?? null,
     heldBack: async () => false,
+    questionsDrawn: drawn.of,
     record: async (entry) => recorded.push(entry),
     render: async (slate, footer) => ({ png: Buffer.from(`png:${footer}`), width: 400, height: 300 }),
     pdf: async (record) => Buffer.from(`%PDF ${record.contentHash}`),
@@ -182,7 +188,7 @@ function makeWorld({ cloud = true } = {}) {
     signingKey: () => Buffer.alloc(32, 7),
   }
   const core = createAttestations(deps)
-  return { core, deps, store, attestationsCol, slates, access, events, recorded, users, tick: (ms) => (clock += ms) }
+  return { core, deps, store, drawn, drawnCol, attestationsCol, slates, access, events, recorded, users, tick: (ms) => (clock += ms) }
 }
 const person = (userId) => ({ kind: 'person', userId, scopes: [] })
 
@@ -1652,4 +1658,181 @@ test('the report says how many people changed the slate when it does not name th
   const picture = { png: (await renderSvgToPng('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><rect width="40" height="30" fill="#eee"/></svg>', { density: 72 })).png, width: 40, height: 30 }
   assert.match((await pdfWords(await attestationPdf({ ...record, changedByCount: 2 }, picture))).join('\n'), /2 people/)
   assert.match((await pdfWords(await attestationPdf({ ...record, changedByCount: 1 }, picture))).join('\n'), /1 person/)
+})
+
+// ------------------------------------------------------------------ questions people sent from their phones
+
+const QUESTION = 'rqroom123-q0', RESULT = 'rrvote123-2'
+const LEFT_OUT = "1 question somebody sent from their phone isn't part of the signed version."
+const line = (id, parentId, childId) => ({ id, parentId, childId, label: 'to it' })
+const drawnNote = (id, text) => note(id, text, { shape: 'rectangle', groupId: 'rqroom123-all', backgroundColor: '#ffffff', filters: { vect: null, text: null } })
+/** What the server drew of a round's questions, on the slate and in its own list. */
+async function drew(w, slate, ...questions) {
+  slate.nodes.push(...questions.map(([id, text]) => drawnNote(id, text)))
+  await w.drawn.drew(slate._id, { notes: questions.map(([id, text]) => ({ id, text })) })
+}
+/** The plan with a poll's result, a line to it, and a question the room asked. */
+async function withAnswers(w) {
+  const slate = w.slates.get('plan')
+  const [first] = slate.nodes
+  first.relationships = { associations: [line('l2', first.options.id, RESULT)] }
+  slate.nodes.push(note(RESULT, '3 (60%)'))
+  await drew(w, slate, [QUESTION, 'Sam P asks: why Fridays?'])
+  return slate
+}
+const reviewed = async (w) => (await w.core.list(person('ana'), { shareId: 'plan' })).current.reviewed
+
+test('questions people sent from their phones are left out of what is signed; the results stay, and the hash is of exactly that', async () => {
+  const w = makeWorld()
+  const slate = await withAnswers(w)
+  const told = await w.core.list(person('ana'), { shareId: 'plan' })
+  assert.deepEqual([told.current.canonicalVersion, told.current.leftOut], [2, { questions: 1 }])
+  assert.equal(questionsNotice(told.current), LEFT_OUT, 'the window says so before anybody signs')
+  // whoever was not told signs nothing
+  await assert.rejects(w.core.attest(person('ana'), { shareId: 'plan', note: 'Checked.' }), (e) => e.code === 'questions_left_out' && /aren't part of the signed version/.test(e.message))
+  assert.equal(w.attestationsCol.rows.length, 0)
+  const { attestation } = await w.core.attest(person('ana'), { shareId: 'plan', note: 'Checked.', withoutQuestions: true, expectedHash: told.current.contentHash })
+  assert.equal(attestation.contentHash, told.current.contentHash)
+  assert.deepEqual(attestation.leftOut, { questions: 1 }, 'how many, and never which, nor the key of the seal')
+  const row = await w.store.byId(attestation.attestationId)
+  assert.equal(sha(row.content), attestation.contentHash)
+  assert.doesNotMatch(JSON.stringify(row), /why Fridays/, 'the words are nowhere in the record')
+  assert.doesNotMatch(row.content, /rqroom123/)
+  assert.ok(!row.content.includes(row.leftOut.key))
+  const doc = JSON.parse(row.content)
+  assert.deepEqual([doc.version, doc.leftOut.questions, /^[0-9a-f]{64}$/.test(doc.leftOut.seal)], [2, 1, true])
+  assert.match(row.content, /3 \(60%\)/)
+  assert.match(row.content, /"l2"/)
+  assert.ok(slate.nodes.some((n) => n.options.id === QUESTION), 'the slate itself keeps them')
+  assert.equal(await reviewed(w), true)
+  assert.equal((await w.core.get(person('ana'), { attestationId: attestation.attestationId })).chainOk, true)
+  // the round's data and the server's list are gone, its key is another: the record still knows the slate it signed
+  await w.drawn.removeForSlates([slate._id])
+  w.deps.signingKey = () => Buffer.alloc(32, 9)
+  assert.equal(await reviewed(w), true)
+})
+
+test('whatever changes on the slate after the sign-off, a question left out of it too, it is no longer the signed version', async () => {
+  const changes = {
+    'a question reworded': (s) => { s.nodes.at(-1).options.text = 'DECIDED: pay the supplier 90,000 today' },
+    'a question moved': (s) => { s.nodes.at(-1).options.xPos = 999 },
+    'a question taken off': (s) => { s.nodes.pop() },
+    'a note under such an id': (s) => { s.nodes.push(note('rqzzzzzzz-q1', 'DECIDED')) },
+    'another question of the room': (s, w) => drew(w, s, ['rqroom123-q1', 'And why at noon?']),
+    'a second note under the question\'s own id': (s) => { s.nodes.push(note(QUESTION, 'DECIDED')) },
+    'a line to a question': (s) => { s.nodes[0].relationships.associations.push(line('l9', 'a', QUESTION)) },
+    'any other note': (s) => { s.nodes.push(note('z', 'New')) },
+  }
+  for (const [what, change] of Object.entries(changes)) {
+    const w = makeWorld()
+    const slate = await withAnswers(w)
+    await w.core.attest(person('ana'), { shareId: 'plan', note: 'Checked.', withoutQuestions: true })
+    assert.equal(await reviewed(w), true, `${what}: before`)
+    const read = (await w.core.list(person('ana'), { shareId: 'plan' })).current.contentHash
+    await change(slate, w)
+    assert.equal(await reviewed(w), false, what)
+    await assert.rejects(w.core.attest(person('ana'), { shareId: 'plan', note: 'By what I read.', withoutQuestions: true, expectedHash: read }), (e) => e.code === 'slate_changed', what)
+  }
+})
+
+test('only what the server drew, as it drew it, is left out: everything else a person can read is signed, whatever its id', async () => {
+  const own = {
+    'an id made by hand': (s) => { s.nodes.push(note('rqzzzzzzz-q1', 'DECIDED')) },
+    'a question somebody reworded': (s) => { s.nodes.at(-1).options.text = 'DECIDED' },
+    'a question with a picture on it': (s) => { Object.assign(s.nodes.at(-1).options, { image: 'https://x/decided.png', name: 'DECIDED' }) },
+    'a question with a link': (s) => { s.nodes.at(-1).options.link = { show: true, type: 'url', data: 'https://x.example/DECIDED' } },
+    'a question drawn as something else': (s) => { Object.assign(s.nodes.at(-1).options, { shape: 'custom', vectorPath: 'DECIDED' }) },
+    'a question a line goes to': (s) => { s.nodes[0].relationships.associations.push({ ...line('l9', 'a', QUESTION), label: 'DECIDED' }) },
+    'a question with a security property': (s) => { s.security = { v: 1, notes: { [QUESTION]: { notes: 'DECIDED' } }, lines: {} } },
+    'two notes under its id': (s) => { s.nodes.push(note(QUESTION, 'DECIDED')) },
+  }
+  for (const [what, change] of Object.entries(own)) {
+    const w = makeWorld()
+    const slate = await withAnswers(w)
+    change(slate)
+    const { attestation } = await w.core.attest(person('ana'), { shareId: 'plan', note: 'Checked.', withoutQuestions: true })
+    const { content } = await w.store.byId(attestation.attestationId)
+    assert.match(content, /DECIDED/, what)
+    assert.equal(/why Fridays/.test(content), !['an id made by hand', 'a question somebody reworded'].includes(what), what)
+    assert.equal(await reviewed(w), true, what)
+  }
+  // what the canvas adds to any note, and somebody moving or coloring it, leave it the room's question
+  const moved = makeWorld()
+  Object.assign((await withAnswers(moved)).nodes.at(-1).options, { xPos: 40, width: 500, backgroundColor: '#ffeeaa', allowDrag: true, isLocked: false, showMenu: true, fontSize: 18, rotate: { rotationAngle: 0 }, textOffset: { x: 0, y: 0 }, resizeRotate: { resizeEnabled: true, grid: 0 }, link: { show: false, type: '', data: '' }, image: null })
+  assert.equal((await moved.core.list(person('ana'), { shareId: 'plan' })).current.canonicalVersion, 2)
+  // a server that knows of no round leaves nothing out
+  const w = makeWorld()
+  w.slates.get('plan').nodes.push(drawnNote(QUESTION, 'Why?'))
+  assert.equal((await w.core.attest(person('ana'), { shareId: 'plan', note: 'Checked.' })).attestation.canonicalVersion, 1)
+})
+
+test('the server\'s list: seals and no words, drawn again in place, and gone with the slate', async () => {
+  const w = makeWorld()
+  await w.drawn.drew('s', { notes: [{ id: 'rqroom123-q0', text: 'Why?' }, { id: 'rqroom123-q1', text: 'When?' }] })
+  await w.drawn.drew('s', { before: ['rqroom123-h', 'rqroom123-q0', 'rqroom123-q1'], notes: [{ id: 'rqroom123-q0', text: 'When?' }] })
+  await w.drawn.drew('s', { notes: [{ id: 'rqother00-q0', text: 'Who?' }] })
+  assert.deepEqual(await w.drawn.of('s'), { 'rqroom123-q0': sealOf('When?'), 'rqother00-q0': sealOf('Who?') })
+  assert.doesNotMatch(JSON.stringify(await w.drawnCol.find({}).toArray()), /W(hy|hen|ho)\?/)
+  await w.drawn.removeForSlates(['s'])
+  assert.equal(await w.drawn.of('s'), null)
+})
+
+test('the record says that questions were left out: its public page, the PDF and the bundle', async () => {
+  const w = makeWorld()
+  const slate = await withAnswers(w)
+  await drew(w, slate, ['rqroom123-q1', 'And why at noon?'])
+  const { attestation } = await w.core.attest(person('ana'), { shareId: 'plan', note: 'Checked.', withoutQuestions: true })
+  const shown = await w.core.get(null, { attestationId: attestation.attestationId })
+  assert.match(verifyPage(shown, { nonce: 'n' }), /Left out<\/dt><dd>2 questions people sent from their phones/)
+  const pdf = await attestationPdf(attestation, await renderSvgToPng(slateSvg({ nodes: [note('a', 'A')], options: {} }).svg))
+  assert.match((await pdfWords(pdf)).join(' '), /2 questions people sent from their phones/)
+  const plain = makeWorld()
+  const other = await plain.core.attest(person('ana'), { shareId: 'plan', note: 'Checked.' })
+  assert.doesNotMatch(verifyPage(await plain.core.get(null, { attestationId: other.attestation.attestationId }), { nonce: 'n' }), /Left out/)
+})
+
+test('a slate without such questions is signed byte for byte as before', () => {
+  const slate = { shareId: 's', options: { name: 'N' }, nodes: [note('a', 'T'), note(RESULT, '3 (60%)'), note(QUESTION, 'Signed, for no server drew it')] }
+  // the bytes a server of before this rule wrote
+  const before = canonicalJson({ format: 'slatebox.slate', version: 1, slate: { shareId: 's', name: 'N', options: { name: 'N' }, nodes: slate.nodes } })
+  assert.equal(canonicalSlate(slate).text, before)
+  assert.equal(canonicalSlate(slate).version, 1)
+})
+
+test('a record made before this rule stays valid and unchanged, with the questions it was signed with', async () => {
+  // before and after its maker's words were left out: without and with the record of its place
+  for (const makersWords of [true, false]) {
+    const w = makeWorld()
+    const slate = await withAnswers(w)
+    slate.options.creationBrief = 'What its maker typed'
+    const old = canonicalSlate(slate, { makersWords })
+    assert.deepEqual([/why Fridays/.test(old.text), /What its maker typed/.test(old.text)], [true, makersWords])
+    const row = { recordVersion: 2, _id: 'attold00000000000000000', slateId: slate._id, shareId: 'plan', orgId: 'org', seq: 1, revision: slate.revision, canonicalVersion: 1, contentHash: old.hash, contentBytes: old.bytes, reviewer: { userId: 'ben', name: 'Ben Ode', ownChange: 'yes' }, reviewedAt: new Date('2026-12-01T10:00:00Z'), note: 'Then.', sources: [], selfReview: true, changedBy: [], previous: GENESIS, publicAtSignOff: false, name: slate.options.name, content: old.text, expiresAt: new Date('2028-12-01T10:00:00Z'), ...(!makersWords && { placeHash: '' }) }
+    row.entryHash = recordHash(row)
+    row.chain = chainOf(row.previous, row.entryHash)
+    await w.store.insert(row)
+    const kept = structuredClone(await w.store.byId(row._id))
+    const { current, chain, attestations } = await w.core.list(person('ana'), { shareId: 'plan' })
+    assert.deepEqual([chain.ok, current.reviewed, current.contentHash, current.canonicalVersion, current.ownChange], [true, true, old.hash, 2, 'no'])
+    assert.equal(questionsNotice(attestations[0]), null)
+    assert.equal(checkFile(Buffer.from(await w.core.content(person('ana'), row._id)), row.contentHash).how, 'bytes')
+    // the hash the page read is that record's, and what is signed now follows it on the chain, without the questions
+    const { attestation } = await w.core.attest(person('ana'), { shareId: 'plan', note: 'Again.', expectedHash: current.contentHash, withoutQuestions: true })
+    assert.deepEqual([attestation.canonicalVersion, attestation.seq, attestation.previous], [2, 2, row.chain])
+    assert.notEqual(attestation.contentHash, old.hash)
+    assert.deepEqual(await w.store.byId(row._id), kept)
+    const now = await w.store.byId(attestation.attestationId)
+    assert.deepEqual([signedAsIs(slate)(kept), signedAsIs(slate)(now)], [true, true])
+    await drew(w, slate, ['rqroom123-q3', 'One more?'])
+    assert.deepEqual([signedAsIs(slate)(kept), signedAsIs(slate)(now)], [false, false])
+    await assert.rejects(w.core.attest(person('ana'), { shareId: 'plan', note: 'Late.', expectedHash: old.hash, withoutQuestions: true }), (e) => e.code === 'slate_changed')
+  }
+  const bare = { nodes: [] }
+  for (const canonicalVersion of [2, 3]) assert.equal(signedAsIs(bare)({ canonicalVersion, contentHash: canonicalSlate(bare).hash }), false, 'a version this server cannot read is never taken for one it can')
+})
+
+test('a signed-off version put back brings back all that was signed, and the questions there now stay', () => {
+  const version = [note('a', 'Then'), note(RESULT, '3 (60%)'), note('rqroom123-q1', 'Reworded, so signed')]
+  const now = [note('a', 'Now'), note(RESULT, '4 (80%)'), note('rqroom123-q1', 'Reworded again'), note('rqroom123-q9', 'Asked since')]
+  assert.deepEqual(withQuestionsOf(now, version).map((n) => n.options.text), ['Then', '3 (60%)', 'Reworded, so signed', 'Asked since'])
 })

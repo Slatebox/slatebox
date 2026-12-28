@@ -247,10 +247,12 @@ function chart({ prefix, group, at, width, height, rows, all, share, message, co
 export const questionsPrefix = (roomId) => `rq${shortKey(roomId)}-`
 /** Whether a note holds what people sent from their phones: a result (resultsPrefix) or the questions (questionsPrefix). */
 export const isAnswersNote = (id) => typeof id === 'string' && /^r[rq][0-9a-z]{7}-/.test(id)
+/** Whether a note's id is one of those questions' or their heading's. Anybody can write under such an id: what a sign-off leaves out goes by the server's own list (server/rooms/drawn-questions.mjs). */
+export const isQuestionsNote = (id) => isAnswersNote(id) && id[1] === 'q'
 
 /**
  * The questions the host showed or answered, as a list. questions: [{ id, text, status, upvotes }] (pending and
- * hidden ones are left out). → { message, operations, noteIds }.
+ * hidden ones are left out). → { message, operations, noteIds, asked: [{ id, text }], the questions' notes }.
  */
 export function questionsPlan({ roomId, questions = [], area = null, nodes = [] } = {}) {
   const prefix = questionsPrefix(roomId)
@@ -278,7 +280,7 @@ export function questionsPlan({ roomId, questions = [], area = null, nodes = [] 
       style: { backgroundColor: CARD, borderColor: EDGE, borderWidth: 1, foregroundColor: answered ? MUTED : INK, fontSize: 16, textXAlign: 'left', textYAlign: 'middle' },
     }))
   })
-  return { message: `Audience questions: ${listed.length}.`, operations, noteIds: operations.map((op) => op.ids[0]) }
+  return { message: `Audience questions: ${listed.length}.`, operations, noteIds: operations.map((op) => op.ids[0]), asked: operations.slice(1).map((op) => ({ id: op.ids[0], text: op.text })) }
 }
 
 // ── Join card ──────────────────────────────────────────────────────────────────────────────────────────

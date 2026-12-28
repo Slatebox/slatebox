@@ -8,6 +8,8 @@ import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
 import { memoryDriverCollection } from './action-test-stores.mjs'
 import { fakeCollection, roomCollections } from './rooms-test-stores.mjs'
+import { createMemoryCollection } from './fakes/mongo-memory.mjs'
+import { createDrawnQuestions } from '../web/app/server/rooms/drawn-questions.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
 export const { applyPlanToJSON, normalizePlan, validatePlan } = appRequire('slateboxjs/operations')
@@ -38,6 +40,7 @@ export function roomsWorld({ on = true, live = true } = {}) {
   const asks = fakeCollection('roomAsks')
   let askN = 0
   const roomAsks = createRoomAsks({ collection: asks, now: () => clock.t, newId: () => `ask${String(++askN).padStart(8, '0')}` })
+  const drawnQuestions = createDrawnQuestions({ collection: createMemoryCollection('drawnQuestions') })
   const saveCore = createSlateSaveCore({ slates, events: memoryDriverCollection(), now: () => clock.t })
   const saves = []
   const files = new Map()
@@ -47,6 +50,7 @@ export function roomsWorld({ on = true, live = true } = {}) {
   const deps = {
     rooms,
     roomAsks,
+    drawnQuestions,
     saveCore: { ...saveCore, save: (request) => { saves.push(request); return saveCore.save(request) } },
     applySlateOperationPlanToJSON: applyPlanToJSON,
     operationRuns: { findOneAsync: async () => null, insertAsync: async (run) => { runs.push(run) } },

@@ -20,12 +20,13 @@
 // other readers get the files of the version that is the slate as it is now.
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { problem } from '../actions/errors.mjs'
-import { canonicalJson, canonicalSlate, CANONICAL_VERSION, sha256Hex } from './canonical.mjs'
-import { holdsMakersWords, saysMakersWords } from '../../imports/api/common/makers-words.mjs'
+import { canonicalJson, canonicalSlate, CANONICAL_VERSION, CANONICAL_VERSIONS, leftOutBy, sha256Hex, signedAsIs } from './canonical.mjs'
+import { saysMakersWords } from '../../imports/api/common/makers-words.mjs'
 import { authorNameOf } from '../common/slate-authors.mjs'
 import { inSlateTeam } from '../common/slate-people.mjs'
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
-import { noChangesStatement, ownChangeLines } from '../../imports/api/common/sign-off-words.mjs'
+import { noChangesStatement, ownChangeLines, QUESTIONS_LEFT_OUT, questionsNotice, WITHOUT_QUESTIONS } from '../../imports/api/common/sign-off-words.mjs'
+import { ownQuestions } from '../rooms/drawn-questions.mjs'
 import { waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 
 export const GENESIS = '0'.repeat(64)
@@ -71,6 +72,7 @@ export const WORDS = Object.freeze({
   notFound: 'There is no signed-off version with this id.',
   deleted: 'The slate was deleted. The record stays, so the hash can still be checked against a copy of the file.',
   mismatch: 'The stored version no longer matches its hash.',
+  questionsLeftOut: `${QUESTIONS_LEFT_OUT} Reload the page, then sign off.`,
   ownChangeLogged: 'The save log says you changed this slate, so the record cannot also hold your statement that you made no changes. Sign off without it.',
   olderFiles: 'The files of an older version are for people who can edit this slate or are in its team.',
   notesHidden: "The files aren't offered here right now, because a board on this slate still hides some notes. Someone who can edit the slate can download them.",
@@ -224,6 +226,7 @@ export function sourcesOf(slate, given = []) {
  *   lastAttested({ shareId, orgId }) → the newest diagram.attested entry the activity log holds for
  *                         the slate, as { seq, chain, at }, or null
  *   findSlate(shareId)    → the stored slate (any reader: the public verifier's "is it public")
+ *   questionsDrawn(slateId) → { note id: seal } | null: the questions from phones this server drew on it (rooms/drawn-questions.mjs)
  *   record(entry)         audit.record
  *   render(slate, footer) → { png, width, height, leftOut? }
  *   pdf(record, picture)  → Buffer
@@ -306,6 +309,7 @@ export function createAttestations(deps) {
       contentHash: row.contentHash,
       algorithm: 'sha256',
       canonicalVersion: row.canonicalVersion,
+      ...(leftOutBy(row) && { leftOut: { questions: row.leftOut.ids.length } }),
       reviewer: { name: row.reviewer?.name || 'Someone' },
       reviewedAt: new Date(row.reviewedAt).toISOString(),
       seq: row.seq,
@@ -345,13 +349,6 @@ export function createAttestations(deps) {
     return verifyRecords(all, { now: now(), logged })
   }
 
-  // The slate as it is now, as each of its versions could have been signed off: today's hash, and the one an
-  // older version has. A slate that did not change is still that version.
-  const hashesNow = (slate) => {
-    const { hash } = canonicalSlate(slate)
-    return holdsMakersWords(slate.options) || slate.options?.up ? [hash, canonicalSlate(slate, { makersWords: true }).hash] : [hash]
-  }
-
   // A signed version's bytes are what its hash proves: they are never changed. Of some versions the exact file goes to who
   // may edit the slate and who signed the version off. Anyone else has every other file, and a bundle whose README says
   // that slate.json is not in it: never a changed file in its place.
@@ -381,7 +378,7 @@ export function createAttestations(deps) {
   // version's, or when the version is the slate as it is now.
   // → { files } or, where only a board that hides notes now stands in between, { waits } (view says so: WORDS.notesHidden)
   async function filesFor(principal, access, row) {
-    const may = await mayHaveAllFiles(principal, access) || hashesNow(access.slate).includes(row.contentHash)
+    const may = await mayHaveAllFiles(principal, access) || signedAsIs(access.slate)(row)
     const waits = may && await heldBack(access)
     return { files: may && !waits, waits }
   }
@@ -399,8 +396,8 @@ export function createAttestations(deps) {
   const placeOf = ({ options: { up = null, level = null } = {} }) => (up || level ? sha256Hex(Buffer.from(canonicalJson([up, level]), 'utf8')) : '')
   const placedInTrail = async (slate, previous) => Boolean(placeOf(slate) || (previous && (typeof previous.placeHash === 'string' ? previous.placeHash : await deps.store.sealedWithPlace(previous._id))))
   // Nothing at all differs from what that record signed off, its place included.
-  const asSignedOff = (slate, previous) => previous?.canonicalVersion === CANONICAL_VERSION && (typeof previous.placeHash === 'string'
-    ? previous.contentHash === canonicalSlate(slate).hash && previous.placeHash === placeOf(slate)
+  const asSignedOff = (slate, previous) => CANONICAL_VERSIONS.includes(previous?.canonicalVersion) && (typeof previous.placeHash === 'string'
+    ? previous.contentHash === canonicalSlate(slate, { leave: leftOutBy(previous) }).hash && previous.placeHash === placeOf(slate)
     : previous.contentHash === canonicalSlate(slate, { makersWords: true }).hash)
 
   // Who saved the slate since its last sign-off (the save core's event log), and whether this person
@@ -448,6 +445,13 @@ export function createAttestations(deps) {
     return [...(guests ? [{ userId: null, name: 'A guest' }] : []), ...named].slice(0, 50)
   }
 
+  // The notes a sign-off leaves out of this slate: what this server drew of people's questions, as it drew them. The key is
+  // the same each time the slate is read, so the hash a page read is the one it signs; the record keeps it, for a key may change.
+  async function leaveOf(slate) {
+    const ids = [...ownQuestions(slate, deps.questionsDrawn ? await deps.questionsDrawn(slate._id) : null)].sort()
+    return ids.length ? { ids, key: createHmac('sha256', deps.signingKey()).update(`left out|${slate._id}`).digest('hex') } : null
+  }
+
   async function attest(principal, input, { inPage = false } = {}) {
     if (!principal?.userId) throw problem(401, 'unauthorized', WORDS.signIn)
     if (principal.kind !== 'person') throw problem(403, 'forbidden', WORDS.person)
@@ -461,8 +465,15 @@ export function createAttestations(deps) {
     const note = String(input.note ?? '').replace(/\r\n?/g, '\n').trim()
     if (note.length < NOTE_MIN) throw problem(400, 'invalid_request', WORDS.noteNeeded, { details: { field: 'note' } })
     if (note.length > NOTE_MAX) throw problem(400, 'invalid_request', `A review note is at most ${NOTE_MAX} characters.`, { details: { field: 'note' } })
-    const canonical = canonicalSlate(slate)
-    if (input.expectedHash && !hashesNow(slate).includes(input.expectedHash)) throw problem(409, 'slate_changed', WORDS.changed)
+    const leave = await leaveOf(slate)
+    const canonical = canonicalSlate(slate, { leave })
+    if (input.expectedHash && input.expectedHash !== canonical.hash) {
+      // (the page read the hash its newest record has, while the slate is still that version: list)
+      const latest = await deps.store.lastForSlate(slate._id)
+      if (latest?.contentHash !== input.expectedHash || !signedAsIs(slate)(latest)) throw problem(409, 'slate_changed', WORDS.changed)
+    }
+    // Said before it is signed, never after: a page or a chat card that did not say so is told here.
+    if (leave && input.withoutQuestions !== true) throw problem(409, 'questions_left_out', WORDS.questionsLeftOut)
     if (canonical.bytes > CONTENT_MAX_BYTES) throw problem(413, 'payload_too_large', WORDS.tooLarge)
     const sources = sourcesOf(slate, input.sources || [])
     for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -487,9 +498,11 @@ export function createAttestations(deps) {
         ...(slate.orgId && { orgId: slate.orgId }),
         seq,
         revision: slate.revision ?? 0,
-        canonicalVersion: CANONICAL_VERSION,
+        canonicalVersion: canonical.version,
         contentHash: canonical.hash,
         contentBytes: canonical.bytes,
+        // which notes, to read the slate as this record has it; the signed content says how many and seals them
+        ...(leave && { leftOut: leave }),
         // Never an email address: the record's public page shows this name. ownChange (changersSince) and
         // the reviewer's own statement stand here, so the record's hash covers them, also on a server
         // that does not know them yet. The statement is theirs: it never changes ownChange.
@@ -535,11 +548,13 @@ export function createAttestations(deps) {
     const { slate } = access
     const rows = await deps.store.allForSlate(slate._id)
     const chain = await chainFor({ slateId: slate._id, shareId: slate.shareId, orgId: slate.orgId }, rows)
-    const hashes = hashesNow(slate)
+    // (a slate that did not change is still the version an older record holds)
+    const asIs = signedAsIs(slate)
+    const leave = await leaveOf(slate)
     const limit = Math.min(100, Math.max(1, input.limit ?? 50))
     const latest = rows.at(-1)
     // the hash its newest version has, while the slate is still that version
-    const contentHash = latest && hashes.includes(latest.contentHash) ? latest.contentHash : hashes[0]
+    const contentHash = latest && asIs(latest) ? latest.contentHash : canonicalSlate(slate, { leave }).hash
     const held = await heldBack(access)
     const allFiles = await mayHaveAllFiles(principal, access)
     const canEdit = access.canEdit === true
@@ -548,7 +563,7 @@ export function createAttestations(deps) {
     const shown = []
     let room = LIST_READS_BYTES
     for (const [i, row] of newest.entries()) {
-      const may = allFiles || hashes.includes(row.contentHash)
+      const may = allFiles || asIs(row)
       const files = may && !held
       let exact = canEdit || row.exactForAll === true || Boolean(principal.userId && row.reviewer?.userId === principal.userId)
       // the list is read without content: a version from before exactForAll is looked at for someone who may not have all of
@@ -565,7 +580,7 @@ export function createAttestations(deps) {
     const hidesNotes = Boolean(mine) && allFiles && (held || waitingNotes(slate).size > 0)
     return {
       shareId: slate.shareId,
-      current: { revision: slate.revision ?? 0, contentHash, reviewed: Boolean(latest && latest.contentHash === contentHash), ...(mine && { ownChange: mine.ownChange, statement: noChangesStatement((latest?.seq ?? 0) + 1) }), ...(hidesNotes && { hidesNotes }) },
+      current: { revision: slate.revision ?? 0, contentHash, canonicalVersion: leave ? WITHOUT_QUESTIONS : CANONICAL_VERSION, ...(leave && { leftOut: { questions: leave.ids.length } }), reviewed: Boolean(latest && latest.contentHash === contentHash), ...(mine && { ownChange: mine.ownChange, statement: noChangesStatement((latest?.seq ?? 0) + 1) }), ...(hidesNotes && { hidesNotes }) },
       chain: { ok: chain.ok, checked: chain.checked, problem: chain.problem },
       keptDays: deps.retention(),
       attestations: shown,
@@ -631,6 +646,7 @@ export function createAttestations(deps) {
       `SHA-256 of slate.json: ${record.contentHash}`,
       `Check it: ${record.verifyUrl}`,
       ...ownChangeLines(record),
+      ...[questionsNotice(record)].filter(Boolean),
       '',
       ...(exact ? [] : [`slate.json is not in this copy. ${WORDS.editorsFile}`, 'Every other file is complete.', '']),
       'Files:',

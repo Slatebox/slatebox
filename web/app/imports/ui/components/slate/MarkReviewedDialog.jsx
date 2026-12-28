@@ -20,7 +20,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import Close from '@mui/icons-material/Close'
 import Add from '@mui/icons-material/Add'
-import { hiddenNotice, selfReviewWarning, unconfirmedNotice, STATEMENT_HELP, STATEMENT_OFFER } from '/imports/api/common/sign-off-words.mjs'
+import { hiddenNotice, questionsNotice, selfReviewWarning, unconfirmedNotice, STATEMENT_HELP, STATEMENT_OFFER } from '/imports/api/common/sign-off-words.mjs'
 
 export default function MarkReviewedDialog({ open, shareId, onClose, onDone }) {
   const [current, setCurrent] = useState(null)
@@ -56,7 +56,7 @@ export default function MarkReviewedDialog({ open, shareId, onClose, onDone }) {
     setError('')
     try {
       const links = sources.map((s) => s.trim()).filter(Boolean).map((url) => ({ url }))
-      const { attestation } = await Meteor.callAsync('slates.attest', { shareId, note, ...(links.length && { sources: links }), ...(offered && noChanges && { noChanges: true }), ...(current?.contentHash && { expectedHash: current.contentHash }) })
+      const { attestation } = await Meteor.callAsync('slates.attest', { shareId, note, ...(links.length && { sources: links }), ...(offered && noChanges && { noChanges: true }), ...(questionsNotice(current) && { withoutQuestions: true }), ...(current?.contentHash && { expectedHash: current.contentHash }) })
       setDone(attestation)
       onDone?.(attestation)
     } catch (e) {
@@ -97,6 +97,7 @@ export default function MarkReviewedDialog({ open, shareId, onClose, onDone }) {
             </Typography>
             {current?.reviewed && <Alert severity="info">This version is already signed off. Signing it off again adds a second review.</Alert>}
             {hiddenNotice(current) && <Alert severity="info" data-testid="still-hidden">{hiddenNotice(current)}</Alert>}
+            {questionsNotice(current) && <Alert severity="info" data-testid="questions-left-out">{questionsNotice(current)}</Alert>}
             {unnamed && <Alert severity="info">Your profile has no name, so the record says "A Slatebox user". Add your name in your profile first.</Alert>}
             <TextField
               label="Review note"

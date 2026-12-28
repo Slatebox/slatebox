@@ -126,7 +126,7 @@ import { publicCourseBuilder } from '../learn/public-builder-meteor'
 import { publicCourses } from '../learn/public-courses-meteor'
 import { mountPublicCourseRoutes, publicCatalog } from '../learn/public-catalog-meteor'
 import { slateTrail } from '../methods/slate-trail'
-import { rooms, roomFeeds, roomAsks } from '../rooms/meteor'
+import { rooms, roomFeeds, roomAsks, drawnQuestions } from '../rooms/meteor'
 import '../solids/meteor'
 import '../sound/flag'
 import { slateSound } from '../sound/meteor'
@@ -583,6 +583,7 @@ deps.rooms = rooms
 deps.roomFeeds = roomFeeds
 // rooms.ask (Ask the room): questions for the room kept with a slate
 deps.roomAsks = roomAsks
+deps.drawnQuestions = drawnQuestions
 // walkthroughs.* (server/walkthroughs): recorded walkthroughs of a slate's presentation
 deps.walkthroughs = walkthroughs
 // presentations.getSound, setSound, soundPart (server/sound): the music and transition sounds of a slate's presentation

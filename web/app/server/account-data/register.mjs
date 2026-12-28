@@ -121,6 +121,7 @@ export const ACCOUNT_DATA = Object.freeze({
   roomTallies: row('a room\'s counts', [], expires('with the room (expiresAt)')),
   roomQuestions: row('questions from a room, by seat', ['seatId'], expires('with the room (expiresAt)')),
   roomAsks: row('questions a slate asks its room', ['by'], withSlate('removeForSlates', { hook: true })),
+  drawnQuestions: row('which notes on a slate are questions from phones, as seals without their words', [], withSlate('drawnQuestions.removeForSlates', { hook: true })),
   roomKeys: row('this server\'s key for room seats', [], nobody()),
 
   // ---- agents ----

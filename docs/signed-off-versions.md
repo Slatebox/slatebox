@@ -44,6 +44,18 @@ lines (what each part is, the data it holds, encryption in transit and at rest, 
 [Security architecture](security-architecture.md)). A change to any of them makes a different
 version.
 
+What is signed is everything a person can read on the slate, with one exception: questions people sent from
+their phones (Join by phone), because a round's words are deleted a day after it ends and a record is kept for
+years. The results of a poll or a rating are part of it, as counts.
+
+- Only a question as Slatebox itself drew it is left out. Once somebody writes in it, puts a picture or a link
+  on it or draws a line to it, it is signed like any other note. So is a question on a copy of the slate.
+- **Mark as reviewed** says how many are left out before you sign. So do the record (`leftOut.questions`, and
+  `canonicalVersion` 2), its public page, the PDF and the bundle.
+- The signed file holds a seal of the whole slate, those questions included and without their words. When any of
+  them is changed, moved, added or taken off afterwards, the slate counts as changed since the sign-off.
+- A version signed off before this rule keeps the questions it was signed with.
+
 Each record is chained to the slate's earlier sign-offs: its hash covers the hash of the one
 before. A record that was changed, or removed from between two others, breaks the chain, and
 Versions and the check page say so. Each sign-off is also written to the activity log as
@@ -97,7 +109,8 @@ the slate sees them, with the note and the sources. For each one you can:
   hides notes, only people who can edit it download these files;
 - **Send to compliance tool**: put the PDF (or the bundle) on a control in Vanta, Drata, Sprinto and
   others ([evidence.md](evidence.md)), on the versions whose files you may download;
-- **Restore** it onto the canvas, with its security properties (people who can edit the slate).
+- **Restore** it onto the canvas, with its security properties (people who can edit the slate). The
+  questions people sent from their phones that it left out stay as they are on the slate now.
 
 People who can edit the slate also see **Recent**: versions saved automatically in the last three
 days.

@@ -1,6 +1,6 @@
 // A version put back, on the canvas (ui/components/slate/SlateSnapshots.jsx) and on the server (server/slate-versions/core.mjs):
 // one kept before a save took notes away (server/slate-versions/emptied.mjs) brings back those notes and touches nothing that stands.
-import { isAnswersNote } from './rooms/layout.mjs'
+import { isAnswersNote, isQuestionsNote } from './rooms/layout.mjs'
 import { withBack } from './slate-save-patch.mjs'
 
 const idOf = (note) => note?.options?.id
@@ -42,6 +42,12 @@ const NO_NOTES = /"nodes":\s*\[\s*\]/
 export function holdsNoNotes(text) {
   if (typeof text !== 'string' || !NO_NOTES.test(text)) return false
   try { return JSON.parse(text).nodes?.length === 0 } catch { return false }
+}
+
+/** A signed-off version has all that was signed, results too, and not the questions people sent: those there now stay. */
+export function withQuestionsOf(now, version) {
+  const ids = new Set(version.map(idOf))
+  return [...version, ...now.filter((note) => isQuestionsNote(idOf(note)) && !ids.has(idOf(note)))]
 }
 
 /** A version holds no answers people sent (server/slate-versions/erased.mjs): those there now stay. */

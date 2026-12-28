@@ -5842,7 +5842,20 @@
                       ]
                     },
                     "canonicalVersion": {
-                      "type": "integer"
+                      "type": "integer",
+                      "description": "2 when questions people sent from their phones were left out of the version, else 1."
+                    },
+                    "leftOut": {
+                      "type": "object",
+                      "properties": {
+                        "questions": {
+                          "type": "integer",
+                          "description": "How many questions people sent from their phones were left out."
+                        }
+                      },
+                      "required": [
+                        "questions"
+                      ]
                     },
                     "reviewer": {
                       "type": "object",
@@ -59896,6 +59909,21 @@
                           "type": "string",
                           "pattern": "^[0-9a-f]{64}$"
                         },
+                        "canonicalVersion": {
+                          "type": "integer"
+                        },
+                        "leftOut": {
+                          "type": "object",
+                          "properties": {
+                            "questions": {
+                              "type": "integer",
+                              "description": "How many questions people sent from their phones a sign-off now would leave out."
+                            }
+                          },
+                          "required": [
+                            "questions"
+                          ]
+                        },
                         "reviewed": {
                           "type": "boolean"
                         },
@@ -59969,7 +59997,20 @@
                             ]
                           },
                           "canonicalVersion": {
-                            "type": "integer"
+                            "type": "integer",
+                            "description": "2 when questions people sent from their phones were left out of the version, else 1."
+                          },
+                          "leftOut": {
+                            "type": "object",
+                            "properties": {
+                              "questions": {
+                                "type": "integer",
+                                "description": "How many questions people sent from their phones were left out."
+                              }
+                            },
+                            "required": [
+                              "questions"
+                            ]
                           },
                           "reviewer": {
                             "type": "object",

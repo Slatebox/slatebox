@@ -8,7 +8,7 @@ import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { loadSlate, loadSlateForCaller } from './slate-access.mjs'
-import { STILL_HIDDEN } from '../../imports/api/common/sign-off-words.mjs'
+import { STILL_HIDDEN, questionsNotice } from '../../imports/api/common/sign-off-words.mjs'
 import { waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 
 const cardIdInput = { type: 'string', minLength: 6, maxLength: 40, pattern: '^[A-Za-z0-9]+$' }
@@ -60,7 +60,10 @@ export const signoffsRequest = defineAction({
   load: loadSlate(true),
   async handler(principal, input, { deps, resource: slate }) {
     const queued = await queue('signoff', principal, slate, input.note ? { note: input.note } : {}, deps)
-    return waitingNotes(slate).size ? { ...queued, notice: STILL_HIDDEN } : queued
+    // what the person will read on their card, for whoever asks them
+    const { current } = await Promise.resolve(deps.attestations?.list(principal, { shareId: slate.shareId, limit: 1 })).catch(() => null) ?? {}
+    const notice = [waitingNotes(slate).size ? STILL_HIDDEN : null, questionsNotice(current)].filter(Boolean).join(' ')
+    return notice ? { ...queued, notice } : queued
   },
 })
 
