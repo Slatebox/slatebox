@@ -11,7 +11,7 @@ const STAND_INS = {
   './solidSession.mjs': 'export const openSession = (how) => globalThis.__stay(how)',
   './here.mjs': 'export const solidEngine = () => ({})\nexport const carryOut = async () => {}',
   'slateboxjs/solid/view': 'export const mountSolidView = () => null',
-  './SolidSuggestions': 'export default () => null',
+  './SolidSuggestions': 'export default ({ decide }) => { decide.current = (...what) => globalThis.__decided(...what); return null }',
 }
 registerHooks({ resolve: (spec, context, next) => {
   if (spec.endsWith('.css')) return { url: 'css:' + spec, shortCircuit: true }
@@ -34,13 +34,13 @@ const { default: SolidStage } = await import('../web/app/imports/ui/components/s
 test.after(() => win.close())
 
 /** The stage with one slate of two notes, as it stands once 3D is open. */
-async function page(t, phone) {
+async function page(t, phone, { shareId, stay = () => ({}) } = {}) {
   const covers = [], nodes = ['Kitchen', 'Warehouse'].map((id, i) => ({ options: { id, text: id, xPos: 400 * i, yPos: 0, width: 200, height: 100, shape: 'rectangle', backgroundColor: '#336699' } }))
   globalThis.__stay = ({ hear }) => {
     queueMicrotask(() => hear.onSettled())
-    return { view: { setCover: (much) => covers.push(much), view() {}, fit() {}, setLayers() {}, setGrid() {} }, slate: () => ({ options: {}, nodes }), select() {}, choose() {}, hides: () => false, showSuggestion() {}, setSuggestions() {}, changed() {}, setUsers() {}, heard() {}, destroy() {}, leave: async () => {} }
+    return { view: { setCover: (much) => covers.push(much), view() {}, fit() {}, setLayers() {}, setGrid() {} }, slate: () => ({ options: {}, nodes }), select() {}, choose() {}, hides: () => false, showSuggestion() {}, setSuggestions() {}, changed() {}, setUsers() {}, heard() {}, destroy() {}, leave: async () => {}, ...stay(hear) }
   }
-  const element = win.document.createElement('div'), slate = { v2: { element, nodes: { allNodes: nodes }, getNode: (id) => nodes.find((node) => node.options.id === id) } }
+  const element = win.document.createElement('div'), slate = { shareId, v2: { element, nodes: { allNodes: nodes }, getNode: (id) => nodes.find((node) => node.options.id === id) } }
   const root = createRoot(win.document.body.appendChild(win.document.createElement('div')))
   const choose = async (...ids) => {
     await act(async () => root.render(React.createElement(SolidStage, { slate, frame: ids.length ? { kind: 'node', ids } : null, editable: true, phone, leave: { current: null }, setTools() {}, onReady() {}, onClose() {} })))
@@ -75,4 +75,19 @@ test('a computer has its card at the side, and the view keeps its whole height',
   await choose('Kitchen')
   assert.ok(win.document.querySelector('.sb-solid-side-card'))
   assert.deepEqual(covers, [])
+})
+
+test('Keep in 3D: the button hands on the list its picture was drawn from, as the stay in 3D gives it', async (t) => {
+  const drawn = [{ actionId: 'k', prints: ['i.m1'] }], decided = []
+  globalThis.__decided = async (...what) => { decided.push(what); return { kept: ['i'] } }
+  let offer = null
+  await page(t, false, { shareId: 'a1', stay: (hear) => {
+    offer = (more) => hear.onSuggestion({ id: 'k', label: 'Codex suggests a change to one note', sets: '', more: 0, shown: true, size: null, space: null, ...more })
+    return { answer: async (_what, decide) => decide('k', drawn) }
+  } })
+  await act(async () => offer({ keep: 'ready' }))
+  const button = [...win.document.querySelectorAll('.sb-primary')].find((at) => at.textContent === 'Keep')
+  await act(async () => { button.dispatchEvent(new win.MouseEvent('click', { bubbles: true })) })
+  assert.deepEqual(decided, [['k', 'keep', drawn]])
+  assert.equal(decided[0][2], drawn)
 })
