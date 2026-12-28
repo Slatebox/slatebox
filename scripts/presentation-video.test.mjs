@@ -149,6 +149,9 @@ test('a flat step its deck laid out for a phone keeps that layout and fills the 
   const [square] = composed([step], all, { page: { w: 540, h: 540 }, room: { y: 20, w: 540, h: 500 }, by: 2 }).steps
   assert.deepEqual(square.box, box(0, 0, 1500, 500))
   assert.deepEqual([square.camera.cover, square.camera.fill], [false, 0.9], 'whole, with air at its sides')
+  // (its title may be named only as its own words: it is shown whole there too, never cut at the edge)
+  const [title, ...rest] = step.nodeIds, [titled] = composed([{ ...step, nodeIds: rest, own: [title] }], all, { page: { w: 540, h: 540 }, room: { y: 20, w: 540, h: 500 }, by: 2 }).steps
+  assert.deepEqual(titled.box, square.box)
 })
 
 test('what is lit and in full view on a wide screen is lit in a tall film too: a heading over the frame, a card beside it', () => {

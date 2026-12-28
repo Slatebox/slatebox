@@ -168,7 +168,7 @@ export function composed(steps, nodes, screen) {
     if (step.lift) { keep(step); return }
     if (step.phone?.place && isTall(screen.page ?? {})) { keep({ ...step, phone: closely(step, all) }); return }
     // (its words have no place of their own on a square one: there it is all of what it is about, words and drawing, side by side)
-    if (step.phone?.place) { const seen = all.filter(({ id }) => (step.nodeIds ?? []).map(String).includes(id) && !(step.hide ?? []).map(String).includes(id)); if (seen.length) { keep({ ...step, box: around(seen.map(({ box }) => box)), camera: { ...step.camera, cover: false, fill: SIDES, roll: 0 } }); return } }
+    if (step.phone?.place) { const its = new Set([...(step.nodeIds ?? []), ...(step.own ?? [])].map(String)), seen = all.filter(({ id }) => its.has(id) && !(step.hide ?? []).map(String).includes(id)); if (seen.length) { keep({ ...step, box: around(seen.map(({ box }) => box)), camera: { ...step.camera, cover: false, fill: SIDES, roll: 0 } }); return } }
     const hidden = new Set((step.hide ?? []).map(String)), named = new Set([step.nodeIds ?? []].flat().map(String)), lit = Array.isArray(step.lit) ? new Set(step.lit.map(String)) : null, held = step.box
     const wide = lit && held ? wideOf(step) : null, inView = ({ id, box }) => Boolean(wide) && lit.has(id) && holds(wide, box)
     const about = all.filter((note) => named.has(note.id) && !hidden.has(note.id) && (!lit || lit.has(note.id)) && (!held || meets(held, note.box) || inView(note)))
