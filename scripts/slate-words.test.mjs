@@ -91,6 +91,16 @@ test('a last sign that leans or hangs out of its word\'s box, or is as fine as a
     assert.ok(!there.includes(text.at(-1)), `${text}: "${there}"`)
   }
 })
+test('a thin letter in a line, of which the edge of a card leaves a hair, is not in the file and its page is named', async () => {
+  const line = '\u05d0\u05d1\u05d2\u05d3\u05d4\u05d5\u05d6\u05d7\u05d8\u05d9\u05db\u05dc\u05de\u05e0', page = plainNote('page', '', { width: 1000, height: 300, backgroundColor: '#ffffff' })
+  const note = plainNote('a', line, { xPos: 20, yPos: 60, width: 800, height: 60, fontSize: 20, textAlign: 'right', textXAlign: 'right' })
+  const under = async (from) => (await exportSlateFile(await slatePicture(slateOf({ options: { name: 'S' }, nodes: [page, note, plainNote('card', '', { xPos: from, yPos: 65, width: 830 - from, height: 50, backgroundColor: '#ffd54f' })] })), { format: 'pdf' }))
+  const { left, right } = await vavOf(note)
+  const words = async (file) => (await readPdf(file.bytes))[0].runs.map(({ text }) => text).join('')
+  const hair = await under(left + 0.35 * (right - left)), most = await under(left + 0.8 * (right - left))
+  assert.ok(!(await words(hair)).includes('\u05d5'), 'a third of it shows'); assert.equal(hair.warnings.filter((one) => /could be partly covered/.test(one)).length, 1, hair.warnings.join())
+  assert.ok((await words(most)).includes('\u05d5'), 'most of it shows'); assert.ok((await words(most)).includes('\u05d6'))
+})
 test('letters set apart, of an alphabet whose signs join: what follows them is looked for where it is drawn', async () => {
   for (const words of ['\u0bb5\u0bbf\u0bb2\u0bc8 \u0bb0\u0bc2\u0baa\u0bbe\u0baf\u0bcd', '\u1781\u17d2\u1798\u17c2\u179a', '\u101b\u103e\u1031\u1037 \u1000\u103b\u1015\u103a']) for (const letterSpacing of [0.3, -0.1]) {
     const note = (last) => plainNote('a', `${words} ${last}`, { xPos: 100, yPos: 100, width: 800, height: 90, fontSize: 28, letterSpacing, textXAlign: 'left', textAlign: 'left' }), card = await cardOver(note('\u0e53\u0e54'), note('\u0e59\u0e58'))
@@ -269,6 +279,17 @@ test('headings that lean over one another are all in the file; words nobody coul
   assert.ok(heap.warnings.includes('Some words or letters in this PDF could be partly covered, so they are only part of the picture: they cannot be selected, searched or read aloud.'), heap.warnings.join())
 })
 const inFile = async (nodes) => { const { read, warnings } = await made('signs', { options: { name: 'S' }, nodes: [plainNote('page', '', { width: 1000, height: 700, backgroundColor: '#ffffff' }), ...nodes] }); return [read.map(said).join('\n').trim(), warnings.some((one) => /part of the picture/.test(one)), read.flatMap(({ links }) => links.map(({ url }) => url))] }
+/** Where the sixth letter of a line read from the right stands: the sixth stretch of columns with ink in them, counted from the right. */
+async function vavOf(note) {
+  const { pictureBounds } = await import('../web/app/server/common/slate-export-svg.mjs'), picture = await slatePicture(slateOf({ options: { name: 'S' }, nodes: [plainNote('page', '', { width: 1000, height: 300, backgroundColor: '#ffffff' }), note] }))
+  const { data, info } = await sharp((await exportSlateFile(picture, { format: 'png', scale: 4 })).bytes).removeAlpha().raw().toBuffer({ resolveWithObject: true }), frame = pictureBounds(picture), scale = info.width / frame.width, runs = []
+  for (let x = info.width - 1; x >= 0; x -= 1) {
+    let dark = false
+    for (let y = Math.ceil((60 - frame.y) * scale); y < (118 - frame.y) * scale; y += 1) if (data[(y * info.width + x) * info.channels] < 128) dark = true
+    if (dark) { if (runs.at(-1)?.[0] === x + 1) runs.at(-1)[0] = x; else runs.push([x, x]) }
+  }
+  return { left: frame.x + runs[5][0] / scale, right: frame.x + (runs[5][1] + 1) / scale }
+}
 /** A card over all that is drawn otherwise in the one note than in the other. */
 async function cardOver(note, other) {
   const { pictureBounds } = await import('../web/app/server/common/slate-export-svg.mjs'), ends = [plainNote('page', '', { width: 1000, height: 300, backgroundColor: '#ffffff' })]

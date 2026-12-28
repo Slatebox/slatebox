@@ -324,7 +324,7 @@ export function* inkSteps(runs, { full, without, alone }, { scale, x: fromX = 0,
     const { cos, sin } = leanOf(run.angle), { from: start, wide: long, top, tall: high } = frameOf(run), columns = Math.max(1, Math.round(long * scale)), rows = Math.max(1, Math.round(high * scale))
     if (looked > SOME_DOTS) { looked = 0; yield }
     looked += columns * rows
-    const strength = strengths.get(run), paint = strength?.crowded ? numbersOf(run.color ?? run.fill) : null, ink = new Float32Array(columns * rows), seen = new Float32Array(columns * rows)
+    const strength = strengths.get(run), paint = strength?.crowded ? numbersOf(run.color ?? run.fill) : null, ink = new Float32Array(columns * rows), seen = new Float32Array(columns * rows), cut = []
     // (its bar was looked at without the other words that it may stand on)
     const onOthers = (x, y) => {
       let most = 0
@@ -343,9 +343,14 @@ export function* inkSteps(runs, { full, without, alone }, { scale, x: fromX = 0,
         const at = dotAt(full, x, y) * each, to = dotAt(without, x, y) * each
         const much = Math.abs(a[at] - b[to]) + Math.abs(a[at + 1] - b[to + 1]) + Math.abs(a[at + 2] - b[to + 2])
         // (a card just over a minus lets a little of it through on the dots at its edge: there it differs by less than what is seen does)
-        if (much > 18 * dark && much + 6 > (1 - (run.one ? 0.75 : 0.6) * dark) * dark * Math.min(strengthAt(strength, along - start, down - top), strength?.crowded ? onOthers(x, y) : Infinity)) seen[i * rows + j] = dark
+        const whole = dark * Math.min(strengthAt(strength, along - start, down - top), strength?.crowded ? onOthers(x, y) : Infinity)
+        if (!(much > 18 * dark && much + 6 > (1 - (run.one ? 0.75 : 0.6) * dark) * whole)) continue
+        seen[i * rows + j] = dark
+        if (much < 0.9 * whole) cut.push([i * rows + j, much / whole])
       }
     }
+    // (a dot the edge of a card goes through, beside one that is covered, counts for as much as shows of it: a stroke two dots wide would seem half seen by a hair of it)
+    for (const [at, shows] of cut) if ([at - rows, at + rows, at % rows ? at - 1 : -1, (at + 1) % rows ? at + 1 : -1].some((next) => ink[next] >= 0.2 && !seen[next])) seen[at] *= shows
     // (of the columns from..to: all the ink, what is seen of it, and over how much of its height; not: strokes that are another letter's)
     const share = (from, to, not = null) => {
       let own = 0, part = 0, high = 0, up = 0
