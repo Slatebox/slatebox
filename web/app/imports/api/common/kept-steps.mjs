@@ -91,3 +91,6 @@ export function directionGivenOut(row) {
     ...(!ends && { closing: '', cta: '' }),
   }
 }
+
+/** A presentation as anybody but its author gets it: its steps as they play, without what they were made as or a list of what was changed. */
+export const asItPlays = (row) => (changedByHand(row) ? { ...row, viewpointsManuallyChanged: true, ...(row.direction && { direction: directionGivenOut(row) }) } : row)

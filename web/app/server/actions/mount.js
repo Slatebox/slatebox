@@ -129,6 +129,7 @@ import { createDiagramReader } from '../apart/diagrams.mjs'
 import { createInfographicsService } from '../infographics/meteor'
 import { meteorEmailInvites } from '../sharing/email-invites-meteor'
 import { meteorHuddleLinks } from '../huddle/link-meteor'
+import { asItPlays } from '../../imports/api/common/kept-steps.mjs'
 import { HELD_WORDS, REWRITTEN, SAVE_MARK, SOURCE_OWNER } from '../../imports/api/common/presentation-private.mjs'
 import { decksWithoutHidden, forgetHiddenOf } from '../methods/hidden-decks.mjs'
 
@@ -241,7 +242,8 @@ export const deps = {
     // from everyone who only reads. For reading alone: a copy of a deck is made of the row above.
     async shownToReaders(row, userId = null) {
       const slate = await hidingSlateFor(row.slateShareId, userId), forget = forgetHiddenOf(slate, row), given = await deckUnansweredFor(row, userId)
-      return forget ? { ...decksWithoutHidden([given], slate)[0], leftOutNotes: [...forget.hidden].map(String) } : given
+      const shown = forget ? { ...decksWithoutHidden([given], slate)[0], leftOutNotes: [...forget.hidden].map(String) } : given
+      return row.userId === userId ? shown : asItPlays(shown)
     },
     // presentations.getSound, setSound and soundPart: the address of the slate a piece of music was made for. It opens nothing: the action
     // then loads that slate by the caller's own right
@@ -291,7 +293,7 @@ export const deps = {
       const held = whole && presentation.userId === user._id && presentation._id ? (await SlatePresentations.findOneAsync({ _id: presentation._id }, { fields: { [HELD_WORDS]: 1 } }))?.[HELD_WORDS] : null
       if (held) deck[HELD_WORDS] = held
       await SlatePresentations.insertAsync({
-        ...deck,
+        ...(presentation.userId === user._id ? deck : asItPlays(deck)),
         _id: Random.id(),
         slateShareId: shareId,
         originalPresentationId: presentation._id,

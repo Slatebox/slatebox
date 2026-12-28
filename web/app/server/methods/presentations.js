@@ -71,7 +71,7 @@ import { draftedNotes, notesCarried, notesMoved, stepKey, stepPairs, withoutSpea
 import { BEFORE_STYLE, HELD_WORDS, REWRITTEN, SAVE_MARK } from '../../imports/api/common/presentation-private.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 import { heldDirection, heldSteps, keptScenes, liftField, liftedStep, stepFields, turnLifts, withLifts } from '../../imports/api/common/presentation-lift.mjs'
-import { ownSteps as asOwned } from '../../imports/api/common/kept-steps.mjs'
+import { asItPlays, ownSteps as asOwned } from '../../imports/api/common/kept-steps.mjs'
 import { liftAsk } from '../../imports/api/common/lift-ask.mjs'
 import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
 import { cameraDeck, isBakedDeck, playableDeck, withOwnSteps } from '../../imports/ui/components/presentations/presentationBake.mjs'
@@ -495,7 +495,7 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
     }
 
     presentation = await withShownAuthor(presentation, slateDetails, Meteor.userId())
-    if (presentation && presentation.userId !== Meteor.userId()) presentation = withoutShownBefore(presentation)
+    if (presentation && presentation.userId !== Meteor.userId()) presentation = asItPlays(withoutShownBefore(presentation)) // (nor the words of a step they took out)
 
     const ret = {
       // The author's speaker notes are theirs: anyone else plays the deck without them.

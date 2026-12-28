@@ -152,6 +152,24 @@ for (const worn of [false, true]) test(`a library copy ${worn ? 'in a worn style
   assert.match(JSON.stringify(await db.slatePresentations.findOne({})), /Zebra budget one/)
 })
 
+for (const worn of [false, true]) test(`published ${worn ? 'in a worn style' : 'with an art direction'}: whoever is not its author gets no words of a step that was taken out, by the link, an agent's read or a copy`, async () => {
+  await ready({ worn, direction: (made) => { Object.assign(made.steps.find((step) => step.nodeIds[0] === 'team'), { kicker: 'Zebra one', headline: 'Zebra two' }) } })
+  const mine = await changeByHand(); await publish(await opened())
+  await db.slates.updateOne({ _id: 'shop' }, { $set: { 'options.isPublic': true, 'options.isPrivate': false } })
+  await db.users.insertOne({ _id: 'eve', orgId: 'B', teams: [{ orgId: 'B', via: 'invite' }], profile: { firstName: 'Eve' }, emails: [{ address: 'eve@example.com', verified: true }] })
+  assert.match(JSON.stringify(await db.slatePresentations.findOne({})), /Zebra one/, 'THE SETUP IS WRONG: the row does not have them')
+  const row = await deps.publishedPresentation('shopShare')
+  await deps.copyPresentation(row, { shareId: 'copy1', sourceShareId: 'shopShare', user: { _id: 'eve', orgId: 'B' }, now: 5 })
+  const doors = { link: await visitor(), agent: await deps.shownToReaders(row, 'eve'), copy: await db.slatePresentations.findOne({ slateShareId: 'copy1' }) }
+  for (const [door, given] of Object.entries(doors)) {
+    assert.equal(/Zebra/.test(JSON.stringify(given)), false, door)
+    assert.deepEqual(said(open(given, await layoutNow()).viewpoints), mine, `${door}: what plays is the same`)
+  }
+  // its author's own, and their own copy, are whole
+  assert.match(JSON.stringify(await deps.shownToReaders(row, 'own')), /Zebra one/)
+  assert.match(JSON.stringify((await opened()).saved.direction), /Zebra one/)
+})
+
 test('one stored before in a worn style, its change in one place only, opens with the change, and its scenes are saved on the right step', async () => {
   const row = await ready({ worn: true }), kept = row.deck.steps.filter((_step, i) => i !== 3)
   await db.slatePresentations.updateOne({ _id: 'deck' }, { $set: { viewpoints: kept, viewpointsManuallyChanged: { deleted: [{ nodeIds: row.deck.steps[3].nodeIds }], updated: [] } } })
