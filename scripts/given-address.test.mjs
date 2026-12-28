@@ -47,7 +47,7 @@ test('a project shared with an address: who has it at once, and who once confirm
   assert.deepEqual(w.recorded.filter((e) => e.action === 'project.access_changed').map((e) => e.details.mode), ['invite', 'invite'])
   await confirm('dan')
   assert.equal(await role('dan'), 'editor')
-  // a confirmed one, and somebody of the sharer's team
+  // a confirmed one, and somebody of the project's team
   await share({ email: 'two@example.com', role: 'viewer' })
   await share({ email: 'mia@example.com', role: 'viewer' })
   assert.deepEqual([await role('two'), await role('mia')], ['viewer', 'viewer'])
@@ -57,6 +57,24 @@ test('a project shared with an address: who has it at once, and who once confirm
   const own = await w.core.create(w.person('mia'), { name: 'Own' })
   await w.core.share(w.person('mia'), own.projectId, { userId: 'eve', role: 'manager' })
   await assert.rejects(w.core.share(w.person('eve'), own.projectId, { email: 'mia@example.com', role: 'viewer' }), /owner already has every right/)
+})
+
+test('the project\'s own team decides, whichever team the sharer has open; a project in no team has none', async () => {
+  const { w, share, role, people } = await shared()
+  await w.users.insertOne({ _id: 'lee', orgId: 't7', teams: [{ orgId: 't7', owner: true }], emails: [mail('lee@example.com', false)] })
+  // ana is in lee's team too, and has it open
+  await w.users.updateOne({ _id: 'ana' }, { $set: { orgId: 't7', teams: [{ orgId: 't1' }, { orgId: 't7' }] } })
+  await share({ email: 'lee@example.com', role: 'viewer' })
+  await share({ email: 'mia@example.com', role: 'viewer' })
+  assert.deepEqual([await role('lee'), await role('mia')], [null, 'viewer'])
+  assert.deepEqual((await people()).filter(([, , pending]) => pending).map(([who]) => who), ['lee@example.com'])
+  await w.users.updateOne({ _id: 'ana' }, { $set: { orgId: null, teams: [] } })
+  const alone = await w.core.create(w.person('ana'), { name: 'Alone' })
+  await w.users.updateOne({ _id: 'ana' }, { $set: { orgId: 't1', teams: [{ orgId: 't1' }, { orgId: 't7' }] } })
+  for (const one of ['lee', 'mia']) {
+    await w.core.share(w.person('ana'), alone.projectId, { email: `${one}@example.com`, role: 'viewer' })
+    assert.equal(await w.access.roleFor({ _id: one }, alone.projectId), null, one)
+  }
 })
 
 test('a project shared with a second address of an account', async () => {

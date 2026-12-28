@@ -39,7 +39,7 @@ API tokens use person and team grants, never links, and never the team-admin man
 ## Sharing
 
 - **People:** share with any Slatebox account, in any team, or with an address. An address opens the
-  project at once for a member of your team, and for the account that confirmed it. Otherwise it waits
+  project at once for a member of the project's team, and for the account that confirmed it. Otherwise it waits
   as an invitation, which becomes a grant when that person signs in with the address confirmed. The
   list shows who waits. A server that sends no mail asks nobody to confirm.
 - **Your team:** everyone in it gets the role you pick.

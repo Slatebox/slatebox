@@ -961,13 +961,13 @@ export function createProjectsCore({
 
   /**
    * The account a share by address goes to, or null: then the address gets an invitation (claimInvites). It goes to the
-   * account that confirmed the address, or is in the sharer's team; and to the grant the account has here when that ends
-   * or is not raised (role; assignments.mjs asks with 'viewer').
+   * account that confirmed the address, or is in the project's own team (whichever the sharer has open); and to the grant
+   * the account has here when that ends or is not raised (role; assignments.mjs asks with 'viewer').
    */
   async function accountAt(who, drive, email, role) {
     const found = await users.findOne({ 'emails.address': { $regex: `^${escapeRegex(email)}$`, $options: 'i' } }, { projection: { _id: 1, isAnonymous: 1, emails: 1, orgId: 1, teams: 1 } })
     if (!found || found.isAnonymous) return null
-    if (!confirmsAddresses() || confirmedOn(found, email) || found._id === drive.ownerId || (who.user.orgId && isMemberOf(found, who.user.orgId))) return found._id
+    if (!confirmsAddresses() || confirmedOn(found, email) || found._id === drive.ownerId || (drive.orgId && isMemberOf(found, drive.orgId))) return found._id
     const grant = await projectAccess.findOne({ _id: accessIds.user(found._id, drive._id) })
     return grant && atLeast(grant.role, role) ? found._id : null // ('none' is below every role)
   }
