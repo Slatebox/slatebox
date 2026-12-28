@@ -661,7 +661,7 @@ async function commentsCard(ctx) {
   const byNote = new Map()
   const names = new Map(notePicks(ctx.slate?.nodes).map((n) => [n.id, n.text]))
   for (const c of comments) {
-    if (!byNote.has(c.noteId)) byNote.set(c.noteId, { noteId: c.noteId, noteText: names.get(c.noteId) ?? 'A note', comments: [] })
+    if (!byNote.has(c.noteId)) byNote.set(c.noteId, { noteId: c.noteId, noteText: c.noteGone ? c.noteWords || 'A note' : names.get(c.noteId) ?? 'A note', ...(c.noteGone && { gone: true }), comments: [] })
     byNote.get(c.noteId).comments.push({ commentId: c.commentId, author: c.author, text: c.text, yours: Boolean(c.yours), ...(others && !c.yours && { removable: true }), resolved: Boolean(c.resolved) })
   }
   const open = comments.filter((c) => !c.resolved).length

@@ -11,6 +11,7 @@
 //     kept and listed in kept; a touched note the diagram drops stays and is listed in kept
 //     a note the person deleted (touched 'deleted') that the diagram still names is not drawn again:
 //     it is listed in kept, and lines to it are left out
+//   - a note somebody has an open comment on (commented: noteId -> why) stays when the diagram drops it: listed in kept, with a warning
 //   - a locked note is never changed or deleted, and no line is drawn from it: it is listed in kept and in locked,
 //     and a warning says it stayed. One the diagram drops keeps its lines too
 // Plans keep to the public limits (50 operations each). A diagram that already matches the slate
@@ -62,7 +63,7 @@ const SLATE_TO_MERMAID = {
  * options: { current: slate JSON, base?: canonical graph as last synced, touched?: Map|object, direction? }
  * → { kind, plans, created, updated, deleted, connected, disconnected, kept, locked, warnings, ids: { [desiredId]: noteId } }
  */
-export function syncPlans(desired, { current, base = null, touched = null, direction = 'LR' } = {}) {
+export function syncPlans(desired, { current, base = null, touched = null, commented = {}, direction = 'LR' } = {}) {
   const now = canonicalGraph(current)
   const warnings = [...(desired.warnings || [])]
   const slateNodes = Array.isArray(current?.nodes) ? current.nodes : []
@@ -186,6 +187,12 @@ export function syncPlans(desired, { current, base = null, touched = null, direc
     }
     if (stays(id)) {
       dropped.push(id)
+      continue
+    }
+    if (Object.hasOwn(commented, id)) {
+      dropped.push(id) // (its lines stay with it, as a locked note's do)
+      out.kept.push(id)
+      warnings.push(stayedWords(id, (nowNodes.get(id) ?? nowFrames.get(id)).text, `stays: ${commented[id]}`))
       continue
     }
     deletes.push(id)
@@ -324,9 +331,10 @@ export function syncPlans(desired, { current, base = null, touched = null, direc
 }
 
 /** What a sync says of a locked note it left alone. */
-export function lockedWords(id, text) {
+export const lockedWords = (id, text) => stayedWords(id, text, 'is locked, so it stayed as it is')
+function stayedWords(id, text, why) {
   const words = `${text ?? ''}`.replace(/\s+/g, ' ').trim()
-  return `${words ? `"${words.length > 60 ? `${words.slice(0, 59)}…` : words}" (${id})` : id} is locked, so it stayed as it is.`
+  return `${words ? `"${words.length > 60 ? `${words.slice(0, 59)}…` : words}" (${id})` : id} ${why}.`
 }
 
 /** The sentence a sync's edit is saved under and answers with. */
@@ -343,7 +351,7 @@ export function syncMessage(out) {
 }
 
 /** A parsed Mermaid model synced onto a slate (diagramPlans with sync). */
-export function syncModelPlans(model, { idMap = {}, current, base = null, touched = null } = {}) {
+export function syncModelPlans(model, { idMap = {}, current, base = null, touched = null, commented = {} } = {}) {
   const desired = canonicalFromModel(model, { names: idMap })
-  return syncPlans(desired, { current, base, touched, direction: model.direction })
+  return syncPlans(desired, { current, base, touched, commented, direction: model.direction })
 }

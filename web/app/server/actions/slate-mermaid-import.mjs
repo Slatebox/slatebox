@@ -3,6 +3,7 @@ import { problem } from './errors.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { mermaidProblem } from './slate-mermaid-export.mjs'
 import { isOutsideAgent } from '../growth/adoption-core.mjs'
+import { commentedNotes } from './slate-access.mjs'
 import { applyAllInTurns, createImportedSlate, editableSlate, importRoute, placementOn, refuseOwnDrawing, saveIntoSlate, suggestInto } from './slate-import-core.mjs'
 import { canonicalFromModel, diagramPlans, importOrigin, lockedWords, parseMermaid, syncMessage, KIND_NAME, MERMAID_MAX_LENGTH } from '../../imports/api/common/mermaid/index.mjs'
 import { parseOutline } from '../../imports/api/common/mermaid/outline.mjs'
@@ -107,7 +108,7 @@ function withStayed(drawn, skipped, slate) {
 // Sync: the diagram read back onto this slate, changing only what it changed (mermaid/sync.mjs).
 // Notes named in base (the diagram as last synced) that the diagram drops are deleted; nothing is moved.
 // touched (a coding agent's round trip, slatebox-mcp connect): notes the person changed since base keep
-// their text or shape, and one the person deleted is not drawn again.
+// their text or shape, and one the person deleted is not drawn again. A note somebody has an open comment on is never deleted.
 async function syncDrawn(deps, principal, slate, model, input) {
   if (!['flowchart', 'mindmap', 'gantt'].includes(model.type)) throw problem(422, 'mermaid_unsupported', `sync reads a flowchart back onto its slate; this is a ${KIND_NAME[model.type] ?? 'diagram of another kind'}. Leave out sync to draw it beside.`)
   let base = null
@@ -119,8 +120,8 @@ async function syncDrawn(deps, principal, slate, model, input) {
     }
   }
   try {
-    const touched = input.touched ?? null
-    return await laidOut(deps, principal, input, model, { sync: { current: slate, base: input.base ?? null, touched } }, () => diagramPlans(model, { sync: { current: slate, base, touched } }))
+    const touched = input.touched ?? null, commented = Object.fromEntries(await commentedNotes(deps, slate, principal))
+    return await laidOut(deps, principal, input, model, { sync: { current: slate, base: input.base ?? null, touched, commented } }, () => diagramPlans(model, { sync: { current: slate, base, touched, commented } }))
   } catch (error) {
     if (error?.code === 'mermaid_unsupported') throw problem(422, 'mermaid_unsupported', error.message)
     throw mermaidProblem(error)

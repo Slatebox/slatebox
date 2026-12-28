@@ -38,7 +38,7 @@ const OPTIONS = {
 }
 
 const COMMENT = {
-  text: words, timestamp: moment, nodeId: text(200), createdByUserName: text(400), read: flag, resolved: flag, priority: number, fromAgent: flag, mentionedTeamMembers: list,
+  text: words, timestamp: moment, nodeId: text(200), noteWords: text(200), createdByUserName: text(400), read: flag, resolved: flag, priority: number, fromAgent: flag, mentionedTeamMembers: list,
 }
 
 const PRESENTATION = {

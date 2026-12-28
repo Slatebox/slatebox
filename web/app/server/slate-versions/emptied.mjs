@@ -47,7 +47,8 @@ export function wentWith(change) {
   return slate.nodes.map(bareId).filter((id) => typeof id === 'string' && !still.has(id) && !isAnswersNote(id))
 }
 
-const cardsOf = (set) => cardIds(Object.entries(set).filter(([path]) => /^(creative|boards)\b/.test(path)).flatMap(([, value]) => boardsIn(value)))
+/** The ids of the cards on the boards a save stores. */
+export const cardsOf = (set) => cardIds(Object.entries(set).filter(([path]) => /^(creative|boards)\b/.test(path)).flatMap(([, value]) => boardsIn(value)))
 /** Whether a save (slate-save-core.mjs onWrite) took away all the slate's notes or most of them. A note that became a card is still there. */
 export function tookMost({ kind, slate, set }) {
   if (kind !== 'saved' || !Array.isArray(set?.nodes)) return false

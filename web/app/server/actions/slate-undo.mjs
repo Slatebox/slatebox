@@ -1,7 +1,7 @@
 // slates.undo and slates.redo (see slate-undo-record.mjs for what an edit keeps and how it is taken back).
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
-import { loadSlate } from './slate-access.mjs'
+import { commentedNotes, loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { applyToCanvas, showAgent } from './slate-operations.mjs'
 import { changesSlate, restated, stepPlan, waits } from './slate-undo-record.mjs'
@@ -87,6 +87,13 @@ const output = {
   required: ['ok', 'shareId', 'operations', 'left'],
 }
 
+/** Which notes stay since somebody has an open comment on them, in sentences: Build stays: Ben commented on it. */
+function talkedOf(left, commented, slate) {
+  const ids = left.filter(({ kind, id, reason }) => kind === 'note' && reason === commented.get(id)).map(({ id }) => id)
+  const words = (id) => String(slate.nodes?.find((note) => note?.options?.id === id)?.options.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 60)
+  return [...ids.slice(0, 3).map((id) => `${words(id) || id} stays: ${commented.get(id)}.`), ...(ids.length > 3 ? [`${ids.length - 3} more ${ids.length === 4 ? 'note stays' : 'notes stay'} for the same reason.`] : [])]
+}
+
 function stepAction(direction) {
   const undo = direction === 'undo'
   return defineAction({
@@ -123,7 +130,10 @@ function stepAction(direction) {
       const target = undo ? await nextToUndo(runs, principal, slate, at) : await nextToRedo(runs, principal, slate, at)
       if (!target || pastWords(target, at)) return null
       if (target.undoable.tooLarge) return { edit: target._id, removes: 0 }
-      return { edit: target._id, removes: removals(stepPlan(target.undoable, slate, direction).rest) }
+      const commented = await commentedNotes(ctx.deps, slate, principal)
+      const step = stepPlan(target.undoable, slate, direction, { commented }), removes = removals(step.rest), stays = talkedOf(step.left, commented, slate)
+      // (what stays is told with the question, in words)
+      return { edit: target._id, removes, ...(stays.length && { parts: [{ shareId: slate.shareId, count: removes, rules: stays }] }) }
     },
     async handler(principal, input, ctx) {
       const withdrawn = undo && (await withdrawSuggestion(principal, ctx.resource, ctx, () => nextToUndo(ctx.deps.operationRuns, principal, ctx.resource, ctx.now())))
@@ -153,7 +163,8 @@ function stepAction(direction) {
         ))
         if (!claimed) continue
         try {
-          const step = stepPlan(target.undoable, slate, direction)
+          const commented = await commentedNotes(ctx.deps, slate, principal)
+          const step = stepPlan(target.undoable, slate, direction, { commented })
           const nothing = !changesSlate(step) && !step.left.length
           if (nothing && !waits(target.undoable)) {
             // Somebody took it back already, by other means (a person's Undo on the agent's action, or by hand). It is
@@ -183,7 +194,7 @@ function stepAction(direction) {
               ...long,
               mode: 'save',
               stepOf: { [direction]: target._id },
-              step: (current) => (made = stepPlan(target.undoable, current, direction)),
+              step: (current) => (made = stepPlan(target.undoable, current, direction, { commented })),
               async onApplied(change) {
                 undoable = restated(target.undoable, change.before, change.after, direction)
                 await extra.onApplied?.(change)
@@ -200,6 +211,8 @@ function stepAction(direction) {
                 ? 'Someone else changed everything that edit changed since, so there was nothing of yours to take back.'
                 : 'Someone else changed everything that edit changed since, so there was nothing of yours to make again.'
             else body.message = `Nothing was changed. ${some}`
+            const stays = talkedOf(body.left, commented, slate)
+            if (stays.length) body.message += ` ${stays.join(' ')}`
           }
           const done = ctx.now()
           await runs.updateAsync(

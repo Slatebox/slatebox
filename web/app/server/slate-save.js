@@ -2,7 +2,7 @@
 // log it appends to. Every server writer of slate content imports `slateSaveCore` from here.
 import { Meteor } from 'meteor/meteor'
 import { Mongo } from 'meteor/mongo'
-import { SlateSnapshots, Slates } from '../imports/api/common/models'
+import { Comments, SlateSnapshots, Slates } from '../imports/api/common/models'
 import { createSlateSaveCore } from './slate-save-core.mjs'
 import { growthAgentSlateMade, growthFormatMade, growthMade, growthSaved, growthStep } from './growth/meteor'
 import { classSlates } from './classroom/outside-search-meteor.js'
@@ -15,6 +15,7 @@ import { slateWriteEntries } from './audit/slate-entries.mjs'
 import { releaseUploads } from './upload-removal'
 import { recipeHooks } from './recipes-hooks.mjs'
 import { createBoardChangeKeeper } from './board-changes/core.mjs'
+import { createNoteWordsKeeper } from './common/note-words-kept.mjs'
 
 // One row per save: { _id: slateId:revision, slateId, revision, at, source, actor, notes, fields }.
 export const SlateEvents = new Mongo.Collection('slateEvents')
@@ -34,12 +35,19 @@ const keepBoardChanges = createBoardChangeKeeper({
   onError: (error, slateId) => console.error('board change not noted', slateId, error?.message ?? error),
 })
 
+// A comment on a note this save takes away keeps what the note said.
+const keepNoteWords = createNoteWordsKeeper({
+  comments: Comments.rawCollection(),
+  onError: (error, slateId) => console.error('comments not told what their note said', slateId, error?.message ?? error),
+})
+
 // The activity log: a slate created, copied, renamed or edited, whichever door it came through.
 // A save inside a transaction is written only once the action that ran it succeeds (deferred).
 // Not awaited: the save answers without waiting for the log.
 const logSlateWrite = (change) => {
   // Not awaited either, and it never rejects.
   keepEmptied(change)
+  keepNoteWords(change)
   // (awaited only in a caller's transaction, whose write it is part of; it never rejects either)
   const noted = keepBoardChanges(change)
   for (const [entry, options] of slateWriteEntries(change)) {

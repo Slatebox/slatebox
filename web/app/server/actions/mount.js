@@ -458,10 +458,11 @@ export const deps = {
     userName: (userId) => getExternalUserName(userId),
     comments: {
       // as this person may read them (common/outside-names.mjs)
-      list: async ({ slateId, slate, readerId, nodeId, unresolved }) => {
+      // all: every one, for what must miss none (slate-access.mjs commentedNotes)
+      list: async ({ slateId, slate, readerId, nodeId, unresolved, all = false }) => {
         const rows = await Comments.find(
           { slateId, ...(nodeId && { nodeId }), ...(unresolved && { resolved: { $ne: true } }) },
-          { sort: { timestamp: 1 }, limit: 500 }
+          { sort: { timestamp: 1 }, ...(!all && { limit: 500 }) }
         ).fetchAsync()
         const shown = await commentsReader(slate, readerId)
         return shown ? shown(rows) : rows

@@ -108,6 +108,7 @@ import {
 // global models
 import { Comments } from '../../api/common/models'
 import { badgeNotes } from '../../api/common/comment-badges.mjs'
+import { createUndoTalk } from '../../api/common/open-comments.mjs'
 import initAIConversation from '../../api/common/initAIConversation'
 import { sheetBackAfterDrop, watchNoteDrag } from '../../api/common/sheet-drag.mjs'
 import JoinerKeepCard, { markJoinerEdit } from '../components/JoinerKeepCard'
@@ -333,6 +334,7 @@ const warmLiveLink = () => Promise.all([
 // With no connection after this long, a slate kept on this device opens from its copy (at once when the
 // browser knows it is offline).
 const OPEN_KEPT_AFTER_MS = 4000
+const slateComments = () => Comments.find({}).fetch()
 
 // Viewport and presence packages can save a snapshot without changing the team's work.
 // Edits that can change which slates this slate links to (the slate trail looks again; SlateTrail.jsx notesChanged).
@@ -896,6 +898,8 @@ export default function Canvas() {
     })
   }
 
+  // what an undo says when it takes a note away that somebody else commented on (UndoRedoControls)
+  const [undoTalk] = React.useState(createUndoTalk)
   const openCommentsNow = React.useRef(openComments)
   openCommentsNow.current = openComments
   // "Comment" for someone who may comment and not edit: written first, on a bubble that is only a mark on this page.
@@ -1065,6 +1069,7 @@ export default function Canvas() {
           return
         }
         solidFeed.current?.heard(pkg)
+        undoTalk.heard(pkg)
         if (pkg.type === 'onNodeTextChanged' && pkg.data?.id && designHere()) wordsChanged(pkg.data)
 
         if (!asEmbed && pkg.type && !viewEvents.has(pkg.type)) editsOf(id).mine(pkg)
@@ -1673,7 +1678,9 @@ export default function Canvas() {
       Meteor.subscribe(CONSTANTS.publications.comments, withProjectKey({ slateId }), { onStop: () => { commentsStopped.current(slateId) } })
       // Count comments per target node (resolved vs unresolved) and badge each commented note without touching its text
       // (comment-badges.mjs: the badge is the engine node's, never the v1 wrapper's).
-      badgeNotes(slate.current.nodes.allNodes, Comments.find({}).fetch())
+      const comments = slateComments()
+      badgeNotes(slate.current.nodes.allNodes, comments)
+      undoTalk.know(slate.current.nodes.allNodes, comments)
     }
   })
 
@@ -3336,7 +3343,7 @@ export default function Canvas() {
       <NeuralThinking />
       </Beside>
       {/* Undo and Redo of this person's own steps (the drawing's and their board changes), on every screen. */}
-      {showTools && slate.current && <React.Suspense fallback={null}><UndoRedoControls key={id} slate={slate.current} narrow={phone} again={id} /></React.Suspense>}
+      {showTools && slate.current && <React.Suspense fallback={null}><UndoRedoControls key={id} slate={slate.current} narrow={phone} again={id} talk={undoTalk} comments={slateComments} /></React.Suspense>}
       <Guarded what="The + menu" again={id}>
       {showTools && !addInBar && (
           <QuickNodeActions

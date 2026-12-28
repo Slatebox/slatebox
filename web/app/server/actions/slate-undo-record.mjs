@@ -305,7 +305,8 @@ const TOLD = ['text', 'shape', 'width', 'height']
 
 /**
  * What takes the slate as it stands (`current`) from each part's `from` to its `to` (an undo: after to before; a redo:
- * before to after), only for the parts that are still as `from` has them. Answers
+ * before to after), only for the parts that are still as `from` has them. commented: noteId → why it is not taken
+ * away (slate-access.mjs commentedNotes: somebody has an open comment on it), so nothing people wrote goes in silence. Answers
  *   left     each part that does not go back, and why
  *   exact    what goes back as it was stored: { notes, lines, changedNotes, changedLines, order, lineOrder }
  *            (slate-put-back.mjs writes it; it holds nothing the caller's own receipt does not)
@@ -315,11 +316,13 @@ const TOLD = ['text', 'shape', 'width', 'height']
  *   rest     the operations that make every other change, by the engine's own applier
  *   operations  drawing, redrawn and rest: the whole step, as one plan would say it
  */
-export function stepPlan(record, current, direction) {
+export function stepPlan(record, current, direction, { commented = null } = {}) {
   const [fromKey, toKey] = direction === 'undo' ? ['after', 'before'] : ['before', 'after']
   const notes = notesById(current), links = connectorsById(current)
   const connects = [], adds = [], joins = [], updates = [], lineUpdates = [], disconnects = [], deletes = [], left = []
   const returning = [], redrawn = []
+  // The notes that stay because of their comments, and with them their lines to notes that are still there.
+  const stayed = new Set()
   const exact = { notes: [], lines: [], changedNotes: [], changedLines: [], order: record?.order?.[toKey] ?? null, lineOrder: record?.lineOrder?.[toKey] ?? {} }
   const changedSince = (kind, id, key) => left.push({ kind, id, ...(key ? { key } : {}), reason: 'changed since by someone else' })
   const refused = (kind, id, key) => left.push({ kind, id, ...(key ? { key } : {}), reason: REFUSED })
@@ -357,6 +360,7 @@ export function stepPlan(record, current, direction) {
       if (!now) continue
       if (!same(now, from)) changedSince('note', id)
       else if (theirLineOn(id)) left.push({ kind: 'note', id, reason: 'connected since by someone else' })
+      else if (commented?.has(id)) { stayed.add(id); left.push({ kind: 'note', id, reason: commented.get(id) }) }
       else {
         // A locked note the step made (a style's decoration) is unlocked first: a plan removes no locked note.
         if (now.locked === true) updates.push({ kind: 'update_nodes', target: { ids: [id] }, changes: { locked: false } })
@@ -443,7 +447,8 @@ export function stepPlan(record, current, direction) {
       if (line.length > 1) left.push({ kind: 'connection', id, key: 'ends', reason: 'pinned where it faces its other end: the spot it was pinned at is not kept' })
     } else if (from && !to) {
       if (!now) continue
-      if (same(now, from)) disconnects.push(id)
+      if (!deletes.includes(now.from) && !deletes.includes(now.to) && (stayed.has(now.from) || stayed.has(now.to))) left.push({ kind: 'connection', id, reason: 'a note at its end stays' })
+      else if (same(now, from)) disconnects.push(id)
       else changedSince('connection', id)
     } else if (from && to) {
       if (!now) { changedSince('connection', id); continue }

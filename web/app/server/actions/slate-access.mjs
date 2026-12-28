@@ -5,6 +5,7 @@
 import { problem } from './errors.mjs'
 import { tokenLike } from './principal.mjs'
 import { slateForReader } from '../common/slate-for-reader.mjs'
+import { openComments, whoOf } from '../../imports/api/common/open-comments.mjs'
 
 // What a page is given of a slate it has open: whole, for its canvas shows a note its board keeps back once this person has
 // answered; or, on a course's knowledge check they have not answered, without those notes (learn/check-copy.mjs, as
@@ -83,4 +84,13 @@ export const loadSlateForFile = async (principal, input, ctx) => {
     ctx.access = { canEdit: true, isOwner: found.slate.userId === principal.userId, role: 'EDIT', cameBy: input.shareId }
     return slateForRead(found.slate, ctx.access, ctx)
   }
+}
+
+/**
+ * This slate's notes with an open comment by a person, for what would take notes away unasked (an undo, a sync): those stay, and are
+ * named. → Map(noteId → 'Ben commented on it'), the names as this caller may read them.
+ */
+export async function commentedNotes(deps, slate, principal) {
+  const rows = (await deps.comments?.list?.({ slateId: slate._id, slate, readerId: principal.userId, unresolved: true, all: true })) ?? []
+  return new Map([...openComments(rows)].map(([id, names]) => [id, `${whoOf(names)} commented on it`]))
 }

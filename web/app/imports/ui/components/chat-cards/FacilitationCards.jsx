@@ -71,7 +71,7 @@ export function CommentCard({ card, busy, onPress }) {
 export function CommentsCard({ card, busy, onPress }) {
   return <Shell kind="comments" title="Comments">
     {card.notes.map((note) => <Box key={note.noteId} sx={{ borderTop: 1, borderColor: 'divider', pt: 0.5 }}>
-      <Typography variant="caption" color="text.secondary">{note.noteText}</Typography>
+      <Typography variant="caption" color="text.secondary">{note.noteText}{note.gone && ' (its note was deleted)'}</Typography>
       {note.comments.map((c) => <Box key={c.commentId} sx={{ ...row, justifyContent: 'space-between' }}>
         <Typography variant="body2" sx={{ textDecoration: c.resolved ? 'line-through' : 'none' }}><b>{c.author || 'Someone'}:</b> {c.text}</Typography>
         {(c.yours || c.removable) && <Button size="small" color="error" disabled={busy} onClick={() => onPress('remove', { commentId: c.commentId })} data-card-press="remove">Remove</Button>}

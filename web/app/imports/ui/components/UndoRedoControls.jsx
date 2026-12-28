@@ -10,6 +10,7 @@ import { undoRedoKeys } from '../../api/common/undo-redo-keys.mjs'
 import { CORNER_RAISED, DOCK_MOVE, UNDO_RISE_VAR } from '../../api/common/corner-dock.mjs'
 import { undoAway } from '../common/undo-away.mjs'
 import { UNDO_LEFT } from '../../api/common/undone-notes.mjs'
+import { undoSaid } from '../../api/common/open-comments.mjs'
 
 const stop = (event) => event.stopPropagation()
 
@@ -18,22 +19,28 @@ const stop = (event) => event.stopPropagation()
  * changes are not theirs to take back), in the engine's history, which also holds their changes to
  * a board (useWorkshopOnCanvas). Drawn inside the canvas, at its bottom-left corner from a tablet up
  * and as a slim column at the left on a phone, level with the zoom control. Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z
- * and Ctrl+Y do the same from the keyboard. What an undo could not do is said under the canvas.
+ * and Ctrl+Y do the same from the keyboard. What an undo could not do is said under the canvas, and that it
+ * took a note away somebody else commented on (talk: createUndoTalk; comments(): the slate's comments).
  */
-export default function UndoRedoControls({ slate, narrow = false }) {
+export default function UndoRedoControls({ slate, narrow = false, talk = null, comments = null }) {
   const engine = slate?.v2 ?? slate
   const element = engine?.element ?? null
   const [state, setState] = React.useState({ canUndo: false, canRedo: false, undoLabel: null, redoLabel: null })
   const [said, setSaid] = React.useState(null)
+  const rows = React.useRef(comments)
+  rows.current = comments
   React.useEffect(() => {
     if (!slate?.onUndoRedo) return undefined
     return slate.onUndoRedo((next, outcome) => {
       setState(next)
       // (a board's step whose undo the page does not have yet: it stays, and why is said)
-      const text = outcome?.message || (outcome?.reason === 'not-loaded' && undoAway(outcome.action === 'undo', navigator.onLine === false || !Meteor.status().connected))
+      const there = talk && rows.current ? rows.current() : []
+      const took = talk?.said(outcome, there, Meteor.userId())
+      talk?.know(slate.nodes?.allNodes, there)
+      const text = [outcome && undoSaid(outcome), took].filter(Boolean).join(' ') || (outcome?.reason === 'not-loaded' && undoAway(outcome.action === 'undo', navigator.onLine === false || !Meteor.status().connected))
       if (text) setSaid({ key: Date.now(), text })
     })
-  }, [slate])
+  }, [slate, talk])
   // (a teammate's change that was on its way as this person pressed Undo: known a moment later)
   React.useEffect(() => {
     const left = ({ detail }) => { if (detail?.slate === slate || detail?.slate === engine) setSaid({ key: Date.now(), text: detail.text }) }

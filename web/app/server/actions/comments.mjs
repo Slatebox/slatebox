@@ -21,6 +21,8 @@ import { loadSlate, loadSlateForCaller } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { slateboxRequest } from '../../imports/api/common/agent-mention.mjs'
 import { audit } from '../audit/recorder.mjs'
+import { cardIds } from '../../imports/api/common/notes-back.mjs'
+import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { addBubblePlan, bubbleOptions, removeBubblePlan } from '../../imports/api/common/comment-bubble.mjs'
 import { runKept } from '../../imports/api/common/slate-operation-runs.mjs'
 import { sharedSaveConditions } from '../methods/native-slate-save.mjs'
@@ -133,7 +135,10 @@ export const commentsList = defineAction({
   tool: { name: 'list_comments', title: 'Read comments', description: 'Read the comments people left on a slate\'s notes, or on one note: the team\'s feedback on a diagram, plan or board.' },
   async handler(principal, input, { deps, resource: slate }) {
     const rows = await deps.comments.list({ slateId: slate._id, slate, readerId: principal.userId, nodeId: input.noteId, unresolved: input.unresolved })
-    return { comments: rows.filter((row) => !leftOutOfRead(slate, row.nodeId)).map((row) => commentEntry(row, principal.userId)) }
+    // (a person's page also hears that a comment's note was deleted, and what it said: common/note-words-kept.mjs. One that became a card was not)
+    const cards = principal.kind === 'person' ? cardIds(slateBoards(slate).map((board) => board.model.workshop)) : null
+    const gone = (row) => cards && !hasNote(slate, row.nodeId) && !cards.has(row.nodeId) && { noteGone: true, ...(row.noteWords && { noteWords: row.noteWords }) }
+    return { comments: rows.filter((row) => !leftOutOfRead(slate, row.nodeId)).map((row) => ({ ...commentEntry(row, principal.userId), ...gone(row) })) }
   },
 })
 
@@ -328,8 +333,9 @@ export const commentsResolve = defineAction({
   successStatus: 200,
   load: loadCommenter,
   tool: { name: 'resolve_comments', title: 'Resolve a note\'s comments', description: 'Mark the comments on a note resolved, or open them again.' },
-  async handler(_principal, input, { deps, resource: slate }) {
-    if (!hasNote(slate, input.noteId)) throw noNote()
+  async handler(principal, input, { deps, resource: slate }) {
+    // (the comments on a deleted note can still be closed, by a person who sees them listed)
+    if (!hasNote(slate, input.noteId) && !(principal.kind === 'person' && !leftOutOfRead(slate, input.noteId) && await deps.comments.left({ slateId: slate._id, nodeId: input.noteId }))) throw noNote()
     const comments = await deps.comments.resolve({ slateId: slate._id, nodeId: input.noteId, resolved: input.resolved })
     return { noteId: input.noteId, resolved: input.resolved, comments }
   },
