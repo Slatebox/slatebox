@@ -97,3 +97,14 @@ test('the pictures\' credit stands clear of a styled presentation\'s floating ba
   const dock = ui('components/node/QuickNodeActions.jsx')
   for (const [, action] of dock.matchAll(/customActions\.\w+\((\{[^}]*\})\)/g)) assert.match(action, /icon: \w+/, action)
 })
+
+test('a picture\'s credit is never cut off: on a phone it has the width of the screen, and as many rows as its words need', () => {
+  const [, rule] = /\n\.sbp-credit\{([^}]*)\}/.exec(ui('components/presentations/livePresenter.mjs'))
+  // before: two rows of 60% of the width, so "Art Institute of Chicago. CC0 1.0." ended at "Art Institute of" at 390
+  assert.doesNotMatch(rule, /line-clamp|overflow:hidden|(?:^|;)(?:max-)?height:/)
+  assert.match(rule, /overflow-wrap:anywhere/)
+  // the widest it may be, on the presenter's own width (it can be narrower than the window)
+  const [, share, side, most] = /(?:^|;)max-width:max\((\d+)%,min\(100% - (\d+)px,(\d+)px\)\)/.exec(rule) ?? []
+  const widest = (w) => Math.max(w * share / 100, Math.min(w - side, most))
+  assert.deepEqual([360, 390, 844, 1440].map(widest), [336, 366, 844 * 0.6, 864], 'a phone upright, on its side, and a wide screen as before')
+})

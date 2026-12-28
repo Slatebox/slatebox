@@ -162,6 +162,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Fixed
 
+- **On a phone, a picture's credit in a presentation can be read to its last word.** It names the picture, its maker, the museum and the
+  license, in as many rows as that takes, above the controls. Before, two short rows cut off the license.
 - **"Show it in 3D" always gets an answer.** A presentation on a board, which plays in 2D so its cards stay easy to read, says so instead of
   closing the box without a word, and so does a slate that has no notes yet.
 - **Polls, ideas, questions from a phone, nicknames and captions keep < and > as you type them.** "If x < 3 and y > 5" lost its
