@@ -43,7 +43,6 @@ import { ClientHousekeepingError, UNUSED_CLIENT_DAYS, createClientHousekeeping }
 import { isStudentAccount, STUDENT_APP_ASKS } from '../../imports/api/common/classroom.mjs'
 import { withoutTrailingSlashes } from '../../imports/api/common/trailing-slashes.mjs'
 import { namedTeam } from '../teams/named-team.mjs'
-import { MEANT, endedBecause } from '../connections/why.mjs'
 
 export const ACCESS_TOKEN_SECONDS = 60 * 60
 export const REFRESH_TOKEN_SECONDS = 30 * 24 * 60 * 60
@@ -657,10 +656,11 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
     },
 
     // RFC 7009: either token ends the connection; unknown tokens and other clients' are ignored.
+    // (The app's own doing: nothing says why, so what it left waits, connections/why.mjs.)
     async revokeToken(client, request) {
       const hash = hashApiToken(`${request.token}`)
       const row = (await apiTokens.findOneAsync({ tokenHash: hash })) || (await apiTokens.findOneAsync({ refreshHash: hash }))
-      if (row && row.kind === 'oauth' && row.clientId === client.client_id) await revokeWhere({ _id: row._id }, endedBecause(MEANT))
+      if (row && row.kind === 'oauth' && row.clientId === client.client_id) await revokeWhere({ _id: row._id })
     },
   }
 

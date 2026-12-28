@@ -26,8 +26,9 @@ deleted, whoever did it:
 | What ended it | When its records go |
 | --- | --- |
 | The person presses **Disconnect** in Profile › Developer access | At once |
-| The app ends its own access (`/oauth/revoke`, or `apiTokens.revoke` with `current`) | At once |
-| The account or the team is deleted | At once |
+| The account is deleted | At once |
+| The app ends its own access (`/oauth/revoke`, or `apiTokens.revoke` with `current`) | After 7 days |
+| The team it was connected in is deleted | After 7 days |
 | A refresh token arrives a second time (a copied sign-in, or an answer lost on the way) | After 7 days |
 | The person leaves a team, or an admin removes them | After 7 days |
 | Single sign-on or directory sync turns them off, or their team starts to require single sign-on | After 7 days |
@@ -39,10 +40,11 @@ At once means that nobody has to wait for a date: the work starts within a minut
 
 In the 7 days nothing is deleted, and nothing is if in that time
 
-- the same person connects the same app again (the same client, or an app of the same name), or
+- the same person connects the same app again (the same client, or an app of the same name), or has another connection of it
+  that still stands, or
 - a person who was put out is let in again: back in the team, or the account turned on.
 
-What the app left then goes when its later connection ends, or by its own date. An app's access itself always ends at once: a refresh token
+What the app left then goes when that other connection ends, or by its own date. An app's access itself always ends at once: a refresh token
 that comes twice still closes every token of that sign-in, as OAuth asks. Letting a person back in does not bring their apps back.
 
 Every server looks once a minute for connections that ended, so a new way to end one needs
@@ -60,7 +62,7 @@ go with the account, or by their own dates. A connection nobody used for 30 days
 | Records of its scripts and confirmations (`execRuns`, `execConfirmations`) | 30 days |
 | Suggestions nobody kept (`agentSuggestions`), except one somebody is keeping at that moment, and its "edit directly" switches (`agentSlateControls`) | 7 days |
 | Tasks it asked for (`agentTasks`), with what the Slatebox agent left waiting for them | 30 days |
-| Course drafts it started and nobody else worked on, unless published, with the pages and files read for them | 30 days |
+| Course drafts it started and nobody else worked on, unless published, with the pages and files read for them. One that changed in the last half hour waits until it has been quiet that long | 30 days |
 | Invitations and cards waiting for the person's approval | days |
 | Project tidy-ups nobody applied (`projectReorgs`) | 90 days |
 | Its pointer, view and download tickets, and sign-in leftovers | minutes to days |

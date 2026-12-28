@@ -7,10 +7,11 @@
 // sets revokedAt on the slateApiTokens row, so the row is what is read here: a door added later is covered with nothing
 // to remember. A deleted account loses its rows, so account removal calls accountEnding first, for every row it has.
 //
-// What was meant goes at once (forgetWhy 'meant', why.mjs, and a deleted account). Everything else waits WAIT_MS: an
-// answer lost on the way and a refresh token sent again end a connection too, and nobody asked for anything to go. While
-// it waits it is looked at every LOOK_MS. The same person has connected the same app again, or somebody who was put out is
-// back: nothing is removed, and what the app left goes when that later connection is over.
+// What was meant goes at once (forgetWhy 'meant', why.mjs, and a deleted account). Everything else waits WAIT_MS: an app
+// signs itself out, an answer lost on the way and a refresh token sent again end a connection too, and nobody asked for anything to go. While
+// it waits it is looked at every LOOK_MS. The same person has the same app connected still (another connection of it, made
+// before or after), or somebody who was put out is back: nothing is removed, and what the app left goes when that other
+// connection is over.
 //
 // endedConnections holds what is still to do, one row per connection:
 //   { _id: tokenId, userId, why: 'meant' | 'put-out' | 'ended' | 'account', endedAt, pass: 0 | 1 | 2, dueAt, tries,
@@ -32,7 +33,7 @@ const RETRY_MS = [60_000, 5 * 60_000, 30 * 60_000, 3 * 3600_000]
 const DUPLICATE = 11000
 /** What an app that gives no name is called (oauth/core.mjs): two of those are not one app. */
 const UNNAMED = 'An MCP app'
-const CONNECTION = { _id: 1, userId: 1, orgId: 1, clientId: 1, name: 1, createdAt: 1, revokedAt: 1, forgetWhy: 1 }
+const CONNECTION = { _id: 1, userId: 1, orgId: 1, clientId: 1, name: 1, createdAt: 1, revokedAt: 1, refreshExpiresAt: 1, forgetWhy: 1 }
 
 // An app that registers itself has a new client id each time it is connected, so its name counts as well.
 const sameApp = (a, b) => Boolean((a.clientId && a.clientId === b.clientId) || (a.name && a.name !== UNNAMED && a.name === b.name))
@@ -95,23 +96,26 @@ export function createEndedConnections({ collection, forget, holder, isBack = as
     return rows.filter((row) => row._id !== connection._id && sameApp(row, connection))
   }
 
+  // Whether a connection stands: not ended, and not lapsed (nobody used it for as long as a sign-in lasts).
+  const stands = (two) => !two.revokedAt && !(two.refreshExpiresAt <= now())
+
   // Whether what a waiting connection left is kept after all.
   async function isKept(row) {
     const connection = await tokens().findOne({ _id: row._id }, { projection: CONNECTION })
     if (!connection) return false
-    if ((await others(connection, { createdAt: { $gt: row.endedAt } })).length) return true
+    if ((await others(connection, {})).some((two) => two.createdAt > row.endedAt || stands(two))) return true
     return row.why === PUT_OUT && Boolean(await isBack(connection))
   }
 
   // A connection is forgotten: so is what the same app left on this person's earlier ones, which waited or was kept only
-  // because this one came after them. Not while a third connection of the app came after them as well.
+  // because this one stood then or came after them. Not while a third connection of the app keeps them as well.
   async function earlierOnes(row) {
     const connection = await tokens().findOne({ _id: row._id }, { projection: CONNECTION })
     if (!connection) return
     for (const one of await others(connection, { revokedAt: { $gt: 0 }, forgetQueuedAt: { $gt: 0 } })) {
-      if (!(one.revokedAt < connection.createdAt)) continue
-      const later = await others(one, { createdAt: { $gt: one.revokedAt } })
-      if (later.every((two) => two._id === connection._id)) await atOnce({ _id: one._id, userId: one.userId, endedAt: one.revokedAt, why: row.why })
+      if (!(one.revokedAt < connection.createdAt || one.revokedAt < connection.revokedAt)) continue
+      const keeping = (await others(one, {})).filter((two) => two.createdAt > one.revokedAt || two.revokedAt > one.revokedAt || stands(two))
+      if (keeping.every((two) => two._id === connection._id)) await atOnce({ _id: one._id, userId: one.userId, endedAt: one.revokedAt, why: row.why })
     }
   }
 

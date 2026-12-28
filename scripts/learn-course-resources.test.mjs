@@ -1169,4 +1169,8 @@ test('a draft and a file an app made keep its connection until the person works 
   assert.equal(await by(one), 'connA', 'the same app goes on')
   await w.builder.talk(other, { draftId: one, message: 'Ten minutes' })
   assert.equal(await by(one), undefined, 'another app of theirs worked on it')
+  // from the first word on, not once the answer is there: a disconnect meanwhile leaves the draft (connections/forget.mjs)
+  await w.drafts.updateOne({ _id: one }, { $set: { tokenId: 'connA' } })
+  await assert.rejects(w.builder.revise({ kind: 'person', userId: 'ada' }, { draftId: one, section: 'no such section', words: 'x' }))
+  assert.equal(await by(one), undefined, 'also when the step itself was refused')
 })

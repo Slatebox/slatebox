@@ -8,7 +8,7 @@ import { agentIdOf, leave, naming, ownWork } from './fakes/connected-app.mjs'
 import { createForgetter, RECEIPT_REACHES_MS } from '../web/app/server/connections/forget.mjs'
 import { createEndedConnections, ENDED_COLLECTION, LEASE_MS, LOOK_MS, SETTLE_MS, SINCE, WAIT_MS } from '../web/app/server/connections/ended.mjs'
 import { connectionOf, madeThrough } from '../web/app/server/connections/connection-id.mjs'
-import { endedBecause, KEEPING_MS, MEANT, PUT_OUT } from '../web/app/server/connections/why.mjs'
+import { DRAFT_QUIET_MS, endedBecause, KEEPING_MS, MEANT, PUT_OUT } from '../web/app/server/connections/why.mjs'
 import { createAgentTasks, SLATEBOX_AGENT } from '../web/app/server/agents/agentTasks.mjs'
 import { forgetAppInEnterprise } from '../enterprise/server/forget-app.mjs'
 
@@ -373,6 +373,50 @@ test('the same person connects the same app again in that time: nothing goes, an
     await server.run()
     assert.deepEqual(await rows(), [])
   }
+})
+
+test('another connection of the same app that was made before and stands keeps it; one that ended or lapsed does not', async () => {
+  const older = (now, more) => ({ createdAt: now - 86400000, refreshExpiresAt: now + 60 * 86400000, ...more })
+  const { db, server, wait, connect, end, rows, now } = await endedApp()
+  await connect('appB', older(now()))
+  const before = await everything(db, 'appA')
+  await server.run()
+  wait(WAIT_MS + LOOK_MS)
+  assert.equal((await server.run()).passes, 0)
+  assert.deepEqual(await rows(), [], 'it waits no longer')
+  assert.equal(await everything(db, 'appA'), before)
+  // the one that kept it ends without anybody's Disconnect: both wait, and both go
+  await end('appB')
+  await server.run()
+  assert.equal(await everything(db, 'appA'), before)
+  wait(WAIT_MS)
+  await server.run()
+  assert.equal(await everything(db, 'appA'), 0)
+  for (const more of [{ revokedAt: 1 }, { refreshExpiresAt: 1 }]) {
+    const other = await endedApp()
+    await other.connect('appB', older(other.now(), more))
+    other.wait(WAIT_MS)
+    await other.server.run()
+    assert.equal(await everything(other.db, 'appA'), 0, JSON.stringify(more))
+  }
+})
+
+test('a course draft that is being written is left until it has been quiet, with the page read for it; then both go', async () => {
+  const { db, server, wait, end, connect, now } = await endedApp()
+  await connect('appC', { clientId: 'client3', name: 'A Third App' })
+  await db.collection('courseDrafts').insertOne({ _id: 'd', userId: 'ana', tokenId: 'appC', rev: 4, updatedAt: new Date(now()), resources: [{ resourceId: 'page' }] })
+  await db.collection('courseResources').insertOne({ _id: 'page', userId: 'ana', tokenId: 'appC', text: 'x' })
+  await end('appC', { forgetWhy: MEANT })
+  const there = async () => [Boolean(await db.collection('courseDrafts').findOne({ _id: 'd' })), Boolean(await db.collection('courseResources').findOne({ _id: 'page' }))]
+  await server.run()
+  assert.deepEqual(await there(), [true, true])
+  await db.collection('courseDrafts').updateOne({ _id: 'd' }, { $set: { rev: 5, updatedAt: new Date(now() + SETTLE_MS - 1) } })
+  wait(SETTLE_MS)
+  assert.equal((await server.run()).stopped, 1, 'still being written: tried again')
+  assert.deepEqual(await there(), [true, true])
+  for (let i = 0; i < 4; i += 1) { wait(DRAFT_QUIET_MS); await server.run() }
+  assert.deepEqual(await there(), [false, false])
+  assert.equal(await db.collection(ENDED_COLLECTION).findOne({ _id: 'appC' }), null)
 })
 
 test('another app, another person’s or an app without a name does not keep it', async () => {

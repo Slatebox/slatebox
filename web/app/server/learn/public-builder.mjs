@@ -4366,11 +4366,11 @@ export function createPublicCourseBuilder({
   // A draft an app started is that app's (tokenId) until somebody else works on it: the person in Slatebox, or another
   // app of theirs. From then on it goes by its own date, not when the first app is disconnected (connections/forget.mjs).
   const worked = (step) => async (principal, input = {}, ...rest) => {
-    const out = await step(principal, input, ...rest)
+    // before the step, which can take minutes: from the first word of theirs it is theirs
     if (typeof input?.draftId === 'string' && principal?.userId) {
       await drafts.updateOne({ _id: input.draftId, userId: principal.userId, tokenId: { $nin: [null, connectionOf(principal)] } }, { $unset: { tokenId: '' } })
     }
-    return out
+    return step(principal, input, ...rest)
   }
 
   return Object.freeze({ start, answer: worked(answer), talk: worked(talk), addResource, fromSlate, settled, revise: worked(revise), improve: worked(improve), keep: worked(keep), discard: worked(discard), component: worked(component), status, preview, previewSlates, finalScript, forPublish, view, tryAnswer })

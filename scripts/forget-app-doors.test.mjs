@@ -43,7 +43,7 @@ const named = { collection: (name) => db[name] }
 const COLLECTIONS = ['slateOperationRuns', 'apiIdempotencyRecords', 'execRuns', 'execConfirmations', 'mcpSlateViews', 'exportFiles', 'oauthRefreshFamily', 'oauthRequests', 'pendingChatCards', 'agentPresence', 'agentSuggestions', 'agentTasks', 'slateEmailInvites', 'projectReorgs', 'courseDrafts', 'courseResources', 'placeHandoffs', 'slateEvents', 'recipeInstances']
 const team = (orgId, more = {}) => ({ orgId, owner: false, via: 'invite', ...more })
 const person = (_id, teams, more = {}) => ({ _id, orgId: teams[0]?.orgId, isOrgOwner: false, teams, profile: { firstName: _id }, emails: [{ address: `${_id}@example.com`, verified: true }], services: {}, ...more })
-const connection = (_id, userId, more = {}) => ({ _id, userId, orgId: 'A', kind: 'oauth', clientId: 'client1', name: 'Some App', scopes: ['slates:read'], tokenHash: `hash-${_id}`, refreshExpiresAt: Date.now() + 86400000, revokedAt: null, createdAt: Date.now(), ...more })
+const connection = (_id, userId, more = {}) => ({ _id, userId, orgId: 'A', kind: 'oauth', clientId: `client-${_id}`, name: `App ${_id}`, scopes: ['slates:read'], tokenHash: `hash-${_id}`, refreshExpiresAt: Date.now() + 86400000, revokedAt: null, createdAt: Date.now(), ...more })
 const APPS = { anaOne: 'ana', anaTwo: 'ana', benOne: 'ben', benTwo: 'ben' }
 
 let left
@@ -132,13 +132,32 @@ test('the app ends its own access at the address it was given for it (/oauth/rev
   const hashes = [createHash('sha256').update(secret).digest('hex'), createHash('sha256').update(secret).digest('base64url')]
   let ended = 0
   for (const hash of hashes) {
-    await db.slateApiTokens.updateOne({ _id: 'anaOne' }, { $set: { tokenHash: hash } })
+    await db.slateApiTokens.updateOne({ _id: 'anaOne' }, { $set: { tokenHash: hash, clientId: 'client1' } })
     await oauth.provider.revokeToken({ client_id: 'client1' }, { token: secret }).catch(() => null)
     ended = (await db.slateApiTokens.findOne({ _id: 'anaOne' })).revokedAt
     if (ended) break
   }
   assert.ok(ended, 'the app\'s own call ended it')
-  await onlyTheseWent(['anaOne'], '/oauth/revoke')
+  await onlyTheseWent(['anaOne'], '/oauth/revoke', { waits: ['anaOne'] })
+})
+
+test('the app signs itself out with its own token (apiTokens.revoke, current): only the deletion waits', async () => {
+  const { default: revoke } = await import(`${app}/actions/api-tokens-revoke.mjs`)
+  await revoke.handler({ kind: 'agent', userId: 'ana', tokenId: 'anaOne' }, { tokenId: 'current' }, { deps: { apiTokens: tokens } })
+  assert.equal('forgetWhy' in await db.slateApiTokens.findOne({ _id: 'anaOne' }), false)
+  await onlyTheseWent(['anaOne'], 'signed itself out', { waits: ['anaOne'] })
+})
+
+test('the same app is connected twice and one of them ends without a Disconnect: nothing goes while the other stands', async () => {
+  await db.slateApiTokens.updateOne({ _id: 'anaTwo' }, { $set: { orgId: 'B', name: 'App anaOne', createdAt: Date.now() - 86400000 } })
+  await teamsCore.leave('ana', 'A')
+  await connections.run()
+  await daysLater()
+  await connections.run()
+  assert.ok((await db.slateApiTokens.findOne({ _id: 'anaOne' })).revokedAt)
+  assert.equal(await present(left.anaOne.gone), left.anaOne.gone.length, 'kept, with the other connection')
+  assert.equal(await tokens.revokeApiToken('ana', 'anaTwo'), true)
+  await onlyTheseWent(['anaOne', 'anaTwo'], 'Disconnect of the last one')
 })
 
 test('leaving a team, being removed from one with an account that stays: the apps connected in it', async () => {
@@ -199,7 +218,7 @@ test('directory sync turns off a member who is in another team too: the apps con
   await onlyTheseWent(['anaOne'], 'directory sync', { waits: ['anaOne'] })
 })
 
-test('a team deleted by its owner: the apps of that team at once; the account stays, and so do its apps in another team', async () => {
+test('a team deleted by its owner: the apps of that team after the 7 days; the account stays, and so do its apps in another team', async () => {
   const owner = { userId: 'own', connection: { id: 'c', clientAddress: '127.0.0.1', httpHeaders: {} } }
   const gone = async (tokenId) => { await connections.run(); return (await naming(named, COLLECTIONS, tokenId)).length === 0 }
   for (const teams of [[team('C', { owner: true })], [team('C', { owner: true }), team('B')]]) {
@@ -211,6 +230,9 @@ test('a team deleted by its owner: the apps of that team at once; the account st
     }
     assert.equal((await meteor.call('organizations.deleteTeam', owner, 'C')).success, true)
     assert.ok(await db.users.findOne({ _id: 'own' }), 'deleting a team never deletes the account')
+    assert.ok((await db.slateApiTokens.findOne({ _id: 'ownInC' })).revokedAt, 'it has no access any more')
+    assert.deepEqual([await gone('ownInC'), await gone('ownInB')], [false, false], 'nobody pressed Disconnect: it waits')
+    await daysLater()
     assert.deepEqual([await gone('ownInC'), await gone('ownInB')], [true, false])
     assert.equal((await db.slateApiTokens.findOne({ _id: 'ownInB' })).revokedAt, null)
     for (const name of [...COLLECTIONS, 'slateApiTokens', ENDED_COLLECTION]) await db[name].deleteMany({ _id: /own/ })
@@ -223,7 +245,7 @@ const refreshing = async () => {
   const { hashApiToken } = await import(`${app}/api-token-core.mjs`)
   await OAuthClients.rawCollection().insertOne({ _id: 'client1', clientId: 'client1', name: 'Some App', redirectUris: ['https://app.example.com/cb'], tokenEndpointAuthMethod: 'none' })
   const at = Date.now()
-  await db.slateApiTokens.updateOne({ _id: 'anaOne' }, { $set: { grantedScopes: ['slates:read'], resource: 'http://localhost:3000/mcp', tokenHash: hashApiToken('sbo_x'), refreshHash: hashApiToken('sbr_first'), refreshHashPrev: null, expiresAt: at - 1, refreshExpiresAt: at + 9e8 } })
+  await db.slateApiTokens.updateOne({ _id: 'anaOne' }, { $set: { clientId: 'client1', grantedScopes: ['slates:read'], resource: 'http://localhost:3000/mcp', tokenHash: hashApiToken('sbo_x'), refreshHash: hashApiToken('sbr_first'), refreshHashPrev: null, expiresAt: at - 1, refreshExpiresAt: at + 9e8 } })
   return () => oauth.provider.exchangeRefreshToken({ client_id: 'client1' }, 'sbr_first')
 }
 
@@ -244,7 +266,7 @@ test('… and when the same person connects that app again, nothing is deleted a
   await refresh()
   await assert.rejects(refresh())
   await connections.run()
-  await db.slateApiTokens.insertOne(connection('anaAgain', 'ana', { createdAt: Date.now() + 1 }))
+  await db.slateApiTokens.insertOne(connection('anaAgain', 'ana', { clientId: 'client1', createdAt: Date.now() + 1 }))
   await daysLater()
   await connections.run()
   assert.equal(await present(left.anaOne.gone), left.anaOne.gone.length)
@@ -304,11 +326,11 @@ test('every door writes revokedAt as a number: the sweep reads it as one', () =>
       if (!/(SlateApiTokens|apiTokens)\b/.test(line) || !/\$set: \{ revokedAt:/.test(line)) continue
       doors.push(path)
       // (why it ended may stand beside it: connections/why.mjs)
-      assert.match(line, /revokedAt: (Date\.now\(\)|now\(\)|now)(, \.\.\.(endedBecause\((MEANT|PUT_OUT|because)\)|because|\(because && endedBecause\(because\)\)))? \}/, path)
+      assert.match(line, /revokedAt: (Date\.now\(\)|now\(\)|now)(, \.\.\.(endedBecause\((MEANT|PUT_OUT)\)|because|\(because && endedBecause\(because\)\)))? \}/, path)
     }
   }
   assert.ok(doors.length >= 7, doors.join(', '))
-  // (its caller says why there: a team that ends means it, anybody else is put out)
-  assert.match(source['web/app/server/methods/organizations.js'], /async function endTeamAccess\(userId, orgId, because = PUT_OUT\) \{/)
+  // only a person's own Disconnect says that somebody meant it
+  assert.deepEqual(Object.entries(source).filter(([path, text]) => !path.includes('/connections/') && /endedBecause\(MEANT\)/.test(text)).map(([path]) => path), ['web/app/server/api-token-core.mjs'])
   assert.match(source['web/app/server/sso/accounts.mjs'], /userId, now = Date\.now\(\), \{ keepPasskeys/)
 })

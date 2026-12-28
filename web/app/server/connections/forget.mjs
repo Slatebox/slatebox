@@ -18,7 +18,7 @@
 // names the connection (or a row read a moment before, unchanged since), so no other app's or person's record is met.
 import { OPEN_STATES, SLATEBOX_AGENT, personWrote } from '../agents/agentTasks.mjs'
 import { uploadKeysIn } from '../common/upload-removal.mjs'
-import { KEEPING_MS } from './why.mjs'
+import { DRAFT_QUIET_MS, KEEPING_MS } from './why.mjs'
 
 export const FORGET_BATCH = 100
 /** A receipt this young may still be on its way to an open canvas: the first pass only empties it. */
@@ -233,19 +233,24 @@ export function createForgetter({
     })
   }
 
+  // A draft that is being written (somebody's words, or our agent still building from them) is left for the last pass, with
+  // the files read for it, and that one waits until it has been quiet. → whether one is
   async function forgetCourseWork(tokenId, userId, beat) {
+    let writing = false
     const drafts = collection('courseDrafts')
     for (const _id of await idsOf('courseDrafts', { tokenId })) {
       await beat()
       const unpublished = { _id, tokenId, publishedAt: null, itemId: null }
       const draft = await drafts.findOne(unpublished)
+      if (draft && new Date(draft.updatedAt ?? 0).getTime() > now() - DRAFT_QUIET_MS) { writing = true; continue }
       if (draft) {
         const slateIds = Array.isArray(draft.preview?.slateIds) ? draft.preview.slateIds : []
         if (slateIds.length) await removePreviewSlates(slateIds)
-        await drafts.deleteOne(unpublished)
+        await drafts.deleteOne({ ...unpublished, rev: draft.rev ?? null })
       }
       await drafts.updateOne({ _id, tokenId }, { $unset: { tokenId: '' } })
     }
+    if (writing) return true
     const files = collection('courseResources')
     for (const _id of await idsOf('courseResources', { tokenId })) {
       await beat()
@@ -253,6 +258,7 @@ export function createForgetter({
       if (!used) await files.deleteOne({ _id, tokenId, cited: { $ne: true } })
       await files.updateOne({ _id, tokenId }, { $unset: { tokenId: '' } })
     }
+    return false
   }
 
   async function forgetInSaveLog(tokenId, beat) {
@@ -274,8 +280,9 @@ export function createForgetter({
     await removeWhole(SIGN_IN, tokenId, beat)
     await forgetInvitations(tokenId, beat)
     await forgetTidyUps(tokenId, beat)
-    await forgetCourseWork(tokenId, userId, beat)
+    const writing = await forgetCourseWork(tokenId, userId, beat)
     await forgetInSaveLog(tokenId, beat)
     for (const step of more()) await step({ tokenId, userId }, { collection, idsOf, inBatches: (ids, act) => inBatches(ids, beat, act) })
+    if (writing && final) throw new Error('a course draft is being written')
   }
 }

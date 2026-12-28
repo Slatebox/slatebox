@@ -170,13 +170,14 @@ export function createApiTokenService({
 
   // Revoking a revoked token is a no-op that still answers true; another account's token, or
   // one that does not exist, answers false.
-  async function revokeApiToken(userId, tokenId) {
+  // byApp: the token ends itself, nobody pressed Disconnect (connections/why.mjs: what it left waits).
+  async function revokeApiToken(userId, tokenId, { byApp = false } = {}) {
     const owned = await apiTokens.findOneAsync({ _id: tokenId, userId })
     if (!owned) return false
     if (!owned.revokedAt) {
       await apiTokens.updateAsync(
         { _id: tokenId, userId, revokedAt: null },
-        { $set: { revokedAt: now(), ...(owned.kind === 'oauth' && endedBecause(MEANT)) } }
+        { $set: { revokedAt: now(), ...(owned.kind === 'oauth' && !byApp && endedBecause(MEANT)) } }
       )
       onEnded(tokenId)
     }

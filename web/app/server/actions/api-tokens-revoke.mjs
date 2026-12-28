@@ -31,7 +31,7 @@ export default defineAction({
     const tokenId =
       principal.kind === 'agent' && input.tokenId === 'current' ? principal.tokenId : input.tokenId
     const allowed = principal.kind !== 'agent' || tokenId === principal.tokenId
-    if (!allowed || !(await deps.apiTokens.revokeApiToken(principal.userId, tokenId)))
+    if (!allowed || !(await deps.apiTokens.revokeApiToken(principal.userId, tokenId, { byApp: principal.kind === 'agent' })))
       throw problem(404, 'not_found', 'Token not found.')
     return { tokenId, revoked: true }
   },
