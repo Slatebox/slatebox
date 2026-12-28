@@ -31,6 +31,7 @@ import { NULLABLE_NOTE_KEYS, STEP_KEYS } from '../actions/note-write.mjs'
 import { fieldsDiff, isMerged, mergeFields, realSizeSentence, space3dOf, stepFields } from '../common/solid-fields.mjs'
 import { withWholeLook } from '../../imports/api/common/design-art/look.mjs'
 import { cleanStepText } from '../../imports/api/common/agent-label.mjs'
+import { WORDS_STAY } from '../../imports/api/common/suggestion-view.mjs'
 import { KEEP_OPS_PER_SAVE, addNoteOps, changedLines, isOnPage, lineOps, lineStepOps, linesById, nodesById, pendingOf, planKeep, removeOps, settledLines, undrawable, unlinkOps, updateOps, withWholeLines, writableNote } from '../../imports/api/common/suggestion-keep.mjs'
 import { EXPIRY_SLACK_MS, uploadKeysIn } from '../common/upload-removal.mjs'
 
@@ -280,7 +281,11 @@ function refuseUnseen(actions, ids, seen) {
     }
 }
 
-export function publicAction(doc) {
+// The agent's words a Keep left out because newer ones stand in the note: the page offers them once more (wordsLeftOut).
+const wordsOffered = (item) => item.kind === 'update' && item.state === 'refused' && item.reason === WORDS_STAY && typeof item.changes?.text === 'string'
+
+/** forEditor: read by the page of somebody who may edit the slate (suggestions-publication.js); every other reader leaves it out. */
+export function publicAction(doc, { forEditor = false } = {}) {
   return {
     actionId: doc._id,
     agentId: doc.agentId,
@@ -307,8 +312,14 @@ export function publicAction(doc) {
     items: doc.items.map((item) => {
       const out = {}
       for (const field of PUBLIC_ITEM_FIELDS) if (item[field] !== undefined) out[field] = item[field]
-      // A note's full stored form is only needed while its ghost is drawn (or to show what went).
-      if (item.state !== 'pending' && item.kind === 'add') delete out.node
+      // What a note or a line holds, held or would hold is only needed while the item waits. All of it stays stored, for Undo.
+      if (item.state !== 'pending') {
+        delete out.node
+        delete out.changes
+        delete out.previous
+        if (out.association) out.association = { id: out.association.id, parentId: out.association.parentId, childId: out.association.childId }
+        if (forEditor && wordsOffered(item)) out.changes = { text: item.changes.text }
+      }
       return out
     }),
   }

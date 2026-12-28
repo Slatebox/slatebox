@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createSuggestionStore, addNoteOps, diffItems, publicAction, summarize, choreography, keepMsOf, SUGGESTION_LIMITS, shownTo, visibleTo, waitingPrints, withOwnGhosts } from "../web/app/server/agents/suggestions.mjs";
-import { asSeen } from "../web/app/imports/api/common/suggestion-view.mjs";
+import { WORDS_STAY, asSeen, wordsLeftOut } from "../web/app/imports/api/common/suggestion-view.mjs";
 import { lineOps, pendingOf, planKeep } from "../web/app/imports/api/common/suggestion-keep.mjs";
 import { drawingsLeft, TOO_MUCH } from "../web/app/server/common/plain-stored.mjs";
 import { applyToCanvas } from "../web/app/server/actions/slate-operations.mjs";
@@ -524,6 +524,77 @@ test("items in plain words, and where the pointer goes", () => {
   assert.deepEqual(choreography(items), { targets: ["ghost-c", "a", "b"], point: { x: 450, y: 125 } });
   const shown = publicAction({ _id: "x", agentId: "k", label: "L", items: [{ ...items[0], state: "kept" }], summary: "s", mode: "suggest", createdAt: new Date(0) });
   assert.equal(shown.items[0].node, undefined);
+});
+
+test("an item says what it holds while it waits, and only what became of it after that; Undo has the rest", async (t) => {
+  const w = world();
+  t.after(() => w.close());
+  w.slate("demo").options.isPublic = true;
+  const agent = await w.principalFor(["slates:read", "slates:write"]);
+  const reader = await w.principalFor(["slates:read"], "other");
+  const second = structuredClone(w.slate("demo").nodes.find((node) => node.options.id === "second"));
+  const PLANS = {
+    remove: [{ kind: "delete_nodes", target: { ids: ["second"] } }],
+    update: [{ kind: "update_nodes", target: { ids: ["second"] }, changes: { text: "Quite another text" } }],
+    add: [add("A brand new text")],
+  };
+  const WORDS = /"Second"|Quite another text|A brand new text/;
+  // every answer that carries what agents suggested: the list, for its owner and for a reader, and an agent's read
+  const answers = async (actionId) => {
+    const lists = [await list(w), await list(w, person("other")), (await w.registry.run(reader, "slates.get", { shareId: "demo", include: "suggestions" })).body.suggestions];
+    const stored = await w.rows.findOne({ _id: actionId });
+    return { stored, shown: [...lists.map(({ actions }) => actions.find((action) => action.actionId === actionId)), publicAction(stored)] };
+  };
+  for (const [kind, operations] of Object.entries(PLANS)) for (const end of ["discard", "undo"]) {
+    const { actionId } = (await edit(w, agent, operations)).body.suggestion;
+    const waiting = await answers(actionId);
+    for (const action of waiting.shown) {
+      const item = action.items.find((one) => one.kind === kind);
+      assert.equal(item.state, "pending");
+      if (kind === "remove") assert.equal(item.node.options.text, "Second");
+      if (kind === "update") assert.deepEqual([item.changes.text, item.previous.text], ["Quite another text", "Second"]);
+      if (kind === "add") assert.equal(item.node.options.text, "A brand new text");
+    }
+    const bare = async (state) => {
+      const { stored, shown } = await answers(actionId);
+      for (const action of shown) {
+        assert.ok(action.items.every((item) => item.state === state), `${kind} ${state}: ${action.items.map((item) => item.state)}`);
+        assert.doesNotMatch(JSON.stringify(action), WORDS, `${kind}, ${state}`);
+        assert.ok(action.items.every((item) => !("node" in item || "changes" in item || "previous" in item)), `${kind}, ${state}`);
+      }
+      assert.match(JSON.stringify(stored), WORDS, "the store has it");
+    };
+    if (end === "discard") { await decide(w, person(), { decision: "discard", actionId }); await bare("discarded"); continue; }
+    await decide(w, person(), { decision: "keep", actionId });
+    await bare("kept");
+    await decide(w, person(), { decision: "undo", actionId });
+    await bare("undone");
+    const back = w.slate("demo").nodes;
+    assert.equal(back.find((node) => node.options.id === "second").options.text, second.options.text, `${kind}: put back from the store`);
+    assert.equal(back.some((node) => node.options.text === "A brand new text"), false);
+  }
+});
+
+test("an agent that edits directly: its finished changes say what became of them, no more", async (t) => {
+  const items = [
+    { id: "i1", kind: "remove", state: "applied", nodeId: "a", node: { options: { id: "a", text: "Old words" } }, undo: [{}] },
+    { id: "i2", kind: "update", state: "applied", nodeId: "b", changes: { text: "Newer words" }, previous: { text: "Old words" }, undo: [{}] },
+    { id: "i3", kind: "unlink", state: "applied", parentId: "a", association: { id: "l", parentId: "a", childId: "b", label: "Old words" }, undo: [{}] },
+    { id: "i4", kind: "add", state: "undone", nodeId: "c", node: { options: { id: "c", text: "Old words" } } },
+    { id: "i5", kind: "update", state: "refused", reason: WORDS_STAY, nodeId: "d", changes: { text: "Words left out" }, previous: { text: "Old words" } },
+  ];
+  const doc = { _id: "x", agentId: "k", label: "L", summary: "s", mode: "direct", createdAt: new Date(0), items };
+  const shown = publicAction(doc);
+  assert.doesNotMatch(JSON.stringify(shown), /Old words|Newer words|Words left out/);
+  assert.deepEqual(shown.items.map((item) => [item.id, item.state, item.nodeId]), items.map((item) => [item.id, item.state, item.nodeId]));
+  assert.deepEqual(shown.items[2].association, { id: "l", parentId: "a", childId: "b" });
+  assert.equal(shown.undoable, true);
+  // the page of somebody who may edit still offers the agent's words a Keep left out
+  const page = publicAction(doc, { forEditor: true });
+  assert.doesNotMatch(JSON.stringify(page), /Old words|Newer words/);
+  assert.deepEqual(page.items.map((item) => item.changes?.text), [undefined, undefined, undefined, undefined, "Words left out"]);
+  assert.deepEqual(wordsLeftOut([page]), [{ nodeId: "d", text: "Words left out" }]);
+  assert.match(readFileSync(new URL("../web/app/server/agents/suggestions-publication.js", import.meta.url), "utf8"), /publicAction\(doc, \{ forEditor: Boolean\(access\.canEdit\) \}\)/);
 });
 
 test("an MCP client's name is read from initialize or, on newer clients, from every request's _meta", () => {
