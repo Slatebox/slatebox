@@ -459,7 +459,10 @@ export async function slateSvg(slate, opts = {}, { doc, fetcher, picked } = {}) 
  * maxBytes: a file larger than this is drawn again with fewer pixels until it is not, and the callback hears smaller:
  * { width, height, bytes, full }, its size and how many bytes it would have been.
  */
-export async function slatePng(slate, { lines = true, wait = null, ...opts } = {}, callback, { pictures = slatePictures({ wait }), picked } = {}) {
+export async function slatePng(slate, options = {}, callback, { pictures, picked } = {}) {
+  // (taken apart here: with { wait, ...opts } among the parameters, Meteor's compiler lost the callback after it)
+  const { lines = true, wait = null, ...opts } = options
+  pictures ??= slatePictures({ wait })
   const engine = engineOf(slate)
   // Where no picture can be drawn here (no page: a test's stand-in engine, a worker), the engine's own.
   if (typeof document === 'undefined' || typeof engine?.svg !== 'function') return forExport(() => engine.png(opts, callback), { slate: engine, picked, lines })
