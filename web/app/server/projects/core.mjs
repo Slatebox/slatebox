@@ -876,38 +876,40 @@ export function createProjectsCore({
   }
 
   // A class's project whose owner does not teach the class (project-access.mjs ownsWithoutClass): only whether its link is
-  // open, never its address, which would open the project to them, nor who is in it.
+  // open and how many invitations nobody has used yet, never its address, which would open the project to them, nor who is in it.
   async function openLinkOf(drive) {
     const link = await projectAccess.findOne({ projectId: drive._id, kind: 'link', role: { $ne: 'none' } }, { projection: { role: 1 } })
     return link?.role || null
   }
+  const unusedInvites = (drive) => ({ projectId: drive._id, kind: 'user', userId: null })
   const linkOnlyView = (view) => ({ ...view, link: { role: view.link.role, url: null }, grants: [] })
-  // The project for a call about its sharing. linkOff: the call only looks, or only turns the link off.
+  // The project for a call about its sharing. linkOff: the call only looks ('look', while there is a link to see), or only turns
+  // the link off ('off', which is as good when it is off already: another tab was first).
   async function sharedBy(who, projectId, { linkOff }) {
     try {
       return { ...(await withRole(who, projectId, 'share')), linkOnly: false }
     } catch (error) {
       const drive = linkOff && error?.code !== undefined ? await access.driveOf(projectId) : null
-      if (drive && (await access.ownsWithoutClass(who.user, drive)) && (await openLinkOf(drive))) return { drive: await projects.findOne({ _id: drive._id }), linkOnly: true }
+      if (drive && (await access.ownsWithoutClass(who.user, drive)) && (linkOff === 'off' || (await openLinkOf(drive)))) return { drive: await projects.findOne({ _id: drive._id }), linkOnly: true }
       throw error
     }
   }
 
   async function getAccess(principal, projectId) {
     const who = await caller(principal)
-    const { drive, linkOnly } = await sharedBy(who, projectId, { linkOff: true })
+    const { drive, linkOnly } = await sharedBy(who, projectId, { linkOff: 'look' })
     const view = await accessView(drive)
     return linkOnly ? linkOnlyView(view) : view
   }
 
-  /** The class projects this person owns without teaching the class, whose link still lets people in: [{ projectId, name, role }]. */
+  /** The class projects this person owns without teaching the class, whose link still lets people in: [{ projectId, name, role, invites }]. */
   async function openLinks(principal) {
     const who = await caller(principal)
     if (!who.user?._id) return []
     const out = []
     for (const drive of await projects.find({ ownerId: who.user._id, parentId: null, 'roster.classId': { $exists: true } }).toArray()) {
       const role = (await access.ownsWithoutClass(who.user, drive)) ? await openLinkOf(drive) : null
-      if (role) out.push({ projectId: drive._id, name: drive.name, role })
+      if (role) out.push({ projectId: drive._id, name: drive.name, role, invites: await projectAccess.countDocuments(unusedInvites(drive)) })
     }
     return out.sort((a, b) => a.name.localeCompare(b.name)).slice(0, PROJECT_LIMITS.listMax)
   }
@@ -936,7 +938,7 @@ export function createProjectsCore({
   async function share(principal, projectId, input = {}) {
     const who = await caller(principal)
     registered(who)
-    const { drive, linkOnly } = await sharedBy(who, projectId, { linkOff: input.link === 'none' && Object.keys(input).every((key) => key === 'link' || input[key] === undefined) })
+    const { drive, linkOnly } = await sharedBy(who, projectId, { linkOff: input.link === 'none' && Object.keys(input).every((key) => key === 'link' || input[key] === undefined) ? 'off' : null })
     // the one sharing rule (sharing/sharing-refusal.mjs): a student account (Slatebox Classes) makes no links and
     // invites nobody; taking access away stays open. Last term's class is refused by withRole above.
     const refusal = input.link === 'none' || input.role === 'none' ? null
@@ -1019,6 +1021,8 @@ export function createProjectsCore({
     const narrowed = Boolean(prior) && (Boolean(removeId) || (atLeast(prior.role, row.role) && prior.role !== row.role) || prior.accessKey !== row.accessKey)
     await withTransaction(async (session) => {
       if (removeId) await projectAccess.deleteOne({ _id: removeId }, { session })
+      // they cannot see or take back an invitation, so the ones nobody has used end with the link
+      if (linkOnly) await projectAccess.deleteMany(unusedInvites(drive), { session })
       if (row) {
         const { _id, ...fields } = row
         await projectAccess.updateOne({ _id }, { $set: fields }, { upsert: true, session })
@@ -1146,13 +1150,15 @@ export function createProjectsCore({
     for (const invite of pending) {
       const id = accessIds.user(user._id, invite.projectId)
       const drive = await projects.findOne({ _id: invite.projectId }, { projection: { ownerId: 1 } })
-      if (drive && drive.ownerId !== user._id) {
-        const prior = await projectAccess.findOne({ _id: id })
+      await withTransaction(async (session) => {
+        // one canceled since it was read above gives nothing
+        const { deletedCount } = await projectAccess.deleteOne({ _id: invite._id }, { session })
+        if (!deletedCount || !drive || drive.ownerId === user._id) return
+        const prior = await projectAccess.findOne({ _id: id }, { session })
         const role = prior && atLeast(prior.role, invite.role) ? prior.role : invite.role
-        await projectAccess.updateOne({ _id: id }, { $set: { projectId: invite.projectId, kind: 'user', userId: user._id, orgId: null, role, accessKey: null, grantedBy: invite.grantedBy, granted: invite.granted } }, { upsert: true })
-        await projects.updateOne({ _id: invite.projectId }, { $inc: { sharingRevision: 1 } })
-      }
-      await projectAccess.deleteOne({ _id: invite._id })
+        await projectAccess.updateOne({ _id: id }, { $set: { projectId: invite.projectId, kind: 'user', userId: user._id, orgId: null, role, accessKey: null, grantedBy: invite.grantedBy, granted: invite.granted } }, { upsert: true, session })
+        await projects.updateOne({ _id: invite.projectId }, { $inc: { sharingRevision: 1 } }, { session })
+      })
     }
     return pending.length
   }

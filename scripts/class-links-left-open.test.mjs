@@ -54,7 +54,8 @@ test('the open link is named with what it lets people do; one press turns it off
   links = [{ projectId: 'p1', name: 'Algebra, period 2', role: 'editor' }]
   const page = await shown()
   assert.match(page.text(), /Anyone with the link can change “Algebra, period 2”/)
-  assert.match(page.text(), /its teacher left the team/)
+  assert.match(page.text(), /its teacher left the team\. It doesn't open for you, because you don't teach the class\./)
+  assert.doesNotMatch(page.text(), /invitation/)
   assert.equal(page.button().getAttribute('aria-label'), 'Turn off the link to “Algebra, period 2”')
   refuse = Object.assign(new Error('x'), { error: 'too-many', reason: 'Wait a moment and try again.' })
   await page.press()
@@ -66,4 +67,15 @@ test('the open link is named with what it lets people do; one press turns it off
   assert.equal(document.querySelector('[role="status"]').textContent, 'The link to “Algebra, period 2” is off.')
   assert.equal(page.button(), null)
   await page.end()
+})
+
+test('the invitations that end with the link are said by their number, before and after', async () => {
+  for (const [invites, before, after] of [[1, /This also cancels 1 invitation nobody has used\./, 'The link to “Algebra” is off, and 1 invitation is canceled.'], [2, /This also cancels 2 invitations nobody has used\./, 'The link to “Algebra” is off, and 2 invitations are canceled.']]) {
+    links = [{ projectId: 'p1', name: 'Algebra', role: 'viewer', invites }]
+    const page = await shown()
+    assert.match(page.text(), before)
+    await page.press()
+    assert.equal(document.querySelector('[role="status"]').textContent, after)
+    await page.end()
+  }
 })

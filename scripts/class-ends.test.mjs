@@ -660,7 +660,9 @@ test('the new owner of a class\'s project sees that its link is open and turns i
   await stores.users.updateOne({ _id: 'teacher' }, { $set: { teams: [], orgId: 'elsewhere' } })
   const { name } = await stores.projects.findOne({ _id: row.projectId })
 
-  assert.deepEqual(await core.openLinks(sam), [{ projectId: row.projectId, name, role: 'editor' }])
+  const invites = await stores.projectAccess.countDocuments({ projectId: row.projectId, kind: 'user', userId: null })
+  assert.ok(invites > 0, 'somebody was invited who has not come yet')
+  assert.deepEqual(await core.openLinks(sam), [{ projectId: row.projectId, name, role: 'editor', invites }], 'how many are invited, never who')
   const seen = await core.getAccess(sam, row.projectId)
   assert.deepEqual([seen.link, seen.grants], [{ role: 'editor', url: null }, []], 'neither its address nor who is in it')
   // let in by name as a reader, they still have no say in its sharing but this
@@ -684,10 +686,25 @@ test('the new owner of a class\'s project sees that its link is open and turns i
   assert.deepEqual([after.link, after.grants], [{ role: 'none', url: null }, []])
   assert.equal((await stores.projects.findOne({ _id: row.projectId })).sharingRevision, before + 1, 'open pages ask again')
   assert.equal(await w.access.roleFor(null, row.projectId, { linkKey }), null)
-  assert.equal(await stores.projectAccess.countDocuments({ projectId: row.projectId, email: 'kim@example.test' }), 1, 'an invitation by name stays')
+  // the invitations nobody has used end with it: whoever comes a week later gets nothing
+  assert.equal(await stores.projectAccess.countDocuments({ projectId: row.projectId, kind: 'user', userId: null }), 0)
+  await stores.users.insertOne({ _id: 'kim', emails: [{ address: 'kim@example.test', verified: true }] })
+  assert.equal(await core.claimInvites(await stores.users.findOne({ _id: 'kim' })), 0)
+  assert.equal(await w.access.roleFor(await stores.users.findOne({ _id: 'kim' }), row.projectId), null)
+  // nor does one who was signing in at that very moment, with the invitation read already
+  const { find } = stores.projectAccess
+  stores.projectAccess.find = () => ({ toArray: async () => [{ _id: 'invite_gone', projectId: row.projectId, kind: 'user', userId: null, email: 'kim@example.test', role: 'editor' }] })
+  await core.claimInvites(await stores.users.findOne({ _id: 'kim' }))
+  stores.projectAccess.find = find
+  assert.equal(await w.access.roleFor(await stores.users.findOne({ _id: 'kim' }), row.projectId), null)
   assert.deepEqual(await core.openLinks(sam), [])
   assert.equal(await w.access.roleFor({ _id: 'sam' }, row.projectId), null)
   await assert.rejects(core.getAccess(sam, row.projectId), none, 'nothing is left to say')
+  // pressed again in another tab: it is off, which is what they asked for
+  const again = await core.share(sam, row.projectId, { link: 'none' })
+  assert.deepEqual([again.link, again.grants], [{ role: 'none', url: null }, []])
+  for (const input of [{ link: 'viewer' }, { email: 'kim@example.test', role: 'none' }]) await assert.rejects(core.share(sam, row.projectId, input), none, JSON.stringify(input))
+  for (const id of ['colleague', 'maya', 'nobody']) await assert.rejects(core.share({ kind: 'person', userId: id }, row.projectId, { link: 'none' }), undefined, id)
 })
 
 test('the live rooms on a class\'s slates end with it, before any of its slates leaves it', async () => {

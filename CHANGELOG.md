@@ -26,8 +26,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Fixed
 
-- **When a teacher leaves your team, you can turn off the link to their class's project.** The project goes to the team's owner, and Projects
-  tells them when anyone with the link can still get in.
+- **Whoever takes over a class can turn off its shared link.**
 - **A presentation keeps the steps you changed.** A step you deleted, moved, reworded or timed yourself stays that way when the presentation
   is opened and published again, and so does a copy from the library. Keeping one of Slatebox's suggestions changes only what it names.
 - **The presenter's settings show only switches that do something.** "Show Scene Boundaries" and "Show narratives in scenes" are gone where
