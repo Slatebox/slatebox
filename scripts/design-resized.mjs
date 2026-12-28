@@ -42,12 +42,20 @@ export function resized({ nodes, pages }, page, size) {
   return { nodes: now, page: readPages(now).find(({ id }) => id === out.pages[0]) }
 }
 
+/** Whether two drawings touch as they are drawn: the boxes of two round ones may lie over each other at a corner where neither paints. */
+const painted = (a, b, by) => {
+  if (kindOf(a) !== 'drawing' || kindOf(b) !== 'drawing') return true
+  const [p, q] = [boxOf(a), boxOf(b)], [one, two] = [[a, p], [b, q]].map(([o, box]) => gridOf({ svg: o.svgContent, fit: o.artwork?.fit, align: o.artwork?.align }, box))
+  if (!one || !two) return true
+  const on = (x, y) => { const c = Math.floor(((x - q.x) / q.width) * two.n), r = Math.floor(((y - q.y) / q.height) * two.n); return c >= 0 && r >= 0 && c < two.n && r < two.n && two.at[r * two.n + c] !== null }
+  return one.at.some((paint, i) => paint !== null && [[0, 0], [by, 0], [-by, 0], [0, by], [0, -by]].some(([dx, dy]) => on(p.x + (((i % one.n) + 0.5) / one.n) * p.width + dx, p.y + ((Math.floor(i / one.n) + 0.5) / one.n) * p.height + dy)))
+}
 const touch = (a, b, by) => Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x) > -by && Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y) > -by
 /** What stood on or against another shape and has come loose from it, and words nearer to the edge than a page's quiet edge. */
 export function placeFaults(was, now, faults = []) {
   const twin = new Map(was.parts.map((o, i) => [o.id, now.parts.filter(({ partName }) => partName !== 'Panel')[i]])), short = Math.min(now.box.width, now.box.height), scale = short / Math.min(was.box.width, was.box.height)
   const shapes = was.parts.filter((o) => ['drawing', 'note', 'photo'].includes(kindOf(o)))
-  for (const [i, a] of shapes.entries()) for (const b of shapes.slice(i + 1)) if (touch(boxOf(a), boxOf(b), 0.5) && !touch(boxOf(twin.get(a.id)), boxOf(twin.get(b.id)), 1 + scale)) faults.push(`${a.partName} came loose from ${b.partName}`)
+  for (const [i, a] of shapes.entries()) for (const b of shapes.slice(i + 1)) if (touch(boxOf(a), boxOf(b), 0.5) && painted(a, b, Math.min(was.box.width, was.box.height) * 0.008) && !touch(boxOf(twin.get(a.id)), boxOf(twin.get(b.id)), 1 + scale)) faults.push(`${a.partName} came loose from ${b.partName}`)
   // a drawing that was cut by the edge of its page, and now ends in a straight line somewhere inside it (one that grows faint there does not)
   const soft = (o, side) => String(o.svgContent ?? '').includes(`<mask id="soft-${side}-`)
   const panel = now.parts.find(({ partName }) => partName === 'Panel'), on = panel ? boxOf(panel) : now.box, half = short * 0.015

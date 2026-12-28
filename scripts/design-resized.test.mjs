@@ -6,7 +6,7 @@ import { loadContent } from 'slateboxjs/design'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { act } from '../web/app/imports/api/common/design/act.mjs'
 import { gridOf, isPlain, stretchedTo } from '../web/app/imports/api/common/design/paint-grid.mjs'
-import { boxOf, readPages } from '../web/app/imports/api/common/design/pages.mjs'
+import { boxOf, kindOf, readPages } from '../web/app/imports/api/common/design/pages.mjs'
 import { inkOf } from '../web/app/imports/api/common/design/room.mjs'
 import { SIZES, pageChange } from '../web/app/imports/api/common/design/sizes.mjs'
 import { starterNames } from '../web/app/imports/api/common/make/starters.mjs'
@@ -187,4 +187,33 @@ test('words on a plate stay well inside its rim in every size, and on a small ca
       assert.equal(worded(page).length, worded(one.pages[0]).length, `${size.id}: every line is on it`)
     }
   }
+})
+
+test('a wide size made from a square or tall page is filled: no group in the middle of nothing, and no line lost that another start of the design keeps', async () => {
+  const lines = (page) => page.parts.filter((o) => String(o.text ?? '').trim())
+  const inkFor = (o) => { const b = boxOf(o); if (kindOf(o) === 'words') return inkOf(o); const grid = kindOf(o) === 'drawing' && gridOf({ svg: o.svgContent, fit: o.artwork?.fit, align: o.artwork?.align }, b); return grid ? { x: b.x + grid.ink.x * b.width, y: b.y + grid.ink.y * b.height, width: grid.ink.width * b.width, height: grid.ink.height * b.height } : b }
+  const found = [], kept = new Map()
+  for (const [kind, name] of [['story', 'quiet-frame'], ['card', 'quiet-frame'], ['flyer', 'quiet-frame'], ['post', 'long-lunch'], ['story', 'long-lunch'], ['post', 'first-bowls'], ['story', 'first-bowls'], ['menu', 'big-words'], ['menu', 'paper-shapes'], ['invitation', 'evening']]) for (const text of SAID[kind].slice(0, 2)) {
+    const one = await designOn(kind, name, text), was = one.pages[0]
+    for (const size of SIZES) {
+      const { page } = resized(one, was, size)
+      if (!page || page.box.width < page.box.height * 1.2) continue
+      for (const o of lines(was)) { const key = `${name} ${size.id} ${o.text}`; kept.set(key, [...(kept.get(key) ?? []), lines(page).some(({ partName }) => partName === o.partName)]) }
+      const inks = page.parts.map((o) => [o, inkFor(o)]).filter(([, ink]) => ink.width < page.box.width * 0.93), bands = page.parts.filter((o) => kindOf(o) !== 'words' && inkFor(o).width >= page.box.width * 0.93 && inkFor(o).height < page.box.height * 0.6)
+      const left = Math.min(...inks.map(([, ink]) => ink.x)) - page.box.x, right = page.box.x + page.box.width - Math.max(...inks.map(([, ink]) => ink.x + ink.width)), high = Math.max(...inks.map(([, ink]) => ink.y + ink.height)) - Math.min(...inks.map(([, ink]) => ink.y))
+      // (over an awning, or under a band of shapes, the height is what that leaves)
+      const room = page.box.height - bands.reduce((sum, o) => sum + Math.max(0, Math.min(inkFor(o).y + inkFor(o).height, page.box.y + page.box.height) - Math.max(inkFor(o).y, page.box.y)), 0)
+      if (Math.min(left, right) > page.box.width / 3 && high < room * 0.6) found.push(`${kind} ${name} on ${size.id}: ${(high / room).toFixed(2)} of the height, a third empty on both sides`)
+    }
+  }
+  for (const [key, all] of kept) if (all.includes(true) && all.includes(false)) found.push(`${key} is left out from one start and kept from another`)
+  assert.deepEqual(found, [])
+})
+test('short lines of a headline join evenly, and stand clear of the line of a frame', async () => {
+  const one = await designOn('invitation', 'quiet-frame', SAID.invitation[1]), { page } = resized(one, one.pages[0], SIZES.find(({ id }) => id === 'business-card-us'))
+  const head = page.parts.reduce((most, o) => (Number(o.fontSize) > Number(most.fontSize ?? 0) && String(o.text ?? '').trim() ? o : most), {}), ink = inkOf(head)
+  assert.ok(ink.x - page.box.x > page.box.height * 0.15 && page.box.x + page.box.width - ink.x - ink.width > page.box.height * 0.15)
+  const post = await designOn('post', 'paper-shapes', SAID.post[1]), { page: card } = resized(post, post.pages[0], SIZES.find(({ id }) => id === 'postcard'))
+  const long = card.parts.find(({ text }) => /We open/.test(text ?? '')).text.split('\n').map((line) => line.length)
+  assert.ok(long.length === 5 || long.slice(0, -1).every((n) => n >= Math.max(...long) * 0.6), long.join())
 })

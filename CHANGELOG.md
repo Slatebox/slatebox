@@ -30,7 +30,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Wide pages and small cards look designed.** A design made as a LinkedIn picture, a banner, a postcard or a business card stands on one
   ground, without a box in a second shade beside the words. A picture keeps the side it ran off, a headline inside a drawing stays inside
   it, and one over an awning uses the whole width. Words on a plate stay
-  well inside its rim, with the plate as high as the card. On paper no letters are smaller than 6 points: when a small card has no room for a line, it is left out and the reply names it.
+  well inside its rim, with the plate as high as the card, and words
+  alone fill the height, short headline lines joined. On paper no letters are smaller than 6 points: when a small card has no room for a line, it is left out and the reply names it.
 
 ### Changed
 
