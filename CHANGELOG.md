@@ -20,28 +20,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-## [2.85.1] - 2026-12-28
+### Changed
 
-### Highlights
-
-#### Security
-
-- Security fixes: update as soon as you can.
-
-### Fixed
-
-- **server:** upgrade requests go to the listener they belong to ([28a3f2c7](https://github.com/Slatebox/slatebox/commit/28a3f2c796ead6a5e6b8570e1b2a899527009546))
-
-## [2.85.0] - 2026-12-28
-
-### Highlights
-
-#### Changed
-
-- **Glass, metal, glossy and glowing notes show in 3D right away.** A surface you choose under **Surface** changes the note in 3D as soon
-  as you choose it, on a computer and on a phone. Before, it showed only when you presented. You see through glass, and its words stay
-  readable, also when you present. GLB and USDZ files keep the surface; files to print or cut are the same as before. The list under
-  **Shape** now says which shapes show only when presenting, and on a phone the note you choose moves up from under its card.
 - **A deleted student's certificates are deleted too.** When a school deletes a student's account, the course certificates and badges the
   student earned go with it. The certificate's check link then says only that it no longer exists, and anyone who checks a downloaded badge
   is told that it was revoked. Certificates of accounts deleted before this release stay. The student privacy page and the draft school
@@ -56,10 +36,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **Before a student is deleted, Slatebox says that their slates go for everyone,** also the notes classmates added, and how many there are.
 - **self-host:** once no company directory is connected any more, an administrator can turn an account on again in Admin.
 
-#### Fixed
+### Fixed
 
-- **A design with several pages keeps a clean slate name when you change a name on it.** Changing "Wren" to "Wren & Otis" in Ask Slatebox
-  put the new words into the slate's name once for every page. Now they go in once, and Undo takes them out again.
 - **A shared quiz can be taken.** Somebody who opens its link reads the questions, turns them, and answers after one press, without an
   account. Before, the page showed a server's message instead. On a class's slate it says "Sign in to answer."
 - **Presenting a quiz shows its questions,** one step each, with its own answers under it, also in a published presentation and in a PDF or
@@ -98,6 +76,22 @@ shipped early. The next release is 2.0.0, which is above both lines.
   it. They are white now, like the slate.
 - **In a quiz, two answers with the same words count the same.** When a question had two cards that read alike and belong in different
   columns, it could be graded wrong although each column had the right card.
+
+## [2.85.0] - 2026-12-28
+
+### Highlights
+
+#### Changed
+
+- **Glass, metal, glossy and glowing notes show in 3D right away.** A surface you choose under **Surface** changes the note in 3D as soon
+  as you choose it, on a computer and on a phone. Before, it showed only when you presented. You see through glass, and its words stay
+  readable, also when you present. GLB and USDZ files keep the surface; files to print or cut are the same as before. The list under
+  **Shape** now says which shapes show only when presenting, and on a phone the note you choose moves up from under its card.
+
+#### Fixed
+
+- **A design with several pages keeps a clean slate name when you change a name on it.** Changing "Wren" to "Wren & Otis" in Ask Slatebox
+  put the new words into the slate's name once for every page. Now they go in once, and Undo takes them out again.
 
 ### Fixed
 
