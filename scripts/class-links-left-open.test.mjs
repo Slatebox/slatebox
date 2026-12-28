@@ -79,3 +79,17 @@ test('the invitations that end with the link are said by their number, before an
     await page.end()
   }
 })
+
+test('with the link off and invitations left, the notice is about them', async () => {
+  for (const [invites, before, after] of [[1, '1 invitation to “Algebra” hasn\'t been used', 'The invitation to “Algebra” is canceled.'], [2, '2 invitations to “Algebra” haven\'t been used', 'The 2 invitations to “Algebra” are canceled.']]) {
+    links = [{ projectId: 'p1', name: 'Algebra', role: null, invites }]
+    const page = await shown()
+    assert.ok(page.text().includes(before), page.text())
+    assert.doesNotMatch(page.text(), /link/i)
+    assert.equal(page.button().textContent, invites === 1 ? 'Cancel it' : 'Cancel them')
+    await page.press()
+    assert.deepEqual(calls.filter(([name]) => name === 'projects.share').at(-1)[1], { projectId: 'p1', link: 'none' })
+    assert.equal(document.querySelector('[role="status"]').textContent, after)
+    await page.end()
+  }
+})

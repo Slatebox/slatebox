@@ -1,5 +1,5 @@
 // On Projects: a class's project that came to this person without the class (its teacher left the team) does not open for
-// them, yet anyone with its link still gets in. They can turn that link off here (server/projects/core.mjs openLinks).
+// them, yet anyone with its link, or with an invitation nobody has used, still gets in. They can end both here (server/projects/core.mjs openLinks).
 import React, { useEffect, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -18,7 +18,7 @@ export function OpenLinkRow({ link, busy = false, off = false, error = '', onOff
         {!off && <Typography variant="body2" color="text.secondary">{words.why}</Typography>}
         {error && <Typography variant="body2" color="error" role="alert">{error}</Typography>}
       </Box>
-      {!off && <Button variant="outlined" disabled={busy} onClick={onOff} aria-label={words.button}>Turn off link</Button>}
+      {!off && <Button variant="outlined" disabled={busy} onClick={onOff} aria-label={words.button}>{words.press}</Button>}
     </Box>
   )
 }

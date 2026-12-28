@@ -700,6 +700,21 @@ test('the new owner of a class\'s project sees that its link is open and turns i
   assert.deepEqual(await core.openLinks(sam), [])
   assert.equal(await w.access.roleFor({ _id: 'sam' }, row.projectId), null)
   await assert.rejects(core.getAccess(sam, row.projectId), none, 'nothing is left to say')
+  // whichever is open, the link, an invitation or both, they learn of it, and one press closes it
+  const linkRow = { _id: `link_${row.projectId}`, projectId: row.projectId, kind: 'link', role: 'viewer', accessKey: 'k'.repeat(24) }
+  const inviteRow = (id) => ({ _id: `invite_${id}_${row.projectId}`, projectId: row.projectId, kind: 'user', userId: null, email: `${id}@example.test`, role: 'editor' })
+  for (const [state, rows, role, count] of [['the link only', [linkRow], 'viewer', 0], ['invitations only', [inviteRow('kim'), inviteRow('lee')], null, 2], ['both', [linkRow, inviteRow('kim')], 'viewer', 1]]) {
+    await stores.projectAccess.deleteMany({ projectId: row.projectId, kind: 'link' })
+    for (const one of rows) await stores.projectAccess.insertOne({ ...one })
+    assert.deepEqual(await core.openLinks(sam), [{ projectId: row.projectId, name, role, invites: count }], state)
+    const look = await core.getAccess(sam, row.projectId)
+    assert.deepEqual([look.link.url, look.grants], [null, []], state)
+    for (const id of ['colleague', 'nobody']) assert.deepEqual(await core.openLinks({ kind: 'person', userId: id }).catch(() => []), [], `${state}: ${id}`)
+    await core.share(sam, row.projectId, { link: 'none' })
+    assert.deepEqual(await core.openLinks(sam), [], `${state}: closed`)
+    assert.equal(await stores.projectAccess.countDocuments({ projectId: row.projectId, kind: 'user', userId: null }), 0, state)
+    assert.equal(await w.access.roleFor(null, row.projectId, { linkKey: linkRow.accessKey }), null, state)
+  }
   // pressed again in another tab: it is off, which is what they asked for
   const again = await core.share(sam, row.projectId, { link: 'none' })
   assert.deepEqual([again.link, again.grants], [{ role: 'none', url: null }, []])

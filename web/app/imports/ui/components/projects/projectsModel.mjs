@@ -300,15 +300,27 @@ export function newSlatePath(projectId) {
 }
 
 /** A refusal from a projects.* action, in words to show (the action's own reason when it gave one). */
-/** What Projects says of a class's project that came to this person without the class, while its link is open ({ name, role, invites }). */
+/**
+ * What Projects says of a class's project that came to this person without the class, while somebody can still get in by its
+ * link (role) or by an invitation nobody has used ({ name, role, invites }).
+ */
 export function openLinkWords({ name, role, invites = 0 }) {
+  const one = invites === 1
+  const came = 'This class project came to you when its teacher left the team. It doesn\'t open for you, because you don\'t teach the class.'
+  if (!role) return {
+    open: `${invites} ${one ? 'invitation' : 'invitations'} to “${name}” ${one ? 'hasn\'t' : 'haven\'t'} been used`,
+    why: came,
+    press: one ? 'Cancel it' : 'Cancel them',
+    button: `Cancel the unused ${one ? 'invitation' : 'invitations'} to “${name}”`,
+    off: one ? `The invitation to “${name}” is canceled.` : `The ${invites} invitations to “${name}” are canceled.`,
+  }
   const can = { viewer: 'open', commenter: 'comment on', editor: 'change' }[role] || 'open'
   return {
     open: `Anyone with the link can ${can} “${name}”`,
-    why: 'This class project came to you when its teacher left the team. It doesn\'t open for you, because you don\'t teach the class. You can turn its link off.'
-      + (invites ? ` This also cancels ${invites} ${invites === 1 ? 'invitation' : 'invitations'} nobody has used.` : ''),
+    why: `${came} You can turn its link off.${invites ? ` This also cancels ${invites} ${one ? 'invitation' : 'invitations'} nobody has used.` : ''}`,
+    press: 'Turn off link',
     button: `Turn off the link to “${name}”`,
-    off: `The link to “${name}” is off${invites ? `, and ${invites} ${invites === 1 ? 'invitation is' : 'invitations are'} canceled` : ''}.`,
+    off: `The link to “${name}” is off${invites ? `, and ${invites} ${one ? 'invitation is' : 'invitations are'} canceled` : ''}.`,
   }
 }
 

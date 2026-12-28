@@ -881,16 +881,18 @@ export function createProjectsCore({
     const link = await projectAccess.findOne({ projectId: drive._id, kind: 'link', role: { $ne: 'none' } }, { projection: { role: 1 } })
     return link?.role || null
   }
+  const waysIn = async (drive) => ({ role: await openLinkOf(drive), invites: await projectAccess.countDocuments(unusedInvites(drive)) })
+  const someWayIn = ({ role, invites }) => Boolean(role) || invites > 0
   const unusedInvites = (drive) => ({ projectId: drive._id, kind: 'user', userId: null })
   const linkOnlyView = (view) => ({ ...view, link: { role: view.link.role, url: null }, grants: [] })
-  // The project for a call about its sharing. linkOff: the call only looks ('look', while there is a link to see), or only turns
+  // The project for a call about its sharing. linkOff: the call only looks ('look', while there is a way in to see), or only turns
   // the link off ('off', which is as good when it is off already: another tab was first).
   async function sharedBy(who, projectId, { linkOff }) {
     try {
       return { ...(await withRole(who, projectId, 'share')), linkOnly: false }
     } catch (error) {
       const drive = linkOff && error?.code !== undefined ? await access.driveOf(projectId) : null
-      if (drive && (await access.ownsWithoutClass(who.user, drive)) && (linkOff === 'off' || (await openLinkOf(drive)))) return { drive: await projects.findOne({ _id: drive._id }), linkOnly: true }
+      if (drive && (await access.ownsWithoutClass(who.user, drive)) && (linkOff === 'off' || someWayIn(await waysIn(drive)))) return { drive: await projects.findOne({ _id: drive._id }), linkOnly: true }
       throw error
     }
   }
@@ -902,14 +904,14 @@ export function createProjectsCore({
     return linkOnly ? linkOnlyView(view) : view
   }
 
-  /** The class projects this person owns without teaching the class, whose link still lets people in: [{ projectId, name, role, invites }]. */
+  /** The class projects this person owns without teaching the class, that somebody can still get into by its link (role) or an unused invitation: [{ projectId, name, role, invites }]. */
   async function openLinks(principal) {
     const who = await caller(principal)
     if (!who.user?._id) return []
     const out = []
     for (const drive of await projects.find({ ownerId: who.user._id, parentId: null, 'roster.classId': { $exists: true } }).toArray()) {
-      const role = (await access.ownsWithoutClass(who.user, drive)) ? await openLinkOf(drive) : null
-      if (role) out.push({ projectId: drive._id, name: drive.name, role, invites: await projectAccess.countDocuments(unusedInvites(drive)) })
+      const ways = (await access.ownsWithoutClass(who.user, drive)) ? await waysIn(drive) : null
+      if (ways && someWayIn(ways)) out.push({ projectId: drive._id, name: drive.name, ...ways })
     }
     return out.sort((a, b) => a.name.localeCompare(b.name)).slice(0, PROJECT_LIMITS.listMax)
   }
