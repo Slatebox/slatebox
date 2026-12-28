@@ -5,6 +5,8 @@
 import { goesWithEndedClass, ofEndedClass } from '../sharing/ended-class-meteor'
 import { keepClassMark, keepClassMarksIn } from '../classroom/outside-search-meteor.js'
 import { Meteor } from 'meteor/meteor'
+import { check, Match } from 'meteor/check'
+import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import { Accounts } from 'meteor/accounts-base'
 import { MongoInternals } from 'meteor/mongo'
 import { Random } from 'meteor/random'
@@ -26,6 +28,7 @@ import { SLATE_CHANGES_PUBLICATION, WATCHED_SLATE_FIELDS, createSlateChangesPubl
 import { PROJECT_ROLE_PUBLICATION } from '../../imports/api/common/projectSlateChanges.mjs'
 import { createLiveRolePublisher } from './live-role.mjs'
 import { projectsHost } from './host.mjs'
+import { verificationMailAvailable } from '../instance/meteor'
 import { singleton } from '../singleton'
 import { keepProjectList } from '../link-protection/live-recheck-meteor'
 
@@ -61,6 +64,7 @@ export const projectsCore = createProjectsCore({
   now: () => new Date(),
   appOrigin,
   teamName: async (orgId) => (await Organizations.findOneAsync({ _id: orgId }, { fields: { name: 1 } }))?.name || '',
+  confirmsAddresses: () => verificationMailAvailable(),
 })
 
 projectsHost.bind(projectsCore)
@@ -178,4 +182,11 @@ Meteor.methods({
     if (!this.userId) return []
     return projectsCore.openLinks({ kind: 'person', userId: this.userId })
   },
+  // A project ({ projectId }) or a slate of one ({ shareId }) did not open for the caller: { address } when it opens once they
+  // confirm theirs, else null (core.mjs waitsFor). Only ever about the caller.
+  async 'projects.waitsFor'(what) {
+    check(what, Match.OneOf({ projectId: String }, { shareId: String }))
+    return this.userId ? projectsCore.waitsFor(this.userId, what) : null
+  },
 })
+DDPRateLimiter.addRule({ type: 'method', name: 'projects.waitsFor', connectionId: () => true }, 30, 60000)

@@ -150,6 +150,14 @@ test('several teams per person: a self-hosted server refuses an account its dire
   assert.deepEqual(await inviteOne(account({ orgId: 'other', teams: [{ orgId: 'other' }, { orgId: 'third', disabled: true }] }), true, true), { sent: 1, asked: [['crew', 'cleo']], wrote: [] })
 })
 
+test('an invitation to an existing account carries the address that was typed', async () => {
+  const asked = []
+  const user = account({ emails: [{ address: 'first@local.invalid', verified: true }, { address: 'second@local.invalid', verified: false }] })
+  const io = { multi: true, error: (code, message) => Object.assign(new Error(message), { code }), mailAvailable: () => true, byEmail: async () => user, inviteExisting: async (...args) => { asked.push([args[0], args[1]._id, args[2]]); return true } }
+  await deliverTeamInvitations({ org, invites: [{ ...first, email: 'Second@Local.invalid' }], io })
+  assert.deepEqual(asked, [['crew', 'cleo', 'second@local.invalid']])
+})
+
 test('the method itself: Slatebox Cloud answers a turned-off address exactly as any other refused one; a self-hosted server says why', async () => {
   const { meteor } = await import('./meteor-stubs.mjs')
   const instance = await import('../web/app/server/instance/meteor.js')

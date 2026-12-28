@@ -37,6 +37,7 @@ import { useTheme } from '@mui/material/styles'
 import { useAtomValue } from 'jotai'
 import DisplaySlates from '../components/DisplaySlates'
 import EmptyState from '../components/EmptyState'
+import VerifyEmailPanel from '../components/teams/VerifyEmailPanel'
 import AppPage from '../common/AppPage'
 import EnterpriseSlot from '../common/EnterpriseSlot'
 import usePhoneView from '../common/usePhoneView'
@@ -95,6 +96,9 @@ export default function Project() {
   const [answer, setAnswer] = useState(null)
   const [failed, setFailed] = useState('')
   const [tries, setTries] = useState(0)
+  // it opens once their address is confirmed (projects.waitsFor): { address }. confirmed: then it is asked for again
+  const [waits, setWaits] = useState(null)
+  const confirmed = useTracker(() => Meteor.user()?.emails?.[0]?.verified === true, [])
   const asked = params.get('tab')
   const [chosenTab, setTab] = useState(['recipes', 'course', 'files', 'slates'].includes(asked) ? asked : null)
   // The Recipes tab exists only where enterprise code fills it: anywhere else the page is its slates.
@@ -146,9 +150,19 @@ export default function Project() {
       if (!live) return
       setAnswer(a)
       setView((had) => had || mergeView(a.view, window.location.search))
-    }, (e) => { if (live) { setAnswer(null); setFailed(projectErrorWords(e)) } })
+      setWaits(null)
+    }, async (e) => {
+      const waiting = (e?.error || e?.code) === 'not_found' && !linkKey ? await Meteor.callAsync('projects.waitsFor', { projectId: folderId || projectId }).catch(() => null) : null
+      if (live) { setAnswer(null); setWaits(waiting); setFailed(projectErrorWords(e)) }
+    })
     return () => { live = false }
   }, [projectId, folderId, linkKey, version, tries])
+  // confirmed here or in another tab: the share is theirs a moment later
+  useEffect(() => {
+    if (!waits || !confirmed) return undefined
+    const timer = setTimeout(() => setTries((n) => n + 1), ASK_AGAIN_MS)
+    return () => clearTimeout(timer)
+  }, [waits, confirmed])
   // Their role changed while the page is open (someone shared it with them otherwise, or no longer): the project is asked
   // for again, so the page offers what they may do now.
   const liveRole = useProjectLiveRole(folderId || projectId, linkKey)
@@ -282,6 +296,9 @@ export default function Project() {
 
   const folderLabel = useMemo(() => (drive ? (id) => folderPath(drive, folders, id) : null), [drive, folders])
 
+  if (failed && waits) {
+    return <AppPage title="Confirm your address"><VerifyEmailPanel lead={`Confirm ${waits.address} to open this project.`} back={`/projects/${projectId}${folderId ? `/${folderId}` : ''}${chosenTab ? `?tab=${chosenTab}` : ''}`} /></AppPage>
+  }
   if (failed) {
     return <AppPage><EmptyState variant="lost" title="This project isn’t here" body={failed} action={{ label: 'Open Projects', to: '/projects' }} /></AppPage>
   }

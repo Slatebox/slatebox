@@ -8,6 +8,7 @@ import { Random } from 'meteor/random'
 import { Organizations, Permissions, SlateApiTokens } from '../../imports/api/common/models'
 import { membersChanged } from '../methods/business'
 import { audit } from '../audit/recorder.mjs'
+import { verificationMailAvailable } from '../instance/meteor'
 import { createTeamsCore } from './teams-core.mjs'
 import { whileItStands } from './deleting-mark.mjs'
 import { createRemovals } from './removals.mjs'
@@ -129,6 +130,7 @@ const coreNow = () => core || (core = createTeamsCore({
   },
   io: {
     multi: multiTeam,
+    confirmsAddresses: verificationMailAvailable,
     switchRefusal: (user, orgId, context) => switchRefusal(user, orgId, context),
     audit: (entry) => audit.record(entry),
     logged: inLogSince,
@@ -163,10 +165,10 @@ export async function hasOpenInvitation(orgId, userId) {
 
 /**
  * An account already in a team joins orgId as a second team through its single sign-on, when the team
- * invited it: the invitation is accepted, the current team stays.
+ * invited it: the invitation is accepted, the current team stays. vouched: the address its single sign-on answered for.
  */
-export async function joinInvitedTeam(userId, orgId) {
+export async function joinInvitedTeam(userId, orgId, vouched) {
   const open = await teamInvitations().findOne({ orgId, userId, status: 'pending', expiresAt: { $gt: new Date() } }, { projection: { _id: 1 } })
   // the invitation is what admits the account: none open (expired meanwhile), no join
-  return open ? teamsCore.accept(userId, open._id) : null
+  return open ? teamsCore.accept(userId, open._id, { vouched }) : null
 }

@@ -202,10 +202,10 @@ course version. The achievement type is always `CertificateOfCompletion`, never 
 
 ## Assigning a course and the learners report
 
-A manager asks a person (by email address or account), their own team, or an address with no account yet to take the
+A manager asks a person (by email address or account), their own team, or an address nobody confirmed yet to take the
 course, with a due date and, if wanted, their own `recertMonths`. Anyone who cannot open the project is let in as a
-viewer through the project's Share, so its limits and activity log entries apply. An address with no account gets a
-project invitation; when they sign in with that address verified, the invitation becomes their access and the
+viewer through the project's Share, so its limits and activity log entries apply. An address nobody confirmed gets a
+project invitation; when they sign in with that address confirmed, the invitation becomes their access and the
 assignment becomes theirs. A role someone already has is never lowered.
 
 Assigned by email address, the address gets one plain invite through the server's mail: the course's name, who

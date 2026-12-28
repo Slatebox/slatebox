@@ -299,7 +299,9 @@ import { noteIdsKey } from '../common/noteIdsKey.mjs'
 import { markPageDrawn } from '../../api/client/page-drawn.mjs'
 import useBoardLoaded from './useBoardLoaded.mjs'
 import { slicedImport } from '../../api/client/sliced-import-meteor'
-import { formerTeamMessage, noAccessFor, withUnposted } from '../../api/common/no-access.mjs'
+import { confirmToOpen, formerTeamMessage, noAccessFor, withUnposted } from '../../api/common/no-access.mjs'
+import { rememberLoginReturn } from '../../api/common/login-return.mjs'
+import { VERIFY_WORDS } from '../components/teams/team-verify.mjs'
 import { draftsOn } from '../components/comment-drafts.mjs'
 import { leavesOnce } from './leaves-once.mjs'
 import { agentMadeFor } from '../../api/common/agent-made.mjs'
@@ -1681,16 +1683,24 @@ export default function Canvas() {
     history(told.place)
     if (told.action === 'OK' && await keptHere) return // (tellUnsavedGone)
     // a slate of a team they were in: the server says so to them only; no answer in a moment, and the usual words stand
+    let waits = null
     if (told.action === 'OK') {
-      const teamName = await Promise.race([Meteor.callAsync('teams.formerOf', id).catch(() => null), new Promise((done) => { setTimeout(done, 3000, null) })])
-      if (teamName) told.message = formerTeamMessage(teamName)
+      const inTime = (asked) => Promise.race([asked.catch(() => null), new Promise((done) => { setTimeout(done, 3000, null) })])
+      const [teamName, waiting] = await Promise.all([inTime(Meteor.callAsync('teams.formerOf', id)), inTime(Meteor.callAsync('projects.waitsFor', { shareId: id }))])
+      waits = waiting
+      if (waits) Object.assign(told, confirmToOpen(waits.address))
+      else if (teamName) told.message = formerTeamMessage(teamName)
     }
-    await confirmService.show({
+    const pressed = await confirmService.show({
       theme,
       title: told.title,
       message: withUnposted(told.message, unposted),
-      actionItems: [{ label: told.action, return: true }],
+      actionItems: [...(waits ? [{ label: 'Not now', return: false }] : []), { label: told.action, return: true }],
     })
+    if (!waits || pressed !== true) return
+    const sent = await Meteor.callAsync(CONSTANTS.methods.users.sendVerification).catch((error) => ({ why: error?.reason }))
+    if (sent?.sent) rememberLoginReturn(globalThis.localStorage, `/canvas/${id}`, Date.now(), waits.address)
+    setGlobalMessage({ visible: true, severity: sent?.sent ? 'success' : 'error', autoHide: 12000, text: sent?.sent ? `Sent. Open the link in the email to ${waits.address}.` : sent?.why || VERIFY_WORDS.noMail })
   }
 
   // the last slate's answer does not stand for the next one

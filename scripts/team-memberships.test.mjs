@@ -166,7 +166,7 @@ test('a token acts for the team it was made in, only while that is the current t
 
 // ---- the core: mine, switch, invitations, leave ----
 
-function world({ multi = true, switchRefusal = null } = {}) {
+function world({ multi = true, switchRefusal = null, confirms = false } = {}) {
   const users = memoryCollection('users')
   const organizations = memoryCollection('organizations')
   const invitations = memoryCollection('invitations')
@@ -190,6 +190,7 @@ function world({ multi = true, switchRefusal = null } = {}) {
     stores: { users, organizations, invitations, apiTokens, permissions },
     io: {
       multi: () => multi,
+      confirmsAddresses: () => confirms,
       switchRefusal: async (user, orgId, context) => (switchRefusal ? switchRefusal(user, orgId, context) : null),
       audit: async (entry) => { log.audit.push(entry) },
       membersChanged: async (orgId) => { log.seats.push(orgId) },
@@ -313,6 +314,78 @@ for (const multi of [false, true]) {
   })
 }
 
+test('an invitation and the address it was sent to: Join, and the list', async () => {
+  const { core, users, invitations } = world({ confirms: true })
+  const read = () => users.findOne({ _id: 'ann' })
+  const emails = (...rows) => users.updateOne({ _id: 'ann' }, { $set: { emails: rows.map(([address, verified]) => ({ address, verified })) } })
+  await core.invite({ orgId: 'B', user: await read(), invitedBy: 'bea', address: 'Ann@A.invalid' })
+  assert.equal((await core.mine('ann')).invitations[0].confirm, 'ann@a.invalid')
+  await assert.rejects(core.accept('ann', 'inv-1'), { code: 'confirm-address', message: 'Confirm ann@a.invalid first. The invitation waits for you meanwhile.' })
+  assert.equal(isMemberOf(await read(), 'B'), false)
+  assert.equal((await invitations.findOne({ _id: 'inv-1' })).status, 'pending', 'it waits')
+  await emails(['new@x.invalid', true])
+  await assert.rejects(core.accept('ann', 'inv-1'), { code: 'confirm-address' })
+  await emails(['new@x.invalid', true], ['ann@a.invalid', false])
+  await assert.rejects(core.accept('ann', 'inv-1'), { code: 'confirm-address' })
+  await emails(['new@x.invalid', false], ['ANN@a.invalid', true])
+  assert.equal('confirm' in (await core.mine('ann')).invitations[0], false)
+  assert.deepEqual(await core.accept('ann', 'inv-1'), { orgId: 'B', current: false })
+})
+
+test('an invitation and the address it was sent to: invited again, Decline, no mail, single sign-on, in the team already', async () => {
+  const w = world({ confirms: true })
+  const ann = () => w.users.findOne({ _id: 'ann' })
+  await w.users.updateOne({ _id: 'ann' }, { $set: { emails: [{ address: 'ann@a.invalid', verified: true }, { address: 'ann@old.invalid', verified: false }] } })
+  await w.core.invite({ orgId: 'B', user: await ann(), invitedBy: 'bea', address: 'ann@a.invalid' })
+  await w.core.invite({ orgId: 'B', user: await ann(), invitedBy: 'bea', address: 'ann@old.invalid' })
+  assert.equal((await w.core.mine('ann')).invitations[0].confirm, 'ann@old.invalid', 'the last one')
+  await assert.rejects(w.core.accept('ann', 'inv-1', { vouched: 'ann@a.invalid' }), { code: 'confirm-address' })
+  assert.deepEqual(await w.core.accept('ann', 'inv-1', { vouched: 'Ann@old.invalid' }), { orgId: 'B', current: false })
+  const declining = world({ confirms: true })
+  await declining.core.invite({ orgId: 'B', user: await declining.users.findOne({ _id: 'cal' }), invitedBy: 'bea', address: 'cal@a.invalid' })
+  assert.deepEqual(await declining.core.decline('cal', 'inv-1'), { orgId: 'B' })
+  const quiet = world({ confirms: false })
+  await quiet.core.invite({ orgId: 'B', user: await quiet.users.findOne({ _id: 'cal' }), invitedBy: 'bea', address: 'cal@a.invalid' })
+  assert.equal('confirm' in (await quiet.core.mine('cal')).invitations[0], false)
+  assert.deepEqual(await quiet.core.accept('cal', 'inv-1'), { orgId: 'B', current: false })
+  // in the team already, joined another way meanwhile
+  const inside = world({ confirms: true })
+  await inside.core.invite({ orgId: 'B', user: await inside.users.findOne({ _id: 'cal' }), invitedBy: 'bea', address: 'cal@a.invalid' })
+  await inside.users.updateOne({ _id: 'cal' }, { $set: { teams: [{ orgId: 'A' }, { orgId: 'B' }] } })
+  assert.equal((await inside.core.accept('cal', 'inv-1')).orgId, 'B')
+})
+
+test('an invitation and the address it was sent to: made before it was kept, and made from a shared slate', async () => {
+  const { core, users, invitations } = world({ confirms: true })
+  const cal = () => users.findOne({ _id: 'cal' })
+  const emails = (...rows) => users.updateOne({ _id: 'cal' }, { $set: { emails: rows.map(([address, verified]) => ({ address, verified })) } })
+  await core.invite({ orgId: 'B', user: await cal(), invitedBy: 'bea' })
+  assert.equal((await invitations.findOne({ _id: 'inv-1' })).address, undefined)
+  await assert.rejects(core.accept('cal', 'inv-1'), { code: 'confirm-address', message: /^Confirm cal@a\.invalid first/ })
+  await emails(['cal@a.invalid', true], ['cal@old.invalid', false])
+  await assert.rejects(core.accept('cal', 'inv-1'), { code: 'confirm-address', message: /^Confirm cal@old\.invalid first/ })
+  await emails(['cal@new.invalid', true])
+  await assert.rejects(core.accept('cal', 'inv-1'), { code: 'confirm-address', message: /^Confirm cal@a\.invalid first/ })
+  // from a slate they share
+  await emails(['cal@a.invalid', false])
+  await invitations.updateOne({ _id: 'inv-1' }, { $set: { via: 'together' } })
+  assert.equal('confirm' in (await core.mine('cal')).invitations[0], false)
+  // ... and by address too
+  await core.invite({ orgId: 'B', user: await cal(), invitedBy: 'bea', address: 'cal@a.invalid' })
+  await assert.rejects(core.accept('cal', 'inv-1'), { code: 'confirm-address' })
+  await core.invite({ orgId: 'B', user: await cal(), invitedBy: 'bea' })
+  await assert.rejects(core.accept('cal', 'inv-1'), { code: 'confirm-address' })
+  await emails(['cal@a.invalid', true])
+  assert.deepEqual(await core.accept('cal', 'inv-1'), { orgId: 'B', current: false })
+})
+
+test('invitations and addresses: the wiring', () => {
+  assert.match(read('server/teams/store.js'), /\n    confirmsAddresses: verificationMailAvailable,\n/)
+  assert.match(read('server/teams/store.js'), /return open \? teamsCore\.accept\(userId, open\._id, \{ vouched \}\) : null/)
+  assert.match(read('server/methods/users.js'), /teamsCore\.invite\(\{ orgId: teamId, user, invitedBy: actor\._id, address \}\)/)
+  assert.match(read('server/sso/index.js'), /await joinTeam\(bySubject\._id, connection\.orgId, \{ second: decision\.second, vouched: identity\.email \}\)/)
+})
+
 test('a person in no team who accepts starts in that team', async () => {
   const { core, users } = world()
   await users.updateOne({ _id: 'cal' }, { $unset: { orgId: '', isOrgOwner: '' } })
@@ -428,7 +501,7 @@ test('single sign-on into a second team joins through the invitation before the 
   const sso = read('server/sso/index.js')
   const team = sso.slice(sso.indexOf('async function teamAccountFor('))
   const link = team.slice(team.indexOf("if (decision.action === 'link') {"), team.indexOf('const set = { \'services.sso\': ssoService(identity, refreshToken) }'))
-  const join = link.indexOf('if (decision.join && decision.second) await joinTeam(byEmail._id, connection.orgId, { second: true })')
+  const join = link.indexOf('if (decision.join && decision.second) await joinTeam(byEmail._id, connection.orgId, { second: true, vouched: identity.email })')
   assert.ok(join > -1 && join < link.indexOf('linkModifier('), 'an invitation that ended refuses before the password and tokens end')
   assert.ok(link.indexOf('if (decision.join && !decision.second) await joinTeam(byEmail._id, connection.orgId)') > link.indexOf('linkModifier('))
 })
@@ -609,6 +682,22 @@ test('the switcher shows a team list only with two teams, invitations always, an
   assert.deepEqual(two.teams.map((t) => t.orgId), ['A', 'B'])
   const invited = teamsMenuModel({ ...mine, teams: [], invitations: [{ _id: 'i1', orgId: 'B', teamName: 'Beta', invitedBy: 'Bea' }] }, { multi: true })
   assert.deepEqual([invited.show, invited.canCreate, invited.invitations[0].line], [true, false, 'Bea invited you. Your other teams stay as they are.'])
+})
+
+test('the card of an invitation: Join, or what comes first', () => {
+  const row = { _id: 'i1', orgId: 'B', teamName: 'Beta', invitedBy: 'Bea', confirm: 'cal@a.invalid' }
+  for (const multi of [true, false]) {
+    const card = (address, one = row) => teamsMenuModel({ multi, current: null, teams: [], invitations: [one] }, { multi, address }).invitations[0]
+    assert.deepEqual([card('Cal@A.invalid').confirmHere, card('Cal@A.invalid').waits], [true, 'Confirm cal@a.invalid to join.'])
+    assert.deepEqual([card('cal@new.invalid').confirmHere, card('cal@new.invalid').waits],
+      [false, 'This invitation is for cal@a.invalid, which your account has not confirmed. Ask for one to the address you use here.'])
+    assert.equal(card('cal@a.invalid', { ...row, confirm: undefined }).waits, undefined)
+  }
+  const page = read('imports/ui/components/teams/TeamSwitcher.jsx')
+  assert.match(page, /\{!invitation\.waits && <Button [^\n]*data-team-accept=/, 'no Join while it waits')
+  assert.match(page, /\{invitation\.confirmHere && <VerifyEmailPanel lead=\{invitation\.waits\} back=\{INVITATIONS_PATH\}/)
+  assert.match(page, /\[when, refresh, orgId, confirmed\]/, 'read again once the address is confirmed')
+  assert.match(read('imports/ui/components/teams/VerifyEmailPanel.jsx'), /if \(back && result\?\.sent\) rememberLoginReturn\(globalThis\.localStorage, back, Date\.now\(\), result\.address \|\| address\)/)
 })
 
 test('one team per person: the menu shows an invitation to someone in no team, and nothing else', () => {

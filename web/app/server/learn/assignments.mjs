@@ -21,7 +21,6 @@ const fail = (status, code, message, details) => new LearnError(status, code, me
 
 export const assigneeKey = (assignee) => (assignee.userId ? 'user:' + assignee.userId : assignee.teamId ? 'team:' + assignee.teamId : 'email:' + assignee.email)
 export const assignmentId = (projectId, assignee) => createHash('sha256').update(projectId + '\u0000' + assigneeKey(assignee)).digest('hex').slice(0, 24)
-const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 /**
  * deps:
@@ -60,14 +59,14 @@ export function createLearnAssignments({ collection, projectsCore, onAssigned = 
       await projectsCore.share(principal, drive._id, { orgId: assignee.teamId, role: 'viewer' })
       return true
     }
-    // an address with no account: a project invitation (one already there keeps its role)
+    // an address: a project invitation (one already there keeps its role)
     if (await projectAccess.findOne({ _id: accessIds.invite(assignee.email, drive._id) })) return false
     await projectsCore.share(principal, drive._id, { email: assignee.email, role: 'viewer' })
     return true
   }
 
   // Who the input names: a person (by account or by an address that has one), a team or an address.
-  async function assigneeOf(input) {
+  async function assigneeOf(input, who, drive) {
     const forms = ['userId', 'email', 'teamId'].filter((key) => input[key] !== undefined && input[key] !== null)
     if (forms.length !== 1) throw fail(400, 'invalid_request', 'Assign the course to one of: userId, email or teamId (a team).')
     if (input.teamId !== undefined) {
@@ -81,8 +80,8 @@ export function createLearnAssignments({ collection, projectsCore, onAssigned = 
     }
     const email = normalizeEmail(input.email)
     if (!EMAIL.test(email)) throw fail(400, 'invalid_request', 'Give a valid email address.')
-    const found = await users.findOne({ 'emails.address': { $regex: `^${escapeRegex(email)}$`, $options: 'i' } }, { projection: { _id: 1, isAnonymous: 1 } })
-    return found && !found.isAnonymous ? { userId: found._id } : { email }
+    const userId = await projectsCore.accountAt(who, drive, email, 'viewer')
+    return userId ? { userId } : { email }
   }
 
   const view = (doc) => ({
@@ -100,7 +99,7 @@ export function createLearnAssignments({ collection, projectsCore, onAssigned = 
     /** learn.assign: a manager asks someone to take the course (and lets them in as a viewer when they cannot open it). */
     async assign(principal, input) {
       const { who, drive } = await managerOf(principal, input.projectId)
-      const assignee = await assigneeOf(input)
+      const assignee = await assigneeOf(input, who, drive)
       // a team: your own (its members are listed in the report by name)
       if (assignee.teamId && assignee.teamId !== who.user.orgId) throw fail(403, 'forbidden', 'You can assign a course only to your own team.')
       let dueAt = null

@@ -137,7 +137,7 @@ export function fakeCollection(initial = []) {
  * A world: people (ana owns things; ben and cy are teammates in team t1, where dee is its admin;
  * eve is in team t2; gus is a guest account), the collections, the access loader and the core.
  */
-export function projectWorld({ users: extraUsers = [], access: more = {}, clock = () => new Date(), mostArrivals } = {}) {
+export function projectWorld({ users: extraUsers = [], access: more = {}, clock = () => new Date(), mostArrivals, confirms = false } = {}) {
   const users = fakeCollection([
     { _id: 'ana', orgId: 't1', profile: { firstName: 'Ana', lastName: 'Lima' }, emails: [{ address: 'ana@example.com', verified: true }] },
     { _id: 'ben', orgId: 't1', profile: { firstName: 'Ben' }, emails: [{ address: 'ben@example.com', verified: true }] },
@@ -182,6 +182,7 @@ export function projectWorld({ users: extraUsers = [], access: more = {}, clock 
       },
     },
     hooks,
+    confirmsAddresses: () => confirms,
     hasClaim: async (userId, claim) => claims.has(`${userId}:${claim}`),
     newId: () => `p${(n += 1)}`,
     generateKey: () => `key${String((k += 1)).padStart(21, '0')}`,

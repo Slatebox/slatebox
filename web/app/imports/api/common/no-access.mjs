@@ -18,6 +18,9 @@ export const NO_ACCESS_SIGNED_OUT_MESSAGE = 'It is shared only with some people,
  */
 export const formerTeamMessage = (teamName) => `You're no longer on the team ${teamName}, so this slate isn't open to you. Your account and your own slates are still here.`
 
+/** To someone it opens for once they confirm their address (projects.waitsFor says so only to them). */
+export const confirmToOpen = (address) => ({ title: 'Confirm your address', message: `Confirm ${address} to open this slate. We send you a link: open it in this browser, and you come back here.`, action: 'Send the link' })
+
 /** The message with the comments typed on the slate and not posted: the page that held them is left. */
 export const withUnposted = (message, words = []) => (words.length
   ? `${message}\n\n${words.length > 1 ? 'Your comments were not posted. Their words:' : 'Your comment was not posted. Its words:'}\n\n${words.join('\n\n')}` : message)

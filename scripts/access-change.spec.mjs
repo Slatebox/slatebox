@@ -11,6 +11,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { expect, test } from '@playwright/test'
 import { deleteAccountOn, deleteDisposableAccounts } from './spec-cleanup.mjs'
+import { confirmAddress } from './spec-confirm.mjs'
 import CONSTANTS from '../web/app/imports/api/common/constants.js'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
@@ -660,6 +661,7 @@ async function thread(browser, way) {
       if (!(await ana.page.evaluate(() => window.Meteor.settings?.public?.teams?.multi === true))) throw new Error(`Multiple teams are off on ${ORIGIN}: set SLATEBOX_MULTI_TEAM=1 on the app first.`)
       orgId = await call(ana.page, 'organizations.create', { name: 'Access change team' })
       await ana.page.waitForFunction((id) => window.Meteor.user()?.orgId === id, orgId, { timeout: 30000 })
+      await confirmAddress(ben)
       await call(ana.page, 'users.invite', { orgId, invites: [{ email: ben.email, firstName: 'Ben', lastName: 'L' }] })
       const { invitations } = await call(ben.page, 'teams.mine')
       await call(ben.page, 'teams.accept', invitations[0]._id)

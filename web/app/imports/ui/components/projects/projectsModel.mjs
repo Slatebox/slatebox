@@ -254,7 +254,7 @@ export function accessRows({ drive, grants }) {
       key: g._id,
       kind: g.kind,
       name: g.kind === 'team' ? (g.orgName || 'A team') : (g.userName || g.email || 'Someone'),
-      detail: g.kind === 'team' ? 'Everyone in this team' : (g.pending ? 'Invited, not signed up yet' : (g.email || '')),
+      detail: g.kind === 'team' ? 'Everyone in this team' : (g.pending ? 'Invited, waiting until they confirm this address' : (g.addressConfirmed === false ? 'Address not confirmed' : (g.email || ''))),
       role: g.role,
       userId: g.userId || null,
       orgId: g.orgId || null,

@@ -30,6 +30,8 @@ const KEY = 'slatebox.workshopLogin'
 // (imports/api/common/rooms/code.mjs alphabet). That page is not part of the app: Login.jsx loads it in full.
 const PHONE_CODE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/
 const PHONE_PAGE = /^\/j\/[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/
+// A project that was shared with an address or a course assigned to one, opened before the address was confirmed: back to it.
+const PROJECT_PAGE = /^\/projects\/[A-Za-z0-9_-]{1,80}(\/[A-Za-z0-9_-]{1,80})?(\?tab=(recipes|course|files|slates))?$/
 /** Whether a place to return to is Join by phone's own page (a full page load, not the app's router). */
 export const outsideApp = (path) => typeof path === 'string' && PHONE_PAGE.test(path)
 // A recipe being set up, as the install wizard takes it: /recipes/install/<key> (a built-in recipe, a library
@@ -80,7 +82,7 @@ const allowed = (path) =>
     /^\/team-move\/join\?token=[A-Za-z0-9_-]{43}$/.test(path) || path === '/zoom/panel' ||
     /^\/integrations\/(slack|zoom)\/installed\?flow=f[A-Za-z0-9_-]{20,64}$/.test(path) ||
     /^\/profile\?tab=credits&pay=(pro|topup|card|manage)$/.test(path) || path === '/profile' || path === '/profile?tab=sign-in' || RECIPE_INSTALL.test(path) ||
-    /^\/tips\/[a-f0-9]{48}$/.test(path) || ARCH_JOIN.test(path) || SLATE_PAGE.test(path) || PHONE_PAGE.test(path) || COURSE_PLAY.test(path) || /^\/education\/verify(\?token=[A-Za-z0-9_-]{43})?$/.test(path) || path === '/teach' || path === '/lti/rejoin' || path === INVITATIONS_PATH))
+    /^\/tips\/[a-f0-9]{48}$/.test(path) || ARCH_JOIN.test(path) || SLATE_PAGE.test(path) || PHONE_PAGE.test(path) || COURSE_PLAY.test(path) || /^\/education\/verify(\?token=[A-Za-z0-9_-]{43})?$/.test(path) || path === '/teach' || path === '/lti/rejoin' || path === INVITATIONS_PATH || PROJECT_PAGE.test(path)))
 
 /**
  * The sign-in page's query that comes back to a place (a recipe being set up, a slate), for a link to

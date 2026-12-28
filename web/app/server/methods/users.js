@@ -539,9 +539,9 @@ async function inviteTeam(opts = {}, resend) {
         // people are in one team only, that is an account in no team (deliverTeamInvitations inNoTeam)
         multi: multiTeam(),
         selfHosted: !isCloudEdition(Meteor.settings),
-        inviteExisting: async (teamId, user) => {
+        inviteExisting: async (teamId, user, address) => {
           await refresh()
-          const { state } = await teamsCore.invite({ orgId: teamId, user, invitedBy: actor._id })
+          const { state } = await teamsCore.invite({ orgId: teamId, user, invitedBy: actor._id, address })
           if (state === 'member') return false
           // the mail only tells them: the invitation waits in the app (account menu, Teams) either way
           if (enrollmentMailAvailable()) await sendTeamInvitation({ to: user.emails?.[0]?.address, teamId, inviter: actor }).catch((error) => console.warn('[teams] invitation mail', error?.message)) // eslint-disable-line no-console

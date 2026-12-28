@@ -59,7 +59,9 @@ test('the words, and the page asks only for someone signed in', () => {
   assert.equal(noAccessFor({ signedIn: true, shareId: 'x' }).action, 'OK')
   assert.notEqual(noAccessFor({ signedIn: false, shareId: 'x' }).action, 'OK')
   const page = read('imports/ui/pages/Canvas.jsx')
-  assert.match(page, /if \(told\.action === 'OK'\) \{\s+const teamName = await Promise\.race\(\[Meteor\.callAsync\('teams\.formerOf', id\)/)
+  // both questions stand inside the branch of someone signed in, and nowhere else on the page
+  const asked = page.match(/if \(told\.action === 'OK'\) \{\n([\s\S]*?)\n    \}\n/)[1]
+  for (const call of ["Meteor.callAsync('teams.formerOf', id)", "Meteor.callAsync('projects.waitsFor', { shareId: id })"]) assert.deepEqual([asked.split(call).length, page.split(call).length], [2, 2], call)
   assert.match(read('server/teams/meteor.js'), /name: 'teams\.formerOf', connectionId: \(\) => true \}, 30, 60000\)/)
 })
 

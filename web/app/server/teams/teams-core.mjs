@@ -6,6 +6,7 @@
 // stores: { users, organizations, invitations, apiTokens, permissions? }
 // io: {
 //   multi() → whether people may be in more than one team here,
+//   confirmsAddresses() → whether this server mails confirmations,
 //   switchRefusal(user, orgId, context) → a reason the account may not work in that team right now
 //     (its "Require single sign-on" covers the account and this session, context.connectionId, is
 //     not that sign-on), or null,
@@ -22,6 +23,7 @@ import {
 import { endRoles } from './end-roles.mjs'
 import { isBeingDeleted, isDeletionUnfinished } from './deleting-mark.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
+import { confirmedOn } from '../confirm-address/given.mjs'
 
 export const INVITATION_DAYS = 14
 const DAY = 24 * 60 * 60 * 1000
@@ -36,16 +38,32 @@ export class TeamError extends Error {
 export const NOT_IN_TEAM = 'You are not in that team.'
 export const OWNER_STAYS = 'The owner stays with the team. Delete the team in Team settings instead.'
 export const ONE_TEAM_ONLY = 'You are in a team already, and an account here is in one team only. Nothing was changed.'
+export const CONFIRM_FIRST = (address) => `Confirm ${address} first. The invitation waits for you meanwhile.`
 export const INVITATION_GONE = 'This invitation is no longer open. Ask the team admin to invite you again.'
 
 // leavingTeams: [{ orgId, at }], teams they are out of while the rest of their leaving is still being done (leave;
 // finish-leaving.mjs finishes one that stopped)
 const ACCOUNT_FIELDS = { ...MEMBERSHIP_FIELDS, isAnonymous: 1, isDisabled: 1, emails: 1, profile: 1, leavingTeams: 1 }
+const lower = (value) => String(value ?? '').trim().toLowerCase()
 const name = (user) => shownName(user) || user?.emails?.[0]?.address || ''
 
 export function createTeamsCore({ stores, io }) {
   const { users, organizations, invitations, apiTokens } = stores
   const now = () => (io.now ? io.now() : Date.now())
+
+  /**
+   * The address to confirm before Join, or null. row.address: as the inviter typed it (rows made before 2026-12-28 have
+   * the account's first one, in email); a row from a shared slate (via 'together', from-slate-core.mjs) names a person.
+   * vouched: the address the team's single sign-on answered for.
+   */
+  function toConfirm(user, row, vouched = '') {
+    if (!io.confirmsAddresses?.() || (!row.address && row.via === 'together')) return null
+    const given = lower(row.address || row.email)
+    if (!given || given === lower(vouched)) return null
+    const confirmed = confirmedOn(user, given)
+    const open = row.address ? null : (user.emails || []).find((entry) => entry?.address && entry.verified !== true)
+    return confirmed && !open ? null : (confirmed ? lower(open.address) : given)
+  }
 
   async function account(userId) {
     if (typeof userId !== 'string' || !userId) return null
@@ -83,6 +101,7 @@ export function createTeamsCore({ stores, io }) {
       })),
       invitations: pending.filter((row) => invitedTo.has(row.orgId) && !isMemberOf(user, row.orgId)).map((row) => ({
         _id: row._id, orgId: row.orgId, teamName: invitedTo.get(row.orgId).name || 'Team', invitedBy: inviters.get(row.invitedBy) || '', createdAt: row.createdAt,
+        ...(toConfirm(user, row) && { confirm: toConfirm(user, row) }),
       })),
     }
   }
@@ -106,19 +125,20 @@ export function createTeamsCore({ stores, io }) {
 
   /**
    * An invitation for an account that already exists to join orgId (it never joins until they
-   * accept). One open invitation per team and account: inviting again extends it.
+   * accept). One open invitation per team and account: inviting again extends it. address: the one the inviter typed.
    * → { invitationId, state: 'new' | 'renewed' | 'member' }
    */
-  async function invite({ orgId, user, invitedBy }) {
+  async function invite({ orgId, user, invitedBy, address = '' }) {
     if (isMemberOf(user, orgId)) return { state: 'member' }
     const expiresAt = new Date(now() + INVITATION_DAYS * DAY)
+    const typed = address ? { address } : {}
     const open = await invitations.findOne({ orgId, userId: user._id, status: 'pending' })
     if (open) {
-      await invitations.updateOne({ _id: open._id, status: 'pending' }, { $set: { expiresAt, invitedBy } })
+      await invitations.updateOne({ _id: open._id, status: 'pending' }, { $set: { expiresAt, invitedBy, ...typed } })
       return { invitationId: open._id, state: 'renewed' }
     }
     const _id = io.newId()
-    await invitations.insertOne({ _id, orgId, userId: user._id, email: user.emails?.[0]?.address || '', invitedBy, status: 'pending', createdAt: new Date(now()), expiresAt })
+    await invitations.insertOne({ _id, orgId, userId: user._id, email: user.emails?.[0]?.address || '', ...typed, invitedBy, status: 'pending', createdAt: new Date(now()), expiresAt })
     return { invitationId: _id, state: 'new' }
   }
 
@@ -132,9 +152,9 @@ export function createTeamsCore({ stores, io }) {
 
   /**
    * Join the team an invitation is for. The current team stays (a person in no team starts there). Where people are in one
-   * team only, someone who is in another by now joins nothing: asked here, and again in the write itself.
+   * team only, someone who is in another by now joins nothing: asked here, and again in the write itself. vouched: toConfirm.
    */
-  async function accept(userId, invitationId) {
+  async function accept(userId, invitationId, { vouched = '' } = {}) {
     const row = await openInvitation(userId, invitationId)
     const team = (await teamsByIds([row.orgId])).get(row.orgId)
     if (!team) throw new TeamError('invitation-gone', INVITATION_GONE)
@@ -145,6 +165,8 @@ export function createTeamsCore({ stores, io }) {
     if (inAnother()) throw new TeamError('one-team-only', ONE_TEAM_ONLY)
     const before = user.orgId || null
     let joined = isMemberOf(user, row.orgId)
+    const confirm = joined ? null : toConfirm(user, row, vouched)
+    if (confirm) throw new TeamError('confirm-address', CONFIRM_FIRST(confirm))
     // the cap holds however a team is joined (made, accepted here, or at single sign-on through this)
     if (!joined && activeMemberships(user).length >= MAX_TEAMS) throw new TeamError('team-limit', TEAM_LIMIT_MESSAGE)
     // back in a team they left: names from then do not return (sharing/named-access.mjs)

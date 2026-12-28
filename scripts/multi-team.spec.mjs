@@ -14,10 +14,12 @@
 // (scripts/team-memberships.test.mjs). Disposable .invalid accounts, their teams and slates are
 // deleted at the end; ?probe=1 marks the traffic; the user agent stays the browser's own.
 //   cd scripts && SLATEBOX_ORIGIN=https://test.slatebox.com npx playwright test multi-team.spec.mjs
+// SLATEBOX_LIVE_MONGO_URL names the app's database where it mails confirmations (spec-confirm.mjs).
 // SLATEBOX_CHROMIUM names a Chromium executable (else the installed Chrome).
 import { randomBytes, randomUUID } from 'node:crypto'
 import { expect, test } from '@playwright/test'
 import { deleteOwnAccount } from './spec-cleanup.mjs'
+import { confirmAddress } from './spec-confirm.mjs'
 
 const ORIGIN = process.env.SLATEBOX_ORIGIN || 'http://127.0.0.1:3911'
 const host = new URL(ORIGIN).hostname
@@ -122,6 +124,7 @@ test('two owners, each with a team and a token', async ({ browser }) => {
 
 test('B invites A: A joins only by accepting in the account menu, and A stays in A', async () => {
   const { a, b } = people
+  await confirmAddress(a)
   const sent = await call(b.page, 'users.invite', { orgId: b.orgId, invites: [{ email: a.email, firstName: 'Probe', lastName: 'A' }] })
   expect(sent.sent).toBe(1)
   // not in B until A says so: B's owner cannot look A up as a member

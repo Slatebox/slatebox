@@ -325,9 +325,10 @@ async function planTeamAccount(connection, claims) {
   return { email, identity, decision, bySubject, byEmail }
 }
 
-async function joinTeam(userId, orgId, { second = false } = {}) {
+async function joinTeam(userId, orgId, { second = false, vouched } = {}) {
   if (second) {
-    if (!await joinInvitedTeam(userId, orgId)) throw new SsoError('account', OTHER_TEAM)
+    const joined = await joinInvitedTeam(userId, orgId, vouched).catch((error) => { throw error?.code === 'confirm-address' ? new SsoError('account', error.message) : error })
+    if (!joined) throw new SsoError('account', OTHER_TEAM)
     log(`account ${userId} joined team ${orgId} as a second team at single sign-on (invited)`)
     return
   }
@@ -357,7 +358,7 @@ async function teamAccountFor(connection, claims, refreshToken) {
     if (secondAddress(byEmail, identity.email)) throw new SsoError('account', CONFIRM_REFUSALS[sso?.only ? 'second-address-admin' : 'second-address'])
     // a second team (server/teams): join through the invitation first, so an invitation that ended
     // meanwhile refuses before the account's password, sessions and tokens end at the link
-    if (decision.join && decision.second) await joinTeam(byEmail._id, connection.orgId, { second: true })
+    if (decision.join && decision.second) await joinTeam(byEmail._id, connection.orgId, { second: true, vouched: identity.email })
     const keep = isBreakGlass(byEmail, connection)
     await confirmAddress.vouched(byEmail._id, identity.email)
     await Meteor.users.updateAsync({ _id: byEmail._id }, linkModifier(await Meteor.users.findOneAsync({ _id: byEmail._id }) || byEmail, identity, refreshToken, Date.now(), { keepPassword: keep }))
@@ -370,7 +371,7 @@ async function teamAccountFor(connection, claims, refreshToken) {
   const index = (bySubject.emails || []).findIndex(entry => entry.address?.toLowerCase() === identity.email)
   if (index >= 0) set[`emails.${index}.verified`] = true
   await Meteor.users.updateAsync({ _id: bySubject._id }, { $set: set })
-  if (decision.join) await joinTeam(bySubject._id, connection.orgId, { second: decision.second })
+  if (decision.join) await joinTeam(bySubject._id, connection.orgId, { second: decision.second, vouched: identity.email })
   return bySubject._id
 }
 

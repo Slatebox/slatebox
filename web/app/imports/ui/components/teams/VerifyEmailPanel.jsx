@@ -3,6 +3,7 @@
 // account's verified flag is reactive, so the panel goes away by itself once the link is opened in another tab.
 // onConfirmed (optional): called when I've verified (or Resend) finds the address confirmed, so a caller waiting on it
 // (the pay sheet's VerifyStep) goes on at once.
+// back (optional): where the mail's link leads once the address is confirmed, when it opens in this browser.
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
@@ -10,9 +11,10 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import CONSTANTS from '../../../api/common/constants'
+import { rememberLoginReturn } from '../../../api/common/login-return.mjs'
 import { VERIFY_WORDS } from './team-verify.mjs'
 
-export default function VerifyEmailPanel({ lead = VERIFY_WORDS.team, sx = {}, onConfirmed = null }) {
+export default function VerifyEmailPanel({ lead = VERIFY_WORDS.team, sx = {}, onConfirmed = null, back = '' }) {
   const user = useTracker(() => Meteor.user(), [])
   const address = user?.emails?.[0]?.address || ''
   const verified = user?.emails?.[0]?.verified === true
@@ -24,6 +26,7 @@ export default function VerifyEmailPanel({ lead = VERIFY_WORDS.team, sx = {}, on
     setBusy(true)
     try {
       const result = await Meteor.callAsync(CONSTANTS.methods.users.sendVerification)
+      if (back && result?.sent) rememberLoginReturn(globalThis.localStorage, back, Date.now(), result.address || address)
       if (result?.alreadyConfirmed) { setSaid(VERIFY_WORDS.done); onConfirmed?.() } else setSaid(result?.sent ? VERIFY_WORDS.sent(result.address || address) : VERIFY_WORDS.noMail)
     } catch (err) {
       setSaid(err?.reason || err?.message || VERIFY_WORDS.noMail)

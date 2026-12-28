@@ -30,6 +30,7 @@
 //   withTransaction   (fn(session)) => Promise
 //   hasClaim          (userId, claimId, orgId) => Promise<boolean>   team claims (admin, canAddSlates), while they are in that team
 //   newId, generateKey (24 characters), generateShareId, now, appOrigin, teamName(orgId)
+//   confirmsAddresses() → whether this server mails confirmations of an address (confirm-address/given.mjs)
 import { createHash } from 'node:crypto'
 import { problem } from '../actions/errors.mjs'
 import {
@@ -49,6 +50,8 @@ import { ENDED_CLASS_FULL, ENDED_CLASS_SHARING, WENT_WITH_CLASS } from '../shari
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
 import { forgetLeft } from './left-shares.mjs'
 import { everyTeam } from '../teams/named-team.mjs'
+import { isMemberOf } from '../teams/memberships.mjs'
+import { confirmedOn, noneConfirmed, ownToConfirm } from '../confirm-address/given.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 import { authorNameOf } from '../common/slate-authors.mjs'
 import { wordsPattern } from '../../imports/api/common/search-fold.mjs'
@@ -202,6 +205,7 @@ export function createProjectsCore({
   now = () => new Date(),
   appOrigin = () => 'http://localhost:3000',
   teamName = async () => '',
+  confirmsAddresses = () => false,
 }) {
   const { projects, projectAccess, slates, users, viewPrefs = null, slateTrash = null, arrivals = null } = stores
   const record = (entry) => Promise.resolve(audit.record(entry)).catch(() => null)
@@ -871,6 +875,7 @@ export function createProjectsCore({
     const people = []
     for (const row of rows) {
       if (row.kind === 'link') continue
+      const person = row.kind === 'user' && row.userId ? await users.findOne({ _id: row.userId }, { projection: { profile: 1, emails: 1, isAnonymous: 1, orgId: 1, teams: 1 } }) : null
       people.push({
         kind: row.kind,
         role: row.role,
@@ -878,8 +883,9 @@ export function createProjectsCore({
         orgId: row.orgId ?? null,
         email: row.kind === 'user' && !row.userId ? row.email : null,
         pending: row.kind === 'user' && !row.userId,
-        name: row.kind === 'user' && row.userId ? await nameOf(row.userId) : row.kind === 'team' ? await teamName(row.orgId) : '',
+        name: row.kind === 'user' && row.userId ? (person ? personName(person) : '') : row.kind === 'team' ? await teamName(row.orgId) : '',
         granted: row.granted ? new Date(row.granted).toISOString() : null,
+        ...(confirmsAddresses() && noneConfirmed(person) && !(drive.orgId && isMemberOf(person, drive.orgId)) && { addressConfirmed: false }),
       })
     }
     return {
@@ -953,6 +959,33 @@ export function createProjectsCore({
     await slates.updateMany({ $or: [{ orgId }, { projectId: { $in: tree } }] }, { $inc: { sharingRevision: 1 } })
   }
 
+  /**
+   * The account a share by address goes to, or null: then the address gets an invitation (claimInvites). It goes to the
+   * account that confirmed the address, or is in the sharer's team; and to the grant the account has here when that ends
+   * or is not raised (role; assignments.mjs asks with 'viewer').
+   */
+  async function accountAt(who, drive, email, role) {
+    const found = await users.findOne({ 'emails.address': { $regex: `^${escapeRegex(email)}$`, $options: 'i' } }, { projection: { _id: 1, isAnonymous: 1, emails: 1, orgId: 1, teams: 1 } })
+    if (!found || found.isAnonymous) return null
+    if (!confirmsAddresses() || confirmedOn(found, email) || found._id === drive.ownerId || (who.user.orgId && isMemberOf(found, who.user.orgId))) return found._id
+    const grant = await projectAccess.findOne({ _id: accessIds.user(found._id, drive._id) })
+    return grant && atLeast(grant.role, role) ? found._id : null // ('none' is below every role)
+  }
+
+  /**
+   * What waits for this account behind a project or a slate it may not open, for itself only: { address } to confirm, or
+   * null (nothing waits, nothing is there: alike).
+   */
+  async function waitsFor(userId, { projectId, shareId } = {}) {
+    const user = typeof userId === 'string' && userId && confirmsAddresses() ? await users.findOne({ _id: userId }, { projection: { isAnonymous: 1, emails: 1 } }) : null
+    const address = user && !user.isAnonymous ? ownToConfirm(user) : ''
+    if (!address) return null
+    const id = typeof shareId === 'string' && shareId ? (await slates.findOne({ shareId }, { projection: { projectId: 1 } }))?.projectId : projectId
+    const project = typeof id === 'string' && PROJECT_ID.test(id) ? await projects.findOne({ _id: id }, { projection: { rootId: 1 } }) : null
+    const invite = project && await projectAccess.findOne({ _id: accessIds.invite(address, project.rootId || project._id) })
+    return invite ? { address } : null
+  }
+
   async function share(principal, projectId, input = {}) {
     const who = await caller(principal)
     registered(who)
@@ -1004,8 +1037,7 @@ export function createProjectsCore({
         if (input.email !== undefined) {
           email = normalizeEmail(input.email)
           if (!EMAIL.test(email)) throw invalid('Give a valid email address.')
-          const found = await users.findOne({ 'emails.address': { $regex: `^${escapeRegex(email)}$`, $options: 'i' } }, { projection: { _id: 1, isAnonymous: 1 } })
-          userId = found && !found.isAnonymous ? found._id : null
+          userId = await accountAt(who, drive, email, role)
         } else if (typeof userId !== 'string' || !userId) throw invalid('userId names a person.')
         if (userId) {
           const person = await users.findOne({ _id: userId }, { projection: { _id: 1, isAnonymous: 1 } })
@@ -1390,6 +1422,8 @@ export function createProjectsCore({
     withRole,
     createSlate,
     claimInvites,
+    accountAt,
+    waitsFor,
     personGone,
     personLeftTeam,
     teamAskedAgain,

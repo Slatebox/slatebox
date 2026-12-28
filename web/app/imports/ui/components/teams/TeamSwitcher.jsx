@@ -29,22 +29,28 @@ import Groups from '@mui/icons-material/Groups'
 import ExpandMore from '@mui/icons-material/ExpandMore'
 import CONSTANTS from '../../../api/common/constants'
 import { joinedTeamWords, sayAfterReload } from '../../common/after-reload-message.mjs'
+import { INVITATIONS_PATH } from '../../../api/common/invitation-link.mjs'
 import { afterSwitchPath, teamsMenuModel } from './team-switcher-model.mjs'
+import VerifyEmailPanel from './VerifyEmailPanel'
 
 export const multiTeamHere = () => Meteor.settings?.public?.teams?.multi === true
 /** Whether there is anything to ask for: several teams per person, or a person in none (who may be invited to one). */
 export const mayHaveInvitation = () => multiTeamHere() || Boolean(Meteor.user() && !Meteor.user().isAnonymous && !Meteor.user().orgId)
+
+const myAddress = () => Meteor.user()?.emails?.[0]?.address || ''
 
 /** The person's teams and invitations (teams.mine), read when `when` turns true and again on refresh(). */
 export function useMyTeams(when = true) {
   const [mine, setMine] = React.useState(null)
   const orgId = useTracker(() => Meteor.user()?.orgId, [])
   const userId = useTracker(() => Meteor.userId(), [])
+  // read again once the address is confirmed, here or in another tab
+  const confirmed = useTracker(() => Meteor.user()?.emails?.[0]?.verified === true, [])
   const refresh = React.useCallback(() => {
     if (!userId || !mayHaveInvitation()) return Promise.resolve(null)
     return Meteor.callAsync(CONSTANTS.methods.teams.mine).then((next) => { setMine(next); return next }).catch(() => null)
   }, [userId])
-  React.useEffect(() => { if (when) refresh() }, [when, refresh, orgId])
+  React.useEffect(() => { if (when) refresh() }, [when, refresh, orgId, confirmed])
   return { mine, refresh }
 }
 
@@ -61,8 +67,10 @@ function InvitationCard({ invitation, busy, onJoin, onDecline, sx }) {
       sx={{ px: 2, py: 1, borderRadius: 1, bgcolor: 'action.hover', ...sx }}>
       <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap>{invitation.teamName}</Typography>
       <Typography variant="caption" component="p" sx={{ color: 'text.secondary', whiteSpace: 'normal' }}>{invitation.line}</Typography>
+      {invitation.confirmHere && <VerifyEmailPanel lead={invitation.waits} back={INVITATIONS_PATH} sx={{ my: 1, whiteSpace: 'normal' }} />}
+      {invitation.waits && !invitation.confirmHere && <Typography variant="body2" sx={{ mt: .75, whiteSpace: 'normal' }} data-invitation-waits="">{invitation.waits}</Typography>}
       <Box sx={{ display: 'flex', gap: 1, mt: .75 }}>
-        <Button size="small" variant="contained" disableElevation disabled={busy} onClick={onJoin} data-team-accept={invitation._id}>Join</Button>
+        {!invitation.waits && <Button size="small" variant="contained" disableElevation disabled={busy} onClick={onJoin} data-team-accept={invitation._id}>Join</Button>}
         <Button size="small" disabled={busy} onClick={onDecline} data-team-decline={invitation._id}>Decline</Button>
       </Box>
     </Box>
@@ -111,7 +119,7 @@ const sayJoined = (invitation) => {
 export function TeamInvitations() {
   const { mine, refresh } = useMyTeams(mayHaveInvitation())
   const { busy, error, accept, decline } = useInvitationActions(refresh, sayJoined)
-  const { invitations } = teamsMenuModel(mine, { multi: multiTeamHere() })
+  const { invitations } = teamsMenuModel(mine, { multi: multiTeamHere(), address: myAddress() })
   if (!invitations.length) return null
   return (
     <Box component="section" aria-label="Team invitations" sx={{ display: 'grid', gap: 1 }}>
@@ -127,7 +135,7 @@ export function TeamInvitations() {
 export function TeamsMenuSection({ open, onDone }) {
   const { mine, refresh } = useMyTeams(open)
   const { busy, error, act, accept, decline } = useInvitationActions(refresh)
-  const model = teamsMenuModel(mine, { multi: multiTeamHere() })
+  const model = teamsMenuModel(mine, { multi: multiTeamHere(), address: myAddress() })
   if (!model.show) return null
   return [
     <Divider key="teams-divider" />,
@@ -156,7 +164,7 @@ export function HeaderTeamSwitcher({ name, sx }) {
   const [anchorEl, setAnchorEl] = React.useState(null)
   const { mine } = useMyTeams(multiTeamHere())
   const [error, setError] = React.useState('')
-  const model = teamsMenuModel(mine, { multi: multiTeamHere() })
+  const model = teamsMenuModel(mine, { multi: multiTeamHere(), address: myAddress() })
   const label = model.currentName || name
   if (!label) return null
   if (model.teams.length < 2) return <Typography noWrap sx={sx}>{label}</Typography>

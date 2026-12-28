@@ -166,7 +166,7 @@ export const OTHERS = Object.freeze([
       users: 'allowedInPrivateBeta classesEndWithAccount extractUserAndOrgNamesByResetToken get getSlateAccessUrl isMasterUser search verificationMailAvailable',
       utils: 'base64StringFromRemoteUrl getCloudLink urlExists', videoHelpGuideLikes: 'get', videoHelpGuides: 'get', voice: 'status',
       wallet: 'charges quote', workshops: 'recent',
-      projects: 'openLinks',
+      projects: 'openLinks waitsFor',
       canvasConversation: 'bring',
       nativeCanvas: 'bring',
       personal: 'ideas.line',
