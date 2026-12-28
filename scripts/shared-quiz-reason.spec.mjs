@@ -67,17 +67,28 @@ for (const [width, height] of [[1440, 900], [390, 844]]) test(`the reason comes 
     await view.locator('[data-check-submit]').click(); await view.waitForTimeout(3000)
     const graded = await strip(view); say(`REASON ${width} graded ${JSON.stringify(graded)}`); await picture(view, `reason-${width}-graded`)
     expect.soft(graded, 'read with the grade').toContain(REASON)
+    // A new, empty try: the question asked afresh, its chip back in the tray, and nothing of the last one's reason or score.
+    const empty = async (words, when) => {
+      expect.soft(words, `a new try ${when}`).toContain('Answer question 1')
+      expect.soft(words, `without the last one's reason or score ${when}`).not.toMatch(/zanzibar|not quite|score/i)
+      await expect.soft(view.locator('[data-check-submit]')).toBeVisible({ timeout: 30000 })
+      expect.soft(await view.evaluate(() => document.documentElement.outerHTML), `nor anywhere else in the page ${when}`).not.toMatch(WORD)
+      const [chipAt, tray] = await Promise.all([`card-${cards[0]}`, 'column-answers'].map((id) => view.locator(`#slateCanvas [data-node-id="${id}"]`).first().boundingBox({ timeout: 15000 })))
+      const middle = [chipAt.x + chipAt.width / 2, chipAt.y + chipAt.height / 2]
+      expect.soft(middle[0] > tray.x && middle[0] < tray.x + tray.width && middle[1] > tray.y && middle[1] < tray.y + tray.height, `its answer chip is back in the tray ${when}`).toBe(true)
+    }
+    // Try again, in the same page
+    await view.locator('[data-check-again]').click({ timeout: 30000 }); await expect(view.locator('[data-check-submit]')).toBeVisible({ timeout: 30000 }); await view.waitForTimeout(1500)
+    const fresh = await strip(view); say(`REASON ${width} a new try ${JSON.stringify(fresh)}`); await picture(view, `reason-${width}-new-try`)
+    await empty(fresh, 'after Try again')
+    // answered and handed in once more, so that there is a result to leave behind
+    await drag(view, `card-${cards[0]}`, `column-${lanes[0]}`); await view.locator('[data-check-submit]').click(); await view.waitForTimeout(3000)
+    expect.soft(await strip(view), 'read with the second grade').toContain(REASON)
     // Loaded again, it is a new, empty try (the computer may be a class's own): nothing of the last one is on the page or sent to it.
     expect.soft(before.has(ANSWER), 'an answer is recognized in what is sent').toBe(true)
     const reloaded = sentTo(view); await open(view)
     const again = await strip(view); say(`REASON ${width} opened again ${JSON.stringify(again)}`); await picture(view, `reason-${width}-again`)
-    expect.soft(again, 'a new try after a reload').toContain('Answer question 1')
-    expect.soft(again, 'without the last one\'s reason or score').not.toMatch(/zanzibar|not quite|score/i)
-    await expect.soft(view.locator('[data-check-submit]')).toBeVisible({ timeout: 30000 })
-    expect.soft(await view.evaluate(() => document.documentElement.outerHTML), 'nor anywhere else in the page').not.toMatch(WORD)
-    const [chipAt, tray] = await Promise.all([`card-${cards[0]}`, 'column-answers'].map((id) => view.locator(`#slateCanvas [data-node-id="${id}"]`).first().boundingBox({ timeout: 15000 })))
-    const middle = [chipAt.x + chipAt.width / 2, chipAt.y + chipAt.height / 2]
-    expect.soft(middle[0] > tray.x && middle[0] < tray.x + tray.width && middle[1] > tray.y && middle[1] < tray.y + tray.height, 'its answer chip is back in the tray').toBe(true)
+    await empty(again, 'after a reload')
     say(`REASON ${width} sent after the reload: reason ${reloaded.has(WORD)}, answer ${reloaded.has(ANSWER)} (${reloaded.count()} messages)`)
     expect(reloaded.count()).toBeGreaterThan(5)
     expect.soft(reloaded.has(WORD), 'nor is the reason sent').toBe(false)
