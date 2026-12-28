@@ -20,9 +20,11 @@ const talk = (more = {}) => ({ _id: 'p', userId: 'u', name: 'Bees', stepWords: t
 /** How many pictures are on each page: the step's, and its words'. */
 const pictures = async (bytes) => (await PDFDocument.load(bytes)).getPages().map((page) => page.node.Resources().lookup(PDFName.of('XObject')).keys().length)
 const drawn = []
-const render = async (svg, { density: _density } = {}) => {
+// raw: the sheet that is only read, to see which words show; it is on no page
+const sheets = () => drawn.filter(({ raw }) => !raw)
+const render = async (svg, { density: _density, raw = false } = {}) => {
   const { width, height } = /width="(?<width>[\d.]+)" height="(?<height>[\d.]+)"/.exec(svg).groups
-  drawn.push({ svg, width: +width, height: +height })
+  drawn.push({ svg, width: +width, height: +height, raw })
   return { png: await sharp({ create: { width: Math.round(+width), height: Math.round(+height), channels: 3, background: '#fff' } }).jpeg().toBuffer(), width: +width, height: +height }
 }
 
@@ -49,7 +51,7 @@ test('an agent\'s PDF says what a person reads over the stage: a step\'s words, 
   drawn.length = 0
   const made = await makeDeckFile({ userId: 'u' }, { renderSvgToPng: render }, slate(), talk(), 'pdf', Date.now() + 60000)
   assert.deepEqual(await pictures(made.bytes), [2, 1])
-  assert.equal(drawn.length, 3)
+  assert.equal(sheets().length, 3)
   const panel = drawn.find(({ width }) => width === 1800)
   assert.match(panel.svg, /data-note="words"/)
   assert.deepEqual(made.warnings.filter((line) => /words/i.test(line)), [])
@@ -64,7 +66,7 @@ test('an agent\'s PDF says what a person reads over the stage: a step\'s words, 
   // PowerPoint has them as text already
   drawn.length = 0
   await exportDeckFile({ nodes: [{ id: 'a', x: 0, y: 0, w: 200, h: 80, shape: 'rectangle', text: '' }], lines: [], background: '#ffffff' }, [{ box: null, fill: 0.86, hide: [], caption: 'x', over: 'x' }], { format: 'pptx', render })
-  assert.equal(drawn.length, 1)
+  assert.equal(sheets().length, 1)
 })
 
 test('so does the PDF a person downloads', async (t) => {
