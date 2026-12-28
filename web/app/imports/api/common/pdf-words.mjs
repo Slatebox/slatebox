@@ -9,7 +9,8 @@ const BASE = 0.8 // where a run's letters stand, as a share of its height
 const SAID = 0.8
 
 const LINK = /^(?:https?|mailto|tel):/i
-const RIGHT = /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}]/u
+// (with the Arabic signs Unicode keeps for several alphabets: ؛ ؞ ؟ and the letter stretcher)
+const RIGHT = /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\u061b\u061e\u061f\u0640]/u
 
 /** A font of two empty letters: head, hhea, hmtx, loca, maxp and an empty glyf, which is all a PDF's reader asks of one. */
 export function shapelessFont() {
@@ -40,45 +41,87 @@ export function shapelessFont() {
 }
 
 const hex = (n) => n.toString(16).padStart(4, '0').toUpperCase()
-/**
- * Letters read from the right, turned round as they lie on the page: sign by sign, as every reader turns them back so (a vowel mark
- * that stayed behind its letter would come out before it). A number in them reads left to right.
- */
-const turned = (text) => Array.from(text).reverse().join('').replace(/\p{Nd}+(?:[.,:/]\p{Nd}+)*/gu, (number) => [...number].reverse().join(''))
-// Words read from the right that no other letter parts, with the numbers among and after them.
-const FROM_RIGHT = new RegExp(`${RIGHT.source}(?:(?:(?!\\p{L}|${RIGHT.source})[^]|${RIGHT.source})*(?:${RIGHT.source}|\\p{Nd}))?\\p{M}*`, 'gu')
-/** A run as it lies on the page, left to right: how a PDF holds words that are read from the right. Those around them stay as they are. */
-export const asLaid = (text) => (RIGHT.test(text) ? text.replace(FROM_RIGHT, turned) : text)
-
 const OTHER = new RegExp(`(?!${RIGHT.source})\\p{L}`, 'u')
-const BEGINS_MARKED = /^\p{M}/u
-const ONLY_RIGHT = new RegExp(`${RIGHT.source}(?:(?:(?!\\p{L}|${RIGHT.source})[^]|${RIGHT.source})*${RIGHT.source})?\\p{M}*`, 'gu')
+const ARABIC = /[\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}]/u
+const CLOSES = { ')': '(', ']': '[', '}': '{' }
 /**
- * Words read from the right with others or numbers beside them, as poppler (pdftotext, readers on Linux) is told them, or null. The
- * mark after each such stretch shows nothing: without it that reader moves the space or sign that follows to the wrong side. Nor
- * does the one before a stretch that ends in a vowel mark, which lies first on the page: without it that vowel is left behind.
+ * A line as it lies on the page, left to right, which is how a PDF holds it and Apple's reader (Preview, Safari) takes it: words read from
+ * the right are turned round sign by sign (a vowel mark lies before its letter), numbers and other words are not, and a sign lies where the
+ * alphabet beside it or the whole line puts it. This is Unicode's order (UAX 9), without the marks that ask for another one.
+ * right: whether the line is read from the right; by its first letter when nobody says.
  */
-export function toldInBoth(text) {
-  if (!RIGHT.test(text) || !(OTHER.test(text) || /\p{Nd}|\p{M}$/u.test(text))) return null
-  return text.replace(ONLY_RIGHT, (stretch, at) => {
-    const laid = turned(stretch)
-    return `${BEGINS_MARKED.test(laid) ? '\u200f' : ''}${laid}${at + stretch.length < text.length ? '\u200e' : ''}`
-  })
+export function asLaid(text, right = RIGHT.test(/\p{L}/u.exec(text)?.[0] ?? '')) {
+  if (!right && !RIGHT.test(text)) return text
+  const signs = Array.from(text), all = signs.length, home = right ? 'R' : 'L'
+  // R, L, a number (E; A among Arabic words, which takes no sign with it), or null for a sign that goes by what is beside it
+  const kinds = new Array(all).fill(null)
+  let strong = home, arabic = false
+  for (let i = 0; i < all; i += 1) {
+    const sign = signs[i]
+    if (/\p{M}/u.test(sign) && i) kinds[i] = kinds[i - 1]
+    else if (RIGHT.test(sign) && !/\p{Nd}/u.test(sign)) { kinds[i] = 'R'; arabic = ARABIC.test(sign) }
+    else if (/\p{L}/u.test(sign)) { kinds[i] = 'L'; arabic = false }
+    else if (/\p{Nd}/u.test(sign)) kinds[i] = arabic || ARABIC.test(sign) || /[\u0660-\u0669]/.test(sign) ? 'A' : 'E'
+  }
+  const number = (kind) => kind === 'E' || kind === 'A'
+  for (let i = 1; i < all - 1; i += 1) if (!kinds[i] && number(kinds[i - 1]) && kinds[i + 1] === kinds[i - 1] && (/[.,:/\u00a0]/.test(signs[i]) || (kinds[i - 1] === 'E' && /[-+]/.test(signs[i])))) kinds[i] = kinds[i - 1]
+  // (what a number is written with: 100%, $5)
+  const joins = (i, by) => { for (let k = i; k >= 0 && k < all && !kinds[k] && /[%\u2030\u00b0#\p{Sc}]/u.test(signs[k]); k += by) kinds[k] = 'E' }
+  for (let i = 0; i < all; i += 1) if (kinds[i] === 'E') { joins(i - 1, -1); joins(i + 1, 1) }
+  // (a number after other words is one of them)
+  for (let i = 0; i < all; i += 1) if (kinds[i] === 'L' || kinds[i] === 'R') strong = kinds[i]; else if (kinds[i] === 'E' && strong === 'L') kinds[i] = 'L'
+  const side = (kind) => (kind === 'L' ? 'L' : kind ? 'R' : null)
+  // Brackets go together, by what stands in them (63 in one another at most, as Unicode has it).
+  const open = []
+  for (let i = 0, last = home; i < all && open.length < 64; i += 1) {
+    if (kinds[i]) { last = side(kinds[i]); continue }
+    if (/[([{]/.test(signs[i])) open.push({ i, before: last })
+    else if (CLOSES[signs[i]]) {
+      const at = open.findLastIndex((one) => signs[one.i] === CLOSES[signs[i]])
+      if (at < 0) continue
+      const [{ i: from, before }] = open.splice(at), inside = new Set()
+      for (let k = from + 1; k < i; k += 1) if (kinds[k]) inside.add(side(kinds[k]))
+      if (inside.size) last = kinds[from] = kinds[i] = inside.has(home) || before === home ? home : [...inside][0]
+    }
+  }
+  // Every other sign: between two of one side it is theirs, else the line's.
+  for (let i = 0; i < all; i += 1) {
+    if (kinds[i]) continue
+    let to = i
+    while (to < all && !kinds[to]) to += 1
+    const before = i ? side(kinds[i - 1]) : home, after = to < all ? side(kinds[to]) : home
+    kinds.fill(before === after ? before : home, i, to)
+    i = to
+  }
+  const levels = kinds.map((kind) => (kind === 'R' ? 1 : kind === 'L' && !right ? 0 : 2))
+  for (const level of [2, 1]) for (let i = 0; i < all; i += 1) {
+    if (levels[i] < level) continue
+    let to = i
+    while (to < all && levels[to] >= level) to += 1
+    for (let a = i, b = to - 1; a < b; a += 1, b -= 1) [signs[a], signs[b]] = [signs[b], signs[a]]
+    i = to
+  }
+  // (Apple's reader takes a line that ends in words read from the right for one of theirs: this mark, which shows nothing, says it is not)
+  if (!right && strong === 'R') signs.push('\u200e')
+  return signs.join('')
 }
 
-const firstLetter = (text) => /\p{L}/u.exec(text)?.[0] ?? ''
+// Letters read from the right with the spaces between them, and no number or sign: some signs count as numbers for poppler. (A vowel
+// mark of Hebrew is of its alphabet too: it is only ever taken as a mark, or a line of them would be tried in every way there is.)
+const LETTER = `(?![\\p{Nd}\\p{M}])${RIGHT.source}\\p{M}*`
+const STRETCH = new RegExp(`${LETTER}(?:\\s*${LETTER})*`, 'gu'), PLAIN = new RegExp(`^\\s*${LETTER}(?:\\s*${LETTER})*\\s*$`, 'u')
 /**
- * A run that begins with words read from the right and goes on with others, or null for any other. Apple's reader (Preview, Safari) then
- * takes the whole of it from the right, a number by itself: held in that order, it gives the words back as they were written.
+ * A line with words read from the right as poppler (pdftotext, readers on Linux) is told it, or null where the letters as they lie are
+ * enough. That reader turns each stretch of such letters round by itself, and keeps the rest. The mark after a stretch shows nothing: without it the space or
+ * sign that follows goes along to the wrong side. Nor does the one before a stretch that ends in a vowel mark, which then comes first:
+ * without it that vowel is left behind.
  */
-export function fromTheRight(text) {
-  if (!RIGHT.test(firstLetter(text)) || !OTHER.test(text)) return null
-  const runs = []
-  for (const part of text.split(/( +)/)) {
-    const last = runs.at(-1), kind = RIGHT.test(part) ? 'right' : /\p{L}/u.test(part) ? 'left' : 'number'
-    if (/^ *$/.test(part)) { if (last) last.after += part } else if (last?.kind === kind && kind !== 'number') { last.text += last.after + part; last.after = '' } else runs.push({ kind, text: part, after: '' })
-  }
-  return runs.reverse().map((run, i) => (run.kind === 'right' ? turned(run.text) : run.text) + (runs[i + 1]?.after ?? '')).join('')
+export function toldInBoth(text) {
+  if (!RIGHT.test(text) || (PLAIN.test(text) && !/\p{M}$/u.test(text))) return null
+  return text.replace(STRETCH, (stretch, at) => {
+    const laid = Array.from(stretch).reverse().join('')
+    return `${/^\p{M}/u.test(laid) ? '\u200f' : ''}${laid}${at + stretch.length < text.length ? '\u200e' : ''}`
+  })
 }
 
 /** Which letter each number of the font stands for, for a program that reads the file. */
@@ -108,8 +151,8 @@ export function wordWriter(lib, pdf) {
       let next = null // where the last run ended: one that goes on from there is the same line, and is written as one
       for (const { text, x, y, width, height, size = height / 1.25, angle = 0 } of words) {
         // (the font has 65,535 numbers: a file with more different letters than that keeps the ones it has)
-        const written = String(text ?? '').normalize('NFC'), right = fromTheRight(written), told = toldInBoth(written)
-        const all = Array.from(right ?? asLaid(written)).filter((letter) => known.has(letter) || known.size < 65534)
+        const written = String(text ?? '').normalize('NFC'), told = toldInBoth(written)
+        const all = Array.from(asLaid(written)).filter((letter) => known.has(letter) || known.size < 65534)
         if (!all.length || ![x, y, width, height, size, angle].every(Number.isFinite) || !(width > 0 && height > 0 && size > 0)) continue
         const turn = (angle * Math.PI) / 180, cos = Math.cos(turn), sin = Math.sin(turn), down = height * BASE
         const at = [cos, -sin, sin, cos, inside(x - sin * down, wide), inside(tall - (y + cos * down), tall)] // (a reader passes over letters that begin off the page: a word that stands on its foot is moved onto it)
