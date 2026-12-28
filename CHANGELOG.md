@@ -20,16 +20,44 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Fixed
+## [2.86.1] - 2026-12-28
+
+### Highlights
+
+#### Fixed
 
 - **A presentation keeps the steps you changed.** A step you deleted, moved, reworded or timed yourself stays that way when the presentation
   is opened and published again, and so does a copy from the library. Keeping one of Slatebox's suggestions changes only what it names.
 - **The presenter's settings show only switches that do something.** "Show Scene Boundaries" and "Show narratives in scenes" are gone where
   a presentation's style or 3D leaves them without effect.
 
-### Security
+#### Security
 
 - Security fixes: update as soon as you can.
+
+### Changed
+
+- **slates:** the rows' own question stands on a line of its own ([560edf25](https://github.com/Slatebox/slatebox/commit/560edf25a0bb5aa577d591f9150d5be7710e7523))
+
+### Fixed
+
+- **slatebox:** install the signed 2.86.0 image ([4d05cba9](https://github.com/Slatebox/slatebox/commit/4d05cba9931cbcbfd20fa6afb9c1ac1763650dcf))
+- **present:** a presentation opens with the steps you changed ([557a1429](https://github.com/Slatebox/slatebox/commit/557a142934b7d956a169a78c334e1ec3980202e3))
+- **present:** a suggestion kept in a worn style leaves the steps you changed ([7d1eb21d](https://github.com/Slatebox/slatebox/commit/7d1eb21dcc6ef19a1b002d4517e5e7d781bf0aca))
+- **present:** the presenter's settings show no switch that does nothing ([665434b0](https://github.com/Slatebox/slatebox/commit/665434b03ff7c888b43658737cd210584acfcd38))
+- **slates:** an agent's saved edits follow the slate's own rule at each edit ([a01e627d](https://github.com/Slatebox/slatebox/commit/a01e627da14964ed25bfde1d7cec739873f58174))
+- **agents:** what an agent says at work on a slate follows the slate's own rule ([60c50149](https://github.com/Slatebox/slatebox/commit/60c50149f0add9bf35ffd833ad674fc5169b2c35))
+- **learn:** a presentation of a quiz opens unanswered, as its slate does ([203abfbf](https://github.com/Slatebox/slatebox/commit/203abfbfb29d5c9dd1e0e8baf49a4e892a7236c4))
+- **learn:** a quiz starts with its answer cards in the order they had ([9d5a1e4f](https://github.com/Slatebox/slatebox/commit/9d5a1e4f53857dd4c69b69a86242ca6822b5fafb))
+- **present:** a presentation is handed out the same way at every door ([d8ffa47f](https://github.com/Slatebox/slatebox/commit/d8ffa47f8a03f3aad54ebfe9265fea9c19fef449))
+- **present:** a quiz on a line is known by what still waits under it ([38e638ff](https://github.com/Slatebox/slatebox/commit/38e638ff6071837527374cc2f8c9c9b34fe67eea))
+- **share:** a slate's picture goes out as the slate itself does ([49d2c89c](https://github.com/Slatebox/slatebox/commit/49d2c89c5e1374f5bd5151944073a8c020aa9a82))
+- **present:** a quiz's presentation keeps its drawing and captions for visitors ([5ab0cbd0](https://github.com/Slatebox/slatebox/commit/5ab0cbd08c381e00f0a6ac3daa453405859a420d))
+- **slates:** Security fixes: update as soon as you can. ([bfd62c93](https://github.com/Slatebox/slatebox/commit/bfd62c93e55f9c2edd4599e40cdd1729d19b7433))
+- **slates:** Security fixes: update as soon as you can. ([2ac90eff](https://github.com/Slatebox/slatebox/commit/2ac90eff6b9c0d6c2111e6b5b6a7b8de6d506ecb))
+- **slates:** Security fixes: update as soon as you can. ([c219b657](https://github.com/Slatebox/slatebox/commit/c219b657a57eb39345b9da242e2d180e74a92a96))
+- **present:** no suggestion replaces the steps you changed without saying so ([3867a172](https://github.com/Slatebox/slatebox/commit/3867a1722e02924e78629c8bc2b92badcb7c500b))
+- **present:** a board's styled deck says that it replaces the steps you changed ([8af29d9f](https://github.com/Slatebox/slatebox/commit/8af29d9fe95cc627153373141433ee24e6a65bb2))
 
 ## [2.86.0] - 2026-12-28
 
@@ -7512,7 +7540,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.86.0...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.86.1...HEAD
+[2.86.1]: https://github.com/Slatebox/slatebox/compare/v2.86.0...v2.86.1
 [2.86.0]: https://github.com/Slatebox/slatebox/compare/v2.85.1...v2.86.0
 [2.85.1]: https://github.com/Slatebox/slatebox/compare/v2.85.0...v2.85.1
 [2.85.0]: https://github.com/Slatebox/slatebox/compare/v2.84.1...v2.85.0
