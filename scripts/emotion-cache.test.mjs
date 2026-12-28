@@ -111,7 +111,7 @@ test('the app\'s cache is made once, with Emotion\'s default key', async () => {
   assert.equal(appEmotionCache(), first, 'one cache, not one per caller')
 })
 
-test('every React root (the app and the Confirm dialog) renders through that same cache', () => {
+test('every React root (the app, the Confirm dialog and the video dialog) renders through that same cache', () => {
   const roots = []
   const walk = (dir) => {
     for (const name of readdirSync(dir, { withFileTypes: true })) {
@@ -121,9 +121,12 @@ test('every React root (the app and the Confirm dialog) renders through that sam
   }
   const app = fileURLToPath(new URL('../web/app/', import.meta.url))
   for (const dir of ['client', 'imports']) walk(join(app, dir))
-  assert.deepEqual(roots.map((p) => p.slice(app.length)).sort(), ['client/main.jsx', 'imports/ui/common/confirm/Confirm.jsx'], 'a new React root takes the app cache too')
+  assert.deepEqual(roots.map((p) => p.slice(app.length)).sort(), ['client/main.jsx', 'imports/ui/common/confirm/Confirm.jsx', 'imports/ui/components/presentations/video/open.jsx'], 'a new React root takes the app cache too')
   const confirm = readFileSync(join(app, 'imports/ui/common/confirm/Confirm.jsx'), 'utf8')
   assert.match(confirm, /import appEmotionCache from '\.\.\/appEmotionCache\.mjs'/)
   const render = confirm.slice(confirm.indexOf('root.render('))
   assert.ok(render.indexOf('<CacheProvider value={appEmotionCache()}>') >= 0 && render.indexOf('<CacheProvider value={appEmotionCache()}>') < render.indexOf('<Confirm'), 'the dialog renders inside the app cache')
+  const video = readFileSync(join(app, 'imports/ui/components/presentations/video/open.jsx'), 'utf8'), shown = video.slice(video.indexOf('root.render('))
+  assert.match(video, /import appEmotionCache from '\.\.\/\.\.\/\.\.\/common\/appEmotionCache\.mjs'/)
+  assert.match(shown, /^root\.render\(\s*<CacheProvider value=\{appEmotionCache\(\)\}>/, 'so does the video dialog')
 })
