@@ -231,6 +231,8 @@ test('two rounds: a label in wide letters gets its width, and a narrow box keeps
   for (const width of [720, 640, 560, 460, 400, 360]) {
     const ops = plan(['2/5', '5/6'], width)
     ops.forEach((a, i) => ops.slice(i + 1).forEach((b) => assert.ok(!overlap(a, b), `${width}: ${a.ids[0]} ${b.ids[0]}`)))
+    // "1 of 8" stays in one line (the engine keeps 14 of a note's width free)
+    assert.ok(part(ops, 'c0').width - 14 >= 6 * 0.5 * part(ops, 'c0').style.fontSize, `${width}: ${part(ops, 'c0').width}`)
     if (part(ops, 'l0').style.fontSize === 22) assert.ok(part(ops, 'b1').width >= 100, `${width}: ${part(ops, 'b1').width}`)
   }
   assert.equal(part(plan(['2/5', '5/6'], 460), 'l0').style.fontSize, 16)
@@ -268,6 +270,11 @@ test('one round is drawn by the rule of two: the same letters and rows, over the
       assert.equal(a.style.fontSize, large ? 22 : 16)
     }
     for (const ops of [one, two]) {
+      // words of 16 make a note 36 tall, downwards: a row's words have all of it, and the bar stands in the middle
+      for (const i of labels.keys()) for (const id of [`b${i}`, `b${10 + i}`]) {
+        const [bar, words] = [part(ops, id), part(ops, `l${i}`)]
+        if (bar) assert.ok(words.height >= 34 && Math.abs(bar.y + bar.height / 2 - words.y - words.height / 2) <= 1, `${labels.length} options, ${id}`)
+      }
       assert.ok(ops.every((op) => op.x >= area.x + 12 && op.x + op.width <= area.x + area.width - 12), 'clear left and right')
       const rows = labels.map((_, i) => part(ops, `l${i}`)), between = rows[1].y - rows[0].y - rows[0].height
       const under = area.y + area.height - Math.max(...ops.map((op) => op.y + op.height))

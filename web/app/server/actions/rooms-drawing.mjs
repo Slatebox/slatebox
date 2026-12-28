@@ -22,7 +22,7 @@ import { problem } from './errors.mjs'
 import { loadSlate } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { applyToCanvas } from './slate-operations.mjs'
-import { ASK_CARD, JOIN_CARD, RESULTS_AREA, askCardPlan, askPanelId, boxOf, clearSpot, joinCardPlan, placeBeside, questionsPlan, removeNotes, resultsPlan, resultsPrefix, revealedAreaChanges } from '../../imports/api/common/rooms/layout.mjs'
+import { ASK_CARD, JOIN_CARD, RESULTS_AREA, askCardHeight, askCardPlan, askPanelId, boxOf, clearSpot, joinCardPlan, placeBeside, questionsPlan, removeNotes, resultsPlan, resultsPrefix, revealedAreaChanges } from '../../imports/api/common/rooms/layout.mjs'
 import { boardBoxes } from '../../imports/api/common/slate-boards.mjs'
 import { boardRoom } from '../board-room.mjs'
 import { POLL_OPTIONS, OPTION_TEXT_MAX, QUESTION_TEXT_MAX, askOf } from '../../imports/api/common/rooms/activity.mjs'
@@ -229,7 +229,7 @@ export const roomsAsk = defineAction({
     // Under the step's notes, so the step frames the question with them; on free space (never over a board's
     // lanes or another note: the nearest clear spot).
     const wanted = box ? { x: Math.round(box.x), y: Math.round(box.y + box.height + 60) } : placeBeside(slate.nodes || [])
-    const at = clearSpot(wanted, { width: ASK_CARD.width, height: ASK_CARD.cardHeight + ASK_CARD.gap + RESULTS_AREA.height }, takenOn(slate))
+    const at = clearSpot(wanted, { width: ASK_CARD.width, height: askCardHeight(ask.kind, ask.publicPart) + ASK_CARD.gap + RESULTS_AREA.height }, takenOn(slate))
     const plan = askCardPlan({ askId: ask.askId, kind: ask.kind, publicPart: ask.publicPart, at, nodes: slate.nodes || [] })
     await save(principal, slate, ctx, plan, 'Ask the room')
     await addToStep(deps, { slate, deck, stepIndex: ask.stepIndex, add: plan.noteIds })

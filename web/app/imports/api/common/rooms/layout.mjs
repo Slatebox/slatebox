@@ -176,14 +176,14 @@ export function resultsPlan({ activity, results, earlier = null, area = null, no
     const before = earlier.results
     const words = (count, of) => `${count} of ${of}`
     const [first, all] = [earlier.round === 1 ? 'First' : 'Before', Math.max(before.responders, responders)]
-    return chart({ prefix, group, at, width, height, rows, all, share: 0.28, countWidths: [120, 84], message: `Audience results: ${first.toLowerCase()} ${before.responders} answers, now ${responders}.`, columns: [
+    return chart({ prefix, group, at, width, height, rows, all, share: 0.28, message: `Audience results: ${first.toLowerCase()} ${before.responders} answers, now ${responders}.`, columns: [
       { name: `${first}${average(before)}`, results: before, of: before.responders || 0, words, color: BAR_BEFORE, ink: MUTED, ids: { h: 'h1', from: 10 } },
       { name: `Now${average(now)}`, results: now, of: responders, words, color: BAR, ink: INK, ids: { h: 'h', from: 0 } },
     ] })
   }
 
   const answered = responders === 1 ? '1 answer' : `${responders} answers`
-  return chart({ prefix, group, at, width, height, rows, all: responders, share: 0.36, countWidths: [150, 130], message: `Audience results: ${answered}.`, columns: [{
+  return chart({ prefix, group, at, width, height, rows, all: responders, share: 0.36, message: `Audience results: ${answered}.`, columns: [{
     name: responders ? `${answered}${average(now, ' of 5')}` : 'No answers yet',
     results: now,
     of: Math.max(0, ...rows.map((row) => row?.count || 0)), // the longest bar takes the room
@@ -196,9 +196,9 @@ export function resultsPlan({ activity, results, earlier = null, area = null, no
  * One round, or the round before beside this one, as bars over the whole box. The options stand once on the left; each round is a
  * column of its own (a heading, the bars and their counts), so a glance goes across a row and says what changed. The round now
  * has the ids h, l0, b0, c0 with or without the one before (h1, b10, c10), so either drawing replaces the other.
- * share: the part of the width long options may take. countWidths: the counts' room in large letters and in small ones.
+ * share: the part of the width long options may take.
  */
-function chart({ prefix, group, at, width, height, rows, all, share, countWidths, message, columns }) {
+function chart({ prefix, group, at, width, height, rows, all, share, message, columns }) {
   const [headingHeight, rowGap, gap] = [44, 8, 20]
   const inner = width - CARD_PAD * 2
   const pitch = Math.max(LINE + 4 + rowGap, (height - headingHeight - CARD_PAD) / Math.max(1, rows.length))
@@ -206,14 +206,16 @@ function chart({ prefix, group, at, width, height, rows, all, share, countWidths
   const columnOf = (labels) => Math.floor((inner - labels - gap * columns.length) / columns.length)
   const labels = rows.map((row) => String(row?.label ?? '').trim())
   const wide = Math.round(inner * share)
-  // short options (2/5, Yes) leave their room to the bars
-  const narrow = Math.min(wide, Math.max(90, Math.round(Math.max(0, ...labels.map(lettersOf)) * 15) + 24))
+  // short options (2/5, Yes) and counts leave their room to the bars
+  const labelsAt = (size) => Math.min(wide, Math.max(size * 4, Math.round(Math.max(0, ...labels.map(lettersOf)) * size * 0.68) + 24))
+  const longest = Math.max(0, ...columns.flatMap((c) => rows.map((_, i) => c.words(c.results.rows?.[i]?.count || 0, c.of, c.results.rows?.[i]?.percent).length)))
+  const countsAt = (size) => Math.round(longest * size * 0.56) + 14
   // letters read from the back of a room, for a few short options; ten rows, long options, a hall's counts or a narrow box keep small ones
-  const large = rowHeight >= 60 && all < 100 && columnOf(narrow) - countWidths[0] - 8 >= 100 && labels.every((one) => lettersOf(one) <= 24 && one.split(/\s+/).every((word) => lettersOf(word) <= 13))
+  const large = rowHeight >= 60 && all < 100 && columnOf(labelsAt(22)) - countsAt(22) - 8 >= 100 && labels.every((one) => lettersOf(one) <= 24 && one.split(/\s+/).every((word) => lettersOf(word) <= 13))
   const size = large ? 22 : 16 // under the question's smallest (questionSize)
-  const labelWidth = large ? narrow : wide
+  const labelWidth = labelsAt(size)
   const column = columnOf(labelWidth)
-  const countWidth = large ? countWidths[0] : Math.min(countWidths[1], Math.round(column * 0.4))
+  const countWidth = Math.min(countsAt(size), column - LINE - 8)
   const barMax = Math.max(LINE, column - countWidth - 8)
   const left = at.x + CARD_PAD
   const xOf = (c) => left + labelWidth + gap + c * (column + gap)
@@ -222,16 +224,17 @@ function chart({ prefix, group, at, width, height, rows, all, share, countWidths
     style: label({ fontSize: column < 320 && c.name.length > 12 ? 16 : large ? 22 : 20, textXAlign: 'left' }),
   }))
   rows.forEach((row, i) => {
-    const y = at.y + headingHeight + i * pitch + (pitch - rowHeight) / 2
+    // the words have the whole row (the engine makes a lower note taller, downwards), the bar stands in its middle
+    const [y, rowOf] = [at.y + headingHeight + i * pitch, Math.floor(pitch)]
     operations.push(note(`${prefix}l${i}`, group, {
-      text: truncate(row?.label ?? ''), x: left, y, width: labelWidth, height: rowHeight, style: label({ textXAlign: 'right', fontSize: size }),
+      text: truncate(row?.label ?? ''), x: left, y, width: labelWidth, height: rowOf, style: label({ textXAlign: 'right', fontSize: size }),
     }))
     columns.forEach((c, n) => {
       const mine = c.results.rows?.[i]
       const count = mine?.count > 0 ? mine.count : 0
-      operations.push(...barOf(`${prefix}b${c.ids.from + i}`, group, { count, of: c.of, max: barMax, x: xOf(n), y, height: rowHeight, color: c.color }))
+      operations.push(...barOf(`${prefix}b${c.ids.from + i}`, group, { count, of: c.of, max: barMax, x: xOf(n), y: y + (rowOf - rowHeight) / 2, height: rowHeight, color: c.color }))
       operations.push(note(`${prefix}c${c.ids.from + i}`, group, {
-        text: c.words(count, c.of, mine?.percent), x: xOf(n) + column - countWidth, y, width: countWidth, height: rowHeight,
+        text: c.words(count, c.of, mine?.percent), x: xOf(n) + column - countWidth, y, width: countWidth, height: rowOf,
         style: label({ textXAlign: 'left', fontSize: size, foregroundColor: c.ink }),
       }))
     })
@@ -346,12 +349,13 @@ export function askCardText(kind, publicPart = {}) {
   return question
 }
 
-/** The largest letters in which the card's words fit it (24 at least): the question is the largest text of its drawing. */
-function questionSize(text) {
-  const { width, cardHeight } = ASK_CARD
-  const lines = (size) => text.split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil((lettersOf(line) * size * 0.56) / (width - CARD_PAD * 2 - 24))), 0)
-  return [36, 32, 28].find((size) => lines(size) * size * 1.3 <= cardHeight - 16) ?? 24
-}
+const linesOf = (text, size) => String(text).split('\n').reduce((sum, line) => sum + Math.max(1, Math.ceil((lettersOf(line) * size * 0.56) / (ASK_CARD.width - CARD_PAD * 2 - 24))), 0)
+/** How tall the engine makes a note for these words. */
+const tallOf = (text, size) => Math.ceil(linesOf(text, size) * size * 1.37) + 14
+/** The question is the largest text of the drawing, presented too: as large as its card takes, and never under 24 (the answers' largest is 22). */
+const questionSize = (text) => [36, 32, 28].find((size) => tallOf(text, size) <= ASK_CARD.cardHeight) ?? 24
+/** How tall a question's card is: taller than usual for a very long one. */
+export const askCardHeight = (kind, publicPart) => { const words = askCardText(kind, publicPart); return Math.max(ASK_CARD.cardHeight, tallOf(words, questionSize(words))) }
 
 /**
  * Ask the room on a step: the question card and the empty results area under it. The card is its panel and, on it, the words
@@ -362,8 +366,9 @@ export function askCardPlan({ askId, kind, publicPart, at = null, nodes = [] } =
   const ids = askNoteIds(askId)
   const group = `${askPrefix(askId)}all`
   const place = at && finite(at.x) && finite(at.y) ? at : placeBeside(nodes)
-  const { width, cardHeight, gap } = ASK_CARD
+  const { width, gap } = ASK_CARD
   const words = askCardText(kind, publicPart)
+  const cardHeight = askCardHeight(kind, publicPart)
   const operations = [
     note(askPanelId(askId), group, {
       x: place.x, y: place.y, width, height: cardHeight, style: { backgroundColor: '#eef4fb', borderColor: '#9fbde0', borderWidth: 2 },

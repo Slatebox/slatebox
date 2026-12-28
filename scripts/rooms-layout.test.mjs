@@ -118,7 +118,14 @@ test('the question has the same room left and right in its box, and is the large
     assert.ok(words.style.fontSize > largest, `${words.style.fontSize} beside ${largest}`)
   }
   assert.ok(card('What is ½ + ⅓?').words.style.fontSize > card(long).words.style.fontSize, 'a short one is larger')
-  assert.ok(card('光合作用'.repeat(10)).words.style.fontSize < card('photosyn'.repeat(5)).words.style.fontSize, 'wide letters are reckoned as wide')
+  // the engine makes a note as tall as its words and 14 more, never the panel under it: the plan leaves that room
+  const leaf = 'The leaf we kept in the dark for a week turned yellow while the one by the window stayed green the whole time. Which of these is the best explanation of what happened, going by what we measured today?'
+  const tall = askCardPlan({ askId: 'x', kind: 'poll', publicPart: { question: leaf, options: ['No light', 'Too cold', 'Too dry'] } }).operations
+  assert.ok(tall[0].height >= 5 * 24 * 1.37 + 14, `five lines in ${tall[0].height}`)
+  assert.equal(tall[0].height, tall[1].height)
+  assert.ok(tall[2].y >= tall[0].y + tall[0].height + 20, 'the results stay under it')
+  assert.equal(card('What is ½ + ⅓?').panel.height, 160)
+  assert.ok(card('光合作用'.repeat(15)).words.style.fontSize < card('photosyn '.repeat(7).slice(0, 60)).words.style.fontSize, 'wide letters are reckoned as wide')
   const [heading] = resultsPlan({ activity: { id: 'x', kind: 'poll' }, results: rows(0), area: { x: 100, y: 100, width: 720, height: 400 } }).operations
   assert.ok(heading.x >= 112 && heading.x + heading.width <= 808, 'how many answered stands as clear')
 })

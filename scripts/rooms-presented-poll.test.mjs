@@ -9,6 +9,7 @@ import { HOST, SHARE, applyPlanToJSON, normalizePlan, roomWithSeats, roomsWorld 
 import { askCardPlan, askNoteIds, joinCardPlan, pollPart, resultsPlan, revealedAreaChanges, roomDrawingKey, shortKey } from '../web/app/imports/api/common/rooms/layout.mjs'
 import { ACTIVITY_KINDS } from '../web/app/imports/api/common/rooms/activity.mjs'
 import { groupNotes } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
+import { contrastRatio } from '../web/app/imports/ui/components/presentations/presentationDim.mjs'
 import { localDirection, composeDeck, pollLook } from '../web/app/imports/ui/components/presentations/presentationCompose.mjs'
 import { STYLE_IDS, resolveStyle } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
 import { wearStyle } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
@@ -147,7 +148,10 @@ test('a question asked twice: in every style the first round is a quiet fill in 
   for (const id of STYLE_IDS) {
     const style = resolveStyle(id)
     const [now, before] = [`rr${k}-b0`, `rr${k}-b10`].map((one) => pollLook(one, style))
-    assert.deepEqual(now, { backgroundColor: style.palette[0], borderWidth: 0 }, id)
+    assert.equal(now.backgroundColor, style.palette[0], id)
+    // a pale accent (sketch: pink on cream) has the words' ink round it, or the round before would stand out more
+    const contrast = contrastRatio(style.palette[0], style.bg)
+    assert.equal(now.borderWidth > 0 && now.borderColor === before.borderColor, contrast !== null && contrast < 1.5, `${id}: ${contrast}`)
     const [ground, fill, ink] = [style.bg, before.backgroundColor, before.borderColor].map(luminance)
     const share = (fill - ground) / (ink - ground)
     assert.ok(before.borderWidth > 0 && before.backgroundColor !== now.backgroundColor && share > 0.2 && share < 0.3, `${id}: ${before.backgroundColor}, ${share} of the way to the ink`)
