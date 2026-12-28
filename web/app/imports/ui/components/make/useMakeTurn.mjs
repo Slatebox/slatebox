@@ -26,8 +26,9 @@ export default function useMakeTurn({ ready, askGoal, addEntry, openPicture, sen
     else if (make.files && !(row && words)) ask(words, make.files)
     else if (row?.opens === 'picture') openPicture()
     else if (words) {
-      // the page has asked already; the card has not
-      const missing = !make.files && make.via === 'card' ? firstAsk(words, { on: true }) : null
+      // the page has asked already; the card has not, nor could the page before the app was here (asks: "A party for Mia" sent with
+      // Invitation pressed names no invitation by itself)
+      const missing = !make.files && make.via === 'card' ? firstAsk(words, { on: true, tag: make.asks ? row?.id : null }) : null
       if (missing) askGoal(missing)
       else send(makeMessage(row, words), words, make.files ?? null)
     } else if (row && BOARD_ENTRY[row.id]) addEntry(BOARD_ENTRY[row.id])

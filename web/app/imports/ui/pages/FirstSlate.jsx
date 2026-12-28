@@ -487,7 +487,7 @@ export default function FirstSlate() {
       say: (words, make) => create({ text: words, make, via: oneDoor && textRoute(words) === 'talk' ? 'talk' : 'text' }),
       board: row => create({ ...tileAnswer(row.id), via: 'card', make: row.id }),
       // (asks: sent before the page was here, so what is missing is asked for there, as for words from the card)
-      hand: ({ asks = false, ...pick }) => { setMake({ ...pick, via: asks ? 'card' : 'page', at: Date.now() }); keepStart({ via: 'empty' }, pick.make); navigate('/new?empty=1', { replace: true }); leaveShell({ lost: words => keepAskDraft(/^\/canvas\/([^/?#]+)/.exec(window.location.pathname)?.[1], words) }) },
+      hand: ({ asks = false, ...pick }) => { setMake({ ...pick, asks, via: asks ? 'card' : 'page', at: Date.now() }); keepStart({ via: 'empty' }, pick.make); navigate('/new?empty=1', { replace: true }); leaveShell({ lost: words => keepAskDraft(/^\/canvas\/([^/?#]+)/.exec(window.location.pathname)?.[1], words) }) },
       // (what is typed next goes in the slate's own message box; on a phone that would only bring the keyboard up over it)
       empty: () => { if (!phone) setMake({ make: null, text: '', box: true, via: 'page', at: Date.now() }); startEmpty('/new?empty=1') },
       design: ({ name, make, text: words, picture }) => create({ starter: name, make, text: words.trim() || null, via: 'card', picture }),

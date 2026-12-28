@@ -10,9 +10,9 @@ export const BOARD_ENTRY = Object.freeze({ ship: 'launch-plan', week: 'team-boar
 
 /** A pick as the conversation asks it: { id, label (what the person said), question, placeholder, need?, first? }. */
 export const paneGoal = (row, { said = '', missing = null } = {}) => ({ id: row.id, make: true, label: said || row.label, question: missing?.question ?? row.ask, placeholder: row.hint, need: missing?.need ?? (row.needs.includes('day') ? 'day' : null), first: said || null })
-/** What to ask before these words are sent, or null when there is enough to begin. on: whether designs are on. */
-export function firstAsk(text, { on = false } = {}) {
-  const read = readMake(text), row = makeOf(read.kinds[0])
+/** What to ask before these words are sent, or null when there is enough to begin. on: whether designs are on. tag: the choice pressed with them. */
+export function firstAsk(text, { on = false, tag = null } = {}) {
+  const read = readMake(text, { tag }), row = makeOf(read.kinds[0])
   if (!on || !row || !['design', 'topic'].includes(row.opens)) return null
   const missing = gap(row, read)
   return missing ? { ...paneGoal(row, { said: String(text).trim(), missing }), asked: true } : null

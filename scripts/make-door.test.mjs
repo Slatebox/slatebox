@@ -61,6 +61,13 @@ test('a sentence that lacks the day is asked for it once, keeping what was said'
   assert.equal(firstAsk('a wedding invitation for Wren and Otis', { on: false }), null, 'off: as today')
   assert.equal(firstAsk('a wedding invitation for Wren and Otis on September 18', { on: true }), null)
   assert.equal(firstAsk('make the blue note bigger', { on: true }), null)
+  // sent with Invitation pressed before the app was here: the words name no invitation, the press did
+  assert.equal(firstAsk('A party for Mia', { on: true }), null)
+  const pressed = firstAsk('A party for Mia', { on: true, tag: 'invitation' })
+  assert.deepEqual([pressed.id, pressed.need], ['invitation', 'day'])
+  assert.match(paneNext(pressed, 'September 18').send, /invitation.*A party for Mia.*September 18/i)
+  assert.equal(firstAsk('A party for Mia on September 18', { on: true, tag: 'invitation' }), null)
+  assert.match(readFileSync(new URL('../web/app/imports/ui/components/make/useMakeTurn.mjs', import.meta.url), 'utf8'), /firstAsk\(words, \{ on: true, tag: make\.asks \? row\?\.id : null \}\)/)
   assert.equal(paneMessage(goal, ''), paneMessage(goal, '  '))
 })
 
