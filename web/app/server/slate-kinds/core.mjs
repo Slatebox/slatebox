@@ -6,7 +6,7 @@
 // from before there was a mark is read once, as a list it is in is counted, and gets one: MARK_BATCH at a time, for
 // MARK_MS at most in one request. A request that runs out says how many are left (`left`) and the page asks again, so
 // slates nobody opens are told right too, with no migration.
-import { KIND_FIELDS, cleanChoice, hasChoice, kindMark, kindsOfMark, matchesChoice, tagLabel, tagsOf, VISIBILITIES } from '../../imports/api/common/slate-kinds.mjs'
+import { KIND_FIELDS, cleanChoice, hasChoice, kindMark, kindsOfMark, matchesChoice, TAG_WORDS, tagLabel, tagsOf, VISIBILITIES } from '../../imports/api/common/slate-kinds.mjs'
 
 export const MARK_BATCH = 100
 export const MARK_MS = 1500
@@ -115,7 +115,7 @@ export function createSlateKinds({ slates, presentations, keptByRecipes = async 
       const { tags, labels } = await beside(slatesRead, userId)
       return slatesRead.map((slate) => ({
         ...slate,
-        kinds: tags(slate, kindsOfMark(kindMark(slate))).filter((tag) => !VISIBILITIES.includes(tag) && tag !== 'plain' && tag !== 'recipe').map((id) => ({ id, label: labels.get(id) ?? tagLabel(id) })),
+        kinds: tags(slate, kindsOfMark(kindMark(slate))).filter((tag) => !VISIBILITIES.includes(tag) && tag !== 'plain' && tag !== 'recipe').map((id) => ({ id, label: labels.get(id) ?? TAG_WORDS[id]?.one ?? tagLabel(id) })),
       }))
     },
   }

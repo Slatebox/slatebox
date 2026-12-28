@@ -139,6 +139,7 @@ test('with 3D switched off on the server no list says it or filters by it, and w
     const { tags, total } = await kinds.tags({ query: { userId: 'ana' }, userId: 'ana' })
     assert.deepEqual([tags.map(({ id, count }) => `${id} ${count}`).sort(), total], [['design 1', 'plain 1', 'private 2'], 2])
     assert.deepEqual((await kinds.forCards([solid, both], 'ana')).map((one) => one.kinds.map(({ id }) => id)), [[], ['design']])
+    assert.equal((await kinds.forCards([both], 'ana'))[0].kinds[0].label, 'Design', 'one card names one thing')
     // an address from before, or one somebody sent: the tag it names is not there, so it hides and shows nothing
     assert.deepEqual(readListAddress('?tags=3d,design&not=3d'), { only: ['design'], not: [], words: '', page: 1 })
     assert.deepEqual([await ask({ only: ['3d'] }), await ask({ not: ['3d'] })], [['s1', 's2'], ['s1', 's2']])

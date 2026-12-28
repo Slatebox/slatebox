@@ -53,6 +53,14 @@ test.afterAll(async () => {
 
 const call = (page, name, ...args) => page.evaluate(([n, a]) => window.Meteor.callAsync(n, ...a)
   .catch((error) => { throw new Error(`${n}: ${error?.reason || error?.message || error?.error}`) }), [name, args])
+// designs.start and slates.create are the API's and an agent's, no method of a page: asked with a token of this person's own
+async function api(person, path, data) {
+  person.token ||= (await call(person.page, 'apiTokens.create', { name: 'slates walk', scopes: ['slates:read', 'slates:write'] })).token
+  const answer = await person.page.request.post(`${ORIGIN}/api/v1${path}`, { headers: { authorization: `Bearer ${person.token}`, 'content-type': 'application/json', 'idempotency-key': randomUUID() }, data })
+  const got = await answer.json().catch(() => ({}))
+  if (!answer.ok()) throw new Error(`${path}: ${answer.status()} ${JSON.stringify(got).slice(0, 300)}`)
+  return got
+}
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}.png`), animations: 'disabled' }) }
 const tag = (page, id) => page.locator(`[data-slate-tag="${id}"]`)
 const cards = (page) => page.locator('[data-slate-card]')
@@ -113,14 +121,14 @@ test('Dana makes real slates of every kind, and a team with Sam', async ({ brows
     for (const item of items) await copy(kind, item)
   }
   for (const [kind, said] of [['invitation', 'Wren and Otis, Saturday June 6, 3 pm, in the orchard at Hill Farm'], ['flyer', 'Neighborhood bike repair day, Saturday May 9, 10 am to 2 pm, Lincoln Park shelter, free tune-ups']]) {
-    (copied.design ||= []).push((await call(page, 'designs.start', { kind, words: said })).shareId)
+    (copied.design ||= []).push((await api(dana, '/designs', { kind, words: said })).shareId)
   }
   for (const file of ['order-flow.drawio', 'architecture.vsdx', 'release-board.excalidraw']) {
     if (!existsSync(new URL(file, FILES))) continue
     (copied.import ||= []).push((await call(page, 'slates.importDiagram', { data: readFileSync(new URL(file, FILES)).toString('base64'), fileName: file })).shareId)
   }
   for (const said of ['Refund request:\nRequest arrives -> Within 30 days?\nWithin 30 days? ->|yes| Refund to card\nWithin 30 days? ->|no| Offer store credit', 'New hire first week:\nContract signed -> Laptop ordered\nLaptop ordered -> Accounts created\nAccounts created -> Meet the team']) {
-    const got = await call(page, 'slates.create', { kind: 'diagram', brief: said }, { idempotencyKey: randomUUID() }).catch((error) => ({ error: String(error.message) }))
+    const got = await api(dana, '/slates', { kind: 'diagram', brief: said }).catch((error) => ({ error: String(error.message) }))
     if (got.shareId) (copied.plain ||= []).push(got.shareId)
     else test.info().annotations.push({ type: 'slates.create', description: got.error ?? JSON.stringify(got).slice(0, 200) })
   }
@@ -205,7 +213,7 @@ test('1440: not these, words, Back, a reload; Select all and Delete take only wh
   const solids = await cards(page).count()
   await page.locator('[data-select-all]').check()
   await page.locator('[data-slates-bar]').getByRole('button', { name: 'Delete', exact: true }).click()
-  await page.locator('#btnyes, #btnok, #btnOK').first().click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete', exact: true }).click({ timeout: 20000 })
   await expect.poll(() => db.collection('slates').countDocuments({ userId: made.dana.id }), { timeout: 30000 }).toBe(before - solids)
   expect(page.errors, 'errors on the page').toEqual([])
 })
@@ -306,13 +314,17 @@ test('Lee has 5,000 slates kept before there were tags', async ({ browser }) => 
   const steps = []
   for (let i = 0; i < 40; i += 1) { const one = await timed('slates.kinds', { type: 'mine' }); steps.push(one.ms); if (!one.left) break }
   const again = await timed('slates.kinds', { type: 'mine' })
-  const filter = await timed('slates.open', { type: 'mine', limit: 12, skip: 0, only: ['board'] })
-  const deep = await timed('slates.open', { type: 'mine', limit: 12, skip: 600, only: ['board'] })
+  const filter = await timed('slates.open', { type: 'mine', limit: 12, skip: 0, only: ['plain'] })
+  const deep = await timed('slates.open', { type: 'mine', limit: 12, skip: 600, only: ['plain'] })
   test.info().annotations.push({ type: '5,000 slates', description: JSON.stringify({ firstTags: steps, again: again.ms, filter: filter.ms, page51: deep.ms }) })
   console.log('5,000 slates:', JSON.stringify({ firstTags: steps, again: again.ms, filter: filter.ms, page51: deep.ms }))
-  expect(again).toMatchObject({ total: 5000, left: 0 })
+  // the total is the list's: My slates keeps course slates out, and their tag says how many those are
+  const courses = (await tagsOn(lee.page)).course ?? 0
+  expect(courses).toBe(own.filter((one) => one.libraryOrigin?.kind === 'course' || one.options?.learn?.compiled).length * 5000 / own.length)
+  expect(again).toMatchObject({ total: 5000 - courses, left: 0 })
   expect(Math.max(...steps)).toBeLessThan(5000)
+  for (const one of [filter, deep]) expect(one.total, 'plain slates to list').toBeGreaterThan(612)
   for (const one of [again, filter, deep]) expect(one.ms).toBeLessThan(1500)
-  await go(lee.page, '/?tags=board'); await drawn(lee.page)
+  await go(lee.page, '/?tags=plain'); await drawn(lee.page)
   await shot(lee.page, 'real-5000-1440')
 })
