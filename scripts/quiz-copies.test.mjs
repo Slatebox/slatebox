@@ -186,3 +186,26 @@ for (const [name, open, tried] of [...Object.entries(LINES).map(([name, [open, r
   // one that cannot be read, or names a note and not its place, is taken for answered
   for (const svg of [first.row.svg.replaceAll(/ transform="[^"]*"/g, ''), first.row.svg.replace('</svg>', ''), first.row.svg.replace(/<g data-node-id="\S*?card-[^]*?<\/g>/, '')]) assert.equal(deckForReader(row({ svg }), started(first.slate)).svg, undefined)
 })
+
+// (a browser draws a line's tray in rows under the line, the server beside it)
+const inRows = (slate, { svg, presentationData }) => {
+  const model = slate.creative.model.workshop, chips = [...model.cards].filter(({ laneId }) => laneId === 'tray'), at = new Map([['column-line', [40, 40]], ['lane-line', [48, 44]], ['caption-line', [1420, 44]], ['column-tray', [40, 268]], ['lane-tray', [52, 274]], ['caption-tray', [256, 274]]])
+  chips.forEach(({ id }, i) => at.set(`card-${id}`, [52 + 200 * (i % 2), 306 + 40 * Math.floor(i / 2)]))
+  model.cards.filter(({ laneId }) => laneId === 'line').forEach(({ id }, i) => at.set(`card-${id}`, [646.5 + i, 130]))
+  const laid = structuredClone(presentationData), go = (nodes) => nodes.forEach((node) => { const to = at.get(node.nodeId); if (to) [node.metrics.bbox.x, node.metrics.bbox.y] = to; go(node.childrenNodes || []) })
+  go(laid.nodes)
+  return { presentationData: laid, svg: svg.replace(/(data-node-id="([^"]+)" transform=")[^"]*/g, (all, head, id) => (at.has(id) ? `${head}translate(${at.get(id).join(' ')})` : all)) }
+}
+const LINE_OF_FIVE = onLine('timeline', { range: [1900, 2000], chips: ['Radio', 'Web', 'Jazz', 'Lasers', 'Television'].map((label, i) => ({ id: `k${i}`, label, at: 1910 + 10 * i })) })
+for (const [name, open, tries] of [['an estimate', LINES['an estimate'][0], [0, 40, 100].map((guess) => ({ guess }))], ['a timeline', LINE_OF_FIVE, [{ k0: 1910 }, { k4: 1905, k2: 1999 }]]]) test(`${name} as a browser draws it: its layout and its drawing stay only as everybody finds it`, () => {
+  const steps = BESIDE.map(({ options }) => ({ nodeIds: [options.id], narrative: options.text, duration: 3000 })), first = presented(open), { slateJSON: _copy, ...rest } = first.row
+  const row = (drawn) => ({ ...rest, viewpoints: steps, ...drawn }), seen = inRows(first.slate, first.row)
+  assert.deepEqual(deckForReader(row(seen), started(first.slate)), row(seen))
+  for (const at of tries) {
+    const now = presented(applyResponse(open, { t: 'values', at })), drawn = inRows(now.slate, now.row), given = deckForReader(row(drawn), started(now.slate))
+    assert.equal(given.svg, undefined); assert.notDeepEqual(given.presentationData, drawn.presentationData)
+    // (its layout alone tells it too)
+    const { svg: _svg, ...laid } = row(drawn)
+    assert.notDeepEqual(deckForReader(laid, started(now.slate)).presentationData, drawn.presentationData)
+  }
+})

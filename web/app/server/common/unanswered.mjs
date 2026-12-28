@@ -194,6 +194,23 @@ function placedIn(svg) {
   const wordsIn = (part) => part.text ?? part.textContent ?? part.children.map(wordsIn).join('')
   return root && go(root) ? found : null
 }
+/**
+ * A quiz on a line (a timeline, an estimate): the engine draws what is still to be placed in rows under the line, the server in a
+ * column beside it. → of(notes): the same notes with these in one order, the line, the tray, what lies in it as it is read, then
+ * the rest; null when one of them is not in the tray.
+ */
+function waitingOnLine(workshop, id) {
+  const names = workshopNodeIds.of(id), [line, tray] = workshop.lanes, ofIt = new Set(boardNotes(workshop, id))
+  const chips = new Set(workshop.cards.filter((card) => card.laneId === tray.id).map((card) => names.card(card.id)))
+  return (notes) => {
+    if (!notes?.some((note) => ofIt.has(note.id))) return notes
+    const at = (nodeId) => notes.find((note) => note.id === nodeId), above = at(names.lane(line.id)), below = at(names.lane(tray.id)), waiting = notes.filter((note) => chips.has(note.id))
+    const inTray = above && below && (below.y > above.y ? ({ y }) => y >= below.y : ({ x }) => below.x > above.x && x >= below.x)
+    if (!inTray || !waiting.every(inTray)) return null
+    const rest = notes.filter((note) => ofIt.has(note.id) && !chips.has(note.id) && note !== above && note !== below).sort((a, b) => (a.id < b.id ? -1 : 1))
+    return [...notes.filter((note) => !ofIt.has(note.id)), above, below, ...waiting.sort((a, b) => a.y - b.y || a.x - b.x), ...rest]
+  }
+}
 /** Whether a presentation shows and says just what the untried quizzes do, its drawing too: it was made of them as they are now. */
 function madeUntried(row, made, quizzes, { layout, copies }) {
   if (isBakedDeck(row.deck) || Array.isArray(row.direction?.steps) || row.name !== made.name || row.description !== made.description || (row.svg && !row.presentationData)) return false
@@ -208,15 +225,18 @@ function madeUntried(row, made, quizzes, { layout, copies }) {
   const alike = (step, now) => { const ids = idsOf(step?.nodeIds); return same([...ids].sort(), idsOf(now.nodeIds).sort()) && (same(ids, idsOf(now.nodeIds)) || inOrder(ids)) && same({ ...step, nodeIds: 0 }, { ...now, nodeIds: 0 }) }
   if (row.viewpoints?.length !== made.viewpoints.length || !made.viewpoints.every((now, i) => alike(row.viewpoints[i], now))) return false
   // (as they are read, column by column: a browser's own measures are a little different from this server's)
-  const sorted = (found) => found.sort((a, b) => a.x - b.x || a.y - b.y), across = (found) => sorted(found).map(({ id, words }) => [id, words.trim()])
+  const lines = quizzes.filter(({ model: { workshop } }) => workshop.kind === 'axis').map(({ id, model: { workshop } }) => waitingOnLine(workshop, id))
+  const sorted = (found) => { found.sort((a, b) => a.x - b.x || a.y - b.y); return lines.reduce((list, line) => line(list), found) }
+  const across = (found) => sorted(found)?.map(({ id, words }) => [id, words.trim()]) ?? null
+  const alikeNow = (one, other) => Boolean(one) && same(one, other)
   const laid = (stored) => { const found = []; go(read(stored)?.nodes, ({ nodeId, description, metrics }) => { if (inQuiz.has(String(nodeId))) found.push({ id: String(nodeId), words: String(description ?? ''), x: metrics?.bbox?.x, y: metrics?.bbox?.y }) }); return across(found) }
   const drawn = (stored) => across((read(stored)?.nodes || []).filter((node) => inQuiz.has(String(node?.options?.id))).map(({ options }) => ({ id: String(options.id), words: String(options.text ?? ''), x: options.xPos, y: options.yPos })))
   // (a drawing: the same notes in the same order, and under each column's name how many cards are in it, as it says there)
-  const seen = (notes) => notes && sorted(notes.filter(({ id }) => inQuiz.has(id))).map(({ id, words }) => (captions.has(id) ? [id, words.replace(/\s+/g, '')] : [id]))
+  const seen = (notes) => (notes && sorted(notes.filter(({ id }) => inQuiz.has(id))))?.map(({ id, words }) => (captions.has(id) ? [id, words.replace(/\s+/g, '')] : [id])) ?? null
   const placed = (copy) => seen((read(copy)?.nodes || []).map(({ options }) => ({ id: String(options?.id), words: String(options?.text ?? ''), x: options?.xPos, y: options?.yPos })))
   const drawing = row.svg ? seen(placedIn(String(row.svg))) : null
-  return (!row.presentationData || same(laid(row.presentationData), laid(layout))) && (!row.slateJSON || copies.some((copy) => same(drawn(row.slateJSON), drawn(copy))))
-    && (!row.svg || (Boolean(drawing) && copies.some((copy) => same(drawing, placed(copy)))))
+  return (!row.presentationData || alikeNow(laid(row.presentationData), laid(layout))) && (!row.slateJSON || copies.some((copy) => alikeNow(drawn(row.slateJSON), drawn(copy))))
+    && (!row.svg || copies.some((copy) => alikeNow(drawing, placed(copy))))
 }
 
 /** Without its picture: taken by itself, of the slate as it lay then, and nothing says how the quiz lay in it. */
@@ -229,7 +249,8 @@ function withoutPicture(row) {
 function roomOf(slate) {
   const boxes = (slatePreview(slate).nodes || []).map(({ options: { xPos = 0, yPos = 0, width = 0, height = 0 } }) => [xPos, yPos, xPos + width, yPos + height])
   const [left, top, right, bottom] = [Math.min, Math.min, Math.max, Math.max].map((of, i) => of(...boxes.map((box) => box[i])))
-  return { left, top, width: right - left, height: bottom - top }
+  const width = right - left + 20, height = bottom - top + 20 // (as the engine measures it, with a margin of 10)
+  return { orientation: height > width ? 'portrait' : 'landscape', left: left - 10, top: top - 10, width, height }
 }
 const withoutNotes = (row) => { if (!row.speakerNotes?.length) return row; const { speakerNotes: _notes, ...rest } = row; return rest }
 
