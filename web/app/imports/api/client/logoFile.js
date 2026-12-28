@@ -8,11 +8,11 @@ import { logosOn, lostIn } from '../common/design/room.mjs'
 import { PHOTO_RULES } from '../common/photos/photos.mjs'
 import { draw, open, toBlob } from './uploadPhoto'
 
-/** What a picked file is: { width, height, inks, plated: { width, height }, own() → the file to send, onPlate() → the one on its plate }. */
+/** What a picked file is: { width, height, inks, nothing (there is nothing to see in it), plated: { width, height }, own() → the file to send, onPlate() → the one on its plate }. */
 export async function readLogo(file) {
   const { image, done } = await open(file)
   try {
-    const whole = draw(image, PHOTO_RULES.maxSide), { cut, inks } = logoLook(((small) => small.getContext('2d').getImageData(0, 0, small.width, small.height))(draw(image, LOOK_SIDE)))
+    const whole = draw(image, PHOTO_RULES.maxSide), { cut, inks, nothing = false } = logoLook(((small) => small.getContext('2d').getImageData(0, 0, small.width, small.height))(draw(image, LOOK_SIDE)))
     const [x, y, width, height] = cut ? [cut.x * whole.width, cut.y * whole.height, cut.width * whole.width, cut.height * whole.height].map(Math.round) : [0, 0, whole.width, whole.height], plate = plateOf({ width, height }, inks)
     const drawn = async (on) => {
       const canvas = document.createElement('canvas'), pen = canvas.getContext('2d'), pad = on?.pad ?? 0
@@ -22,7 +22,7 @@ export async function readLogo(file) {
       pen.drawImage(whole, x, y, width, height, pad, pad, width, height)
       return new File([await toBlob(canvas, 'image/png')], file.name, { type: 'image/png' })
     }
-    return { width, height, inks, plated: { width: plate.width, height: plate.height }, own: async () => (cut ? drawn(null) : file), onPlate: () => drawn(plate) }
+    return { width, height, inks, nothing, plated: { width: plate.width, height: plate.height }, own: async () => (cut ? drawn(null) : file), onPlate: () => drawn(plate) }
   } finally { done() }
 }
 
@@ -37,9 +37,11 @@ export function logosNeeded(nodes, { width, height, inks, plated }, { logoOn = n
   return [...new Set((on?.places ?? []).map((one) => (one.photo.plate ? 'onPlate' : 'own')))]
 }
 
-/** The files to send for a picked logo, and, once they are sent, the one photo they are → { files, photo(sent) }. */
+/** The files to send for a picked logo, and, once they are sent, the one photo they are → { files, photo(sent) }, or { nothing: true }. */
 export async function logoToSend(file, nodes, where) {
-  const read = await readLogo(file), need = logosNeeded(nodes, read, where), files = await Promise.all((need.length ? need : ['own']).map((which) => read[which]())), which = new Map(files.map((one, i) => [one, need[i] ?? 'own']))
+  const read = await readLogo(file)
+  if (read.nothing) return { nothing: true }
+  const need = logosNeeded(nodes, read, where), files = await Promise.all((need.length ? need : ['own']).map((which) => read[which]())), which = new Map(files.map((one, i) => [one, need[i] ?? 'own']))
   return {
     files,
     photo(sent) {

@@ -73,6 +73,13 @@ test('what goes up is what its pages need: itself, its plate, or both, and it la
   assert.deepEqual([gray.files.length, landed.plate, landed.inks], [1, true, []])
 })
 
+test('a file that is see-through all over is not sent', async () => {
+  const was = letters
+  letters = () => false
+  try { assert.deepEqual(await logoToSend(PICKED, (await design()).nodes, { logoOn: 'x' }), { nothing: true }) } finally { letters = was }
+  const layer = readFileSync(new URL('../web/app/imports/ui/components/photos/PhotoLayer.jsx', import.meta.url), 'utf8')
+  assert.match(layer, /if \(logoFiles\?\.nothing\) \{[^}]*setSaid\([^]*?return\n/)
+})
 test('the place a design keeps for a logo gets the one that is seen there', async () => {
   const { nodes, page } = await design(), { box } = readPages(nodes).find((one) => one.id === page)
   for (const [down, which] of [[0.85, 'own'], [0.02, 'onPlate']]) {

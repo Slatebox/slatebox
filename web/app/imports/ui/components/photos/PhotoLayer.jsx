@@ -69,6 +69,12 @@ export default function PhotoLayer({ slate, body, phone = false, updateNode, onA
     // the place of another, or drops or pastes, stays as it is.
     const forLogo = logoOn || (note?.options?.slot === 'logo' && !note.options.image)
     const logoFiles = forLogo ? await import('../../../api/client/logoFile').then(({ logoToSend }) => logoToSend(chosen[0], engine.nodes.allNodes, { logoOn, noteId })).catch(() => null) : null
+    if (logoFiles?.nothing) {
+      if (stop.current === control) stop.current = null
+      setWork(null)
+      setSaid({ words: ['There is nothing to see in that file: it is see-through all over. Choose another one.'], bad: true })
+      return
+    }
     const { sent: gone, refused: failed } = await uploadPhotos(logoFiles?.files ?? chosen, { signal: control.signal, onProgress: logoFiles ? ({ done: n, total }) => setWork({ done: n === total ? 1 : 0, total: 1 }) : setWork, ...(upload && { upload }) })
     const sent = logoFiles && gone.length ? [logoFiles.photo(gone)] : gone
     if (stop.current === control) stop.current = null

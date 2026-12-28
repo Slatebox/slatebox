@@ -65,6 +65,8 @@ export const METER_RATE_LIMITS = Object.freeze([
   // run, which spends nothing. An address holds a class of forty all making one at once.
   ...rules(['canvasConversation.designProgress'], 100, 2400),
   ...rules(['canvasConversation.designStop', 'canvasConversation.designPick'], 20, 60),
+  // a team's logo for a design: reads a file of up to 20 MB (server/design/team-logo.mjs)
+  ...rules(['canvasConversation.teamLogo'], 20, 60),
   ...rules(CALLS, 10, 40),
   ...rules(MONEY, 3, 10),
   ...rules(SESSIONS, 10, 30),

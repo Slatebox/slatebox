@@ -47,6 +47,15 @@ test('a logo that cannot be read, is too large, or is one photo too many this ho
   const none = [{ more: { read: async () => { throw new Error('gone') } } }, { more: { read: async () => null } }, { bytes: Buffer.alloc(8 * 1024 * 1024 + 1) }, { more: { classCopy: async () => { throw new Error('no answer') } } }, { more: { photos: { limit: { take: () => false } } } }]
   for (const one of none) { const { teamLogo, done } = service(one); assert.equal(await teamLogo({ userId: 'ana', slateId: 's' }), null); assert.equal(done.stored.length, 0) }
 })
+test('past the hour\'s photos no file is read, and a person\'s files are read one at a time', async () => {
+  const full = service({ more: { photos: { limit: { take: () => false } } } })
+  assert.equal(await full.teamLogo({ userId: 'ana', slateId: 's' }), null)
+  assert.deepEqual(full.done.read, [])
+  let at = 0, most = 0
+  const { teamLogo } = service({ more: { read: async () => { at += 1; most = Math.max(most, at); await new Promise((go) => setTimeout(go, 5)); at -= 1; return Buffer.from('\x89PNG....') } } })
+  const all = await Promise.all(Array.from({ length: 5 }, () => teamLogo({ userId: 'ana', slateId: 's' })))
+  assert.deepEqual([most, all.filter(Boolean).length], [1, 5])
+})
 test('a file with nothing to see in it is no logo: nothing is kept and nothing is claimed', async () => {
   const { teamLogo, done } = service({ more: { look: async () => NOTHING } })
   assert.equal(await teamLogo({ userId: 'ana', slateId: 's' }), null)
@@ -244,6 +253,11 @@ test('a logo somebody put in that place stays, and a locked place is said to be 
   has.w.edit('logo_place', { image: 'https://files.example/theirs.png' })
   assert.match((await has.w.ask('put our logo on it')).reply, /^There is a logo on it already/)
   assert.equal(has.w.nodes().find(({ options }) => options.id === 'logo_place').options.image, 'https://files.example/theirs.png')
+  // one they put somewhere else on the page, with the place still empty: no second one
+  const elsewhere = await talking({ place: 0.85 }), words = readPages(elsewhere.w.nodes()).find((page) => page.id === elsewhere.id).parts.find((o) => wordsOf(o))
+  elsewhere.w.edit(words.id, { text: '', image: 'https://files.example/mine.png', partName: 'Logo' })
+  assert.match((await elsewhere.w.ask('put our logo on it')).reply, /^There is a logo on it already/)
+  assert.equal(elsewhere.w.nodes().filter(({ options }) => options.image).length, 1)
   const locked = await talking({ place: 0.85 })
   locked.w.edit('logo_place', { isLocked: true })
   assert.equal((await locked.w.ask('put our logo on it')).reply, 'The place for your logo is locked, so I left it. Unlock it first.')

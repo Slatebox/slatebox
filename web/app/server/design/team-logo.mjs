@@ -33,13 +33,15 @@ export function createTeamLogo({ loadUser, teamBrand, classCopy, read, draw, sma
     const first = await draw(svg, { density: 72, who }), long = Math.max(first.width, first.height)
     return long >= LONG || !(long > 0) ? first.png : (await draw(svg, { density: Math.min(2400, Math.round((72 * LONG) / long)), who })).png
   }
-  return async function teamLogo({ userId, slateId, plate = false } = {}) {
+  async function made({ userId, slateId, plate }) {
     try {
       const user = userId && slateId ? await loadUser(userId) : null
       if (!user?.orgId || user.isAnonymous || isStudentAccount(user) || await classCopy({ slateId })) return null
       const { logo } = brandKitFrom(await teamBrand(user.orgId))
-      const bytes = logo && await read(logo.url)
-      if (!bytes?.length || bytes.length > LOGO_BYTES || !photos.limit.take(userId)) return null
+      // (the hour's count first: past it no file is read)
+      if (!logo || !photos.limit.take(userId)) return null
+      const bytes = await read(logo.url)
+      if (!bytes?.length || bytes.length > LOGO_BYTES) return null
       const clean = (one) => photos.cleanPicture(one, { who: userId })
       let cleaned = await clean(isSvg(bytes) ? Buffer.from(await drawn(bytes, userId)) : bytes.length > CLEANED_BYTES ? Buffer.from(await smaller(bytes, userId)) : bytes)
       const { cut, inks, nothing } = await look(cleaned.bytes, userId).then(logoLook).catch(() => ({}))
@@ -51,5 +53,12 @@ export function createTeamLogo({ loadUser, teamBrand, classCopy, read, draw, sma
       warn('[design] the team\'s logo was not read:', error?.message)
       return null
     }
+  }
+  // One of a person's at a time: each holds a whole file.
+  const last = new Map() // userId → the one that is at work
+  return async function teamLogo({ userId, slateId, plate = false } = {}) {
+    const before = last.get(userId), now = (async () => { await before; return made({ userId, slateId, plate }) })()
+    last.set(userId, now)
+    try { return await now } finally { if (last.get(userId) === now) last.delete(userId) }
   }
 }

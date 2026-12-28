@@ -176,6 +176,7 @@ test('more is counted with everything that asks the agent, and choosing has a li
   for (const per of ['user', 'address']) {
     assert.equal(rule('designMore', per), rule('preview', per))
     assert.equal(rule('designPick', per), rule('designStop', per))
+    assert.equal(rule('teamLogo', per), rule('designStop', per))
   }
   assert.ok(rule('designMore', 'user') > 0 && rule('designPick', 'user') > 0)
 })
