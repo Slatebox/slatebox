@@ -33,6 +33,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   well inside its rim, with the plate as high as the card, and words
   alone fill the height, short headline lines joined. On paper no letters are smaller than 6 points,
   and every line you wrote stays on the page: a size too small for all of them is not made, and the reply names the line that has no room.
+- **Change a design in German or Spanish too.** Colors, the paper size and the date: "mach es grün", "hazlo en A4", "ändere das Datum auf
+  9. Oktober", also two in one sentence. It is done at once and costs nothing, as in English.
 
 ### Changed
 

@@ -21,6 +21,7 @@ import { leftOver, talked, thisNotThat, twice } from './not-that.mjs'
 import { kindOf, setOf, spoken, thingsSaid, wordAt, wordsOf } from './pages.mjs'
 import { hasStarters } from '../make/kinds.mjs'
 import { MONTHS } from '../make/days.mjs'
+import { inEnglish } from './own-tongue.mjs'
 import { readMake } from '../make/read.mjs'
 import { photoShape, shapeOn } from './photo-shapes.mjs'
 import { daysIn, daysOn, meantOf, pairOn, pieceOn, placeOn, readFacts, same, saysSuch, timesIn, timesOn, typed } from './facts.mjs'
@@ -555,6 +556,12 @@ function asTyped(input, text) {
 /** What a sentence asks of a design. ctx is described at the top of the file. What nobody reads whole is read once more without what people say around it. */
 const LETTER_SAID = /^[^"“”]*(?<!\p{L})(?:(?:with|without|has|have|needs?|takes?|spelled|starts with|ends (?:in|with)|no|not|just) (?:an? |the |one |two |only )?(?:letter )?(?:capital )?[b-z](?:['’]?s)?|(?:one|two|double) [b-z](?:['’]?s)?)(?=\s*(?:$|[,.!?;)]|not |at the end|in it))/iu
 export function readAsk(typed_, given = {}) {
+  const found = asSaid(typed_, given), page = found ? null : pageOfCtx(own(given))
+  // ("mach es grün", "cambia la fecha al 9 de octubre")
+  const english = page && !given.choosing?.length ? inEnglish(typed_, { words: page.parts.map(wordsOf).filter(Boolean), now: given.now }) : null
+  return found ?? (english ? asSaid(english, given) : null)
+}
+function asSaid(typed_, given) {
   // ("omg its 7 not 5": the 7 alone; where it begins is not certain, the agent reads the whole sentence)
   const page = pageOfCtx(own(given)), one = thisNotThat(typed_, page)
   if (one?.agent) return null

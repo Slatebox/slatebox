@@ -221,7 +221,7 @@ export function createDesignTalk(host) {
   }
 
   // ("change the time to 2 and make it pink": two changes in one sentence, one step to undo)
-  const PARTS = /(?:,? and (?:then |also )?|,? then |,? (?:also|plus) |[.,;] )(?=(?:please )?(?:make|change|move|put|take|remove|delete|add|give|create|do|i (?:also )?need|we (?:also )?need|also|swap|switch|turn|set|start|use|drop|it['’]?s|its|the \p{L}+ (?:is|should))(?!\p{L}))/iu
+  const PARTS = /(?:,? and (?:then |also )?|,? then |,? (?:also|plus) |[.,;] )(?=(?:please )?(?:make|change|move|put|take|remove|delete|add|give|create|do|i (?:also )?need|we (?:also )?need|also|swap|switch|turn|set|start|use|drop|it['’]?s|its|the \p{L}+ (?:is|should))(?!\p{L}))|,? und (?:dann )?(?=(?:mache?|änder[en]?|ändre|färbe?|setze?|gib)(?!\p{L}))|,? y (?:luego )?(?=(?:haz|hazlo|pon|ponlo|cambia|dame)(?!\p{L}))/iu
   const together = (words, at, { turn }) => withLogo((logo, now) => allOf(words, now ?? at, { turn, logo }))
   async function allOf(words, at, { turn, logo }) {
     // ("make the date red and bigger")
