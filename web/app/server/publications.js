@@ -217,12 +217,29 @@ Meteor.publish(
     // (a run may hold its plan twice: common/run-plan.mjs)
     const said = (fields, key) => (fields[key] ? { [key]: { ...fields[key], message: SAVED_EDIT } } : {})
     const shown = (fields) => (names.team() ? fields : { ...fields, ...said(fields, 'plan'), ...said(fields, 'fullPlan') })
+    // A quiz: nothing for someone who still waits for its notes, as they have no seat in its live room (learn/check-copy.mjs).
+    // Asked at each edit, since they answer, or a board starts to keep notes back, while the slate is open.
+    const account = canEdit ? null : await Meteor.users.findOneAsync(this.userId ?? '', { fields: { isAnonymous: 1 } })
+    const waits = async () => {
+      if (canEdit) return false
+      const boards = await Slates.findOneAsync({ _id: slate._id }, { fields: { creative: 1, boards: 1, projectId: 1 } })
+      return !boards || Boolean(await checkCopies.hiddenFrom(boards, account))
+    }
+    // (one after another, in the order they were saved, and all there were before the page is told that it has them)
+    const sent = new Set()
+    let last = Promise.resolve()
+    const inTurn = (send) => { last = last.then(send).catch((error) => console.error('[slateOperationRuns] an edit was not sent:', error?.message)) }
     const handle = await runs.observeChangesAsync({
-      added: (id, fields) => this.added(name, id, shown(fields)),
-      changed: (id, fields) => this.changed(name, id, shown(fields)),
-      removed: (id) => this.removed(name, id),
+      added: (id, fields) => inTurn(async () => {
+        if (await waits()) return
+        sent.add(id)
+        this.added(name, id, shown(fields))
+      }),
+      changed: (id, fields) => inTurn(() => { if (sent.has(id)) this.changed(name, id, shown(fields)) }),
+      removed: (id) => inTurn(() => { if (sent.delete(id)) this.removed(name, id) }),
     })
     this.onStop(() => handle.stop())
+    await last
     this.ready()
     return undefined
   }

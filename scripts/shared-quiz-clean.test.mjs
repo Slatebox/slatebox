@@ -13,6 +13,7 @@ meteor.mock('server/common/rawMongoSearch', { default: async (collection, query,
 meteor.db.slateEvents.aggregate = () => ({ toArray: async () => [] })
 meteor.db.slateEvents.distinct = async () => []
 await meteor.startup()
+await import('../web/app/server/publications.js')
 await import('../web/app/server/methods/slates.js')
 await import('../web/app/server/methods/collaborators.js')
 await import('../web/app/server/permissions.js')
@@ -256,6 +257,45 @@ test('answered, its notes come for that reader alone, and what they placed stays
   assert.doesNotMatch(JSON.stringify(done), /Because of the giraffe/, 'nor the reason, which the grading said')
   assert.ok(saved.rev > start.rev)
   for (const who of [null, 'sue']) assert.doesNotMatch(JSON.stringify((await open(who)).slateBase.nodes), /quokka/i)
+})
+
+test('an agent\'s saved edits go to whoever has the quiz open once its notes are theirs, and to whoever may edit at once', async () => {
+  await db.slateAccess.insertMany(['quiz', 'retro'].map((slateId) => ({ _id: `link-${slateId}`, slateId, type: 'public', userId: null, accessKey: `KEY-${slateId}`, slateAccessPermissionId: 'READ' })))
+  const PAGE = 'page-one-of-this-test', NEW = /okapi/i
+  const follow = async (who, id = 'quiz') => {
+    const { opening } = await meteor.call('slates.open', as(who), { shareId: `share${id}`, page: PAGE })
+    const { revision } = await db.slates.findOne({ _id: id })
+    return () => meteor.subscribe('slateOperationRuns', as(who), `share${id}`, { revision }, { page: PAGE, opening })
+  }
+  // (an agent's edit is suggested first, and saved as the owner keeps it)
+  const edit = async (text, id = 'quiz') => {
+    const { revision } = await db.slates.findOne({ _id: id }), shareId = `share${id}`
+    await registry.run(program('owner'), 'slates.applyOperations', { shareId, expectedRevision: revision, plan: { message: text, operations: [{ kind: 'update_nodes', target: { ids: ['answer'] }, changes: { text } }] } }, {})
+    const { _id: actionId } = (await db.agentSuggestions.find({ slateId: id }).toArray()).at(-1)
+    assert.equal((await run('owner', 'suggestions.decide', { shareId, actionId, decision: 'keep' })).kept.length, 1)
+  }
+  const pages = await Promise.all([...READERS, 'owner'].map((who) => follow(who)))
+  const open = await Promise.all(pages.map((ask) => ask()))
+  await edit('Okapi sales doubled')
+  const sent = ({ page }) => [...page.values()].filter((doc) => NEW.test(JSON.stringify(doc))).length
+  await meteor.observed()
+  assert.deepEqual(open.map(sent), [0, 0, 0, 1], 'as it is saved')
+  assert.deepEqual((await Promise.all(pages.map(async (ask) => sent(await ask())))), [0, 0, 0, 1], 'and for a page that asks after')
+  // sue answers: the next edit is hers too, on the page she has open, and nobody else's
+  await run('owner', 'learn.setKey', { keys: { k1: { pairs: { chip: 'yes', chip2: 'no' } } } })
+  const start = await run('sue', 'learn.startAttempt', {})
+  await run('sue', 'learn.answer', { attemptId: start.attemptId, rev: start.rev, placements: [{ cardId: 'chip', laneId: 'yes', index: 0 }, { cardId: 'chip2', laneId: 'no', index: 0 }] })
+  await run('sue', 'learn.submit', { attemptId: start.attemptId })
+  await edit('Okapi sales fell')
+  await meteor.observed()
+  assert.deepEqual(open.map(sent), [0, 0, 1, 2])
+  open.forEach((page) => page.stop())
+  // a slate whose notes are everybody's is followed as before
+  const others = await Promise.all((await Promise.all(READERS.map((who) => follow(who, 'retro')))).map((ask) => ask()))
+  await edit('Okapi sales held', 'retro')
+  await meteor.observed()
+  assert.deepEqual(others.map(sent), [1, 1, 1])
+  others.forEach((page) => page.stop())
 })
 
 test('the reason beside a question: said by the grading once the answer is in, to a person and to a program, and there again later', async () => {
