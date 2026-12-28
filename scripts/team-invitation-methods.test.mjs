@@ -3,6 +3,7 @@
 // does not pass on fails here.
 // Run: node --import ./scripts/one-engine.mjs --test scripts/team-invitation-methods.test.mjs
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { beforeEach, test } from 'node:test'
 import { meteor, packages } from './meteor-stubs.mjs'
@@ -80,12 +81,15 @@ test('the store passes on every function the teams core has', () => {
   assert.deepEqual(missing, [])
 })
 
-test('teams.invitation, as its page calls it: for the invited account, signed out, and a wrong id', async () => {
+test('teams.invitation, as its page calls it: with the mail\'s key, and with either row\'s id', async () => {
   const invitation = (who, id) => meteor.call('teams.invitation', who ? as(who) : {}, id)
-  assert.deepEqual(await invitation('ben', ID), { state: 'yours', who: 'Olga Ortiz', teamName: 'Printers Guild' })
-  assert.equal((await invitation(null, ID)).state, 'sign-in')
-  assert.deepEqual(await invitation('olga', ID), { state: 'other', who: 'Olga Ortiz', teamName: 'Printers Guild', address: 'b•••@work.invalid' })
-  for (const id of ['Zz3dEf5hJk7mNp9qR', 'nope', DORA]) assert.deepEqual(await invitation(null, id), { state: 'gone' }, id)
+  const key = `${'Ab3-Ef5_'.repeat(5)}xyz`
+  await db.teamInvitations.updateOne({ _id: ID }, { $set: { mailKeys: [{ hash: createHash('sha256').update(key).digest('hex'), to: 'ben@work.invalid' }] } })
+  assert.deepEqual(await invitation('ben', key), { state: 'yours', who: 'Olga Ortiz', teamName: 'Printers Guild', invitationId: ID })
+  assert.equal((await invitation(null, key)).state, 'sign-in')
+  assert.deepEqual(await invitation('olga', key), { state: 'other', who: 'Olga Ortiz', teamName: 'Printers Guild', address: 'b•••@work.invalid' })
+  // the ids the team page knows: an invitation's, a new address's, nobody's
+  for (const who of ['olga', 'pat', null]) for (const id of [ID, DORA, 'Zz3dEf5hJk7mNp9qR', 'nope']) assert.deepEqual(await invitation(who, id), { state: 'gone' }, `${who}, ${id}`)
 })
 
 test('the mail leads to that invitation\'s page, sent the first time and sent again, to the typed address', async (t) => {
@@ -97,7 +101,11 @@ test('the mail leads to that invitation\'s page, sent the first time and sent ag
   const row = await db.teamInvitations.findOne({ userId: 'ben' })
   await meteor.call('teamInvitations.resend', as('olga'), { invitationId: row._id })
   assert.deepEqual(mails.map((mail) => mail.to), ['ben@home.invalid', 'ben@home.invalid'])
-  for (const mail of mails) assert.ok(mail.text.includes(`/team/invitation/${row._id}\n`), mail.text)
+  const keys = mails.map((mail) => /\/team\/invitation\/([A-Za-z0-9_-]{43})\n/.exec(mail.text)?.[1])
+  for (const key of keys) assert.equal((await meteor.call('teams.invitation', as('ben'), key)).invitationId, row._id)
+  assert.notEqual(keys[0], keys[1])
+  assert.ok(!mails.some((mail) => mail.text.includes(row._id)))
+  assert.ok(!JSON.stringify([await listed('olga'), await db.teamInvitations.find({}).toArray()]).includes(keys[1]), 'in the mail only')
 })
 
 test('teamInvitations.list, as the team page calls it: both kinds of row, the same shape', async () => {
@@ -245,7 +253,7 @@ test('the same address invited again, with another name: one answer for both kin
     await db.teamInvitations.deleteMany({})
     await db.users.deleteOne({ _id: DORA })
     await db.permissions.insertOne({ _id: 'q', userId: 'olga', orgId: 'P', claimId: CONSTANTS.claims.canAddUsers._id })
-    const invite = (email, firstName) => answer(meteor.call(CONSTANTS.methods.users.invite, as('olga'), { invites: [{ email, firstName, lastName: 'Typed' }] }))
+    const invite = (email, firstName) => answer(meteor.call(CONSTANTS.methods.users.invite, as('olga'), { orgId: 'P', invites: [{ email, firstName, lastName: 'Typed' }] }))
     const told = {}
     for (const [kind, email] of [['account', 'ben@home.invalid'], ['new', 'nora@new.invalid']]) {
       const first = await invite(email, 'First'), again = await invite(email, 'Second')

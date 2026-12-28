@@ -482,11 +482,12 @@ async function sendTeamInvitation({ to, teamId, inviter, invitationId }) {
   const who = nameInMail(shownName(inviter)) || 'A teammate'
   const origin = (Meteor.settings.public?.baseUrl || Meteor.absoluteUrl()).replace(/\/$/, '')
   const name = nameInMail(team?.name) || 'a team'
+  const key = await teamsCore.mailKey(teamId, invitationId, to)
   await Email.sendAsync({
     from: Meteor.settings.mailFrom || 'no-reply@slatebox.com',
     to,
     subject: `${who} invited you to ${name} on Slatebox`,
-    text: `${who} invited you to join ${name} on Slatebox.\n\n${multiTeam() ? 'Your other teams stay as they are. ' : ''}Open the invitation to join or decline it:\n\n${origin}${invitationPath(invitationId)}\n\nIf you have no password, or forgot it, choose "Forgot password?" on the sign-in page to set a new one.\n\nIf you did not expect this, you can decline it there or ignore this email.\n`,
+    text: `${who} invited you to join ${name} on Slatebox.\n\n${multiTeam() ? 'Your other teams stay as they are. ' : ''}Open the invitation to join or decline it:\n\n${origin}${invitationPath(key)}\n\nIf you have no password, or forgot it, choose "Forgot password?" on the sign-in page to set a new one.\n\nIf you did not expect this, you can decline it there or ignore this email.\n`,
   })
 }
 

@@ -1,14 +1,15 @@
 // The link in the mail that invites an account to a team (server/methods/users.js sendTeamInvitation): the invitation's own
 // page (ui/pages/TeamInvitation.jsx). It's for somebody who has an account, so whoever isn't signed in to one in this browser,
 // a guest too, signs in there and comes back to it (login-return.mjs). Its own file: the routes read it on every page.
-const INVITATION = /^[23456789ABCDEFGHJKLMNPQRSTWXYZabcdefghijkmnopqrstuvwxyz]{17}$/ // a Meteor Random.id()
+// key: only the mail has it (server/teams/teams-core.mjs mailKey).
+const KEY = /^[A-Za-z0-9_-]{43}$/
 /** The page of one invitation. */
-export const invitationPath = (id) => `/team/invitation/${id}`
-export const isInvitationPath = (path) => typeof path === 'string' && path === invitationPath(path.slice(-17)) && INVITATION.test(path.slice(-17))
+export const invitationPath = (key) => `/team/invitation/${key}`
+export const isInvitationPath = (path) => typeof path === 'string' && path === invitationPath(path.slice(-43)) && KEY.test(path.slice(-43))
 /** The sign-in page that comes back to it. */
-export const invitationLogin = (id) => (INVITATION.test(String(id || '')) ? `/login?invitation=${id}` : '/login')
+export const invitationLogin = (key) => (KEY.test(String(key || '')) ? `/login?invitation=${key}` : '/login')
 /** What the sign-in page's query asks for: that invitation's page, or null. */
-export const invitationAsked = (query) => (INVITATION.test(query.get('invitation') || '') ? invitationPath(query.get('invitation')) : null)
+export const invitationAsked = (query) => (KEY.test(query.get('invitation') || '') ? invitationPath(query.get('invitation')) : null)
 
 // The link in mails sent before an invitation had its page: the team page, with every invitation waiting. Any other visit to the
 // team page is as before.

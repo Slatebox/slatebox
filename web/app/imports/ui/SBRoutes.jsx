@@ -341,7 +341,7 @@ export default function SBRoutes() {
       <Route path="/classroom" element={<Classroom />} />
       <Route path="/pro" element={<GetPro />} />
       {/* the link in an invitation's mail: signed out, it asks to sign in and comes back */}
-      <Route path="/team/invitation/:invitationId" element={<TeamInvitation />} />
+      <Route path="/team/invitation/:key" element={<TeamInvitation />} />
       <Route path="/business" element={<GetBusiness />} />
       <Route
         path="/team/slates"

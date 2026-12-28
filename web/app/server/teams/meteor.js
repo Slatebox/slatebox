@@ -3,7 +3,7 @@
 // switching the current team, accepting or declining an invitation, leaving a team. Every call is
 // the caller's own: the account is always this.userId, never one the request names. MIT core.
 import { Meteor } from 'meteor/meteor'
-import { check } from 'meteor/check'
+import { check, Match } from 'meteor/check'
 import { DDPRateLimiter } from 'meteor/ddp-rate-limiter'
 import CONSTANTS from '../../imports/api/common/constants'
 import { Organizations, SlateApiTokens, Slates } from '../../imports/api/common/models'
@@ -33,13 +33,15 @@ Meteor.methods({
     return teamsCore.switchTo(this.userId, orgId, { connectionId: this.connection?.id })
   }),
   // the link in the mail: signed out too (the page then asks to sign in, and comes back)
-  async [names.invitation](invitationId) {
-    check(invitationId, String)
-    return teamsCore.view(this.userId || null, invitationId)
+  async [names.invitation](key) {
+    check(key, String)
+    return teamsCore.view(this.userId || null, key)
   },
-  [names.accept]: run(function accept(invitationId) {
+  // key: from the mail's link, on the invitation's own page
+  [names.accept]: run(function accept(invitationId, key = null) {
     check(invitationId, String)
-    return teamsCore.accept(this.userId, invitationId)
+    check(key, Match.OneOf(null, String))
+    return teamsCore.accept(this.userId, invitationId, { key })
   }),
   [names.decline]: run(function decline(invitationId) {
     check(invitationId, String)
@@ -70,6 +72,7 @@ Meteor.startup(async () => {
     users.createIndex({ 'teams.orgId': 1 }, { sparse: true }),
     teamInvitations().createIndex({ userId: 1, status: 1, expiresAt: 1 }),
     teamInvitations().createIndex({ orgId: 1, userId: 1, status: 1 }),
+    teamInvitations().createIndex({ 'mailKeys.hash': 1 }, { sparse: true }),
   ]).catch((error) => console.error('[teams] index', error?.message)) // eslint-disable-line no-console
   // team-memberships-001: beside the start, never in its way; idempotent at every boot
   addTeamMemberships({ users, apiTokens: SlateApiTokens.rawCollection() })

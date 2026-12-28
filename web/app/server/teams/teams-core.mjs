@@ -22,6 +22,7 @@ import {
 } from './memberships.mjs'
 import { endRoles } from './end-roles.mjs'
 import { isBeingDeleted, isDeletionUnfinished } from './deleting-mark.mjs'
+import { createHash, randomBytes } from 'node:crypto'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 import { maskEmail } from '../../imports/api/common/signin-methods.mjs'
 import { confirmedOn } from '../confirm-address/given.mjs'
@@ -49,6 +50,12 @@ export const TAKEN_BACK = 'This invitation is no longer open. It may have been a
 const ACCOUNT_FIELDS = { ...MEMBERSHIP_FIELDS, isAnonymous: 1, isDisabled: 1, emails: 1, profile: 1, leavingTeams: 1 }
 const lower = (value) => String(value ?? '').trim().toLowerCase()
 const name = (user) => shownName(user) || user?.emails?.[0]?.address || ''
+// what the link in an invitation's mail carries: 32 random bytes, kept only as their hash
+const MAIL_KEY = /^[A-Za-z0-9_-]{43}$/
+const MAIL_KEYS = 5 // the newest mails of one invitation whose link works
+const hashOf = (key) => createHash('sha256').update(key).digest('hex')
+/** The mail a key came with: { hash, to }, or null. */
+const mailOf = (row, key) => (typeof key === 'string' && MAIL_KEY.test(key) ? (row?.mailKeys || []).find((one) => one.hash === hashOf(key)) || null : null)
 
 export function createTeamsCore({ stores, io }) {
   const { users, organizations, invitations, apiTokens } = stores
@@ -170,17 +177,28 @@ export function createTeamsCore({ stores, io }) {
   }
 
   /**
-   * What the link in an invitation's mail shows (/team/invitation/<id>), to whoever opens it (userId null: signed out):
-   *   { state: 'yours', who, teamName }           the account it was made for: Join or Decline
+   * A new key for the link in one mail of an open invitation, sent to this address. Only that mail has it: the team, which
+   * knows the invitation by its id, learns nothing on its page (view). → the key
+   */
+  async function mailKey(orgId, invitationId, to) {
+    const key = randomBytes(32).toString('base64url')
+    const done = await invitations.updateOne({ _id: invitationId, orgId, status: 'pending' }, { $push: { mailKeys: { $each: [{ hash: hashOf(key), to: lower(to) }], $slice: -MAIL_KEYS } } })
+    if (!done.matchedCount) throw new TeamError('invitation-gone', TAKEN_BACK)
+    return key
+  }
+
+  /**
+   * What the link in an invitation's mail shows (/team/invitation/<key>), to whoever opens it (userId null: signed out):
+   *   { state: 'yours', who, teamName, invitationId } the account it was made for: Join or Decline
    *   { state: 'sign-in', who, teamName }         signed out, or a guest: sign in, then back here
    *   { state: 'other', who, teamName, address }  another account: the address it is for, masked (j•••@example.com)
    *   { state: 'joined', teamName }               the account it was made for is in the team already
    *   { state: 'gone' }                           none such, answered, taken back, expired, or nobody could take it up now
    * who: the inviter's name, never their address ('A teammate' without one).
    */
-  async function view(userId, invitationId) {
+  async function view(userId, key) {
     const gone = { state: 'gone' }
-    const row = typeof invitationId === 'string' && invitationId ? await invitations.findOne({ _id: invitationId }) : null
+    const row = typeof key === 'string' && MAIL_KEY.test(key) ? await invitations.findOne({ 'mailKeys.hash': hashOf(key) }) : null
     const team = row && (await teamsByIds([row.orgId])).get(row.orgId)
     if (!team || isBeingDeleted(team, now())) return gone
     const teamName = team.name || 'a team'
@@ -189,11 +207,11 @@ export function createTeamsCore({ stores, io }) {
     const theirs = Boolean(caller) && caller._id === row.userId
     if (theirs && isMemberOf(caller, row.orgId)) return { state: 'joined', teamName }
     if (row.status !== 'pending' || !(row.expiresAt > new Date(now()))) return gone
-    // as accept: turned off in this team, or (one team per person) in another one by now
-    if (!invited || membershipsOf(invited).some((m) => (m.orgId === row.orgId ? m.disabled : !io.multi()))) return gone
+    // as accept: turned off here or in this team, or (one team per person) in another one by now
+    if (!invited || invited.isDisabled || membershipsOf(invited).some((m) => (m.orgId === row.orgId ? m.disabled : !io.multi()))) return gone
     const who = shownName(row.invitedBy ? await users.findOne({ _id: row.invitedBy }, { projection: { profile: 1 } }) : null) || 'A teammate'
     if (!caller || caller.isAnonymous) return { state: 'sign-in', who, teamName }
-    return theirs ? { state: 'yours', who, teamName } : { state: 'other', who, teamName, address: maskEmail(row.email) }
+    return theirs ? { state: 'yours', who, teamName, invitationId: row._id } : { state: 'other', who, teamName, address: maskEmail(mailOf(row, key).to) }
   }
 
   async function openInvitation(userId, invitationId) {
@@ -206,9 +224,10 @@ export function createTeamsCore({ stores, io }) {
 
   /**
    * Join the team an invitation is for. The current team stays (a person in no team starts there). Where people are in one
-   * team only, someone who is in another by now joins nothing: asked here, and again in the write itself. vouched: toConfirm.
+   * team only, someone who is in another by now joins nothing: asked here, and again in the write itself. vouched: toConfirm;
+   * key: from this invitation's own mail (mailKey), which only the address it went to has.
    */
-  async function accept(userId, invitationId, { vouched = '' } = {}) {
+  async function accept(userId, invitationId, { vouched = '', key = '' } = {}) {
     const row = await openInvitation(userId, invitationId)
     const team = (await teamsByIds([row.orgId])).get(row.orgId)
     if (!team) throw new TeamError('invitation-gone', INVITATION_GONE)
@@ -219,7 +238,7 @@ export function createTeamsCore({ stores, io }) {
     if (inAnother()) throw new TeamError('one-team-only', ONE_TEAM_ONLY)
     const before = user.orgId || null
     let joined = isMemberOf(user, row.orgId)
-    const confirm = joined ? null : toConfirm(user, row, vouched)
+    const confirm = joined || mailOf(row, key) ? null : toConfirm(user, row, vouched)
     if (confirm) throw new TeamError('confirm-address', CONFIRM_FIRST(confirm))
     // the cap holds however a team is joined (made, accepted here, or at single sign-on through this)
     if (!joined && activeMemberships(user).length >= MAX_TEAMS) throw new TeamError('team-limit', TEAM_LIMIT_MESSAGE)
@@ -294,5 +313,5 @@ export function createTeamsCore({ stores, io }) {
     return { current: (await users.findOne({ _id: userId }, { projection: { orgId: 1 } }))?.orgId || null }
   }
 
-  return { mine, switchTo, invite, renew, withdraw, view, accept, decline, leave }
+  return { mine, switchTo, invite, renew, withdraw, mailKey, view, accept, decline, leave }
 }

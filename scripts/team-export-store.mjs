@@ -1,7 +1,7 @@
 // An in-memory stand-in for the MongoDB driver collections the team export and import use:
 // find (selector, projection, sort, limit; a cursor with toArray and async iteration), findOne,
 // insertOne (a duplicate _id answers code 11000), updateOne and updateMany ($set, $unset,
-// $setOnInsert, $push (with $each), $pull (a matching element), upsert), deleteMany, countDocuments.
+// $setOnInsert, $push (with $each and a negative $slice), $pull (a matching element), upsert), deleteMany, countDocuments.
 // Selectors: dotted paths (through arrays of documents too), equality (an array field matches an
 // element), $ne, $in, $nin, $exists, $gt, $gte, $lt, $lte, $size, $regex with $options, $type ('string',
 // 'array'), $elemMatch (an element matching every condition), and top-level $or / $and.
@@ -91,7 +91,8 @@ function apply(doc, update, inserting) {
       else if (op === '$push') {
         const list = Array.isArray(get(doc, path)) ? get(doc, path) : []
         const items = value && typeof value === 'object' && Array.isArray(value.$each) ? value.$each : [value]
-        put(doc, path, [...list, ...items.map(clone)])
+        const all = [...list, ...items.map(clone)]
+        put(doc, path, value?.$slice < 0 ? all.slice(value.$slice) : all)
       } else if (op === '$addToSet') {
         const list = Array.isArray(get(doc, path)) ? get(doc, path) : []
         const items = value && typeof value === 'object' && Array.isArray(value.$each) ? value.$each : [value]

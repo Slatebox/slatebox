@@ -18,12 +18,12 @@ const MEMBER = accountKind({ userId: 'm', user: { isAnonymous: false } })
 test('the mail leads to the page the routes and the sign-in page know', () => {
   const users = read('server/methods/users.js')
   const mail = users.slice(users.indexOf('async function sendTeamInvitation('), users.indexOf('async function inviteTeam('))
-  assert.ok(mail.includes('${origin}${invitationPath(invitationId)}\\n'), 'the link in the mail: the invitation itself')
-  const id = 'Ab3dEf5hJk7mNp9qR'
-  assert.match(read('imports/ui/SBRoutes.jsx'), /<Route path="\/team\/invitation\/:invitationId" element=\{<TeamInvitation \/>\} \/>/, 'not behind PrivateRoute: signed out it asks to sign in')
+  assert.ok(mail.includes('${origin}${invitationPath(key)}\\n'), 'the link in the mail: the invitation itself')
+  const id = `${'Ab3-Ef5_'.repeat(5)}xyz`
+  assert.match(read('imports/ui/SBRoutes.jsx'), /<Route path="\/team\/invitation\/:key" element=\{<TeamInvitation \/>\} \/>/, 'not behind PrivateRoute: signed out it asks to sign in')
   assert.equal(invitationPath(id), `/team/invitation/${id}`)
   assert.equal(loginDestination(new URLSearchParams(searchOf(invitationLogin(id)))), invitationPath(id))
-  for (const bad of ['/team/invitation/', `${invitationPath(id)}/`, `${invitationPath(id)}\n`, `/${invitationPath(id)}`, `/x${id}`, '/team/invitation/../../login?to=x', '/team/invitation/Ab3dEf5hJk7mNp9q0', null]) assert.equal(isInvitationPath(bad), false, String(bad))
+  for (const bad of ['/team/invitation/', `${invitationPath(id)}/`, `${invitationPath(id)}\n`, `/${invitationPath(id)}`, `/x${id}`, '/team/invitation/../../login?to=x', '/team/invitation/Ab3dEf5hJk7mNp9qR', invitationPath(`${id.slice(1)}.`), invitationPath(`${id}a`), null]) assert.equal(isInvitationPath(bad), false, String(bad))
 })
 
 // (INVITATIONS_PATH: the link in mails sent before an invitation had its own page)

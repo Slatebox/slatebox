@@ -13,12 +13,12 @@ import { joinedTeamWords, sayAfterReload } from '../common/after-reload-message.
 import { multiTeamHere } from '../components/teams/TeamSwitcher'
 import { invitationWords } from './team-invitation-model.mjs'
 
-// /team/invitation/<id>: where the mail for an invitation to another team leads (server/methods/users.js
+// /team/invitation/<key>: where the mail for an invitation to another team leads (server/methods/users.js
 // sendTeamInvitation). The server says what this visitor may see (teams.invitation, server/teams/teams-core.mjs view):
 // the account it is for joins or declines here; signed out, it asks to sign in and comes back; another account learns
 // only that it is for another address, shown masked. Nothing changes until Join or Decline is pressed.
 export default function TeamInvitation() {
-  const { invitationId } = useParams()
+  const { key } = useParams()
   const { userId, loggingIn } = useTracker(() => ({ userId: Meteor.userId(), loggingIn: Meteor.loggingIn() }), [])
   const [answer, setAnswer] = React.useState(null)
   const [done, setDone] = React.useState(null)
@@ -29,16 +29,16 @@ export default function TeamInvitation() {
     if (loggingIn) return undefined
     let live = true
     setAnswer(null)
-    Meteor.callAsync(CONSTANTS.methods.teams.invitation, String(invitationId || ''))
+    Meteor.callAsync(CONSTANTS.methods.teams.invitation, String(key || ''))
       .then((view) => { if (live) setAnswer(view) }, () => { if (live) setAnswer({ state: 'unread' }) })
     return () => { live = false }
-  }, [invitationId, userId, loggingIn])
+  }, [key, userId, loggingIn])
 
-  const act = (name, then) => async () => {
+  const act = (name, then, ...proof) => async () => {
     setBusy(true)
     setError('')
     try {
-      const result = await Meteor.callAsync(name, invitationId)
+      const result = await Meteor.callAsync(name, answer.invitationId, ...proof)
       then(result)
     } catch (failure) {
       setError(failure.reason || failure.message || 'That did not work. Try again.')
@@ -49,7 +49,7 @@ export default function TeamInvitation() {
   const join = act(CONSTANTS.methods.teams.accept, (joined) => {
     if (!joined?.current) sayAfterReload(window.sessionStorage, joinedTeamWords(answer.teamName))
     window.location.assign('/team')
-  })
+  }, key)
   const decline = act(CONSTANTS.methods.teams.decline, () => { setDone('declined'); setBusy(false) })
 
   const words = invitationWords(done ? { ...answer, state: done } : answer, { several: multiTeamHere() })
@@ -64,7 +64,7 @@ export default function TeamInvitation() {
   } else if (words.state === 'sign-in') {
     actions = (
       <AccountActions>
-        <Button variant="contained" color="secondary" component={RouterLink} to={invitationLogin(invitationId)} data-invitation-sign-in="">Sign in</Button>
+        <Button variant="contained" color="secondary" component={RouterLink} to={invitationLogin(key)} data-invitation-sign-in="">Sign in</Button>
       </AccountActions>
     )
   } else if (['joined', 'declined', 'gone', 'other'].includes(words.state)) {

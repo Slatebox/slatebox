@@ -154,6 +154,7 @@ export const teamsCore = Object.freeze({
   invite: (...args) => coreNow().invite(...args),
   renew: (...args) => coreNow().renew(...args),
   withdraw: (...args) => coreNow().withdraw(...args),
+  mailKey: (...args) => coreNow().mailKey(...args),
   view: (...args) => coreNow().view(...args),
   accept: (...args) => coreNow().accept(...args),
   decline: (...args) => coreNow().decline(...args),
