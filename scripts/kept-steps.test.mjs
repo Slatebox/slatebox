@@ -126,6 +126,32 @@ for (const worn of [false, true]) test(`a copy of a library presentation ${worn 
   assert.equal(titles.length, mine.length); assert.equal(titles.some((title) => /About team|Hire four/.test(title)), false)
 })
 
+for (const worn of [false, true]) test(`a library copy ${worn ? 'in a worn style' : 'with an art direction'} holds no words of a step that was taken out, nor those a step had before`, async () => {
+  const SECRET = 'Zebra budget'
+  await ready({ worn, direction: (made) => {
+    const team = made.steps.find((step) => step.nodeIds[0] === 'team')
+    Object.assign(team, { kicker: `${SECRET} one`, caption: `${SECRET} two`, headline: `${SECRET} three`, detail: { label: 'A', fine: `${SECRET} four`, caption: `${SECRET} five` }, image: { url: 'https://example.com/zebra.png', alt: `${SECRET} six` } })
+    Object.assign(made.steps.find((step) => step.nodeIds[0] === 'press'), { caption: 'Our old words' })
+    made.title = 'Zebra opening'; made.closing = 'Zebra ending'
+  } })
+  // (as it was made, nothing is left out: nobody changed it)
+  const whole = snapshotDeck(await deps.latestPresentation('shopShare', 'own'))
+  assert.deepEqual(whole.direction, (await db.slatePresentations.findOne({})).direction)
+  await changeByHand()
+  // the opening and the ending too
+  for (const which of [0, -1]) {
+    const now = await opened(), taken = now.viewpoints.at(which)
+    assert.ok((which ? ['finale'] : ['title', 'cover']).includes(taken.layout), `THE SETUP IS WRONG: ${JSON.stringify(now.viewpoints.map(({ layout, narrative }) => [layout, narrative]))}`)
+    await page('update', { presentationId: now.id, viewpoints: now.viewpoints.filter((step) => step !== taken), deletedViewpoint: taken })
+  }
+  const mine = said((await opened()).viewpoints), deck = snapshotDeck(await deps.latestPresentation('shopShare', 'own'))
+  assert.equal(mine.some(([, words]) => /Zebra/.test(words)), false, 'THE SETUP IS WRONG: a step with those words still plays')
+  assert.deepEqual(JSON.stringify(deck).match(/Zebra \w+( \w+)?|zebra\.png|Our old words/g) ?? [], [])
+  assert.deepEqual(said(open({ ...deck, libraryCopy: true }, await layoutNow()).viewpoints), mine)
+  // its author still has all of it
+  assert.match(JSON.stringify(await db.slatePresentations.findOne({})), /Zebra budget one/)
+})
+
 test('one stored before in a worn style, its change in one place only, opens with the change, and its scenes are saved on the right step', async () => {
   const row = await ready({ worn: true }), kept = row.deck.steps.filter((_step, i) => i !== 3)
   await db.slatePresentations.updateOne({ _id: 'deck' }, { $set: { viewpoints: kept, viewpointsManuallyChanged: { deleted: [{ nodeIds: row.deck.steps[3].nodeIds }], updated: [] } } })

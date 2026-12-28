@@ -51,3 +51,43 @@ export function ownSteps(row, made, there = null) {
   })
   return out.length ? out : made
 }
+
+// What a step of an art direction looks like without a word or a picture on it.
+const BARE = ['layout', 'nodeIds', 'sid', 'roll', 'duration']
+const LINES = ['caption', 'narrative', 'detailLine']
+/**
+ * The art direction as it may leave with a public copy: it still holds the steps as they were made, so of one that somebody took
+ * out nothing is left but its place, and one whose words they changed has the new ones. What plays is the same (ownSteps). →
+ * the direction; the row's own when nobody changed a step.
+ */
+export function directionGivenOut(row) {
+  const direction = row?.direction, kept = (Array.isArray(row?.viewpoints) ? row.viewpoints : []).filter((step) => step && typeof step === 'object')
+  if (!changedByHand(row) || !kept.length || !Array.isArray(direction?.steps)) return direction
+  const says = (words) => kept.some((step) => wordsOf(step) === String(words ?? '').trim())
+  // (an opening and an ending are no steps of the direction: its title and its closing line)
+  const free = kept.filter((step) => !ENDS.includes(step.layout)), now = new Map()
+  const same = (a, b) => a.length === b.length && a.every((id) => b.includes(id))
+  const fits = [
+    (made, step) => same(stepNotes(made), stepNotes(step)) && LINES.some((line) => made[line] && String(made[line]).trim() === wordsOf(step)),
+    (made, step) => same(stepNotes(made), stepNotes(step)),
+    (made, step) => wordsOf(step) && LINES.some((line) => String(made[line] ?? '').trim() === wordsOf(step)),
+  ]
+  for (const fit of fits) direction.steps.forEach((made, at) => {
+    const found = now.has(at) ? -1 : free.findIndex((step) => fit(made, step))
+    if (found >= 0) now.set(at, free.splice(found, 1)[0])
+  })
+  const steps = direction.steps.map((made, at) => {
+    const step = now.get(at)
+    if (step) return { ...made, ...Object.fromEntries(LINES.filter((line) => made[line]).map((line) => [line, step.narrative ?? ''])) }
+    const bare = Object.fromEntries(BARE.filter((key) => made[key] !== undefined).map((key) => [key, made[key]]))
+    // (a quote and a big number are nothing without their words)
+    return { ...bare, layout: ['quote', 'bigNumber'].includes(made.layout) ? 'hero' : made.layout, kicker: '', caption: '' }
+  })
+  const opens = kept.some((step) => ['title', 'cover', 'opening'].includes(step.layout)) || says(direction.title), ends = kept.some((step) => step.layout === 'finale') || says(direction.closing)
+  const { cover, ...rest } = direction
+  return {
+    ...rest, steps,
+    ...(opens ? cover && { cover } : { title: String(row.name ?? ''), kicker: '', subtitle: '' }),
+    ...(!ends && { closing: '', cta: '' }),
+  }
+}
