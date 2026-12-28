@@ -7,6 +7,7 @@
    "look",
    "reduced",
    "resize",
+   "setCovers",
    "setInset",
    "setWords",
    "slate",
@@ -161,37 +162,37 @@
   "said": [
    [
     0,
-    "Step 1 of 5. On screen: Why now.",
+    "The opening. On screen: Why now.",
     "Pictures: A. Painter"
    ],
    [
     1,
-    "Step 2 of 5. On screen: The plan; c.",
+    "Step 1 of 4. On screen: The plan; c.",
     ""
    ],
    [
     2,
-    "Step 3 of 5.",
+    "Step 2 of 4.",
     ""
    ],
    [
     3,
-    "Step 4 of 5. On screen: e.",
+    "Step 3 of 4. On screen: e.",
     ""
    ],
    [
     4,
-    "Step 5 of 5. On screen: d.",
+    "Step 4 of 4. On screen: d.",
     ""
    ],
    [
     0,
-    "Step 1 of 5. On screen: Why now.",
+    "The opening. On screen: Why now.",
     "Pictures: A. Painter"
    ],
    [
     3,
-    "Step 4 of 5. On screen: e.",
+    "Step 3 of 4. On screen: e.",
     ""
    ]
   ],
@@ -205,6 +206,7 @@
    "look",
    "reduced",
    "resize",
+   "setCovers",
    "setInset",
    "setWords",
    "slate",
@@ -359,37 +361,37 @@
   "said": [
    [
     0,
-    "Step 1 of 5. On screen: Why now.",
+    "The opening. On screen: Why now.",
     "Pictures: A. Painter"
    ],
    [
     1,
-    "Step 2 of 5. On screen: The plan; c.",
+    "Step 1 of 4. On screen: The plan; c.",
     ""
    ],
    [
     2,
-    "Step 3 of 5.",
+    "Step 2 of 4.",
     ""
    ],
    [
     3,
-    "Step 4 of 5. On screen: e.",
+    "Step 3 of 4. On screen: e.",
     ""
    ],
    [
     4,
-    "Step 5 of 5. On screen: d.",
+    "Step 4 of 4. On screen: d.",
     ""
    ],
    [
     0,
-    "Step 1 of 5. On screen: Why now.",
+    "The opening. On screen: Why now.",
     "Pictures: A. Painter"
    ],
    [
     3,
-    "Step 4 of 5. On screen: e.",
+    "Step 3 of 4. On screen: e.",
     ""
    ]
   ],

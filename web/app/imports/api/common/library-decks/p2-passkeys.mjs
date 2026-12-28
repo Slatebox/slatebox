@@ -9,6 +9,7 @@
 // Open Government Licence v3.0). passkeys.dev is linked only. Every diagram is drawn here; no NCSC picture, NIST
 // figure, FIDO mark or passkey icon is used, and no vendor or agency logo appears.
 import { boxed, icon, line, note } from './kit.mjs'
+import { board, told } from './told.mjs'
 
 const NAVY = '#0e1b33'
 const PANEL = '#16284a'
@@ -250,7 +251,34 @@ function ops() {
 const ids = (prefix, parts) => parts.map((p) => `${prefix}-${p}`)
 const BROWSER = ['frame', 'bar', 'field-label', 'field', 'button']
 
+// As a presentation (told.mjs): the look-alike site is the story. One address with one letter too many, first shown as a person sees it,
+// then as a passkey does; the ladder of MFA and what to do follow.
+function telling() {
+  const b = board({ paper: NAVY, ink: WHITE, muted: MUTED, display: DISPLAY, body: BODY, mono: MONO }).at(0, 6200), DARK = '#0b1528'
+  const site = (name, edge, inside = [], marked = false) => { const [head, tail] = marked ? ['ban', 'nk.example'] : [name, '']; const wide = 38.4 // one letter of the address (Plex Mono, 64)
+    return b.over([b.shape('roundedrectangle', 1000, 660, { fill: DARK, style: { borderColor: edge, borderWidth: 10, elevation: 'e3' } }), { ...b.shape('roundedrectangle', 900, 130, { fill: PANEL }), x: 50, y: 50 },
+      ...(marked ? [{ ...b.shape('roundedrectangle', wide + 14, 90, { fill: RED }), x: 100 + 3 * wide - 7, y: 70 }] : []),
+      { ...b.t(marked ? `${head}${tail}` : name, 64, { w: 800, face: MONO, on: PANEL }), x: 88, y: 76 }, ...inside], { w: 1000, h: 660 }) }
+  const typed = [{ ...b.shape('roundedrectangle', 800, 130, { fill: WHITE }), x: 100, y: 270 }, ...Array.from({ length: 8 }, (_, i) => ({ ...b.shape('ellipse', 36, 36, { fill: NAVY }), x: 150 + i * 62, y: 317 }))]
+  const signed = (key, color) => [{ ...b.icon(key, 220, color), x: 390, y: 320 }]
+  b.place('cover', { l: [b.small('Passkeys explained', { color: MINT }), b.t('The end of phishable passwords', 180)], r: [b.icon('key', 1000, YELLOW)], steps: [{ id: 'shatter', move: 'zoom', reason: 'context', kicker: 'Why passkeys', say: 'The password field is where phishing wins. Passkeys take it away.' }] })
+  b.place('spot', { l: [site('bank.example', MINT, typed), b.small('Yours', { gap: 0 })], r: [site('bannk.example', MINT, typed), b.small('Theirs')], steps: [{ id: 'typed', move: 'pan', reason: 'compare', kicker: 'Two sites', say: 'Same page. Did you see it? Anything you can type, you can be tricked into typing somewhere else.' }] })
+  b.place('letter', { side: 'r', l: [b.t('One letter too many', 190, { color: '#ff7b7d' }), b.t('People miss it. A password goes through.', 72)], r: [site('bannk.example', RED, typed, true)], steps: [{ id: 'look-alike', move: 'push', reason: 'detail', roll: 3, kicker: 'The look-alike', say: 'One extra letter in the address. A person can miss it, and a code you type can be relayed by the fake site.' }] })
+  b.place('pair', { l: [b.icon('smartphone', 330, MINT), b.t('Your device keeps the private key', 110)], r: [b.icon('server', 330, YELLOW), b.t('The site keeps only the public one', 110)], steps: [{ id: 'key-pair', move: 'pan', reason: 'compare', kicker: 'The key pair', say: 'A passkey is a key pair. The private half stays on your device; the site keeps only the public half.' }] })
+  b.place('signing', { l: [b.t('Signing in', 190), b.t('No secret is typed. None is sent.', 72, { color: MUTED })], r: ['The site asks', 'You unlock', 'Your device signs', 'The site checks'].map((words, k) => b.row([b.shape('ellipse', 150, 150, { fill: [YELLOW, MINT, MINT, YELLOW][k], words: String(k + 1), style: { foregroundColor: NAVY, fontFamily: DISPLAY, fontWeight: 800, fontSize: 76, textXAlign: 'middle', textYAlign: 'middle' } }), b.t(words, 84, { w: 800, face: DISPLAY, weight: 800 })], { gap: 50, after: 44 })), steps: [{ id: 'challenge', move: 'zoom', reason: 'follow', kicker: 'Signing in', say: 'The site sends a challenge, you unlock your device, it signs, the site checks. No secret is typed and none crosses the wire.' }] })
+  b.place('opens', { side: 'r', l: [b.t('The right site', 170, { color: MINT }), b.t('The key was made for this name. It signs.', 72)], r: [site('bank.example', MINT, signed('check', MINT))], steps: [{ id: 'signs', move: 'pan', reason: 'compare', kicker: 'bank.example', say: 'The passkey was made for bank.example. It signs here.' }] })
+  b.place('dead', { l: [b.t('The fake one', 170, { color: '#ff7b7d' }), b.t('No key for this name. Nothing to steal.', 72)], r: [site('bannk.example', RED, signed('cross', RED), true)], steps: [{ id: 'stopped', move: 'push', reason: 'detail', roll: -3, kicker: 'Stopped dead', say: 'There is no passkey for that name, so there is nothing to sign and nothing to steal.' }] })
+  const RANK = [['Passkeys and security keys', MINT, 1000, NAVY], ['App codes', YELLOW, 760, NAVY], ['Push', ORANGE, 560, NAVY], ['SMS', RED, 380, WHITE]]
+  b.place('ladder-now', { side: 'r', l: [b.t('Only one kind resists phishing', 160), b.small('CISA, strongest to weakest')], r: RANK.map(([words, fill, w, ink]) => ({ ...b.over([b.shape('roundedrectangle', w, 180, { fill }), { ...b.t(words, 62, { w: w - 70, face: DISPLAY, weight: 800, color: ink, on: fill }), x: 50, y: 48 }], { w: 1000, h: 180 }), gap: 30 })), steps: [{ id: 'ladder', move: 'pull', reason: 'compare', kicker: 'MFA, ranked', say: 'Codes sent by text, codes typed from an app and push prompts can all be phished or worn down.' }] })
+  b.place('kinds', { l: [b.icon('cloud', 280, MINT), b.t('Synced', 170, { color: MINT }), b.t('Comes back with your account. Fine at AAL2.', 66)], r: [b.icon('padlock', 280, YELLOW), b.t('Bound', 170, { color: YELLOW }), b.t('Never leaves the device. Needed at AAL3.', 66)], steps: [{ id: 'synced', move: 'pan', reason: 'compare', kicker: 'Synced or device-bound', say: 'Synced passkeys are fine at AAL2. NIST says they shall not be used at AAL3, which needs a key that cannot be exported.' }] })
+  b.place('myth-now', { l: [b.small('Myth', { color: ORANGE }), b.t('“They get my fingerprint”', 170, { color: ORANGE })], r: [b.small('Fact', { color: MINT }), b.t('It stays on your device', 170, { color: MINT })], steps: [{ id: 'myth', move: 'zoom', reason: 'compare', roll: -2, kicker: 'Myth', say: 'Your face or fingerprint is checked on your device. The site gets a signed answer.' }] })
+  b.place('plan', { side: 'r', l: [b.t('Roll it out', 230)], r: ['Admins and help desk first', 'Two ways back in', 'A fallback for the rest'].map((words, k) => b.row([b.t(String(k + 1), 170, { w: 130, color: YELLOW }), b.t(words, 84, { w: 810, face: DISPLAY, weight: 800 })], { gap: 50, after: 50 })), steps: [{ id: 'rollout', move: 'pan', reason: 'connect', kicker: 'Rollout', say: 'Admins and the help desk first, more than one way back in, and a fallback where passkeys are not ready.' }] })
+  b.close('from', 'Nothing to type. Nothing to give away.', 'Sources: NIST SP 800-63B-4, CISA and the UK’s NCSC. Not endorsed by any of them. For builders: passkeys.dev', { id: 'sources', move: 'pull' })
+  return [b, ['shatter', 'typed', 'look-alike', 'key-pair', 'challenge', 'signs', 'stopped', 'ladder', 'synced', 'myth', 'rollout', 'sources']]
+}
+
 export const P2_PASSKEYS = Object.freeze({
+  build: told(() => P2_PASSKEYS, telling),
   slug: 'passkeys-explained',
   title: 'Passkeys explained: the end of phishable passwords',
   summary: 'Why a passkey cannot be phished: the key pair, the signed challenge, the look-alike site that gets nothing, and how to roll out.',

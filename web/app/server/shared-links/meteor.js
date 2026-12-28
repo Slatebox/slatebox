@@ -26,7 +26,7 @@ import { plainSetInTurns } from '../common/plain-stored.mjs'
 import { deckAuthorMayKeep } from '../common/slate-access'
 import { isGuarded } from '../link-protection/guard.mjs'
 import { generalGrantSelector, sharingVisibility } from '../methods/general-slate-link.mjs'
-import { playerChrome, publishedDeckOf, publishedToTakeDown, takeDownPublished } from '../methods/presentations'
+import { asStored, playerChrome, publishedDeckOf, publishedToTakeDown, takeDownPublished } from '../methods/presentations'
 import { withOwnSteps } from '../../imports/ui/components/presentations/presentationBake.mjs'
 import { slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
 import { addRemovalHooks } from '../removal-hooks.mjs'
@@ -54,10 +54,14 @@ const own = Meteor.settings.sharedLinks?.reportUrl
 const report = typeof own === 'string' && /^(?:https:\/\/|mailto:)[^\s"<>]+$/.test(own) ? own : cloud ? 'https://slatebox.com/contact/' : null
 
 // (one in a worn style plays the steps somebody changed by hand: presentationBake.mjs withOwnSteps)
-const latestPresentation = async (shareId, userId, { withSteps = false } = {}) => withOwnSteps(await SlatePresentations.findOneAsync(
-  { slateShareId: shareId, userId, viewpoints: { $type: 'array' }, ...(withSteps && { 'viewpoints.0': { $exists: true } }) },
-  { sort: { version: -1 } }
-))
+// (stepWords: what its steps say is what whoever opens the link reads over the stage, as in actions/mount.js)
+const latestPresentation = async (shareId, userId, { withSteps = false } = {}) => {
+  const row = withOwnSteps(await asStored(await SlatePresentations.findOneAsync(
+    { slateShareId: shareId, userId, viewpoints: { $type: 'array' }, ...(withSteps && { 'viewpoints.0': { $exists: true } }) },
+    { sort: { version: -1 } }
+  )))
+  return row && { ...row, stepWords: true }
+}
 // the deck a reader plays: their own latest, else the slate's published one (presentations.get and exports.presentation)
 const deckDeps = { latestPresentation, publishedPresentation: async (shareId, options) => {
   const slate = await Slates.findOneAsync({ shareId }, { fields: { _id: 1, userId: 1, orgId: 1, shareId: 1, options: 1, projectId: 1 } })

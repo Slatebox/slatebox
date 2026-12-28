@@ -42,3 +42,12 @@ test('the part is the note its holes are in, and the 3D camera keeps it, not onl
   const held = withoutPlates([...boxes.keys()], boxes, holedNotes(boxes))
   assert.ok(held.includes('flange'), held.join())
 })
+test('a card with an icon on it, in 3D on a phone: the camera keeps the card, whose words it is about, not the icon alone', () => {
+  const held = (...nodes) => { const { boxes } = slateNoteBoxes(nodes); return withoutPlates([...boxes.keys()], boxes, holedNotes(boxes)) }
+  const card = note('card', 0, 0, 380, 140, { text: 'Write alone', fontSize: 17 }), icon = note('icon', 170, 20, 40, 38)
+  assert.deepEqual(held(card, icon), ['card', 'icon'])
+  // a board, or a frame with a title, is still left out: its cards have the words
+  assert.deepEqual(held(note('board', -50, -50, 2000, 600, { text: 'Our plan', fontSize: 30 }), card, icon), ['card', 'icon'])
+  assert.deepEqual(held(note('tray', -50, -50, 2000, 600), card), ['card'])
+  assert.deepEqual(held(note('tray', -50, -50, 2000, 600), icon), ['icon'])
+})

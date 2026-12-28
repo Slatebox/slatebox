@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 import { beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
 import 'slateboxjs/workshops/behaviour'
-import { applyWorkshopEdits } from 'slateboxjs/workshops/model'
+import { applyWorkshopEdits, workshopNodeIds } from 'slateboxjs/workshops/model'
 import { applyResponse } from '../web/app/imports/api/common/learn/component-taking.mjs'
 import { STATION_BUILDERS } from '../web/app/imports/api/common/learn/course-stations.mjs'
 import { startingBoard } from '../web/app/imports/api/common/learn/check-taking.mjs'
@@ -75,6 +75,25 @@ for (const [name, [open, now]] of Object.entries(KINDS)) test(`${name}, presente
   const own = await play('own')
   assert.deepEqual([own.svg, own.imageUrl, own.orientData], [stored.svg, stored.imageUrl, orientData], 'whoever may edit the slate has it whole')
   assert.deepEqual(await db.slatePresentations.findOne({ _id: 'pub' }), stored)
+})
+
+test('a timetable of a presentation beside a quiz tells nothing of its answers at any door, and one that tells nothing plays', async () => {
+  const slate = slateOf(KINDS['a top three'][1]), steps = STEPS.map((step, k) => ({ ...step, sid: `step-${k + 1}` }))
+  const plays = { v: 1, seconds: 8, steps: [{ step: 'step-1', from: 0, to: 1 }, { step: 'step-2', from: 4, to: 5 }] }, card = workshopNodeIds.of('s').card(top.keys.rank.order[0])
+  const said = { ...plays, captions: [{ at: 1, to: 3, text: '1. Sow, then 2. Reap' }] }, put = { ...plays, cues: [{ kind: 'dot', at: 2, note: card }] }, fine = { ...plays, captions: [{ at: 1, to: 3, text: 'Water comes from the hills' }] } // ("mill" would name a chip of the quiz)
+  await seed(slate, { isPublished: true, publishedFor: 'mill', viewpoints: steps })
+  const words = '1. Sow, then 2. Reap', places = [{ still: words }, { end: { note: 'p', title: 'The end', text: words } }, { end: { note: 'p', title: words } }, { scenes: [{ at: 0, title: words }] }, { scenes: [{ at: 0, title: 'The mill', text: words }] },
+    { scenes: [{ at: 0, title: 'The mill', go: { to: 'new', title: words } }] }, { scenes: [{ at: 0, title: 'The mill', go: { to: 'new', title: 'Your own', say: words } }] }, { hands: [{ title: words, color: '#E5452F' }], cues: [{ kind: 'hand', hand: 0, path: [[1, 0, 0], [2, 9, 9]] }] }].map((more) => ({ ...plays, ...more }))
+  for (const [timetable, plain] of [[said, false], [put, false], ...places.map((one) => [one, false]), [fine, true]]) {
+    await db.slatePresentations.updateOne({ _id: 'pub' }, { $set: { timetable } })
+    const stored = await db.slatePresentations.findOne({ _id: 'pub' })
+    for (const [door, deck] of Object.entries({ visitor: await play('visitor'), nobody: await play(null), given: await deckGivenOut(await publishedDeckOf(slate)), agent: await deckUnansweredFor(stored, 'visitor'), copy: deckForReader(stored, asStarted(slate)) })) {
+      assert.doesNotMatch(JSON.stringify(deck), /1\. Sow/, door); assert.equal(JSON.stringify(deck.timetable ?? '').includes(card), false, door)
+      assert.equal(Boolean(deck.timetable), plain, door)
+      assert.equal(deck.viewpoints.length, 2, `${door}: it plays by its steps`)
+    }
+    assert.ok((await play('own')).timetable, 'whoever may edit the slate has it whole')
+  }
 })
 
 test('a link\'s preview in Slack says what the link\'s page does', async () => {

@@ -153,7 +153,7 @@ const read = (stored) => { try { return typeof stored === 'string' ? JSON.parse(
 /** The same kind of value as the one in its place: as text where that was text. */
 const like = (was, value) => (typeof was === 'string' ? JSON.stringify(value) : value)
 /** What a presentation says beside its steps that was written about them, and the pictures made of them. */
-const MADE_OF_IT = ['direction', 'deck', 'quality', 'speakerNotes', 'viewpointsManuallyChanged', 'svg', 'imageUrl', 'imageWidth', 'imageHeight']
+const MADE_OF_IT = ['direction', 'deck', 'quality', 'speakerNotes', 'viewpointsManuallyChanged', 'timetable', 'svg', 'imageUrl', 'imageWidth', 'imageHeight']
 
 /** The lines of a stored value, in whatever it is kept: words in a drawing, and every text of a list or a copy of the slate. */
 function linesIn(stored) {
@@ -163,7 +163,7 @@ function linesIn(stored) {
   }
   return stored && typeof stored === 'object' ? Object.values(stored).flatMap(linesIn) : []
 }
-const HOLDS = ['viewpoints', 'direction', 'deck', 'quality', 'presentationData', 'slateJSON', 'svg']
+const HOLDS = ['viewpoints', 'direction', 'deck', 'quality', 'timetable', 'presentationData', 'slateJSON', 'svg']
 /**
  * Whether a presentation has nothing of the quizzes at all: none of their notes is in its steps, its drawing or its copy of the
  * slate, and no line of it names an answer (one made before the quiz was put on the slate). What a note beside the quiz says
@@ -318,16 +318,21 @@ function roomOf(slate) {
 /** Without the fields beside its steps that say something about a quiz: kept from other steps, or written about them. */
 const BESIDE = ['direction', 'deck', 'quality', 'viewpointsManuallyChanged']
 const withoutAsides = (row, tells) => { const gone = BESIDE.filter((key) => linesIn(row[key]).some((line) => tells(line))); return gone.length ? Object.fromEntries(Object.entries(row).filter(([key]) => !gone.includes(key))) : row }
+const withoutTimetable = ({ timetable: _timetable, ...row }) => row
 const withoutNotes = (row) => { if (!row.speakerNotes?.length) return row; const { speakerNotes: _notes, ...rest } = row; return rest }
 
 /** The boards whose notes a presentation shows: for one from before it kept its quizzes (quizzesOn). A question's own board (asked-boards.mjs) counts as its quiz's. */
-function boardsIn(row) {
-  const boards = notesShown(row).map((id) => boardOf(id)).filter(Boolean)
+function boardsIn(row, slate) {
+  const boards = notesShown(row, slate).map((id) => boardOf(id)).filter(Boolean)
   return [...new Set(boards)]
 }
-/** The ids of every note a presentation names: in its steps, its layout and its drawing. */
-function notesShown(row) {
-  return [...(Array.isArray(row.viewpoints) ? row.viewpoints : []).flatMap((step) => idsOf(step?.nodeIds)), ...notesIn(read(row.presentationData)).map(({ nodeId }) => String(nodeId)), ...[...String(row.svg ?? '').matchAll(/data-node-id="([^"]*)"/g)].map(([, id]) => id)]
+/**
+ * The ids of every note a presentation names: in its steps, its layout and its drawing. Not of those that stand on the slate as notes of
+ * its own, whatever they are called ("card-gv"): a board's are drawn from the board, and never kept there.
+ */
+function notesShown(row, slate) {
+  const own = new Set((Array.isArray(slate?.nodes) ? slate.nodes : []).map((node) => String(node?.options?.id)))
+  return [...(Array.isArray(row.viewpoints) ? row.viewpoints : []).flatMap((step) => idsOf(step?.nodeIds)), ...notesIn(read(row.presentationData)).map(({ nodeId }) => String(nodeId)), ...[...String(row.svg ?? '').matchAll(/data-node-id="([^"]*)"/g)].map(([, id]) => id)].filter((id) => !own.has(id))
 }
 /** The board a note is a column or card of, or null. */
 function boardOf(id) {
@@ -340,9 +345,10 @@ function boardOf(id) {
 const ASKED_IN = /^(?:b\d+:)?lane-(?:tray|rank-tray|ranked|answers|line|c\d+)$/, CARD = /^(?:b\d+:)?card-(.+)$/
 /** The boards a presentation shows as questions, with none of the cards it shows on them now: another board has taken their place. */
 function replacedIn(row, slate) {
-  const shown = notesShown(row), now = new Map(slateBoards(slate).map(({ id, model }) => [id, new Set((model.workshop?.cards ?? []).map((card) => String(card.id)))]))
+  // (its cards are asked for wherever they stand: one that lies on the slate as a note was the quiz's all the same)
+  const shown = notesShown(row, slate), cardsShown = notesShown(row), now = new Map(slateBoards(slate).map(({ id, model }) => [id, new Set((model.workshop?.cards ?? []).map((card) => String(card.id)))]))
   return [...new Set(shown.filter((id) => ASKED_IN.test(id)).map(boardOf))].some((board) => {
-    const cards = shown.filter((id) => boardOf(id) === board).map((id) => CARD.exec(id)?.[1]).filter(Boolean)
+    const cards = cardsShown.filter((id) => boardOf(id) === board).map((id) => CARD.exec(id)?.[1]).filter(Boolean)
     return cards.length > 0 && !cards.some((id) => now.get(board)?.has(id))
   })
 }
@@ -350,7 +356,7 @@ function replacedIn(row, slate) {
 export function deckOfPast(row, slate) {
   if (Array.isArray(row?.quizzes)) return madeOfPast(row.quizzes, slate)
   const there = new Set(slateBoards(slate).map(({ id }) => id))
-  return Boolean(row) && (boardsIn(row).some((id) => !there.has(id)) || replacedIn(row, slate))
+  return Boolean(row) && (boardsIn(row, slate).some((id) => !there.has(id)) || replacedIn(row, slate))
 }
 /** Such a presentation: the slate as it is now, as Slatebox presents it by itself. */
 function presentedNow(row, stored) {
@@ -365,10 +371,12 @@ function presentedNow(row, stored) {
  * its steps (unansweredDeck), its own copy of the slate and its layout, all made of the untried boards. The same row where the
  * slate has no graded quiz, and where the presentation tells nothing or has nothing of a quiz. slate: as they get it, with its options.
  */
-export function rowUnanswered(row, slate) {
-  if (deckOfPast(row, slate)) return presentedNow(row, slate)
-  if (!row || !holdsGraded(slate)) return row
+export function rowUnanswered(stored, slate) {
+  if (deckOfPast(stored, slate)) return presentedNow(stored, slate)
+  if (!stored || !holdsGraded(slate)) return stored
   const untried = asStarted(slate), quizzes = gradedOn(untried), tells = telling(quizzes)
+  // (its timetable by itself: a caption can say an answer, a hand can put a card where it belongs. Without it the presentation plays by its steps)
+  const row = stored.timetable && !madeWithout({ timetable: stored.timetable }, untried, quizzes, tells) ? withoutTimetable(stored) : stored
   if (madeWithout(row, untried, quizzes, tells)) return withoutNotes(row)
   const { row: steps } = unansweredDeck(row, untried, quizzes)
   // (its questions each on a board of its own, where it is presented so; the slate itself draws them on one)
@@ -377,6 +385,8 @@ export function rowUnanswered(row, slate) {
   const made = {
     ...Object.fromEntries(Object.entries(steps).filter(([key]) => !MADE_OF_IT.includes(key))),
     ...(row.description !== undefined && { description: tells(row.description) ? '' : row.description }),
+    // (one that tells nothing, as asked above; where these are other steps than it names, it goes as it goes out: withTimetable)
+    ...(row.timetable !== undefined && { timetable: row.timetable }),
     ...(row.presentationData && { presentationData: like(row.presentationData, layout) }),
     ...(row.orientData && { orientData: like(row.orientData, roomOf(untried)) }),
     // (one that played as a drawing plays over the slate now)

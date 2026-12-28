@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import Container from '@mui/material/Container'
-import { useParams } from '../router'
+import { Link, useParams } from '../router'
 import Box from '@mui/material/Box'
 import CssBaseline from '@mui/material/CssBaseline'
 import { createTheme, ThemeProvider } from '@mui/material/styles'
@@ -115,12 +115,21 @@ async function libraryDeck(slug) {
 /** A library deck's Copy this, beside "Made with Slatebox" while it plays: its page's ?copy=1 (Open a copy, run once). */
 export const libraryCopyPath = (item) => (item && item.kind !== 'course' ? `/library/${encodeURIComponent(item.slug || item.id)}?copy=1` : null)
 
-/** The player's own frame: full bleed, in its own dark look (SharedPresent.jsx too). */
-export function PresentFrame({ children }) {
+/** Above the picture, never over it, for its author alone: the picture below is what visitors have. The way to publish is the presenter's own button. */
+export const WaitingLine = ({ slateShareId }) => (
+  <Box role="status" data-changes-wait sx={{ flex: 'none', display: 'flex', flexWrap: 'wrap', justifyContent: 'center', columnGap: 1.5, px: 2, py: 0.75, bgcolor: '#fff6d6', color: '#2b2410', fontSize: 14, lineHeight: '24px', textAlign: 'center' }}>
+    <span>You have changes visitors don&apos;t see yet.</span>
+    <Link to={`/canvas/${encodeURIComponent(slateShareId)}?present=1`} style={{ color: '#0b4f3a', fontWeight: 600 }}>Open it to publish them</Link>
+  </Box>
+)
+
+/** The player's own frame: full bleed, in its own dark look (SharedPresent.jsx too). line: what stands above the picture, for its author. */
+export function PresentFrame({ line = null, children }) {
   return (
     <Box
       sx={{
         display: 'flex',
+        flexDirection: 'column',
         height: '100vh',
         overflow: 'hidden',
         position: 'fixed',
@@ -130,6 +139,7 @@ export function PresentFrame({ children }) {
       }}
     >
       <CssBaseline />
+      {line}
       <ThemeProvider theme={theme}>
         <Container
           maxWidth={false}
@@ -139,8 +149,7 @@ export function PresentFrame({ children }) {
           id="presentMain"
           sx={{
             width: '100%',
-            height: '100vh',
-            minHeight: '100vh',
+            ...(line ? { flex: 1, minHeight: 0 } : { height: '100vh', minHeight: '100vh' }),
             position: 'relative',
             overflow: 'hidden',
           }}
@@ -158,6 +167,10 @@ export default function Present() {
   const [label, setLabel] = useState('Loading presentation')
   // a library presentation's item: its last step offers what comes next (LibraryNext.jsx LibraryPlayEnd)
   const [libraryItem, setLibraryItem] = useState(null)
+  const [waits, setWaits] = useState(false)
+  useEffect(() => setWaits(false), [slateShareId, slug])
+  // (a page that shows it in a frame shows what its visitors get, and nothing of its author's)
+  const line = waits && !slug && window.self === window.top
   useEffect(() => {
     if (!slug) return undefined
     let gone = false
@@ -174,11 +187,11 @@ export default function Present() {
   }
 
   return (
-    <PresentFrame>
+    <PresentFrame line={line && <WaitingLine slateShareId={slateShareId} />}>
       {slug
-        ? <PresentPublishedSlate slateShareId={slug} load={libraryDeck} loadingLabel={label} copyTo={libraryCopyPath(libraryItem)}
+        ? <PresentPublishedSlate slateShareId={slug} library={slug} load={libraryDeck} loadingLabel={label} copyTo={libraryCopyPath(libraryItem)}
             ending={libraryItem?.kind === 'presentation' ? ({ replay }) => <LibraryPlayEnd item={libraryItem} onReplay={replay} /> : null} />
-        : <PresentPublishedSlate slateShareId={slateShareId} />}
+        : <PresentPublishedSlate slateShareId={slateShareId} onWaits={setWaits} />}
     </PresentFrame>
   )
 }

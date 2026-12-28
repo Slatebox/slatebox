@@ -31,6 +31,9 @@ const covering = (surface) => ({
   ...(surface && { '&::before': { content: '""', position: 'absolute', inset: 0, zIndex: -1, background: surface } }),
 })
 
+/** Told when leaving the browser's full screen would end the presentation: whatever is open over the stage may take it. */
+export const PRESENTER_ESCAPE = 'slatebox:presenter-escape'
+
 export default function PresenterFrame({ open, label = 'Presentation', title, status, exitLabel = 'Exit presentation', onExit,
   keepOutOfFullScreen = false, escapeExits = true, background, error, immersive = false, ownInk = false, children }) {
   const exit = useRef(onExit)
@@ -63,7 +66,12 @@ export default function PresenterFrame({ open, label = 'Presentation', title, st
     }
     // The browser's own way out of full screen (Escape, its button) ends the presentation too.
     const changed = () => {
-      if (entered && !document.fullscreenElement && !done && !keepOutOfFullScreen) { done = true; exit.current?.() }
+      if (entered && !document.fullscreenElement && !done && !keepOutOfFullScreen) {
+        // a panel over the stage closes first (the browser keeps that key to itself in full screen)
+        if (!document.dispatchEvent(new CustomEvent(PRESENTER_ESCAPE, { cancelable: true }))) { entered = false; return }
+        done = true
+        exit.current?.()
+      }
     }
     document.addEventListener('fullscreenchange', changed)
     return () => {
@@ -75,11 +83,12 @@ export default function PresenterFrame({ open, label = 'Presentation', title, st
   }, [open, keepOutOfFullScreen])
 
   return <Dialog fullScreen open={Boolean(open)} disableEscapeKeyDown={!escapeExits} onClose={() => onExit?.()}
-    slotProps={{ paper: { 'aria-label': label, sx: { ...covering(surface), display: 'flex', flexDirection: 'column', ...UNSCROLLABLE } } }}>
+    slotProps={{ paper: { 'aria-label': label, sx: { ...covering(surface), display: 'flex', flexDirection: 'column', ...UNSCROLLABLE, ...(immersive && (status ? { '--sb-caption-top': '56px' } : { '--sb-caption-sides': '112px' })) } } }}>
+    {/* (--sb-caption-*: where a step's words keep clear of the floating bar, presenterBar.mjs CAPTION_BY_CLOSE) */}
     {/* A styled deck is full bleed: the bar floats over its corner (the slate's name stays for a
         screen reader), so the deck's own colour fills the screen. */}
     <Box component="header" className={`sb-presenter-bar${immersive ? ' sb-presenter-bar-immersive' : ''}`} sx={immersive ? {
-      position: 'absolute', top: { xs: 8, sm: 12 }, right: { xs: 8, sm: 12 }, zIndex: 20, display: 'flex', alignItems: 'center', gap: 1,
+      position: 'absolute', top: { xs: 8, sm: 'var(--sb-stage-top, 12px)' }, right: { xs: 8, sm: 'var(--sb-stage-right, 12px)' }, zIndex: 20, display: 'flex', alignItems: 'center', gap: 1,
       pl: status ? 1.5 : 0.5, pr: 0.5, minHeight: 36, borderRadius: '999px', bgcolor: 'rgba(0,0,0,.42)', color: '#fff', backdropFilter: 'blur(10px)',
     } : { display: 'flex', alignItems: 'center', gap: 1, px: { xs: 1, sm: 2 }, minHeight: 48,
       bgcolor: 'shell.main', color: '#fff', flex: '0 0 auto', minWidth: 0 }}>

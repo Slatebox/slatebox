@@ -9,6 +9,7 @@ import MicIcon from '@mui/icons-material/Mic'
 import StopIcon from '@mui/icons-material/Stop'
 import PresentSlate from '../PresentSlate'
 import confirmService from '../../common/confirm'
+import { stepOf } from '../presentations/presentationSteps.mjs'
 import PresenterFrame from '../presentations/PresenterFrame'
 import { frameOf } from '../presentations/presentationSteps.mjs'
 import { currentPresentation, slateBackgroundColorAtom, slatePrivacy } from '../../jotai/atoms'
@@ -141,7 +142,8 @@ export default function WalkthroughRecorder({ slate, shareId, title, workshop, o
     catch { setProgress('Copy the link from the address bar after you press Play') }
   }
 
-  const where = playing?.viewpoints?.length && playing.currentView >= 0 ? ` · step ${playing.currentView + 1} of ${playing.viewpoints.length}` : ''
+  const at = stepOf(playing?.currentView ?? -1, playing?.viewpoints, { live: Boolean(playing?.deckLook) })
+  const where = playing?.viewpoints?.length && playing.currentView >= 0 ? ` · ${at.step ? `step ${at.step} of ${at.total}` : 'the opening'}` : ''
   const status = phase === 'recording' ? `Recording ${clock(elapsed)} of ${WALKTHROUGH_LIMITS.maxMinutes}:00${where}`
     : phase === 'saving' ? (progress || 'Saving') : phase === 'saved' ? 'Walkthrough saved' : deck ? 'Ready to record' : 'Opening the presentation…'
 

@@ -120,6 +120,12 @@ export function libraryCollection(rows = []) {
       applyUpdate(found, update, false);
       return { matchedCount: 1, modifiedCount: 1 };
     },
+    async findOneAndUpdate(selector, update) {
+      const found = first(selector);
+      if (!found) return null;
+      applyUpdate(found, update, false);
+      return structuredClone(found);
+    },
     async deleteOne(selector) {
       const index = docs.findIndex((doc) => matches(doc, selector));
       if (index >= 0) docs.splice(index, 1);
@@ -153,7 +159,10 @@ export function makeLibrary({ slates, saveCore, reviewers = ["admin"], users = {
   const notices = [];
   const decks = [];
   let share = 0;
+  // keepSound(slate, userId, sound): what a copy of one of Slatebox's presentations begins with
+  const { keepSound } = arguments[0] ?? {};
   const library = createLibraryCore({
+    ...(keepSound && { keepSound }),
     items, versions, events, counters, slates, saveCore,
     isLibraryReviewer: async (userId) => reviewers.includes(userId),
     countReviewers: async () => reviewers.length,

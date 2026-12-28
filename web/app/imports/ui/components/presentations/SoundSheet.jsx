@@ -9,10 +9,11 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import { MOST_WISH, readWish, VIBES } from '../../../api/common/music-wish.mjs'
 import { LEVELS, LOUDNESS, MAKING_MUSIC, MUSIC_COUNTS, OWN_MUSIC } from '../../../api/common/slate-sound.mjs'
+import { DARK_SWITCH } from './presenterBar.mjs'
 import SoundBank, { chip, MadeBefore, MusicBank, press } from './SoundBank'
 
 /** A switch on the presenter's dark sheet. `still`: it waits, and keeps the focus. */
-const Toggle = ({ label, checked, still, onChange, ...data }) => <Switch {...data} checked={checked} onChange={(_event, on) => { if (!still) onChange(on) }} sx={{ flexShrink: 0, opacity: still ? 0.5 : 1, '& .MuiSwitch-switchBase.Mui-checked': { color: '#fde68a' }, '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': { bgcolor: '#fde68a', opacity: 0.5 }, '& .MuiSwitch-track': { bgcolor: '#fff', opacity: 0.3 } }} slotProps={{ input: { 'aria-label': label, 'aria-disabled': still || undefined } }} />
+const Toggle = ({ label, checked, still, onChange, ...data }) => <Switch {...data} checked={checked} onChange={(_event, on) => { if (!still) onChange(on) }} sx={{ flexShrink: 0, opacity: still ? 0.5 : 1, ...DARK_SWITCH }} slotProps={{ input: { 'aria-label': label, 'aria-disabled': still || undefined } }} />
 
 /** The slate's sound, for people who may edit it: on or off, which music, and the sounds between its steps. */
 export default function SoundSheet({ talk, onClose = null }) {

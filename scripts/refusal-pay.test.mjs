@@ -238,7 +238,8 @@ test('the nine surfaces offer the action in place, each with its retry (§4.1)',
   assert.match(pictures, /<PayNotice plain refusal=\{refused\} from="pictures" retry=\{\(\) => search\(refused\.page\)\} \/>/)
   // presentations: the banner gains the action, and asks for the plan again
   const present = read('imports/ui/components/PresentSlate.jsx')
-  assert.match(present, /<PayNotice plain refusal=\{planRefusal\} from="plan" retry=\{\(\) => setPlanAgain\(n => n \+ 1\)\} \/>/)
+  assert.match(present, /<PayNotice plain refusal=\{planRefusal\} from="plan" retry=\{\(\) => void askAgain\(\)\} \/>/)
+  assert.match(present, /const askAgain = async \(\) => \{[^\n]*setPlanAgain\(\(n\) => n \+ 1\)/)
   assert.match(present, /\}, \[slate, planAgain\]\)/)
   // a global message can carry one action (client/main.jsx renders it)
   assert.match(read('client/main.jsx'), /message\.action && !message\.stay \? \(\s*<Button color="inherit" size="small"/)

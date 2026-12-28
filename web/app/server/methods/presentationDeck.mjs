@@ -9,10 +9,11 @@ import { field, freshTextSet, wordsKey } from 'slateboxjs/design'
 import { cleanBeats } from '../../imports/api/common/learn/course-journey.mjs'
 import {
   SEEN_PICTURES, pictureCreditOfDeck, seenPictures,
-  STEP_LAYOUTS, composeDeck, deckFor, deckQuality, deckRecord, pictureSlots, remixDirection, stepImageUrl, withLanes,
+  STEP_LAYOUTS, composeDeck, deckFor, deckQuality, deckRecord, directionToWear, pictureSlots, remixDirection, stepImageUrl, withLanes,
 } from '../../imports/ui/components/presentations/presentationCompose.mjs'
 import { cleanStyleRef, resolveStyle } from '../../imports/ui/components/presentations/presentationStyles.mjs'
 import { creditText } from '../../imports/api/common/picture-credit.mjs'
+import { leftOut } from '../../imports/ui/components/presentations/styleRoom.mjs'
 import { presentationQuality, stampQuality } from '../../imports/api/common/presentation-quality.mjs'
 import { pictureFonts } from '../common/served-fonts.mjs'
 import { breaksOf, lengthOf } from '../common/letters.mjs'
@@ -20,13 +21,13 @@ import { ogCardMeasure, ogCardText } from './presentationCard.mjs'
 import { PUBLIC_DOMAIN_ONLY } from '../pictures/choice.mjs'
 import { artImage } from '../../imports/ui/components/presentations/presentationArt.mjs'
 import { MASKS, swoosh } from '../../imports/ui/components/presentations/presentationPaths.mjs'
-import { ownNotesOf, wearStyle, withOwnSteps } from '../../imports/ui/components/presentations/presentationBake.mjs'
+import { ownNotesOf, stepArt, wearStyle, withOwnSteps } from '../../imports/ui/components/presentations/presentationBake.mjs'
+import { layoutIds } from '../../imports/ui/components/presentations/pageLook.mjs'
 import { waitingNotes, withoutWaitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { layoutOfNodes, wordless } from '../../imports/api/common/slate-layout-core.mjs'
 import { publishedPicture } from '../../imports/api/common/published-photos.mjs'
 import { waitsForPhoto } from '../../imports/api/common/design/empty-place.mjs'
-import { liftField } from '../../imports/api/common/presentation-lift.mjs'
-import { ownSteps } from '../../imports/api/common/kept-steps.mjs'
+import { asKept, heldDeck, inTheirTime, liftField, oneSceneEach, stepFields } from '../../imports/api/common/presentation-lift.mjs'
 import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { piecesIn } from '../../imports/api/common/design/piece.mjs'
@@ -197,7 +198,8 @@ export async function pictureChange(row, { slot, action }, { search = null, copy
     target.set({ url: picked.url, source: 'search', credit: picked.credit, seen: seen.slice(-SEEN_PICTURES) })
   } else return null
   const deck = composeDeck(layout, direction, { style: row.style || direction.style })
-  return { direction, viewpoints: ownSteps(row, deck.steps) }
+  // (a scene, a caption, a time or a step taken off since is no part of the direction)
+  return { direction, viewpoints: asKept(row.viewpoints, deck.steps, layoutIds(layout), row.viewpointsManuallyChanged) }
 }
 
 /**
@@ -263,7 +265,9 @@ const PLAYER_BACKGROUND_LOOKS_3D = {
   backgroundGrain: (grain) => (Number.isFinite(grain.opacity) ? numbers(grain, ['opacity', 'frequency', 'seed']) : null),
 }
 /** The fields of a stored slate the copy is made of: what a caller reads. One that is not read is missing for every visitor. */
-export const PLAYER_SLATE_FIELDS = Object.freeze({ nodes: 1, 'options.name': 1, 'options.viewPort': 1, 'options.containerStyle': 1, 'options.style': 1, 'options.space3d': 1 })
+export const PLAYER_SLATE_FIELDS = Object.freeze({ nodes: 1, 'options.name': 1, 'options.viewPort': 1, 'options.containerStyle': 1, 'options.style': 1, 'options.space3d': 1,
+  // (which notes the slate had before its first style: stepArt)
+  'options.styleOriginal.v': 1, 'options.styleOriginal.nodes.options.id': 1 })
 /**
  * What a design's notes have besides where the design studio is on too, as the engine draws them (slateboxjs design): the page
  * whose edge cuts what is on it, the page a note is on, how its words fit and where they break, and the part of a published
@@ -296,6 +300,7 @@ export function playerSlate(slate, { solids = solidsHere(), designs = designHere
   // (a design is whole for a visitor whether or not this server has 3D: its letters, fills and drawings, and the edge of its page)
   const dressed = solids || Boolean(pages?.size), keys = solids ? PLAYER_NODE_KEYS_3D : dressed ? PLAYER_NODE_KEYS_DRESSED : PLAYER_NODE_KEYS
   let drawn = 0
+  const forSteps = stepArt(slateDoc)
   const shortened = { notes: 0, lines: 0 }, left = { notes: PLAYER_WORDS.notes, lines: PLAYER_WORDS.lines }
   const wordsOf = (value, kind, most, always) => {
     const whole = String(value ?? ''), kept = beginning(whole, Math.min(most, always + left[kind]))
@@ -321,6 +326,7 @@ export function playerSlate(slate, { solids = solidsHere(), designs = designHere
       // a reason and a credit) are part of the presentation (common/published-photos.mjs, where Publish's line comes from too).
       const image = publishedPicture(node.options, { own: ownPhotos })
       if (image) options.image = image
+      if (forSteps.has(String(node.options.id))) options.styleStep = true // (decided here: what tells it is not published)
       if (pages && dressed) Object.assign(options, designOf(node.options, options, pages, laid))
       // a drawing somebody brought in as a file has no `artwork` beside it, and stays unpublished like a picture
       const { artwork, svgContent } = node.options
@@ -408,7 +414,7 @@ export function sanitizeBakedDeck(raw) {
   const style = raw.style && typeof raw.style === 'object' && typeof raw.style.id === 'string' ? cleanStyleRecord(raw.style) : null
   // a course's quick run (course-quick.mjs): the script step ids it plays, on a course's tour only
   const quick = learn && Array.isArray(raw.quick) ? raw.quick.map((id) => token(id)).filter(Boolean).slice(0, 40) : []
-  return { version: 5, style, decor: ids(raw.decor, 400), steps, ...(learn ? { learn } : {}), ...(quick.length ? { quick } : {}), ...(stack ? { stack } : {}) }
+  return { version: 5, style, decor: ids(raw.decor, 400), steps, ...(!learn && raw.scenes === true ? { scenes: true } : {}), ...(learn ? { learn } : {}), ...(quick.length ? { quick } : {}), ...(stack ? { stack } : {}) }
 }
 
 // ---- a course's tour (learn mode) ------------------------------------------------------------------------------------
@@ -508,13 +514,13 @@ export function sanitizeDirectionShape(raw) {
     title: str(raw.title, 80), kicker: str(raw.kicker, 48), subtitle: str(raw.subtitle, 100), cta: str(raw.cta, 28), closing: str(raw.closing, 200),
     ...(raw.local === true ? { local: true } : {}),
     ...(image(raw.cover) ? { cover: image(raw.cover) } : {}),
-    steps: raw.steps.slice(0, 24).filter((step) => step && typeof step === 'object').map((step) => ({
+    steps: (raw.steps.length > 24 ? oneSceneEach(raw.steps, 24) : raw.steps).slice(0, 24).filter((step) => step && typeof step === 'object').map((step) => ({
       layout: STEP_LAYOUTS.includes(step.layout) ? step.layout : 'group',
       nodeIds: [step.nodeIds ?? []].flat().filter((id) => (typeof id === 'string' || typeof id === 'number') && String(id).length <= 128).slice(0, 100).map(String),
-      kicker: str(step.kicker, 48), caption: str(step.caption, 200), headline: str(step.headline, 60),
-      ...(Array.isArray(step.headlines) ? { headlines: step.headlines.slice(0, 2).map((h) => str(h, 40)).filter(Boolean) } : {}),
+      kicker: str(step.kicker, 48), caption: str(step.caption, 200), headline: str(step.headline, 80),
+      ...(Array.isArray(step.headlines) ? { headlines: step.headlines.slice(0, 2).map((h) => str(h, 80)).filter(Boolean) } : {}),
       ...(step.quote ? { quote: str(step.quote, 120) } : {}),
-      ...(step.number != null ? { number: str(String(step.number), 8), numberLabel: str(step.numberLabel, 60) } : {}),
+      ...(step.number != null ? { number: str(String(step.number), 8), numberLabel: str(step.numberLabel, 80) } : {}),
       ...(step.detail && typeof step.detail === 'object' ? { detail: { label: str(step.detail.label, 8), fine: str(step.detail.fine, 120), caption: str(step.detail.caption, 200) } } : {}),
       ...(image(step.image) ? { image: image(step.image) } : {}),
       ...(Array.isArray(step.images) ? { images: step.images.slice(0, 3).map(image).filter(Boolean) } : {}),
@@ -541,7 +547,9 @@ export function styleChange(row, styleRef) {
   // words, its voice.
   const direction = { ...remixDirection(row.direction, layout, style, { name: row.name || '' }), style }
   const deck = composeDeck(layout, direction, { style })
-  return stampQuality({ style, direction, viewpoints: deck.steps, quality: deckQuality(deck, style) })
+  // (with what somebody set or wrote on the talk's steps, as in a style that is worn)
+  const held = heldDeck(row, deck, direction)
+  return stampQuality({ style, direction: held.direction, viewpoints: held.deck.steps, quality: deckQuality(deck, style) })
 }
 
 /**
@@ -559,7 +567,8 @@ export function wearDeckOnSlate(slateDoc, row, styleRef, { remix = true, keepHan
   const hidden = waitingNotes(slateDoc)
   const layout = wordless(layoutOfNodes(ownNotesOf(slateDoc)).layout, hidden)
   if (!layout.nodes.length) return null
-  const direction = remix ? remixDirection(row.direction, layout, style, { name }) : { ...row.direction, style }
+  const { direction: whole, cut } = directionToWear(row.direction, layout)
+  const direction = remix ? remixDirection(whole, layout, style, { name }) : { ...whole, style }
   // The deck the slate played before, kept with the slate's original the first time it wears a style.
   const worn = wearStyle(slateDoc, style, { direction, name, hidden, keepHand, presentation: { style: row.style ?? null, direction: row.direction ?? null, deck: row.deck ?? null } })
   // (worn again where nobody chose a style: the steps somebody changed stay theirs)
@@ -572,15 +581,41 @@ export function wearDeckOnSlate(slateDoc, row, styleRef, { remix = true, keepHan
     quality: worn.quality,
     // (the id of the record the slate made of the deck in this step: keepOriginal)
     original: worn.original,
+    change: keepHand ? inTheirTime(row, wornChange(row, worn, style)) : wornChange(row, worn, style),
+    // the talk's own steps this style has no room for, so whoever wears it says so before it is worn (styleRoom.mjs)
+    leftOut: solidsHere() ? leftOut(row, cut, heldDeck(row, worn.deck, worn.direction).left) : [],
+  }
+}
+/** What a deck row saves when its style is worn: the deck as worn, each step with the scene the row has for it (presentation-lift.mjs heldDeck). */
+export function wornChange(row, worn, styleRef) {
+  const { deck, direction } = heldDeck(row, worn.deck, worn.direction)
+  return stampQuality({
+    style: cleanStyleRef(styleRef),
+    deck,
+    direction,
     // the quality bar over the deck as worn (presentation-quality.mjs): its coaching, kept with the deck, stamped
-    change: stampQuality({
-      style,
-      deck: worn.deck,
-      direction: worn.direction,
-      ...(worn.quality && { quality: worn.quality }),
-      // (a line a board hides takes its mark along: the save puts its words back)
-      viewpoints: worn.deck.steps.map((step) => ({ nodeIds: step.nodeIds, narrative: step.narrative, duration: step.duration, layout: step.layout, kicker: step.kicker, ...carried(step, { narrative: 'narrative', kicker: 'kicker' }), ...liftField(step) })),
-    }),
+    ...(worn.quality && { quality: worn.quality }),
+    // (a line a board hides takes its mark along: the save puts its words back)
+    viewpoints: deck.steps.map((step) => ({ nodeIds: step.nodeIds, narrative: step.narrative, duration: step.duration, layout: step.layout, kicker: step.kicker, ...carried(step, { narrative: 'narrative', kicker: 'kicker' }), ...liftField(step) })),
+  })
+}
+
+/**
+ * What a deck row saves when its slate went back to its original ("Revert to original"): the deck it played before the
+ * first style ({ deck, direction }, made safe already: its words may be the stored ones, put back where a board hides them,
+ * and stay as long as they are; style as sent), each step with the scene it has now, set here or anywhere else.
+ */
+export function revertChange(row, { deck, direction, style }) {
+  const back = heldDeck(row, deck, direction)
+  // (a style only beside a deck worn in it: the camera over a slate back to wearing none has none, whatever the page sends,
+  // so no suggestion of Slatebox's is kept as if it were worn)
+  const was = deck?.style && style && typeof style === 'object' && typeof style.id === 'string' ? cleanStyleRef(style) : null
+  const fieldsOf = stepFields(back.deck.steps)
+  return {
+    style: was,
+    deck: back.deck,
+    ...(back.direction ? { direction: { ...back.direction, ...(was ? { style: was } : {}) } } : {}),
+    viewpoints: back.deck.steps.map((step) => ({ nodeIds: step.nodeIds, narrative: step.narrative, duration: step.duration, ...fieldsOf(step) })),
   }
 }
 
@@ -688,21 +723,6 @@ export async function ogCardReady({ direction, style, fetchImage = null }) {
 }
 
 export { deckFor, deckRecord, withLanes }
-
-/**
- * Whether a change to a version gives it a new share card: a published version whose look changes
- * (a restyle or another picture, which write a new direction). → { generation, look, replaces } or
- * null. `generation` is new, so a card still rendering for the old look is never kept; `replaces`
- * is the card to remove once the new one is in place.
- */
-export function shareCardChange(row, fields, newGeneration) {
-  if (!row?.isPublished || !fields?.direction) return null
-  return {
-    generation: newGeneration,
-    look: { direction: fields.direction, style: fields.style ?? row.style ?? null },
-    replaces: row.imageUrl ? { url: row.imageUrl, generation: row.snapshotGeneration ?? null } : null,
-  }
-}
 
 /** A presentation's name as kept (presentations.update): one line, trimmed, 1 to 200 characters. → null when empty or longer. */
 export function presentationName(value) {

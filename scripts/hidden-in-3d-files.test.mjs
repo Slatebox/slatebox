@@ -80,12 +80,16 @@ test('every 3D file of the Export dialog is the one of a slate that never had th
 const plainTalk = (slate) => ({ slate, row: { viewpoints: [{ nodeIds: ALL }, { nodeIds: ALL, lift: {} }, { nodeIds: ['ask', 'answer'], lift: {} }, { nodeIds: ['ask', 'answer'] }].map((step, i) => ({ narrative: `Step ${i + 1}`, duration: 3000, ...step })) } })
 
 const pdfPictures = async (bytes) => {
-  const { PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } = need('pdf-lib'), of = ({ dict }, key) => dict.get(PDFName.of(key)), found = []
+  const { PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } = need('pdf-lib'), of = ({ dict }, key) => dict.get(PDFName.of(key)), found = [], words = []
   for (const [, one] of (await PDFDocument.load(bytes)).context.enumerateIndirectObjects()) {
     if (!(one instanceof PDFRawStream) || String(of(one, 'Subtype')) !== '/Image' || !String(of(one, 'ColorSpace')).includes('RGB')) continue
+    // (the words of a step, which stand over its page, are a picture of their own: low and wide)
+    const size = ['Width', 'Height'].map((key) => of(one, key).asNumber())
+    if (size[0] > size[1] * 2.5) { words.push(size); continue }
     found.push(String(of(one, 'Filter')).includes('DCT') ? await hues(sharp, Buffer.from(one.contents), HUES)
       : await hues(sharp, Buffer.from(decodePDFRawStream(one).decode()), HUES, { width: of(one, 'Width').asNumber(), height: of(one, 'Height').asNumber(), channels: 3 }))
   }
+  assert.equal(words.length, found.length, 'each page of these has its step\'s words')
   return found
 }
 const pptxPictures = async (bytes) => Promise.all([...readZip(bytes)].filter(([name]) => /^ppt\/media\/.+\.(png|jpe?g)$/.test(name)).map(([, open]) => hues(sharp, Buffer.from(open()), HUES)))

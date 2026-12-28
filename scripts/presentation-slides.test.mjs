@@ -143,12 +143,16 @@ test('the words a page writes over a step: the camera shows all of the step belo
 
 test('the player asks the camera for the same target the slides are taken from (one place, no copy)', () => {
   const live = app('imports/ui/components/presentations/livePresenter.mjs')
-  assert.match(live, /import \{ litOnScreen, stepForScreen, stepTarget \} from '\.\/presentationCamera\.mjs'/)
+  assert.match(live, /import \{ bandsOver, besideStep, clearStep, litOnScreen, stepForScreen, stepTarget \} from '\.\/presentationCamera\.mjs'/)
   // a phone frames the step's phone box (stepForScreen, in presentationCamera.mjs too): still the one target
+  // (played: a step laid out for a phone in 3D, while it is flat there, flatOnPhone)
   // (learn mode first takes a stop's closer phone framing, learnMode stopBox: onScreen; course train c11)
-  assert.match(live, /const targetFor = \(index\) => stepTarget\(stepForScreen\(onScreen\(deck\.steps\[index\]\), size\(\), \{ boxes: learning \? null : notes\.boxes \}\), \{ inset: insetAt\(index\), over: over\[index\], calm \}\)/)
-  // (insetAt is the host's own inset, and more only under a step whose credit takes many rows)
-  assert.match(live, /const insetAt = \(index\) => \{\n\s+if \(learning \|\| !deck\.steps\[index\]\?\.credits\?\.length\) return inset\n/)
+  // (framedStep: that step, with what the page's caption or bar would lie half over taken into its box: clearStep, there too)
+  assert.match(live, /const step = stepForScreen\(onScreen\(played\(index\)\), size\(\), \{ boxes: learning \? null : notes\.boxes \}\)\n/)
+  assert.match(live, /if \(learning \|\| timed \|\| deck\.pages \|\| !step\) return \{ step, aside: \[\] \}/, 'a course, a film and pages are framed as they were')
+  assert.match(live, /const targetFor = \(index\) => stepTarget\(framedStep\(index\)\.step, \{ inset: insetAt\(index\), over: over\[index\], foot: under\[index\], calm \}\)/, 'foot: the words of the live stage, which a slide has no bar for')
+  // (insetAt is the host's own inset, and more only under a step whose credit needs it: many rows, or the step's words at the foot)
+  assert.match(live, /const insetAt = \(index\) => \{\n\s+const foot = under\[index\] \|\| 0\n\s+if \(learning \|\| timed \|\| \(deck\.scenes && isPhoneScreen\(size\(\)\)\) \|\| !deck\.steps\[index\]\?\.credits\?\.length\) return inset\n/)
   assert.doesNotMatch(live, /maxScale: step\.deep \? 60 : 8/, 'the target is not written out a second time')
   const camera = app('imports/ui/components/presentations/presentationCamera.mjs')
   assert.match(camera, /import \{ cameraFor, viewboxFor \} from 'slateboxjs'/, 'the engine\'s own camera sums')
@@ -350,4 +354,29 @@ test('the dialog: Send to is the agent place\'s list (its entries from the serve
   assert.doesNotMatch(container + app('imports/ui/components/slate/ExportCards.jsx'), /\b(upgrade|Pro|plan|price)\b/)
   // React 19-safe: no defaultProps on these function components.
   for (const file of ['ExportCards.jsx', 'ExportCard.jsx', 'SlateExport.jsx', 'SlateOutputDialog.jsx']) assert.doesNotMatch(app(`imports/ui/components/slate/${file}`), /\.defaultProps\s*=/, file)
+})
+
+test('a design\'s pages are counted as pages for who listens, one alone is not, and a page hides the lines of what it hides', async () => {
+  const played = async (steps, more) => {
+    const doc = fakeDocument(), make = doc.createElement, made = [], line = { style: {}, getAttribute: (name) => ({ 'data-source-node-id': 'a', 'data-target-node-id': 'b' })[name] ?? null }
+    doc.createElement = (tag) => { const el = make(tag); el.querySelectorAll = (what) => (what === '[data-source-node-id]' ? [line] : []); made.push(el); return el }
+    const player = await mountLiveDeck({ host: { ownerDocument: doc, clientWidth: 1600, clientHeight: 900, appendChild() {} }, Slatebox: fakeEngine().Slatebox, slateJSON, deck: { ...deck, steps, ...more }, reduced: true })
+    const at = async (i) => { await player.goTo(i, { instant: true }); return { said: made.map(({ textContent }) => textContent).find((text) => /^(Page|Step|The opening|On screen)/.test(text)) ?? '', line: line.style.opacity } }
+    return { at, end: () => player.destroy() }
+  }
+  const steps = [deck.steps[2], { ...deck.steps[2], hide: ['b'] }, deck.steps[2]]
+  const pages = await played(steps, { pages: true })
+  assert.match((await pages.at(0)).said, /^Page 1 of 3\. On screen: /)
+  const second = await pages.at(1)
+  assert.match(second.said, /^Page 2 of 3\. /)
+  assert.equal(second.line, '0', 'the line to a note this page hides')
+  assert.equal((await pages.at(2)).line, '1')
+  pages.end()
+  const one = await played(steps.slice(0, 1), { pages: true })
+  assert.match((await one.at(0)).said, /^On screen: /)
+  one.end()
+  const talk = await played(steps, {})
+  assert.match((await talk.at(0)).said, /^The opening\. /)
+  assert.match((await talk.at(1)).said, /^Step 1 of 2\. /)
+  talk.end()
 })

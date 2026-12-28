@@ -302,6 +302,15 @@ test('self-host to Cloud: the moved team arrives with identical slates, its file
   assert.equal((await transfer.getMove(sky.alice, result.importId)).state, 'confirmed')
 })
 
+test('a presentation\'s timetable arrives as this server checks it, never as the file has it', async () => {
+  const self = selfHosted(), sky = cloud(), steps = [{ step: 'one', from: 0, to: 0 }], deck = await self.db.presentations.findOne({ _id: 'pr1' })
+  const good = { v: 1, seconds: 5, steps, captions: [{ at: 0, to: 2, text: 'Hello' }] }, viewpoints = [{ sid: 'one', nodeIds: ['n1'], duration: 3000, narrative: '' }]
+  self.put({ presentations: [{ ...deck, viewpoints, timetable: { ...good, run: 'alert(1)', cues: [{ kind: 'script', at: 1 }], scenes: [{ at: 0, title: 'x', go: { to: 'javascript:alert(1)', title: 'x' } }] } }, { ...deck, _id: 'pr2', viewpoints, timetable: { ...good, steps: [] } }] })
+  await move(sky, sky.alice, await exportTeam(self, self.alice))
+  const [first, second] = sky.db.presentations.docs().map(({ timetable }) => timetable ?? null).sort((a, b) => Number(!a) - Number(!b))
+  assert.deepEqual(first, { ...good, scenes: [{ at: 0, title: 'x' }] }); assert.equal(second, null, 'one that does not fit its steps stays behind')
+})
+
 test('the words a slate was made from arrive with it, for its maker and people who may edit it; anyone else opens it without them', async () => {
   const MARK = 'only my own agent may know we close the Oslo office'
   const self = selfHosted()

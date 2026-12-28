@@ -17,6 +17,7 @@
 // so nobody can try words against it. Any other slate is version 1, byte for byte as before; a record made before this
 // rule holds the questions as version 1, and stays as it is.
 import { createHash, createHmac } from 'node:crypto'
+import { withoutStyleMark } from '../../imports/api/common/style-mark.mjs'
 import { canonicalSecurity, readSecurity } from '../../imports/api/common/security/model.mjs'
 import { holdsMakersWords, MAKERS_WORDS } from '../../imports/api/common/makers-words.mjs'
 import { WITHOUT_QUESTIONS } from '../../imports/api/common/sign-off-words.mjs'
@@ -62,6 +63,7 @@ export function canonicalDocument(stored, { makersWords = false, leave = null } 
   for (const key of VOLATILE_OPTION_KEYS) delete options[key]
   // What its maker typed to make it is not what it shows, nor is the address of the slate above it (up).
   if (!makersWords) for (const key of [...MAKERS_WORDS, 'up']) delete options[key]
+  if (options.style) options.style = withoutStyleMark(options.style)
   // The app opens a slate with options.id set to its _id; a token's read takes the stored row as it is.
   if (typeof slate._id === 'string') options.id = slate._id
   const doc = {

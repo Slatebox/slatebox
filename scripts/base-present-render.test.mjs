@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import { createRequire } from 'node:module'
 import './meteor-stubs.mjs'
 import { React } from './jsx-render.mjs'
-import { same } from './dom-assert.mjs'
+import { none, same } from './dom-assert.mjs'
 
 const appRequire = createRequire(new URL('../web/app/package.json', import.meta.url))
 const { JSDOM } = appRequire('jsdom')
@@ -28,14 +28,14 @@ const presentationData = { nodes: ['a', 'b', 'c'].map((id, k) => ({ nodeId: id, 
 const svg = '<svg width="1000" height="200"><g data-node-id="a"><rect/></g><g data-node-id="b"><rect/></g><g data-node-id="c" data-board-scope="main"><g data-governed="movable"><rect class="chip"/></g></g></svg>'
 const viewpoints = ['a', 'b', 'c'].map((id, k) => ({ nodeIds: [id], x: k * 300, y: 0, scale: 1, rotation: 0, duration: 3000, narrative: `Step ${k + 1}` }))
 
-async function mount(currentView) {
+async function mount(currentView, props = {}, steps = viewpoints) {
   const store = createStore()
-  store.set(currentPresentation, (prev) => ({ ...prev, slateSVG: svg, presentationData, viewpoints, currentView, isPlaying: false, showNarrative: false }))
+  store.set(currentPresentation, (prev) => ({ ...prev, presentationName: 'Our plan', slateSVG: svg, presentationData, viewpoints: steps, currentView, isPlaying: false, showNarrative: false }))
   const host = document.getElementById('host')
   const root = createRoot(host)
   const containerRef = { current: null }
   await act(async () => {
-    root.render(React.createElement(Provider, { store }, React.createElement(BasePresent, { containerRef, isEditable: true })))
+    root.render(React.createElement(Provider, { store }, React.createElement(BasePresent, { containerRef, isEditable: true, ...props })))
   })
   const view = () => store.get(currentPresentation).currentView
   const button = (name) => host.querySelector(`button[aria-label="${name}"]`)
@@ -53,12 +53,12 @@ test('the first step has Previous (back to the cover), never Restart; the cover 
   const deck = await mount(0)
   try {
     assert.ok(deck.button('Previous'), 'Previous on step 1')
-    assert.equal(deck.button('Restart'), null, 'no Restart on step 1: it went back to the step already shown')
+    none(deck.button('Restart'), 'no Restart on step 1: it went back to the step already shown')
     assert.ok(deck.button('Next'))
     assert.equal(deck.button('Previous').disabled, false, 'never a dead, disabled Previous')
     await deck.press('Previous')
     assert.equal(deck.view(), -1, 'Previous on step 1 shows the cover')
-    assert.equal(deck.button('Previous'), null, 'nothing before the cover: no Previous there')
+    none(deck.button('Previous'), 'nothing before the cover: no Previous there')
     assert.ok(deck.button('Next'))
     await deck.press('Next')
     assert.equal(deck.view(), 0)
@@ -68,11 +68,11 @@ test('the first step has Previous (back to the cover), never Restart; the cover 
 test('Restart shows only on the last step, in Next\'s place', async () => {
   const deck = await mount(1)
   try {
-    assert.equal(deck.button('Restart'), null)
+    none(deck.button('Restart'))
     await deck.press('Next')
     assert.equal(deck.view(), 2)
     assert.ok(deck.button('Restart'), 'Restart on the last step')
-    assert.equal(deck.button('Next'), null)
+    none(deck.button('Next'))
     assert.ok(deck.button('Previous'))
     await deck.press('Restart')
     assert.equal(deck.view(), -1, 'Restart goes back to the cover')
@@ -233,4 +233,51 @@ test('a presenter back at a step whose notes are gone: the nearest step before i
     assert.equal(talk.view(), 2)
     assert.deepEqual(talk.told, [2])
   } finally { await talk.close() }
+})
+
+test('the presenter\'s bar is one row from 700 px on: the name gives way, never a button; a visitor\'s bar is as it was', async () => {
+  const rules = () => [...document.querySelectorAll('style')].map((one) => [one.textContent, ...[...(one.sheet?.cssRules ?? [])].map((rule) => rule.cssText)].join(' ')).join(' ').replace(/\s+/g, '')
+  const visitor = await mount(0, { isEditable: false })
+  const before = rules()
+  await visitor.unmount()
+  assert.doesNotMatch(before, /flex-wrap:nowrap/)
+  const deck = await mount(0, { renderCustomControls: () => React.createElement('span', { 'data-present-3d': '' }) })
+  try {
+    const now = rules()
+    assert.match(now, /@media\(min-width:700px\)\{[^@]*flex-wrap:nowrap/)
+    assert.match(now, /:not\(\.sb-presentation-name,\.sb-presentation-plan-notice\)\{[^}]*flex-shrink:0/)
+    const name = deck.host.querySelector('.sb-presentation-name'), style = window.getComputedStyle(name.firstElementChild)
+    assert.deepEqual([style.whiteSpace, style.textOverflow, window.getComputedStyle(name).minWidth], ['nowrap', 'ellipsis', '0'])
+  } finally { await deck.unmount() }
+})
+
+test('while scenes are edited the bar counts the steps as it always does, and as the strip beside it: the opening is 0', async () => {
+  const steps = [{ ...viewpoints[0], nodeIds: ['a', 'b', 'c'] }, ...viewpoints.slice(1)]
+  for (const room of [null, { stage: { left: 0, top: 0, width: 800, height: 500 }, bar: { left: 0, width: 800, bottom: 10 }, ground: '#eee' }]) for (const at of [0, 1, 2]) {
+    const deck = await mount(at, { room }, steps)
+    try { assert.match(deck.host.querySelector('.sb-presentation-controls').textContent, new RegExp(`(^|\\D)${at} / 2(\\D|$)`), room ? 'the editor is open' : 'it is not') } finally { await deck.unmount() }
+  }
+})
+
+test('with 3D off the keys of a published page are as they were before 3D: an arrow the slate took too still moves the talk', async () => {
+  const press = async () => {
+    const event = new window.KeyboardEvent('keydown', { code: 'ArrowRight', key: 'ArrowRight', bubbles: true, cancelable: true })
+    event.preventDefault() // the slate walked its notes with it
+    await act(async () => { document.body.dispatchEvent(event) })
+  }
+  const was = process.env.SLATEBOX_3D
+  // (nothing said is on)
+  for (const [on, view] of [['0', 1], ['1', 0], [null, 0]]) {
+    if (on) process.env.SLATEBOX_3D = on; else delete process.env.SLATEBOX_3D
+    const deck = await mount(0)
+    try { await press(); assert.equal(deck.view(), view, `SLATEBOX_3D ${on}`) } finally { await deck.unmount(); if (was === undefined) delete process.env.SLATEBOX_3D; else process.env.SLATEBOX_3D = was }
+  }
+})
+
+test('the bar has the presentation\'s name on a wide screen; over a design\'s pages and beside the open Angle panel it has none', async () => {
+  const panel = { bar: { left: 20, bottom: 20, width: 900 } }
+  for (const [what, props, named] of [['steps', {}, true], ['the pages of a design', { pages: 3 }, false], ['the panel is open', { room: panel }, false]]) {
+    const deck = await mount(1, props)
+    try { assert.equal(deck.host.querySelector('.sb-presentation-name')?.textContent ?? '', named ? 'Our plan' : '', what) } finally { await deck.unmount() }
+  }
 })

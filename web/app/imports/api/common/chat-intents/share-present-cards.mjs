@@ -19,6 +19,7 @@
 // press(card, buttonId, { run, client, values }) → the next state (a promise). run(actionId, input) and
 // client(step, args) are the host's; values are the card's fields as the person left them.
 
+import { leftWords, placed, sayWhich } from '../step-words.mjs'
 import { STYLE_NAMES, styleSentence } from '../presentation-style-words.mjs'
 import { plainWords } from './share-present.mjs'
 import { MAKING_MUSIC, MUSIC_COUNTS, plainlyOther, soundAsk } from '../slate-sound.mjs'
@@ -64,7 +65,7 @@ const soundInput = (shareId, { on, music, piece, about, reuse, level, effects })
 const MUSIC_GOES = `Google makes it from those words in about a minute. ${MUSIC_COUNTS}`
 /** What the question about a new piece is asked from (settle, presentations.getSound). */
 const musicOf = ({ wish, mood, say, check, ask }) => ({ wish, mood, say: say || '', ...(check ? { check: true } : {}), ...(ask ? { ask } : {}) })
-const LIFT_TITLES = Object.freeze({ on: 'Present in 3D', off: 'Present flat', calm: 'Calmer 3D', look: 'The light in 3D' })
+const LIFT_TITLES = Object.freeze({ on: 'Present in 3D', off: 'Present in 2D', calm: 'Calmer 3D', look: 'The light in 3D', scene: 'How it is seen in 3D', copy: 'One scene on other steps', add: 'Another scene', auto: 'Automatic again' })
 
 // The button a card shows in place of its autoRun when the words did not come from the person typing them.
 const AUTO_RUN_LABELS = Object.freeze({
@@ -85,6 +86,9 @@ export function openCard(match, here = {}) {
   const { autoRun, ...rest } = card
   return { ...rest, autoRun: null, words: card.title + '. Nothing runs until you press it.', buttons: [{ id: 'go', label: AUTO_RUN_LABELS[autoRun.actionId] || 'Go ahead', primary: true, run: autoRun }, { id: 'cancel', label: 'Not now' }, ...(card.buttons || [])] }
 }
+
+/** What was asked, as the action takes it ("on every step" is no step at all there). */
+const askOf = ({ all: _all, left: _left, ...ask }) => ask
 
 function cardFor(match, here) {
   const { intent, params = {} } = match
@@ -161,13 +165,6 @@ function cardFor(match, here) {
         data: { shareId, asked: askedOf(params), ...(BY_PAGE.test(params.brief ?? '') && { byPage: true }) },
         autoRun: { actionId: 'presentations.create', input: { shareId, ...(params.brief && { brief: params.brief }), ...(STYLE_NAMES[params.style] && { style: params.style }) } },
       }
-    case 'present.lift':
-      return {
-        ...base, kind: 'present', title: LIFT_TITLES[params.ask.want] || LIFT_TITLES.on,
-        words: 'Choosing how each step is shown.',
-        data: { shareId, brief: params.text },
-        autoRun: { actionId: 'presentations.setLift', input: { shareId, ...params.ask } },
-      }
     case 'present.sound': {
       const { ask } = params
       // a piece costs something, so the words only open the question; the slate's sound is read first, as not everybody can have one made
@@ -179,6 +176,14 @@ function cardFor(match, here) {
         data: { shareId, soundWords: params.text, ...(ask.piece && ask.mood ? { mood: ask.mood } : {}) },
         autoRun: { actionId: 'presentations.setSound', input: soundInput(shareId, ask) },
       }
+    }
+    case 'present.lift': {
+      // "make this step flat": the step everyone is on, in a presentation this chat leads (-1 there is the opening, or the whole slate, which is no step)
+      const ask = placed(params.ask, session.live ? Math.max(session.live.step, session.live.opening ?? -1) : -1)
+      const card = { ...base, kind: 'present', title: LIFT_TITLES[params.ask.want] || LIFT_TITLES.on, data: { shareId, brief: params.text, ...(params.ask.left && { left: params.ask.left }) } }
+      if (!ask) return { ...card, ...(params.ask.unsure && { title: '3D or not?' }), words: sayWhich(params.ask), done: true }
+      if ([ask.step, ...(ask.to ?? [])].some((step) => step < 0)) return { ...card, words: 'There is no step before the opening. Nothing was changed.', done: true }
+      return { ...card, words: 'Choosing how each step is shown.', autoRun: { actionId: 'presentations.setLift', input: { shareId, ...askOf(ask) } } }
     }
     case 'present.here':
       return {
@@ -208,7 +213,7 @@ function cardFor(match, here) {
       }
       const card = { ...base, kind: 'present', title: 'Presenting to everyone here', data: { shareId, live } }
       if (intent === 'present.end') return { ...card, words: 'Ending the presentation.', autoRun: { actionId: 'presentations.live.end', input: liveInput(shareId, live) } }
-      const to = Number.isInteger(params.step) ? params.step : live.step + (params.back ? -1 : 1)
+      const to = Number.isInteger(params.step) ? openingAt(live) + params.step : Math.max(openingAt(live), live.step) + (params.back ? -1 : 1)
       return { ...card, words: 'Moving everyone along.', autoRun: { actionId: 'presentations.live.move', input: { ...liveInput(shareId, live), step: clampStep(to, live.steps) } } }
     }
     case 'present.gamma':
@@ -284,16 +289,19 @@ export function pendingInviteCard(invite) {
 }
 
 const liveInput = (shareId, live) => ({ shareId, sessionId: live.sessionId, controlKey: live.controlKey, revision: live.revision })
+/** The step the presenter's bar counts as 0: -1 where that is the whole slate before the first step. */
+const openingAt = (live) => live.opening ?? -1
 const clampStep = (step, steps) => Math.max(-1, Math.min(Number.isInteger(steps) && steps > 0 ? steps - 1 : step, step))
 
 function liveCard(card, live, words) {
-  const at = live.step < 0 ? 'the whole slate' : `step ${live.step + 1} of ${live.steps}`
+  const opening = openingAt(live), here = Math.max(opening, live.step)
+  const at = here > opening ? `step ${here - opening} of ${live.steps - 1 - opening}` : opening < 0 ? 'the whole slate' : 'the opening'
   return {
     ...card, kind: 'present', title: 'Presenting to everyone here', data: { ...card.data, live }, error: null, autoRun: null,
     words: words || `Everyone here follows you. Now on ${at}.`,
     buttons: [
-      { id: 'back', label: 'Back', run: { actionId: 'presentations.live.move', input: { ...liveInput(card.data.shareId, live), step: clampStep(live.step - 1, live.steps) } } },
-      { id: 'next', label: 'Next', primary: true, run: { actionId: 'presentations.live.move', input: { ...liveInput(card.data.shareId, live), step: clampStep(live.step + 1, live.steps) } } },
+      { id: 'back', label: 'Back', run: { actionId: 'presentations.live.move', input: { ...liveInput(card.data.shareId, live), step: clampStep(here - 1, live.steps) } } },
+      { id: 'next', label: 'Next', primary: true, run: { actionId: 'presentations.live.move', input: { ...liveInput(card.data.shareId, live), step: clampStep(here + 1, live.steps) } } },
       { id: 'end', label: 'End', run: { actionId: 'presentations.live.end', input: liveInput(card.data.shareId, live) } },
     ],
   }
@@ -364,6 +372,7 @@ export function settle(card, actionId, result, session = createCardSession()) {
     case 'links.turnOff':
       return turnedOffState(card, result)
     case 'presentations.create': {
+      session.talk = true
       const steps = Array.isArray(result?.steps) ? result.steps : []
       const coaching = card.data?.byPage ? [] : coachingOf(result) // their own pages, as they are: nothing to make over
       return {
@@ -379,12 +388,14 @@ export function settle(card, actionId, result, session = createCardSession()) {
       }
     }
     case 'presentations.setLift':
+      session.talk = true
       return {
         ...card, error: null, autoRun: null,
         data: { ...card.data, presentationId: result.presentationId, link: result.link, in3d: result.in3d },
-        words: result.words,
+        words: `${result.words}${leftWords(card.data.left)}`,
         buttons: [
           { id: 'keep', label: 'Done' },
+          ...(result.back?.length ? [{ id: 'undo', label: 'Undo', run: { actionId: 'presentations.setLift', input: { shareId, want: 'undo', back: result.back } } }] : []),
           { id: 'here', label: 'Present here', primary: true, client: { step: 'presentHere', args: { shareId } } },
         ],
       }
@@ -419,8 +430,9 @@ export function settle(card, actionId, result, session = createCardSession()) {
     case 'presentations.live.start':
     case 'presentations.live.move': {
       const prior = session.live || card.data?.live || {}
-      const live = { sessionId: result.sessionId, controlKey: result.controlKey || prior.controlKey, revision: result.revision, step: result.step, steps: result.steps ?? prior.steps ?? 0 }
+      const live = { sessionId: result.sessionId, controlKey: result.controlKey || prior.controlKey, revision: result.revision, step: result.step, steps: result.steps ?? prior.steps ?? 0, opening: result.opening ?? prior.opening ?? -1 }
       session.live = live
+      session.talk = true
       return liveCard(card, live)
     }
     case 'presentations.live.end':

@@ -33,12 +33,14 @@ import { lookBeforeStyle } from '../methods/hidden-decks.mjs'
 import { applyAll as applyImportPlans, createImportedSlate } from './slate-import-core.mjs'
 import { mermaidProblem } from './slate-mermaid-export.mjs'
 import { diagramPlans, importOrigin } from '../../imports/api/common/mermaid/index.mjs'
-import { LIFT_LOOKS, LIFT_MOVES, keyed, liftScenes } from '../../imports/api/common/presentation-lift.mjs'
-import { changedByHand, ownSteps } from '../../imports/api/common/kept-steps.mjs'
+import { placeOfId, stepId } from '../../imports/api/common/step-ids.mjs'
+import { GLIDE_RANGE, LIFT_FEELS, LIFT_LOOKS, LIFT_MOVES, LIFT_SPACES, asKept, inTheirTime, keyed, liftedSteps, heldDeck, sceneApplies, undoOf } from '../../imports/api/common/presentation-lift.mjs'
+import { changedByHand } from '../../imports/api/common/kept-steps.mjs'
 import { SCENE_PROBLEMS } from '../methods/presentationScenes.mjs'
 import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
 import { talkPlans } from '../../imports/api/common/talk-drawing.mjs'
 import { applyLift } from '../../imports/ui/components/presentations/liftApply.mjs'
+import { sayLeftOut } from '../../imports/ui/components/presentations/styleRoom.mjs'
 import { boardAreas } from './beside-boards.mjs'
 import { parseOutline } from '../../imports/api/common/mermaid/outline.mjs'
 // The one sentence for a change refused because the same words were changed meanwhile (methods/presentations.js changedSince).
@@ -69,7 +71,7 @@ const checklistOutput = {
       description: 'What would make the deck more striking, each a yes-or-no question (Ask Slatebox shows them with Keep and Discard).',
       items: {
         type: 'object',
-        properties: { id: { type: 'string' }, step: { type: 'integer', description: 'The step it is about, counted from 1 (0: the whole deck).' }, ask: { type: 'string' }, item: { type: 'string' } },
+        properties: { id: { type: 'string' }, step: { type: 'integer', description: 'The step it is about, counted from 1 (0: the whole deck). In ask, steps are counted as the presenter\'s bar does: one less, and the first is "the opening".' }, ask: { type: 'string' }, item: { type: 'string' } },
         required: ['id', 'ask'],
       },
     },
@@ -102,7 +104,7 @@ function barOver(row, slate) {
     const layout = parsedLayout(row.presentationData)
     if (layout?.nodes) {
       // (of steps somebody changed by hand, theirs: nothing is suggested about one they took out)
-      try { const style = row.style || row.direction.style, made = composeDeck(layout, row.direction, { style }); return deckQuality({ ...made, steps: ownSteps(row, made.steps) }, style) } catch { /* the steps as saved, below */ }
+      try { const style = row.style || row.direction.style, made = composeDeck(layout, row.direction, { style }); return deckQuality({ ...made, steps: asKept(row.viewpoints, made.steps, null, row.viewpointsManuallyChanged) }, style) } catch { /* the steps as saved, below */ }
     }
   }
   if (!row.direction?.steps && !worn) return planQuality(row.viewpoints || [], parsedLayout(row.presentationData), { style: row.style ?? null, workshop: slate?.creative?.model?.kind === 'workshop' })
@@ -565,24 +567,27 @@ export const presentationsSetStyle = defineAction({
   },
 })
 
-// Steps somebody changed by hand, with one suggestion kept: the step it is about changes as it says, and keeps its time, its
-// scene and, unless its words are what is cut, its words. The others stay as they are (kept-steps.mjs).
-function coachedSteps({ viewpoints, viewpointsManuallyChanged }, suggestion) {
-  if (!changedByHand({ viewpointsManuallyChanged })) return { viewpoints, viewpointsManuallyChanged }
-  const { steps } = applyCoaching({ steps: viewpoints }, suggestion), put = steps.length - viewpoints.length
-  const kept = put ? steps : steps.map(({ caption: _made, ...step }, i) => ({ ...viewpoints[i], ...step, ...(suggestion.change.kind !== 'trim' && { narrative: viewpoints[i].narrative }) }))
-  return { viewpoints: kept, viewpointsManuallyChanged }
+// A kept deck, for the suggestion it is made again with: what somebody set or wrote on the talk's steps stays on them, but a line this
+// very suggestion makes shorter is cut where it stands, and stays so in another style.
+function toCoach(row, suggestion) {
+  if (suggestion?.change?.kind !== 'trim') return row
+  const cut = (steps) => { const { steps: now } = applyCoaching({ steps }, suggestion); return steps.map((step, k) => (now[k].narrative === step.narrative ? step : { ...step, narrative: now[k].narrative, hand: [...new Set(['words', ...(step.hand ?? [])])] })) }
+  return { ...row, ...(row.viewpoints?.length && { viewpoints: cut(row.viewpoints) }), ...(row.deck?.steps?.length && { deck: { ...row.deck, steps: cut(row.deck.steps) } }) }
 }
 
 // A deck worn on the slate itself (the slate IS the presentation): inside the save core, so a person's save that
 // lands first is built on, and the deck is the camera over it. One edit of the caller's own: slates.undo takes the
 // whole style back. directionOf(the deck, its hidden lines marked): the direction to wear. `remix: false` wears the direction as given (a kept suggestion), not remixed for the style.
 const WEAR_TRIES = 4
-async function wearOnSlate(principal, ctx, row, directionOf, styleRef, { message, remix = true, keepHand = false, stepsOf = null } = {}) {
+async function wearOnSlate(principal, ctx, row, directionOf, styleRef, { message, remix = true, suggestion = null } = {}) {
   const { deps } = ctx
   const slate = ctx.resource
   const extra = await asAgentWearing(principal, slate, ctx)
-  const wearing = async () => { const kept = await storedOf(deps, row); return { kept, deck: { ...row, ...(keepHand && stepsOf(kept.marked)), direction: directionOf(kept.marked) } } }
+  // (its steps as they are stored now: a scene somebody set since the deck was read is kept too)
+  const wearing = async () => {
+    const kept = await storedOf(deps, row), { viewpoints, deck } = toCoach(kept.marked, suggestion)
+    return { kept, deck: { ...row, viewpoints, deck, direction: directionOf(kept.marked) } }
+  }
   let { kept, deck } = await wearing()
   let worn = null
   let before = null
@@ -598,8 +603,9 @@ async function wearOnSlate(principal, ctx, row, directionOf, styleRef, { message
       conditions: { userId: slate.userId, orgId: slate.orgId ?? null, ...sharedSaveConditions(slate, principal.userId) },
       build(current) {
         before = current
-        worn = wearDeckOnSlate(current, deck, styleRef, { remix, keepHand })
+        worn = wearDeckOnSlate(current, deck, styleRef, { remix, keepHand: Boolean(suggestion) })
         if (!worn) throw problem(409, 'conflict', 'There is nothing on this slate to wear a style on.')
+        if (worn.leftOut?.length) throw problem(409, 'conflict', `${sayLeftOut(worn.leftOut)} Nothing was changed. A person can wear it anyway in Present.`, { details: { reason: 'steps_left_out', steps: worn.leftOut.map(({ step }) => step) } })
         // Each line is kept on its own (defaultLineColor, put back, would recolor every line).
         undoable = undoRecord(current, worn.slate, ['background', 'style'])
         return { set: wornSlateSet(worn.slate) }
@@ -627,7 +633,9 @@ async function wearOnSlate(principal, ctx, row, directionOf, styleRef, { message
   for (let tries = 0, { change } = worn; tries < WEAR_TRIES; tries += 1) {
     if (tries) {
       ({ kept, deck } = await wearing())
-      change = wearDeckOnSlate(before, deck, styleRef, { remix, keepHand })?.change ?? change
+      const again = wearDeckOnSlate(before, deck, styleRef, { remix, keepHand: Boolean(suggestion) })
+      if (again?.leftOut?.length) break // (a step added since has no place in the style: the presentation stays as it is, and the answer says so)
+      change = again?.change ?? change
     }
     const { row: stored, shown, back, since } = kept
     const { value, lost } = back(change)
@@ -704,14 +712,15 @@ export const presentationsCoach = defineAction({
     const direction = applyCoaching(row.direction, suggestion)
     if (direction === row.direction) throw problem(409, 'conflict', 'That suggestion no longer fits this presentation. Read the checklist again (presentations.get).', { details: { reason: 'stale_suggestion' } })
     const ask = suggestion.ask.replace(/\?$/, '')
-    if (worn) return wearOnSlate(principal, ctx, row, (deck) => applyCoaching(deck.direction, suggestion), { id: deckWornStyle(row).id }, { remix: false, keepHand: true, stepsOf: (deck) => coachedSteps(deck, suggestion), message: `Kept a suggestion for the presentation: ${ask.charAt(0).toLowerCase()}${ask.slice(1)}.` })
+    if (worn) return wearOnSlate(principal, ctx, row, (deck) => applyCoaching(deck.direction, suggestion), { id: deckWornStyle(row).id }, { remix: false, suggestion, message: `Kept a suggestion for the presentation: ${ask.charAt(0).toLowerCase()}${ask.slice(1)}.` })
     if (!layout?.nodes) throw problem(409, 'conflict', 'This presentation was made before decks were composed. Open the slate and press Present to plan it again.')
     const style = row.style || row.direction.style
     const kept = applyCoaching(stored.direction, suggestion)
-    const deck = composeDeck(layout, kept, { style }), steps = ownSteps({ ...stored, ...coachedSteps(stored, suggestion) }, deck.steps)
+    const deck = composeDeck(layout, kept, { style })
     // On the presentation alone: a deck of a style the slate no longer wears (or the camera a revert left) stops playing,
     // the steps just composed play instead. The slate is not touched.
-    return saved(stampQuality({ direction: kept, style, viewpoints: steps, quality: deckQuality({ ...deck, steps }, style), ...(isBakedDeck(stored.deck) && { deck: null }) }))
+    const held = inTheirTime(stored, heldDeck(toCoach(stored, suggestion), deck, kept))
+    return saved(stampQuality({ direction: held.direction, style, viewpoints: held.deck.steps, quality: deckQuality(held.deck, style), ...(isBakedDeck(stored.deck) && { deck: null }) }))
   },
 })
 
@@ -742,6 +751,33 @@ const onceEach = (input) => {
 // The caller's own deck (their speaker notes are theirs alone).
 const ownDeck = (row, principal) => Boolean(row?.userId) && row.userId === principal.userId
 
+/** A scene's fields, as a step keeps them (presentation-lift.mjs): every one may be left out. */
+const degrees = (minimum, maximum, description) => ({ type: 'number', minimum, maximum, description })
+const HEX = { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' }
+const sceneInput = {
+  type: 'object', additionalProperties: false, description: 'For want "scene": how the step is seen. What is left out stays as it is.',
+  properties: {
+    turn: degrees(-180, 180, 'Round the slate: 0 from the front, negative from the left, positive from the right, 180 from behind.'),
+    tilt: degrees(0, 88, 'How far the camera leans: 0 from straight above, 88 nearly level.'),
+    near: degrees(0.5, 2.5, '1 is the size that fits.'), x: degrees(-1, 1, 'Moved to the right, in halves of the picture.'), y: degrees(-1, 1, 'Moved up.'),
+    lens: degrees(0, 1, 'How strong the perspective is.'), spread: degrees(0, 1, 'Layers apart.'),
+    look: { type: 'string', enum: LIFT_LOOKS },
+    light: {
+      type: 'object', additionalProperties: false,
+      properties: { from: degrees(0, 359, 'Where it comes from: 0 the slate\'s right, 90 its top, 180 its left, 270 its bottom.'), high: degrees(25, 86, 'How high it stands; low makes long shadows.'), strength: degrees(0, 2, '1 is the look\'s own.'), warmth: degrees(-1, 1, 'Cool to warm.') },
+    },
+    space: {
+      type: 'object', additionalProperties: false, description: 'What is behind the notes: one of these.',
+      properties: { name: { type: 'string', enum: LIFT_SPACES }, color: HEX, gradient: { type: 'object', additionalProperties: false, properties: { type: { type: 'string', enum: ['linear', 'radial'] }, colors: { type: 'array', minItems: 2, maxItems: 3, items: HEX }, angle: { type: 'number', minimum: 0, maximum: 360 } }, required: ['colors'] } },
+    },
+    glide: {
+      type: 'object', additionalProperties: false, description: 'How the presentation gets to this step: cut, or a glide of ms milliseconds.',
+      properties: { cut: { type: 'boolean' }, ms: { type: 'integer', minimum: GLIDE_RANGE[0], maximum: GLIDE_RANGE[1] }, feel: { type: 'string', enum: LIFT_FEELS } },
+    },
+  },
+}
+const SCENE_FIELDS = ['turn', 'tilt', 'near', 'x', 'y', 'lens', 'spread', 'look', 'light', 'space', 'glide']
+
 // Which steps of the caller's own deck are shown in 3D (docs/3d.md): the 3D button's rule and words, for Ask Slatebox and
 // for an outside agent (exec; it has no typed tool while the directories review the tool lists). Only a server with 3D
 // turned on has it (index.mjs). The slate does not change, and no model is asked.
@@ -752,7 +788,7 @@ export const presentationsLift = defineAction({
   tool: { name: 'lift_presentation_steps', title: 'Present in 3D', description: 'Show steps of your presentation of a slate in 3D, or flat again: the camera goes from the flat slate into 3D and back. Answers the steps in 3D, or why the slate stays flat.' },
   title: 'Present in 3D',
   description:
-    'Show steps of your latest presentation of a slate in 3D (lift the boxes off the slide: three-dimensional, with a cinematic camera), or flat again. want "on" chooses the steps where depth says something (or, with step, puts that one in 3D); the camera goes from the flat slate into 3D and back, and the presentation opens and ends flat. "off" plays it flat (all of it, or one step), "calm" fades into 3D and does not travel, "look" changes its light. Mostly words, or a board? Then it stays flat, and words says why. Slides downloaded from the server stay flat pictures. Create a presentation first (presentations.create), or say "present it in 3D" in its brief.',
+    'Show steps of your latest presentation of a slate in 3D (lift the boxes off the slide: three-dimensional, with a cinematic camera), or flat again. want "on" chooses the steps where depth says something (or, with step, puts that one in 3D); the camera goes from the flat slate into 3D and back, and the presentation opens and ends flat. "off" plays it flat (all of it, or one step), "calm" fades into 3D and does not travel, "look" changes its light. "scene" sets how a step is seen (set, unset, by): its angle, its light, what is behind it and how the presentation gets there; the presentation glides from one scene into the next. "copy" puts a step\'s scene on others, "add" shows a step once more after itself, to be seen another way, "auto" forgets what was set by hand. Mostly words, or a board? Then it stays flat, and words says why. Slides downloaded from the server stay flat pictures. Create a presentation first (presentations.create), or say "present it in 3D" in its brief.',
   toolset: 'presenting',
   kind: 'write',
   scope: 'slates:write',
@@ -768,8 +804,17 @@ export const presentationsLift = defineAction({
     type: 'object',
     properties: {
       shareId: shareIdInput,
-      want: { type: 'string', enum: ['on', 'off', 'calm', 'look'] },
+      want: { type: 'string', enum: ['on', 'off', 'calm', 'look', 'scene', 'copy', 'add', 'auto', 'undo'] },
+      back: { type: 'array', maxItems: 80, items: { type: 'object' }, description: 'For want "undo": the back an earlier call answered. Only what nobody changed since goes back; a scene added and worked on since stays, and words says so.' },
       step: { type: 'integer', minimum: 0, maximum: 199, description: 'One step only (0 is the first, as presentations.get numbers them). Left out: the whole presentation.' },
+      set: sceneInput,
+      unset: { type: 'array', maxItems: 20, items: { type: 'string', enum: SCENE_FIELDS }, description: 'For want "scene": what goes back to Slatebox\'s own choice.' },
+      to: { type: 'array', maxItems: 40, items: { type: 'integer', minimum: 0, maximum: 199 }, description: 'For want "copy": the steps that get the scene. Left out: every step in 3D.' },
+      only: { type: 'string', enum: ['angle', 'light', 'space'], description: 'For want "copy": only this part of the scene.' },
+      by: {
+        type: 'object', additionalProperties: false, description: 'For want "scene": so much more than now. turn and tilt in degrees, near times, x and y added.',
+        properties: { turn: { type: 'number', minimum: -180, maximum: 180 }, tilt: { type: 'number', minimum: -90, maximum: 90 }, near: { type: 'number', minimum: 0.2, maximum: 5 }, x: { type: 'number', minimum: -2, maximum: 2 }, y: { type: 'number', minimum: -2, maximum: 2 } },
+      },
       move: { type: 'string', enum: LIFT_MOVES.filter((move) => move !== 'stand'), description: 'What the step does in 3D: rise (its notes gain height), follow (light runs along its links), layers (its frames come apart), hold (a part floats up). Left out: chosen from the step.' },
       look: { type: 'string', enum: LIFT_LOOKS, description: 'The light, for want "look".' },
     },
@@ -783,13 +828,16 @@ export const presentationsLift = defineAction({
       version: { type: 'integer' },
       in3d: { type: 'array', items: { type: 'integer' }, description: 'The steps in 3D now (0 is the first).' },
       changed: { type: 'boolean' },
-      words: { type: 'string', description: 'What was done, or why it stays flat, in one sentence (it counts steps from 1).' },
+      words: { type: 'string', description: 'What was done, or why it stays flat, in one sentence. Steps are counted there as in in3d; 0 is "the opening".' },
       link: { type: 'string' },
+      back: { type: 'array', items: { type: 'object' }, description: 'What takes this change back: send it with want "undo".' },
     },
     required: ['presentationId', 'in3d', 'changed', 'words'],
   },
   load: loadSlate(true),
   precheck(_principal, input) {
+    if (input.want === 'scene' && !['set', 'unset', 'by'].some((key) => input[key] && Object.keys(input[key]).length)) throw problem(400, 'invalid_input', 'Say how the step is seen: set, unset or by.')
+    if (input.want === 'undo' && !input.back?.length) throw problem(400, 'invalid_input', 'Send the back of the change to undo.')
     if (input.want === 'look' && !input.look) throw problem(400, 'invalid_input', 'Say which look: ' + LIFT_LOOKS.join(', ') + '.')
   },
   async handler(principal, input, { deps, resource }) {
@@ -797,11 +845,25 @@ export const presentationsLift = defineAction({
     const deck = framesOf(row, resource)
     if (!deck.length) throw problem(409, 'conflict', 'This presentation has no steps to show in 3D. Make a new one (presentations.create).')
     const { shareId: _shareId, ...ask } = input
-    const { lifts, steps, say } = applyLift({ ask, deck: { steps: deck, style: row.deck?.style ?? row.style ?? null, decor: row.deck?.decor ?? [] }, slate: resource, boards: boardAreas(resource) })
-    // only those steps' lift, held to the notes they show, so what the presenter's own window changes meanwhile stays
-    const { problem: found } = lifts.length ? await deps.saveScenes(row._id, { scenes: keyed(row, liftScenes(row, lifts)) }) : {}
-    if (found) throw problem(409, 'conflict', `${SCENE_PROBLEMS[found]} Read it again (presentations.get) and repeat.`)
-    return { presentationId: row._id, version: row.version ?? 1, in3d: steps, changed: lifts.length > 0, words: say, link: presentLink(deps.appOrigin(), input.shareId) }
+    const link = presentLink(deps.appOrigin(), input.shareId)
+    if (input.want === 'undo') {
+      const [first] = input.back
+      const { problem: found } = await deps.saveScenes(row._id, first.gone === true ? { addScene: first } : { scenes: input.back })
+      const kept = found ? row : await deckOf(deps, input.shareId, principal)
+      return { presentationId: row._id, version: row.version ?? 1, in3d: liftedSteps(framesOf(kept, resource)), changed: !found, words: found ? SCENE_PROBLEMS[found] : 'It is as it was before.', link }
+    }
+    const { scenes, add, steps, say } = applyLift({ ask, deck: { steps: deck, style: row.deck?.style ?? row.style ?? null, decor: row.deck?.decor ?? [] }, slate: resource, boards: boardAreas(resource) })
+    // field by field, so what the presenter's own window changes at the same moment stays (presentationScenes.mjs)
+    let back = null
+    if (scenes.length || add) {
+      const lift = ({ step }) => (row.deck?.steps?.length ? row.deck.steps : row.viewpoints)[step].lift
+      const changes = keyed(row, add ? [add] : scenes.filter((change) => sceneApplies(lift(change), change)))
+      const undo = add ? null : changes.map((change) => undoOf(lift(change), change))
+      const { problem: found, back: made } = changes.length ? await deps.saveScenes(row._id, add ? { addScene: changes[0] } : { scenes: changes }) : {}
+      back = add ? made : undo
+      if (found) throw problem(409, 'conflict', `${SCENE_PROBLEMS[found]} Read it again (presentations.get) and repeat.`)
+    }
+    return { presentationId: row._id, version: row.version ?? 1, in3d: steps, changed: Boolean(back?.length), words: say, link, ...(back?.length && { back }) }
   },
 })
 
@@ -831,7 +893,8 @@ const notesInput = (more = {}) => ({
 })
 // What our own notes box (SpeakerNotes.jsx) sends beside a step's text: the notes as it read them. When they were changed
 // since (another tab, another person), nothing is saved and the box is told; without it the text is saved as it is.
-const NOTES_AS_READ = { was: { type: 'string', maxLength: MAX_SPEAKER_NOTE_CHARS * 2 } }
+// sid: the step's lasting name (step-ids.mjs): the text goes to that step, wherever it stands by now.
+const NOTES_AS_READ = { was: { type: 'string', maxLength: MAX_SPEAKER_NOTE_CHARS * 2 }, sid: { type: 'string', maxLength: 64 } }
 
 // set_speaker_notes: what the presenter says on each step, kept on the caller's own deck (their
 // latest, or the version named). Never on the slate and never shown to the audience: followers of a
@@ -889,16 +952,18 @@ export const presentationsSetNotes = defineAction({
     if (!row || !ownDeck(row, principal)) throw problem(404, 'not_found', 'You have no such presentation of this slate. Read yours with presentations.get.')
     const { row: stored, shown } = await storedOf(deps, row)
     const steps = Array.isArray(stored.viewpoints) ? stored.viewpoints : []
+    const notes = input.notes.map(({ sid, ...note }) => ({ ...note, step: stepId({ sid }) ? placeOfId(steps, sid) : note.step }))
+    if (notes.some(({ step }) => step < 0)) throw problem(409, 'presentation_changed', 'This step was taken off somewhere else. Copy your words, then open the presentation again.')
     // A note a board hides was read as empty: sent back so, it was not cleared, and keeps its words.
     const asRead = hiddenNotes(steps, shown({ speakerNotes: stored.speakerNotes }).speakerNotes)
     // Words read before another tab or person changed them: the same step's notes typed over in both are refused, never the
     // last save winning without a word (the caller keeps what they typed). Two different steps both stand.
     const readNow = notesForSteps(steps, shown({ speakerNotes: stored.speakerNotes }).speakerNotes)
-    if (input.notes.some(({ step, text, was }) => typeof was === 'string' && step < steps.length && cleanNote(was) !== readNow[step] && cleanNote(text) !== readNow[step]))
+    if (notes.some(({ step, text, was }) => typeof was === 'string' && step < steps.length && cleanNote(was) !== readNow[step] && cleanNote(text) !== readNow[step]))
       throw problem(409, 'presentation_changed', CHANGED_MEANWHILE)
     let speakerNotes
     try {
-      speakerNotes = withNotes(steps, stored.speakerNotes, input.notes.filter(({ step, text }) => !asRead[step] || String(text).trim()))
+      speakerNotes = withNotes(steps, stored.speakerNotes, notes.filter(({ step, text }) => !asRead[step] || String(text).trim()))
     } catch (error) {
       if (error instanceof RangeError) throw problem(400, 'invalid_step', `${error.message} It has ${steps.length} step${steps.length === 1 ? '' : 's'} (0 to ${Math.max(0, steps.length - 1)}).`)
       throw error
@@ -918,7 +983,7 @@ export function deckFileSteps(row, slate, { withNotes: ownNotes = false } = {}) 
   const { steps } = deckSummary(row, slate, { withNotes: ownNotes })
   const frames = framesOf(row, slate)
   const shown = picturedCaptions(row, slate)
-  return steps.map((step, i) => ({ ...step, captionAsText: !shown(i), camera: frames[i]?.camera || { fill: step.fill }, deep: Boolean(frames[i]?.deep) }))
+  return steps.map((step, i) => ({ ...step, captionAsText: !shown(i), over: row.stepWords === true && row.showNarrative !== false && !shown(i) ? step.caption : '', camera: frames[i]?.camera || { fill: step.fill }, deep: Boolean(frames[i]?.deep) }))
 }
 
 /**

@@ -1,11 +1,11 @@
 // How a published design plays to a visitor, pure so node tests read it. A flyer, a poster or an invitation of one page is
 // looked at: no steps, no counter, no presenter's words. A design of several pages goes page by page and counts pages. What
-// somebody made of it by hand (steps they changed, a step they put in 3D, a stop on another slate) plays as they made it.
+// somebody made of it by hand (steps they changed, a step they have in 3D, a stop on another slate) plays as they made it.
 import { notePos } from 'slateboxjs/operations'
+import { liftedStep } from '../../../api/common/presentation-lift.mjs'
 import { isDecoration, playableDeck } from './presentationBake.mjs'
 import { changedByHand } from './presentationPlan.mjs'
 import { roomDrawingKey, shortKey } from '../../../api/common/rooms/layout.mjs'
-import { liftedStep } from '../../../api/common/presentation-lift.mjs'
 import { designHere } from '../../../api/common/design/flag.mjs'
 import { piecesIn } from '../../../api/common/design/piece.mjs'
 

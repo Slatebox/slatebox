@@ -2,13 +2,15 @@
 // Small and pure: the page, the chat and the server hold the same one.
 //
 // Kept for the slate (server/sound/core.mjs), the same for everybody who presents it:
-//   { on, music: 'own' | 'made' | 'bank' | 'none', piece?, level, effects: { set, soft, dark, short }, made: null | { id, name, wish } }
+//   { on, music: 'own' | 'made' | 'bank' | 'none', piece?, own?, cues?, level, effects: { set, soft, dark, short }, made: null | { id, name, wish } }
 // `piece` is a name from the bank (bank-pieces.mjs): one of our own scores with 'own' (none is the first of them), one that was
-// made once and is kept with 'bank'.
+// made once and is kept with 'bank'. `own` goes with such a one: the score of ours that whoever may not hear it hears, where its first owner
+// chose one (a copy of a library presentation, item-sound.mjs); without it the bank says which. `cues`: what is special about the way into a step.
 // `level` is how loud the music is, in steps of STEP_DB from 0, for our own music and a made piece alike.
 // Off until somebody turns it on. Then it is remembered. Kept in a browser only, about the person: whether they turned it on
 // for this slate or heard it here before, and whether they muted it (startsMuted).
 import { aimOf, cleanPiece, pieceOf } from './bank-pieces.mjs'
+import { cleanCues, cleanOwn } from './item-sound.mjs'
 import { cleanSoundSet, onlySoundWords, SOUND_SETS, soundSetAsk, soundSetName } from './sound-bank.mjs'
 import { readWish, VIBES } from './music-wish.mjs'
 import { wordOf, wordsOf } from './music-words.mjs'
@@ -27,8 +29,8 @@ const word = (value, most) => (typeof value === 'string' ? value.replace(/\s+/g,
 /** Whatever was stored, as something that can be played. A piece that isn't there any more is our own music. */
 export function cleanSlateSound(value) {
   const from = value && typeof value === 'object' ? value : {}, id = typeof from.made?.id === 'string' && /^[\w-]{1,64}$/.test(from.made.id) ? from.made.id : null
-  const music = MUSIC.includes(from.music) ? from.music : 'own', piece = cleanPiece(from.piece)
-  return { on: from.on === true, music: (music === 'made' && !id) || (music === 'bank' && !piece) ? 'own' : music, ...(piece && { piece }), level: cleanLevel(from.level), effects: cleanSoundSet(from.effects), made: id ? { id, name: word(from.made.name, 60) || 'Made for this slate', wish: word(from.made.wish, 300) } : null }
+  const music = MUSIC.includes(from.music) ? from.music : 'own', piece = cleanPiece(from.piece), own = music === 'bank' && piece ? cleanOwn(from.own) : null, cues = cleanCues(from.cues)
+  return { on: from.on === true, music: (music === 'made' && !id) || (music === 'bank' && !piece) ? 'own' : music, ...(piece && { piece }), ...(own && { own }), ...(cues && { cues }), level: cleanLevel(from.level), effects: cleanSoundSet(from.effects), made: id ? { id, name: word(from.made.name, 60) || 'Made for this slate', wish: word(from.made.wish, 300) } : null }
 }
 /** In words, for the chat and the button: "Warm lo-fi, with Wood transitions". `called`: the name of a piece only the server knows. */
 export function soundWords(value, called = null) {

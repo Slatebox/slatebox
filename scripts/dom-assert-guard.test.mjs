@@ -53,9 +53,12 @@ export function handedElements(src) {
     else if (ELEMENT.test(value)) names.add(m[1])
   }
   const isLookup = (arg) => /^[A-Za-z_$][\w$]*\(\)$/.test(arg) && lookups.has(arg.slice(0, -2))
+  // the same helper handed on as a page's own (page.button()), which may look one up with an argument
+  const parts = new Set([...src.matchAll(/\b(?:const\s+|,\s*)?([A-Za-z_$][\w$]*)\s*[=:]\s*\([^()\n]*\)\s*=>\s*([^\n]+)/g)].filter((m) => ELEMENT.test(m[2].replace(/\s+\/\/.*$/, '').replace(/[;,]\s*$/, '').trim())).map((m) => m[1]))
+  const isPart = (arg) => { const m = /^[\w$.]+\.([A-Za-z_$][\w$]*)\([^()]*\)$/.exec(arg); return Boolean(m && parts.has(m[1])) }
   const found = []
   for (const m of src.matchAll(ASSERT)) {
-    const bad = argsAt(src, m.index + m[0].length).find((arg) => ELEMENT.test(arg) || names.has(arg) || isLookup(arg))
+    const bad = argsAt(src, m.index + m[0].length).find((arg) => ELEMENT.test(arg) || names.has(arg) || isLookup(arg) || isPart(arg))
     if (bad) found.push({ line: src.slice(0, m.index).split('\n').length, method: m[1], arg: bad.slice(0, 80) })
   }
   return found
@@ -83,6 +86,8 @@ test('the check itself: it finds an element handed over, and lets booleans, stri
   assert.equal(handedElements(`${react}const card = host.querySelector('[data-card]')\nassert.equal(card, null)`).length, 1, 'kept in a name first')
   assert.equal(handedElements(`${react}assert.equal(card.parentElement, root)`).length, 1)
   assert.equal(handedElements(`${react}const box = () => document.querySelector('textarea')\nassert.equal(box(), null)`).length, 1, 'a helper that looks one up')
+  assert.equal(handedElements(`${react}const button = () => host.querySelector('[data-x]')\nreturn { button }\nassert.equal(page.button(), null)`).length, 1, 'the same helper, handed on by a page')
+  assert.equal(handedElements(`${react}const part = (side) => host.querySelector(side)\nassert.equal(page.part('3d'), null)`).length, 1, 'with what it looks for')
   assert.equal(handedElements(`${react}const c = host.querySelector('.a') // the card\nassert.equal(c, null)`).length, 1, 'a comment after the lookup')
   assert.equal(handedElements(`${react}const says = () => host.querySelector('[role="alert"]').textContent\nassert.equal(says(), 'Hi')`).length, 0, 'a helper that reads words')
   assert.equal(handedElements(`${react}const box = () => document.querySelector('textarea')\nassert.equal(Boolean(box()), false)`).length, 0)

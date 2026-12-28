@@ -102,7 +102,9 @@ test('a note connected under one of the style\'s notes is still planned', () => 
 const SAID = ['Bees feed the orchard', 'Two hives by the pond']
 const plain = (style) => ({ _id: 'p', userId: 'u', name: 'Bees', style, viewpoints: SAID.map((narrative, i) => ({ nodeIds: ['ab'[i]], narrative, duration: 4000 })) })
 const worn = () => {
-  const { slate, deck } = wearStyle(bees(), { id: 'neon' }, { name: 'Bees' })
+  // (as an agent wrote it: a style adds no captions of its own)
+  const direction = { style: 'neon', steps: [{ layout: 'group', nodeIds: ['a', 'b'], caption: 'What the bees do for us' }, { layout: 'group', nodeIds: ['c', 'd'], caption: 'What we do for them' }] }
+  const { slate, deck } = wearStyle(bees(), { id: 'neon' }, { name: 'Bees', direction })
   return [{ _id: 'p', userId: 'u', name: 'Bees', style: { id: 'neon' }, deck, viewpoints: deck.steps }, { ...slate, _id: 's1', shareId: 'abc' }]
 }
 

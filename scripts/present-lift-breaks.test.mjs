@@ -70,6 +70,24 @@ for (const [when, ms] of [['going up', 500], ['up', 3000]]) seen(`the window cha
   t.diagnostic(`${run.frames.length} frames`)
 })
 
+seen('the editor plays a move again: back on the step before at once and on from there, both in 3D, with nothing flat between', {}, async (tab, t) => {
+  const { step } = await tab.evaluate(() => window.play('system'))
+  const run = await tab.evaluate(async (k) => {
+    await window.player.goTo(k); await window.risen(); await window.player.goTo(k + 1); await window.risen()
+    const stop = window.record(), from = performance.now()
+    await window.player.scene.jump(k)
+    const took = performance.now() - from, back = { index: window.player.index(), up: window.player.lifted() }
+    await window.until(() => false, 350)
+    await window.player.goTo(k + 1)
+    return { took, back, up: await window.risen(), index: window.player.index(), frames: stop() }
+  }, step)
+  assert.deepEqual(run.back, { index: step, up: true })
+  assert.deepEqual([run.up, run.index], [true, step + 1])
+  assert.ok(run.took < 700, `${Math.round(run.took)} ms`)
+  assert.deepEqual(run.frames.filter((one) => one.flat), [], 'nothing flat')
+  t.diagnostic(`${run.frames.length} frames`)
+})
+
 seen('the window changes size on the way down: it lands flat, on its step', {}, async (tab, t) => {
   const { step } = await tab.evaluate(() => window.play('system'))
   await tab.evaluate(async (k) => { await window.player.goTo(k + 1); await window.risen(); window.stop = window.record(); window.going = window.player.goTo(k + 2); await window.until(() => false, 500) }, step)

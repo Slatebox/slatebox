@@ -16,6 +16,7 @@ const STAND_INS = {
   './presentations/BasePresent': "const React = globalThis.__react; exports.default = React.forwardRef((props, ref) => { if (globalThis.__realPlayer) return React.createElement(globalThis.__realPlayer, { ...props, ref }); React.useImperativeHandle(ref, () => ({ handleRestart() { globalThis.__moves.push('start') }, setInitTransform() {}, handleNavigate() {}, goToStep(at) { globalThis.__moves.push(at) } })); globalThis.__player = props; return React.createElement('div', { ref: props.containerRef, className: 'sb-presentation-controls' }, props.renderCustomControls?.()) })",
   './presentations/liftLoader.mjs': 'exports.drawsSolids = () => true; exports.flatWords = String; exports.loadLift = async () => null',
   'meteor/react-meteor-data': 'exports.useTracker = () => ({})', // (the room's own state: none is asked for)
+  './presentations/SceneEditor': 'module.exports = (props) => { globalThis.__scenes = props; return null }',
   './PayNotice': 'exports.default = () => null',
   './library/PublishStatus': 'exports.default = () => null',
   './LiveStage': "const React = globalThis.__react; exports.default = React.forwardRef((props, ref) => { React.useImperativeHandle(ref, () => ({ goTo(at) { globalThis.__at = at } })); React.useEffect(() => { props.onReady?.() }, []); globalThis.__stage = props; return null })",
@@ -100,7 +101,7 @@ async function present(slate, { live = null, changed = null, plan = null, uprigh
     calls, picked, find, press, engine, store, open: () => store.get(isPresentOpen), now: () => store.get(currentPresentation), played: () => globalThis.__player.played ?? null, moves: () => globalThis.__moves,
     pages: () => globalThis.__player.played?.steps.map(({ nodeIds }) => names.get(nodeIds[0])) ?? null, sent: () => calls.filter(([name]) => name === 'presentations.publish'),
     at: (view) => act(async () => store.set(currentPresentation, (prev) => ({ ...prev, currentView: view }))),
-    publish: async () => { if (!find('[data-more-tools], [data-share-buttons]')) await press('[data-present-more]'); await press('[aria-label="Publish presentation"]') },
+    publish: async () => { if (!find('[data-more-tools], [data-share-buttons]')) await press('[data-present-more]'); await press('[data-present-publish]') },
     close: async () => { await act(async () => root.unmount()); await settle(1) },
   }
 }
@@ -145,12 +146,52 @@ test('3D pressed on a page is kept with the step that shows it, and the presente
   try {
     await page.at(1)
     const back = pageCalled(slate, 'Back'), its = new Set([back.id, ...back.parts.map(({ id }) => id)])
-    await page.press('[data-present-lift]')
+    await page.press('[data-present-side="3d"]')
     const lifted = liftedSteps(page.now().viewpoints), at = page.moves().at(-1), saved = page.calls.find(([name, args]) => name === 'presentations.update' && args.scenes)
     assert.ok(lifted.length, 'in 3D')
     assert.equal(page.played(), null, 'its steps play, as they do for a visitor')
     assert.ok(Number.isInteger(at) && page.now().viewpoints[at].nodeIds.every((id) => its.has(String(id))), `on a step of the back, not ${at}`)
     assert.ok(lifted.includes(at) && saved[1].scenes.some(({ step }) => step === at), 'and that one is kept in 3D')
+  } finally { await page.close() }
+})
+
+test('Edit step on a page opens the words of the step that shows it, and the words saved there are that step\'s', async () => {
+  const slate = await finished('business-card', 'long-leash'), page = await present(slate)
+  try {
+    await page.at(1)
+    const back = pageCalled(slate, 'Back'), its = new Set([back.id, ...back.parts.map(({ id }) => id)])
+    // (the server's answer to a step somebody changed: which ones were)
+    const answer = Meteor.callAsync
+    Meteor.callAsync = async (name, args) => (name === 'presentations.update' && args.viewpoints ? (await answer(name, args), { updated: [args.updatedViewpoint ?? 1], deleted: [] }) : answer(name, args))
+    await page.press('[data-step-edit]')
+    const field = document.querySelector('.MuiPopover-root textarea, [role="dialog"] textarea')
+    assert.ok(field, 'the form is open')
+    await act(async () => { Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value').set.call(field, 'The back of the card'); field.dispatchEvent(new window.Event('input', { bubbles: true })) })
+    const save = [...document.querySelectorAll('button')].find((el) => el.textContent.trim() === 'Save')
+    await act(async () => { save.click() }); await settle()
+    const said = page.now().viewpoints.filter(({ narrative }) => narrative === 'The back of the card')
+    // Revert check: with the page's own number the words went to another step
+    assert.equal(said.length, 1)
+    assert.ok(said[0].nodeIds.every((id) => its.has(String(id))), 'on a step of the back')
+    assert.equal(page.now().viewpoints[page.moves().at(-1)], said[0], `and the presenter is on it: ${JSON.stringify([page.moves(), Boolean(page.played()), page.calls.map(([name]) => name)])}`)
+  } finally { await page.close() }
+})
+
+test('the list of steps shows the steps themselves, and closing it goes back to the page', async () => {
+  const slate = await finished('business-card', 'long-leash'), page = await present(slate)
+  try {
+    await page.at(1)
+    await page.press('[data-present-more]')
+    await page.press('[data-present-scenes-options]')
+    // Revert check: while the pages played on, the list had its mark on a step with the page's number
+    assert.equal(page.played(), null, 'the steps play')
+    const back = pageCalled(slate, 'Back'), its = new Set([back.id, ...back.parts.map(({ id }) => id)]), step = page.moves().at(-1)
+    assert.ok(Number.isInteger(step) && page.now().viewpoints[step].nodeIds.every((id) => its.has(String(id))), `a step of the back is on the screen, not ${step}`)
+    await page.at(step)
+    await settle(10)
+    await act(async () => { globalThis.__scenes.onClose() }); await settle()
+    assert.deepEqual(page.pages(), ['Front', 'Back'], 'the pages play again')
+    assert.equal(page.moves().at(-1), 1, 'from the back on')
   } finally { await page.close() }
 })
 
@@ -242,6 +283,27 @@ test('with a room open a design still plays by its pages, and the join card come
       } finally { await page.close() }
     }
   } finally { globalThis.__realPlayer = null }
+})
+
+test('on a room\'s join card there is no step to edit or to choose 2D or 3D for, also where the opening frames the card', async () => {
+  const drawn = await finished('business-card', 'long-leash'), slate = withRoom(drawn), card = slate.nodes.map(({ options }) => String(options.id)).filter((id) => isJoinCard({ id }))
+  const ids = pagesOn(drawn).map((page) => [page.id, ...page.parts.map(({ id }) => id)])
+  const viewpoints = [[...ids.flat(), ...card], ...ids].map((nodeIds) => ({ nodeIds, narrative: 'Look', duration: 3000 }))
+  const page = await present(slate, { room: 'room1', plan: Promise.resolve({ presentationId: 'p1', version: 1, name: 'A card', viewpoints }) })
+  const changes = () => page.calls.filter(([name, args]) => name === 'presentations.update' && args.scenes).length, side = (to) => page.find(`[data-present-side="${to}"]`)
+  try {
+    await page.at(0)
+    assert.equal(page.played().before, 1, 'THE SETUP IS WRONG: no join card')
+    assert.deepEqual(['2d', '3d'].map((to) => [side(to).getAttribute('aria-pressed'), side(to).getAttribute('aria-disabled'), side(to).getAttribute('aria-description')]), [['false', 'true', 'Go to a step to choose 2D or 3D'], ['false', 'true', 'Go to a step to choose 2D or 3D']])
+    assert.equal(page.find('[data-step-edit]').getAttribute('aria-disabled'), 'true')
+    await page.press('[data-present-side="3d"]')
+    await act(async () => { document.dispatchEvent(new window.KeyboardEvent('keydown', { key: '#', code: 'Digit3', shiftKey: true, bubbles: true, cancelable: true })) }); await settle()
+    assert.deepEqual([liftedSteps(page.now().viewpoints), changes()], [[], 0], 'no step the person is not on')
+    assert.match(document.body.textContent, /Go to a step to choose 2D or 3D\./, 'the keys say why')
+    await page.at(1)
+    await page.press('[data-present-side="3d"]')
+    assert.deepEqual(liftedSteps(page.now().viewpoints), [1], 'and on page 1 it is that step')
+  } finally { await page.close() }
 })
 
 test('a room that ends while its join card is on the screen goes on to page 1, and what plays by itself plays on', async () => {
@@ -457,19 +519,20 @@ test('More: the four share buttons stand in one row of four, and the window over
   } finally { await page.close() }
 })
 
-test('no setting without effect: the scenes switches are there where they show something, over the slate\'s own drawing', async () => {
+test('no setting without effect: the boundaries are drawn in every look, and the switch for the narratives is there where they are seen', async () => {
   globalThis.__realPlayer = BasePresent
   // (jsdom has no viewBox of an svg)
   Object.defineProperty(window.SVGSVGElement.prototype, 'viewBox', { configurable: true, get() { const [x, y, width, height] = (this.getAttribute('viewBox') ?? '0 0 0 0').split(' ').map(Number); return { baseVal: { x, y, width, height } } } })
   const plain = (count) => ({ ...EMPTY, nodes: Array.from({ length: count }, (_, k) => ({ options: { id: `n${k}`, text: `Step ${k}`, xPos: k * 300, yPos: 0, width: 200, height: 80 }, relationships: { associations: [] } })) })
   const slate = plain(5), viewpoints = [slate.nodes.map(({ options }) => options.id), ['n1'], ['n3']].map((nodeIds) => ({ nodeIds, narrative: `Words on ${nodeIds.length}`, duration: 3000, x: 0, y: 0, width: 300, height: 200 }))
   const steps = viewpoints.map((step) => ({ ...step, box: { x: 0, y: 0, width: 1500, height: 400 }, lit: step.nodeIds }))
+  // [the look, whether its steps' narratives stand over what is played]
   const looks = {
     'no look, as over boards': [null, true],
     'a small talk': [{ stage: true, direction: null, style: null }, true],
-    'a style of its own': [{ direction: { steps: [] }, style: { id: 'calm' }, deck: { version: 4, steps } }, false],
-    'a style the slate wears': [{ direction: null, style: { id: 'neon' }, deck: { version: 5, steps } }, false],
-    'steps in 3D': [{ direction: null, style: null, deck: { steps: steps.map((step) => ({ ...step, lift: { move: 'rise' } })) } }, false],
+    'a style of its own': [{ direction: { steps: [] }, style: { id: 'calm' }, deck: { version: 4, steps } }, true],
+    'a style the slate wears': [{ direction: null, style: { id: 'neon' }, deck: { version: 5, style: { id: 'neon' }, steps } }, false],
+    'steps in 3D': [{ direction: null, style: null, deck: { steps: steps.map((step) => ({ ...step, lift: { move: 'rise' } })) } }, true],
   }
   try { for (const [name, [deckLook, has]] of Object.entries(looks)) {
     const page = await present(slate, { plan: Promise.resolve({ presentationId: 'p1', version: 1, name: 'Five steps', viewpoints }) })
@@ -481,14 +544,19 @@ test('no setting without effect: the scenes switches are there where they show s
       await page.press('[aria-label="Presentation settings"]')
       const setting = (label) => [...document.querySelectorAll('input[type=checkbox]')].find((el) => label.test(el.closest('label')?.textContent ?? ''))
       const scenes = () => setting(/Scene Boundaries/), words = () => setting(/narratives in scenes/)
-      assert.deepEqual([Boolean(scenes()), Boolean(words())], [has, has], name)
-      if (!has) continue
-      const flip = async (el) => { await act(async () => { el.click() }); await settle() }, said = () => document.querySelectorAll('.sb-presentation-narrative').length
-      assert.ok(said() > 0, `${name}: its words are there`); await flip(words()); assert.equal(said(), 0, `${name}: and gone`)
-      assert.equal(document.querySelectorAll('.viewpoint-border').length, 0); await flip(scenes()); assert.equal(document.querySelectorAll('.viewpoint-border').length, viewpoints.length, `${name}: its boundaries are drawn`)
-      // a style chosen while they are shown: none of them stays, nor a button for one
+      const flip = async (el) => { await act(async () => { el.click() }); await settle() }, said = () => document.querySelectorAll('.sb-presentation-narrative').length, drawn = () => document.querySelectorAll('.viewpoint-border').length
+      const switches = async (where) => {
+        assert.ok(said() > 0, `${where}: its words are there`); await flip(words()); assert.equal(said(), 0, `${where}: and gone`)
+        await flip(words()); assert.ok(said() > 0, `${where}: and there again`)
+      }
+      assert.deepEqual([Boolean(scenes()), Boolean(words())], [true, has], name)
+      if (has) await switches(name); else assert.equal(said(), 0, `${name}: the style says them itself`)
+      assert.equal(drawn(), 0); await flip(scenes()); assert.equal(drawn(), viewpoints.length, `${name}: its boundaries are drawn`)
+      await switches(`${name}, over its boundaries`)
+      // a style chosen while they are shown: they are its own steps' still, and the switch takes every one of them and its buttons away
       await act(async () => page.store.set(currentPresentation, (prev) => ({ ...prev, deckLook: looks['a style the slate wears'][0] }))); await settle()
-      assert.equal(document.querySelectorAll('.viewpoint-overlay').length, 0); assert.equal(scenes(), undefined)
+      assert.equal(drawn(), viewpoints.length, `${name}: drawn for the style too`); await flip(scenes())
+      assert.deepEqual([drawn(), document.querySelectorAll('.viewpoint-overlay').length, document.querySelectorAll('.viewpoint-button-group').length, Boolean(words())], [0, 0, 0, false], `${name}: none of them stays, nor a button for one`)
     } finally { await page.close() }
   } } finally { globalThis.__realPlayer = null; delete window.SVGSVGElement.prototype.viewBox }
 })

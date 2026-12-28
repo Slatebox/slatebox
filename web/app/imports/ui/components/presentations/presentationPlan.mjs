@@ -259,22 +259,51 @@ const shorten = (text, length = 80) => (text.length > length ? `${text.slice(0, 
 /** What a step frames, as a key: its notes, in any order. */
 export const targetsKey = (ids) => [...new Set([ids ?? []].flat().filter((id) => id != null).map(String))].sort().join('\u0001')
 
+/** The longest line of a note a talk uses as a heading, in letters. */
+export const HEADING_LETTERS = 80
+// Words whose dot ends no sentence, in English and German (one-letter ones, initials and numbers go without saying).
+const SHORTENED = new Set(('dr mr mrs ms mx prof st sr jr rev gen sen rep gov capt lt sgt mt ft vs etc eg ie cf no nos vol fig ch sec pp ed al approx est dept inc ltd co corp llc bros ave blvd rd hwy apt tel ext '
+  + 'jan feb mar apr jun jul aug sep sept oct nov dec mon tue tues wed thu thur thurs fri sat sun '
+  + 'nr str ca bzw usw usf evtl ggf inkl exkl zzgl max min mio mrd hr fr okt dez abb bd vgl sog').split(' '))
+/** Whether `line` ends a sentence or a clause with the mark at `index`: not the dot of "Dr.", "J.", "U.S." or "3.", nor the comma of "May 5, 2027". */
+function endsThere(line, index) {
+  const before = line.slice(0, index)
+  if (line[index] === ',') return !(/\d$/.test(before) && /^,\s+\d/.test(line.slice(index)))
+  if (line[index] !== '.') return true
+  const word = before.match(/[\p{L}\p{N}.]+$/u)?.[0] ?? ''
+  return !(/^(?:\p{L}\.)*\p{L}$/u.test(word) || /^\d[\d.]*$/.test(word) || SHORTENED.has(word.toLowerCase()))
+}
 /**
- * A segment's narrative, from its notes: the leading note (the top of its branch, the one with
- * the most connections) and how many go with it.
+ * A note's words as a heading: its first line as it stands, or, longer than `n` letters, that line up to where its first
+ * sentence or clause ends with something said: three words, or twelve letters ("Fundraising:" alone will do, "In May,"
+ * and "Unfortunately," only open a sentence). '' when there is no such place: the note says it itself. Never cut to a
+ * short form nobody wrote.
+ */
+export function headingOf(text, n = HEADING_LETTERS) {
+  const line = firstLine(text)
+  if (line.length <= n) return line
+  for (const { index } of line.matchAll(/[.!?;:,](?=\s)|\s[–—-]\s/g)) {
+    const clause = line.slice(0, index).trim(), count = clause.split(/\s+/).length, letters = clause.match(/\p{L}/gu)?.length ?? 0
+    if (clause.length > n) return ''
+    if (!endsThere(line, index)) continue
+    if (count >= 3 || (count === 2 && letters >= 12) || (count === 1 && letters >= 11 && line[index] !== ',')) return clause
+  }
+  return ''
+}
+
+/**
+ * A segment's narrative: the leading note's own words (the top of its branch, the one with the most connections), else
+ * the first of its notes that makes a heading. '' when none does: a talk adds no words.
  */
 function groupNarrative(group, graph) {
   const linked = (id) => (graph.edges.get(id)?.size || 0)
   const tops = group.filter((id) => !graph.children.has(id))
   const lead = [...(tops.length ? tops : group)].sort((a, b) => linked(b) - linked(a))[0]
-  const words = [lead, ...group].map((id) => shorten(firstLine(graph.notes.get(id)?.text))).find(Boolean)
-  const others = group.length - 1
-  if (!words) return others ? `These ${group.length} notes together` : 'A note on its own'
-  return others ? `${words} — with ${others} related note${others === 1 ? '' : 's'}` : words
+  return [lead, ...group].map((id) => headingOf(graph.notes.get(id)?.text)).find(Boolean) || ''
 }
 
-const overviewNarrative = (name) => (name ? `${name}: the whole slate` : 'The whole slate')
-const CLOSING = 'Back to the whole picture'
+// The overviews add no words: the first says the slate's name, the last says nothing.
+const overviewNarrative = (name) => String(name || '').trim()
 
 const segmentDuration = (count) => Math.min(6000, 2600 + count * 400)
 
@@ -323,14 +352,14 @@ export function localPlan(layout, name, { scenes = [] } = {}) {
       : readingOrder(all, id => graph.notes.get(id).box)
     return [overview, ...ordered.map(id => ({
       nodeIds: [id], narrative: shorten(firstLine(graph.notes.get(id).text), 200), duration: 3000,
-    })), { nodeIds: all, narrative: CLOSING, duration: 3000 }]
+    })), { nodeIds: all, narrative: '', duration: 3000 }]
   }
   const groups = capGroups(segmentGroups(layout, { exclude, lanes: lanes.length }), Math.max(1, MAX_PLAN_SEGMENTS - lanes.length))
   return [
     overview,
     ...lanes,
     ...groups.map((group) => ({ nodeIds: group, narrative: groupNarrative(group, graph), duration: segmentDuration(group.length) })),
-    { nodeIds: all, narrative: CLOSING, duration: 3000 },
+    { nodeIds: all, narrative: '', duration: 3000 },
   ]
 }
 
@@ -377,7 +406,7 @@ export function normalizePresentationPlan(plan, layout, { name = '', scenes = []
   const closed = viewpoints.length && isOverview(viewpoints.at(-1)) ? viewpoints.pop() : null
   // The overviews show every note; an overview the AI gave no words says what the local plan says.
   const opening = { nodeIds: all, duration: 3500, ...opened, narrative: opened?.narrative || overviewNarrative(name) }
-  const closing = { nodeIds: all, duration: 3000, ...closed, narrative: closed?.narrative || CLOSING }
+  const closing = { nodeIds: all, duration: 3000, ...closed, narrative: closed?.narrative || '' }
   const laneIds = new Set(scenes.map((scene) => String(scene.nodeIds?.[0])))
   // A workshop's lanes are its segments: one per lane, in the authored order, right after the
   // opening, then the segments of the other notes.
@@ -574,20 +603,33 @@ function sameNotes(one, other) {
   })
 }
 
+/** The layout a deck was planned on, as it is kept (text or not). */
+function keptLayout(deck) {
+  const was = deck.presentationData
+  if (typeof was !== 'string') return was ?? null
+  try { return JSON.parse(was) } catch { return null }
+}
+/**
+ * Whether the slate of a library copy is still the one its presentation was published with: the same notes with the same words, near
+ * where they were. The kept layout was measured where it was published, on the server for our own, so a line of words may be a little
+ * longer or shorter here and a connection told another way; none of that is a change.
+ */
+const NEAR_PLACE = 40
+function asPublished(deck, layout) {
+  const [a, b] = [notesFromCorner(keptLayout(deck)), notesFromCorner(layout)], words = (note) => note.words.replace(/\s+/g, ' ').trim()
+  return a.size === b.size && a.size > 0 && [...a].every(([id, note]) => { const now = b.get(id); return now && words(now) === words(note) && [0, 1].every((axis) => Math.abs(now.at[axis] - note.at[axis]) <= NEAR_PLACE) })
+}
+
 /**
  * Whether a deck's plan was made for this slate. `drawn` is there for a slate that wears a style: its layout with the
  * style's notes counted, as plans were kept by before those were left out (such a plan still counts). A plan made
  * before the style was worn is the same slate when the person's own notes are (its kept layout says).
  */
-function plannedFor(deck, layout, drawn) {
+export function plannedFor(deck, layout, drawn) {
   if (deck.layoutKey === planKey(layout)) return true
   if (!drawn) return false
   if (deck.layoutKey === planKey(drawn)) return true
-  let was = deck.presentationData
-  if (typeof was === 'string') {
-    try { was = JSON.parse(was) } catch { return false }
-  }
-  return sameNotes(was, layout)
+  return sameNotes(keptLayout(deck), layout)
 }
 
 // Earlier library posters came with a single whole-page framing. Rebuild
@@ -625,10 +667,11 @@ export function needsPlan(deck, layout = null, { prompts, drawn = null } = {}) {
  * says (PresentSlate.jsx). A deck Present plans again on its own (needsPlan) is never behind: it was just made from
  * the slate as it is. A kept deck (published, edited by hand, a library copy) is behind when the slate's plan key moved
  * on from the one it was planned for (`layout`: the slate as Present measured it now); a deck saved without a key, by
- * the notes it shows (slateMovedOn).
+ * the notes it shows (slateMovedOn). A library copy says by the layout it was published with.
  */
 export function deckBehindSlate(deck, layout, { drawn = null } = {}) {
   if (!deck?.viewpoints?.length || !layout) return false
+  if (deck.libraryCopy && keptLayout(deck)?.nodes?.length) return !asPublished(deck, layout) && !(deck.layoutKey && plannedFor(deck, layout, drawn))
   if (deck.layoutKey) return !plannedFor(deck, layout, drawn)
   return slateMovedOn(deck, layout, drawn)
 }
@@ -681,11 +724,26 @@ export function publishOffer(decks, version, { isPublic = false } = {}) {
   if (published && list.some((deck) => deck.isPublished && deck.version === version && deck.publishAgain)) {
     return { published, audience, again: true, label: 'Publish again', tooltip: 'Some lines this version went out without are no longer hidden. Publish again to show them.', otherVersion: null }
   }
+  // (visitors go on playing it as it was published: server/methods/published-deck.mjs)
+  if (published && list.some((deck) => deck.isPublished && deck.version === version && deck.changedSince)) {
+    return { published, audience, again: true, label: 'Publish changes', tooltip: 'Visitors still see this presentation as you published it. Publish again to show them your changes.', otherVersion: null }
+  }
+  if (published && list.some((deck) => deck.isPublished && deck.version === version && deck.wordsUnseen)) {
+    return { published, audience, again: true, label: 'Publish again', tooltip: 'The words of its steps stand over them now, and visitors do not see them yet. Publish again to show them.', otherVersion: null }
+  }
   if (published) return { published, audience, label: audience, tooltip: 'This version is already published', otherVersion: null }
   if (other) {
     return { published, audience, label: 'Publish this version', tooltip: `Version ${other.version} is published now. Publish this version in its place.`, otherVersion: other.version }
   }
   return { published, audience, label: isPublic ? 'Publish as public' : 'Publish to anyone with the link', tooltip: 'Publish this version for anyone with the link', otherVersion: null }
+}
+
+// What visitors play of a presentation: a change to any of it waits for Publish (server/methods/published-deck.mjs).
+const WAITS = ['viewpoints', 'style', 'deck', 'direction', 'picture', 'revert', 'lifts', 'scenes', 'addScene']
+/** The decks as the page has them, once `what` was saved on the one with this id: a published one is changed since. */
+export function changedHere(decks, id, what) {
+  if (!WAITS.some((key) => what?.[key] != null) || !decks.some((deck) => deck._id === id && deck.isPublished && !deck.changedSince)) return decks
+  return decks.map((deck) => (deck._id === id ? { ...deck, changedSince: true } : deck))
 }
 
 /**
@@ -720,8 +778,23 @@ export function completeDeck(viewpoints, layout, { known = [] } = {}) {
  */
 export function playedSteps(saved, made, layout) {
   const own = ownSteps(saved, made, new Set(layoutNotes(layout).keys()))
-  if (own === made) return made
-  return completeDeck(own, layout, { known: [...(saved.direction?.steps || []), ...(saved.viewpointsManuallyChanged.deleted || [])].flatMap(stepNotes) })
+  return own === made ? made : withAddedSince(saved, own, layout)
+}
+/**
+ * `steps`, somebody's own of a kept deck, with the notes added to the slate since it was made. Those it was made with
+ * (its layout, its direction, the steps taken out) are not new, also where no step shows them any more. A copy others got does not
+ * say what was taken out, so without its layout none counts as new there.
+ */
+export function withAddedSince(saved, steps, layout) {
+  if (!changedByHand(saved)) return steps
+  let had = saved.presentationData
+  try { had = typeof had === 'string' ? JSON.parse(had) : had } catch { had = null }
+  if (saved.viewpointsManuallyChanged === true && steps.some((step) => step.layout) && !had?.nodes) return steps
+  const known = [...(had?.nodes ? layoutNotes(had).keys() : []), ...[...(saved.direction?.steps || []), ...(saved.viewpointsManuallyChanged.deleted || [])].flatMap(stepNotes)]
+  // (a title and an ending over the whole slate have the new notes already, and tell of none of them)
+  const before = new Set([...known, ...(saved.viewpoints || []).flatMap(stepNotes)])
+  const now = completeDeck(steps.map((step, at) => ({ ...step, at, nodeIds: stepNotes(step).filter((id) => before.has(id)) })), layout, { known })
+  return now.length === steps.length ? steps : now.map((step) => steps[step.at] ?? step)
 }
 
 /** Why Slatebox could not plan, in words for the presenter. */
@@ -831,8 +904,9 @@ export function workshopDeck(viewpoints, layout, { name = '', scenes = [], style
   const lanes = middle.filter(isBoardStep)
   const board = [...new Set((lanes.length ? lanes : middle).flatMap((point) => idList(point)))].filter((id) => notes.has(id))
   const steps = [{
+    // (": the whole slate" stood in openings stored before a talk stopped adding words)
     layout: 'title', title: true, wrapper: true, nodeIds: all, kicker: '',
-    narrative: capWords(String(name || '').trim() || opening?.narrative?.replace(/: the whole slate$/, '') || 'The board'), duration: 3500,
+    narrative: capWords(String(name || '').trim() || opening?.narrative?.replace(/: the whole slate$/, '') || ''), duration: 3500,
   }]
   // what the steps between the title and the ending frame: no two of them frame the same notes
   const used = new Set()
@@ -864,7 +938,7 @@ export function workshopDeck(viewpoints, layout, { name = '', scenes = [], style
   // the pull-back to the board, when the board is less than the whole slate (else the ending is the pull-back); when
   // a pull-back already showed the board, the ending is the pull-back
   if (board.length && board.length < all.length) push({ layout: 'overview', move: 'pull', wrapper: true, nodeIds: board, kicker: '', narrative: '', duration: 2800 })
-  steps.push({ layout: 'finale', wrapper: true, nodeIds: all, kicker: '', narrative: capWords(closing?.narrative || CLOSING), duration: 3200 })
+  steps.push({ layout: 'finale', wrapper: true, nodeIds: all, kicker: '', narrative: capWords(closing?.narrative || ''), duration: 3200 })
   return { viewpoints: steps, style: styleId }
 }
 

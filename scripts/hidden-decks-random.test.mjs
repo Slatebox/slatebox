@@ -95,7 +95,7 @@ async function make(at, [kind, who, one, other, words], hiddenThere) {
     else if (kind === 'empty') { if (hiddenThere(who, i)) return 'nothing'; const bare = { ...steps[i], narrative: '' }; delete bare.hiddenWords; await at.save(who, steps.map((step, k) => (k === i ? bare : step)), { updatedViewpoint: bare, before: steps[i] }) }
     else if (kind === 'duration') await at.save(who, steps.map((step, k) => (k === i ? { ...step, duration: 1000 + Math.round(other * 9000) } : step)))
     else if (kind === 'move') await at.save(who, [...but.slice(0, j), steps[i], ...but.slice(j)])
-    else if (kind === 'copy') await at.save(who, [...steps.slice(0, j), { ...steps[i] }, ...steps.slice(j)])
+    else if (kind === 'copy') await at.save(who, [...steps.slice(0, j), { ...steps[i], sid: undefined }, ...steps.slice(j)]) // (a step of its own)
     else if (kind === 'remove') { if (steps.length < 4) return 'nothing'; await at.save(who, but, { deletedViewpoint: steps[i] }) }
     else if (kind === 'publish') await leftEmpty((leftOut) => publish(mine, leftOut))
     // the dialog, left open while others save: its question, then other words for one of its lines
@@ -108,7 +108,7 @@ async function make(at, [kind, who, one, other, words], hiddenThere) {
       // (the page reads the presentation again once it is published with other words)
       const { replied } = mine; await at.open(who); at.pages[who].replied = replied
     }
-  } catch (error) { if (error?.error === 'presentation-changed') return 'refused'; throw error }
+  } catch (error) { if (['presentation-changed', 'step-gone'].includes(error?.error)) return 'refused'; throw error }
   return 'done'
 }
 // (a step the page makes anew for a note that is hidden just then, because nobody wrote one, is called that: nobody's words)

@@ -9,6 +9,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { meteor } from './meteor-stubs.mjs'
 import { React } from './jsx-render.mjs'
+import { misnamed } from './lib/spoken-names.mjs'
 import { absent, none } from './dom-assert.mjs'
 
 const STAND_INS = {
@@ -70,15 +71,16 @@ const layoutOf = ({ nodes }) => ({ nodes: nodes.map(({ options: o }) => ({ nodeI
 const settle = async (times = 4) => { for (let i = 0; i < times; i += 1) await act(async () => { await new Promise((done) => { setTimeout(done, 15) }) }) }
 
 /** Present on this slate, its server's answer to the plan call `kept`. → the page */
-async function present(slate, { on = true, kept = null, canAuthor = true, live = null, saved = null, nodes = [], published = 'https://example.com/present/abc123', up = false } = {}) {
+async function present(slate, { on = true, kept = null, canAuthor = true, live = null, saved = null, nodes = [], published = 'https://example.com/present/abc123', up = false, decks = null } = {}) {
   turn3d(on)
   const layout = layoutOf(slate)
   globalThis.__surface = { svg: '<svg width="1000" height="200"/>', rawSvg: '<svg/>', orient: { left: 0, top: 0, width: 1000, height: 200 }, layout }
   const calls = []
   Meteor.callAsync = async (name, args) => {
     calls.push([name, args])
-    if (name === 'presentations.forPlayer') return args.asPublished ? { presentation: saved } : { presentations: [{ _id: 'p1', version: 1, showNarrative: true, ...(up && { isPublished: true }) }], mayPublish: true }
+    if (name === 'presentations.forPlayer') return args.asPublished ? { presentation: saved } : { presentations: decks ?? [{ _id: 'p1', version: 1, showNarrative: true, ...(up && { isPublished: true }) }], mayPublish: true }
     if (name === 'presentations.analyze') return kept ?? { presentationId: 'p1', version: 1, automatic: true, trivial: true, name: 'Plan', viewpoints: [] }
+    if (name === 'presentations.update') return { presentationId: 'p1' } // (null is the answer to somebody who is signed out)
     if (name === 'presentations.publish') return published
     return null
   }
@@ -87,7 +89,7 @@ async function present(slate, { on = true, kept = null, canAuthor = true, live =
   await act(async () => { root.render(React.createElement(Provider, { store }, React.createElement(PresentSlate, { slate: engine, canAuthor, workshop: null, live }))) })
   await settle()
   const now = () => store.get(currentPresentation)
-  const button = () => host.querySelector('[data-present-lift]')
+  const button = (side = '3d') => host.querySelector(`[data-present-side="${side}"]`)
   return {
     now, calls, button, host, look: () => now().deckLook, player: () => globalThis.__player, lifted: () => liftedSteps(now().viewpoints),
     at: (view) => act(async () => store.set(currentPresentation, (prev) => ({ ...prev, currentView: view }))),
@@ -115,6 +117,7 @@ test('3D on: one note or two play on the live stage with the 3D button, their st
 })
 
 test('3D off: one note or two play the slate\'s drawing, with no 3D button and no stage, and nothing of 3D is published', async () => {
+  window.matchMedia = (query) => ({ matches: /min-width/.test(query), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} }) // (a wide screen)
   for (const count of [1, 2]) {
     const page = await present(slateOf(count), { on: false })
     try {
@@ -125,6 +128,7 @@ test('3D off: one note or two play the slate\'s drawing, with no 3D button and n
       absent(page.host, '[data-present-more]', 'its bar is the one it had')
     } finally { await page.close() }
   }
+  delete window.matchMedia
 })
 
 test('an empty slate has no stage and no 3D button: there is nothing to show', async () => {
@@ -132,16 +136,19 @@ test('an empty slate has no stage and no 3D button: there is nothing to show', a
   try { assert.equal(page.look(), null); none(page.button()) } finally { await page.close() }
 })
 
-test('3D on: a press puts the notes\' steps in 3D and keeps them, and the next press on one lays it flat again', async () => {
+test('3D on: a press puts the note\'s step in 3D and keeps it, the offer over it does the other note\'s too, and 2D lays one flat again', async () => {
   const page = await present(slateOf(2))
   try {
     await page.at(1)
     await page.press(page.button())
+    assert.deepEqual(page.lifted(), [1], 'this step only')
+    assert.equal(page.button().getAttribute('aria-pressed'), 'true')
+    await page.press(page.host.querySelector('[data-present-whole] button'))
     assert.deepEqual(page.lifted(), [1, 2], 'each note; it opens and ends flat')
+    await settle()
     const saves = page.calls.filter(([name]) => name === 'presentations.update')
-    assert.deepEqual(saves.map(([, args]) => [args.presentationId, args.scenes.map(({ step }) => step).sort()]), [['p1', [1, 2]]])
-    assert.equal(page.button().getAttribute('aria-label'), 'Present flat')
-    await page.press(page.button())
+    assert.deepEqual(saves.map(([, args]) => [args.presentationId, [...new Set(args.scenes.map(({ step }) => step))]]), [['p1', [1]], ['p1', [2]]])
+    await page.press(page.button('2d'))
     assert.deepEqual(page.lifted(), [2])
     assert.equal(page.look().stage, true, 'on the same stage')
   } finally { await page.close() }
@@ -192,7 +199,7 @@ async function player(look) {
   const viewpoints = buildFallbackPresentation(layoutOf(slate), 'Plan').viewpoints.map((step, k) => ({ ...step, x: k * 10, y: 0, scale: 1, width: 200, height: 120 }))
   store.set(currentPresentation, (prev) => ({ ...prev, slateSVG: '<svg width="1000" height="200"><g data-node-id="sun"><rect/></g></svg>', presentationData: layoutOf(slate), orientData: { left: 0, top: 0, width: 1000, height: 200 }, viewpoints, deckLook: look, slateJSON: JSON.stringify(slate), currentView: -1, isPlaying: false, showNarrative: true }))
   globalThis.__stage = null
-  const show = (onDrawing) => act(async () => { root.render(React.createElement(Provider, { store }, React.createElement(BasePresent, { containerRef, isEditable: true, stageJSON: JSON.stringify(slate), captions: Boolean(look?.stage), onDrawing }))) })
+  const show = (onDrawing) => act(async () => { root.render(React.createElement(Provider, { store }, React.createElement(BasePresent, { containerRef, isEditable: true, stageJSON: JSON.stringify(slate), captions: look?.stage || null, onDrawing }))) })
   await show(false)
   await settle()
   return { show, host, store, viewpoints, stage: () => globalThis.__stage, drawing: () => Boolean(host.querySelector('.sb-presentation-camera svg')), said: () => host.querySelector('.sb-presentation-narrative')?.textContent ?? null,
@@ -213,6 +220,18 @@ test('the player: its steps on the stage, whole on a phone, with their words, an
     assert.equal(page.stage(), first, 'the same stage')
     assert.deepEqual(first.lifts, [undefined, {}, undefined, undefined])
   } finally { await page.close() }
+})
+
+test('the player: a presentation without a style shows a step\'s words over the stage, whatever made its steps; a worn style and an infographic have theirs on the slate', async () => {
+  const slate = slateOf(2), { viewpoints } = buildFallbackPresentation(layoutOf(slate), 'Plan'), deck = cameraDeck(slate, viewpoints)
+  for (const [look, shows] of [[{ direction: { steps: viewpoints }, deck: { version: 4, style: { id: 'calm' }, steps: viewpoints }, style: { id: 'calm' } }, true], [{ deck }, true], [{ deck: { ...deck, style: { id: 'voyage' } } }, false], [{ deck: { ...deck, infographic: true } }, false]]) {
+    const page = await player(look)
+    try {
+      assert.equal(page.drawing(), false)
+      await page.next()
+      assert.equal(page.said(), shows ? page.viewpoints[1].narrative : null)
+    } finally { await page.close() }
+  }
 })
 
 test('the player: while its scenes are edited the slate\'s drawing stands there, and after it the stage, on the step it was on', async () => {
@@ -425,7 +444,7 @@ test('Publish says how many photos visitors won\'t see before it is pressed, onl
     const slate = withPhotos(count, look ? 3 : 2), page = await present(slate, { ...(look === 'worn' && { kept: made(slate) }), nodes: slate.nodes })
     try {
       assert.equal(Array.isArray(page.look()?.direction?.steps), Boolean(look), 'also an automatic talk is given one')
-      const line = () => document.querySelector('[data-photos-not-shown]')?.textContent ?? null, button = () => document.querySelector('[aria-label="Publish presentation"]')
+      const line = () => document.querySelector('[data-photos-not-shown]')?.textContent ?? null, button = () => document.querySelector('[data-present-publish]')
       assert.ok(line() === null, 'not over the talk')
       const more = page.host.querySelector('[data-present-more]')
       if (more) await page.press(more)
@@ -443,7 +462,7 @@ test('a version that is published already has nothing to press, and nothing is s
   const page = await present(slate, { nodes: slate.nodes, up: true })
   try {
     await page.press(page.host.querySelector('[data-present-more]'))
-    assert.equal(document.querySelector('[aria-label="Publish presentation"]').disabled, true)
+    assert.equal(document.querySelector('[data-present-publish]').disabled, true)
     assert.equal(document.querySelector('[data-photos-not-shown]')?.textContent ?? null, null)
   } finally { await page.close(); Meteor.settings.public = before }
 })
@@ -452,8 +471,8 @@ test('while the talk is being planned, what waits in the menu and in the bar can
   const slate = slateOf(3), page = await present(slate, { kept: new Promise(() => {}), nodes: slate.nodes })
   try {
     await page.press(page.host.querySelector('[data-present-more]'))
-    const dark = /rgba\(0, ?0, ?0/, publish = document.querySelector('[aria-label="Publish presentation"]'), words = document.querySelector('[data-present-lift-options] .MuiFormControlLabel-label')
-    for (const [name, el] of [['Publish', publish], ['Present in 3D', words], ['3D', page.button()], ['Wear a style', page.host.querySelector('[data-present-style-button]')], ['Refine', page.host.querySelector('button[aria-label="Refine presentation"]')]]) {
+    const dark = /rgba\(0, ?0, ?0/, publish = document.querySelector('[data-present-publish]'), words = document.querySelector('[data-present-lift-options] .MuiFormControlLabel-label')
+    for (const [name, el] of [['Publish', publish], ['Present in 3D', words], ['Wear a style', page.host.querySelector('[data-present-style-button]')], ['Refine', page.host.querySelector('button[aria-label="Refine presentation"]')]]) {
       assert.ok(el?.classList.contains('Mui-disabled'), `${name} waits`)
       // (the last rule for it while it waits: jsdom doesn't know a color with a variable, a browser does)
       const rules = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).filter(({ selectorText = '' }) => selectorText.split(',').some((one) => one.includes('.Mui-disabled') && el.matches(one.trim())))
@@ -462,6 +481,11 @@ test('while the talk is being planned, what waits in the menu and in the bar can
       assert.doesNotMatch(last('color'), dark, `${name}: ${last('color')}`)
       assert.ok(Number(last('opacity')) >= 0.6 && Number(last('opacity')) < 1, `${name}: ${last('opacity')}`)
     }
+    // (3D can be pressed while it waits, as it can on a board: it says so to who hears the page)
+    const solid = page.button(), { opacity, color } = getComputedStyle(solid)
+    assert.equal(solid.getAttribute('aria-disabled'), 'true', '3D waits')
+    assert.ok(Number(opacity) >= 0.6 && Number(opacity) < 1, `3D: ${opacity}`)
+    assert.doesNotMatch(color, dark, `3D: ${color}`)
   } finally { await page.close() }
 })
 
@@ -471,7 +495,7 @@ test('once it is published, Publish says that the photos are seen after all when
   for (const asDrawn of [true, false]) {
     const page = await present(slate, { kept, nodes: slate.nodes, published: { url: 'https://example.com/present/abc123', shortened: '', ...(asDrawn && { asDrawn }) } })
     try {
-      await page.press(page.host.querySelector('[data-present-more]')); await page.press(document.querySelector('[aria-label="Publish presentation"]'))
+      await page.press(page.host.querySelector('[data-present-more]')); await page.press(document.querySelector('[data-present-publish]'))
       assert.ok(page.calls.some(([name]) => name === 'presentations.publish'))
       assert.match(page.host.textContent, /Published!/)
       assert.equal(page.host.textContent.includes('This presentation shows your photo, because it is shown as you drew it.'), asDrawn)
@@ -487,7 +511,7 @@ test('Publish waits for a save that is on its way, a little while, and says so',
     trackSave(new Promise((done) => { answer = done }))
     const more = page.host.querySelector('[data-present-more]')
     if (more) await page.press(more) // (a narrow bar keeps it there)
-    const button = document.querySelector('[aria-label="Publish presentation"]')
+    const button = document.querySelector('[data-present-publish]')
     assert.ok(button, 'there is a Publish button')
     await page.press(button)
     assert.equal(published(), false, 'not before the save is answered')
@@ -521,4 +545,34 @@ test('an agent that presents it live says that it plays on the stage, with 3D on
   assert.deepEqual([liveDeckLook(deck, { solids: true }), liveDeckLook(deck, { solids: false })], [{ stage: true }, {}])
   assert.equal(liveDeckFrom(row, slateOf(3)).stage, undefined)
   assert.equal(liveDeckFrom(row, { ...slateOf(2), creative: { model: { kind: 'workshop', workshop: { version: 1, title: 'P', lanes: [{ id: 'a', label: 'A' }], cards: [] } } } }).stage, undefined)
+})
+
+test('each button of the presenter is called what it says, and Publish in every state it has', async () => {
+  const deck = (version, more) => ({ _id: `p${version}`, version, showNarrative: true, ...more }), before = Meteor.settings.public
+  Meteor.settings.public = { ...before, baseUrl: 'https://example.com' }
+  const states = [
+    ['Publish to anyone with the link', [deck(1)]], ['Publish changes', [deck(1, { isPublished: true, changedSince: true })]], ['Publish again', [deck(1, { isPublished: true, publishAgain: true })]],
+    ['Publish this version', [deck(1), deck(0, { isPublished: true })]], ['Anyone with the link', [deck(1, { isPublished: true })]],
+  ]
+  try {
+    for (const [words, decks] of states) {
+      const page = await present(slateOf(2), { nodes: slateOf(2).nodes, decks }), wrong = misnamed(document.body)
+      try {
+        const more = page.host.querySelector('[data-present-more]')
+        if (more) await page.press(more)
+        const publish = [...document.querySelectorAll('button')].find((el) => el.textContent.trim() === words)
+        assert.ok(publish, `${words}: there is one`)
+        assert.deepEqual([...wrong, ...misnamed(document.body)], [], words)
+        if (publish.disabled) continue
+        // (and while it is on its way)
+        let answer
+        const usual = Meteor.callAsync
+        Meteor.callAsync = (name, args) => (name === 'presentations.publish' ? new Promise((done) => { answer = done }) : usual(name, args))
+        await page.press(publish)
+        assert.ok(answer, `${words}: it is being published`); assert.deepEqual(misnamed(document.body), [], `${words}, being published`)
+        await act(async () => { answer('https://example.com/present/abc123') }); await settle()
+        assert.deepEqual(misnamed(document.body), [], `${words}, published`)
+      } finally { await page.close() }
+    }
+  } finally { Meteor.settings.public = before }
 })

@@ -11,6 +11,8 @@
 // else the first unused ones with its key (a step moved or one before it removed),
 // else those kept for its lane with other cards in it (`lane`), else none.
 
+import { idField, placeOfId, stepId } from './step-ids.mjs'
+
 /** The most characters one step's notes keep. */
 export const MAX_SPEAKER_NOTE_CHARS = 1500
 /** The most steps a deck keeps notes for. */
@@ -47,7 +49,7 @@ function keyOf(set) {
 const CARD = /^(?:[a-z0-9]+:)?card-/
 const anchorsOf = (step) => { const ids = new Set(idsOf(step)), still = [...ids].filter((id) => !CARD.test(id)); return new Set(still.length ? still : ids) }
 const laneKey = (step) => keyOf(anchorsOf(step))
-const entryOf = (at, step, text) => { const key = stepKey(step), lane = laneKey(step); return { at, key, ...(lane !== key && { lane }), text } }
+const entryOf = (at, step, text) => { const key = stepKey(step), lane = laneKey(step); return { ...idField(step), at, key, ...(lane !== key && { lane }), text } }
 
 // (one without words is never saved: it stands for a note that is hidden just now, hiddenNotes)
 const kept = (stored) =>
@@ -55,10 +57,13 @@ const kept = (stored) =>
     .filter((entry) => entry && typeof entry.key === 'string' && typeof entry.text === 'string' && Number.isInteger(entry.at))
     .slice(0, MAX_SPEAKER_NOTE_STEPS)
 
-/** Which kept entry each step takes (an index into kept(stored), or -1). */
+/** Which kept entry each step takes (an index into kept(stored), or -1): its own, by the step's name (step-ids.mjs). What is
+ * said of notes and lanes below is for steps, or words, that have no name yet. */
 function matchSteps(steps, entries) {
-  const used = new Set(), picks = steps.map(() => -1), keys = steps.map(stepKey), lanes = steps.map(laneKey)
-  const take = (fits) => picks.forEach((pick, i) => {
+  const used = new Set(), picks = steps.map(() => -1), keys = steps.map(stepKey), lanes = steps.map(laneKey), ids = steps.map(stepId)
+  ids.forEach((id, i) => { const at = id ? entries.findIndex((entry, j) => !used.has(j) && stepId(entry) === id) : -1; if (at >= 0) { picks[i] = at; used.add(at) } })
+  const take = (matches) => picks.forEach((pick, i) => {
+    const fits = (entry) => !(stepId(entry) && ids[i]) && matches(entry, i)
     const at = pick >= 0 ? -1 : entries.findIndex((entry, j) => !used.has(j) && fits(entry, i))
     if (at >= 0) { picks[i] = at; used.add(at) }
   })
@@ -70,16 +75,19 @@ function matchSteps(steps, entries) {
   return picks
 }
 
-/** For each step sent, the index of the stored step that is the same one (same place first, then its notes' key, then its
- * lane), or -1: as notes go with their steps. */
-export const stepPairs = (sent, stored) => matchSteps(Array.isArray(sent) ? sent : [], (Array.isArray(stored) ? stored : []).map((step, at) => entryOf(at, step, '')))
-
 /** Each step's notes ('' for none), for a deck's steps ([{ nodeIds }]) and its kept speakerNotes. */
 export function notesForSteps(steps, stored) {
   const list = Array.isArray(steps) ? steps : []
   const entries = kept(stored)
   if (!entries.length) return list.map(() => '')
   return matchSteps(list, entries).map((pick) => (pick >= 0 ? entries[pick].text : ''))
+}
+
+/** The same notes, each with the name of the step that has them (step-ids.mjs). */
+export function namedNotes(steps, stored) {
+  const entries = kept(stored), picks = matchSteps(steps, entries)
+  if (picks.every((pick, i) => pick < 0 || stepId(entries[pick]) === stepId(steps[i]))) return stored
+  return entries.map((entry, at) => { const i = picks.indexOf(at); return i >= 0 ? { ...entry, ...idField(steps[i]) } : entry })
 }
 
 /** Which steps have notes that are hidden just now, not empty: they came without their words (methods/hidden-decks.mjs). */
@@ -108,14 +116,19 @@ export function keepNotes(steps, texts) {
  * that changed its lane, a note added to the slate that the opening and the ending show too). was, now: the steps before and
  * after. A step now is the one before that shows the same notes; else, in the same lane; else most of the same, or a third of
  * them with the same line; the line and then the place tell two of the same apart. Words of a step taken out stay kept,
- * for that step alone.
+ * for that step alone. known: what is certain already ({ from: the step before each one now is, or -1, off: the steps before
+ * that are taken out }: presentation-lift.mjs heldPlaces), so that of two steps on the same notes the right one's words go.
  */
-export function notesMoved(was, now, stored) {
+export function notesMoved(was, now, stored, known = null) {
   const entries = kept(stored), before = (Array.isArray(was) ? was : []).slice(0, MAX_SPEAKER_NOTE_STEPS), after = (Array.isArray(now) ? now : []).slice(0, MAX_SPEAKER_NOTE_STEPS)
   if (!entries.length || !after.length) return stored
   const facts = (step) => ({ key: stepKey(step), lane: laneKey(step), ids: anchorsOf(step), line: String(step?.narrative ?? '').trim() })
   const [from, to] = [before.map(facts), after.map(facts)], pairs = []
+  // (by their names, and where they have none, by what is known)
+  const named = after.map((step) => placeOfId(before, stepId(step))), sure = (at) => (named[at] >= 0 ? named[at] : known?.from?.[at] ?? -1)
   from.forEach((one, i) => to.forEach((other, j) => {
+    if (sure(j) === i) { pairs.push([9, i, j]); return }
+    if (sure(j) >= 0 || named.includes(i) || known?.off?.includes(i)) return
     const line = one.line !== '' && one.line === other.line
     let near = 0
     if (one.key && one.key === other.key) near = 3
@@ -133,6 +146,12 @@ export function notesMoved(was, now, stored) {
     if (said[i] >= 0) out[said[i]] = entryOf(j, after[j], entries[said[i]].text)
     own.set(j, said[i] >= 0 ? out[said[i]] : null)
   }
+  // Words of a step taken out before, and it is there again under another name (a new plan has it): they are its own again.
+  after.forEach((step, j) => {
+    if (taken.has(j) || !stepId(step) || !to[j].key) return
+    const at = out.findIndex((entry, k) => stepId(entry) && entry.key === to[j].key && !said.includes(k) && placeOfId(after, stepId(entry)) < 0)
+    if (at >= 0) { out[at] = entryOf(j, step, out[at].text); own.set(j, out[at]) }
+  })
   // Words of a step taken out wait for that step alone: they go once another step, which had its own or none, would say them.
   for (let left = out; ;) {
     const picks = matchSteps(after, left), strays = new Set(picks.filter((pick, j) => pick >= 0 && own.has(j) && left[pick] !== own.get(j) && ![...own.values()].includes(left[pick])))
@@ -166,7 +185,7 @@ function leftOver(steps, stored) {
   return entries.filter((_, at) => !picked.has(at))
 }
 // (kept after the steps' own, up to the cap: what was written for a step that is gone is never let go by a save)
-const withLeftOver = (own, steps, stored) => [...own, ...leftOver(steps, stored).filter((entry) => entry.text)].slice(0, MAX_SPEAKER_NOTE_STEPS)
+export const withLeftOver = (own, steps, stored) => [...own, ...leftOver(steps, stored).filter((entry) => entry.text)].slice(0, MAX_SPEAKER_NOTE_STEPS)
 
 /**
  * The words kept for steps this deck no longer has, for the presenter alone to read (SpeakerNotes.jsx): never a step's notes,
@@ -179,12 +198,12 @@ export function goneNotes(steps, stored) {
 /**
  * A new plan's notes (Present pressed again): the words kept on the deck before, moved with the steps that are still there
  * (notesMoved), then the drafts the agent wrote for the steps that have none; words of a step that is gone stay kept.
- * was, before: the deck before (its steps, its stored notes); steps, drafted: the new plan's.
+ * was, before: the deck before (its steps, its stored notes); steps, drafted: the new plan's; known: as notesMoved takes it.
  */
-export function notesCarried(was, before, steps, drafted) {
+export function notesCarried(was, before, steps, drafted, known = null) {
   const list = Array.isArray(steps) ? steps.slice(0, MAX_SPEAKER_NOTE_STEPS) : []
   if (!kept(before).length) return Array.isArray(drafted) ? drafted : []
-  const moved = notesMoved(was, list, before), own = notesForSteps(list, moved), fresh = notesForSteps(list, drafted)
+  const moved = notesMoved(was, list, before, known), own = notesForSteps(list, moved), fresh = notesForSteps(list, drafted)
   // (a step whose words a board hides just now has an entry without words: it is theirs, never a draft's)
   const hiddenNow = hiddenNotes(list, moved)
   return withLeftOver(keepNotes(list, own.map((text, i) => text || (hiddenNow[i] ? '' : fresh[i]))), list, moved)

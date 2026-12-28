@@ -13,7 +13,7 @@ import { missing, openHarness, reads } from './lib/lift-harness.mjs'
 import { liftedStep } from '../web/app/imports/api/common/presentation-lift.mjs'
 import { cameraDeck } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
 import { libraryPlayRow } from '../web/app/imports/ui/components/presentations/libraryPlay.mjs'
-import { captionIds, castOf, exactHeights, slateParts } from '../web/app/imports/ui/components/presentations/liftMoves.mjs'
+import { captionIds, castOf, drawnToScale, exactHeights, slateParts } from '../web/app/imports/ui/components/presentations/liftMoves.mjs'
 import { snapshotDeck } from '../web/app/server/library/snapshot.mjs'
 
 const copy = (value) => JSON.parse(JSON.stringify(value))
@@ -32,6 +32,17 @@ test('which heights are numbers: those of the notes an exact step shows, on ever
   assert.deepEqual([0, 1, 2].map(some.on), [true, true, false], 'the opening step shows them too: turned to 3D later, it does not raise them')
   const all = exactHeights([steps[0], { ...steps[2], lift: { exact: 'deck', off: true } }], boxes)
   assert.deepEqual([all.notes.length, all.on(0), all.on(1)], [4, true, true], 'also while the step that says it is flat')
+})
+
+test('a slate drawn to scale plays its true heights with nobody saying so', () => {
+  const boxes = new Map([['top', { x: 0, y: 0, width: 100, height: 100 }], ['plant', { x: 200, y: 0, width: 40, height: 40 }]])
+  const step = { box: { x: 0, y: 0, width: 300, height: 100 } }, steps = [step, { ...step, lift: {} }, { ...step, lift: { move: 'hold' } }, { ...step, lift: { move: 'stand' } }, { ...step, lift: { move: 'layers' } }, { ...step, lift: { move: 'layers', exact: true } }]
+  const scaled = (space3d) => exactHeights(steps.slice(0, 5), boxes, { scaled: drawnToScale({ options: { space3d } }) })
+  for (const none of [undefined, null, { v: 1 }, { v: 1, unit: 'm' }, { v: 1, mmPerUnit: 0 }]) assert.equal(scaled(none), null, JSON.stringify(none))
+  const all = scaled({ v: 1, unit: 'm', mmPerUnit: 5 })
+  assert.deepEqual(all.notes, ['top', 'plant'], 'none is a dome, on any step')
+  assert.deepEqual([0, 1, 2, 3, 4].map(all.on), [true, true, false, false, false], 'what somebody holds up, stands up or takes apart still moves')
+  assert.equal(exactHeights(steps, boxes, { scaled: true }).on(5), true)
 })
 
 test('light alone says what an exact step is about', () => {
@@ -67,6 +78,8 @@ before(async () => {
   const talks = Object.fromEntries(Object.entries(NEWS_TALKS).map(([name, talk]) => { const deck = played(talk); return [name, { slate: talk.slate, deck, step: deck.steps.findIndex(liftedStep) }] }))
   const [[first, one]] = Object.entries(talks)
   talks.broken = { ...one, deck: { ...cameraDeck(copy(NEWS_TALKS[first].slate), plainRule(NEWS_TALKS[first].viewpoints)) } }
+  // the same without a word about its heights, on a slate somebody gave a real size
+  talks.scaled = { ...talks.broken, slate: { ...one.slate, options: { ...one.slate.options, space3d: { v: 1, unit: 'm', mmPerUnit: 5 } } } }
   harness = await openHarness({ talks })
 }, { timeout: 180000 })
 after(async () => { await harness?.close() })
@@ -190,5 +203,18 @@ test('the same check sees it when the rule is broken: played as any other talk, 
     const found = faults([run.rest], Object.values(NEWS_TALKS)[0].measures)
     t.diagnostic(found.slice(0, 4).join('; '))
     assert.ok(found.length > 5)
+  } finally { await tab.context().close() }
+})
+
+test('on a slate drawn to scale the heights are true ones with nobody saying so', { skip, timeout: 120000 }, async (t) => {
+  if (software()) return t.skip(software())
+  const tab = await harness.page()
+  try {
+    await reads(tab)
+    await instruments(tab)
+    const { step } = await tab.evaluate(() => window.play('scaled'))
+    const run = await tab.evaluate(async (go) => { void window.player.goTo(go); return { there: await window.risen(), rest: window.heights() } }, step)
+    assert.ok(run.there)
+    assert.deepEqual(faults([run.rest], Object.values(NEWS_TALKS)[0].measures), [])
   } finally { await tab.context().close() }
 })

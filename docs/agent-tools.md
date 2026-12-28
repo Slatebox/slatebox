@@ -486,6 +486,7 @@ Decks, live presenting, speaker notes.
 | `presentations.create` | Present | `create_presentation` | `POST /api/v1/presentations` |
 | `presentations.get` | Deck | `get_presentation` | `GET /api/v1/slates/{shareId}/presentation` |
 | `presentations.getSound` | Presentation music and sound |  | `GET /api/v1/slates/{shareId}/presentation/sound` |
+| `presentations.library.getSound` | What a library item plays |  | `GET /api/v1/library/{itemId}/sound` |
 | `presentations.live.end` | End a live presentation | `end_live_presentation` | `POST /api/v1/slates/{shareId}/presentation/live/end` |
 | `presentations.live.get` | Live presentation | `get_live_presentation` | `GET /api/v1/slates/{shareId}/presentation/live` |
 | `presentations.live.move` | Move a live presentation | `move_live_presentation` | `POST /api/v1/slates/{shareId}/presentation/live/move` |

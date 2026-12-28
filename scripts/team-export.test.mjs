@@ -14,6 +14,7 @@ import express from 'express'
 import { memoryCollection as teamCollection, memoryDb } from './team-export-store.mjs'
 import { readArchive, writeArchive } from '../web/app/server/team-export/archive.mjs'
 import { IDENTITY_FIELDS, LIMITS, NOT_IN_A_FILE, OPTION_FLAGS, OPTION_IDENTITY, SLATE_FLAGS, contentHash, matchesContentHash, switchRulesOff } from '../web/app/server/team-export/format.mjs'
+import { asVisitorsPlay, changedSincePublished, keepsForVisitors, publishedNow } from '../web/app/server/methods/published-deck.mjs'
 import { createTeamExporter } from '../web/app/server/team-export/export-core.mjs'
 import { createTeamImporter, isPublicEndpoint } from '../web/app/server/team-export/import-core.mjs'
 import { createTeamTransfer, createTicketStore } from '../web/app/server/team-export/transfer.mjs'
@@ -131,8 +132,8 @@ function seed() {
   return { db, files, A, B, alice, bob, carol, root, aliceFile, carolFile }
 }
 
-function exporterFor(world) {
-  return createTeamExporter({ classCopyMark: world.classCopyMark ?? (async () => ({})), db: world.db, cloudUrl: CLOUD, readFile: async (key) => world.files.get(key) ?? null })
+function exporterFor(world, limits) {
+  return createTeamExporter({ ...(limits && { limits }), classCopyMark: world.classCopyMark ?? (async () => ({})), db: world.db, cloudUrl: CLOUD, readFile: async (key) => world.files.get(key) ?? null })
 }
 
 function importerFor(world, overrides = {}) {
@@ -1641,6 +1642,100 @@ test('the deck a link played is the one it plays after a move, and one published
   const when = Object.fromEntries(world.db.presentations.docs().filter((row) => row.teamImportId === importId).map((row) => [row.name, row.publishedAt]))
   assert.deepEqual(when, { played: new Date('2026-12-22T10:00:00Z'), earlier: new Date('2026-12-21T10:00:00Z'), unknown: undefined, ahead: new Date(NOW), odd: undefined })
   assert.deepEqual(report.leftOut, [])
+})
+
+// What a visitor plays of a stored row: the parts Publish alone changes, and whether its steps' words stand over the stage.
+const playedOf = (row) => { const { viewpoints, deck, style, stepWords } = asVisitorsPlay(row, row.publishedAs); return { viewpoints, deck, style, stepWords } }
+
+test('after a move visitors see what was published, not what was changed since, and whoever presents has the change', async () => {
+  const world = seed(), slateShareId = 'aaaa000001', step = (narrative, more) => ({ nodeIds: ['a'], narrative, duration: 3000, ...more })
+  const photo = `2026/11/22/u_${world.alice}_${'V'.repeat(17)}.png`, was = { version: 5, steps: [{ layout: 'photo', image: { url: `${CLOUD}/${photo}` } }] }
+  world.files.set(photo, Buffer.concat([PNG, Buffer.from('of the published one')]))
+  const row = (_id, more) => ({ _id, slateShareId, userId: world.alice, orgId: world.A, name: _id, isPublished: true, publishedFor: slateShareId, snapshotGeneration: 'g1', viewpoints: [step('As published')], style: { id: 'ink' }, deck: was, ...more })
+  const change = { viewpoints: [step('Changed since'), step('And a new one')], style: { id: 'voyage' }, deck: { version: 5, steps: [{ layout: 'plain' }, { layout: 'plain' }] } }
+  const up = row('changed', { publishedAs: publishedNow('g1') })
+  const rows = [
+    { ...up, ...keepsForVisitors(up, Object.keys(change)), ...change },
+    row('untouched', { publishedAs: publishedNow('g1') }),
+    row('older', {}), // (published before its words stood over the stage)
+    row('left', { publishedAs: { ...publishedNow('g0'), kept: { viewpoints: [step('Of an earlier publishing')] } } }),
+    { ...row('taken down', change), isPublished: false, publishedAs: { ...publishedNow('g1'), kept: { viewpoints: [step('Not out any more')] } } },
+  ]
+  for (const one of rows) world.db.presentations.rows.set(one._id, one)
+  const { bytes } = await exportBytes(world, world.A)
+  const importer = importerFor(world), { importId, report } = await importer.importArchive(readArchive(from(bytes)), { actorUserId: world.root })
+  await importer.confirm(importId)
+  const here = (name) => world.db.presentations.docs().find((one) => one.teamImportId === importId && one.name === name), there = (name) => rows.find((one) => one.name === name)
+  const moved = here('changed'), pictures = playedOf(moved).deck.steps.map(({ image }) => image.url)
+  assert.notEqual(pictures[0], `${CLOUD}/${photo}`)
+  assert.deepEqual(world.files.get(pictures[0].slice(CLOUD.length + 1)), world.files.get(photo), 'the picture only the published one shows came along')
+  assert.deepEqual({ ...playedOf(moved), deck: was }, playedOf(there('changed')), 'what visitors saw')
+  assert.deepEqual([moved.viewpoints, moved.style, moved.deck], [change.viewpoints, change.style, change.deck], 'and what waits for Publish')
+  assert.equal(changedSincePublished(moved), true, 'Present offers to publish it')
+  for (const name of ['untouched', 'older', 'left']) assert.deepEqual({ ...playedOf(here(name)), deck: was }, { ...playedOf(there(name)), deck: was }, name)
+  assert.deepEqual(['untouched', 'older', 'left', 'taken down'].map((name) => here(name).publishedAs?.kept), [undefined, undefined, undefined, undefined])
+  assert.equal(here('taken down').publishedAs, undefined)
+  // the first change here keeps for visitors what they play here
+  const own = here('untouched'), kept = keepsForVisitors(own, ['viewpoints'])
+  assert.deepEqual(playedOf({ ...own, ...kept, viewpoints: change.viewpoints }), playedOf(own))
+  assert.deepEqual(report.leftOut.filter(({ name }) => name.startsWith('presentations.')), [])
+})
+
+test('a presentation too large for a file with both goes as two, and a change nobody published is never seen by visitors', async () => {
+  const slateShareId = 'aaaa000001', long = (letter, n = 1200) => ({ nodeIds: ['a'], narrative: letter.repeat(n), duration: 3000 })
+  // published: what its visitors play; changed: as it stands now
+  const move = async ({ published, changed, docBytes = 2000, more = {} }) => {
+    const world = seed(), up = { _id: 'big', slateShareId, userId: world.alice, orgId: world.A, name: 'Review', version: 3, isPublished: true, isPublic: true, publishedFor: slateShareId, snapshotGeneration: 'g1', viewpoints: [published], publishedAs: publishedNow('g1') }
+    world.db.presentations.rows.clear()
+    for (const row of [{ ...up, ...keepsForVisitors(up, ['viewpoints']), viewpoints: [changed], ...more }, { ...up, _id: 'later', name: 'Later', version: 7, isPublished: false, publishedAs: undefined, viewpoints: [] }]) world.db.presentations.rows.set(row._id, row)
+    const records = [], skipped = []
+    for await (const one of exporterFor(world, { ...LIMITS, docBytes }).records(world.A, { skipped })) records.push(structuredClone(one))
+    const importer = importerFor(world), { importId, report } = await importer.importArchive(readArchive(from(await craft(records, { head: { createdAt: 'now', source: { instance: APP } } }))), { actorUserId: world.root })
+    await importer.confirm(importId)
+    const rows = world.db.presentations.docs().filter((row) => row.teamImportId === importId && row.name !== 'Later').sort((a, b) => a.version - b.version)
+    for (const row of rows) if (row.isPublished) assert.equal(row.publishedAs?.words, true, 'published, and marked so')
+    return { rows, seen: rows.filter((row) => row.isPublished).map((row) => playedOf(row).viewpoints), named: report.skipped.filter(({ section }) => section === 'presentations').map(({ name, reason }) => [name, reason]), told: report.warnings, skipped, owner: new Set(rows.map((row) => row.userId)).size, left: report.leftOut.filter(({ name }) => name.startsWith('presentations.')) }
+  }
+  const was = long('v'), now = long('n'), told = ['What was changed since in a published presentation is a presentation of its own here, which visitors don\'t see: "Review (latest changes)".']
+
+  const fits = await move({ published: was, changed: now, docBytes: LIMITS.docBytes })
+  assert.deepEqual([fits.rows.length, fits.seen, fits.rows[0].viewpoints, fits.told, fits.named], [1, [[was]], [now], undefined, []])
+
+  const two = await move({ published: was, changed: now })
+  assert.deepEqual(two.rows.map(({ name, version, isPublished, isPublic, viewpoints }) => ({ name, version, isPublished, isPublic, viewpoints })), [
+    { name: 'Review', version: 3, isPublished: true, isPublic: true, viewpoints: [was] },
+    { name: 'Review (latest changes)', version: 8, isPublished: false, isPublic: false, viewpoints: [now] },
+  ])
+  assert.deepEqual([two.seen, two.told, two.named, two.owner, two.left], [[[was]], told, [], 1, []])
+  assert.deepEqual(['publishedFor', 'publishedAs', 'changesOf'].filter((key) => key in two.rows[1]), [])
+
+  const changedTooLarge = await move({ published: was, changed: long('n', 3000) })
+  assert.deepEqual([changedTooLarge.rows.map(({ name }) => name), changedTooLarge.seen, changedTooLarge.named, changedTooLarge.told], [['Review'], [[was]], [['Review (latest changes)', 'left_out_by_export:too_large']], undefined])
+  const publishedTooLarge = await move({ published: long('v', 3000), changed: now })
+  assert.deepEqual([publishedTooLarge.rows.map(({ name, isPublished }) => [name, isPublished]), publishedTooLarge.seen, publishedTooLarge.named, publishedTooLarge.told], [[['Review (latest changes)', false]], [], [['Review', 'left_out_by_export:too_large']], told])
+
+  const never = await move({ published: was, changed: now, more: { isPublished: false } })
+  assert.deepEqual([never.rows.map(({ name, isPublished, viewpoints, publishedAs }) => [name, isPublished, viewpoints, publishedAs]), never.told, never.named], [[['Review', false, [now], undefined]], undefined, []])
+})
+
+test('a file that says nothing of what visitors play brings the presentation as it is, and one that says it wrongly is read as any field is', async () => {
+  const world = seed(), viewpoints = [{ nodeIds: ['a'], narrative: 'Now', duration: 3000 }]
+  const deck = (_id, more) => ({ t: 'doc', s: 'presentations', d: { _id, slateShareId: 'c0c0c0c0c1', name: _id, viewpoints, isPublished: true, publishedFor: 'c0c0c0c0c1', ...more } })
+  const bytes = await craft([
+    { t: 'doc', s: 'team', d: { _id: 'team-in', name: 'Moving' } },
+    { t: 'doc', s: 'index', d: { slates: [{ id: 'one', shareId: 'c0c0c0c0c1' }] } },
+    { t: 'doc', s: 'slates', d: { _id: 'one', shareId: 'c0c0c0c0c1', options: { name: 'One' }, nodes: [] } },
+    deck('earlier file'),
+    deck('odd', { publishedAs: 'kept' }),
+    deck('no steps', { publishedAs: { words: true, kept: { viewpoints: 'none', name: 'x' } } }),
+    deck('more than it may', { publishedAs: { generation: 'g', words: 1, other: 1, kept: { viewpoints: [{ nodeIds: ['a'], narrative: 'Before' }], userId: 'someone', publishedFor: 'elsewhere', slateJSON: '{}' } } }),
+  ])
+  const { importId } = await importerFor(world).importArchive(readArchive(from(bytes)), { actorUserId: world.root })
+  const as = Object.fromEntries(world.db.presentations.docs().filter((row) => row.teamImportId === importId).map((row) => [row.name, row.publishedAs]))
+  assert.deepEqual(as, {
+    'earlier file': undefined, odd: undefined, 'no steps': { generation: null, words: true },
+    'more than it may': { generation: null, words: false, kept: { viewpoints: [{ nodeIds: ['a'], narrative: 'Before' }] } },
+  })
 })
 
 test('an archive that says more than it may: the slate, its version, its library draft, comment and deck take only the listed fields, counted', async () => {

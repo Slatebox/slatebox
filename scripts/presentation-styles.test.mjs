@@ -6,14 +6,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  classifySlate, cleanCaption, composeDeck, deckFor, frameBox, LAYOUTS, localDirection, normalizeDirection,
+  classifySlate, cleanCaption, composeDeck, deckFor, frameBox, headingOf, LAYOUTS, localDirection, normalizeDirection,
   numberOnSlate, pickStyle, quoteOnSlate, remixDirection, repeatsNote, safeImageUrl, showsOn, slateGraph, SURPRISES,
 } from '../web/app/imports/ui/components/presentations/presentationCompose.mjs'
 import { chevron, insetBox, slant, textInsetFor } from '../web/app/imports/ui/components/presentations/presentationPaths.mjs'
+import { layoutOfNodes } from '../web/app/imports/api/common/slate-layout-core.mjs'
 import { STYLE_IDS, STYLES, cleanStyleRef, resolveStyle } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
 import { isArt } from '../web/app/imports/ui/components/presentations/presentationArt.mjs'
 import { needsPlan, PLAN_VERSION } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
 
+import { wearStyle } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
+import { litOnScreen } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
 import { whatIsSlatebox } from './presentation-fixtures.mjs'
 
 const NAME = 'What is Slatebox'
@@ -238,25 +241,161 @@ test('flow and cluster slates compose too', () => {
 
 // ─── review: templated captions, honest quotes, frames on every screen, safe directions ─────────
 
-const captionsOf = (deck) => deck.steps.map((step) => step.narrative).filter(Boolean)
+// Lead's order (2026-12-24): a style dresses words, it never adds any. "2 reasons. This slate. Go." and "Measured: 7 for
+// X." stood in talks nobody had written them for.
+const drawnWords = (deck) => [...deck.stageNotes.flatMap((n) => [n.options?.text ?? n.text]), ...deck.steps.flatMap((step) => [step.kicker, step.narrative])].filter((text) => String(text || '').trim())
+const plainOf = (text) => String(text).toLowerCase().replace(/[’‘]/g, "'").match(/[\p{L}\p{N}$€£%']+/gu) || []
+const NOTES = {
+  'eight short notes': ['Launch plan', 'Write the landing page text', 'Film a short demo video', 'Ask ten customers to try it', 'Fix the sign up form', 'Set the price for teams', 'Send the first newsletter', 'Look at the numbers weekly'],
+  'German, with a number': ['Umzug im Mai', 'Drei Angebote einholen, bis zum 12. April', 'Kartons bestellen', 'Strom und Wasser ummelden', 'Schl\u00fcssel \u00fcbergeben', 'Budget: 2.400 \u20ac f\u00fcr den Transport'],
+  'long and free': ['Our free plan', `Everything in the free plan stays free, whoever signs up and however many slates they draw over the ${'many '.repeat(8)}years`, `One long note without any stop at all that ${'goes on and on '.repeat(8)}until it ends`, 'No card needed'],
+}
+const NAMES = { 'eight short notes': 'Spring launch', 'German, with a number': 'Unser Umzug', 'long and free': '' }
+const written = (texts, across = 3) => ({ nodes: texts.map((text, i) => ({ options: { id: `n${i}`, xPos: (i % across) * 320, yPos: Math.floor(i / across) * 200, width: 260, height: 110, text }, relationships: { associations: [] } })) })
 
-test('two styles on the same slate share at most half their captions, and every local caption names the slate', () => {
-  const slateWords = new Set(slateGraph(whatIsSlatebox()).list.flatMap((note) => note.text.toLowerCase().match(/[a-z0-9$]+/g) || []))
-  const decks = Object.fromEntries(STYLE_IDS.map((style) => [style, deckFor(whatIsSlatebox(), { name: NAME, style }).deck]))
-  for (const a of STYLE_IDS) {
-    for (const b of STYLE_IDS) {
-      if (a >= b) continue
-      const ca = new Set(captionsOf(decks[a]))
-      const cb = new Set(captionsOf(decks[b]))
-      const shared = [...ca].filter((c) => cb.has(c))
-      assert.ok(shared.length <= Math.min(ca.size, cb.size) / 2, `${a} and ${b} share ${shared.join(' | ')}`)
+test('a style adds no words: all a talk says stands on the slate, in every style, also in the gaps an agent left', () => {
+  for (const [which, texts] of Object.entries(NOTES)) for (const across of [2, 4]) {
+    const { layout } = layoutOfNodes(written(texts, across).nodes), name = NAMES[which], ids = texts.map((_, i) => `n${i}`)
+    const sources = [...texts, name, 'Open the slate', 'My own words, by an agent'], said = new Set(sources.flatMap(plainOf))
+    const run = (text) => ` ${plainOf(text).join(' ')} `, runs = sources.map(run)
+    for (const style of STYLE_IDS) for (const bake of [false, true]) {
+      const agent = { style, steps: [{ layout: 'dive', nodeIds: ids.slice(0, 3), detail: { label: '1' , fine: texts[0] } }, { layout: 'group', nodeIds: ids.slice(1), caption: 'My own words, by an agent' }, { layout: 'trace', nodeIds: ids.slice(2, 4) }] }
+      for (const [by, direction] of [['no agent', localDirection(layout, { name, style })], ['gaps', normalizeDirection(agent, layout, { name })]]) {
+        const deck = composeDeck(layout, direction, { bake })
+        // (not a blind test: the talk does say the slate's words)
+        assert.ok(deck.steps.length > 3 && drawnWords(deck).filter((text) => plainOf(text).length).length > 2, `${style}, ${which}, ${by}`)
+        for (const text of drawnWords(deck)) {
+          const added = plainOf(text).filter((word) => !said.has(word) && !(by === 'gaps' && word === '1'))
+          assert.deepEqual(added, [], `${style}, ${which}, ${by}${bake ? ', on the slate' : ''}: "${text}"`)
+          // and in the order they stand there: no line is put together from the words of several notes (" \u00b7 " sets whole ones side by side)
+          for (const part of text.split(' \u00b7 ')) assert.ok(runs.some((words) => words.includes(run(part))) || (by === 'gaps' && part === '1') || !plainOf(part).length, `${style}, ${which}, ${by}: "${part}" is no line of the slate`)
+          assert.ok(!text.includes('\u2026'), `${style}, ${which}, ${by}: "${text}" is cut short`)
+        }
+        if (by === 'gaps') assert.ok(deck.steps.some((step) => step.narrative === 'My own words, by an agent'), `${style}: an agent's words stay`)
+      }
     }
-    // Middle captions are written from the slate's words (its root, its notes), never a fixed line.
-    for (const step of decks[a].steps) {
-      if (!step.narrative || ['title', 'cover', 'finale'].includes(step.layout)) continue
-      const said = step.narrative.toLowerCase().match(/[a-z0-9$]+/g) || []
-      assert.ok(said.some((word) => word.length > 2 && slateWords.has(word)) || /\d/.test(step.narrative), `${a}: "${step.narrative}" says nothing about the slate`)
+  }
+})
+
+test('where a style shows a picture or a close look, the slate\'s own words stand there, large enough to read', () => {
+  const { layout } = layoutOfNodes(written(NOTES['eight short notes'], 2).nodes), ids = NOTES['eight short notes'].map((_, i) => `n${i}`)
+  const heading = new Set(NOTES['eight short notes'])
+  for (const style of STYLE_IDS) for (const bake of [false, true]) {
+    const deck = composeDeck(layout, normalizeDirection({ style, steps: [
+      { layout: 'dive', nodeIds: ids.slice(0, 4), detail: { label: '★', fine: 'Write the landing page text · Film a short demo video' } },
+      { layout: 'sweep', nodeIds: ids },
+      { layout: 'quote', nodeIds: ids.slice(6), quote: 'Look at the numbers weekly' },
+    ] }, layout, { name: 'Spring launch' }), { bake }), at = `${style}${bake ? ', on the slate' : ''}`
+    const notes = new Map(deck.stageNotes.map((note) => [note.id, note]))
+    const sweep = deck.steps.find((step) => step.layout === 'sweep'), shown = sweep.lit.map((id) => notes.get(id)).filter(Boolean)
+    const pictures = shown.filter((note) => note.kind === 'image'), labels = shown.filter((note) => note.kind === 'label')
+    assert.ok(pictures.length > 0 && labels.length === pictures.length && labels.every((note) => heading.has(note.text)), `${at}: every picture has its group's heading`)
+    assert.ok(!deck.stageNotes.some((note) => note.kind === 'attribution'), `${at}: no quote is put into another note's mouth`)
+    const deep = deck.steps.find((step) => step.deep), framed = deep.camera.frame.map((id) => notes.get(id))
+    const left = Math.min(...framed.map((n) => n.x)), top = Math.min(...framed.map((n) => n.y))
+    const wide = Math.max(...framed.map((n) => n.x + n.w)) - left, high = Math.max(...framed.map((n) => n.y + n.h)) - top
+    const px = framed.find((note) => note.kind === 'fine-print').fontSize * deep.camera.fill * Math.min(1440 / wide, 766 / high)
+    assert.ok(px >= 20, `${at}: the close look's words are ${px.toFixed(1)} px`)
+  }
+})
+
+test('a close look is whole on a phone, its symbol lit with its words', () => {
+  const slate = { options: { id: 's', name: 'Spring launch' }, ...written(NOTES['eight short notes'], 2) }, ids = slate.nodes.map(({ options }) => options.id)
+  for (const style of STYLE_IDS) {
+    const direction = { style, steps: [{ layout: 'group', nodeIds: ids.slice(4) }, { layout: 'dive', nodeIds: ids.slice(0, 4), detail: { label: '★', fine: 'Write the landing page text · Film a short demo video · Ask ten customers to try it' } }] }
+    const worn = wearStyle(slate, { id: style }, { name: 'Spring launch', direction }), deep = worn.deck.steps.find((step) => step.deep)
+    const boxes = new Map(worn.slate.nodes.map(({ options: o }) => [o.id, { x: o.xPos, y: o.yPos, width: o.width, height: o.height }]))
+    assert.equal(deep.lit.length, 2, style)
+    assert.deepEqual(litOnScreen(deep, { w: 390, h: 844 }, boxes).lit, deep.lit, `${style}: symbol and words`)
+  }
+})
+
+test('a picture stands under its own group\'s heading only: none for a group that shows no words, none beside a caption', () => {
+  const texts = NOTES['eight short notes'], ids = texts.map((_, i) => `n${i}`)
+  const shownOn = (list, { style, caption = '', bake }) => {
+    const { layout } = layoutOfNodes(written(list, 2).nodes)
+    const deck = composeDeck(layout, normalizeDirection({ style, steps: [{ layout: 'group', nodeIds: ids.slice(0, 2) }, { layout: 'sweep', nodeIds: ids, caption }] }, layout, { name: 'Spring launch' }), { bake })
+    const step = deck.steps.find((one) => one.layout === 'sweep'), notes = deck.stageNotes.filter((note) => step.lit.includes(note.id))
+    return { pictures: notes.filter((note) => note.kind === 'image').length, labels: notes.filter((note) => note.kind === 'label').map((note) => note.text) }
+  }
+  for (const style of STYLE_IDS) for (const bake of [false, true]) {
+    const at = `${style}${bake ? ', on the slate' : ''}`, all = shownOn(texts, { style, bake })
+    assert.ok(all.pictures >= 2 && all.labels.length === all.pictures, at)
+    // (a note a board hides comes with its place and no words)
+    const hidden = shownOn(texts.map((text) => (text === all.labels[1] ? '' : text)), { style, bake })
+    assert.deepEqual(hidden, { pictures: all.pictures, labels: all.labels.filter((_, k) => k !== 1) }, `${at}: a hidden heading`)
+    const none = shownOn(texts.map((text) => `${text} ${'and so it goes on without a stop '.repeat(3)}`), { style, bake })
+    assert.deepEqual(none, { pictures: all.pictures, labels: [] }, `${at}: no headings`)
+    // (a polaroid carries its heading on its own card)
+    if (!STYLES[style].polaroid) assert.deepEqual(shownOn(texts, { style, bake, caption: 'Two halves of one plan' }), { pictures: all.pictures, labels: [] }, `${at}: a caption somebody wrote`)
+  }
+})
+
+test('a heading is a note\'s own words: whole up to 80 letters, then its first clause, never a cut form', () => {
+  assert.equal(headingOf('Launch plan'), 'Launch plan')
+  assert.equal(headingOf(`${'a'.repeat(39)} ${'b'.repeat(40)}`).length, 80)
+  assert.equal(headingOf(`Ask ten customers, then change what they stumble over ${'and ask again '.repeat(5)}`), 'Ask ten customers')
+  assert.equal(headingOf(`Spend at most 2.400 euros on the van: ${'the rest is for boxes and tape '.repeat(3)}`), 'Spend at most 2.400 euros on the van')
+  // a break after a word or two leaves no heading: the next one does, or there is none
+  assert.equal(headingOf('Dr. Lee wants the plan by Friday, because the hall is only free for one evening in the whole of May'), 'Dr. Lee wants the plan by Friday')
+  assert.equal(headingOf('In May, we open the second shop: the first one is too small for the bread and for the people who come'), 'In May, we open the second shop')
+  assert.equal(headingOf(`Dr. Lee ${'wants the plan '.repeat(8)}`), '')
+  assert.equal(headingOf('word '.repeat(30)), '')
+})
+
+test('a heading is cut where a sentence or a clause ends: never after an abbreviation or an initial, never inside a number or an address', () => {
+  const rest = `and ${'so on and on '.repeat(7)}`
+  for (const [line, heading] of [
+    ['We met Dr. Lee and agreed the plan for the spring launch, with the price for teams set by Friday', 'We met Dr. Lee and agreed the plan for the spring launch'],
+    [`Call Mr. and Mrs. Lee about the hall: ${rest}`, 'Call Mr. and Mrs. Lee about the hall'],
+    [`Please ask J. Smith for the keys, ${rest}`, 'Please ask J. Smith for the keys'],
+    [`Ship to the U.S. office first; ${rest}`, 'Ship to the U.S. office first'],
+    [`Bring warm things, e.g. a hat: ${rest}`, 'Bring warm things'],
+    [`We need tools (e.g. a saw) for this: ${rest}`, 'We need tools (e.g. a saw) for this'],
+    [`Alle Kisten bis zum 3. April packen, ${rest}`, 'Alle Kisten bis zum 3. April packen'],
+    [`Wir brauchen z. B. einen Wagen: ${rest}`, 'Wir brauchen z. B. einen Wagen'],
+    [`Growth is 3.5 or 12.5 percent a year. ${rest}`, 'Growth is 3.5 or 12.5 percent a year'],
+    [`We open on May 5, 2027 in the old hall: ${rest}`, 'We open on May 5, 2027 in the old hall'],
+    [`Read slatebox.com and write to a@b.co today: ${rest}`, 'Read slatebox.com and write to a@b.co today'],
+    [`Send it to 5123 W. 98th St. in Bloomington, ${rest}`, 'Send it to 5123 W. 98th St. in Bloomington'],
+    // three words, or twelve letters; one long word before a comma only opens a sentence
+    [`Fundraising: ${rest}`, 'Fundraising'], [`Unsubscribed users, ${rest}`, 'Unsubscribed users'],
+    [`Unfortunately, ${rest}`, ''], [`In May, ${rest}`, ''], [`Dr. Lee ${rest}`, ''], [`We met Dr. ${rest}`, ''],
+  ]) { assert.ok(line.length > 80, line); assert.equal(headingOf(line), heading, line) }
+})
+
+test('a photo card: its group\'s heading beside a caption, said once; no heading, no empty strip', () => {
+  const texts = NOTES['eight short notes'], ids = texts.map((_, i) => `n${i}`)
+  for (const bake of [false, true]) {
+    const cards = (list, caption = '', byHand = null) => {
+      const { layout } = layoutOfNodes(written(list, 2).nodes)
+      const direction = normalizeDirection({ style: 'sketch', steps: [{ layout: 'group', nodeIds: ids.slice(0, 2) }, { layout: 'sweep', nodeIds: ids, caption }] }, layout, { name: 'Spring launch' })
+      const deck = composeDeck(layout, byHand ? { ...direction, steps: direction.steps.map((one) => (one.layout === 'sweep' ? { ...one, caption: byHand } : one)) } : direction, { bake })
+      const step = deck.steps.find((one) => one.layout === 'sweep'), notes = deck.stageNotes.filter((note) => step.lit.includes(note.id)), of = (kind) => notes.filter((note) => note.kind === kind)
+      return of('polaroid').map((card, k) => {
+        const image = of('image')[k], label = of('label').find((one) => one.x > card.x && one.x < card.x + card.w && one.y > card.y && one.y < card.y + card.h)
+        return { label: label?.text ?? '', below: Math.round(((card.y + card.h - image.y - image.h) / (image.x - card.x)) * 10) / 10 }
+      })
     }
+    const all = cards(texts), heads = all.map((one) => one.label)
+    assert.ok(all.length >= 2 && heads.every((text) => texts.includes(text)) && all.every((one) => one.below > 3), JSON.stringify(all))
+    assert.deepEqual(cards(texts, 'Two halves of one plan').map((one) => one.label), heads, 'beside a caption somebody wrote')
+    // an agent's caption that only says a note again is left out before the talk is made: the heading says it
+    assert.deepEqual(cards(texts, heads[1]).map((one) => one.label), heads)
+    const once = cards(texts, '', `${heads[1].toUpperCase()}.`)
+    assert.deepEqual(once.map((one) => one.label), heads.map((text, k) => (k === 1 ? '' : text)), 'the caption says it already')
+    // (a note a board hides comes with its place and no words)
+    const hidden = cards(texts.map((text) => (text === heads[1] ? '' : text)))
+    for (const [k, card] of [[1, hidden[1]], [1, once[1]]]) assert.deepEqual(card, { label: '', below: 1 }, `card ${k}: the same white edge all around`)
+    assert.ok(hidden[0].label === heads[0] && hidden[0].below > 3)
+  }
+})
+
+test('no style turns a person\'s words into capitals', () => {
+  for (const style of STYLE_IDS) {
+    const { deck } = deckFor(whatIsSlatebox(), { name: NAME, style, direction: { style, steps: [{ layout: 'dive', nodeIds: ['b1', 'l1'], caption: 'Open by default, yours to run' }] } })
+    assert.ok(deck.steps.some((step) => step.narrative === 'Open by default, yours to run'), style)
+    assert.equal(STYLES[style].chrome.captionCase, 'none', style)
   }
 })
 
@@ -268,8 +407,8 @@ test('the beat structure differs by style, and a switch remixes the layouts but 
   assert.equal(remixed.style.id, 'editorial')
   assert.deepEqual(remixed.steps.map((step) => step.nodeIds), direction.steps.map((step) => step.nodeIds))
   assert.notDeepEqual(remixed.steps.map((step) => step.layout), direction.steps.map((step) => step.layout))
-  // Slatebox's own captions are said again in the new voice; the AI's words stay.
-  assert.notDeepEqual(remixed.steps.map((step) => step.caption), direction.steps.map((step) => step.caption))
+  // Slatebox writes no captions of its own; an agent's words stay.
+  assert.deepEqual([...remixed.steps, ...direction.steps].map((step) => step.caption).filter(Boolean), [])
   const ai = normalizeDirection({ style: 'voyage', steps: [{ layout: 'dive', nodeIds: ['b1', 'l1', 'l2'], caption: 'Open by default, yours to run' }] }, whatIsSlatebox(), { name: NAME })
   const aiRemixed = remixDirection(ai, whatIsSlatebox(), 'stage', { name: NAME })
   assert.equal(aiRemixed.steps.find((step) => step.layout !== 'overview' && step.nodeIds.includes('b1')).caption, 'Open by default, yours to run')

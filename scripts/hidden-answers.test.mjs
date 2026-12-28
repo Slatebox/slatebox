@@ -481,9 +481,9 @@ test('a talk plays without it and shows it once it is answered, with nothing els
 
 test('a talk opened before its board is drawn, or while a note is hidden again, says nothing of that note', { timeout: 60000 }, async (t) => {
   const seen = await (await page(t)).evaluate(async () => {
-    const [{ Slate }, { hideInFiles, hiddenSettled, onHiddenChange, unseenUntilDrawn }, { stageCopy }, { default: prepareSlateSurface, retakeStage }, { pushInDeckRecord }, { default: buildFallbackPresentation }, { composeDeck }] = await Promise.all([import('slateboxjs'),
+    const [{ Slate }, { hideInFiles, hiddenSettled, onHiddenChange, unseenUntilDrawn }, { stageCopy }, { default: prepareSlateSurface, retakeStage }, { pushInDeckRecord }, { default: buildFallbackPresentation }, { composeDeck, localDirection }, { STYLE_IDS }] = await Promise.all([import('slateboxjs'),
       import('/app/imports/ui/common/hiddenNotes.mjs'), import('/app/imports/ui/components/presentations/stageCopy.mjs'), import('/app/imports/ui/components/presentations/prepareSlateSurface.js'),
-      import('/app/imports/ui/components/presentations/presentationPushIns.mjs'), import('/app/imports/ui/components/presentations/buildFallbackPresentation.mjs'), import('/app/imports/ui/components/presentations/presentationCompose.mjs')])
+      import('/app/imports/ui/components/presentations/presentationPushIns.mjs'), import('/app/imports/ui/components/presentations/buildFallbackPresentation.mjs'), import('/app/imports/ui/components/presentations/presentationCompose.mjs'), import('/app/imports/ui/components/presentations/presentationStyles.mjs')])
     const note = (id, text, x, y) => ({ options: { id, text, xPos: x, yPos: y, width: 200, height: 80 }, relationships: { associations: [] } })
     const slate = new Slate(document.getElementById('slate'), {})
     await slate.loadJSON(JSON.stringify({ options: {}, nodes: [note('intro', 'Your turn', 0, 0), note('two', 'Second', 300, 0), note('three', 'Third', 600, 0), note('answer', 'Forty-two, said the machine at last', 300, 700)] }))
@@ -502,9 +502,20 @@ test('a talk opened before its board is drawn, or while a note is hidden again, 
     const out = { early: told(), places: JSON.stringify(stage.presentationData).includes('"answer"') }
     unseenUntilDrawn([], slate)
     await open()
+    // a talk nobody wrote words for has no captions: somebody writes one about the answer
+    const about = stage.viewpoints.findLastIndex(({ nodeIds, layout }) => nodeIds.includes('answer') && !['title', 'overview', 'finale'].includes(layout))
+    stage.viewpoints = stage.viewpoints.map((step, k) => (k === about ? { ...step, narrative: 'What it says is forty-two' } : step))
     out.shown = told()
     const steps = stage.viewpoints.length, others = JSON.stringify(stage.deckLook).includes('Your turn')
-    const stop = onHiddenChange(slate, () => retakeStage(slate, (change) => { const { plain, ...rest } = stage; stage = { ...change(rest), plain } }, { onRaw: (svg) => { raw = svg } }))
+    // the lines Slatebox takes from the notes by itself: a plain talk's, and each style's headings
+    const says = (value) => /forty-two/i.test(JSON.stringify(withoutMarks(value)))
+    const looks = STYLE_IDS.map((style) => ({ style: { id: style }, direction: localDirection(stage.presentationData, { name: 'Talk', style }) })), bare = stage.plain
+    out.taken = { plain: says(bare), styles: looks.filter(says).length }
+    const stop = onHiddenChange(slate, () => retakeStage(slate, (change) => {
+      const { plain, ...rest } = stage, now = change(rest)
+      if (now.presentationData !== rest.presentationData) out.untold = { plain: says(change({ ...rest, viewpoints: bare }).viewpoints), styles: looks.filter((deckLook) => says(change({ ...rest, deckLook }).deckLook)).length }
+      stage = { ...now, plain }
+    }, { onRaw: (svg) => { raw = svg } }))
     const undo = hideInFiles(slate, 'main', () => ['answer'])
     hiddenSettled(slate)
     await new Promise((resolve) => setTimeout(resolve, 600))
@@ -516,8 +527,11 @@ test('a talk opened before its board is drawn, or while a note is hidden again, 
     return out
   })
   const all = ['deckLook', 'plain', 'presentationData', 'raw', 'slateJSON', 'slateSVG', 'viewpoints']
+  const { taken, untold, ...rest } = seen
+  assert.ok(taken.plain && taken.styles >= 4, `the note's words are a line of its own in these talks: ${JSON.stringify(taken)}`)
+  assert.deepEqual(untold, { plain: false, styles: 0 }, 'a line Slatebox took from the note goes with it, in every style')
   // ("plain" is the test's own copy, never taken again: it shows the steps did have the words)
-  assert.deepEqual(seen, { early: [], places: true, shown: all, after: ['plain'], kept: [true, true], composed: false, marked: [true, true] })
+  assert.deepEqual(rest, { early: [], places: true, shown: all, after: ['plain'], kept: [true, true], composed: false, marked: [true, true] })
 })
 
 test('a board that goes while its slate is still on the page gives nothing away; one that is off the slate gives its notes back', { timeout: 60000 }, async (t) => {

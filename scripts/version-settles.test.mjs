@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
-import { act, automatic, button, closeAll, layout, nodes, options, present, press, settle, until } from './lib/presenter-page.mjs'
+import { act, automatic, button, publishButton, closeAll, layout, nodes, options, present, press, settle, until } from './lib/presenter-page.mjs'
 
 await import('../web/app/server/methods/presentations.js')
 const { db } = meteor, LIST = 'presentations.forPlayer', ana = { userId: 'ana' }
@@ -34,8 +34,9 @@ beforeEach(async () => {
   await db.slates.insertMany([{ _id: 's1', shareId: 'abc123', userId: 'ana', options: { id: 's1', ...options }, nodes }])
 })
 const tool = async (words) => {
-  if (!button(words) && button('More presenter options')) await press(button('More presenter options'))
-  return until(() => button(words), words)
+  const it = () => (typeof words === 'function' ? words() : button(words))
+  if (!it() && button('More presenter options')) await press(button('More presenter options'))
+  return until(it, 'the tool')
 }
 const shown = () => document.body.textContent.match(/Version (\d+) of (\d+)/)?.slice(1).map(Number)
 /** Waits, and then nothing more may be asked for. → how many times the list was read */
@@ -49,9 +50,9 @@ test('a version made while the list is still being read is the one that shows, a
   // turns, some fifty times a second
   const count = await settled()
   assert.ok(count <= 6, `read ${count} times`)
-  await tool('Publish presentation')
+  await tool(publishButton)
   assert.deepEqual(shown(), [2, 2])
-  await press(button('Publish presentation'))
+  await press(publishButton())
   await until(() => published().length, 'it is published')
   await settled()
   assert.deepEqual([published(), shown()], [['v2'], [2, 2]])
@@ -65,7 +66,7 @@ test('answers that come in the wrong order: the later question is the one that c
   analyze = async () => { await later(12); await db.slatePresentations.insertMany([row(2)]); return { ...rows()[1], presentationId: 'v2' } }
   const talk = await present()
   await settled()
-  await tool('Publish presentation')
+  await tool(publishButton)
   assert.deepEqual(shown(), [2, 2])
   await talk.close()
 })
@@ -81,7 +82,7 @@ test('a late answer that comes before the page has drawn the new version counts 
   // (nothing is drawn inside one act: the plan is in, and right after it what was asked before there was one)
   await act(async () => { plan(); await later(20); held = null; answer(); await later(20) })
   await settled()
-  await tool('Publish presentation')
+  await tool(publishButton)
   assert.deepEqual(shown(), [2, 2])
   await talk.close()
 })
@@ -90,7 +91,7 @@ test('a version somebody picks stays picked, also right after publishing another
   await db.slatePresentations.insertMany([row(1), row(2)])
   const talk = await present()
   await settled()
-  await press(await tool('Publish presentation'))
+  await press(await tool(publishButton))
   await until(() => published().length, 'it is published')
   // (the list is being read for the message about it; the answers for version 2 are still on their way)
   answers = [60]
@@ -102,9 +103,9 @@ test('a version somebody picks stays picked, also right after publishing another
   await until(() => shown()?.[0] === 1, 'version 1 shows')
   const count = await settled() - before
   assert.ok(count <= 5, `read ${count} times more`)
-  if (!button('Publish presentation')) await tool('Publish presentation')
+  if (!publishButton()) await tool(publishButton)
   assert.deepEqual(shown(), [1, 2])
-  await press(button('Publish presentation'))
+  await press(publishButton())
   await until(() => published().includes('v1'), 'version 1 is published')
   await settled()
   assert.deepEqual([published(), shown()], [['v1'], [1, 2]])
@@ -116,9 +117,9 @@ test('two people on one slate: each has the versions of their own, whatever the 
   const talk = await present()
   await db.slatePresentations.insertMany([row(2, { _id: 'b2', userId: 'ben' }), row(3, { _id: 'b3', userId: 'ben' })])
   assert.ok(await settled() <= 6)
-  await tool('Publish presentation')
+  await tool(publishButton)
   assert.deepEqual(shown(), [1, 1])
-  await press(button('Publish presentation'))
+  await press(publishButton())
   await until(() => published().length, 'it is published')
   await settled()
   assert.deepEqual(published(), ['v1'])
@@ -130,7 +131,7 @@ test('someone who only looks: the published one is read once, and never the list
   const talk = await present({ canAuthor: false })
   const count = await settled()
   assert.ok(count <= 1, `read ${count} times`)
-  assert.equal(button('Publish presentation'), undefined)
+  assert.equal(publishButton(), undefined)
   await talk.close()
 })
 

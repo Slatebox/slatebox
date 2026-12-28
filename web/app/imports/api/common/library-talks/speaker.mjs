@@ -1,5 +1,6 @@
 // "Murmur One": a launch, or the design review the week before. Flat it is six parts in two rows; in 3D they come
-// together into one tower that a single screw holds. The grille has the 54 holes its caption counts (grilleHoles below).
+// together into one tower that a single screw holds, and the camera goes down it part by part. The price is flat again: a
+// number is read, not looked around. The grille has the 54 holes its caption counts (combs below).
 // The company and the numbers are invented.
 import { talk } from './kit.mjs'
 import { band, cap, circ, gear, hole, holePoly, ngon, petals, poly, rect, starPts } from './shapes.mjs'
@@ -14,6 +15,9 @@ export const combs = (x, y, scale = 1) => {
   }
   return holes
 }
+
+/** Where the tower stands, right beside the parts laid out. */
+const TOWER = [1960, 440]
 
 export function speaker() {
   const w = talk({ name: 'speaker', title: 'Murmur One', summary: 'A product launch: six parts laid flat, then built into one speaker.', ground: PINK, ink: INK, font: 'Space Grotesk', kickerColor: OX, space3d: { v: 1, mmPerUnit: 0.3, unit: 'mm' } })
@@ -32,35 +36,49 @@ export function speaker() {
   { const [x, y] = spots.cell; w.shape('cell', 'octagon', x - 154, y - 154, 308, 308, { fill: IVORY, t: 10 }); for (const [i, dx] of [[0, -58], [1, 6]]) w.path('cell-' + i, cap(x + dx - 6, y - 104, 58, 176), { fill: i ? OX : RED, t: 46, as: 'capsule' }); w.path('bolt', poly([[x + 14, y + 84], [x - 26, y + 124], [x - 4, y + 124], [x - 14, y + 148], [x + 28, y + 108], [x + 6, y + 108]]), { fill: BRASS, t: 16, as: 'lightning' }); }
   // 6 the base
   { const [x, y] = spots.base; w.path('base', circ(x, y, 158), { fill: OX, t: 34, as: 'disc' }); w.path('base-ring', circ(x, y, 120) + hole(x, y, 92), { fill: IVORY, t: 10, as: 'ring' }); for (let i = 0; i < 3; i++) { const t = (90 + i * 120) * Math.PI / 180; w.path('foot-' + i, circ(x + 140 * Math.cos(t), y + 140 * Math.sin(t), 13), { fill: DARK, t: 12 }); } w.path('screw', poly(ngon(x, y, 30, 6)), { fill: BRASS, t: 18, as: 'hexagon' }); }
-  const label = (id, key, title) => w.text(id, spots[key][0] - 150, spots[key][1] + 164, 300, 32, title, { size: 23, weight: 'bold', kind: 'flat', b: 0 })
+  const label = (id, key, title) => w.text(id, spots[key][0] - 170, spots[key][1] + 160, 340, 56, title, { size: 42, weight: 'bold', kind: 'flat', b: 0 })
   label('l1', 'grille', 'Grille'); label('l2', 'cone', 'Driver'); label('l3', 'lens', 'Sound lens'); label('l4', 'board', 'Board'); label('l5', 'cell', 'Battery'); label('l6', 'base', 'Base')
-  // what a unit costs, as rings of a chart
-  const cost = [[41, PCB, 'Board'], [22, RED, 'Driver'], [17, OX, 'Battery'], [20, BRASS, 'The rest']]; let a = -90; for (const [i, [pct, c, name]] of cost.entries()) { const b = a + pct * 3.6, P = (r, t) => [2630 + r * Math.cos(t * Math.PI / 180), 440 + r * Math.sin(t * Math.PI / 180)], pts = []; for (let k = 0; k <= 40; k++) pts.push(P(270, a + (b - a) * k / 40)); for (let k = 40; k >= 0; k--) pts.push(P(146, a + (b - a) * k / 40)); w.path('cost-' + i, poly(pts), { fill: c, t: 10 + pct, as: 'ring chart', form: 'slab' })
-    const [x, y] = P(208, (a + b) / 2); w.text('cost-name-' + i, x - 70, y - 32, 140, 64, `${name}\n${pct}%`, { size: 25, weight: 'bold', color: c === BRASS ? INK : IVORY, b: 11 + pct }); a = b; }
-  w.text('cost-n', 2500, 372, 260, 100, '$38', { size: 92, weight: 'bold', kind: 'flat' }); w.text('cost-l', 2500, 476, 260, 44, 'a unit', { size: 34, kind: 'flat' })
+  // what a unit costs, a bar for each part: a price is a number, so it stays flat
+  const cost = [[41, PCB, 'Board', IVORY], [22, RED, 'Driver', IVORY], [20, BRASS, 'The rest', INK], [17, OX, 'Battery', IVORY]]
+  for (const [i, [pct, fill, name, color]] of cost.entries()) {
+    const y = 1130 + i * 158
+    w.path('cost-' + i, cap(260, y, pct * 21, 126), { fill, t: 14, as: 'bar' })
+    w.text('cost-name-' + i, 312, y + 36, 250, 54, name, { size: 40, weight: 'bold', color, ax: 'left', b: 15 })
+    w.text('cost-pct-' + i, 284 + pct * 21, y + 18, 230, 90, `${pct}%`, { size: i ? 62 : 84, weight: 'bold', ax: 'left' })
+  }
   // the same parts as they sit in the speaker: one over the other with air between, on one long screw
-  { const floors = { base: 9, cell: 165, board: 325, lens: 485, cone: 660, grille: 850 }, at = [-4300, 440], own = { 'base-ring': 34, 'cell-0': 10, 'cell-1': 10, bolt: 10, chip: 9, 'chip-2': 9, coil: 9, 'can-0': 9, 'can-1': 9, 'can-2': 9, 'can-3': 9, ribbon: 9, 'lens-star': 14, 'lens-tip': 48, 'cone-ring': 16, 'cone-paper': 16, 'cone-dome': 28, 'grille-dot': 12 }
+  { const floors = { base: 9, cell: 165, board: 325, lens: 485, cone: 660, grille: 850 }, at = TOWER, own = { 'base-ring': 34, 'cell-0': 10, 'cell-1': 10, bolt: 10, chip: 9, 'chip-2': 9, coil: 9, 'can-0': 9, 'can-1': 9, 'can-2': 9, 'can-3': 9, ribbon: 9, 'lens-star': 14, 'lens-tip': 48, 'cone-ring': 16, 'cone-paper': 16, 'cone-dome': 28, 'grille-dot': 12 }
     const of = { base: ['base', 'base-ring'], cell: ['cell', 'cell-0', 'cell-1', 'bolt'], board: ['board', 'chip', 'chip-2', 'coil', 'can-0', 'can-1', 'can-2', 'can-3', 'ribbon'], lens: ['lens', 'lens-star', 'lens-tip'], cone: ['cone', 'cone-ring', 'cone-paper', 'cone-dome'], grille: ['grille', 'grille-dot'] }
     // 3D stands what is drawn later on what is drawn before: the screw is drawn a length at a time, between the parts
     const screw = [['base', 53, 165], ['cell', 175, 325], ['board', 354, 485], ['lens', 559, 660], ['cone', 718, 850]], aside = { 'cell-0': -24, 'cell-1': 24 }
     w.path('up-foot', circ(...at, 160), { fill: DARK, t: 9, b: 0, as: 'rubber foot', form: 'slab' })
     for (const [floor, ids] of Object.entries(of)) {
+      // the two cells once more, over their tray: for the step that says they come out by hand. Flat, the parts above lie over them
+      if (floor === 'board') for (const i of [0, 1]) w.again('cell-' + i, 'out-' + i, at[0] - spots.cell[0] + (i ? 40 : -40), at[1] - spots.cell[1], floors.cell + 170)
       for (const id of ids) w.again(id, 'up-' + id, at[0] - spots[floor][0] + (aside[id] || 0), at[1] - spots[floor][1], floors[floor] + (own[id] || 0), id === 'base' ? 'slab' : id === 'grille' ? 'lies' : null)
       for (const [, from, to] of screw.filter(([one]) => one === floor)) w.path('up-screw-' + floor, poly(ngon(...at, 17, 6)), { fill: BRASS, t: to - from, b: from, as: 'long screw', form: 'slab metal' })
     } }
-const all = ['l1', 'l2', 'l3', 'l4', 'l5', 'l6', 'cost*', 'claim']
-  // the whole speaker from above, as it is sold
-  { const [x, y] = [-2300, 440]; w.path('closed', circ(x, y, 300), { fill: OX, t: 150, as: 'speaker' }); w.path('closed-band', circ(x, y, 278), { fill: BRASS, t: 6, b: 150, as: 'brass ring' }); w.art('closed-face', x - 264, y - 264, 528, 528, `<path d="${circ(264, 264, 262)}${combs(264, 264, 1.66)}" fill="${IVORY}"/>`, { t: 14, b: 156 }); w.path('closed-dot', circ(x, y, 36), { fill: RED, t: 12, b: 164, as: 'button', form: 'dome glossy' }) }
-  // the battery out of its tray, for the step that says it comes out by hand
-  w.again('cell-0', 'out-0', -6, -34, 170); w.again('cell-1', 'out-1', 18, -34, 170)
-  const parts = ['grille*', 'cone*', 'lens*', 'board', 'chip*', 'coil', 'can-*', 'ribbon', 'cell*', 'bolt', 'base*', 'foot-*', 'screw'], names = ['l1', 'l2', 'l3', 'l4', 'l5', 'l6'], whole = ['closed*'], price = ['cost-*']
-  const top = ['closed'], table = ['grille', 'lens', 'board', 'base', 'l4']
-  w.step('title', { see: top, side: 'r', layout: 'title', only: whole, hide: [...parts, ...names, ...price], say: { kicker: 'Lull Audio · spring', words: 'Murmur\nOne', size: 0.24 }, ms: 4200 })
-  w.step('parts', { see: table, side: 'l', only: parts, hide: [...whole, ...price], say: { words: 'Six parts.\nNothing\nglued.', size: 0.125 } })
-  w.step('tower', { see: ['up-base'], side: 'r', only: ['up-*'], hide: [...parts, ...whole, ...names, ...price], lift: { move: 'stand', turn: -24, tilt: 58, lens: 0.35, look: 'day' }, hold: ['up-foot', 'up-grille'], say: { words: 'It stacks like\na sandwich', size: 0.115 }, ms: 6500 })
-  w.step('holes', { see: ['up-base'], side: 'l', only: ['up-*'], hide: [...parts, ...whole, ...names, ...price], lift: { move: 'stand', turn: 20, tilt: 52, lens: 0.35, look: 'day' }, hold: ['up-foot', 'up-grille'], say: { words: '54 holes.\nNo dust cover.', size: 0.11 } })
-  w.step('battery', { see: table, side: 'b', only: [...parts, 'out-*'], hide: [...whole, ...names, ...price, 'cell-*', 'grille*', 'cone*', 'lens*', 'board', 'chip*', 'coil', 'can-*', 'ribbon'], lift: { turn: 16, tilt: 44, lens: 0.7, look: 'day' }, lit: ['cell*', 'bolt', 'out-*'], hold: ['cell', 'out-*'], dim: 0.35, say: { words: 'The battery comes\nout by hand', size: 0.1 } })
-  w.step('cost', { see: price, side: 'r', only: price, layout: 'bigNumber', hide: [...whole, ...parts, ...names], lift: { turn: -16, tilt: 42, lens: 0.55, look: 'day' }, lit: price, hold: price, say: { kicker: 'What one costs to make', words: 'The board\nis 41% of it', size: 0.105 } })
-  w.step('sale', { see: top, side: 'l', layout: 'finale', only: whole, hide: [...parts, ...names, ...price], say: { words: 'On sale\nMarch 3', note: 'Murmur One and Lull Audio are invented.', size: 0.19 } })
+  // what stands beside a part while the camera is at it, at the height of that part
+  for (const [id, y, b, words, name] of [['driver', 330, 700, '22%', 'of the cost'], ['board', 488, 330, '41%', 'of the cost']]) {
+    w.text('n-' + id, TOWER[0] + 172, y, id === 'board' ? 260 : 200, id === 'board' ? 116 : 90, words, { size: id === 'board' ? 112 : 84, weight: 'bold', kind: undefined, form: 'stands', ax: 'left', b: b + 22 })
+    w.text('n-' + id + '-of', TOWER[0] + 178, y + (id === 'board' ? 112 : 88), 200, 36, words && name, { size: 28, weight: 'bold', kind: undefined, form: 'lies', ax: 'left', b: b })
+  }
+  // the whole speaker from above, as it is sold, beside the parts and over their price (its holes are outlines, not a drawing: they are there from the first frame)
+  { const [x, y] = [-1150, 440]; w.path('closed', circ(x, y, 300), { fill: OX, t: 150, as: 'speaker' }); w.path('closed-band', circ(x, y, 278), { fill: BRASS, t: 6, b: 150, as: 'brass ring' }); w.path('closed-face', circ(x, y, 262), { fill: IVORY, t: 14, b: 156, as: 'grille' }); combs(x, y, 1.66).match(/M[^M]+/g).forEach((one, i, all) => { if (i % 18 === 0) w.path('closed-holes-' + i / 18, all.slice(i, i + 18).join(''), { fill: BRASS, t: 1, b: 170, as: 'holes' }) }); w.path('closed-dot', circ(x, y, 36), { fill: RED, t: 12, b: 164, as: 'button', form: 'dome glossy' }) }
+  const parts = ['grille*', 'cone*', 'lens*', 'board', 'chip*', 'coil', 'can-*', 'ribbon', 'cell*', 'bolt', 'base*', 'foot-*', 'screw', 'l1', 'l2', 'l3', 'l4', 'l5', 'l6'], whole = ['closed*'], price = ['cost-*']
+  const grille = ['up-grille*'], driver = ['up-cone*', 'up-screw-cone'], lens = ['up-lens*', 'up-screw-lens'], board = ['up-board', 'up-chip*', 'up-coil', 'up-can-*', 'up-ribbon', 'up-screw-board'], tray = ['up-cell', 'up-bolt', 'up-screw-cell'], cells = ['up-cell-0', 'up-cell-1'], base = ['up-base*', 'up-foot', 'up-screw-base']
+  const tower = [...grille, ...driver, ...lens, ...board, ...tray, ...cells, ...base], at = ['up-base']
+  // down the tower: each part alone, its words beside it
+  const part = (id, shown, { lift, say, side, along, hold = shown, ms, lit, cover }) => w.step(id, { see: side === 'r' ? [...at, 'n-*'] : at, side, along, cover, only: shown, lift, hold, say, ms, ...(lit && { lit }) })
+  w.step('title', { see: ['closed'], side: 'l', layout: 'title', only: whole, say: { kicker: 'Lull Audio · spring', words: 'Murmur\nOne', size: 0.24 }, ms: 3000 })
+  w.step('parts', { see: ['grille', 'lens', 'board', 'base', 'l4'], side: 'l', only: parts, say: { words: 'Six parts.\nNothing\nglued.', size: 0.125 }, ms: 3300 })
+  part('tower', tower, { side: 'r', along: 'middle', hold: ['up-foot', 'up-grille'], lift: { move: 'stand', turn: -24, tilt: 58, lens: 0.35, look: 'day' }, say: { words: 'It stacks like\na sandwich', size: 0.115 }, ms: 3500 })
+  part('holes', [...grille, ...driver], { side: 'l', along: 'middle', lift: { turn: 10, tilt: 20, lens: 0.5, look: 'day' }, hold: ['up-grille'], say: { words: '54 holes', size: 0.17 }, ms: 3300 })
+  part('driver', [...driver, 'n-driver*'], { hold: ['up-cone', 'n-driver', 'n-driver-of'], side: 'r', along: 'start', lift: { turn: 25, tilt: 44, lens: 0.35, look: 'day' }, say: { words: 'The driver', size: 0.13 }, ms: 3200 })
+  part('board', [...board, 'n-board*'], { hold: ['up-board', 'n-board', 'n-board-of'], side: 'l', along: 'start', cover: 0.8, lift: { turn: -22, tilt: 30, lens: 0.6, look: 'day' }, say: { words: 'The board costs\nthe most', size: 0.09 }, ms: 3500 })
+  part('battery', [...tray, 'out-*'], { side: 'r', along: 'end', lift: { turn: 22, tilt: 44, lens: 0.75, look: 'day' }, say: { words: 'The battery comes\nout by hand', size: 0.1 }, ms: 3400 })
+  part('whole', tower, { side: 't', along: 'start', hold: ['up-foot', 'up-grille'], lift: { move: 'stand', turn: 22, tilt: 52, lens: 0.4, look: 'dusk' }, say: { words: 'One screw\nholds it all', size: 0.115 }, ms: 3200 })
+  w.step('cost', { see: price, side: 'l', out: 0.02, only: price, layout: 'bigNumber', say: { kicker: 'What one costs to make', words: '$38', note: 'The board is the largest part of it.', noteSize: 0.036, size: 0.26 }, ms: 3600 })
+  w.step('sale', { see: ['closed'], side: 'b', along: 'middle', cover: 1.1, layout: 'finale', only: whole, say: { words: 'On sale\nMarch 3', note: 'Murmur One and Lull Audio are invented.', size: 0.105 }, ms: 4600 })
   return w
 }

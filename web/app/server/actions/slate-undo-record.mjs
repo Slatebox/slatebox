@@ -9,6 +9,7 @@
 // (the save core, a receipt, drawn live on every open canvas), so a person watching sees it happen.
 import { NODE_STYLE_KEYS, CONNECTOR_STYLE_KEYS, CONNECTOR_UNSET_KEYS, SLATE_KEYS, backgroundOf, readConnector, readInkValue, readMediaValue, readPhotoValue, validatePlan } from 'slateboxjs/operations'
 import { readableNote } from '../../imports/api/common/readable-slate.mjs'
+import { withoutStyleMark } from '../../imports/api/common/style-mark.mjs'
 import { namesOutline, NULLABLE_NOTE_KEYS, readWritableNote, STEP_KEYS, writableValue } from './note-write.mjs'
 import { space3dOf } from '../common/solid-fields.mjs'
 import { fieldsDiff, isMerged, stepFields } from '../common/merged-fields.mjs'
@@ -51,7 +52,7 @@ function connectorsById(slate) {
 // update_slate takes as "take it off").
 const READ_HERE = {
   background: (slate) => backgroundOf(slate?.options?.containerStyle) ?? undefined,
-  style: (slate) => slate?.options?.style ?? null,
+  style: (slate) => withoutStyleMark(slate?.options?.style) ?? null,
   space3d: space3dOf,
 }
 

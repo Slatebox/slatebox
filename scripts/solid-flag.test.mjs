@@ -687,10 +687,12 @@ test('a diagram put on a slate keeps to the same least size: 20 with 3D off, the
 test('Present: the 3D button and its settings are there only with the switch on, and who follows a live talk is sent no marks of hidden lines', () => {
   const present = app('imports/ui/components/PresentSlate.jsx')
   assert.match(present, /const lifting = solidsHere\(\)\n/)
-  assert.match(present, /const liftButton = lifting && \(/)
-  assert.match(present, /\{lifting && <LiftOptions /)
+  assert.match(present, /const liftButton = lifting && /)
+  assert.match(present, /\{lifting && liveDeck && <LiftOptions /)
   assert.equal(present.match(/<LiftOptions/g).length, 1)
-  assert.match(present, /live\?\.onDeck\(\{[^\n]*direction: withoutMarks\(look\.direction\), \.\.\.\(solidsHere\(\) && \{ stage: true \}\)/)
+  // (what a follower is sent of a style is pageLook.mjs's to say)
+  assert.match(present, /live\?\.onDeck\(\{[^\n]*\.\.\.lookToFollow\(look, solidsHere\(\)\) \}\)/)
+  assert.match(app('imports/ui/components/presentations/pageLook.mjs'), /lookToFollow = \(look, stage = false\) => \(look \? \{ style: look\.style, direction: withoutMarks\(followed\(look\.direction\)\), \.\.\.\(stage && \{ stage: true \}\) \} : \{\}\)/)
 })
 
 test('a run with a note under 20 units is kept twice too: at 20 for a page opened before 3D, which would refuse all of it, and as it was', () => {

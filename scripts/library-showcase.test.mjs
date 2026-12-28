@@ -21,8 +21,10 @@ import { API_TOKEN_SCOPES } from "../web/app/server/api-token-core.mjs";
 import { needsPlan } from "../web/app/imports/ui/components/presentations/presentationPlan.mjs";
 import { STYLES } from "../web/app/imports/ui/components/presentations/presentationStyles.mjs";
 import { nativeSlateFromBrief } from "../web/app/imports/api/common/native-diagram-brief.mjs";
-import { DECOR_ROLES, wearStyle } from "../web/app/imports/ui/components/presentations/presentationBake.mjs";
+import { DECOR_ROLES, wearStyle, wornStyle } from "../web/app/imports/ui/components/presentations/presentationBake.mjs";
 
+// Told flat, each in the site's own look, as where 3D is off. Where it is on they have a telling of their own (library-scenes.test.mjs).
+process.env.SLATEBOX_3D = "0";
 const SIX = ["launch-war-room", "checkout-postmortem", "investor-update", "trial-research", "roadmap-bets", "first-month"];
 const SLUGS = [...SIX, "night-shift", "trail-crew", "self-host"];
 const STYLE_OF = {
@@ -277,7 +279,7 @@ test("Make it yours: the copy is the slate wearing its style (notes, style, art,
     assert.equal(copy.options.isPrivate, true);
     const worn = wornOf(entry).slate;
     assert.deepEqual(copy.options.containerStyle, worn.options.containerStyle, entry.slug + ": the style's background");
-    assert.deepEqual(copy.options.style, worn.options.style, entry.slug + ": the style it wears");
+    assert.deepEqual(copy.options.style, wornStyle(worn), entry.slug + ": the style it wears");
     assert.equal(copy.nodes.length, worn.nodes.length, entry.slug + ": every note and every note of the style's art");
     for (const source of worn.nodes) {
       const mine = copy.nodes.find((node) => node.options.id === source.options.id);

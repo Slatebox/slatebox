@@ -3,7 +3,7 @@
 // field by field, so each has to carry the key, and each cleans it. A deck without one gains nothing.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cleanLift, liftField, liftedStep, liftedSteps, linesAway, patchedLift, sameLift, setOnLifts, stepFields, turnLifts, withLifts } from '../web/app/imports/api/common/presentation-lift.mjs'
+import { cleanLift, heldDeck, liftField, liftedStep, liftedSteps, linesAway, patchedLift, sameLift, stepFields, stepGivenOut, turnLifts, withLifts } from '../web/app/imports/api/common/presentation-lift.mjs'
 import { composeDeck, normalizeDirection, remixDirection } from '../web/app/imports/ui/components/presentations/presentationCompose.mjs'
 import { cameraDeck, playableDeck, revertedPresentation, wearStyle } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
 import { normalizePresentationPlan } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
@@ -104,7 +104,7 @@ test('which steps play in 3D, and whether two play the same', () => {
   assert.equal(sameLift({ lift: { tilt: 20 } }, { lift: { tilt: 20, set: true } }), true, 'who set it is not seen')
   assert.equal(sameLift({ lift: { exact: true } }, { lift: {} }), false)
   assert.equal(sameLift({ lift: { shadow: false } }, { lift: {} }), false)
-  assert.deepEqual(patchedLift({ exact: true, shadow: false }, { unset: ['shadow'] }), { exact: true, set: true }, 'a scene set by hand keeps the heights, and can have its shadow back')
+  assert.deepEqual(patchedLift({ exact: true, shadow: false }, { unset: ['shadow'] }), { exact: true, set: true, auto: { exact: true, shadow: false } }, 'a scene set by hand keeps the heights, and can have its shadow back')
 })
 
 test('planned, composed and restyled', () => {
@@ -134,15 +134,30 @@ test('worn on a slate, saved, and saved again', () => {
   carries(playableDeck({ deck: saved, slateJSON: slate() }).steps, 'playableDeck of a worn deck')
 })
 
+test('a style worn from a page that is behind: a scene set elsewhere stays, and one taken away there stays away', () => {
+  const page = sanitizeBakedDeck(JSON.parse(JSON.stringify(wearStyle(JSON.stringify(slate()), 'stage', { direction: direction() }).deck)))
+  const here = page.steps.findIndex(({ lift }) => lift), other = page.steps.findIndex((_step, k) => k !== here)
+  const scene = { move: 'rise', turn: -32, tilt: 42, set: true }
+  const row = { viewpoints: [], deck: { steps: page.steps.map(({ nodeIds, narrative }, k) => ({ nodeIds, narrative, ...(k === other && { lift: scene }) })) } }
+  const { deck: kept } = heldDeck(row, page)
+  assert.deepEqual(kept.steps[other].lift, scene)
+  assert.equal(kept.steps[here].lift, undefined)
+  assert.deepEqual({ ...kept, steps: kept.steps.map(({ lift: _lift, ...step }) => step) }, { ...page, steps: page.steps.map(({ lift: _lift, ...step }) => step) }, 'all else is as the page sent it')
+  assert.deepEqual(heldDeck({ viewpoints: [] }, page).deck, page, 'a row with no such steps changes nothing')
+  assert.match(readFileSync(new URL('../web/app/server/methods/presentations.js', import.meta.url), 'utf8'), /sent \? heldDeck\(existingPresentation, sent, sanitizeDirectionShape\(direction\)\)/)
+})
+
 test('the server\'s two places that rebuild viewpoints from a deck keep it', () => {
   // server/methods/presentations.js runs only inside Meteor: its two maps are read, and each spreads the cleaned lift
   const source = readFileSync(new URL('../web/app/server/methods/presentations.js', import.meta.url), 'utf8')
-  assert.match(source, /const fieldsOf = stepFields\(back\.steps\)[^]{0,900}viewpoints: back\.steps\.map\(\(step\) => \(\{ nodeIds: step\.nodeIds, narrative: step\.narrative, duration: step\.duration, \.\.\.fieldsOf\(step\) \}\)\)/)
-  for (const from of ['worn']) assert.match(source, new RegExp(`viewpoints: ${from}\\.steps\\.map\\(\\(\\{ nodeIds, narrative, duration, lift \\}\\) => \\(\\{ nodeIds, narrative, duration, \\.\\.\\.liftField\\(\\{ lift \\}\\) \\}\\)\\)`))
+  const deck = readFileSync(new URL('../web/app/server/methods/presentationDeck.mjs', import.meta.url), 'utf8')
+  assert.match(deck, /const fieldsOf = stepFields\(back\.deck\.steps\)[^]{0,400}viewpoints: back\.deck\.steps\.map\(\(step\) => \(\{ nodeIds: step\.nodeIds, narrative: step\.narrative, duration: step\.duration, \.\.\.fieldsOf\(step\) \}\)\)/)
+  assert.match(source, /viewpoints: worn\.steps\.map\(\(step\) => \(\{ nodeIds: step\.nodeIds, narrative: step\.narrative, duration: step\.duration, \.\.\.liftField\(step\) \}\)\)/)
   assert.doesNotMatch(source, /steps\.map\(\(\{ nodeIds, narrative, duration \}\)/)
   // and the presenter's own list, sent when it presents to everyone
   const page = readFileSync(new URL('../web/app/imports/ui/components/PresentSlate.jsx', import.meta.url), 'utf8')
-  assert.match(page, /const fieldsOf = stepFields\(viewpoints\)[^]{0,300}live\?\.onDeck\(\{ name, viewpoints: viewpoints\.map\(\(step\) => \(\{ nodeIds: step\.nodeIds, narrative: step\.narrative, duration: step\.duration, \.\.\.fieldsOf\(step\) \}\)\)/)
+  assert.match(page, /const fieldsOf = stepFields\(viewpoints\)[^]{0,300}live\?\.onDeck\(\{ name, viewpoints: viewpoints\.map\(\(step\) => stepGivenOut\(\{ nodeIds: step\.nodeIds, narrative: step\.narrative, duration: step\.duration, \.\.\.fieldsOf\(step\) \}\)\)/)
+  assert.deepEqual(stepGivenOut({ sid: 's1', nodeIds: ['a'], lift: { turn: 20, off: true, set: true, chosen: '2d' } }), { nodeIds: ['a'], lift: { turn: 20, off: true } })
 })
 
 test('played, followed live, recorded over, and kept in the library', () => {
@@ -228,8 +243,6 @@ test('lifts are set, turned off and on, and given a light in all the forms a row
   const on = withLifts({ ...row, ...off }, turnLifts(off.viewpoints, true))
   assert.deepEqual(on, set, 'off and on again is what it was')
   assert.deepEqual(turnLifts(on.viewpoints, true), [], 'nothing to change')
-  assert.deepEqual(setOnLifts(on.viewpoints, { calm: true, look: 'day' }), [{ step: at, lift: { move: 'follow', calm: true, look: 'day' } }])
-  assert.deepEqual(setOnLifts(withLifts(row, setOnLifts(on.viewpoints, { calm: true })).viewpoints, { calm: undefined }), [{ step: at, lift: { move: 'follow' } }])
 
   const worn = wearDeckOnSlate(slate(), { direction: flatten(direction()), name: 'System' }, { id: 'stage' }).change
   const k = worn.deck.steps.findIndex((s) => s.nodeIds.join() === 'a,b')

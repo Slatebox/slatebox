@@ -7,7 +7,7 @@ import PresenterFrame from './PresenterFrame'
 import SlateLoading from '../SlateLoading'
 import { NativePresentationStates, livePresentationTicket } from '../../../api/client/creativeSlateStates'
 import { currentPresentation, slateBackgroundColorAtom } from '../../jotai/atoms'
-import { frameOf, stepOf } from './presentationSteps.mjs'
+import { frameOf, playsLive, stepOf } from './presentationSteps.mjs'
 import { lazy } from '../../common/guarded'
 import { canvasProjectKey, presentationStateOpts } from '../../common/canvasProjectKey.mjs'
 import { recalledLearning } from '../../../api/client/learn'
@@ -20,8 +20,8 @@ const FollowPresentation = lazy(() => import('./FollowPresentation'))
 FollowPresentation.what = 'The presentation'
 
 // The step everyone is on, counted as the presenter counts it (see presentationSteps).
-const where = (view, viewpoints) => {
-  const { step, total, start } = stepOf(view, viewpoints)
+const where = (view, viewpoints, live) => {
+  const { step, total, start } = stepOf(view, viewpoints, { live })
   // A deck of one overview has no steps to count: it is the whole slate.
   return view < start || total === 0 ? 'whole slate' : `${step} of ${total}`
 }
@@ -211,13 +211,13 @@ export function useLivePresentation({ enabled = true, shareId, title, workshop, 
     // where everyone is.
     const resume = active && !opening && deck ? { deck, step: session.step } : null
     view = <PresenterFrame open keepOutOfFullScreen escapeExits={false} label="Live presentation" title={title} background={background} error={error} {...frameOf(playing?.deckLook)}
-      status={!connected ? 'Reconnecting…' : active ? 'Presenting to everyone here · ' + where(playing.currentView, playing.viewpoints) : 'Starting…'}
+      status={!connected ? 'Reconnecting…' : active ? 'Presenting to everyone here · ' + where(playing.currentView, playing.viewpoints, Boolean(playing.deckLook)) : 'Starting…'}
       exitLabel={active ? 'End presentation' : 'Exit presentation'} onExit={leave}>
       <PresentSlate slate={window.slate} workshop={workshop} live={{ onDeck: begin, onViewChange: moveTo, onFail: fail, resume }} />
     </PresenterFrame>
   } else if (active && deck) {
     view = <PresenterFrame open keepOutOfFullScreen label="Live presentation" title={title} background={background} error={error} ownInk={frameOf(playing?.deckLook).ownInk}
-      status={!connected ? 'Reconnecting…' : 'Following the presenter · ' + where(session.step, deck.viewpoints)}
+      status={!connected ? 'Reconnecting…' : 'Following the presenter · ' + where(session.step, deck.viewpoints, playsLive(deck))}
       exitLabel="Leave presentation" onExit={leave}>
       <Suspense fallback={<SlateLoading label="Opening the presentation…" fill={false} />}><FollowPresentation slate={window.slate} deck={deck} step={session.step} workshop={workshop} sound={shareId} projectKey={pageProjectKey()} /></Suspense>
     </PresenterFrame>

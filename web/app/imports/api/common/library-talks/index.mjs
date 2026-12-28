@@ -7,13 +7,18 @@
 import { PREVIEW_ENVS } from '../learn/library-courses/index.mjs'
 import { solidsHere } from '../solids/flag.mjs'
 import { buildTalk } from './kit.mjs'
+import { dsql } from './dsql.mjs'
 import { festival } from './festival.mjs'
+import { flybys } from './flybys.mjs'
 import { garden } from './garden.mjs'
 import { harbor } from './harbor.mjs'
 import { outage } from './outage.mjs'
+import { ownHome } from './ownhome.mjs'
+import { placed } from './placed.mjs'
 import { route } from './route.mjs'
 import { speaker } from './speaker.mjs'
 import { station } from './station.mjs'
+import { trials } from './trials.mjs'
 import { trench } from './trench.mjs'
 
 const INVENTED = 'An illustrative example: the names and numbers in it are made up.'
@@ -34,7 +39,7 @@ export const LIBRARY_TALKS = Object.freeze([
     source('Deepest ever fish filmed at a depth of 8,336 metres', 'Natural History Museum', 'https://www.nhm.ac.uk/discover/news/2023/april/deepest-ever-fish-filmed-depth-8336-metres.html'),
     source('Mariana Trench', 'Wikipedia', 'https://en.wikipedia.org/wiki/Mariana_Trench'),
   ]),
-  entry(harbor, 'eight-blocks-by-the-water', ['planning', 'city', 'architecture', '3d'], `A planning review: a street plan that stands up, and the shade its tower drops on the park at noon. ${INVENTED}`),
+  entry(harbor, 'eight-blocks-by-the-water', ['planning', 'city', 'architecture', '3d'], `A planning review: a street plan that stands up, and the shade its tower drops on the park, hour by hour. ${INVENTED}`),
   entry(festival, 'lantern-field-saturday', ['event', 'operations', 'crowd', '3d'], `A crew briefing: a park map whose crowd stands up hour by hour, and what the crew does about the gate everyone picks. A story, not a safety plan. ${INVENTED}`, [
     source('Crowd density', 'Keith Still', 'https://gkstill.com/Support/crowd-density/CrowdDensity-1.html'),
   ]),
@@ -45,6 +50,24 @@ export const LIBRARY_TALKS = Object.freeze([
   ]),
   entry(station, 'three-plans-one-station', ['research', 'wayfinding', 'architecture', '3d'], `A wayfinding study: three floor plans lift apart and the riders who got lost pile up on one stair. ${INVENTED}`),
   entry(garden, 'what-we-grow-in-2027', ['roadmap', 'planning', 'product', '3d'], `A roadmap as a garden: the beds are the quarters, and each stem is as tall as the people who asked. ${INVENTED}`),
+])
+/**
+ * Briefs of slatebox.com told in 3D (server/library/briefs.mjs): each takes the place of the site's own package while the
+ * package is the one its numbers were read from (`digest`) and 3D is on; otherwise the package plays as it is.
+ */
+const brief = (draw, slug, tags, description, digest) => Object.freeze({ ...entry(draw, slug, tags, description), digest })
+export const BRIEF_TALKS = Object.freeze([
+  brief(() => placed(flybys(), { scale: 0.5 }), 'brief-earth-flybys-2026-12-21', ['space', 'data story', '3d'], 'Fourteen passes within 0.05 AU of Earth in one week, to scale.', 'sha256:ba5897c65b38511b93105d78e99a389dc22c24c1f79ec7081860bf136f89d3cc'),
+  brief(() => placed(flybys('2026-12-27'), { scale: 0.5 }), 'brief-earth-flybys-2026-12-27', ['space', 'data story', '3d'], 'Eight passes within 0.05 AU of Earth in one week, to scale.', 'sha256:c829f0a78be177da8f5452021c03ae98b42b5b03405665ca54a7a52d1bfafe0d'),
+  brief(() => placed(dsql(), { scale: 0.8 }), 'brief-aurora-dsql-third-region', ['database', 'cloud', '3d'], 'Aurora DSQL can now run three active regions.', 'sha256:d9e721d9dde97792b013eb88484ffe726a78e3e05f304ccea6ef7b729a51e691'),
+])
+/**
+ * Showcase presentations (server/library/showcase.mjs) told in 3D: each takes the place of the site's own where 3D is on, under
+ * the same address and name; where it is off the site's plays as it always did.
+ */
+export const SHOWCASE_TALKS = Object.freeze([
+  entry(ownHome, 'self-host', ['self-host', 'server', 'open source', '3d'], 'How your own Slatebox runs: one command, one container with the app, live editing and the database, your team address through a secure tunnel, and a backup every night. Open a copy to plan your install with your team. The people and the quote in it are made up.'),
+  entry(() => placed(trials()), 'trial-research', ['research', 'survey', 'product', '3d'], 'A research readout: 212 survey answers lie about, are sorted, and stand up in three piles as tall as their counts, each with a quote. Use it to turn your own interview notes into a story. An illustrative example: the company, the people and every number in it are made up.'),
 ])
 /** Talks not shown to everyone yet: on previews only. */
 export const HELD_TALKS = Object.freeze(new Set([]))

@@ -3,7 +3,9 @@
 // (liftPlan.mjs), so a planned step, a played step and a printed page agree. Pure, no page.
 import { STYLES } from './presentationStyles.mjs'
 import { DECOR_ROLES } from './presentationBake.mjs'
-import { cleanLift } from '../../../api/common/presentation-lift.mjs'
+import { noteWords, slateNoteBoxes } from './presentationDim.mjs'
+import { LIFT_LOOKS, cleanLift } from '../../../api/common/presentation-lift.mjs'
+import { contrast, parseColor, toHex } from '../../common/canvasTheme.mjs'
 
 /** Each move's angle: tilt and turn in degrees, the strength of the lens, layers apart. */
 export const MOVES = Object.freeze({
@@ -34,41 +36,146 @@ const around = (boxes) => {
   const [x, y] = [Math.min(...boxes.map((b) => b.x)), Math.min(...boxes.map((b) => b.y))]
   return { x, y, width: Math.max(...boxes.map((b) => b.x + b.width)) - x, height: Math.max(...boxes.map((b) => b.y + b.height)) - y }
 }
+/** Where points of the slate ([x, y, z], y down as on the canvas) are on a screen { w, h } in a shot: the engine's own camera (its project). */
+export function pointsIn(shot, { w, h }, points) {
+  const { frame, turn = 0, tilt = 0, lens = 0 } = shot, [t, k] = [(turn * Math.PI) / 180, (tilt * Math.PI) / 180], [st, ct, sk, ck] = [Math.sin(t), Math.cos(t), Math.sin(k), Math.cos(k)]
+  const half = Math.max(frame.height, (frame.width * h) / w) / 2, far = lens < 0.01 ? Infinity : half / (Math.tan((17.5 * Math.PI) / 180) * lens)
+  const [cx, cy, cz] = [frame.x + frame.width / 2, -(frame.y + frame.height / 2), frame.z || 0]
+  return points.map(([x, y, z]) => {
+    const [dx, dy, dz] = [x - cx, -y - cy, z - cz], depth = dx * st * sk - dy * ct * sk + dz * ck
+    const size = ((far === Infinity ? 1 : far / Math.max(1e-6, far - depth)) * h) / (2 * half)
+    return { x: w / 2 + (dx * ct + dy * st) * size, y: h / 2 - (-dx * st * ck + dy * ct * ck + dz * sk) * size }
+  })
+}
+/** Where a note is on the screen in a shot, from its foot to `high` over the slate. → { left, top, right, bottom } */
+export function rectIn(shot, screen, { x, y, width, height }, high = 0) {
+  const at = pointsIn(shot, screen, [0, high].flatMap((z) => [[x, y, z], [x + width, y, z], [x, y + height, z], [x + width, y + height, z]]))
+  return { left: Math.min(...at.map((p) => p.x)), top: Math.min(...at.map((p) => p.y)), right: Math.max(...at.map((p) => p.x)), bottom: Math.max(...at.map((p) => p.y)) }
+}
+/** How high a note may stand in a shot, at the most: its own body (the engine's automatic thickness), on a plate, and raised as the cast has it. */
+export function highIn({ up, stand }, id, box) { return stand?.includes(id) ? box.height : Math.min(40, box.width, box.height) + 8 + (up?.[id] ?? 0) }
+
 /** Whether notes, all of them side by side in `width` pixels, can still be read. boxes: with `type`, their font size (null: no words). */
 export function readsAt(boxes, width) {
   const types = boxes.map((b) => b.type).filter(Boolean)
   return !types.length || Math.min(...types) * (width / around(boxes).width) >= LEAST_TYPE
 }
-/** Notes without the ones that others of them stand on: of a frame and what is in it, what is in it. Never without one in `parts`: a drawn part is what the holes in it are about. */
+/**
+ * Notes without the ones that others of them stand on: of a frame and what is in it, what is in it. Never without one in
+ * `parts`: a drawn part is what the holes in it are about; nor without a card that has the words, with only an icon or a
+ * picture on it.
+ */
 export function withoutPlates(ids, boxes, parts = new Set()) {
+  const words = noteWords(boxes)
   const holds = (a, b) => b.x >= a.x && b.y >= a.y && b.x + b.width <= a.x + a.width && b.y + b.height <= a.y + a.height && b.width * b.height < a.width * a.height
-  const kept = ids.filter((id) => parts.has(id) || !ids.some((other) => other !== id && holds(boxes.get(id), boxes.get(other))))
+  const kept = ids.filter((id) => {
+    const on = parts.has(id) ? [] : ids.filter((other) => other !== id && holds(boxes.get(id), boxes.get(other)))
+    return !on.length || Boolean(words?.has(id) && !on.some((other) => words.has(other)))
+  })
   return kept.length ? kept : ids
-}
-
-/** As far as this camera goes. A step may keep a wider angle (presentation-lift.mjs): the release that plays it keeps it whole. */
-const REACH = Object.freeze({ turn: [-25, 25], tilt: [10, 45] })
-const reached = (move, key, value) => {
-  if (value === undefined || !REACH[key]) return value
-  const [least, most] = REACH[key]
-  return Math.min(key === 'tilt' && move === 'stand' ? 60 : most, Math.max(least, value))
 }
 
 /**
  * The angle of a lifted step: its move's, seen from the front for rows and wide frames, turned the other way on each
- * next step of a run, what the lift itself says on top, and all of it gentler on a phone held upright.
+ * next step of a run, what the lift itself says on top, and all of it gentler on a phone held upright. A turn or a lean
+ * that somebody chose stays there, for everybody: a lift has one of its own only where it was chosen, and what visitors
+ * are sent does not say by whom (presentation-lift.mjs stepGivenOut).
  */
 export function angleOf(lift, { rows = false, place = 0, phone = false } = {}) {
   const move = moveOf(lift)
   const base = { ...MOVES[move], ...(rows && (move === 'rise' || move === 'follow') ? ROW : null) }
   if (place % 2 && move !== 'layers' && move !== 'stand') base.turn = -base.turn
-  const angle = Object.fromEntries(Object.entries(base).map(([key, value]) => [key, reached(move, key, lift?.[key]) ?? value]))
+  const angle = Object.fromEntries(Object.entries(base).map(([key, value]) => [key, lift?.[key] ?? value]))
   if (phone) {
-    angle.turn *= 0.45
-    angle.tilt = Math.min(angle.tilt, move === 'layers' ? 40 : 28)
-    angle.lens = Math.min(angle.lens, 0.5)
+    const chosen = ['turn', 'tilt', 'lens'].filter((key) => lift?.[key] !== undefined)
+    if (!chosen.includes('turn')) angle.turn *= 0.45
+    if (!chosen.includes('tilt')) angle.tilt = Math.min(angle.tilt, move === 'layers' ? 40 : 28)
+    angle.lens = Math.min(angle.lens, chosen.length ? 0.6 : 0.5)
   }
   return angle
+}
+
+/** Whether a scene needs the engine's part for scenes: a light or a space of its own, a low view or one from behind. */
+export const asksScenes = (lift, angle = lift) => Boolean(lift && (lift.set || lift.light || lift.space || angle.tilt > 50 || Math.abs(angle.turn) > 60))
+/** How far a camera leans where that part is not to be had. */
+export const LEAN_MOST = 84
+
+/** The camera's right and up over the slate, as [x, y, height], y down as on the slate. */
+export function sides({ turn, tilt }) {
+  const [t, k] = [turn, tilt].map((d) => (d * Math.PI) / 180)
+  return { right: [Math.cos(t), -Math.sin(t), 0], up: [-Math.sin(t) * Math.cos(k), -Math.cos(t) * Math.cos(k), Math.sin(k)] }
+}
+/** A frame that fits, seen from as near and as far to the side as a scene says (near, x and y: presentation-lift.mjs). */
+export function placed(frame, { near = 1, x = 0, y = 0 }, angle) {
+  if (near === 1 && !x && !y) return frame
+  const { right, up } = sides(angle)
+  const at = [frame.x + frame.width / 2, frame.y + frame.height / 2, frame.z || 0].map((v, k) => v - (right[k] * x * frame.width + up[k] * y * frame.height) / 2)
+  const [width, height] = [frame.width / near, frame.height / near]
+  return { x: at[0] - width / 2, y: at[1] - height / 2, width, height, z: at[2] }
+}
+
+const SPACES = Object.freeze({
+  stars: { top: '#050816', low: '#141b3d', floor: 0, pattern: 'stars' },
+  paper: { top: '#f6efe0', low: '#efe5d1', floor: 0, pattern: 'grain' },
+  drafting: { top: '#12468f', low: '#0f3b7a', floor: 0, pattern: 'grid' },
+})
+/** What is behind a scene as the engine draws it, or null: the slate's own ground, for a name this release does not know too. */
+export function spaceOf(space) {
+  if (space?.color) return { top: space.color, low: space.color, floor: 0 }
+  if (space?.gradient) return { top: space.gradient.colors[0], low: space.gradient.colors.at(-1), floor: 0 }
+  return (Object.hasOwn(SPACES, space?.name ?? '') && SPACES[space.name]) || null
+}
+/** The ink for words over a space, or null where their own reads: a dark or a light one that reads on both its ends, or the one that comes nearest. */
+export function inkOver(ink, space, least = 4.5) {
+  if (!space) return null
+  const reads = (color) => Math.min(contrast(color, space.top), contrast(color, space.low))
+  if (!ink || reads(ink) >= least) return null
+  // (on any one color white or black reads at 4.58 or better)
+  return ['#111827', '#ffffff', '#000000'].find((color) => reads(color) >= least) ?? (reads('#ffffff') > reads('#000000') ? '#ffffff' : '#000000')
+}
+
+/** On a dark slate the looks alone leave nearly one picture. Dusk and Night bring a light with them there, low and warm, and dim
+ * and cool, as somebody would set it by hand (and can go on from it); Paper is Day there, and is not offered. */
+const DARK_LIGHTS = Object.freeze({ dusk: { from: 200, high: 25, strength: 1.4, warmth: 1 }, night: { from: 320, high: 40, strength: 0.4, warmth: -1 } })
+/** What choosing a look sets on a step. */
+export const lookSet = (look, dark) => ({ look, ...(dark && Object.hasOwn(DARK_LIGHTS, look) && { light: { ...DARK_LIGHTS[look] } }) })
+/** The looks worth choosing on this slate, and the one it has (`now`). */
+export const looksOn = (dark, now) => LIFT_LOOKS.filter((look) => look === now || !(dark && look === 'paper'))
+
+/** What the engine's looks leave of the slate's own ground, as linear light: out of the pool of light, and in it (its looks.ts;
+ * scripts/present-words-in-light.test.mjs holds the two together). Day leaves it as it is. */
+const LEFT_BY = Object.freeze({
+  dusk: { light: [[0.27, 0.28, 0.37], [0.95, 0.955, 0.99]], dark: [[0.6, 0.6, 0.72], [4, 3.7, 2.8]] },
+  night: { light: [[0.0075, 0.0095, 0.028], [0.72, 0.73, 0.84]], dark: [[0.35, 0.35, 0.5], [9, 8, 5.4]] },
+  paper: { light: [[0.86, 0.855, 0.84], [1.03, 1.025, 1.01]], dark: [[0.86, 0.855, 0.84], [1.6, 1.5, 1.3]] },
+  drafting: { light: [[0.72, 0.75, 0.84], [1.12, 1.1, 1.06]], dark: [[0.72, 0.75, 0.84], [1.12, 1.1, 1.06]] },
+})
+const toLinear = (v) => { const c = v / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4 }
+const toByte = (v) => Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.min(1, v) ** (1 / 2.4) - 0.055))
+/** The slate's ground (`surface`, `dark`: whether it is a dark one) as a look shows it: { low: where the light does not fall, high: where it does }, or null where it is as it was. */
+export function groundIn(look, surface, dark = false) {
+  const left = Object.hasOwn(LEFT_BY, look ?? '') && LEFT_BY[look][dark ? 'dark' : 'light'], own = left && parseColor(surface)
+  if (!own || own.a < 1) return null
+  const [low, high] = left.map((part) => toHex(Object.fromEntries(['r', 'g', 'b'].map((key, k) => [key, toByte(toLinear(own[key]) * part[k])]))))
+  return { low, high }
+}
+/** The ink for words over the slate's own ground in a look (groundIn), or null where theirs still reads where the light does not
+ * fall: that is where words stand, as a rule. Another one reads there too, and as well as may be in the light. `least`: what
+ * reads; words that read worse on the slate itself are held to less. */
+export function inkIn(ink, ground, surface, least = 4.5) {
+  if (!parseColor(ink) || contrast(ink, ground.low) >= Math.min(least, contrast(ink, surface) * 0.75)) return null
+  const reads = (color) => Math.min(contrast(color, ground.low), contrast(color, ground.high))
+  const able = ['#111827', '#ffffff', '#000000'].filter((color) => contrast(color, ground.low) >= 4.5 || reads(color) >= 3)
+  return able.find((color) => reads(color) >= least) ?? able.reduce((a, b) => (reads(b) > reads(a) ? b : a))
+}
+/** The edge that keeps words of this ink apart from what else may be behind them. */
+export const edgeIn = (ink, { low, high }) => (contrast(ink, low) > contrast(ink, high) ? low : high)
+
+/** How the talk gets to a step in 3D: { ms, feel } or { ms: 0, cut }. `usual`: the length nobody chose. */
+export function glideOf(lift, usual) {
+  const glide = lift?.glide
+  if (glide?.cut) return { ms: 0, cut: true }
+  return { ms: glide?.ms ?? usual, feel: ['soft', 'swoop'].includes(glide?.feel) ? glide.feel : 'smooth' }
 }
 
 const STYLE_LOOKS = { calm: 'day', journey: 'dusk', voyage: 'night', stage: 'night', neon: 'night', editorial: 'paper', sketch: 'paper', blueprint: 'drafting' }
@@ -134,6 +241,8 @@ export function captionIds(step, nodes) {
 
 /** The least of what the notes would have without the words, beside them; and as a share of the screen's height, where nothing is beside them. */
 const BESIDE = 0.55
+/** Where the words would lie over the notes all the same (a title in the middle): the least of that size worth being beside them. */
+const CLEAR = 0.6
 const ROOM = 0.45
 /**
  * The room left around the notes a step holds, as margins of the screen { w, h }: clear of the words (boxes on the screen)
@@ -155,7 +264,8 @@ export function roomBeside(words, { w, h }, edge, lit = [], keep = false) {
       if (!best || large(r) > large(best) + 1e-6) best = r
     }
   }
-  if (best && large(best) >= BESIDE * large(all)) return { top: best.top, bottom: h - best.bottom, left: best.left, right: w - best.right }
+  const beside = () => ({ top: best.top, bottom: h - best.bottom, left: best.left, right: w - best.right })
+  if (best && large(best) >= BESIDE * large(all)) return beside()
   const out = { ...edge }
   for (const { top, bottom } of words) {
     if ((top + bottom) / 2 > h / 2) out.bottom = Math.max(out.bottom, h - top + GAP)
@@ -165,7 +275,7 @@ export function roomBeside(words, { w, h }, edge, lit = [], keep = false) {
   // the least each side keeps: with `keep` only what the words asked for gives way
   const [top, bottom] = keep ? [edge.top, edge.bottom] : [0, 0]
   const gives = out.top + out.bottom - top - bottom
-  if (over > 0 && gives > 0) { const share = Math.max(0, 1 - over / gives); out.top = top + (out.top - top) * share; out.bottom = bottom + (out.bottom - bottom) * share }
+  if (over > 0 && gives > 0) { const share = Math.max(0, 1 - over / gives); out.top = top + (out.top - top) * share; out.bottom = bottom + (out.bottom - bottom) * share; if (best && large(best) >= CLEAR * large({ left: out.left, top: out.top, right: w - out.right, bottom: h - out.bottom })) return beside() }
   return out
 }
 
@@ -193,19 +303,42 @@ const meets = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y 
  * Which heights of a talk are numbers. A step says it for all it shows (`exact: true`), or for the whole deck ('deck'). A
  * height belongs to its note, so a step that shows one of those notes too plays the same way, whatever it says itself,
  * and so does one whose 3D is turned on later. What a step shows: the notes in its box that it does not hide.
+ * On a slate drawn to scale (`scaled`, below) every height is one, without a word from anybody: a table top is as thick as
+ * it was drawn. Only a step that holds a note up, stands notes up or takes layers apart moves them, each with its own true shape.
  * → { notes: the ids drawn as their exact parts, on(index) } or null, when no step says so.
  */
-export function exactHeights(steps, boxes) {
+export function exactHeights(steps, boxes, { scaled = false } = {}) {
   const said = steps.map((step) => cleanLift(step?.lift)?.exact)
-  if (!said.some(Boolean)) return null
+  if (!scaled && !said.some(Boolean)) return null
   const all = [...boxes.keys()].map(String)
   if (said.includes('deck')) return { notes: all, on: () => true }
+  if (scaled) return { notes: all, on: (index) => Boolean(said[index]) || !['hold', 'stand', 'layers'].includes(cleanLift(steps[index]?.lift)?.move) }
   const shown = steps.map((step) => {
     const gone = new Set((step.hide || []).map(String))
     return all.filter((id) => !gone.has(id) && (!step.box || meets(step.box, boxes.get(id))))
   })
   const exact = new Set(shown.flatMap((ids, k) => (said[k] ? ids : [])))
   return { notes: [...exact], on: (index) => Boolean(said[index]) || Boolean(shown[index]?.some((id) => exact.has(id))) }
+}
+
+/** Whether a slate has a real size: somebody said how long something on it is. */
+export const drawnToScale = (slate) => Number(slate?.options?.space3d?.mmPerUnit) > 0
+
+export const holds = (outer, inner) => inner !== outer && inner.x >= outer.x - 1 && inner.y >= outer.y - 1 && inner.x + inner.width <= outer.x + outer.width + 1 && inner.y + inner.height <= outer.y + outer.height + 1
+  && outer.width * outer.height > inner.width * inner.height
+/** The layers of a drawing, the notes that hold two others or more: → (id) → the layer it is or lies on, or undefined. */
+export function layersOf(ids, boxes) {
+  const frames = ids.filter((id) => ids.filter((other) => holds(boxes.get(id), boxes.get(other))).length >= 2)
+  return (id) => (frames.includes(id) ? id : frames.find((frame) => holds(boxes.get(frame), boxes.get(id))))
+}
+/** Whether a step's layers can be pulled apart: it shows two or more of them, and its heights are not numbers (exactHeights). */
+export function pullsApart(slate, steps, index) {
+  const { nodes } = slateParts(slate), { boxes } = slateNoteBoxes(slate?.nodes || [])
+  const plain = [...nodes.keys()].filter((id) => !DECOR.has(nodes.get(id).styleRole) && boxes.get(id)?.width > 0), layerOf = layersOf(plain, boxes)
+  const shown = (steps[index]?.nodeIds ?? []).map(String).filter((id) => plain.includes(id))
+  if (new Set(shown.map(layerOf).filter(Boolean)).size < 2) return false
+  const apart = steps.map((step, k) => (k === index ? { ...step, lift: { ...step.lift, move: 'layers' } } : step))
+  return !exactHeights(apart, boxes, { scaled: drawnToScale(slate) })?.on(index)
 }
 
 const area = (box) => (box ? box.width * box.height : 0)

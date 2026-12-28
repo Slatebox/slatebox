@@ -153,8 +153,9 @@ test('boards arriving while the presenter is open never reshuffle a kept deck', 
   // A worn deck (camera boxes) is left as it is; any other kept deck is reconciled in its own order.
   assert.match(effect, /prev\.deckLook\?\.deck\) return prev/)
   assert.match(effect, /\{ inOrder: keptDeck\.current \}/)
-  // Every kept arrival says so; the automatic one (Slatebox's own pictures) does not.
-  assert.equal((presenter.match(/kept: true \}/g) || []).length, 2)
+  // Every kept arrival says so (one opened, one planned, one found when a talk with no copy is saved); the automatic one
+  // (Slatebox's own pictures) does not.
+  assert.equal((presenter.match(/kept: true \}/g) || []).length, 3)
   assert.match(presenter, /keptDeck\.current = Boolean\(deck\.kept\)/)
 })
 
@@ -175,8 +176,9 @@ test('the live stage plays the notes a board draws: a kept deck\'s board steps a
   const presenter = read('imports/ui/components/PresentSlate.jsx')
   // The opening copy, a kept look's arrival, the boards drawn after Present opened, and a style picked or taken back while a board hides a note; what a room draws while it is
   // presented (a reveal's bars: rooms-presented-live.test.mjs) and a board's answer take theirs in retakeStage.
-  // The sixth: a slate of one or two notes, with 3D on (small-talk-3d.test.mjs).
-  assert.equal((presenter.match(/stageCopy\(slate\)/g) || []).length, 6)
+  // The sixth: a slate of one or two notes, with 3D on (small-talk-3d.test.mjs). The seventh: another version opened that
+  // has a look, where the one before had none (playedAs).
+  assert.equal((presenter.match(/stageCopy\(slate\)/g) || []).length, 7)
   assert.equal((read('imports/ui/components/presentations/prepareSlateSurface.js').match(/stageCopy\(slate\)/g) || []).length, 1)
   assert.match(presenter, /const current = slateCopy\(slate\)/)
   assert.match(read('imports/ui/components/presentations/FollowPresentation.jsx'), /copy = looks \? stageCopy\(slate\) : null/)

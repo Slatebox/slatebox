@@ -378,7 +378,7 @@ test("the action's published presentation is the player's: publishedDeckOf", asy
   const presentations = await readFile(new URL("../web/app/server/methods/presentations.js", import.meta.url), "utf8");
   const rule = presentations.slice(presentations.indexOf("export async function publishedDeckOf"), presentations.indexOf("function barColors"));
   assert.match(rule, /\.\.\.\(withSteps && \{ 'viewpoints\.0': \{ \$exists: true \} \}\)/);
-  assert.match(rule, /return playingDeck\(published, slateDetails, \(userId\) => deckAuthorMayKeep\(userId, slateDetails\)\)/);
+  assert.match(rule, /const row = await playingDeck\(published, slateDetails, \(userId\) => deckAuthorMayKeep\(userId, slateDetails\)\)/);
   const pick = await readFile(new URL("../web/app/server/methods/published-deck.mjs", import.meta.url), "utf8");
   assert.match(pick, /publishedByEditor\(row\) \|\| row\.userId === slate\.userId \|\| await mayKeep\(row\.userId\)/);
   // (wave-1 review) the other readers of "the slate's published deck" ask the same rule: the slate read's embed

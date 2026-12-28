@@ -87,6 +87,20 @@ test('a caption another tab saved since stands when this page publishes what it 
   assert.equal((await visit()).viewpoints[0].narrative, 'from the other tab')
 })
 
+test('what another window saves between this one\'s reading and its writing is not written over', async () => {
+  await publish(1)
+  let once = true
+  onWrite(async (_name, query, change) => {
+    if (!once || query._id !== 'd1' || !change.$set?.isPublished) return
+    once = false
+    await saveCaption(1, 'saved in between', { read: 'new 1' })
+  })
+  await send(1, 'new 1')
+  asBefore()
+  assert.equal(once, false, 'there was a write to come between')
+  assert.equal((await raw.findOne({ _id: 'd1' })).viewpoints[0].narrative, 'saved in between')
+})
+
 test('the version playing published again is changed in place, in one write', async () => {
   await publish(1)
   const seen = []

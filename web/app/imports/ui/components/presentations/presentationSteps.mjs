@@ -30,6 +30,25 @@ export function stepOf(view, viewpoints, { live = false } = {}) {
   return { step: Math.max(0, view - start), total: Math.max(0, (viewpoints?.length || 0) - 1 - start), start }
 }
 
+/** Whether a deck people follow (presentations-live.mjs liveDeckFrom) plays on the live canvas. */
+export const playsLive = (deck) => Boolean(deck?.stage || (deck?.style && deck.direction))
+/** The view that is step 0: what stepOf counts from. live: as there. */
+export const openingOf = (viewpoints, { live = false } = {}) => (live ? 0 : startView(viewpoints))
+/** What a step is called wherever it is named, as the presenter's bar counts it: "The opening" where that says 0, then "Step 1". */
+export const stepName = (view, opening = 0) => (view <= opening ? 'The opening' : `Step ${view - opening}`)
+/** Several steps of a talk on the live canvas in one breath: "The opening and step 2", "Steps 2, 3 and 5". */
+export const stepNames = (list) => {
+  const sorted = [...list].sort((a, b) => a - b), n = sorted.filter(Boolean)
+  const rest = n.length > 1 ? `Steps ${n.slice(0, -1).join(', ')} and ${n.at(-1)}` : n.length ? `Step ${n[0]}` : ''
+  return sorted[0] !== 0 ? rest : rest ? `The opening${n.length > 1 ? ', s' : ' and s'}${rest.slice(1)}` : 'The opening'
+}
+/** What is said of the steps somebody had in 3D that a new version of the talk has no step for (lostScenes), '' for none. version: the one before. */
+export const sayLost = (list, version) => {
+  if (!list.length) return ''
+  const one = list.length === 1
+  return `${stepNames(list)} ${one ? 'is' : 'are'} no longer in 3D: no step of the new version shows the same notes.${version ? ` Version ${version} still has ${one ? 'it' : 'them'}.` : ''}`
+}
+
 /**
  * The view Previous or Next moves to from `view` (direction 'prev' | 'next'), or null when there is none (Next on the
  * last step, Previous on the cover). -1 is the cover before the first viewpoint (a deck that starts on the whole

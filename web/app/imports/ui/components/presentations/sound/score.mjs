@@ -116,11 +116,20 @@ export const PAPER_LANTERNS = Object.freeze({
   bells: [79, 81, 83, 86],
   levels: Object.freeze({ bed: -9, bass: -10.5, beat: -5, top: -5, rise: -12, bloom: -10, end: -7 }),
 })
-/** By the names the bank has for them (api/common/bank-pieces.mjs). */
+// A score that is fetched by itself (scores/) may also bring its own players and habits. Without them all is as it always was:
+//   voices   { bed, head, hand, bass, kick, brush, grain, top, strike, shine }: who plays that, from scores/instruments.mjs. null: nobody
+//   hands, basses, kicks, brushes   four bars each, where `hand`, `bass`, `kick` and `brush` are one bar that is played four times
+//   held     how a held chord comes and goes: { rise, fall, bright }, seconds; rings: how long a note of the hand is let ring, seconds
+//   echoes   of the tune: [beats later, how much, side]; rooms: what a part's room has of its own; turn: false: no fill in the last bar
+/** The ones that are here from the start, by the names the bank has for them (api/common/bank-pieces.mjs). The others: scores/index.mjs. */
 export const SCORES = Object.freeze({ 'first-light': FIRST_LIGHT, 'low-tide': LOW_TIDE, 'morning-walk': MORNING_WALK, 'paper-lanterns': PAPER_LANTERNS })
 /** How loud each part is, in dB, set by measuring (scripts/sound-measure.mjs). */
 export const LEVELS = Object.freeze({ bed: -9.5, bass: -12, beat: -6, top: -5.5, rise: -12, bloom: -9, end: -8 })
 export const PARTS = Object.freeze(['bed', 'bass', 'beat', 'top', 'rise', 'bloom', 'end'])
+/** Who plays what, where a score says nothing else. */
+const PLAYERS = Object.freeze({ bed: warmth, head: keys, hand: keys, bass: low, kick: (rate, random, touch) => thud(rate, random, { level: 0.95 * touch, knock: touch }), brush, grain, top: glass, strike: keys, shine: glass })
+/** The tune and its echoes, three sixteenths apart, from one side to the other. */
+const ECHOES = Object.freeze([[0, 1, 0.12], [0.75, 0.38, -0.55], [1.5, 0.19, 0.55], [2.25, 0.09, -0.4]])
 
 /**
  * One part of a score as sound: { left, right }, with a `yield` wherever the page may have its turn.
@@ -128,7 +137,8 @@ export const PARTS = Object.freeze(['bed', 'bass', 'beat', 'top', 'rise', 'bloom
  */
 export function* drawPart(score, part, rate) {
   const beat = 60 / score.bpm, bar = 4 * beat, random = dice(score.seed + 97 * PARTS.indexOf(part)), human = (much = 0.006) => (random() - 0.5) * 2 * much
-  const { grains = [0.75, 0.3, 0.55, 0.35], root = 65.4, shine = [91, 88] } = score
+  const { grains = [0.75, 0.3, 0.55, 0.35], root = 65.4, shine = [91, 88], held = { rise: 0.75, fall: 0.95, bright: 0.35 }, rings = 1.6, echoes = ECHOES, turn = true } = score
+  const by = { ...PLAYERS, ...score.voices }, inBar = (four, one, b) => four?.[b] ?? one ?? [], own = score.rooms?.[part]
   const loops = { bed: 4, bass: 4, beat: 4, top: 8 }[part]
   const page = sheet(rate, loops ? loops * bar : { rise: bar, bloom: 4.5, end: 6 }[part], { loop: Boolean(loops) })
   let space = { long: 2.2, level: 0.55 }
@@ -137,36 +147,35 @@ export function* drawPart(score, part, rate) {
   if (part === 'bed') {
     space = { long: 3.4, level: 0.8, dull: 0.45 }
     for (const [b, chord] of score.chords.entries()) {
-      for (const [k, midi] of chord.pad.entries()) for (const side of [-1, 1]) { page.put(warmth(rate, random, midi, bar + 0.9, { rise: 0.75, fall: 0.95, bright: 0.35 }).map((v) => v * (k ? 0.17 : 0.24)), b * bar - 0.35, side * (0.35 + 0.1 * k), 0.4); yield }
+      for (const [k, midi] of chord.pad.entries()) for (const side of [-1, 1]) { page.put(by.bed(rate, random, midi, bar + 0.9, held).map((v) => v * (k ? 0.17 : 0.24)), b * bar - 0.35, side * (0.35 + 0.1 * k), 0.4); yield }
       // two low keys at the head of the bar, and later one that answers, never on the beat
-      for (const [at, midi, touch, pan] of [[0, chord.pad[0], 0.5, -0.2], [0.06, chord.pad[1], 0.34, -0.05], [2.36, chord.pad[4] + (b % 2 ? 0 : 12), 0.26, 0.35]]) { page.put(keys(rate, random, midi, touch, 3.2), b * bar + at * beat + human(), pan, 0.55); yield }
+      if (by.head) for (const [at, midi, touch, pan] of [[0, chord.pad[0], 0.5, -0.2], [0.06, chord.pad[1], 0.34, -0.05], [2.36, chord.pad[4] + (b % 2 ? 0 : 12), 0.26, 0.35]]) { page.put(by.head(rate, random, midi, touch, 3.2), b * bar + at * beat + human(), pan, 0.55); yield }
     }
   }
   if (part === 'bass') {
     space = { long: 1.8, level: 0.4 }
     for (const [b, chord] of score.chords.entries()) {
-      for (const [at, which, long, touch] of score.bass) { page.put(low(rate, random, chord[which], long * beat, touch), (b * 4 + at) * beat, 0, 0.03); yield }
-      for (const [at, k, touch] of score.hand) { page.put(keys(rate, random, chord.hand[k], touch, 1.6), (b * 4 + at) * beat + human(0.004), spread(k, 5) * 0.6, 0.45); yield }
+      for (const [at, which, long, touch] of inBar(score.basses, score.bass, b)) { page.put(by.bass(rate, random, chord[which], long * beat, touch), (b * 4 + at) * beat, 0, 0.03); yield }
+      for (const [at, k, touch] of inBar(score.hands, score.hand, b)) { page.put(by.hand(rate, random, chord.hand[k], touch, rings), (b * 4 + at) * beat + human(0.004), spread(k, 5) * 0.6, 0.45); yield }
     }
   }
   if (part === 'beat') {
     space = { long: 1.1, level: 0.5, dull: 0.5 }
     for (let b = 0; b < 4; b += 1) {
-      for (const [at, touch] of score.kick) page.put(thud(rate, random, { level: 0.95 * touch, knock: touch }), (b * 4 + at) * beat, 0, 0.05)
-      for (const [at, touch] of score.brush) page.put(brush(rate, random, touch), (b * 4 + at) * beat + 0.003, 0.08, 0.5)
+      for (const [at, touch] of inBar(score.kicks, score.kick, b)) page.put(by.kick(rate, random, touch), (b * 4 + at) * beat, 0, 0.05)
+      for (const [at, touch] of inBar(score.brushes, score.brush, b)) page.put(by.brush(rate, random, touch), (b * 4 + at) * beat + 0.003, 0.08, 0.5)
       yield
       // sixteenths, a little late on the off ones, as a hand would
-      for (let k = 0; k < 16; k += 1) if (grains[k % 4]) page.put(grain(rate, random, grains[k % 4] * (0.85 + 0.3 * random())), (b * 4 + k / 4 + (k % 2 ? 0.035 : 0)) * beat, -0.35, 0.18)
-      if (b === 3) for (const [at, touch] of [[3.5, 0.45], [3.75, 0.6]]) page.put(brush(rate, random, touch), (b * 4 + at) * beat, 0.25, 0.5)
+      for (let k = 0; k < 16; k += 1) if (grains[k % 4]) page.put(by.grain(rate, random, grains[k % 4] * (0.85 + 0.3 * random())), (b * 4 + k / 4 + (k % 2 ? 0.035 : 0)) * beat, -0.35, 0.18)
+      if (b === 3 && turn) for (const [at, touch] of [[3.5, 0.45], [3.75, 0.6]]) page.put(by.brush(rate, random, touch), (b * 4 + at) * beat, 0.25, 0.5)
       yield
     }
   }
   if (part === 'top') {
     space = { long: 2.6, level: 0.6, dull: 0.3 }
     for (const [b, bars] of score.top.entries()) for (const [at, midi, touch] of bars) {
-      const voice = glass(rate, random, midi, touch), when = (b * 4 + at) * beat + human(0.003)
-      // and its echoes, three sixteenths apart, from one side to the other
-      ;[[0, 1, 0.12], [0.75, 0.38, -0.55], [1.5, 0.19, 0.55], [2.25, 0.09, -0.4]].forEach(([late, much, pan]) => page.put(late ? voice.map((v) => v * much) : voice, when + late * beat, pan, 0.45))
+      const voice = by.top(rate, random, midi, touch), when = (b * 4 + at) * beat + human(0.003)
+      echoes.forEach(([late, much, pan]) => page.put(late ? voice.map((v) => v * much) : voice, when + late * beat, pan, 0.45))
       yield
     }
   }
@@ -178,15 +187,15 @@ export function* drawPart(score, part, rate) {
   if (part === 'bloom') {
     space = { long: 3.2, level: 0.7, dull: 0.35 }
     page.put(thud(rate, random, { hz: root, from: 150 * (root / 65.4), seconds: 1.3, knock: 0.8, level: 0.7 }), 0, 0, 0.2)
-    for (const [k, midi] of score.bloom.entries()) { page.put(keys(rate, random, midi, 0.62 - 0.03 * k, 4.3).map((v) => v * 0.62), k * 0.007, spread(k, score.bloom.length), 0.6); yield }
-    page.put(glass(rate, random, shine[0], 0.35), 0.02, 0.4, 0.9)
+    for (const [k, midi] of score.bloom.entries()) { page.put(by.strike(rate, random, midi, 0.62 - 0.03 * k, 4.3).map((v) => v * 0.62), k * 0.007, spread(k, score.bloom.length), 0.6); yield }
+    page.put(by.shine(rate, random, shine[0], 0.35), 0.02, 0.4, 0.9)
   }
   if (part === 'end') {
     space = { long: 3.6, level: 0.75, dull: 0.4 }
-    for (const [k, midi] of score.end.entries()) { page.put(keys(rate, random, midi, 0.5 - 0.03 * k, 5.4).map((v) => v * 0.7), k * 0.045, spread(k, score.end.length), 0.6); yield }
-    page.put(glass(rate, random, shine[1], 0.3), 2 * beat, 0.35, 0.8)
+    for (const [k, midi] of score.end.entries()) { page.put(by.strike(rate, random, midi, 0.5 - 0.03 * k, 5.4).map((v) => v * 0.7), k * 0.045, spread(k, score.end.length), 0.6); yield }
+    page.put(by.shine(rate, random, shine[1], 0.3), 2 * beat, 0.35, 0.8)
   }
-  yield* room(page, space)
+  yield* room(page, own ? { ...space, ...own } : space)
   const { left, right, size } = page, much = gainOf((score.levels ?? LEVELS)[part])
   // what does not go round is faded out over its last moment
   const last = loops || part === 'rise' ? 0 : Math.round(0.8 * rate)

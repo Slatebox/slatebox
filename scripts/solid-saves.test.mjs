@@ -10,7 +10,7 @@ import { followHeard } from '../web/app/imports/api/common/heard-changes.mjs'
 import { memoryBackend, offlineSlates } from '../web/app/imports/api/common/offline-slates.mjs'
 import { PAGE_FIELDS, saveBaseOf, savePatch } from '../web/app/imports/api/common/slate-save-patch.mjs'
 import { replaceInOwnStep } from '../web/app/imports/api/client/replaceSlate.mjs'
-import { keepOriginal, revertToOriginal } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
+import { keepOriginal, revertToOriginal, wearStyle } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
 import { SOLID_GONE_LIMIT, keepSolids, patchOnto, restoredMarker, roomKnown, undoMarker } from '../web/app/server/common/older-page-saves.mjs'
 import { saveNativeSlate } from '../web/app/server/methods/native-slate-save.mjs'
 import { createSlateSaveCore } from '../web/app/server/slate-save-core.mjs'
@@ -689,14 +689,22 @@ test('a stamp no clock could give is not how far a room went', () => {
   assert.equal(restoredMarker(null, 's1', now).all, now)
 })
 
-test('Revert to original puts the real size back with the notes\' 3D fields, as they were', () => {
+test('Revert to original leaves the real size and the notes\' 3D fields as people left them: no style writes either', () => {
   const start = (options, hole) => ({ options: { id: 's1', ...options }, nodes: [note('plate'), note('hole', hole)] })
   for (const [was, since] of [[start({}, {}), [SIZE, HOLE]], [start({ space3d: SIZE }, HOLE), [null, {}]], [start({ space3d: SIZE }, HOLE), [{ v: 1, mmPerUnit: 9 }, { solidKind: 'add' }]]]) {
-    const worn = keepOriginal(clone(was))
-    worn.options.space3d = since[0]
-    for (const key of SOLID_NOTE_OPTIONS) delete worn.nodes[1].options[key]
-    Object.assign(worn.nodes[1].options, since[1])
-    assert.deepEqual(JSON.parse(JSON.stringify(revertToOriginal(worn).slate)), was)
+    // worn with a record of what the style wrote, before there was one, and with an original that still holds the size
+    for (const how of ['record', 'none', 'size kept']) {
+      const worn = how === 'none' ? keepOriginal(clone(was)) : clone(wearStyle(clone(was), { id: 'calm' }, { ambient: true }).slate)
+      if (how === 'size kept') worn.options.styleOriginal.options.space3d = { v: 1, mmPerUnit: 77 }
+      if (since[0]) worn.options.space3d = since[0]; else delete worn.options.space3d
+      const hole = worn.nodes.find((node) => node.options.id === 'hole')
+      for (const key of SOLID_NOTE_OPTIONS) delete hole.options[key]
+      Object.assign(hole.options, since[1])
+      const back = clone(revertToOriginal(worn).slate), now = back.nodes.find((node) => node.options.id === 'hole').options
+      assert.deepEqual(back.options.space3d ?? null, since[0], how)
+      assert.deepEqual(Object.fromEntries(SOLID_NOTE_OPTIONS.filter((key) => key in now).map((key) => [key, now[key]])), since[1], how)
+      assert.equal(now.backgroundColor, undefined, `${how}: nothing of the style`)
+    }
   }
 })
 

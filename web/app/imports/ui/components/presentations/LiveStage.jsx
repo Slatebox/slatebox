@@ -19,10 +19,11 @@ const LINE = { position: 'absolute', top: 72, left: '50%', transform: 'translate
  * slate changes, landing on the step it was on. A phone fits the same frames.
  * A deck on several slates (drill stops: presentationDrill.mjs) plays as a stack of them (liveDeckStack.mjs), each
  * slate past the first read with `loadSlate(key)` (fetched ahead of its step); `slateKey` names `slateJSON`'s slate.
- * `words`: how far down the page's own words for each step come over it, in pixels: the camera keeps below them.
+ * `words`: how high the page's own words for each step come over it, above its controls, in pixels: the camera keeps above them.
+ * `covers`: what of the page's lies over the stage ({ all: [rect], steps: [rect] }: stageCovers.mjs).
  * `sound` ({ timeFor, onMove }: useTalkSound.js) hears of each move of the camera; one object for as long as the stage stands.
  */
-const LiveStage = forwardRef(({ deck: asked, slateJSON, name = '', onReady, onFailed, onTap, bottomInset = 0, words = null, slateKey = null, loadSlate = null, onLift = null, sound = null }, ref) => {
+const LiveStage = forwardRef(({ deck: asked, slateJSON, name = '', onReady, onFailed, onTap, bottomInset = 0, words = null, covers = null, slateKey = null, loadSlate = null, onLift = null, sound = null }, ref) => {
   // Turning a step to 3D or flat changes the talk where it is: the stage stays mounted (only where 3D is on).
   const kept = useRef(null)
   if (kept.current?.asked !== asked) {
@@ -45,7 +46,10 @@ const LiveStage = forwardRef(({ deck: asked, slateJSON, name = '', onReady, onFa
   useEffect(() => { controller.current?.setInset(bottomInset) }, [bottomInset])
   const wordsRef = useRef(words)
   wordsRef.current = words
-  useEffect(() => { if (words) controller.current?.setWords(words) }, [words])
+  useEffect(() => { if (words) controller.current?.setWords(words, { foot: true }) }, [words])
+  const coversRef = useRef(covers)
+  coversRef.current = covers
+  useEffect(() => { if (covers) controller.current?.setCovers?.(covers) }, [covers])
   const [failed, setFailed] = useState(false)
   const [shut, setShut] = useState(false) // the step asked for is on a slate that did not open: the stage stays on the one before
 
@@ -60,6 +64,7 @@ const LiveStage = forwardRef(({ deck: asked, slateJSON, name = '', onReady, onFa
     },
     index: () => controller.current?.index() ?? -1,
     canLift: () => controller.current?.canLift?.() ?? false,
+    scene: () => controller.current?.scene ?? null,
   }), [])
 
   // A stage in 3D whose slate somebody changed stays on screen until the new one stands there in 3D too.
@@ -80,7 +85,8 @@ const LiveStage = forwardRef(({ deck: asked, slateJSON, name = '', onReady, onFa
         live = mounted
         controller.current = mounted
         mounted.setInset(insetRef.current)
-        if (wordsRef.current) mounted.setWords(wordsRef.current)
+        if (wordsRef.current) mounted.setWords(wordsRef.current, { foot: true })
+        if (coversRef.current) mounted.setCovers?.(coversRef.current)
         mounted.setLifts?.((kept.current.asked?.steps || []).map((step) => step.lift))
         await mounted.goTo(Math.min(wanted.current, deck.steps.length - 1), { instant: true })
         // no longer than a step waits for its 3D

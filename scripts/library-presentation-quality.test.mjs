@@ -17,7 +17,9 @@ import { ILLUSTRATIVE_LINE, PRESENTATION_CATEGORIES, PRESENTATION_NEXT, SHOWCASE
 import { LIBRARY_INFOGRAPHICS } from '../web/app/imports/api/common/library-infographics/index.mjs'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { showcasePresentations } from '../web/app/server/library/showcase/presentations.mjs'
-import { SHOWCASE_PREFIX, seedShowcase } from '../web/app/server/library/showcase.mjs'
+import { SHOWCASE_PREFIX, seedShowcase, showcaseContent } from '../web/app/server/library/showcase.mjs'
+import { SHOWCASE_BOARDS } from '../web/app/imports/api/common/library-decks/showcase-boards.mjs'
+import { SHOWCASE_TALKS } from '../web/app/imports/api/common/library-talks/index.mjs'
 import { CATALOG_DECK_PREFIX, catalogDeckContent, seedCatalogDecks } from '../web/app/server/library/catalog-decks.mjs'
 import { kindsToRead, listQueryFor, resolveNext, MAKE_YOUR_OWN } from '../web/app/imports/ui/components/library/nextSteps.mjs'
 import { firstStepNotes, frameRegion } from '../web/app/imports/ui/components/library/previewFrame.mjs'
@@ -94,13 +96,25 @@ test('the next items: the deck\'s own list as published, then other decks (its c
   assert.equal(MAKE_YOUR_OWN.to, '/new')
 })
 
+const in3D = async (on, run) => {
+  const was = process.env.SLATEBOX_3D
+  process.env.SLATEBOX_3D = on
+  try { await run() } finally { if (was === undefined) delete process.env.SLATEBOX_3D; else process.env.SLATEBOX_3D = was }
+}
 test('seeding: each built-in deck carries its category, and a showcase deck its description; a changed one updates in place', async () => {
+  // told flat, in the site's own looks, which its descriptions name; told in 3D each has a description of its own (below)
+  for (const on of ['0', '1']) await in3D(on, seededWithWords)
+})
+async function seededWithWords() {
+  const told = new Map([...SHOWCASE_TALKS, ...SHOWCASE_BOARDS].map((one) => [one.slug, one.description]))
+  const says = (slug) => (process.env.SLATEBOX_3D === '1' && told.get(slug)) || SHOWCASE_DESCRIPTIONS[slug]
   const w = world()
   await seedShowcase(w)
   for (const entry of showcasePresentations) {
     const item = await w.items.findOne({ _id: SHOWCASE_PREFIX + entry.slug })
     assert.equal(item.category, PRESENTATION_CATEGORIES[entry.slug], entry.slug)
-    assert.equal(item.description, SHOWCASE_DESCRIPTIONS[entry.slug], entry.slug)
+    assert.ok(says(entry.slug), entry.slug)
+    assert.equal(item.description, says(entry.slug), entry.slug)
   }
   // a server seeded before (no category, no description) is brought up to date without a new version
   for (const doc of w.items.docs) { delete doc.category; delete doc.description }
@@ -114,7 +128,7 @@ test('seeding: each built-in deck carries its category, and a showcase deck its 
   for (const entry of CATALOG_DECKS) assert.equal((await c.items.findOne({ _id: CATALOG_DECK_PREFIX + entry.slug })).category, PRESENTATION_CATEGORIES[entry.slug], entry.slug)
   for (const doc of c.items.docs) delete doc.category
   assert.equal((await seedCatalogDecks({ ...c, apply: applyPlanToJSON, env: 'prod' })).updated.length, CATALOG_DECKS.length)
-})
+}
 
 test('the page leads with Play, puts Play and Open a copy above the preview in one column, opens on the first step and ends with Keep going', () => {
   const page = app('imports/ui/pages/LibraryItem.jsx')
@@ -187,7 +201,7 @@ test('the drawn cover: the deck\'s background, its first step\'s shapes and the 
   assert.equal(card.background, '#0a0a0d')
   assert.match(card.kicker, /^PRESENTATION · \d+ STEPS$/)
   assert.match(card.line, /^Free presentation/)
-  assert.ok(card.shapes.length >= 2, 'the phone and its signal')
+  assert.ok(card.shapes.length >= 2, 'never the dark phone alone, which is hardly seen on its background')
   const svg = presentationOgSvg(card, { faces: {} })
   assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="1200" height="630"/)
   assert.match(svg, /fill="#0a0a0d"/)
@@ -196,6 +210,22 @@ test('the drawn cover: the deck\'s background, its first step\'s shapes and the 
   assert.equal(person.line, 'by Ada · play it free, or copy it and make it yours')
   assert.equal(person.kicker, 'PRESENTATION · 2 STEPS')
   assert.doesNotMatch(stillBandDocument(card, { faces: {}, slim: true }), /How a breach happens/, 'a slim band leaves the title to the still')
+})
+
+test('no drawn cover is empty, told in 3D or flat: one that opens on words alone shows the first step with something drawn', async () => {
+  for (const on of ['1', '0']) {
+    await in3D(on, () => {
+      const all = [...CATALOG_DECKS.map((entry) => [entry, catalogDeckContent(entry, applyPlanToJSON)]), ...showcasePresentations.map((entry) => [entry, showcaseContent(entry)])]
+      assert.equal(all.length, 22)
+      for (const [entry, content] of all) assert.ok(presentationCard({ title: entry.title, origin: 'builtin' }, content).shapes.length, `${entry.slug}, 3D ${on}`)
+    })
+  }
+  const words = { nodes: [{ options: { id: 'w', xPos: 0, yPos: 0, width: 200, height: 40, text: 'Our plan', opacity: 0 } }, { options: { id: 'c', xPos: 0, yPos: 90, width: 200, height: 90, backgroundColor: '#22aa66' } }] }
+  const card = (steps) => presentationCard({ title: 'Our plan' }, { slate: words, deck: { viewpoints: steps } }).shapes.map(({ fill }) => fill)
+  assert.deepEqual([card([{ nodeIds: ['w'] }, { nodeIds: ['c'] }]), card([{ nodeIds: ['w'] }]), card([])], [['#22aa66'], [], ['#22aa66']])
+  // a drawing hardly seen gives way to one that is, and stays where there is no other
+  words.nodes.push({ options: { id: 'd', xPos: 0, yPos: 200, width: 200, height: 90, backgroundColor: '#22242c' } })
+  assert.deepEqual([card([{ nodeIds: ['d'] }, { nodeIds: ['c'] }]), card([{ nodeIds: ['d'] }, { nodeIds: ['w'] }])], [['#22aa66'], ['#22242c']])
 })
 
 test('the share picture: a fresh still for Slatebox\'s own deck, a drawn cover otherwise, nothing for an unpublished item', async () => {

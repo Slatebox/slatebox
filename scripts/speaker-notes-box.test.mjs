@@ -168,3 +168,71 @@ test('a save on its way when the presentation becomes another one: the words go 
   assert.deepEqual([sentTo, t.said()[1]], [['p1'], 'ON ITS WAY'])
   assert.equal(box().value, 'o', 'the other presentation\'s own words'); await t.close()
 })
+
+// ── the steps move while words are being written: a scene is added, here or elsewhere (Direct the 3D of a presentation) ──
+/** The box over steps that change. at(list, step): shows them; row: the server's, with the same steps unless `kept` says others. */
+async function moving(list, texts) {
+  const row = { _id: 'p1', viewpoints: list, speakerNotes: keepNotes(list, texts) }, sent = []
+  Meteor.callAsync = async (name, input) => {
+    if (name !== 'presentations.notes.set') return { presentations: [structuredClone(row)] }
+    const { step, text, was } = input.notes[0], now = notesForSteps(row.viewpoints, row.speakerNotes)
+    sent.push([step, text])
+    if (was !== now[step]) throw Object.assign(new Error('x'), { error: 'presentation_changed', reason: 'This presentation was changed in the meantime. Open it again to go on.' })
+    row.speakerNotes = withNotes(row.viewpoints, row.speakerNotes, [{ step, text }]); return {}
+  }
+  const root = createRoot(document.getElementById('host'))
+  const at = (viewpoints, currentView) => act(async () => { root.render(React.createElement(SpeakerNotes, { shareId: 's', presentationId: 'p1', viewpoints, currentView, onClose() {} })) })
+  await at(list, 1); await wait(20)
+  return { row, sent, at, close: () => act(async () => root.unmount()), said: () => notesForSteps(row.viewpoints, row.speakerNotes) }
+}
+const LIFT = { move: 'rise', set: true }
+const twice = (at) => steps.flatMap((step, k) => (k === at ? [step, { ...step, lift: LIFT }] : [step]))
+const blur = async () => { await act(async () => { box().focus() }); await act(async () => { box().blur() }); await wait(60) }
+
+test('a scene added before the step while words are half written: they stay in the box and are saved on their step', async () => {
+  const t = await moving(steps, ['zero', 'one', 'two', 'three']), more = twice(0)
+  await type('HALF')
+  t.row.speakerNotes = keepNotes(more, ['zero', '', 'one', 'two', 'three']); t.row.viewpoints = more
+  await t.at(more, 2); await wait(50)
+  assert.equal(box().value, 'HALF')
+  await blur()
+  assert.deepEqual([t.sent, t.said()], [[[2, 'HALF']], ['zero', '', 'HALF', 'two', 'three']])
+  assert.equal(box().value, 'HALF')
+  await t.close()
+})
+
+test('words not saved yet on one step go with it when a scene is added before it, never to the step that stands there now', async () => {
+  const t = await moving(steps, ['zero', 'one', 'two', 'three']), more = twice(0)
+  t.row.speakerNotes = keepNotes(steps, ['zero', 'elsewhere', 'two', 'three'])
+  await type('MINE'); await blur(); await t.at(steps, 3); await wait(20)
+  assert.equal(box().value, 'three')
+  t.row.speakerNotes = keepNotes(more, ['zero', '', 'elsewhere', 'two', 'three']); t.row.viewpoints = more
+  await t.at(more, 1); await wait(50)
+  assert.equal(box().value, '', 'the new scene has none')
+  assert.doesNotMatch(text(), /changed in the meantime/)
+  await t.at(more, 2); await wait(20)
+  assert.equal(box().value, 'MINE')
+  assert.match(text(), /changed in the meantime/)
+  await t.close()
+})
+
+test('a scene added elsewhere that this page has not heard of: the words go to the step they were written for', async () => {
+  const t = await moving(steps, ['zero', 'one', 'two', 'three']), more = twice(0)
+  t.row.speakerNotes = keepNotes(more, ['zero', '', 'one', 'two', 'three']); t.row.viewpoints = more
+  await type('MINE'); await blur()
+  assert.deepEqual([t.sent, t.said()], [[[2, 'MINE']], ['zero', '', 'MINE', 'two', 'three']])
+  await t.close()
+})
+
+test('the step\'s notes were saved elsewhere, and the page reads them while words are half written: both are shown, and the next save is no surprise', async () => {
+  const t = await moving(steps, ['zero', 'one', 'two', 'three']), more = twice(2)
+  await type('HALF')
+  t.row.viewpoints = more; t.row.speakerNotes = keepNotes(more, ['zero', 'elsewhere', 'two', '', 'three'])
+  await t.at(more, 1); await wait(50)
+  assert.equal(box().value, 'HALF')
+  assert.match(text(), /Saved meanwhile:\s*elsewhere/)
+  await blur()
+  assert.equal(t.said()[1], 'HALF')
+  assert.doesNotMatch(text(), /Saved meanwhile/)
+  await t.close()
+})

@@ -193,3 +193,23 @@ for (const published of [false, true]) for (const change of ['none', 'one word']
   const rows = await decks(), now = rows.at(-1)
   assert.equal(said(now)[1], 'MY OWN WORDS')
 })
+
+test('no agent: a style worn since is no other slate: the version there opens in that style, and nothing new is made', async () => {
+  // what the page sends for a slate that wears a style: the person's own notes, all moved by the corner the art made, and the layout as drawn
+  const moved = FOUR.map((one) => ({ ...one, options: { ...one.options, xPos: one.options.xPos + 1968, yPos: one.options.yPos + 300 } }))
+  const text = (nodes) => JSON.stringify(slateLayout({ options: {}, nodes }).layout), art = note('sb-stage-1-title', 'Launch', -400, 0)
+  const dressed = (nodes) => quiet(() => meteor.call('presentations.analyze', { userId: 'ana' }, { slate: { shareId: 'four', name: 'Launch' }, presentationData: text(nodes), drawnData: text([...nodes, art]) }))
+  for (const keyless of [false, true]) {
+    await db.slatePresentations.deleteMany({})
+    await press(FOUR)
+    const [v1] = await decks()
+    await db.slatePresentations.updateOne({ _id: v1._id }, { $set: { deck: { version: 5, style: { id: 'calm' }, decor: [], steps: v1.viewpoints.map((step) => ({ ...step, box: { x: 0, y: 0, width: 400, height: 300 } })) }, ...(keyless && { layoutKey: null }) } })
+    const again = await dressed(moved)
+    assert.equal(again.presentationId, v1._id, keyless ? 'a version kept without a key too' : 'the version there')
+    assert.equal(again.deck?.style?.id, 'calm')
+    assert.equal((await decks()).length, 1)
+  }
+  // one note's words changed: that is another slate
+  await dressed(moved.map((one) => (one.options.id === 'a' ? { ...one, options: { ...one.options, text: 'Launch in May' } } : one)))
+  assert.equal((await decks()).length, 2)
+})

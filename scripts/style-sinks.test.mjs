@@ -71,6 +71,10 @@ const SAFE = {
     'web/app/imports/ui/common/slatePicture.mjs | address | src | url',
     'web/app/imports/ui/components/design/pageWords.mjs | address | src | url',
     'web/app/imports/ui/components/solid/SolidPicture.jsx | address | src | url',
+    'web/app/imports/ui/components/presentations/NotePicker.jsx | address | src | picture',
+    'web/app/imports/ui/components/presentations/SceneEditor.jsx | style | backgroundImage | `url(${thumbs[k]})`',
+    'web/app/imports/ui/components/presentations/SceneEditor.jsx | style | backgroundImage | `url(${shown[k]})`',
+    'web/app/imports/ui/components/presentations/SceneEditor.jsx | style | --sb-flat | `url(${thumbs[k]})`',
   ],
   'written in the code: a table, a helper or a package\'s own sheet': [
     'web/app/imports/ui/components/CanvasCornerDock.jsx | css | order | order',
@@ -113,6 +117,10 @@ const SAFE = {
   ],
   'numbers read from a picture\'s pixels': [
     'web/app/imports/ui/components/PresentSlate.jsx | style | background | getDominantColor(image)',
+  ],
+  'one of three plain colors (liftMoves.mjs inkOver), and the canvas\'s own color put back': [
+    'web/app/imports/ui/components/presentations/liftStills.mjs | attribute | fill | inks.get(String(node.id ?? node.options?.id))',
+    'web/app/imports/ui/components/presentations/liftStills.mjs | attribute | fill | was',
   ],
   'answers one of two colors': [
     'web/app/imports/ui/components/PresentSlate.jsx | attribute | stroke | Slatebox.utils.whiteOrBlack( slate?.options?.containerStyle?.backgroundColor )',

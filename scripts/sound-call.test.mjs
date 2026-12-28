@@ -7,9 +7,10 @@ import { bankEffects } from '../web/app/imports/ui/components/presentations/soun
 import { nearest } from '../web/app/imports/ui/components/presentations/sound/grid.mjs'
 import { scoreMusic } from '../web/app/imports/ui/components/presentations/sound/music.mjs'
 import { createPlaces, drawPlaceNow, placeOf, PLACES, ROUND } from '../web/app/imports/ui/components/presentations/sound/places.mjs'
-import { drawNow, FIRST_LIGHT, PARTS, SCORES } from '../web/app/imports/ui/components/presentations/sound/score.mjs'
+import { drawNow, FIRST_LIGHT, PARTS } from '../web/app/imports/ui/components/presentations/sound/score.mjs'
 import { songMusic } from '../web/app/imports/ui/components/presentations/sound/song.mjs'
-import { createTalkSound, scoreOf } from '../web/app/imports/ui/components/presentations/sound/talk.mjs'
+import { loadScore, SCORE_IDS } from '../web/app/imports/ui/components/presentations/sound/scores/index.mjs'
+import { createTalkSound } from '../web/app/imports/ui/components/presentations/sound/talk.mjs'
 import { loudnessOf } from '../web/app/server/sound/measure.mjs'
 import { levelAt, pretendEngine } from './lib/pretend-sound.mjs'
 import { SOUND_SETS } from '../web/app/imports/api/common/sound-bank.mjs'
@@ -101,10 +102,10 @@ test('each place is 14 dB under the music, meets itself without a click, and is 
     assert.deepEqual(drawPlaceNow(name, 8000).left, drawPlaceNow(name, 8000).left)
   }
 })
-test('our scores: as loud as one another, whole, never too loud, and their loops as long as they say', () => {
+test('our scores: as loud as one another, whole, never too loud, and their loops as long as they say', async () => {
   const heard = []
-  for (const [id, score] of Object.entries(SCORES)) {
-    const rate = 48000, parts = Object.fromEntries(PARTS.map((part) => [part, drawNow(score, part, rate)])), bar = 240 / score.bpm, size = Math.round(rate * 8 * bar), all = { left: new Float32Array(size), right: new Float32Array(size), rate }
+  for (const id of SCORE_IDS) {
+    const score = await loadScore(id), rate = 48000, parts = Object.fromEntries(PARTS.map((part) => [part, drawNow(score, part, rate)])), bar = 240 / score.bpm, size = Math.round(rate * 8 * bar), all = { left: new Float32Array(size), right: new Float32Array(size), rate }
     assert.ok(near(parts.top.left.length, size, 1), id); assert.ok(near(parts.bed.left.length, rate * 4 * bar, 1), id); assert.ok(near(parts.rise.left.length, rate * bar, 1), id)
     for (const part of ['bed', 'bass', 'beat', 'top']) for (const side of ['left', 'right']) { const { [side]: from } = parts[part]; for (let i = 0; i < size; i += 1) all[side][i] += from[i % from.length] }
     const { loud, peak } = run(loudnessOf(all))
@@ -116,7 +117,8 @@ test('our scores: as loud as one another, whole, never too loud, and their loops
   assert.ok(Math.max(...heard) - Math.min(...heard) < 1)
 })
 test('a talk plays the piece the slate has: ours by name, and ours again when a made one can not be fetched', async () => {
-  assert.equal(scoreOf('low-tide').name, 'Low tide'); assert.equal(scoreOf(null).name, 'First light'); assert.equal(scoreOf('water').name, 'Low tide'); assert.equal(scoreOf('unheard-of').name, 'First light')
+  const name = async (piece) => (await loadScore(piece)).name
+  assert.equal(await name('low-tide'), 'Low tide'); assert.equal(await name(null), 'First light'); assert.equal(await name('water'), 'Low tide'); assert.equal(await name('unheard-of'), 'First light'); assert.equal(await name('long-dive'), 'Long dive')
   const ctx = Object.assign(pretendEngine(), { state: 'running', close: async () => {} }), win = { performance: { now: () => 0 }, setTimeout: () => 1, clearTimeout() {}, AudioContext: function made() { return ctx } }
   const asked = [], sound = createTalkSound({ part: async (id) => { asked.push(id); throw new Error('gone') }, win })
   const own = await sound.apply({ on: true, music: 'own', piece: 'low-tide', effects: { set: 'glass' } })

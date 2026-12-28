@@ -38,6 +38,8 @@ const PASSED = -6, COUNTS = 0.7, TICK_EACH = 0.125
 const LATE = 0.12
 /** While words are there to be read the music is so much quieter, in dB, and takes this long to go down and come back. */
 const READ = -3, READS = 0.5
+/** How long one music takes to give way to another in the middle of a talk, in seconds. */
+const TAKES = 0.4
 /** How far ahead or behind a rise that comes by itself may be put, in seconds, to land where the music has a beat. */
 const GIVES = 0.17
 
@@ -121,13 +123,14 @@ export function createPlayer({ ctx, out = ctx.destination, clock = pageClock(ctx
     last,
     /**
      * Which music and which effects; either may be null. In the middle of a talk too: what stands goes on in the new sound. Music
-     * that is the same goes on where it is, playing or faded away; `again`: it begins anew.
+     * that is the same goes on where it is, playing or faded away; `again`: it begins anew. `at`: other music takes over at that moment
+     * and not at once (turnAt); `part`: how it goes on there, null: it waits, silent, for the next move.
      */
     use(next) {
-      const now = clock.soon(), had = music
+      const now = clock.soon(), had = music, at = next.at ?? now + 0.12, part = next.part === undefined ? (up ? 'walk' : 'calm') : next.part
       const lost = Boolean(move && move.hit > now)
       if (move) cut(now)
-      if (next.music !== music) had?.stop(now, 0.25)
+      if (next.music !== music) had?.stop(next.at ? Math.max(now, at - TAKES / 2) : now, next.at ? TAKES : 0.25)
       if (next.places !== places) places?.stop(now)
       uncall(now)
       ;({ music = null, effects = null, places = null } = next)
@@ -135,7 +138,19 @@ export function createPlayer({ ctx, out = ctx.destination, clock = pageClock(ctx
       music?.connect(into); places?.connect(around)
       surround(now)
       if (music?.flat && !up) open(flat(), now, now, now + 0.1)
-      if (music && began && (music !== had || lost || next.again)) music.play(up ? 'walk' : 'calm', now + 0.12, { now, fresh: true, step, until: stays ? Infinity : now + 0.12 + walks() })
+      if (music && began && (music !== had || lost || next.again)) { if (part) music.play(part, at, { now, fresh: true, step, until: stays ? Infinity : at + walks() }) }
+    },
+    /**
+     * Where other music could take over now without anybody minding: { at, part }, or null while a move is under way or the next bar line is
+     * still far off: then it is asked again. Where no beat is heard any moment will do.
+     */
+    turnAt() {
+      const now = clock.soon()
+      if (expected || (move && move.ends + 0.1 > now)) return null
+      const heard = music?.grid(now)
+      if (!heard) return { at: now + TAKES, part: 'calm' }
+      const long = 4 * heard.beat, line = heard.first + Math.ceil((now + 0.12 - heard.first) / long) * long
+      return line - now > 0.6 ? null : { at: line, part: 'walk' }
     },
     /** How long a move that sets out now should take, in ms. It never waits. `chosen`: somebody chose its length or feel, and it takes that. */
     timeFor(kind, usual, { alone = false, chosen = false, feel, from, to } = {}) {
@@ -150,7 +165,8 @@ export function createPlayer({ ctx, out = ctx.destination, clock = pageClock(ctx
       asked = { kind, ...met, beat }
       return met.ms
     },
-    onMove({ kind: said, ms, at, from, to, size: told, side: way = 0, hops = 0, up: still, by: given, airy = 0, travel: told2 = ACROSS[said], heard, feel, thins = false, full = false }) {
+    /** `cue`: what is special about this way (item-sound.mjs CUES): { quiet: dB, bell }, or null for one that makes no sound; the music goes on as ever. */
+    onMove({ kind: said, ms, at, from, to, size: told, side: way = 0, hops = 0, up: still, by: given, airy = 0, travel: told2 = ACROSS[said], heard, feel, thins = false, full = false, cue }) {
       // an ordinary step is a way across too, only softer; in a film they are silent, as its sound was made
       const now = clock.soon(), flatly = said in ACROSS, kind = flatly ? 'move' : said, share = LANDS[said] && landsAt(said, feel, feel === 'swoop' ? wayOf(from, to) : 1)
       const was = move, busy = was && was.ends > now
@@ -173,13 +189,13 @@ export function createPlayer({ ctx, out = ctx.destination, clock = pageClock(ctx
       asked = null; lastStart = start
       if (flatly && (stays || !(told > 0.02))) return
       // the part in which the camera travels, and when light arrives, at the feel the move has
-      const travel = told2 ?? (feel === 'soft' ? TRAVEL[kind].map((u) => reaches(feel, u)) : feel === 'swoop' ? [TRAVEL[kind][0], 0.8] : undefined), arrive = arrivals(kind, hurry ? 0 : hops).map((u) => reaches(feel, u))
+      const travel = told2 ?? (feel === 'soft' ? TRAVEL[kind].map((u) => reaches(feel, u)) : feel === 'swoop' ? [TRAVEL[kind][0], 0.8] : undefined), arrive = cue?.bell && !hurry && !hops ? [share] : arrivals(kind, hurry ? 0 : hops).map((u) => reaches(feel, u))
       const measured = told === undefined ? sizeOf(from, to) : { size: flatly ? LEAST_WAY + (1 - LEAST_WAY) * told : told, side: way }
       const hand1 = hand(0.8), hand2 = hand(0.6)
       const rises = kind === 'lift'
       hits = hits.filter((t) => lands - t < AGAIN)
       const softer = rises ? Math.max(SOFTEST, SOFTER * hits.length) : 0
-      const quiet = softer + (hurry ? -6 : 0) + (flatly ? FLATLY : 0)
+      const quiet = softer + (hurry ? -6 : 0) + (flatly ? FLATLY : 0) + (cue?.quiet ?? 0), sounds = cue === null ? null : effects
       if (rises && !hurry) hits.push(lands)
       if (!hurry && lands - now > 0.1 && (kind !== 'move' || measured.size > SMALL)) {
         hush.hold(now).go(BREATH, lands - 0.16, lands - 0.08).go(1, lands - 0.006, lands)
@@ -188,8 +204,8 @@ export function createPlayer({ ctx, out = ctx.destination, clock = pageClock(ctx
       }
       let bent = 0
       if (busy) { const [a, b] = was.travel; bent = 0.9 * speedOf(0)(((now - was.start) / was.seconds - a) / (b - a)) || 0 }
-      effects?.play({ out: hand1.gain, hit: hand2.gain, at: begins, move: { kind, seconds, ...measured, hops: hurry ? 0 : hops, land: lands - begins, hits: !hurry, quiet, airy, bent, travel, arrive } })
-      if (rises && !hurry && !known) effects?.breath({ out: hand1.gain, at: begins, seconds: lands - begins, quiet })
+      sounds?.play({ out: hand1.gain, hit: hand2.gain, at: begins, move: { kind, seconds, ...measured, hops: hurry ? 0 : hops, land: lands - begins, hits: !hurry, quiet, airy, bent, travel, arrive } })
+      if (rises && !hurry && !known) sounds?.breath({ out: hand1.gain, at: begins, seconds: lands - begins, quiet })
       move = { kind, start, seconds, ends: start + seconds, hit: lands, way: hand1, lands: hand2, by, travel: travel ?? TRAVEL[kind] }
       const wasUp = up
       // the drawing stays flat. With 3D to come the music waits for it, calm; without any it has its beat here

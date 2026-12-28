@@ -338,6 +338,18 @@ test("the canvas's chunk leaves 3D to its own chunks, and its switch leaves the 
   assert.ok(!canvas.files.has(join(app, "imports/ui/components/solid/SolidButton.jsx")), "the canvas's chunk holds the switch");
 });
 
+// A flat talk, a published one and a follower never fetch the editor of scenes (docs/3d.md).
+test("the presenter leaves the editor of scenes, its styles and the color picker until it is opened", () => {
+  const P = "imports/ui/components/presentations/", presenter = reachable(join(app, "imports/ui/components/PresentSlate.jsx")), guest = reachable(join(app, "imports/ui/pages/Present.jsx"));
+  for (const later of ["SceneEditor.jsx", "SceneDials.jsx", "sceneThumbs.mjs", "sceneHands.mjs"]) {
+    assert.ok(existsSync(join(app, P + later)), later + " exists");
+    for (const [what, found] of [["the presenter", presenter], ["a published presentation", guest]]) assert.ok(!found.files.has(join(app, P + later)), `${what} reaches ${later}`);
+  }
+  assert.ok(!guest.files.has(join(app, P + "useSceneEdits.jsx")), "a published presentation reaches what saves scenes");
+  assert.match(readFileSync(join(app, "imports/ui/components/PresentSlate.jsx"), "utf8"), /const SceneEditor = .*import\('\.\/presentations\/SceneEditor'\)/);
+  assert.ok(!/scenes\.css/.test(readFileSync(join(app, "client/main.jsx"), "utf8")));
+});
+
 test("heavy tools a first visit never opens are not in the first load", () => {
   for (const heavy of ["vanilla-jsoneditor", "react-markdown-editor-lite", "markdown-it", "dropzone"]) {
     assert.ok(!packages.has(heavy), `${heavy} is reached by a static import from client/main.jsx`);

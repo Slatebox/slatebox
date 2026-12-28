@@ -299,5 +299,5 @@ test('how much of a move it is, and to which side', () => {
   assert.ok(sizeOf(at(0), at(0, 700, 20, 45)).size > 0.6)
 })
 test('no sound file, no address and no key in the sound code', () => {
-  for (const file of readdirSync(SOUND)) { assert.match(file, /\.mjs$/); assert.doesNotMatch(readFileSync(join(SOUND, file), 'utf8'), /https?:|fetch\(|new Audio|API_KEY/) }
+  for (const file of readdirSync(SOUND, { recursive: true }).filter((one) => one !== 'scores')) { assert.match(file, /\.mjs$/); assert.doesNotMatch(readFileSync(join(SOUND, file), 'utf8'), /https?:|fetch\(|new Audio|API_KEY/) }
 })

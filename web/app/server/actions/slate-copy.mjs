@@ -1,5 +1,6 @@
 // Copy a slate the caller can open into a new private slate of theirs. The server builds the
 // copy and stores it through the save core; no browser writes the slates collection.
+import { withoutStyleMark } from '../../imports/api/common/style-mark.mjs'
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
@@ -58,6 +59,7 @@ export function copyDocument(source, { id, shareId, user, now, name, libraryOrig
   copy.options = { ...copy.options }
   for (const key of sourceOnlyOptions) delete copy.options[key]
   for (const key of templateOptions) delete copy.options[key]
+  if (copy.options.style) copy.options.style = withoutStyleMark(copy.options.style)
   copy.nodes = Array.isArray(copy.nodes) ? copy.nodes : []
   withoutSecurityRevision(copy)
   if (copy.creative) copy.creative.revision = 0
@@ -138,7 +140,9 @@ export default defineAction({
       throw problem(404, 'not_found', 'Slate not found or unavailable.')
     if (!found.canEdit && !owner && !copyAllowed(found.slate.options))
       throw problem(403, 'copy_off', 'The owner of this slate turned off copying.')
-    if (found.canEdit || owner) return { source: found.slate, presentation, whole: true }
+    // (their own presentation of it as they left it, published or not; else the one its link plays)
+    const mine = found.canEdit || owner ? await deps.ownPresentationToCopy?.(found.slate.shareId, principal.userId) : null
+    if (found.canEdit || owner) return { source: found.slate, presentation: mine ?? presentation, whole: true }
     // Anyone else copies what a reader of it is given, the talk with it: what a board hides by now stays with the slate, a
     // course's check being as every learner starts it. When that can't be told, there is no copy.
     try {
@@ -161,7 +165,7 @@ export default defineAction({
     Object.assign(row, await deps.classCopyMark?.({ slateId: source._id }))
     const made = await deps.saveCore.create({ row, actor: principal, source: 'copy', classChecked: true })
     await deps.forgetOpened?.(source) // (a blank slate someone copied shows in My slates: server/slates-opened)
-    // A slate's published presentation goes with it, as a private presentation of the copier's. A
+    // A slate's presentation goes with it (load), as a private presentation of the copier's. A
     // workshop's presentation is a snapshot of its own workshop and is copied by its own route.
     if (presentation && !presentation.workshop)
       await deps.copyPresentation(presentation, { shareId, sourceShareId: source.shareId, user, now: now(), whole })

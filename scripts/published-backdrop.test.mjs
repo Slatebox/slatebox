@@ -3,8 +3,10 @@
 // same-copy.test.mjs), reads what a visitor is sent, and plays that.
 // Run: node --import ./scripts/one-engine.mjs --import ./scripts/enterprise-resolve.mjs --test scripts/published-backdrop.test.mjs
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test, { after } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { gunzipSync } from 'node:zlib'
 import { meteor } from './meteor-stubs.mjs'
 import { missing, openHarness } from './lib/lift-harness.mjs'
 import { browserSkip } from './lib/test-skips.mjs'
@@ -18,6 +20,7 @@ const { Meteor } = await import('meteor/meteor')
 globalThis.Meteor = Meteor
 await import('../web/app/server/permissions.js')
 const { createPresentationFor } = await import('../web/app/server/methods/presentations.js')
+const { Slates } = await import('../web/app/imports/api/common/models.js')
 
 const { db } = meteor
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 40"><g data-node-id="n0"><text>Note 1</text></g></svg>'
@@ -81,7 +84,21 @@ test('Publish reads every field of a slate its copy is made of', async () => {
   const asked = new Set(), watched = (path, value) => new Proxy(value, { get: (own, key) => { if (typeof key === 'string') asked.add(path + key); return own[key] } })
   playerSlate({ nodes: whole.nodes, options: watched('options.', whole.options) }, { solids: true })
   assert.ok(asked.size > 3)
-  assert.deepEqual([...asked].filter((field) => !(field in PLAYER_SLATE_FIELDS)), [])
+  const parts = Object.keys(PLAYER_SLATE_FIELDS)
+  assert.deepEqual([...asked].filter((field) => !(field in PLAYER_SLATE_FIELDS) && !parts.some((part) => part.startsWith(`${field}.`))), [])
+})
+
+test('of the slate before its first style Publish reads two fields, and they are enough: the copy is the one the whole slate makes', async () => {
+  const rows = JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/published-rows/2.78.0.json.gz', import.meta.url))))
+  for (const name of ['in stage', 'in voyage']) {
+    const { slate } = rows[name]
+    turn3d(true); meteor.resetDb()
+    await db.slates.insertOne({ _id: 'plan', shareId: 'planShare', userId: 'own', options: slate.options, nodes: slate.nodes })
+    const read = await Slates.findOneAsync({ shareId: 'planShare' }, { fields: PLAYER_SLATE_FIELDS }), copy = playerSlateCopy(read)
+    assert.ok(slate.options.styleOriginal.nodes[0].options.text !== undefined && read.options.styleOriginal.nodes[0].options.text === undefined, `${name}: no words of that slate are read`)
+    assert.equal(copy, playerSlateCopy(slate), name)
+    assert.ok(JSON.parse(copy).nodes.filter(({ options }) => options.styleStep).length > 10 && !copy.includes('styleOriginal'), `${name}: what the style made for its own steps is marked, and why is not said`)
+  }
 })
 
 test('a slate stored without a background is published on the one it opens with: its team\'s, or white', async () => {

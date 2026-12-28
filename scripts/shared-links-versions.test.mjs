@@ -22,6 +22,25 @@ test('the kept slate and presentation play, and hold no notes, photos, ids of pe
   assert.equal(content.slides.steps.length, 2)
 })
 
+test('a link holds a step as its visitors have it: no lasting name of it, and not whose its words or its scene are', async () => {
+  const row = makeDeck(), scene = { look: 'day', turn: 20, tilt: 40, set: ['turn'], chosen: true }
+  const named = { ...row, viewpoints: row.viewpoints.map((step, at) => ({ ...step, sid: `sQuokka${at}`, hand: ['words', 'time'], lift: scene })) }
+  for (const kept of [named, { ...named, deck: { version: 5, style: { id: 'neon' }, steps: named.viewpoints.map((step) => ({ ...step, layout: 'group', box: { x: 0, y: 0, width: 400, height: 200 }, lit: step.nodeIds, camera: { fill: 0.8, roll: 0 } })) } }]) {
+    const content = await versionContent({ slate: makeSlate(), row: kept }), all = JSON.stringify([content, playerRow(content)])
+    assert.equal(content.deck.deck.steps.length, 2)
+    for (const own of ['sQuokka', '"hand"', '"set"', '"chosen"']) assert.equal(all.includes(own), false, own)
+    assert.ok(content.deck.deck.steps.every((step) => step.lift?.turn === 20), 'the scene itself is what a visitor sees')
+  }
+})
+
+test('what the steps say stands over the stage of a link as it does for its author, and an older version plays as it did', async () => {
+  const words = await versionContent({ slate: makeSlate(), row: makeDeck({ stepWords: true }) }), before = await versionContent({ slate: makeSlate(), row: makeDeck() })
+  assert.equal(playerRow(words).stepWords, true)
+  assert.equal('stepWords' in playerRow(before), false)
+  const off = playerRow(await versionContent({ slate: makeSlate(), row: makeDeck({ stepWords: true, showNarrative: false }) }))
+  assert.deepEqual([off.showNarrative, off.viewpoints.some((step) => step.narrative)], [false, false], 'captions switched off stay off')
+})
+
 test('the words on a slate are read once each, in the order they stand', async () => {
   const slate = makeSlate()
   slate.nodes.push(note('d', 'Payments', 900), note('e', '', 1200))

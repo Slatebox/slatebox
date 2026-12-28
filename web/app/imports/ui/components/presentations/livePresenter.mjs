@@ -19,8 +19,8 @@
 import { STYLES, cleanStyleRef } from './presentationStyles.mjs'
 import { facesLoaded, loadSlateFaces } from './slateFaces.mjs'
 import { cameraFor, viewboxFor } from 'slateboxjs'
-import { litOnScreen, stepForScreen, stepTarget } from './presentationCamera.mjs'
-import { isPhoneScreen, placesOn } from './presentationCamera.mjs'
+import { bandsOver, besideStep, clearStep, litOnScreen, stepForScreen, stepTarget } from './presentationCamera.mjs'
+import { flatOnPhone, isPhoneScreen, isTall, placesOn } from './presentationCamera.mjs'
 import { litWithGround, slateNoteBoxes } from './presentationDim.mjs'
 import { sharedCredits } from '../../../api/common/picture-credit.mjs'
 import { liftedStep, linesAway } from '../../../api/common/presentation-lift.mjs'
@@ -32,7 +32,7 @@ import { followWebLink } from '../../../api/common/web-link.mjs'
 import { browserPause } from '../../../api/client/boot-slices.mjs'
 import { SWIPE_HELD } from './presentationSteps.mjs'
 import { loadPieces } from '../../../api/client/slate-load-slices.mjs'
-import { loadsNothing, plainBackground, plainColors } from '../../../api/common/svg-values.mjs'
+import { darkBackground, loadsNothing, plainBackground, plainColors } from '../../../api/common/svg-values.mjs'
 
 const LOCKED = { allowDrag: false, allowMenu: false, allowContext: false, allowResize: false, showMenu: false }
 // What counts as the learner using the course page (mountLearner: boards further on are drawn while it is idle after it).
@@ -77,6 +77,8 @@ export const LIFT_MOVE_MS = 1400
 export const LIFT_SETTLE_MS = 1250
 /** A step whose 3D picture is not ready this long after it landed stays flat. */
 export const LIFT_WAIT_MS = 4000
+/** How much later than a flat step one is there, in ms, for a talk that plays by itself: its own glide (none for a cut), or the fade of a calm one. lift: liftedStep's. */
+export const liftTime = (lift, { reduced = false } = {}) => (lift ? LIFT_REST_MS + (reduced || lift.calm ? FADE_MS : lift.glide?.cut ? 0 : lift.glide?.ms ?? LIFT_MS) : 0)
 
 const clampFlight = (ms) => Math.round(Math.min(FLIGHT_MAX_MS, Math.max(FLIGHT_MIN_MS, ms)))
 
@@ -115,6 +117,8 @@ export function motionOf(deck) {
 /**
  * The slate to play: the saved slate as it is (its own background, notes, art and lines), with
  * every note made unclickable and the view fixed. No field that draws anything is changed.
+ * A line that does not name the note it starts at starts at the note that holds it, as the canvas reads it: said here, since
+ * the 3D view leaves such a line out.
  */
 export function presentedSlate(slateJSON) {
   const source = typeof slateJSON === 'string' ? JSON.parse(slateJSON) : JSON.parse(JSON.stringify(slateJSON || {}))
@@ -126,7 +130,10 @@ export function presentedSlate(slateJSON) {
       autoResizeNodesBasedOnText: false,
       showLocks: false,
     },
-    nodes: (source.nodes || []).map((node) => ({ ...node, options: { ...(node.options || {}), ...LOCKED } })),
+    nodes: (source.nodes || []).map((node) => {
+      const lines = node.relationships?.associations, bare = Array.isArray(lines) && node.options?.id != null && lines.some((line) => line && line.parentId == null)
+      return { ...node, options: { ...(node.options || {}), ...LOCKED }, ...(bare && { relationships: { ...node.relationships, associations: lines.map((line) => (line && line.parentId == null ? { ...line, parentId: node.options.id } : line)) } }) }
+    }),
   }
 }
 
@@ -232,9 +239,11 @@ const CSS = `
 .sbp-canvas .connector-handle,.sbp-canvas .connector-handle-glyph,.sbp-canvas [data-resize-proxy]{display:none!important}
 .sbp-canvas [data-sb-page-label],.sbp-canvas [data-empty-slot]{display:none!important}
 .sbp-canvas g[data-node-id],.sbp-canvas [data-source-node-id]{transition:opacity ${FADE_MS}ms ease}
-.sbp-credit{position:absolute;right:clamp(12px,2vw,24px);bottom:calc(var(--sbp-inset,0px) + var(--sbp-bar-gap,0px) + 8px);max-width:max(60%,min(100% - 24px,480px));font:400 11px/1.3 system-ui,sans-serif;color:var(--sbp-ink,#fff);opacity:.62;pointer-events:none;z-index:3;text-align:right;overflow-wrap:anywhere}
+.sbp-credit{position:absolute;right:clamp(12px,2vw,24px);bottom:calc(var(--sbp-inset,0px) + var(--sbp-bar-gap,0px) + var(--sbp-words,0px) + 8px);max-width:max(60%,min(100% - 24px,480px));font:400 11px/1.3 system-ui,sans-serif;color:var(--sbp-ink,#fff);opacity:.62;pointer-events:none;z-index:3;text-align:right;overflow-wrap:anywhere}
+@media (max-width:600px){.sbp-credit-top{top:14px;left:72px;right:12px;bottom:auto;max-width:none;text-align:right}}
 .sbp-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap}
 .sbp-reduced .sbp-canvas g[data-node-id],.sbp-reduced .sbp-canvas [data-source-node-id]{transition:none}
+.sbp-timed .sbp-canvas g[data-node-id],.sbp-timed .sbp-canvas [data-source-node-id]{transition:none}
 .sbp-learn{touch-action:none}
 .sbp-learn .sbp-canvas svg{pointer-events:auto}
 .sbp-learn-controls{position:absolute;right:clamp(12px,2vw,28px);bottom:clamp(12px,2.4vh,24px);z-index:4;display:flex;align-items:center;gap:10px;font:600 15px/1 system-ui,sans-serif}
@@ -264,12 +273,6 @@ function ensureStyles(doc) {
   doc.head.appendChild(style)
 }
 
-const darkBackground = (color) => {
-  const hex = String(color || '').trim().replace('#', '')
-  if (!/^[0-9a-f]{6}$/i.test(hex)) return false
-  const n = parseInt(hex, 16)
-  return 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 128
-}
 const easeIn = (t) => t * t
 const easeOut = (t) => 1 - Math.pow(1 - t, 3)
 const linear = (t) => t
@@ -282,7 +285,7 @@ const unfailing = (sound) => sound && {
 /**
  * Mount the deck in `host` and play it. `Slatebox` is the engine's v1 facade (slateboxjs), so the
  * presenter uses the app's engine build. `deck` is a version 5 deck (presentationBake). →
- * controller { goTo(index, { instant }), index(), resize(), setInset(px), setWords([px]), view(), look(box), destroy(), slate }.
+ * controller { goTo(index, { instant }), index(), resize(), setInset(px), setWords([px]), setCovers({ all, steps }), view(), look(box), destroy(), slate }.
  * `onStep({ index, step, flying })` reports moves.
  *
  * `mode: 'learn'` plays a course slate for a learner (see the top of this file and learnMode.mjs). `learn` then holds:
@@ -312,8 +315,10 @@ const unfailing = (sound) => sound && {
  *
  * `sound` (nothing without it) hears of each move of the camera as it sets out, flat or in 3D, and may choose how long it
  * takes, never when: { timeFor(kind, usual, { alone }) → ms, onMove(move) }, as sound/player.mjs has them.
+ * `timed` (present mode, a presentation with a timetable: timed/drive.mjs): a function given this presenter's own camera, notes and
+ * 3D, which shows any second of it; then nothing here moves by itself, and the controller's `timed` is what it returns.
  */
-export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced = null, onStep = null, name = '', mode = 'present', learn: learnOptions = null, start = null, lift = null, sound: given = null }) {
+export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced = null, onStep = null, name = '', mode = 'present', learn: learnOptions = null, start = null, lift = null, sound: given = null, timed = null }) {
   const sound = unfailing(given)
   const doc = host.ownerDocument
   ensureStyles(doc)
@@ -343,7 +348,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   presented.options = { ...(presented.options || {}), containerStyle: { ...(presented.options?.containerStyle || {}), backgroundColor: surface } }
 
   const root = doc.createElement('div')
-  root.className = `sbp-host${calm ? ' sbp-reduced' : ''}${learning ? ' sbp-learn' : ''}`
+  root.className = `sbp-host${calm ? ' sbp-reduced' : ''}${learning ? ' sbp-learn' : ''}${timed ? ' sbp-timed' : ''}`
   root.style.background = surface
   root.style.setProperty('--sbp-ink', darkBackground(surface) ? '#ffffff' : '#1b1b1b')
   const roll = doc.createElement('div')
@@ -380,7 +385,8 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   // The sources of the searched pictures on this step (their license asks for attribution): all of the words, license
   // last, in as many rows as they need.
   const credit = doc.createElement('div')
-  credit.className = 'sbp-credit'
+  // (a deck that names its pictures once, on its last step, has room at the top of a phone, clear of the controls)
+  credit.className = deck.scenes ? 'sbp-credit sbp-credit-top' : 'sbp-credit'
   credit.setAttribute('data-presentation-credit', '')
   root.append(spoken, credit)
   host.appendChild(root)
@@ -408,6 +414,9 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   // "Node selected: …" on a card), which a learner should never hear (TEST keyboard walk K3, 2026-12-06). The player
   // says its own: the stop as it settles, the keyboard row's moves, the check strip's grade.
   if (learning && typeof slate.announce === 'function') slate.announce = () => {}
+  // Where 3D is on, the arrows are the talk's: with nothing in focus, as on a published page just opened, the slate walked
+  // its notes with them, and Next did nothing until something was pressed. (Off, a talk is as it was before 3D.)
+  if (lift && !learning) slate.claimArrowKeys?.(() => true)
   // The camera moves as one composited layer (gpuCamera.mjs): a flight, a pan or a zoom moves the picture on the GPU and
   // the slate is drawn again once it settles. Attached before anything pins the view cull and before the slate loads.
   const gpu = await composeCamera(slate, { storage: () => doc.defaultView?.localStorage })
@@ -457,14 +466,21 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
 
   const camera = slate.camera
   camera.configure({ viewport: size, rollHost: roll, hostSide: side })
-  const nodeEl = (id) => slate.nodes?.one?.(id)?.svgGroup?.node || canvas.querySelector(`g[data-node-id="${id}"]`)
+  const nodeEl = (id) => slate.nodes?.one?.(id)?.svgGroup?.node || canvas.querySelector(`g[data-node-id=${JSON.stringify(String(id))}]`)
   const ids = presented.nodes.map((node) => String(node.options?.id)).filter((id) => id && id !== 'undefined')
   // Where each note is and which are labels: what keeps a lit note's ground and row lit.
   const notes = slateNoteBoxes(presented.nodes, { background: stageSurface(deck, presented) })
+  // The steps' lifts, what went wrong with 3D (from then on the talk is flat), and the steps that stay flat for now.
+  const lifts = lift && !learning ? deck.steps.map(liftedStep) : []
+  let failed = ''
+  const stays = new Set()
+  /** The step as it plays here: one laid out for a phone in 3D has its words over its drawing while it is flat (flatOnPhone). */
+  const played = (index) => (learning || !isTall(size()) || (lifts[index] && !failed && !stays.has(index)) ? deck.steps[index] : flatOnPhone(deck.steps[index], notes.boxes))
   // On a phone a step's words stand where the deck puts them for one; on any other screen, where the slate has them.
   const homes = new Map()
+  const cleared = new Map() // (framedStep)
   function placeNotes() {
-    const places = learning ? new Map() : placesOn(deck, size())
+    const places = learning ? new Map() : placesOn({ steps: deck.steps.map((_step, k) => played(k)) }, size())
     let moved = false
     for (const id of new Set([...homes.keys(), ...places.keys()])) {
       const box = notes.boxes.get(id)
@@ -476,16 +492,28 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
       slate.nodes?.one?.(id)?.position?.(x, y)
       moved = true
     }
-    if (moved) slate.viewCull?.refresh?.()
+    if (moved) { cleared.clear(); slate.viewCull?.refresh?.() }
+    return moved
   }
   placeNotes()
+  // The slate as this screen has it: a deck that shows one thing at a time flies out of 3D over its flat cards, which on a
+  // phone stand where the deck puts them for one. (Another deck's words come in once the camera has landed.)
+  const asPlaced = () => (!deck.scenes || !homes.size ? presented : { ...presented, nodes: presented.nodes.map((node) => {
+    const id = String(node.options?.id), box = homes.has(id) && notes.boxes.get(id)
+    return box ? { ...node, options: { ...node.options, xPos: box.x, yPos: box.y, ...('x' in node.options && { x: box.x, y: box.y }) } } : node
+  }) })
 
   let current = -1
   let flight = null
+  let steady = null // (timed)
   // What the host's own controls cover along the bottom: the camera keeps above it.
   let inset = 0
-  // What the words the page itself writes over each step cover along the top, by step (setWords): the camera keeps below them.
-  let over = []
+  // What the words the page itself writes over each step cover, by step (setWords): along the top (the camera keeps below them), or at
+  // the foot, over the controls (it keeps above them).
+  let over = [], under = []
+  // What of the page's lies over the stage, as rectangles on it (setCovers): { all: [rect], steps: [a step's own words, by step] }.
+  let covers = null
+  let framedBefore = null // they changed during a flight: what the camera flies to (uncover, once it lands)
   // Learn mode: the course bar's height along the top (the camera keeps below it).
   let top = 0
 
@@ -495,11 +523,13 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   }
   // A long credit, or the credits of several pictures, may take more rows than the camera leaves free under a step (70 pixels, stepTarget): the step's own words
   // then stand that much higher, by step, for the screen it was measured on. The host's bar may come and go: its gap (16) is always counted.
+  // Where the step's words stand at the foot, the credit is over them (--sbp-words), so one picture's needs its room there too.
   const rooms = new Map()
   const insetAt = (index) => {
-    if (learning || !deck.steps[index]?.credits?.length) return inset
+    const foot = under[index] || 0
+    if (learning || timed || (deck.scenes && isPhoneScreen(size())) || !deck.steps[index]?.credits?.length) return inset
     const { w, h } = size()
-    const key = `${index} ${w} ${h}`
+    const key = `${index} ${w} ${h} ${foot}`
     if (!rooms.has(key)) {
       const probe = credit.cloneNode()
       probe.removeAttribute('data-presentation-credit')
@@ -510,7 +540,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
       probe.remove()
       // (not laid out yet: asked again the next time)
       if (!high) return inset
-      rooms.set(key, Math.max(0, Math.ceil(high) + CREDIT_CLEAR - 70))
+      rooms.set(key, Math.max(0, foot + Math.ceil(high) + CREDIT_CLEAR - Math.max(70, foot)))
     }
     return inset + rooms.get(key)
   }
@@ -525,14 +555,31 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   }
   // A phone frames a step's phone box when the deck gives one (stepForScreen); every other screen, the step's box. In
   // present mode a phone frame never cuts one of the step's notes (it grows to hold them); learn mode frames its stops.
-  const targetFor = (index) => stepTarget(stepForScreen(onScreen(deck.steps[index]), size(), { boxes: learning ? null : notes.boxes }), { inset: insetAt(index), over: over[index], calm })
+  // And no words of the notes around it lie half under the caption, the bar or the badge (clearStep): they come into the
+  // frame too, or step aside on that step (asideOn).
+  const optionsOf = new Map(presented.nodes.map((node) => [String(node.options?.id), node.options || {}]))
+  const coversOf = (index) => (covers ? [...covers.all, ...(covers.steps[index] ? [covers.steps[index]] : [])] : bandsOver(size(), { over: over[index], inset: insetAt(index), foot: under[index] }))
+  function framedStep(index) {
+    const step = stepForScreen(onScreen(played(index)), size(), { boxes: learning ? null : notes.boxes })
+    if (learning || timed || deck.pages || !step) return { step, aside: [] }
+    const key = JSON.stringify([size(), insetAt(index), over[index] || 0, under[index] || 0, coversOf(index), step.box]), known = cleared.get(index)
+    if (known?.key === key && known.from === played(index)) return known
+    const shown = litOn(index), cut = new Set(shown.cut || []), about = [...new Set([...(shown.nodeIds || []), ...(shown.own || [])].map(String))].filter((id) => !cut.has(id))
+    const others = besideStep({ about, levels: emphasis({ ...deck, steps: { [index]: shown } }, index, ids, notes), nodes: optionsOf, boxes: notes.boxes, skip: deck.decor || [] })
+    const found = { key, from: played(index), ...clearStep(step, size(), { others, covers: coversOf(index), inset: insetAt(index), over: over[index], foot: under[index], calm }) }
+    cleared.set(index, found)
+    return found
+  }
+  const targetFor = (index) => stepTarget(framedStep(index).step, { inset: insetAt(index), over: over[index], foot: under[index], calm })
   // The deck as this screen lights step `index`: on a phone a lit note the camera does not show whole is dimmed like a
   // neighbor (litOnScreen), so a hand-written phone frame never shows a half-lit note at its edge. Learn mode lights its
   // own beats.
-  const deckOnScreen = (index) => {
-    const step = deck.steps[index]
-    const lighted = learning ? step : litOnScreen(step, size(), notes.boxes, { inset: insetAt(index), over: over[index] })
-    return lighted === step ? deck : { ...deck, steps: deck.steps.map((one, k) => (k === index ? lighted : one)) }
+  const litOn = (index) => (learning ? played(index) : litOnScreen(played(index), size(), notes.boxes, { inset: insetAt(index), over: over[index], foot: under[index], spoken: timed ? played(index).own : null }))
+  /** clear: false: also what steps aside while the step is flat (in 3D other notes do: liftStage.mjs). */
+  const deckOnScreen = (index, { clear = true } = {}) => {
+    const lit = litOn(index), { aside } = clear ? framedStep(index) : { aside: [] }
+    const lighted = aside.length ? { ...lit, hide: [...(lit.hide || []), ...aside], aside } : lit
+    return lighted === deck.steps[index] ? deck : { ...deck, steps: deck.steps.map((one, k) => (k === index ? lighted : one)) }
   }
 
   // Each note's and line's opacity as last written: a step writes only what changes, so a flight
@@ -558,22 +605,27 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
       setOpacity(el, id, value)
     })
     const step = (override ? deck : deckOnScreen(index)).steps[index]
+    lineLevels(step, override).forEach((level, k) => setOpacity(lines[k], `line:${k}`, level))
+    return own
+  }
+  /** How strong each line is on a step. */
+  function lineLevels(step, override = null) {
     const litList = override ? override.lit : (!step || step.lit === 'all' ? null : step.lit)
     const set = litList ? new Set(litList) : null
     const { dim } = motionOf(deck)
-    const away = new Set(override ? [] : deck.pages ? step?.hide : lift ? linesAway(deck, step) : [])
+    const away = new Set(override ? [] : deck.pages ? step?.hide : [...(deck.scenes ? step?.hide || [] : linesAway(deck, step)), ...(step?.aside || [])])
     if (!lines) {
       lines = [...canvas.querySelectorAll('[data-source-node-id]')]
       // What a pointer hits beside a line is a faint broad band: where a step hides the line, it would stay as a ghost.
-      if (lift) for (const band of canvas.querySelectorAll('[connectortype="hitarea"]')) band.style.display = 'none'
+      // (Asked of the deck too: a deck with a step in 3D plays its flat steps the same where this browser or server has no 3D.)
+      if (lift || deck.scenes || deck.steps.some((each) => each.lift)) for (const band of canvas.querySelectorAll('[connectortype="hitarea"]')) band.style.display = 'none'
     }
-    lines.forEach((line, k) => {
+    return lines.map((line) => {
       const ends = [line.getAttribute('data-source-node-id'), line.getAttribute('data-target-node-id')]
       const on = !set || ends.every((id) => set.has(id))
       // a line goes with the notes it joins: none of it stays where the step hides one
-      setOpacity(line, `line:${k}`, ends.some((id) => away.has(id)) ? 0 : on ? 1 : override?.dim ?? step?.dim ?? dim)
+      return ends.some((id) => away.has(id)) ? 0 : on ? 1 : override?.dim ?? step?.dim ?? dim
     })
-    return own
   }
 
   // The step's own notes set aside at once, without a fade, for a flight on the composited camera (the rest of the step's
@@ -589,9 +641,11 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     return own
   }
 
-  // The next page of a design stands there as the camera sets out; the one before it goes once the camera has landed.
+  // The next page of a design, and the next picture of a deck that shows one thing at a time (deck.scenes), stands there as
+  // the camera sets out: it never flies to an empty place. The one before it goes once the camera has landed.
   function showPage(index) {
-    emphasis(deckOnScreen(index), index, ids, notes).forEach((level, id) => { const el = level > 0 && nodeEl(id); if (el) setOpacity(el, id, level) })
+    const own = new Set(deck.steps[index]?.own || [])
+    emphasis(deckOnScreen(index), index, ids, notes).forEach((level, id) => { const el = level > 0 && !own.has(id) && nodeEl(id); if (el) setOpacity(el, id, level) })
   }
 
   // The step's own notes (a worn style's cards and captions) come in once the camera lands.
@@ -614,12 +668,15 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     // each note's words end without their own full stop, so the sentence ends with one ("two doses.", never "doses..")
     const told = said.map((words) => words.replace(/\s+/g, ' ').trim().replace(/[.;:,]+$/, '')).filter(Boolean)
     // (a design's pages are its steps, and one page alone is no step: designPlay.mjs)
-    const count = deck.pages ? (index < (deck.before ?? 0) ? 'Join by phone.' : deck.steps.length - (deck.before ?? 0) > 1 ? `Page ${index + 1 - (deck.before ?? 0)} of ${deck.steps.length - (deck.before ?? 0)}.` : '') : `Step ${index + 1} of ${deck.steps.length}.`
+    const last = deck.steps.length, count = deck.pages ? (index < (deck.before ?? 0) ? 'Join by phone.' : deck.steps.length - (deck.before ?? 0) > 1 ? `Page ${index + 1 - (deck.before ?? 0)} of ${deck.steps.length - (deck.before ?? 0)}.` : '') : learning ? `Step ${index + 1} of ${last}.` : index ? `Step ${index} of ${last - 1}.` : 'The opening.'
     spoken.textContent = [count, told.length ? `On screen: ${told.join('; ')}.` : ''].filter(Boolean).join(' ')
   }
   function showCredit(index) {
     credit.textContent = creditOf(index)
+    creditOver(index)
   }
+  /** (over the step's own words, where they stand at the foot) */
+  function creditOver(index) { root.style.setProperty('--sbp-words', `${under[index] || 0}px`) }
 
   // Where the camera rests on the current step once it lands (rest(), view()); null while flying.
   let rested = null
@@ -630,6 +687,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   async function goTo(index, { instant = false, beat = 'rest' } = {}) {
     if (!deck.steps[index]) return
     clearTimeout(riseTimer)
+    if (stays.size) { stays.clear(); placeNotes() }
     if (solid && !failed && !instant && current >= 0 && (solid.up() || solid.ready(index))) { await through(index); return }
     solid?.clear()
     const list = beatsAt(index)
@@ -687,7 +745,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     // With the composited camera the step's dims change once the camera lands: every note fading its opacity is a style
     // pass over the SVG on the main thread each frame (course-perf 2026-12-07: about 4 s of style in 4 flights at 4x CPU,
     // 13-19 fps), which a flight on the GPU no longer pays for anything else. The step's own notes leave at once.
-    if (gpu && deck.pages) showPage(index)
+    if (gpu && (deck.pages || deck.scenes)) showPage(index)
     const own = gpu ? hideOwn(index, override) : paint(index, { hideOwn: true, override })
     const controller = new AbortController()
     flight?.abort()
@@ -699,14 +757,14 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
         // Homecoming: out through the whole map, then down onto the opening bookend.
         const over = targetFor(1)
         const [out, back] = homecomingMs(pace)
-        sound?.onMove?.({ kind: 'flight', ms: out + back, at: clock(), size: 0.8, full: !lifts.some(Boolean) })
+        sound?.onMove?.({ kind: 'flight', step: step.id, ms: out + back, at: clock(), size: 0.8, full: !lifts.some(Boolean) })
         await camera.flyTo({ ...over, roll: (over.roll + target.roll) / 2 }, { arc: 'direct', duration: out, ease: easeIn, signal: controller.signal })
         await camera.flyTo(target, { arc: 'direct', duration: back, ease: easeOut, signal: controller.signal })
       } else {
         const { screens, zoom, side: reachSide } = reach(target)
         const usual = flightMs({ screens, zoom, pace, deep: step.deep })
         const duration = sound?.timeFor?.('flight', usual) ?? usual
-        sound?.onMove?.({ kind: 'flight', ms: duration, at: clock(), size: Math.min(1, Math.hypot(screens / 1.5, Math.log2(zoom || 1) / 2)), side: reachSide, full: !lifts.some(Boolean) })
+        sound?.onMove?.({ kind: 'flight', step: step.id, ms: duration, at: clock(), size: Math.min(1, Math.hypot(screens / 1.5, Math.log2(zoom || 1) / 2)), side: reachSide, full: !lifts.some(Boolean) })
         await camera.flyTo(target, { arc: motion.arc === 'direct' ? 'direct' : 'prezi', duration, signal: controller.signal })
       }
     } catch (error) {
@@ -721,6 +779,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     if (gpu) paint(index, { hideOwn: true, override })
     rest()
     reveal(index, own, override)
+    if (framedBefore !== null && !flying) uncover(framedBefore)
     if (learner) learner.landed(index, b)
     else speak(index)
     onStep?.({ index, step, ...said(), flying: false })
@@ -772,14 +831,13 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   // ── steps in 3D ──
   // Fetched once the first flat step has settled and the page is idle, and only for a deck with a step in 3D. Until its
   // picture of a step is ready, and whenever anything goes wrong, that step is flat.
-  const lifts = lift && !learning ? deck.steps.map(liftedStep) : []
   let said3d = deck.steps.map((step) => step.lift) // as they are kept, also while turned off
   let solid = null
   let opening = null
   let gone = false
-  let failed = '' // what went wrong: from then on the talk is flat
   let riseTimer = null
   let landed = 0 // when the step on screen came to rest
+  let arriving = false // whether the host was told of a move to a step in 3D, and not yet that it is there
   let said = '' // what was told last: a step is told once, as it sets out
   const told = (extra) => {
     const event = { index: current, up: Boolean(solid?.up()), ...extra }
@@ -803,14 +861,14 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     opening ||= Promise.resolve().then(lift.load).then(async ({ mountLift, mountView, engine }) => {
       if (gone) { engine.destroy(); return null }
       solid = mountLift({
-        root, roll, canvas, slate: presented, deck, notes, size, surface, dark: darkBackground(surface), reduced: prefersReduced, phone: isPhoneScreen(size()),
+        root, roll, canvas, slate: asPlaced(), deck, notes, size, surface, dark: darkBackground(surface), reduced: prefersReduced, phone: isPhoneScreen(size()),
         times: { lift: LIFT_MS, move: LIFT_MOVE_MS, settle: LIFT_SETTLE_MS }, mountView, engine, nodeEl, sound,
-        liftOf: (index) => lifts[index] || null, saidOf: (index) => said3d[index], levelsOf: (index) => emphasis(deckOnScreen(index), index, ids, notes),
-        restOf: restFrame, insetOf: insetAt, overOf: (index) => over[index] || 0, shown: () => ({ ...flatFrame(camera.current()), index: current, resting: !flying }),
-        onFlat: (code) => { failed = code; if (current >= 0) void toFlat(current); told({ failed: code }) },
+        liftOf: (index) => lifts[index] || null, saidOf: (index) => said3d[index], levelsOf: (index) => emphasis(deckOnScreen(index, { clear: !lifts[index] }), index, ids, notes), coversOf, asideOf: (index) => framedStep(index).aside,
+        restOf: restFrame, insetOf: (index) => (deck.steps[index]?.camera?.whole ? 0 : insetAt(index)), overOf: (index) => over[index] || 0, underOf: (index) => under[index] || 0, shown: () => ({ ...flatFrame(camera.current()), index: current, resting: !flying }),
+        onFlat: (code) => { failed = code; placeNotes(); if (steady) steady.refit(); else if (current >= 0) void toFlat(current); told({ failed: code }) },
       })
       return solid
-    }).catch((error) => { failed = error?.message === 'no_webgl' ? 'no_webgl' : 'load_failed'; console.warn('3D could not be opened for this presentation:', error?.message || error); told({ failed }); return null })
+    }).catch((error) => { failed = error?.message === 'no_webgl' ? 'no_webgl' : 'load_failed'; console.warn('3D could not be opened for this presentation:', error?.message || error); reframe(); told({ failed }); return null })
     return opening
   }
   /** After a step has landed: what it needs to rise, then the next step in 3D, made ready while nothing moves. */
@@ -827,7 +885,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
       const ok = await layer.warm(index)
       if (gone || current !== index || layer !== solid) return
       const why = layer.why(index)
-      if (why || !ok || clock() - at > LIFT_WAIT_MS) { told({ late: true, ...(why && { why, again }) }); return }
+      if (why || !ok || clock() - at > LIFT_WAIT_MS) { stays.add(index); reframe(); told({ late: true, ...(why && { why, again }) }); return }
       clearTimeout(riseTimer)
       riseTimer = setTimeout(() => { if (current === index && !gone && !layer.up()) void through(index, { quiet: true }) }, still)
       return
@@ -840,16 +898,17 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   function again() {
     if (gone || failed || current < 0 || solid?.up()) return
     clearTimeout(riseTimer)
+    stays.clear(); reframe()
     solid?.destroy(); solid = null; opening = null
     void readySolid(current, { at: Infinity, rest: 0 })
   }
-  /** Into, across or out of 3D, in one move. quiet: the step is on screen already, so nobody is told it changed. */
-  async function through(index, { quiet = false } = {}) {
+  /** Into, across or out of 3D, in one move. quiet: the step is on screen already, so nobody is told it changed. jump: there at once. */
+  async function through(index, { quiet = false, jump = false } = {}) {
     clearTimeout(riseTimer)
     const step = deck.steps[index]
     const from = current
-    if (!quiet) onStep?.({ index, step, flying: true })
-    const moved = solid.go(index, async () => { if (current === index) await toFlat(index) }, { alone: quiet })
+    if (!quiet) { arriving = true; onStep?.({ index, step, flying: true }) }
+    const moved = solid.go(index, async () => { if (current === index) await toFlat(index) }, { jump, alone: quiet })
     // (the 3D layer has read the flat step on screen by now: from here the presenter is on the new one)
     current = index
     // on its way: nothing is waited for any more
@@ -858,16 +917,24 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     showCredit(index)
     const there = await moved
     if (gone || current !== index || (!there && !failed)) return
-    if (from !== index || !quiet) speak(index)
-    if (!quiet) onStep?.({ index, step, flying: false })
+    // (a scene changed on the way there: this move is the one that arrives)
+    if (from !== index || arriving) speak(index)
+    if (arriving) { arriving = false; onStep?.({ index, step, flying: false }) }
     told()
     void readySolid(index)
   }
   /** Each step's lift, changed while the talk plays: the step on screen rises or settles where it is. */
   function setLifts(list) {
     if (!lift || learning) return
-    deck.steps.forEach((step, k) => { lifts[k] = liftedStep({ lift: list?.[k] }) })
-    said3d = deck.steps.map((step, k) => list?.[k])
+    const next = deck.steps.map((_step, k) => liftedStep({ lift: list?.[k] }))
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b), exact = (all) => all.map((one) => one?.exact ?? null)
+    // told of what the hand on the scene already did (scene.rest): it is on its way
+    const known = solid && same(next, lifts) && same(exact(deck.steps.map((_step, k) => list?.[k])), exact(said3d))
+    said3d = deck.steps.map((_step, k) => list?.[k])
+    if (known) return
+    next.forEach((one, k) => { lifts[k] = one })
+    stays.clear()
+    if (solid?.up()) placeNotes(); else reframe()
     solid?.changed()
     if (current < 0) return
     if (failed) { if (lifts[current]) told({ failed }); return } // asked for again: said again
@@ -875,22 +942,65 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     else void readySolid(current, { at: Infinity, rest: 0 }) // asked for just now: however long it takes
   }
   function remeasure() {
-    if (!solid) return
+    if (!solid || steady) return
     clearTimeout(riseTimer)
     solid.resize(current)
     // measured for another screen: made ready again. A step about to rise still does; one that stayed flat stays so.
     void readySolid(current, { at: landed })
   }
-  async function readyThen(index) { if (await solid.warm(index) && current === index && !gone) void through(index, { quiet: true }) }
+  /** What the editor of scenes does to the step on screen: held, turned and lit by hand; `rest` lets it go back to its place. */
+  const scene = {
+    /** → whether it can be turned all the way round and lit; null: no 3D here */
+    async open() { const layer = solid || await openSolid(); return layer && !failed ? { free: await layer.free() } : null },
+    hold: async (lift) => (solid?.up() ? solid.hold(lift) : null),
+    hand: (to) => solid?.hand(to),
+    seen: () => solid?.seen() ?? null,
+    /** The light it is in, one of LIFT_LOOKS, also where nobody chose it; `auto`: the one it has while nobody does. */
+    look: (auto) => (current >= 0 ? solid?.look(current, auto) ?? null : null),
+    /** `lift`: what the step keeps (null: it plays flat). */
+    rest(lift) {
+      lifts[current] = liftedStep({ lift })
+      if (solid?.up()) placeNotes(); else reframe()
+      if (!solid) return
+      solid.changed()
+      if (lifts[current]) void readyThen(current); else if (solid.up()) void through(current, { quiet: true })
+    },
+    /** On step `index` as it stands, at once, to play the move that comes after it: from one step in 3D to another nothing flat shows. */
+    async jump(index) {
+      if (!solid?.up() || failed || !lifts[index]) { await controller.goTo(index, { instant: true }); await controller.raise(); return }
+      clearTimeout(riseTimer)
+      if (stays.size) { stays.clear(); placeNotes() }
+      await through(index, { jump: true })
+    },
+    /** A flat step begins to rise under the hand. → whether it is in 3D now */
+    async raise(lift) {
+      const index = current
+      const layer = solid || await openSolid()
+      if (!layer || failed || gone || current !== index) return false
+      lifts[index] = liftedStep({ lift }); stays.delete(index); reframe(); layer.changed()
+      if (!(await layer.warm(index)) || gone || current !== index) return false
+      clearTimeout(riseTimer)
+      void through(index, { quiet: true })
+      return true
+    },
+    /** The step on screen as a small picture, or null while it is flat or on its way. */
+    picture: async (w, h) => (solid?.up() && !gone ? solid.snapshot(w, h).catch(() => null) : null),
+  }
+  /** Seen another way: at once while it is still on its way there, else as soon as it is drawn. */
+  async function readyThen(index) { if ((solid.midway(index) || await solid.warm(index)) && current === index && !gone) void through(index, { quiet: true }) }
 
   // The current step framed anew for the screen as it is now, and lit for it: a phone lights only what it shows whole
   // (deckOnScreen), so a phone turned sideways lights the notes that came into sight. Cut short in a flight, the step's
   // own notes stay away until it lands (goTo). Learn mode lights its own beats.
   function refit() {
+    if (steady) { steady.refit(); return }
     if (current < 0 || learner?.paused()) return
     if (!learner) paint(current, { hideOwn: flying > 0 })
     Promise.resolve(camera.flyTo(learner ? learner.targetFor(current, beatAt) : targetFor(current), { arc: 'cut' })).then(rest, () => {})
   }
+
+  /** The notes and the camera where this screen has the step now, when how it plays has changed under it (only a phone's own places do). */
+  function reframe() { if (placeNotes() && !flying) refit() }
 
   function resize() {
     hostSize = null
@@ -962,11 +1072,29 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
     remeasure()
   }
 
-  function setWords(list = []) {
+  /** foot: the words stand over the controls, and `list` is how high they come above them; else, how far down from the top. */
+  function setWords(list = [], { foot = false } = {}) {
     const next = list.map((px) => Math.max(0, Math.round(Number(px) || 0)))
-    if (String(next) === String(over)) return
-    over = next
+    if (String(next) === String(foot ? under : over) && !(foot ? over : under).length) return
+    over = foot ? [] : next
+    under = foot ? next : []
+    creditOver(current)
     refit()
+    remeasure()
+  }
+
+  function setCovers(next = null) {
+    if (JSON.stringify(next) === JSON.stringify(covers)) return
+    const was = current >= 0 && !learner ? JSON.stringify(targetFor(current)) : ''
+    covers = next
+    if (learner) return
+    if (flying) framedBefore ??= was; else uncover(was)
+  }
+  /** The badge came or went: the step stays where it is, unless its frame is another one now (`was`: the one it had). */
+  function uncover(was) {
+    framedBefore = null
+    if (current < 0) return
+    if (!steady && JSON.stringify(targetFor(current)) === was) paint(current); else refit()
     remeasure()
   }
 
@@ -990,9 +1118,10 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   if (!early) cullView(slate)
 
   const controller = {
-    goTo, index: () => current, resize, setInset, setWords, view, look, destroy, slate, reduced: calm,
+    goTo, index: () => current, resize, setInset, setWords, setCovers, view, look, destroy, slate, reduced: calm,
     ...(lift && !learning && {
       setLifts,
+      scene,
       lifted: () => Boolean(solid?.up()),
       canLift: () => !failed,
       // another slate is next: down first, and its graphics given back (one 3D view on a page)
@@ -1026,6 +1155,17 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
         return await layer.pose(index, options) ? layer : null
       },
     }),
+  }
+  if (timed && !learning) {
+    steady = timed({
+      root, roll, camera, gpu, size, deck, surface, reduced: calm, arc: motion.arc === 'direct' ? 'direct' : 'prezi', nodeEl, lineEl: (k) => lines[k], setOpacity,
+      levelsOf: (index) => emphasis(deckOnScreen(index), index, ids, notes), linesOf: (index) => lineLevels(deckOnScreen(index).steps[index]),
+      cameraOf: (index) => camera.resolve(targetFor(index), calm),
+      targetOf: targetFor, calm, boxes: notes.boxes, options: new Map(presented.nodes.map((node) => [String(node.options?.id), node.options])),
+      liftOf: (index) => (failed ? null : lifts[index] || null), openSolid: async () => (failed || !lift ? null : solid || openSolid()),
+      onStep(index) { if (current === index) return; current = index; showCredit(index); onStep?.({ index, step: deck.steps[index], flying: false }) },
+    })
+    controller.timed = steady
   }
   return learner ? { ...controller, beat: () => beatAt, ...learner.api, mode: 'learn' } : controller
 }

@@ -10,6 +10,8 @@
 // content changed (contentHash), so a new composer that composes the steps differently publishes a new version. A
 // presentation gone from the list is unpublished, never deleted. The content is shipped with the app
 // (showcase/presentations.mjs, written by the site's scripts/make-present-decks.mjs); no account owns it.
+import { withoutStyleMark } from '../../imports/api/common/style-mark.mjs'
+import { applyPlanToJSON } from 'slateboxjs/operations'
 import { BUILTIN_AUTHOR, LIBRARY_LICENSE } from '../../imports/api/common/library-model.mjs'
 import { cleanStyleRef } from '../../imports/ui/components/presentations/presentationStyles.mjs'
 import { wearStyle } from '../../imports/ui/components/presentations/presentationBake.mjs'
@@ -18,18 +20,27 @@ import { sanitizeLayout } from '../methods/presentationRequest.mjs'
 import { playerSlateCopy } from '../methods/presentationDeck.mjs'
 import { checkSize, contentHash, contentSize } from './snapshot.mjs'
 import { previewOf } from './core.mjs'
+import { catalogDeckContent } from './catalog-decks.mjs'
 import { insertOnce, insertVersionOnce, versionToWrite } from './seed-insert.mjs'
 import { showcasePresentations } from './showcase/presentations.mjs'
+import { SHOWCASE_TALKS } from '../../imports/api/common/library-talks/index.mjs'
+import { SHOWCASE_BOARDS } from '../../imports/api/common/library-decks/showcase-boards.mjs'
+import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
 import { SHOWCASE_DESCRIPTIONS, presentationCategory } from '../../imports/api/common/library-decks/listing.mjs'
 
 const SYSTEM = { kind: 'system', userId: null, name: 'Slatebox' }
 export const SHOWCASE_PREFIX = 'builtin-presentation-'
+/** The telling a showcase has where 3D is on: in 3D (library-talks/) or on a board (showcase-boards.mjs). */
+const tellingFor = (slug) => [...SHOWCASE_TALKS, ...SHOWCASE_BOARDS].find((one) => one.slug === slug)
 
 /**
  * A showcase entry's library content: { kind: 'presentation', slate, deck }. The slate wears the entry's style (the
- * app's own code, presentationBake), and the deck plays it (deck.deck, version 5).
+ * app's own code, presentationBake), and the deck plays it (deck.deck, version 5). Where 3D is on, one with a telling of
+ * its own is that telling, under the same name.
  */
-export function showcaseContent(entry) {
+export function showcaseContent(entry, on = solidsHere()) {
+  const talk = on && tellingFor(entry.slug)
+  if (talk) return catalogDeckContent(talk, applyPlanToJSON)
   const plain = structuredClone(entry.slate)
   plain.options = { ...(plain.options || {}), name: entry.title }
   const { layout } = sanitizeLayout(storedSlateLayout(plain))
@@ -39,6 +50,7 @@ export function showcaseContent(entry) {
   const slate = worn.slate
   // A library copy's original is the slate as copied (styled), never the seed before it was styled.
   delete slate.options.styleOriginal
+  slate.options.style = withoutStyleMark(slate.options.style)
   const deck = {
     name: entry.title,
     description: entry.summary,
@@ -53,12 +65,15 @@ export function showcaseContent(entry) {
   return { kind: 'presentation', slate, deck }
 }
 
+/** What the listing says of one that has a telling here: the site's words are about its own look. */
+const toldHere = (slug, talk = solidsHere() && tellingFor(slug)) => (talk ? { summary: talk.summary, told: talk.description } : {})
+
 /**
  * Seed or refresh the showcase presentations. → { created, updated, unchanged, unpublished, skipped } (ids).
  * deps: items, versions, events (collections), newId, now (ms), presentations (defaults to the bundled six).
  */
 export async function seedShowcase({ items, versions, events, newId, now = Date.now, presentations = showcasePresentations }) {
-  const entries = presentations.map(entry => ({ ...entry, _id: SHOWCASE_PREFIX + entry.slug, content: showcaseContent(entry) }))
+  const entries = presentations.map(entry => ({ ...entry, ...toldHere(entry.slug), _id: SHOWCASE_PREFIX + entry.slug, content: showcaseContent(entry) }))
   const report = await seedPresentationEntries({ items, versions, events, newId, now }, entries)
   const ids = new Set(entries.map(entry => entry._id))
   const at = () => new Date(now())
@@ -87,7 +102,7 @@ export async function seedPresentationEntries({ items, versions, events, newId, 
     const fields = {
       kind: 'presentation', origin: 'builtin', slug: entry.slug, title: entry.title, summary: entry.summary, synonyms: [],
       // what it is for and that its facts are made up (listing.mjs), and its group in the library and on the site
-      ...(SHOWCASE_DESCRIPTIONS[entry.slug] && { description: SHOWCASE_DESCRIPTIONS[entry.slug] }),
+      ...((entry.told || SHOWCASE_DESCRIPTIONS[entry.slug]) && { description: entry.told || SHOWCASE_DESCRIPTIONS[entry.slug] }),
       ...(presentationCategory(entry.slug) && { category: presentationCategory(entry.slug) }),
       categoryLocked: false, authorId: null, authorName: BUILTIN_AUTHOR, status: 'published', reviewStatus: null,
       license: LIBRARY_LICENSE, catalogOrder: index, preview: previewOf(content),

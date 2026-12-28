@@ -7,6 +7,7 @@ import { sourceOnly, sourceOnlyOptions, withoutSecurityRevision } from '../actio
 import { canonicalJson, scrubSecrets, SLATE_FLAGS, OPTION_FLAGS } from '../team-export/format.mjs'
 import { LIBRARY_LIMITS, libraryError } from '../../imports/api/common/library-model.mjs'
 import { changedByHand, directionGivenOut } from '../../imports/api/common/kept-steps.mjs'
+import { withTimetable } from '../../imports/api/common/presentation-timetable.mjs'
 import { describeSpec, specIntegrations, stripRecipe, validateSpec } from '../../imports/api/common/recipe-spec.mjs'
 
 // Beyond what a copy leaves behind (slate-copy.mjs): the people and conversations on the slate,
@@ -26,7 +27,7 @@ export const RULE_SETTER = 'The author'
 // The fields of a published deck the player needs (PresentPublishedSlate), never who made it or its links. `deck` is a
 // styled deck's baked steps (version 5): without it a library item's Play, and a copy, would lose the style. `boardStyle`:
 // the dress a board's deck plays in (presentationPlan publishedBoardStyle).
-const DECK_FIELDS = ['name', 'description', 'showNarrative', 'viewpoints', 'direction', 'style', 'deck', 'presentationData', 'slateJSON', 'playOnHover', 'autoplayOnPublish', 'boardStyle']
+const DECK_FIELDS = ['name', 'description', 'showNarrative', 'viewpoints', 'direction', 'style', 'deck', 'presentationData', 'slateJSON', 'playOnHover', 'autoplayOnPublish', 'boardStyle', 'stepWords', 'timetable']
 
 function stripBoard(record) {
   if (!record || typeof record !== 'object') return record
@@ -101,7 +102,7 @@ export function snapshotDeck(row) {
   }
   // (nor the pictures it showed before)
   if (deck.direction) deck.direction = withoutShownBefore(deck).direction
-  return scrubSecrets(deck)
+  return scrubSecrets(withTimetable(deck))
 }
 
 /** A board's workshop for a component version: the names of who set its rules replaced (RULE_SETTER). */

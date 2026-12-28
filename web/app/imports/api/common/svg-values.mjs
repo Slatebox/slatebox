@@ -158,3 +158,10 @@ export function plainColors(palette) {
 /** A font's name, for between double quotes in a style: letters of any script, digits and the marks names have. */
 export const plainFont = (value, otherwise = 'inherit') =>
   typeof value === 'string' && value.length <= 100 && /^[\p{L}\p{M}\p{N} ._&+'’-]+$/u.test(value) ? value : otherwise
+/** Whether a slate is a dark one, by its background. */
+export const darkBackground = (color) => {
+  const hex = String(color || '').trim().replace('#', '')
+  if (!/^[0-9a-f]{6}$/i.test(hex)) return false
+  const n = parseInt(hex, 16)
+  return 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) < 128
+}

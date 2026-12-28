@@ -15,11 +15,14 @@ import { fitFrame, overviewBox, WORN_OVERVIEW } from '../web/app/imports/ui/comp
 import { PREVIEW_ASPECT, previewFrame } from '../web/app/imports/ui/components/presentations/previewFrame.mjs'
 import { slateDrawing } from '../web/app/imports/ui/components/presentations/slateDrawing.mjs'
 import { composeDeck, localDirection } from '../web/app/imports/ui/components/presentations/presentationCompose.mjs'
+import { styledDeck } from '../web/app/imports/ui/components/presentations/pageLook.mjs'
 import { layoutOfNodes } from '../web/app/imports/api/common/slate-layout-core.mjs'
 import { STYLES, STYLE_IDS } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
 import { emphasis, presentedSlate } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
 import { playerSlateCopy, sanitizeBakedDeck } from '../web/app/server/methods/presentationDeck.mjs'
-import { storedSlateLayout } from '../web/app/server/methods/presentationLayout.mjs'
+import { slateLayout, storedSlateLayout } from '../web/app/server/methods/presentationLayout.mjs'
+import { pushInDeckRecord } from '../web/app/imports/ui/components/presentations/presentationPushIns.mjs'
+import { gunzipSync } from 'node:zlib'
 import { showcasePresentations } from '../web/app/server/library/showcase/presentations.mjs'
 import { slateOfLayout, whatIsSlatebox } from './presentation-fixtures.mjs'
 
@@ -72,7 +75,7 @@ test('every style wears onto a slate: background, record, skin on the notes, ide
   for (const id of STYLE_IDS) {
     const { slate } = wearStyle(plain, { id })
     assert.equal(slate.options.containerStyle.backgroundColor, STYLES[id].bg, id)
-    assert.deepEqual(slate.options.style, { id, v: 5 }, id)
+    assert.deepEqual({ ...slate.options.style, mark: undefined }, { id, v: 5, mark: undefined }, id)
     assert.deepEqual(wornStyle(slate), { id, v: 5 })
     for (const source of plain.nodes) {
       const mine = slate.nodes.find((node) => node.options.id === source.options.id)
@@ -80,7 +83,9 @@ test('every style wears onto a slate: background, record, skin on the notes, ide
       assert.ok(mine.options.fontFamily && mine.options.fontFamily !== source.options.fontFamily || mine.options.backgroundColor !== source.options.backgroundColor, `${id}: ${source.options.id} wears the style`)
     }
     // Wearing it again changes nothing; wearing another style over it replaces only A's wordless decoration.
-    assert.deepEqual(wearStyle(slate, { id }).slate, slate, `${id}: idempotent`)
+    // (but for the mark each write leaves for the slate's own record: style-mark.mjs)
+    const unmarked = (doc) => { const out = structuredClone(doc); delete out.options.style.mark; delete out.options.styleOriginal.by; return out }
+    assert.deepEqual(unmarked(wearStyle(slate, { id }).slate), unmarked(slate), `${id}: idempotent`)
     const other = STYLE_IDS[(STYLE_IDS.indexOf(id) + 1) % STYLE_IDS.length]
     const over = wearStyle(slate, { id: other }).slate
     const decorOfA = slate.nodes.filter((node) => isStyleArt(node) && !wordsOf(node.options.text)).map((node) => node.options.id)
@@ -210,12 +215,15 @@ test('every face a style draws in is served by the app itself (no font host), un
 })
 
 test('the owner of a copy plays the worn deck: the kept deck Present loads carries its version 5 steps', () => {
-  // Found in the browser (Make it yours, then Present): without the deck, PresentSlate's styledDeck composed the
+  // Found in the browser (Make it yours, then Present): without the deck, styledDeck (pageLook.mjs) composed the
   // direction again over the styled slate, art and all, and framed the whole slate on every step.
   const source = read('server/methods/presentations.js')
   const load = source.slice(source.indexOf('async function loadPresentation'), source.indexOf('method[CONSTANTS.methods.presentations.load]'))
   assert.match(load, /deck: existingPresentation\.deck \?\? null/)
-  assert.match(read('imports/ui/components/PresentSlate.jsx'), /if \(isBakedDeck\(saved\?\.deck\)\) return \{ viewpoints: saved\.deck\.steps/)
+  const steps = [{ nodeIds: ['a'], box: { x: 1, y: 2, width: 3, height: 4 } }], deck = { version: 5, steps, style: { id: 'neon' } }
+  const { viewpoints, look } = styledDeck({ deck, direction: { title: 'T', steps: [{ layout: 'group', nodeIds: ['a'] }] } }, { nodes: [] })
+  assert.equal(viewpoints, steps); assert.equal(look.deck, deck); assert.equal(look.style.id, 'neon')
+  assert.match(read('imports/ui/components/PresentSlate.jsx'), /styledDeck\(result, layout\)/)
 })
 
 test('the Slate style panel wears the style on the live engine, not on the JSON copy the currentSlate atom keeps', () => {
@@ -363,4 +371,32 @@ test('a link\'s preview of a slate that wears a style shows its notes large; wit
     assert.ok(own.x >= frame.x && own.y >= frame.y && own.x + own.width <= frame.x + frame.width && own.y + own.height <= frame.y + frame.height)
   }
   assert.equal(previewFrame([]), null)
+})
+
+test('a plain deck over a slate that wears a style shows none of the art that style made for its own steps, for the owner and for visitors', () => {
+  const rows = JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/published-rows/2.78.0.json.gz', import.meta.url))))
+  const isStep = (id) => id.startsWith('sb-stage-'), idsOf = (slate) => slate.nodes.map((node) => String(node.options.id))
+  for (const name of ['in stage', 'in calm', 'in journey', 'in voyage', 'in neon']) for (const lifted of [false, true]) {
+    const { slate } = rows[name], ids = idsOf(slate), art = ids.filter(isStep)
+    const { viewpoints } = pushInDeckRecord({ layout: slateLayout({ ...slate, nodes: slate.nodes.filter((node) => !String(node.options.id).startsWith('sb-')) }).layout, name: 'Plan' })
+    const points = viewpoints.map((step, k) => (lifted && k === 2 ? { ...step, lift: { move: 'rise' } } : step))
+    assert.ok(art.length > 10 && points.length > 3)
+    const { steps } = playableDeck({ viewpoints: points, slateJSON: slate })
+    steps.forEach((step, k) => {
+      assert.deepEqual(art.filter((id) => !step.hide.includes(id)), [], `${name}, step ${k}${lifted ? ', with one in 3D' : ''}`)
+      assert.ok(![...(Array.isArray(step.lit) ? step.lit : []), ...step.own, ...step.nodeIds].some(isStep), `${name}, step ${k}: nor does it light any`)
+      assert.ok(step.hide.every(isStep), 'the style\'s sky and rings, and the slate\'s own notes, stay')
+    })
+    const visitors = playableDeck({ viewpoints: points, slateJSON: playerSlateCopy(slate) })
+    assert.deepEqual(visitors.steps.map(({ hide, lit }) => [[...hide].sort(), lit]), steps.map(({ hide, lit }) => [[...hide].sort(), lit]), `${name}: a visitor is shown the same`)
+  }
+  // what somebody made their own stays, for everybody
+  const { slate } = structuredClone(rows['in stage']), title = slate.nodes.find((node) => isStep(node.options.id) && node.options.styleRole === 'title')
+  title.options.text = 'Mine now'
+  for (const seen of [slate, playerSlateCopy(slate)]) assert.ok(playableDeck({ viewpoints: [{ nodeIds: ['a'] }], slateJSON: seen }).steps.every((step) => step.hide.length && !step.hide.includes(title.options.id)))
+  // a library copy keeps no original: the words it came with stay
+  delete slate.options.styleOriginal
+  assert.ok(playableDeck({ viewpoints: [{ nodeIds: ['a'] }], slateJSON: slate }).steps.every((step) => step.hide.length === 0))
+  // and a step about nothing but such a note shows it
+  assert.ok(!playableDeck({ viewpoints: [{ nodeIds: [title.options.id] }], slateJSON: rows['in stage'].slate }).steps[0].hide.includes(title.options.id))
 })

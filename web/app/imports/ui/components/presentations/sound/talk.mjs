@@ -7,13 +7,15 @@
 //     up                → whether the drawing stands in 3D already
 //     apply answers { ok, plays: 'own' | 'made' | 'bank' | 'none', say }
 import { FIRST_PIECE, standIn } from '../../../../api/common/bank-pieces.mjs'
+import { CUES } from '../../../../api/common/item-sound.mjs'
 import { cleanSlateSound, STEP_DB } from '../../../../api/common/slate-sound.mjs'
 import { unpackSound } from '../../../../api/common/sound-pack.mjs'
 import { bankEffects, tryOut } from './bank.mjs'
 import { scoreMusic } from './music.mjs'
 import { createPlaces } from './places.mjs'
 import { createPlayer, pageClock } from './player.mjs'
-import { FIRST_LIGHT, SCORES } from './score.mjs'
+import { FIRST_LIGHT } from './score.mjs'
+import { loadScore } from './scores/index.mjs'
 import { songMusic } from './song.mjs'
 
 /** How loud a piece is meant to be, in LUFS: as our own score is. And all of it together, as a factor. */
@@ -22,6 +24,8 @@ export const LOUD = -20
 const BED = -6
 /** Seconds at the last step before the music comes to its close, when nobody goes on. */
 const CLOSES = 7
+/** Where a score of ours is named beside a made piece, that one plays at once and the piece takes over when it is there; after so many seconds it is not waited for any more. */
+const WAITS = 20
 /** A talk that never rises is only calm music, and that fades after a minute: a step after so many seconds begins it again. */
 const FADED = 58
 export const NO_SOUND = 'This browser gives no sound now. The presentation plays without it.'
@@ -35,8 +39,6 @@ const turn = () => new Promise((done) => { const { port1, port2 } = new MessageC
 /** The page gets a turn once drawing has gone on for 5 ms: the camera never waits for the music. */
 const paced = (win) => { let since = win.performance.now(); return async () => { if (win.performance.now() - since > 5) { await turn(); since = win.performance.now() } } }
 
-/** One of our scores by its name in the bank; one this release has not got is the first. */
-export const scoreOf = (piece) => SCORES[standIn(piece)] ?? FIRST_LIGHT
 /** All parts of a made piece, four at a time. */
 export async function fetchTrack(track, part) {
   const parts = new Array(track.pieces)
@@ -49,7 +51,7 @@ export async function fetchTrack(track, part) {
 }
 
 export function createTalkSound({ part, up = false, win = globalThis.window, Context = win.AudioContext ?? win.webkitAudioContext }) {
-  let ctx = null, out = null, tried = null, tries = 0, player = null, music = null, effects = null, places = null, seen = null, plays = null, score = FIRST_LIGHT, has = '', moved = 0, closing = 0, trying = null, used = null, hushed = false, ended = false, muted = false, over = false, asked = 0
+  let ctx = null, out = null, tried = null, tries = 0, player = null, music = null, effects = null, places = null, seen = null, plays = null, score = FIRST_LIGHT, has = '', moved = 0, closing = 0, trying = null, used = null, hushed = false, ended = false, muted = false, over = false, asked = 0, coming = null, cues = null
   const now = () => win.performance.now()
 
   async function open() {
@@ -60,30 +62,60 @@ export function createTalkSound({ part, up = false, win = globalThis.window, Con
     // some browsers neither start it nor say no
     if (ctx.state !== 'running') await Promise.race([ctx.resume(), new Promise((_, no) => { win.setTimeout(() => no(new Error('the sound engine does not start')), 2500) })])
   }
-  async function prepare(sound) {
-    const fetched = sound.music === 'made' || sound.music === 'bank'
-    let say = '', which = fetched && !sound.track ? 'own' : sound.music
+  const songOf = (sound) => {
+    const key = `${sound.music}:${sound.track.id}`
+    if (coming?.key !== key) {
+      const made = songMusic({ name: sound.music, piece: sound.music === 'bank' ? sound.piece : null, bpm: sound.track.bpm, parts: sound.track.parts, level: LOUD - sound.track.loud, sound: () => fetchTrack(sound.track, part) })
+      const mine = (coming = { key, song: made.load(ctx).then(() => made) })
+      // one that did not come is asked for again the next time
+      mine.song.catch(() => { if (coming === mine) coming = null })
+    }
+    return coming
+  }
+  /** Takes the place of our score at a bar line, once it is there and nothing moves. If it comes too late, or not at all, our score goes on, and nobody is told. */
+  async function takeOver(sound, here) {
+    const since = now(), { key, song } = songOf(sound), sleep = (ms) => new Promise((done) => { win.setTimeout(done, ms) })
+    let made, next
+    try { made = await song; next = bankEffects(sound.effects, { bells: FIRST_LIGHT.bells }); await next?.load(ctx) } catch { return }
+    if (now() - since > WAITS * 1000) return
+    for (;;) {
+      if (!here()) return
+      // our own last chord is let ring: after it, only somebody who goes on hears the other
+      const turn_ = ended ? null : now() - moved > FADED * 1000 ? { part: null } : player.turnAt()
+      if (turn_) {
+        music = made; effects = next; plays = key; score = FIRST_LIGHT; has = JSON.stringify([sound.effects, score.bells])
+        player.use({ music, effects, places, ...turn_ }); used = { music, effects, level: sound.level }
+        return
+      }
+      await sleep(ended ? 400 : 60)
+    }
+  }
+  async function prepare(asks) {
+    const fetched = asks.music === 'made' || asks.music === 'bank', key = fetched && asks.track ? `${asks.music}:${asks.track.id}` : null
+    // our own score first, where one is named: nobody waits for a file
+    const early = Boolean(key && asks.own && plays !== key && (!player || plays === `own:${asks.own}`)), sound = early ? { ...asks, music: 'own', piece: asks.own } : asks
+    let say = '', which = fetched && (early || !key) ? 'own' : sound.music
     const own = () => (standIn(sound.piece) === FIRST_PIECE ? 'own' : `own:${standIn(sound.piece)}`)
-    let wants = fetched && sound.track ? `${which}:${sound.track.id}` : which === 'own' ? own() : which
+    let wants = which === 'own' ? own() : key ?? which
     if (wants !== plays) {
       let made = null
       if (which === 'made' || which === 'bank') {
-        try { made = songMusic({ name: which, piece: which === 'bank' ? sound.piece : null, bpm: sound.track.bpm, parts: sound.track.parts, level: LOUD - sound.track.loud, sound: () => fetchTrack(sound.track, part) }); await made.load(ctx) } catch { made = null; which = 'own'; wants = own(); say = NOT_THERE }
+        try { made = await songOf(sound).song } catch { made = null; which = 'own'; wants = own(); say = NOT_THERE }
       }
-      if (which === 'own') { score = scoreOf(sound.piece); made = scoreMusic(score, { pause: paced(win) }); await made.load(ctx) } else score = FIRST_LIGHT
+      if (which === 'own') { score = await loadScore(sound.piece); made = scoreMusic(score, { pause: paced(win) }); await made.load(ctx) } else score = FIRST_LIGHT
       music = made; plays = wants
     }
     if (!places) { places = createPlaces({ pause: paced(win) }); await places.load(ctx) }
     const set = JSON.stringify([sound.effects, score.bells])
     if (set !== has) { effects = bankEffects(sound.effects, { bells: score.bells }); await effects?.load(ctx); has = set }
-    return { plays: which, say }
+    return { plays: which, say, early }
   }
   /** The slate's sound, from now on. The first time in a press: a browser lets nothing sound before one. */
   async function apply(value) {
     const sound = { ...cleanSlateSound(value), track: value?.track ?? null }, turnOf = (asked += 1)
     try {
       await open()
-      const said = await prepare(sound)
+      const { early, ...said } = await prepare(sound)
       // asked again, or left, while it was loading: the last one counts
       if (over || turnOf !== asked) return { ok: true, ...said }
       const first = !player
@@ -100,6 +132,8 @@ export function createTalkSound({ part, up = false, win = globalThis.window, Con
       if (first && up) player.onMove({ kind: 'still', up: true })
       used = { music, effects, level: sound.level }; hushed = false
       if (muted) player.mute(true)
+      cues = sound.cues ?? null
+      if (early) void takeOver(sound, () => !over && turnOf === asked)
       return { ok: true, ...said }
     } catch (error) {
       console.warn('no sound:', error?.message)
@@ -117,7 +151,7 @@ export function createTalkSound({ part, up = false, win = globalThis.window, Con
         if (!player) return
         if ((kind === 'flight' || kind === 'slide') && now() - moved > FADED * 1000) player.begin(now() + 250)
         moved = now(); ended = false
-        player.onMove(move)
+        player.onMove({ ...move, cue: CUES[cues?.[move.step]] })
       },
       /** A talk that goes to each thing: how long each has in a run, what is called and when, and what the air is (player.mjs). */
       runFor: (count, usual, more) => (player && !muted ? player.runFor(count, usual, more) : { each: usual, first: more?.first ?? usual }),
@@ -126,6 +160,8 @@ export function createTalkSound({ part, up = false, win = globalThis.window, Con
     },
     get up() { return up },
     get plays() { return plays },
+    /** When the last move was seen to land and when it is heard, for checks (player.mjs `last`). */
+    get last() { return player ? { ...player.last } : null },
     /** `soft`: it was muted by a press, and comes back where the music is by then. */
     mute(on) { if (trying?.music) api.hush(); muted = on; hushed ||= on; player?.mute(on); return muted },
     /** Which step is shown: at the last one the music comes to its own end, unless somebody goes on. */
@@ -163,7 +199,7 @@ export function createTalkSound({ part, up = false, win = globalThis.window, Con
         source.buffer = buffer; gain.gain.value *= 10 ** ((LOUD - loud) / 20)
         source.connect(gain); source.start(); seconds = buffer.duration; stop = () => source.stop(ctx.currentTime + 0.06)
       } else {
-        if (tried?.piece !== piece) { const music_ = scoreMusic(scoreOf(piece), { pause: paced(win) }); await music_.load(ctx); if (over || mine !== tries) return 0; tried = { piece, music: music_ } }
+        if (tried?.piece !== piece) { const music_ = scoreMusic(await loadScore(piece), { pause: paced(win) }); await music_.load(ctx); if (over || mine !== tries) return 0; tried = { piece, music: music_ } }
         const { music: one } = tried, at = ctx.currentTime + 0.06, bars = Math.max(1, Math.round(TRIES[0] / one.bar)), turns = at + bars * one.bar, ends = at + TRIES[1]
         one.connect(gain); one.play('calm', at, { now: ctx.currentTime, fresh: true }); one.play('walk', turns, { now: turns - 0.2, step: 2 })
         gain.gain.setValueAtTime(gain.gain.value, ends - 0.6); gain.gain.linearRampToValueAtTime(0, ends)

@@ -15,6 +15,7 @@
 // the three root causes of LLM06, as the page names them. Trademark: the word mark only as an adjective with ®, never in
 // the title, never a logo, never "official". No figure from the source: the labels, icons, anatomy and grouping are ours.
 import { icon, line, note } from './kit.mjs'
+import { board, told } from './told.mjs'
 
 const WALL = '#17181c'
 const SHELF = '#22242a'
@@ -197,12 +198,40 @@ const deal = (r, { move = 'pan', reason = 'follow', roll = 0, deep = false } = {
 const ANATOMY = ['an-kicker', 'an-head', 'an-says', ...PARTS.flatMap((p) => [...partIds(p), `an-${p.key}-chip`])]
 const REGROUP = ['rg-kicker', 'rg-head', 'rg-says', ...Object.keys(ZONES).flatMap((key) => [`rg-${key}`, `rg-${key}-name`, ...LLM_RISKS.filter((r) => r.zone === key).flatMap((r) => [`rg-${key}-${low(r.code)}`, `rg-${key}-${low(r.code)}-text`])])]
 
+// As a presentation (told.mjs): the app is one pipe with three rooms: what goes in, what the model knows, what comes out. The camera walks
+// the pipe room by room, so the ten come in the order they are met, each as a warning sign with its number.
+const DO = {
+  LLM01: 'Treat outside text as untrusted.', LLM02: 'Keep secrets out of prompts and training.', LLM03: 'Check what you pull in.', LLM04: 'Know where your data comes from.', LLM05: 'Treat output like user input.',
+  LLM06: 'Fewest tools. Ask before big actions.', LLM07: 'Never put secrets in a prompt.', LLM08: 'Search only what this person may see.', LLM09: 'Show sources. Keep a person reviewing.', LLM10: 'Set limits, quotas and spend alerts.',
+}
+function telling() {
+  const b = board({ paper: WALL, ink: LABEL, muted: SOFT, display: DISPLAY, displayWeight: 400, body: BODY, mono: MONO }).at(0, 7600), rooms = Object.keys(ZONES), bright = { in: '#ff7a63', knows: '#a99cff', out: '#3fcfb2' }
+  const pipe = (at, size = 1) => b.over(rooms.flatMap((key, i) => [{ ...b.shape('rectangle', 320 * size, 230 * size, { fill: key === at || !at ? ZONES[key].color : SHELF, style: { borderColor: ZONES[key].color, borderWidth: 6 } }), x: i * 340 * size }]), { w: 1000 * size, h: 230 * size })
+  const stripes = (w) => b.over([b.shape('rectangle', w, 70, { fill: HAZARD }), ...Array.from({ length: Math.floor(w / 110) }, (_, i) => ({ ...b.shape({ name: 'stripe', d: 'M40 0L90 0L50 70L0 70Z' }, 90, 70, { fill: INK }), x: 10 + i * 110 }))], { w, h: 70 })
+  b.place('cover', { l: [stripes(1000), b.t('Ten hazards in every AI app', 200), stripes(1000)], r: [b.t('10', 480, { w: 640, color: HAZARD, gap: 0 }), b.small('OWASP® LLM list, 2025', { w: 640 })], gap: 160, steps: [{ id: 'wall', move: 'zoom', reason: 'context', kicker: 'The wall', say: 'Ten hazards for apps built on large language models: the 2025 list, as warning labels.' }] })
+  b.place('rooms', { l: rooms.map((key) => b.row([b.shape('rectangle', 180, 180, { fill: ZONES[key].color }), b.t(ZONES[key].name, 110, { w: 780 })], { gap: 60, after: 60 })), r: [b.t('Three places to stand guard', 160), b.small('Our grouping')], side: 'r', steps: [{ id: 'anatomy', move: 'pull', reason: 'context', kicker: 'In, known, out', say: 'Guard what goes in, know what the model learned from, and check everything that comes out.' }] })
+  const order = []
+  rooms.forEach((key, i) => {
+    const held = LLM_RISKS.filter((r) => r.zone === key)
+    b.place(`room-${key}`, { l: [pipe(key), b.t(ZONES[key].name, 230, { color: bright[key] })], r: [b.t(String(held.length), 480, { w: 420, gap: 0 }), b.t('hazards', 80, { w: 420 })], gap: 160, steps: [{ id: `room-${key}`, move: 'pull', reason: 'connect', kicker: ZONES[key].name, say: held.map((r) => r.name).join(', ') + '.' }] })
+    order.push(`room-${key}`)
+    held.forEach((r, k) => {
+      const plate = b.over([b.shape('rectangle', 1000, 760, { fill: HAZARD }), { ...b.t(r.code, 120, { w: 600, color: INK, on: HAZARD }), x: 60, y: 50 }, { ...b.icon(r.icon, 170, INK), x: 770, y: 60 }, { ...b.t(r.name, r.name.split(' ').length > 2 ? 116 : 150, { w: 880, color: INK, on: HAZARD }), x: 60, y: 300 }], { w: 1000, h: 760 })
+      b.place(`sign-${r.code}`, { side: (i + k) % 2 ? 'r' : 'l', l: [plate], r: [b.t(DO[r.code], 116, { face: BODY, weight: 700, gap: 90 }), pipe(key, 0.6)], steps: [{ id: low(r.code), move: k % 2 ? 'pan' : 'push', reason: 'detail', roll: k === 1 ? -3 : 0, kicker: r.name, say: r.what }] })
+      order.push(low(r.code))
+    })
+  })
+  b.close('license', 'What may your model do without asking?', 'From the OWASP® Top 10 for LLMs 2025. CC BY-SA 4.0, like this presentation. Not endorsed by OWASP.', { id: 'citation', move: 'pan', face: BODY, weight: 700 })
+  return [b, ['wall', 'anatomy', ...order, 'citation']]
+}
+
 export const P9_LLM_TOP10 = Object.freeze({
+  build: told(() => P9_LLM_TOP10, telling),
   slug: 'llm-app-security-risks-2025',
   title: 'Top 10 security risks for LLM apps (2025), at a glance',
   license: P9_LICENSE,
   summary: 'The OWASP® Top 10 for LLM Applications 2025 as ten warning labels, mapped onto an LLM app, each with a first defense. CC BY-SA 4.0.',
-  description: 'A 10-minute hazard wall for teams building on large language models: where each risk lands in an LLM app, then LLM01 to LLM10 one warning label at a time, each with what goes wrong and the first thing to do. Adapted from the OWASP® Top 10 for LLM Applications 2025 (OWASP GenAI Security Project); not affiliated with or endorsed by OWASP. This deck is licensed CC BY-SA 4.0: copy and adapt it, and your adaptation stays CC BY-SA 4.0.',
+  description: 'A 10-minute hazard wall for teams building on large language models: where each risk lands in an LLM app, then LLM01 to LLM10 one warning label at a time, each with what goes wrong and the first thing to do. Adapted from the OWASP® Top 10 for LLM Applications 2025 (OWASP GenAI Security Project); not affiliated with or endorsed by OWASP. This presentation is licensed CC BY-SA 4.0: copy and adapt it, and your adaptation stays CC BY-SA 4.0.',
   topic: 'security',
   tags: Object.freeze(['security', 'llm', 'agents', 'prompt injection', 'application security']),
   minutes: 10,
@@ -223,7 +252,7 @@ export const P9_LLM_TOP10 = Object.freeze({
     deal(LLM_RISKS[8], { roll: 2 }),
     deal(LLM_RISKS[9]),
     { id: 'regroup', move: 'pull', reason: 'connect', focus: ['rg-head', 'rg-in', 'rg-out', ...LLM_RISKS.filter((r) => r.zone === 'out').map((r) => `rg-out-${low(r.code)}`), 'rg-says'], lit: REGROUP, fill: 0.92, kicker: 'In, known, out', narrative: 'Pull back: guard what goes in, know what the model learned from, and check everything that comes out. Our grouping, not part of the list.', phoneFocus: ['rg-in', 'rg-in-llm01', 'rg-in-llm07'] },
-    { id: 'citation', move: 'pan', reason: 'arrive', focus: ['cite-card'], lit: ['cite-card', 'cite-kicker', 'cite-text', 'cite-license', 'cite-standard'], fill: 0.9, kicker: 'CC BY-SA 4.0', narrative: 'Adapted from the OWASP® Top 10 for LLM Applications 2025, licensed CC BY-SA 4.0; this deck is too. Not affiliated with or endorsed by OWASP.', phoneFocus: ['cite-text'] },
+    { id: 'citation', move: 'pan', reason: 'arrive', focus: ['cite-card'], lit: ['cite-card', 'cite-kicker', 'cite-text', 'cite-license', 'cite-standard'], fill: 0.9, kicker: 'CC BY-SA 4.0', narrative: 'Adapted from the OWASP® Top 10 for LLM Applications 2025, licensed CC BY-SA 4.0; this presentation is too. Not affiliated with or endorsed by OWASP.', phoneFocus: ['cite-text'] },
   ]),
   attribution: Object.freeze({
     text: P9_ATTRIBUTION,

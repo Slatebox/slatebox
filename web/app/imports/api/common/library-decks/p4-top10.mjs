@@ -13,6 +13,7 @@
 // word mark only as an adjective with ® ("the OWASP® Top 10"), never in the title, never a logo, never "official".
 // No OWASP figure is used: the cards, icons, colors and the design/build/run grouping are ours.
 import { boxed, icon, line, note } from './kit.mjs'
+import { board, told } from './told.mjs'
 
 const FELT = '#0f3b2c'
 const CREAM = '#f4ecd8'
@@ -235,7 +236,7 @@ function ops() {
     label('next-kicker', 'Next in the library', { x: NEXT.x + 60, y: NEXT.y + 50, width: 1200, height: 50 }, { fontFamily: MONO, fontSize: 38, foregroundColor: GOLD, textTransform: 'uppercase', letterSpacing: 0.12, backgroundColor: '#0b2e22' }),
     label('next-1', 'How a breach happens: the Lapsus$ story', { x: NEXT.x + 60, y: NEXT.y + 140, width: 1280, height: 70 }, { fontFamily: SLAB, fontWeight: 800, fontSize: 56, backgroundColor: '#0b2e22' }),
     label('next-2', 'NIST CSF 2.0 in 10 minutes', { x: NEXT.x + 60, y: NEXT.y + 240, width: 1280, height: 70 }, { fontFamily: SLAB, fontWeight: 800, fontSize: 56, backgroundColor: '#0b2e22' }),
-    label('next-3', 'Make it yours: copy the deck, deal the cards into your own threat model, and mark the ones you own.', { x: NEXT.x + 60, y: NEXT.y + 380, width: 1280, height: 380 }, { fontSize: 46, foregroundColor: SOFT, backgroundColor: '#0b2e22' }),
+    label('next-3', 'Make it yours: copy the presentation, deal the cards into your own threat model, and mark the ones you own.', { x: NEXT.x + 60, y: NEXT.y + 380, width: 1280, height: 380 }, { fontSize: 46, foregroundColor: SOFT, backgroundColor: '#0b2e22' }),
   )
   // The moves drawn as chalk lines (2021 → 2025); SSRF's line is dashed (rolled into A01).
   MOVES_2021.forEach((m) => out.push(line(`old-${low(m.code)}`, `new-${low(m.to)}`, { lineColor: m.code === 'A10' ? GOLD : CHALK, lineWidth: 4, showChildArrow: true, ...(m.code === 'A10' && { lineDash: 'dashed' }) })))
@@ -250,12 +251,38 @@ const deal = (risk, k, { move = 'pan', reason = 'follow', roll = 0, deep = false
   kicker: `${risk.code} · ${risk.name}`, narrative: `${risk.code}, ${risk.name}. ${risk.what}`, phoneFocus: [low(risk.code)],
 })
 
+// As a presentation (told.mjs): one card in the hand at a time. Beside it: what to do, and where the risk stood in 2021 on a ladder of ten,
+// so the climb or the fall is seen.
+const DO = {
+  A01: 'Check access on the server. Deny by default.', A02: 'Harden by script. Ship a minimal platform.', A03: 'Know every dependency. Two people promote code.', A04: 'Encrypt in transit and at rest. Rotate keys.', A05: 'Keep data apart from commands.',
+  A06: 'Threat model the critical flows.', A07: 'Multi-factor sign-in. No default passwords.', A08: 'Verify signatures. Pull from trusted places.', A09: 'Log with context. Alert on it.', A10: 'Fail closed. Roll back everything.',
+}
+const CAME = { A01: 1, A02: 5, A03: 6, A04: 2, A05: 3, A06: 4, A07: 7, A08: 8, A09: 9, A10: 0 }
+const SAID = { A01: 'Still first', A02: 'Up from 5th', A03: 'Wider, up from 6th', A04: 'Down from 2nd', A05: 'Down from 3rd', A06: 'Down from 4th', A07: 'Still 7th', A08: 'Still 8th', A09: 'Still 9th', A10: 'New in 2025' }
+function telling() {
+  const b = board({ paper: FELT, ink: CHALK, muted: SOFT, display: SLAB, body: BODY, mono: MONO }).at(0, 7200)
+  const face = (r, turn = 0) => { const { color } = PHASES[r.phase]; return b.over([b.shape('roundedrectangle', 860, 1060, { fill: CREAM, style: { borderColor: color, borderWidth: 16, elevation: 'e4', rotationAngle: turn } }), { ...b.t(r.code, 170, { w: 700, color, on: CREAM }), x: 80, y: 60 }, { ...b.icon(r.icon, 260, color), x: 80, y: 330 }, { ...b.t(r.name, r.name.length > 34 ? 72 : 88, { w: 740, color: INK, on: CREAM }), x: 80, y: 660 }], { w: 860, h: 1060 }) }
+  // the ladder: ten places, the one it came from outlined, the one it holds filled
+  const ladder = (now, was, color) => b.over(Array.from({ length: 10 }, (_, i) => { const n = i + 1, here = n === now, from = n === was && was !== now; return { ...b.shape('roundedrectangle', 84, here ? 200 : 110, { fill: here ? color : from ? FELT : '#1a4a39', style: from ? { borderColor: GOLD, borderWidth: 8, borderStyle: 'dashed' } : {} }), x: i * 101, y: here ? 0 : 90 } }), { w: 1000, h: 200 })
+  b.place('cover', { l: [b.small('OWASP® Top 10:2025, condensed'), b.t('Ten ways web apps break', 200)], r: [b.over(RISKS.slice(0, 5).map((r, k) => ({ ...b.shape('roundedrectangle', 430, 600, { fill: CREAM, words: r.code, style: { foregroundColor: PHASES[r.phase].color, fontFamily: SLAB, fontWeight: 800, fontSize: 130, borderColor: PHASES[r.phase].color, borderWidth: 12, elevation: 'e3', rotationAngle: (k - 2) * 7, textXAlign: 'middle', textYAlign: 'middle' } }), x: 30 + k * 130, y: 60 + Math.abs(k - 2) * 40 })), { w: 1000, h: 800 })], steps: [{ id: 'hand', move: 'zoom', reason: 'context', kicker: 'The hand', say: 'Ten risk cards, the 2025 edition of the best-known list of web application security risks.' }] })
+  b.place('how', { side: 'r', l: [b.t('2.8 million', 190, { color: GOLD, gap: 10 }), b.t('applications tested', 80)], r: [b.row(Array.from({ length: 8 }, () => b.shape('roundedrectangle', 100, 140, { fill: CREAM })), { gap: 28, after: 24 }), b.t('Eight risks come from the data', 64, { gap: 80 }), b.row([1, 2].map(() => b.shape('roundedrectangle', 100, 140, { fill: GOLD })), { gap: 28, after: 24 }), b.t('Two from asking practitioners', 64)], steps: [{ id: 'method', move: 'pan', reason: 'context', kicker: 'How it is built', say: 'Eight categories come from test data on over 2.8 million applications; two are promoted by a survey of practitioners.' }] })
+  RISKS.forEach((r, k) => { const { color } = PHASES[r.phase], here = k + 1; b.place(`card-${here}`, {
+    side: k % 2 ? 'r' : 'l', l: [face(r, k % 2 ? 2 : -2)], r: [b.t(DO[r.code], 118, { gap: 110 }), ladder(here, CAME[r.code], color), b.t(SAID[r.code], 58, { color: here < CAME[r.code] || !CAME[r.code] ? GOLD : SOFT })],
+    steps: [{ id: low(r.code), move: k % 3 === 1 ? 'zoom' : 'pan', reason: 'follow', roll: [0, 2, 0, 0, -2, 0, 0, 2, 0, 0][k], kicker: `${r.code} ${r.name}`, say: r.what }],
+  }) })
+  const pile = (key) => { const { name, color } = PHASES[key], held = RISKS.filter((r) => r.phase === key); return [b.t(name, 84, { color: key === 'design' ? '#b79be6' : key === 'run' ? '#4cc9ba' : color, gap: 10 }), b.row(held.map((r) => b.shape('roundedrectangle', 176, 210, { fill: CREAM, words: r.code, style: { foregroundColor: color, fontFamily: SLAB, fontWeight: 800, fontSize: 70, borderColor: color, borderWidth: 8, textXAlign: 'middle', textYAlign: 'middle' } })), { gap: 20, after: 50 })] }
+  b.place('piles', { l: [b.t('Half are decided while you build', 170), b.small('Our grouping', { gap: 0 })], r: ['design', 'build', 'run'].flatMap(pile), steps: [{ id: 'regroup', move: 'pull', reason: 'connect', kicker: 'Design, build, run', say: 'The ten regroup by where each is mostly decided. Our grouping, not part of the list.' }] })
+  b.close('license', 'Which one will you check first?', 'Adapted from the OWASP® Top 10:2025. CC BY-SA 4.0, like this presentation. Not endorsed by OWASP.', { id: 'citation', move: 'pan' })
+  return [b, ['hand', 'method', ...RISKS.map((r) => low(r.code)), 'regroup', 'citation']]
+}
+
 export const P4_TOP10 = Object.freeze({
+  build: told(() => P4_TOP10, telling),
   slug: 'web-app-security-risks-2025',
   title: 'Top 10 web app security risks of 2025, at a glance',
   license: P4_LICENSE,
   summary: 'The OWASP® Top 10:2025 as a hand of ten cards: what goes wrong, the first fix, and what moved since 2021. CC BY-SA 4.0.',
-  description: 'A 12-minute card table for engineering onboarding and audits: how the 2025 list is built, what moved since 2021, and A01 to A10 one card at a time, each with what goes wrong and the first thing to do. Adapted from the OWASP® Top 10:2025 (OWASP Top 10 Team, The OWASP® Foundation); not affiliated with or endorsed by OWASP. This deck is licensed CC BY-SA 4.0: copy and adapt it, and your adaptation stays CC BY-SA 4.0.',
+  description: 'A 12-minute card table for engineering onboarding and audits: how the 2025 list is built, what moved since 2021, and A01 to A10 one card at a time, each with what goes wrong and the first thing to do. Adapted from the OWASP® Top 10:2025 (OWASP Top 10 Team, The OWASP® Foundation); not affiliated with or endorsed by OWASP. This presentation is licensed CC BY-SA 4.0: copy and adapt it, and your adaptation stays CC BY-SA 4.0.',
   topic: 'security',
   tags: Object.freeze(['security', 'engineering', 'application security', 'secure coding']),
   minutes: 12,
@@ -277,7 +304,7 @@ export const P4_TOP10 = Object.freeze({
     deal(RISKS[8], 8),
     deal(RISKS[9], 9, { move: 'push', reason: 'detail' }),
     { id: 'regroup', move: 'pull', reason: 'connect', focus: ['rg-kicker', 'rg-head', 'rg-design', 'rg-run', 'rg-says'], lit: ['rg-kicker', 'rg-head', 'rg-says', ...Object.keys(PHASES).flatMap((key) => [`rg-${key}`, `rg-${key}-name`, ...RISKS.filter((r) => r.phase === key).map((r) => `rg-${key}-${low(r.code)}`)])], fill: 0.92, kicker: 'Design, build, run', narrative: 'Pull back: the ten regroup by where each is mostly decided. Our grouping, not part of the list.', phoneFocus: ['rg-design', 'rg-design-a06', 'rg-design-a01'] },
-    { id: 'citation', move: 'push', reason: 'detail', focus: ['cite-card'], lit: ['cite-card', 'cite-kicker', 'cite-text', 'cite-license', 'cite-standard'], fill: 0.9, kicker: 'CC BY-SA 4.0', narrative: 'Adapted from the OWASP® Top 10:2025, licensed CC BY-SA 4.0; this deck is too. Not affiliated with or endorsed by OWASP.', phoneFocus: ['cite-text'] },
+    { id: 'citation', move: 'push', reason: 'detail', focus: ['cite-card'], lit: ['cite-card', 'cite-kicker', 'cite-text', 'cite-license', 'cite-standard'], fill: 0.9, kicker: 'CC BY-SA 4.0', narrative: 'Adapted from the OWASP® Top 10:2025, licensed CC BY-SA 4.0; this presentation is too. Not affiliated with or endorsed by OWASP.', phoneFocus: ['cite-text'] },
     { id: 'next', move: 'pan', reason: 'arrive', focus: ['next-card'], lit: ['next-card', 'next-kicker', 'next-1', 'next-2', 'next-3'], fill: 0.88, kicker: 'Next', narrative: 'Next: how a breach actually happens, and the framework that ties the fixes together.', phoneFocus: ['next-1', 'next-3'] },
   ]),
   attribution: Object.freeze({
@@ -288,6 +315,6 @@ export const P4_TOP10 = Object.freeze({
     licenseRead: '2026-12-05',
     readBy: 'Slatebox (catalog wave 2 build: the 2025 Introduction, About OWASP “Copyright and License”, every A01 to A10 page and the repository LICENSE, read 2026-12-05)',
     mismatches: Object.freeze(['The site footer says “Creative Commons Attribution 3.0 Unported”; the document’s “Copyright and License” section and the repository LICENSE say CC BY-SA 4.0. We follow the stricter CC BY-SA 4.0.', 'The Introduction and the category pages differ on some numbers (A01’s average incidence 3.73% vs 3.74%, A05’s CWE count 38 vs 37); the deck shows none of the disputed figures.']),
-    excluded: Object.freeze(['the OWASP logo and any OWASP figure or chart (the cards, icons and grouping are ours)', 'the OWASP name in the title', 'embedded videos (none on this deck)', 'the per-category data tables']),
+    excluded: Object.freeze(['the OWASP logo and any OWASP figure or chart (the cards, icons and grouping are ours)', 'the OWASP name in the title', 'embedded videos (none in this presentation)', 'the per-category data tables']),
   }),
 })

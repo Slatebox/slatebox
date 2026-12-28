@@ -12,10 +12,11 @@ import { shadeAt, shadeShare } from '../web/app/imports/api/common/library-talks
 import { lineWidth } from '../web/app/imports/api/common/library-talks/type.mjs'
 import { combs } from '../web/app/imports/api/common/library-talks/speaker.mjs'
 import { liftedSteps, liftedStep } from '../web/app/imports/api/common/presentation-lift.mjs'
+import { LIFT_MS, LIFT_REST_MS } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
 import { captionIds, roomBeside, slateParts } from '../web/app/imports/ui/components/presentations/liftMoves.mjs'
 import { liftPlan } from '../web/app/imports/ui/components/presentations/liftPlan.mjs'
 import { cameraDeck } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
-import { placesOn, settledView, stepForScreen } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
+import { flatOnPhone, placesOn, settledView, stepForScreen } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
 import { normalizeDirection } from '../web/app/imports/ui/components/presentations/presentationCompose.mjs'
 import { playerSlateCopy, sanitizeBakedDeck } from '../web/app/server/methods/presentationDeck.mjs'
 import { storedSlateLayout } from '../web/app/server/methods/presentationLayout.mjs'
@@ -174,10 +175,37 @@ test('eight talks, seeded nowhere while 3D is off, and on every server where it 
   for (const env of ['prod', 'production', 'selfhost', '', undefined]) assert.deepEqual(seededTalks(env, true).map(({ slug }) => slug), LIBRARY_TALKS.map(({ slug }) => slug).filter((slug) => !HELD_TALKS.has(slug)), String(env))
 })
 
+// how many steps each one is told in (their direction of 2026-12-27)
+const STEPS = {
+  'how-deep-is-the-ocean': 11,
+  'eight-blocks-by-the-water': 11,
+  'lantern-field-saturday': 10,
+  'the-short-road-is-the-slow-one': 10,
+  'murmur-one': 10,
+  'forty-seven-minutes': 10,
+  'three-plans-one-station': 10,
+  'what-we-grow-in-2027': 9,
+}
+
+test('a step in 3D is written shorter by the time the player gives its rise, and what is compared is seen from one place', () => {
+  const step = (slug, id) => TALKS.get(slug).deck.steps.find((one) => one.id === id)
+  // (how long a step has to be, to be read: library-readable.test.mjs. Here: of the time it has on the screen, the rise is the player's)
+  assert.equal(step('eight-blocks-by-the-water', 'h10').duration + LIFT_REST_MS + LIFT_MS, 4600)
+  assert.equal(step('eight-blocks-by-the-water', 'title').duration, 5200)
+  // the same notes held, the same angle, the words in the same room: the camera stands, and only the thing compared changes
+  const from = (slug, id) => { const { nodeIds, lift, box } = step(slug, id), at = TALKS.get(slug).slate.nodes.find(({ options }) => options.id === `${id}-words`).options; return { nodeIds, lift, size: [box.width, box.height], words: [Math.round(at.xPos - box.x), Math.round(at.yPos - box.y), at.fontSize] } }
+  assert.deepEqual(from('eight-blocks-by-the-water', 'h12'), from('eight-blocks-by-the-water', 'h10'))
+  assert.deepEqual(from('eight-blocks-by-the-water', 'h2'), from('eight-blocks-by-the-water', 'h10'))
+  assert.deepEqual(from('lantern-field-saturday', 'calm'), from('lantern-field-saturday', 'red'))
+  // the truck on its way is in one place at a time
+  const { slate, deck } = TALKS.get('the-short-road-is-the-slow-one'), trucks = slate.nodes.map(({ options }) => options.id).filter((id) => /^truck(-|$)/.test(id))
+  for (const { id, hide } of deck.steps.filter((one) => one.lift)) assert.equal(trucks.filter((truck) => !hide.includes(truck)).length, 1, id)
+})
+
 test('each talk opens flat, rises, comes back and ends flat, and every step says something', () => {
   for (const [slug, { deck }] of TALKS) {
     const up = liftedSteps(deck.steps), last = deck.steps.length - 1
-    assert.ok(deck.steps.length >= 6 && deck.steps.length <= 8, slug)
+    assert.equal(deck.steps.length, STEPS[slug], slug)
     assert.ok(!up.includes(0) && !up.includes(last), `${slug} starts and ends flat`)
     assert.ok(up.length >= 3 && deck.steps.length - up.length >= 3, `${slug}: ${up.length} of ${deck.steps.length} in 3D`)
     assert.equal(deck.steps.every((step) => step.narrative && step.own.length), true, slug)
@@ -251,15 +279,35 @@ test('the numbers a talk says are the numbers it draws', () => {
   // noon in June at 45 degrees south: the sun stands 21.6 degrees high, and shade falls south
   const [x, y] = shadeAt(0)
   assert.ok(Math.abs(x) < 1e-9 && Math.abs(y - 1 / Math.tan((21.6 * Math.PI) / 180)) < 0.01)
-  assert.equal(words('eight-blocks-by-the-water', 'noon'), `The tower shades ${Math.round(shadeShare(17) * 100)}% of the park`)
-  assert.equal(words('eight-blocks-by-the-water', 'six'), `Six floors: ${Math.round(shadeShare(6) * 100)}%`)
+  const note = (slug, id) => TALKS.get(slug).slate.nodes.find(({ options }) => options.id === id).options, percent = (...of) => `${Math.round(shadeShare(...of) * 100)}%`
+  // the shares lie on the grass they are measured from, each on the step that shows its shade; the tower has as many floors as its roof says
+  for (const [id, step, ...of] of [['10', 'h10', 17, -2], ['noon', 'h12', 17, 0], ['2', 'h2', 17, 2], ['11', 'fewer', 11, 0], ['six', 'six', 6, 0]]) {
+    assert.equal(note('eight-blocks-by-the-water', `share-${id}`).text, percent(...of))
+    const at = TALKS.get('eight-blocks-by-the-water').deck.steps.find((one) => one.id === step)
+    assert.deepEqual(['10', 'noon', '2', '11', 'six'].filter((one) => !at.hide.includes(`share-${one}`)), [id], `${step} shows one number`)
+  }
+  assert.equal(note('eight-blocks-by-the-water', 'name-tower').text, `${TALKS.get('eight-blocks-by-the-water').slate.nodes.filter(({ options }) => /^tower-[123]-/.test(options.id)).length} floors`)
+  assert.equal(words('eight-blocks-by-the-water', 'fewer'), 'Eleven floors')
+  assert.equal(words('eight-blocks-by-the-water', 'six'), 'Six floors')
   assert.match(words('murmur-one', 'holes'), new RegExp(`^${combs(0, 0).split('M').length - 1} holes`))
   const heights = (slug, match) => TALKS.get(slug).slate.nodes.filter(({ options }) => match.test(options.id)).map(({ options }) => options.solidThickness)
   assert.equal(Math.round(Math.max(...heights('what-we-grow-in-2027', /^stem-/)) / 1.05), 312)
   assert.equal(Math.round((Math.max(...heights('lantern-field-saturday', /^out-/)) / 42) * 10) / 10, 5.9)
   assert.ok(Math.max(...heights('lantern-field-saturday', /^early-/)) / 42 < 4, 'under the limit')
+  // the number beside the crowd is the tallest column of its step, the sheet at 4 people; and as many columns are over it as is said
+  const tallest = (match) => Math.max(...heights('lantern-field-saturday', match)) / 42
+  assert.equal(note('lantern-field-saturday', 'through-note').text, `The worst: ${tallest(/^out-/).toFixed(1)} people on a square meter`)
+  assert.equal(note('lantern-field-saturday', 'calm-note').text, `At most ${tallest(/^even-[0-6]$/).toFixed(1)}`)
+  assert.equal(note('lantern-field-saturday', 'limit').solidBase, 11 + 4 * 42)
+  assert.match(words('lantern-field-saturday', 'through'), new RegExp(`^${['Six', 'Seven', 'Eight'][heights('lantern-field-saturday', /^out-/).filter((high) => high > 4 * 42).length - 6]} `))
+  // each number of the fall stands in the water at its own depth: 50 units for 1,000 meters, the deepest on the wall beside the submersible
+  for (const meters of [600, 1000, 4000, 6000, 8336]) {
+    const { text, solidBase } = note('how-deep-is-the-ocean', `depth-${meters}`)
+    assert.equal(text, `${meters.toLocaleString('en-US')} m`)
+    assert.ok(Math.abs(solidBase - 16 - ((11000 - meters) / 1000) * 50) < 0.1, text)
+  }
   const coins = TALKS.get('three-plans-one-station').slate.nodes.filter(({ options }) => /^lost-stairs-/.test(options.id)).length
-  assert.match(words('three-plans-one-station', 'apart'), new RegExp(`^${coins * 3} `))
+  assert.match(words('three-plans-one-station', 'stair'), new RegExp(`^${coins * 3} `))
 })
 
 test('on a phone a flat step cuts no name in its drawing: each is whole on the screen, or not on it', () => {
@@ -270,6 +318,24 @@ test('on a phone a flat step cuts no name in its drawing: each is whole on the s
       if (!o.text || step.hide.includes(o.id) || step.own.includes(o.id)) continue
       const long = Math.max(...o.text.split('\n').map((line) => lineWidth(line, o.fontFamily, o.fontWeight, o.fontSize))), from = o.textXAlign === 'left' ? o.xPos : o.xPos + (o.width - long) / 2
       assert.ok(from + long <= x || from >= right || (from >= x && from + long <= right), `${slug} ${step.id}: "${o.text}" is cut`)
+    }
+  }
+})
+
+test('every name and number has a note tall enough for its size: the canvas would draw it smaller than 3D does', () => {
+  for (const [slug, { slate }] of TALKS) for (const { options: o } of slate.nodes) if (o.text && !o.lineHeight) assert.ok(o.height >= o.text.split('\n').length * o.fontSize * 1.6, `${slug} ${o.id}: "${o.text}" of ${o.fontSize} in ${o.height}`)
+})
+
+test('nothing is drawn over a name or number that holds another note whole: the canvas puts it behind that one, shown or hidden', () => {
+  const holds = (o, p) => p !== o && p.xPos >= o.xPos && p.yPos >= o.yPos && p.xPos + p.width <= o.xPos + o.width && p.yPos + p.height <= o.yPos + o.height
+  const meet = (o, p) => p !== o && p.xPos < o.xPos + o.width && o.xPos < p.xPos + p.width && p.yPos < o.yPos + o.height && o.yPos < p.yPos + p.height
+  for (const [slug, { slate, deck }] of TALKS) {
+    const all = slate.nodes.map(({ options }) => options)
+    for (const o of all.filter(({ text }) => text)) {
+      const behind = all.findIndex((p) => holds(o, p))
+      if (behind < 0) continue
+      const over = all.slice(behind).filter((p) => meet(o, p) && !holds(p, o) && !holds(p, all[behind]))
+      for (const step of deck.steps) if (!step.hide.includes(o.id)) assert.deepEqual(over.filter(({ id }) => !step.hide.includes(id)).map(({ id }) => id), [], `${slug} ${step.id}: over "${o.text}"`)
     }
   }
 })
@@ -286,7 +352,7 @@ test('in a copy that was opened in the editor every name still lies on the floor
   }
 })
 
-test('on a phone the words of a flat step stand over the drawing, whole on the screen, and nowhere else are they moved', () => {
+test('on a phone the words of a step stand over the drawing, whole on the screen, and nowhere else are they moved', () => {
   const phone = { w: 390, h: 844 }
   for (const [slug, { slate, deck }] of TALKS) {
     assert.equal(placesOn(deck, { w: 1440, h: 810 }).size, 0)
@@ -297,10 +363,35 @@ test('on a phone the words of a flat step stand over the drawing, whole on the s
       for (const id of step.own) assert.deepEqual(places.get(id), step.phone.place[id], tag)
       const { box } = stepForScreen(step, phone)
       assert.deepEqual(box, step.phone.box, `${tag}: framed as it was laid out`)
-      // in 3D they stay where they are, and the camera finds the drawing under them
-      if (step.lift) { for (const id of step.own) assert.ok(Math.abs(places.get(id).x - nodes.get(id).xPos) < 0.2 && Math.abs(places.get(id).y - nodes.get(id).yPos) < 0.2, tag); continue }
-      const seen = step.nodeIds.filter((id) => { const o = nodes.get(id); return !step.own.includes(id) && o.xPos + o.width > box.x && o.xPos < box.x + box.width && o.yPos + o.height > box.y && o.yPos < box.y + box.height })
+      // a step in 3D too: its camera finds the drawing by itself, and where 3D cannot play the drawing is under the words all the same
+      const seen = (step.lift ? [...nodes.keys()].filter((id) => !step.hide.includes(id)) : step.nodeIds).filter((id) => { const o = nodes.get(id); return !step.own.includes(id) && o.xPos + o.width > box.x && o.xPos < box.x + box.width && o.yPos + o.height > box.y && o.yPos < box.y + box.height })
       assert.ok(seen.length, `${tag}: something of the drawing is on the screen`)
     }
   }
+})
+
+test('a step laid out for 3D and played flat on a phone has its drawing on the screen, under its words', () => {
+  let moved = 0
+  const phone = { w: 390, h: 844 }
+  for (const [slug, { slate, deck }] of TALKS) {
+    const boxes = new Map([...slateParts(slate).nodes].map(([id, o]) => [id, { x: o.xPos, y: o.yPos, width: o.width, height: o.height }]))
+    for (const step of deck.steps) {
+      const tag = `${slug} ${step.id}`, flat = flatOnPhone(step, boxes), { box } = stepForScreen(flat, phone)
+      if (!step.lift) { assert.equal(flat, step, `${tag}: laid out flat, left as it is`); continue }
+      const drawn = step.nodeIds.filter((id) => !step.own.includes(id)).map((id) => boxes.get(id))
+      const middle = drawn.filter((b) => b.x + b.width / 2 >= box.x && b.x + b.width / 2 <= box.x + box.width && b.y + b.height / 2 >= box.y && b.y + b.height / 2 <= box.y + box.height)
+      assert.ok(middle.length * 2 > drawn.length, `${tag}: ${middle.length} of ${drawn.length} on the screen`)
+      if (flat === step) continue
+      moved += 1
+      const places = placesOn({ steps: [flat] }, phone)
+      for (const id of step.own) {
+        const at = places.get(id), b = boxes.get(id)
+        assert.ok(at.x >= box.x && at.x + b.width <= box.x + box.width && at.y >= box.y && at.y + b.height <= box.y + box.height, `${tag}: its words are whole on the screen`)
+        assert.ok(drawn.every((d) => at.y + b.height <= d.y || at.x >= d.x + d.width || at.x + b.width <= d.x), `${tag}: and not on the drawing`)
+      }
+      assert.deepEqual(stepForScreen(flat, { w: 1440, h: 810 }).box, step.box, `${tag}: a wide screen has it as it was`)
+    }
+  }
+  // (most steps are laid out so that a phone has their drawing under their words as they are: only these few are moved)
+  assert.ok(moved > 5, `${moved} steps`)
 })

@@ -24,12 +24,12 @@ export const REFINE_PILLS = [
  * The style sheet: one click and the slate wears a style ("Wear this style": its background, its
  * notes' look and the style's title cards, captions and art become real notes on the canvas, the
  * same steps remixed for it, no agent call; no note or word of the slate's own is removed), "Revert
- * to original" brings back the notes, layout and background from before the first style, keeping
- * notes and words added since (`onRevert`, offered while the slate
- * keeps an original: `canRevert`), and the chat refines the deck with Slatebox (`onRefine`, the
+ * to original" takes away what the styles brought and keeps what anyone changed since (`onRevert`, offered while the slate
+ * keeps an original: `canRevert`; `revertNote`, one line where it takes back more; `roomNote`, one line where the style just
+ * chosen would leave steps out), and the chat refines the deck with Slatebox (`onRefine`, the
  * planner's conversation). Present plays exactly what the slate wears.
  */
-export default function StyleSheet({ anchorEl, onClose, current, onPick, onRevert = null, canRevert = false, onRefine, onRemix, busy = false, ownSteps = false, pictures = [], onPicture = null, noPictures = '' }) {
+export default function StyleSheet({ anchorEl, onClose, current, onPick, onRevert = null, canRevert = false, revertNote = '', roomNote = '', onRefine, onRemix, busy = false, pictures = [], onPicture = null, hint = '', noPictures = '' }) {
   const [text, setText] = useState('')
   // Where no picture may be looked for (a student, a class slate, a team that turned it off) none is offered: said once.
   const search = useOutsideSearch('deck', Boolean(anchorEl))
@@ -67,7 +67,8 @@ export default function StyleSheet({ anchorEl, onClose, current, onPick, onRever
           )}
         </Box>
       </Box>
-      {ownSteps && <Typography variant="body2" data-style-own-steps sx={{ mx: 0.5, mb: 1.25 }}>You changed the steps of this presentation. A new style makes the steps again and replaces yours.</Typography>}
+      {onRevert && canRevert && revertNote && <Typography variant="caption" component="p" data-style-revert-note sx={{ opacity: 0.8, mx: 0.5, mb: 1.25 }}>{`Revert to original: ${revertNote.charAt(0).toLowerCase()}${revertNote.slice(1)}`}</Typography>}
+      {roomNote && <Typography role="alert" variant="body2" component="p" data-style-room-note sx={{ mx: 0.5, mb: 1.25 }}>{roomNote}</Typography>}
       <Box role="radiogroup" aria-label="Slate style" sx={{ display: 'flex', gap: 1.25, overflowX: 'auto', pb: 0.5, scrollbarWidth: 'none' }}>
         {STYLE_CHIPS.map((chip) => {
           const on = chip.id === current
@@ -140,6 +141,7 @@ export default function StyleSheet({ anchorEl, onClose, current, onPick, onRever
         ))}
         <Chip label="Remix for this style" disabled={busy} onClick={onRemix} sx={{ color: '#111', bgcolor: '#fff', '&:hover': { bgcolor: '#eee' } }} />
       </Box>
+      {hint && <Typography variant="caption" component="p" data-refine-3d sx={{ opacity: 0.8, mx: 0.5, mt: 1 }}>{hint}</Typography>}
     </Popover>
   )
 }

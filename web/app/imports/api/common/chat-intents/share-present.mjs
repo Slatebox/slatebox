@@ -23,6 +23,8 @@
 // Nothing here calls anything: a match is only words → { intent, row, params }. Pure.
 
 import { liftAsk } from '../lift-ask.mjs'
+import { pointedAt } from '../step-words.mjs'
+import { saysHow } from '../step-words.mjs'
 import { NEW_PRESENTATION, styleAsked } from '../presentation-style-words.mjs'
 import { soundAsk } from '../slate-sound.mjs'
 import { withPictures } from '../with-pictures.mjs'
@@ -73,9 +75,10 @@ export function roomQuestionOf(text) {
   return { question, kind }
 }
 
+// The step a request names, as the presenter's bar counts it (0 is the opening), or null.
 const step = (text) => {
   const named = String(text ?? '').match(/\b(?:slide|step)\s+(\d{1,3})\b/i)
-  return named ? Math.max(0, Number(named[1]) - 1) : null
+  return named ? Number(named[1]) : null
 }
 
 // The style a request names, as a card's params carry it (presentation-style-words.mjs).
@@ -181,7 +184,9 @@ export const SHARE_PRESENT_ROWS = Object.freeze([
     // 3D (docs/3d.md): before every other present row, which would take "show step 3 in 3D" or "make a 3D presentation"
     intent: 'present.lift',
     patterns: [/\S/], // any words: the reader decides
-    reader: liftAsk,
+    // what says something of the talk too goes on to the agent
+    // (leading: this chat leads a presentation right now, so "closer" and "warmer" are about the step everyone sees; Undo is the chat's own)
+    reader: (words, { leading = false, ...here }) => { const ask = liftAsk(words, { ...here, presenting: leading }); return !ask || ask.more || ask.want === 'undo' ? null : leading ? pointedAt(ask) : ask },
     actionId: 'presentations.setLift',
     card: 'present',
     mcpTool: 'lift_presentation_steps',
@@ -340,8 +345,15 @@ const DECK_IN_3D = /\b(?:3[- ]?d|three[- ]?d)\s+(?=(?:presentation|deck|slide ?s
 const ORDERED = [...SHARE_PRESENT_ROWS].sort((a, b) => Boolean(b.reader) - Boolean(a.reader))
 
 /**
+ * Whether "step 3" is a note on this slate: "make step 3 warmer" is about the talk only once this conversation has been
+ * about one (session.talk), and only if no note is called that. texts: the notes' (slateNoteTexts), or null: not known.
+ * → (3) → boolean, or null
+ */
+export const stepNotes = (session, texts) => (session?.talk && texts ? (n) => texts.some((text) => new RegExp(String.raw`\b(?:step|slide)\s*#?${Number(n)}\b`, 'i').test(text)) : null)
+
+/**
  * The share/present row these words ask for, or null (the message goes on to the next route, the drawing last).
- * here: { rooms, live, places, solids, sound, afterSound, links } — what this server and page have on; a row that needs one that is off is not
+ * here: { rooms, live, places, solids, sound, afterSound, links, stepIsNote, leading } — what this server and page have on; a row that needs one that is off is not
  * matched, so the words go on as before.
  * → { intent, row, params } | null
  */
@@ -355,7 +367,7 @@ export function matchSharePresent(text, here = {}) {
   const create = SHARE_PRESENT_ROWS.find((row) => row.intent === 'present.create')
   // "a neon presentation about tides in 3D": one to make, in that style and in 3D, which the brief says (lift-ask.mjs)
   const lift = asked && here.solids ? liftAsk(plain) : null
-  const in3D = lift && LIFT_BRIEFS[lift.want]
+  const in3D = lift && !lift.which && LIFT_BRIEFS[lift.want]
   const toMake = in3D ? plain.replace(DECK_IN_3D, '') : plain
   if (asked && !DRAWING.test(toMake) && create.patterns.some((re) => re.test(toMake))) {
     const params = create.read(asked.whole ? words : toMake, words, asked)
@@ -372,8 +384,10 @@ export function matchSharePresent(text, here = {}) {
     if (row.needs === 'live' && !here.live) continue
     if (row.needs === 'places' && here.places === false) continue
     if (!row.patterns.some((re) => re.test(words))) continue
+    // "end the presentation in 3D", "show step 3 in calmer 3D": about how it is shown, never the end of a live talk or a move in it
+    if (here.solids && ['present.end', 'present.next'].includes(row.intent) && saysHow(words)) continue
     if (row.reader) {
-      const ask = row.reader(words, { afterSound: here.afterSound === true })
+      const ask = row.reader(words, { afterSound: here.afterSound === true, stepIsNote: here.stepIsNote, leading: Boolean(here.leading) })
       if (ask) return { intent: row.intent, row, params: { ask, text: String(text).replace(/\s+/g, ' ').trim() } }
       continue
     }

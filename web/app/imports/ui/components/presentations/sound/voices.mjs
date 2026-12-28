@@ -1,6 +1,7 @@
 // The instruments of our own score, worked out sample by sample: soft keys, a warm chord, a bass, a small kit and a glass
 // bell, and the room they stand in. Plain arithmetic on arrays, so a score sounds the same on every machine, needs no
 // file, and can be checked without a browser. Each `yield` is a place to stop: the page gets its turn between two notes.
+// More of them, for the scores that are fetched by themselves, are in scores/instruments.mjs.
 
 export const hertz = (midi) => 440 * 2 ** ((midi - 69) / 12)
 export const gainOf = (db) => 10 ** (db / 20)
@@ -35,21 +36,21 @@ export function sheet(rate, seconds, { loop = false } = {}) {
 }
 
 /** A sine that dies away, added to a voice: two products a sample. `fall`: seconds until it is 60 dB down. */
-function ring(voice, rate, hz, level, fall, phase = 0) {
+export function ring(voice, rate, hz, level, fall, phase = 0) {
   if (hz > rate * 0.45) return
   const w = (2 * Math.PI * hz) / rate, r = 10 ** (-3 / (fall * rate)), a = 2 * r * Math.cos(w), b = r * r
   let y1 = level * Math.sin(phase - w) / r, y2 = level * Math.sin(phase - 2 * w) / b
   for (let n = 0; n < voice.length; n += 1) { const y = a * y1 - b * y2; voice[n] += y; y2 = y1; y1 = y }
 }
 /** In and out without a click. */
-function edges(voice, rate, rise, fall) {
+export function edges(voice, rate, rise, fall) {
   const a = Math.min(voice.length, Math.round(rise * rate)), b = Math.min(voice.length, Math.round(fall * rate))
   for (let n = 0; n < a; n += 1) voice[n] *= 0.5 - 0.5 * Math.cos((Math.PI * n) / a)
   for (let n = 0; n < b; n += 1) voice[voice.length - 1 - n] *= 0.5 - 0.5 * Math.cos((Math.PI * n) / b)
   return voice
 }
 /** Noise through one resonant filter: 'low', 'band' or 'high'. */
-function hiss(voice, rate, random, { hz, q = 0.7, type = 'band', level, fall }) {
+export function hiss(voice, rate, random, { hz, q = 0.7, type = 'band', level, fall }) {
   const w = (2 * Math.PI * Math.min(hz, rate * 0.45)) / rate, s = Math.sin(w) / (2 * q), c = Math.cos(w), a0 = 1 + s
   const [b0, b1, b2] = (type === 'low' ? [(1 - c) / 2, 1 - c, (1 - c) / 2] : type === 'high' ? [(1 + c) / 2, -1 - c, (1 + c) / 2] : [s, 0, -s]).map((v) => v / a0)
   const a1 = (-2 * c) / a0, a2 = (1 - s) / a0, r = 10 ** (-3 / (fall * rate))

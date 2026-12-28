@@ -1,9 +1,10 @@
 // Slatebox Cloud publishes the editorial feed as ordinary library presentations.
 // The fixed publisher lists a slug and package digest, never an arbitrary URL.
 // Reads, play, copy, and self-hosted import then use the normal library paths.
-import { sanitizeArtwork } from 'slateboxjs/operations'
+import { applyPlanToJSON, sanitizeArtwork } from 'slateboxjs/operations'
 import { safeFetch } from '../common/safe-fetch.mjs'
 import { verifyPackage } from './package.mjs'
+import { tellingOf, toldBrief } from './brief-telling.mjs'
 import { snapshotDeck, snapshotSlate } from './snapshot.mjs'
 import { seedPresentationEntries } from './showcase.mjs'
 
@@ -41,7 +42,7 @@ async function entryFor({ slug, digest }, fetchJson) {
   // Only camera steps over the verified slate. No alternate snapshot or rendered deck.
   const deck = { name: item.title, showNarrative: false, viewpoints: views }
   return { _id: id(slug), slug: 'brief-' + slug, title: item.title, summary: item.summary,
-    publishedAt, content: { kind: 'presentation', slate, deck } }
+    publishedAt, content: toldBrief({ slug, digest, slate, deck }, applyPlanToJSON) }
 }
 
 export async function syncBriefs(stores, fetchJson = read) {
@@ -49,18 +50,19 @@ export async function syncBriefs(stores, fetchJson = read) {
   if (!Array.isArray(list) || !list.every(row => typeof row?.slug === 'string' && /^[a-z0-9][a-z0-9-]{0,79}$/.test(row.slug) &&
       /^sha256:[a-f0-9]{64}$/.test(row.digest)) || new Set(list.map(row => row.slug)).size !== list.length) throw Error('Invalid brief list')
   const existing = await stores.items.find({ _id: { $in: list.map(row => id(row.slug)) } },
-    { projection: { briefDigest: 1, status: 1 } }).toArray()
+    { projection: { briefDigest: 1, briefTold: 1, status: 1 } }).toArray()
   const byId = new Map(existing.map(row => [row._id, row]))
   const failures = []
   for (const row of list) {
     const saved = byId.get(id(row.slug))
-    if (saved && (saved.briefDigest === row.digest || saved.status !== 'published')) continue
+    const told = tellingOf(row.slug, row.digest)
+    if (saved && ((saved.briefDigest === row.digest && saved.briefTold === told) || saved.status !== 'published')) continue
     try {
       const report = await seedPresentationEntries(stores, [await entryFor(row, fetchJson)])
       if (report.skipped.length) throw Error('Slug already taken')
       // Mark complete only after the version has been stored. A failed
       // publication can then recover on the next pass.
-      await stores.items.updateOne({ _id: id(row.slug) }, { $set: { briefDigest: row.digest } })
+      await stores.items.updateOne({ _id: id(row.slug) }, { $set: { briefDigest: row.digest, briefTold: told } })
     } catch (error) {
       failures.push(row.slug + ': ' + error.message)
     }

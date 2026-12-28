@@ -118,6 +118,9 @@ test('chapters: one per step the presenter stayed on; a quick skip joins the cha
   const chapters = chaptersOf(marks, 70_000, DECK)
   assert.deepEqual(chapters.map((c) => [c.step, c.t0, c.t1]), [[-1, 0, 8000], [0, 8000, 31_000], [1, 31_000, 50_000], [2, 50_000, 70_000]], 'the bounce to step 2 and back joins step 0')
   assert.deepEqual(chapters.map((c) => c.title), ['The whole slate', 'Payments move to the new ledger', 'Step 2', 'Search'])
+  // on the live canvas the first step is the opening, as on the presenter's bar
+  const live = { ...DECK, style: 'stage', direction: { steps: [] }, viewpoints: DECK.viewpoints.map((one) => ({ ...one, narrative: '' })) }
+  assert.deepEqual(chaptersOf([{ step: 0, at: 0 }, { step: 1, at: 20_000 }], 40_000, live).map((c) => c.title), ['The opening', 'Step 1'])
   assert.deepEqual(chapters.map((c) => c.index), [0, 1, 2, 3])
   // a recording that began a moment before the first step: the short start joins the next chapter
   assert.deepEqual(chaptersOf([{ step: -1, at: 0 }, { step: 0, at: 300 }], 9000, DECK).map((c) => [c.step, c.t0, c.t1]), [[0, 0, 9000]])

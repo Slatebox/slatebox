@@ -22,7 +22,6 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { MADE_WITH, pickSound, pieceOf, standIn, subjectOf } from '../web/app/imports/api/common/bank-pieces.mjs'
-import { SCORES } from '../web/app/imports/ui/components/presentations/sound/score.mjs'
 import { loudnessOf } from '../web/app/server/sound/measure.mjs'
 import { openBank } from './lib/bank-folder.mjs'
 import { onStrokes } from './lib/film-beats.mjs'
@@ -88,7 +87,7 @@ export async function openFilmSound({ bank: folder = null, browser = null, esbui
     },
     fit(told, piece) {
       const id = real(piece), made = pieceOf(id).by === 'made' ? bank.entry(id) : null
-      return { ...onStrokes(told, made ? { bpm: made.track.bpm, strokes: made.landings } : { bpm: SCORES[id].bpm, strokes: [0, 2] }), piece: id }
+      return { ...onStrokes(told, made ? { bpm: made.track.bpm, strokes: made.landings } : { bpm: pieceOf(id).bpm, strokes: [0, 2] }), piece: id }
     },
     async sound({ piece = null, set = 'slatebox', plan, airs = [], words = [], only = null, raw = false }) {
       const id = real(plan.piece ?? piece), made = pieceOf(id).by === 'made', pack = made ? { track: bank.entry(id).track, data: bank.data(id).toString('base64') } : null

@@ -285,8 +285,8 @@ test("with it, a flight changes the step's dims once the camera lands; the step'
 
 test("with it, the next page of a design stands there as the camera sets out: the one before goes once it has landed", () => {
   const src = read('imports/ui/components/presentations/livePresenter.mjs')
-  assert.match(src, /if \(gpu && deck\.pages\) showPage\(index\)\n\s+const own = gpu \?/)
-  assert.match(src, /function showPage\(index\) \{\n[^\n]*level > 0 && nodeEl\(id\)/)
+  assert.match(src, /if \(gpu && \(deck\.pages \|\| deck\.scenes\)\) showPage\(index\)\n\s+const own = gpu \?/)
+  assert.match(src, /function showPage\(index\) \{\n[^\n]*\n[^\n]*level > 0 && !own\.has\(id\) && nodeEl\(id\)/)
 })
 
 test("the library's live slate (and its full view) attaches it before the slate loads; a canvas looks at once, an editor in its own way", () => {

@@ -13,6 +13,9 @@
 // public domain). The tenets, components, pillars and stages are condensed in our words; one short quote from the
 // SP 800-207 abstract. No CISA or NIST figure, seal or logo: the castle, checkpoint, temple and stairs are ours.
 import { icon, line, note } from './kit.mjs'
+import { town } from './p11-scene.mjs'
+import { inDepth } from './scene.mjs'
+import { board } from './told.mjs'
 
 const NIGHT = '#0d1f1a'
 const PANEL = '#14302a'
@@ -191,11 +194,43 @@ const CHECK_IDS = ['ck-kicker', 'ck-control', 'ck-control-k', 'ck-pe', 'ck-pe-na
 const TEMPLE_IDS = ['tm-kicker', 'tm-roof', 'tm-roof-text', ...PILLARS.flatMap((_, k) => [`tm-p${k + 1}`, `tm-p${k + 1}-text`]), ...CROSS_CUTTING.flatMap((_, k) => [`tm-c${k + 1}`, `tm-c${k + 1}-text`]), 'tm-says']
 const STAIR_IDS = ['st-kicker', ...STAGES.flatMap((_, k) => [`st-${k + 1}`, `st-${k + 1}-name`, `st-${k + 1}-says`])]
 
+
+/** What is told between the town and the stairs, and after them (told.mjs). */
+function telling() {
+  const b = board({ paper: NIGHT, ink: BONE, muted: MUTED, display: DISPLAY, body: BODY, mono: MONO }).at(0, 7600)
+  b.place('two', { l: [b.icon('hierarchy', 330, MINT), b.t('One decides', 170), b.t('from policy and live signals', 70, { color: MUTED })], r: [b.icon('padlock', 330, STONE), b.t('One opens the door', 170), b.t('for this session only', 70, { color: MUTED })], steps: [{ id: 'checkpoint', move: 'pan', reason: 'compare', kicker: 'A guard at every door', say: 'An engine decides from policy and live signals; an enforcement point opens or shuts the path for this session.' }] })
+  b.place('one-app', { side: 'r', l: [b.t('Start with one app', 230)], r: ['Check who', 'Check which device', 'Log every decision'].map((words, k) => b.row([b.shape('ellipse', 150, 150, { fill: MINT, words: String(k + 1), style: { foregroundColor: NIGHT, fontFamily: DISPLAY, fontWeight: 800, fontSize: 80, textXAlign: 'middle', textYAlign: 'middle' } }), b.t(words, 92, { w: 800 })], { gap: 50, after: 60 })), steps: [{ id: 'first-step', move: 'zoom', reason: 'connect', kicker: 'A first step', say: 'Start with one important app: check who and which device on every request, and log every decision.' }] })
+  b.close('from', 'Being inside proves nothing. Check every time.', 'Sources: NIST SP 800-207 and CISA’s Zero Trust Maturity Model 2.0. Not endorsed by NIST or CISA.', { id: 'citation', move: 'pull' })
+  return b
+}
+/** Where 3D is on: the castle, the building and the stairs stand up (p11-scene.mjs), the rest of the deck between them. */
+const RISEN = {
+  draw: () => town({ pillars: PILLARS, beams: CROSS_CUTTING, stages: STAGES.map(({ name }, k) => ({ name, says: ['Set by hand', 'Some automation', 'Mostly automatic', 'Always checking'][k] })) }),
+  at: { scale: 2, x: -3400, y: -560 },
+  drop: ['t-kicker', 't-title', 't-sub', ...CASTLE_IDS, ...TEMPLE_IDS, ...STAIR_IDS],
+  shift: [[['q', 'q-text', 'q-cite', 'q-says'], -2200, 0]],
+  telling,
+  steps: [
+    { scene: 'wall', move: 'overview', reason: 'context' },
+    { scene: 'rise', move: 'hold', reason: 'context' },
+    { scene: 'inside', move: 'push', reason: 'follow' },
+    { scene: 'doors', move: 'pull', reason: 'compare' },
+    { scene: 'asking', move: 'push', reason: 'detail' },
+    { scene: 'verdict', move: 'pull', reason: 'arrive' },
+    { told: 'checkpoint' },
+    { scene: 'temple', move: 'pull', reason: 'connect' },
+    { scene: 'stairs', move: 'pan', reason: 'compare' },
+    { told: 'first-step' },
+    { told: 'citation' },
+  ],
+}
+
 export const P11_ZERO_TRUST = Object.freeze({
+  build: inDepth(() => P11_ZERO_TRUST, RISEN),
   slug: 'zero-trust-explained',
   title: 'Zero trust, explained',
   summary: 'Never trust the network, check every request: the castle that stops working, the checkpoint that replaces it, seven tenets and the road to maturity.',
-  description: 'A 10-minute night-architecture deck for engineering, IT and security teams: why the castle-and-moat model fails, how a zero trust checkpoint decides, the seven tenets of NIST SP 800-207 in plain words, and CISA\'s maturity model drawn as a building with its four stages. Adapted from NIST SP 800-207 and CISA\'s Zero Trust Maturity Model 2.0 (both public domain); not endorsed by NIST or CISA.',
+  description: 'A 10-minute night-architecture presentation for engineering, IT and security teams: why the castle-and-moat model fails, how a zero trust checkpoint decides, the seven tenets of NIST SP 800-207 in plain words, and CISA\'s maturity model drawn as a building with its four stages. Adapted from NIST SP 800-207 and CISA\'s Zero Trust Maturity Model 2.0 (both public domain); not endorsed by NIST or CISA.',
   topic: 'security',
   tags: Object.freeze(['zero trust', 'security', 'identity', 'network security', 'it', 'architecture']),
   minutes: 10,
@@ -219,7 +254,7 @@ export const P11_ZERO_TRUST = Object.freeze({
   ]),
   attribution: Object.freeze({
     text: P11_ATTRIBUTION,
-    license: 'Public domain in the US (NIST and CISA publications); this deck: CC BY 4.0',
+    license: 'Public domain in the US (NIST and CISA publications); this presentation: CC BY 4.0',
     licenseUrl: 'https://www.nist.gov/oism/copyrights',
     sources: P11_SOURCES,
     licenseRead: '2026-12-06',

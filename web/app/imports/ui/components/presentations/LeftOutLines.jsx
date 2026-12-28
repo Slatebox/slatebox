@@ -14,11 +14,11 @@ import { leftOutLabels, leftOutTitle } from './leftOutWords.mjs'
  * lines-left-out): which lines go out empty, each with a place for other words. Nothing is published until its owner says so.
  * lines: [{ line (its mark), step, what, again? }] (again: the new words give an answer away too), or null.
  */
-export default function LeftOutLines({ lines, busy = false, error = '', onCancel, onPublish, onOpenAgain = null }) {
+export default function LeftOutLines({ lines, opening = -1, busy = false, error = '', onCancel, onPublish, onOpenAgain = null }) {
   const [words, setWords] = useState({})
   const open = Boolean(lines?.length)
   useEffect(() => { if (!open) setWords({}) }, [open])
-  const labels = leftOutLabels(lines ?? [])
+  const labels = leftOutLabels(lines ?? [], opening)
   return <Dialog open={open} onClose={() => !busy && onCancel()} fullWidth maxWidth="sm" aria-labelledby="left-out-title" aria-describedby="left-out-text" data-left-out-lines="">
     <DialogTitle id="left-out-title">{leftOutTitle(lines ?? [])}</DialogTitle>
     <DialogContent>

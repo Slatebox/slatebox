@@ -10,6 +10,8 @@
 // Rules as data, shared by the recorder, the player, the server and the agents' get_walkthrough.
 // Pure: no Meteor, no DOM.
 
+import { openingOf, playsLive, stepName } from '../../ui/components/presentations/presentationSteps.mjs'
+
 export const WALKTHROUGH_LIMITS = Object.freeze({
   // the longest recording (it stops and saves itself at this length)
   maxMinutes: 15,
@@ -85,7 +87,7 @@ const cut = (text, n) => {
 export function stepTitle(deck, step) {
   if (step < 0) return 'The whole slate'
   const said = firstLine(deck?.viewpoints?.[step]?.narrative)
-  return said ? cut(said, WALKTHROUGH_LIMITS.chapterTitle) : `Step ${step + 1}`
+  return said ? cut(said, WALKTHROUGH_LIMITS.chapterTitle) : stepName(step, openingOf(deck?.viewpoints, { live: playsLive(deck) }))
 }
 
 /**

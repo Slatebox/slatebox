@@ -3,12 +3,13 @@
 // /library/<slug>/play, the link people copy from the address bar while a deck plays.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
 import { test } from 'node:test'
 import { cameraFor } from 'slateboxjs'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { SWIPE, SWIPE_HELD, stepOf, swipeMove, viewAfter } from '../web/app/imports/ui/components/presentations/presentationSteps.mjs'
 import { litOnScreen, repeatsStep, stepForScreen, stepTarget } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
-import { STYLES, wearStyle } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
+import { STYLES, playableDeck, wearStyle } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
 import { slateNoteBoxes } from '../web/app/imports/ui/components/presentations/presentationDim.mjs'
 import { PHONE_ASK_FROM, phoneAskShown } from '../web/app/imports/ui/components/presentations/presenterBar.mjs'
 import { CATALOG_DECKS } from '../web/app/imports/api/common/library-decks/index.mjs'
@@ -80,7 +81,8 @@ test('on a phone the deck\'s asks are one chip, shown from step 3 or at the end'
 
 test('a cover on a phone lights its title group: the rest of the board around it is dimmed, never a speck of everything lit', () => {
   const zt = CATALOG_DECKS.find((entry) => entry.slug === 'zero-trust-explained')
-  const content = catalogDeckContent(zt, applyPlanToJSON)
+  // told flat, as where 3D is off (it is on unless a server says no; the deck told in 3D is below)
+  const content = catalogDeckContent({ ...zt, build: (apply) => zt.build(apply, false) }, applyPlanToJSON)
   const { boxes } = slateNoteBoxes(JSON.parse(content.deck.slateJSON).nodes)
   const cover = content.deck.deck.steps[0]
   assert.equal(cover.lit, 'all')
@@ -89,6 +91,14 @@ test('a cover on a phone lights its title group: the rest of the board around it
   for (const id of ['moat', 'wall-trusted', 'q-text', 'ck-pep']) assert.ok(!lit.includes(id), `${id} is dimmed on the cover`)
   // a wide screen lights the overview as the deck wrote it
   assert.equal(litOnScreen(cover, { w: 1440, h: 900 }, boxes), cover)
+  // told in 3D: its own words are lit, and no other words that the step does not hide
+  const risen = catalogDeckContent({ ...zt, build: (apply) => zt.build(apply, true) }, applyPlanToJSON), nodes = JSON.parse(risen.deck.slateJSON).nodes, first = risen.deck.deck.steps[0]
+  const { boxes: placed } = slateNoteBoxes(nodes), away = new Set([...first.hide, ...first.own])
+  // (its words stand over the drawing on a phone, where the player puts them)
+  for (const [id, at] of Object.entries(first.phone.place)) Object.assign(placed.get(id), at)
+  const on = litOnScreen(first, PHONE, placed, { inset: 56 }).lit
+  assert.ok(first.own.length && first.own.every((id) => on.includes(id)), 'its line and its title are lit')
+  assert.deepEqual(nodes.filter(({ options: { id, text } }) => on.includes(id) && !away.has(id) && String(text ?? '').trim()).map(({ options }) => options.id), [])
 })
 
 /** How much of `box` the player's camera has on the screen at a step, 0 to 1 (its turn left out). */
@@ -146,4 +156,25 @@ test('/library/<slug>/play names its item: the deck\'s title, words and share pi
   assert.match(play, /if \(item && item\.kind !== 'course'\) \{/)
   assert.match(play, /sink\.appendToHead\(libraryPlayHead\(item, \{ appOrigin, siteOrigin, siteSlugs \}\)\)/)
   assert.match(play, /pageTitles\.set\(sink\.request, title\)/, 'the document <title> names the deck too')
+})
+
+const WORN = JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/published-rows/2.78.0.json.gz', import.meta.url))))
+test('a closer look at a part of a note: a phone frames what is lit, not the note it names and leaves in the dark', () => {
+  const lights = (name, index) => { const { row, slate } = WORN[name], boxes = slateNoteBoxes(slate.nodes).boxes; return litOnScreen(row.deck.steps[index], PHONE, boxes, { inset: 64 }).lit }
+  const lit = lights('in stage, a step taken off', 3)
+  for (const kind of ['11-sticker', '12-fine-print', '13-kicker', '14-caption']) assert.ok(lit.includes(`sb-stage-${kind}`), `${kind} is on the screen (${lit})`)
+  // no step of a worn deck that lights something is black on a phone
+  for (const [name, { row }] of Object.entries(WORN)) (row.deck?.steps ?? []).forEach((step, k) => { if (Array.isArray(step.lit) && step.lit.length) assert.ok(lights(name, k).length, `${name}, step ${k}`) })
+})
+
+test('two notes, one over the other: on a phone both are whole, between the logo and the controls with the badge over them', () => {
+  for (const name of ['in stage', 'in voyage', 'in sketch']) for (const nodeIds of [['b', 'b1'], ['c', 'c1']]) {
+    const { slate } = WORN[name], boxes = slateNoteBoxes(slate.nodes).boxes, [step] = playableDeck({ viewpoints: [{ nodeIds }], slateJSON: slate }).steps
+    assert.ok(nodeIds.every((id) => litOnScreen(step, PHONE, boxes, { inset: 64 }).lit.includes(id)), `${name}: ${nodeIds} are both lit`)
+    const target = stepTarget(stepForScreen(step, PHONE, { boxes }), { inset: 64 }), cam = cameraFor(target.bbox, PHONE, target)
+    for (const id of nodeIds) {
+      const { y, height } = boxes.get(id), at = (v) => (v - cam.cy) * cam.scale + PHONE.h / 2 + (cam.dy || 0)
+      assert.ok(at(y) >= 63 && at(y + height) <= 711, `${name}, ${id}: from ${at(y).toFixed()} to ${at(y + height).toFixed()}`)
+    }
+  }
 })

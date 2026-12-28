@@ -144,10 +144,10 @@ for (const [viewport, lifted] of [[{ width: 1440, height: 900 }, false], [{ widt
     await page.goto(`${ORIGIN}/canvas/${shareId}?p=${key}&present=1`)
     await expect(presenter(page)).toBeVisible({ timeout: 60000 })
     if (lifted) {
-      const lift = page.getByRole('button', { name: 'Present in 3D' })
+      const lift = page.locator('[data-present-side="3d"]')
       await expect(lift, 'this app has 3D on (SLATEBOX_SETTINGS solids.on)').toBeVisible({ timeout: 20000 })
       await lift.click()
-      await expect(page.getByRole('button', { name: 'Present flat' })).toBeVisible({ timeout: 20000 })
+      await expect(lift).toHaveAttribute('aria-pressed', 'true', { timeout: 20000 })
     }
     await page.waitForTimeout(8000) // (the first step lands and settles)
     const shown = await page.evaluate(() => { window.__stopWatch = true; return window.__shown })

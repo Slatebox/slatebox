@@ -15,6 +15,7 @@
 // "Professional Scrum", "PSM" or any certification wording. The Guide calls the framework immutable; we present it as
 // written and keep our tips apart.
 import { line, note } from './kit.mjs'
+import { board, told } from './told.mjs'
 
 const BOARD = '#1e3a2d'
 const CHALK = '#eeeadf'
@@ -251,12 +252,41 @@ const artifactStep = (a, { move, reason, deep = false, roll = 0 }) => ({
   kicker: `${a.name} · ${a.commitment}`, narrative: a.goal, phoneFocus: [`art-${a.key}`],
 })
 
+// As a presentation (told.mjs): a play on a chalkboard. X, O and a triangle take the field, the ball goes once around the Sprint, and each
+// quarter of the ring is as heavy as its longest time.
+function telling() {
+  const b = board({ paper: BOARD, ink: CHALK, muted: DUST, display: BLOCK, displayWeight: 400, body: BODY, mono: MONO }).at(0, 6400)
+  const mark = (r, size) => (r.token === 'triangle' ? b.shape({ name: 'chalk triangle', d: 'M500 0L1000 900L0 900ZM500 220L180 800L820 800Z', fillRule: 'evenodd' }, size, size * 0.9, { fill: r.color }) : r.token === 'O' ? b.shape({ name: 'chalk ring', d: 'M500 0A500 500 0 1 1 500 1000A500 500 0 1 1 500 0ZM500 130A370 370 0 1 0 500 870A370 370 0 1 0 500 130Z', fillRule: 'evenodd' }, size, size, { fill: r.color }) : b.icon('cross', size, r.color))
+  const at = [[-1, 0], [0, -1], [1, 0], [0, 1]]
+  // the ring, with a ball on the events already played; the one now is large
+  const loop = (now) => b.over([
+    { ...b.shape({ name: 'chalk ring', d: 'M500 0A500 500 0 1 1 500 1000A500 500 0 1 1 500 0ZM500 40A460 460 0 1 0 500 960A460 460 0 1 0 500 40Z', fillRule: 'evenodd' }, 760, 760, { fill: DUST }), x: 120, y: 120 },
+    ...at.map(([x, y], i) => { const size = i === now ? 240 : now === undefined || i < now ? 150 : 90; return { ...b.shape('ellipse', size, size, { fill: EVENTS[i].color }), x: 500 + x * 372 - size / 2, y: 500 + y * 372 - size / 2 } }),
+    // one not played yet is a ring: the board shows through
+    ...(now === undefined ? [] : at.flatMap(([x, y], i) => (i > now ? [{ ...b.shape('ellipse', 66, 66, { fill: BOARD }), x: 500 + x * 372 - 33, y: 500 + y * 372 - 33 }] : []))),
+  ], { w: 1000, h: 1000 })
+  b.place('cover', { l: [b.t('Scrum on one board', 270), b.t('Three roles, one loop', 100, { face: HAND, weight: 400, color: YELLOW })], r: [loop()], steps: [{ id: 'play', move: 'zoom', reason: 'context', kicker: 'The whole play', say: 'Scrum on one board: three roles, one loop, and what it rests on.' }] })
+  const job = { dev: 'Build something usable, every Sprint', po: 'One person decides what is most valuable', sm: 'Clears the way and keeps the team effective' }
+  ROLES.forEach((r, k) => b.place(`role-now-${r.key}`, { side: k % 2 ? 'r' : 'l', l: [mark(r, 700)], r: [b.t(r.name, 200, { color: r.color }), b.t(job[r.key], 88, { face: BODY, weight: 700 })], gap: 180, steps: [{ id: `role-${r.key}`, move: k ? 'pan' : 'push', reason: 'follow', roll: k === 1 ? 3 : 0, kicker: r.name, say: r.says.replace(/:$/, '.') }] }))
+  b.place('sprint-now', { l: [b.t('The Sprint', 270), b.t('One month or less. Then the next one starts.', 80, { face: BODY, weight: 700 })], r: [loop(0)], steps: [{ id: 'sprint', move: 'pull', reason: 'connect', kicker: 'The Sprint', say: 'The Sprint holds everything else: fixed length, one month or less, and the next starts as soon as one ends.' }] })
+  const does = { planning: 'Leave with a goal and a plan', daily: 'The Developers replan their day', review: 'Work with stakeholders, no slide show', retro: 'Pick what to improve next' }
+  EVENTS.forEach((e, k) => b.place(`event-${e.key}`, { side: k % 2 ? 'l' : 'r', l: [loop(k)], r: [b.t(e.name, 180, { color: e.color }), b.t(e.time, 120, { face: HAND, weight: 400 }), b.t(does[e.key], 80, { face: BODY, weight: 700 })], steps: [{ id: e.key, move: k % 2 ? 'zoom' : 'pan', reason: 'follow', roll: k === 2 ? -3 : 0, kicker: `${e.name}, ${e.time.toLowerCase()}`, say: e.say || e.body }] }))
+  const what = { pb: 'Everything the product may need, in order', sb: 'What we do now, and why', inc: 'Something people can use' }
+  ARTIFACTS.forEach((a, k) => b.place(`list-${a.key}`, { side: k % 2 ? 'r' : 'l', l: [b.over(k === 2 ? [{ ...b.shape('roundedrectangle', 720, 720, { fill: a.color }), x: 60 }, { ...b.icon('check', 420, BOARD), x: 210, y: 196 }] : Array.from({ length: k ? 3 : 7 }, (_, i) => ({ ...b.shape('roundedrectangle', k ? 760 : 820 - i * 60, k ? 190 : 80, { fill: a.color }), y: i * (k ? 240 : 112) })), { w: 840, h: k ? 720 : 760 })], r: [b.t(a.name, 180, { color: a.color }), b.t(what[a.key], 80, { face: BODY, weight: 700 }), b.t(a.commitment, 110, { face: HAND, weight: 400, color: YELLOW })], steps: [{ id: a.key, move: k ? 'pan' : 'pull', reason: 'detail', roll: k === 1 ? 2 : 0, kicker: `${a.name}: ${a.commitment}`, say: a.goal }] }))
+  b.place('rests', { l: PILLARS.map((p, k) => b.t(p.name, 170, { color: [YELLOW, BLUE, PINK][k], w: 1100, gap: 30 })), r: VALUES.map((v) => b.t(v, 100, { face: HAND, weight: 400, w: 700, gap: 20 })), gap: 200, steps: [{ id: 'pillars', move: 'zoom', reason: 'context', kicker: 'What it rests on', say: 'Transparency, inspection and adaptation; and five values that make them work.' }] })
+  const SLIPS = [['Daily Scrum as a status report', 'It is the Developers’ own plan'], ['Done, except for testing', 'Then it is not done']]
+  SLIPS.forEach(([bad, good], k) => b.place(`slip-${k + 1}`, { side: k ? 'r' : 'l', l: [b.icon('cross', 150, PINK), b.t(bad, 150, { color: PINK })], r: [b.icon('check', 150, BLUE), b.t(good, 150, { color: BLUE })], steps: [{ id: `slip-${k + 1}`, move: k ? 'pan' : 'push', reason: 'compare', kicker: 'A common slip', say: `${bad}. ${good}. This tip is ours, not the Guide’s.` }] }))
+  b.close('license', 'What will be Done after your next Sprint?', 'From The Scrum Guide (2020). CC BY-SA 4.0, like this presentation. Not endorsed by its authors.', { id: 'citation', move: 'pan', face: BODY, weight: 700 })
+  return [b, ['play', ...ROLES.map((r) => `role-${r.key}`), 'sprint', ...EVENTS.map((e) => e.key), ...ARTIFACTS.map((a) => a.key), 'pillars', 'slip-1', 'slip-2', 'citation']]
+}
+
 export const P7_SCRUM = Object.freeze({
+  build: told(() => P7_SCRUM, telling),
   slug: 'scrum-guide-in-10-minutes',
   title: 'The Scrum Guide in 10 minutes',
   license: P7_LICENSE,
   summary: 'The 2020 Scrum Guide on one chalkboard: 3 accountabilities, 5 events, 3 artifacts and their commitments, plus our tips. CC BY-SA 4.0.',
-  description: 'A 10-minute playbook for teams adopting or resetting Scrum: the pillars and values, the three accountabilities, the Sprint and its four events with their timeboxes, and the three artifacts with their commitments. It ends on common slips, labeled as Slatebox tips. Adapted from The Scrum Guide (2020) by Ken Schwaber and Jeff Sutherland; not endorsed by the authors. This deck is licensed CC BY-SA 4.0: copy and adapt it, and your adaptation stays CC BY-SA 4.0.',
+  description: 'A 10-minute playbook for teams adopting or resetting Scrum: the pillars and values, the three accountabilities, the Sprint and its four events with their timeboxes, and the three artifacts with their commitments. It ends on common slips, labeled as Slatebox tips. Adapted from The Scrum Guide (2020) by Ken Schwaber and Jeff Sutherland; not endorsed by the authors. This presentation is licensed CC BY-SA 4.0: copy and adapt it, and your adaptation stays CC BY-SA 4.0.',
   topic: 'team',
   tags: Object.freeze(['scrum', 'agile', 'teams', 'onboarding']),
   minutes: 10,
@@ -279,7 +309,7 @@ export const P7_SCRUM = Object.freeze({
     artifactStep(ARTIFACTS[1], { move: 'push', reason: 'detail' }),
     artifactStep(ARTIFACTS[2], { move: 'pan', reason: 'arrive', roll: 2 }),
     { id: 'tips', move: 'zoom', reason: 'connect', focus: ['tips-head', 'tips-says', 'tip-1', 'tip-3', 'tip-5'], lit: ['tips-head', 'tips-says', ...TIPS.flatMap((_, k) => [`tip-${k + 1}`, `tip-${k + 1}-bad`, `tip-${k + 1}-good`])], fill: 0.9, kicker: 'Slatebox tips', narrative: 'Common slips, and the fix the Guide points to. These tips are ours, not the Guide’s.', phoneFocus: ['tip-1'] },
-    { id: 'citation', move: 'pan', reason: 'arrive', focus: ['cite-card'], lit: ['cite-card', 'cite-kicker', 'cite-text', 'cite-license', 'cite-standard', 'cite-url'], fill: 0.9, kicker: 'CC BY-SA 4.0', narrative: 'Adapted from The Scrum Guide (2020) by Ken Schwaber and Jeff Sutherland, CC BY-SA 4.0; this deck is too. Not endorsed by the authors.', phoneFocus: ['cite-text'] },
+    { id: 'citation', move: 'pan', reason: 'arrive', focus: ['cite-card'], lit: ['cite-card', 'cite-kicker', 'cite-text', 'cite-license', 'cite-standard', 'cite-url'], fill: 0.9, kicker: 'CC BY-SA 4.0', narrative: 'Adapted from The Scrum Guide (2020) by Ken Schwaber and Jeff Sutherland, CC BY-SA 4.0; this presentation is too. Not endorsed by the authors.', phoneFocus: ['cite-text'] },
   ]),
   attribution: Object.freeze({
     text: P7_ATTRIBUTION,

@@ -474,7 +474,7 @@ test('wave 3 facts stay as the sources word them (read 2026-12-06)', async () =>
   // SP 800-61 Rev. 3: the abstract's words; the example incident is labeled made up and the practice as ours
   const p10 = textsOf(built.get('running-a-blameless-postmortem').slate).join('\n')
   assert.match(p10, /“reduce the number and impact of incidents that occur”/)
-  assert.match(p10, /made up for this deck/)
+  assert.match(p10, /made up for this presentation/)
   assert.match(p10, /Slatebox practice/)
   const P10 = CATALOG_DECKS.find((e) => e.slug === 'running-a-blameless-postmortem')
   assert.deepEqual([...P10.attribution.linkOnly], ['https://sre.google/sre-book/postmortem-culture/'], 'the CC BY-NC-ND SRE book is linked, never adapted')

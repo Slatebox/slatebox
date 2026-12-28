@@ -139,6 +139,21 @@ export function readableFloor(options, background) {
 // themselves, so a box stays { x, y, width, height }.
 const WORDS = new WeakMap()
 
+/** Whether a note says something: words that can be read, or lost under something. */
+export const withWords = (options) => Boolean(withoutTags(String(options?.text ?? '')).trim()) && Number(options?.opacity ?? 1) > 0
+/**
+ * Where a note's words are in its box, as near as can be told without drawing them (a lane's name stands at the top of
+ * it): never outside it, and rather too large than too small.
+ */
+export function wordsIn(options, box) {
+  const font = Number(options?.fontSize) || 16, pad = Math.min(font, box.width / 8, box.height / 8)
+  const lines = withoutTags(String(options?.text ?? '').replace(/<br\s*\/?>|<\/(p|div|li)>/gi, '\n')).split('\n').map((line) => line.trim()).filter(Boolean)
+  const across = Math.max(1, box.width - 2 * pad), rows = lines.reduce((sum, line) => sum + Math.max(1, Math.ceil((line.length * font * 0.6) / across)), 0)
+  const width = Math.min(box.width, Math.max(0, ...lines.map((line) => line.length * font * 0.6)) + 2 * pad), height = Math.min(box.height, rows * font * 1.35 + 2 * pad)
+  const place = (align, room, size) => (/^(top|left|start)$/.test(align ?? '') ? 0 : /^(bottom|right|end)$/.test(align ?? '') ? room - size : (room - size) / 2)
+  return { x: box.x + place(options?.textXAlign, box.width, width), y: box.y + place(options?.textYAlign, box.height, height), width, height }
+}
+
 /** The words and type size of each note slateNoteBoxes measured into `boxes` (id -> { text, font }), or null. */
 export const noteWords = (boxes) => (boxes && WORDS.get(boxes)) || null
 

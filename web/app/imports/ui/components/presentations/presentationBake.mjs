@@ -18,19 +18,22 @@
 // it has the same art, and otherwise takes it away (so its words do not pile up over the slate).
 // Art somebody changed keeps every change: restyled in place with their words, picture and outline
 // where only those changed, else kept as their own note. And the first time a slate wears a style,
-// the slate as it was is kept (options.styleOriginal), so "Revert to original" brings it back
-// (revertToOriginal).
-import { withoutTags } from '../../../api/common/mermaid/text-scan.mjs'
+// the slate as it was is kept (options.styleOriginal) with a record of what every style writes since
+// (styleRecord.mjs), so "Revert to original" takes away what the styles brought and keeps what anyone
+// changed since (revertToOriginal).
 import { notePos } from 'slateboxjs/operations'
 import * as shapes from 'slateboxjs/shapes'
-import { composeDeck, deckQuality, engineTextHeight, fitNoteFont, frameBox, localDirection, normalizeDirection, showsOn } from './presentationCompose.mjs'
-import { PRESENTATION_STYLES_MARKER, STYLES, cleanStyleRef, darkText, resolveStyle, textOn } from './presentationStyles.mjs'
+import { composeDeck, deckQuality, engineTextHeight, fitNoteFont, frameBox, localDirection, normalizeDirection, pollLook, showsOn } from './presentationCompose.mjs'
+import { PRESENTATION_STYLES_MARKER, STYLES, STYLE_IDS, cleanStyleRef, darkText, resolveStyle, textOn } from './presentationStyles.mjs'
+import { withoutStyleMark } from '../../../api/common/style-mark.mjs'
 import { carried, hasHiddenLines, withoutMarks } from '../../../api/common/hidden-lines.mjs'
 import { citeFromText, isPictureCredits } from '../../../api/common/picture-credit.mjs'
 import { layoutOfNodes, wordless } from '../../../api/common/slate-layout-core.mjs'
 import { readBackground, withBackground } from './presentationBackground.mjs'
-import { liftField, stepFields } from '../../../api/common/presentation-lift.mjs'
-import { ownSteps } from '../../../api/common/kept-steps.mjs'
+import { liftField, stepFields, withMore } from '../../../api/common/presentation-lift.mjs'
+import { changedByHand, ownSteps } from '../../../api/common/kept-steps.mjs'
+import { haveIds, placeOfId } from '../../../api/common/step-ids.mjs'
+import { LINE_SKIP, adoptCopies, adoptRecord, angleOf, colorMarks, engineOutline, hasLineId, hashOf, lineEnds, lineKeys, noteBack, recordHolds, recordStyle, wordsOf, writtenOn } from './styleRecord.mjs'
 
 /** The version of the deck a worn style plays: steps over the slate's own notes. */
 export const BAKED_DECK_VERSION = 5
@@ -63,8 +66,7 @@ const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0)
 const parse = (slateJSON) => (typeof slateJSON === 'string' ? JSON.parse(slateJSON) : clone(slateJSON || {}))
 const idOf = (node) => (node?.options?.id == null ? '' : String(node.options.id))
 
-/** A note's words as people read them (markup and spacing aside). */
-export const wordsOf = (text) => withoutTags(String(text ?? '')).replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
+export { wordsOf }
 
 /** Whether a note was added by a style (any role). */
 export const isStyleArt = (node) => typeof node?.options?.styleRole === 'string' && node.options.styleRole !== ''
@@ -72,7 +74,7 @@ export const isStyleArt = (node) => typeof node?.options?.styleRole === 'string'
 export const wornStyle = (slateJSON) => {
   const doc = typeof slateJSON === 'string' ? JSON.parse(slateJSON) : slateJSON
   const style = doc?.options?.style
-  return style && typeof style === 'object' && typeof style.id === 'string' ? style : null
+  return style && typeof style === 'object' && typeof style.id === 'string' ? withoutStyleMark(style) : null
 }
 
 /** The record a slate keeps of the style it wears. */
@@ -81,15 +83,6 @@ export function styleRecord(styleRef) {
   return { id: ref.id, ...(ref.overrides ? { overrides: ref.overrides } : {}), v: STYLES_VERSION }
 }
 
-// FNV-1a over a string, as a short base-36 word: a seal, not a secret.
-function hashOf(text) {
-  let h = 0x811c9dc5
-  for (let i = 0; i < text.length; i += 1) {
-    h ^= text.charCodeAt(i)
-    h = Math.imul(h, 0x01000193) >>> 0
-  }
-  return h.toString(36)
-}
 /**
  * A style art note's seal: its id, role, words, picture and outline as the style made them. A note
  * whose seal no longer matches was changed by somebody (its words, its picture, its outline), and a
@@ -136,11 +129,13 @@ export function changesOf(options = {}) {
   const box = Array.isArray(made.box) ? made.box : []
   const worded = Boolean(wordsOf(options.text))
   const moved = box.length === 4 && [0, 1, 2, 3].some((at) => (!worded || at === 0 || at === 2) && Math.abs(now.box[at] - box[at]) > NEAR)
-  const recolored = (made.bg !== undefined && now.bg !== made.bg) || (made.fc !== undefined && made.fc !== null && now.fc !== made.fc)
+  // The engine gives a picture with no fill its own grey.
+  const filled = made.bg === null && now.bg === '#f0f0f0'
+  const recolored = (made.bg !== undefined && now.bg !== made.bg && !filled) || (made.fc !== undefined && made.fc !== null && now.fc !== made.fc)
   return {
     words: now.w !== made.w,
     image: now.i !== made.i,
-    path: now.p !== made.p,
+    path: now.p !== made.p && !engineOutline(options),
     look: moved || recolored || now.lock !== Boolean(made.lock),
     unknown: false,
   }
@@ -156,8 +151,8 @@ export const isUntouchedArt = (node) => {
   if (!isStyleArt(node)) return false
   // Art worn before seals were written: only its wordless decoration is the style's.
   if (node.options.styleSeal === undefined) return !wordsOf(node.options.text)
-  if (node.options.styleSeal !== sealOf(node.options)) return false
   const change = changesOf(node.options)
+  if (node.options.styleSeal !== sealOf(node.options) && !(engineOutline(node.options) && node.options.styleMade && !change.words && !change.image)) return false
   return !change.look
 }
 
@@ -205,6 +200,21 @@ export function replaceableArt(slateJSON) {
   return new Set((doc.nodes || []).filter((node) => mayTake(node, linked, original)).map(idOf))
 }
 
+/**
+ * What a worn style made for the steps of its own deck (title cards, captions, numbers, pictures, its route: ids sb-stage-…)
+ * and nobody touched since. Only that deck knows which step each belongs to; any other deck played over the slate leaves
+ * them out (cameraDeck). The style's sky and rings (sb-deco-…) are the slate's look and stay, and so does art somebody
+ * changed or drew a line to, and all of a slate that keeps no original: its words came with it. A visitor's copy has no
+ * record of who changed what, so the server marks these there (styleStep: presentationDeck.mjs playerSlate).
+ */
+export function stepArt(slateJSON) {
+  const doc = typeof slateJSON === 'string' ? JSON.parse(slateJSON) : slateJSON || {}
+  if (!hasStyleOriginal(doc)) return new Set((doc.nodes || []).filter((node) => isStyleArt(node) && node.options.styleStep === true).map(idOf))
+  const made = [...replaceableArt(doc)].filter((id) => id.startsWith('sb-stage-')), said = new Set((doc.nodes || []).filter((node) => !DECOR.has(node?.options?.styleRole)).map(idOf))
+  // (a style put on the slate alone, with no presentation, made no words or pictures: a road between the notes is its look)
+  return new Set(made.some((id) => said.has(id)) ? made : [])
+}
+
 /** Whether the slate keeps an original to go back to (options.styleOriginal). */
 export const hasStyleOriginal = (slateJSON) => {
   const doc = typeof slateJSON === 'string' ? JSON.parse(slateJSON) : slateJSON
@@ -212,9 +222,17 @@ export const hasStyleOriginal = (slateJSON) => {
   return Boolean(original && typeof original === 'object' && original.v === STYLE_ORIGINAL_VERSION && Array.isArray(original.nodes))
 }
 
-// The slate fields its original keeps: those a style changes, and the slate's real size, which goes back with the 3D
-// fields of its notes (an original without one is of a slate that had none).
-const KEPT_OPTIONS = ['containerStyle', 'defaultLineColor', 'style', 'space3d']
+/** Whether Revert to original also takes back outlines, fonts and line colors people changed since: its record was not kept from the start. */
+export const revertTakesMore = (slateJSON) => {
+  const doc = typeof slateJSON === 'string' ? JSON.parse(slateJSON) : slateJSON
+  return hasStyleOriginal(doc) && (doc.options.styleOriginal.told === true || !recordHolds(doc))
+}
+/** What the person is told then, beside the button. */
+export const REVERT_TAKES_MORE = 'On this slate, shapes, text styles, borders and lines changed since go back too.'
+
+// The slate fields a style changes, and so the ones its original keeps. (Never the slate's real size, space3d: no style
+// writes that or a note's 3D fields, so both are a person's and stay.)
+const LOOK_OPTIONS = ['containerStyle', 'defaultLineColor', 'style']
 
 const recordId = () => [...globalThis.crypto.getRandomValues(new Uint8Array(12))].map((byte) => byte.toString(16).padStart(2, '0')).join('')
 
@@ -228,7 +246,7 @@ export function keepOriginal(doc, { presentation = null } = {}) {
   doc.options = { ...(doc.options || {}) }
   if (hasStyleOriginal(doc)) return doc
   const options = {}
-  for (const key of KEPT_OPTIONS) if (doc.options[key] !== undefined && doc.options[key] !== null) options[key] = clone(doc.options[key])
+  for (const key of LOOK_OPTIONS) if (doc.options[key] !== undefined && doc.options[key] !== null) options[key] = clone(doc.options[key])
   const kept = presentation && typeof presentation === 'object' ? clone(withoutMarks({ style: presentation.style ?? null, direction: presentation.direction ?? null, deck: presentation.deck ?? null })) : null
   // (its own id: the deck it is of keeps a copy on the server under the same one, whole where this one has hidden lines blank)
   if (kept) Object.assign(kept, { id: recordId(), ...(hasHiddenLines(presentation) && { blanks: true }) })
@@ -236,7 +254,6 @@ export function keepOriginal(doc, { presentation = null } = {}) {
   return doc
 }
 
-const angleOf = (rotate) => Number(typeof rotate === 'object' && rotate ? rotate.rotationAngle : rotate) || 0
 /**
  * A note back at the size and turn it had before a style grew or tilted it (options.styleBase),
  * around its centre as it is now (so a note moved since stays where it was put). A note resized or
@@ -273,22 +290,6 @@ function unworn(options) {
 // first time a style changes a key and never overwritten by the next style, so it is always the
 // note's own look. The original's notes need none (Revert brings them back from the original).
 const LOOK_SKIP = new Set(['styleBase', 'styleWas'])
-// What a line is, never part of its look: a style never changes it and Revert never writes it.
-const LINE_SKIP = new Set(['id', 'parentId', 'childId'])
-const lineEnds = (assoc) => `${assoc.parentId}->${assoc.childId}`
-const hasLineId = (assoc) => assoc?.id !== undefined && assoc?.id !== null && assoc?.id !== ''
-// Each line's key on a note: its own id (the engine keeps lines by it); a line with none, its two
-// ends and its place among the note's lines with the same ends and no id.
-function lineKeys(associations) {
-  const seen = new Map()
-  return (associations || []).map((assoc) => {
-    if (hasLineId(assoc)) return `id:${assoc.id}`
-    const ends = lineEnds(assoc)
-    const n = seen.get(ends) || 0
-    seen.set(ends, n + 1)
-    return `ends:${ends}#${n}`
-  })
-}
 // Which of a note's lines `now` the original's same note (`was`) did not have: a line the original
 // had is the same id, or (an original line with no id) the same two ends, each original line once.
 // A line restyled since is the same line; a second line between the same notes is a line of its own.
@@ -313,36 +314,6 @@ function remembered(was, before = {}, after = {}, skip = LOOK_SKIP) {
   }
   return out
 }
-function withLook(target, look, skip = null) {
-  const out = { ...target }
-  for (const [key, value] of Object.entries(look || {})) {
-    if (skip?.has(key)) continue
-    if (value === null) delete out[key]
-    else out[key] = clone(value)
-  }
-  return out
-}
-/**
- * A note made since the original as it was before a style restyled it: its own outline, fill,
- * fonts, colors, place and size again (its words are its own and stay), the record cleared. Its
- * lines made since get their own look back too (`lines`, from styleWas.lines).
- */
-function lookBack(node) {
-  const was = node.options?.styleWas
-  // Its words are its own, newer than any look: never taken back.
-  const options = { ...withLook(node.options || {}, was?.look), text: node.options?.text }
-  if (options.text === undefined) delete options.text
-  delete options.styleWas
-  delete options.styleBase
-  return { ...node, options, relationships: { ...(node.relationships || {}), associations: linesBack(node.relationships?.associations, was?.lines) } }
-}
-// Lines with the look they had before a style restyled them (styleWas.lines of the note they are on,
-// each by its own key), their ids and ends untouched.
-function linesBack(associations, lines) {
-  const keys = lineKeys(associations)
-  return (associations || []).map((assoc, at) => (lines?.[keys[at]] ? withLook(assoc, lines[keys[at]], LINE_SKIP) : assoc))
-}
-
 // A note that is no longer the style's: the style's marks off, unlocked if the style locked it.
 function plainOptions(options) {
   const out = { ...options }
@@ -383,61 +354,85 @@ function keptInStyle(node, style) {
  * at the size and turn they had before the style grew or tilted them. The original is kept first.
  */
 export function takeOffStyle(slateJSON) {
-  const doc = keepOriginal(parse(slateJSON))
+  const doc = withRecord(keepOriginal(parse(slateJSON)))
+  const before = { ...doc }
   const gone = replaceableArt(doc)
   doc.nodes = dropLinesTo((doc.nodes || []).filter((node) => !gone.has(idOf(node))), gone)
     .map((node) => ({ ...node, options: isStyleArt(node) ? plainOptions(node.options) : unworn(node.options || {}) }))
   delete doc.options.style
-  return doc
+  return recordStyle(before, doc)
+}
+
+// Every look a style gives a note: by its part in the slate, its branch (the palette's six colors, round and round) and, in a
+// poll's drawing, what it is there (presentationCompose.mjs composeDeck, skin).
+const POLL_PARTS = ['q', 'r', 'b1', 'l1'].map((part) => `ra0000000-${part}`)
+export function looksOf(ref) {
+  const style = resolveStyle(cleanStyleRef(ref))
+  return [...['root', 'branch', 'leaf'].flatMap((role) => Array.from({ length: 12 }, (_, branch) => style.skin(role, branch, style.palette, ''))), ...POLL_PARTS.map((id) => pollLook(id, style)).filter(Boolean)]
+}
+
+// The slate with a record of what its styles wrote (styleRecord.mjs), made from what can be told for a slate that wore its
+// style before one was kept, or in a page that keeps none. A color is the style's when any style, or the one it wears, would write it.
+function withRecord(doc) {
+  const original = doc.options.styleOriginal
+  let marks = null
+  const written = (part) => (marks ||= colorMarks([...STYLE_IDS.map((id) => ({ id })), wornStyle(doc)].filter(Boolean).flatMap(looksOf)))[part]
+  if (recordHolds(doc)) return adoptCopies(doc, { written, untouched: isUntouchedArt })
+  // Just kept (nothing worn yet), the notes are the original's: there is nothing to tell apart.
+  return JSON.stringify(doc.nodes || []) !== JSON.stringify(original.nodes)
+    ? adoptRecord(doc, { written, untouched: isUntouchedArt })
+    : doc
 }
 
 /**
- * The slate exactly as it was before it first wore a style (options.styleOriginal): its notes, its
- * background, its line color and the style it wore then (a library copy's original is the slate as
- * copied). Nothing made since is lost: a note added since stays, and so do the words of a note
- * changed since (they are newer than the original's). The original is used up (the slate is that
- * original again). → { slate, presentation } where presentation is the deck look kept with it, or null.
+ * The slate without its styles: everything they brought taken away (their looks, their art, the background and line color),
+ * and everything anyone changed since the first one left as it is: notes made, deleted, moved, resized, turned, recolored,
+ * restacked, new words, new lines. Whose a value is, is known from what the styles wrote (styleRecord.mjs): one that is
+ * still the style's goes back to what its person last had there. Unchanged, the slate is exactly the original
+ * (options.styleOriginal; a library copy's is the slate as copied), which is used up.
+ * → { slate, presentation } where presentation is the deck look kept with it, or null.
  */
 export function revertToOriginal(slateJSON) {
-  const doc = parse(slateJSON)
-  if (!hasStyleOriginal(doc)) throw new Error('This slate has no original to go back to.')
-  const original = clone(doc.options.styleOriginal)
-  const ids = new Set(original.nodes.map(idOf))
+  const parsed = parse(slateJSON)
+  if (!hasStyleOriginal(parsed)) throw new Error('This slate has no original to go back to.')
+  const doc = withRecord(parsed)
+  const original = doc.options.styleOriginal
+  const wrote = original.wrote || {}
+  const took = new Set(original.took || [])
+  const behind = original.options?.containerStyle?.backgroundColor || '#ffffff'
+  const first = new Map(original.nodes.map((node) => [idOf(node), node]))
   const now = new Map((doc.nodes || []).map((node) => [idOf(node), node]))
-  // The original's notes as they were, with any words written since and any line drawn since (to
-  // a note made since or between two of the original's notes).
-  const nodes = original.nodes.map((node) => {
-    const current = now.get(idOf(node))
-    if (!current) return node
-    // Words somebody wrote (a style's own words on art it made since are not theirs).
-    const newer = !isUntouchedArt(current) && wordsOf(current.options?.text) && wordsOf(current.options?.text) !== wordsOf(node.options?.text)
-    // Each with its own look again (a style restyled it since).
-    // Every line the original had (a line restyled since is the same line: linesSince).
-    const all = linesBack(current.relationships?.associations, current.options?.styleWas?.lines)
-    const since = linesSince(node.relationships?.associations, current.relationships?.associations)
-    const lines = all.filter((_, at) => since[at])
-    if (!newer && !lines.length) return node
-    return {
-      ...node,
-      options: newer ? { ...node.options, text: current.options.text } : node.options,
-      relationships: { ...(node.relationships || {}), associations: [...(node.relationships?.associations || []), ...lines] },
-    }
-  })
-  // Notes made since: kept, all but the art a style added that nobody changed or drew a line to,
-  // each in its own look again (outline, fill, fonts, colors, place and size from before a style
-  // restyled it, its lines too), with its words.
   const linked = linkedIds(doc.nodes)
-  const added = (doc.nodes || []).filter((node) => !ids.has(idOf(node)) && !(isUntouchedArt(node) && !linked.has(idOf(node))))
-    .map((node) => (isStyleArt(node) ? { ...node, options: plainOptions(node.options) } : lookBack(node)))
-  const kept = new Set([...nodes, ...added].map(idOf))
-  doc.nodes = [...nodes, ...added].map((node) => ({
+  // The slate's own notes in the order they are stacked now: a style never reorders them, so any other order is a person's.
+  // (Art the slate came with is a plain note once a style was removed: still the original's art.)
+  const own = (doc.nodes || []).filter((node) => !isStyleArt(first.get(idOf(node)) || node))
+    .map((node) => noteBack(node, first.get(idOf(node)), writtenOn(wrote, idOf(node)), behind))
+  const nodes = []
+  for (const was of original.nodes) {
+    if (!isStyleArt(was)) {
+      if (own.length) nodes.push(own.shift())
+      continue
+    }
+    // Art the slate came with (a library copy's): as it is, or back where a style took it away. Gone otherwise: deleted.
+    const current = now.get(idOf(was))
+    if (current) nodes.push(noteBack(current, was, writtenOn(wrote, idOf(was)), behind))
+    else if (took.has(idOf(was))) nodes.push(clone(was))
+  }
+  // The styles' own art goes, all but what somebody changed or drew a line to: a plain note of theirs now.
+  const art = (doc.nodes || []).filter((node) => isStyleArt(node) && !first.has(idOf(node)) && !(isUntouchedArt(node) && !linked.has(idOf(node))))
+    .map((node) => ({ ...node, options: plainOptions(node.options) }))
+  const all = [...nodes, ...own, ...art]
+  const kept = new Set(all.map(idOf))
+  doc.nodes = all.map((node) => ({
     ...node,
     relationships: { ...(node.relationships || {}), associations: (node.relationships?.associations || []).filter((a) => kept.has(String(a.parentId)) && kept.has(String(a.childId))) },
   }))
   const options = { ...doc.options }
-  for (const key of KEPT_OPTIONS) delete options[key]
+  for (const key of LOOK_OPTIONS) delete options[key]
   delete options.styleOriginal
-  doc.options = { ...options, ...original.options }
+  // (an original kept by an earlier release may hold the real size: that one is not a style's to put back)
+  const { space3d: _size, ...look } = original.options || {}
+  doc.options = { ...options, ...look }
   return { slate: doc, presentation: original.presentation || null }
 }
 
@@ -458,7 +453,8 @@ const hex6 = (color) => /^#[0-9a-f]{6}$/i.test(String(color || '').trim())
  * background that is not safe (presentationBackground.mjs readBackground).
  */
 export function setSlateBackground(slateJSON, value) {
-  const doc = keepOriginal(parse(slateJSON))
+  const doc = withRecord(keepOriginal(parse(slateJSON)))
+  const before = { ...doc }
   const { color: bg, background } = readBackground(value, { color: doc.options.containerStyle?.backgroundColor })
   doc.options.containerStyle = withBackground(doc.options.containerStyle, bg, background)
   const ink = textOn(bg)
@@ -480,7 +476,7 @@ export function setSlateBackground(slateJSON, value) {
     else delete overrides.background
     doc.options.style = styleRecord({ id: worn.id, overrides })
   }
-  return doc
+  return recordStyle(before, doc)
 }
 
 // Lines to notes that are gone, taken off the notes that stay.
@@ -672,7 +668,9 @@ function restyledArt(node, old) {
  *   decor, dim, deep, camera, reveal, duration, kicker, narrative }] }.
  */
 export function wearStyle(slateJSON, styleRef, { direction = null, name = '', ambient = false, presentation = null, hidden = new Set(), keepHand = false } = {}) {
-  const before = parse(slateJSON), first = !hasStyleOriginal(before), doc = keepOriginal(before, { presentation })
+  const parsed = parse(slateJSON), first = !hasStyleOriginal(parsed)
+  const doc = withRecord(keepOriginal(parsed, { presentation }))
+  const before = { ...doc }
   const title = name || doc.options.name || ''
   // What the slate holds now: its own notes and the art an earlier style added.
   // The pictures' credits keep their look; they go under what the style draws, at the end.
@@ -766,6 +764,7 @@ export function wearStyle(slateJSON, styleRef, { direction = null, name = '', am
     doc.options.style = styleRecord(ref)
     doc.options.defaultLineColor = composed.lines[Object.keys(composed.lines)[0]]?.lineColor || doc.options.defaultLineColor
   }
+  recordStyle(before, doc, { sameStyle: again })
 
   // 5. The deck: a box per step, in canvas units, and what each step lights and reveals.
   const shift = (box) => (box ? { x: box.x + origin.x, y: box.y + origin.y, width: box.width, height: box.height } : null)
@@ -854,7 +853,8 @@ export function ownLayout(layout, noteOf, { worn = false } = {}) {
 
 /**
  * The deck for a slate that wears no style (or a deck saved before styles were worn): the camera
- * over the slate's own notes, nothing added. Each step frames its notes and lights them.
+ * over the slate's own notes, nothing added. Each step frames its notes and lights them. What a worn style made for
+ * the steps of another deck is on none of them (stepArt), unless a step is about nothing else.
  * `viewpoints` are the saved steps ({ nodeIds, narrative, duration }).
  */
 export function cameraDeck(slateJSON, viewpoints = []) {
@@ -863,26 +863,29 @@ export function cameraDeck(slateJSON, viewpoints = []) {
   const all = [...boxes.keys()]
   // The whole slate is its notes: a worn style's decoration stands behind them and is not framed (as in an overview).
   const decoration = new Set((doc.nodes || []).filter(isDecoration).map(idOf))
-  const own = all.filter((id) => !decoration.has(id))
+  const left = stepArt(doc)
+  const own = all.filter((id) => !decoration.has(id) && !left.has(id))
   const whole = union((own.length ? own : all).map((id) => boxes.get(id)))
   // One step per saved step (the presenter counts them), each framing what it names on the slate
   // as it is now; a step whose notes are all gone frames the whole slate.
   const fieldsOf = stepFields(viewpoints)
   const steps = (Array.isArray(viewpoints) ? viewpoints : []).filter((point) => point && typeof point === 'object').map((point) => {
     const ids = [point.nodeIds ?? []].flat().map(String).filter((id) => boxes.has(id))
-    const { lift, ...lists } = fieldsOf(point)
-    const { own = [], hide = [], lit = [] } = Object.fromEntries(Object.entries(lists).map(([key, list]) => [key, list.filter((id) => boxes.has(id))]))
+    const { lift, sid, hand, ...lists } = fieldsOf(point)
+    const away = left.size && !(ids.length && ids.every((id) => left.has(id) || decoration.has(id))) ? left : new Set()
+    const { own = [], hide: given = [], lit = [] } = Object.fromEntries(Object.entries(lists).map(([key, list]) => [key, list.filter((id) => boxes.has(id) && (key === 'hide' || !away.has(id)))]))
+    const hide = [...new Set([...given, ...away])]
     // A talk laid out while the slate wears a style names its decoration too (the engine's layout lists every note):
     // it is lit with the notes, but the step is not about it, so no screen frames it.
-    const named = ids.filter((id) => !decoration.has(id))
-    const about = named.length ? named : ids
+    const shows = ids.filter((id) => !away.has(id)), named = shows.filter((id) => !decoration.has(id))
+    const about = named.length ? named : shows
     const box = union(about.map((id) => boxes.get(id))) || whole
     // A composed scene can request the same whole-frame phone treatment as
     // infographic steps. Keep the frame tied to the current, editable notes.
     const camera = { fill: 0.86, roll: 0, ...(point.camera?.fitFrame === true && { fitFrame: true }) }
-    return box ? { layout: point.layout || 'group', box, lit: lit.length ? lit : ids.length ? ids : 'all', own, hide, camera, reveal: 'fade', duration: point.duration || 3200, kicker: point.kicker || '', narrative: point.narrative || point.caption || '', nodeIds: about, ...carried(point, { kicker: 'kicker', narrative: point.caption !== undefined && point.narrative === undefined ? 'caption' : 'narrative' }), ...(lift && { lift }) } : null
+    return box ? { layout: point.layout || 'group', box, lit: lit.length ? lit : shows.length ? shows : 'all', own, hide, camera, reveal: 'fade', duration: point.duration || 3200, kicker: point.kicker || '', narrative: point.narrative || point.caption || '', nodeIds: about, ...carried(point, { kicker: 'kicker', narrative: point.caption !== undefined && point.narrative === undefined ? 'caption' : 'narrative' }), ...(sid && { sid }), ...(lift && { lift }), ...(hand && { hand }) } : null
   }).filter(Boolean)
-  if (!steps.length && whole) steps.push({ layout: 'overview', box: whole, lit: 'all', own: [], hide: [], camera: { fill: 0.92, roll: 0 }, reveal: 'fade', duration: 3600, kicker: '', narrative: '', nodeIds: all })
+  if (!steps.length && whole) steps.push({ layout: 'overview', box: whole, lit: 'all', own: [], hide: [...left], camera: { fill: 0.92, roll: 0 }, reveal: 'fade', duration: 3600, kicker: '', narrative: '', nodeIds: all.filter((id) => !left.has(id)) })
   return { version: BAKED_DECK_VERSION, style: wornStyle(doc), decor: [], steps }
 }
 
@@ -910,9 +913,20 @@ export const isBakedDeck = (deck) => deck?.version === BAKED_DECK_VERSION && Arr
 /** A kept row whose worn style's deck plays the steps somebody changed by hand, in their order, words and time (ownSteps). → the row, itself when nothing differs */
 export function withOwnSteps(row) {
   if (!isBakedDeck(row?.deck)) return row
+  // (steps with names are one list in both already, presentation-lift.mjs oneTalk; only a note put on one since is in the kept steps alone)
+  if (haveIds(row.viewpoints) && haveIds(row.deck.steps)) {
+    const more = row.deck.steps.map((step) => { const at = changedByHand(row) ? placeOfId(row.viewpoints, step.sid) : -1; return at < 0 ? step : withMore(step, row.viewpoints[at].nodeIds) })
+    return more.every((step, at) => step === row.deck.steps[at]) ? row : { ...row, deck: { ...row.deck, steps: more } }
+  }
   const steps = ownSteps(row, row.deck.steps)
   return steps === row.deck.steps || JSON.stringify(steps) === JSON.stringify(row.deck.steps) ? row : { ...row, deck: { ...row.deck, steps } }
 }
+
+/**
+ * Whether the words of a deck's steps are on its slate already: the captions a worn style wrote there, an infographic's own.
+ * Any other deck shows a step's words over the stage, as the slate's drawing does.
+ */
+export const saysItself = (deck) => isBakedDeck(deck) && Boolean(deck.style?.id || deck.infographic)
 
 /**
  * Whether a deck plays with its look on the live canvas. Slatebox's own styled sequence is not

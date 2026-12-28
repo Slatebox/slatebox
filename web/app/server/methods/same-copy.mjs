@@ -24,7 +24,8 @@ function backgroundShown(own) {
   return background
 }
 
-function noteShown({ options, relationships }) {
+// (styleStep: whose a style's note is, for a deck that does not show it. A page that has no slate's original can't tell it)
+function noteShown({ options: { styleStep: _whose, ...options }, relationships }) {
   const color = options.fontColor ?? options.foregroundColor ?? '#000000' // (the canvas draws the first)
   const shape = options.shape ?? options.shapeHint ?? 'rectangle' // (as here; its export has the one it draws under both names: core/compat.ts)
   return {

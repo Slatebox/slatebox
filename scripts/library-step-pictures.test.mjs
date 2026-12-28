@@ -31,7 +31,9 @@ const heaped = (slate) => {
 test('every presentation Slatebox comes with is shown by one step: not its title, never the whole slate', () => {
   assert.ok(BUILTIN.length >= 22)
   for (const [slug, content] of BUILTIN) {
-    const picture = stepPicture(contentForReader(content))
+    const read = contentForReader(content), steps = (one) => stepsOf(one).map(({ nodeIds, narrative }) => [nodeIds, narrative])
+    assert.deepEqual(steps(read), steps(content), `${slug}: whoever looks at it has its own steps`)
+    const picture = stepPicture(read)
     assert.ok(picture, `${slug}: has a picture`)
     assert.ok(picture.index > 0, `${slug}: not its title`)
     assert.ok(picture.slate.nodes.length < content.slate.nodes.length, `${slug}: ${picture.slate.nodes.length} of ${content.slate.nodes.length} notes`)

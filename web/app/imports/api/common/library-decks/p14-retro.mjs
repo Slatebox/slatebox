@@ -12,6 +12,7 @@
 // Retrospectives: A Handbook for Team Reviews" (Dorset House, 2001): one short quoted fragment of the prime directive.
 // The hour's plan, the traps and their fixes are ours, labeled as Slatebox practice.
 import { icon, line, note } from './kit.mjs'
+import { board, told } from './told.mjs'
 
 const PLUM = '#1f1b2e'
 const PANEL = '#2b2542'
@@ -167,7 +168,40 @@ const HOUR_IDS = ['hr-kicker', 'hr-head', 'hr-note', ...HOUR.flatMap(hourIds)]
 const TRAP_IDS = ['tr-kicker', ...TRAPS.flatMap(trapIds)]
 const ph = (k) => phaseIds(PHASES[k])
 
+// As a presentation (told.mjs): the ring is drawn once with its five numbers, then a phase at a time with what to run, the hour as a
+// bar as long as its minutes, and each trap with its fix.
+function telling() {
+  const b = board({ paper: PLUM, ink: TEXT, muted: MUTED, display: DISPLAY, body: BODY, mono: MONO }).at(0, 7600)
+  const disc = (n, color, size) => b.shape('ellipse', size, size, { fill: color, words: n, style: { foregroundColor: DEEP, fontFamily: DISPLAY, fontWeight: 800, fontSize: size * 0.5, textXAlign: 'middle', textYAlign: 'middle' } })
+  b.place('cover', { l: [b.small('Retrospectives, for teams', { color: AMBER }), b.t('Look back. Change one thing.', 190)], r: [b.icon('rewind', 760, AMBER)], steps: [{ id: 'title', move: 'zoom', reason: 'context', kicker: 'Look back', say: 'A retrospective in an hour that ends with one experiment someone owns.' }] })
+  b.place('promise', { side: 'r', l: [b.icon('quote', 300, AMBER)], r: [b.t('“everyone did the best job they could, given what they knew at the time”', 104, { italic: true }), b.small('Norman Kerth, 2001 (a fragment)')], steps: [{ id: 'directive', move: 'push', reason: 'detail', kicker: 'The prime directive', say: 'Read it aloud at the start. Then people talk about the work, not defend themselves.', roll: -2 }] })
+  // the ring: five numbers around one point
+  const mid = 490, far = 380
+  b.place('loop', { l: [b.t('Five phases. One hour.', 150), b.small('After Derby and Larsen, 2006')], r: [b.over([
+    { ...b.shape({ name: 'ring', d: 'M500 0A500 500 0 1 1 500 1000A500 500 0 1 1 500 0ZM500 40A460 460 0 1 0 500 960A460 460 0 1 0 500 40Z', fillRule: 'evenodd' }, far * 2, far * 2, { fill: MUTED }), x: mid - far, y: mid - far },
+    { ...b.shape('ellipse', 430, 430, { fill: AMBER }), x: mid - 215, y: mid - 215 },
+    { ...b.t('One\nexperiment', 56, { w: 360, face: DISPLAY, weight: 800, color: DEEP, on: AMBER, ax: 'middle' }), x: mid - 192, y: mid - 74 },
+    ...PHASES.map((p, k) => { const a = (-90 + k * 72) * (Math.PI / 180); return { ...disc(p.n, p.color, 210), x: Math.round(mid + far * Math.cos(a) - 105), y: Math.round(mid + far * Math.sin(a) - 105) } }),
+  ], { w: 1000, h: 940 })], steps: [{ id: 'ring', move: 'pull', reason: 'context', kicker: 'Five phases', say: 'Five phases in a ring, one point in the middle: one experiment, owned, checked next time.' }] })
+  PHASES.forEach((p, k) => b.place(`phase-${p.key}`, {
+    side: k % 2 ? 'r' : 'l', l: [b.row([disc(p.n, p.color, 260), b.icon(p.icon, 190, p.color)], { gap: 60 }), b.t(p.name, 130)],
+    r: [b.card([b.small('Run it', { on: DEEP, color: p.color, w: 860 }), b.t(p.run, 66, { w: 870, face: BODY, weight: 700, on: DEEP, gap: 0 })], { fill: DEEP, line: p.color, border: 8 })],
+    steps: [{ id: p.key, move: k % 2 ? 'zoom' : 'pan', reason: 'follow', roll: k === 1 ? 3 : 0, kicker: p.name, say: p.says }],
+  }))
+  b.place('hour', { l: [b.t('Most goes to data and insight', 118)], r: HOUR.map((h) => { const p = PHASES.find((one) => one.key === h.key), high = h.minutes * 15; return { ...b.over([b.shape('rectangle', 1000, high, { fill: p.color }), { ...b.t(`${h.minutes}′ ${p.name}`, 48, { w: 900, face: DISPLAY, weight: 800, color: DEEP, on: p.color }), x: 40, y: Math.max(4, high / 2 - 36) }], { h: high }), gap: 14 } }), steps: [{ id: 'hour', move: 'pull', reason: 'compare', kicker: 'The hour', say: 'Set the stage 5, gather data 20, insights 15, decide 15, close 5 minutes. Scale it to your sprint.' }] })
+  TRAPS.forEach((t, k) => b.place(`trap-${t.key}`, {
+    side: k % 2 ? 'l' : 'r', l: [b.icon('cross', 170, PINK), b.t(t.trap, 116, { color: PINK })],
+    r: [b.card([b.t(t.fix, 74, { w: 870, face: DISPLAY, weight: 800, color: DEEP, on: MINT, gap: 0 })], { fill: MINT, beat: 2 })],
+    steps: [{ id: `trap-${t.key}`, move: k === 1 ? 'zoom' : 'pan', reason: 'compare', roll: k === 2 ? -3 : 0, kicker: `Trap ${k + 1}`, say: t.trap }, { id: `fix-${t.key}`, move: 'pull', reason: 'connect', kicker: 'The fix', say: t.fix }],
+  }))
+  const sticky = (color, y) => ({ ...b.shape('rectangle', 250, 150, { fill: color, style: { elevation: 'e2' } }), y })
+  b.place('board', { l: [b.small('Slatebox tip', { color: AMBER }), b.t('Run it on a slate, with the Retro board', 120)], r: [b.row([[AMBER, AMBER, AMBER], [MINT, MINT], [PINK]].map((column) => b.over([b.shape('roundedrectangle', 310, 660, { fill: PANEL }), ...column.map((color, k) => ({ ...sticky(color, 40 + k * 190), x: 30 }))])), { gap: 35 })], steps: [{ id: 'tip', move: 'zoom', reason: 'connect', kicker: 'Slatebox tip', say: 'Everyone adds cards at once, and the experiment you choose stays on the slate for the next retro to open with.' }] })
+  b.close('sources', 'What will your team try next?', 'Sources: Derby and Larsen, Agile Retrospectives (2006); Kerth, Project Retrospectives (2001), in our own words.', { id: 'citation', move: 'pan', face: DISPLAY, weight: 800 })
+  return [b, ['title', 'directive', 'ring', ...PHASES.map((p) => p.key), 'hour', ...TRAPS.flatMap((t) => [`trap-${t.key}`, `fix-${t.key}`]), 'tip', 'citation']]
+}
+
 export const P14_RETRO = Object.freeze({
+  build: told(() => P14_RETRO, telling),
   slug: 'running-a-team-retrospective',
   title: 'Run a retrospective that changes something',
   summary: 'The five phases of a retrospective as a loop, an activity for each, an hour’s plan, and three traps that stop retros changing anything.',
@@ -196,7 +230,7 @@ export const P14_RETRO = Object.freeze({
   ]),
   attribution: Object.freeze({
     text: P14_ATTRIBUTION,
-    license: 'Facts from copyrighted books, in our own words; this deck: CC BY 4.0',
+    license: 'Facts from copyrighted books, in our own words; this presentation: CC BY 4.0',
     licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
     sources: P14_SOURCES,
     licenseRead: '2026-12-08',

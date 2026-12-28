@@ -36596,6 +36596,219 @@
         }
       }
     },
+    "/library/{itemId}/sound": {
+      "get": {
+        "operationId": "getLibraryItemSound",
+        "summary": "What a library item plays",
+        "description": "What is heard when one of Slatebox's own items plays in the library. A copy (library.fork) begins with the same, and the copy's owner changes it there. One that somebody else published has none here (on: false).",
+        "x-required-scope": "slates:read",
+        "security": [
+          {},
+          {
+            "personalToken": []
+          }
+        ],
+        "x-slatebox": {
+          "action": "presentations.library.getSound",
+          "toolset": "library",
+          "readOnly": true,
+          "destructive": false,
+          "idempotent": true,
+          "openWorld": false,
+          "confirm": false,
+          "principals": [
+            "person",
+            "guest",
+            "agent",
+            "visitor"
+          ]
+        },
+        "parameters": [
+          {
+            "in": "path",
+            "name": "itemId",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The item: its id or its slug (library.list items[].id or .slug)."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "on": {
+                      "type": "boolean"
+                    },
+                    "music": {
+                      "type": "string",
+                      "enum": [
+                        "own",
+                        "made",
+                        "bank",
+                        "none"
+                      ],
+                      "description": "own: Slatebox's own. bank: a piece from Slatebox's bank. made: a piece made for this slate. none."
+                    },
+                    "piece": {
+                      "type": "string",
+                      "description": "Which piece from the bank plays, when one was picked."
+                    },
+                    "name": {
+                      "type": "string",
+                      "description": "What that piece is called."
+                    },
+                    "about": {
+                      "type": "string",
+                      "description": "How it sounds, in one line."
+                    },
+                    "by": {
+                      "type": "string",
+                      "description": "What the piece was made with, when it is not Slatebox's own. Say so wherever the music is shared."
+                    },
+                    "level": {
+                      "type": "integer",
+                      "description": "How loud the music is, from -3 (very quiet) to 2 (much louder). 0 is as it was made."
+                    },
+                    "effects": {
+                      "type": "object",
+                      "description": "The transition sounds: a set, and small changes to it. soft 1 or 2 is softer and -1 louder; dark 1 or 2 darker and -1 brighter; short 1 or 2 shorter and -1 longer.",
+                      "properties": {
+                        "set": {
+                          "type": "string",
+                          "enum": [
+                            "slatebox",
+                            "air",
+                            "paper",
+                            "wood",
+                            "glass",
+                            "tape",
+                            "water",
+                            "piano",
+                            "synth",
+                            "none"
+                          ]
+                        },
+                        "soft": {
+                          "type": "integer",
+                          "minimum": -1,
+                          "maximum": 2
+                        },
+                        "dark": {
+                          "type": "integer",
+                          "minimum": -1,
+                          "maximum": 2
+                        },
+                        "short": {
+                          "type": "integer",
+                          "minimum": -1,
+                          "maximum": 2
+                        }
+                      },
+                      "required": [
+                        "set"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "made": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "wish": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "words": {
+                      "type": "string",
+                      "description": "What plays, in one sentence."
+                    },
+                    "making": {
+                      "type": "boolean",
+                      "description": "Music is being made for this slate now."
+                    },
+                    "canDescribe": {
+                      "type": "boolean",
+                      "description": "Whether music can be made from a description here."
+                    },
+                    "why": {
+                      "type": "string",
+                      "description": "Why it can not, in one sentence."
+                    },
+                    "say": {
+                      "type": "string",
+                      "description": "What was left out of the description, in one sentence."
+                    },
+                    "track": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "For the player: the measured piece.",
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "bpm": {
+                          "type": "number"
+                        },
+                        "pieces": {
+                          "type": "integer"
+                        },
+                        "frames": {
+                          "type": "integer"
+                        },
+                        "loud": {
+                          "type": "number"
+                        },
+                        "seconds": {
+                          "type": "number"
+                        },
+                        "parts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "on"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Read error.code: 400 invalid_request, 401 unauthorized, 403 insufficient_scope or forbidden, 404 not_found, 409 conflict, 429 rate_limited (see Retry-After).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/library/{itemId}/withdraw": {
       "post": {
         "operationId": "withdrawLibraryItem",
@@ -38816,7 +39029,7 @@
                               },
                               "step": {
                                 "type": "integer",
-                                "description": "The step it is about, counted from 1 (0: the whole deck)."
+                                "description": "The step it is about, counted from 1 (0: the whole deck). In ask, steps are counted as the presenter's bar does: one less, and the first is \"the opening\"."
                               },
                               "ask": {
                                 "type": "string"
@@ -39097,7 +39310,7 @@
                               },
                               "step": {
                                 "type": "integer",
-                                "description": "The step it is about, counted from 1 (0: the whole deck)."
+                                "description": "The step it is about, counted from 1 (0: the whole deck). In ask, steps are counted as the presenter's bar does: one less, and the first is \"the opening\"."
                               },
                               "ask": {
                                 "type": "string"
@@ -72674,7 +72887,7 @@
                               },
                               "step": {
                                 "type": "integer",
-                                "description": "The step it is about, counted from 1 (0: the whole deck)."
+                                "description": "The step it is about, counted from 1 (0: the whole deck). In ask, steps are counted as the presenter's bar does: one less, and the first is \"the opening\"."
                               },
                               "ask": {
                                 "type": "string"
@@ -72955,7 +73168,7 @@
                               },
                               "step": {
                                 "type": "integer",
-                                "description": "The step it is about, counted from 1 (0: the whole deck)."
+                                "description": "The step it is about, counted from 1 (0: the whole deck). In ask, steps are counted as the presenter's bar does: one less, and the first is \"the opening\"."
                               },
                               "ask": {
                                 "type": "string"
@@ -73273,7 +73486,7 @@
                               },
                               "step": {
                                 "type": "integer",
-                                "description": "The step it is about, counted from 1 (0: the whole deck)."
+                                "description": "The step it is about, counted from 1 (0: the whole deck). In ask, steps are counted as the presenter's bar does: one less, and the first is \"the opening\"."
                               },
                               "ask": {
                                 "type": "string"
@@ -73592,7 +73805,7 @@
                               },
                               "step": {
                                 "type": "integer",
-                                "description": "The step it is about, counted from 1 (0: the whole deck)."
+                                "description": "The step it is about, counted from 1 (0: the whole deck). In ask, steps are counted as the presenter's bar does: one less, and the first is \"the opening\"."
                               },
                               "ask": {
                                 "type": "string"
@@ -73816,7 +74029,7 @@
                               },
                               "step": {
                                 "type": "integer",
-                                "description": "The step it is about, counted from 1 (0: the whole deck)."
+                                "description": "The step it is about, counted from 1 (0: the whole deck). In ask, steps are counted as the presenter's bar does: one less, and the first is \"the opening\"."
                               },
                               "ask": {
                                 "type": "string"
@@ -74018,7 +74231,7 @@
       "post": {
         "operationId": "presentIn3D",
         "summary": "Present in 3D",
-        "description": "Show steps of your latest presentation of a slate in 3D (lift the boxes off the slide: three-dimensional, with a cinematic camera), or flat again. want \"on\" chooses the steps where depth says something (or, with step, puts that one in 3D); the camera goes from the flat slate into 3D and back, and the presentation opens and ends flat. \"off\" plays it flat (all of it, or one step), \"calm\" fades into 3D and does not travel, \"look\" changes its light. Mostly words, or a board? Then it stays flat, and words says why. Slides downloaded from the server stay flat pictures. Create a presentation first (presentations.create), or say \"present it in 3D\" in its brief.",
+        "description": "Show steps of your latest presentation of a slate in 3D (lift the boxes off the slide: three-dimensional, with a cinematic camera), or flat again. want \"on\" chooses the steps where depth says something (or, with step, puts that one in 3D); the camera goes from the flat slate into 3D and back, and the presentation opens and ends flat. \"off\" plays it flat (all of it, or one step), \"calm\" fades into 3D and does not travel, \"look\" changes its light. \"scene\" sets how a step is seen (set, unset, by): its angle, its light, what is behind it and how the presentation gets there; the presentation glides from one scene into the next. \"copy\" puts a step's scene on others, \"add\" shows a step once more after itself, to be seen another way, \"auto\" forgets what was set by hand. Mostly words, or a board? Then it stays flat, and words says why. Slides downloaded from the server stay flat pictures. Create a presentation first (presentations.create), or say \"present it in 3D\" in its brief.",
         "x-required-scope": "slates:write",
         "x-slatebox": {
           "action": "presentations.setLift",
@@ -74086,14 +74299,260 @@
                       "on",
                       "off",
                       "calm",
-                      "look"
+                      "look",
+                      "scene",
+                      "copy",
+                      "add",
+                      "auto",
+                      "undo"
                     ]
+                  },
+                  "back": {
+                    "type": "array",
+                    "maxItems": 80,
+                    "items": {
+                      "type": "object"
+                    },
+                    "description": "For want \"undo\": the back an earlier call answered. Only what nobody changed since goes back; a scene added and worked on since stays, and words says so."
                   },
                   "step": {
                     "type": "integer",
                     "minimum": 0,
                     "maximum": 199,
                     "description": "One step only (0 is the first, as presentations.get numbers them). Left out: the whole presentation."
+                  },
+                  "set": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "description": "For want \"scene\": how the step is seen. What is left out stays as it is.",
+                    "properties": {
+                      "turn": {
+                        "type": "number",
+                        "minimum": -180,
+                        "maximum": 180,
+                        "description": "Round the slate: 0 from the front, negative from the left, positive from the right, 180 from behind."
+                      },
+                      "tilt": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 88,
+                        "description": "How far the camera leans: 0 from straight above, 88 nearly level."
+                      },
+                      "near": {
+                        "type": "number",
+                        "minimum": 0.5,
+                        "maximum": 2.5,
+                        "description": "1 is the size that fits."
+                      },
+                      "x": {
+                        "type": "number",
+                        "minimum": -1,
+                        "maximum": 1,
+                        "description": "Moved to the right, in halves of the picture."
+                      },
+                      "y": {
+                        "type": "number",
+                        "minimum": -1,
+                        "maximum": 1,
+                        "description": "Moved up."
+                      },
+                      "lens": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "description": "How strong the perspective is."
+                      },
+                      "spread": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1,
+                        "description": "Layers apart."
+                      },
+                      "look": {
+                        "type": "string",
+                        "enum": [
+                          "day",
+                          "dusk",
+                          "night",
+                          "paper",
+                          "drafting"
+                        ]
+                      },
+                      "light": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "from": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 359,
+                            "description": "Where it comes from: 0 the slate's right, 90 its top, 180 its left, 270 its bottom."
+                          },
+                          "high": {
+                            "type": "number",
+                            "minimum": 25,
+                            "maximum": 86,
+                            "description": "How high it stands; low makes long shadows."
+                          },
+                          "strength": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 2,
+                            "description": "1 is the look's own."
+                          },
+                          "warmth": {
+                            "type": "number",
+                            "minimum": -1,
+                            "maximum": 1,
+                            "description": "Cool to warm."
+                          }
+                        }
+                      },
+                      "space": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "description": "What is behind the notes: one of these.",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "enum": [
+                              "stars",
+                              "paper",
+                              "drafting"
+                            ]
+                          },
+                          "color": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          },
+                          "gradient": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "linear",
+                                  "radial"
+                                ]
+                              },
+                              "colors": {
+                                "type": "array",
+                                "minItems": 2,
+                                "maxItems": 3,
+                                "items": {
+                                  "type": "string",
+                                  "pattern": "^#[0-9a-fA-F]{6}$"
+                                }
+                              },
+                              "angle": {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 360
+                              }
+                            },
+                            "required": [
+                              "colors"
+                            ]
+                          }
+                        }
+                      },
+                      "glide": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "description": "How the presentation gets to this step: cut, or a glide of ms milliseconds.",
+                        "properties": {
+                          "cut": {
+                            "type": "boolean"
+                          },
+                          "ms": {
+                            "type": "integer",
+                            "minimum": 300,
+                            "maximum": 6000
+                          },
+                          "feel": {
+                            "type": "string",
+                            "enum": [
+                              "smooth",
+                              "soft",
+                              "swoop"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "unset": {
+                    "type": "array",
+                    "maxItems": 20,
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "turn",
+                        "tilt",
+                        "near",
+                        "x",
+                        "y",
+                        "lens",
+                        "spread",
+                        "look",
+                        "light",
+                        "space",
+                        "glide"
+                      ]
+                    },
+                    "description": "For want \"scene\": what goes back to Slatebox's own choice."
+                  },
+                  "to": {
+                    "type": "array",
+                    "maxItems": 40,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 199
+                    },
+                    "description": "For want \"copy\": the steps that get the scene. Left out: every step in 3D."
+                  },
+                  "only": {
+                    "type": "string",
+                    "enum": [
+                      "angle",
+                      "light",
+                      "space"
+                    ],
+                    "description": "For want \"copy\": only this part of the scene."
+                  },
+                  "by": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "description": "For want \"scene\": so much more than now. turn and tilt in degrees, near times, x and y added.",
+                    "properties": {
+                      "turn": {
+                        "type": "number",
+                        "minimum": -180,
+                        "maximum": 180
+                      },
+                      "tilt": {
+                        "type": "number",
+                        "minimum": -90,
+                        "maximum": 90
+                      },
+                      "near": {
+                        "type": "number",
+                        "minimum": 0.2,
+                        "maximum": 5
+                      },
+                      "x": {
+                        "type": "number",
+                        "minimum": -2,
+                        "maximum": 2
+                      },
+                      "y": {
+                        "type": "number",
+                        "minimum": -2,
+                        "maximum": 2
+                      }
+                    }
                   },
                   "move": {
                     "type": "string",
@@ -74151,10 +74610,17 @@
                     },
                     "words": {
                       "type": "string",
-                      "description": "What was done, or why it stays flat, in one sentence (it counts steps from 1)."
+                      "description": "What was done, or why it stays flat, in one sentence. Steps are counted there as in in3d; 0 is \"the opening\"."
                     },
                     "link": {
                       "type": "string"
+                    },
+                    "back": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      },
+                      "description": "What takes this change back: send it with want \"undo\"."
                     }
                   },
                   "required": [
@@ -74282,6 +74748,11 @@
                     "steps": {
                       "type": "integer",
                       "description": "How many steps the presentation has."
+                    },
+                    "opening": {
+                      "type": "integer",
+                      "minimum": -1,
+                      "description": "The step people see counted as 0: 0, or -1 where that is the whole slate. Say \"step 1\" for the one after it."
                     }
                   },
                   "required": [
@@ -74327,6 +74798,11 @@
                     "steps": {
                       "type": "integer",
                       "description": "How many steps the presentation has."
+                    },
+                    "opening": {
+                      "type": "integer",
+                      "minimum": -1,
+                      "description": "The step people see counted as 0: 0, or -1 where that is the whole slate. Say \"step 1\" for the one after it."
                     }
                   },
                   "required": [
@@ -74420,6 +74896,9 @@
                           "type": "string"
                         },
                         "steps": {
+                          "type": "integer"
+                        },
+                        "opening": {
                           "type": "integer"
                         }
                       }
@@ -75890,7 +76369,7 @@
                               },
                               "step": {
                                 "type": "integer",
-                                "description": "The step it is about, counted from 1 (0: the whole deck)."
+                                "description": "The step it is about, counted from 1 (0: the whole deck). In ask, steps are counted as the presenter's bar does: one less, and the first is \"the opening\"."
                               },
                               "ask": {
                                 "type": "string"
@@ -76114,7 +76593,7 @@
                               },
                               "step": {
                                 "type": "integer",
-                                "description": "The step it is about, counted from 1 (0: the whole deck)."
+                                "description": "The step it is about, counted from 1 (0: the whole deck). In ask, steps are counted as the presenter's bar does: one less, and the first is \"the opening\"."
                               },
                               "ask": {
                                 "type": "string"

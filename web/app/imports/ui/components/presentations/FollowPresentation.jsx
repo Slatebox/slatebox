@@ -98,8 +98,8 @@ export default function FollowPresentation({ slate, deck, step, workshop, sound 
 
   if (failed) return <Typography role="alert" sx={{ p: 3 }}>This slate could not be drawn for the presentation. Leave and follow again.</Typography>
   return <>
-    <BasePresent containerRef={containerRef} stageJSON={stageJSON} viewIndex={step} captions={plainStage(deck)} showControls={false} isEditable sound={hooks} />
-    {talk?.sound.on && <Box data-follow-sound sx={{ position: 'absolute', left: { xs: 8, sm: 12 }, bottom: { xs: 8, sm: 12 }, zIndex: 12, borderRadius: '50%', bgcolor: 'rgba(0,0,0,.42)', color: '#fff' }}><SoundButton talk={talk} /></Box>}
+    <BasePresent containerRef={containerRef} stageJSON={stageJSON} viewIndex={step} captions={plainStage(deck) || null} showControls={false} isEditable sound={hooks} />
+    {talk?.sound.on && <Box data-follow-sound data-over-stage sx={{ position: 'absolute', left: { xs: 8, sm: 12 }, bottom: { xs: 8, sm: 12 }, zIndex: 12, borderRadius: '50%', bgcolor: 'rgba(0,0,0,.42)', color: '#fff' }}><SoundButton talk={talk} /></Box>}
     <MadeWithSlatebox surface="follow" show={madeWith} placement="bottom-right" tone="dark" zIndex={11} />
   </>
 }

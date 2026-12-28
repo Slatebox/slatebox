@@ -11,6 +11,9 @@
 //                                              on the slate before it is paid: nobody pays for a piece that got lost.
 //                                              once: the name of the request; sent again, it gets the piece that was made for it
 //   part(slate, id, index)                     one part of its sound, for the player
+//   readItem(sound, by), itemPart(sound, by, id, index)   the same two for a presentation of Slatebox's own library, which nobody's slate
+//                                              holds: `sound` is what the library says it plays (library/gallery-sounds.mjs)
+//   keep(slate, by, sound)                     a copy of one of those begins with what it plays there
 //   removeSlates(ids), removeAccount(userId)   deletes
 //
 // Who may have one made and who may hear it is asked of gate.mjs, here, on every call: no caller can forget to.
@@ -24,6 +27,7 @@
 // not, or for somebody who may not hear them, the score of ours that stands in for the piece plays, and nothing is said.
 // Pure apart from what it is given: collections, clock, ids, fetch, the meter.
 import { aimOf, cleanListed, FIRST_PIECE, MADE_WITH, pickSound, PIECES, rowOfPieces, standIn, subjectOf, tempoOf } from '../../imports/api/common/bank-pieces.mjs'
+import { asSlateSound } from '../../imports/api/common/item-sound.mjs'
 import { cleanSlateSound, soundWords } from '../../imports/api/common/slate-sound.mjs'
 import { cleanSoundSet } from '../../imports/api/common/sound-bank.mjs'
 import { MOST_WISH, musicOrder, musicPlan, readWish, VIBES } from '../../imports/api/common/music-wish.mjs'
@@ -67,7 +71,7 @@ const day = (at) => at.toISOString().slice(0, 10)
 const UNTOUCHED = () => ({ on: false, music: 'own', level: 0, effects: cleanSoundSet(null), made: null, rev: 0 })
 const bytesOf = (data) => new Uint8Array(data?._bsontype === 'Binary' ? data.buffer : data)
 
-export function createSlateSound({ sounds, tracks, parts, uses, newId, now = () => new Date(), provider = () => null, factsOf, meter = null, fetch = globalThis.fetch, rest = () => new Promise((done) => { setImmediate(done) }), limits = PER_DAY, log = null }) {
+export function createSlateSound({ sounds, tracks, parts, uses, newId, now = () => new Date(), provider = () => null, factsOf, personFacts = async () => ({ unknown: true }), meter = null, fetch = globalThis.fetch, rest = () => new Promise((done) => { setImmediate(done) }), limits = PER_DAY, log = null }) {
   const OURS = PIECES.filter(({ by }) => by === 'ours')
   /** What a row of the bank is, by its own description; a row that carries none, by the app's list. */
   const listedOf = (one) => (one ? cleanListed(one.piece ?? { id: String(one._id).slice(bankId('').length) }) : null)
@@ -83,9 +87,13 @@ export function createSlateSound({ sounds, tracks, parts, uses, newId, now = () 
   async function read(slate, user) {
     const row = await rowOf(slate), kept = cleanSlateSound(row), about = await facts(slate, user), hears = mayHear({ user, facts: about })
     const refusal = makeRefusal({ provider: provider(), user, facts: about })
+    return { ...(await heard(kept, hears, slate._id)), making: Boolean(row?.making && row.making.until > now()), canDescribe: !refusal, ...(refusal ? { why: refusal.message } : {}) }
+  }
+  /** What of a sound somebody hears, and what the player needs for it. Whoever may not hear a piece is told the score that plays, and no more. */
+  async function heard(kept, hears, slateId) {
     let track = null
     if (kept.music === 'made' && hears) {
-      const made = await tracks.findOne({ _id: kept.made.id, slateId: slate._id })
+      const made = await tracks.findOne({ _id: kept.made.id, slateId })
       if (made) track = { id: made._id, ...made.track, parts: made.track.parts, pieces: made.pieces }
     }
     let listed = null
@@ -95,9 +103,25 @@ export function createSlateSound({ sounds, tracks, parts, uses, newId, now = () 
       if (one && hears) track = { id: one._id, ...one.track, parts: one.track.parts, pieces: one.pieces }
     }
     const own = !track && (kept.music === 'made' || kept.music === 'bank')
-    const sound = { ...kept, ...(own ? { music: 'own' } : {}), made: hears ? kept.made : null, ...(own && kept.music === 'bank' ? { piece: listed?.instead ?? standIn(kept.piece) } : {}) }
+    const sound = { ...kept, ...(own ? { music: 'own' } : {}), made: hears ? kept.made : null, ...(own && kept.music === 'bank' ? { piece: kept.own ?? listed?.instead ?? standIn(kept.piece), own: undefined } : {}) }
+    if (!sound.own) delete sound.own
     const plays = track && kept.music === 'bank' ? listed : sound.music === 'own' ? OURS.find(({ id }) => id === (sound.piece ?? FIRST_PIECE)) : null
-    return { ...sound, ...(track && kept.music === 'bank' ? { by: MADE_WITH } : {}), ...(plays ? { name: plays.name, about: plays.about } : {}), words: soundWords(sound, track ? listed?.name : null), track, making: Boolean(row?.making && row.making.until > now()), canDescribe: !refusal, ...(refusal ? { why: refusal.message } : {}) }
+    return { ...sound, ...(track && kept.music === 'bank' ? { by: MADE_WITH } : {}), ...(plays ? { name: plays.name, about: plays.about } : {}), words: soundWords(sound, track ? listed?.name : null), track }
+  }
+
+  // ── Slatebox's own library ──
+  // Nobody owns the slate, so only the person decides: signed in, no guest, no student, and in no team that has classes.
+  const hearsItem = async (user) => { let about; try { about = await personFacts(user) } catch { about = { unknown: true } } return mayHear({ user, facts: about }) }
+  const readItem = async (sound, user) => { const kept = cleanSlateSound(asSlateSound(sound)); return { ...(await heard(kept, kept.music === 'bank' && (await hearsItem(user)), null)), making: false, canDescribe: false } }
+  async function itemPart(sound, user, id, index) {
+    const kept = cleanSlateSound(asSlateSound(sound)), found = kept.music === 'bank' && bankId(kept.piece) === id && (await hearsItem(user)) ? await parts.findOne({ _id: `${id}:${index}`, bank: true }) : null
+    if (!found) refuse(404, 'not_found', 'This music is not here.')
+    return bytesOf(found.data)
+  }
+  /** Only on a slate that has no sound of its own yet. Who hears what of it is asked again whenever it is read. */
+  async function keep(slate, user, sound) {
+    const kept = asSlateSound(sound)
+    if (kept) await sounds.updateOne({ _id: slate._id }, { $setOnInsert: { ...UNTOUCHED(), ...cleanSlateSound(kept), updatedAt: now(), updatedBy: user?._id ?? null } }, { upsert: true })
   }
 
   /** What was heard on this person's other slates, oldest first. */
@@ -149,13 +173,13 @@ export function createSlateSound({ sounds, tracks, parts, uses, newId, now = () 
     const asked = piece ?? (about ? 'fits' : music === 'bank' ? (was.music === 'bank' ? null : was.piece && !OURS.some(({ id }) => id === was.piece) ? was.piece : 'fits') : null)
     const bank = asked ? await fromBank(slate, user, asked, row, was, chosen, about) : null
     const next = cleanSlateSound({
-      ...was, ...(typeof on === 'boolean' ? { on } : bank ? { on: true } : {}), ...(music ? { music } : {}), ...(typeof level === 'number' ? { level } : {}),
+      ...was, ...(bank || music ? { own: null } : {}), ...(typeof on === 'boolean' ? { on } : bank ? { on: true } : {}), ...(music ? { music } : {}), ...(typeof level === 'number' ? { level } : {}),
       // our own music, asked for by no name, is the first of it
       ...(bank ? { music: bank.music, piece: bank.piece } : music === 'own' ? { piece: null } : {}), ...(chosen ? { effects: chosen } : bank?.effects ? { effects: bank.effects } : {}),
     })
     if (music === 'made' && next.music !== 'made') refuse(409, 'no_music', 'No music was made for this slate yet. Describe what you would like.')
     if (!row) await sounds.updateOne({ _id: slate._id }, { $setOnInsert: UNTOUCHED() }, { upsert: true })
-    return sounds.findOneAndUpdate({ _id: slate._id, ...(last ? {} : { rev: row ? row.rev ?? null : 0 }) }, { $set: { on: next.on, music: next.music, piece: next.piece ?? null, ...(bank ? { had: bank.had, aim: bank.aim } : {}), ...(chosen ? { setBy: 'person' } : bank?.effects ? { setBy: 'pick' } : {}), level: next.level, effects: next.effects, made: next.made, updatedAt: now(), updatedBy: user?._id ?? null }, $inc: { rev: 1, ...(on === false ? { offs: 1 } : {}) } }, { returnDocument: 'after' })
+    return sounds.findOneAndUpdate({ _id: slate._id, ...(last ? {} : { rev: row ? row.rev ?? null : 0 }) }, { $set: { on: next.on, music: next.music, piece: next.piece ?? null, own: next.own ?? null, ...(bank ? { had: bank.had, aim: bank.aim } : {}), ...(chosen ? { setBy: 'person' } : bank?.effects ? { setBy: 'pick' } : {}), level: next.level, effects: next.effects, made: next.made, updatedAt: now(), updatedBy: user?._id ?? null }, $inc: { rev: 1, ...(on === false ? { offs: 1 } : {}) } }, { returnDocument: 'after' })
   }
 
   // ── to choose from ──
@@ -364,7 +388,7 @@ export function createSlateSound({ sounds, tracks, parts, uses, newId, now = () 
   }
 
   return {
-    read, set, make, part, choices, sample, reuse,
+    read, set, make, part, choices, sample, reuse, readItem, itemPart, keep,
     async removeSlates(ids) { const own = { slateId: { $in: ids } }; await parts.deleteMany(own); await tracks.deleteMany(own); await sounds.deleteMany({ _id: { $in: ids } }) },
     /** Their music goes with the account; a slate of somebody else's that had it plays our own again. */
     async removeAccount(userId) {

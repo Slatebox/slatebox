@@ -38,6 +38,9 @@
 import { Buffer } from 'node:buffer'
 import { createHash } from 'node:crypto'
 import { unsafeKeyPath } from '../common/document-keys.mjs'
+import { withTimetable } from '../../imports/api/common/presentation-timetable.mjs'
+import { PUBLISHED_AS } from '../../imports/api/common/presentation-private.mjs'
+import { markBrought } from '../methods/published-deck.mjs'
 import { ArchiveError } from './archive.mjs'
 import { confirmedQuery, isOwnAccount } from './invite.mjs'
 import { turnedOffIn } from '../teams/memberships.mjs'
@@ -130,6 +133,8 @@ const originOf = (address) => {
 const SLATE_ADDRESS = /^(https?:\/\/[^/?#]+)?\/(canvas|present|embed)\/([A-Za-z0-9_-]{1,80})(?=$|[/?#.,;:!*\]}|])/i
 // The key in a link from the Share window (Random.id(8): letters and digits, never like a slate's own ten of 0-9 and a-f).
 const SHARING_KEY = /^[2-9A-HJ-NP-TWXYZa-km-z]{8}$/
+// A presentation published and changed since, too large for one line of a file, came as two (export-core.mjs presentationsOf).
+const cameAsTwo = (name) => `What was changed since in a published presentation is a presentation of its own here, which visitors don't see: "${name}".`
 const NO_SOURCE = "The file doesn't say which server it came from, so links between its slates keep their old addresses."
 
 // How long to wait before a file is tried again when the server was too busy to read it.
@@ -594,9 +599,14 @@ export function createTeamImporter({
         const reason = checkDoc('presentations', d)
         if (reason) return skip('presentations', d?._id, reason, d)
         if (!shareCame(d.slateShareId)) return skip('presentations', d._id, 'slate_missing', d)
-        const deck = await readable(reading((read) => plainDeckInTurns(rewrite({ ...d }), read)))
+        const { [PUBLISHED_AS]: mark, ...own } = d
+        const asDeck = async (one) => { const deck = await readable(reading((read) => plainDeckInTurns(rewrite({ ...one }), read))); return deck && withTimetable(listedFields('presentations', owned(deck), left.add)) }
+        const deck = await asDeck(own)
         if (!deck) return skip('presentations', d._id, 'drawing_unreadable', d)
-        const { publishedAt, ...row } = listedFields('presentations', owned(deck), left.add)
+        const { publishedAt, ...row } = deck
+        // What its visitors play, where it was changed since it was published: read as the presentation itself is. A file from before
+        // that was kept says nothing of it.
+        const kept = d.isPublished === true && isPlain(mark) && Array.isArray(mark.kept?.viewpoints) ? await asDeck(mark.kept) : null
         const published = toDate(publishedAt, null)
         await db.presentations.insertOne({
           ...row,
@@ -610,11 +620,13 @@ export function createTeamImporter({
           ...(d.publishedFor === d.slateShareId && { publishedFor: shareIds.get(d.slateShareId) }),
           // when it was published decides which deck the link plays: never later than now, so the next one published here is it
           ...(published && { publishedAt: new Date(Math.min(published.valueOf(), now())) }),
+          ...(d.isPublished === true && isPlain(mark) && { [PUBLISHED_AS]: markBrought({ words: mark.words, kept: kept?.viewpoints ? kept : null }) }),
           importedVisibility: { isPublic: d.isPublic === true, isPublished: d.isPublished === true },
           teamImportId: importId,
         })
         decks.add(shareIds.get(d.slateShareId))
         count('presentations')
+        if (typeof d.changesOf === 'string' && d.isPublished !== true) report.warnings = [...new Set([...(report.warnings || []), cameAsTwo(nameIn('presentations', row))])].slice(0, 50)
       },
       async presentationChats(d) {
         const reason = checkDoc('presentationChats', d)

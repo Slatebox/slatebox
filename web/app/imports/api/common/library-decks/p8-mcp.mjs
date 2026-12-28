@@ -13,6 +13,7 @@
 // only (roles, features, statelessness, consent rules), in our own words. No MCP logo or diagram is used; the board,
 // tiles and message snippets are ours.
 import { icon, line, note } from './kit.mjs'
+import { board, told } from './told.mjs'
 
 const NAVY = '#0a1630'
 const PANEL = '#11224a'
@@ -204,7 +205,34 @@ const SAFE_IDS = ['safe', 'safe-kicker', 'safe-head', 'safe-1-icon', 'safe-1', '
 const WIRE_IDS = ['wire-kicker', 'wire-head', 'wire-says', ...['local', 'remote'].flatMap((k) => [`wire-${k}`, `wire-${k}-icon`, `wire-${k}-name`, `wire-${k}-says`])]
 const chips = (ks) => ks.flatMap((k) => [...flowIds(k), `flow-${k + 1}-chip`])
 
+// As a presentation (told.mjs): two ends and one wire. Every step of the call has the app on one side, the server on the other, and the
+// message between them on its way; the wire stops where the person is asked.
+function telling() {
+  const b = board({ paper: NAVY, ink: PAPER, muted: MUTED, display: DISPLAY, displayWeight: 700, body: BODY, mono: MONO }).at(0, 5200)
+  const box = (words, key, color, lit, size = 270) => b.over([b.shape('roundedrectangle', size, size, { fill: lit ? color : DEEP, style: { borderColor: color, borderWidth: 8 } }), { ...b.icon(key, size * 0.42, lit ? NAVY : color), x: size * 0.29, y: size * 0.16 }, { ...b.t(words, 50, { w: size, face: DISPLAY, weight: 700, color: lit ? NAVY : PAPER, on: lit ? color : DEEP, ax: 'middle' }), x: -12, y: size * 0.68 }], { w: size, h: size })
+  // the app and the server with the wire; to: 1 the message goes to the server, -1 back, 0 it stays with the app
+  const wire = (to, color = CYAN) => b.over([
+    { ...b.shape('rectangle', 460, 16, { fill: to ? color : GRID }), x: 270, y: 127 }, box('App', 'browser', AMBER, to >= 0), { ...box('Server', 'server', CYAN, to !== 0), x: 730 },
+    ...(to ? [{ ...b.shape({ name: 'head', d: to > 0 ? 'M0 0L110 60L0 120Z' : 'M110 0L0 60L110 120Z' }, 110, 120, { fill: color }), x: 445, y: 75 }] : []),
+  ], { w: 1000, h: 270 })
+  b.place('cover', { l: [b.small('Model Context Protocol, explained', { color: CYAN }), b.t('One port. Every tool.', 210)], r: [b.over([b.shape('roundedrectangle', 1000, 440, { fill: DEEP, style: { borderColor: CYAN, borderWidth: 16 } }), { ...b.shape('roundedrectangle', 700, 110, { fill: CYAN }), x: 150, y: 165 }], { w: 1000, h: 440 })], steps: [{ id: 'port', move: 'zoom', reason: 'context', kicker: 'One port', say: 'The MCP docs compare it to a USB-C port: build a tool once, and every MCP host can plug it in.' }] })
+  b.place('cast-now', { side: 'r', l: [b.t('Your app talks to any server the same way', 140)], r: [b.row([box('App', 'browser', AMBER, true, 340), b.over(SERVERS.map((s, k) => ({ ...b.row([b.shape('rectangle', 160, 12, { fill: CYAN }), b.icon(s.icon, 120, CYAN), b.t(['Files', 'Tickets', 'Slates'][k], 72, { w: 300, face: DISPLAY, weight: 700 })], { gap: 36 }), y: k * 210 })), { w: 640, h: 560 })], { gap: 20 })], steps: [{ id: 'cast', move: 'pan', reason: 'context', kicker: 'The cast', say: 'The app the person uses is the host. It holds one client for each server: your files, your tickets, Slatebox itself.' }] })
+  const chooser = { tools: 'The model picks', resources: 'The app picks', prompts: 'You pick' }, gives = { tools: 'Things to do', resources: 'Things to read', prompts: 'Ready-made asks' }
+  PRIMITIVES.forEach((p, k) => b.place(`offer-${p.key}`, { side: k % 2 ? 'r' : 'l', l: [b.icon(p.icon, 480, k ? CYAN : AMBER)], r: [b.t(p.name, 210, { color: k ? CYAN : AMBER }), b.t(gives[p.key], 90), b.t(chooser[p.key], 90, { color: MUTED })], gap: 220, steps: [{ id: p.key, move: k ? 'pan' : 'push', reason: 'compare', roll: k === 1 ? -3 : 0, kicker: p.name, say: p.what }] }))
+  const TO = [1, -1, 0, 0, 1, -1], SHORT = ['What can you do?', 'Here are my tools', 'The model picks one', 'You say yes, or no', 'Do it', 'Done, here it is']
+  FLOW.forEach((f, k) => b.place(`call-${f.n}`, {
+    side: k % 2 ? 'r' : 'l', l: [b.t(f.n, 340, { w: 300, color: k === 3 ? AMBER : CYAN, gap: 0 }), b.t(SHORT[k], 150)], r: [k === 3 ? b.card([b.t('Run search_tickets?', 72, { w: 870, face: DISPLAY, weight: 700, on: PANEL }), b.row([b.shape('roundedrectangle', 420, 150, { fill: AMBER, words: 'Allow', style: { foregroundColor: NAVY, fontFamily: DISPLAY, fontWeight: 700, fontSize: 64 } }), b.shape('roundedrectangle', 420, 150, { fill: DEEP, words: 'No', style: { foregroundColor: PAPER, borderColor: MUTED, borderWidth: 4, fontFamily: DISPLAY, fontWeight: 700, fontSize: 64 } })], { gap: 40 })], { fill: PANEL, line: AMBER, border: 8 }) : wire(TO[k], TO[k] < 0 ? AMBER : CYAN), ...(k === 3 ? [] : [b.t(f.code, 56, { face: MONO, color: MUTED })])],
+    steps: [{ id: `call-${f.n}`, move: k === 0 ? 'pull' : k === 3 ? 'push' : 'pan', reason: 'follow', roll: k === 3 ? 2 : 0, kicker: `${f.n}. ${f.name}`, say: f.says }],
+  }))
+  b.place('claim', { l: [b.icon('shield', 460, AMBER)], r: [b.t('The person stays in charge', 170), b.t('A tool’s description is a claim, not a promise.', 72, { color: MUTED })], gap: 200, steps: [{ id: 'consent', move: 'zoom', reason: 'detail', kicker: 'Consent', say: 'Tools can run code, so the host asks first, shows what a tool does, and does not take a description on trust.' }] })
+  b.place('places', { side: 'r', l: [b.t('Same messages, near or far', 170)], r: [b.card([b.t('On your machine', 84, { w: 870, face: DISPLAY, weight: 700, on: PANEL }), b.t('stdio', 60, { w: 870, face: MONO, color: AMBER, on: PANEL, gap: 0 })], { fill: PANEL, line: AMBER, border: 8 }), b.card([b.t('At a web address', 84, { w: 870, face: DISPLAY, weight: 700, on: PANEL }), b.t('HTTP', 60, { w: 870, face: MONO, color: CYAN, on: PANEL, gap: 0 })], { fill: PANEL, line: CYAN, border: 8 })], steps: [{ id: 'wires', move: 'pan', reason: 'compare', kicker: 'Local or remote', say: 'A server runs on your machine over stdio, or at a web address over HTTP. The messages are the same.' }] })
+  b.place('try', { l: [b.small('Slatebox tip', { color: CYAN }), b.t('Plug in Slatebox, and your agent draws', 160)], r: [b.icon('grid', 560, AMBER)], gap: 200, steps: [{ id: 'tip', move: 'pan', reason: 'connect', kicker: 'Slatebox tip', say: 'Connect Slatebox’s MCP server, and your agent can draw this flow on a slate your team edits together.' }] })
+  b.close('license', 'What would you plug in first?', 'Adapted from the Model Context Protocol documentation, CC BY 4.0. Checked against the specification of 2026-07-28.', { id: 'citation', move: 'pull' })
+  return [b, ['port', 'cast', ...PRIMITIVES.map((p) => p.key), ...FLOW.map((f) => `call-${f.n}`), 'consent', 'wires', 'tip', 'citation']]
+}
+
 export const P8_MCP = Object.freeze({
+  build: told(() => P8_MCP, telling),
   slug: 'mcp-in-10-minutes',
   title: 'MCP in 10 minutes: how agents use tools',
   summary: 'The Model Context Protocol on a blueprint: the host, clients and servers, what a server offers, one tool call start to finish, and the consent rules.',

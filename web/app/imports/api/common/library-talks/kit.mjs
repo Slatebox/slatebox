@@ -12,13 +12,14 @@
 //     w.step(id, { ... })                  a step and its words
 //   look: fill, t (how tall it stands), b (how high it starts), kind ('solid' | 'cut' | 'flat'), form ('ball glossy'), size, weight, color, ...
 //   step: see (the notes it is laid out around; left out, all it does not hide), side ('l', 'r', 't', 'b': where the words
-//         stand), along ('start', 'middle', 'end'), cover (over 1: the drawing runs off the screen), out (further from the drawing, past the words of another step), say { kicker, words,
-//         note, size (a share of the screen's height), color }, lift (3D: presentation-lift.mjs), hold (the notes the 3D
-//         camera keeps in view), lit, only (notes shown on this step and the others that name them), hide, alone (hides everything else), dim, ms
+//         stand), aside ([x, y]: a step in 3D, whose camera finds the drawing by itself: its words this much further on the slate, clear of another step's), along ('start', 'middle', 'end'), cover (over 1: the drawing runs off the screen), out (further from the drawing, past the words of another step), say { kicker, words,
+//         note, size (a share of the screen's height), wide (the same, how much room they take at least: two steps with the same room have the same camera), color }, lift (3D: presentation-lift.mjs), hold (the notes the 3D
+//         camera keeps in view), lit, only (notes shown on this step and the others that name them), hide, alone (hides everything else), dim, ms (all its time on the screen, its move included)
 //         broad (how far the drawing runs off a phone's screen, 1.2 when not said), tall ('b': under the drawing on a phone, where words go over it), with (notes that go with the words there)
 //   Names ending in * mean every note that starts so.
 import { cleanLift } from '../presentation-lift.mjs'
 import { plansOf } from '../library-decks/kit.mjs'
+import { timed } from '../library-decks/reading.mjs'
 import { pathBox, r1 } from './shapes.mjs'
 import { lineWidth } from './type.mjs'
 
@@ -47,7 +48,12 @@ export function talk({ name, title, summary, ground, ink = '#111111', font = 'In
     path(id, d, look = {}) { const [a, b, c, e] = pathBox(d); return add(id, { name: String(look.as ?? 'outline').slice(0, 40), d }, [a, b, c - a, e - b], look) },
     strip(id, d, { fill, ...look }) { const [a, b, c, e] = pathBox(d).map(r1); return add(id, 'rectangle', [a, b, c - a, e - b], { ...look, art: { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${a} ${b} ${r1(c - a)} ${r1(e - b)}"><path d="${d}" fill="${fill}"/></svg>`, fit: 'meet' } }) },
     shape: (id, shape, x, y, width, height, look) => add(id, shape, [x, y, width, height], look),
-    text: (id, x, y, width, height, text, look = {}) => add(id, 'rectangle', [x, y, width, height], { kind: 'flat', ...look, text }),
+    // The canvas draws words smaller until they fit their note: 1.6 times the size a line, and 7 more. A lower note is made as tall as
+    // that, around the same middle: its words are then as big flat as they are in 3D.
+    text(id, x, y, width, height, text, look = {}) {
+      const more = look.tall ? 0 : Math.max(0, Math.ceil(text.split('\n').length * (look.size ?? 22) * 1.6 + 7) - height)
+      return add(id, 'rectangle', [x, look.ay === 'top' ? y : y - more / 2, width, height + more], { kind: 'flat', ...look, text })
+    },
     art: (id, x, y, width, height, ...rest) => { const [svg, look = {}] = Array.isArray(rest[0]) ? [rest[1], { ...rest[2], box: rest[0].slice(2) }] : rest; return add(id, 'rectangle', [x, y, width, height], { ...look, art: { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${(look.box || [width, height]).join(' ')}">${svg}</svg>`, fit: 'meet' } }) },
     // a drawn note once more: at another place, standing at another height
     again(from, id, dx, dy, base, form = null) {
@@ -59,13 +65,15 @@ export function talk({ name, title, summary, ground, ink = '#111111', font = 'In
     link(from, to, { color = ink, width = 4, curve = 'straight', arrow = true } = {}) { ops.push({ kind: 'connect_nodes', from: { ids: [from] }, to: { ids: [to] }, style: { lineType: curve, lineColor: color, lineWidth: width, showChildArrow: arrow, showParentArrow: false } }) },
     step(id, step) {
       const { say } = step, own = []
-      const see = step.see ? around(ids.filter((one) => matches(step.see, one)).map((one) => boxes.get(one))) : around([...boxes.keys()].filter((one) => !words.has(one) && !matches(step.hide || [], one)).map((one) => boxes.get(one)))
+      const [dx, dy] = step.aside || [0, 0], all = step.see ? around(ids.filter((one) => matches(step.see, one)).map((one) => boxes.get(one))) : around([...boxes.keys()].filter((one) => !words.has(one) && !matches(step.hide || [], one)).map((one) => boxes.get(one))), see = { ...all, x: all.x + dx, y: all.y + dy }
+      const tallAll = step.phoneSee ? around(ids.filter((one) => matches(step.phoneSee, one)).map((one) => boxes.get(one))) : all
+      const held = step.hold ? around(ids.filter((one) => matches(step.hold, one)).map((one) => boxes.get(one))) : all
       const lines = [
-        say.kicker && { part: 'kicker', text: say.kicker, share: SMALL, tall: 1.35, after: 0.5, look: { weight: 700, color: say.kickerColor ?? kickerColor, role: 'kicker' } },
-        { part: 'words', text: say.words, share: say.size ?? 0.115, tall: TALL, after: 0.3, look: { weight: titleWeight, face: titleFont, tall: TALL, role: 'title' } },
-        say.note && { part: 'note', text: say.note, share: SMALL * 0.88, tall: 1.35, after: 0, look: { role: 'body', tall: 1.3 } },
+        say.kicker && { part: 'kicker', text: say.kicker, share: say.kickerSize ?? SMALL, tall: 1.35, after: 0.5, look: { weight: 700, color: say.kickerColor ?? kickerColor, role: 'kicker' } },
+        { part: 'words', wide: say.wide, text: say.words, share: say.size ?? 0.115, tall: TALL, after: 0.3, look: { weight: titleWeight, face: titleFont, tall: TALL, role: 'title' } },
+        say.note && { part: 'note', text: say.note, share: say.noteSize ?? SMALL * 0.88, tall: 1.35, after: 0, look: { role: 'body', tall: 1.3 } },
       ].filter(Boolean)
-      const { frame, phone, at: [x, y], unit } = laidOut(lines.map((line) => ({ ...line, face: line.look.face || font, weight: WEIGHT[line.look.weight ?? 400] ?? line.look.weight ?? 400 })), see, step, ids.filter((one) => matches(step.with || [], one)).map((one) => boxes.get(one)))
+      const { frame, phone, at: [x, y], unit } = laidOut(lines.map((line) => ({ ...line, face: line.look.face || font, weight: WEIGHT[line.look.weight ?? 400] ?? line.look.weight ?? 400 })), see, { ...step, all: tallAll, held }, ids.filter((one) => matches(step.with || [], one)).map((one) => boxes.get(one)))
       let top = y
       for (const { part, text, share, tall, after, look } of lines) {
         const size = Math.round(share * unit * 10) / 10, rows = text.split('\n')
@@ -98,9 +106,9 @@ const PHONE = { high: 640 / 390, type: 32 / 390, side: 0.07, top: 0.02, cover: 1
  * drawing run off the screen on the side away from the words.
  * → { frame, phone, at: [x, y] of the words, unit: a screen's height in slate units }
  */
-function laidOut(lines, see, { side = 't', along = side === 't' || side === 'b' ? 'start' : 'middle', cover = 1, out = 0, lift = null, tall, broad }, mates = []) {
+function laidOut(lines, see, { side = 't', along = side === 't' || side === 'b' ? 'start' : 'middle', cover = 1, out = 0, lift = null, tall, broad, all = see, held = see }, mates = []) {
   const block = {
-    w: Math.max(...lines.flatMap(({ text, share, face, weight }) => text.split('\n').map((row) => lineWidth(row, face, weight, share)))),
+    w: Math.max(...lines.flatMap(({ text, share, face, weight, wide = 0 }) => [wide, ...text.split('\n').map((row) => lineWidth(row, face, weight, share))])),
     h: lines.reduce((sum, { text, share, tall, after }, i) => sum + text.split('\n').length * share * tall + (i < lines.length - 1 ? share * after : 0), 0),
   }
   const place = (from, to, size) => (along === 'start' ? from : along === 'end' ? to - size : (from + to - size) / 2)
@@ -119,18 +127,22 @@ function laidOut(lines, see, { side = 't', along = side === 't' || side === 'b' 
   const sx = sw > free + 1e-9 ? (side === 'r' ? room.right - sw : side === 'l' ? room.left : (room.left + room.right - sw) / 2) : (room.left + room.right - sw) / 2
   const sy = sh > high + 1e-9 ? (side === 'b' ? room.bottom - sh : side === 't' ? room.top : (room.top + room.bottom - sh) / 2) : (room.top + room.bottom - sh) / 2
   const unit = 1 / scale, frame = [see.x - sx * unit, see.y - sy * unit, WIDE * unit, unit], words = { x: frame[0] + at.x * unit, y: frame[1] + at.y * unit, width: block.w * unit, height: block.h * unit }
-  const wide = Math.max(...lines.map(({ part, text, share, face, weight }) => noteWidth(part, text.split('\n'), face, weight, share * unit))), group = around([{ ...words, width: wide }, ...mates]), phone = onPhone(group, see, lines.find(({ part }) => part === 'words').share * unit, { lift, tall, cover, broad })
+  const wide = Math.max(...lines.map(({ part, text, share, face, weight }) => noteWidth(part, text.split('\n'), face, weight, share * unit))), group = around([{ ...words, width: wide }, ...mates]), phone = onPhone(group, all, lines.find(({ part }) => part === 'words').share * unit, { lift, tall, cover, broad, held })
   phone.at = [phone.at[0] + words.x - group.x, phone.at[1] + words.y - group.y]
   return { frame, phone, at: [words.x, words.y], unit }
 }
 
 /**
- * The same step held upright. In 3D: the words across the screen, and the camera finds the drawing under them. Flat: the
+ * The same step held upright. In 3D: the words across the screen, and the camera finds the drawing under them; they stand
+ * over the drawing's edge, above what the step holds, so that it is still a picture where 3D cannot play. Flat: the
  * words go over the drawing (`tall`: 't', or 'b' under it), which has the screen's width, or a little more where it may run off; `at` is where they stand then.
  */
-function onPhone(words, see, type, { lift = null, tall = 't', cover = 1, broad = PHONE.cover }) {
+function onPhone(words, see, type, { lift = null, tall = 't', cover = 1, broad = PHONE.cover, held = see }) {
   const least = words.width / (1 - 2 * PHONE.side)
-  if (lift) return { box: [words.x - least * PHONE.side, words.y - least * PHONE.high * PHONE.top, least, least * PHONE.high], at: [words.x, words.y] }
+  if (lift) {
+    const mid = held.x + held.width / 2 - least / 2, x = least < see.width ? Math.min(Math.max(mid, see.x), see.x + see.width - least) : see.x + see.width / 2 - least / 2, y = see.y - words.height - least * 0.09
+    return { box: [x, y - least * PHONE.high * PHONE.top, least, least * PHONE.high], at: [x + least * PHONE.side, y] }
+  }
   const width = Math.max(least, Math.min(see.width / (1 - PHONE.side) / Math.min(broad, Math.max(1, cover)), type / PHONE.type)), height = width * PHONE.high, gap = width * 0.09
   const start = height * PHONE.top + Math.max(0, height * (1 - PHONE.top) - words.height - gap - see.height) * 0.4
   const x = see.x + see.width / 2 - width / 2, y = tall === 'b' ? see.y - start : see.y - gap - words.height - start
@@ -145,15 +157,20 @@ const placeOf = (w, step) => {
   return Object.fromEntries([...step.own, ...w.ids.filter((id) => matches(step.with || [], id))].map((id) => { const b = w.boxes.get(id); return [id, { x: r1(b.x - first.x + step.phone.at[0]), y: r1(b.y - first.y + step.phone.at[1]) }] }))
 }
 
+/** What the player adds to a step in 3D, for its rise: BasePresent.jsx, LIFT_REST_MS + LIFT_MS. */
+const RISE_MS = 1700
+/** `ms` is all the time a step has on the screen, at least: one with many words has the time they need (timed). Where 3D cannot play the same step is flat and has only what is written, so never less than a short look. */
+const played = ({ ms = 5000, lift }) => (lift ? Math.max(1500, ms - RISE_MS) : ms)
+
 /** The deck of a talk: version 5, one step for each of its own. */
 export function talkDeck(w) {
   const pick = (list) => w.ids.filter((id) => matches(list, id))
   const spoken = w.steps.flatMap((step) => step.own)
   // a note that some steps name in `only` is on the slate for them alone
-  const kept = new Map()
+  const kept = new Map(), texts = new Map(w.ops.flatMap((op) => (op.kind === 'add_nodes' ? op.ids.map((id) => [id, op.text ?? '']) : [])))
   for (const step of w.steps) for (const id of pick(step.only || [])) kept.set(id, [...(kept.get(id) || []), step.id])
   return {
-    version: 5, style: null, decor: [], steps: w.steps.map((step) => {
+    version: 5, style: null, decor: [], steps: timed(w.steps.map((step) => {
       const hide = w.ids.filter((id) => (spoken.includes(id) && !step.own.includes(id)) || (kept.has(id) && !kept.get(id).includes(step.id)) || (step.alone && !step.own.includes(id) && !matches(step.alone, id)) || matches(step.hide || [], id))
       const seen = w.ids.filter((id) => !hide.includes(id))
       const lit = step.lit ? [...new Set([...pick(step.lit), ...step.own])].filter((id) => seen.includes(id)) : 'all'
@@ -161,11 +178,11 @@ export function talkDeck(w) {
       const lift = step.lift ? cleanLift(step.lift) : null
       if (step.hold && !hold.length) throw new Error(`${w.name} ${step.id}: nothing to hold`)
       return {
-        id: step.id, layout: step.layout || 'group', box: boxOf(step.frame), lit, own: [...step.own], hide, camera: { fill: 1, roll: step.roll || 0 }, reveal: 'fade', duration: step.ms || 5000,
+        id: step.id, layout: step.layout || 'group', box: boxOf(step.frame), lit, own: [...step.own], hide, camera: { fill: 1, roll: step.roll || 0 }, reveal: 'fade', duration: played(step),
         kicker: step.say?.kicker || '', narrative: step.tell || (step.say?.words || '').replace(/\n/g, ' '), nodeIds: hold,
         ...(step.dim !== undefined && { dim: step.dim }), ...(lift && { lift }), ...(step.phone && { phone: { box: boxOf(step.phone.box), fill: 1, place: placeOf(w, step) } }),
       }
-    }),
+    }), texts),
   }
 }
 

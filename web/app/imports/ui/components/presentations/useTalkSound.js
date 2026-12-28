@@ -27,12 +27,14 @@ const asks = (projectKey) => (name, input, idempotencyKey) => Meteor.callAsync(n
  * listen: Play was pressed, which is a press for the sound too: it is heard, unless this person muted this slate here before.
  * shareId: the slate; what this browser remembers is kept by it. address: what the page's address names, which can be the key of a
  * link somebody was given: the server is asked by that one.
+ * library: the slug of a presentation of the library as it plays there, in place of a slate: its sound is what Slatebox gave it, and it is
+ * silent until Play or the speaker is pressed, also for somebody who heard it here before.
  * open: the sheet, from a menu: the bar's button opens it.
  * suggest: words for the field that describes music, said elsewhere: the person still presses.
  * What is still loading or being made when the presentation is left is dropped here: nobody could turn it off any more.
  */
-export default function useTalkSound({ shareId, address = null, projectKey = null, canEdit = false }) {
-  const on = soundHere() && Boolean(shareId), at = address || shareId, ask = useMemo(() => asks(projectKey), [projectKey])
+export default function useTalkSound({ shareId: slate, library = null, address = null, projectKey = null, canEdit = false }) {
+  const shareId = library ? `library:${library}` : slate, on = soundHere() && Boolean(shareId), at = address || shareId, ask = useMemo(() => asks(projectKey), [projectKey])
   const [sound, setSound] = useState(null)
   const [heard, setHeard] = useState(false)
   const [busy, setBusy] = useState('')
@@ -64,10 +66,10 @@ export default function useTalkSound({ shareId, address = null, projectKey = nul
   const engine = useCallback(async (here) => {
     if (!talk.current) {
       const { createTalkSound } = await loadTalkSound()
-      if (here() && !talk.current) { talk.current = createTalkSound({ up: up.current, part: async (id, index) => (await ask('presentations.soundPart', { shareId: at, id, index })).data }); if (air.current) talk.current.hooks.onAir(air.current) }
+      if (here() && !talk.current) { talk.current = createTalkSound({ up: up.current, part: async (id, index) => (await (library ? ask('presentations.library.soundPart', { itemId: library, id, index }) : ask('presentations.soundPart', { shareId: at, id, index }))).data }); if (air.current) talk.current.hooks.onAir(air.current) }
     }
     return here() ? talk.current : null
-  }, [ask, at])
+  }, [ask, at, library])
 
   const play = useCallback(async (next, { quiet = false } = {}) => {
     const since = hushes.current, here = stay()
@@ -90,16 +92,16 @@ export default function useTalkSound({ shareId, address = null, projectKey = nul
     if (!on) return undefined
     let alive = true
     visit.current = {}
-    ask('presentations.getSound', { shareId: at }).then(async (got) => {
+    ;(library ? ask('presentations.library.getSound', { itemId: library }) : ask('presentations.getSound', { shareId: at })).then(async (got) => {
       if (!alive) return
       setSound(got)
       const { startsMuted } = await import('../../../api/common/slate-sound.mjs')
       // somebody who heard it here before, and pressed Present just now, hears it at once
       const mine = soundMemory(shareId)
-      if (alive && (!startsMuted(got, mine) || (listens.current && got.on && !mine?.muted)) && globalThis.navigator?.userActivation?.hasBeenActive !== false) await play(got, { quiet: true })
+      if (alive && ((!library && !startsMuted(got, mine)) || (listens.current && got.on && !mine?.muted)) && globalThis.navigator?.userActivation?.hasBeenActive !== false) await play(got, { quiet: true })
     }).catch(() => { /* a presentation without sound */ })
     return () => { alive = false; visit.current = null; clearTimeout(stop.current); talk.current?.close(); talk.current = null }
-  }, [on, ask, at, shareId, play])
+  }, [on, ask, at, library, shareId, play])
 
   // the stage keeps this one object for as long as it stands; before there is sound it changes nothing
   const hooks = useMemo(() => ({

@@ -1,7 +1,7 @@
 // The music in Slatebox's bank: what each piece is, what it fits, and which one a slate gets. No model is asked and
 // nothing is made: words are counted and a row is read. Small and pure: the page, the chat, the server and a film use the same.
 //
-// Two kinds. `ours` is computed by our own code (ui/components/presentations/sound/score.mjs) and is there for everybody.
+// Two kinds. `ours` is computed by our own code (ui/components/presentations/sound/score.mjs and scores/) and is there for everybody.
 // `made` was made once with Google Lyria 4 and measured (scripts/sound-bank-make.mjs): its sound is never in this repo. An
 // operator puts it on a server (scripts/sound-bank-load.mjs), and who may hear it is asked of the server's gate, as for any
 // piece that was made. Everybody else, and every server without it, has the piece of ours that stands in for it.
@@ -19,12 +19,15 @@
 export const GROUPS = Object.freeze([['quiet', 'Quiet'], ['warm', 'Warm'], ['bright', 'Bright'], ['clear', 'Clear'], ['wide', 'Wide']].map(([id, name]) => Object.freeze({ id, name })))
 const GROUP_OF = {
   'first-light': 'clear', 'low-tide': 'wide', 'morning-walk': 'bright', 'paper-lanterns': 'warm',
+  'long-dive': 'wide', 'long-shadow': 'warm', 'string-lights': 'warm', switchback: 'bright', 'six-parts': 'clear', 'cold-aisle': 'clear', 'three-doors': 'clear', 'seed-tray': 'bright', 'long-orbit': 'wide', 'morning-wire': 'bright',
   piano: 'quiet', sunrise: 'warm', rain: 'quiet', play: 'bright', organic: 'warm', retro: 'warm', confident: 'clear', water: 'wide', cosmic: 'wide', winter: 'quiet', focus: 'clear',
 }
 /** How fast it is, in a word. */
 export const tempoOf = (bpm) => (bpm <= 66 ? 'Very slow' : bpm <= 76 ? 'Slow' : bpm <= 88 ? 'Easy' : bpm <= 104 ? 'Medium' : 'Quick')
 
 const ours = (id, name, bpm, key, about) => Object.freeze({ id, name, by: 'ours', group: GROUP_OF[id], bpm, key, about })
+/** Ours too, written later for one of Slatebox's own presentations each: anybody can choose one, and none is picked for a slate by itself. */
+const later = (...one) => Object.freeze({ ...ours(...one), later: true })
 /** `sets`: the transition sounds it goes with, where its key is not at home with the notes of the others. */
 const made = (id, name, bpm, key, about, instead, sets = null) => Object.freeze({ id, name, by: 'made', group: GROUP_OF[id], bpm, key, about, instead, ...(sets && { sets: Object.freeze(sets) }) })
 /** The sets that have no note of their own. */
@@ -35,6 +38,17 @@ export const PIECES = Object.freeze([
   ours('low-tide', 'Low tide', 72, 'A minor', 'Wide and calm, up and down like the sea'),
   ours('morning-walk', 'Morning walk', 84, 'F major', 'Light on its feet, bright and friendly'),
   ours('paper-lanterns', 'Paper lanterns', 90, 'G major', 'Plucked and light, for an evening'),
+  // these are fetched only when one of them is to be played (sound/scores/index.mjs)
+  later('long-dive', 'Long dive', 64, 'D minor', 'Deep and dark, with light far above'),
+  later('long-shadow', 'Long shadow', 88, 'B flat major', 'Marimba and double bass, walking'),
+  later('string-lights', 'String lights', 104, 'E minor', 'Kalimba and a hand drum, a warm evening'),
+  later('switchback', 'Switchback', 96, 'D major', 'Nylon guitar and brushes, going up'),
+  later('six-parts', 'Six parts', 100, 'F major', 'Small round machine notes that interlock'),
+  later('cold-aisle', 'Cold aisle', 106, 'A minor', 'A soft organ and one dry tick'),
+  later('three-doors', 'Three doors', 84, 'G major', 'Vibraphone and a walking bass, at ease'),
+  later('seed-tray', 'Seed tray', 78, 'A major', 'Plucked strings and wooden bars'),
+  later('long-orbit', 'Long orbit', 60, 'C lydian', 'Weightless, almost without a beat'),
+  later('morning-wire', 'Morning wire', 98, 'C major', 'Short soft keys that keep moving'),
   made('piano', 'Quiet piano', 70, 'G major', 'Close and soft, almost alone', 'low-tide'),
   made('sunrise', 'Sunrise', 80, 'F major', 'Opens slowly, warm and hopeful', 'morning-walk'),
   made('rain', 'Rainy evening', 70, 'A minor', 'Soft keys behind a wet window', 'low-tide'),
@@ -161,7 +175,7 @@ export function rowOfPieces({ subject = null, group = null, seed = '', made: may
   const more = extra.filter((one) => (id === null ? !one.subjects.includes('grief') : one.subjects.includes(id))).map((one) => one.id)
   // the row's first is made for it; its others only go with it, so what a server has for just this comes before them
   const [best, ...rest] = music.filter(has), fits = [...turn([...(best ? [best] : []), ...more, ...rest]), ...turn(own)]
-  const all = group ? [...new Set([...fits, ...[...of.values()].filter((one) => one.by === 'ours' || has(one.id)).sort((a, b) => (a.by === 'ours') - (b.by === 'ours')).map((one) => one.id)])].filter((one) => of.get(one).group === group) : fits
+  const all = group ? [...new Set([...fits, ...[...of.values()].filter((one) => (one.by === 'ours' ? !one.later : has(one.id))).sort((a, b) => (a.by === 'ours') - (b.by === 'ours')).map((one) => one.id)])].filter((one) => of.get(one).group === group) : fits
   const good = all.filter(goes)
   // none of ours is only quiet: the wide one is the calmest there is
   if (!good.length && group === 'quiet') return rowOfPieces({ subject, group: 'wide', seed, made: may, effects })

@@ -25,6 +25,7 @@ import { commentsReader } from '../common/outside-names-meteor'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { applyReadable } from '../common/apply-readable.mjs'
 import { stickyApply } from '../../imports/api/common/sticky-plan.mjs'
+import { asAuthors } from '../../imports/api/common/presentation-lift.mjs'
 import { createWorkshopOperations } from '../workshop-operation-api.mjs'
 import { createSlateReader } from '../slate-read.mjs'
 import { oembed } from '../oembed/meteor'
@@ -149,9 +150,11 @@ import { createInfographicsService } from '../infographics/meteor'
 import { meteorEmailInvites } from '../sharing/email-invites-meteor'
 import { meteorHuddleLinks } from '../huddle/link-meteor'
 import { asItPlays } from '../../imports/api/common/kept-steps.mjs'
-import { HELD_WORDS, REWRITTEN, SAVE_MARK, SOURCE_OWNER } from '../../imports/api/common/presentation-private.mjs'
+import { HELD_WORDS, PUBLISHED_AS, REWRITTEN, SAVE_MARK, SOURCE_OWNER } from '../../imports/api/common/presentation-private.mjs'
+import { withTimetable } from '../../imports/api/common/presentation-timetable.mjs'
 import { decksWithoutHidden, forgetHiddenOf } from '../methods/hidden-decks.mjs'
 import { withoutShownBefore } from '../methods/presentationDeck.mjs'
+import { changedSincePublished, publishedNow, publishedNowhere } from '../methods/published-deck.mjs'
 
 const IdempotencyRecords = new Mongo.Collection('apiIdempotencyRecords')
 // show_slate's view tokens (server/mcp/slate-view.mjs): hashes only, gone at expiresAt.
@@ -279,10 +282,14 @@ export const deps = {
     },
     deckAuthorMayKeep,
     // presentations.get and presentations.setStyle: the caller's latest deck of a slate.
-    latestPresentation: async (shareId, userId, { withSteps = false } = {}) => (await decksAsHiddenNow([await asStored(await SlatePresentations.findOneAsync(
-      { slateShareId: shareId, userId, viewpoints: { $type: 'array' }, ...(withSteps && { 'viewpoints.0': { $exists: true } }) },
-      { sort: { version: -1 } }
-    ))]))[0],
+    // (stepWords: what its steps say is what whoever opens it reads over the stage, published-deck.mjs)
+    latestPresentation: async (shareId, userId, { withSteps = false } = {}) => {
+      const [row] = await decksAsHiddenNow([await asStored(await SlatePresentations.findOneAsync(
+        { slateShareId: shareId, userId, viewpoints: { $type: 'array' }, ...(withSteps && { 'viewpoints.0': { $exists: true } }) },
+        { sort: { version: -1 } }
+      ))])
+      return row && { ...row, stepWords: true }
+    },
     // presentations.notes.set: one of the caller's own decks of a slate, by its id.
     ownPresentation: async (id, shareId, userId) => (await decksAsHiddenNow([await asStored(await SlatePresentations.findOneAsync({ _id: id, slateShareId: shareId, userId, viewpoints: { $type: 'array' } }))]))[0],
     // What is saved is made from the deck as it is stored, never from what the two above answer (they leave out the lines a
@@ -307,16 +314,28 @@ export const deps = {
     // create_presentation from a one-line topic: the agent plans its points, in one metered request with the plan
     planDeckPoints: (request) => planDeckPointsFor(request),
     deckRequest: (userId, fn) => deckRequestFor(userId, fn),
+    // What slates.copy takes along for who may edit the slate: their own latest presentation of it as Present opens it, their changes
+    // since the last Publish with it; null where they have none, or where it is just as published (the published one goes then). A
+    // teammate's that is not published stays theirs. A workshop's is a picture of its own workshop.
+    async ownPresentationToCopy(shareId, userId) {
+      if (!userId) return null
+      const row = await SlatePresentations.findOneAsync({ slateShareId: shareId, userId, 'viewpoints.0': { $exists: true } }, { sort: { version: -1 } })
+      if (!row || row.workshop) return null
+      const as = row.isPublished === true ? (await SlatePresentations.findOneAsync({ _id: row._id }, { fields: { [PUBLISHED_AS]: 1 } }))?.[PUBLISHED_AS] : null
+      return row.isPublished === true && !changedSincePublished(row, as) ? null : publishedNowhere(await asStored(row))
+    },
     async copyPresentation(presentation, { shareId, sourceShareId, user, now, whole = false }) {
       // (a copy is nobody's import: team-export/slateless-rows.mjs)
-      const { isFeatured: _retired, speakerNotes, [SOURCE_OWNER]: _theirs, teamImportId: _import, importedVisibility: _shown, ...deck } = structuredClone(presentation)
+      const { isFeatured: _retired, speakerNotes, [SOURCE_OWNER]: _theirs, teamImportId: _import, importedVisibility: _shown, ...deck } = structuredClone(presentation.libraryCopy ? asAuthors(presentation) : presentation)
       // The author's speaker notes go with the copy only when the author copies it.
       if (presentation.userId === user._id && speakerNotes) deck.speakerNotes = speakerNotes
       // So do the words a published one keeps from its visitors while a board hides its answer (hidden-decks.mjs), with the whole slate.
       const held = whole && presentation.userId === user._id && presentation._id ? (await SlatePresentations.findOneAsync({ _id: presentation._id }, { fields: { [HELD_WORDS]: 1 } }))?.[HELD_WORDS] : null
       if (held) deck[HELD_WORDS] = held
+      if (deck.stepWords && deck.isPublished) deck[PUBLISHED_AS] = publishedNow(deck.snapshotGeneration)
+      delete deck.stepWords
       await SlatePresentations.insertAsync({
-        ...(presentation.userId === user._id ? deck : asItPlays(withoutShownBefore(deck))),
+        ...withTimetable(presentation.userId === user._id ? deck : asItPlays(withoutShownBefore(deck))),
         _id: Random.id(),
         slateShareId: shareId,
         // a copy made from a shared link says nothing of the slate it came from (actions/links.mjs)

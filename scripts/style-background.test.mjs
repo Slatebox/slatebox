@@ -182,9 +182,9 @@ test('it survives a reload and a copy, the engine and an agent read the same rec
   // A copy holds the same background and record.
   const copy = copyDocument(painted, { id: 'c1', shareId: 'c1share', user: { _id: 'u1', orgId: null }, now: new Date(0), name: 'Copy' })
   same(copy.options.containerStyle, painted.options.containerStyle)
-  same(copy.options.style, painted.options.style)
-  // The engine's checks accept the record the app writes (an agent can send it back as update_slate style).
-  const plan = { message: 'Done.', operations: [{ kind: 'update_slate', changes: { style: painted.options.style } }] }
+  same(copy.options.style, wornStyle(painted))
+  // The engine's checks accept the record the app writes (an agent reads it without the record's mark, and can send it back as update_slate style).
+  const plan = { message: 'Done.', operations: [{ kind: 'update_slate', changes: { style: wornStyle(painted) } }] }
   assert.deepEqual(validatePlan(plan).errors, [])
   // The published player gets the gradient's angle, never a person's picture (as for a note's own picture).
   const gradient = setSlateBackground(painted, { gradient: SUNSET })

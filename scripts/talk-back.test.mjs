@@ -112,11 +112,16 @@ test('a change to a presentation can be played before it is kept: the slate as i
   const look = publishedLook(row)
   assert.deepEqual(look.deck.steps.map(({ narrative }) => narrative), ['First', 'Then'], 'their own steps, not others')
   assert.ok(look.deck.steps[1].box.y >= 600, 'the camera goes to where the notes would stand')
+  assert.equal(row.stepWords, true, 'and what they say is read over the stage')
+  // a step they put in 3D, from an angle of their own, is played so
+  const lift = { move: 'rise', set: true, turn: 25 }, risen = previewPlayRow({ slateJSON: JSON.stringify(slate), canvas, kept: { ...kept, viewpoints: [kept.viewpoints[0], { ...kept.viewpoints[1], lift }] } })
+  assert.deepEqual(publishedLook(risen).deck.steps.map((step) => step.lift?.turn ?? null), [null, 25])
 })
 
 test('with no presentation kept yet its steps are made by rule, and slides go page by page', () => {
   const made = previewPlayRow({ slateJSON: JSON.stringify({ options: {}, nodes: [] }), canvas: { nodes: deck().nodes, links: [] }, name: 'Warming' })
   assert.ok(publishedLook(made).deck.steps.length >= 2)
+  assert.equal(made.stepWords, undefined, 'nobody wrote these')
   const slides = [0, 1, 2].flatMap((i) => [note(`p${i}`, i * 1700, 0, { page: { size: 'wide' }, width: 1600, height: 900, text: '' }), note(`h${i}`, i * 1700 + 100, 100, { pageId: `p${i}` })])
   const row = previewPlayRow({ slateJSON: JSON.stringify({ options: {}, nodes: [] }), canvas: { nodes: slides, links: [] } })
   assert.ok(publishedLook(row))

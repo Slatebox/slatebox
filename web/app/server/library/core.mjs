@@ -10,6 +10,7 @@
 //   isTeamAdmin(userId, orgId) → boolean
 //   resolveSlateForUser(shareId, userId) → { slate, canRead, canEdit } | null (the canvas's own rule)
 //   latestPresentation(shareId, userId), publishedPresentation(shareId) → a SlatePresentations row | null
+//   keepSound(slate, userId, sound)  what the copy of a presentation of Slatebox's own sounds like (server/sound)
 //   copyPresentation(deck, { shareId, sourceShareId, user, now })  a private presentation of a new slate
 //   applyWorkshopOperations    the workshop_edits core (slates.applyOperations), for refinements
 //   refineWithAI               refine-ai.mjs
@@ -56,6 +57,7 @@ import { copyDocument } from '../actions/slate-copy.mjs'
 import { leftOutWords } from '../../imports/api/common/copy-left-out.mjs'
 import { contentForCopy, keptFromCopy } from '../common/copy-for-reader.mjs'
 import { contentForReader } from './content-for-reader.mjs'
+import { soundOfItem } from './gallery-sounds.mjs'
 import { privateSlateDocument } from '../private-slate-document.mjs'
 import { componentPlacing, componentSet } from '../../imports/api/common/component-add.mjs'
 import { MAIN_BOARD, MAX_BOARDS, slateBoards } from '../../imports/api/common/slate-boards.mjs'
@@ -169,7 +171,7 @@ export function createLibraryCore(deps) {
   const {
     items, versions, events, counters = null, slates, saveCore, isLibraryReviewer, loadUser,
     isTeamAdmin = async () => false, adminReaches = async () => false, resolveSlateForUser, latestPresentation = async () => null, publishedPresentation = async () => null,
-    copyPresentation = async () => {}, applyWorkshopOperations = null, refineWithAI = async () => ({ reply: '' }), notify = async () => {},
+    copyPresentation = async () => {}, keepSound = async () => {}, applyWorkshopOperations = null, refineWithAI = async () => ({ reply: '' }), notify = async () => {},
     listingGate = null, generateShareId, newId, now = Date.now, appOrigin = () => '', samples = {},
     countReviewers = async () => Number.POSITIVE_INFINITY,
     integrations = () => null,
@@ -563,6 +565,9 @@ export function createLibraryCore(deps) {
     return { item: withQuickRun(detail(item, privileged), item.status === 'published' ? quickRunUrlOf(item, version?.content) : null), version: versionShape(version, { whole: privileged }), ...(thread && { thread }) }
   }
 
+  /** What a presentation of the library sounds like, for whoever may read it as it was published; null: nothing. */
+  const sound = async (principal, { itemId }) => soundOfItem((await readableItem(principal, itemId)).item)
+
   async function stats() {
     // where recipes do not run here (or infographics are off), no count or date says one is in the library
     const hiddenNow = hiddenKinds()
@@ -660,6 +665,13 @@ export function createLibraryCore(deps) {
     const made = await saveCore.create({ row, actor: principal, source: 'library', classChecked: true })
     return { shareId, revision: made.revision ?? 1, user, row }
   }
+  // An item's deck beside its copied slate, as the copier's own private presentation; one of Slatebox's own sounds as it does in the library
+  // (gallery-sounds.mjs). A copy whose sound could not be kept is a copy all the same.
+  async function copyDeck(principal, item, deck, made) {
+    await copyPresentation({ ...deck, isPublished: false, isPublic: false, libraryCopy: true }, { shareId: made.shareId, sourceShareId: null, user: made.user, now: now() })
+    const sound = soundOfItem(item)
+    if (sound) await Promise.resolve(keepSound(made.row, principal.userId, sound)).catch(() => {})
+  }
   // A slate holding one board, at the top left, as its first board.
   const boardSlateContent = (workshop, name) => {
     const set = componentSet(workshop, { x: 40, y: 40 })
@@ -699,7 +711,7 @@ export function createLibraryCore(deps) {
       // it was published (presentationPlan.mjs needsPlan keeps it) instead of planning the slate again. A slate or
       // infographic sent with its presentation brings it the same way.
       if (SLATE_KINDS.has(item.kind) && content.deck)
-        await copyPresentation({ ...content.deck, isPublished: false, isPublic: false, libraryCopy: true }, { shareId: made.shareId, sourceShareId: null, user: made.user, now: now() })
+        await copyDeck(principal, item, content.deck, made)
       await bump(item, 'copies', principal)
       return { shareId: made.shareId, url: canvasUrl(made.shareId), title: name, revision: made.revision, itemId: item._id, version: version.n, ...leftOutOf(content, version) }
     }
@@ -793,7 +805,7 @@ export function createLibraryCore(deps) {
     const made = await newSlate(principal, content, { name, libraryOrigin: origin, placement, libraryRef: { itemId: item._id, kind, rev: version.n }, item })
     // A presentation's deck (an infographic deck's too) comes along as the copier's own private presentation, as library.fork's does.
     if (item.kind === 'presentation' && content.deck)
-      await copyPresentation({ ...content.deck, isPublished: false, isPublic: false, libraryCopy: true }, { shareId: made.shareId, sourceShareId: null, user: made.user, now: now() })
+      await copyDeck(principal, item, content.deck, made)
     await bump(item, item.kind === 'component' ? 'adds' : 'copies', principal)
     return { shareId: made.shareId, revision: made.revision, ...answer, ...said }
   }
@@ -1435,7 +1447,7 @@ export function createLibraryCore(deps) {
       // The deck comes along as the copier's own private presentation, marked as a library copy: Present plays it as
       // it was published (presentationPlan.mjs needsPlan keeps it) instead of planning the slate again.
       if (SLATE_KINDS.has(item.kind) && version.content.deck)
-        await copyPresentation({ ...version.content.deck, isPublished: false, isPublic: false, libraryCopy: true }, { shareId: made.shareId, sourceShareId: null, user: made.user, now: now() })
+        await copyDeck(principal, item, version.content.deck, made)
       reviewShareId = made.shareId
     }
     await items.updateOne({ _id: item._id }, { $set: { status: next.status, reviewStatus: next.reviewStatus, reviewShareId, reviewerId: principal.userId, updatedAt: at() } })
@@ -1815,7 +1827,7 @@ export function createLibraryCore(deps) {
 
   return {
     catalog: packaged.catalog, package: packaged.package, importPackage: packaged.importPackage, remoteCatalog: packaged.remoteCatalog, upstreamUpdate: packaged.upstreamUpdate,
-    isReviewer, list, get, stats, export: exportPage, mine, fork, addToProject, branch, canBuildDrafted, buildDrafted, saveDraft, saveMade, submit, takeOutOn, withdraw, discard, comment, setAudience,
+    isReviewer, list, get, sound, stats, export: exportPage, mine, fork, addToProject, branch, canBuildDrafted, buildDrafted, saveDraft, saveMade, submit, takeOutOn, withdraw, discard, comment, setAudience,
     review: {
       queue, open, refine, update, approve, feature,
       requestChanges: (principal, input) => decide(principal, input, 'review.requestChanges', 'changes_requested', 'sent back'),

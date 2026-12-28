@@ -13,7 +13,7 @@ const STAGE = { width: Math.round((DECK_STAGE_HEIGHT * 16) / 9), height: DECK_ST
 
 /**
  * → { page(index, { width, height, words }) → PNG bytes, or null where the step stays flat; close() }, or null when this
- * browser cannot draw 3D. words(nodes) → a see-through picture of just those notes on the same page.
+ * browser cannot draw 3D. picture(index, width, height) → the scene alone, a small picture for the editor's strip, or null. words(nodes) → a see-through picture of just those notes on the same page.
  */
 export async function openLiftStills({ engine, slateJSON, deck, load = loadLift }) {
   const host = document.createElement('div')
@@ -35,6 +35,10 @@ export async function openLiftStills({ engine, slateJSON, deck, load = loadLift 
   const all = engine?.nodes?.allNodes ?? []
   return {
     close,
+    async picture(index, width, height) {
+      const shown = await (await player?.still(index))?.snapshot(width, height)
+      return shown?.size ? shown : null
+    },
     async page(index, { width, height, ground, words }) {
       const layer = await player.still(index)
       if (!layer) return null
@@ -45,7 +49,15 @@ export async function openLiftStills({ engine, slateJSON, deck, load = loadLift 
       const ink = canvas.getContext('2d')
       const own = new Set(captionIds(deck.steps[index], nodes))
       const said = all.filter((node) => own.has(String(node.id ?? node.options?.id)))
-      for (const picture of [await ground(), shown, ...(said.length ? [await words(said)] : [])]) {
+      // words over a space of their own scene may stand there in another ink
+      const inks = layer.inks(index)
+      const lent = said.filter((node) => inks.has(String(node.id ?? node.options?.id)) && node.text?.attr).map((node) => ({ node, was: node.text.attr('fill') }))
+      let spoken = []
+      try {
+        lent.forEach(({ node }) => node.text.attr('fill', inks.get(String(node.id ?? node.options?.id))))
+        if (said.length) spoken = [await words(said)]
+      } finally { lent.forEach(({ node, was }) => node.text.attr('fill', was)) }
+      for (const picture of [await ground(), shown, ...spoken]) {
         const drawn = await createImageBitmap(picture instanceof Blob ? picture : new Blob([picture], { type: 'image/png' }))
         ink.drawImage(drawn, 0, 0, width, height)
         drawn.close?.()

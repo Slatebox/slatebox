@@ -19722,7 +19722,7 @@
       "toolset": "presenting",
       "words": "improve better shorten tips slide deck",
       "types": [],
-      "dts": "declare namespace slatebox.presentations.coach {\n  /** Keep a suggestion. Keep one suggestion from your latest presentation's checklist (presentations.get answers it: checklist.coaching, each with an id such as \"spotlight:3\"): a step made a spotlight, a hero shot or another layout so the deck does not repeat itself, its words cut to the budget, a style worn, or a title and an ending added. The deck is composed again with the change; a deck the slate wears is worn again (slates.undo takes it back). The bar coaches, never refuses: leave a suggestion you do not want. Answers the deck with its new checklist. @scope slates:write */\n  function keep(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** The suggestion to keep: its id in checklist.coaching. (1–64 characters) */\n    coachId: string;\n  }): Promise<({\n    presentationId: string;\n    version?: number;\n    name?: string;\n    published?: boolean;\n    /** The style it plays in. */\n    style: \"voyage\" | \"stage\" | \"editorial\" | \"neon\" | \"sketch\" | \"blueprint\" | \"journey\" | \"calm\" | null;\n    /** Every style it can play in. */\n    styles?: string[];\n    steps: Array<{\n      step: number;\n      layout: \"title\" | \"overview\" | \"dive\" | \"hero\" | \"treeBuild\" | \"trace\" | \"sweep\" | \"group\" | \"bigNumber\" | \"quote\" | \"split\" | \"compare\" | \"focus\" | \"cover\" | \"finale\";\n      kicker?: string;\n      caption: string;\n      /** How many of the slate's notes the step shows. */\n      notes?: number;\n      /** The notes the step shows (their ids on the slate). */\n      nodeIds?: string[];\n      /** What the camera frames, in canvas units (null when the step frames nothing on the slate as it is now). */\n      box?: {\n        x?: number;\n        y?: number;\n        width?: number;\n        height?: number;\n        [key: string]: unknown;\n      } | null;\n      /** How much of the screen the box fills (0 to 1). */\n      fill?: number;\n      /** Notes of the style hidden on this step (a caption or card of another step). */\n      hide?: string[];\n      /** How long the step usually shows, in milliseconds. */\n      duration?: number;\n      /** What the presenter says on this step (your own deck only; never shown to the audience). */\n      speakerNotes?: string;\n      [key: string]: unknown;\n    }>;\n    /** The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach.keep keeps a suggestion by its id. */\n    checklist?: {\n      /** True when the deck meets every item. */\n      ok?: boolean;\n      passed?: number;\n      total?: number;\n      /** True when Slatebox recomposed the deck once to meet more of the bar. */\n      recomposed?: boolean;\n      items?: Array<{\n        id: string;\n        label: string;\n        pass: boolean;\n        detail?: string;\n        fixHint?: string;\n        [key: string]: unknown;\n      }>;\n      /** What would make the deck more striking, each a yes-or-no question (Ask Slatebox shows them with Keep and Discard). */\n      coaching?: Array<{\n        id: string;\n        /** The step it is about, counted from 1 (0: the whole deck). */\n        step?: number;\n        ask: string;\n        item?: string;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.presentations.coach {\n  /** Keep a suggestion. Keep one suggestion from your latest presentation's checklist (presentations.get answers it: checklist.coaching, each with an id such as \"spotlight:3\"): a step made a spotlight, a hero shot or another layout so the deck does not repeat itself, its words cut to the budget, a style worn, or a title and an ending added. The deck is composed again with the change; a deck the slate wears is worn again (slates.undo takes it back). The bar coaches, never refuses: leave a suggestion you do not want. Answers the deck with its new checklist. @scope slates:write */\n  function keep(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    /** The suggestion to keep: its id in checklist.coaching. (1–64 characters) */\n    coachId: string;\n  }): Promise<({\n    presentationId: string;\n    version?: number;\n    name?: string;\n    published?: boolean;\n    /** The style it plays in. */\n    style: \"voyage\" | \"stage\" | \"editorial\" | \"neon\" | \"sketch\" | \"blueprint\" | \"journey\" | \"calm\" | null;\n    /** Every style it can play in. */\n    styles?: string[];\n    steps: Array<{\n      step: number;\n      layout: \"title\" | \"overview\" | \"dive\" | \"hero\" | \"treeBuild\" | \"trace\" | \"sweep\" | \"group\" | \"bigNumber\" | \"quote\" | \"split\" | \"compare\" | \"focus\" | \"cover\" | \"finale\";\n      kicker?: string;\n      caption: string;\n      /** How many of the slate's notes the step shows. */\n      notes?: number;\n      /** The notes the step shows (their ids on the slate). */\n      nodeIds?: string[];\n      /** What the camera frames, in canvas units (null when the step frames nothing on the slate as it is now). */\n      box?: {\n        x?: number;\n        y?: number;\n        width?: number;\n        height?: number;\n        [key: string]: unknown;\n      } | null;\n      /** How much of the screen the box fills (0 to 1). */\n      fill?: number;\n      /** Notes of the style hidden on this step (a caption or card of another step). */\n      hide?: string[];\n      /** How long the step usually shows, in milliseconds. */\n      duration?: number;\n      /** What the presenter says on this step (your own deck only; never shown to the audience). */\n      speakerNotes?: string;\n      [key: string]: unknown;\n    }>;\n    /** The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach.keep keeps a suggestion by its id. */\n    checklist?: {\n      /** True when the deck meets every item. */\n      ok?: boolean;\n      passed?: number;\n      total?: number;\n      /** True when Slatebox recomposed the deck once to meet more of the bar. */\n      recomposed?: boolean;\n      items?: Array<{\n        id: string;\n        label: string;\n        pass: boolean;\n        detail?: string;\n        fixHint?: string;\n        [key: string]: unknown;\n      }>;\n      /** What would make the deck more striking, each a yes-or-no question (Ask Slatebox shows them with Keep and Discard). */\n      coaching?: Array<{\n        id: string;\n        /** The step it is about, counted from 1 (0: the whole deck). In ask, steps are counted as the presenter's bar does: one less, and the first is \"the opening\". */\n        step?: number;\n        ask: string;\n        item?: string;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "keep_presentation_suggestion",
         "title": "Keep a presentation suggestion",
@@ -19804,7 +19804,7 @@
       "index": "presentations.create({shareId?,topic?,outline?,…}): Present",
       "words": "slides slide deck slideshow pitch talk present powerpoint",
       "types": [],
-      "dts": "declare namespace slatebox.presentations {\n  /** Present. Make a presentation from a slate, a topic or an outline, with the planner the Present button uses: the Slatebox agent (counted like other agent use) groups the notes into steps and chooses each step's layout, kicker and caption, played on the live canvas with camera moves. Optional: a style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm), a palette (3 to 6 colors) and a brief (what to focus on). Each call plans a new version; mode \"preview\" plans and returns the steps and saves nothing. Give shareId (a slate you may edit), or outline (one point per line, indented for detail) with an optional topic that names it, or a topic whose lines are its points (one line is enough: the Slatebox agent plans its points, in the same request as the plan): they are drawn as a mind map on a new private slate of yours (as importMermaid draws an outline), then presented. Returns the presentation id, its steps, the slate and a link that opens it and plays it. @scope slates:write @modes save|preview @openWorld */\n  function create(input: {\n    /** The slate to present (you need edit access). Or leave it out and give topic or outline. (1–80 characters) */\n    shareId?: string;\n    /** Instead of shareId: what the presentation is about. With outline it names the new slate and its central idea; alone, its lines are read as the points (a title and at least two points), and a topic of one line has its points planned by the Slatebox agent (counted with the plan, as one request). (1–4000 characters) */\n    topic?: string;\n    /** Instead of shareId: the points, one per line, indented (or # headings) for detail, each kept as written. Drawn as a mind map on a new private slate of yours, then presented. (1–4000 characters) */\n    outline?: string;\n    /** The style to play it in. Left out, the Slatebox agent chooses. */\n    style?: \"voyage\" | \"stage\" | \"editorial\" | \"neon\" | \"sketch\" | \"blueprint\" | \"journey\" | \"calm\";\n    /** Your own colors, with a style: the first three lead, the background stays the style's. (3–6 items) */\n    palette?: string[];\n    /** What the presentation should focus on or bring out, in plain words. (1–4000 characters) */\n    brief?: string;\n    /** With topic or outline: make the new slate in this project or folder (you need to be an editor of it). (1–64 characters) */\n    projectId?: string;\n    /** preview returns what would change and saves nothing. (default \"save\") */\n    mode?: \"save\" | \"preview\";\n  }): Promise<({\n    /** The new presentation (null in a preview, which saves nothing). */\n    presentationId: string | null;\n    version?: number | null;\n    name?: string;\n    published?: boolean;\n    /** The style it plays in. */\n    style: \"voyage\" | \"stage\" | \"editorial\" | \"neon\" | \"sketch\" | \"blueprint\" | \"journey\" | \"calm\" | null;\n    /** Every style it can play in. */\n    styles?: string[];\n    steps: Array<{\n      step: number;\n      layout: \"title\" | \"overview\" | \"dive\" | \"hero\" | \"treeBuild\" | \"trace\" | \"sweep\" | \"group\" | \"bigNumber\" | \"quote\" | \"split\" | \"compare\" | \"focus\" | \"cover\" | \"finale\";\n      kicker?: string;\n      caption: string;\n      /** How many of the slate's notes the step shows. */\n      notes?: number;\n      /** The notes the step shows (their ids on the slate). */\n      nodeIds?: string[];\n      /** What the camera frames, in canvas units (null when the step frames nothing on the slate as it is now). */\n      box?: {\n        x?: number;\n        y?: number;\n        width?: number;\n        height?: number;\n        [key: string]: unknown;\n      } | null;\n      /** How much of the screen the box fills (0 to 1). */\n      fill?: number;\n      /** Notes of the style hidden on this step (a caption or card of another step). */\n      hide?: string[];\n      /** How long the step usually shows, in milliseconds. */\n      duration?: number;\n      /** What the presenter says on this step (your own deck only; never shown to the audience). */\n      speakerNotes?: string;\n      [key: string]: unknown;\n    }>;\n    /** The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach.keep keeps a suggestion by its id. */\n    checklist?: {\n      /** True when the deck meets every item. */\n      ok?: boolean;\n      passed?: number;\n      total?: number;\n      /** True when Slatebox recomposed the deck once to meet more of the bar. */\n      recomposed?: boolean;\n      items?: Array<{\n        id: string;\n        label: string;\n        pass: boolean;\n        detail?: string;\n        fixHint?: string;\n        [key: string]: unknown;\n      }>;\n      /** What would make the deck more striking, each a yes-or-no question (Ask Slatebox shows them with Keep and Discard). */\n      coaching?: Array<{\n        id: string;\n        /** The step it is about, counted from 1 (0: the whole deck). */\n        step?: number;\n        ask: string;\n        item?: string;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    } | null;\n    /** Opens the slate and plays this presentation (null in a preview). */\n    link: string | null;\n    /** The slate presented: the one named, or the new slate drawn from the topic or outline (null in a preview of one). */\n    shareId?: string | null;\n    /** The slate presented, in Slatebox (null in a preview of a new one). */\n    url?: string | null;\n    /** With a topic or an outline: what was drawn on the new slate before it was presented. */\n    drawn?: {\n      notes: number;\n      lines: number;\n      /** True when the Slatebox agent planned the points from a topic alone. */\n      planned?: boolean;\n      [key: string]: unknown;\n    };\n    /** True when Slatebox grouped the notes itself because the Slatebox agent could not plan the slate; reason says why. */\n    automatic: boolean;\n    reason?: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" | \"preview\" }>;\n}",
+      "dts": "declare namespace slatebox.presentations {\n  /** Present. Make a presentation from a slate, a topic or an outline, with the planner the Present button uses: the Slatebox agent (counted like other agent use) groups the notes into steps and chooses each step's layout, kicker and caption, played on the live canvas with camera moves. Optional: a style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm), a palette (3 to 6 colors) and a brief (what to focus on). Each call plans a new version; mode \"preview\" plans and returns the steps and saves nothing. Give shareId (a slate you may edit), or outline (one point per line, indented for detail) with an optional topic that names it, or a topic whose lines are its points (one line is enough: the Slatebox agent plans its points, in the same request as the plan): they are drawn as a mind map on a new private slate of yours (as importMermaid draws an outline), then presented. Returns the presentation id, its steps, the slate and a link that opens it and plays it. @scope slates:write @modes save|preview @openWorld */\n  function create(input: {\n    /** The slate to present (you need edit access). Or leave it out and give topic or outline. (1–80 characters) */\n    shareId?: string;\n    /** Instead of shareId: what the presentation is about. With outline it names the new slate and its central idea; alone, its lines are read as the points (a title and at least two points), and a topic of one line has its points planned by the Slatebox agent (counted with the plan, as one request). (1–4000 characters) */\n    topic?: string;\n    /** Instead of shareId: the points, one per line, indented (or # headings) for detail, each kept as written. Drawn as a mind map on a new private slate of yours, then presented. (1–4000 characters) */\n    outline?: string;\n    /** The style to play it in. Left out, the Slatebox agent chooses. */\n    style?: \"voyage\" | \"stage\" | \"editorial\" | \"neon\" | \"sketch\" | \"blueprint\" | \"journey\" | \"calm\";\n    /** Your own colors, with a style: the first three lead, the background stays the style's. (3–6 items) */\n    palette?: string[];\n    /** What the presentation should focus on or bring out, in plain words. (1–4000 characters) */\n    brief?: string;\n    /** With topic or outline: make the new slate in this project or folder (you need to be an editor of it). (1–64 characters) */\n    projectId?: string;\n    /** preview returns what would change and saves nothing. (default \"save\") */\n    mode?: \"save\" | \"preview\";\n  }): Promise<({\n    /** The new presentation (null in a preview, which saves nothing). */\n    presentationId: string | null;\n    version?: number | null;\n    name?: string;\n    published?: boolean;\n    /** The style it plays in. */\n    style: \"voyage\" | \"stage\" | \"editorial\" | \"neon\" | \"sketch\" | \"blueprint\" | \"journey\" | \"calm\" | null;\n    /** Every style it can play in. */\n    styles?: string[];\n    steps: Array<{\n      step: number;\n      layout: \"title\" | \"overview\" | \"dive\" | \"hero\" | \"treeBuild\" | \"trace\" | \"sweep\" | \"group\" | \"bigNumber\" | \"quote\" | \"split\" | \"compare\" | \"focus\" | \"cover\" | \"finale\";\n      kicker?: string;\n      caption: string;\n      /** How many of the slate's notes the step shows. */\n      notes?: number;\n      /** The notes the step shows (their ids on the slate). */\n      nodeIds?: string[];\n      /** What the camera frames, in canvas units (null when the step frames nothing on the slate as it is now). */\n      box?: {\n        x?: number;\n        y?: number;\n        width?: number;\n        height?: number;\n        [key: string]: unknown;\n      } | null;\n      /** How much of the screen the box fills (0 to 1). */\n      fill?: number;\n      /** Notes of the style hidden on this step (a caption or card of another step). */\n      hide?: string[];\n      /** How long the step usually shows, in milliseconds. */\n      duration?: number;\n      /** What the presenter says on this step (your own deck only; never shown to the audience). */\n      speakerNotes?: string;\n      [key: string]: unknown;\n    }>;\n    /** The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach.keep keeps a suggestion by its id. */\n    checklist?: {\n      /** True when the deck meets every item. */\n      ok?: boolean;\n      passed?: number;\n      total?: number;\n      /** True when Slatebox recomposed the deck once to meet more of the bar. */\n      recomposed?: boolean;\n      items?: Array<{\n        id: string;\n        label: string;\n        pass: boolean;\n        detail?: string;\n        fixHint?: string;\n        [key: string]: unknown;\n      }>;\n      /** What would make the deck more striking, each a yes-or-no question (Ask Slatebox shows them with Keep and Discard). */\n      coaching?: Array<{\n        id: string;\n        /** The step it is about, counted from 1 (0: the whole deck). In ask, steps are counted as the presenter's bar does: one less, and the first is \"the opening\". */\n        step?: number;\n        ask: string;\n        item?: string;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    } | null;\n    /** Opens the slate and plays this presentation (null in a preview). */\n    link: string | null;\n    /** The slate presented: the one named, or the new slate drawn from the topic or outline (null in a preview of one). */\n    shareId?: string | null;\n    /** The slate presented, in Slatebox (null in a preview of a new one). */\n    url?: string | null;\n    /** With a topic or an outline: what was drawn on the new slate before it was presented. */\n    drawn?: {\n      notes: number;\n      lines: number;\n      /** True when the Slatebox agent planned the points from a topic alone. */\n      planned?: boolean;\n      [key: string]: unknown;\n    };\n    /** True when Slatebox grouped the notes itself because the Slatebox agent could not plan the slate; reason says why. */\n    automatic: boolean;\n    reason?: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" | \"preview\" }>;\n}",
       "tool": {
         "name": "create_presentation",
         "title": "Create a presentation",
@@ -19924,7 +19924,7 @@
       },
       "index": "presentations.get({shareId}): Deck",
       "types": [],
-      "dts": "declare namespace slatebox.presentations {\n  /** Deck. Read your latest presentation of a slate (or, when you have none, the slate's published one): its style, and each step's layout (title, overview, dive, hero, treeBuild, trace, sweep, group, bigNumber, quote, split, compare, focus: a push-in into one note with its detail beside it, cover, finale), kicker, caption, the notes it shows and what the camera frames (box, fill). On your own deck each step also has its speakerNotes (what the presenter says; never shown to the audience). The deck plays on the live canvas with Prezi-style camera moves. @scope slates:read */\n  function get(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n  }): Promise<{\n    presentationId: string;\n    version?: number;\n    name?: string;\n    published?: boolean;\n    /** The style it plays in. */\n    style: \"voyage\" | \"stage\" | \"editorial\" | \"neon\" | \"sketch\" | \"blueprint\" | \"journey\" | \"calm\" | null;\n    /** Every style it can play in. */\n    styles?: string[];\n    steps: Array<{\n      step: number;\n      layout: \"title\" | \"overview\" | \"dive\" | \"hero\" | \"treeBuild\" | \"trace\" | \"sweep\" | \"group\" | \"bigNumber\" | \"quote\" | \"split\" | \"compare\" | \"focus\" | \"cover\" | \"finale\";\n      kicker?: string;\n      caption: string;\n      /** How many of the slate's notes the step shows. */\n      notes?: number;\n      /** The notes the step shows (their ids on the slate). */\n      nodeIds?: string[];\n      /** What the camera frames, in canvas units (null when the step frames nothing on the slate as it is now). */\n      box?: {\n        x?: number;\n        y?: number;\n        width?: number;\n        height?: number;\n        [key: string]: unknown;\n      } | null;\n      /** How much of the screen the box fills (0 to 1). */\n      fill?: number;\n      /** Notes of the style hidden on this step (a caption or card of another step). */\n      hide?: string[];\n      /** How long the step usually shows, in milliseconds. */\n      duration?: number;\n      /** What the presenter says on this step (your own deck only; never shown to the audience). */\n      speakerNotes?: string;\n      [key: string]: unknown;\n    }>;\n    /** The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach.keep keeps a suggestion by its id. */\n    checklist?: {\n      /** True when the deck meets every item. */\n      ok?: boolean;\n      passed?: number;\n      total?: number;\n      /** True when Slatebox recomposed the deck once to meet more of the bar. */\n      recomposed?: boolean;\n      items?: Array<{\n        id: string;\n        label: string;\n        pass: boolean;\n        detail?: string;\n        fixHint?: string;\n        [key: string]: unknown;\n      }>;\n      /** What would make the deck more striking, each a yes-or-no question (Ask Slatebox shows them with Keep and Discard). */\n      coaching?: Array<{\n        id: string;\n        /** The step it is about, counted from 1 (0: the whole deck). */\n        step?: number;\n        ask: string;\n        item?: string;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.presentations {\n  /** Deck. Read your latest presentation of a slate (or, when you have none, the slate's published one): its style, and each step's layout (title, overview, dive, hero, treeBuild, trace, sweep, group, bigNumber, quote, split, compare, focus: a push-in into one note with its detail beside it, cover, finale), kicker, caption, the notes it shows and what the camera frames (box, fill). On your own deck each step also has its speakerNotes (what the presenter says; never shown to the audience). The deck plays on the live canvas with Prezi-style camera moves. @scope slates:read */\n  function get(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n  }): Promise<{\n    presentationId: string;\n    version?: number;\n    name?: string;\n    published?: boolean;\n    /** The style it plays in. */\n    style: \"voyage\" | \"stage\" | \"editorial\" | \"neon\" | \"sketch\" | \"blueprint\" | \"journey\" | \"calm\" | null;\n    /** Every style it can play in. */\n    styles?: string[];\n    steps: Array<{\n      step: number;\n      layout: \"title\" | \"overview\" | \"dive\" | \"hero\" | \"treeBuild\" | \"trace\" | \"sweep\" | \"group\" | \"bigNumber\" | \"quote\" | \"split\" | \"compare\" | \"focus\" | \"cover\" | \"finale\";\n      kicker?: string;\n      caption: string;\n      /** How many of the slate's notes the step shows. */\n      notes?: number;\n      /** The notes the step shows (their ids on the slate). */\n      nodeIds?: string[];\n      /** What the camera frames, in canvas units (null when the step frames nothing on the slate as it is now). */\n      box?: {\n        x?: number;\n        y?: number;\n        width?: number;\n        height?: number;\n        [key: string]: unknown;\n      } | null;\n      /** How much of the screen the box fills (0 to 1). */\n      fill?: number;\n      /** Notes of the style hidden on this step (a caption or card of another step). */\n      hide?: string[];\n      /** How long the step usually shows, in milliseconds. */\n      duration?: number;\n      /** What the presenter says on this step (your own deck only; never shown to the audience). */\n      speakerNotes?: string;\n      [key: string]: unknown;\n    }>;\n    /** The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach.keep keeps a suggestion by its id. */\n    checklist?: {\n      /** True when the deck meets every item. */\n      ok?: boolean;\n      passed?: number;\n      total?: number;\n      /** True when Slatebox recomposed the deck once to meet more of the bar. */\n      recomposed?: boolean;\n      items?: Array<{\n        id: string;\n        label: string;\n        pass: boolean;\n        detail?: string;\n        fixHint?: string;\n        [key: string]: unknown;\n      }>;\n      /** What would make the deck more striking, each a yes-or-no question (Ask Slatebox shows them with Keep and Discard). */\n      coaching?: Array<{\n        id: string;\n        /** The step it is about, counted from 1 (0: the whole deck). In ask, steps are counted as the presenter's bar does: one less, and the first is \"the opening\". */\n        step?: number;\n        ask: string;\n        item?: string;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "get_presentation",
         "title": "Read a presentation",
@@ -20010,6 +20010,61 @@
         },
         "annotations": {
           "title": "Presentation sound",
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
+      "name": "presentations.library.getSound",
+      "id": "presentations.library.getSound",
+      "title": "What a library item plays",
+      "summary": "What is heard when one of Slatebox's own items plays in the library. A copy (library.fork) begins with the same, and the copy's owner changes it there. One that somebody else published has none here (on: false).",
+      "kind": "read",
+      "readOnly": true,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:read",
+      "modes": [],
+      "idempotency": "none",
+      "http": {
+        "method": "GET",
+        "path": "/api/v1/library/{itemId}/sound",
+        "pathParams": [
+          "itemId"
+        ],
+        "queryParams": [],
+        "bodyParams": []
+      },
+      "index": "presentations.library.getSound({itemId}): What a library item plays",
+      "heldTool": true,
+      "types": [],
+      "dts": "declare namespace slatebox.presentations.library {\n  /** What a library item plays. What is heard when one of Slatebox's own items plays in the library. A copy (library.fork) begins with the same, and the copy's owner changes it there. One that somebody else published has none here (on: false). @scope slates:read */\n  function getSound(input: {\n    /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */\n    itemId: string;\n  }): Promise<{\n    on: boolean;\n    /** own: Slatebox's own. bank: a piece from Slatebox's bank. made: a piece made for this slate. none. */\n    music?: \"own\" | \"made\" | \"bank\" | \"none\";\n    /** Which piece from the bank plays, when one was picked. */\n    piece?: string;\n    /** What that piece is called. */\n    name?: string;\n    /** How it sounds, in one line. */\n    about?: string;\n    /** What the piece was made with, when it is not Slatebox's own. Say so wherever the music is shared. */\n    by?: string;\n    /** How loud the music is, from -3 (very quiet) to 2 (much louder). 0 is as it was made. */\n    level?: number;\n    /** The transition sounds: a set, and small changes to it. soft 1 or 2 is softer and -1 louder; dark 1 or 2 darker and -1 brighter; short 1 or 2 shorter and -1 longer. */\n    effects?: {\n      set: \"slatebox\" | \"air\" | \"paper\" | \"wood\" | \"glass\" | \"tape\" | \"water\" | \"piano\" | \"synth\" | \"none\";\n      /** (-1 to 2) */\n      soft?: number;\n      /** (-1 to 2) */\n      dark?: number;\n      /** (-1 to 2) */\n      short?: number;\n    };\n    made?: {\n      id?: string;\n      name?: string;\n      wish?: string;\n      [key: string]: unknown;\n    } | null;\n    /** What plays, in one sentence. */\n    words?: string;\n    /** Music is being made for this slate now. */\n    making?: boolean;\n    /** Whether music can be made from a description here. */\n    canDescribe?: boolean;\n    /** Why it can not, in one sentence. */\n    why?: string;\n    /** What was left out of the description, in one sentence. */\n    say?: string;\n    /** For the player: the measured piece. */\n    track?: {\n      id?: string;\n      bpm?: number;\n      pieces?: number;\n      frames?: number;\n      loud?: number;\n      seconds?: number;\n      parts?: Array<Record<string, unknown>>;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }>;\n}",
+      "tool": {
+        "name": "get_library_sound",
+        "title": "Library presentation sound",
+        "description": "What music and transition sounds one of Slatebox's own library presentations plays with. A copy of it begins with the same.\n\nWhat is heard when one of Slatebox's own items plays in the library. A copy (library.fork) begins with the same, and the copy's owner changes it there. One that somebody else published has none here (on: false).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "itemId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The item: its id or its slug (library.list items[].id or .slug)."
+            }
+          },
+          "required": [
+            "itemId"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Library presentation sound",
           "readOnlyHint": true,
           "destructiveHint": false,
           "idempotentHint": true,
@@ -20131,7 +20186,7 @@
       "index": "presentations.live.get({shareId}): Live presentation",
       "toolset": "presenting",
       "types": [],
-      "dts": "declare namespace slatebox.presentations.live {\n  /** Live presentation. Whether someone presents the slate live now, and where: the session, the step everyone is on, its revision, how many steps it has and when it lapses. live is null when nobody presents it. Never the control key. @scope slates:read */\n  function get(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n  }): Promise<{\n    live: {\n      /** The live session: name it to move or end it. */\n      sessionId?: string;\n      /** The step everyone is on (0 is the first; -1 is the whole slate). (at least -1) */\n      step?: number;\n      /** The session's revision: send it with the next move or the end. (at least 0) */\n      revision?: number;\n      /** When the session lapses (ms since 1970) unless it is moved, or kept by moving to the same step. */\n      expiresAt?: number;\n      name?: string;\n      steps?: number;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }>;\n}",
+      "dts": "declare namespace slatebox.presentations.live {\n  /** Live presentation. Whether someone presents the slate live now, and where: the session, the step everyone is on, its revision, how many steps it has and when it lapses. live is null when nobody presents it. Never the control key. @scope slates:read */\n  function get(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n  }): Promise<{\n    live: {\n      /** The live session: name it to move or end it. */\n      sessionId?: string;\n      /** The step everyone is on (0 is the first; -1 is the whole slate). (at least -1) */\n      step?: number;\n      /** The session's revision: send it with the next move or the end. (at least 0) */\n      revision?: number;\n      /** When the session lapses (ms since 1970) unless it is moved, or kept by moving to the same step. */\n      expiresAt?: number;\n      name?: string;\n      steps?: number;\n      opening?: number;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }>;\n}",
       "tool": {
         "name": "get_live_presentation",
         "title": "Read a live presentation",
@@ -20284,7 +20339,7 @@
       "toolset": "presenting",
       "words": "present now live everyone audience meeting class show slides",
       "types": [],
-      "dts": "declare namespace slatebox.presentations.live {\n  /** Present a slate live. Present a slate to everyone who has it open, as Present to everyone here does: they follow your presentation (your latest of the slate, else its published one; make one with presentations.create) step by step. Starts on the whole slate (step -1). Answers the session and its controlKey: keep both to move (presentations.live.move) and end it (presentations.live.end). The session lapses two minutes after its last move; moving to the same step keeps it. Only someone who may edit the slate presents it. 409 already_presenting while someone else presents it; 404 when the slate has no presentation. @scope slates:write */\n  function start(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n  }): Promise<({\n    /** The live session: name it to move or end it. */\n    sessionId: string;\n    /** The step everyone is on (0 is the first; -1 is the whole slate). (at least -1) */\n    step: number;\n    /** The session's revision: send it with the next move or the end. (at least 0) */\n    revision: number;\n    /** When the session lapses (ms since 1970) unless it is moved, or kept by moving to the same step. */\n    expiresAt: number;\n    controlKey: string;\n    /** How many steps the presentation has. */\n    steps: number;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.presentations.live {\n  /** Present a slate live. Present a slate to everyone who has it open, as Present to everyone here does: they follow your presentation (your latest of the slate, else its published one; make one with presentations.create) step by step. Starts on the whole slate (step -1). Answers the session and its controlKey: keep both to move (presentations.live.move) and end it (presentations.live.end). The session lapses two minutes after its last move; moving to the same step keeps it. Only someone who may edit the slate presents it. 409 already_presenting while someone else presents it; 404 when the slate has no presentation. @scope slates:write */\n  function start(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n  }): Promise<({\n    /** The live session: name it to move or end it. */\n    sessionId: string;\n    /** The step everyone is on (0 is the first; -1 is the whole slate). (at least -1) */\n    step: number;\n    /** The session's revision: send it with the next move or the end. (at least 0) */\n    revision: number;\n    /** When the session lapses (ms since 1970) unless it is moved, or kept by moving to the same step. */\n    expiresAt: number;\n    controlKey: string;\n    /** How many steps the presentation has. */\n    steps: number;\n    /** The step people see counted as 0: 0, or -1 where that is the whole slate. Say \"step 1\" for the one after it. (at least -1) */\n    opening?: number;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "start_live_presentation",
         "title": "Present a slate live",
@@ -20431,7 +20486,7 @@
       "name": "presentations.setLift",
       "id": "presentations.setLift",
       "title": "Present in 3D",
-      "summary": "Show steps of your latest presentation of a slate in 3D (lift the boxes off the slide: three-dimensional, with a cinematic camera), or flat again. want \"on\" chooses the steps where depth says something (or, with step, puts that one in 3D); the camera goes from the flat slate into 3D and back, and the presentation opens and ends flat. \"off\" plays it flat (all of it, or one step), \"calm\" fades into 3D and does not travel, \"look\" changes its light. Mostly words, or a board? Then it stays flat, and words says why. Slides downloaded from the server stay flat pictures. Create a presentation first (presentations.create), or say \"present it in 3D\" in its brief.",
+      "summary": "Show steps of your latest presentation of a slate in 3D (lift the boxes off the slide: three-dimensional, with a cinematic camera), or flat again. want \"on\" chooses the steps where depth says something (or, with step, puts that one in 3D); the camera goes from the flat slate into 3D and back, and the presentation opens and ends flat. \"off\" plays it flat (all of it, or one step), \"calm\" fades into 3D and does not travel, \"look\" changes its light. \"scene\" sets how a step is seen (set, unset, by): its angle, its light, what is behind it and how the presentation gets there; the presentation glides from one scene into the next. \"copy\" puts a step's scene on others, \"add\" shows a step once more after itself, to be seen another way, \"auto\" forgets what was set by hand. Mostly words, or a board? Then it stays flat, and words says why. Slides downloaded from the server stay flat pictures. Create a presentation first (presentations.create), or say \"present it in 3D\" in its brief.",
       "kind": "write",
       "readOnly": false,
       "destructive": false,
@@ -20451,20 +20506,26 @@
         "queryParams": [],
         "bodyParams": [
           "want",
+          "back",
           "step",
+          "set",
+          "unset",
+          "to",
+          "only",
+          "by",
           "move",
           "look"
         ]
       },
-      "index": "presentations.setLift({shareId,want,step?,move?,look?}): Present in 3D",
+      "index": "presentations.setLift({shareId,want,back?,step?,set?,…}): Present in 3D",
       "toolset": "presenting",
       "heldTool": true,
       "types": [],
-      "dts": "declare namespace slatebox.presentations {\n  /** Present in 3D. Show steps of your latest presentation of a slate in 3D (lift the boxes off the slide: three-dimensional, with a cinematic camera), or flat again. want \"on\" chooses the steps where depth says something (or, with step, puts that one in 3D); the camera goes from the flat slate into 3D and back, and the presentation opens and ends flat. \"off\" plays it flat (all of it, or one step), \"calm\" fades into 3D and does not travel, \"look\" changes its light. Mostly words, or a board? Then it stays flat, and words says why. Slides downloaded from the server stay flat pictures. Create a presentation first (presentations.create), or say \"present it in 3D\" in its brief. @scope slates:write @idempotent */\n  function setLift(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    want: \"on\" | \"off\" | \"calm\" | \"look\";\n    /** One step only (0 is the first, as presentations.get numbers them). Left out: the whole presentation. (0 to 199) */\n    step?: number;\n    /** What the step does in 3D: rise (its notes gain height), follow (light runs along its links), layers (its frames come apart), hold (a part floats up). Left out: chosen from the step. */\n    move?: \"rise\" | \"follow\" | \"layers\" | \"hold\";\n    /** The light, for want \"look\". */\n    look?: \"day\" | \"dusk\" | \"night\" | \"paper\" | \"drafting\";\n  }): Promise<({\n    presentationId: string;\n    version?: number;\n    /** The steps in 3D now (0 is the first). */\n    in3d: number[];\n    changed: boolean;\n    /** What was done, or why it stays flat, in one sentence (it counts steps from 1). */\n    words: string;\n    link?: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.presentations {\n  /** Present in 3D. Show steps of your latest presentation of a slate in 3D (lift the boxes off the slide: three-dimensional, with a cinematic camera), or flat again. want \"on\" chooses the steps where depth says something (or, with step, puts that one in 3D); the camera goes from the flat slate into 3D and back, and the presentation opens and ends flat. \"off\" plays it flat (all of it, or one step), \"calm\" fades into 3D and does not travel, \"look\" changes its light. \"scene\" sets how a step is seen (set, unset, by): its angle, its light, what is behind it and how the presentation gets there; the presentation glides from one scene into the next. \"copy\" puts a step's scene on others, \"add\" shows a step once more after itself, to be seen another way, \"auto\" forgets what was set by hand. Mostly words, or a board? Then it stays flat, and words says why. Slides downloaded from the server stay flat pictures. Create a presentation first (presentations.create), or say \"present it in 3D\" in its brief. @scope slates:write @idempotent */\n  function setLift(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    want: \"on\" | \"off\" | \"calm\" | \"look\" | \"scene\" | \"copy\" | \"add\" | \"auto\" | \"undo\";\n    /** For want \"undo\": the back an earlier call answered. Only what nobody changed since goes back; a scene added and worked on since stays, and words says so. (at most 80 items) */\n    back?: Array<Record<string, unknown>>;\n    /** One step only (0 is the first, as presentations.get numbers them). Left out: the whole presentation. (0 to 199) */\n    step?: number;\n    /** For want \"scene\": how the step is seen. What is left out stays as it is. */\n    set?: {\n      /** Round the slate: 0 from the front, negative from the left, positive from the right, 180 from behind. (-180 to 180) */\n      turn?: number;\n      /** How far the camera leans: 0 from straight above, 88 nearly level. (0 to 88) */\n      tilt?: number;\n      /** 1 is the size that fits. (0.5 to 2.5) */\n      near?: number;\n      /** Moved to the right, in halves of the picture. (-1 to 1) */\n      x?: number;\n      /** Moved up. (-1 to 1) */\n      y?: number;\n      /** How strong the perspective is. (0 to 1) */\n      lens?: number;\n      /** Layers apart. (0 to 1) */\n      spread?: number;\n      look?: \"day\" | \"dusk\" | \"night\" | \"paper\" | \"drafting\";\n      light?: {\n        /** Where it comes from: 0 the slate's right, 90 its top, 180 its left, 270 its bottom. (0 to 359) */\n        from?: number;\n        /** How high it stands; low makes long shadows. (25 to 86) */\n        high?: number;\n        /** 1 is the look's own. (0 to 2) */\n        strength?: number;\n        /** Cool to warm. (-1 to 1) */\n        warmth?: number;\n      };\n      /** What is behind the notes: one of these. */\n      space?: {\n        name?: \"stars\" | \"paper\" | \"drafting\";\n        color?: string;\n        gradient?: {\n          type?: \"linear\" | \"radial\";\n          /** (2–3 items) */\n          colors: string[];\n          /** (0 to 360) */\n          angle?: number;\n        };\n      };\n      /** How the presentation gets to this step: cut, or a glide of ms milliseconds. */\n      glide?: {\n        cut?: boolean;\n        /** (300 to 6000) */\n        ms?: number;\n        feel?: \"smooth\" | \"soft\" | \"swoop\";\n      };\n    };\n    /** For want \"scene\": what goes back to Slatebox's own choice. (at most 20 items) */\n    unset?: Array<\"turn\" | \"tilt\" | \"near\" | \"x\" | \"y\" | \"lens\" | \"spread\" | \"look\" | \"light\" | \"space\" | \"glide\">;\n    /** For want \"copy\": the steps that get the scene. Left out: every step in 3D. (at most 40 items) */\n    to?: number[];\n    /** For want \"copy\": only this part of the scene. */\n    only?: \"angle\" | \"light\" | \"space\";\n    /** For want \"scene\": so much more than now. turn and tilt in degrees, near times, x and y added. */\n    by?: {\n      /** (-180 to 180) */\n      turn?: number;\n      /** (-90 to 90) */\n      tilt?: number;\n      /** (0.2 to 5) */\n      near?: number;\n      /** (-2 to 2) */\n      x?: number;\n      /** (-2 to 2) */\n      y?: number;\n    };\n    /** What the step does in 3D: rise (its notes gain height), follow (light runs along its links), layers (its frames come apart), hold (a part floats up). Left out: chosen from the step. */\n    move?: \"rise\" | \"follow\" | \"layers\" | \"hold\";\n    /** The light, for want \"look\". */\n    look?: \"day\" | \"dusk\" | \"night\" | \"paper\" | \"drafting\";\n  }): Promise<({\n    presentationId: string;\n    version?: number;\n    /** The steps in 3D now (0 is the first). */\n    in3d: number[];\n    changed: boolean;\n    /** What was done, or why it stays flat, in one sentence. Steps are counted there as in in3d; 0 is \"the opening\". */\n    words: string;\n    link?: string;\n    /** What takes this change back: send it with want \"undo\". */\n    back?: Array<Record<string, unknown>>;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "lift_presentation_steps",
         "title": "Present in 3D",
-        "description": "Show steps of your presentation of a slate in 3D, or flat again: the camera goes from the flat slate into 3D and back. Answers the steps in 3D, or why the slate stays flat.\n\nShow steps of your latest presentation of a slate in 3D (lift the boxes off the slide: three-dimensional, with a cinematic camera), or flat again. want \"on\" chooses the steps where depth says something (or, with step, puts that one in 3D); the camera goes from the flat slate into 3D and back, and the presentation opens and ends flat. \"off\" plays it flat (all of it, or one step), \"calm\" fades into 3D and does not travel, \"look\" changes its light. Mostly words, or a board? Then it stays flat, and words says why. Slides downloaded from the server stay flat pictures. Create a presentation first (presentations.create), or say \"present it in 3D\" in its brief.",
+        "description": "Show steps of your presentation of a slate in 3D, or flat again: the camera goes from the flat slate into 3D and back. Answers the steps in 3D, or why the slate stays flat.\n\nShow steps of your latest presentation of a slate in 3D (lift the boxes off the slide: three-dimensional, with a cinematic camera), or flat again. want \"on\" chooses the steps where depth says something (or, with step, puts that one in 3D); the camera goes from the flat slate into 3D and back, and the presentation opens and ends flat. \"off\" plays it flat (all of it, or one step), \"calm\" fades into 3D and does not travel, \"look\" changes its light. \"scene\" sets how a step is seen (set, unset, by): its angle, its light, what is behind it and how the presentation gets there; the presentation glides from one scene into the next. \"copy\" puts a step's scene on others, \"add\" shows a step once more after itself, to be seen another way, \"auto\" forgets what was set by hand. Mostly words, or a board? Then it stays flat, and words says why. Slides downloaded from the server stay flat pictures. Create a presentation first (presentations.create), or say \"present it in 3D\" in its brief.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -20481,14 +20542,260 @@
                 "on",
                 "off",
                 "calm",
-                "look"
+                "look",
+                "scene",
+                "copy",
+                "add",
+                "auto",
+                "undo"
               ]
+            },
+            "back": {
+              "type": "array",
+              "maxItems": 80,
+              "items": {
+                "type": "object"
+              },
+              "description": "For want \"undo\": the back an earlier call answered. Only what nobody changed since goes back; a scene added and worked on since stays, and words says so."
             },
             "step": {
               "type": "integer",
               "minimum": 0,
               "maximum": 199,
               "description": "One step only (0 is the first, as presentations.get numbers them). Left out: the whole presentation."
+            },
+            "set": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "For want \"scene\": how the step is seen. What is left out stays as it is.",
+              "properties": {
+                "turn": {
+                  "type": "number",
+                  "minimum": -180,
+                  "maximum": 180,
+                  "description": "Round the slate: 0 from the front, negative from the left, positive from the right, 180 from behind."
+                },
+                "tilt": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 88,
+                  "description": "How far the camera leans: 0 from straight above, 88 nearly level."
+                },
+                "near": {
+                  "type": "number",
+                  "minimum": 0.5,
+                  "maximum": 2.5,
+                  "description": "1 is the size that fits."
+                },
+                "x": {
+                  "type": "number",
+                  "minimum": -1,
+                  "maximum": 1,
+                  "description": "Moved to the right, in halves of the picture."
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": -1,
+                  "maximum": 1,
+                  "description": "Moved up."
+                },
+                "lens": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "description": "How strong the perspective is."
+                },
+                "spread": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "description": "Layers apart."
+                },
+                "look": {
+                  "type": "string",
+                  "enum": [
+                    "day",
+                    "dusk",
+                    "night",
+                    "paper",
+                    "drafting"
+                  ]
+                },
+                "light": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "from": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 359,
+                      "description": "Where it comes from: 0 the slate's right, 90 its top, 180 its left, 270 its bottom."
+                    },
+                    "high": {
+                      "type": "number",
+                      "minimum": 25,
+                      "maximum": 86,
+                      "description": "How high it stands; low makes long shadows."
+                    },
+                    "strength": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 2,
+                      "description": "1 is the look's own."
+                    },
+                    "warmth": {
+                      "type": "number",
+                      "minimum": -1,
+                      "maximum": 1,
+                      "description": "Cool to warm."
+                    }
+                  }
+                },
+                "space": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "What is behind the notes: one of these.",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "enum": [
+                        "stars",
+                        "paper",
+                        "drafting"
+                      ]
+                    },
+                    "color": {
+                      "type": "string",
+                      "pattern": "^#[0-9a-fA-F]{6}$"
+                    },
+                    "gradient": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "linear",
+                            "radial"
+                          ]
+                        },
+                        "colors": {
+                          "type": "array",
+                          "minItems": 2,
+                          "maxItems": 3,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^#[0-9a-fA-F]{6}$"
+                          }
+                        },
+                        "angle": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 360
+                        }
+                      },
+                      "required": [
+                        "colors"
+                      ]
+                    }
+                  }
+                },
+                "glide": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "How the presentation gets to this step: cut, or a glide of ms milliseconds.",
+                  "properties": {
+                    "cut": {
+                      "type": "boolean"
+                    },
+                    "ms": {
+                      "type": "integer",
+                      "minimum": 300,
+                      "maximum": 6000
+                    },
+                    "feel": {
+                      "type": "string",
+                      "enum": [
+                        "smooth",
+                        "soft",
+                        "swoop"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "unset": {
+              "type": "array",
+              "maxItems": 20,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "turn",
+                  "tilt",
+                  "near",
+                  "x",
+                  "y",
+                  "lens",
+                  "spread",
+                  "look",
+                  "light",
+                  "space",
+                  "glide"
+                ]
+              },
+              "description": "For want \"scene\": what goes back to Slatebox's own choice."
+            },
+            "to": {
+              "type": "array",
+              "maxItems": 40,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 199
+              },
+              "description": "For want \"copy\": the steps that get the scene. Left out: every step in 3D."
+            },
+            "only": {
+              "type": "string",
+              "enum": [
+                "angle",
+                "light",
+                "space"
+              ],
+              "description": "For want \"copy\": only this part of the scene."
+            },
+            "by": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "For want \"scene\": so much more than now. turn and tilt in degrees, near times, x and y added.",
+              "properties": {
+                "turn": {
+                  "type": "number",
+                  "minimum": -180,
+                  "maximum": 180
+                },
+                "tilt": {
+                  "type": "number",
+                  "minimum": -90,
+                  "maximum": 90
+                },
+                "near": {
+                  "type": "number",
+                  "minimum": 0.2,
+                  "maximum": 5
+                },
+                "x": {
+                  "type": "number",
+                  "minimum": -2,
+                  "maximum": 2
+                },
+                "y": {
+                  "type": "number",
+                  "minimum": -2,
+                  "maximum": 2
+                }
+              }
             },
             "move": {
               "type": "string",
@@ -20738,7 +21045,7 @@
       "index": "presentations.setStyle({shareId,style,palette?}): Restyle",
       "words": "look style deck slides design colors",
       "types": [],
-      "dts": "declare namespace slatebox.presentations {\n  /** Restyle. Put another style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm) on a slate and your latest presentation of it, optionally with your own palette (3 to 6 colors). The slate itself wears the style (its background, its notes' look, and the style's title cards, captions and art as real notes), and the presentation is the camera over it: the same steps in the same order. No model is asked and nothing is counted. Saved as your own edit of the slate (slates.undo takes it back). An agent wears a style by the rules slate settings meet: 423 agents_paused while people paused agents, 409 needs_direct_edit unless a person lets it edit directly. @scope slates:write @idempotent */\n  function setStyle(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    style: \"voyage\" | \"stage\" | \"editorial\" | \"neon\" | \"sketch\" | \"blueprint\" | \"journey\" | \"calm\";\n    /** Your own colors: the first three lead, the background stays the style's. (3–6 items) */\n    palette?: string[];\n  }): Promise<({\n    presentationId: string;\n    version?: number;\n    name?: string;\n    published?: boolean;\n    /** The style it plays in. */\n    style: \"voyage\" | \"stage\" | \"editorial\" | \"neon\" | \"sketch\" | \"blueprint\" | \"journey\" | \"calm\" | null;\n    /** Every style it can play in. */\n    styles?: string[];\n    steps: Array<{\n      step: number;\n      layout: \"title\" | \"overview\" | \"dive\" | \"hero\" | \"treeBuild\" | \"trace\" | \"sweep\" | \"group\" | \"bigNumber\" | \"quote\" | \"split\" | \"compare\" | \"focus\" | \"cover\" | \"finale\";\n      kicker?: string;\n      caption: string;\n      /** How many of the slate's notes the step shows. */\n      notes?: number;\n      /** The notes the step shows (their ids on the slate). */\n      nodeIds?: string[];\n      /** What the camera frames, in canvas units (null when the step frames nothing on the slate as it is now). */\n      box?: {\n        x?: number;\n        y?: number;\n        width?: number;\n        height?: number;\n        [key: string]: unknown;\n      } | null;\n      /** How much of the screen the box fills (0 to 1). */\n      fill?: number;\n      /** Notes of the style hidden on this step (a caption or card of another step). */\n      hide?: string[];\n      /** How long the step usually shows, in milliseconds. */\n      duration?: number;\n      /** What the presenter says on this step (your own deck only; never shown to the audience). */\n      speakerNotes?: string;\n      [key: string]: unknown;\n    }>;\n    /** The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach.keep keeps a suggestion by its id. */\n    checklist?: {\n      /** True when the deck meets every item. */\n      ok?: boolean;\n      passed?: number;\n      total?: number;\n      /** True when Slatebox recomposed the deck once to meet more of the bar. */\n      recomposed?: boolean;\n      items?: Array<{\n        id: string;\n        label: string;\n        pass: boolean;\n        detail?: string;\n        fixHint?: string;\n        [key: string]: unknown;\n      }>;\n      /** What would make the deck more striking, each a yes-or-no question (Ask Slatebox shows them with Keep and Discard). */\n      coaching?: Array<{\n        id: string;\n        /** The step it is about, counted from 1 (0: the whole deck). */\n        step?: number;\n        ask: string;\n        item?: string;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "dts": "declare namespace slatebox.presentations {\n  /** Restyle. Put another style (voyage, stage, editorial, neon, sketch, blueprint, journey, calm) on a slate and your latest presentation of it, optionally with your own palette (3 to 6 colors). The slate itself wears the style (its background, its notes' look, and the style's title cards, captions and art as real notes), and the presentation is the camera over it: the same steps in the same order. No model is asked and nothing is counted. Saved as your own edit of the slate (slates.undo takes it back). An agent wears a style by the rules slate settings meet: 423 agents_paused while people paused agents, 409 needs_direct_edit unless a person lets it edit directly. @scope slates:write @idempotent */\n  function setStyle(input: {\n    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */\n    shareId: string;\n    style: \"voyage\" | \"stage\" | \"editorial\" | \"neon\" | \"sketch\" | \"blueprint\" | \"journey\" | \"calm\";\n    /** Your own colors: the first three lead, the background stays the style's. (3–6 items) */\n    palette?: string[];\n  }): Promise<({\n    presentationId: string;\n    version?: number;\n    name?: string;\n    published?: boolean;\n    /** The style it plays in. */\n    style: \"voyage\" | \"stage\" | \"editorial\" | \"neon\" | \"sketch\" | \"blueprint\" | \"journey\" | \"calm\" | null;\n    /** Every style it can play in. */\n    styles?: string[];\n    steps: Array<{\n      step: number;\n      layout: \"title\" | \"overview\" | \"dive\" | \"hero\" | \"treeBuild\" | \"trace\" | \"sweep\" | \"group\" | \"bigNumber\" | \"quote\" | \"split\" | \"compare\" | \"focus\" | \"cover\" | \"finale\";\n      kicker?: string;\n      caption: string;\n      /** How many of the slate's notes the step shows. */\n      notes?: number;\n      /** The notes the step shows (their ids on the slate). */\n      nodeIds?: string[];\n      /** What the camera frames, in canvas units (null when the step frames nothing on the slate as it is now). */\n      box?: {\n        x?: number;\n        y?: number;\n        width?: number;\n        height?: number;\n        [key: string]: unknown;\n      } | null;\n      /** How much of the screen the box fills (0 to 1). */\n      fill?: number;\n      /** Notes of the style hidden on this step (a caption or card of another step). */\n      hide?: string[];\n      /** How long the step usually shows, in milliseconds. */\n      duration?: number;\n      /** What the presenter says on this step (your own deck only; never shown to the audience). */\n      speakerNotes?: string;\n      [key: string]: unknown;\n    }>;\n    /** The presentation quality bar: varied layouts, a camera that moves (push-in, pull-back, pan), a style on the slate, no step that is only the whole diagram with a caption, a word budget per step, a title step and an end step. It coaches, never refuses: coaching lists what to change, and presentations.coach.keep keeps a suggestion by its id. */\n    checklist?: {\n      /** True when the deck meets every item. */\n      ok?: boolean;\n      passed?: number;\n      total?: number;\n      /** True when Slatebox recomposed the deck once to meet more of the bar. */\n      recomposed?: boolean;\n      items?: Array<{\n        id: string;\n        label: string;\n        pass: boolean;\n        detail?: string;\n        fixHint?: string;\n        [key: string]: unknown;\n      }>;\n      /** What would make the deck more striking, each a yes-or-no question (Ask Slatebox shows them with Keep and Discard). */\n      coaching?: Array<{\n        id: string;\n        /** The step it is about, counted from 1 (0: the whole deck). In ask, steps are counted as the presenter's bar does: one less, and the first is \"the opening\". */\n        step?: number;\n        ask: string;\n        item?: string;\n        [key: string]: unknown;\n      }>;\n      [key: string]: unknown;\n    } | null;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
       "tool": {
         "name": "style_presentation",
         "title": "Restyle a presentation",

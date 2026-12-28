@@ -9,6 +9,9 @@
 // from; third-party facts the report footnotes are paraphrased from the report's own words, never copied. Victim
 // organizations are never named (the report anonymizes them). No CISA, DHS or CSRB mark is drawn.
 import { icon, line, note } from './kit.mjs'
+import { descent } from './p1-scene.mjs'
+import { inDepth } from './scene.mjs'
+import { board } from './told.mjs'
 
 const BG = '#0a0a0d'
 const RED = '#e5383b'
@@ -175,7 +178,43 @@ function ops() {
 const moveIds = (k) => ['card', 'num', 'icon', 'title', 'body', 'cite'].map((part) => `m${k}-${part}`)
 const THREAD = [1, 2, 3, 4, 5, 6].flatMap(moveIds)
 
+
+/** What is told before the stairs and after them (told.mjs). */
+function telling() {
+  const b = board({ paper: BG, ink: INK, muted: MUTED, display: DISPLAY, displayWeight: 400, body: BODY, mono: MONO }).at(0, 5200)
+  const prompt = (y, last) => ({ ...b.over([b.shape('roundedrectangle', 860, 210, { fill: last ? RED : INK }), { ...b.t('Approve?', 100, { w: 700, color: last ? INK : BG, on: last ? RED : INK }), x: 60, y: 42 }], { w: 860, h: 210 }), y })
+  b.place('cover', { l: [b.small('The Lapsus$ story', { color: RED }), b.t('How a breach happens', 280)], r: [b.icon('smartphone', 900, '#2c2c38')], gap: 200, steps: [{ id: 'title', move: 'zoom', reason: 'context', kicker: 'The story', say: 'Lapsus$: how a breach happens. The review board found no use of zero-day vulnerabilities.' }] })
+  b.place('dark', { side: 'r', l: [b.over([0, 1, 2, 3].map((k) => ({ ...prompt(k * 170, k === 3), x: k * 45 })), { w: 1000, h: 720 })], r: [b.t('Again. And again. And again.', 210), b.small('CSRB review, p. 7')], steps: [{ id: 'cold-open', move: 'push', reason: 'detail', roll: -3, kicker: 'Cold open', say: 'A phone lights up in the dark: approve this sign-in? Then again. And again. Until someone says yes.' }] })
+  b.place('because', { l: [b.t('No zero-days. Just people.', 290)], r: [b.t('“…no use of novel or ‘zero-day’ vulnerabilities.”', 84, { face: BODY, weight: 400, italic: true }), b.small('CSRB review, p. 8')], steps: [{ id: 'why', move: 'pull', reason: 'connect', kicker: 'Why it worked', say: 'No novel exploits. They went through people, phones and processes, again and again.' }] })
+  b.place('monday-now', { side: 'r', l: [b.t('On Monday', 330, { color: CYAN })], r: [['key', 'Passkeys, not text codes'], ['sim', 'Lock the SIM of every admin'], ['headset', 'Answers are not proof']].map(([key, words]) => b.row([b.icon(key, 170, CYAN), b.t(words, 84, { w: 770, face: BODY, weight: 700 })], { gap: 60, after: 70 })), steps: [{ id: 'monday', move: 'pan', reason: 'arrive', kicker: 'Monday', say: 'Move off text codes, lock admins’ numbers at the carrier, and stop taking security answers as proof.' }] })
+  b.close('from', 'Which of your logins would a text message open?', 'Source: Cyber Safety Review Board, July 2023. Not endorsed by CISA, DHS or the board.', { id: 'citation', move: 'pull', face: BODY, weight: 700 })
+  return b
+}
+/** Where 3D is on: the thread goes down six terraces (p1-scene.mjs) in the place of the six cards. */
+const RISEN = {
+  draw: descent,
+  at: { scale: 0.9, x: -3300, y: 900 },
+  shift: [[['why-kicker', 'why-head', 'why-close', ...['why-mfa', 'why-crew', 'why-young'].flatMap((id) => [id, `${id}-text`, `${id}-cite`])], -6200, 0]],
+  drop: [...THREAD, 'm2-number', 'm2-number-says', 'm2-number-cite', 'm3-quote-mark', 'm3-quote', 'm3-quote-by', 'm4-note', 'm4-note-cite', 'm5-tag1', 'm5-tag2', 'm5-tag3', 'm5-tags-cite', 'm6-fbi', 'm6-fbi-cite'],
+  telling,
+  steps: [
+    { told: 'title' },
+    { told: 'cold-open' },
+    { scene: 'down', move: 'pan', reason: 'follow' },
+    { scene: 'm1', move: 'zoom', reason: 'arrive' },
+    { scene: 'm2', move: 'pan', reason: 'follow' },
+    { scene: 'm3', move: 'push', reason: 'detail', deep: true },
+    { scene: 'm4', move: 'pan', reason: 'follow' },
+    { scene: 'm5', move: 'pan', reason: 'follow' },
+    { scene: 'm6', move: 'push', reason: 'detail' },
+    { told: 'why' },
+    { told: 'monday' },
+    { told: 'citation' },
+  ],
+}
+
 export const P1_LAPSUS = Object.freeze({
+  build: inDepth(() => P1_LAPSUS, RISEN),
   slug: 'lapsus-how-a-breach-happens',
   title: 'How a breach happens: the Lapsus$ story',
   summary: 'No zero-days required: SIM swaps, MFA fatigue and help-desk calls, move by move, and what your team does Monday.',

@@ -35,6 +35,17 @@ export function heldBlank(out, from, except = []) {
 /** Whether a deck, or any part of one, has a line that is hidden. */
 export const hasHiddenLines = (value) => (Array.isArray(value) ? value.some(hasHiddenLines) : isObject(value) && (Object.values(marksOf(value)).some(Boolean) || Object.values(value).some(hasHiddenLines)))
 
+/** Every mark in a deck, or in any part of one. */
+export const marksIn = (value) => (Array.isArray(value) ? value.flatMap(marksIn) : isObject(value) ? [...Object.values(marksOf(value)).flat().filter((mark) => typeof mark === 'string' && mark), ...Object.entries(value).flatMap(([key, one]) => (key === HIDDEN_LINES ? [] : marksIn(one)))] : [])
+
+/** A deck, or any part of one, with other marks: the same presentation in another version. marks: { was: now } */
+export function remarked(value, marks) {
+  if (Array.isArray(value)) return value.map((one) => remarked(one, marks))
+  if (!isObject(value)) return value
+  const now = (mark) => (Array.isArray(mark) ? mark.map(now) : typeof mark === 'string' && Object.hasOwn(marks, mark) ? marks[mark] : mark)
+  return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, key === HIDDEN_LINES && isObject(one) ? Object.fromEntries(Object.entries(one).map(([field, mark]) => [field, now(mark)])) : remarked(one, marks)]))
+}
+
 /** Whether a line that was sent hidden (sent, with its marks) is blank in what is kept of it (now): its words were not found. */
 export function stillBlank(sent, now) {
   if (now == null) return false

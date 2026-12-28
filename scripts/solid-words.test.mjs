@@ -39,14 +39,14 @@ test('the page of files lists every row the page offers, in its order, with what
 test('the limits on the page are the limits in the code', () => {
   for (const words of [`${CHECKS_PER_HOUR} checks an hour`, `${EXPORTS_PER_HOUR} exports an hour`, `${SOLID_WORK.timeoutMs / 1000} seconds`, `${EXPORT_FILE_TTL_MS / 60000} minutes`]) assert.ok(SLATES.includes(words), words)
   const count = ['zero', 'one', 'two', 'three', 'four', 'five']
-  assert.ok(TALKS.includes(`At most ${count[RUN_MOST]} steps in a row are in 3D, with at least ${count[REST_LEAST]} flat ones before the next`))
+  assert.ok(TALKS.includes(`At most ${count[RUN_MOST]} steps in a row are in 3D, with at least ${count[REST_LEAST]} in 2D before the next`))
 })
 
 test('what the page says to say in the conversation is understood', () => {
   const line = TALKS.split('\n').find((each) => each.startsWith('- **In Ask Slatebox:**')), asks = [...line.matchAll(/"([^"]+)"/g)].map((found) => found[1])
   assert.ok(asks.length >= 8)
   for (const ask of asks) assert.ok(liftAsk(ask), ask)
-  assert.deepEqual(liftAsk('take the layers apart on step 4'), { want: 'on', step: 3, move: 'layers' })
+  assert.deepEqual(liftAsk('take the layers apart on step 4'), { want: 'on', step: 4, move: 'layers' })
   assert.deepEqual(liftAsk('make it flat again').want, 'off')
 })
 

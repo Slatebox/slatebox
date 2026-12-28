@@ -12,7 +12,14 @@ export const SAVE_MARK = 'saveMark'
 export const REWRITTEN = 'rewrittenLines'
 // The look a deck had before its first style, whole: what the slate keeps of it for "Revert to original" may have hidden lines blank.
 export const BEFORE_STYLE = 'beforeStyle'
-export const PRESENTATION_HIDDEN = Object.freeze({ [SOURCE_OWNER]: 0, [HELD_WORDS]: 0, [SAVE_MARK]: 0, [REWRITTEN]: 0, [BEFORE_STYLE]: 0 })
+// What the steps of the slate's original are called, for a deck that put on its first style before steps had names (original-names.mjs).
+// Its owner gets it with their decks (methods/presentations.js forPlayer), nobody else.
+export const ORIGINAL_NAMES = 'originalNames'
+// How a published presentation went up, and, once it was changed since, what its visitors go on playing (methods/published-deck.mjs).
+export const PUBLISHED_AS = 'publishedAs'
+// The steps a person took off, or showed other notes on, as they were: what Undo gives back (step-changes.mjs keptGone).
+export const GONE_STEPS = 'goneSteps'
+export const PRESENTATION_HIDDEN = Object.freeze({ [SOURCE_OWNER]: 0, [HELD_WORDS]: 0, [SAVE_MARK]: 0, [REWRITTEN]: 0, [BEFORE_STYLE]: 0, [ORIGINAL_NAMES]: 0, [PUBLISHED_AS]: 0, [GONE_STEPS]: 0 })
 
 /**
  * The options of a read of presentations, with the server's own fields left out: none named (every field) or only some

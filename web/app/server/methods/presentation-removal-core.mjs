@@ -1,6 +1,7 @@
 // How a presentation is taken down, and how it goes: its preview picture first, then its row, so no picture is left behind
 // that nothing names any more. Every way a presentation goes comes through here (presentation-removal.js holds the
 // collections). Runs without Meteor.
+import { PUBLISHED_AS } from '../../imports/api/common/presentation-private.mjs'
 
 // (whole rows are read, each with its copy of a slate)
 const BATCH = 20
@@ -8,7 +9,7 @@ const BATCH = 20
 const ROUNDS = 5
 // of a class slate held for somebody who left (roster/held-slates.mjs): nothing publishes it again
 export const HELD_DOWN = Object.freeze({ isPublished: false, heldUnpublished: true })
-const PUBLISHED = Object.freeze({ isPublished: '', publishedFor: '', publishedAt: '', snapshotGeneration: '', imageUrl: '', imageWidth: '', imageHeight: '' })
+const PUBLISHED = Object.freeze({ isPublished: '', publishedFor: '', publishedAt: '', snapshotGeneration: '', [PUBLISHED_AS]: '', imageUrl: '', imageWidth: '', imageHeight: '' })
 
 /**
  * rows: the presentations (a raw collection); keyOf(imageUrl, id): the file of that presentation's own preview, or null;

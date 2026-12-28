@@ -211,7 +211,7 @@ test('the notes are the presenter\'s own: never in a live session, the published
   const methods = app('server/methods/presentations.js')
   assert.match(methods, /presentation: presentation && presentation\.userId !== Meteor\.userId\(\) \? withoutSpeakerNotes\(presentation\) : presentation,/)
   const mount = app('server/actions/mount.js')
-  assert.match(mount, /const \{ isFeatured: _retired, speakerNotes, (?:(?:\[SOURCE_OWNER\]|\w+): _\w+, )*\.\.\.deck \} = structuredClone\(presentation\)/)
+  assert.match(mount, /const \{ isFeatured: _retired, speakerNotes, (?:(?:\[SOURCE_OWNER\]|\w+): _\w+, )*\.\.\.deck \} = structuredClone\(presentation\.libraryCopy \? asAuthors\(presentation\) : presentation\)/)
   assert.match(mount, /if \(presentation\.userId === user\._id && speakerNotes\) deck\.speakerNotes = speakerNotes/)
   // The library's deck snapshot keeps a fixed list of fields, the notes not among them.
   assert.doesNotMatch(app('server/library/snapshot.mjs'), /speakerNotes/)
@@ -454,7 +454,7 @@ test('contract: set_speaker_notes is a write with idempotency, a POST route, a t
   assert.deepEqual(action.mounts.http, { method: 'POST', path: '/slates/{shareId}/presentation/notes', operationId: 'setSpeakerNotes' })
   assert.ok(contract.includes('/slates/{shareId}/presentation/notes'))
   // only what the page alone sends is left out, and nothing served has it
-  assert.deepEqual([action.input, action.pageInput].map((one) => Object.keys(one.properties.notes.items.properties)), [['step', 'text'], ['step', 'text', 'was']])
+  assert.deepEqual([action.input, action.pageInput].map((one) => Object.keys(one.properties.notes.items.properties)), [['step', 'text'], ['step', 'text', 'was', 'sid']])
   const method = manifest.methods.find((one) => one.name === 'presentations.notes.set')
   for (const [where, served] of Object.entries({
     contract: buildContract(registry).actions.find((one) => one.id === 'presentations.notes.set'),
@@ -462,7 +462,7 @@ test('contract: set_speaker_notes is a write with idempotency, a POST route, a t
     client: method, tool: tools.typed.find((tool) => tool.name === 'set_speaker_notes'),
   })) {
     assert.match(JSON.stringify(served), /What the presenter says on that step/, where)
-    assert.doesNotMatch(JSON.stringify(served), /"was"|\bwas\??:|pageInput/, where)
+    assert.doesNotMatch(JSON.stringify(served), /"was"|\bwas\??:|"sid"|\bsid\??:|pageInput/, where)
   }
   assert.ok(tools.typed.some((tool) => tool.name === 'set_speaker_notes' && tool.method === 'presentations.notes.set'))
   assert.doesNotMatch(tools.exec.description, /presentations\.notes\.set\(/)
@@ -479,8 +479,8 @@ test('presenter view: the step\'s notes once the saved deck plays, what comes ne
   const row = { _id: 'p1', viewpoints: steps }
   const base = { row, viewpoints: steps, presentationId: 'p1', loaded: true }
   assert.deepEqual(presenterView({ ...base, currentView: 1 }), { editable: true, heading: 'Step 1 of 3: Plan', next: 'Ship', message: '' })
-  // counted as the player's counter counts (presentationSteps.mjs stepOf: "1 / 3"), the opening overview the whole slate
-  assert.equal(presenterView({ ...base, currentView: 0 }).heading, 'The whole slate: Overview')
+  // counted as the player's counter counts (presentationSteps.mjs stepOf: "1 / 3"), with the opening named as everywhere
+  assert.equal(presenterView({ ...base, currentView: 0 }).heading, 'The opening: Overview')
   assert.equal(presenterView({ ...base, currentView: 3 }).heading, 'Step 3 of 3: Close')
   // (a deck without its opening overview, counted as the bar counts it: from the whole slate; on the live stage from its first step)
   const cut = { ...base, row: { ...row, viewpoints: steps.slice(1) }, viewpoints: steps.slice(1), currentView: 1 }
@@ -514,11 +514,11 @@ test('people: Export downloads the presentation as PowerPoint; Present has Speak
   assert.match(pdf, /speakerNotes: said\[i\] \|\| ''/)
   const present = app('imports/ui/components/PresentSlate.jsx')
   assert.match(present, /\{authoring && notesOpen && \(\n\s+<SpeakerNotes/)
-  assert.equal(present.match(/\{notesButton\}/g).length, 2)
+  assert.equal(present.match(/\{notesButton\}/g).length, 1) // (one bar, with a style and without)
   const view = app('imports/ui/components/presentations/SpeakerNotes.jsx')
   // (with the words the box read: the same step changed meanwhile in another tab is refused, scripts/two-tabs.test.mjs and
   // scripts/speaker-notes-box.test.mjs; to the presentation the words were typed for, id)
-  assert.match(view, /Meteor\.callAsync\('presentations\.notes\.set', \{ shareId, presentationId: id, notes: \[\{ step, text, was \}\] \}\)/)
+  assert.match(view, /Meteor\.callAsync\('presentations\.notes\.set', \{ shareId, presentationId: id, notes: \[\{ step, \.\.\.idField\(viewpoints\[shown\]\), text, was \}\] \}\)/)
   assert.match(view, /onBlur=\{save\}/)
   assert.match(app('server/actions/audit.mjs'), /enum: \['png', 'svg', 'pdf', 'pptx', 'drawio', 'excalidraw', 'mermaid'\]/)
 })

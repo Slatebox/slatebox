@@ -44,7 +44,7 @@ const fallback = buildFallbackPresentation(
   'Demo'
 )
 
-assert.equal(fallback.name, 'Demo — automatic')
+assert.equal(fallback.name, 'Demo')
 // Restated 2026-11-21: this pinned one viewpoint per note in canvas order ("first", "child",
 // "later"), the step-by-step tour the owner reported as "no analysis". The local plan now opens
 // and closes on the whole slate and frames each group of related notes together: "first" with

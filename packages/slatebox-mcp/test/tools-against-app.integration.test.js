@@ -1258,6 +1258,8 @@ return { count: list.walkthroughs.length, summary: one.summary, said: one.chapte
   assert.equal((await ok(`return slatebox.library.stats({})`)).components.total, builtinCatalog.length);
   assert.deepEqual((await ok(`return slatebox.library.list({ kind: "component", category: "meetings" })`)).items.map((item) => item.slug).sort(), ["confidence-scale", "incident-review", "quick-poll", "retro"]);
   assert.equal((await ok(`return slatebox.library.get({ itemId: "retro" })`)).version.content.kind, "component");
+  // what an item of the library plays: a component plays nothing
+  assert.deepEqual(await ok(`return slatebox.presentations.library.getSound({ itemId: "retro" })`), { on: false });
   // Counted inside the script: the whole export (every board with its content) is larger than a
   // script result may be, and a longer result comes back truncated (exec/result.js).
   assert.equal(await ok(`return (await slatebox.library.export({})).items.length`), builtinCatalog.length);

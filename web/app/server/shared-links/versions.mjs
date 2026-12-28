@@ -14,6 +14,7 @@ import { PLAYER_NOTES, PLAYER_NOTE_LINES, playerSlate, sanitizeBakedDeck, withPi
 import { decksWithoutHidden } from '../methods/hidden-decks.mjs'
 import { withoutTheseNotes } from '../../imports/api/common/hidden-copy.mjs'
 import { withoutPlaceWords } from '../../imports/api/common/design/empty-place.mjs'
+import { stepGivenOut } from '../../imports/api/common/presentation-lift.mjs'
 import { heldNotes, waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { cameraDeck, isBakedDeck } from '../../imports/ui/components/presentations/presentationBake.mjs'
 import { changedByHand } from '../../imports/ui/components/presentations/presentationPlan.mjs'
@@ -56,15 +57,16 @@ export const deckKeyOf = (row) => (row ? `${row._id ?? ''}:${row.version ?? 1}:$
 
 /**
  * The deck as the player plays it over the version's own slate copy, or null when it can't be played: a styled deck as it
- * was saved, any other as the camera over the notes. The ways into other slates (a drill step) are left out.
+ * was saved, any other as the camera over the notes. The ways into other slates (a drill step) are left out, and so are the
+ * names of the steps and whose words they are, which their author's own pages alone know (stepGivenOut).
  */
 function playedDeck(row, slateJSON) {
   if (isBakedDeck(row.deck)) {
-    const { stack: _otherSlates, learn: _course, ...own } = row.deck
+    const { stack: _otherSlates, learn: _course, ...own } = { ...row.deck, steps: row.deck.steps.map(stepGivenOut) }
     return sanitizeBakedDeck(own)
   }
   if (!Array.isArray(row.viewpoints) || !row.viewpoints.length) return null
-  const { version, style, decor, steps } = cameraDeck(slateJSON, row.viewpoints)
+  const { version, style, decor, steps } = cameraDeck(slateJSON, row.viewpoints.map(stepGivenOut))
   return steps.length ? { version, style, decor, steps } : null
 }
 
@@ -133,6 +135,8 @@ export async function versionContent({ slate: stored, row: kept = null }) {
     // the style as the deck wears it, made safe with it (a person's own background picture is not in it)
     style: deck.style ?? null,
     showNarrative: row.showNarrative === true,
+    // (what its steps say stands over the stage, where the presentation wears no style: published-deck.mjs)
+    ...(row.stepWords === true && { words: true }),
     // (steps somebody changed play as they made them; any other design goes page by page: designPlay.mjs)
     byHand: changedByHand(row),
     deck,
@@ -160,8 +164,8 @@ function whole(out) {
  */
 export function playerRow(version) {
   if (!version?.deck?.deck) return null
-  const { name, style, showNarrative, byHand, deck } = version.deck
-  return { name, style, deck, viewpoints: deck.steps, ...(byHand && { viewpointsManuallyChanged: { updated: [true], deleted: [] } }), slateJSON: version.deck.slate ?? version.slate, background: version.background, showNarrative, isPublished: true, isPublic: false, isEmbedded: false, autoplayOnPublish: false, playOnHover: false }
+  const { name, style, showNarrative, words, byHand, deck } = version.deck
+  return { name, style, deck, viewpoints: deck.steps, ...(words && { stepWords: true }), ...(byHand && { viewpointsManuallyChanged: { updated: [true], deleted: [] } }), slateJSON: version.deck.slate ?? version.slate, background: version.background, showNarrative, isPublished: true, isPublic: false, isEmbedded: false, autoplayOnPublish: false, playOnHover: false }
 }
 
 /** The words on the drawing in reading order, for a screen reader and an agent, each once: as many as a page lists. */

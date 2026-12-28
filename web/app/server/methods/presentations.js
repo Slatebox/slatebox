@@ -9,7 +9,7 @@ import { withShownAuthor } from '../common/outside-names-meteor'
 import { slateInArchive, slateProjectRoleOf } from '../projects/access-meteor'
 import { ENDED_CLASS_SHARING } from '../sharing/ended-class.mjs'
 import { goesWithEndedClass } from '../sharing/ended-class-meteor'
-import { PUBLISHED_ORDER, playingDeck, replacedDecks } from './published-deck.mjs'
+import { PUBLISHED_ORDER, asVisitorsPlay, changedSincePublished, keepsForVisitors, playingDeck, publishedNow, replacedDecks, wordsUnseen } from './published-deck.mjs'
 import { googlePicturesFirst, guestRefusal, openPicturesForDecks, openPicturesUnasked, ownPicturesOpen, pictureForDeck, refusePastCopies, searchGoogleThenOwn, searchOwnPictures, svgToPng, searchPictures } from './images'
 import { generateImagesFor } from './stabilityai'
 import { agentPicturesRefusal, refuseAgentPictures } from '../classroom/outside-search-meteor.js'
@@ -30,7 +30,7 @@ import {
   OrganizationSettings,
   SystemSettings,
 } from '../../imports/api/common/models'
-import { PLAN_VERSION, deckBehindSlate, isPagePlaceholder, isTrivialLayout, needsPlan, planFailureReason, planKey, planQuality, presentDeckFind, publishedBoardStyle, workshopDeck } from '../../imports/ui/components/presentations/presentationPlan.mjs'
+import { PLAN_VERSION, deckBehindSlate, isPagePlaceholder, isTrivialLayout, needsPlan, planFailureReason, planKey, planQuality, plannedFor, presentDeckFind, publishedBoardStyle, workshopDeck } from '../../imports/ui/components/presentations/presentationPlan.mjs'
 import {
   EMPTY_SLATE, MAX_SAID_CHARS, TOO_MANY_NOTES,
   PLAN_HEDGE_MS, PLAN_OUTPUT_TOKENS, planEstimateMicros, planFunctions, planModels, planWithAI, presentationPrompts, planFlight, reusableDeck, sanitizeLayout, singleFlight,
@@ -45,13 +45,13 @@ import { keepActionOpen, runAIAction } from '../metering/context.mjs'
 import { resolveRequestConnection } from './ai/ai-settings'
 import { POINTS_OUTPUT_TOKENS, POINTS_TIME_LIMIT_MS, pointsEstimateMicros, pointsFunctions, pointsLooks, pointsOutline, pointsPrompts } from './presentationPoints.mjs'
 import {
-  LICENCE_FILTER, MAX_DECK_IMAGES, MAX_DECK_IMAGES_PER_DAY, PLAYER_SLATE_FIELDS, deckRecord, imageEstimateMicros, ogCardReady, pictureChange, shareCardChange, pictureTime, playerSlate, withPieces, shortenedWords, withoutShownBefore,
-  presentationName, resolveDirectionImages, sanitizeBakedDeck, sanitizeDirectionShape, styleChange,
+  LICENCE_FILTER, MAX_DECK_IMAGES, MAX_DECK_IMAGES_PER_DAY, PLAYER_SLATE_FIELDS, deckRecord, imageEstimateMicros, ogCardReady, pictureChange, pictureTime, playerSlate, withPieces, shortenedWords, withoutShownBefore,
+  presentationName, resolveDirectionImages, revertChange, sanitizeBakedDeck, sanitizeDirectionShape, styleChange,
 } from './presentationDeck.mjs'
-import { carryImages, composeDeck, deckQuality, normalizeDirection, pendingImages } from '../../imports/ui/components/presentations/presentationCompose.mjs'
+import { carryImages, composeDeck, deckQuality, directionToWear, normalizeDirection, pendingImages } from '../../imports/ui/components/presentations/presentationCompose.mjs'
 import { cleanStyleRef } from '../../imports/ui/components/presentations/presentationStyles.mjs'
 import { stampQuality } from '../../imports/api/common/presentation-quality.mjs'
-import { isHiddenLine, marksOf, stillBlank } from '../../imports/api/common/hidden-lines.mjs'
+import { isHiddenLine, marksIn, marksOf, stillBlank } from '../../imports/api/common/hidden-lines.mjs'
 import { PICTURES_HINT, PLACES_HINT, deckPicturesAsked, namesPictures, pictureWishField, picturesDecided } from './deck-pictures-asked.mjs'
 import { refinementWithout, typedWords } from '../../imports/api/common/refinement-words.mjs'
 import { pushInDeckRecord } from '../../imports/ui/components/presentations/presentationPushIns.mjs'
@@ -71,13 +71,20 @@ import {
 } from './hidden-decks.mjs'
 import { playerLogo } from './organization-settings-core.mjs'
 import { sharingRefusal } from '../sharing/sharing-refusal.mjs'
-import { SCENE_PROBLEMS, saveScenes, wholeLists } from './presentationScenes.mjs'
-import { draftedNotes, notesCarried, notesMoved, stepKey, stepPairs, withoutSpeakerNotes } from '../../imports/api/common/speaker-notes.mjs'
-import { BEFORE_STYLE, HELD_WORDS, REWRITTEN, SAVE_MARK } from '../../imports/api/common/presentation-private.mjs'
+import { SCENE_PROBLEMS, saveScenes, saveSteps, wholeLists } from './presentationScenes.mjs'
+import { STEP_NOTES_MOST } from '../../imports/api/common/step-changes.mjs'
+import { draftedNotes, notesCarried, notesMoved, stepKey, withoutSpeakerNotes } from '../../imports/api/common/speaker-notes.mjs'
+import { BEFORE_STYLE, GONE_STEPS, HELD_WORDS, ORIGINAL_NAMES, PUBLISHED_AS, REWRITTEN, SAVE_MARK } from '../../imports/api/common/presentation-private.mjs'
+import { shownVisibility } from '../../imports/api/common/shared-link.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
-import { heldDirection, heldSteps, keptScenes, liftField, liftedStep, stepFields, turnLifts, withLifts } from '../../imports/api/common/presentation-lift.mjs'
-import { asItPlays, ownSteps as asOwned } from '../../imports/api/common/kept-steps.mjs'
+import { asKept, cleanLift, decided, heldDeck, heldDirection, heldLook, heldPlaces, heldSteps, keptInPlan, liftField, liftedStep, oneTalk, saidStepByStep, sentPlaces, stepGivenOut, stepWritten, turnLifts, withLifts, withNamesOf, wroteOnGone, movedUnsaid } from '../../imports/api/common/presentation-lift.mjs'
+import { named as isNamed, stepId } from '../../imports/api/common/step-ids.mjs'
+import { namesForOriginal, originalNamed } from '../../imports/api/common/original-names.mjs'
+import { withoutMadeUp } from '../../imports/api/common/lines-before.mjs'
+import { asItPlays, changedByHand, keptBefore } from '../../imports/api/common/kept-steps.mjs'
 import { liftAsk } from '../../imports/api/common/lift-ask.mjs'
+import { TIMETABLE_MOST, TIMETABLE_PROBLEMS, forVisitors, readTimetable, timetableWithLeftOut } from '../../imports/api/common/presentation-timetable.mjs'
+import { placed, saysHow } from '../../imports/api/common/step-words.mjs'
 import { solidsHere } from '../../imports/api/common/solids/flag.mjs'
 import { cameraDeck, isBakedDeck, playableDeck, withOwnSteps } from '../../imports/ui/components/presentations/presentationBake.mjs'
 import { applyLift } from '../../imports/ui/components/presentations/liftApply.mjs'
@@ -176,7 +183,8 @@ async function publishedLook({ userId, slateShareId, presentation, presentationD
     return !now || sameCopy(slateJSON, await copyOf(now).catch(() => null)) ? { slateJSON } : null
   }
   const ref = cleanStyleRef(style || direction.style)
-  const checked = normalizeDirection(direction, layout, { name: saved?.options?.name || '' })
+  // (a direction has room for so many steps: the scenes added after some of them are in the talk's steps, and take none of it)
+  const checked = normalizeDirection(directionToWear(direction, layout).direction, layout, { name: saved?.options?.name || '' })
   return { direction: { ...checked, style: ref }, style: ref, slateJSON, shortened }
 }
 
@@ -333,26 +341,34 @@ export async function deckPictures(direction, { user, slateShareId, earlier = []
 
 // A picture that arrived after its deck was saved: kept in the deck (never an orphaned file).
 async function keepLatePicture(presentationId, hit) {
-  const row = await asStored(await SlatePresentations.findOneAsync({ _id: presentationId }, { fields: { direction: 1, style: 1, presentationData: 1, viewpoints: 1, viewpointsManuallyChanged: 1, imagesDay: 1, imagesFound: 1 } }))
-  if (!row?.direction?.steps) return
+  for (let tries = 0; tries < SAVE_TRIES; tries += 1) {
+    const row = await SlatePresentations.findOneAsync({ _id: presentationId }, { fields: { direction: 1, style: 1, deck: 1, viewpoints: 1, viewpointsManuallyChanged: 1, presentationData: 1, imagesDay: 1, imagesFound: 1, [SAVE_MARK]: 1 } })
+    if (!row || await pictureKept(presentationId, await asStored(row), hit, row[SAVE_MARK] ?? null) !== null) return
+    await savePause(tries)
+  }
+}
+async function pictureKept(presentationId, row, hit, mark) {
+  if (!row.direction?.steps) return
   const direction = carryImages(row.direction, [[hit]])
   if (JSON.stringify(direction) === JSON.stringify(row.direction)) return
   let layout = row.presentationData
   try { layout = typeof layout === 'string' ? JSON.parse(layout) : layout } catch { return }
-  const viewpoints = asOwned(row, composeDeck(layout, direction, { style: row.style }).steps)
+  // (in a worn style its deck plays, and says whose each line is: those steps stay)
+  const viewpoints = isBakedDeck(row.deck) ? null : asKept(row.viewpoints, composeDeck(layout, direction, { style: row.style }).steps, new Set(layoutIds(layout)), row.viewpointsManuallyChanged)
   const found = (row.imagesDay === today() ? Number(row.imagesFound) || 0 : 0) + 1
-  await saveDeck(presentationId, { direction, viewpoints, imagesDay: today(), imagesFound: found })
+  return saveDeck(presentationId, { direction, ...(viewpoints && { viewpoints }), imagesDay: today(), imagesFound: found }, mark)
 }
 
 // A deck Slatebox makes again in place of its own: what the presenter wrote goes with its steps (speaker-notes.mjs notesMoved;
 // every other save: saveDeck). was: its steps before. Written only over the notes it read, so words typed meanwhile stay.
 const MOVE_TRIES = 5
-// drafted: the notes a plan comes with (an infographic's): taken where a step has none of its own (notesCarried).
-async function moveNotes(presentationId, was, now, drafted = []) {
+// drafted: the notes a plan comes with (an infographic's): taken where a step has none of its own (notesCarried). known: which
+// step each of the new ones was, where that is certain (keptInPlan).
+async function moveNotes(presentationId, was, now, { drafted = [], known = null } = {}) {
   for (let tries = 0; tries < MOVE_TRIES; tries += 1) {
     const { speakerNotes } = await SlatePresentations.findOneAsync({ _id: presentationId }, { fields: { speakerNotes: 1 } }) ?? {}
     if (!speakerNotes?.length && !drafted.length) return
-    const moved = drafted.length ? notesCarried(was, speakerNotes, now, drafted) : notesMoved(was, now, speakerNotes)
+    const moved = drafted.length ? notesCarried(was, speakerNotes, now, drafted, known) : notesMoved(was, now, speakerNotes, known)
     if (JSON.stringify(moved) === JSON.stringify(speakerNotes ?? []) || await SlatePresentations.updateAsync({ _id: presentationId, speakerNotes: speakerNotes ?? { $exists: false } }, { $set: { speakerNotes: moved, [SAVE_MARK]: Random.id() } })) return
   }
 }
@@ -407,8 +423,14 @@ export async function publishedDeckOf(slateDetails, { withSteps = false } = {}) 
     ...deck,
     ...(withSteps && { 'viewpoints.0': { $exists: true } }),
   }, { sort: PUBLISHED_ORDER }).fetchAsync()
-  return playingDeck(published, slateDetails, (userId) => deckAuthorMayKeep(userId, slateDetails)).then(withOwnSteps)
+  const row = await playingDeck(published, slateDetails, (userId) => deckAuthorMayKeep(userId, slateDetails))
+  // (as it was published, whatever its owner has changed since: published-deck.mjs)
+  return row && withOwnSteps(asVisitorsPlay(row, (await SlatePresentations.findOneAsync({ _id: row._id }, { fields: { [PUBLISHED_AS]: 1 } }))?.[PUBLISHED_AS]))
 }
+
+/** A published presentation as it went up, to ask what became of it since: its visitors have it as it was then (published-deck.mjs). */
+const wentUp = (id) => SlatePresentations.findOneAsync({ _id: id }, { fields: { isPublished: 1, snapshotGeneration: 1, viewpoints: 1, deck: 1, direction: 1, style: 1, timetable: 1, showNarrative: 1, viewpointsManuallyChanged: 1, [PUBLISHED_AS]: 1 } })
+const changedSinceUp = async (id) => { const row = await wentUp(id); return changedSincePublished(row, row?.[PUBLISHED_AS]) }
 
 /**
  * A published talk as its link gives it out (the player, the page's head, an embed, a link preview): without what its slate's boards hide
@@ -416,8 +438,11 @@ export async function publishedDeckOf(slateDetails, { withSteps = false } = {}) 
  * changes: all of it is there again as soon as the board shows the note. A quiz on the slate is in it unanswered, as whoever opens it finds it. mayEdit(): whoever may edit the slate has the talk whole; a
  * course's check goes by the check's own rule for everyone.
  */
-export async function deckGivenOut(row, { mayEdit = async () => false } = {}) {
-  if (!row) return row
+export async function deckGivenOut(given, { mayEdit = async () => false } = {}) {
+  if (!given) return given
+  const { timetable: _named, ...whole } = given, row = { ...whole, ...forVisitors(given), ...['deck', 'direction'].reduce((out, key) => (given[key] ? { ...out, [key]: { ...given[key] } } : out), {}) }
+  // (what a step is called, and who chose what of its scene, is its owner's)
+  for (const [of, key] of [[row, 'viewpoints'], [row.deck, 'steps'], [row.direction, 'steps']]) if (Array.isArray(of?.[key])) of[key] = of[key].map(stepGivenOut)
   const { nodes: _nodes, ...light } = HIDING_FIELDS
   const boards = await checkCopies.start(await Slates.findOneAsync({ shareId: row.slateShareId }, { fields: light }))
   if (boards && !waitingNotes(boards).size && !holdsGraded(boards) && !deckOfPast(row, boards)) return row
@@ -479,6 +504,7 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
   slateShareId,
   asPublished,
   forPlayback = false,
+  live = false,
 }) => {
   if (typeof slateShareId !== 'string' || !slateShareId) return null
   let presentationMenuBgColorKey = null
@@ -501,8 +527,18 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
 
     ;({ presentationMenuBgColorKey, presentationControlsColorKey, logoUrl } = await playerChrome(slateDetails))
 
-    let presentation = await deckGivenOut(await publishedDeckOf(slateDetails), { mayEdit: async () => Boolean(Meteor.userId()) && canEditSlate(Meteor.userId(), slateDetails, { inPage: true }) })
+    const mayEdit = async () => Boolean(Meteor.userId()) && canEditSlate(Meteor.userId(), slateDetails, { inPage: true })
+    let presentation = await deckGivenOut(await publishedDeckOf(slateDetails), { mayEdit })
 
+    // Its author has it as visitors do too, and is told that changes wait for Publish. Presenting it to everyone on the slate (`live`), they have it as it is now.
+    let waits = false
+    if (presentation && live !== true && presentation.userId === Meteor.userId()) {
+      const row = await wentUp(presentation._id), as = row?.[PUBLISHED_AS]
+      waits = changedSincePublished(row, as) || Boolean(wordsUnseen(row, as))
+    }
+    if (presentation && live === true && presentation.userId === Meteor.userId()) {
+      presentation = await deckGivenOut(await asStored(await SlatePresentations.findOneAsync({ _id: presentation._id })), { mayEdit })
+    }
     if (!presentation && forPlayback && Meteor.userId()) {
       [presentation] = await decksAsHiddenNow([await asStored(await SlatePresentations.findOneAsync({ slateShareId, userId: Meteor.userId(), ...deck }, { sort: { version: -1 } }))])
     }
@@ -516,6 +552,9 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
       presentationMenuBgColorKey,
       presentationControlsColorKey,
       logoUrl,
+      ...(waits && { waits: true }),
+      // (who stops a presentation with a timetable is offered the slate itself, where anybody may open it)
+      ...(presentation?.timetable && { opensSlate: shownVisibility(slateDetails) === 'public' }),
     }
 
     return ret
@@ -523,16 +562,24 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
 
   const user = await Meteor.userAsync()
   if (!user) return null
-  const presentations = await decksAsHiddenNow(await asStored(await SlatePresentations.find(
+  const stored = await asStored(await SlatePresentations.find(
     { slateShareId, userId: user._id, ...deck },
     { sort: { version: -1 } }
-  ).fetchAsync()), { marked: true })
+  ).fetchAsync()), presentations = await decksAsHiddenNow(stored, { marked: true })
+  // (which of its steps are the original's, for "Revert to original" of a style older than their names)
+  for (const [at, row] of stored.entries()) if (deckWornStyle(row)) { const names = await originalNames(row); if (names) presentations[at] = { ...presentations[at], [ORIGINAL_NAMES]: names } }
   // one version is the published one, also while an older one is still to be taken down
   const replaced = new Set((await replacedDecks(await publishedRows(slateShareId, { userId: user._id }))).map((row) => row._id))
   for (const row of presentations) if (replaced.has(row._id)) delete row.isPublished
   // one published while a board hid some of its lines, and the board answered since: Present offers to publish it again
   const [up] = presentations.filter((row) => row.isPublished), held = up && await SlatePresentations.findOneAsync({ _id: up._id }, { fields: { [HELD_WORDS]: 1 } })
   if (held?.[HELD_WORDS] && canShowAgain(held[HELD_WORDS], await hidingSlate(slateShareId))) up.publishAgain = true
+  // (or changed since: visitors have it as it was published until it is published again)
+  if (up) {
+    const row = await wentUp(up._id), as = row?.[PUBLISHED_AS]
+    if (changedSincePublished(row, as)) up.changedSince = true
+    else if (wordsUnseen(row, as)) up.wordsUnseen = true
+  }
 
   const slateDetails = await Slates.findOneAsync(
     { shareId: slateShareId },
@@ -571,15 +618,12 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
  * The published deck's share card, rendered after the call that needs it: a styled deck's title
  * card in its style (its words as paths, its cover inlined: the renderer has no web fonts and
  * fetches nothing), else the slate's snapshot. It is kept only while `generation` is still the
- * version's (a newer publish or restyle wins); `replaces` (the card it takes the place of) is then
- * removed from storage.
+ * version's (a newer publish wins).
  */
-async function renderShareCard(presentationId, generation, { look = null, rawSVG = null } = {}, replaces = null) {
+async function renderShareCard(presentationId, generation, { look = null, rawSVG = null } = {}) {
   try {
-    if (replaces?.url) await previewGoes(presentationId, replaces.url)
     const card = look ? await ogCardReady({ direction: look.direction, style: look.style, fetchImage: (url) => fetchPublicImage(url, { maxBytes: MAX_PICTURE_BYTES, timeoutMs: 4000 }) }) : null
     if (!card && !rawSVG) return
-    let kept = false
     await finishSnapshot(
       () => svgToPng({
         svg: card || rawSVG,
@@ -588,16 +632,13 @@ async function renderShareCard(presentationId, generation, { look = null, rawSVG
         includeWidthHeight: true,
       }),
       async ({ url, width, height }) => {
-        const changed = await SlatePresentations.updateAsync(
+        return SlatePresentations.updateAsync(
           { _id: presentationId, isPublished: true, snapshotGeneration: generation },
           { $set: { imageUrl: url, imageWidth: width, imageHeight: height } }
         )
-        kept = changed > 0
-        return changed
       },
       (url) => discardSnapshot(presentationId, url)
     )
-    if (kept && replaces?.url) await discardSnapshot(presentationId, replaces.url)
   } catch {
     console.warn('Unable to finish a presentation snapshot')
   }
@@ -690,26 +731,12 @@ async function publishDeck(user, args, author = user._id) {
   throw stillSaving()
 }
 const SAVE_TRIES = 20
-// Each step sent with the caption of the stored step it is (pairSteps), but for the one this page changes: what plays, and in
-// which order, is the page's; the words are the stored ones.
-// Which stored step each step sent is (-1: none). A step with the same notes and the same words first, so two steps of one
-// note never trade captions; the rest by place and notes (stepPairs) among the stored steps left.
-function pairSteps(sentSteps, storedSteps) {
-  const taken = new Set(), pairs = sentSteps.map((step) => {
-    const key = stepKey(step), at = storedSteps.findIndex((one, j) => !taken.has(j) && stepKey(one) === key && String(one.narrative ?? '') === String(step.narrative ?? ''))
-    if (at >= 0) taken.add(at)
-    return at
-  })
-  const restSent = pairs.flatMap((at, i) => (at < 0 ? [i] : [])), restStored = storedSteps.flatMap((_, j) => (taken.has(j) ? [] : [j]))
-  stepPairs(restSent.map((i) => sentSteps[i]), restStored.map((j) => storedSteps[j])).forEach((at, n) => { if (at >= 0) pairs[restSent[n]] = restStored[at] })
-  return pairs
-}
-function withStoredCaptions(sentSteps, storedSteps, except = -1, pairs = pairSteps(sentSteps, storedSteps)) {
-  return sentSteps.map((step, i) => {
-    const words = pairs[i] >= 0 && i !== except ? storedSteps[pairs[i]].narrative : undefined
-    return typeof words === 'string' && words !== step.narrative ? { ...step, narrative: words } : step
-  })
-}
+// Each step sent with the caption of the stored step it is (places: presentation-lift.mjs heldPlaces): what plays, and in which
+// order, is the page's; the words are the stored ones.
+const withStoredCaptions = (sentSteps, storedSteps, places) => sentSteps.map((step, i) => {
+  const words = storedSteps[places[i]]?.narrative
+  return typeof words === 'string' && words !== step.narrative ? { ...step, narrative: words } : step
+})
 const savePause = (tries) => new Promise((resolve) => { setTimeout(resolve, Math.random() * 20 * (tries + 1)) })
 // (a hidden line whose words are nowhere any more, or one a page from before the marks would lose: nothing is written)
 const changedSince = () => new Meteor.Error('presentation-changed', 'This presentation was changed in the meantime. Open it again to go on.')
@@ -754,6 +781,7 @@ async function publishOnce(user, {
     userId: author,
   })
   let presentation = await asStored(row)
+  const names = presentation && await originalNames(presentation)
   // console.log('got prezi', presentation)
   if (!presentation) {
     throw new Meteor.Error('presentation-not-found', 'Presentation not found')
@@ -774,12 +802,22 @@ async function publishOnce(user, {
   const itsLines = await keptLines(presentation, own), ownSteps = presentation.viewpoints
   if (!marks && heldNow && (losesLines(presentation.viewpoints, viewpoints, heldNow.told) || losesLines(presentation.direction, direction, heldNow.told))) throw changedSince()
   const sent = itsLines.back({ viewpoints, direction, viewpointsManuallyChanged: manualViewpointChanges })
+  // A step put in 3D or added in another window, or by an agent, that this page has not heard of is published too: from here on
+  // it goes through whatever the page's own steps do, with its words. (nothing is saved between this and the write: SAVE_MARK)
+  const known = Array.isArray(sent.viewpoints) ? heldPlaces(presentation, sent.viewpoints, null, null, { up: true }) : null
+  if (known) sent.viewpoints = heldSteps(presentation, sent.viewpoints, null, null, { up: true })
+  // So does its direction, which is saved with every change too: one an older page has would bring its old captions back.
+  if (known && direction && isNamed(viewpoints) && presentation.direction?.steps?.length) sent.direction = presentation.direction
   if (itsLines.lost() || (heldNow && ((viewpoints && stepsLose({ stored: presentation, now: sent.viewpoints, over: itsLines.over(), notes: noteIds(saved), told: heldNow.told })) || (direction && presentation.automatic !== true && linesBlanked(presentation.direction, sent.direction, heldNow.told))))) throw changedSince()
   if (direction && heldNow) sent.direction = JSON.stringify(sent.direction) === JSON.stringify(presentation.direction) ? presentation.direction : sanitizeDirectionShape(sent.direction)
   let full = { ...saidIn(presentation), ...(heldNow ? Object.fromEntries(Object.entries(sent).map(([key, value]) => [key, value ?? presentation[key]])) : sent) }
   // The steps' captions as they are stored: a page saves each caption as it is written, so what it sends of the others is what
   // it read, and a caption another tab or person saved since stands (only this page's own changes are laid over the stored).
-  if (Array.isArray(full.viewpoints) && Array.isArray(ownSteps)) full.viewpoints = withStoredCaptions(full.viewpoints, ownSteps)
+  if (known && Array.isArray(ownSteps)) full.viewpoints = withStoredCaptions(full.viewpoints, ownSteps, known.from)
+  // One list goes up, whatever form it is played from: the deck of a style has these steps in this order.
+  const oneList = oneTalk(full, { fresh: true, wrote: true, before: ownSteps })
+  Object.assign(full, oneList)
+  if ('deck' in oneList) { if (!full.deck) delete full.deck; presentation = { ...presentation, deck: full.deck } }
   // A line of the publish window written over by another tab or person since this page asked: the same line changed in both
   // places is refused (the window keeps what was typed), never published over what was saved.
   if ((leftOut || []).some(({ line, text }) => text.trim() && Object.hasOwn(own?.[REWRITTEN] ?? {}, line))) throw changedSince()
@@ -822,10 +860,10 @@ async function publishOnce(user, {
     ({ viewpoints, direction, viewpointsManuallyChanged: manualViewpointChanges } = full)
   }
   // (the fields of the row a visitor is sent beside the steps just sent: without those lines, or with them again)
-  const cleared = !forget && presentation === row ? {} : Object.fromEntries(['name', 'description', 'direction', 'deck', 'quality'].filter((key) => presentation[key] != null).map((key) => [key, presentation[key]]))
+  const cleared = !forget && presentation === row ? {} : Object.fromEntries(['name', 'description', 'direction', 'deck', 'quality', 'timetable'].filter((key) => presentation[key] != null).map((key) => [key, presentation[key]]))
 
   const rewritten = itsLines.rewritten(said)
-  const speakerNotes = presentation.speakerNotes?.length ? notesMoved(ownSteps, full.viewpoints, presentation.speakerNotes) : null
+  const speakerNotes = presentation.speakerNotes?.length ? notesMoved(ownSteps, full.viewpoints, presentation.speakerNotes, known) : null
   const snapshotGeneration = Random.id()
   const presentationUrl = `${Meteor.settings.public.baseUrl}/present/${slateShareId}`
 
@@ -840,9 +878,6 @@ async function publishOnce(user, {
   // A board's deck plays over the slate's drawing dressed in the presenter's style (BasePresent boardDress): the
   // published page wears the same dress. A known style only; a deck with its own look wears that.
   const dress = publishedBoardStyle(boardStyle, look)
-  // A step put in 3D in another window or by an agent, before this page read it or while the drawing above was made, is published too.
-  const latest = await SlatePresentations.findOneAsync({ _id: presentation._id }, { fields: { viewpoints: 1, deck: 1 } }) ?? presentation
-  const steps = Array.isArray(viewpoints) ? heldSteps(latest, viewpoints) : viewpoints
 
   if (presentation.imageUrl) await previewGoes(presentation._id, presentation.imageUrl)
   // The new version goes up in one write, and only then does the one before come down: whoever opens the link in between, or
@@ -850,7 +885,7 @@ async function publishOnce(user, {
   const up = await SlatePresentations.updateAsync(
     { _id: presentation._id, [SAVE_MARK]: mark },
     {
-      $unset: { imageUrl: '', imageWidth: '', imageHeight: '', ...(dress ? {} : { boardStyle: '' }), ...(dropsCopy ? { slateJSON: '' } : {}), ...(kept ? {} : { [HELD_WORDS]: '' }) },
+      $unset: { imageUrl: '', imageWidth: '', imageHeight: '', ...(dress ? {} : { boardStyle: '' }), ...(dropsCopy ? { slateJSON: '' } : {}), ...(oneList.deck === null ? { deck: '' } : {}), ...(kept ? {} : { [HELD_WORDS]: '' }) },
       $set: {
         [SAVE_MARK]: Random.id(),
         isPublished: true,
@@ -858,20 +893,22 @@ async function publishOnce(user, {
         quizzes: quizzesOn(slateOf),
         ...(dress ? { boardStyle: dress } : {}),
         snapshotGeneration,
+        [PUBLISHED_AS]: publishedNow(snapshotGeneration),
         svg: drawing,
         intentionId,
         background,
         orientData,
         presentationData,
-        viewpoints: steps,
+        viewpoints,
         ...cleared,
-        ...(look ? { direction: Array.isArray(steps) ? heldDirection(steps, look.direction) : look.direction, style: look.style, slateJSON: look.slateJSON } : played ? { slateJSON: played.slateJSON } : {}),
+        ...(look ? { direction: Array.isArray(viewpoints) ? heldDirection(viewpoints, look.direction) : look.direction, style: look.style, slateJSON: look.slateJSON } : played ? { slateJSON: played.slateJSON } : {}),
         // A style worn on the slate plays its deck over the published slate (which carries the art).
-        ...(look && presentation.deck?.version === 5 ? { deck: { ...presentation.deck, steps: heldSteps(latest, presentation.deck.steps) } } : {}),
+        ...(look && presentation.deck?.version === 5 ? { deck: presentation.deck } : {}),
         url: presentationUrl,
         viewpointsManuallyChanged: manualViewpointChanges, // carry any changes forward
         ...(kept ? { [HELD_WORDS]: kept } : {}),
         ...(rewritten ? { [REWRITTEN]: rewritten } : {}),
+        ...(names ? { [ORIGINAL_NAMES]: names } : {}),
         ...(speakerNotes ? { speakerNotes } : {}),
       },
       $currentDate: { publishedAt: true },
@@ -920,7 +957,10 @@ method[CONSTANTS.methods.presentations.stillShown] = async ({ slateShareId }) =>
   return { talk: Boolean(row && stillShows(row, saved)), links: await sharedLinks.count(found.slate, found.user) }
 }
 method[CONSTANTS.methods.presentations.publishAgain] = async ({ slateShareId, leftOut, tellShortened = false }) => {
-  const found = await editedSlate(slateShareId), row = found && await asStored(await publishedDeckOf(found.slate))
+  const found = await editedSlate(slateShareId), up = found && await publishedDeckOf(found.slate)
+  // (what was changed since goes up too, so that is for whoever changed it to say)
+  if (up && up.userId !== found.user._id && await changedSinceUp(up._id)) throw new Meteor.Error('presentation-changed-since', `${(await withShownAuthor(up, found.slate, found.user._id)).author || 'Its author'} has changed this presentation since it was published. Ask them to publish it again.`)
+  const row = up && await asStored(await SlatePresentations.findOneAsync({ _id: up._id }))
   if (!row) throw new Meteor.Error('presentation-not-found', 'This presentation is not published any more, or you cannot edit its slate.')
   // (as it is, from what is stored: its steps, its drawing and its style)
   return asAsked(await publishDeck(found.user, { slateShareId, version: row.version, svg: row.svg, rawSVG: row.svg, background: row.background, orientData: row.orientData, presentationData: row.presentationData, viewpoints: row.viewpoints,
@@ -980,6 +1020,31 @@ export async function markedDeck(row, own = null) {
 }
 /** A person's own deck, or decks, as they are stored: with the words a published one keeps from its visitors. For its owner alone. */
 export async function asStored(kept) {
+  const rows = await withItsWords(kept)
+  for (const row of [rows].flat()) if (row) inOneList(row)
+  return rows
+}
+/** A row as it was read, with one list of steps, each with its lasting name, in all the forms it is kept in (presentation-lift.mjs oneTalk), and without the lines Slatebox once made up for it (lines-before.mjs). */
+function inOneList(row) {
+  if (!row) return row
+  Object.assign(row, withoutMadeUp(row))
+  if (changedByHand(row) && !isNamed(row.viewpoints)) Object.assign(row, keptBefore(row))
+  const now = oneTalk(row)
+  Object.assign(row, now)
+  if (now.deck === null) delete row.deck
+  return row
+}
+/**
+ * What the steps of the slate's original are called (original-names.mjs), for a deck whose style is older than the names of steps:
+ * worked out from the slate until its first save with names keeps the answer. row: asStored's; raw: its deck and names as stored.
+ */
+async function originalNames(row, raw = null) {
+  const kept = raw ?? await SlatePresentations.findOneAsync({ _id: row._id }, { fields: { 'deck.steps.sid': 1, [ORIGINAL_NAMES]: 1 } })
+  if (kept?.[ORIGINAL_NAMES] || !kept?.deck?.steps?.length || isNamed(kept.deck.steps)) return kept?.[ORIGINAL_NAMES] ?? null
+  const slate = await Slates.findOneAsync({ shareId: row.slateShareId }, { fields: { 'options.styleOriginal.presentation': 1 } })
+  return namesForOriginal(row, slate?.options?.styleOriginal?.presentation)
+}
+async function withItsWords(kept) {
   if (!kept || (Array.isArray(kept) && !kept.length)) return kept
   if (Array.isArray(kept)) {
     const held = new Map((await SlatePresentations.find({ _id: { $in: kept.map((row) => row._id) }, [HELD_WORDS]: { $exists: true } }, { fields: { [HELD_WORDS]: 1 } }).fetchAsync()).map((row) => [row._id, row[HELD_WORDS]]))
@@ -995,18 +1060,22 @@ export async function asStored(kept) {
 /**
  * Every change to a deck but its publishing. set: made from the deck as it is stored (asStored), never from what was shown of it.
  * since: its SAVE_MARK when it was read for this change; → null, and nothing written, when another save came between.
+ * known: which step each of the new ones was, where that is certain (heldPlaces), for the speaker notes.
  */
-export async function saveDeck(id, set, since) {
+export async function saveDeck(id, set, since, known = null) {
   for (let tries = 0; tries < SAVE_TRIES; tries += 1) {
-    const row = await SlatePresentations.findOneAsync({ _id: id }, { fields: { userId: 1, isPublished: 1, slateShareId: 1, presentationData: 1, viewpoints: 1, speakerNotes: 1, [HELD_WORDS]: 1, [SAVE_MARK]: 1 } })
+    const row = await SlatePresentations.findOneAsync({ _id: id }, { fields: { userId: 1, isPublished: 1, slateShareId: 1, presentationData: 1, automatic: 1, quality: 1, viewpointsManuallyChanged: 1, viewpoints: 1, deck: 1, direction: 1, speakerNotes: 1, style: 1, timetable: 1, snapshotGeneration: 1, [HELD_WORDS]: 1, [SAVE_MARK]: 1, [ORIGINAL_NAMES]: 1, [PUBLISHED_AS]: 1 } })
     if (!row) return 0
-    const { userId, [HELD_WORDS]: held, [SAVE_MARK]: mark = null, viewpoints, speakerNotes, ...rest } = row
+    const { userId, style: _style, timetable: _timetable, quality: _quality, viewpointsManuallyChanged: _written, snapshotGeneration: _generation, [PUBLISHED_AS]: _published, [ORIGINAL_NAMES]: _names, [HELD_WORDS]: held, [SAVE_MARK]: mark = null, viewpoints, speakerNotes: _speakerNotes, ...rest } = row
     if (since !== undefined && since !== mark) return null
     // (the presenter's notes go with their steps, whatever notes of the slate those show now)
-    const said = set.viewpoints && !set.speakerNotes && speakerNotes?.length ? notesMoved(held?.words.viewpoints ?? viewpoints, set.viewpoints, speakerNotes) : null
-    const { $set, ...more } = deckChange(rest, held, said ? { ...set, speakerNotes: said } : set, held && row.isPublished ? await hidingSlate(row.slateShareId) : null)
+    const whole = storedDeck(row, held), { now, noDeck } = asOneList(whole, set, known)
+    const names = now.viewpoints || now.deck || now.direction ? await originalNames(inOneList({ ...whole }), row) : null
+    if (noDeck && held) delete held.words.deck
+    const { $set, ...more } = deckChange(rest, held, now, held && row.isPublished ? await hidingSlate(row.slateShareId) : null)
+    if (noDeck) more.$unset = { ...more.$unset, deck: '' }
     // (saved or published by somebody else since it was read: what is held back is worked out again)
-    const saved = await SlatePresentations.updateAsync({ _id: id, [SAVE_MARK]: mark }, { $set: { ...$set, [SAVE_MARK]: Random.id() }, ...more })
+    const saved = await SlatePresentations.updateAsync({ _id: id, [SAVE_MARK]: mark }, { $set: { ...$set, ...(names && !row[ORIGINAL_NAMES] && { [ORIGINAL_NAMES]: names }), ...keepsForVisitors(row, [...Object.keys($set ?? {}), ...(noDeck ? ['deck'] : [])]), [SAVE_MARK]: Random.id() }, ...more })
     if (saved) {
       liftSaved(userId, row.slateShareId, viewpoints, $set?.viewpoints)
       return saved
@@ -1016,10 +1085,30 @@ export async function saveDeck(id, set, since) {
   throw stillSaving()
 }
 
+/**
+ * What a save writes, so that the deck has one list of steps in all its forms, each with its lasting name (presentation-lift.mjs
+ * oneTalk), and the speaker notes with their steps. stored: the row as it is stored now; set, known: saveDeck's.
+ * → { now: the fields to write, noDeck: whether the deck it has is not one of these steps any more, so it goes }
+ */
+function asOneList(stored, set, known) {
+  if (!['viewpoints', 'deck', 'direction', 'speakerNotes'].some((key) => set[key] !== undefined)) return { now: set }
+  const row = inOneList({ ...stored }), before = row.viewpoints ?? [], made = { ...set }
+  if (set.viewpoints) made.viewpoints = withNamesOf(before, set.viewpoints)
+  if (set.deck?.steps) made.deck = { ...set.deck, steps: withNamesOf(before, set.deck.steps) }
+  if (set.direction?.steps) made.direction = { ...set.direction, steps: withNamesOf(row.direction?.steps ?? [], set.direction.steps) }
+  const next = { ...row, ...made }, { deck, ...forms } = oneTalk(next, { fresh: true, wrote: Boolean(set.viewpoints), before })
+  const now = { ...next, ...forms, ...(deck && { deck }) }
+  // (the presenter's notes go with their steps, whatever notes of the slate those show now)
+  if (set.viewpoints && !set.speakerNotes && row.speakerNotes?.length) now.speakerNotes = notesMoved(before, now.viewpoints, row.speakerNotes, known)
+  if (deck === null) delete now.deck
+  const { deck: _sent, ...rest } = set, changed = (key) => now[key] !== undefined && (set[key] !== undefined || JSON.stringify(now[key]) !== JSON.stringify(stored[key]))
+  return { now: { ...rest, ...Object.fromEntries(['viewpoints', 'deck', 'direction', 'speakerNotes'].filter(changed).map((key) => [key, now[key]])) }, noDeck: Boolean(stored.deck && !now.deck) }
+}
+
 /** How steps are seen, changed by hand or by an agent (presentationScenes.mjs): made for the deck as it is stored, and kept the one way. */
-export function keepScenes(id, change) {
+export async function keepScenes(id, change) {
   let row = null, mark = null
-  return saveScenes({
+  const { back, ...done } = await saveScenes({
     // (the mark before the row, so a save between the two reads is noticed)
     find: async () => {
       mark = (await SlatePresentations.findOneAsync({ _id: id }, { fields: { [SAVE_MARK]: 1 } }))?.[SAVE_MARK] ?? null
@@ -1027,7 +1116,42 @@ export function keepScenes(id, change) {
       return row
     },
     update: async (_where, to) => await saveDeck(id, wholeLists(row, to), mark) ?? 0,
+    // (what an added scene said when it was made: whoever undoes it may have seen its line blank)
+    words: async (was) => (await keptLines(row, await SlatePresentations.findOneAsync({ _id: id }, { fields: { [REWRITTEN]: 1 } }))).back(was),
   }, change)
+  const forget = back?.some(({ was }) => was?.narrative) ? forgetHiddenOf(await hidingSlate(row.slateShareId), row) : null
+  const marker = forget && (await marking())(row)
+  return { ...done, ...(back && { back: forget ? back.map((one) => ({ ...one, was: forget(one.was, marker) })) : back }) }
+}
+
+/** Which steps there are, changed by hand (presentationScenes.mjs saveSteps): on the deck as it is stored, whole. */
+async function keepSteps(id, change) {
+  let mark = null
+  return saveSteps({
+    find: async () => {
+      const own = await SlatePresentations.findOneAsync({ _id: id }, { fields: { [SAVE_MARK]: 1, [GONE_STEPS]: 1 } })
+      mark = own?.[SAVE_MARK] ?? null
+      return { row: await asStored(await SlatePresentations.findOneAsync({ _id: id })), gone: own?.[GONE_STEPS] ?? [] }
+    },
+    update: async (_where, { $set }) => await saveDeck(id, $set, mark) ?? 0,
+  }, change, { field: GONE_STEPS })
+}
+/** A change to which steps there are, as a page sends it: only what step-changes.mjs reads, a frame made safe as any deck's is. */
+function stepChange(sent) {
+  const text = (value) => (typeof value === 'string' ? value.slice(0, 64) : '')
+  const which = ({ step, notes, sid }) => { check(step, Match.Integer); check(notes, String); check(sid, Match.Maybe(String)); return { step, notes, ...(sid && { sid }) } }
+  if ('put' in sent) { check(sent, { put: String }); return { put: text(sent.put) } }
+  const kinds = ['take', 'make', 'show'].filter((key) => sent[key])
+  if (kinds.length !== 1 || !text(sent[kinds[0]].id)) throw new Match.Error('Expected one change to the steps')
+  const [kind] = kinds, one = sent[kind], id = text(one.id)
+  if (kind === 'take') {
+    check(one.steps, [Match.ObjectIncluding({ step: Match.Integer, notes: String })])
+    if (one.steps.length > 200) throw new Match.Error('Too many steps')
+    return { take: { id, steps: one.steps.map(which) } }
+  }
+  check(one.nodeIds, [Match.OneOf(String, Number)])
+  const look = one.look ? sanitizeBakedDeck({ version: 5, steps: [one.look] })?.steps[0] : null
+  return { [kind]: { id, ...which(one), nodeIds: one.nodeIds.slice(0, STEP_NOTES_MOST), ...(look && { look }), ...(kind === 'make' && { as: text(one.as), lift: cleanLift(one.lift) }) } }
 }
 
 // The deck Present opens for this person: the version asked for, else their latest (a refined deck,
@@ -1093,6 +1217,8 @@ const userNameOf = (user) => {
   return name || user?.emails?.[0]?.address?.split('@')[0] || 'Someone'
 }
 
+// What a new plan is made with, of the deck before it.
+const DECK_BEFORE = { [SAVE_MARK]: 1, version: 1, automatic: 1, isPublished: 1, viewpointsManuallyChanged: 1, direction: 1, imagesDay: 1, imagesFound: 1, presentationData: 1, viewpoints: 1, 'deck.style': 1, 'deck.steps.sid': 1, 'deck.steps.nodeIds': 1, 'deck.steps.lift': 1, 'deck.steps.layout': 1, 'deck.steps.deep': 1, 'deck.steps.narrative': 1, 'deck.version': 1, showNarrative: 1, hideMenuOnPublish: 1, autoplayOnPublish: 1, layoutKey: 1 }
 // Plan the slate (or refine this person's plan) with the AI, and save the deck. `layout` is the
 // kept layout (presentationRequest.mjs): it is what the AI is sent and what its plan is checked
 // against. The AI's request is the only counted part (runAIAction): a plan it could not make is
@@ -1108,12 +1234,13 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   } = args
   const scenes = workshopScenes(slateWorkshop(stored))
   const refining = Boolean(refinementMessage)
+  const asItPlays = args.asItPlays === true && !refining
   // This person's decks: a new plan is their next version (an automatic one replaces their
   // automatic deck, see reusableDeck).
-  let latestDeck = await SlatePresentations.findOneAsync(
+  let latestDeck = inOneList(await SlatePresentations.findOneAsync(
     { slateShareId: slate.shareId, userId: user._id, ...deck },
-    { sort: { version: -1 }, fields: { version: 1, automatic: 1, isPublished: 1, viewpointsManuallyChanged: 1, direction: 1, imagesDay: 1, imagesFound: 1, presentationData: 1, viewpoints: 1, 'deck.steps.nodeIds': 1, 'deck.steps.lift': 1, 'deck.version': 1, 'deck.style.id': 1, showNarrative: 1, hideMenuOnPublish: 1, autoplayOnPublish: 1, layoutKey: 1 } }
-  )
+    { sort: { version: -1 }, fields: DECK_BEFORE }
+  ))
   // A person's conversation with the model about their plan: a new plan starts a new one, a
   // refinement continues it. Another editor's conversation is theirs.
   const conversation = { slateShareId: slate.shareId, userId: user._id }
@@ -1191,8 +1318,9 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   const planned = graphic ? {
     plan: { name: slate.name, viewpoints: graphic.steps }, automatic: true, trivial: true,
   } : await planWithAI({
-    run: tooLong
-      ? async () => { throw new Error(TOO_MANY_NOTES) }
+    // (asItPlays: the page keeps the sequence it plays now, and the agent is not asked)
+    run: tooLong || asItPlays
+      ? async () => { throw new Error(asItPlays ? 'Kept as it plays.' : TOO_MANY_NOTES) }
       : counted(estimateMicros),
     // the part's own model has until the plan's 30 s; a fallback it races (AI control) until 60 s, and the plan's
     // limit moves with it (presentationRequest.mjs PLAN_RACING_LIMIT_MS)
@@ -1251,7 +1379,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     .filter((place) => place === 'cover' || place.length)
   let foundImages = 0
   const late = { id: null, hits: [] }
-  if (persist && styled && record.direction && !user.isAnonymous) {
+  if (persist && styled && record.direction && !user.isAnonymous && !asItPlays) {
     const pictured = await deckPictures(record.direction, {
       user,
       slateShareId: slate.shareId,
@@ -1273,6 +1401,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
       quality: { ...checked, ...(record.quality?.recomposed && { recomposed: true, feedback: record.quality.feedback }) },
     })
   }
+  const stepsBefore = (latestDeck?.deck?.steps?.length ? latestDeck.deck.steps : latestDeck?.viewpoints) ?? []
   // The steps the planner wants in 3D, held to what stands on the slate (liftPlan.mjs): the rest play flat. A design made only of
   // pages is looked at page by page (designPlay.mjs), so 3D is there only where somebody asks for it: none of the planner's.
   const slateDoc = !automatic && (designHere() || (solidsHere() && record.viewpoints.some(liftedStep)))
@@ -1280,14 +1409,23 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   const ofPages = designHere() && pagesInCopy({ nodes: slateDoc?.nodes }).length > 0, flat = (steps) => steps.map(({ lift: _planned, ...step }) => step)
   if (ofPages) record = { ...record, viewpoints: flat(record.viewpoints), ...(record.direction?.steps && { direction: { ...record.direction, steps: flat(record.direction.steps) } }) }
   else if (solidsHere() && record.viewpoints.some(liftedStep)) {
-    const deckPlayed = slateDoc?.nodes && playableDeck({ deck: null, viewpoints: record.viewpoints, slateJSON: { options: slateDoc.options || {}, nodes: slateDoc.nodes } })
-    const lifts = deckPlayed?.steps ? plannedLifts({ deck: deckPlayed, slate: slateDoc, boards: boardAreas(slateDoc) }) : turnLifts(record.viewpoints, false)
+    // (where somebody said step by step what is in 3D, other words for the talk raise no more of them, unless those are about 3D)
+    const asIs = saidStepByStep(stepsBefore) && !saysHow(refining ? typedWords(refinementMessage) : asked)
+    const deckPlayed = !asIs && slateDoc?.nodes && playableDeck({ deck: null, viewpoints: record.viewpoints, slateJSON: { options: slateDoc.options || {}, nodes: slateDoc.nodes } })
+    const lifts = asIs ? record.viewpoints.map((_step, step) => ({ step, lift: null })) : deckPlayed?.steps ? plannedLifts({ deck: deckPlayed, slate: slateDoc, boards: boardAreas(slateDoc) }) : turnLifts(record.viewpoints, false)
     record = { ...record, ...withLifts({ viewpoints: record.viewpoints, direction: record.direction }, lifts) }
   }
-  // A scene somebody set by hand stays on the step that shows the same notes; of a deck made without the agent, every one.
-  const setByHand = keptScenes(latestDeck?.deck?.steps?.length ? latestDeck.deck.steps : latestDeck?.viewpoints, record.viewpoints, { all: latestDeck?.automatic === true })
-  if (setByHand.length) record = { ...record, ...withLifts({ viewpoints: record.viewpoints, direction: record.direction }, setByHand) }
-  const { viewpoints, direction, style, quality } = record
+  // What somebody decided about a step (2D or 3D, its scene) stays on the step that shows the same notes; of a deck made
+  // without the agent, every scene, and the scenes added after its steps.
+  const withScenesOf = (row) => {
+    const before = (row?.deck?.steps?.length ? row.deck.steps : row?.viewpoints) ?? []
+    const { row: kept, scenes, from } = keptInPlan(before, { viewpoints: record.viewpoints, direction: record.direction }, { all: row?.automatic === true })
+    // (each step of it that is one of those before has its name, any other a new one)
+    const made = { ...kept, ...oneTalk(kept, { fresh: true, wrote: true }) }
+    return { ...made, from, left: before.filter(decided).length > scenes }
+  }
+  let inPlan = withScenesOf(latestDeck)
+  const { style, quality } = record, { viewpoints } = inPlan
   // The speaker notes the AI drafted with its plan, kept for the deck's steps (speaker-notes.mjs).
   let speakerNotes = graphic ? graphic.speakerNotes : automatic ? [] : draftedNotes(plan, layoutIds(layout), viewpoints)
   const imagesFound = foundImages + (latestDeck?.imagesDay === today() ? Number(latestDeck.imagesFound) || 0 : 0)
@@ -1305,34 +1443,45 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
   // the planning prompts' versions it was made with: a publish or rollback plans the slate again
   const promptsKeyNow = keyed ? promptsKey('presentation') : null
   if (!persist) {
-    return { presentationId: null, version: null, name, description, viewpoints, direction, style, automatic, speakerNotes, quality,
+    return { presentationId: null, version: null, name, description, viewpoints, direction: inPlan.direction, style, automatic, speakerNotes, quality,
       ...(automatic && { reason: planned.reason }), ...(planned.trivial && { trivial: true }) }
   }
 
   // Present pressed again, and the automatic plan again for the slate it was made from: the version there opens, published or
   // not, with all that was written on it (no new version, nothing saved). The agent was asked all the same: one that plans
   // at last makes a new version.
-  if (automatic && keyed && layoutKey && latestDeck?.automatic && latestDeck.layoutKey === layoutKey) {
+  // (made from, as Present itself asks it: a style worn since moves the corner its places are measured from, and nothing on
+  // the slate. The version there wears that style; a new one had its name alone, and its art stood in every step.)
+  const drawn = typeof args.drawnData === 'string' ? sanitizeLayout(args.drawnData).layout : null
+  if (automatic && keyed && latestDeck?.automatic && plannedFor(latestDeck, layout, drawn)) {
     const there = await loadPresentation(args)
     if (there?.presentationId === latestDeck._id) return { ...there, reason: planned.reason, ...(planned.pay && { code: planned.code, pay: planned.pay }) }
   }
   // (the presenter's own notes on it stay: each is kept with the step it was written for)
   // Presses while the AI is unavailable replace the person's automatic deck instead of adding
-  // versions; a plan the AI made is a new version.
-  const replace = automatic ? reusableDeck(latestDeck) : null
+  // versions; a plan the AI made is a new version. So is one with no step for a scene set by hand (the notes there have
+  // changed): the version before it keeps that scene.
+  const replace = automatic && !inPlan.left ? reusableDeck(latestDeck) : null
   let presentationId
   let version
   if (replace) {
     presentationId = replace._id
     version = replace.version
-    await SlatePresentations.updateAsync({ _id: replace._id }, {
-      $set: { [SAVE_MARK]: Random.id(), timestamp: Date.now(), presentationData, name, description, viewpoints, direction, style, quality, automatic: true, planVersion: PLAN_VERSION, layoutKey, promptsKey: promptsKeyNow, updated: now, imagesDay: today(), imagesFound },
-      // (a deck it kept is the camera a revert left, never a style somebody wore: reusableDeck keeps those. Nothing of the
-      // person's is in it: their notes move with the steps below, their 3D settings came over in setByHand above)
-      $unset: { [HELD_WORDS]: '', deck: '' },
-    })
-    // (what the presenter wrote for the steps before stays with its steps, before an infographic's drafted notes)
-    await moveNotes(presentationId, replace.viewpoints, viewpoints, speakerNotes)
+    // (planning takes a while: a scene set on it meanwhile is in it too, and one edited by hand by now stays as it is)
+    for (let was = replace; was && !inPlan.left;) {
+      const saved = await SlatePresentations.updateAsync({ _id: was._id, [SAVE_MARK]: was[SAVE_MARK] ?? null }, {
+        $set: { [SAVE_MARK]: Random.id(), timestamp: Date.now(), presentationData, name, description, viewpoints: inPlan.viewpoints, direction: inPlan.direction, style, quality, automatic: true, planVersion: PLAN_VERSION, layoutKey, promptsKey: promptsKeyNow, updated: now, imagesDay: today(), imagesFound },
+        // (a deck it kept is the camera a revert left, never a style somebody wore: reusableDeck keeps those)
+        $unset: { [HELD_WORDS]: '', deck: '' },
+      })
+      if (saved) {
+        // (what the presenter wrote for the steps before stays with its steps, before an infographic's drafted notes)
+        await moveNotes(presentationId, was.viewpoints, inPlan.viewpoints, { drafted: speakerNotes, known: { from: inPlan.from } })
+        break
+      }
+      was = reusableDeck(inOneList(await SlatePresentations.findOneAsync({ _id: replace._id }, { fields: DECK_BEFORE })))
+      if (was) inPlan = withScenesOf(was)
+    }
   } else {
     version = (latestDeck?.version || 0) + 1
     // A new version keeps what was written on the one before: each step still there takes its words along, stored words
@@ -1343,7 +1492,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
       const before = storedDeck(row, row?.[HELD_WORDS]) ?? {}
       // (a board cleared since: what was written with its answers stays on the version before alone, as every word of it does)
       const notesBefore = forget && before.speakerNotes?.length ? forget({ speakerNotes: before.speakerNotes }).speakerNotes : before.speakerNotes
-      speakerNotes = notesCarried(before.viewpoints, notesBefore, viewpoints, speakerNotes)
+      speakerNotes = notesCarried(before.viewpoints, notesBefore, viewpoints, speakerNotes, { from: inPlan.from })
     }
     await openedRows.forgetSlates(slate) // (a blank slate with a presentation shows in My slates: server/slates-opened)
     presentationId = await SlatePresentations.insertAsync({
@@ -1359,7 +1508,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
       name,
       description,
       viewpoints,
-      direction,
+      direction: inPlan.direction,
       style,
       speakerNotes,
       // the quality bar's checklist and its coaching (presentation-quality.mjs)
@@ -1422,8 +1571,8 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     version,
     name,
     description,
-    viewpoints,
-    direction,
+    viewpoints: inPlan.viewpoints,
+    direction: inPlan.direction,
     style,
     speakerNotes,
     quality,
@@ -1433,7 +1582,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
     ...(planned.trivial && { trivial: true }),
     // words that speak of pictures, read as no wish for any, on a presentation without pictures: one line on how to get some
     // pictures asked for on steps that could not be told: never silence (PLACES_HINT)
-    ...(persist && (pictureChoice.unplaced ? { picturesHint: PLACES_HINT } : pictureChoice.hint && !hasPictures(direction) && { picturesHint: PICTURES_HINT })),
+    ...(persist && (pictureChoice.unplaced ? { picturesHint: PLACES_HINT } : pictureChoice.hint && !hasPictures(inPlan.direction) && { picturesHint: PICTURES_HINT })),
   }
 }
 
@@ -1457,6 +1606,7 @@ method[CONSTANTS.methods.presentations.analyze] = async function analyze(args) {
   if (!user) return null
   check(args?.slate, Match.ObjectIncluding({ shareId: String }))
   check(args.refinementMessage, Match.Maybe(String))
+  check(args.asItPlays, Match.Maybe(Boolean))
   const stored = await guardPresentation(args.slate.shareId, user._id, { inPage: true })
   const { layout, count, tooMany } = await toPlan(args.presentationData, stored)
   if (tooMany) return { automatic: true, viewpoints: [], reason: TOO_MANY_NOTES }
@@ -1513,7 +1663,7 @@ export async function createPresentationFor({ userId, shareId, brief = '', style
     }
   }
   // "Present it in 3D" in the brief (docs/3d.md): the steps are chosen by the same rule as the 3D button's, no agent asked
-  const ask = solidsHere() ? liftAsk(brief) : null
+  const said = solidsHere() ? liftAsk(brief) : null, ask = said && placed(said, -1)
   if (ask && ask.want !== 'off' && row.viewpoints?.length) {
     const deck = playableDeck({ deck: row.deck ?? null, viewpoints: row.viewpoints, slateJSON: { options: slate.options || {}, nodes: slate.nodes || [] } })
     const { lifts } = deck?.steps ? applyLift({ ask, deck, slate, boards: boardAreas(slate) }) : { lifts: [] }
@@ -1566,7 +1716,10 @@ export async function planDeckPointsFor({ userId, topic, brief = '' }) {
 /** One metered request for a whole create_presentation from a topic: the points and Present's plan join it. */
 export const deckRequestFor = (userId, fn) => runAIAction({ feature: 'presentation', userId }, fn)
 
+// (a timetable is saved by itself: whoever sends more with it hears so, instead of losing the rest)
+const WITH_TIMETABLE = new Set(['presentationId', 'timetable', 'marks'])
 method[CONSTANTS.methods.presentations.update] = async (args) => {
+  if (args?.timetable !== undefined && Object.keys(args).some((key) => !WITH_TIMETABLE.has(key) && args[key] !== undefined)) throw new Meteor.Error('presentation-timetable', TIMETABLE_PROBLEMS.alone)
   const found = {}
   for (let tries = 0; tries < SAVE_TRIES; tries += 1) {
     const got = await updateOnce(args, found)
@@ -1576,6 +1729,65 @@ method[CONSTANTS.methods.presentations.update] = async (args) => {
   throw stillSaving()
 }
 const CHANGED_BETWEEN = Symbol('another save came between')
+// What a new version takes from the one it is made from: its settings and the slate it was planned for.
+const SAME = ['slateShareId', 'showNarrative', 'hideMenuOnPublish', 'autoplayOnPublish', 'isPublic', 'isEmbedded', 'playOnHover', 'presentationData', 'planVersion', 'layoutKey', 'promptsKey', 'imagesDay', 'imagesFound', 'userId', 'orgId', 'author']
+const taken = (from, keys) => Object.fromEntries(keys.filter((key) => from?.[key] !== undefined).map((key) => [key, from[key]]))
+// → { presentationId, version }: the number after this person's newest. Its steps are one list with lasting names, as in every row.
+async function nextVersion(user, slate, from, fields) {
+  const latest = await SlatePresentations.findOneAsync({ slateShareId: from.slateShareId, userId: user._id, ...deck }, { sort: { version: -1 }, fields: { version: 1 } })
+  const version = Math.max(latest?.version || 0, from.version || 0) + 1, now = new Date(), row = { ...taken(from, SAME), ...fields }
+  Object.assign(row, oneTalk(row, { fresh: true, wrote: true }))
+  if (row.deck === null) delete row.deck
+  const presentationId = await SlatePresentations.insertAsync({ ...row, version, timestamp: Date.now(), created: now, updated: now })
+  if (user._id === slate.userId) deckSaved(user._id, slate._id)
+  return { presentationId, version }
+}
+// What is kept of a step that a page plays: its notes and words, where it looks, its name and its scene.
+const playedStep = (step) => ({
+  nodeIds: [step.nodeIds].flat().map(String), narrative: String(step.narrative ?? ''), ...(typeof step.kicker === 'string' && { kicker: step.kicker }), ...(typeof step.layout === 'string' && { layout: step.layout }),
+  ...Object.fromEntries(['duration', 'x', 'y', 'width', 'height'].filter((key) => Number.isFinite(step[key])).map((key) => [key, step[key]])), ...liftField(step),
+})
+// The steps somebody plays, as their next version beside `from`, with its settings and speaker notes: `from` stays as it is.
+async function keepBeside(user, from, own, { viewpoints, direction = null, style = null }) {
+  const slate = await guardPresentation(from.slateShareId, user._id, { inPage: true })
+  const lines = await keptLines(from, own), sent = lines.back({ viewpoints, direction })
+  if (lines.lost()) throw changedSince()
+  const wears = style ? cleanStyleRef(style) : null, shaped = sent.direction ? sanitizeDirectionShape(sent.direction) : null, steps = sent.viewpoints.map(playedStep)
+  return nextVersion(user, slate, from, {
+    viewpoints: steps, direction: shaped && (wears ? { ...shaped, style: wears } : shaped), style: wears,
+    name: `${slate.options?.name || 'Slate'} presentation`, description: '', automatic: false, quality: null,
+    speakerNotes: from.speakerNotes?.length ? notesMoved(from.viewpoints, steps, from.speakerNotes) : [],
+  })
+}
+// The same presentation once more, as this person's newest version; it stays in its own version too. → marks: what the marks of
+// its hidden lines are in the new version, for a page that has the old ones.
+async function asNewest(user, from, own) {
+  const slate = await guardPresentation(from.slateShareId, user._id, { inPage: true })
+  const newer = await SlatePresentations.findOneAsync({ slateShareId: from.slateShareId, userId: user._id, version: { $gt: from.version }, ...deck }, { fields: { _id: 1 } })
+  if (!newer) return { presentationId: from._id, version: from.version }
+  const now = await nextVersion(user, slate, from, {
+    ...taken(from, ['viewpoints', 'direction', 'style', 'deck', 'boardStyle', 'name', 'description', 'automatic', 'quality', 'speakerNotes', 'viewpointsManuallyChanged', 'timetable', ORIGINAL_NAMES]), ...taken(own, [BEFORE_STYLE]),
+  })
+  const { shown } = await markedDeck(from, own), lines = await keptLines(from, own), mark = (await marking())({ slateShareId: from.slateShareId, _id: now.presentationId })
+  const marks = Object.fromEntries([...new Set(marksIn(shown))].flatMap((was) => { const words = lines.words(was); return words ? [[was, mark(words)]] : [] }))
+  return { ...now, ...(Object.keys(marks).length && { marks }) }
+}
+/**
+ * When a deck's steps come and go, what is said, its hands and its sound, all by one clock (presentation-timetable.mjs), or null
+ * to play by its steps again. Written alone. Its steps keep the names it calls them by. → null when another save came between
+ */
+async function keepTimetable(row, own, sent) {
+  if (sent === null && !row.timetable) return { saved: true, timetable: null }
+  if (sent === null) return await saveDeck(row._id, { timetable: null }, own?.[SAVE_MARK] ?? null) === null ? null : { saved: true, timetable: null }
+  // (a line a board hides came to its owner blank, with its mark: it keeps its words)
+  const lines = await keptLines(row, own), { timetable: words } = lines.back({ timetable: sent })
+  if (lines.lost()) throw changedSince()
+  // (and what the board's hidden notes do in it stays, though its owner was not shown that either)
+  const forget = row.timetable ? await forgetHidden(row.slateShareId, row) : null, whole = forget ? timetableWithLeftOut(words, row.timetable, forget.undrawn) : words
+  const { timetable, problem } = readTimetable(whole, row.deck?.steps ?? row.viewpoints)
+  if (problem) throw new Meteor.Error('presentation-timetable', TIMETABLE_PROBLEMS[problem])
+  return await saveDeck(row._id, { viewpoints: row.viewpoints, timetable }, own?.[SAVE_MARK] ?? null) === null ? null : { saved: true, timetable }
+}
 // found: the pictures searched for and copied already, so a second try asks (and counts) nothing again
 async function updateOnce({
   presentationId,
@@ -1597,6 +1809,10 @@ async function updateOnce({
   lifts,
   scenes,
   addScene,
+  steps: stepsNow,
+  beside,
+  newest = false,
+  timetable,
   marks = false,
   before = null,
 }, found) {
@@ -1615,8 +1831,15 @@ async function updateOnce({
   // (the id of the record the slate made of this deck in the same step: presentationBake keepOriginal)
   check(original, Match.Maybe(String))
   check(lifts, Match.Maybe([Match.ObjectIncluding({ step: Match.Integer })]))
+  check(timetable, Match.Maybe(Object))
+  if (timetable && JSON.stringify(timetable).length > TIMETABLE_MOST.chars) throw new Meteor.Error('presentation-timetable', TIMETABLE_PROBLEMS.size)
   check(scenes, Match.Maybe([Match.ObjectIncluding({ step: Match.Integer, notes: String })]))
   check(addScene, Match.Maybe(Match.ObjectIncluding({ step: Match.Integer, notes: String })))
+  check(stepsNow, Match.Maybe(Object))
+  if (stepsNow && JSON.stringify(stepsNow).length > 200_000) throw new Meteor.Error('presentation-deck', 'That presentation is too large to save.')
+  check(beside, Match.Maybe({ viewpoints: [Match.ObjectIncluding({ nodeIds: Match.OneOf(String, [String]) })], direction: Match.Maybe(Object), style: Match.Maybe(Match.OneOf(String, Object)) }))
+  check(newest, Boolean)
+  if (beside && (beside.viewpoints.length > 200 || JSON.stringify(beside).length > 800_000)) throw new Meteor.Error('presentation-deck', 'That presentation is too large to save.')
   if (scenes?.length > 80 || (scenes && JSON.stringify(scenes).length > 100_000)) throw new Meteor.Error('presentation-deck', 'That presentation is too large to save.')
   if (lifts?.length > 200) throw new Meteor.Error('presentation-deck', 'That presentation is too large to save.')
   if (deck && JSON.stringify(deck).length > 400_000) throw new Meteor.Error('presentation-deck', 'That presentation is too large to save.')
@@ -1626,7 +1849,7 @@ async function updateOnce({
   const row = await SlatePresentations.findOneAsync({
     _id: presentationId,
     userId: user._id,
-  }), existingPresentation = await asStored(row)
+  }), asRead = row?.viewpoints, existingPresentation = await asStored(row)
 
   if (!existingPresentation) {
     throw new Meteor.Error('presentation-not-found', 'Presentation not found')
@@ -1635,48 +1858,68 @@ async function updateOnce({
     throw new Meteor.Error('slate-denied', 'Only someone who can edit this slate can change its published presentation.')
   }
 
+  // Another sequence plays while this one waits to be used, and somebody changes it: what plays is a version of its own first.
+  if (beside) return keepBeside(user, existingPresentation, own, beside)
+  // Chosen by this person after a newer version of theirs: it is their newest now, which is what opens next.
+  if (newest) return asNewest(user, existingPresentation, own)
+
   // Scenes set by hand, and another one after a step: written field by field (presentationScenes.mjs), nothing else with them.
   if (scenes?.length || addScene) {
-    const { problem } = await keepScenes(presentationId, { scenes, addScene })
+    const { problem, back } = await keepScenes(presentationId, { scenes, addScene })
+    if (problem) throw new Meteor.Error(problem, SCENE_PROBLEMS[problem])
+    return { saved: true, ...(back?.length && { back }) }
+  }
+
+  // Steps taken off, one more, other notes on one, or one of those taken back: alone too.
+  if (stepsNow) {
+    const { problem } = await keepSteps(presentationId, stepChange(stepsNow))
     if (problem) throw new Meteor.Error(problem, SCENE_PROBLEMS[problem])
     return { saved: true }
   }
+
+  // Its timetable, alone like them (null: none any more).
+  if (timetable !== undefined) return await keepTimetable(existingPresentation, own, timetable) ?? CHANGED_BETWEEN
 
   // What the page has of this deck is without the lines a board hides (decksAsHiddenNow). A line it sends back blank for that
   // reason comes with its mark, and keeps the words it is stored with: only what the person changed changes.
   /* eslint-disable no-param-reassign */
   const stored = await hidingSlate(existingPresentation.slateShareId), heldNow = forgetHeldOf(stored, existingPresentation), told = heldNow?.told ?? (() => false)
   const lines = await keptLines(existingPresentation, own, { also: revert ? own?.[BEFORE_STYLE] : null }), sentBack = revert
+  // (a page from before steps had names moved one of a style's: which place it means cannot be said, so nothing is written)
+  if (updatedViewpoint && Array.isArray(viewpoints) && movedUnsaid(existingPresentation, asRead, viewpoints, updatedViewpoint)) throw changedSince()
   if (!marks && heldNow && ((viewpoints && losesLines(existingPresentation.viewpoints, viewpoints, told)) || (deck && losesLines([existingPresentation.deck ?? existingPresentation.viewpoints, existingPresentation.direction], [deck, direction], told)))) throw changedSince();
   ({ viewpoints, updatedViewpoint, deletedViewpoint, deck, direction, revert } = lines.back({ viewpoints, updatedViewpoint, deletedViewpoint, deck, direction, revert }))
   // (nobody else changed the words of a line that came back hidden, and none is lost without a word)
   // (a slate that is back at its original is not refused its deck: the person is told what is missing, below)
   if (lines.lost() && !revert) throw changedSince()
-  if (heldNow && viewpoints && stepsLose({ stored: existingPresentation, now: viewpoints, over: lines.over(), before, changed: marks ? null : updatedViewpoint, deleted: deletedViewpoint, notes: noteIds(stored), told })) throw changedSince()
   // A step's caption typed over in two tabs, or by two people: the second is refused (the page keeps what was typed), never
-  // the last save winning without a word. The other steps' captions are the stored ones, so a caption another tab or person
-  // saved meanwhile stands too. before: the step as this page had it (its words, or the mark of a line hidden there).
-  if (before && updatedViewpoint && viewpoints && Array.isArray(existingPresentation.viewpoints)) {
-    const storedSteps = existingPresentation.viewpoints, key = stepKey(updatedViewpoint)
-    const mine = viewpoints.findIndex((step) => stepKey(step) === key && String(step.narrative ?? '') === String(updatedViewpoint.narrative ?? ''))
+  // the last save winning without a word. before: the step as this page had it (its words, or the mark of a line hidden there).
+  const mine = Array.isArray(viewpoints) && updatedViewpoint ? stepWritten(viewpoints, updatedViewpoint) : -1
+  // (its time too: the one somebody else gave it since stays, where this page only wrote words or moved it)
+  const timed = before && mine >= 0 && stepId(before) && before.duration === updatedViewpoint.duration ? (existingPresentation.viewpoints ?? []).find((step) => stepId(step) === stepId(before))?.duration : undefined
+  if (Number.isFinite(timed) && timed !== updatedViewpoint.duration) {
+    viewpoints = viewpoints.map((step, k) => (k === mine ? { ...step, duration: timed } : step))
+    updatedViewpoint = { ...updatedViewpoint, duration: timed }
+  }
+  const wrote = mine >= 0 ? { ...updatedViewpoint, at: mine } : updatedViewpoint
+  if (before && mine >= 0 && Array.isArray(existingPresentation.viewpoints)) {
     const mark = isHiddenLine(before, 'narrative') ? marksOf(before).narrative : null
     const keeper = typeof mark === 'string' ? (await marking())(existingPresentation) : null
     const readThere = (step) => {
       const words = String(step?.narrative ?? '')
       return !mark ? words.trim() === String(before.narrative ?? '').trim() : keeper ? keeper(words) === mark : words === String(mark?.was ?? '')
     }
-    // The stored step this page changes: one of its notes that still says what the page read, the nearest to its place (the
-    // opening and the closing overview are two); else the one it is by place and notes, changed since.
-    const near = (j) => Math.abs(j - Math.max(mine, 0))
-    let at = storedSteps.flatMap((one, j) => (stepKey(one) === stepKey(before) && readThere(one) ? [j] : [])).sort((x, y) => near(x) - near(y))[0] ?? -1
-    if (at < 0 && mine >= 0) at = pairSteps(viewpoints, storedSteps)[mine]
-    const there = storedSteps[at]
-    if (there && !readThere(there) && String(updatedViewpoint.narrative ?? '') !== String(there.narrative ?? '')) throw changedSince()
-    // (the other steps, each the stored step it is among the rest)
-    const pairs = viewpoints.map(() => -1), restSent = viewpoints.flatMap((_, i) => (i === mine ? [] : [i])), restStored = storedSteps.flatMap((_, j) => (j === at ? [] : [j]))
-    pairSteps(restSent.map((i) => viewpoints[i]), restStored.map((j) => storedSteps[j])).forEach((got, n) => { if (got >= 0) pairs[restSent[n]] = restStored[got] })
-    viewpoints = withStoredCaptions(viewpoints, storedSteps, mine, pairs)
+    // The stored step this page changes: the one it was when the page read it; of several on the same notes, one that still
+    // says what the page read, if none of the page's other steps is that one.
+    const storedSteps = existingPresentation.viewpoints, places = sentPlaces(existingPresentation, viewpoints.map((step, k) => (k === mine && !mark ? { ...step, narrative: before.narrative ?? '' } : step)))
+    const there = storedSteps[places[mine]], same = there && !stepId(there) && storedSteps.some((one, j) => !places.includes(j) && stepKey(one) === stepKey(before) && readThere(one))
+    if (there && !same && !readThere(there) && String(updatedViewpoint.narrative ?? '') !== String(there.narrative ?? '')) throw changedSince()
   }
+  // The other steps' captions are the stored ones, so what another tab or person saved meanwhile stands too, and a scene added
+  // elsewhere that the page has not heard of stays, so its line is not missing.
+  const steps = Array.isArray(viewpoints) ? heldSteps(existingPresentation, viewpoints, deletedViewpoint, wrote) : viewpoints
+  const asSent = heldNow && Array.isArray(viewpoints) ? heldSteps(existingPresentation, viewpoints, deletedViewpoint, wrote, { asSent: true }) : steps
+  if (heldNow && viewpoints && stepsLose({ stored: existingPresentation, now: asSent, over: lines.over(), before, changed: marks ? null : updatedViewpoint, deleted: deletedViewpoint, notes: noteIds(stored), told })) throw changedSince()
   const viewpointsManuallyChanged = { deleted: [], updated: [], ...structuredClone(existingPresentation.viewpointsManuallyChanged) }
 
   // console.log(
@@ -1743,7 +1986,7 @@ async function updateOnce({
   }
 
   const updateFields = {}
-  let linesMissing = false
+  let linesMissing = false, known = null
 
   if (showNarrative != null) {
     updateFields.showNarrative = showNarrative
@@ -1755,15 +1998,15 @@ async function updateOnce({
   // Worn on the slate ("Wear this style"): the browser put the style on the slate itself (one undo
   // step, saved with the slate) and sends the deck that plays it: camera steps over the slate's own
   // notes. Kept as sent, made safe; the direction is checked as any is.
-  const worn = style != null && deck != null ? sanitizeBakedDeck(deck) : null
+  const sent = style != null && deck != null ? sanitizeBakedDeck(deck) : null
+  const { deck: worn, direction: wornDirection } = sent ? heldDeck(existingPresentation, sent, sanitizeDirectionShape(direction)) : {}
   if (style != null && deck != null && !worn) throw new Meteor.Error('presentation-deck', 'That presentation could not be saved. Choose the style again.')
   if (worn) {
-    const shaped = sanitizeDirectionShape(direction)
     Object.assign(updateFields, {
       style: cleanStyleRef(style),
       deck: worn,
-      ...(shaped ? { direction: { ...shaped, style: cleanStyleRef(style) } } : {}),
-      viewpoints: worn.steps.map(({ nodeIds, narrative, duration, lift }) => ({ nodeIds, narrative, duration, ...liftField({ lift }) })),
+      ...(wornDirection ? { direction: { ...wornDirection, style: cleanStyleRef(style) } } : {}),
+      viewpoints: worn.steps.map((step) => ({ nodeIds: step.nodeIds, narrative: step.narrative, duration: step.duration, ...liftField(step) })),
       // The slate keeps the look the deck has now, for "Revert to original", as the page sees it: its hidden lines are blank there.
       ...(heldNow && typeof original === 'string' && original && !deckWornStyle(existingPresentation) ? { [BEFORE_STYLE]: lookBeforeStyle(existingPresentation, original.slice(0, 64)) } : {}),
     })
@@ -1777,22 +2020,14 @@ async function updateOnce({
     // when it has any, else from the page, which marks its hidden lines)
     const whole = own?.[BEFORE_STYLE]?.id && own[BEFORE_STYLE].id === revert.original ? own[BEFORE_STYLE] : null
     if (heldNow) back.steps = revertedSteps(back.steps, [whole?.steps, existingPresentation.viewpoints], told)
-    const shaped = sanitizeDirectionShape(whole?.direction ?? revert.direction)
+    const shaped = sanitizeDirectionShape(whole?.direction ? originalNamed({ id: whole.id, direction: whole.direction }, await originalNames(existingPresentation)).direction : revert.direction)
     // (its record is taken as it is. Some lines were hidden when it was made, and nobody has them whole: the person is told)
     // (the copy the server kept may have no steps, or no direction: then they are the page's, and a hidden line of theirs whose
     // words are not there any more is missing too. Steps without a box are not kept: sanitizeBakedDeck)
     linesMissing = (!whole && (revert.blanks === true || lines.lost() > 0))
       || stillBlank(sentBack.deck.steps.filter((step) => step?.box), back.steps) || (!whole?.direction && stillBlank(sentBack.direction, revert.direction))
-    const fieldsOf = stepFields(back.steps)
-    // (a style only beside a deck worn in it: the camera over a slate back to wearing none has none, whatever the page sends,
-    // so no suggestion of Slatebox's is kept as if it were worn)
-    const was = back.style && revert.style && typeof revert.style === 'object' && typeof revert.style.id === 'string' ? cleanStyleRef(revert.style) : null
-    Object.assign(updateFields, {
-      style: was,
-      deck: back,
-      ...(shaped ? { direction: { ...shaped, ...(was ? { style: was } : {}) } } : {}),
-      viewpoints: back.steps.map((step) => ({ nodeIds: step.nodeIds, narrative: step.narrative, duration: step.duration, ...fieldsOf(step) })),
-    })
+    // A style brings no scene, so every one a step has now is somebody's and stays on it.
+    Object.assign(updateFields, revertChange(existingPresentation, { deck: back, direction: shaped, style: revert.style }))
   } else if (style != null) {
     const change = styleChange(existingPresentation, style)
     if (!change) throw new Meteor.Error('presentation-unstyled', 'This presentation has no art direction to restyle. Press Present to plan it again.')
@@ -1841,7 +2076,11 @@ async function updateOnce({
     }
   }
   if (viewpoints) {
-    updateFields.viewpoints = Array.isArray(viewpoints) ? heldSteps(existingPresentation, viewpoints, deletedViewpoint) : viewpoints
+    if (wroteOnGone(existingPresentation, viewpoints, updatedViewpoint)) throw new Meteor.Error('step-gone', 'Somebody has taken this step off since. Copy your words, then open the presentation again.')
+    updateFields.viewpoints = steps
+    if (Array.isArray(viewpoints)) known = heldPlaces(existingPresentation, viewpoints, deletedViewpoint, wrote)
+    // a talk in a style plays its deck, not these: the same words, order and steps there
+    if (Array.isArray(viewpoints) && !updateFields.deck && !updateFields.direction) Object.assign(updateFields, heldLook(existingPresentation, viewpoints, deletedViewpoint, wrote))
     // A sequence someone has edited is theirs, no longer the automatic one.
     updateFields.automatic = false
   }
@@ -1876,22 +2115,18 @@ async function updateOnce({
     if (next.deck !== existingPresentation.deck) updateFields.deck = next.deck
   }
 
-  // A published version whose look changes (another style, another picture) gets a new share card:
-  // a new generation, so a card still rendering for the old look is never kept.
-  // (the card is drawn from what a visitor sees)
-  const hides = (existingPresentation === row ? null : heldNow) ?? forgetHiddenOf(stored, existingPresentation), shownNow = (value) => (hides && value ? hides(value) : value)
-  const recard = shareCardChange(existingPresentation, shownNow(updateFields), Random.id())
-  if (recard) updateFields.snapshotGeneration = recard.generation
+  // (a published one keeps the share card it went up with until it is published again, as it keeps all that visitors see)
+  const hides = (existingPresentation === row ? null : heldNow) ?? forgetHiddenOf(stored, existingPresentation)
 
   if (Object.keys(updateFields).length > 0) {
     const rewritten = lines.rewritten()
     if (rewritten) updateFields[REWRITTEN] = rewritten
-    if (await saveDeck(presentationId, updateFields, own?.[SAVE_MARK] ?? null) === null) return CHANGED_BETWEEN
+    if (await saveDeck(presentationId, updateFields, own?.[SAVE_MARK] ?? null, known) === null) return CHANGED_BETWEEN
   }
-  if (recard) setTimeout(() => renderShareCard(presentationId, recard.generation, { look: recard.look }, recard.replaces), 100)
 
   // A picture change gives back the deck's new direction for the presenter to play.
-  const answer = pictured ? { ...viewpointsManuallyChanged, direction: pictured.direction } : viewpointsManuallyChanged
+  // A step taken off by a page that had not heard of the scene somebody made of it and worked on: that one stays, and is said so.
+  const answer = pictured ? { ...viewpointsManuallyChanged, direction: pictured.direction } : known?.stayed.length ? { ...viewpointsManuallyChanged, sceneStays: true } : viewpointsManuallyChanged
   const shownAnswer = hides ? hides(answer, (await marking())(existingPresentation)) : answer
   return linesMissing ? { ...shownAnswer, linesMissing } : shownAnswer
   /* eslint-enable no-param-reassign */

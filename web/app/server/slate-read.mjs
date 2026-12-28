@@ -8,6 +8,7 @@
 // is the owner's (the Share dialog is), and the
 // stored row never leaves (include=full returns the engine's document, without visibility
 // flags, access keys or comment markers).
+import { withoutStyleMark } from '../imports/api/common/style-mark.mjs'
 import { backgroundOf, readSlate as readCanvas, toSlateDocument } from 'slateboxjs/operations'
 import { withoutPictureCredits } from '../imports/api/common/picture-credit.mjs'
 import { slatePreview } from '../imports/api/common/slate-preview.mjs'
@@ -56,10 +57,14 @@ export const SELECTION_INPUT = {
 const list = (value) => (value === undefined ? undefined : value.split(',').map((item) => item.trim()))
 
 /** The engine's selection from the HTTP input; `comments` is the app's own note field. */
-/** The slate without the original it keeps from before its first style (options.styleOriginal). */
+/**
+ * The slate without the original it keeps from before its first style (options.styleOriginal), and its style without that
+ * record's mark: an agent reads the style as it may send it back (update_slate takes no other field).
+ */
 export function withoutStyleOriginal(slate) {
-  if (!slate?.options || slate.options.styleOriginal === undefined) return slate
+  if (!slate?.options || (slate.options.styleOriginal === undefined && slate.options.style?.mark === undefined)) return slate
   const { styleOriginal: _kept, ...options } = slate.options
+  if (options.style) options.style = withoutStyleMark(options.style)
   return { ...slate, options }
 }
 

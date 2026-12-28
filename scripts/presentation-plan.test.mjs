@@ -2,6 +2,11 @@
 // each frame a group of related notes (a cluster, a branch, a lane, a note with its connected
 // neighbours), then a closing overview. The AI makes the plan; the local plan (shown at once,
 // and whenever the AI is unavailable) groups the notes the same way.
+import { STYLE_IDS } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
+import { localDirection } from '../web/app/imports/ui/components/presentations/presentationCompose.mjs'
+import { withPushIns } from '../web/app/imports/ui/components/presentations/presentationPushIns.mjs'
+import { presenterView } from '../web/app/imports/ui/components/presentations/speakerNotesView.mjs'
+import { stepTitle } from '../web/app/imports/api/common/walkthroughs.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import buildFallbackPresentation, { reconcileViewpoints } from '../web/app/imports/ui/components/presentations/buildFallbackPresentation.mjs'
@@ -56,7 +61,7 @@ test('the local presentation opens and closes on the whole slate, with one segme
   // Every viewpoint says something, in plain words taken from the notes.
   for (const viewpoint of plan.viewpoints) {
     assert.equal(typeof viewpoint.narrative, 'string')
-    assert.ok(viewpoint.narrative.length > 0)
+    if (viewpoint !== plan.viewpoints.at(-1)) assert.ok(viewpoint.narrative.length > 0)
     assert.ok(viewpoint.duration >= 2000)
   }
   assert.match(plan.viewpoints[1].narrative, /Goals/)
@@ -257,7 +262,7 @@ test('a plan starts on its overview: step 0 is the whole slate with its narrativ
   assert.equal(startView(local), 0)
   assert.deepEqual(stepOf(-1, local), { step: 0, total: local.length - 1, start: 0 })
   assert.deepEqual(stepOf(0, local), { step: 0, total: local.length - 1, start: 0 })
-  assert.equal(local[0].narrative, `${pilots.title}: the whole slate`)
+  assert.equal(local[0].narrative, pilots.title)
   assert.equal(stepOf(1, local).step, 1)
   assert.equal(local[1].narrative, 'Proposed trials')
   // The closing overview is the last step: "N / N".
@@ -274,6 +279,44 @@ test('a plan starts on its overview: step 0 is the whole slate with its narrativ
   assert.deepEqual(stepOf(-1, edited), { step: 0, total: 3, start: -1 })
   assert.deepEqual(stepOf(0, edited), { step: 1, total: 3, start: -1 })
   assert.equal(startView([]), -1)
+})
+
+// Lead's order (2026-12-24): a talk adds no words of its own. "Spring launch: the whole slate" and "Back to the whole
+// picture" stood at the start and the end of every talk planned without an agent, and where an agent gave none.
+test('the overviews of a plan add no words: the first says the slate\'s name, the last nothing, and no title is empty', () => {
+  const plans = {
+    'no agent': buildFallbackPresentation(threeClusters(), 'Spring launch').viewpoints,
+    'two notes': buildFallbackPresentation({ nodes: [note('one', 0, 0), note('two', 500, 0)] }, 'Spring launch').viewpoints,
+    'an agent that gave the overviews no words': normalizePresentationPlan({ viewpoints: [{ nodeIds: ['a-root'], narrative: 'Goals' }] }, threeClusters(), { name: 'Spring launch' }).viewpoints,
+  }
+  for (const [which, viewpoints] of Object.entries(plans)) {
+    assert.deepEqual([viewpoints[0].narrative, viewpoints.at(-1).narrative], ['Spring launch', ''], which)
+    // presenter view names a step without words by its place
+    const at = viewpoints.length - 1, view = presenterView({ row: null, viewpoints, currentView: at, presentationId: null, loaded: true })
+    assert.match(view.heading, /^Step \d+ of \d+$/, which)
+    assert.ok(presenterView({ row: null, viewpoints, currentView: at - 1, presentationId: null, loaded: true }).next.trim(), which)
+    assert.ok(stepTitle({ viewpoints }, at).trim(), `${which}: a recording's chapter has a name`)
+    // a slate without a name: its opening is named by its place too
+    assert.ok(stepTitle({ viewpoints: [{ ...viewpoints[0], narrative: '' }, ...viewpoints.slice(1)] }, 0).trim(), which)
+  }
+  // an agent's own words stay
+  const all = ALL
+  const own = normalizePresentationPlan({ viewpoints: [{ nodeIds: all, narrative: 'Where we stand' }, { nodeIds: ['a-root'], narrative: 'Goals' }, { nodeIds: all, narrative: 'See you in May' }] }, threeClusters(), { name: 'Spring launch' }).viewpoints
+  assert.deepEqual([own[0].narrative, own.at(-1).narrative], ['Where we stand', 'See you in May'])
+})
+
+test('a talk nobody wrote words for says only what stands on the slate, and how one note leads to another: groups and close-ups too, in every style', () => {
+  const plain = (text) => String(text ?? '').toLowerCase().match(/[\p{L}\p{N}']+/gu) || []
+  const linked = threeClusters(), said = (texts, y = 0) => texts.map((text, i) => note(`s${y}-${i}`, i * 260, y, text))
+  const flow = { nodes: ['Order comes in', 'Pack the box', 'Send it off', 'Ask how it went'].reduceRight((next, text, i) => [note(`f${i}`, i * 400, 0, text, { childrenNodes: next })], []) }
+  const wordless = { nodes: said(['', '', '']) }, long = { nodes: [...said(['word '.repeat(40), 'Ask ten customers, then change what they stumble over, and ask them again until nobody stumbles any more']), ...said(['Our free plan'], 900)] }
+  for (const [which, layout] of Object.entries({ linked, flow, wordless, long })) {
+    const all = (nodes) => nodes.flatMap((one) => [one.description, ...all(one.childrenNodes)])
+    const known = new Set(['Spring launch', ...all(layout.nodes)].flatMap(plain))
+    const lines = buildFallbackPresentation(layout, 'Spring launch').viewpoints.map((step) => step.narrative)
+    for (const style of STYLE_IDS) for (const step of withPushIns(localDirection(layout, { name: 'Spring launch', style }), layout).steps) lines.push(step.kicker, step.caption, step.headline, String(step.detailLine ?? '').replace(/^(Next|Then|Under it): /, ''), ...(step.headlines || []))
+    for (const line of lines) assert.deepEqual(plain(line).filter((word) => !known.has(word)), [], `${which}: "${line}"`)
+  }
 })
 
 test('an AI plan is kept as the AI made it when it is well formed', () => {

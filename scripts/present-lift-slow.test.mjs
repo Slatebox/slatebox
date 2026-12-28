@@ -115,11 +115,11 @@ const middle = automatic.viewpoints.findIndex((step, index) => index > 1 && !['t
 
 const settle = (ms = 20) => act(async () => { await new Promise((done) => { setTimeout(done, ms) }) })
 async function until(what, why) { for (let i = 0; i < 250; i += 1) { const found = what(); if (found) return found; await settle() } throw new Error(`never came: ${why}`) }
-const lift = () => document.querySelector('[data-present-lift]')
+const lift = () => document.querySelector('[data-present-side="3d"]') // the 3D side of the switch on the bar
 const lit = () => lift().getAttribute('aria-pressed') === 'true'
 const press = () => act(async () => { lift().click() })
 const up = () => told.at(-1)?.up === true
-const SLOW = '3D is too slow on this computer right now. The presentation plays flat. Press 3D to try again.'
+const SLOW = '3D is too slow on this computer right now. The presentation plays in 2D. Press 3D to try again.'
 const says = (words) => document.body.textContent.includes(words)
 
 /** The presenter, open on the slate, its plan made without an agent and kept. kept: the steps in 3D it has already. */
@@ -136,7 +136,7 @@ async function present({ canAuthor = true, kept = [], list = nodes, slow = false
   await act(async () => { root.render(React.createElement(Provider, { store }, React.createElement(PresentSlate, { slate: slateOf(list), canAuthor }))) })
   const now = () => store.get(currentPresentation)
   await until(() => now().viewpoints.length && document.querySelector('.sbp-host'), 'its stage')
-  if (canAuthor) await until(() => lift() && !lift().disabled, 'the 3D button')
+  if (canAuthor) await until(() => lift() && !lift().getAttribute('aria-disabled'), 'the 3D side of the switch')
   await settle(80)
   const at = async (currentView) => { await act(async () => { store.set(currentPresentation, (was) => ({ ...was, currentView })) }); await settle(80) }
   return { now, saved, at, close: () => act(async () => root.unmount()) }
@@ -152,13 +152,14 @@ test('the stand-ins hold: with a computer that keeps up, a press puts the step i
   await talk.close()
 })
 
-test('too slow for 3D: whoever pressed it reads so, the button is not lit, and a new press tries again from the start', async () => {
+test('too slow for 3D: whoever pressed it reads so, the switch stands on 2D, and a new press tries again from the start', async () => {
   const talk = await present()
   await talk.at(middle)
   chip.slow = true
   await press()
   await until(() => says(SLOW), 'what it is')
-  assert.deepEqual([lit(), lift().getAttribute('aria-label'), lift().hasAttribute('aria-busy')], [false, 'Present in 3D', false])
+  assert.deepEqual([lit(), lift().getAttribute('aria-label'), lift().hasAttribute('aria-busy')], [false, '3D', false])
+  assert.equal(document.querySelector('[data-present-side="2d"]').getAttribute('aria-pressed'), 'true')
   assert.equal(up(), false)
   // still too slow: said again, and it was really tried
   const before = views.length
@@ -176,13 +177,12 @@ test('too slow for 3D: whoever pressed it reads so, the button is not lit, and a
   assert.ok(views.every((view) => view.gone))
 })
 
-test('pressed on the opening, where nothing rises: the first step that should have been in 3D says so', async () => {
+test('pressed on the opening, it is about the opening: that step says so, and no other is in 3D', async () => {
   const talk = await present()
   chip.slow = true
   await press()
-  await settle(300)
-  assert.ok(!says('3D is too slow'))
-  await talk.at(liftedSteps(talk.now().viewpoints)[0])
+  assert.deepEqual(liftedSteps(talk.now().viewpoints), [0])
+  await talk.at(0)
   await until(() => says(SLOW), 'what it is')
   await talk.close()
 })
@@ -193,7 +193,7 @@ test('nobody pressed 3D: the talk plays flat and says nothing, for its owner and
     await talk.at(middle)
     await until(() => told.some((event) => event.late), `the step stays flat, for ${canAuthor ? 'its owner' : 'who watches'}`)
     await settle(200)
-    assert.ok(!says('3D is too slow') && !says('plays flat'), canAuthor ? 'its owner' : 'who watches')
+    assert.ok(!says('3D is too slow') && !says('plays in 2D'), canAuthor ? 'its owner' : 'who watches')
     // the owner's button says what a press does: it tries
     if (canAuthor) {
       assert.equal(lit(), false)
@@ -207,7 +207,7 @@ test('nobody pressed 3D: the talk plays flat and says nothing, for its owner and
 })
 
 test('said once a press: the steps after it stay flat quietly', async () => {
-  const talk = await present()
+  const talk = await present({ kept: [middle + 1] })
   await talk.at(middle)
   chip.slow = true
   await press()
@@ -231,7 +231,7 @@ test('a picture on the slate may be the reason: then the computer is not called 
   await talk.at(middle)
   chip.unread = true
   await press()
-  await until(() => says('This step could not be shown in 3D just now. It plays flat. Press 3D to try again.'), 'what it is')
+  await until(() => says('This step could not be shown in 3D just now. It plays in 2D. Press 3D to try again.'), 'what it is')
   assert.ok(!says('too slow') && !lit())
   await talk.close()
 })

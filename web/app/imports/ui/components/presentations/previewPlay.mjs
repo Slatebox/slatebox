@@ -41,5 +41,6 @@ export function previewPlayRow({ slateJSON, canvas = null, kept = null, name = '
   const { layout } = slateLayout(slate)
   const steps = own?.length ? own : isTrivialLayout(layout) ? [{ nodeIds: slate.nodes.map(idOf), narrative: '', duration: 3500 }] : pushInDeckRecord({ layout, name }).viewpoints
   const deck = playableDeck({ viewpoints: wholeSteps(steps), slateJSON: slate })
-  return deck?.steps.length ? { ...row, viewpoints: deck.steps, deck } : null
+  // (what their own steps say stands over the stage, as where they present it: published-deck.mjs stepWords)
+  return deck?.steps.length ? { ...row, viewpoints: deck.steps, deck, ...(own?.length && { stepWords: true }) } : null
 }

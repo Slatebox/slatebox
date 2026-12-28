@@ -13,6 +13,7 @@
 // and the linked blog posts. The principle names are the page's own words (so "Minimise" keeps its UK spelling); the
 // gists and the before and after examples are ours.
 import { note } from './kit.mjs'
+import { board, told } from './told.mjs'
 
 const PAPER = '#f5f5f2'
 const INK = '#0b0c0c'
@@ -135,7 +136,31 @@ const principleStep = (k, { move = 'pan', reason = 'follow', roll = 0, deep = fa
 const ALL_CARDS = PRINCIPLES.map((_, k) => pid(k))
 const FIVE_IDS = ['five-kicker', 'five-head', 'five-says', ...[1, 2, 3, 4, 5].flatMap((n) => [`five-${n}`, `five-${n}-n`])]
 
+// As a presentation (told.mjs): the numbers of the wall, then a principle at a time. Four are told with their before and
+// after, the others with what to do; each stands on the other side of the one before it.
+const COMPARED = [0, 3, 6, 10], CARDS = [[YELLOW, INK], [INK, WHITE], [WHITE, INK]]
+function telling() {
+  const b = board({ paper: PAPER, ink: INK, muted: MUTED, display: HEAVY, body: BODY, mono: MONO }).at(0, 7400)
+  const band = (words, size, look = {}) => b.card([b.t(words, size, { w: 900, face: HEAVY, weight: 800, on: YELLOW, gap: 0 })], { fill: YELLOW, pad: 50, shape: 'rectangle', ...look })
+  b.place('cover', { l: [b.small('From GOV.UK'), b.t('Eleven\nprinciples', 215, { face: DISPLAY, weight: 400, gap: 0 })], r: [band('For any product, design or engineering team', 76)], steps: [{ id: 'cover', move: 'zoom', reason: 'context', kicker: 'Eleven principles', say: 'Eleven design principles from GOV.UK. Use them at a kickoff, or to write your own.' }] })
+  PRINCIPLES.forEach((p, k) => {
+    const both = COMPARED.includes(k), [fill, words] = CARDS[k % 3], n = b.t(String(k + 1), both ? 340 : 500, { face: DISPLAY, weight: 400, w: 560, tall: 1.06, gap: 10 })
+    const after = both ? b.card([b.small('After', { color: YELLOW, on: INK, w: 860 }), b.t(p.after, 66, { w: 880, face: HEAVY, weight: 800, color: WHITE, on: INK, gap: 0 })], { fill: INK, shape: 'rectangle', beat: 2 }) : b.card([b.t(p.after, 74, { w: 880, face: HEAVY, weight: 800, color: words, on: fill, gap: 0 })], { fill, shape: 'rectangle', ...(fill === WHITE && { line: INK, border: 10 }) })
+    b.place(`one-${k + 1}`, {
+      side: k % 2 ? 'r' : 'l', l: [n, band(p.name, 84)],
+      r: both ? [b.card([b.small('Before', { on: GREY, w: 860 }), b.t(p.before, 58, { w: 880, color: MUTED, on: GREY, gap: 0 })], { fill: GREY, shape: 'rectangle' }), after] : [after],
+      steps: [{ id: `principle-${k + 1}`, move: k % 3 === 1 ? 'zoom' : 'pan', reason: both ? 'compare' : 'follow', roll: k === 1 ? 3 : k === 8 ? -3 : 0, kicker: `${k + 1}. ${p.name}`, say: p.gist }, ...(both ? [{ id: `principle-${k + 1}-after`, move: 'push', reason: 'compare', kicker: 'After', say: p.after }] : [])],
+    })
+  })
+  const blank = (n) => b.over([b.shape('roundedrectangle', 310, 300, { fill: WHITE, style: { borderColor: INK, borderWidth: 8, borderStyle: 'dashed' } }), b.t(String(n), 170, { face: DISPLAY, weight: 400, w: 120, color: '#b1b4b6', on: WHITE, x: 34, y: 20 })])
+  b.place('five', { l: [b.small('Your turn'), b.t('Write your team’s five.', 190, { face: DISPLAY, weight: 400 }), b.t('Keep the ones you will use to decide.', 56)], r: [b.row([1, 2, 3].map(blank), { gap: 35 }), b.row([4, 5].map(blank), { gap: 35 })], steps: [{ id: 'your-five', move: 'pull', reason: 'connect', kicker: 'Your team’s five', say: 'The twelfth card on the wall is yours. Copy the presentation and write your team’s five on the blank cards.' }] })
+  b.close('source', 'Which one will you use this week?', 'Adapted from “Government Design Principles”, gov.uk, Open Government Licence v3.0. Not endorsed by GDS or the UK Government.', { id: 'citation', move: 'pan', face: HEAVY, weight: 800 })
+  const wall = [...PRINCIPLES.flatMap((_, k) => [pid(k), `${pid(k)}-n`, `${pid(k)}-band`]), 'slot', 'slot-n']
+  return [b, ['cover', { id: 'wall', move: 'overview', reason: 'context', show: wall, focus: [...PRINCIPLES.map((_, k) => pid(k)), 'slot'], fill: 0.98, kicker: 'The wall', narrative: 'Eleven principles, one card each. The twelfth is yours.' }, ...PRINCIPLES.flatMap((_, k) => [`principle-${k + 1}`, ...(COMPARED.includes(k) ? [`principle-${k + 1}-after`] : [])]), 'your-five', 'citation']]
+}
+
 export const P6_GOVUK = Object.freeze({
+  build: told(() => P6_GOVUK, telling),
   slug: 'eleven-design-principles-govuk',
   title: 'Eleven design principles from GOV.UK',
   summary: 'The UK government’s eleven design principles on a poster wall, each with our own before and after, then a frame to write your team’s five.',
@@ -159,12 +184,12 @@ export const P6_GOVUK = Object.freeze({
     principleStep(8, { move: 'zoom', reason: 'connect', roll: 2 }),
     principleStep(9),
     principleStep(10, { move: 'push', reason: 'detail' }),
-    { id: 'your-five', move: 'pull', reason: 'connect', focus: FIVE_IDS, lit: FIVE_IDS, own: ['five-says', ...[1, 2, 3, 4, 5].flatMap((n) => [`five-${n}`, `five-${n}-n`])], fill: 0.9, kicker: 'Your team’s five', narrative: 'The twelfth card on the wall is yours. Copy the deck and write your team’s five on the blank cards.', phoneFocus: ['five-1', 'five-2', 'five-4'] },
+    { id: 'your-five', move: 'pull', reason: 'connect', focus: FIVE_IDS, lit: FIVE_IDS, own: ['five-says', ...[1, 2, 3, 4, 5].flatMap((n) => [`five-${n}`, `five-${n}-n`])], fill: 0.9, kicker: 'Your team’s five', narrative: 'The twelfth card on the wall is yours. Copy the presentation and write your team’s five on the blank cards.', phoneFocus: ['five-1', 'five-2', 'five-4'] },
     { id: 'citation', move: 'pan', reason: 'arrive', focus: ['cite-card'], lit: ['cite-card', 'cite-kicker', 'cite-text', 'cite-standard', 'cite-url'], fill: 0.9, kicker: 'Source', narrative: 'Contains public sector information licensed under the Open Government Licence v3.0. Not endorsed by GDS or the UK Government.', phoneFocus: ['cite-text'] },
   ]),
   attribution: Object.freeze({
     text: P6_ATTRIBUTION,
-    license: 'Open Government Licence v3.0 (this deck: CC BY 4.0, which the OGL names as compatible)',
+    license: 'Open Government Licence v3.0 (this presentation: CC BY 4.0, which the OGL names as compatible)',
     licenseUrl: OGL_URL,
     sources: P6_SOURCES,
     licenseRead: '2026-12-05',

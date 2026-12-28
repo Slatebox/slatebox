@@ -80,7 +80,7 @@ import {chatCard} from './chat-cards/import-cards.jsx'
 import {ChatCardTurn} from './chat-cards/RoutedIntentCard.jsx'
 import {enterpriseSlots} from '../../api/client/enterprise-slots.mjs'
 import useOutsideApps from '../common/useOutsideApps'
-import {matchSharePresent} from '../../api/common/chat-intents/share-present.mjs'
+import {matchSharePresent,stepNotes} from '../../api/common/chat-intents/share-present.mjs'
 import {solidsHere} from '../../api/common/solids/flag.mjs'
 import {soundHere} from '../../api/common/talk-sound-flag.mjs'
 import {openCard} from '../../api/common/chat-intents/share-present-cards.mjs'
@@ -562,7 +562,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       }
       // Share, present, rooms, Live and the huddle ("share with ana@example.com as editor", "present to everyone here",
       // "start a huddle"): a card, with no agent call. Anything else, a drawing about sharing too, goes on as before.
-      const sharePresent=made ? null : aboutKeptDrawing(message) ? null : matchSharePresent(message,{rooms:roomsHere(),live:liveCanOpen(),places:enterpriseState(Meteor.settings).unlocked,solids:solidsHere(),sound:soundHere(),afterSound:cardSession.current.sound,links:sharedLinksHere()})
+      const sharePresent=made ? null : aboutKeptDrawing(message) ? null : matchSharePresent(message,{rooms:roomsHere(),live:liveCanOpen(),places:enterpriseState(Meteor.settings).unlocked,solids:solidsHere(),sound:soundHere(),afterSound:cardSession.current.sound,links:sharedLinksHere(),leading:Boolean(cardSession.current?.live),stepIsNote:stepNotes(cardSession.current,slateNoteTexts({nodes:(()=>{try {return JSON.parse(readNodes())} catch {return null}})()}))})
       cardSession.current.sound=sharePresent?.intent==='present.sound'
       if(sharePresent) {
         const typed=!outside

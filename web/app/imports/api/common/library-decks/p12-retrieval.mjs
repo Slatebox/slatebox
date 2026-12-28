@@ -15,6 +15,9 @@
 // copyrighted works: we report their findings as facts, in our own words, with one short quoted title, and link them.
 // No figure, table or text from them is reproduced; the charts are drawn from the published numbers.
 import { icon, line, note } from './kit.mjs'
+import { weeks } from './p12-scene.mjs'
+import { inDepth } from './scene.mjs'
+import { board } from './told.mjs'
 
 const BOARD = '#163a32'
 const PANEL = '#1d4a40'
@@ -247,7 +250,43 @@ const MOVE_IDS = ['mv-kicker', ...MOVES.flatMap(moveIds)]
 const PLAN_IDS = ['pl-kicker', 'pl-head', 'pl-note', ...PLAN.flatMap((_, k) => planIds(k))]
 const HOOK_IDS = ['t-kicker', 't-title', 't-sub', 'hook', 'hook-icon', 'hook-k', 'hook-q', 'hook-a']
 
+
+/** What is told before the columns stand up and after them (told.mjs). */
+function telling() {
+  const b = board({ paper: BOARD, ink: CHALK, muted: MUTED, display: DISPLAY, body: BODY, mono: MONO }).at(0, 9200)
+  const read = () => b.shape('roundedrectangle', 200, 260, { fill: CHALK }), recall = () => b.shape('roundedrectangle', 200, 260, { fill: BOARD, style: { borderColor: YELLOW, borderWidth: 14, borderStyle: 'dashed' } })
+  const row = (words, list, color) => [b.row(list, { gap: 60, after: 26 }), b.t(words, 74, { color, gap: 90 })]
+  b.place('cover', { l: [b.small('Retrieval practice, for teachers', { color: YELLOW }), b.t('Make it stick', 270)], r: [b.icon('bulb', 760, YELLOW)], steps: [{ id: 'board', move: 'zoom', reason: 'context', kicker: 'The board', say: 'Retrieval practice: why pulling an idea out of memory beats putting it in again.' }] })
+  b.place('vote', { side: 'r', l: [b.small('Your turn', { color: YELLOW }), b.t('Which one lasts a week?', 190)], r: [...row('Read it four times', [read(), read(), read(), read()], CHALK), ...row('Read once, recall three times', [read(), recall(), recall(), recall()], YELLOW)], steps: [{ id: 'hook', move: 'push', reason: 'compare', ms: 8800, kicker: 'Your turn', say: 'Four sessions, one passage: read it in all four, or read it once and recall it three times? Vote before we look.' }] })
+  const bar = (n, words, color) => [b.t(n, 260, { color, gap: 6 }), b.t(words, 70, { gap: 80 })]
+  b.place('sure', { l: [b.t('The rereaders felt surer', 200, { color: CORAL })], r: [...bar('14.2', 'readings, and they forgot', CHALK), ...bar('3.4', 'readings, and it stuck', YELLOW)], steps: [{ id: 'trap', move: 'pan', reason: 'compare', kicker: 'The confidence trap', say: 'The rereaders read it 14 times and felt surer they would remember. They remembered less.' }] })
+  b.place('rated', { side: 'r', l: [b.t('Two of ten study habits rate high', 150), b.small('Dunlosky and others, 2013')], r: [b.card([b.t('Practice testing', 100, { w: 870, color: DEEP, on: YELLOW }), b.t('Spacing it out', 100, { w: 870, color: DEEP, on: YELLOW, gap: 0 })], { fill: YELLOW }), b.t('Low: highlighting, rereading', 66, { color: CORAL })], steps: [{ id: 'ratings', move: 'zoom', reason: 'compare', roll: -2, kicker: 'Ten techniques', say: 'A 2013 review rated ten study techniques. Practice testing and spacing it out rated high; rereading and highlighting low.' }] })
+  b.place('four', { l: [b.t('Four small moves', 210)], r: MOVES.map((m) => b.row([b.icon(m.icon, 150, YELLOW), b.t(m.name, 96, { w: 790 })], { gap: 60, after: 56 })), steps: [{ id: 'moves', move: 'pan', reason: 'connect', kicker: 'Four moves', say: 'Four low-stakes moves: a brain dump, a no-stakes quiz, looking back further, and mixing problem types.' }] })
+  b.close('from', 'Look away. What do you remember?', 'Sources: Roediger and Karpicke 2006, Dunlosky and others 2013, Agarwal and Bain 2019, in our own words.', { id: 'citation', move: 'pull' })
+  return b
+}
+
+/** Where 3D is on: the two charts stand a week apart (p12-scene.mjs), between the vote and the confidence trap. */
+const RISEN = {
+  draw: () => weeks({ soon: RESULTS.soon, week: RESULTS.week }),
+  at: { scale: 2.2, x: 5600, y: -4300 },
+  telling,
+  steps: [
+    { told: 'board' },
+    { told: 'hook' },
+    { scene: 'front', move: 'pan', reason: 'compare' },
+    { scene: 'back', move: 'pan', reason: 'follow' },
+    { scene: 'lost', move: 'push', reason: 'detail' },
+    { scene: 'kept', move: 'push', reason: 'compare' },
+    { told: 'trap' },
+    { told: 'ratings' },
+    { told: 'moves' },
+    { told: 'citation' },
+  ],
+}
+
 export const P12_RETRIEVAL = Object.freeze({
+  build: inDepth(() => P12_RETRIEVAL, RISEN),
   slug: 'retrieval-practice-in-10-minutes',
   title: 'Make it stick: retrieval practice in 10 minutes',
   summary: 'Why recalling beats rereading: the 2006 experiment (61% against 40% a week later), the 2013 technique ratings, and four classroom moves.',
@@ -278,12 +317,12 @@ export const P12_RETRIEVAL = Object.freeze({
   ]),
   attribution: Object.freeze({
     text: P12_ATTRIBUTION,
-    license: 'Facts from copyrighted research, in our own words; this deck: CC BY 4.0',
+    license: 'Facts from copyrighted research, in our own words; this presentation: CC BY 4.0',
     licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
     sources: P12_SOURCES,
     licenseRead: '2026-12-08',
     readBy: 'Slatebox (catalog wave 4 build: Roediger and Karpicke 2006 read in full, methods, results and discussion; the 2013 ratings; retrievalpractice.org, read 2026-12-08)',
     mismatches: Object.freeze([]),
-    excluded: Object.freeze(['the papers’ figures and tables (the charts are drawn from the published numbers)', 'any text from the book (the moves and the opener are ours)', 'experiment 1’s numbers (the deck shows experiment 2)']),
+    excluded: Object.freeze(['the papers’ figures and tables (the charts are drawn from the published numbers)', 'any text from the book (the moves and the opener are ours)', 'experiment 1’s numbers (the presentation shows experiment 2)']),
   }),
 })

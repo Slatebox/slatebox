@@ -83,12 +83,13 @@ window.pages = async (name, { flat = false } = {}) => {
   return { pictures: pictures.map(({ image }) => image), pages: (await deckPdfBytes(engine, steps)).pages, left: document.querySelectorAll('[data-lift]').length }
 }
 const load = async () => ({ mountLift, mountView: mountSolidView, engine: engineAt('worker.js') })
-window.play = async (name, { reduced = false, lift = true, start = 0, slow = 0, broken = false, refused = false, calm = false, look = null, picture = null } = {}) => {
+window.play = async (name, { reduced = false, lift = true, start = 0, slow = 0, broken = false, refused = false, calm = false, look = null, picture = null, rolls = null } = {}) => {
   window.player?.destroy()
   const { slate, deck, step } = (await (await fetch('fixtures.json')).json())[name]
   if (picture) slate.nodes.forEach((node) => { if (node.options.image) node.options.image = picture })
   if (calm) deck.steps.forEach((each) => { if (each.lift) each.lift.calm = true })
   if (look) deck.steps.forEach((each) => { if (each.lift) each.lift.look = look })
+  if (rolls) deck.steps.forEach((each, k) => { each.camera = { ...each.camera, roll: rolls[k] || 0 } })
   window.events = []; window.lifts = []; window.loads = 0
   window.player = await mountPresentation({
     host: document.getElementById('host'), Slatebox, deck, slateJSON: slate, reduced,
@@ -196,7 +197,7 @@ export async function reads(tab) {
     }
     window.until = async (is, ms = 12000) => { const end = performance.now() + ms; while (performance.now() < end) { if (is()) return true; await new Promise((r) => requestAnimationFrame(r)) } return false }
     window.risen = () => window.until(() => window.player.lifted() && !window.look().flat && !window.look().moving && window.look().tilt > 5)
-    window.settled = () => window.until(() => !window.player.lifted() && window.look().flat && window.look().solid === 0)
+    window.settled = () => window.until(() => !window.player.lifted?.() && window.look().flat && window.look().solid === 0)
     window.record = () => { const frames = []; let on = true; const each = (at) => { if (!on) return; frames.push({ at, ...window.look() }); requestAnimationFrame(each) }; requestAnimationFrame(each); return () => { on = false; return frames } }
   })
 }

@@ -45,7 +45,7 @@ const PRESENTATION = {
   name: text(2000), description: words, version: number, timestamp: moment, created: moment, updated: moment, publishedAt: moment, copiedOn: moment, author: text(400),
   viewpoints: list, viewpointsManuallyChanged: either(flag, isPlain, list), direction: isPlain, style: either(text(200), isPlain), deck: isPlain, deckLook: isPlain, boardStyle: either(text(200), isPlain),
   slateJSON: either(isPlain, text(Infinity)), presentationData: either(isPlain, list, text(Infinity)), orientData: either(isPlain, list, text(Infinity)), svg: text(Infinity), background: either(text(4000), isPlain),
-  speakerNotes: either(isPlain, list, words), quality: isPlain,
+  speakerNotes: either(isPlain, list, words), quality: isPlain, timetable: isPlain,
   showNarrative: flag, hideMenuOnPublish: flag, autoplayOnPublish: flag, playOnHover: flag, isEmbedded: flag, automatic: flag,
   imagesDay: text(40), imagesFound: number, planVersion: number, layoutKey: words, promptsKey: words, intentionId: text(400),
   url: text(4000), imageUrl: text(4000), imageWidth: number, imageHeight: number,
@@ -76,7 +76,7 @@ const OURS = {
   options: new Set(['id', 'shareId', 'userId', 'orgId', 'isPrivate', 'isPublic', 'isUnlisted', 'searchName', 'searchText', 'searchDescription', 'accessKey', 'url_name', 'urlName',
     'container', 'instance', 'collabBaseline', 'isTemplate', 'templateApproved', 'isFeatured', 'isCommunity', 'isSharing', 'allowCollaboration']),
   comments: new Set(['_id', 'slateId', 'createdByUserId']),
-  presentations: new Set(['_id', 'slateShareId', 'userId', 'orgId', 'isPublic', 'isPublished', 'isFeatured', 'publishedFor', 'quizzes', 'snapshotGeneration', 'sourceOwnerId', 'originalPresentationId', 'originalSlateShareId']),
+  presentations: new Set(['_id', 'slateShareId', 'userId', 'orgId', 'isPublic', 'isPublished', 'isFeatured', 'publishedFor', 'publishedAs', 'changesOf', 'quizzes', 'snapshotGeneration', 'sourceOwnerId', 'originalPresentationId', 'originalSlateShareId']),
   presentationChats: new Set(['_id', 'slateShareId', 'userId', 'presentationId']),
 }
 

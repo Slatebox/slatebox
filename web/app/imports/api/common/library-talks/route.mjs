@@ -45,21 +45,25 @@ export function route() {
   // ends: the depot and the clinic
   w.path('depot', poly([[150, 420], [240, 420], [240, 540], [195, 570], [150, 540]]), { fill: INK, t: 60, b: 24, as: 'depot' }); w.path('flake', poly(starPts(195, 482, 32, 10, 6)), { fill: '#FFFFFF', t: 8, b: 84, as: 'snowflake' })
   w.path('clinic', circ(1420, 440, 58), { fill: '#FFFFFF', t: 44, b: 24, as: 'circle' }); w.path('cross', poly([[1406, 398], [1434, 398], [1434, 426], [1462, 426], [1462, 454], [1434, 454], [1434, 482], [1406, 482], [1406, 454], [1378, 454], [1378, 426], [1406, 426]]), { fill: ORG, t: 14, b: 68, as: 'cross' })
-  const truck = (id, x, y, cab, look) => w.art(id, x, y, 130, 62, [0, 0, 130, 62], `<path d="M2 6H84V54H2Z" fill="#FFFFFF"/><path d="M88 16H112L128 34V54H88Z" fill="${cab}"/><path d="M96 22H110L119 34H96Z" fill="#BFE6EE"/><circle cx="26" cy="54" r="8" fill="#14303B"/><circle cx="104" cy="54" r="8" fill="#14303B"/>`, { as: 'truck drawing', ...look })
+  const truck = (id, x, y, cab, look, k = 1) => w.art(id, x, y, 130 * k, 62 * k, [0, 0, 130, 62], `<path d="M2 6H84V54H2Z" fill="#FFFFFF"/><path d="M88 16H112L128 34V54H88Z" fill="${cab}"/><path d="M96 22H110L119 34H96Z" fill="#BFE6EE"/><circle cx="26" cy="54" r="8" fill="#14303B"/><circle cx="104" cy="54" r="8" fill="#14303B"/>`, { as: 'truck drawing', ...look })
   truck('truck', 486, 736, COB, { t: 26, b: 30 })
+  // the same journey, stop by stop: a truck at each place a step looks at, one at a time
+  for (const [id, x, y, cab, k] of [['foot', 340, 416, ORG, 0], ['wall', 574, 340, ORG, 3], ['top', 742, 350, ORG, 5], ['bank', 700, 752, COB, 0], ['near', 1262, 612, COB, 0]]) truck(`truck-${id}`, x, y, cab, { t: 26, b: (cab === ORG ? 40 : 30) + k * S }, cab === ORG ? 0.7 : 1)
+  w.text('pass-n', 672, 428, 260, 62, '2,240 m', { size: 54, weight: 800, color: '#FFFFFF', b: 24 + 5 * S + 6 })
   const f = rand(9); for (const [i, x, y] of [[0, 96, 360], [1, 128, 318], [2, 446, 160], [3, 420, 214], [4, 1180, 160], [5, 1470, 700], [6, 1410, 742], [7, 1376, 690], [8, 150, 720], [9, 1160, 540], [10, 226, 770], [11, 1500, 330]]) w.path('pine-' + i, poly(starPts(x, y, 25, 14, 7, f() * 50)), { fill: '#3F7D4E', t: 34, b: 24, as: 'pine' })
-  w.text('t-pass', 690, 684, 260, 40, 'Condor Pass, 2,240 m', { size: 23, weight: 800, kind: 'flat', b: 65, color: '#3B2A12' }); w.text('t-over', 330, 366, 160, 34, '86 km', { size: 30, weight: 800, color: '#B4300F', kind: 'flat', b: 26 }); w.text('t-round', 700, 834, 160, 40, '103 km', { size: 30, weight: 800, color: COB, kind: 'flat', b: 26 })
-  w.text('t-dep', 90, 580, 210, 30, 'Cold store', { size: 22, weight: 800, kind: 'flat', b: 26 }); w.text('t-cl', 1370, 506, 200, 30, 'Alto Verde clinic', { size: 22, weight: 800, kind: 'flat', b: 26 })
+  w.text('t-pass', 670, 676, 300, 48, 'Condor Pass', { size: 34, weight: 800, kind: 'flat', b: 65, color: '#3B2A12' }); w.text('t-over', 290, 328, 190, 66, '86 km', { size: 54, weight: 800, color: '#B4300F', kind: 'flat', b: 26 }); w.text('t-round', 750, 829, 240, 72, '103 km', { size: 54, weight: 800, color: COB, kind: 'flat', b: 26 })
+  w.text('t-dep', 28, 612, 300, 72, 'Cold store', { size: 52, weight: 800, kind: 'flat', b: 26 }); w.text('t-cl', 1344, 492, 210, 72, 'Clinic', { size: 54, weight: 800, kind: 'flat', b: 26 })
+  const UP = 2120
   // both roads from the side: distance along, height up, at one scale for the two
   const rise = (id, pts, fill, x, y) => { const at = pts.map(([km, m]) => [x + km * 8.4, y - m * 0.2]); w.path(`side-${id}`, smoothTop(at, y + 24), { fill, t: 40, as: 'elevation' }) }
-  rise('over', [[0, 240], [12, 260], [22, 700], [31, 1400], [38, 2080], [43, 2240], [49, 2060], [57, 1300], [66, 640], [76, 320], [86, 240]], ORG, 90, 2220)
-  rise('round', [[0, 240], [14, 420], [30, 300], [48, 280], [66, 330], [84, 270], [103, 240]], COB, 90, 2490)
-  w.text('side-over-n', 330, 2172, 240, 54, '3 h 40 min', { size: 38, weight: 800, color: '#FFFFFF', b: 41 }); w.text('side-round-n', 400, 2446, 240, 54, '2 h 10 min', { size: 38, weight: 800, color: '#FFFFFF', b: 41 })
+  rise('over', [[0, 240], [12, 260], [22, 700], [31, 1400], [38, 2080], [43, 2240], [49, 2060], [57, 1300], [66, 640], [76, 320], [86, 240]], ORG, 90, UP + 508)
+  rise('round', [[0, 240], [14, 420], [30, 300], [48, 280], [66, 330], [84, 270], [103, 240]], COB, 90, UP + 778)
+  w.text('side-over-n', 330, UP + 460, 240, 54, '3 h 40 min', { size: 38, weight: 800, color: '#FFFFFF', b: 41 }); w.text('side-round-n', 400, UP + 734, 240, 54, '2 h 10 min', { size: 38, weight: 800, color: '#FFFFFF', b: 41 })
   // where each truck is when the first one arrives, and a clock for each
-  truck('side-truck-over', 386, 1712, INK, { t: 20, b: 41 }); truck('side-truck-round', 812, 2380, INK, { t: 20, b: 41 })
+  truck('side-truck-over', 386, UP, INK, { t: 20, b: 41 }); truck('side-truck-round', 812, UP + 668, INK, { t: 20, b: 41 })
   const clock = (id, x, y, minutes, fill) => { const at = (a, r) => [x + r * Math.sin(a), y - r * Math.cos(a)], end = (minutes / 360) * Math.PI
     w.path(`side-clock-${id}`, circ(x, y, 66), { fill: '#FFFFFF', t: 14, as: 'clock' }); w.path(`side-hand-${id}`, poly([[x, y], ...Array.from({ length: 25 }, (_, i) => at((end * i) / 24, 54))]), { fill, t: 10, b: 14, as: 'hours on the clock' }) }
-  clock('over', 160, 1900, 220, ORG); clock('round', 160, 2318, 130, COB)
+  clock('over', 160, UP + 188, 220, ORG); clock('round', 160, UP + 606, 130, COB)
   // the two roads pulled straight, side by side: 12 units to a kilometer, a mark every 10
   const race = (id, km, y, fill) => {
     w.strip(`race-${id}`, poly([[100, y - 30], [100 + km * 12, y - 30], [100 + km * 12, y + 30], [100, y + 30]]), { fill, t: 14, as: 'road pulled straight' })
@@ -67,15 +71,19 @@ export function route() {
     w.path(`race-${id}-end`, circ(100 + km * 12, y, 58), { fill: '#FFFFFF', t: 24, as: 'clinic' }); w.path(`race-${id}-cross`, poly([[-12, -36], [12, -36], [12, -12], [36, -12], [36, 12], [12, 12], [12, 36], [-12, 36], [-12, 12], [-36, 12], [-36, -12], [-12, -12]].map(([a, b]) => [100 + km * 12 + a, y + b])), { fill: ORG, t: 8, b: 24, as: 'cross' })
     truck(`race-${id}-truck`, 130, y - 60, INK, { t: 20, b: 18 })
   }
-  race('over', 86, 3260, ORG); race('round', 103, 3440, COB)
-  const side = ['side-*', 'race-*'], short = ['over-*', 't-over'], long = ['round-*', 't-round'], look = (turn, tilt, lens) => ({ turn, tilt, lens, look: 'day' })
-  const map = ['land']
-  w.step('title', { see: map, side: 't', cover: 1.6, layout: 'title', hide: side, say: { kicker: 'Cold chain review · Paso Health', words: 'The short road looks\nlike the right one', size: 0.135 }, ms: 4200 })
-  w.step('two', { see: ['race-*'], alone: ['race-*'], side: 't', layout: 'compare', say: { kicker: 'Cold store to clinic', words: '86 km,\nor 103 km', size: 0.13 } })
-  w.step('climb', { see: map, side: 't', along: 'start', out: 0.2, cover: 1.35, hide: side, lift: look(-17, 45, 0.75), hold: ['ridge-*', 'depot', 'clinic', 't-cl'], say: { kicker: 'Heights drawn 8 times too tall', words: 'Now look\nat the climb', size: 0.11 }, ms: 6500 })
-  w.step('pass', { see: map, side: 'l', cover: 1.35, hide: [...side, ...long, 'river', 'bridge', 'truck', 'depot', 'flake', 'pine-*', 'hill-*', 't-dep', 't-over', 'over-0', 'over-road-0'], lift: look(18, 40, 0.9), hold: ['ridge-2'], say: { words: 'Up 2,000\nmeters, and\ndown again', size: 0.13 } })
-  w.step('river', { see: map, side: 'b', along: 'end', cover: 1.3, hide: [...side, ...short, 't-dep'], lift: look(-12, 42, 0.85), hold: ['truck', 'round-*', 'bridge', 'clinic', 't-cl'], say: { words: 'Flat, and home\nbefore dark', size: 0.084 } })
-  w.step('hours', { see: ['side-*'], alone: ['side-*'], side: 'r', layout: 'compare', say: { kicker: 'From the side, after 2 h 10 min', words: 'The long road\nsaves an hour\nand a half', size: 0.14 } })
-  w.step('close', { see: map, side: 'r', along: 'end', cover: 1.5, broad: 1.08, layout: 'finale', hide: [...side, ...short], say: { words: 'Take the\nriver road', note: 'Paso Health and this valley are invented.', size: 0.13 } })
+  race('over', 86, 1120, ORG); race('round', 103, 1290, COB)
+  const side = ['side-*', 'race-*'], short = ['over-*', 't-over'], long = ['round-*', 't-round', 'truck'], stops_ = ['truck-*', 'pass-n'], look = (turn, tilt, lens, light = 'day') => ({ turn, tilt, lens, look: light })
+  const map = ['land'], names = ['t-dep', 't-cl', 't-pass'], few = [...side, ...long]
+  w.step('title', { see: map, side: 't', cover: 1.6, layout: 'title', hide: [...side, ...stops_, ...names, 't-over', 't-round'], say: { kickerSize: 0.05, kicker: 'Paso Health', words: 'The short road looks\nlike the right one', size: 0.135 }, ms: 3400 })
+  w.step('two', { see: ['race-*'], alone: ['race-*'], side: 'r', layout: 'compare', say: { kicker: 'Cold store to clinic', words: '86 km,\nor 103 km', size: 0.13 }, ms: 3400 })
+  w.step('climb', { aside: [520, 0], see: map, side: 'b', along: 'end', out: 0.18, cover: 1.2, hide: [...side, ...stops_], lift: look(-20, 36, 0.5), hold: ['ridge-*', 'snowcap', 'depot', 'clinic'], say: { kicker: 'Heights times 8', words: 'Now look\nat the climb', size: 0.08 }, ms: 3900 })
+  w.step('foot', { see: map, side: 'l', along: 'start', aside: [-420, -60], cover: 1.35, only: ['truck-foot'], hide: [...few, ...names, 'hill-1-*'], lift: look(-25, 45, 1), hold: ['over-0', 'over-1', 'over-2', 'over-3', 'truck-foot'], say: { words: 'Twelve easy\nkilometers', size: 0.1 }, ms: 3200 })
+  w.step('wall', { see: map, side: 'l', along: 'end', cover: 1.35, only: ['truck-wall'], hide: [...few, ...names, 't-over'], lift: look(-8, 45, 1), hold: ['over-3', 'over-4', 'over-5', 'over-6', 'truck-wall'], say: { words: 'Then a wall', size: 0.1 }, ms: 3000 })
+  w.step('pass', { aside: [-1010, 0], see: map, side: 'l', along: 'start', cover: 1.35, only: ['truck-top', 'pass-n'], hide: [...few, ...names, 't-over', 'hill-1-*', 'depot*'], lift: look(24, 42, 1), hold: ['snowcap', 'truck-top', 'pass-n', 'ridge-5'], say: { words: 'Up 2,000\nmeters, and\ndown again', size: 0.12 }, ms: 4100 })
+  w.step('bank', { see: map, side: 'l', along: 'end', aside: [-300, 340], cover: 1.35, only: ['truck-bank'], hide: [...side, ...short, ...names, 't-round', 'truck', 'hill-1-*', 'ridge-4', 'ridge-5', 'ridge-6', 'snowcap'], lift: look(25, 45, 0.95, 'dusk'), hold: ['round-1', 'round-2', 'round-3', 'round-4', 'truck-bank'], say: { words: 'The river\nstays low', size: 0.1 }, ms: 3300 })
+  w.step('river', { aside: [980, 40], see: map, side: 'r', along: 'end', cover: 1.35, only: ['truck-near'], hide: [...side, ...short, 't-dep', 't-pass', 'truck'], lift: look(-18, 40, 0.85, 'dusk'), hold: ['round-5', 'round-6', 'round-7', 'bridge', 'clinic', 't-cl', 'truck-near'], say: { words: 'Flat, and home\nbefore dark', size: 0.09 }, ms: 3600 })
+  // the map stays where it is, far above: the way back to it is never empty
+  w.step('hours', { see: ['side-*'], hold: ['side-*'], hide: ['race-*', ...stops_, ...names, 't-over', 't-round'], side: 'r', layout: 'compare', say: { kicker: 'From the side, after 2 h 10 min', words: 'The long road\nsaves an hour\nand a half', size: 0.14 }, ms: 4600 })
+  w.step('close', { see: map, side: 'r', cover: 1, broad: 1, layout: 'finale', hide: [...side, ...short, ...stops_, 't-pass'], say: { words: 'Take the\nriver road', note: 'Paso Health and this\nvalley are invented.', noteSize: 0.052, size: 0.13 }, ms: 4600 })
   return w
 }

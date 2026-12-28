@@ -6,14 +6,15 @@ import { scoreMusic } from '../../web/app/imports/ui/components/presentations/so
 import { createPlaces, PLACES } from '../../web/app/imports/ui/components/presentations/sound/places.mjs'
 import { createPlayer, filmClock } from '../../web/app/imports/ui/components/presentations/sound/player.mjs'
 import { songMusic } from '../../web/app/imports/ui/components/presentations/sound/song.mjs'
-import { LOUD, scoreOf } from '../../web/app/imports/ui/components/presentations/sound/talk.mjs'
+import { loadScore } from '../../web/app/imports/ui/components/presentations/sound/scores/index.mjs'
+import { LOUD } from '../../web/app/imports/ui/components/presentations/sound/talk.mjs'
 
 const bytes = (base64) => Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
 const text = (floats) => { const raw = new Uint8Array(floats.buffer); let out = ''; for (let i = 0; i < raw.length; i += 32768) out += String.fromCharCode(...raw.subarray(i, i + 32768)); return btoa(out) }
 
 /** plan: onStrokes' answer. `only`: 'music' | 'effects' | 'hits', for a check. → { left, right (32-bit, base64), rate, moves } */
 window.filmSound = async ({ piece, effects: set, plan, airs = [], words = [], pack = null, only = null, rate = 48000 }) => {
-  const ctx = new OfflineAudioContext(2, Math.ceil(plan.seconds * rate), rate), clock = filmClock(), player = createPlayer({ ctx, clock, stays: true }), made = pieceOf(piece)?.by === 'made', score = scoreOf(piece)
+  const ctx = new OfflineAudioContext(2, Math.ceil(plan.seconds * rate), rate), clock = filmClock(), player = createPlayer({ ctx, clock, stays: true }), made = pieceOf(piece)?.by === 'made', score = await loadScore(piece)
   const music = made ? songMusic({ name: piece, piece, bpm: pack.track.bpm, parts: pack.track.parts, level: LOUD - pack.track.loud, sound: async () => unpackSound(bytes(pack.data), pack.track.frames) }) : scoreMusic(score)
   let effects = bankEffects(set, { bells: score.bells })
   const places = createPlaces()

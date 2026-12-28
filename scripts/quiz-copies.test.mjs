@@ -296,6 +296,14 @@ test('a presentation from before, of a quiz whose board another board took since
   const shown = deckForReader(row, taken(team))
   assert.equal(shown.svg, undefined)
   for (const { label } of ranking(0).untouched.cards) assert.ok(!JSON.stringify(shown).includes(label), label)
+  // and where one of its cards, or every one, lies on the slate as a note under the same name
+  const cards = ranking(0).untouched.cards.map(({ id }, k) => note(`card-${id}`, 'A note', 60 + k * 220, 2600))
+  for (const lying of [cards.slice(0, 1), cards]) {
+    const now = taken(team), beside = { ...now, nodes: [...now.nodes, ...lying] }, one = deckForReader(row, beside)
+    assert.equal(one.svg, undefined, `${lying.length} of its cards`)
+    for (const { label } of ranking(0).untouched.cards) assert.ok(!JSON.stringify(one).includes(label), label)
+  }
+  assert.equal(deckForReader(row, { ...without(slate), nodes: [...without(slate).nodes, ...cards.slice(0, 1)] }).svg, undefined, 'the quiz is gone, one card is a note')
   // the quiz with one more question, or a card of it still there, is the same quiz: it is shown as everybody starts it
   assert.ok(JSON.stringify(deckForReader(row, started(slate))).includes('Sow'))
   // a retro whose every card was written anew keeps the presentation of last month's
@@ -309,4 +317,7 @@ test('a presentation of a board without a right answer stays as it was published
   assert.equal(deckForReader(team, without(slate)), team)
   const plain = { ...row, viewpoints: [{ layout: 'group', nodeIds: ['n1'], narrative: 'Hello' }], svg: '<svg><g data-node-id="n1"></g></svg>', presentationData: undefined }
   assert.equal(deckForReader(plain, without(slate)), plain, 'one that never had a board')
+  // nor had one whose own notes are only called as a board's are (the library's NIST CSF 2.0)
+  const own = [note('card-gv', 'Govern', 60, 2600), note('lane-gv', 'The wheel', 400, 2600)], named = { ...plain, viewpoints: [{ layout: 'group', nodeIds: ['card-gv', 'lane-gv'], narrative: 'Govern' }], svg: '<svg><g data-node-id="card-gv"></g></svg>' }
+  assert.equal(deckForReader(named, { ...without(slate), nodes: [...without(slate).nodes, ...own] }), named)
 })

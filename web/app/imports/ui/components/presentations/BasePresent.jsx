@@ -32,21 +32,22 @@ import {
   findPresentationViewpointElements,
   resolvePresentationFrameNodeIds,
 } from './presentationRuntime.mjs'
-import { cameraTransform, cutByScreen, fitFrame, inSvgPixels, overviewBox, STYLE_ART, STYLE_WORN, unionFrame, wholeSlateFrame, WORN_OVERVIEW } from './presentationFraming.mjs'
-import { isPhoneScreen, repeatsStep } from './presentationCamera.mjs'
+import { coversOver, rectOn, footOver } from './stageCovers.mjs'
+import { cameraTransform, cutByScreen, fitFrame, inSvgPixels, layoutNotes, overviewBox, STYLE_ART, STYLE_WORN, unionFrame, wholeSlateFrame, WORN_OVERVIEW } from './presentationFraming.mjs'
+import { clearFrame, isPhoneScreen, repeatsStep } from './presentationCamera.mjs'
 import { SWIPE_HELD, isOverviewAt, startView, stepOf, swipeMove, viewAfter } from './presentationSteps.mjs'
 import { currentPresentation, isMobileOrTouchDevice } from '../../jotai/atoms'
 import LiveStage from './LiveStage'
-import { LIFT_MS, LIFT_REST_MS } from './livePresenter.mjs'
+import { liftTime } from './livePresenter.mjs'
 import { liftedStep, sameLift } from '../../../api/common/presentation-lift.mjs'
 import { stepSlateLoader } from './stepSlate'
-import { playableDeck } from './presentationBake.mjs'
+import { playableDeck, saysItself } from './presentationBake.mjs'
 import { STYLES } from './presentationStyles.mjs'
 import { frameLinkProps, inFrame } from '../../../api/common/made-with.mjs'
 import { boardDress } from './presentationPlan.mjs'
 import { DRAWING_LEFT_OUT, slateDrawingOf } from './slateDrawing.mjs'
 import { contrast } from '../../common/canvasTheme.mjs'
-import { LOGO, PHONE_QUERY, barGlass, captionPlaceSx, phoneBarSx } from './presenterBar.mjs'
+import { CAPTION_BY_CLOSE, LOGO, NARROW_BAR, ONE_ROW, PHONE_QUERY, barGlass, besidePanelSx, captionPlaceSx, phoneBarSx } from './presenterBar.mjs'
 import { layoutBoxes, litWithGround, slateNoteBoxes } from './presentationDim.mjs'
 import { plainColor } from '../../../api/common/svg-values.mjs'
 import { solidsHere } from '../../../api/common/solids/flag.mjs'
@@ -54,6 +55,8 @@ import { wholeSteps } from './smallTalk.mjs'
 
 /** How long the camera takes from step to step over the slate's drawing, in ms. */
 const SLIDE_MS = 750
+/** The air between the step's words and what is under them, in pixels. */
+const WORDS_OFF = 12
 
 // Whether two SVG viewpoints show the same: the same notes, framed the same, with the same narrative.
 const sameViewpoint = (a, b) => Boolean(a && b) && JSON.stringify([...(a.nodeIds || [])].map(String).sort()) === JSON.stringify([...(b.nodeIds || [])].map(String).sort())
@@ -100,7 +103,7 @@ const BasePresent = forwardRef(
       // A published page leaves it out: its copy comes clean from the server.
       stageJSON,
       // a live stage whose deck writes none of its steps' words (FollowPresentation): each step's narrative stands over it, as over the slate's drawing
-      captions = false,
+      captions = null, // whether the steps' words stand over the stage; null: where the slate does not say them itself
       // for as long as this is set, the slate's drawing stands in the live stage's place
       onDrawing = false,
       // told once the stage has drawn (the SVG loaded; a live deck: its stage ready), so a page can drop its wait
@@ -115,6 +118,8 @@ const BasePresent = forwardRef(
       renderViewerControls = null,
       // told as Play is pressed, by a click or with Space: the one press a published talk takes for its sound
       onPlay,
+      // while scenes are edited (SceneEditor.jsx): where the stage and the controls are (sceneStops.mjs sceneLayout)
+      room: asked = null,
     },
     ref
   ) => {
@@ -151,30 +156,50 @@ const BasePresent = forwardRef(
     }, [look, slateJSON, plainSteps, onDrawing])
     const isLive = Boolean(liveDeck)
     const { svg: drawing, left: drawingLeftOut } = useMemo(() => (isLive ? { svg: '', left: false } : slateDrawingOf(curPresentation.slateSVG)), [isLive, curPresentation.slateSVG])
-    const captioned = isLive && captions
-    // How far down each step's narrative comes over the live stage, measured for this screen: the camera keeps below it.
+    const captioned = isLive && (captions ?? !saysItself(liveDeck))
+    // How high each step's narrative comes over the live stage, from the controls up, measured for this screen: the camera keeps above it.
     const measureRef = useRef(null)
-    const [wordsDown, setWordsDown] = useState(null)
+    // The part of the screen the stage has beside the scene editor: the words belong over it, not over the panel.
+    const stageRef = useRef(null)
+    const besides = asked?.stage ? `${asked.stage.width} ${asked.stage.height}` : ''
+    // The controls' height: the live stage keeps its captions and framing above them.
+    const [controlsHeight, setControlsHeight] = useState(0)
+    // what the controls take of the stage's foot
+    const barHigh = asked?.stage ? 0 : asked?.inset ?? (showControls ? controlsHeight : 0)
+    const [covering, setCovering] = useState(null)
+    // and where the words begin over it: over the badge too, where that stands in their way
+    const seenIn = isLive && !asked?.stage && covering?.length ? containerRef.current?.getBoundingClientRect() : null
+    const wordsFrom = seenIn?.width ? footOver(covering, { w: seenIn.width, h: seenIn.height }, barHigh) : barHigh
+    const [wordsHigh, setWordsHigh] = useState(null)
+    // and where they are, as rectangles on the stage
+    const [wordsAt, setWordsAt] = useState(null)
     const said = curPresentation.showNarrative ? curPresentation.viewpoints : null
     useLayoutEffect(() => {
       const box = measureRef.current
       if (!captioned || !box) return undefined
       const measure = () => {
-        const words = box.firstChild, top = containerRef.current?.getBoundingClientRect().top ?? 0
-        const down = (said || []).map(({ narrative }) => {
+        const words = box.firstChild, on = (stageRef.current ?? containerRef.current)?.getBoundingClientRect(), at = []
+        const high = (said || []).map(({ narrative }, k) => {
+          at[k] = null
           if (!narrative) return 0
           words.textContent = narrative
-          return Math.ceil(box.getBoundingClientRect().bottom - top) + 8
+          const seen = box.getBoundingClientRect()
+          at[k] = rectOn(on, seen)
+          return Math.ceil(seen.height) + wordsFrom - barHigh + WORDS_OFF + 8
         })
+        setWordsAt((was) => (JSON.stringify(was) === JSON.stringify(at) ? was : at))
         words.textContent = ''
-        setWordsDown((was) => (String(was) === String(down) ? was : down))
+        setWordsHigh((was) => (String(was) === String(high) ? was : high))
       }
       measure()
       if (!containerRef.current || typeof ResizeObserver === 'undefined') return undefined
       const observer = new ResizeObserver(measure)
       observer.observe(containerRef.current)
       return () => observer.disconnect()
-    }, [captioned, said, containerRef])
+    }, [captioned, said, containerRef, besides, barHigh, wordsFrom])
+    // (what stands over the bar for a moment, the offer of 3D for the whole presentation, stands over the words)
+    const wordsNow = Number((captioned && wordsHigh?.[curPresentation.currentView]) || 0)
+    useEffect(() => { containerRef.current?.parentElement?.style.setProperty('--sb-words-high', `${wordsNow}px`) }, [wordsNow])
     // Each note's box on the live deck's slate: a phone's frame for a step (repeatsStep), as the stage frames it.
     const liveBoxes = useMemo(() => {
       if (!liveDeck) return null
@@ -185,8 +210,21 @@ const BasePresent = forwardRef(
         return null
       }
     }, [liveDeck, slateJSON])
-    // The controls' height: the live stage keeps its captions and framing above them.
-    const [controlsHeight, setControlsHeight] = useState(0)
+    // What of the page's lies over the live stage (stageCovers.mjs): no words of the slate stay half under it.
+    const lookOver = useRef(() => {})
+    lookOver.current = () => { if (isLive && !asked?.stage) { const now = coversOver(containerRef.current); setCovering((was) => (JSON.stringify(was) === JSON.stringify(now) ? was : now)) } }
+    useLayoutEffect(() => { lookOver.current() })
+    useEffect(() => {
+      if (!isLive) return undefined
+      const look = () => lookOver.current()
+      const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(look)
+      for (const el of [containerRef.current, controlsRef.current]) if (el) observer?.observe(el)
+      // (the badge stands beside the stage, and comes and goes by itself)
+      const beside = typeof MutationObserver === 'undefined' ? null : new MutationObserver(look)
+      if (containerRef.current?.parentElement) beside?.observe(containerRef.current.parentElement, { childList: true })
+      return () => { observer?.disconnect(); beside?.disconnect() }
+    }, [isLive, showControls])
+    const covers = useMemo(() => ({ all: asked?.stage ? [] : covering ?? [], steps: (captioned && wordsAt) || [] }), [covering, wordsAt, captioned, Boolean(asked?.stage)])
     useEffect(() => {
       const bar = controlsRef.current
       if (!isLive || !bar || typeof ResizeObserver === 'undefined') return undefined
@@ -224,7 +262,14 @@ const BasePresent = forwardRef(
       }
       return { width: container.width, height: container.height, top, bottom }
     }
-    const transformFor = (frame, hasNarrative, worn = false) => cameraTransform(frame, fitFrame(frame, room(hasNarrative), worn ? WORN_OVERVIEW : undefined))
+    // about: the notes a step is about. What else has words comes into the frame where the narrative or the bar would cover it (clearFrame).
+    const transformFor = (asked, hasNarrative, worn = false, about = null) => {
+      const here = room(hasNarrative), how = worn ? WORN_OVERVIEW : undefined
+      const covers = about ? [...coversOver(containerRef.current), rectOn(containerRef.current.getBoundingClientRect(), hasNarrative ? narrativeRef.current?.getBoundingClientRect() : null)].filter(Boolean) : []
+      const said = covers.length ? new Set([...layoutNotes(curPresentation.presentationData)].filter(([, note]) => String(note.description ?? '').trim()).map(([id]) => id)) : null
+      const frame = said ? clearFrame(asked, here, { boxes: layoutBoxes(curPresentation.presentationData), said, about, covers, how }) : asked
+      return cameraTransform(frame, fitFrame(frame, here, how))
+    }
 
     /** A step over the slate's drawing, told to the slate's sound as it sets out; with less motion there is no way to hear. */
     function slideHeard(was, next) {
@@ -270,23 +315,28 @@ const BasePresent = forwardRef(
         const initTransform = transformFor(frame, false, drawn.worn)
         covered.current = { frame, hasNarrative: false, worn: drawn.worn }
         setInitialTransform(initTransform)
-        if (framed.current) setTransform(transformFor(framed.current.frame, framed.current.hasNarrative, framed.current.worn))
+        if (framed.current) setTransform(transformFor(framed.current.frame, framed.current.hasNarrative, framed.current.worn, framed.current.about))
         else setTransform(initTransform)
       }
     }
     const initRef = useRef(setInitTransform)
     initRef.current = setInitTransform
 
-    // A small talk leaves its stage for the slate's drawing while its scenes are edited (PresentSlate.jsx), and comes
-    // back to it after: on the step it is on.
-    const wasLive = useRef(isLive)
+    // A presentation leaves its stage for the slate's drawing while the boundaries of its steps are shown (PresentSlate.jsx),
+    // and comes back to it after: on the step it is on.
+    const wasLive = useRef(isLive), drew = useRef(false)
+    if (onDrawing) drew.current = true
+    // (where the presenter has sent it since it was last drawn: a design comes back to its pages, which count otherwise than its steps)
+    const goneTo = useRef(null)
+    goneTo.current = null
     useEffect(() => {
       if (wasLive.current === isLive) return
       wasLive.current = isLive
-      if (!plainSteps) return
-      if (isLive) { liveRef.current?.goTo(Math.max(0, curPresentation.currentView)); return }
+      if (!plainSteps && !drew.current) return
+      const view = goneTo.current ?? curPresentation.currentView
+      if (isLive) { liveRef.current?.goTo(Math.max(0, view)); return }
       setInitTransform()
-      if (svgHasLoaded && curPresentation.currentView >= 0) goToView(curPresentation.currentView)
+      if (svgHasLoaded && view >= 0) goToView(view)
     }, [isLive])
 
     // Reduced motion: a note is shown, not animated in.
@@ -301,6 +351,7 @@ const BasePresent = forwardRef(
     // The cover: the whole slate before the first viewpoint (a live deck: its title card). Restart and Previous on the
     // first step both come back to it.
     const showCover = () => {
+      goneTo.current = -1
       if (!isLive && framed.current) slideHeard(framed.current, covered.current)
       framed.current = null
       setCurPresentation((prev) => ({
@@ -372,6 +423,7 @@ const BasePresent = forwardRef(
     const goToView = (targetView) => {
       const point = curPresentation.viewpoints[targetView]
       if (!point) return false
+      goneTo.current = targetView
       if (isLive) {
         // The camera flies on the live canvas; the stage lights and reveals the step's notes.
         liveRef.current?.goTo(targetView)
@@ -398,9 +450,9 @@ const BasePresent = forwardRef(
       if (!frame) return false
       const hasNarrative = Boolean(curPresentation.showNarrative && point.narrative)
       const was = framed.current
-      framed.current = { frame, hasNarrative, worn: Boolean(drawn?.worn) }
+      framed.current = { frame, hasNarrative, worn: Boolean(drawn?.worn), about: overview ? null : frameNodeIds }
       if (targetView !== curPresentation.currentView) slideHeard(was, framed.current)
-      const nextTransform = transformFor(frame, hasNarrative, drawn?.worn)
+      const nextTransform = transformFor(frame, hasNarrative, drawn?.worn, framed.current.about)
       const svgContainer = slateSvg()
       // An overview shows the whole slate as the start does: nothing is dimmed.
       if (overview) restoreAll()
@@ -479,7 +531,7 @@ const BasePresent = forwardRef(
     // Once the viewpoint's narrative is on screen, fit the frame to the room it really leaves.
     useLayoutEffect(() => {
       if (!framed.current || !containerRef.current) return
-      const next = transformFor(framed.current.frame, framed.current.hasNarrative, framed.current.worn)
+      const next = transformFor(framed.current.frame, framed.current.hasNarrative, framed.current.worn, framed.current.about)
       setTransform((current) => (current === next ? current : next))
     }, [curPresentation.currentView, curPresentation.viewpoints?.[curPresentation.currentView]?.narrative, curPresentation.showNarrative])
 
@@ -521,6 +573,9 @@ const BasePresent = forwardRef(
         handleNavigate,
         startPresentation,
         handleRestart,
+        goTo: goToView,
+        // the stage of a live deck, for the editor of scenes: { scene(), goTo } (LiveStage.jsx)
+        stage: () => liveRef.current,
         // (the way back to the start stops what plays by itself: a jump goes on playing, unless what it shows is to stay: stop)
         goToStep: (view, { stop = false } = {}) => (view > 0 || (curPresentation.isPlaying && !stop) ? goToView(Math.max(0, view)) : showCover()),
       }),
@@ -676,8 +731,8 @@ const BasePresent = forwardRef(
 
       // Set up the timer for auto-progression (a step that goes into 3D is up that much later: added here, never stored)
 
-      const rises = isLive && liftedStep(curPresentation.viewpoints[curPresentation.currentView]) && liveRef.current?.canLift?.()
-      const duration = curPresentation.viewpoints[curPresentation.currentView].duration + (rises ? LIFT_REST_MS + LIFT_MS : 0)
+      const rises = isLive && liveRef.current?.canLift?.() ? liftedStep(curPresentation.viewpoints[curPresentation.currentView]) : null
+      const duration = curPresentation.viewpoints[curPresentation.currentView].duration + liftTime(rises, { reduced: Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) })
 
       const progressTimer = setTimeout(() => {
         if (
@@ -747,8 +802,10 @@ const BasePresent = forwardRef(
       if (!showControls) return
 
       const handleKeyDown = (e) => {
-        // Skip if focus is on an input element
+        // Skip if focus is on an input element, or on the editor of scenes, whose dials the arrows turn. (A key somebody else
+        // took is theirs with 3D on alone: off, the slate still walks its notes with the arrows, and the talk goes on all the same.)
         if (
+          (solidsHere() && e.defaultPrevented) || e.target.closest?.('[data-scene-editor]') ||
           e.target.tagName === 'INPUT' ||
           e.target.tagName === 'TEXTAREA' ||
           e.target.isContentEditable
@@ -884,11 +941,11 @@ const BasePresent = forwardRef(
     const narrative = curPresentation.viewpoints?.[curPresentation.currentView]?.narrative || ''
     // A published deck's logo, top left; the caption keeps clear of it (presenterBar.mjs captionPlaceSx).
     const logoShown = !isEditable && !curPresentation.isEmbedded
-    // How the viewpoint's narrative stands over the stage: at the top, on every screen size.
+    // How the viewpoint's narrative stands over the stage, on every screen size: at the foot, over the controls, where the
+    // film has it; over the slate's drawing, at the top.
     const captionBox = {
       position: 'absolute',
-      top: { xs: 8, sm: 12 },
-      ...captionPlaceSx(logoShown),
+      ...(isLive ? { bottom: `${Number(wordsFrom + WORDS_OFF)}px`, ...captionPlaceSx(false) } : { top: { xs: 8, sm: 12 }, ...captionPlaceSx(logoShown), ...(isEditable && CAPTION_BY_CLOSE) }),
       boxSizing: 'border-box',
       pointerEvents: 'none',
       bgcolor: dress ? dress.caption.panel : 'background.paper',
@@ -917,6 +974,8 @@ const BasePresent = forwardRef(
     const barFill = barColor || (chrome ? barShade.bg : glass ? 'rgba(17, 21, 26, 0.86)' : 'shell.main')
     const chosenInk = plainColor(curPresentation?.presentationControlsColorKey)
     const barInk = chosenInk || (own && /^#[0-9a-f]{6}$/i.test(barColor || '') && contrast('#111111', barColor) > contrast('#ffffff', barColor) ? '#111111' : '#fff')
+    // what is read on a fill of that ink (the side that is chosen of 2D | 3D)
+    const onInk = /^#[0-9a-f]{6}$/i.test(barInk) && contrast('#ffffff', barInk) > contrast('#111111', barInk) ? '#ffffff' : '#111111'
     const playFill = chosenInk || (glass ? barInk : 'primary.main')
 
     return (
@@ -980,6 +1039,7 @@ const BasePresent = forwardRef(
               bgcolor: barFill,
               color: chosenInk || (chrome ? (barShade.deep ? '#fff' : chrome.ink) : own ? barInk : ''),
               '--sb-bar-ink': barInk,
+              '--sb-bar-on-ink': onInk,
               ...(glass && { backdropFilter: 'blur(10px)' }),
               ...(chrome && { backdropFilter: 'blur(10px)', '& .MuiIconButton-root': { color: barInk } }),
               px: 1,
@@ -994,6 +1054,10 @@ const BasePresent = forwardRef(
                 bottom: { xs: 10, sm: 16 }, py: 0.5, pl: 0.75, pr: 0.75, gap: 0.5, flexWrap: 'nowrap', borderRadius: '999px',
                 maxWidth: 'calc(100% - 20px)', boxShadow: 'none', '& .MuiIconButton-root': { color: barInk, p: 1 },
               }),
+              // The presenter's tools stand in one row wherever there is room for them: a long name ends in dots.
+              ...(renderCustomControls && !chrome && ONE_ROW),
+              // (under the stage, never over it, while scenes are edited)
+              ...(asked?.bar && { left: asked.bar.left, right: 'auto', transform: `translateX(calc(${asked.bar.width / 2}px - 50%))`, margin: 0, bottom: asked.bar.bottom, borderRadius: '999px', bgcolor: 'shell.main', color: '#fff', zIndex: 12, flexWrap: 'nowrap', ...(!chrome && { px: 0.75, py: 0.75 }), ...besidePanelSx(asked.bar.width) }),
               // A phone (360 to 414 wide): icons and a compact counter, all inside the screen (presenterBar.mjs).
               ...phoneBarSx(chrome, { roomy }),
             }}
@@ -1012,12 +1076,15 @@ const BasePresent = forwardRef(
               </>
             ) : (
               <>
-                {!isMobile && !chrome && !pages && (
-                  <Box sx={{ display: { xs: 'none', md: 'flex' }, alignItems: 'center' }}>
+                {/* (while scenes are edited the controls have the room of the slate beside the panel, and no name) */}
+                {!isMobile && !chrome && !pages && !asked?.bar && (
+                  <Box className="sb-presentation-name" title={curPresentation.presentationName} sx={{ display: { xs: 'none', md: 'flex' }, alignItems: 'center', minWidth: 0 }}>
                     <Typography
                       variant="h6"
+                      noWrap
                       sx={{
                         color: barInk,
+                        ...(renderCustomControls && { [NARROW_BAR]: { fontSize: 18 } }),
                       }}
                     >
                       {curPresentation.presentationName}
@@ -1181,10 +1248,12 @@ const BasePresent = forwardRef(
             ...(chrome && showControls && { '--sbp-bar-gap': '16px' }),
             // (a color, under any background picture the slate's drawing has)
             ...(dress && { backgroundColor: dress.ground }),
+            ...(asked?.stage && { background: asked.ground }),
           }}
           data-presentation-style={dress?.id}
         >
           {isLive ? (
+            <div style={asked?.stage ? { position: 'absolute', ...asked.stage, borderRadius: 12, overflow: 'clip', boxShadow: '0 1px 6px rgba(0,0,0,.18)' } : { display: 'contents' }}>
             <LiveStage
               ref={liveRef}
               deck={liveDeck}
@@ -1193,12 +1262,14 @@ const BasePresent = forwardRef(
               name={curPresentation.presentationName}
               onReady={() => setSVGHasLoaded(true)}
               onFailed={() => onFailed?.()}
-              bottomInset={showControls ? controlsHeight : 0}
-              words={captioned ? wordsDown : null}
+              bottomInset={barHigh}
+              words={captioned ? wordsHigh : null}
+              covers={covers}
               onTap={() => { if (showControls) handleNavigate('next') }}
               onLift={onLift}
               sound={sound}
             />
+            </div>
           ) : drawingLeftOut ? (
             <Box role="status" sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', p: 3, textAlign: 'center' }}>
               <Typography sx={{ maxWidth: 420, color: 'inherit' }}>{DRAWING_LEFT_OUT}</Typography>
@@ -1224,20 +1295,22 @@ const BasePresent = forwardRef(
           {curPresentation.currentView >= 0 && curPresentation.viewpoints?.length
             ? (total > 0 ? `${step} of ${total}${narrative ? ': ' + narrative : ''}` : narrative) : ''}
         </Box>
-        {/* The viewpoint's narrative, over the top of the presenter, on every screen size. */}
-        {(!isLive || captioned) && curPresentation.showNarrative && narrative && (
-          <Box ref={narrativeRef} sx={captionBox}>
-            <Typography variant="h4" align="center" className="sb-presentation-narrative" sx={captionWords}>
-              {narrative}
-            </Typography>
-          </Box>
-        )}
-        {/* As large as any step's words make it, unseen: where the live stage's camera keeps below them (wordsDown). */}
-        {captioned && (
-          <Box ref={measureRef} aria-hidden sx={{ ...captionBox, visibility: 'hidden' }}>
-            <Typography variant="h4" component="div" align="center" sx={captionWords} />
-          </Box>
-        )}
+        {/* The viewpoint's narrative, on every screen size. */}
+        <div ref={asked?.stage ? stageRef : null} style={asked?.stage ? { position: 'absolute', ...asked.stage, pointerEvents: 'none', zIndex: 9 } : { display: 'contents' }}>
+          {(!isLive || captioned) && curPresentation.showNarrative && narrative && (
+            <Box ref={narrativeRef} sx={captionBox}>
+              <Typography variant="h4" align="center" className="sb-presentation-narrative" sx={captionWords}>
+                {narrative}
+              </Typography>
+            </Box>
+          )}
+          {/* As large as any step's words make it, unseen: where the live stage's camera keeps above them (wordsHigh). */}
+          {captioned && (
+            <Box ref={measureRef} aria-hidden sx={{ ...captionBox, visibility: 'hidden' }}>
+              <Typography variant="h4" component="div" align="center" sx={captionWords} />
+            </Box>
+          )}
+        </div>
       </>
     )
   }

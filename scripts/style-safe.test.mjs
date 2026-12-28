@@ -24,6 +24,8 @@ import { showcaseContent } from '../web/app/server/library/showcase.mjs'
 import { showcasePresentations } from '../web/app/server/library/showcase/presentations.mjs'
 import { slateOfLayout, whatIsSlatebox } from './presentation-fixtures.mjs'
 
+// Slatebox's own presentations as told flat, each in a style: what these tests are about. Told in 3D they wear none (the last test).
+process.env.SLATEBOX_3D = '0'
 const clone = (value) => JSON.parse(JSON.stringify(value))
 // What a person's copy of a library presentation holds ("Make it yours" copies the library's slate as it is).
 const libraryCopy = (entry) => clone(showcaseContent(entry).slate)
@@ -199,7 +201,7 @@ test('the original is kept once, survives saving and reloading, and Revert keeps
   same(first.options.styleOriginal.nodes, plain.nodes)
   // A second style never replaces the original.
   const second = wearStyle(first, { id: 'calm' }, { ambient: true }).slate
-  same(second.options.styleOriginal, first.options.styleOriginal)
+  for (const key of ['v', 'nodes', 'options', 'presentation']) same(second.options.styleOriginal[key] ?? null, first.options.styleOriginal[key] ?? null)
   // Saved and loaded (as text), it is the same original.
   const reloaded = JSON.parse(JSON.stringify(second))
   same(revertToOriginal(reloaded).slate, plain)
@@ -268,7 +270,7 @@ test('both style pickers offer Revert to original (enabled while the slate keeps
   // The panel's Revert puts the saved presentations' decks back too (as Present's does), with the same routine.
   assert.match(panel, /onClick=\{\(\) => act\(\(\) => revertSlateAndPresentations\(slate, \{ onMissing: /)
   assert.match(panel, /replaceSlateAsOwnStep\(slate, back, 'style-revert'\)/)
-  assert.match(panel, /if \(!deckWornStyle\(row\)\) continue\s+const revert = revertedPresentation\(back, presentation, row\.viewpoints\)\s+const done = await call\(CONSTANTS\.methods\.presentations\.update, \{ presentationId: row\._id, revert \}\)/)
+  assert.match(panel, /if \(!deckWornStyle\(row\)\) continue\s+const revert = revertedPresentation\(back, originalNamed\(presentation, row\.originalNames\), row\.viewpoints\)\s+const done = await call\(CONSTANTS\.methods\.presentations\.update, \{ presentationId: row\._id, revert \}\)/)
   assert.match(panel, />\s*Revert to original\s*</)
   assert.match(panel, />\s*Remove style\s*</)
   assert.doesNotMatch(panel, /Take off style/)
@@ -281,11 +283,11 @@ test('both style pickers offer Revert to original (enabled while the slate keeps
   // Read once when the sheet opens (and after a change there), not on every render.
   assert.match(present, /canRevert=\{styleCanRevert\}/)
   assert.match(present, /setStyleCanRevert\(Boolean\(styleAnchorEl\) && hasStyleOriginal\(slateCopy\(slate\)\)\)\s+\}, \[styleAnchorEl, curPresentation\.slateJSON\]\)/)
-  assert.match(present, /revertedPresentation\(back, presentation, row\?\.viewpoints, curPresentation\.viewpoints, look\?\.deck\?\.steps\)/)
-  assert.match(present, /presentations\.update, \{ presentationId, marks: marked\.current, revert: \{ \.\.\.reverted, direction \} \}/)
+  assert.match(present, /revertedPresentation\(back, originalNamed\(presentation, row\?\.originalNames\), row\?\.viewpoints, curPresentation\.viewpoints, look\?\.deck\?\.steps\)/)
+  assert.match(present, /saveChange\(\{ presentationId: own\.presentationId, marks: marked\.current, revert: \{ \.\.\.reverted, deck, direction \} \}/)
   // The copy promises what Revert does.
   assert.doesNotMatch(panel, /exactly as it was|Nothing on your slate is lost/)
-  assert.match(panel, /Revert to original brings back the notes, layout and background from before the first style\. Notes and words added since are kept\./)
+  assert.match(panel, /Revert to original takes away what the styles brought: their look, art and background\. What anyone changed since stays\./)
   assert.doesNotMatch(sheet, /nothing on it is lost/)
   assert.doesNotMatch(present, /takeOffStyle/)
 })
@@ -512,6 +514,9 @@ test('the original a slate keeps never leaves with a copy, a fork, an agent\'s r
   const copy = copyDocument(worn, { id: 'x', shareId: 'y', user: { _id: 'u' }, now: 1, name: 'Copy' })
   assert.equal(copy.options.styleOriginal, undefined)
   assert.equal(withoutStyleOriginal(worn).options.styleOriginal, undefined)
+  // nor the mark that joins its style to that record
+  assert.ok(withoutStyleOriginal(worn).options.style.id)
+  assert.equal(withoutStyleOriginal({ ...worn, options: { ...worn.options, style: { ...worn.options.style, mark: 'm1' } } }).options.style.mark, undefined)
   assert.ok(worn.options.styleOriginal, 'the stored slate keeps it')
   const loader = readFileSync(new URL('../web/app/server/methods/slates.js', import.meta.url), 'utf8')
   assert.match(loader, /if \(accessLevel !== 'EDIT' && slate\.options\) delete slate\.options\.styleOriginal/)
@@ -547,4 +552,25 @@ test('the Background swatches are one radio group with arrow keys, visible names
   assert.match(panel, /setHexProblem\(value \? HEX_HINT : ''\)/)
   assert.match(panel, /const HEX_HINT = 'Use a color like #1a2b3c\.'/)
   assert.match(panel, /'aria-invalid': Boolean\(hexProblem\)/)
+})
+
+test('a copy of one told in 3D: every style keeps its notes, its words and its solids, and Revert to original gives it back', () => {
+  // (a field that says nothing goes)
+  const said = (doc) => JSON.parse(JSON.stringify(doc, (_key, value) => value ?? undefined))
+  let solids = 0
+  for (const entry of showcasePresentations) {
+    const slate = clone(showcaseContent(entry, true).slate), solid = (doc) => doc.nodes.flatMap(({ options }) => { const own = Object.entries(options).filter(([key]) => key.startsWith('solid')); return own.length ? [[options.id, Object.fromEntries(own)]] : [] })
+    assert.ok(slate.nodes.length > 5, entry.slug)
+    solids += solid(slate).length
+    let doc = slate
+    for (const id of STYLE_IDS) {
+      const next = wearStyle(doc, { id }, { ambient: true }).slate
+      nothingLost(doc, next, `${entry.slug} in 3D → ${id}`)
+      assert.deepEqual(solid(next).filter(([one]) => slate.nodes.some(({ options }) => options.id === one)), solid(slate), `${entry.slug} → ${id}: its solids`)
+      doc = next
+    }
+    nothingLost(slate, takeOffStyle(doc), `${entry.slug} in 3D → removed`)
+    assert.deepEqual(said(revertToOriginal(doc).slate), said(slate), entry.slug)
+  }
+  assert.ok(solids > 10, `${solids} solids`)
 })

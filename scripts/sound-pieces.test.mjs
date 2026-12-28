@@ -4,12 +4,12 @@ import { execFileSync } from 'node:child_process'
 import test from 'node:test'
 import { aimOf, cleanListed, FIRST_PIECE, FITS, GROUPS, MADE_WITH, PIECES, cleanPiece, pickSound, pieceOf, rowOfPieces, standIn, subjectOf, tempoOf } from '../web/app/imports/api/common/bank-pieces.mjs'
 import { SOUND_SETS } from '../web/app/imports/api/common/sound-bank.mjs'
-import { SCORES } from '../web/app/imports/ui/components/presentations/sound/score.mjs'
+import { loadScore, SCORE_IDS } from '../web/app/imports/ui/components/presentations/sound/scores/index.mjs'
 
 const SETS = SOUND_SETS.map(({ id }) => id)
-test('the list: every piece says what it is, ours are the scores there are, and each made one has one of ours beside it', () => {
+test('the list: every piece says what it is, ours are the scores there are, and each made one has one of ours beside it', async () => {
   assert.equal(new Set(PIECES.map(({ id }) => id)).size, PIECES.length)
-  assert.deepEqual(PIECES.filter(({ by }) => by === 'ours').map(({ id, bpm, name }) => [id, bpm, name]), Object.entries(SCORES).map(([id, { bpm, name }]) => [id, bpm, name]))
+  assert.deepEqual(PIECES.filter(({ by }) => by === 'ours').map(({ id, bpm, name }) => [id, bpm, name]), await Promise.all(SCORE_IDS.map(async (id) => { const { bpm, name } = await loadScore(id); return [id, bpm, name] })))
   for (const { id, by, bpm, key, about, instead, sets, name } of PIECES) {
     assert.equal(cleanPiece(id), id); assert.ok(bpm >= 60 && bpm <= 120 && key && about && name, id)
     if (by === 'made') assert.equal(pieceOf(instead).by, 'ours', id)

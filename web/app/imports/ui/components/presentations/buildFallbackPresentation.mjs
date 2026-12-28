@@ -20,7 +20,8 @@ const layoutIds = (presentationData) =>
  */
 export default function buildFallbackPresentation(presentationData, name, { scenes = [] } = {}) {
   return {
-    name: name ? `${name} — automatic` : 'Automatic presentation',
+    // (published, it is the title its visitors read: nothing about how it was made)
+    name: name || 'Presentation',
     viewpoints: localPlan(presentationData, name, { scenes }),
   }
 }

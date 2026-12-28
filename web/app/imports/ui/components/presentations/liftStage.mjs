@@ -6,22 +6,27 @@
 //     go     to a step in one camera move: up from the flat frame on screen, across, or down to the step's flat frame.
 //            `cut` puts the flat canvas on the step; it is called once the canvas is covered. A newer go() takes over
 //            from where this one is. → whether it got there (false: a newer one did)
+//            { jump: true }: there at once, whatever way the step asks for (the editor, before it plays a move)
 //            `alone`: nobody pressed, the step rises by itself
 //     clear  the flat canvas at once
 //     why    what keeps a step flat for as long as this layer is there: 'slow' (the engine's trial frames took too long, or it
 //            stuttered: it does not try again), 'stuck' (one of its pictures may be the reason), or '' (nothing known)
+//     hold, hand   for the editor of scenes: the step on screen, turned and lit by hand (SceneEditor.jsx); what ends it is
+//            the step's own lift changed, which go() takes to its place
 //
-// stage.sound (off when absent) is told of each move as it sets out, and may choose how long it takes, never when:
-//     timeFor(kind, usual, { alone, from, to }) → ms      onMove({ kind, ms, at, from, to, hops }), or
+// stage.sound (off when absent) is told of each move as it sets out, and may choose how long it takes, never when, and only
+// where nobody chose it (`chosen`):
+//     timeFor(kind, usual, { alone, chosen, feel, from, to }) → ms      onMove({ kind, ms, feel, at, from, to, hops }), or
 //     { kind: 'cut' }: that move is over, or { kind: 'still', up }: the picture changes without one
 //
 // The words of a step (a worn style's caption notes) are drawn over the 3D view as a second copy of the same SVG, at the
 // step's flat frame, so they stay on the same pixels while the slate moves behind them.
 import { plainBackground, plainColor } from '../../../api/common/svg-values.mjs'
+import { contrast } from '../../common/canvasTheme.mjs'
 import { CULLED } from '../../common/viewCull.mjs'
-import { isTall } from './presentationCamera.mjs'
+import { besideStep, clearOf, isTall } from './presentationCamera.mjs'
 import { holedNotes } from './presentationDim.mjs'
-import { angleOf, areRows, captionIds, castOf, drawnSlate, exactHeights, lookFor, moveOf, readsAt, roomBeside, slateParts, withoutPlates } from './liftMoves.mjs'
+import { LEAN_MOST, angleOf, areRows, asksScenes, captionIds, castOf, drawnSlate, drawnToScale, edgeIn, exactHeights, glideOf, groundIn, highIn, inkIn, inkOver, lookFor, moveOf, placed, readsAt, rectIn, roomBeside, slateParts, spaceOf, withoutPlates } from './liftMoves.mjs'
 
 /**
  * How long the 3D picture takes to cover the flat one it is drawn over, and to leave it. The two are the same picture, and
@@ -32,6 +37,9 @@ const LEAVE_MS = 160
 /** Calm motion: out to the plain ground and in again. */
 const FADE_MS = 260
 const GLIDE_MS = 300
+/** A step that is on screen already and is only seen another way: the least, and for each degree it turns or leans. */
+const EDIT_MS = 220
+const EDIT_DEGREE_MS = 7
 const FOOT = 190
 /** After the picture was made coarser: so many frames this slow, and the talk goes on flat. */
 const STUTTER = { frames: 24, ms: 34 }
@@ -46,7 +54,7 @@ const PICTURE_ROLES = new Set(['image', 'polaroid'])
 const LAYER = 'position:absolute;inset:0;pointer-events:none;'
 
 export function mountLift(stage) {
-  const { root, roll, canvas, slate, deck, notes, size, surface, dark, times, liftOf, saidOf, levelsOf, restOf, shown, insetOf, overOf = () => 0, reduced, mountView, engine, onFlat, sound } = stage
+  const { root, roll, canvas, slate, deck, notes, size, surface, dark, times, liftOf, saidOf, levelsOf, restOf, shown, insetOf, overOf = () => 0, underOf = () => 0, coversOf = () => [], asideOf = () => [], reduced, mountView, engine, onFlat, sound } = stage
   const doc = root.ownerDocument
   const layer = (css) => {
     const el = doc.createElement('div')
@@ -82,7 +90,7 @@ export function mountLift(stage) {
     onFlat(code)
   }
   // the notes whose heights are numbers, whether their step is in 3D now or not
-  const heightsNow = () => exactHeights(deck.steps.map((step, index) => ({ ...step, lift: saidOf(index) })), notes.boxes)
+  const heightsNow = () => exactHeights(deck.steps.map((step, index) => ({ ...step, lift: saidOf(index) })), notes.boxes, { scaled: drawnToScale(slate) })
   let heights = heightsNow()
   // the page's own rules for type and borders, which the 3D picture starts from
   const rules = (el, name) => (el ? doc.defaultView.getComputedStyle(el).getPropertyValue(name) : '')
@@ -97,6 +105,8 @@ export function mountLift(stage) {
   /** The step's place in its run of steps in 3D: every other one is seen from the other side. */
   const placeInRun = (index) => { let k = 0; while (liftOf(index - k - 1)) k += 1; return k }
   const plans = new Map()
+  /** A page that plays by a clock (timed/lift.mjs): cast(index, cast) says what comes inside a step, muted(index) which of its words the page writes. */
+  let own = null
   function planOf(index) {
     const lift = liftOf(index)
     const known = plans.get(index)
@@ -117,12 +127,13 @@ export function mountLift(stage) {
     // An upright phone cuts a wide step and dims what it cut. Leaning back, the camera gets the notes the step names whole
     // whenever they can still be read that small: then they are all in the light.
     const named = lift && upright && !all ? step.lit.map(String).filter((id) => notes.boxes.get(id) && levels.get(id) !== 0 && !words.includes(id)) : []
-    const whole = named.length > 0 && readsAt(named.map((id) => ({ ...notes.boxes.get(id), type: parts.nodes.get(id)?.text ? Number(parts.nodes.get(id).fontSize) || 16 : null })), w * 0.9)
+    // (and always in a scene somebody set: it is seen that way by everybody, from further back)
+    const whole = named.length > 0 && (['turn', 'tilt'].some((key) => lift[key] !== undefined) || readsAt(named.map((id) => ({ ...notes.boxes.get(id), type: parts.nodes.get(id)?.text ? Number(parts.nodes.get(id).fontSize) || 16 : null })), w * 0.9))
     // where the step has a place for its words the camera finds the drawing by what it holds, so what it lights stays lit
     if (whole || step.phone?.place) named.forEach((id) => levels.set(id, 1))
     const exact = Boolean(heights?.on(index))
-    const cast = castOf({ lift, levels, parts, deck, boxes: notes.boxes, words, framed, all, exact })
-    const plan = { lift, rest, cast, words }
+    const made = castOf({ lift, levels, parts, deck, boxes: notes.boxes, words, framed, all, exact }), cast = own ? own.cast(index, made) : made
+    const plan = { lift, rest, cast, words, start: cast }
     if (lift) {
       // what the camera keeps in view: the step's own notes, never a style's stars and rings, which reach far past them
       // (an upright phone cuts and dims a wide step's notes: there, the ones the step names, whole)
@@ -143,8 +154,29 @@ export function mountLift(stage) {
       const angle = angleOf(lift, { rows: areRows(seen.map((id) => notes.boxes.get(id))) || box.width > 2.2 * box.height, place: placeInRun(index), phone: upright })
       if (exact) angle.spread = 0 // a layer pulled up is a height nobody wrote
       if (lift.shadow === false) plan.shadow = false
-      plan.look = lookFor(lift, { style: deck.style?.id, dark, singled: !all })
-      plan.shot = () => ({ ...angle, rise: 1, look: plan.look, shadow: plan.shadow, frame: view.frameFor({ ...angle, rise: 1 }, held.length ? { ...cast, lit: held } : cast, margins(index, words, rest, lit)) })
+      plan.scene = asksScenes(lift, angle)
+      const by = { style: deck.style?.id, dark, singled: !all }
+      plan.look = lookFor(lift, by)
+      plan.ownLook = lookFor({ ...lift, look: undefined }, by)
+      plan.space = spaceOf(lift.space)
+      plan.ground = groundIn(plan.look, surface, dark)
+      plan.shot = () => {
+        if (!hands) angle.tilt = Math.min(angle.tilt, LEAN_MOST)
+        // no words half under the caption, the bar or the badge, and nothing in full light cut by the foot of the screen (clearOf)
+        const others = own || step.camera?.whole || !held.length ? [] : besideStep({ about: held, levels, nodes: parts.nodes, boxes: notes.boxes, skip: [...words, ...cast.hidden, ...cast.flat] })
+        const screen = size(), covers = others.length ? [...coversOf(index), { left: 0, top: screen.h, right: screen.w, bottom: Infinity, edge: true }] : []
+        const { fit: { frame }, aside } = clearOf({
+          others, covers, grows: !upright,
+          fit(taken) {
+            const ids = [...held, ...taken.map(({ id }) => id)]
+            const stood = view.frameFor({ ...angle, rise: 1 }, held.length ? { ...cast, lit: ids } : cast, margins(index, words, rest, taken.length ? ids.map((id) => notes.boxes.get(id)) : lit)), at = placed(stood, lift, angle)
+            return { far: stood.height, frame: at, at: ({ id, box }) => rectIn({ ...angle, frame: at }, screen, box, highIn(cast, id, box)) }
+          },
+        })
+        const gone = new Set(aside), left = (ids) => ids?.filter((id) => !gone.has(id))
+        plan.cast = gone.size ? { ...cast, hidden: [...cast.hidden, ...gone], ...(cast.lit && { lit: left(cast.lit) }), ...(cast.low && { low: left(cast.low) }) } : cast
+        return { ...angle, rise: 1, look: plan.look, shadow: plan.shadow, frame, ...(hands && lift.light && { light: lift.light }), ...(hands && plan.space && { space: plan.space }) }
+      }
     }
     plans.set(index, plan)
     return plan
@@ -153,17 +185,47 @@ export function mountLift(stage) {
   function margins(index, words, rest, lit) {
     const { w, h } = size()
     const side = Math.round(w * 0.05)
-    const edge = { top: Math.max(64, overOf(index)), bottom: 70 + insetOf(index), left: side, right: side }
+    const edge = { top: Math.max(64, overOf(index)), bottom: insetOf(index) + Math.max(70, underOf(index)), left: side, right: side }
     const k = h / rest.frame.height
     const at = words.map((id) => notes.boxes.get(id)).filter(Boolean).map((b) => ({ left: (b.x - rest.frame.x) * k, top: (b.y - rest.frame.y) * k, right: (b.x + b.width - rest.frame.x) * k, bottom: (b.y + b.height - rest.frame.y) * k }))
     return roomBeside(at.filter((b) => b.right > 0 && b.left < w && b.bottom > 0 && b.top < h), { w, h }, edge, lit, deck.steps[index].credits?.length > 0)
   }
 
+  // ── scenes ──
+  let hands = null // the engine's part for them, once a step asks for it; without it a step is only seen from the front, in its look's own light
+  const free = async () => { hands ||= await view.scenes?.().catch(() => null) || null; return Boolean(hands) }
+  let held = null
+  /** How it is seen now, its turn from -180 to 180 as a lift has it. The engine counts on from where it came. */
+  const seenNow = () => { const now = hands.now(); return { ...now, turn: now.turn - 360 * Math.round(now.turn / 360) } }
+  const drop = () => { held = null; idle.splice(0).forEach((free) => free()) }
+  /** The hand goes down: how the step is seen now, or null while it is not in 3D (nothing to hold). `lift`: what it is by. */
+  async function hold(lift = null) {
+    if (!up || dead || !(await free()) || !up || dead || upOn < 0) return null
+    if (busy) { turn += 1; sound?.onMove?.({ kind: 'cut' }); cover(); speak(upOn, 0); foots(true, 0) } // a move under way ends here, where the hand took it
+    calmNow = false
+    held = { now: seenNow(), near: lift?.near ?? 1, x: lift?.x ?? 0, y: lift?.y ?? 0 }
+    const { turn: turned, tilt, lens, light } = held.now
+    return { turn: turned, tilt, lens, light }
+  }
+  /** Every move of the hand: { turn, tilt, near?, x?, y?, lens?, light?, space? }. A few numbers, read by the next frame. */
+  function hand(part) {
+    if (!held || dead) return
+    // (one hold may move one thing after another, by keys)
+    const to = held.to = { ...held.to, ...part, light: { ...held.to?.light, ...part.light } }
+    const { now, near, x, y } = held
+    const angle = { turn: to.turn ?? now.turn, tilt: to.tilt ?? now.tilt }
+    const { frame } = now
+    const whole = { x: frame.x + frame.width / 2 * (1 - near), y: frame.y + frame.height / 2 * (1 - near), width: frame.width * near, height: frame.height * near, z: frame.z }
+    hands.hand({ ...now, ...angle, lens: to.lens ?? now.lens, light: { ...now.light, ...to.light }, ...(to.space && { space: spaceOf(to.space) }), frame: placed(whole, { near: to.near ?? near, x: (to.x ?? x) - x, y: (to.y ?? y) - y }, angle) })
+  }
+
   // ── the words ──
   const veiled = new Set()
-  /** The step's words over the 3D view, on the pixels they have on its flat frame. `edged`: words the slate itself has get a soft edge of its own ground, for what may pass behind them; a worn style's stay as they are. */
+  /** The step's words over the 3D view, on the pixels they have on its flat frame. `edged`: words the slate itself has get a soft edge of
+   * its own ground, for what may pass behind them, and in a look that darkens that ground a strong one, and another ink where theirs is lost in it. A worn style's stay as they are while they read. */
   function say(index, edged = false) {
     const { words, rest } = planOf(index)
+    const { space, ground: lit } = edged ? behindOf(index) : {}
     const svg = canvas.querySelector('svg')
     if (!words.length || !svg) return null
     const layer = roll.cloneNode(false)
@@ -184,10 +246,13 @@ export function mountLift(stage) {
       if (!made.has(el)) { const shell = el.cloneNode(false); shell.removeAttribute('id'); under(el.parentNode).append(shell); made.set(el, shell) }
       return made.get(el)
     }
-    let foots = false
+    let foots = false, edgeColor = null
+    // (a page that shades the ground behind them keeps their ink wherever it reads over some of what is there)
+    const ends = space ? [space.top, space.low] : lit ? [lit.low, lit.high] : [], kept = (ink) => Boolean(own?.shade) && ends.some((color) => contrast(ink, color) >= 3)
     const levels = levelsOf(index)
+    const muted = own?.muted(index)
     for (const id of words) {
-      const el = stage.nodeEl(id)
+      const el = muted?.includes(id) ? null : stage.nodeEl(id)
       if (!el || !svg.contains(el)) continue
       const twin = el.cloneNode(true)
       twin.removeAttribute('id')
@@ -195,37 +260,77 @@ export function mountLift(stage) {
       twin.querySelectorAll('[id]').forEach((each) => each.removeAttribute('id'))
       // as strong as on its flat step: a phone dims the words it cuts
       Object.assign(twin.style, { opacity: String(levels.get(id) ?? 1), transition: 'none', visibility: '' })
-      if (edged && !parts.nodes.get(id)?.styleRole && isClear(parts.nodes.get(id))) {
-        for (const text of twin.querySelectorAll('text')) Object.assign(text.style, { paintOrder: 'stroke', stroke: plainColor(surface, 'transparent'), strokeWidth: '0.14em', strokeOpacity: '0.6', strokeLinejoin: 'round' })
+      const options = parts.nodes.get(id), clear = edged && isClear(options)
+      // over a space of its own, or in a light that leaves little of the slate's ground, the words may need another ink
+      let changed = false
+      if (clear && (space || lit)) for (const text of twin.querySelectorAll('text, tspan')) {
+        const ink = text.getAttribute('fill') || (text.localName === 'text' ? options.foregroundColor : null)
+        const seen = ink && !kept(ink) && (space ? inkOver(ink, space) : inkIn(ink, lit, surface, options.styleRole ? 3 : 4.5))
+        if (seen) { text.style.fill = plainColor(seen, ''); changed = true }
+      }
+      // the edge is drawn whole under the words: beside each letter, the next one's would lie over it
+      if (clear && !own?.shade && (!options.styleRole || (lit && changed))) for (const text of [...twin.querySelectorAll('text')]) {
+        const edge = text.cloneNode(true)
+        const color = space ? space.low : lit ? edgeIn(text.style.fill || text.getAttribute('fill') || options.foregroundColor, lit) : plainColor(surface, 'transparent')
+        for (const part of [edge, ...edge.querySelectorAll('tspan')]) Object.assign(part.style, { fill: 'none', stroke: color, strokeWidth: lit ? '0.2em' : '0.14em', strokeLinejoin: 'round' })
+        edge.style.opacity = lit ? '0.9' : '0.6'
+        edge.dataset.liftEdge = ''
+        text.before(edge)
+        if (lit) edgeColor = color
       }
       under(el.parentNode).append(twin)
       const b = notes.boxes.get(id)
       if (b && b.y + b.height / 2 > rest.frame.y + rest.frame.height * 0.66) foots = true
     }
+    if (own?.shade && edged) shadeUnder(copy, words.filter((id) => !muted?.includes(id) && levels.get(id) !== 0).map((id) => notes.boxes.get(id)).filter((b) => b && b.x < rest.frame.x + rest.frame.width && b.x + b.width > rest.frame.x && b.y < rest.frame.y + rest.frame.height && b.y + b.height > rest.frame.y), rest.frame)
     inner.append(copy)
     layer.append(inner)
     layer.foots = foots
+    layer.edge = edgeColor
     layer.words = words
     return layer
   }
-  let spoken = null // { index, layer }
+  /** A soft dark behind words, instead of an edge round each letter: `boxes` on the slate, over the view `frame`. */
+  function shadeUnder(svg, boxes, frame) {
+    if (!boxes.length) return
+    const { w, h } = size(), px = frame.height / h, more = (h / 1080) * px, tall = isTall({ w, h })
+    const l = Math.min(...boxes.map((b) => b.x)), t = Math.min(...boxes.map((b) => b.y)), wide = Math.max(...boxes.map((b) => b.x + b.width)) - l, high = Math.max(...boxes.map((b) => b.y + b.height)) - t
+    const make = (name, all, ...inside) => { const el = svg.ownerDocument.createElementNS('http://www.w3.org/2000/svg', name); for (const [key, value] of Object.entries(all)) el.setAttribute(key, value); el.append(...inside); return el }
+    const id = `lift-shade-${shades += 1}`
+    svg.prepend(make('radialGradient', { id }, ...[[0, 0.34], [0.55, 0.24], [1, 0]].map(([offset, to]) => make('stop', { offset, 'stop-color': '#04101c', 'stop-opacity': to }))),
+      make('ellipse', { fill: `url(#${id})`, cx: tall ? frame.x + frame.width / 2 : l + wide * 0.35, cy: t + high / 2, rx: tall ? w * 0.95 * px : wide * 1.05 + 60 * more, ry: high * (tall ? 1.25 : 1.1) + 90 * more }))
+  }
+  let shades = 0
+  /** What a step's words stand on in 3D: { space, ground }, one of them or none. */
+  const behindOf = (index) => { const { space, ground } = planOf(index); return hands && space ? { space } : { ground } }
+  let spoken = null // { index, layer, at: the words and where they are, key: that and how they are drawn }
   const fade = (el, to, ms, delay = 0) => { el.style.transition = ms > 0 ? `opacity ${ms}ms linear ${delay}ms` : 'none'; if (ms > 0) void el.offsetWidth; el.style.opacity = String(to) }
   const veil = (ids, on) => ids.forEach((id) => { const el = stage.nodeEl(id); if (!el) return; el.style.visibility = on ? 'hidden' : ''; if (on) veiled.add(id); else veiled.delete(id) })
-  /** From the words on screen to a step's: the old leave first, the new come once the slate is on its way. */
-  function speak(index, ms) {
-    if (spoken?.index === index) return
-    const old = spoken?.layer
-    if (old) { fade(old, 0, ms * 0.16); if (ms > 0) setTimeout(() => old.remove(), ms * 0.16 + 60); else old.remove() }
-    const layer = say(index, true)
-    spoken = { index, layer }
+  const atOf = (index) => { const { words, rest } = planOf(index); return JSON.stringify([words, rest.wide, rest.roll]) }
+  const keyOf = (index) => { const { space = null, ground = null } = behindOf(index); return atOf(index) + JSON.stringify([space, ground]) }
+  /** From the words on screen to a step's: the old leave first, the new come once the slate is on its way. asFlat: as they are on the slate. */
+  function speak(index, ms, asFlat = false) {
+    const key = asFlat ? `flat ${atOf(index)}` : keyOf(index)
+    // the same words on the same pixels stay: a second scene of a step, or the step itself seen another way
+    if (spoken?.key === key) { spoken.index = index; return }
+    const old = spoken?.layer, at = atOf(index), again = Boolean(old) && spoken.at === at
+    // the same words in another light: the new ones come over the old, so they are never gone
+    if (old && again && ms > 0) setTimeout(() => old.remove(), ms * 0.4 + 60)
+    else if (old) { fade(old, 0, ms * 0.16); if (ms > 0) setTimeout(() => old.remove(), ms * 0.16 + 60); else old.remove() }
+    const layer = say(index, !asFlat)
+    spoken = { index, layer, at, key }
     if (layer) {
       layer.style.opacity = '0'
       speech.append(layer)
       veil(layer.words, true)
-      fade(layer, 1, ms * 0.25, ms * 0.4)
+      fade(layer, 1, ms * 0.25, again ? ms * 0.1 : ms * 0.4)
     }
   }
-  const foots = (on, ms) => fade(foot, on && spoken?.layer?.foots ? 1 : 0, ms * 0.5, ms * 0.1)
+  const footOf = (space, layer) => `linear-gradient(to top, ${space ? plainColor(space.low, 'transparent') : plainColor(layer?.edge ?? surface, 'transparent')}, transparent)`
+  const foots = (on, ms) => {
+    foot.style.background = footOf(on && spoken ? behindOf(spoken.index).space : null, spoken?.layer)
+    fade(foot, on && spoken?.layer?.foots ? 1 : 0, ms * 0.5, ms * 0.1)
+  }
   function hush() {
     veil([...veiled], false)
     speech.querySelectorAll('[data-lift-words]').forEach((el) => el.remove())
@@ -249,6 +354,7 @@ export function mountLift(stage) {
   function clear() {
     if (busy || up) sound?.onMove?.({ kind: 'cut', up: false })
     turn += 1
+    drop()
     up = false
     under = false
     hush()
@@ -294,10 +400,11 @@ export function mountLift(stage) {
     if (done.get(index)?.plan === plan) return done.get(index).promise
     const entry = { plan, ready: false }
     entry.promise = queue = queue.then(async () => {
-      while (busy) await new Promise((free) => { idle.push(free) })
+      while (busy || held) await new Promise((free) => { idle.push(free) })
       if (dead || done.get(index) !== entry) return false
       // its height and place are known only once the slate is built
       if (first) { first = false; await view.prepare(flatShot(plan.rest), { hidden: plan.cast.hidden, flat: plan.cast.flat }) }
+      if (plan.scene || deck.steps.some((_step, k) => asksScenes(liftOf(k)))) await free()
       if (dead || done.get(index) !== entry) return false
       entry.shot = plan.shot()
       entry.ready = await view.prepare(entry.shot, plan.cast)
@@ -312,14 +419,37 @@ export function mountLift(stage) {
   const pictured = (index) => { const { hidden = [] } = planOf(index).cast; return [...parts.nodes].some(([id, options]) => (options.image || options.svgContent) && !hidden.includes(id)) }
   const why = (index) => (dead ? '' : late >= STUTTER.frames ? 'slow' : !done.get(index)?.refused ? '' : pictured(index) ? 'stuck' : 'slow')
 
+  /**
+   * A step in 3D that comes before there was a moment to make it ready (Next in the middle of a long glide, or a step
+   * that is over as it arrives): it is drawn as the camera turns to it. Waiting for it would show the flat slate between two steps in 3D.
+   */
+  async function hurry(index) {
+    const plan = planOf(index)
+    if (plan.scene) await free()
+    if (dead || planOf(index) !== plan) return
+    const entry = { plan, ready: true, shot: plan.shot() }
+    entry.promise = Promise.resolve(true)
+    done.set(index, entry)
+  }
+  const behindHand = (index) => { const entry = done.get(index); return up && Boolean(liftOf(index)) && !ready(index) && late < STUTTER.frames && !(entry?.refused && entry.plan === planOf(index)) }
+
+  /** Whether the picture is still on its way to this step, so that another way to see it is gone to from where it is. */
+  const midway = (index) => busy > 0 && !held && upOn === index && spoken?.index === index && behindHand(index)
+
   let calmNow = false
+  let upOn = -1 // the step the 3D picture is on, or on its way to
   let refit = null // on its way to where a new size of screen has it
   let under = false // whether the flat canvas is out of sight
-  async function go(index, cut, { alone = false } = {}) {
+  async function go(index, cut, { jump = false, alone = false } = {}) {
     if (!up) clear()
     else if (busy) sound?.onMove?.({ kind: 'cut' })
     const mine = ++turn
     const mine_ = () => mine === turn && !dead
+    if (behindHand(index)) {
+      busy += 1
+      try { await hurry(index) } finally { busy -= 1 }
+      if (!mine_()) { if (!busy && !held) idle.splice(0).forEach((free) => free()); return false }
+    }
     const lift = ready(index) ? liftOf(index) : null
     if (!lift && !up) return false
     const plan = planOf(index)
@@ -327,8 +457,30 @@ export function mountLift(stage) {
     const calm = reduced || Boolean(lift?.calm) || (up && calmNow)
     calmNow = calm && Boolean(lift)
     const shot = lift ? done.get(index).shot : flatShot(plan.rest)
+    // the step on screen, seen another way: straight there, as after a hand that let go
+    const here = up && Boolean(lift) && spoken?.index === index && upOn === index
+    const glide = glideOf(lift, up ? times.move : times.lift)
+    held = null
     busy += 1
     try {
+      if (here || jump || (glide.cut && !calm)) {
+        const from = here && hands ? hands.now() : null
+        const far = from ? Math.abs(((shot.turn - from.turn + 540) % 360) - 180) + Math.abs(shot.tilt - from.tilt) : 90
+        const ms = here && !reduced ? Math.min(times.move, EDIT_MS + EDIT_DEGREE_MS * Math.max(0, far - 10)) : 0
+        still = ms === 0
+        view.cast(cast)
+        await view.shot(shot, { ms })
+        if (!mine_()) return false
+        standing = shot
+        if (!here) sound?.onMove?.({ kind: 'still', up: true })
+        if (!up) { up = true; show(0) }
+        cover()
+        upOn = index
+        speak(index, ms)
+        foots(true, ms)
+        await cut()
+        return mine_()
+      }
       if (calm) {
         still = true
         ground.style.visibility = ''
@@ -341,7 +493,7 @@ export function mountLift(stage) {
         sound?.onMove?.({ kind: 'still', up: Boolean(lift) })
         await cut()
         if (!mine_()) return false
-        if (lift) { up = true; show(0); cover(); speak(index, 0); foots(true, 0) } else leave(0)
+        if (lift) { up = true; show(0); cover(); speak(index, 0); foots(true, 0); upOn = index } else leave(0)
         fade(ground, 0, FADE_MS / 2)
         await wait(FADE_MS / 2)
         if (mine_()) ground.style.visibility = 'hidden'
@@ -349,19 +501,21 @@ export function mountLift(stage) {
       }
       still = false
       const kind = !lift ? 'settle' : up ? 'move' : 'lift'
-      const before = !up ? flatShot(shown()) : standing
+      const before = !up ? flatShot(shown()) : hands?.now() ?? standing
       if (!up) {
         // the 3D view draws the flat picture on screen, over it; then one move takes it all the way
         const from = shown()
         const at = planOf(from.index)
         // mid-flight the words are not where their step rests: they stay the slate's own
         const words = from.resting ? at.words : []
-        view.cast({ ...at.cast, ...GROUNDED, hidden: at.cast.hidden.filter((id) => words.includes(id) || !at.words.includes(id)) })
-        await view.shot({ ...flatShot(from), look: plan.look, shadow: plan.shadow }, { ms: 0 })
+        // (what stepped aside on the flat step is not there yet either)
+        view.cast({ ...at.cast, ...GROUNDED, hidden: [...at.start.hidden.filter((id) => words.includes(id) || !at.words.includes(id)), ...asideOf(from.index)] })
+        await view.shot({ ...flatShot(from), look: plan.look, shadow: plan.shadow, ...(shot.light && { light: shot.light }), ...(shot.space && { space: shot.space }) }, { ms: 0 })
         if (!mine_()) return false
         up = true
         const layer = from.resting ? say(from.index) : null
-        spoken = { index: from.resting ? from.index : -1, layer }
+        // (as they are on the slate: a key of their own, so that the step itself draws them as its light needs them)
+        spoken = { index: from.resting ? from.index : -1, layer, at: from.resting ? atOf(from.index) : null, key: null }
         if (layer) { speech.append(layer); veil(layer.words, true) }
         // from a frame at rest; in the middle of a flight a stop would show, and the change does not
         show(from.resting ? COVER_MS : 0)
@@ -370,17 +524,18 @@ export function mountLift(stage) {
       cover()
       // on the way down the flat canvas goes to its place first, out of sight, while nothing moves; on the way up, once there
       if (!lift) { await null; await cut(); if (!mine_()) return false } // (once the caller has taken its new step)
-      // the music may bend it a little, to land on its beat
-      const usual = times[kind]
-      const ms = sound?.timeFor?.(kind, usual, { alone, from: before, to: shot }) ?? usual
+      // the music may bend it a little, to land on its beat; never a way whose length or feel somebody chose
+      const chosen = Boolean(lift?.glide), feel = lift ? glide.feel : undefined, usual = lift ? glide.ms : times.settle
+      const ms = sound?.timeFor?.(kind, usual, { alone, chosen, feel, from: before, to: shot }) ?? usual
       speak(index, ms)
       foots(Boolean(lift), ms)
       watch(mine)
       view.cast(cast)
       refit = null
       standing = shot
-      const landed = view.shot(shot, { ms })
-      sound?.onMove?.({ kind, ms, at: doc.defaultView.performance.now(), from: before, to: shot, hops: Math.min(4, (lift && cast.hops?.length) || 0) })
+      upOn = lift ? index : -1
+      const landed = view.shot(shot, lift ? { ms, feel: glide.feel } : { ms })
+      sound?.onMove?.({ kind, step: deck.steps[index]?.id, ms, feel, at: doc.defaultView.performance.now(), from: before, to: shot, hops: Math.min(4, (lift && cast.hops?.length) || 0) })
       await landed
       await refit // a screen that changed on the way has it going to a new place
       if (!mine_()) return false
@@ -389,7 +544,7 @@ export function mountLift(stage) {
       return true
     } finally {
       busy -= 1
-      if (!busy) idle.splice(0).forEach((free) => free())
+      if (!busy && !held) idle.splice(0).forEach((free) => free())
     }
   }
 
@@ -404,10 +559,11 @@ export function mountLift(stage) {
     view.cast(flat ? { ...plan.cast, ...GROUNDED } : plan.cast)
     await view.shot(flat ? flatShot(plan.rest) : done.get(index).shot, { ms: 0 })
     if (turn !== mine || dead) return false
-    speak(index, 0)
+    speak(index, 0, flat)
     foots(!flat, 0)
     show(0)
     cover()
+    upOn = index
     return turn === mine
   }
 
@@ -432,11 +588,21 @@ export function mountLift(stage) {
   }
 
   return {
-    warm, ready, why, go, clear, resize, pose,
+    warm, ready, why, midway, go, clear, resize, pose, free, hold, hand,
+    /** The angle and the light on screen now, or null while it is flat: { turn, tilt, lens, light }. */
+    seen: () => (up && hands && !dead ? seenNow() : null),
+    /** auto: the light it has while nobody chooses one */
+    look: (index, auto = false) => planOf(index)[auto ? 'ownLook' : 'look'] ?? null,
+    /** The inks a step's words have over what is behind them in 3D: Map id → color. For a page the engine draws them on. */
+    inks(index) {
+      const { space, ground: lit } = behindOf(index)
+      return new Map(planOf(index).words.filter((id) => isClear(parts.nodes.get(id))).flatMap((id) => { const { foregroundColor: own, styleRole } = parts.nodes.get(id), ink = space ? inkOver(own, space) : lit && inkIn(own, lit, surface, styleRole ? 3 : 4.5); return ink ? [[id, ink]] : [] }))
+    },
     up: () => up,
     move: (index) => moveOf(liftOf(index)),
     /** Lifts changed: a step's plan follows from its neighbors' too. */
     changed() {
+      drop()
       plans.clear()
       done.clear()
       const was = heights?.notes.join('\n')
@@ -445,6 +611,8 @@ export function mountLift(stage) {
     },
     refresh(ids) { plans.clear(); done.clear(); view.refresh(ids) },
     snapshot: (w, h) => view.snapshot(w, h),
+    /** What a presentation that plays by a clock moves itself (timed/lift.mjs), in place of go(). */
+    parts: (page = null) => (own = page, plans.clear(), { view, wrap, speech, foot, footOf, planOf, flatShot, say, keyOf, atOf, clear, GROUNDED }),
     words: () => spoken?.layer || null,
     destroy() {
       turn += 1

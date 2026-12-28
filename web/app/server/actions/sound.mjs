@@ -5,11 +5,14 @@
 //   presentations.setSound    on or off, which music, which transition sounds; a piece from the bank, or one this person had made
 //                             before; or a new piece of music from a few words
 //   presentations.soundPart   the player reads the music, part by part. With try: a few seconds of a piece that is not on the slate
+//   presentations.library.getSound, presentations.library.soundPart   the same for a presentation of Slatebox's own library as it plays there (/library/<slug>/play),
+//                             which is no slate of anybody's
 // Who may have music made, and who hears it, is decided in server/sound/gate.mjs, never here.
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlate, loadSlateForCaller, ownRightRequired } from './slate-access.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
+import { itemRef } from './library-schemas.mjs'
 import { SOUND_CHANGES, SOUND_SETS } from '../../imports/api/common/sound-bank.mjs'
 import { MOST_WISH, VIBES } from '../../imports/api/common/music-wish.mjs'
 import { GROUPS } from '../../imports/api/common/bank-pieces.mjs'
@@ -84,7 +87,8 @@ const bankOutput = {
   },
   required: ['fits', 'pieces', 'before'],
 }
-const forAgents = (principal, sound) => (principal.kind === 'agent' ? { ...sound, track: null } : sound)
+/** What is there for the player alone, an agent is not told. */
+const forAgents = (principal, { own, cues, ...sound }) => (principal.kind === 'agent' ? { ...sound, track: null } : { ...sound, ...(own && { own }), ...(cues && { cues }) })
 
 export const presentationsGetSound = defineAction({
   id: 'presentations.getSound',
@@ -191,4 +195,41 @@ export const presentationsSoundPart = defineAction({
   },
 })
 
-export default [presentationsGetSound, presentationsSetSound, presentationsSoundPart]
+/** What the item plays, for whoever may open it; an item without sound is found too, and says so. */
+const itemSound = async (principal, input, { deps }) => ({ sound: await deps.library.sound(principal, { itemId: input.itemId }) })
+
+export const libraryGetSound = defineAction({
+  id: 'presentations.library.getSound',
+  title: 'What a library item plays',
+  description: 'What is heard when one of Slatebox\'s own items plays in the library. A copy (library.fork) begins with the same, and the copy\'s owner changes it there. One that somebody else published has none here (on: false).',
+  toolset: 'library',
+  kind: 'read',
+  scope: 'slates:read',
+  principals: ['person', 'guest', 'agent', 'visitor'],
+  mounts: { ddp: true, http: { method: 'GET', path: '/library/{itemId}/sound', operationId: 'getLibraryItemSound' } },
+  input: { type: 'object', properties: { itemId: itemRef }, required: ['itemId'], additionalProperties: false },
+  output: { type: 'object', properties: soundOutput.properties, required: ['on'] },
+  heldTool: true,
+  tool: { name: 'get_library_sound', title: 'Library presentation sound', description: 'What music and transition sounds one of Slatebox\'s own library presentations plays with. A copy of it begins with the same.' },
+  load: itemSound,
+  handler: async (principal, _input, { deps, resource: { sound } }) => (sound ? forAgents(principal, await storeOf(deps).readItem(sound, principal.userId ?? null)) : { on: false }),
+})
+
+export const librarySoundPart = defineAction({
+  id: 'presentations.library.soundPart',
+  title: 'Library presentation music, one part',
+  description: 'One part of the music of one of Slatebox\'s own library presentations, base64, for the player.',
+  toolset: 'library',
+  kind: 'read',
+  scope: 'slates:read',
+  principals: ['person'],
+  mounts: { ddp: true },
+  input: { type: 'object', properties: { itemId: itemRef, id: { type: 'string', pattern: '^[\\w-]{1,64}$' }, index: { type: 'integer', minimum: 0, maximum: 63 } }, required: ['itemId', 'id', 'index'], additionalProperties: false },
+  output: { type: 'object', properties: { index: { type: 'integer' }, data: { type: 'string' } }, required: ['index', 'data'] },
+  load: itemSound,
+  async handler(principal, input, { deps, resource: { sound } }) {
+    try { return { index: input.index, data: Buffer.from(await storeOf(deps).itemPart(sound, principal.userId, input.id, input.index)).toString('base64') } } catch (error) { throw asProblem(error) }
+  },
+})
+
+export default [presentationsGetSound, presentationsSetSound, presentationsSoundPart, libraryGetSound, librarySoundPart]

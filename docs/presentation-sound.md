@@ -18,6 +18,24 @@ beneath. The speaker beside it, or M, mutes and unmutes for one person.
 Whoever plays a published presentation hears nothing before they press Play. That press starts the slate's sound, unless they
 muted this slate here before, and the speaker stays in the bar. A published presentation that plays by itself stays silent until its speaker is pressed.
 
+## Slatebox's own presentations in the library
+
+Each has a sound of its own, wherever it plays: on its page in the library, in a frame on another site, and on a self-hosted server.
+`server/library/gallery-sounds.mjs` names it by the presentation's slug, or the presentation's own entry does (`sound`):
+
+- `piece`: the made piece of the bank that somebody who may hear one hears;
+- `own`: the score of ours that everybody else hears, and everybody on a server without the bank. It is also what plays at once, while
+  the made piece is on its way: that one takes over at a bar line, when nothing moves, or not at all after 20 seconds;
+- `steps`: the set of sounds between the steps, with how soft, dark and short they are;
+- `cues`: what is special about the way to one step, by the step's id: `soft`, `strong`, `bell` or `none`.
+
+The page asks `presentations.library.getSound`, and the server decides by the rules below, the same ones as for a slate, except that a presentation of the library belongs to
+nobody's class. It is silent until Play or the speaker is pressed, also for somebody who heard it here before, and one press mutes it for good.
+What is named is read when it plays. Nothing of it is stored with the item, so no item has to be written again to change its sound.
+
+A copy (Use this, Add to project) begins with the same sound, and from then on it is that slate's: its owner changes it like any other.
+Who hears the made piece there is asked anew for every person. A presentation somebody else published has no sound in the library.
+
 ## Switches
 
 - `settings.presentationSound: { "on": false }`, or `SLATEBOX_PRESENTATION_SOUND=0`: presentations have no sound here, no button and
@@ -112,7 +130,9 @@ stroke more than 8.5 dB over its surroundings, and are the most unlike each othe
 Pieces that are there already, so that nothing has to be made: free, at once, with no limit a day, and picked without asking a model. What
 each one of the app's own list fits and the words that count are in `imports/api/common/bank-pieces.mjs`.
 
-- **Ours, 4 pieces.** Computed in the browser by `sound/score.mjs`. Everybody hears them everywhere, schools too.
+- **Ours, 14 pieces.** Computed in the browser by `sound/score.mjs`. Everybody hears them everywhere, schools too. The first four come with the
+  player; each of the others is a small file in `sound/scores/`, fetched when it is played. A score may bring its own instruments and rooms
+  (`scores/instruments.mjs`). `scripts/sound-measure.mjs <folder>` writes them all as WAV files and says how loud they are, whether anything is silent, and which two are most alike.
 - **Made.** Made once with Google Lyria 4 through its paid API, measured, cut into parts that go round, and packed: about 3 MB each. A piece
   brings its own description with it (name, one line, group, subjects, the one of ours that stands in for it), so a server learns new ones without a new version of
   the app (`cleanListed`). They are in no repository, no image and at no public address. An operator puts them into the server's own

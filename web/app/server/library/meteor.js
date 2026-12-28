@@ -130,6 +130,8 @@ export function createAppLibrary(shared) {
     now: Date.now,
     appOrigin: shared.appOrigin,
     samples: catalogSamples,
+    // (slateSound is set after the library is made: mount.js)
+    keepSound: (slate, userId, sound) => shared.slateSound?.keep(slate, userId, sound),
     // deps.suggestions is set once the agents' suggestion store starts (server/agents/suggestions-meteor.js).
     // Suggested integrations: filled by enterprise code where it runs (integration-hooks.mjs), else none.
     integrations: libraryIntegrations,

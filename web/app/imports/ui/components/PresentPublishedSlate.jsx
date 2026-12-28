@@ -29,6 +29,7 @@ import { PHONE_QUERY, phoneAskShown } from './presentations/presenterBar.mjs'
 import { PlayLoading } from './SlateLoading'
 import { SoundButton } from './presentations/SoundButton'
 import useTalkSound from './presentations/useTalkSound'
+import { rememberSound, soundMemory } from './presentations/soundLoader.mjs'
 import { PLAY_BG, PLAY_INK } from './library/playLoading.mjs'
 import { plainBackground } from '../../api/common/svg-values.mjs'
 import { solidsHere } from '../../api/common/solids/flag.mjs'
@@ -40,9 +41,10 @@ const publishedDeck = (slateShareId) => Meteor.callAsync(CONSTANTS.methods.prese
 // ending({ replay }): what the bar shows on the deck's last step once the viewer gets there (a library item's next
 // step, LibraryNext.jsx LibraryPlayEnd); nothing by default.
 // own: a change of theirs that waits for Keep, played to themselves (PlayPreview.jsx): no mark, no way to somewhere else.
+// onWaits(true): whoever opened it is its author, and it has changes its visitors don't see yet (Present.jsx says so).
 // copyTo: a library deck's Copy this, beside "Made with Slatebox" (Present.jsx libraryCopyPath); none for a slate's own.
 // copyLabel: its words (a shared link's: Make your own copy). oneAsk: that and the mark are one chip on a wide screen too. help: what to do when there is nothing to play.
-export default function PresentPublishedSlate({ slateShareId, surfaceId = 'presentMain', load = publishedDeck, loadingLabel = 'Loading presentation', ending = null, copyTo = null, copyLabel = undefined, oneAsk = false, help = 'Ask the presenter for a published presentation link.', own = false }) {
+export default function PresentPublishedSlate({ slateShareId, surfaceId = 'presentMain', load = publishedDeck, loadingLabel = 'Loading presentation', ending = null, copyTo = null, copyLabel = undefined, oneAsk = false, help = 'Ask the presenter for a published presentation link.', own = false, onWaits = null, library = null }) {
   const refMethods = useRef(null)
   const containerRef = useRef(null)
   const [curPresentation, setCurPresentation] = useAtom(currentPresentation)
@@ -52,12 +54,16 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
   // mode, as the slate's own canvas does (canvasTheme.mjs). A styled deck keeps its style's backdrop
   // and ink in both modes: no theming.
   const [published, setPublished] = useState(null)
-  // the slate's own sound (docs/presentation-sound.md): silent until this viewer presses Play, and it can always be muted; a library item has none
-  const { hooks: soundHooks, talk: talkSound, step: soundStep, listen } = useTalkSound({ shareId: load === publishedDeck ? slateShareId : null })
+  // the slate's own sound (docs/presentation-sound.md): silent until this viewer presses Play, and it can always be muted; a library item
+  // (`library`: its slug) has the one Slatebox gave it. A presentation with a timetable brings its own music: two would play at once, so
+  // the slate's waits until that is known.
+  const { hooks: soundHooks, talk: talkSound, step: soundStep, listen } = useTalkSound({ shareId: load === publishedDeck && published && !published.timed ? slateShareId : null, library: published?.timed ? null : library })
   // the stage has drawn its first step (BasePresent onReady): until then the Slatebox mark waits on the player's ground
   const [drawn, setDrawn] = useState(false)
   // the stage could not start (LiveStage's alert says so): the mark gives way to it, never covers it
   const [stageFailed, setStageFailed] = useState(false)
+  // a presentation with a timetable plays by it (presentations/timed/): { Player, row, opensSlate }
+  const [timed, setTimed] = useState(null)
   useCanvasTheme(() => (published && !published.styled ? document.getElementById(surfaceId) : null), () => published?.background, [published, surfaceId])
   const [, baseUrl] = useState(Meteor.settings.public.baseUrl)
   // On a phone the deck's asks (Made with Slatebox, Copy this, Create your own) are one chip, from step 3 or at the end
@@ -72,6 +78,7 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
       navigator.userAgent
     ) || 'ontouchend' in document
 
+  const playsBySteps = () => { setTimed(null); setPublished((was) => was && { ...was, timed: false }) }
   useEffect(() => {
     let active = true
     setUnavailable(false)
@@ -87,6 +94,7 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
       const paged = styled && !ending ? pageDeck(pinnedPrezi, { upright: window.matchMedia?.(`${PHONE_QUERY} and (orientation: portrait)`).matches }) : null
       if (paged) styled.deck = paged
       if (!playerCanPlay(pinnedPrezi)) { setUnavailable(true); return }
+      if (pinned.waits) onWaits?.(true)
       // set the background color of the Container to match the background color of the slate
       let bg = plainBackground(pinnedPrezi.background) || '#19241e'
       if (mobileOrTouch && bg.match(/linear-|radial-/)) {
@@ -101,7 +109,13 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
       }
       // A deck on a live canvas sits on its slate's own background (read from the slate).
       document.getElementById(surfaceId).style.background = styled ? styled.background || bg : bg
-      setPublished({ background: pinnedPrezi.background, styled: Boolean(styled), pages: paged?.steps.length ?? 0 })
+      setPublished({ background: pinnedPrezi.background, styled: Boolean(styled), pages: paged?.steps.length ?? 0, words: pinnedPrezi.stepWords === true, timed: Boolean(styled && pinnedPrezi.timetable) })
+      // (its player is fetched for it alone; one that doesn't come, or not in time, and it plays by its steps)
+      if (styled && pinnedPrezi.timetable) {
+        const player = await Promise.race([import('./presentations/timed/TimedPlayer').catch(() => null), new Promise((late) => { setTimeout(late, 8000) })])
+        if (!active) return
+        if (player?.timedOf(pinnedPrezi)) setTimed({ Player: player.default, row: pinnedPrezi, opensSlate: pinned.opensSlate === true }); else playsBySteps()
+      }
 
       console.log(
         'got control controls',
@@ -181,6 +195,13 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
   // the last step of a deck of more than one, once drawn: the page's ending (a library item's next step). In the bar, where
   // it covers nothing of the step; over the stage, as before, where 3D is not turned on.
   const atLast = ending && drawn && published && curPresentation.viewpoints?.length > 1 && curPresentation.currentView === curPresentation.viewpoints.length - 1
+  if (timed) return <>
+    {!drawn && <PlayLoading label={loadingLabel} bg={PLAY_BG} ink={PLAY_INK} fixed={false} zIndex={12} />}
+    <timed.Player row={timed.row} slateHref={timed.opensSlate ? `/canvas/${slateShareId}` : null} ending={ending}
+      onReady={() => setDrawn(true)} onFailed={() => { playsBySteps(); setDrawn(false) }}
+      muted={load === publishedDeck && soundMemory(slateShareId)?.muted === true} onSound={(on) => { if (load === publishedDeck) rememberSound(slateShareId, { muted: !on }) }} onClose={() => (window.history.length > 1 ? window.history.back() : window.location.assign('/'))} />
+    <MadeWithSlatebox surface={curPresentation.isEmbedded ? 'embed' : 'present'} placement="present" at={{ right: 12, top: 12 }} tone="dark" zIndex={11} copyTo={copyTo} one={phone} />
+  </>
   return (
     <>
       {curPresentation.autoplayOnPublish && (
@@ -338,7 +359,7 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
         }
         showControls={!curPresentation.autoplayOnPublish && !onePage}
         pages={published?.pages ?? 0}
-        captions={Boolean(curPresentation.deckLook?.stage)}
+        captions={curPresentation.deckLook?.stage || (published?.words ? null : false)}
         ending={own ? <></> : atLast && solidsHere() ? ending({ replay: () => refMethods.current?.handleRestart?.() }) : null}
         onReady={() => setDrawn(true)}
         onFailed={() => setStageFailed(true)}

@@ -1,4 +1,4 @@
-// Builds the eight 3D talks (web/app/imports/api/common/library-talks/) into files: <folder>/<slug>.json, each
+// Builds the eight 3D talks of their own (web/app/imports/api/common/library-talks/) into files: <folder>/<slug>.json, each
 // { slate, deck }, the slate as Slatebox stores one and the deck as Present plays it. The same notes in the same order
 // every time, so two builds can be compared.
 // Run: npm run talks -- <folder>    (or: node --import ./scripts/one-engine.mjs scripts/build-talks.mjs <folder>)

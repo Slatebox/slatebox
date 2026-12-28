@@ -4,15 +4,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
+import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
+import { presentedSlate } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
 import { FIXTURES } from './lift-fixtures.mjs'
 import { REST_LEAST, RUN_MOST, WHY_FLAT, liftPlan, plannedLifts, liftWords } from '../web/app/imports/ui/components/presentations/liftPlan.mjs'
-import { applyLift, applyLiftHere, liftToSay } from '../web/app/imports/ui/components/presentations/liftApply.mjs'
-import { MOVES, angleOf, drawnSlate, moveOf, roomBeside } from '../web/app/imports/ui/components/presentations/liftMoves.mjs'
+import { liftAsk } from '../web/app/imports/api/common/lift-ask.mjs'
+import { placed, sayWhich } from '../web/app/imports/api/common/step-words.mjs'
+import { applyLift, applyLiftHere, othersFor3D } from '../web/app/imports/ui/components/presentations/liftApply.mjs'
+import { MOVES, angleOf, drawnSlate, moveOf, roomBeside, slateParts } from '../web/app/imports/ui/components/presentations/liftMoves.mjs'
 import { slateNoteBoxes } from '../web/app/imports/ui/components/presentations/presentationDim.mjs'
 import { settledView } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
 import { cameraDeck } from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
 import { localPlan } from '../web/app/imports/ui/components/presentations/presentationPlan.mjs'
-import { withLifts } from '../web/app/imports/api/common/presentation-lift.mjs'
+import { stepGivenOut, withLifts } from '../web/app/imports/api/common/presentation-lift.mjs'
 import { CATALOG_DECKS } from '../web/app/imports/api/common/library-decks/index.mjs'
 import { buildDeck } from '../web/app/imports/api/common/library-decks/kit.mjs'
 import { LIBRARY_SLATES } from '../web/app/imports/api/common/library-slates/index.mjs'
@@ -75,6 +80,12 @@ test('the notes keep clear of the step\'s words, on the sides that leave them la
   const both = [{ left: 100, top: 500, right: 600, bottom: 700 }, { left: 780, top: 370, right: 1240, bottom: 420 }]
   const beside = roomBeside(both, screen, edge, notes)
   assert.ok(clear(both, beside), JSON.stringify(beside))
+  // a title in the middle of its height and a wide slate: beside it, not small and behind it (a scene copied to the opening)
+  for (const title of [{ left: 736, top: 290, right: 1260, bottom: 510 }, { left: 190, top: 245, right: 720, bottom: 540 }]) {
+    const wide = roomBeside([title], screen, edge, [{ x: 0, y: 0, width: 1500, height: 620 }])
+    assert.ok(clear([title], wide), JSON.stringify(wide))
+    assert.ok(1440 - wide.left - wide.right > 0.42 * 1440)
+  }
   // words all over: the notes keep nearly half of the height, and go behind them
   const full = [{ left: 60, top: 100, right: 1400, bottom: 380 }, { left: 60, top: 420, right: 1400, bottom: 760 }]
   const left = roomBeside(full, screen, edge, notes)
@@ -128,12 +139,13 @@ test('what is worth it: a part is held up, joined notes are followed, plain ones
   assert.deepEqual(moves('roadmap'), [[1, 'rise']])
 })
 
-test('the words count steps from one, and only promise a flat start or end the talk has', () => {
-  assert.equal(liftWords([2, 3, 4]), '3D on steps 3 to 5. It opens flat and comes back flat.')
-  assert.equal(liftWords([1]), '3D on step 2. It opens flat and comes back flat.')
-  assert.equal(liftWords([1, 2, 6]), '3D on steps 2 and 3 and 7. It opens flat and comes back flat.')
-  assert.equal(liftWords([3], 4), '3D on step 4. It opens flat.')
-  assert.equal(liftWords([0], 1), '3D on step 1.')
+test('the words count steps as the presenter\'s bar does, and only promise a flat start or end the talk has', () => {
+  assert.equal(liftWords([2, 3, 4]), '3D on steps 2 to 4. It opens in 2D and comes back to 2D.')
+  assert.equal(liftWords([1]), '3D on step 1. It opens in 2D and comes back to 2D.')
+  assert.equal(liftWords([1, 2, 6]), '3D on steps 1 and 2 and 6. It opens in 2D and comes back to 2D.')
+  assert.equal(liftWords([3], 4), '3D on step 3. It opens in 2D.')
+  assert.equal(liftWords([0], 1), '3D on the opening.')
+  assert.equal(liftWords([0, 2], 3), '3D on the opening and step 2.')
 })
 
 const flat = (one) => ({ ...one, deck: { ...one.deck, steps: one.deck.steps.map(({ lift: _lift, ...step }) => step) } })
@@ -157,8 +169,8 @@ test('asking: on, off and on again keeps what was chosen; calm and a look are th
 
 test('asking for one step: its move, what cannot be done says why, and a missing step says how many there are', () => {
   const start = flat(FIXTURES.system())
-  assert.deepEqual(applyLift({ ask: { want: 'on', step: 2, move: 'layers' }, ...start }).lifts, [{ step: 2, lift: { move: 'layers' } }])
-  assert.match(applyLift({ ask: { want: 'on', step: 8 }, ...start }).say, /has 4 steps/)
+  assert.deepEqual(applyLift({ ask: { want: 'on', step: 2, move: 'layers' }, ...start }).lifts, [{ step: 2, lift: { move: 'layers', chosen: '3d' } }])
+  assert.match(applyLift({ ask: { want: 'on', step: 8 }, ...start }).say, /^The last step is step 3\.$/)
   // the engine does not draw it yet: nobody is told it was done
   const stand = applyLift({ ask: { want: 'on', step: 1, move: 'stand' }, ...flat(FIXTURES.roadmap()) })
   assert.deepEqual([stand.lifts, stand.refused], [[], true])
@@ -166,33 +178,79 @@ test('asking for one step: its move, what cannot be done says why, and a missing
   assert.match(applyLift({ ask: { want: 'on', step: 1 }, ...start, boards: [{ x: -9999, y: -9999, width: 20000, height: 20000 }] }).say, /plays on a board/)
 })
 
-test('the 3D button: a press raises the step on screen, the first one chooses the talk\'s others too, another settles it', () => {
+test('2D | 3D in the presenter\'s bar: a press is about the step on screen and no other, the first one of a talk too', () => {
   const start = flat(FIXTURES.system())
-  const first = applyLiftHere({ ask: { want: 'on' }, here: 3, ...start })
-  assert.deepEqual(first.steps, [1, 2, 3])
-  const now = after(start, first)
-  const settled = applyLiftHere({ ask: { want: 'off' }, here: 3, ...now })
-  assert.deepEqual(settled.lifts, [{ step: 3, lift: { ...now.deck.steps[3].lift, off: true, set: true } }], 'only the step on screen, and planning the talk again leaves it flat')
-  assert.deepEqual(applyLiftHere({ ask: { want: 'on' }, here: 0, ...start }).steps, [1, 2], 'the first step opens flat')
-  // A press where nothing is seen to move says what will: the opening picture stays flat. One that rises or settles needs no words.
-  const said = (want, here, from) => liftToSay({ ask: { want }, here, done: applyLiftHere({ ask: { want }, here, ...from }) })
-  assert.deepEqual([said('on', 0, start), said('on', 3, start), said('off', 3, now), said('on', null, start)], [true, false, false, true])
-  const words = flat(FIXTURES.longWords())
-  assert.deepEqual(applyLiftHere({ ask: { want: 'on' }, here: 1, ...words }).lifts, [{ step: 1, lift: {} }], 'a presenter may lift words')
+  const press = (want, step, from) => applyLift({ ask: { want, step }, ...from })
+  for (const step of [0, 1, 2, 3]) {
+    const done = press('on', step, start)
+    assert.deepEqual([done.steps, done.scenes.map((one) => one.step), done.refused], [[step], [step, step].slice(0, done.scenes.length), false], `step ${step}, and nothing is written on another`)
+  }
+  const now = after(start, press('on', 3, start))
+  const settled = press('off', 3, now)
+  assert.deepEqual([settled.steps, settled.lifts], [[], [{ step: 3, lift: { ...now.deck.steps[3].lift, off: true, set: true, chosen: '2d' } }]], 'and planning the talk again leaves it in 2D')
+  assert.deepEqual(press('on', 1, flat(FIXTURES.longWords())).lifts, [{ step: 1, lift: { chosen: '3d' } }], 'a presenter may lift words')
 })
 
-test('the 3D button: once steps are in 3D, a press raises whichever step is on screen, the ending and the opening too', () => {
+test('a step put in 2D again stays there when "Present in 3D" is turned on: the talk gets the steps Slatebox chooses, not that one', () => {
+  const start = flat(FIXTURES.system()), press = (ask, from) => after(from, applyLift({ ask, ...from }))
+  const up = press({ want: 'on', step: 3 }, start), down = press({ want: 'off', step: 3 }, up)
+  for (const ask of [{ want: 'on' }, { want: 'on', whole: true }]) assert.deepEqual(applyLift({ ask, ...down }).steps, [1, 2], JSON.stringify(ask))
+  assert.deepEqual(applyLift({ ask: { want: 'look', look: 'night' }, ...down }).steps, [1, 2], 'a look for a talk in 2D, too')
+  // 3D turned off for the whole talk is another thing: what was in 3D comes back, and the step put in 2D before stays
+  const both = press({ want: 'on', step: 1 }, down), off = press({ want: 'off' }, both)
+  assert.deepEqual([applyLift({ ask: { want: 'off' }, ...both }).steps, applyLift({ ask: { want: 'on' }, ...off }).steps], [[], [1]])
+  // the switch puts it back as it was, and then it is a step in 3D like any other
+  const again = press({ want: 'on', step: 3 }, down)
+  assert.deepEqual([again.deck.steps[3].lift.chosen, applyLift({ ask: { want: 'on' }, ...press({ want: 'off' }, again) }).steps], ['3d', [3]])
+  // Slatebox's own choice is one Slatebox put in 2D: asked for the whole talk by name, it is raised; planned again, it is not
+  const one = press({ want: 'off', step: 1 }, press({ want: 'on' }, start))
+  assert.deepEqual([{ whole: true }, { whole: true, kept: true }].map((more) => applyLift({ ask: { want: 'on', ...more }, ...one }).steps), [[1, 2], [2]])
+  // automatic is about its angle and light: a step somebody has in 3D stays there
+  assert.deepEqual(press({ want: 'auto', step: 3 }, up).deck.steps[3].lift, { chosen: '3d' })
+})
+
+test('"Choose 3D steps for the whole presentation": the others are chosen too, what was set stays, and it is offered only where there are others', () => {
+  const start = flat(FIXTURES.system()), whole = { want: 'on', whole: true }
+  assert.deepEqual([othersFor3D(start), othersFor3D(flat(FIXTURES.longWords()))], [[1, 2], []])
+  const mine = { ...start, deck: { ...start.deck, steps: start.deck.steps.map((step, k) => (k === 1 ? { ...step, lift: { turn: 40, tilt: 50, set: true } } : k === 2 ? { ...step, lift: { tilt: 60, off: true, set: true } } : step)) } }
+  assert.deepEqual(othersFor3D(mine), [2])
+  const done = applyLift({ ask: whole, ...mine }), now = after(mine, done)
+  assert.deepEqual([done.steps, done.say], [[1, 2], '3D on steps 1 and 2. It opens in 2D and comes back to 2D.'])
+  assert.deepEqual([now.deck.steps[1].lift, now.deck.steps[2].lift], [{ turn: 40, tilt: 50, set: true }, { tilt: 60, set: true }], 'a step comes back as it was')
+  assert.deepEqual(othersFor3D(now), [])
+  assert.deepEqual(applyLift({ ask: whole, ...now }).scenes, [])
+  // "present this in 3D" brings back what was turned off, and leaves the rest; the whole talk is more than that
+  const some = after(start, { lifts: [{ step: 1, lift: { off: true } }, { step: 3, lift: { turn: 9, set: true } }] })
+  assert.deepEqual([applyLift({ ask: { want: 'on' }, ...some }).steps, applyLift({ ask: whole, ...some }).steps], [[1, 3], [1, 2, 3]])
+  // the opening alone in 3D, then "present this in 3D": the talk's own steps come too
+  const opening = after(start, applyLift({ ask: { want: 'on', step: 0 }, ...start }))
+  assert.deepEqual(applyLift({ ask: { want: 'on' }, ...opening }).steps, [0, 1, 2])
+  assert.equal(applyLift({ ask: whole, ...flat(FIXTURES.longWords()) }).say, WHY_FLAT.words)
+})
+
+test('"make this step flat" in the presenter\'s box settles the step on the screen and no other, and "put this step in 3D" raises it again; "make the talk flat" all of them; with no step there it asks which', () => {
+  const start = flat(FIXTURES.system()), planned = after(start, applyLift({ ask: { want: 'on' }, ...start })), now = after(planned, applyLift({ ask: { want: 'on', step: 3 }, ...planned }))
+  // as PresentSlate.jsx handleRefinementClose passes it on
+  const typed = (words, view, from = now) => { const said = liftAsk(words), ask = placed(said, view); return ask ? applyLiftHere({ ask, ...from }) : { lifts: null, say: sayWhich(said) } }
+  for (const words of ['make this step flat', 'make this one flat', 'turn this step to 2D', 'back to 2D here']) {
+    const done = typed(words, 2)
+    assert.deepEqual([done.lifts.map(({ step, lift }) => [step, lift.off]), done.steps, done.say], [[[2, true]], [1, 3], 'Step 2 plays in 2D.'], words)
+    assert.deepEqual([typed(words, 2, after(now, done)).lifts, typed(words, 2, after(now, done)).say], [[], 'Step 2 is in 2D already.'], words)
+    assert.deepEqual(typed('put this step in 3D', 2, after(now, done)).steps, [1, 2, 3], words)
+    assert.deepEqual(typed(words, -1), { lifts: null, say: 'Say which step by its number, as in "show step 3 in 2D", or say "present this in 2D". Nothing was changed.' }, words)
+  }
+  assert.equal(typed('make all but this step flat', 2).lifts, null)
+  assert.deepEqual([typed('make the talk flat', 2).steps, typed('make step 1 flat', 2).steps, typed('on step 3, turn 3D off', 2).steps], [[], [2, 3], [1, 2]])
+})
+
+test('the 3D side of the switch raises whichever step is on screen, the ending and the opening too, before others are in 3D and after', () => {
   const start = flat(FIXTURES.system()), last = start.deck.steps.length - 1
   const ending = (one) => ({ ...one, deck: { ...one.deck, steps: one.deck.steps.map((step, index) => (index === last ? { ...step, layout: 'finale' } : index === 0 ? { ...step, layout: 'title' } : step)) } })
-  const now = ending(after(start, applyLift({ ask: { want: 'on' }, ...start })))
-  for (const here of [last, 0]) {
+  for (const [now, others] of [[ending(start), []], [ending(after(start, applyLift({ ask: { want: 'on' }, ...start }))), [1, 2]]]) for (const here of [last, 0]) {
     const done = applyLiftHere({ ask: { want: 'on' }, here, ...now })
-    assert.deepEqual([done.lifts.map(({ step }) => step), done.refused], [[here], false], `step ${here + 1} rises`)
-    assert.equal(liftToSay({ ask: { want: 'on' }, here, done }), false, 'it is seen to move')
-    const down = applyLiftHere({ ask: { want: 'off' }, here, ...after(now, done) })
-    assert.deepEqual(down.steps, [1, 2], 'and another press settles it')
+    assert.deepEqual([done.lifts.map(({ step }) => step), done.steps, done.refused], [[here], [...others, here].sort((a, b) => a - b), false], `step ${here} rises, and no other`)
+    assert.deepEqual(applyLiftHere({ ask: { want: 'off' }, here, ...after(now, done) }).steps, others, 'and the 2D side settles it')
   }
-  assert.deepEqual(applyLiftHere({ ask: { want: 'on' }, here: last, ...ending(start) }).steps, [1, 2, last], 'the first press of all, on the ending, raises it with the others')
 })
 
 test('3D starts from what the page draws: half a border where the fill covers it, a broken line as a paler plain one, a board as its notes, the rest untouched', () => {
@@ -211,10 +269,10 @@ test('3D starts from what the page draws: half a border where the fill covers it
   assert.deepEqual(slate, before, 'the slate itself is not touched')
 })
 
-test('a step that keeps a wider angle than this camera goes plays as far as it goes', () => {
-  assert.deepEqual(angleOf({ turn: 180, tilt: 88, lens: 0.8 }), { ...MOVES.rise, turn: 25, tilt: 45, lens: 0.8 })
-  assert.deepEqual(angleOf({ turn: -170, tilt: 0 }), { ...MOVES.rise, turn: -25, tilt: 10 })
-  assert.equal(angleOf({ move: 'stand', tilt: 120 }).tilt, 60)
+test('a step that keeps a wider angle plays at it: under, behind and all the way round', () => {
+  assert.deepEqual(angleOf({ turn: 180, tilt: 88, lens: 0.8 }), { ...MOVES.rise, turn: 180, tilt: 88, lens: 0.8 })
+  assert.deepEqual(angleOf({ turn: -170, tilt: 0 }), { ...MOVES.rise, turn: -170, tilt: 0 })
+  assert.equal(angleOf({ move: 'stand', tilt: 120 }).tilt, 120)
   assert.deepEqual(angleOf({ turn: 0, tilt: 20 }), { ...MOVES.rise, turn: 0, tilt: 20 })
 })
 
@@ -226,4 +284,34 @@ test('a long text on a note is read once from left to right, and an ordinary one
   const words = (count) => 'word '.repeat(count)
   for (const count of [1, 4, 400]) assert.deepEqual(planned(`<b>${words(count)}</b><br><i style="color:red"></i>`), planned(words(count)), `${count} words`)
   assert.deepEqual([4, 400].map((count) => planned(words(count)).lifts.length > 0), [true, false], 'the words decide')
+})
+
+test('the angle somebody chose is what every phone shows: the author\'s, a visitor\'s, a follower\'s, and as on a wide screen', () => {
+  for (const chosen of [{ turn: 32, tilt: 42 }, { turn: -123, tilt: 73.5 }, { turn: -16, tilt: 68, lens: 0.8 }]) {
+    const lift = { move: 'rise', ...chosen, set: true }, given = stepGivenOut({ lift }).lift
+    assert.equal(given.set, undefined, 'nobody is told who chose it')
+    const seen = angleOf(given, { phone: true })
+    assert.deepEqual(seen, angleOf(lift, { phone: true }), 'the author and everybody else')
+    assert.deepEqual([seen.turn, seen.tilt], [chosen.turn, chosen.tilt])
+  }
+  // an angle nobody chose is still gentler there
+  const soft = angleOf({}, { phone: true })
+  assert.ok(Math.abs(soft.turn) < MOVES.rise.turn && soft.tilt <= 28 && soft.lens <= 0.5)
+})
+
+test('a line that does not say where it starts is in 3D too: a slate as an importer or an older canvas kept it', () => {
+  const rows = JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/published-rows/2.78.0.json.gz', import.meta.url))))
+  for (const [name, { slate }] of Object.entries(rows)) {
+    const kept = slate.nodes.flatMap((node) => (node.relationships?.associations || []).map((line) => [node.options.id, line.childId])), { links } = slateParts(drawnSlate(presentedSlate(slate)))
+    assert.ok(kept.length && slate.nodes.some((node) => node.relationships?.associations?.some((line) => line.parentId == null)), `${name}: its lines don't say it`)
+    assert.deepEqual(links.map(({ from, to }) => [from, to]), kept, name)
+  }
+})
+
+test('on a slate drawn to scale nothing is held up or taken apart unasked', () => {
+  const movesAt = (name, space3d) => { const { slate, deck } = FIXTURES[name](), one = { ...slate, options: { ...slate.options, ...(space3d && { space3d }) } }; return [...liftPlan({ deck: { ...deck, steps: deck.steps.map(({ lift: _lift, ...step }) => step) }, slate: one }).lifts.values()].map(({ move }) => move ?? 'rise') }
+  const metres = { v: 1, unit: 'm', mmPerUnit: 5 }
+  assert.ok(movesAt('part').includes('hold'), 'a part with a hole, on any other slate')
+  const kept = movesAt('part', metres)
+  assert.ok(kept.length > 0 && !kept.some((move) => ['hold', 'layers', 'stand'].includes(move)), String(kept))
 })

@@ -13,6 +13,7 @@
 // template and example incident are ours, labeled as Slatebox practice; the example incident is made up. The Google SRE
 // book's chapter on postmortem culture (CC BY-NC-ND 4.0) is linked as further reading only; none of it is adapted.
 import { icon, line, note } from './kit.mjs'
+import { board, told } from './told.mjs'
 
 const PAPER = '#f7f2ea'
 const INK = '#1f2430'
@@ -32,7 +33,7 @@ export const P10_SOURCES = Object.freeze([
 
 export const P10_ATTRIBUTION = 'Draws on NIST SP 800-61 Rev. 3 (NIST, 2025); NIST content is not subject to copyright in the US. The meeting steps, questions, template and example incident are Slatebox practice, not NIST guidance. Not endorsed by NIST.'
 
-/** The example incident (made up for this deck). */
+/** The example incident (made up for this presentation). */
 export const TIMELINE = Object.freeze([
   { at: '14:02', what: 'A config change ships to every region at once.' },
   { at: '14:09', what: 'Checkout errors climb from 0.2% to 9%.' },
@@ -93,7 +94,7 @@ function ops() {
     kicker('t-kicker', 'Running a blameless postmortem', { x: 0, y: -1300, width: 3600, height: 56 }),
     label('t-title', 'Blame the system, not the person.', { x: 0, y: -1220, width: 5000, height: 260 }, { fontFamily: DISPLAY, fontWeight: 800, fontSize: 200, letterSpacing: -0.02 }),
     label('t-sub', 'How a team turns an outage into fewer outages: the meeting, the questions and the write-up.', { x: 0, y: -930, width: 5000, height: 90 }, { fontSize: 60, foregroundColor: MUTED }),
-    kicker('rb-kicker', 'Example incident (made up for this deck)', { x: 0, y: -400, width: 3600, height: 56 }, PAPER, TEAL),
+    kicker('rb-kicker', 'Example incident (made up for this presentation)', { x: 0, y: -400, width: 3600, height: 56 }, PAPER, TEAL),
   )
   TIMELINE.forEach((t, k) => {
     const x = RIBBON.x + k * RIBBON.pitch
@@ -195,7 +196,42 @@ const MEET_IDS = ['meet-kicker', 'meet-head', ...MEETING.flatMap((_, k) => meetI
 const TPL_IDS = ['tpl-kicker', 'tpl-head', ...TEMPLATE.flatMap((_, k) => tplIds(k))]
 const ACT_IDS = ['act-kicker', 'act-head', 'act-weak', 'act-weak-icon', 'act-weak-k', 'act-weak-text', 'act-strong', 'act-strong-icon', 'act-strong-k', 'act-strong-text']
 
+// As a presentation (told.mjs): the made-up outage as its error rate over 50 minutes, each blaming question turned into the one that
+// helps, the five steps of the meeting, and a weak action beside a strong one.
+const ERRORS = [[0, 0.2], [2, 0.2], [9, 9], [31, 9], [40, 0.2], [50, 0.2]] // minutes after 14:00, % of checkouts that failed (made up, as TIMELINE)
+const SHORT_FIX = 'One region at a time. Stop by itself at 1% errors. Platform team, two weeks.'
+function telling() {
+  const b = board({ paper: PAPER, ink: INK, muted: MUTED, display: DISPLAY, body: BODY, mono: MONO }).at(0, 9200)
+  const px = ([m, e]) => [m * 20, 500 - e * 50]
+  const chart = (points, from, to) => {
+    const area = [...points.map(px), [px(points.at(-1))[0], 510], [px(points[0])[0], 510]].map(([x, y], i) => `${i ? 'L' : 'M'}${x} ${y}`).join('') + 'Z'
+    return b.over([b.shape('rectangle', 1000, 10, { fill: INK }), ...[]].map((one) => ({ ...one, y: 510 })).concat([
+      { ...b.shape({ name: 'errors', d: area }, px(points.at(-1))[0], 510 - Math.min(...points.map((p) => px(p)[1])), { fill: CORAL }), y: Math.min(...points.map((p) => px(p)[1])) },
+      { ...b.t(from, 44, { w: 300, face: MONO, weight: 700 }), y: 540 }, ...(to ? [{ ...b.t(to, 44, { w: 200, face: MONO, weight: 700, ax: 'right' }), x: Math.min(800, px(points.at(-1))[0] - 200), y: 540 }] : []),
+    ]), { w: 1000, h: 620 })
+  }
+  b.place('cover', { l: [b.small('For teams that run things'), b.t('Blame the system, not the person', 180)], r: [b.icon('siren', 720, CORAL)], steps: [{ id: 'title', move: 'zoom', reason: 'context', kicker: 'Blameless', say: 'How a team turns an outage into fewer outages: the meeting, the questions and the write-up.' }] })
+  b.place('ships', { l: [b.small('A made-up outage'), b.t('14:02', 330, { color: CORAL, gap: 20 }), b.t('A config change ships to every region at once', 70, { face: DISPLAY, weight: 800 })], r: [chart(ERRORS.slice(0, 2), '14:00')], steps: [{ id: 'change', move: 'push', reason: 'detail', kicker: '14:02', say: TIMELINE[0].what }] })
+  b.place('climbs', { side: 'r', l: [b.t('14:09', 330, { color: CORAL, gap: 20 }), b.t('9% of checkouts fail', 100)], r: [chart(ERRORS.slice(0, 4), '14:00', '14:31')], steps: [{ id: 'errors', move: 'pan', reason: 'follow', roll: 3, kicker: '14:09', say: TIMELINE[1].what }] })
+  b.place('back', { l: [b.t('14:40', 330, { color: TEAL, gap: 20 }), b.t('Rolled back, and healthy again', 100)], r: [chart(ERRORS, '14:00', '14:50')], steps: [{ id: 'healthy', move: 'pull', reason: 'arrive', kicker: '14:40', say: 'The team rolls the change back at 14:31. Nine minutes later checkout is healthy.' }] })
+  REFRAMES.forEach((r, k) => b.place(`ask-${k + 1}`, {
+    side: k % 2 ? 'r' : 'l', l: [b.card([b.small('Instead of', { on: SAND, w: 860 }), b.t(r.blame, 92, { w: 870, italic: true, color: MUTED, on: SAND, gap: 0 })], { fill: SAND, line: CORAL, border: 8 })],
+    r: [b.card([b.small('Ask', { on: TEAL, color: '#ffffff', w: 860 }), b.t(r.learn, 92, { w: 870, color: '#ffffff', on: TEAL, gap: 0 })], { fill: TEAL, beat: 2 })],
+    steps: [{ id: `blame-${k + 1}`, move: k === 1 ? 'zoom' : 'pan', reason: 'compare', kicker: 'Instead of', say: r.blame }, { id: `learn-${k + 1}`, move: 'pull', reason: 'compare', kicker: 'Ask', say: r.learn }],
+  }))
+  MEETING.forEach((m, k) => b.place(`step-${k + 1}`, {
+    side: k % 2 ? 'r' : 'l', l: [b.t(String(k + 1), 480, { w: 300, color: CORAL })], r: [b.t(m.name, 140), b.t(m.says, 62, { color: MUTED })], gap: 60,
+    steps: [{ id: `meeting-${k + 1}`, move: ['push', 'pan', 'zoom', 'pan', 'zoom'][k], reason: 'follow', roll: k === 2 ? -3 : 0, kicker: `Step ${k + 1} of 5`, say: m.says }],
+  }))
+  const slip = (t, k) => b.over([b.shape('rectangle', 480, 190, { fill: CARD, style: { borderColor: '#d9cfbd', borderWidth: 3, elevation: 'e2', rotationAngle: [-2, 1, 1, -1, -1, 2, 0][k] } }), { ...b.t(t.name, 48, { w: 420, face: DISPLAY, weight: 800, on: CARD }), x: 34, y: t.name.length > 16 ? 34 : 62 }])
+  b.place('writeup', { l: [b.small('The write-up'), b.t('Seven cards, one page', 170)], r: [0, 2, 4].map((k) => b.row([slip(TEMPLATE[k], k), slip(TEMPLATE[k + 1], k + 1)], { gap: 40 })).concat([slip(TEMPLATE[6], 6)]), steps: [{ id: 'template', move: 'pull', reason: 'context', kicker: 'The write-up', say: 'Seven cards, one page. Publish it widely, so other teams learn without the outage.' }] })
+  b.place('action', { l: [b.icon('cross', 130, CORAL), b.t('“Be more careful with config changes.”', 100, { italic: true, color: MUTED }), b.small('No owner. No date.')], r: [b.card([b.icon('check', 130, '#ffffff'), b.t(SHORT_FIX, 72, { w: 870, face: DISPLAY, weight: 800, color: '#ffffff', on: TEAL, gap: 0 })], { fill: TEAL, beat: 2 })], steps: [{ id: 'weak', move: 'push', reason: 'compare', kicker: 'A weak action', say: 'Be more careful with config changes. No owner, no date, nothing changes.' }, { id: 'strong', move: 'pull', reason: 'compare', kicker: 'A strong one', say: SHORT_FIX }] })
+  b.close('sources', 'Change the system, not the person.', 'Source: NIST SP 800-61 Rev. 3 (2025). Not endorsed by NIST. The outage is made up.', { id: 'citation', move: 'pan' })
+  return [b, ['title', 'change', 'errors', 'healthy', ...REFRAMES.flatMap((_, k) => [`blame-${k + 1}`, `learn-${k + 1}`]), ...MEETING.map((_, k) => `meeting-${k + 1}`), 'template', 'weak', 'strong', 'citation']]
+}
+
 export const P10_POSTMORTEM = Object.freeze({
+  build: told(() => P10_POSTMORTEM, telling),
   slug: 'running-a-blameless-postmortem',
   title: 'Running a blameless postmortem',
   summary: 'Turn an outage into fewer outages: an example timeline, blaming questions turned into learning ones, a five-step meeting and a one-page write-up.',
@@ -208,7 +244,7 @@ export const P10_POSTMORTEM = Object.freeze({
   ops,
   steps: Object.freeze([
     { id: 'wall', move: 'overview', reason: 'context', focus: ['t-kicker', 't-title', 'why', 'stop-6-what', 're-3-learn', 'meet-5', 'tpl-7', 'act-strong', 'cite-card', 'tip'], lit: 'all', fill: 0.94, kicker: 'The wall', narrative: 'A blameless postmortem: blame the system, not the person, and the next outage gets less likely.', phoneFocus: ['t-title', 't-sub'] },
-    { id: 'incident', move: 'pan', reason: 'context', focus: ['stop-1', 'stop-1-what', 'stop-3', 'stop-3-what'], lit: [...RIBBON_IDS], fill: 0.9, kicker: 'An outage', narrative: 'An example, made up for this deck: a config change ships to every region at once, and checkout errors climb.', phoneFocus: ['stop-1-at', 'stop-1-what', 'stop-2-what'] },
+    { id: 'incident', move: 'pan', reason: 'context', focus: ['stop-1', 'stop-1-what', 'stop-3', 'stop-3-what'], lit: [...RIBBON_IDS], fill: 0.9, kicker: 'An outage', narrative: 'An example, made up for this presentation: a config change ships to every region at once, and checkout errors climb.', phoneFocus: ['stop-1-at', 'stop-1-what', 'stop-2-what'] },
     { id: 'recover', move: 'pan', reason: 'follow', roll: 2, focus: ['stop-4', 'stop-4-what', 'stop-6', 'stop-6-what'], lit: [...RIBBON_IDS], own: [...stopIds(5)], fill: 0.9, kicker: 'Recovery', narrative: 'The team rolls back and checkout recovers in 38 minutes. The next day, the postmortem.', phoneFocus: ['stop-5-at', 'stop-5-what', 'stop-6-what'] },
     { id: 'why', move: 'push', reason: 'detail', deep: true, focus: ['why'], lit: ['why', 'why-kicker', 'why-head', 'why-says', 'why-quote', 'why-cite'], own: ['why-quote', 'why-cite'], fill: 0.9, kicker: 'Why bother', narrative: 'NIST’s 2025 guide feeds lessons learned into Improvement, to reduce the number and impact of incidents.', phoneFocus: ['why-head', 'why-quote'] },
     { id: 'split', move: 'pull', reason: 'compare', focus: ['split-head', 're-1-blame', 're-3-learn'], lit: SPLIT_IDS, fill: 0.9, kicker: 'Change the question', narrative: 'Blaming questions make people hide what they saw. Learning questions find what made the mistake easy.', phoneFocus: ['re-1-blame', 're-1-learn'] },
@@ -224,7 +260,7 @@ export const P10_POSTMORTEM = Object.freeze({
   ]),
   attribution: Object.freeze({
     text: P10_ATTRIBUTION,
-    license: 'Public domain in the US (NIST publication); this deck: CC BY 4.0',
+    license: 'Public domain in the US (NIST publication); this presentation: CC BY 4.0',
     licenseUrl: 'https://www.nist.gov/oism/copyrights',
     sources: P10_SOURCES,
     licenseRead: '2026-12-06',

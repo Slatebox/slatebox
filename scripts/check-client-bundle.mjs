@@ -8,7 +8,8 @@
 // Builds web/app into DIR (a new temporary folder by default), then measures, gzip -9:
 // - eager: every script a page loads before any dynamic import (web.browser/*.js);
 // - boards: the dynamic modules of slateboxjs/boards (the kits, the board layer, Dragology's use);
-// - rules: the dynamic modules of slateboxjs/workshops/rules.
+// - rules: the dynamic modules of slateboxjs/workshops/rules;
+// - timed: what a presentation with a timetable fetches beside the presenter, its sound included, and no other page ever does.
 // Each is compared with scripts/client-bundle-baseline.json; the check fails when eager grows by
 // more than `allowance.eager` bytes over the baseline, or a board chunk is found in the eager scripts.
 // The eager scripts are also what a public route (the library, a course, sign in) downloads before its own page
@@ -55,6 +56,7 @@ const now = {
   eager: sum(eagerFiles),
   boards: sum(dynamicFiles.filter(path => engineFile(path, 'boards'))),
   rules: sum(dynamicFiles.filter(path => engineFile(path, 'workshop-rules'))),
+  timed: sum(dynamicFiles.filter(path => /imports\/(ui\/components\/presentations\/(timed\/|sound\/(score|voices)\.)|api\/common\/presentation-timetable\.)/.test(relative(browser, path)))),
 }
 // A board's kit or rules in the eager scripts: a plain slate would download them.
 const eagerText = eagerFiles.map(file => readFileSync(file, 'utf8')).join('\n')
@@ -62,7 +64,7 @@ const leaked = ['launchPlanKit', 'pipelineKit', 'budgetKit', 'registerWorkshopRu
 // The canvas, the start page's question and the engine's main entry load with import() (client/canvas-prefetch.js
 // fetches them at start where a slate opens): each must be a dynamic module, so no public page downloads it first.
 const dynamicNames = new Set(existsSync(join(browser, 'dynamic')) ? walk(join(browser, 'dynamic')).map(path => relative(join(browser, 'dynamic'), path)) : [])
-const mustBeDynamic = ['imports/ui/pages/Canvas.jsx', 'imports/ui/pages/MySlates.jsx', 'imports/ui/components/CanvasToolbar.jsx', 'imports/ui/pages/FirstSlate.jsx', 'node_modules/slateboxjs/dist/slateboxjs.mjs']
+const mustBeDynamic = ['imports/ui/pages/Canvas.jsx', 'imports/ui/pages/MySlates.jsx', 'imports/ui/components/CanvasToolbar.jsx', 'imports/ui/pages/FirstSlate.jsx', 'imports/ui/components/presentations/timed/TimedPlayer.jsx', 'node_modules/slateboxjs/dist/slateboxjs.mjs']
 const eagerPublic = mustBeDynamic.filter(name => !dynamicNames.has(name))
 const eagerBr = eagerFiles.reduce((total, file) => total + br(file), 0)
 // The dynamic modules' versions (a sha1 per module, 2,358 of them, 47 KB brotli on 2026-12-16) arrive with the first
@@ -75,7 +77,7 @@ const eagerHashes = (eagerText.match(/"[0-9a-f]{40}"/g) || []).length
 const { slateCodeOf } = await import('../web/app/server/first-load/slate-code.mjs')
 const { DRAW_CHUNKS } = await import('../web/app/imports/api/common/slate-chunks.mjs')
 const ahead = await slateCodeOf({ dir: browser, manifest: JSON.parse(readFileSync(join(browser, 'program.json'), 'utf8')).manifest }, DRAW_CHUNKS)
-  .then(async ({ count, body }) => ({ count, gzip: gzipSync(body).length, missing: [...mustBeDynamic.filter(name => !/MySlates/.test(name)), 'imports/ui/pages/DrawLink.jsx'].filter(name => !body.includes(JSON.stringify(readFileSync(join(browser, 'dynamic', name), 'utf8')))) }), error => ({ count: 0, missing: [error.message] }))
+  .then(async ({ count, body }) => ({ count, gzip: gzipSync(body).length, missing: [...mustBeDynamic.filter(name => !/MySlates|TimedPlayer/.test(name)), 'imports/ui/pages/DrawLink.jsx'].filter(name => !body.includes(JSON.stringify(readFileSync(join(browser, 'dynamic', name), 'utf8')))) }), error => ({ count: 0, missing: [error.message] }))
 
 let stamp = null
 try { stamp = JSON.parse(readFileSync(join(app, 'node_modules/slateboxjs/dist/BUILD.json'), 'utf8')) } catch { /* An engine built before stamps. */ }
@@ -89,7 +91,7 @@ const ownReactDom = (() => { try { return lstatSync(engineDir).isSymbolicLink() 
 if (ownReactDom) {
   console.warn('⚠ slateboxjs is a linked checkout with its own node_modules/react-dom: this build carries a second react-dom (about 45 KB gzip) that the shipped bundle, made from the packed engine, does not.')
 }
-console.table([{ part: 'the page (client/main.html)', gzip: html }, { part: 'eager', gzip: now.eager, brotli: eagerBr }, { part: 'boards (dynamic)', gzip: now.boards }, { part: 'rules (dynamic)', gzip: now.rules }])
+console.table([{ part: 'the page (client/main.html)', gzip: html }, { part: 'eager', gzip: now.eager, brotli: eagerBr }, { part: 'boards (dynamic)', gzip: now.boards }, { part: 'rules (dynamic)', gzip: now.rules }, { part: 'a timetable\'s player (dynamic)', gzip: now.timed }])
 
 if (record) {
   const allowance = { eagerBr: 8000, ...(existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, 'utf8')).allowance : { eager: 10200 }) }
@@ -107,6 +109,7 @@ const problems = []
 // video guides left), never a quiet regrowth.
 if (Number.isFinite(base.eagerBr) && eagerBr > base.eagerBr + (allowance.eagerBr ?? 0)) problems.push(`The eager bundle is ${eagerBr - base.eagerBr} B brotli over the baseline (allowed ${allowance.eagerBr ?? 0}).`)
 if (now.eager > base.eager + allowance.eager) problems.push(`The eager bundle is ${now.eager - base.eager} B gzip over the baseline (allowed ${allowance.eager}).`)
+if (!now.timed || now.timed > base.timed + allowance.timed) problems.push(`The player of a presentation with a timetable is ${now.timed} B gzip (${base.timed} recorded, allowed +${allowance.timed}).`)
 if (html > base.html + allowance.html) problems.push(`client/main.html is ${html - base.html} B gzip over the baseline (allowed ${allowance.html}): every page carries it.`)
 if (!now.boards) problems.push('No slateboxjs/boards module among the dynamic imports: the boards would be eager or missing.')
 if (!now.rules) problems.push('No slateboxjs/workshops/rules module among the dynamic imports.')

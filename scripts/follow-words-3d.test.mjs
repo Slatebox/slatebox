@@ -9,7 +9,7 @@ import './meteor-stubs.mjs'
 import { React } from './jsx-render.mjs'
 
 const STAND_INS = {
-  './liveDeckStack.mjs': 'export const mountPresentation = async (o) => { const it = { deck: o.deck, words: null }; globalThis.__stage = it; return { setInset() {}, setWords(list) { it.words = list }, setLifts() {}, goTo: async (i) => { it.at = i }, destroy() {}, resize() {} } }',
+  './liveDeckStack.mjs': 'export const mountPresentation = async (o) => { const it = { deck: o.deck, words: null }; globalThis.__stage = it; return { setInset() {}, setWords(list) { it.words = list }, setCovers(all) { it.covers = all }, setLifts() {}, goTo: async (i) => { it.at = i }, destroy() {}, resize() {} } }',
   './prepareSlateSurface': "exports.default = async () => ({ svg: '<svg width=\"1000\" height=\"200\"><g data-node-id=\"a\"><rect/></g></svg>', orient: null, layout: { nodes: ['a', 'b'].map((id, k) => ({ nodeId: id, metrics: { bbox: { x: k * 400, y: 0, width: 200, height: 100 }, rotation: 0 } })) } }); exports.stageFollowsHidden = () => () => {}",
   'meteor/react-meteor-data': 'exports.useTracker = (read) => read()',
 }
@@ -31,6 +31,8 @@ dom.window.Element.prototype.getBoundingClientRect = function () { const height 
 
 const { Meteor } = await import('meteor/meteor')
 const { default: FollowPresentation } = await import('../web/app/imports/ui/components/presentations/FollowPresentation.jsx')
+const { default: BasePresent } = await import('../web/app/imports/ui/components/presentations/BasePresent.jsx')
+const { currentPresentation } = await import('../web/app/imports/ui/jotai/atoms.js')
 const { Provider, createStore } = appRequire('jotai')
 const { createRoot } = appRequire('react-dom/client')
 const { act } = appRequire('react')
@@ -71,10 +73,15 @@ test('3D on, no style: each step\'s words stand over the stage, the camera is to
   }
 })
 
-test('a talk with a style writes its own words: none over it, its camera and phone frames its own', async () => {
+test('a presentation whose slate wears its style has its words there: none over it, its camera and phone frames its own', async () => {
   const direction = { title: 'The shop', kicker: '', steps: viewpoints.map(({ nodeIds, narrative }) => ({ layout: 'group', nodeIds, headline: narrative, caption: '' })) }
-  const page = await follower({ ...plain, style: { id: 'calm' }, direction }, 1, true)
-  assert.deepEqual([page.drawing, page.said, page.words, page.whole], [false, [], null, [false, false, false]])
+  slate.options.style = { id: 'calm' }
+  const worn = await follower({ ...plain, style: { id: 'calm' }, direction }, 1, true)
+  delete slate.options.style
+  assert.deepEqual([worn.drawing, worn.said, worn.words, worn.whole], [false, [], null, [false, false, false]])
+  // a style that is only named writes nothing on the slate: what somebody typed for the step is shown over it
+  const named = await follower({ ...plain, style: { id: 'calm' }, direction }, 1, true)
+  assert.deepEqual([named.drawing, named.said, named.whole], [false, [LONG], [false, false, false]])
 })
 
 test('3D off: over the slate\'s drawing with its words, as it was', async () => {
@@ -82,4 +89,20 @@ test('3D off: over the slate\'s drawing with its words, as it was', async () => 
     const page = await follower(deck, 1, false)
     assert.deepEqual([page.drawing, page.said, page.words], [true, [LONG], null])
   }
+})
+
+test('beside the scene editor the words stand over the stage, not over the panel, and are measured there', async () => {
+  Meteor.settings.public = { ...Meteor.settings.public, solids: { on: true } }
+  const host = document.getElementById('host'), root = createRoot(host), store = createStore(), containerRef = { current: null }
+  store.set(currentPresentation, (was) => ({ ...was, viewpoints, currentView: 1, showNarrative: true, slateSVG: '<svg></svg>', slateJSON: JSON.stringify(slate), deckLook: { stage: true } }))
+  const stage = { left: 50, top: 12, width: 1000, height: 570 }
+  const show = (room) => act(async () => { root.render(React.createElement(Provider, { store }, React.createElement(BasePresent, { containerRef, captions: true, isEditable: true, showControls: false, viewIndex: 1, room }))) })
+  const over = () => host.querySelector('.sb-presentation-narrative').parentElement.parentElement.style
+  await show(null)
+  assert.equal(over().display, 'contents', 'the whole screen is the stage')
+  await show({ stage, bar: { left: 0, bottom: 0, width: 900 }, ground: '#eee' })
+  assert.deepEqual([over().position, over().left, over().top, over().width, over().height, over().pointerEvents], ['absolute', '50px', '12px', '1000px', '570px', 'none'])
+  assert.equal(host.querySelector('.sb-presentation-narrative').parentElement.parentElement.querySelectorAll('[aria-hidden]').length, 1, 'what the camera keeps below is measured in the same place')
+  assert.ok(Array.isArray(globalThis.__stage.covers?.all) && Array.isArray(globalThis.__stage.covers.steps), 'the stage is told what lies over it')
+  await act(async () => root.unmount())
 })

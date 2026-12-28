@@ -199,7 +199,7 @@ export function pptxBuilder() {
   // along the bottom.
   function slideXml({ name, width, height, kicker, caption, captionAsText, index }) {
     const words = [kicker, caption].map((part) => String(part ?? '').trim()).filter(Boolean)
-    const alt = words.join(': ') || `Step ${index + 1}`
+    const alt = words.join(': ') || `Slide ${index + 1}`
     const picture = `<p:pic><p:nvPicPr><p:cNvPr id="2" name="${xmlText(name)}" descr="${xmlText(alt)}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>`
       + '<p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>'
       + `<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${width}" cy="${height}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`

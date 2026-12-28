@@ -16,6 +16,7 @@ import { meteor } from './meteor-stubs.mjs'
 import * as bake from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
 import { wearDeckOnSlate, wornSlateSet } from '../web/app/server/methods/presentationDeck.mjs'
 import { reusableDeck } from '../web/app/server/methods/presentationRequest.mjs'
+import { composeDeck } from '../web/app/imports/ui/components/presentations/presentationCompose.mjs'
 import { STYLE_IDS } from '../web/app/imports/ui/components/presentations/presentationStyles.mjs'
 
 const { playsWornStyle, revertToOriginal, revertedPresentation, takeOffStyle, wornStyle } = bake
@@ -50,7 +51,10 @@ async function repetitive() {
   const alike = ['a', 'a1', 'b', 'b1'].map((id, at) => ({ layout: 'focus', nodeIds: [id], kicker: '', caption: ['Two engineers', 'Post the roles', 'Ship it', 'Beta in May'][at] }))
   // (a picture found for one of them: Present's "Use drawn art" changes it, and searches nothing)
   alike[0].image = { query: 'engineers at work', why: 'who is hired', url: 'https://example.com/engineers.png', source: 'search', credit: 'Example' }
-  await db.slatePresentations.updateOne({ _id: made._id }, { $set: { direction: { ...made.direction, steps: [made.direction.steps[0], ...alike, made.direction.steps.at(-1)] } }, $unset: { quality: '' } })
+  const direction = { ...made.direction, steps: [made.direction.steps[0], ...alike, made.direction.steps.at(-1)] }
+  // (with the steps it makes, as Present stores them: the checklist is about the steps the presentation plays)
+  const { steps: viewpoints } = composeDeck(JSON.parse(made.presentationData), direction, { style: made.style })
+  await db.slatePresentations.updateOne({ _id: made._id }, { $set: { direction, viewpoints }, $unset: { quality: '' } })
 }
 // Present on a plain slate, without the agent: Slatebox plans it and stores the style it suggests on the presentation.
 async function presented() {

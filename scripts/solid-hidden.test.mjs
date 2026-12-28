@@ -154,8 +154,8 @@ test('the stage of a talk has an empty place for it and no line to it, a worn st
   const presenter = read('ui/components/PresentSlate.jsx')
   assert.match(presenter, /const stageJSON = useCleanStage\(curPresentation\.slateJSON, slate\)/)
   assert.match(read('ui/components/presentations/FollowPresentation.jsx'), /const stageJSON = useCleanStage\(presentation\.slateJSON, slate\)/)
-  // and what a step in 3D stands on is that very copy, whatever the page was given
-  assert.match(read('ui/components/presentations/livePresenter.mjs'), /const presented = presentedSlate\(slateJSON\)[\s\S]*mountLift\(\{\n[^\n]*slate: presented, deck,/)
+  // and what a step in 3D stands on is that very copy, whatever the page was given (its words where the screen has them)
+  assert.match(read('ui/components/presentations/livePresenter.mjs'), /const presented = presentedSlate\(slateJSON\)[\s\S]*const asPlaced = \(\) => \(!deck\.scenes \|\| !homes\.size \? presented : \{ \.\.\.presented, nodes: presented\.nodes\.map[\s\S]*mountLift\(\{\n[^\n]*slate: asPlaced\(\), deck,/)
   assert.match(read('ui/components/slate/slatePdf.js'), /openLiftStills\(\{ engine, \.\.\.lifts, slateJSON: cleanCopy\(lifts\.slateJSON, engine\) \}\)/)
 })
 

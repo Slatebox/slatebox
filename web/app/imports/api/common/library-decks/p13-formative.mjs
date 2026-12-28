@@ -15,6 +15,7 @@
 // in our own words with links, one short quoted phrase. The hinge question, its misconceptions and the Monday moves
 // are ours.
 import { icon, line, note } from './kit.mjs'
+import { board, told } from './told.mjs'
 
 const PAPER = '#fbf6ee'
 const INK = '#1e2340'
@@ -230,7 +231,32 @@ const GR_IDS = ['gr-kicker', 'gr-head', 'gr-cite', ...['grade', 'both', 'comment
 const EV_IDS = ['ev', 'ev-kicker', 'ev-head', 'ev-old-n', 'ev-old', 'ev-new-n', 'ev-new', 'ev-says']
 const MON_IDS = ['mon-kicker', ...MONDAY.flatMap(mIds)]
 
+// As a presentation (told.mjs): it opens with the hinge question and lets the room answer before it says which letter is right; then what
+// each wrong letter tells you, the five strategies, and a grade beside a comment.
+const SLIPS = { a: 'Longer looks larger', b: 'Shorter looks larger', d: 'The biggest digit wins' }
+function telling() {
+  const b = board({ paper: PAPER, ink: INK, muted: MUTED, display: DISPLAY, displayWeight: 700, body: BODY, mono: MONO }).at(0, 13200)
+  const answer = (h, { fill = CARD, color = INK, edge = INDIGO, size = 480 } = {}) => b.over([b.shape('roundedrectangle', size, 300, { fill, style: { borderColor: edge, borderWidth: 8 } }), { ...b.t(h.at, 54, { w: 80, face: DISPLAY, weight: 700, color: fill === CARD ? INDIGO : color, on: fill }), x: 32, y: 14 }, { ...b.t(h.value, 130, { w: size - 60, color, on: fill, ax: 'middle' }), x: 20, y: 96 }])
+  b.place('cover', { l: [b.small('Formative assessment, for teachers'), b.t('Where are they now?', 210)], r: [b.icon('pin', 700, TOMATO)], steps: [{ id: 'title', move: 'zoom', reason: 'context', kicker: 'Where are they now?', say: 'Find out where every student is, while there is still time to teach.' }] })
+  b.place('hinge-ask', { l: [b.small('Everyone answers at once', { color: INDIGO }), b.t('Which number is the largest?', 160)], r: [b.row([answer(HINGE[0]), answer(HINGE[1])]), b.row([answer(HINGE[2]), answer(HINGE[3])])], steps: [{ id: 'hinge', move: 'push', reason: 'detail', ms: 8600, kicker: 'Your turn', say: 'Which number is the largest? Hold up a letter before it goes on.' }] })
+  b.place('hinge-right', { side: 'r', l: [b.t('C', 480, { w: 420, color: LEAF, gap: 0 })], r: [answer(HINGE[2], { fill: LEAF, color: '#ffffff', edge: LEAF, size: 1000 }), b.t('7 tenths beats 6 tenths and 4 tenths', 72, { face: DISPLAY, weight: 700 })], gap: 40, steps: [{ id: 'right', move: 'zoom', reason: 'arrive', kicker: 'It is C', say: HINGE[2].why }] })
+  b.place('hinge-wrong', { l: [b.t('Each wrong letter says what to reteach', 130)], r: ['a', 'b', 'd'].map((key) => { const h = HINGE.find((one) => one.key === key); return b.row([b.shape('ellipse', 220, 220, { fill: TOMATO, words: h.at, style: { foregroundColor: '#ffffff', fontFamily: DISPLAY, fontWeight: 700, fontSize: 110, textXAlign: 'middle', textYAlign: 'middle' } }), b.t(SLIPS[key], 76, { w: 740, face: DISPLAY, weight: 700 })]) }), steps: [{ id: 'why', move: 'pan', reason: 'compare', roll: -2, kicker: 'What each answer says', say: 'A reads decimals as whole numbers; B thinks the shortest is biggest; D trusts the biggest digit.' }] })
+  b.place('route', { side: 'r', l: [b.t('Three questions about every student', 130), b.small('After Wiliam and Thompson, 2007')], r: QUESTIONS.map((q, k) => b.row([b.icon(q.icon, 170, [INDIGO, TOMATO, LEAF][k]), b.t(q.name, 80, { w: 780 })], { gap: 50, after: 60 })), steps: [{ id: 'route', move: 'pull', reason: 'context', kicker: 'Three questions', say: 'Where is each student going, where are they now, and how do they get there?' }] })
+  STRATEGIES.forEach((s, k) => { const color = [INDIGO, TOMATO, LEAF, INDIGO, TOMATO][k]; b.place(`strategy-${s.n}`, {
+    side: k % 2 ? 'r' : 'l', l: [b.t(s.n, 400, { w: 340, color, gap: 0 }), b.t(s.name, 150)], r: [b.card([b.small('Try', { on: color, color: '#ffffff', w: 860 }), b.t(s.tryIt, 76, { w: 870, face: DISPLAY, weight: 700, on: color, color: '#ffffff', gap: 0 })], { fill: color })],
+    steps: [{ id: `strategy-${s.n}`, move: k % 2 ? 'zoom' : 'pan', reason: 'follow', roll: k === 3 ? 3 : 0, kicker: `Strategy ${s.n}: ${s.name}`, say: s.says }],
+  }) })
+  const mark = (words, says, color, beat) => ({ ...b.row([b.over([b.shape('roundedrectangle', 330, 240, { fill: color }), { ...b.t(words, words.length > 5 ? 62 : 110, { w: 300, face: DISPLAY, weight: 700, color: '#ffffff', on: color, ax: 'middle' }), x: 12, y: words.length > 5 ? 38 : 48 }]), b.t(says, 70, { w: 620, face: DISPLAY, weight: 700 })], { gap: 50, after: 50 }), beat })
+  b.place('grades', { l: [b.t('A grade ends the thinking. A comment starts it.', 124), b.small('Butler, 1988')], r: [mark('B+', 'Later work no better', TOMATO, 1), mark('B+ and a comment', 'No better either', TOMATO, 1), mark('Next: ...', 'Better later work', LEAF, 2)], steps: [{ id: 'grades', move: 'pan', reason: 'compare', kicker: 'Grades', say: 'In Butler’s 1988 study a grade, alone or with a comment, did nothing for later work.' }, { id: 'comments', move: 'pull', reason: 'compare', kicker: 'Comments', say: 'Comments alone led to better later work.' }] })
+  const effect = (words, says, from, to, color, beat) => ({ ...b.over([{ ...b.t(words, 150, { w: 1000, color }), y: 0 }, { ...b.shape('rectangle', (to - from) * 1400, 60, { fill: color }), x: from * 1400, y: 200 }, { ...b.t(says, 52, { w: 1000, color: MUTED }), y: 285 }], { h: 420 }), beat })
+  b.place('effect', { side: 'r', l: [b.t('Real, and smaller than the legend', 140)], r: [effect('0.4 to 0.7', 'often quoted, from a 1998 review', 0, 0.7, INDIGO, 1), effect('0.2', 'stricter studies, 2011', 0, 0.2, TOMATO, 2)], steps: [{ id: 'legend', move: 'pan', reason: 'compare', kicker: 'How big is the effect?', say: 'The range often quoted from Black and Wiliam’s 1998 review, in standard deviations.' }, { id: 'evidence', move: 'pull', reason: 'compare', kicker: 'Stricter studies', say: 'Kingston and Nash’s 2011 meta-analysis found about 0.2. Still worth having for a habit that costs no money.' }] })
+  b.place('monday', { l: [b.t('Monday', 250)], r: MONDAY.map((m, k) => b.row([b.icon(m.icon, 170, [INDIGO, TOMATO, LEAF][k]), b.t(m.name, 90, { w: 780 })], { gap: 50, after: 60 })), steps: [{ id: 'monday', move: 'zoom', reason: 'connect', kicker: 'Monday', say: 'Everyone answers at once, one hinge question written tonight, and comments before grades.' }] })
+  b.close('sources', 'What will you ask them tomorrow?', 'Sources: Black and Wiliam 1998, Leahy and others 2005, Butler 1988, Kingston and Nash 2011, in our own words.', { id: 'citation', move: 'pan' })
+  return [b, ['title', 'hinge', 'right', 'why', 'route', ...STRATEGIES.map((s) => `strategy-${s.n}`), 'grades', 'comments', 'legend', 'evidence', 'monday', 'citation']]
+}
+
 export const P13_FORMATIVE = Object.freeze({
+  build: told(() => P13_FORMATIVE, telling),
   slug: 'formative-assessment-in-10-minutes',
   title: 'Where are they now? Formative assessment in 10 minutes',
   summary: 'Check what every student thinks mid-lesson, then adapt: three questions, five strategies, a hinge question and why comments beat grades.',
@@ -260,12 +286,12 @@ export const P13_FORMATIVE = Object.freeze({
   ]),
   attribution: Object.freeze({
     text: P13_ATTRIBUTION,
-    license: 'Facts from copyrighted research, in our own words; this deck: CC BY 4.0',
+    license: 'Facts from copyrighted research, in our own words; this presentation: CC BY 4.0',
     licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
     sources: P13_SOURCES,
     licenseRead: '2026-12-08',
     readBy: 'Slatebox (catalog wave 4 build: the five strategies and three questions, Butler 1988’s design and findings, and the Kingston and Nash 2011 estimate and its critiques, read 2026-12-08)',
     mismatches: Object.freeze([]),
-    excluded: Object.freeze(['any text from the articles beyond one short quoted phrase', 'the sources’ tables and figures (the map and cards are ours)', 'the debate over the meta-analyses’ methods (the deck gives both numbers and names both)']),
+    excluded: Object.freeze(['any text from the articles beyond one short quoted phrase', 'the sources’ tables and figures (the map and cards are ours)', 'the debate over the meta-analyses’ methods (the presentation gives both numbers and names both)']),
   }),
 })

@@ -231,7 +231,7 @@ export default function PlaceCard({ entry, shareId, anchorEl = null, selection =
 
       {state.step === 'added' && (
         <>
-          <Typography variant="body2" role="status" data-place-added="">{state.stepNumber ? `Added as step ${state.stepNumber} of the presentation.` : 'Added as a step of the presentation.'}</Typography>
+          <Typography variant="body2" role="status" data-place-added="">{state.stepNumber > 1 ? `Added as step ${state.stepNumber - 1} of the presentation.` : 'Added as a step of the presentation.'}</Typography>
           <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}><Button variant="contained" onClick={onClose}>Close</Button></Box>
         </>
       )}

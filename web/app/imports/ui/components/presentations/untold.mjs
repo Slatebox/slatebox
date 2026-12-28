@@ -16,7 +16,7 @@ export function newlyHidden(before, now) {
   return new Map([...notesOf(before)].filter(([id, words]) => words && next.get(id) === ''))
 }
 
-const SAID = new Set(['narrative', 'kicker', 'caption', 'fine', 'headline', 'headlines', 'quote', 'number', 'numberLabel', 'title', 'subtitle', 'cta', 'closing', 'query', 'prompt', 'why', 'alt', 'text'])
+const SAID = new Set(['narrative', 'kicker', 'caption', 'fine', 'headline', 'headlines', 'quote', 'number', 'numberLabel', 'title', 'subtitle', 'cta', 'closing', 'query', 'prompt', 'why', 'alt', 'text', 'still', 'say'])
 // a color, a font, a place or a drawing is no line that is read, whatever numbers and words it has
 const isRead = (text, key) => SAID.has(key) || (/\s/.test(text) && /\p{L}/u.test(text) && !/^\s*(?:<|[\w-]+\()/.test(text) && !/font|colou?r|background|gradient|style|transform|filter|path|^d$/i.test(key))
 
@@ -29,7 +29,7 @@ export function blanked(deck, told, mark = null) {
     if (typeof value === 'string') return value && isRead(value, key) && told(value) ? '' : value
     if (Array.isArray(value)) return value.map((one) => go(one, key))
     if (!value || typeof value !== 'object' || value instanceof Date) return value
-    const out = Object.fromEntries(Object.entries(value).map(([name, one]) => [name, name === 'nodeIds' || name === HIDDEN_LINES ? one : go(one, name)]))
+    const out = Object.fromEntries(Object.entries(value).map(([name, one]) => [name, name === 'nodeIds' || name === 'sid' || name === HIDDEN_LINES ? one : go(one, name)]))
     if (!mark) return out
     const marks = {}
     for (const [name, one] of Object.entries(value)) {

@@ -89,7 +89,7 @@ export default function SoundBank({ value, on: plays = true, playing = null, dis
 
 /** What is there for everybody, when the list can't be read: our own scores. */
 const OURS = PIECES.filter(({ by }) => by === 'ours').map(({ id, name, about, bpm, group }) => ({ id, name, about, tempo: tempoOf(bpm), group }))
-/** So few pieces need no groups. And so many made before are shown at first. */
+/** So few pieces need no groups, and a list that could not be read has none. And so many made before are shown at first. */
 const FEW = 6, FIRST = 4
 
 /** The music that is there: what fits this slate first, the rest by how it feels. One press takes a piece, and each can be heard. */
@@ -98,7 +98,7 @@ export function MusicBank({ talk }) {
   // what fits, and what was made before, are read when the sheet opens, and again when this slate has another piece of its own
   useEffect(() => { void readBank() }, [readBank, sound.made?.id])
   if (bank === null) return <Box data-music-bank="waits" sx={{ display: 'grid', placeItems: 'center', minHeight: 162 }}><CircularProgress size={20} color="inherit" /></Box>
-  const pieces = bank ? bank.pieces : OURS, few = pieces.length <= FEW, tabs = [{ id: 'fits', name: 'Fits this slate' }, ...GROUPS.filter(({ id }) => pieces.some((one) => one.group === id))]
+  const pieces = bank ? bank.pieces : OURS, few = !bank || pieces.length <= FEW, tabs = [{ id: 'fits', name: 'Fits this slate' }, ...GROUPS.filter(({ id }) => pieces.some((one) => one.group === id))]
   const shown = few ? pieces : group === 'fits' ? bank.fits.map((id) => pieces.find((one) => one.id === id)).filter(Boolean) : pieces.filter((one) => one.group === group)
   const now = sound.on && (sound.music === 'bank' || sound.music === 'own') ? sound.piece ?? FIRST_PIECE : null
   return (

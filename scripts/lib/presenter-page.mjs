@@ -21,7 +21,7 @@ dom.window.matchMedia ??= () => ({ matches: false, addEventListener() {}, remove
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 // (jsdom has no viewBox to read)
-Object.defineProperty(dom.window.SVGSVGElement.prototype, 'viewBox', { get: () => ({ baseVal: { x: 0, y: 0, width: 2000, height: 800 } }) })
+Object.defineProperty(dom.window.SVGSVGElement.prototype, 'viewBox', { get() { const [x, y, width, height] = (this.getAttribute('viewBox') ?? '0 0 2000 800').split(' ').map(Number); return { baseVal: { x, y, width, height } } } })
 dom.window.HTMLCanvasElement.prototype.getContext = (kind) => (kind === 'webgl2' ? { getExtension: () => null, getParameter: () => 'A graphics card' } : null)
 
 const P = '../../web/app/imports/ui/components/'
@@ -37,7 +37,9 @@ const { createRoot } = appRequire('react-dom/client')
 export const { act } = appRequire('react')
 globalThis.__player = React.forwardRef(function Player(props, ref) {
   React.useImperativeHandle(ref, () => ({ handleRestart() {}, setInitTransform() {}, handleNavigate() {}, goTo: (step) => globalThis.__goTo?.(step) }))
-  return React.createElement('div', { ref: props.containerRef }, React.createElement('svg', { viewBox: '0 0 2000 800' }), props.renderCustomControls?.())
+  // the live stage's own canvas; or the slate's drawing, whose corner is the slate's first note: this one begins at 5000, 5000
+  const drawing = React.createElement('div', { className: 'sb-presentation-camera' }, React.createElement('svg', { viewBox: '5000 5000 2000 800' }))
+  return React.createElement('div', { ref: props.containerRef }, props.onDrawing ? drawing : React.createElement('svg', { viewBox: '0 0 2000 800' }), props.renderCustomControls?.())
 })
 export const { layoutOfNodes } = await import('../../web/app/imports/api/common/slate-layout-core.mjs')
 export const { pushInDeckRecord } = await import(`${P}presentations/presentationPushIns.mjs`)
@@ -59,6 +61,8 @@ export const automatic = pushInDeckRecord({ layout, name: options.name })
 export const settle = (ms = 20) => act(async () => { await new Promise((done) => { setTimeout(done, ms) }) })
 export async function until(what, why) { for (let i = 0; i < 200; i += 1) { const found = what(); if (found) return found; await settle() } throw new Error(`never came: ${why}`) }
 export const button = (words) => [...document.querySelectorAll('button')].find((each) => (each.getAttribute('aria-label') || each.textContent.trim()) === words)
+/** Publish, whatever it says now. */
+export const publishButton = () => document.querySelector('[data-present-publish]') ?? undefined
 export const press = (what) => act(async () => { what.click() })
 const open = new Set()
 /** Closes what a test left open (one that failed): the page would keep the run alive. */

@@ -9,7 +9,7 @@ import { Organizations } from '../../imports/api/common/models'
 import { addRemovalHooks } from '../removal-hooks.mjs'
 import { staffReach } from '../roster/staff-reach-meteor'
 import { createSlateSound } from './core.mjs'
-import { createFacts } from './facts.mjs'
+import { createFacts, createPersonFacts } from './facts.mjs'
 import { createMusicMeter } from './meter.mjs'
 import { musicProvider } from './gate.mjs'
 
@@ -21,10 +21,8 @@ const collection = (name) => MongoInternals.defaultRemoteCollectionDriver().mong
 const ACCOUNT = { _id: 1, isAnonymous: 1, orgId: 1, teams: 1, classroom: 1, education: 1 }
 const accountOf = (id) => (typeof id === 'string' && id ? Meteor.users.rawCollection().findOne({ _id: id }, { projection: ACCOUNT }) : null)
 
-const factsOf = createFacts({
-  accountOf, classOfProject: (projectId) => staffReach.classOfProject(projectId),
-  collections: () => ({ organizations: Organizations.rawCollection(), rosterClasses: collection('rosterClasses'), ltiPlatforms: collection('ltiPlatforms'), ltiClasses: collection('ltiClasses') }),
-})
+const collections = () => ({ organizations: Organizations.rawCollection(), rosterClasses: collection('rosterClasses'), ltiPlatforms: collection('ltiPlatforms'), ltiClasses: collection('ltiClasses') })
+const factsOf = createFacts({ accountOf, classOfProject: (projectId) => staffReach.classOfProject(projectId), collections }), personFacts = createPersonFacts({ collections })
 
 const charge = createMusicMeter({ runAIAction, chargeFixed, log: console })
 async function meter(order, make) {
@@ -36,7 +34,7 @@ async function meter(order, make) {
 
 const store = createSlateSound({
   sounds: SlateSounds.rawCollection(), tracks: SlateSoundTracks.rawCollection(), parts: SlateSoundParts.rawCollection(), uses: SlateSoundUses.rawCollection(),
-  newId: () => Random.id(), provider: () => musicProvider(process.env, Meteor.settings), factsOf, meter, log: console,
+  newId: () => Random.id(), provider: () => musicProvider(process.env, Meteor.settings), factsOf, personFacts, meter, log: console,
 })
 export const slateSound = {
   read: async (slate, userId) => store.read(slate, await accountOf(userId)),
@@ -45,6 +43,9 @@ export const slateSound = {
   part: async (slate, userId, id, index) => store.part(slate, await accountOf(userId), id, index),
   choices: async (slate, userId, may) => store.choices(slate, await accountOf(userId), may),
   sample: async (slate, userId, id, may) => store.sample(slate, await accountOf(userId), id, may),
+  readItem: async (sound, userId) => store.readItem(sound, await accountOf(userId)),
+  itemPart: async (sound, userId, id, index) => store.itemPart(sound, await accountOf(userId), id, index),
+  keep: async (slate, userId, sound) => store.keep(slate, await accountOf(userId), sound),
   reuse: async (slate, userId, id, may) => store.reuse(slate, await accountOf(userId), id, may),
 }
 

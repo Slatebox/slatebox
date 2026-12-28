@@ -13,7 +13,7 @@
 //
 // presentationQuality({ deck | steps, style, notes, stageNotes }) →
 //   { ok, items: [{ id, label, pass, severity: 'coach', detail?, fixHint?, steps? }], coaching: [suggestion], moves }
-// A suggestion: { id, item, step (1-based, as a person counts), index, ask, change: { kind, ... }, auto }.
+// A suggestion: { id, item, step (from 1: for agents, 0 is the whole deck), index, ask, change: { kind, ... }, auto }.
 import { withoutTags } from './mermaid/text-scan.mjs'
 import { STYLE_IDS, STYLES } from '../../ui/components/presentations/presentationStyles.mjs'
 import { liftedStep } from './presentation-lift.mjs'
@@ -145,9 +145,19 @@ export function presentationQuality(input = {}) {
   const coaching = []
   const item = (id, label, pass, extra = {}) => items.push({ id, label, pass: Boolean(pass), severity: 'coach', ...extra })
   const n = (index) => index + 1
+  // in words a step is what the presenter's bar calls it: its index, and 0 is the opening
+  const called = (index) => (index ? `step ${index}` : 'the opening')
+  const calledAll = (list) => {
+    const rest = list.filter(Boolean), numbers = rest.length && `step${rest.length === 1 ? '' : 's'} ${rest.join(', ')}`
+    const words = [rest.length < list.length && 'the opening', numbers].filter(Boolean).join(' and ')
+    return words[0].toUpperCase() + words.slice(1)
+  }
   const suggest = (suggestion) => {
     if (coaching.some((entry) => entry.id === suggestion.id)) return
-    coaching.push(suggestion)
+    const { change, index } = suggestion
+    // which of the steps of this layout on these notes it is about (0 for the first), for directionStepFor
+    const nth = change.nodeIds && steps[index] ? { nth: steps.slice(0, index).filter((step) => alike(step, steps[index])).length } : {}
+    coaching.push({ ...suggestion, change: { ...change, ...nth } })
   }
   const leadOf = (step) => idsOf(step.nodeIds)[0] || null
   // What each step will be once the suggestions so far are kept (so two suggestions never make a run between them).
@@ -172,11 +182,11 @@ export function presentationQuality(input = {}) {
       const notes = keep.length ? keep : ids.slice(0, 3)
       const layout = runOf(index, 'hero') ? 'treeBuild' : 'hero'
       planned.set(index, layout)
-      suggest({ id: `narrow:${index}`, item: itemId, step: n(index), index, ask: `Make step ${n(index)} ${LAYOUT_WORDS[layout]} of ${notes.length === 1 ? 'one note' : `${notes.length} notes`}?`, change: { kind: 'narrow', nodeIds: ids, keep: notes, layout, from: step.layout || 'group' }, auto })
+      suggest({ id: `narrow:${index}`, item: itemId, step: n(index), index, ask: `Make ${called(index)} ${LAYOUT_WORDS[layout]} of ${notes.length === 1 ? 'one note' : `${notes.length} notes`}?`, change: { kind: 'narrow', nodeIds: ids, keep: notes, layout, from: step.layout || 'group' }, auto })
       return
     }
     planned.set(index, 'focus')
-    suggest({ id: `spotlight:${index}`, item: itemId, step: n(index), index, ask: `Make step ${n(index)} a spotlight?`, change: { kind: 'spotlight', nodeIds: ids, noteId, from: step.layout || 'group' }, auto })
+    suggest({ id: `spotlight:${index}`, item: itemId, step: n(index), index, ask: `Make ${called(index)} a spotlight?`, change: { kind: 'spotlight', nodeIds: ids, noteId, from: step.layout || 'group' }, auto })
   }
 
   // 1. Layout variety: at most runMax of one layout in a row.
@@ -189,7 +199,7 @@ export function presentationQuality(input = {}) {
   }
   item('layout-variety', `At most ${bar.runMax} steps of one layout in a row`, runs.length === 0, {
     ...(runs.length && {
-      detail: runs.map((run) => `Steps ${n(run.start)} to ${n(run.end)} are all ${run.key.replace(/^move:/, '')}.`).join(' '),
+      detail: runs.map((run) => `${run.start ? 'Steps' : 'The opening to step'} ${run.start ? `${run.start} to ` : ''}${run.end} are all ${run.key.replace(/^move:/, '')}.`).join(' '),
       fixHint: 'Change the middle of each run to another layout: a spotlight, a hero shot, a split screen or a build-up.',
       steps: runs.flatMap((run) => Array.from({ length: run.end - run.start + 1 }, (_, k) => n(run.start + k))),
     }),
@@ -201,7 +211,7 @@ export function presentationQuality(input = {}) {
       const many = idsOf(step.nodeIds).length >= 3
       const layout = (many ? ['treeBuild', 'split', 'hero', 'sweep', 'dive'] : ['hero', 'split', 'dive', 'treeBuild']).find((candidate) => !around.has(candidate) && RELAYOUTS.includes(candidate)) || 'hero'
       planned.set(i, layout)
-      suggest({ id: `relayout:${i}`, item: 'layout-variety', step: n(i), index: i, ask: `Make step ${n(i)} ${LAYOUT_WORDS[layout]}?`, change: { kind: 'relayout', nodeIds: idsOf(step.nodeIds), layout, from: step.layout || 'group' }, auto: true })
+      suggest({ id: `relayout:${i}`, item: 'layout-variety', step: n(i), index: i, ask: `Make ${called(i)} ${LAYOUT_WORDS[layout]}?`, change: { kind: 'relayout', nodeIds: idsOf(step.nodeIds), layout, from: step.layout || 'group' }, auto: true })
     }
   })
 
@@ -244,7 +254,7 @@ export function presentationQuality(input = {}) {
   })
   item('no-caption-walkthrough', 'No step frames the whole diagram with only a caption bar', plainWide.length === 0, {
     ...(plainWide.length && {
-      detail: `Step${plainWide.length === 1 ? '' : 's'} ${plainWide.map(n).join(', ')} show${plainWide.length === 1 ? 's' : ''} the whole diagram with a caption under it.`,
+      detail: `${calledAll(plainWide)} show${plainWide.length === 1 ? 's' : ''} the whole diagram with a caption under it.`,
       fixHint: 'Come close instead: a spotlight on the note the caption is about, or the notes it names in a hero shot.',
       steps: plainWide.map(n),
     }),
@@ -255,14 +265,14 @@ export function presentationQuality(input = {}) {
   const wordy = steps.map((step, index) => ({ index, words: stepWords(step) })).filter((entry) => entry.words > bar.wordBudget)
   item('word-budget', `At most ${bar.wordBudget} words on any step`, wordy.length === 0, {
     ...(wordy.length && {
-      detail: wordy.map((entry) => `Step ${n(entry.index)} has ${entry.words} words.`).join(' '),
+      detail: wordy.map((entry) => `${entry.index ? `Step ${entry.index}` : 'The opening'} has ${entry.words} words.`).join(' '),
       fixHint: 'Say less on the screen: keep the caption to one line and put the rest in the speaker notes.',
       steps: wordy.map((entry) => n(entry.index)),
     }),
   })
   wordy.forEach(({ index, words }) => {
     const step = steps[index]
-    suggest({ id: `trim:${index}`, item: 'word-budget', step: n(index), index, ask: `Cut step ${n(index)} to ${bar.wordBudget} words (it has ${words})?`, change: { kind: 'trim', nodeIds: idsOf(step.nodeIds), words: bar.wordBudget, from: step.layout || 'group' }, auto: true })
+    suggest({ id: `trim:${index}`, item: 'word-budget', step: n(index), index, ask: `Cut ${called(index)} to ${bar.wordBudget} words (it has ${words})?`, change: { kind: 'trim', nodeIds: idsOf(step.nodeIds), words: bar.wordBudget, from: step.layout || 'group' }, auto: true })
   })
 
   // 6. A title step and an end step.
@@ -301,8 +311,13 @@ const overlap = (a, b) => {
   return shared / (A.size + B.size - shared)
 }
 
+/** Whether two steps show the same notes in the same layout. */
+const alike = (a, b) => (a?.layout || 'group') === (b?.layout || 'group') && idsOf(a?.nodeIds).length === idsOf(b?.nodeIds).length && overlap(idsOf(a?.nodeIds), idsOf(b?.nodeIds)) === 1
+
 /**
- * The direction step a suggestion is about: the one naming the most of the same notes, of the same layout where
+ * The direction step a suggestion is about. Where several have its notes and layout: the same one of them as in the deck
+ * (change.nth), for the deck may leave out a push-in that found no room, so places alone do not tell.
+ * Else the one naming the most of the same notes, of the same layout where
  * several do, and of those the nearest to where the deck shows it (a composed deck opens on its title, so deck step
  * i is about direction step i - 1). → index or -1.
  */
@@ -311,6 +326,8 @@ export function directionStepFor(direction, suggestion) {
   const list = Array.isArray(direction?.steps) ? direction.steps : []
   const near = Number.isInteger(suggestion?.index) ? suggestion.index - 1 : 0
   const layout = suggestion?.change?.from
+  const like = list.flatMap((step, index) => (alike(step, { layout, nodeIds: ids }) ? [index] : []))[suggestion?.change?.nth]
+  if (like !== undefined && ids.length) return like
   const better = (a, b) => {
     for (let k = 0; k < a.length; k += 1) if (a[k] !== b[k]) return a[k] > b[k]
     return false
@@ -403,7 +420,8 @@ export function qualityKey(viewpoints, style) {
     idsOf(step?.nodeIds).join(','), text(step?.layout), text(step?.narrative ?? step?.caption), text(step?.kicker),
     ART_FIELDS.some((field) => step?.[field] != null && step[field] !== '') ? 1 : 0,
   ].join('|'))
-  const raw = `${styleIdOf(style)}#${steps.join('\n')}`
+  // (2: its words count the steps as the presenter's bar does; a checklist kept before is made again)
+  const raw = `2${styleIdOf(style)}#${steps.join('\n')}`
   // FNV-1a, 32 bits, with the length: a short stamp, not a security check
   let hash = 0x811c9dc5
   for (let i = 0; i < raw.length; i += 1) hash = Math.imul(hash ^ raw.charCodeAt(i), 0x01000193) >>> 0

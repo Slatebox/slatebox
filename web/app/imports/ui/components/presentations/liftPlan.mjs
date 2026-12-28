@@ -11,15 +11,15 @@
 // A step goes into 3D where depth says something: the camera comes in, a part has a hole, notes are joined, a drawing has
 // layers. A drawing or a photo stands up like a filled note. Words and charts stay flat, the first step and the last always do, and the talk comes back to flat for at least
 // two steps between one run in 3D and the next: up and down on every step wears an audience out.
-import { MOVES, moveOf, slateParts } from './liftMoves.mjs'
+import { MOVES, drawnToScale, holds, layersOf, moveOf, slateParts } from './liftMoves.mjs'
 import { liftedStep } from '../../../api/common/presentation-lift.mjs'
 import { settledView } from './presentationCamera.mjs'
 import { slateNoteBoxes } from './presentationDim.mjs'
 
 export const WHY_FLAT = Object.freeze({
-  words: 'This slate is mostly words, and words read best flat.',
+  words: 'This slate is mostly words, and words read best in 2D.',
   few: 'This slate has too few filled notes to lift.',
-  boards: 'This presentation plays on boards, which stay flat.',
+  boards: 'This presentation plays on boards, which stay in 2D.',
 })
 /** The longest run of steps in 3D, and the fewest flat steps between two runs. */
 export const RUN_MOST = 3
@@ -30,8 +30,6 @@ const SCREEN = { aspect: 1440 / 810, height: 810 }
 const WORDS_MOST = 12
 const DEPTH_LEAST = 3
 
-const holds = (outer, inner) => inner !== outer && inner.x >= outer.x - 1 && inner.y >= outer.y - 1 && inner.x + inner.width <= outer.x + outer.width + 1 && inner.y + inner.height <= outer.y + outer.height + 1
-  && outer.width * outer.height > inner.width * inner.height
 const meets = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 const rgb = (color) => {
   const value = String(color ?? '').trim().replace('#', '')
@@ -59,8 +57,7 @@ export function liftPlan({ deck, slate, boards = [], asked = null }) {
   }
   // notes that hold others: the layers of a drawing
   const plain = [...nodes.keys()].filter((id) => !decor.has(id) && !nodes.get(id).styleRole && boxes.get(id)?.width > 0)
-  const frames = plain.filter((id) => plain.filter((other) => holds(boxes.get(id), boxes.get(other))).length >= 2)
-  const frameOf = (id) => (frames.includes(id) ? id : frames.find((frame) => holds(boxes.get(frame), boxes.get(id))))
+  const frameOf = layersOf(plain, boxes)
   const isHole = (id) => nodes.get(id).solidKind === 'cut' && plain.some((other) => nodes.get(other).solidKind !== 'cut' && holds(boxes.get(other), boxes.get(id)))
 
   let before = null
@@ -84,7 +81,9 @@ export function liftPlan({ deck, slate, boards = [], asked = null }) {
     out.smallest = Math.min(Infinity, ...notes.filter((id) => wordsIn(nodes.get(id).text)).map((id) => (Number(nodes.get(id).fontSize) || 14) * scale))
     return out
   })
-  const moveFor = (one) => (one.hole ? 'hold' : one.layers.length >= 2 && one.crossed ? 'layers' : one.joined ? 'follow' : 'rise')
+  // (on a slate drawn to scale nothing is held up or taken apart unless a person asks: its heights are true ones)
+  const scaled = drawnToScale(slate)
+  const moveFor = (one) => (one.hole && !scaled ? 'hold' : one.layers.length >= 2 && one.crossed && !scaled ? 'layers' : one.joined ? 'follow' : 'rise')
   const legible = (one, move, least) => one.smallest * Math.cos((MOVES[moveOf({ move })].tilt * Math.PI) / 180) * 0.9 >= least
   const fits = (one, { last = false, only = false, most = 12, least = 14, few = false } = {}) => {
     const edge = only ? false : one.index === 0 || (one.index === steps.length - 1 && !last)
@@ -96,7 +95,7 @@ export function liftPlan({ deck, slate, boards = [], asked = null }) {
 
   if (asked) {
     const able = seen.filter((one) => asked.has(one.index) && fits(one, { most: 60, least: 12 }))
-    const can = { rise: () => true, hold: (one) => one.solid.length > 0, follow: (one) => one.joined, layers: (one) => one.layers.length >= 2 }
+    const can = { rise: () => true, hold: (one) => !scaled && one.solid.length > 0, follow: (one) => one.joined, layers: (one) => !scaled && one.layers.length >= 2 }
     const used = new Set()
     return { why: null, lifts: new Map(pick(able, steps.length, false).flat().map((one) => {
       const lift = asked.get(one.index), wish = moveOf(lift)
@@ -164,18 +163,22 @@ export function liftPlan({ deck, slate, boards = [], asked = null }) {
   }
 }
 
-/** What to say once steps go into 3D: '3D on steps 3 to 5. It opens flat and comes back flat.' (count: the talk's steps) */
+/**
+ * What to say once steps go into 3D: '3D on steps 3 to 5. It opens in 2D and comes back to 2D.' (count: the talk's steps, with
+ * the opening.) They are counted as the presenter's bar counts them on the live canvas, where 3D plays: the opening is 0.
+ */
 export function liftWords(indexes, count = Infinity) {
-  const steps = [...indexes].sort((a, b) => a - b).map((index) => index + 1)
+  const steps = [...indexes].sort((a, b) => a - b), numbered = steps.filter((n) => n > 0)
   const runs = []
-  for (const n of steps) { const run = runs[runs.length - 1]; if (run && run[1] === n - 1) run[1] = n; else runs.push([n, n]) }
+  for (const n of numbered) { const run = runs[runs.length - 1]; if (run && run[1] === n - 1) run[1] = n; else runs.push([n, n]) }
   const said = runs.map(([a, b]) => (a === b ? `${a}` : b === a + 1 ? `${a} and ${b}` : `${a} to ${b}`))
   const list = said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}` : said[0]
-  const flat = [steps[0] > 1 && 'opens flat', steps[steps.length - 1] < count && 'comes back flat'].filter(Boolean)
-  return `3D on ${steps.length === 1 ? 'step' : 'steps'} ${list}.${flat.length ? ` It ${flat.join(' and ')}.` : ''}`
+  const names = [steps[0] === 0 && 'the opening', list && `${numbered.length === 1 ? 'step' : 'steps'} ${list}`].filter(Boolean)
+  const flat = [steps[0] > 0 && 'opens in 2D', steps[steps.length - 1] < count - 1 && 'comes back to 2D'].filter(Boolean)
+  return `3D on ${names.join(' and ')}.${flat.length ? ` It ${flat.join(' and ')}.` : ''}`
 }
 
-/** What the agent that planned a talk asked for in 3D, held to the same rules as the 3D button's choice: the change for withLifts. */
+/** What the agent that planned a talk asked for in 3D, held to the same rules as Slatebox's own choice: the change for withLifts. */
 export function plannedLifts({ deck, slate, boards = [] }) {
   const asked = new Map((deck?.steps || []).flatMap((step, index) => { const lift = liftedStep(step); return lift ? [[index, lift]] : [] }))
   if (!asked.size) return []

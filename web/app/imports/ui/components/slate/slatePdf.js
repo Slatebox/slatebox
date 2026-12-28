@@ -11,6 +11,7 @@
 import { withNativeInk } from '../../common/canvasTheme.mjs'
 import { fillGround, slatePictures, slatePng } from '../../common/slatePicture.mjs'
 import { lightPicture } from '../../common/smallPictures.mjs'
+import { wordsOnPage } from '../../../api/common/export-words.mjs'
 import { picturesToPptx } from '../../../api/common/export-pptx.mjs'
 import { notesForSteps } from '../../../api/common/speaker-notes.mjs'
 import { LARGE_PAPERS, slatePages, validBox } from '../../../api/common/export-layout.mjs'
@@ -139,17 +140,19 @@ export async function slatePdfBytes(engine, { layout = 'fit', paper = 'letter', 
  * The presentation's steps as the player frames them (presentations.forPlayer + playableDeck): each step's
  * box, fill and the style's notes hidden on it, its kicker and caption, its speaker notes (your own
  * deck's: a published deck someone else made comes without them), and whether its pictures show the
- * captions (a deck that wears a style). Empty when the slate has no presentation.
+ * captions (a deck that wears a style), and the words a person reads over the stage at this step (`over`: none of a
+ * presentation published before they were shown). Empty when the slate has no presentation.
  */
 export async function presentationSteps({ shareId, slateJSON, call }) {
   const { picturedCaptions, playableDeck } = await import('../presentations/presentationBake.mjs')
   // Your own latest deck, else the slate's published one: the deck the agents' export takes too.
   const plays = (p) => Array.isArray(p?.viewpoints) && p.viewpoints.length > 0
   const own = await call('presentations.forPlayer', { slateShareId: shareId, asPublished: false })
-  let row = (own?.presentations || []).find(plays) || null
+  let row = (own?.presentations || []).find(plays) || null, says = true
   if (!row) {
     const published = await call('presentations.forPlayer', { slateShareId: shareId, asPublished: true })
     row = plays(published?.presentation) ? published.presentation : null
+    says = row?.stepWords === true
   }
   if (!row) return []
   let deck = null
@@ -161,7 +164,7 @@ export async function presentationSteps({ shareId, slateJSON, call }) {
   // The words go with their steps only when the player plays a step for each of the deck's.
   const points = Array.isArray(row.viewpoints) && row.viewpoints.length === deck?.steps?.length ? row.viewpoints : []
   const said = notesForSteps(points, row.speakerNotes)
-  const shown = picturedCaptions(row, slateJSON)
+  const shown = picturedCaptions(row, slateJSON), over = says && row.showNarrative !== false
   return (deck?.steps || []).map((step, i) => ({
     box: step.box || null,
     fill: step.camera?.fill,
@@ -173,13 +176,29 @@ export async function presentationSteps({ shareId, slateJSON, call }) {
     caption: String(points[i]?.narrative || ''),
     speakerNotes: said[i] || '',
     captionAsText: !shown(i),
+    over: over && !shown(i) ? String(points[i]?.narrative || '') : '',
     // shown in 3D (docs/3d.md): its page is drawn from the whole deck, as the talk plays it (liftStills.mjs)
     ...(liftedStep(step) && solidsHere() && { lifted: { index: i, deck, slateJSON } }),
   }))
 }
 
+/** The panel a step's words stand on over its page (export-words.mjs), as a PNG. */
+async function wordsPng({ lines, size, leading, width, height }) {
+  const canvas = document.createElement('canvas'), ink = canvas.getContext('2d')
+  Object.assign(canvas, { width: width * 1.5, height: height * 1.5 })
+  ink.scale(1.5, 1.5)
+  ink.fillStyle = '#ffffff'
+  ink.fillRect(0, 0, width, height)
+  Object.assign(ink, { fillStyle: '#1f2328', font: `500 ${size}px Roboto, "Helvetica Neue", Arial, sans-serif`, textAlign: 'center', textBaseline: 'middle' })
+  const top = (height - lines.length * size * leading) / 2
+  lines.forEach((line, i) => ink.fillText(line, width / 2, top + (i + 0.5) * size * leading, width))
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'))
+  if (!blob?.size) throw new Error('The words of a step could not be drawn.')
+  return new Uint8Array(await blob.arrayBuffer())
+}
+
 // Each step's page: its frame, drawn by the engine, with the step's words beside it. light: one still large may be a JPEG
-// (smallPictures.mjs), for a file that takes both kinds.
+// (smallPictures.mjs), for a file that takes both kinds. words: the file's (pageWords.mjs fileWords), for a PDF: there a step's own words stand over its page too, and it is framed below them.
 async function deckPictures(engine, steps, onPage, { light = true, wait = null, words = null } = {}) {
   if (!steps.length) throw new Error('This slate has no presentation yet. Press Present to make one.')
   const bounds = contentBounds(engine)
@@ -192,7 +211,8 @@ async function deckPictures(engine, steps, onPage, { light = true, wait = null, 
     for (const [i, step] of steps.entries()) {
       onPage?.(i + 1, steps.length)
       // Where the presenter's camera comes to rest on this step: the player's own frame, no pan, no zoom.
-      const page = slidePage({ box: step.box, camera: step.camera || { fill: step.fill }, deep: step.deep }, bounds)
+      const said = words ? wordsOnPage(step.over) : null
+      const page = slidePage({ box: step.box, camera: step.camera || { fill: step.fill }, deep: step.deep }, bounds, { over: said?.over })
       if (!page) continue
       const hidden = new Set(step.hide)
       const nodes = hidden.size ? all.filter((node) => !hidden.has(node.id)) : null
@@ -209,6 +229,7 @@ async function deckPictures(engine, steps, onPage, { light = true, wait = null, 
         size: page.size, place: page.place, png: light ? await lightPicture(png) : png,
         kicker: step.kicker || '', caption: step.caption || '', notes: step.speakerNotes || '', captionAsText: Boolean(step.captionAsText),
         ...(words && await words.on(drawing, page)),
+        ...(said && { panel: { png: await wordsPng(said), place: said.place, says: said.says } }),
       })
     }
   } finally {

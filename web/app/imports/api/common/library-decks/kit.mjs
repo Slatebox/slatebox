@@ -11,11 +11,14 @@
 // A deck entry: { slug, title, summary, description, background, ops(), steps, attribution }.
 //   ops()  the applier operations that draw the slate (notes first, then lines; any count, run 50 at a time)
 //   steps  [{ id, move, reason, focus: [ids] | 'all', layout?, lit?: [ids] | 'all', own?: [ids], hide?: [ids], fill?, roll?, deep?,
-//            duration?, kicker?, narrative, phoneFocus?: [ids] }]
+//            duration?, kicker?, narrative, phoneFocus?: [ids], lift?, hold?: [ids] }]
 //          focus: the notes the camera frames (their union box, padded); lit: the notes at full strength (default the
 //          focus); own: notes that come in once the camera lands; hide: notes not shown on this step; phoneFocus: what a
-//          phone frames instead (a narrow screen cannot read a wide frame).
+//          phone frames instead (a narrow screen cannot read a wide frame); lift: the step stands up (presentation-lift.mjs),
+//          hold: the notes the 3D camera keeps in view then (default the focus). How high a note stands is on the note:
+//          style.solid { thickness, base, kind, form }. A deck with a whole scene in 3D: scene.mjs.
 import { ROLE_ICONS } from '../architecture/role-icons.mjs'
+import { cleanLift } from '../presentation-lift.mjs'
 
 export const DECK_VERSION = 5
 export const DECK_MOVES = Object.freeze(['overview', 'zoom', 'pan', 'push', 'pull', 'hold'])
@@ -173,6 +176,8 @@ export function deckOf(entry, slate, { credits = {} } = {}) {
       ...(step.deep && { deep: true }), ...(step.dim !== undefined && { dim: step.dim }),
       ...(named.length && { credits: named }),
     }
+    const lift = step.lift ? cleanLift(step.lift) : null
+    if (lift) { out.lift = lift; if (step.hold) out.nodeIds = step.hold.map(String) }
     if (step.phoneFocus) out.phone = { box: unionBox(boxes, step.phoneFocus, step.phonePad ?? 24), fill: step.phoneFill ?? 0.94 }
     return out
   })

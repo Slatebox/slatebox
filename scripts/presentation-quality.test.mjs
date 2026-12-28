@@ -34,6 +34,8 @@ import { createAppRegistry } from '../web/app/server/actions/index.mjs'
 import { deckSummary } from '../web/app/server/actions/presentations.mjs'
 import { usSpelling } from '../web/app/imports/api/common/us-spelling.mjs'
 
+// The catalog's decks as told flat, by the composer whose bar this is. Told in 3D (on by default) they are held by library-scenes.test.mjs.
+process.env.SLATEBOX_3D = '0'
 const layoutOf = (slate) => sanitizeLayout(storedSlateLayout(structuredClone(slate))).layout
 const idsOf = (layout) => {
   const all = []
@@ -228,6 +230,20 @@ test('an agent direction that walks the whole diagram is recomposed once and com
   }
 })
 
+test('a suggestion changes the step it is about, also where many steps show the same notes and the deck left some push-ins out', () => {
+  const all = idsOf(warRoom), said = (i) => `Part ${i} of the launch, all on one slate`
+  const group = (i) => ({ layout: 'group', nodeIds: all, narrative: said(i) }), focus = (id) => ({ layout: 'focus', nodeIds: [id] })
+  // the direction has three push-ins after the first part, the deck found room for one
+  const direction = { steps: [{ layout: 'overview', nodeIds: all }, group(1), focus(all[1]), focus(all[2]), focus(all[3]), group(2), group(3)] }
+  const deck = [{ layout: 'title', nodeIds: all }, { layout: 'overview', nodeIds: all }, group(1), focus(all[1]), group(2), group(3), { layout: 'finale', nodeIds: all }]
+  const asked = presentationQuality({ steps: deck, notes: all.length, style: { id: 'neon' } }).coaching.filter((entry) => entry.auto && entry.change.nodeIds)
+  assert.deepEqual(asked.map((entry) => entry.index).sort(), [2, 4, 5])
+  for (const entry of asked) {
+    const now = applyCoaching(direction, entry), changed = now.steps.flatMap((step, k) => (JSON.stringify(step) === JSON.stringify(direction.steps[k]) ? [] : [direction.steps[k].narrative]))
+    assert.deepEqual(changed, [deck[entry.index].narrative], entry.ask)
+  }
+})
+
 test('a deck that meets the bar is not recomposed', () => {
   const record = pushInDeckRecord({ layout: warRoom, name: 'Launch day', recompose: true })
   assert.equal(record.quality.ok, true)
@@ -260,7 +276,7 @@ test('the word budget counts every word a step shows', () => {
   const result = presentationQuality({ steps: [{ layout: 'title', nodeIds: ['1'] }, { layout: 'hero', nodeIds: ['2'], narrative: long }, { layout: 'finale', nodeIds: ['1', '2'] }], style: 'voyage' })
   assert.deepEqual(failing(result), ['word-budget'])
   const trim = result.coaching.find((c) => c.change.kind === 'trim')
-  assert.equal(trim.ask, `Cut step 2 to ${QUALITY_BAR.wordBudget} words (it has ${QUALITY_BAR.wordBudget + 5})?`)
+  assert.equal(trim.ask, `Cut step 1 to ${QUALITY_BAR.wordBudget} words (it has ${QUALITY_BAR.wordBudget + 5})?`)
   const direction = { steps: [{ layout: 'hero', nodeIds: ['2'], caption: long }] }
   const kept = applyCoaching(direction, trim)
   assert.ok(stepWords(kept.steps[0]) <= QUALITY_BAR.wordBudget)
@@ -670,4 +686,12 @@ test('no repeated frames: no two steps in a row of any built-in deck show the sa
   assert.equal(repeatsStep(one, { ...one }, PHONE), true)
   assert.equal(repeatsStep(one, { ...one, lit: ['a', 'b'], move: 'hold' }, PHONE), false)
   assert.equal(repeatsStep(one, { ...one, box: { x: 10, y: 0, width: 100, height: 100 } }, { w: 1440, h: 900 }), false)
+})
+
+test('a board without a name opens with no words: none are made up for it', () => {
+  const { scenes, layout } = firstRun(), { viewpoints } = buildFallbackPresentation(layout, '', { scenes })
+  const opening = (steps, name) => workshopDeck(steps, layout, { name, scenes }).viewpoints[0]
+  assert.deepEqual([opening(viewpoints, '').title, opening(viewpoints, '').narrative], [true, ''])
+  // (a talk stored before says ": the whole slate" after the name; its title is the name)
+  assert.equal(opening([{ ...viewpoints[0], narrative: 'Spring launch: the whole slate' }, ...viewpoints.slice(1)], '').narrative, 'Spring launch')
 })

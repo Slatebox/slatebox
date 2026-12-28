@@ -417,9 +417,8 @@ el(IconButton, { 'aria-label': 'Speaker notes', sx: { color: '#fff' } }, el(icon
 const page = () => `<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>body{margin:0}.stage{position:relative;width:100vw;height:100vh;background:#123}</style></head><body><div class="stage">${renderToStaticMarkup(bar())}</div></body></html>`
 const measure = (tab) => tab.evaluate(() => Object.fromEntries([...document.querySelectorAll('.sb-presentation-controls .MuiIconButton-root')].map((b) => {
   const r = b.getBoundingClientRect()
-  const before = getComputedStyle(b, '::before')
   const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2 + 20)
-  return [b.getAttribute('aria-label'), { w: r.width, h: r.height, radius: getComputedStyle(b).borderTopLeftRadius, tap: parseFloat(before.width) || 0, below: Boolean(at && (at === b || b.contains(at))) }]
+  return [b.getAttribute('aria-label'), { w: r.width, h: r.height, radius: getComputedStyle(b).borderTopLeftRadius, below: Boolean(at && (at === b || b.contains(at))) }]
 })))
 
 test('laid out: the wand is as round as its neighbor at 1440 and at 390, and takes a 44px tap on a touch phone', { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
@@ -436,10 +435,8 @@ test('laid out: the wand is as round as its neighbor at 1440 and at 390, and tak
       assert.equal(wand.radius, notes.radius, `${width}: as round as the other icons`)
       assert.deepEqual([wand.w, wand.h], [notes.w, notes.h], `${width}: the same size as the other icons`)
       if (touch) {
-        assert.equal(wand.tap, TAP, 'a 44px tap target')
-        assert.ok(wand.below, 'a tap past its 32px face, inside 44px, is its own')
-      } else {
-        assert.equal(wand.tap, 0, 'no tap target off a phone')
+        assert.deepEqual([wand.w, wand.h], [TAP, TAP], 'a finger\'s size')
+        assert.ok(wand.below, 'a tap by its edge is its own')
       }
       await context.close()
     }

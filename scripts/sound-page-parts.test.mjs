@@ -198,7 +198,7 @@ test('where music can\'t be described: no field, an honest line, and everything 
   assert.deepEqual(tab.errors, []); await context.close()
 })
 test('Music & sounds: found by its name in the bar, on a phone too, with the speaker beside it once the slate has sound', { skip, timeout: 90000 }, async () => {
-  for (const [width, says] of [[1440, 'Music & sounds'], [390, 'Music'], [360, ''], [768, '']]) {
+  for (const [width, says] of [[1440, 'Music & sounds'], [390, ''], [360, ''], [768, '']]) {
     const context = await browser.newContext({ viewport: { width, height: 860 } }), tab = await open(context), button = tab.getByRole('button', { name: 'Music & sounds' })
     assert.equal(await button.isVisible(), true); assert.equal((await button.innerText()).trim(), says, String(width)); const box = await button.boundingBox(); assert.ok(box.x >= 0 && box.x + box.width <= width && box.y + box.height <= 860 && box.height >= 32)
     assert.equal(await tab.isVisible('[data-present-sound]'), width >= 600, 'an author on a phone needs no crossed out speaker')
@@ -206,18 +206,33 @@ test('Music & sounds: found by its name in the bar, on a phone too, with the spe
     await button.click(); await tab.getByRole('dialog', { name: 'Music & sounds' }).waitFor(); await tab.waitForSelector('[data-music-bank=all]')
     if (SHOTS) { await tab.waitForTimeout(500); await tab.screenshot({ path: join(SHOTS, `sheet-off-${width}.png`) }) }
     await tab.locator('[data-music-piece=low-tide] label').click(); await heard(tab); await tab.getByRole('button', { name: 'Close' }).click(); await tab.waitForSelector('[data-sound-sheet]', { state: 'detached' })
-    assert.equal(await tab.isVisible('[data-present-sound]'), true, 'and now it is there, to mute'); if (width < 600) assert.equal((await button.innerText()).trim(), '')
+    assert.equal(await tab.isVisible('[data-present-sound]'), true, 'and now it is there, to mute'); assert.equal(await button.isVisible(), width >= 460, 'a phone has no room for both: it stands behind More')
     if (SHOTS) await tab.screenshot({ path: join(SHOTS, `bar-on-${width}.png`) })
+    assert.deepEqual(tab.errors, []); await context.close()
+  }
+})
+test('on a phone the note is as round as the other tools and the bar stays one row, and with the speaker there it opens from More', { skip, timeout: 90000 }, async () => {
+  const bar = (tab) => tab.evaluate(() => { const box = document.querySelector('.sb-presentation-controls').getBoundingClientRect(); return { height: box.height, left: box.left, right: box.right, tools: [...document.querySelectorAll('.sb-presentation-controls .MuiIconButton-root')].filter((el) => el.getClientRects().length).map((el) => { const at = el.getBoundingClientRect(); return { name: el.getAttribute('aria-label'), size: [at.width, at.height], round: getComputedStyle(el).borderTopLeftRadius, spills: [...el.children].some((child) => { const inside = child.getBoundingClientRect(); return inside.width > 0 && (inside.left < at.left || inside.right > at.right) }) } }) } })
+  for (const width of [390, 414, 430]) {
+    const context = await browser.newContext({ viewport: { width, height: 844 } }), tab = await open(context, { query: '?bar&menu' }), off = await bar(tab)
+    assert.ok(off.tools.some(({ name }) => name === 'Music & sounds')); assert.ok(off.height <= 54 && off.left >= 0 && off.right <= width, JSON.stringify(off))
+    for (const { name, size, spills } of off.tools) { assert.deepEqual(size, [44, 44], name); assert.equal(spills, false, `${name} at ${width}: its words run out of its circle`) }
+    await tab.click('[data-present-music]'); await tab.locator('[data-music-piece=low-tide] label').click(); await heard(tab); await tab.keyboard.press('Escape'); await tab.waitForSelector('[data-sound-sheet]', { state: 'detached' })
+    const on = await bar(tab); assert.ok(on.height <= 54 && on.left >= 0 && on.right <= width, `with sound one row too: ${JSON.stringify(on)}`)
+    assert.deepEqual(on.tools.map(({ name }) => name).filter((name) => /ound/.test(name)).length, 1, 'the speaker alone')
+    await tab.locator('[data-present-music-row]').click(); await tab.waitForSelector('[data-sound-sheet] [data-music-piece]'); await tab.waitForTimeout(400)
+    const sheet = await tab.locator('.MuiPopover-paper').boundingBox(); assert.ok(sheet.x >= 8 && sheet.x + sheet.width <= width - 8 && sheet.y >= 8 && sheet.y + sheet.height <= 844, JSON.stringify(sheet))
+    await tab.keyboard.press('Escape'); await tab.waitForSelector('[data-sound-sheet]', { state: 'detached' }); await tab.waitForFunction(() => document.activeElement?.hasAttribute('data-present-more'))
     assert.deepEqual(tab.errors, []); await context.close()
   }
 })
 test('from a menu: the menu goes, the bar\'s own sheet opens, and Escape comes back to the bar', { skip, timeout: 60000 }, async () => {
   for (const width of [1440, 390]) {
-    const context = await browser.newContext({ viewport: { width, height: 860 } }), tab = await open(context, { query: '?menu' })
+    const context = await browser.newContext({ viewport: { width, height: 860 } }), tab = await open(context, { query: width < 460 ? '?menu&bar' : '?menu' })
     await tab.locator('[data-present-music-row]').click(); await tab.waitForSelector('[data-sound-sheet] [data-music-piece]')
     assert.equal(await tab.locator('[data-menu]').count(), 0, 'nothing lies under the sheet'); assert.equal(await tab.getByRole('dialog', { name: 'Music & sounds' }).count(), 1)
     assert.match(await tab.locator('[data-music-bank]').innerText(), /Press a name to use it\./); await tab.locator('[data-music-piece=low-tide] label').click(); await heard(tab); assert.doesNotMatch(await tab.locator('[data-music-bank]').innerText(), /Press a name to use it/)
-    await tab.keyboard.press('Escape'); await tab.waitForSelector('[data-sound-sheet]', { state: 'detached' }); assert.equal(await tab.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Music & sounds')
+    await tab.keyboard.press('Escape'); await tab.waitForSelector('[data-sound-sheet]', { state: 'detached' }); assert.equal(await tab.evaluate(() => document.activeElement.getAttribute('aria-label')), width < 460 ? 'More presenter options' : 'Music & sounds', 'with sound on, a phone has it behind More')
     assert.deepEqual(tab.errors, []); await context.close()
   }
 })

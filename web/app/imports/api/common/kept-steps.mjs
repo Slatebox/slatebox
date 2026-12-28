@@ -114,3 +114,26 @@ export function directionGivenOut(row) {
 
 /** A presentation as anybody but its author gets it: its steps as they play, without what they were made as or a list of what was changed. */
 export const asItPlays = (row) => (changedByHand(row) ? { ...row, viewpointsManuallyChanged: true, ...(row.direction && { direction: directionGivenOut(row) }) } : row)
+
+/**
+ * A row whose steps somebody changed before a step had a name, in the terms of today: what they wrote or timed themselves says so
+ * on its step (`hand`), so a new style keeps it, and a step they took out is out of the art direction too, so none brings it
+ * back. The deck of a style it wears has the steps as they were made too: it gets theirs. → the fields that change ({ viewpoints?, deck?, direction? })
+ */
+export function keptBefore(row) {
+  const points = Array.isArray(row?.viewpoints) ? row.viewpoints : [], written = Array.isArray(row?.viewpointsManuallyChanged?.updated) ? row.viewpointsManuallyChanged.updated : []
+  if (!changedByHand(row) || !points.length) return {}
+  const viewpoints = points.map((step) => {
+    const mine = written.find((one) => same(stepNotes(one), stepNotes(step)) && wordsOf(one) === wordsOf(step))
+    return mine && !step.hand ? { ...step, hand: ['words', ...(mine.duration && mine.duration === step.duration ? ['time'] : [])] } : step
+  })
+  const own = row.deck?.steps?.length ? ownSteps(row, row.deck.steps) : null, marked = viewpoints.filter((step) => step && typeof step === 'object')
+  const deck = own && { deck: { ...row.deck, steps: own.map((step, at) => (own.length === marked.length && marked[at].hand ? { ...step, hand: marked[at].hand } : step)) } }
+  const steps = row.direction?.steps
+  if (!Array.isArray(steps)) return { viewpoints, ...deck }
+  const bare = directionGivenOut(row).steps, shown = points.filter((step) => step && typeof step === 'object')
+  // (one that says and shows nothing of what is kept; one without a word, as in a style the slate wears, by its notes)
+  const out = (ids) => [row.viewpointsManuallyChanged.deleted ?? []].flat().some((step) => same(stepNotes(step), ids)) && !shown.some((step) => same(stepNotes(step), ids))
+  const left = steps.filter((made, at) => { const ids = stepNotes(made), says = LINES.map((line) => trimmed(made[line])).filter(Boolean); return says.length ? bare[at].caption !== '' || shown.some((step) => same(stepNotes(step), ids) || (stepNotes(step).some((id) => ids.includes(id)) && (step.layout === made.layout || says.includes(wordsOf(step))))) : !out(ids) })
+  return { viewpoints, ...deck, ...(left.length && left.length < steps.length && { direction: { ...row.direction, steps: left } }) }
+}

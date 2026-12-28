@@ -5,9 +5,11 @@
 // variable, which this jsdom does not resolve, on a dark disc of its own). A styled talk's bar is a dark glass, deeper
 // over a light slate, so its white words and arrows can be read there too.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { createRequire, registerHooks } from 'node:module'
 import { pathToFileURL } from 'node:url'
+import { gunzipSync } from 'node:zlib'
 import './meteor-stubs.mjs'
 import { React } from './jsx-render.mjs'
 import { none } from './dom-assert.mjs'
@@ -19,7 +21,7 @@ const muiStyles = pathToFileURL(appRequire.resolve('@mui/material/styles')).href
 registerHooks({
   resolve: (spec, context, next) => (spec.endsWith('/liveDeckStack.mjs') ? { url: 'stand-in:deck', shortCircuit: true, format: 'module' }
     : spec === '@mui/material/styles' ? { url: muiStyles, shortCircuit: true, format: 'commonjs' } : next(spec, context)),
-  load: (url, context, next) => (url === 'stand-in:deck' ? { format: 'module', shortCircuit: true, source: 'export const mountPresentation = async ({ deck }) => { globalThis.playedDeck = deck; return { setInset() {}, goTo: async () => {}, destroy() {}, resize() {} } }' } : next(url, context)),
+  load: (url, context, next) => (url === 'stand-in:deck' ? { format: 'module', shortCircuit: true, source: 'export const mountPresentation = async ({ deck }) => { globalThis.playedDeck = deck; return { setInset() {}, setWords() {}, goTo: async () => {}, destroy() {}, resize() {} } }' } : next(url, context)),
 })
 
 const { JSDOM } = appRequire('jsdom')
@@ -215,4 +217,33 @@ test('steps somebody made by hand, a step in 3D, and a slate with more on it tha
       assert.equal(globalThis.playedDeck.steps.length, row.viewpoints.length, why)
     } finally { await got.close() }
   }
+})
+
+test('a step that is back in 2D is no step in 3D: the design plays as the page it is', async () => {
+  const flat = design(FLYER)
+  flat.viewpoints = flat.viewpoints.map((step, k) => (k === 1 ? { ...step, lift: { off: true, chosen: '2d', tilt: 40 } } : step))
+  const got = await open(flat, 1440)
+  try {
+    await settled()
+    assert.equal(globalThis.playedDeck.pages, true)
+    assert.equal(globalThis.playedDeck.steps.length, 1)
+  } finally { await got.close() }
+})
+
+// ---- the words of its steps (server/methods/published-deck.mjs) ----
+const BEFORE = JSON.parse(gunzipSync(readFileSync(new URL('./fixtures/published-rows/2.78.0.json.gz', import.meta.url))))
+const linesOf = async (row, at) => {
+  const got = await open({ ...row, showNarrative: row.showNarrative ?? true }, at), lines = []
+  try {
+    await settled()
+    for (let k = 0; k < 4; k += 1) { lines.push([...got.host.querySelectorAll('.sb-presentation-narrative')].map((el) => el.textContent).join('|')); if (got.host.querySelector('[aria-label="Next"]')) await got.next() }
+    return lines.filter(Boolean)
+  } finally { await got.close() }
+}
+for (const at of [1440, 390]) test(`one published before its steps' words were shown shows its visitors none, in a style and without, at ${at}; published since, it does`, async () => {
+  for (const [name, { row }] of Object.entries(BEFORE)) assert.deepEqual(await linesOf(row, at), [], name)
+  const { row } = BEFORE['planned by the agent']
+  assert.ok((await linesOf({ ...row, stepWords: true }, at)).some((line) => /What the agent says at 1/.test(line)))
+  assert.deepEqual(await linesOf({ ...row, stepWords: true, showNarrative: false }, at), [], 'its owner turned them off')
+  assert.deepEqual(await linesOf({ ...BEFORE['in stage'].row, stepWords: true }, at), [], 'a style has them on the slate')
 })

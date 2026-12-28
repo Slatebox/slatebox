@@ -123,26 +123,20 @@ export function pathBox(d) {
   return { x: x0, y: y0, width: Math.max(1e-6, x1 - x0), height: Math.max(1e-6, y1 - y0) }
 }
 
-/** The notes a deck's first step shows (its framed notes and the ones it lights), as stored on the slate. */
-function firstStepNodes(content) {
-  const deck = content?.deck || {}
-  const step = deck.deck?.steps?.[0] || deck.viewpoints?.[0] || null
+/** The notes a step shows (its framed notes and the ones it lights), as stored on the slate; of a step that names none, the slate's first. */
+function stepNodes(content, step) {
   const ids = new Set([...(step?.nodeIds || []), ...(Array.isArray(step?.lit) ? step.lit : [])].map(String))
   const nodes = content?.slate?.nodes || []
   return ids.size ? nodes.filter((node) => ids.has(String(node?.options?.id))) : nodes.slice(0, 12)
 }
 
-/**
- * What the picture says and shows: → { title, kicker, line, background, accent, shapes: [{ d, box, fill, opacity }] }
- * from a published presentation and its content. shapes: the first step's drawn shapes (custom outlines and filled
- * cards) in their own places, for the drawn cover.
- */
-export function presentationCard(item, content) {
-  const steps = content?.deck?.deck?.steps?.length || content?.deck?.viewpoints?.length || item?.preview?.steps || 0
-  const options = content?.slate?.options || {}
-  const background = hex(options.containerStyle?.backgroundColor, '#14161c')
+/** Whether a color is seen at a glance on a background. */
+const standsOut = (fill, opacity, background) => Math.abs(lightness(fill) - lightness(background)) * opacity >= 0.2
+
+/** What a step draws on the cover: its custom outlines and filled cards, in their own places. */
+function drawnShapes(nodes, background) {
   const shapes = []
-  for (const node of firstStepNodes(content)) {
+  for (const node of nodes) {
     const o = node?.options || {}
     const box = { ...notePos(o), width: Number(o.width), height: Number(o.height) }
     if (![box.x, box.y, box.width, box.height].every(Number.isFinite) || box.width <= 0 || box.height <= 0) continue
@@ -152,6 +146,27 @@ export function presentationCard(item, content) {
     const path = stickyOutlineOf(o, box.width, box.height) ?? (typeof o.vectorPath === 'string' && o.vectorPath.length <= LONGEST_OUTLINE && !PLAIN_SHAPES.has(o.vectorPath.toLowerCase()) ? o.vectorPath : null)
     shapes.push({ d: path && pathBox(path) ? path : null, round: /rounded/i.test(String(o.shapeHint || o.shape || '')), ellipse: /ellipse|circle/i.test(String(o.shapeHint || o.shape || '')), box, fill, opacity })
     if (shapes.length >= 24) break
+  }
+  return shapes
+}
+
+/**
+ * What the picture says and shows: → { title, kicker, line, background, accent, shapes: [{ d, box, fill, opacity }] }
+ * from a published presentation and its content. shapes: the drawn shapes of the first step that has any (custom outlines
+ * and filled cards) in their own places, for the drawn cover.
+ */
+export function presentationCard(item, content) {
+  const steps = content?.deck?.deck?.steps?.length || content?.deck?.viewpoints?.length || item?.preview?.steps || 0
+  const options = content?.slate?.options || {}
+  const background = hex(options.containerStyle?.backgroundColor, '#14161c')
+  // (one that opens on words alone, as those told in 3D do, or on a drawing hardly darker or lighter than its background
+  // shows the first step whose drawing stands out; where none does, the first with something drawn)
+  const all = content?.deck?.deck?.steps?.length ? content.deck.deck.steps : content?.deck?.viewpoints || []
+  let shapes = []
+  for (const step of all.length ? all : [null]) {
+    const drawn = drawnShapes(stepNodes(content, step), background)
+    if (!shapes.length) shapes = drawn
+    if (drawn.some(({ fill, opacity }) => standsOut(fill, opacity, background))) { shapes = drawn; break }
   }
   const accent = shapes.map((s) => s.fill).find((fill) => Math.abs(lightness(fill) - lightness(background)) > 0.3) || '#ffd166'
   const author = item?.origin === 'builtin' ? 'Slatebox' : firstLetters(item?.authorName, 60) || 'a Slatebox user'
@@ -215,7 +230,7 @@ function shapeSvg(shape, map) {
   return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" rx="${r.toFixed(1)}" fill="${shape.fill}"${op}/>`
 }
 
-/** The drawn cover as an SVG document (1200 by 630): the deck's background, its first step's shapes, the title band. */
+/** The drawn cover as an SVG document (1200 by 630): the deck's background, the shapes of its first step that has any, the title band. */
 export function presentationOgSvg(card, { faces = {} } = {}) {
   const { width: W, height: H } = PRESENTATION_OG
   let art = ''

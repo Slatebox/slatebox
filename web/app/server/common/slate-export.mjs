@@ -6,7 +6,8 @@
 // footer and no mark of ours on any of them.
 import { waitingWords } from '../../imports/api/common/waiting-words.mjs'
 import { renderSvgToPng, SvgRenderError, wordy } from './render-svg.mjs'
-import { picturesToPdf } from '../../imports/api/common/export-pdf.mjs'
+import { wordsOnPage } from '../../imports/api/common/export-words.mjs'
+import { picturesAlone, picturesToPdf, speaks } from '../../imports/api/common/export-pdf.mjs'
 import { PPTX_MIME } from '../../imports/api/common/export-pptx.mjs'
 import { pptxInWorker, PptxWorkerError, PPTX_TIMEOUT_MS } from './pptx-worker.mjs'
 import { boxesMeet, exportFileName, PNG_SCALES, slatePages, SMALLER_TILES_NOTE } from '../../imports/api/common/export-layout.mjs'
@@ -279,11 +280,11 @@ const numbersOf = (pages, which) => pages.flatMap((page, i) => (which(page) ? [i
  * numbers of the pages that have their picture alone, partly: of those that hold some of their words }.
  */
 async function wordedPdf(worded, pictures, about) {
-  if (worded.some(({ words, links }) => words?.length || links?.length)) {
+  if (worded.some(speaks)) {
     try { return { bytes: sized(await picturesToPdf(worded, { ...about, pause: turns() })), without: numbersOf(worded, ({ words }) => !words), partly: numbersOf(worded, ({ words, partly }) => words && partly) } } catch { /* without them, then */ }
   }
   const every = worded.every(({ words, partly }) => words && !words.length && !partly) // (nothing on them to read)
-  return { bytes: sized(await picturesToPdf(pictures, about)), without: every ? [] : numbersOf(pictures, () => true), partly: [] }
+  return { bytes: sized(await picturesToPdf(picturesAlone(pictures), about)), without: every ? [] : numbersOf(pictures, () => true), partly: [] }
 }
 
 /** The pages without their words, or some of them, said (pictureLine); nothing on a slate that has none. */
@@ -393,12 +394,19 @@ export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layo
   }
 }
 
+// The panel a step's words stand on over its page (export-words.mjs), as a picture of one note: drawn as any note's words are.
+const wordsPicture = ({ lines, size, leading, width, height }) => ({
+  name: 'Words', background: '#ffffff', lines: [], frame: { x: 0, y: 0, width, height },
+  nodes: [{ id: 'words', x: 0, y: 0, w: width, h: height, shape: 'rectangle', fill: '#ffffff', strokeWidth: 0, text: lines.join('\n'), fontSize: size, lineHeight: leading, color: '#1f2328', fontFamily: 'Roboto', weight: 500, alignX: 'middle', alignY: 'middle' }],
+})
+
 /**
  * A presentation's PDF or PowerPoint file: one 16:9 page (a slide) per step, each the frame the
  * presenter's camera comes to rest on. steps: [{ box, fill, camera?, deep?, hide, kicker?, caption?,
  * speakerNotes?, captionAsText? }] (deckSummary's, with the step's camera). pptx: each slide's notes page holds the
  * step's speakerNotes, and captionAsText puts its kicker and caption on the slide as real text (a
- * deck that wears no style: its pictures do not show them); a step may say so for itself. buildPptx: the PowerPoint builder (a worker
+ * deck that wears no style: its pictures do not show them); a step may say so for itself. pdf: a step's `over`, the words a
+ * person reads over the stage, stands over its page. buildPptx: the PowerPoint builder (a worker
  * thread, pptx-worker.mjs; a test may pass its own).
  * → { bytes, mimeType, fileName, pages, width, height, warnings }
  */
@@ -412,11 +420,12 @@ export async function exportDeckFile(picture, steps, { format = 'pdf', captionAs
     const words = []
     for (const step of steps) {
       // The frame the presenter's camera comes to rest on (presentationCamera.mjs), not a crop of our own.
-      const page = slidePage({ box: step.box, camera: step.camera || { fill: step.fill }, deep: step.deep }, bounds)
+      const over = format === 'pdf' ? wordsOnPage(step.over) : null
+      const page = slidePage({ box: step.box, camera: step.camera || { fill: step.fill }, deep: step.deep }, bounds, { over: over?.over })
       if (!page) continue
       pages.push(page)
       hides.push(new Set(step.hide || []))
-      words.push({ kicker: step.kicker || '', caption: step.caption || '', notes: step.speakerNotes || '', captionAsText: step.captionAsText ?? captionAsText })
+      words.push({ kicker: step.kicker || '', caption: step.caption || '', notes: step.speakerNotes || '', captionAsText: step.captionAsText ?? captionAsText, over })
     }
     if (!pages.length) throw new ExportError(422, 'empty', 'This presentation has no steps to export.')
     const budgeted = withinPixelBudget(pages)
@@ -430,7 +439,9 @@ export async function exportDeckFile(picture, steps, { format = 'pdf', captionAs
       bytes += png.length
       if (bytes > MAX_FILE_BYTES)
         throw new ExportError(413, 'too_large', `That presentation is larger than 12 MB as a ${format === 'pptx' ? 'PowerPoint file' : 'PDF'}.`, { bytes, maxBytes: MAX_FILE_BYTES, pages: pages.length, drawn: i + 1 })
-      pictures.push({ size: page.size, place: page.place, png, ...words[i] })
+      const { over, ...said } = words[i], panel = over && wordsPicture(over)
+      if (panel) said.panel = { place: over.place, says: over.says, png: (await drawPicture(lighterWhenSlow(panel, { smaller: true }), panel.frame, 1.5, { smallScale: 1, render, deadline, now, pause, jpeg: PAGE_JPEG_QUALITY })).png }
+      pictures.push({ size: page.size, place: page.place, png, ...said })
     }
     const title = name || 'Presentation'
     // A PowerPoint file is built in a worker thread (pptx-worker.mjs), inside what is left of the budget.

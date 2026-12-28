@@ -19,6 +19,7 @@ import { playedDeckOf } from './presentations.mjs'
 import { stepFields } from '../../imports/api/common/presentation-lift.mjs'
 import { hasOwnLook, smallSlate } from '../../imports/ui/components/presentations/smallTalk.mjs'
 import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
+import { openingOf, playsLive } from '../../imports/ui/components/presentations/presentationSteps.mjs'
 
 // The core's refusals, as the API says them.
 const REFUSALS = {
@@ -84,7 +85,7 @@ export const presentationsLiveStart = defineAction({
   input: { type: 'object', properties: { shareId: shareIdInput }, required: ['shareId'], additionalProperties: false },
   output: {
     type: 'object',
-    properties: { ...session, controlKey: { type: 'string' }, steps: { type: 'integer', description: 'How many steps the presentation has.' } },
+    properties: { ...session, controlKey: { type: 'string' }, steps: { type: 'integer', description: 'How many steps the presentation has.' }, opening: { type: 'integer', minimum: -1, description: 'The step people see counted as 0: 0, or -1 where that is the whole slate. Say "step 1" for the one after it.' } },
     required: ['sessionId', 'controlKey', 'step', 'revision', 'expiresAt', 'steps'],
   },
   load: loadSlate(true),
@@ -93,7 +94,7 @@ export const presentationsLiveStart = defineAction({
   async handler(principal, input, ctx) {
     const deck = liveDeckFrom(await playedDeckOf(ctx.deps, input.shareId, principal, ctx.resource), ctx.resource)
     const started = await command(ctx, principal, input.shareId, 'start', { deck })
-    return { ...started, steps: deck.viewpoints.length }
+    return { ...started, steps: deck.viewpoints.length, opening: openingOf(deck.viewpoints, { live: playsLive(deck) }) }
   },
 })
 
@@ -142,7 +143,7 @@ export const presentationsLiveGet = defineAction({
   input: { type: 'object', properties: { shareId: shareIdInput }, required: ['shareId'], additionalProperties: false },
   output: {
     type: 'object',
-    properties: { live: { type: ['object', 'null'], properties: { ...session, name: { type: 'string' }, steps: { type: 'integer' } } } },
+    properties: { live: { type: ['object', 'null'], properties: { ...session, name: { type: 'string' }, steps: { type: 'integer' }, opening: { type: 'integer' } } } },
     required: ['live'],
   },
   load: loadSlate(false),
@@ -155,7 +156,7 @@ export const presentationsLiveGet = defineAction({
     const { deck: given, ...rest } = live
     // (its name may give away a note a board hides now: hidden-decks.mjs)
     const [deck] = access.canEdit ? [given] : decksWithoutHidden([given], deps.checkCopies ? await deps.checkCopies.start(access.slateBase) : access.slateBase)
-    return { live: { ...rest, name: deck.name || '', steps: deck.viewpoints.length } }
+    return { live: { ...rest, name: deck.name || '', steps: deck.viewpoints.length, opening: openingOf(deck.viewpoints, { live: playsLive(deck) }) } }
   },
 })
 

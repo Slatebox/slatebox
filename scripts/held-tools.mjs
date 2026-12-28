@@ -44,6 +44,7 @@ export const HELD_TOOLS = Object.freeze([
   'get_presentation_sound', // presentations.getSound, since 2026-12-23 (only where presentation sound is on)
   'set_presentation_sound', // presentations.setSound, the same
   'copy_notes', // slates.takeNotes, since 2026-12-28
+  'get_library_sound', // presentations.library.getSound, since 2026-12-27 (the same)
   'list_team_invitations', // teamInvitations.list, since 2026-12-28
   'resend_team_invitation', // teamInvitations.resend, since 2026-12-28
   'take_back_team_invitation', // teamInvitations.takeBack, since 2026-12-28

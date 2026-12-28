@@ -10639,7 +10639,7 @@ declare namespace slatebox.presentations.coach {
       /** What would make the deck more striking, each a yes-or-no question (Ask Slatebox shows them with Keep and Discard). */
       coaching?: Array<{
         id: string;
-        /** The step it is about, counted from 1 (0: the whole deck). */
+        /** The step it is about, counted from 1 (0: the whole deck). In ask, steps are counted as the presenter's bar does: one less, and the first is "the opening". */
         step?: number;
         ask: string;
         item?: string;
@@ -10726,7 +10726,7 @@ declare namespace slatebox.presentations {
       /** What would make the deck more striking, each a yes-or-no question (Ask Slatebox shows them with Keep and Discard). */
       coaching?: Array<{
         id: string;
-        /** The step it is about, counted from 1 (0: the whole deck). */
+        /** The step it is about, counted from 1 (0: the whole deck). In ask, steps are counted as the presenter's bar does: one less, and the first is "the opening". */
         step?: number;
         ask: string;
         item?: string;
@@ -10815,7 +10815,7 @@ declare namespace slatebox.presentations {
       /** What would make the deck more striking, each a yes-or-no question (Ask Slatebox shows them with Keep and Discard). */
       coaching?: Array<{
         id: string;
-        /** The step it is about, counted from 1 (0: the whole deck). */
+        /** The step it is about, counted from 1 (0: the whole deck). In ask, steps are counted as the presenter's bar does: one less, and the first is "the opening". */
         step?: number;
         ask: string;
         item?: string;
@@ -10918,6 +10918,66 @@ declare namespace slatebox.presentations {
   }>;
 }
 
+declare namespace slatebox.presentations.library {
+  /** What a library item plays. What is heard when one of Slatebox's own items plays in the library. A copy (library.fork) begins with the same, and the copy's owner changes it there. One that somebody else published has none here (on: false). @scope slates:read */
+  function getSound(input: {
+    /** The item: its id or its slug (library.list items[].id or .slug). (1–120 characters) */
+    itemId: string;
+  }): Promise<{
+    on: boolean;
+    /** own: Slatebox's own. bank: a piece from Slatebox's bank. made: a piece made for this slate. none. */
+    music?: "own" | "made" | "bank" | "none";
+    /** Which piece from the bank plays, when one was picked. */
+    piece?: string;
+    /** What that piece is called. */
+    name?: string;
+    /** How it sounds, in one line. */
+    about?: string;
+    /** What the piece was made with, when it is not Slatebox's own. Say so wherever the music is shared. */
+    by?: string;
+    /** How loud the music is, from -3 (very quiet) to 2 (much louder). 0 is as it was made. */
+    level?: number;
+    /** The transition sounds: a set, and small changes to it. soft 1 or 2 is softer and -1 louder; dark 1 or 2 darker and -1 brighter; short 1 or 2 shorter and -1 longer. */
+    effects?: {
+      set: "slatebox" | "air" | "paper" | "wood" | "glass" | "tape" | "water" | "piano" | "synth" | "none";
+      /** (-1 to 2) */
+      soft?: number;
+      /** (-1 to 2) */
+      dark?: number;
+      /** (-1 to 2) */
+      short?: number;
+    };
+    made?: {
+      id?: string;
+      name?: string;
+      wish?: string;
+      [key: string]: unknown;
+    } | null;
+    /** What plays, in one sentence. */
+    words?: string;
+    /** Music is being made for this slate now. */
+    making?: boolean;
+    /** Whether music can be made from a description here. */
+    canDescribe?: boolean;
+    /** Why it can not, in one sentence. */
+    why?: string;
+    /** What was left out of the description, in one sentence. */
+    say?: string;
+    /** For the player: the measured piece. */
+    track?: {
+      id?: string;
+      bpm?: number;
+      pieces?: number;
+      frames?: number;
+      loud?: number;
+      seconds?: number;
+      parts?: Array<Record<string, unknown>>;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }>;
+}
+
 declare namespace slatebox.presentations.live {
   /** End a live presentation. End your live presentation: everyone following it goes back to the slate. Send the revision the last start or move answered (409 stale_session otherwise). @scope slates:write */
   function end(input: {
@@ -10952,6 +11012,7 @@ declare namespace slatebox.presentations.live {
       expiresAt?: number;
       name?: string;
       steps?: number;
+      opening?: number;
       [key: string]: unknown;
     } | null;
     [key: string]: unknown;
@@ -11001,6 +11062,8 @@ declare namespace slatebox.presentations.live {
     controlKey: string;
     /** How many steps the presentation has. */
     steps: number;
+    /** The step people see counted as 0: 0, or -1 where that is the whole slate. Say "step 1" for the one after it. (at least -1) */
+    opening?: number;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }
@@ -11033,13 +11096,81 @@ declare namespace slatebox.presentations.notes {
 }
 
 declare namespace slatebox.presentations {
-  /** Present in 3D. Show steps of your latest presentation of a slate in 3D (lift the boxes off the slide: three-dimensional, with a cinematic camera), or flat again. want "on" chooses the steps where depth says something (or, with step, puts that one in 3D); the camera goes from the flat slate into 3D and back, and the presentation opens and ends flat. "off" plays it flat (all of it, or one step), "calm" fades into 3D and does not travel, "look" changes its light. Mostly words, or a board? Then it stays flat, and words says why. Slides downloaded from the server stay flat pictures. Create a presentation first (presentations.create), or say "present it in 3D" in its brief. @scope slates:write @idempotent */
+  /** Present in 3D. Show steps of your latest presentation of a slate in 3D (lift the boxes off the slide: three-dimensional, with a cinematic camera), or flat again. want "on" chooses the steps where depth says something (or, with step, puts that one in 3D); the camera goes from the flat slate into 3D and back, and the presentation opens and ends flat. "off" plays it flat (all of it, or one step), "calm" fades into 3D and does not travel, "look" changes its light. "scene" sets how a step is seen (set, unset, by): its angle, its light, what is behind it and how the presentation gets there; the presentation glides from one scene into the next. "copy" puts a step's scene on others, "add" shows a step once more after itself, to be seen another way, "auto" forgets what was set by hand. Mostly words, or a board? Then it stays flat, and words says why. Slides downloaded from the server stay flat pictures. Create a presentation first (presentations.create), or say "present it in 3D" in its brief. @scope slates:write @idempotent */
   function setLift(input: {
     /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
     shareId: string;
-    want: "on" | "off" | "calm" | "look";
+    want: "on" | "off" | "calm" | "look" | "scene" | "copy" | "add" | "auto" | "undo";
+    /** For want "undo": the back an earlier call answered. Only what nobody changed since goes back; a scene added and worked on since stays, and words says so. (at most 80 items) */
+    back?: Array<Record<string, unknown>>;
     /** One step only (0 is the first, as presentations.get numbers them). Left out: the whole presentation. (0 to 199) */
     step?: number;
+    /** For want "scene": how the step is seen. What is left out stays as it is. */
+    set?: {
+      /** Round the slate: 0 from the front, negative from the left, positive from the right, 180 from behind. (-180 to 180) */
+      turn?: number;
+      /** How far the camera leans: 0 from straight above, 88 nearly level. (0 to 88) */
+      tilt?: number;
+      /** 1 is the size that fits. (0.5 to 2.5) */
+      near?: number;
+      /** Moved to the right, in halves of the picture. (-1 to 1) */
+      x?: number;
+      /** Moved up. (-1 to 1) */
+      y?: number;
+      /** How strong the perspective is. (0 to 1) */
+      lens?: number;
+      /** Layers apart. (0 to 1) */
+      spread?: number;
+      look?: "day" | "dusk" | "night" | "paper" | "drafting";
+      light?: {
+        /** Where it comes from: 0 the slate's right, 90 its top, 180 its left, 270 its bottom. (0 to 359) */
+        from?: number;
+        /** How high it stands; low makes long shadows. (25 to 86) */
+        high?: number;
+        /** 1 is the look's own. (0 to 2) */
+        strength?: number;
+        /** Cool to warm. (-1 to 1) */
+        warmth?: number;
+      };
+      /** What is behind the notes: one of these. */
+      space?: {
+        name?: "stars" | "paper" | "drafting";
+        color?: string;
+        gradient?: {
+          type?: "linear" | "radial";
+          /** (2–3 items) */
+          colors: string[];
+          /** (0 to 360) */
+          angle?: number;
+        };
+      };
+      /** How the presentation gets to this step: cut, or a glide of ms milliseconds. */
+      glide?: {
+        cut?: boolean;
+        /** (300 to 6000) */
+        ms?: number;
+        feel?: "smooth" | "soft" | "swoop";
+      };
+    };
+    /** For want "scene": what goes back to Slatebox's own choice. (at most 20 items) */
+    unset?: Array<"turn" | "tilt" | "near" | "x" | "y" | "lens" | "spread" | "look" | "light" | "space" | "glide">;
+    /** For want "copy": the steps that get the scene. Left out: every step in 3D. (at most 40 items) */
+    to?: number[];
+    /** For want "copy": only this part of the scene. */
+    only?: "angle" | "light" | "space";
+    /** For want "scene": so much more than now. turn and tilt in degrees, near times, x and y added. */
+    by?: {
+      /** (-180 to 180) */
+      turn?: number;
+      /** (-90 to 90) */
+      tilt?: number;
+      /** (0.2 to 5) */
+      near?: number;
+      /** (-2 to 2) */
+      x?: number;
+      /** (-2 to 2) */
+      y?: number;
+    };
     /** What the step does in 3D: rise (its notes gain height), follow (light runs along its links), layers (its frames come apart), hold (a part floats up). Left out: chosen from the step. */
     move?: "rise" | "follow" | "layers" | "hold";
     /** The light, for want "look". */
@@ -11050,9 +11181,11 @@ declare namespace slatebox.presentations {
     /** The steps in 3D now (0 is the first). */
     in3d: number[];
     changed: boolean;
-    /** What was done, or why it stays flat, in one sentence (it counts steps from 1). */
+    /** What was done, or why it stays flat, in one sentence. Steps are counted there as in in3d; 0 is "the opening". */
     words: string;
     link?: string;
+    /** What takes this change back: send it with want "undo". */
+    back?: Array<Record<string, unknown>>;
     [key: string]: unknown;
   }) & { mode: "save" }>;
 }
@@ -11204,7 +11337,7 @@ declare namespace slatebox.presentations {
       /** What would make the deck more striking, each a yes-or-no question (Ask Slatebox shows them with Keep and Discard). */
       coaching?: Array<{
         id: string;
-        /** The step it is about, counted from 1 (0: the whole deck). */
+        /** The step it is about, counted from 1 (0: the whole deck). In ask, steps are counted as the presenter's bar does: one less, and the first is "the opening". */
         step?: number;
         ask: string;
         item?: string;

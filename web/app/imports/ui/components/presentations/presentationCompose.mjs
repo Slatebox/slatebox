@@ -12,13 +12,13 @@ import { artImage } from './presentationArt.mjs'
 import { blend } from './presentationBackground.mjs'
 import { contrastRatio } from './presentationDim.mjs'
 import { DEFAULT_STYLE, STYLES, STYLE_IDS, cleanStyleRef, resolveStyle, textOn } from './presentationStyles.mjs'
-import { groupNotes } from './presentationPlan.mjs'
+import { HEADING_LETTERS, groupNotes, headingOf } from './presentationPlan.mjs'
 import { isEarlierBar, pollPart, roomDrawingKey } from '../../../api/common/rooms/layout.mjs'
 import { rotatedBounds } from './presentationFraming.mjs'
 import { HIDDEN_LINES, carried, heldBlank, isHiddenLine, marksOf } from '../../../api/common/hidden-lines.mjs'
-import { phraseOf, voiceCaption, voiceKicker } from './presentationVoice.mjs'
 import { autoFixDirection, betterQuality, presentationQuality, qualityFeedback, stampQuality } from '../../../api/common/presentation-quality.mjs'
-import { liftField } from '../../../api/common/presentation-lift.mjs'
+import { liftField, oneSceneEach } from '../../../api/common/presentation-lift.mjs'
+import { haveIds, withIds } from '../../../api/common/step-ids.mjs'
 
 export const DECK_VERSION = 4
 export const LAYOUTS = ['title', 'overview', 'dive', 'hero', 'treeBuild', 'trace', 'sweep', 'group', 'bigNumber', 'quote', 'split', 'compare', 'focus', 'cover', 'finale']
@@ -34,6 +34,8 @@ const MAX_FOCUS_STEPS = 10
 const FOCUS_FILL = 0.55
 const FOCUS_MAX_FILL = 0.75
 const FOCUS_PHONE_FILL = 0.94
+/** The same for a close look at a detail, turned as far as a style turns: its sticker and its print whole on a phone. */
+const DEEP_PHONE_FILL = 0.8
 /** The smallest words a push-in frames, in CSS px on a 1440 x 900 screen (the bar is 22) and on a 390 x 844 phone (16). */
 const FOCUS_TEXT_PX = 25
 const FOCUS_PHONE_PX = 17
@@ -46,7 +48,9 @@ export const CAPTION_WORDS = 12
 /** The most decoration notes (stars, rings, grid lines) a deck adds. */
 export const MAX_DECOR = 40
 const DEFAULT_CTA = 'Open the slate'
-const HONEST_CLOSE = 'Every word you saw is a note you can move.'
+export { headingOf }
+const plainWords = (text) => String(text ?? '').toLowerCase().match(/[\p{L}\p{N}]+/gu)?.join(' ') ?? ''
+const sameWords = (a, b) => plainWords(a) === plainWords(b)
 
 // ─── words ──────────────────────────────────────────────────────────────────
 
@@ -285,48 +289,33 @@ export function numberOnSlate(number, layout, graph = slateGraph(layout)) {
   if ([graph.list.length, slateGroups(layout, graph).length].includes(Number(digits))) return true
   return (texts.match(/\d[\d,.]*/g) || []).some((found) => digitsOf(found) === digits)
 }
-/** The first number a group's notes state (or "0" for "free"). */
+/** The first number a group's notes state. */
 function numberIn(ids, graph) {
   for (const id of ids) {
     const text = graph.notes.get(id)?.text || ''
     const found = text.match(/[$£€]?\d[\d,.]*\s?%?/)
     if (found) return found[0].trim()
-    if (/\bfree\b/i.test(text)) return '$0'
   }
   return null
 }
 
 // ─── the direction ──────────────────────────────────────────────────────────
 
-// Words a step's caption is written from: the step's head note, a note under it, the second
-// group (a pair), the slate's root, how many groups and notes the slate has.
-function stepContext(ids, graph, groups, { number = null, i = 0 } = {}) {
-  const set = new Set(ids)
-  const parts = groups.filter((group) => group.ids.some((id) => set.has(id)))
-  const lead = ids.find((id) => graph.root && graph.notes.get(id)?.parent === graph.root) || parts[0]?.lead || ids[0]
-  const kids = ids.filter((id) => id !== lead && !parts.some((part) => part.lead === id)).map((id) => graph.notes.get(id)?.text).filter(Boolean)
-  const second = parts.find((part) => !part.ids.includes(lead))
-  return {
-    head: phraseOf(graph.notes.get(lead)?.text),
-    kid: phraseOf(kids[0], 6),
-    k: kids.length,
-    next: phraseOf(second?.text),
-    root: phraseOf(graph.root ? graph.notes.get(graph.root)?.text : '', 4) || 'this slate',
-    count: groups.length,
-    notes: graph.list.length,
-    number: number || '',
-    i,
-  }
-}
+// A style dresses words, it never adds any: what a step says is what its notes say, or what a person or an agent wrote.
+/** The note a hero step holds up: one under a branch, else its first. */
+const heroNote = (ids, graph) => graph.notes.get(ids.find((id) => graph.notes.get(id)?.parent && graph.notes.get(id).parent !== graph.root) || ids[0])
+/** A talk's title: the slate's name, else its root's words, else the first note's that make a heading. */
+const titleOf = (name, graph) => headingOf(name) || headingOf(graph.root ? graph.notes.get(graph.root).text : '') || graph.list.map((note) => headingOf(note.text)).find(Boolean) || ''
 
-/**
- * A caption from the slate's words, in the style's voice: never a line that would fit any slate.
- * Falls back through the voice's other ways of saying it, then to the head note's own phrase.
- */
-function captionFor(styleId, layout, ids, graph, groups, texts, { index = 0, number = null } = {}) {
-  const ctx = stepContext(ids, graph, groups, { number, i: index })
-  const text = voiceCaption(styleId, layout, ctx, index, (caption) => repeatsNote(caption, texts))
-  return cleanCaption(text || (ctx.head ? `${ctx.head}, closer.` : ''))
+/** The notes' own words in small print, whole notes only, as many as fit in `n` letters. '' when not even one does. */
+function finePrint(texts, n = 90) {
+  let out = ''
+  for (const text of texts.map(firstLine).filter(Boolean)) {
+    const more = out ? `${out} · ${text}` : text
+    if (more.length > n) break
+    out = more
+  }
+  return out
 }
 
 // Which layouts a step's notes can take: a number must be on them, a pair needs two groups, a
@@ -341,8 +330,10 @@ function canTake(layout, ids, graph, groups) {
   if (layout === 'sweep' || layout === 'compare') return parts.length >= 2
   if (layout === 'trace') return Boolean(graph.root) && !ids.includes(graph.root)
   if (layout === 'treeBuild') return ids.length >= 3
-  if (layout === 'quote') return ids.some((id) => words(graph.notes.get(id)?.text).length >= 4)
+  if (layout === 'quote') return Boolean(quoteFrom(ids, graph))
   if (layout === 'overview') return false
+  // (a bubble holds a heading: a note too long for one is shown itself)
+  if (layout === 'hero') return Boolean(headingOf(heroNote(ids, graph)?.text))
   return true
 }
 
@@ -396,40 +387,38 @@ function pictureFor(ids, graph, style) {
   }
 }
 
-// The slate's honest quote for a step: the longest of its notes of four words or more.
+// The slate's honest quote for a step: the longest of its notes of four words or more, whole (a longer note: its first clause).
 function quoteFrom(ids, graph) {
-  const quoted = ids.map((id) => graph.notes.get(id)?.text).filter((text) => words(text).length >= 4).sort((a, b) => b.length - a.length)[0]
-  return quoted ? short(quoted, 120) : null
+  return ids.map((id) => headingOf(graph.notes.get(id)?.text, 120)).filter((text) => words(text).length >= 4).sort((a, b) => b.length - a.length)[0] || null
 }
 
 /**
  * The layouts of a direction's steps, chosen again for a style: its rhythm from the start, each
  * step the first layout its notes can take, its numbers, quotes, headings and pictures filled from
- * the slate. The steps keep their notes in their order; the words Slatebox wrote (a local
- * direction) are written again in the style's voice; the AI's words stay. → a direction
+ * the slate. The steps keep their notes in their order; in a deck without an agent (a local
+ * direction) only words a person wrote by hand are kept; an agent's words stay. → a direction
  */
 // (a line written anew is no longer the hidden one)
 const fresh = (one, fields) => ({ ...one, [HIDDEN_LINES]: Object.fromEntries(Object.entries(marksOf(one)).filter(([field]) => !fields.includes(field))) })
 export function remixDirection(direction, layout, styleRef, { name = '' } = {}) {
   const graph = slateGraph(layout)
   const groups = slateGroups(layout, graph)
-  const texts = graph.list.map((note) => note.text)
   const styleId = STYLES[styleRef?.id || styleRef] ? (styleRef.id || styleRef) : pickStyle(layout, name)
   const def = STYLES[styleId]
   const source = Array.isArray(direction?.steps) ? direction.steps : []
   const local = direction?.local === true
+  // a caption somebody wrote by hand (presentation-lift.mjs heldLook) is no style's to say anew
+  const wrote = (step) => Array.isArray(step.hand) && step.hand.includes('words')
   let rhythm = 0
   let detailUsed = !def.motion.deep
-  let middle = 0
   const steps = source.map((step, index) => {
     const ids = [...new Set([step?.nodeIds ?? []].flat().map(String))].filter((id) => graph.notes.has(id))
     if (!ids.length) return null
     if (index === 0 && step.layout === 'overview') {
-      return { ...(local ? fresh(step, ['kicker', 'caption']) : step), nodeIds: ids, ...(local ? { kicker: voiceKicker(styleId, 0), caption: captionFor(styleId, 'overview', ids, graph, groups, texts) } : {}) }
+      return { ...(local ? fresh(step, ['kicker', ...(wrote(step) ? [] : ['caption'])]) : step), nodeIds: ids, ...(local ? { kicker: '', ...(!wrote(step) && { caption: '' }) } : {}) }
     }
     // A push-in stays a push-in into its note, with its detail, in every style.
     if (step.layout === 'focus') return { ...step, nodeIds: ids.slice(0, 1) }
-    middle += 1
     // A workshop lane and a step with a nested detail stay dives: every style keeps the deep zoom.
     let layoutId = step.lane || step.detail ? 'dive' : 'group'
     for (let k = 0; layoutId === 'group' && k < def.rhythm.length; k += 1) {
@@ -440,66 +429,62 @@ export function remixDirection(direction, layout, styleRef, { name = '' } = {}) 
         break
       }
     }
-    const out = { ...fresh(step, ['number', 'quote', ...(local && !step.lane ? ['kicker', 'caption'] : []), ...(local && ['trace', 'hero'].includes(layoutId) ? ['headline'] : [])]), nodeIds: ids, layout: layoutId }
+    const out = { ...fresh(step, ['number', 'quote', ...(local && !step.lane ? ['kicker', ...(wrote(step) ? [] : ['caption'])] : []), ...(local && ['trace', 'hero'].includes(layoutId) ? ['headline'] : [])]), nodeIds: ids, layout: layoutId }
     delete out.lane
     delete out.number
     delete out.quote
     delete out.detail
-    const ctx = stepContext(ids, graph, groups)
     if (layoutId === 'bigNumber') {
       out.number = numberIn(ids, graph)
-      out.numberLabel = out.numberLabel || short(graph.notes.get(ids[0])?.text, 48)
+      out.numberLabel = out.numberLabel || headingOf(graph.notes.get(ids.find((id) => numberIn([id], graph)))?.text)
     }
     if (layoutId === 'quote') out.quote = quoteFrom(ids, graph)
     if (layoutId === 'sweep' || layoutId === 'compare') {
       const set = new Set(ids)
       const parts = groups.filter((group) => group.ids.some((id) => set.has(id))).slice(0, 2)
-      out.headlines = out.headlines?.length === 2 ? out.headlines : parts.map((part) => short(part.text, 32))
+      out.headlines = out.headlines?.length === 2 ? out.headlines : parts.map((part) => headingOf(part.text))
       if (layoutId === 'sweep' && !(out.images?.length >= 2)) out.images = parts.map((part, k) => step.images?.[k] || pictureFor(part.ids, graph, def)).filter(Boolean)
     }
     if (['dive', 'split', 'hero'].includes(layoutId) && !out.image) out.image = pictureFor(ids, graph, def) || undefined
-    if (layoutId === 'trace' && local) out.headline = `Back to ${phraseOf(graph.notes.get(graph.root)?.text, 3)}`
-    if (layoutId === 'hero' && local) {
-      const child = graph.notes.get(ids.find((id) => graph.notes.get(id)?.parent && graph.notes.get(id).parent !== graph.root) || ids[0])
-      out.headline = short(child?.text, 40)
-    }
+    if (layoutId === 'trace' && local) out.headline = headingOf(graph.notes.get(graph.root)?.text)
+    if (layoutId === 'hero' && local) out.headline = headingOf(heroNote(ids, graph)?.text)
     if (step.detail) {
-      out.detail = local ? { ...fresh(step.detail, ['caption']), caption: captionFor(styleId, 'deep', ids, graph, groups, texts) } : step.detail
+      out.detail = local ? { ...fresh(step.detail, ['caption']), caption: '' } : step.detail
       detailUsed = true
     } else if (!detailUsed && layoutId === 'dive' && !step.lane && ids.length >= 2) {
-      const fine = ids.slice(1).map((id) => graph.notes.get(id)?.text).filter(Boolean).join(' · ')
-      out.detail = { label: numberIn(ids, graph) || '★', fine: short(fine, 90), caption: captionFor(styleId, 'deep', ids, graph, groups, texts) }
-      detailUsed = true
+      const fine = finePrint(ids.slice(1).map((id) => graph.notes.get(id)?.text))
+      if (fine) {
+        out.detail = { label: numberIn(ids, graph) || '★', fine, caption: '' }
+        detailUsed = true
+      }
     }
     // A lane keeps the workshop's own words.
     if (local && !step.lane) {
-      out.kicker = voiceKicker(styleId, middle, ctx.head, source.length - 1)
-      out.caption = captionFor(styleId, layoutId, ids, graph, groups, texts, { index: middle, number: out.number })
+      out.kicker = ''
+      if (!wrote(step)) out.caption = ''
     }
     return out
   }).filter(Boolean)
-  const closing = local ? captionFor(styleId, 'finale', graph.list.map((note) => note.id), graph, groups, texts) || direction.closing : direction?.closing
+  const closing = local ? '' : direction?.closing
   return normalizeDirection({ ...(local ? fresh(direction, ['closing']) : direction), closing, style: direction?.style?.overrides ? { id: styleId, overrides: direction.style.overrides } : styleId, steps }, layout, { name })
 }
 
 /**
  * The deck Slatebox composes without the AI: the style the slate's kind calls for, its title,
  * an overview, then the slate's groups in that style's rhythm of layouts (with a deep zoom into
- * a nested detail where the style flies), and the homecoming finale. Its captions and kickers are
- * the slate's own words in the style's voice. Deterministic.
+ * a nested detail where the style flies), and the homecoming finale. Every word in it stands on the
+ * slate. Deterministic.
  */
 export function localDirection(layout, { name = '', scenes = [], style = null } = {}) {
   const graph = slateGraph(layout)
   const styleId = STYLES[style] ? style : pickStyle(layout, name)
   const def = STYLES[styleId]
   const groups = slateGroups(layout, graph)
-  const texts = graph.list.map((note) => note.text)
-  const rootText = graph.root ? graph.notes.get(graph.root).text : ''
-  const title = short(name || rootText || 'This slate', 70)
-  const kicker = rootText && !title.toLowerCase().includes(rootText.toLowerCase())
-    ? short(rootText, 40) : `${groups.length} ideas · ${graph.list.length} notes`
+  const rootText = graph.root ? headingOf(graph.notes.get(graph.root).text) : ''
+  const title = titleOf(name, graph)
+  const kicker = title.toLowerCase().includes(rootText.toLowerCase()) ? '' : rootText
   const allIds = graph.list.map((note) => note.id)
-  const steps = [{ layout: 'overview', nodeIds: allIds, kicker: voiceKicker(styleId, 0), caption: captionFor(styleId, 'overview', allIds, graph, groups, texts) }]
+  const steps = [{ layout: 'overview', nodeIds: allIds, kicker: '', caption: '' }]
   const lanes = scenes.filter((scene) => graph.notes.has(String(scene.nodeIds?.[0])))
   lanes.forEach((scene, index) => steps.push({
     layout: 'dive', nodeIds: scene.nodeIds.map(String).filter((id) => graph.notes.has(id)),
@@ -522,12 +507,11 @@ export function localDirection(layout, { name = '', scenes = [], style = null } 
       }
     }
     const pair = layoutId === 'sweep' || layoutId === 'compare'
-    steps.push({ layout: layoutId, nodeIds: pair ? [...group.ids, ...next.ids] : group.ids, headline: short(group.text, 48) })
+    steps.push({ layout: layoutId, nodeIds: pair ? [...group.ids, ...next.ids] : group.ids, headline: headingOf(group.text) })
     i += pair ? 2 : 1
   }
-  // The style's own layouts, numbers, quotes, pictures, detail, kickers and captions.
-  const closing = captionFor(styleId, 'finale', allIds, graph, groups, texts) || HONEST_CLOSE
-  return remixDirection({ style: styleId, title, kicker, cta: DEFAULT_CTA, closing, local: true, steps }, layout, styleId, { name })
+  // The style's own layouts, numbers, quotes, pictures and detail.
+  return remixDirection({ style: styleId, title, kicker, cta: DEFAULT_CTA, closing: '', local: true, steps }, layout, styleId, { name })
 }
 
 /**
@@ -573,6 +557,28 @@ function capSteps(steps) {
     else plain += 1
   })
   return out
+}
+
+/**
+ * A direction that wears a style whole: where it has more steps than there is room for (capSteps), the second scenes of its
+ * steps are taken out, which come back after them (presentation-lift.mjs heldDeck). → { direction, cut: the places in the
+ * given direction (from 0) of the steps there is still no room for }
+ */
+export function directionToWear(direction, layout) {
+  const given = Array.isArray(direction?.steps) ? direction.steps : []
+  const graph = slateGraph(layout)
+  const cutOf = (steps) => {
+    const ids = (step) => [step?.nodeIds ?? []].flat().map(String).filter((id) => graph.notes.has(id))
+    const shown = steps.filter((step) => ids(step).length)
+    const plain = shown.map((step) => ({ step, layout: step.layout === 'focus' && !roomDrawingKey(ids(step)[0]) ? 'focus' : 'step' }))
+    // the opening shot takes a place too, where the talk has none (normalizeDirection)
+    const room = new Set(capSteps([...(shown[0]?.layout === 'overview' ? [] : [{}]), ...plain.filter(({ step }) => steps.indexOf(step) < MAX_STEPS * 2)]).map(({ step }) => step))
+    return shown.filter((step) => !room.has(step))
+  }
+  if (!cutOf(given).length) return { direction, cut: [] }
+  // (those with words of their own too, before a step of the talk itself has to go)
+  const steps = [oneSceneEach(given), oneSceneEach(given, 0)].find((list, k) => k || !cutOf(list).length)
+  return { direction: { ...direction, steps }, cut: cutOf(steps).map((step) => given.indexOf(step)) }
 }
 
 const SAFE_IMAGE_URL = /^(https:\/\/[^\s"'<>]+|data:image\/svg\+xml[;,][^"<>]*)$/i
@@ -677,17 +683,18 @@ export function normalizeDirection(raw, layout, { name = '' } = {}) {
     const drawing = showsRoomDrawing({ nodeIds })
     const layoutId = !drawing && STEP_LAYOUTS.includes(step.layout) && step.layout !== 'focus' ? step.layout : 'group'
     let caption = cleanCaption(typeof (step.caption ?? step.narrative) === 'string' ? (step.caption ?? step.narrative) : '')
-    if (!caption || repeatsNote(caption, texts)) caption = nodeIds.length ? captionFor(styleId, layoutId, nodeIds, graph, groups, texts, { index }) : ''
+    // (a caption that only says a note again goes; no line of ours takes its place)
+    if (repeatsNote(caption, texts)) caption = ''
     const out = { layout: layoutId, nodeIds, kicker: short(step.kicker, 48), caption }
-    if (step.headline) out.headline = short(step.headline, 60)
-    if (Array.isArray(step.headlines)) out.headlines = step.headlines.slice(0, 2).map((h) => short(h, 40))
+    if (step.headline) out.headline = short(step.headline, HEADING_LETTERS)
+    if (Array.isArray(step.headlines)) out.headlines = step.headlines.slice(0, 2).map((h) => short(h, HEADING_LETTERS))
     if (step.quote) out.quote = short(step.quote, 120)
     if (step.number != null) {
       out.number = short(String(step.number), 8)
-      out.numberLabel = short(step.numberLabel, 60)
+      out.numberLabel = short(step.numberLabel, HEADING_LETTERS)
     }
     if (!drawing && step.detail && typeof step.detail === 'object') {
-      out.detail = heldBlank({ label: short(step.detail.label, 8) || '★', fine: short(step.detail.fine, 120), caption: cleanCaption(step.detail.caption) || captionFor(styleId, 'deep', nodeIds, graph, groups, texts) }, step.detail)
+      out.detail = heldBlank({ label: short(step.detail.label, 8) || '★', fine: short(step.detail.fine, 120), caption: cleanCaption(step.detail.caption) }, step.detail)
     }
     const image = cleanImage(step.image)
     if (image) out.image = image
@@ -714,7 +721,7 @@ export function normalizeDirection(raw, layout, { name = '' } = {}) {
   // The wide shot comes first: an overview of the whole slate.
   if (steps[0]?.layout !== 'overview') {
     const allIds = graph.list.map((note) => note.id)
-    steps.unshift({ layout: 'overview', nodeIds: allIds, kicker: voiceKicker(styleId, 0), caption: captionFor(styleId, 'overview', allIds, graph, groups, texts) })
+    steps.unshift({ layout: 'overview', nodeIds: allIds, kicker: '', caption: '' })
   }
   steps = capSteps(steps)
   // Never one layout three times running (push-ins come one or two at a time, between groups).
@@ -730,18 +737,19 @@ export function normalizeDirection(raw, layout, { name = '' } = {}) {
     if (traceable > 0) steps[traceable].layout = 'trace'
     else {
       const dive = steps.findIndex((step, i) => i > 0 && step.layout !== 'focus' && !showsRoomDrawing(step))
-      if (dive > 0) steps[dive].detail = { label: '★', fine: short(texts.join(' · '), 90), caption: captionFor(styleId, 'deep', steps[dive].nodeIds, graph, groups, texts) }
+      const fine = finePrint(texts)
+      if (dive > 0 && fine && new Set(texts.map(firstLine).filter(Boolean)).size > 1) steps[dive].detail = { label: '★', fine, caption: '' }
     }
   }
   const cta = short(raw?.cta, 28) || DEFAULT_CTA
-  let closing = cleanCaption(typeof raw?.closing === 'string' ? raw.closing : HONEST_CLOSE)
+  let closing = cleanCaption(typeof raw?.closing === 'string' ? raw.closing : '')
   if (closing && closing.toLowerCase().includes(cta.toLowerCase())) closing = ''
-  if (repeatsNote(closing, texts)) closing = HONEST_CLOSE
+  if (repeatsNote(closing, texts)) closing = ''
   const overrides = raw?.style?.overrides
   return heldBlank({
     version: DECK_VERSION,
     style: cleanStyleRef(overrides ? { id: styleId, overrides } : styleId),
-    title: short(raw?.title || name || 'This slate', 80),
+    title: short(raw?.title, 80) || titleOf(name, graph),
     kicker: short(raw?.kicker, 48),
     subtitle: short(raw?.subtitle, 100),
     cta,
@@ -855,7 +863,7 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
     ...(rawDirection && typeof rawDirection === 'object' ? rawDirection : {}),
     steps: (Array.isArray(rawDirection?.steps) ? rawDirection.steps : []).filter((step) => step && typeof step === 'object'),
   }
-  direction.title = typeof direction.title === 'string' && direction.title ? direction.title : direction.named || 'This slate'
+  direction.title = typeof direction.title === 'string' && direction.title ? direction.title : direction.named || titleOf('', graph)
   direction.cta = typeof direction.cta === 'string' && direction.cta ? direction.cta : DEFAULT_CTA
   const ref = cleanStyleRef(styleRef || direction?.style || DEFAULT_STYLE)
   const style = resolveStyle(ref)
@@ -1210,15 +1218,16 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
       if (b.key === 'title') bookend.push(add('title', b, textNote(titleText, kit.title.font, fitFont(titleText, b.w, b.h, U * kit.title.size, kit.title.font), kit.title.color), titleSteps, { ...pb, fontSize: fitFont(titleText, pb.w, pb.h, U * 2.6, kit.title.font) }))
       if (b.key === 'rule') bookend.push(add('rule', b, { vectorPath: kit.underline.path, backgroundColor: kit.underline.fill, borderWidth: 0 }, titleSteps, pb))
       if (b.key === 'kicker') {
-        const issue = `No. 01  ·  ${kickerText || 'A Slatebox presentation'}`
+        if (!kickerText) return
+        const issue = kickerText
         bookend.push(add('kicker', b, textNote(issue, 'Inter', fitFont(issue, b.w, b.h, U * 0.45, 'Inter'), kit.kicker.color, { fontWeight: 'bold' }), titleSteps, { ...pb, fontSize: fitFont(issue, pb.w, pb.h, U * 0.5, 'Inter') }))
       }
       if (b.key === 'photo') bookend.push(add('image', b, { vectorPath: P.MASKS.torn, image: imageSrc(direction.cover || { query: titleText }, titleText), imageFit: 'cover', borderWidth: 0, rotate: { rotationAngle: -2 } }, titleSteps, pb))
     })
-    const deckText = direction.subtitle || `A field guide in ${direction.steps.length} stops.`
+    const deckText = direction.subtitle || ''
     const deckBox = { x: at.x + U * 15.6, y: placed.find((b) => b.key === 'photo').y, w: w - U * 15.6, h: U * 6 }
     const pd = pOf('deck')
-    bookend.push(add('subtitle', deckBox, textNote(deckText, kit.headline.font, fitFont(deckText, deckBox.w, deckBox.h, U * 0.95, kit.headline.font), kit.title.color, { fontStyle: 'italic', textYAlign: 'top' }), titleSteps, { ...pd, fontSize: fitFont(deckText, pd.w, pd.h, U * 1, kit.headline.font) }))
+    if (deckText) bookend.push(add('subtitle', deckBox, textNote(deckText, kit.headline.font, fitFont(deckText, deckBox.w, deckBox.h, U * 0.95, kit.headline.font), kit.title.color, { fontStyle: 'italic', textYAlign: 'top' }), titleSteps, { ...pd, fontSize: fitFont(deckText, pd.w, pd.h, U * 1, kit.headline.font) }))
     ctaAnchor = { x: deckBox.x, y: deckBox.y + deckBox.h + U * 0.6, w: U * 10, h: U * 2 }
     ctaPortrait = { x: pd.x, y: pd.y + pd.h + U * 0.4, w: U * 10, h: U * 2 }
     openingCamera = { frame: [...bookend], fill: 0.92 }
@@ -1346,6 +1355,17 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
   const stepNotes = []
   const markAll = []
   let focusCount = 0
+  // The slate's own words, set large by a style, are set once: a step on another part of the same card, or on a note that
+  // gave the title its words, says nothing again beside a note that says it already. (Words an agent wrote stay.)
+  // Signs count: "2 + 3?" is not "2 - 3?".
+  const wordForWord = (text) => String(text ?? '').replace(/\s+/g, ' ').trim().toLowerCase()
+  const added = new Set([wordForWord(titleText)])
+  const saysOnce = (text) => {
+    if (direction.local !== true || !text) return text
+    if (added.has(wordForWord(text))) return ''
+    added.add(wordForWord(text))
+    return text
+  }
   direction.steps.forEach((s, index) => {
     const ids = (Array.isArray(s.nodeIds) ? s.nodeIds : []).map(String).filter((id) => boxes.has(id))
     if (!ids.length) return
@@ -1442,10 +1462,11 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
       }
       if (L === 'quote') {
         blocks.push({ key: 'marks', w: U * 3, h: U * 2.3, pScale: 1 })
-        blocks.push({ key: 'quote', w: U * 14.6, h: U * 4.2, pScale: 2.2, text: `${s.quote}` })
-        blocks.push({ key: 'attr', w: U * 12.5, h: U * 0.8, text: `— from “${short(graph.notes.get(lead)?.text, 40)}”` })
+        blocks.push({ key: 'quote', w: U * 14.6, h: U * 5.3, pScale: 2.2, text: `${s.quote}` })
       }
-      if (L === 'hero') blocks.push({ key: 'bubble', w: U * 6.6, h: U * 3.4, pScale: 1.2, text: s.headline || short(graph.notes.get(lead)?.text, 40) })
+      const itsWords = s.headline || headingOf(graph.notes.get(lead)?.text)
+      const bubble = L === 'hero' ? saysOnce(itsWords || firstLine(graph.notes.get(lead)?.text)) : ''
+      if (bubble) blocks.push({ key: 'bubble', w: U * 6.6, h: U * 3.4, pScale: 1.2, text: bubble })
       // Baked, a headline's block is as wide and tall as its words at the headline's size (a short headline fits the
       // gap beside its notes instead of a 10.7-unit block pushed out past the art of the steps before it).
       const headlineBlock = (text, extra = {}) => {
@@ -1455,8 +1476,10 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
         const size = fitFont(text, w, U * 2.8, U * 1.15, kit.headline.font)
         return { key: 'headline', w, h: Math.min(U * 2.8, Math.max(U * 1.4, engineTextHeight(text, size, w, kit.headline.font, weight))), ...extra, text }
       }
-      if (['dive', 'split', 'group', 'treeBuild'].includes(L) && s.headline) blocks.push(headlineBlock(s.headline, { pScale: 1.3 }))
-      if (!blocks.length) blocks.push(headlineBlock(s.headline || short(graph.notes.get(lead)?.text, 48)))
+      const headed = ['dive', 'split', 'group', 'treeBuild'].includes(L) && s.headline ? saysOnce(s.headline) : ''
+      if (headed) blocks.push(headlineBlock(headed, { pScale: 1.3 }))
+      const alone = !blocks.length && L !== 'hero' ? saysOnce(itsWords) : ''
+      if (alone) blocks.push(headlineBlock(alone))
       // Baked, a headline that finds no room close beside the step's notes (every spot near them already holds an
       // earlier step's art) is set with the step's caption instead: one block, placed where it keeps the frame
       // smallest, rather than a column far off that the camera pulls back to take in (the board shrank to a strip).
@@ -1480,8 +1503,7 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
         if (b.key === 'bar') own.push(add('bar', b, { backgroundColor: kit.number.color, borderWidth: 0 }, [at], pb))
         if (b.key === 'label') own.push(add('label', b, textNote(b.text, kit.headline.font, fitFont(b.text, b.w, b.h, U * 0.7, kit.headline.font), style.chrome.ink), [at], { ...pb, fontSize: fitFont(b.text, pb.w, pb.h, U * 0.9, kit.headline.font) }))
         if (b.key === 'marks') own.push(add('quote-marks', b, { vectorPath: kit.quote.path, backgroundColor: kit.quote.fill, borderWidth: 0 }, [at], pb))
-        if (b.key === 'quote') own.push(add('quote', b, textNote(b.text, kit.quote.font, fitFont(b.text, b.w, b.h, U * 1.3, kit.quote.font), kit.quote.color, kit.quote.italic ? { fontStyle: 'italic' } : {}), [at], { ...pb, fontSize: fitFont(b.text, pb.w, pb.h, U * 1.6, kit.quote.font) }))
-        if (b.key === 'attr') own.push(add('attribution', b, textNote(b.text, style.fonts.body, fitFont(b.text, b.w, b.h, U * 0.4, style.fonts.body), style.chrome.accent), [at], { ...pb, fontSize: fitFont(b.text, pb.w, pb.h, U * 0.5, style.fonts.body) }))
+        if (b.key === 'quote') own.push(add('quote', b, textNote(b.text, kit.quote.font, fitFont(b.text, b.w, b.h, U * 1.6, kit.quote.font), kit.quote.color, kit.quote.italic ? { fontStyle: 'italic' } : {}), [at], { ...pb, fontSize: fitFont(b.text, pb.w, pb.h, U * 1.6, kit.quote.font) }))
         if (b.key === 'bubble') {
           const k = kit.bubble
           own.push(add('bubble', b, { vectorPath: k.path, backgroundColor: k.fill, borderColor: k.border || k.fill, borderWidth: k.border ? 2.5 : 0, text: b.text, fontFamily: k.font, fontSize: fitFont(b.text, b.w * 0.82, b.h * 0.62, U * 0.9, k.font), fontColor: k.color, textOffset: { y: -b.h * 0.08 }, rotate: { rotationAngle: 5 } }, [at], { ...pb, fontSize: fitFont(b.text, pb.w * 0.82, pb.h * 0.62, U * 1.1, k.font) }))
@@ -1513,7 +1535,7 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
         const size = U * 1.25
         const spot = place(size * 1.9, size * 2.3, leadBox, { gap: U * 0.4, avoid })
         const sticker = add('sticker', { x: spot.x + size * 0.45, y: spot.y, w: size, h: size }, { vectorPath: kit.sticker.path, backgroundColor: kit.sticker.fill, borderColor: kit.sticker.border || kit.sticker.fill, borderWidth: kit.sticker.border ? 1.5 : 0, text: s.detail.label, fontFamily: kit.sticker.font, fontSize: fitFont(s.detail.label, size * 0.7, size * 0.6, size * 0.36, kit.sticker.font), fontColor: kit.sticker.color, rotate: { rotationAngle: 12 } }, 'all')
-        const fine = add('fine-print', { x: spot.x, y: spot.y + size * 1.15, w: size * 1.9, h: size * 0.8 }, textNote(s.detail.fine, style.fonts.body, Math.max(2, fitFont(s.detail.fine, size * 1.9, size * 0.8, U * 0.095, style.fonts.body, 1)), style.chrome.ink, { textXAlign: 'center', fontWeight: 'bold', rotate: { rotationAngle: 12 } }),
+        const fine = add('fine-print', { x: spot.x, y: spot.y + size * 1.15, w: size * 1.9, h: size * 0.8 }, textNote(s.detail.fine, style.fonts.body, Math.max(2, fitFont(s.detail.fine, size * 1.9, size * 0.8, U * 0.2, style.fonts.body, 1)), style.chrome.ink, { textXAlign: 'center', fontWeight: 'bold', rotate: { rotationAngle: 12 } }),
           // With push-ins the fine print shows only where it can be read: on the deep step that flies into it (next).
           direction.pushIns === true ? [steps.length] : 'all')
         markAll.push(sticker, fine)
@@ -1521,7 +1543,7 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
         // The speck shows on every step: nothing placed later sits on it, on any screen.
         blockers.push(inflate(spot, U * 0.2))
         // Only the detail is lit: everything else falls far back, so nothing sits behind the caption.
-        pushStep({ layout: 'dive', deep: true, dim: 0.05, nodeIds: [lead], lit: [sticker, fine], kicker: 'Look closer', narrative: s.detail.caption || '', ...carried(s.detail, { narrative: 'caption' }), camera: { frame: [sticker, fine], fill: 0.6, roll: -rollMax, deep: true }, duration: 3600 })
+        pushStep({ layout: 'dive', deep: true, dim: 0.05, nodeIds: [lead], lit: [sticker, fine], kicker: '', narrative: s.detail.caption || '', ...carried(s.detail, { narrative: 'caption' }), camera: { frame: [sticker, fine], fill: 0.6, roll: -rollMax, deep: true }, ...(s.detail.caption || isHiddenLine(s.detail, 'caption') ? {} : { phone: { frame: [sticker, fine], fill: DEEP_PHONE_FILL } }), duration: 3600 })
       }
       return
     }
@@ -1533,7 +1555,10 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
         if (L === 'sweep') {
           const image = s.images?.[k] || s.image || { query: group.text }
           if (style.polaroid) {
-            const blocks = [{ key: 'card', w: U * 5.5, h: U * 6.4, pScale: 1 }]
+            // its group's own heading on the card, said once: not under a caption that says the same. Without one the card is
+            // a photo with the same edge all around, never one with an empty strip.
+            const heading = headingOf(group.text), label = sameWords(heading, narrative) ? '' : saysOnce(heading)
+            const blocks = [{ key: 'card', w: U * 5.5, h: U * (label ? 6.4 : 4.9), pScale: 1 }]
             const { placed, pPlaced } = placeColumn(blocks, group.box)
             const card = placed[0]
             const pc = pPlaced[0]
@@ -1541,15 +1566,18 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
             const rotate = { rotate: { rotationAngle: tilt } }
             own.push(add('polaroid', card, { backgroundColor: '#ffffff', borderColor: '#dddddd', borderWidth: 1, filters: { vect: 'dropShadow' }, ...rotate }, [at], pc))
             own.push(add('image', { x: card.x + U * 0.3, y: card.y + U * 0.3, w: U * 4.9, h: U * 4.3 }, { image: imageSrc(image, group.text), imageFit: 'cover', borderWidth: 0, backgroundColor: '#eeeeee', why: image.why || '', art: !image.url, ...rotate }, [at], { x: pc.x + U * 0.3, y: pc.y + U * 0.3, w: U * 4.9, h: U * 4.3 }))
-            const label = short(group.text, 24)
-            own.push(add('label', { x: card.x + U * 0.3, y: card.y + U * 4.8, w: U * 4.9, h: U * 1.2 }, textNote(label, kit.headline.font, fitFont(label, U * 4.9, U * 1.2, U * 0.75, kit.headline.font), '#222222', { textXAlign: 'center', ...rotate }), [at], { x: pc.x + U * 0.3, y: pc.y + U * 4.8, w: U * 4.9, h: U * 1.2 }))
+            if (label) own.push(add('label', { x: card.x + U * 0.3, y: card.y + U * 4.8, w: U * 4.9, h: U * 1.2 }, textNote(label, kit.headline.font, fitFont(label, U * 4.9, U * 1.2, U * 0.75, kit.headline.font), '#222222', { textXAlign: 'center', ...rotate }), [at], { x: pc.x + U * 0.3, y: pc.y + U * 4.8, w: U * 4.9, h: U * 1.2 }))
             own.push(add('tape', { x: card.x + U * 1.7, y: card.y - U * 0.35, w: U * 2.1, h: U * 0.64 }, { backgroundColor: style.palette[(k + 1) % style.palette.length], opacity: 0.85, borderWidth: 0, rotate: { rotationAngle: tilt + 8 } }, [at], { x: pc.x + U * 1.7, y: pc.y - U * 0.35, w: U * 2.1, h: U * 0.64 }))
           } else {
-            const { placed, pPlaced } = placeColumn([{ key: 'image', w: U * 4.8, h: U * 4.2, pScale: 1 }], group.box)
+            // its group's own heading under the picture where the step has no words of its own: two pictures alone say nothing
+            const label = narrative || isHiddenLine(s, 'caption') ? '' : saysOnce(s.headlines?.[k] || headingOf(group.text)), labelSize = fitFont(label, U * 4.8, U * 1.8, U * 0.9, kit.headline.font)
+            const labelH = bake ? Math.max(U * 1.2, engineTextHeight(label, labelSize, U * 4.8, kit.headline.font, kit.headline.weight || 'normal')) : U * 1.8
+            const { placed, pPlaced } = placeColumn([{ key: 'image', w: U * 4.8, h: U * 4.2, pScale: 1 }, ...(label ? [{ key: 'label', w: U * 4.8, h: labelH, pScale: 1 }] : [])], group.box)
             own.push(add('image', placed[0], { vectorPath: maskOf(image, k + 1), image: imageSrc(image, group.text), imageFit: 'cover', borderColor: style.palette[k % style.palette.length].split('-')[0], borderWidth: kit.imageBorder.width, backgroundColor: style.bg, why: image.why || '', art: !image.url }, [at], pPlaced[0]))
+            if (label) own.push(add('label', placed[1], textNote(label, kit.headline.font, labelSize, kit.headline.color, fontWeight(kit.headline)), [at], { ...pPlaced[1], fontSize: fitFont(label, pPlaced[1].w, pPlaced[1].h, U * 0.9, kit.headline.font) }))
           }
         } else {
-          const text = s.headlines?.[k] || short(group.text, 28)
+          const text = s.headlines?.[k] || headingOf(group.text) || firstLine(group.text)
           // Baked, as tall as the engine draws its words (it would grow onto its neighbors after it was placed).
           const headingH = bake ? Math.max(U * 1.8, engineTextHeight(text, fitFont(text, U * 7.5, U * 1.8, U * 1.3, kit.headline.font), U * 7.5, kit.headline.font, kit.headline.weight || 'normal')) : U * 1.8
           const { placed, pPlaced } = placeColumn([{ key: 'heading', w: U * 7.5, h: headingH, pScale: 1.4 }], group.box)
@@ -1578,9 +1606,11 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
       const rib = P.ribbon(from.x, from.y, to.x, to.y, Math.max(0.38, (U * 0.5) / gapLen), ribFrame)
       const ribbonId = add('ribbon', { x: rib.box.x, y: rib.box.y, w: rib.box.width, h: rib.box.height }, { vectorPath: rib.d, backgroundColor: 'transparent', borderColor: kit.ribbon.color, borderWidth: kit.ribbon.width, borderStyle: kit.ribbon.dash === 'solid' ? 'solid' : kit.ribbon.dash }, [at])
       own.push(ribbonId)
-      const label = s.headline || 'Back to the center'
-      const { placed, pPlaced } = placeColumn([{ key: 'label', w: U * 13, h: U * 1.8, pScale: 1.8 }], { x: rib.box.x, y: rib.box.y, width: rib.box.width, height: rib.box.height }, { sides: ['below', 'above', 'right', 'left'] })
-      own.push(add('label', placed[0], textNote(label, kit.headline.font, fitFont(label, placed[0].w, placed[0].h, U * 0.95, kit.headline.font), kit.ribbon.color, { ...fontWeight(kit.headline), rotate: { rotationAngle: -3 } }), [at], { ...pPlaced[0], fontSize: fitFont(label, pPlaced[0].w, pPlaced[0].h, U * 1.3, kit.headline.font) }))
+      const label = saysOnce(s.headline || headingOf(root && graph.notes.get(root)?.text))
+      if (label) {
+        const { placed, pPlaced } = placeColumn([{ key: 'label', w: U * 13, h: U * 1.8, pScale: 1.8 }], { x: rib.box.x, y: rib.box.y, width: rib.box.width, height: rib.box.height }, { sides: ['below', 'above', 'right', 'left'] })
+        own.push(add('label', placed[0], textNote(label, kit.headline.font, fitFont(label, placed[0].w, placed[0].h, U * 0.95, kit.headline.font), kit.ribbon.color, { ...fontWeight(kit.headline), rotate: { rotationAngle: -3 } }), [at], { ...pPlaced[0], fontSize: fitFont(label, pPlaced[0].w, pPlaced[0].h, U * 1.3, kit.headline.font) }))
+      }
       const frame = [...ids, ...own, ...(root ? [root] : [])]
       pushStep({ layout: 'trace', nodeIds: ids, lit: frame, kicker, narrative, ...held, camera: { frame, roll: roll ?? 0, fill: 0.9 }, duration: s.duration || 3800, ...lifted })
       stepNotes.push(...own)
@@ -1606,7 +1636,7 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
   // A full-bleed bookend carries its own words: no caption over it.
   const closing = openingCamera.cover ? '' : direction.closing || ''
   pushStep({
-    layout: 'finale', nodeIds: allIds, lit: 'all', kicker: closing ? 'Your turn' : '', narrative: closing, ...(openingCamera.cover ? {} : carried(direction, { narrative: 'closing' })),
+    layout: 'finale', nodeIds: allIds, lit: 'all', kicker: '', narrative: closing, ...(openingCamera.cover ? {} : carried(direction, { narrative: 'closing' })),
     camera: { frame: [...(openingCamera.cover ? [bookend[0]] : bookend), ctaId], cover: Boolean(openingCamera.cover), fill: 0.86, roll: -Math.min(3, rollMax), via: 'overview', p: { frame: [...(openingCamera.cover ? [bookend[0]] : bookend), ctaId], cover: Boolean(openingCamera.cover) } },
     duration: 5000, reveal: 'fade',
   })
@@ -1645,7 +1675,7 @@ export function composeDeck(layout, rawDirection, { style: styleRef = null, bake
     .forEach((image) => { if (image?.url && image.source !== 'generated' && typeof image.credit === 'string' && image.credit) credits.set(image.url, image.credit) })
   stageNotes.forEach((note) => { if (note.image && credits.has(note.image)) Object.assign(note, { credit: credits.get(note.image).split(' · ')[0].slice(0, 300), creditText: credits.get(note.image) }) })
   const staged = [...decor, ...stageNotes].map((note) => P.asCustomShape(note, note.kind, shapes))
-  return { version: DECK_VERSION, style: ref, skin, lines, stageNotes: staged, steps, ...(bake ? { baked: true } : {}) }
+  return { version: DECK_VERSION, style: ref, skin, lines, stageNotes: staged, steps: haveIds(direction.steps) ? withIds(steps) : steps, ...(bake ? { baked: true } : {}) }
 }
 
 /** A thin rule of a style's decoration (a grid line): a plain bar many times longer than it is wide. */

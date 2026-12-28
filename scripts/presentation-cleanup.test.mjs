@@ -12,6 +12,8 @@ import * as P from '../web/app/imports/ui/components/presentations/presentationP
 import { contrastRatio, litWithGround, readableFloor, slateNoteBoxes, isLabelNote } from '../web/app/imports/ui/components/presentations/presentationDim.mjs'
 import { emphasis, stageSurface } from '../web/app/imports/ui/components/presentations/livePresenter.mjs'
 
+// The rules of the styles' own art, on the nine as told flat (3D is on by default, where they wear none).
+process.env.SLATEBOX_3D = '0'
 const decks = showcasePresentations.map((entry) => ({ slug: entry.slug, ...showcaseContent(entry) }))
 const optionsOf = (deck) => new Map(deck.slate.nodes.map((node) => [String(node.options.id), node.options]))
 const boxOf = (o) => ({ x: o.xPos, y: o.yPos, width: o.width, height: o.height })

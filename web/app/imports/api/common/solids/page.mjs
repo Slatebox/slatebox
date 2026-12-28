@@ -15,11 +15,7 @@ export function address3d(href, on) {
 /** Anything on the page that opens 3D says so with this (a note's 3D panel, "Join in 3D", Ask Slatebox). detail: '3d' or '2d'. */
 export const VIEW_EVENT = 'slatebox:solid-view'
 
-/** Shift+3 and Shift+2, by the key's place on the keyboard, as Shift changes the character it types. → '3d', '2d' or null */
-export function viewKey(event) {
-  if (!event?.shiftKey || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return null
-  return event.code === 'Digit3' ? '3d' : event.code === 'Digit2' ? '2d' : null
-}
+export { viewKey } from './keys.mjs'
 
 // ── Changes ─────────────────────────────────────────────────────────────────────────────────────
 

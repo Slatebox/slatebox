@@ -29,8 +29,9 @@ for (const [screen, box] of Object.entries(SCREENS)) for (const name of Object.k
     if (software()) return t.skip(software())
     const tab = await harness.page(box)
     try {
-      const { step } = await tab.evaluate((n) => window.play(n), name)
-      await tab.evaluate(async (k) => { window.player.setLifts([]); await window.player.goTo(k, { instant: true }) }, step)
+      // (the step as it stands before it rises: its 3D is still on its way. Turned to 2D, a phone shows it another way: flatOnPhone.)
+      const { step } = await tab.evaluate((n) => window.play(n, { slow: 60000 }), name)
+      await tab.evaluate((k) => window.player.goTo(k, { instant: true }), step)
       // the flat step with nothing dimmed: 3D dims with light, once it is on its way
       await tab.addStyleTag({ content: '[data-flat] g[data-node-id], [data-flat] [data-source-node-id]{transition:none!important}' })
       await tab.evaluate(() => { document.body.dataset.flat = ''; document.querySelectorAll('.sbp-canvas g[data-node-id], .sbp-canvas [data-source-node-id]').forEach((el) => { if (el.style.opacity !== '0') el.style.opacity = '1' }) })

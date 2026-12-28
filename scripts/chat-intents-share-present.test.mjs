@@ -92,7 +92,7 @@ test('the words carry their details: an address and a role, a question and its k
   assert.deepEqual(roomQuestionOf('ask the room: are we ready?'), { question: 'Are we ready?', kind: 'poll' })
   assert.equal(roomQuestionOf('ask the room to rate the talk 1 to 5').kind, 'rating')
   assert.equal(roomQuestionOf('ask the room about the pace').kind, 'pulse')
-  assert.equal(matchSharePresent('go to slide 3', ALL_ON).params.step, 2)
+  assert.equal(matchSharePresent('go to slide 3', ALL_ON).params.step, 3) // as the presenter's bar counts it, the opening being 0
   assert.equal(matchSharePresent('previous slide', ALL_ON).params.back, true)
   assert.equal(matchSharePresent('make a presentation about our Q3 goals', ALL_ON).params.brief, 'our Q3 goals')
   assert.equal(roleOf('who can comment'), 'comment')

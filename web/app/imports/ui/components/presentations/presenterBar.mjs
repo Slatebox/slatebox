@@ -1,14 +1,9 @@
 // The presenter's control bar on a phone (BasePresent.jsx): at 360 to 414 pixels wide the owner's bar (Play, Previous,
-// Next, Refine, Wear a style, Speaker notes, More and the step counter) is one row inside the screen. Its icon buttons
-// are 32px, Play is 36px, the step counter is a small pill, and the gaps are 2px; if the row still does not fit (the
-// plan's "Use it" next to it), it wraps to a second row rather than running off the screen. Wider screens are unchanged.
+// Next, Refine, Speaker notes, More and the step counter) is one row inside the screen, with the tools of the step on
+// screen in a second one. Every button is 44px each way (Apple's guideline, muiThemes.js PHONE_TAP) and round, 2px apart, so
+// no target lies on another's; Wear a style stands behind More, where it has the room. If a row still does not fit (the
+// plan's "Use it" next to it), it wraps rather than running off the screen. Wider screens are unchanged.
 // The rules sit on the bar, so they size the presenter's own buttons too (PresentSlate.jsx renderCustomControls).
-//
-// On a touch phone the app's theme makes every button at least 44px each way (muiThemes.js PHONE_TAP, Apple's
-// guideline). That rule won over the bar's sizes: Play (36px wide, a circle) became a 36x44 oval and the 32px icons
-// grew to 44, which widened the row (v2.21.0 walk). On the bar the visual size stays (Play a 36px circle, the icons
-// 32px circles) and the finger's target is still 44px: an invisible ::before, centered on the button and 44px each
-// way, takes the tap for it (a pseudo-element's tap is its button's).
 //
 // The published deck's logo (top left, BasePresent.jsx) sat under the caption at 390 (the caption spans the screen
 // less 12px a side). captionPlaceSx keeps the caption clear of the logo on every width while the logo shows: the
@@ -21,21 +16,47 @@ export const PHONE_BAR = '@media (max-width: 599.95px)'
 /** The same width as a media query (useMediaQuery). */
 export const PHONE_QUERY = '(max-width: 599.95px)'
 
+/**
+ * The presenter's bar (its tools, with the name and Play beside them) is one row from 700px on. Under 1180px its tools lose
+ * their words and the name is smaller; the versions, the settings and the sharing of a presentation that plays its drawing
+ * stand behind More up to 1360px, and its Publish up to 1000px. Under 700px the tools of the step on screen have a row of their own.
+ */
+export const TWO_ROWS = '@media (max-width: 699.95px)'
+export const NARROW_BAR = '@media (max-width: 1179.95px)'
+export const NARROW_QUERY = '(max-width: 1179.95px)'
+export const ONE_ROW = Object.freeze({
+  '@media (min-width: 700px)': { flexWrap: 'nowrap', '& > *:not(.sb-presentation-name, .sb-presentation-plan-notice)': { flexShrink: 0 } },
+  // (what is said of its plan, while it is made, has no room beside the tools there)
+  '@media (min-width: 700px) and (max-width: 899.95px)': { '&:has(> [class*="sb-presentation-plan"])': { flexWrap: 'wrap' } },
+  [TWO_ROWS]: { '& [data-present-3d]': { position: 'static', order: 99, flexBasis: '100%' } },
+})
+/** Where the bar of a presentation that plays its drawing has room for Publish, and for its versions, settings and sharing too. */
+export const ROOM_PUBLISH = '(min-width: 1000px)'
+export const ROOM_VERSIONS = '(min-width: 1360px)'
+
+/**
+ * The bar under the stage while the scene panel is open (an sx fragment). width: the room it has there, in px. Its tools take about
+ * 680px; the chip that says who directed the presentation has no room beside them on a small laptop (its words are behind More too).
+ * On a window under 700px, where the tools of the step have a row of their own otherwise, all of them stand closer in this one row.
+ */
+export const ROOM_CHIP = 840
+export const besidePanelSx = (width) => (width < ROOM_CHIP ? {
+  '& .sb-presentation-plan-chip': { display: 'none' },
+  [TWO_ROWS]: {
+    gap: '2px', '& .sb-presentation-nav': { gap: '2px' }, '& .sb-presentation-steps': { width: 'auto', padding: '0 10px' },
+    '& [data-present-3d]': { position: 'relative', order: 0, flexBasis: 'auto' },
+  },
+} : {})
+
 /** A touch phone (muiThemes.js PHONE_TAP), where the theme's 44px minimum applies. */
 export const PHONE_TAP = '@media (pointer: coarse) and (max-width:599.95px)'
 /** The finger's target on a touch phone, in px (muiThemes.js PHONE_TAP_MIN). */
 export const TAP = 44
 
-// A 44px target centered on a smaller button, which takes the button's taps and draws nothing. The buttons sit 2px
-// apart, so neighbors' targets overlap; the targets lie under every button's face (z-index -1 in the bar, which
-// isolation makes its own stacking layer, above its background), so a tap on a visible icon is always that icon's and
-// only the gaps around it are shared.
-const tapArea = { content: '""', position: 'absolute', top: '50%', left: '50%', width: `${TAP}px`, height: `${TAP}px`, transform: 'translate(-50%, -50%)', borderRadius: '50%', zIndex: -1 }
-
 /**
  * The bar's phone rules (an sx fragment, spread last). chrome: the style's player chrome (a pill), else null.
  * roomy: the published player's own bar (Play, Previous, Next and the counter, no presenter tools): it has the room, so
- * Play and the icons are 48px each way on a phone, a finger's size with no hidden target (PHONE_ROOMY).
+ * Play and the icons are 48px each way on a phone (PHONE_ROOMY).
  */
 export const PHONE_ROOMY = 48
 export function phoneBarSx(chrome = null, { roomy = false } = {}) {
@@ -59,24 +80,19 @@ export function phoneBarSx(chrome = null, { roomy = false } = {}) {
   }
   return {
     [PHONE_BAR]: {
-      gap: '2px',
-      paddingLeft: '6px',
-      paddingRight: '6px',
+      // (seven tools of 44px and the counter, up to '12 / 12', are one row on a phone of 390)
+      gap: 0,
+      paddingLeft: '4px',
+      paddingRight: '4px',
       maxWidth: 'calc(100% - 12px)',
       flexWrap: 'wrap',
-      ...(chrome && { borderRadius: '22px' }),
-      '& .MuiIconButton-root': { padding: '4px' },
-      '& .sb-presentation-play': { width: '36px', height: '36px' },
-      '& .sb-presentation-nav': { gap: '2px' },
+      ...(chrome && { borderRadius: '26px' }),
+      '& .MuiIconButton-root': { padding: '10px', width: `${TAP}px`, height: `${TAP}px` },
+      '& .sb-presentation-play': { width: `${TAP}px`, height: `${TAP}px` },
+      '& .sb-presentation-nav': { gap: 0 },
       '& .sb-presentation-steps': {
         width: 'auto', minWidth: 0, height: '28px', padding: '0 8px', fontSize: '12px', fontWeight: 700, borderRadius: '999px', whiteSpace: 'nowrap',
       },
-    },
-    // A touch phone: the theme's 44px minimum gives way to the bar's sizes; the 44px target is the ::before.
-    [PHONE_TAP]: {
-      isolation: 'isolate',
-      '& .MuiIconButton-root, & .sb-presentation-play': { minWidth: 0, minHeight: 0, position: 'relative', overflow: 'visible' },
-      '& .MuiIconButton-root::before, & .sb-presentation-play::before': tapArea,
     },
   }
 }
@@ -103,9 +119,16 @@ export const toolColor = (color, { readable = false } = {}) => {
 }
 
 /**
+ * A switch on one of the presenter's dark sheets and menus, in either theme: lit when it is on. The app's own switch is dark
+ * green in the light theme, which on near black looks off while it is on.
+ */
+export const DARK_SWITCH = Object.freeze({
+  '& .MuiSwitch-switchBase.Mui-checked': { color: '#fde68a' }, '& .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track': { bgcolor: '#fde68a', opacity: 0.5 }, '& .MuiSwitch-track': { bgcolor: '#fff', opacity: 0.3 },
+})
+
+/**
  * The Refine wand on the bar (PresentSlate.jsx): round like the bar's other icons (it was a 4px square, so its focus
- * ring, hover and the "your slate has changed" glow were square beside round buttons). On a touch phone its 44px
- * target is the bar's ::before (phoneBarSx), as for every icon. glowing: the slate changed since the deck was made.
+ * ring, hover and the "your slate has changed" glow were square beside round buttons). glowing: the slate changed since the deck was made.
  */
 export function refineButtonSx(color, glowing = false) {
   return {
@@ -127,6 +150,16 @@ export const phoneAskShown = ({ step = 0, total = 0 } = {}) => step >= PHONE_ASK
 export const LOGO = Object.freeze({ top: 10, left: 10, width: 50 })
 // The room the logo takes at the stage's left edge, with a gap after it.
 const LOGO_ROOM = LOGO.left + LOGO.width + 8
+
+/**
+ * Where the presenter's caption sits (an sx fragment, over captionPlaceSx): clear of the button that closes, which floats
+ * over the stage's top right corner. The frame says how (PresenterFrame.jsx): the caption leaves the button's width free on
+ * both sides, or comes under it where words stand beside it ("Presenting to everyone here").
+ */
+export const CAPTION_BY_CLOSE = {
+  top: { xs: 'var(--sb-caption-top, 8px)', sm: 'var(--sb-caption-top, 12px)' },
+  width: 'min(900px, calc(100% - var(--sb-caption-sides, 24px)))',
+}
 
 /**
  * Where the caption over the presenter sits (an sx fragment): 12px from each side, at most 900px wide, centered. With

@@ -14,7 +14,8 @@ import { MAX_ADDRESS, originalOf, pictureOnly } from '../../imports/api/common/d
 import { decodeUseKeys } from '../methods/ai/connection-store.mjs'
 import { activeMemberships, asMemberOf, turnedOffIn, withMembers } from '../teams/memberships.mjs'
 import { isClassesTeamDoc } from '../teams/classes-team.mjs'
-import { PRESENTATION_HIDDEN, SLATE_HIDDEN } from '../../imports/api/common/presentation-private.mjs'
+import { PRESENTATION_HIDDEN, PUBLISHED_AS, SLATE_HIDDEN } from '../../imports/api/common/presentation-private.mjs'
+import { markToTake, publishedAndChanged } from '../methods/published-deck.mjs'
 import { wordsPattern } from '../../imports/api/common/search-fold.mjs'
 
 const BATCH = 500
@@ -92,6 +93,19 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
       slates: await db.slates.countDocuments({ orgId }),
       limits: { totalBytes: limits.totalBytes, slateBytes: limits.slateBytes, fileBytes: limits.fileBytes },
     }
+  }
+
+  // What the server keeps of a published presentation for its visitors (methods/published-deck.mjs), or null.
+  const markOn = async (row) => (row.isPublished === true ? markToTake(row, (await db.presentations.findOne({ _id: row._id }, { projection: { [PUBLISHED_AS]: 1 } }))?.[PUBLISHED_AS]) : null)
+  // A presentation as a file has it: one published and changed since goes with what its visitors play beside the change, or, where a
+  // line has no room for both, as two presentations. A change nobody published never goes as if it were.
+  async function presentationsOf(row) {
+    const mark = await markOn(row)
+    if (!mark) return [row]
+    const both = { ...row, [PUBLISHED_AS]: mark }
+    if (!mark.kept || jsonBytes(scrubSecrets(both)) <= limits.docBytes) return [both]
+    const theirs = await db.presentations.find({ slateShareId: row.slateShareId, userId: row.userId }, { projection: { version: 1 } }).toArray()
+    return publishedAndChanged(row, mark, 1 + Math.max(0, ...theirs.map(({ version }) => Number(version) || 0)))
   }
 
   function* small(section, doc, skipped) {
@@ -194,7 +208,7 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     // uploads too: those files travel with the team, or the moved team would show the old server's.
     if (!only) for await (const setting of db.orgSettings.find({ orgId })) take(setting)
     const deckShares = index.map((entry) => entry.shareId).filter(Boolean)
-    for (const batch of chunks(deckShares)) for await (const deck of db.presentations.find({ slateShareId: { $in: batch } }, { projection: PRESENTATION_HIDDEN })) take(deck)
+    for (const batch of chunks(deckShares)) for await (const deck of db.presentations.find({ slateShareId: { $in: batch } }, { projection: PRESENTATION_HIDDEN })) take({ ...deck, [PUBLISHED_AS]: await markOn(deck) })
     // a member in other teams too: their library items this team shares and their tokens made in it
     // only, never what they made for another of their teams (server/teams)
     const elsewhere = new Set(people.filter((person) => person.otherTeams).map((person) => person._id))
@@ -265,7 +279,7 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
     for (const batch of chunks(ids))
       for await (const comment of db.comments.find({ slateId: { $in: batch } })) yield* small('comments', comment, skipped)
     for (const batch of chunks(shareIds))
-      for await (const presentation of db.presentations.find({ slateShareId: { $in: batch } }, { projection: PRESENTATION_HIDDEN })) yield* small('presentations', presentation, skipped)
+      for await (const presentation of db.presentations.find({ slateShareId: { $in: batch } }, { projection: PRESENTATION_HIDDEN })) for (const one of await presentationsOf(presentation)) yield* small('presentations', one, skipped)
     for (const batch of chunks(shareIds))
       for await (const chat of db.presentationChats.find({ slateShareId: { $in: batch } })) yield* small('presentationChats', chat, skipped)
     for (const batch of chunks(ids))

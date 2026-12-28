@@ -75,7 +75,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 
     await expect(box(page)).toHaveValue('Mine on this step', { timeout: 30000 })
     await shot(page, `again-${viewport.width}`)
     // published, and pressed again: the same version, with its notes
-    const publish = page.getByRole('button', { name: 'Publish presentation' })
+    const publish = page.getByRole('button', { name: 'Publish to anyone with the link' })
     await page.getByRole('button', { name: 'More presenter options' }).click()
     await expect(publish).toBeEnabled({ timeout: 60000 })
     await publish.click()

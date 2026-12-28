@@ -17,16 +17,18 @@ import { personalDataChecks } from './refine-ai.mjs'
 
 // The words people read on a slate or a deck: note text, titles, captions and narration, never ids or styles.
 const TEXT_KEYS = new Set(['text', 'title', 'name', 'caption', 'narrative', 'narration', 'summary', 'label', 'subtitle', 'headline', 'body', 'note'])
+// (of a timetable: the line it stands still with, and the words its buttons write in Ask Slatebox's field)
+const TIMED_KEYS = new Set(['still', 'say'])
 const stripTags = (value) => value.replace(/<[^<>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim()
 
 /** Every string a reader sees in a slate's notes and a deck, tags stripped. */
 export function readableText(content) {
   const out = []
-  const walk = (value, key, depth) => {
+  const walk = (value, key, depth, timed = false) => {
     if (depth > 12 || out.length > 4000) return
-    if (typeof value === 'string') { if (TEXT_KEYS.has(key) && value.trim()) out.push(stripTags(value)) }
-    else if (Array.isArray(value)) value.forEach((entry) => walk(entry, key, depth + 1))
-    else if (value && typeof value === 'object') for (const [field, entry] of Object.entries(value)) walk(entry, field, depth + 1)
+    if (typeof value === 'string') { if ((TEXT_KEYS.has(key) || (timed && TIMED_KEYS.has(key))) && value.trim()) out.push(stripTags(value)) }
+    else if (Array.isArray(value)) value.forEach((entry) => walk(entry, key, depth + 1, timed))
+    else if (value && typeof value === 'object') for (const [field, entry] of Object.entries(value)) walk(entry, field, depth + 1, timed || field === 'timetable')
   }
   for (const node of content?.slate?.nodes || []) walk(node?.options?.text ?? '', 'text', 0)
   if (content?.slate?.options?.name) out.push(String(content.slate.options.name))

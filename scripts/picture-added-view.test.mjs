@@ -93,7 +93,7 @@ test('the pictures\' credit stands clear of a styled presentation\'s floating ba
   const player = ui('components/presentations/BasePresent.jsx')
   assert.match(player, /bottom: \{ xs: 10, sm: 16 \}/)
   assert.match(player, /chrome && showControls && \{ '--sbp-bar-gap': '16px' \}/)
-  assert.match(ui('components/presentations/livePresenter.mjs'), /\.sbp-credit\{[^}]*bottom:calc\(var\(--sbp-inset,0px\) \+ var\(--sbp-bar-gap,0px\) \+ 8px\)/)
+  assert.match(ui('components/presentations/livePresenter.mjs'), /\.sbp-credit\{[^}]*bottom:calc\(var\(--sbp-inset,0px\) \+ var\(--sbp-bar-gap,0px\) \+ var\(--sbp-words,0px\) \+ 8px\)/, 'and over the words of a step that stand at the foot')
   const dock = ui('components/node/QuickNodeActions.jsx')
   for (const [, action] of dock.matchAll(/customActions\.\w+\((\{[^}]*\})\)/g)) assert.match(action, /icon: \w+/, action)
 })

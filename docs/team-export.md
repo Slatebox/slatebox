@@ -57,7 +57,7 @@ No file holds these. They stay on the server the team came from, so keep it unti
 | `{"t":"doc","s":"versions"}` | up to 20 recent saved versions per slate; `snapshot` is the whole slate as it was, as one JSON string |
 | `{"t":"doc","s":"events"}` | up to 500 event-log rows per slate from the last 90 days |
 | `{"t":"doc","s":"comments"}` | comments on the slates |
-| `{"t":"doc","s":"presentations"}` | presentations of the slates |
+| `{"t":"doc","s":"presentations"}` | presentations of the slates; one published and changed since has `publishedAs`: `words`, and `kept`, what its visitors play. Where a line has no room for both, the change is a line of its own, published nowhere, with `changesOf` and a name that ends in "(latest changes)"; the import's report names it |
 | `{"t":"doc","s":"presentationChats"}` | the conversations that made them |
 | `{"t":"doc","s":"links"}` | `slateId`, `type` (private, unlisted, public), `userId` (or null for the published link), `role` |
 | `{"t":"doc","s":"settings"}` | team settings such as branding |

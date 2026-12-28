@@ -7,8 +7,8 @@
 //   own camera sums (cameraFor and viewboxFor, slateboxjs core/Camera.ts), never sums of our own.
 // No flight, no pan, no zoom: the frame the step arrives at.
 import { cameraFor, viewboxFor } from 'slateboxjs'
-import { rotatedBounds } from './presentationFraming.mjs'
-import { holedNotes, noteWords, pictureNotes } from './presentationDim.mjs'
+import { fitFrame, rotatedBounds, unionFrame } from './presentationFraming.mjs'
+import { holedNotes, noteWords, pictureNotes, withWords, wordsIn } from './presentationDim.mjs'
 import { DECK_ASPECT, deckPage, validBox } from '../../../api/common/export-layout.mjs'
 import { sameLift } from '../../../api/common/presentation-lift.mjs'
 
@@ -19,8 +19,9 @@ export const DECK_STAGE_HEIGHT = 1080
  * What the player's camera frames for `step` (a version 5 deck step): the engine camera's target.
  * inset: the pixels the host's own controls cover along the bottom. over: those the page's own words for the step cover
  * along the top (BasePresent `captions`). calm: reduced motion (no roll).
+ * camera.whole: nothing covers the picture on this step, so its box has the whole screen, by its fill (a presentation that plays by a clock).
  */
-export function stepTarget(step, { inset = 0, over = 0, calm = false } = {}) {
+export function stepTarget(step, { inset = 0, over = 0, foot = 0, calm = false } = {}) {
   const cam = step?.camera || {}
   const box = step?.box || { x: 0, y: 0, width: 1, height: 1 }
   return {
@@ -28,19 +29,125 @@ export function stepTarget(step, { inset = 0, over = 0, calm = false } = {}) {
     fill: cam.fill ?? 0.86,
     cover: Boolean(cam.cover),
     roll: calm ? 0 : cam.roll || 0,
-    bottom: cam.cover ? inset : 70 + inset,
-    top: Math.max(cam.cover ? 0 : 64, over),
+    bottom: cam.whole ? (foot && inset + foot) : inset + (cam.cover ? foot : Math.max(70, foot)),
+    top: Math.max(cam.cover || cam.whole ? 0 : 64, over),
     maxScale: step?.deep ? 60 : 8,
   }
+}
+
+/** How much further back a step may stand so that what is around it is clear of what lies over the stage. */
+export const STAND_BACK = 1.35
+/** Whether a rectangle on the screen is under `cover`; `edge`: that is the foot of the screen, which cuts only what is in full light. */
+const under = (at, { left, top, right, bottom, edge }, lit) => at.left < right - 1 && at.right > left + 1 && at.top < bottom - 1 && at.bottom > top + 1 && (!edge || (Boolean(lit) && at.top < top - 1))
+/**
+ * No words of the slate lie half under something of ours. The camera keeps the notes a step is about clear of the caption,
+ * the bar, the logo and the badge (`covers`: rectangles on the screen, in pixels). What else of the slate lands under one
+ * of them is taken into the frame, while the step stands at most STAND_BACK further back; else it steps aside on that step.
+ *   others: [{ id, box, lit?, stays? }], the other notes with words that show there. `stays`: a plate the step's own notes
+ *   stand on (its box is where its words are): it never goes.
+ *   fit(taken) → { far, at(note) → { left, top, right, bottom } }: the camera with those notes held too, how far back it
+ *   stands, and where a note is on the screen then.
+ *   grows: false where the size its words are read at decides (a phone held upright): the camera stays where it is.
+ * → { fit: the camera's answer, taken: [note], aside: [id] }
+ */
+export function clearOf({ others, covers, fit, grows = true }) {
+  const hits = (seen, taken) => others.filter((note) => !taken.includes(note) && covers.some((cover) => under(seen.at(note), cover, note.lit)))
+  const look = (taken) => { const seen = fit(taken); return { fit: seen, taken, hits: hits(seen, taken) } }
+  const first = look([]), tried = [first]
+  const kept = (at) => at.hits.filter(({ stays }) => stays).length
+  if (grows) for (const which of [() => true, ({ stays }) => stays]) {
+    let now = first
+    for (let round = 0; round < 3; round += 1) {
+      const more = now.hits.filter(which)
+      if (!more.length) break
+      now = look([...now.taken, ...more])
+      if (!(now.fit.far <= first.fit.far * STAND_BACK)) break
+      if (!now.hits.length) return { fit: now.fit, taken: now.taken, aside: [] }
+      tried.push(now)
+    }
+  }
+  // none leaves all of it clear: the nearest one that covers the fewest plates
+  const best = tried.reduce((a, b) => (kept(b) < kept(a) ? b : a))
+  return { fit: best.fit, taken: best.taken, aside: best.hits.filter(({ stays }) => !stays).map(({ id }) => id) }
+}
+
+/** The covers of a step, when the page only says how high its words (`over`) and its controls (`inset`) are: from side to side. */
+export const bandsOver = ({ w, h }, { over = 0, inset: bar = 0, foot = 0 } = {}, inset = bar + foot) => [...(over > 0 ? [{ left: 0, top: 0, right: w, bottom: over }] : []), ...(inset > 0 ? [{ left: 0, top: h - inset, right: w, bottom: h }] : [])]
+
+/** Where a note is on the screen under a camera (cameraFor's answer), in pixels. */
+export function rectUnder(cam, { w, h }, { x, y, width, height }) {
+  const turn = ((cam.roll || 0) * Math.PI) / 180, cos = Math.cos(turn), sin = Math.sin(turn)
+  const at = [[x, y], [x + width, y], [x, y + height], [x + width, y + height]].map(([px, py]) => { const dx = (px - cam.cx) * cam.scale, dy = (py - cam.cy) * cam.scale; return [dx * cos - dy * sin + w / 2, dx * sin + dy * cos + h / 2 + (cam.dy || 0)] })
+  return { left: Math.min(...at.map((p) => p[0])), top: Math.min(...at.map((p) => p[1])), right: Math.max(...at.map((p) => p[0])), bottom: Math.max(...at.map((p) => p[1])) }
+}
+
+/**
+ * clearOf for a step as the flat camera frames it: `step` is what this screen frames (stepForScreen), the rest as in
+ * stepTarget and clearOf. → { step: with the box it frames then, aside }. A step that fills the screen, and one that
+ * nothing covers, is as it was.
+ */
+export function clearStep(step, screen, { others = [], covers = [], inset = 0, over = 0, foot = 0, calm = false } = {}) {
+  const cam = step?.camera || {}
+  if (!covers.length || !others.length || cam.whole || cam.cover || !validBox(step?.box)) return { step, aside: [] }
+  const boxed = (taken) => (taken.length ? unionOf([step.box, ...taken.map(({ box }) => box)]) : step.box)
+  const found = clearOf({
+    others, covers, grows: !isPhoneScreen(screen),
+    fit(taken) {
+      const target = stepTarget({ ...step, box: boxed(taken) }, { inset, over, foot, calm }), at = cameraFor(target.bbox, screen, target)
+      return { far: 1 / at.scale, at: ({ box }) => rectUnder(at, screen, box) }
+    },
+  })
+  return { step: found.taken.length ? { ...step, box: boxed(found.taken) } : step, aside: found.aside }
+}
+/**
+ * clearOf for a step played over the slate's drawing (BasePresent.jsx, presentationFraming.mjs fitFrame): the frame, with
+ * what would lie under a cover taken in. What can't come in stays as faint as it is there. boxes: id -> box in the drawing;
+ * said: the ids of the notes with words; room: the presenter's, as fitFrame takes it.
+ */
+export function clearFrame(frame, room, { boxes, said, about, covers, how }) {
+  const own = new Set((about || []).map(String))
+  if (!frame || frame.rotation || !own.size || !covers?.length) return frame
+  const others = [...boxes].filter(([id, box]) => said.has(id) && !own.has(id) && validBox(box)).map(([id, box]) => ({ id, box }))
+  const found = clearOf({
+    others, covers, grows: !isPhoneScreen({ w: room.width, h: room.height }),
+    fit(taken) {
+      const held = taken.length ? unionFrame(frame, ...taken.map(({ box }) => box)) : frame, { scale, x, y } = fitFrame(held, room, how)
+      return { far: 1 / scale, frame: held, at: ({ box }) => { const left = x + (box.x - held.centerX) * scale, top = y + (box.y - held.centerY) * scale; return { left, top, right: left + box.width * scale, bottom: top + box.height * scale } } }
+    },
+  })
+  return found.fit.frame
+}
+const unionOf = (list) => { const x = Math.min(...list.map((b) => b.x)), y = Math.min(...list.map((b) => b.y)); return { x, y, width: Math.max(...list.map((b) => b.x + b.width)) - x, height: Math.max(...list.map((b) => b.y + b.height)) - y } }
+
+/**
+ * The notes with words that show beside the ones a step is about (clearOf `others`). about: ids that are never moved out of
+ * the way; levels: what each note shows at; nodes: id -> options; boxes: id -> box.
+ */
+export function besideStep({ about, levels, nodes, boxes, skip = [] }) {
+  const own = new Set(about.map(String)), left = new Set(skip.map(String)), held = [...own].map((id) => boxes.get(id)).filter(validBox)
+  return [...levels].flatMap(([id, level]) => {
+    const box = boxes.get(id), options = nodes.get(id)
+    if (!(level > 0) || own.has(id) || left.has(id) || !options || !validBox(box) || !withWords(options)) return []
+    const stays = held.some((b) => { const [x, y] = [b.x + b.width / 2, b.y + b.height / 2]; return b.width * b.height < box.width * box.height && x > box.x && x < box.x + box.width && y > box.y && y < box.y + box.height })
+    return [{ id, box: stays ? wordsIn(options, box) : box, lit: level === 1, ...(stays && { stays }) }]
+  })
 }
 
 /** A screen narrower than this, and taller than it is wide, is a phone: it frames a step's phone box. */
 export const PHONE_SCREEN = Object.freeze({ maxWidth: 600, maxAspect: 0.8 })
 
-/** `frame` grown to hold every note `step` names (step.nodeIds, less step.hide) whose box `boxes` gives. */
+/**
+ * The notes no frame of a step is made for: those it hides, and those it names and leaves in the dark (a closer look at one
+ * number of a note lights that number, not the note). Held by a phone's frame, such a note put what is lit off the screen.
+ */
+function asideOn(step) {
+  const lit = Array.isArray(step?.lit) ? new Set(step.lit.map(String)) : null
+  return new Set([...(Array.isArray(step?.hide) ? step.hide : []), ...(lit ? [step?.nodeIds ?? []].flat().filter((id) => !lit.has(String(id))) : [])].map(String))
+}
+/** `frame` grown to hold every note `step` names (step.nodeIds, less asideOn) whose box `boxes` gives. */
 function holdNotes(frame, step, boxes) {
   if (!boxes || typeof boxes.get !== 'function') return frame
-  const hidden = new Set((Array.isArray(step?.hide) ? step.hide : []).map(String))
+  const hidden = asideOn(step)
   const held = [step?.nodeIds ?? []].flat().map(String).filter((id) => !hidden.has(id)).map((id) => boxes.get(id)).filter(validBox)
   const out = held.filter((b) => b.x < frame.x || b.y < frame.y || b.x + b.width > frame.x + frame.width || b.y + b.height > frame.y + frame.height)
   if (!out.length) return frame
@@ -72,7 +179,7 @@ const inside = (outer, inner, slack) => inner.x >= outer.x - slack && inner.y >=
   && inner.x + inner.width <= outer.x + outer.width + slack && inner.y + inner.height <= outer.y + outer.height + slack
 
 /**
- * What a phone reads in `frame` on `step`: the notes with words the frame holds whole (less step.hide), its title (the
+ * What a phone reads in `frame` on `step`: the notes with words the frame holds whole (less asideOn), its title (the
  * biggest words with at least four letters: a number or a code is not a title; ties go to the wider, then the higher
  * note) and the smallest type among them. → { title: { id, box, font } | null, smallest } or null without words.
  * boxes: each note's box by id, as slateNoteBoxes measures them (noteWords holds their words).
@@ -80,7 +187,7 @@ const inside = (outer, inner, slack) => inner.x >= outer.x - slack && inner.y >=
 export function phoneReading(step, frame, boxes) {
   const words = noteWords(boxes)
   if (!words || !validBox(frame)) return null
-  const hidden = new Set((Array.isArray(step?.hide) ? step.hide : []).map(String))
+  const hidden = asideOn(step)
   const slack = 0.01 * Math.max(frame.width, frame.height)
   const read = []
   words.forEach((w, id) => {
@@ -97,7 +204,7 @@ export function phoneReading(step, frame, boxes) {
 
 /** Whether a note the step is about, or one with words, is whole in the frame `from` and not in `to`. */
 function cutsNote(step, boxes, from, to) {
-  const hidden = new Set((Array.isArray(step?.hide) ? step.hide : []).map(String))
+  const hidden = asideOn(step)
   const ids = new Set([...[step?.nodeIds ?? []].flat().map(String), ...(noteWords(boxes)?.keys() ?? [])])
   return [...ids].some((id) => {
     const box = boxes.get(id)
@@ -137,7 +244,8 @@ export function readingFrame(step, frame, screen, boxes, fill = 0.94, { middle =
   const room = { w: screen.w * fill, h: Math.max(1, screen.h - PHONE_READ.top - PHONE_READ.bottom) * fill }
   const drawn = partFrame(step, frame, room, boxes, reading.smallest)
   if (drawn) return drawn
-  let scale = Math.max(room.w / frame.width, PHONE_READ.bodyMin / reading.smallest)
+  // (a frame no deck wrote is fitted by its height too: of two notes one over the other, one would lie under the controls or the logo)
+  let scale = Math.max(middle ? Math.min(room.w / frame.width, room.h / frame.height) : room.w / frame.width, PHONE_READ.bodyMin / reading.smallest)
   const title = reading.title?.box
   if (title) scale = Math.min(Math.max(scale, PHONE_READ.titleMin / title.width), (fits ? Math.min(PHONE_READ.titleMax, room.w) : PHONE_READ.titleMax) / title.width)
   const width = room.w / scale
@@ -186,6 +294,35 @@ export function stepForScreen(written, screen = {}, { boxes = null } = {}) {
   return { ...step, box: fitted, camera: { ...(step.camera || {}), fill: 0.94, roll: 0 } }
 }
 
+// The words' margins at the sides, their distance from the drawing under them, the room over and under both, and how much
+// wider than the words the drawing may be before it runs off the sides: past that nobody could read them. (Parts of the frame's width; kit.mjs PHONE.)
+const OVER = Object.freeze({ side: 0.07, gap: 0.09, rim: 0.05, most: 2.4 })
+/**
+ * A step a deck laid out for a phone in 3D has its words alone in its phone frame: the camera finds the drawing under them.
+ * Played flat (turned to 2D by hand, or where 3D does not run) that frame is a title on an empty screen. Then its words go
+ * over the drawing, and the frame holds both. A step whose phone frame has its drawing already is as it was written.
+ * boxes: each note's box on the slate, by id.
+ */
+export function flatOnPhone(step, boxes) {
+  const { box, place } = step?.phone || {}
+  if (!place || !validBox(box) || typeof boxes?.get !== 'function') return step
+  const away = new Set([...(step.hide || []), ...(step.own || []), ...Object.keys(place)].map(String))
+  const drawn = [step.nodeIds ?? []].flat().map(String).filter((id) => !away.has(id)).map((id) => boxes.get(id)).filter(validBox)
+  const spoken = Object.entries(place).flatMap(([id, at]) => { const b = boxes.get(id); return validBox(b) ? [{ ...b, x: at.x, y: at.y }] : [] })
+  const seen = (b) => { const [x, y] = [b.x + b.width / 2, b.y + b.height / 2]; return x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height }
+  if (!drawn.length || !spoken.length || drawn.filter(seen).length * 2 > drawn.length) return step
+  const see = unionOf(drawn), words = unionOf(spoken), least = words.width / (1 - 2 * OVER.side)
+  const width = Math.max(least, Math.min(see.width / (1 - 2 * OVER.rim), least * OVER.most)), rim = width * OVER.rim, gap = width * OVER.gap
+  const x = see.x + see.width / 2 - width / 2, y = see.y - gap - words.height - rim
+  const [right, down] = [x + width * OVER.side - words.x, y + rim - words.y]
+  return {
+    ...step, phone: {
+      ...step.phone, fill: 1, box: { x, y, width, height: rim * 2 + words.height + gap + see.height },
+      place: Object.fromEntries(Object.entries(place).map(([id, at]) => [id, { x: at.x + right, y: at.y + down }])),
+    },
+  }
+}
+
 /**
  * Where a step's own notes stand on a phone or a tablet held upright, when the deck says so (step.phone.place: { id: { x, y } }):
  * words that are beside a drawing on a wide screen go over it on a tall one. Note id -> { x, y }; none on other screens.
@@ -209,14 +346,15 @@ const shareOn = (b, onScreen) => Array.from({ length: 400 }, (_, i) => onScreen(
  * whole (a label there is not lit with its row). The step's own picture is lit also where the screen cuts its edge off,
  * while at least half of it shows: it has no words to end halfway, and dimmed it was hardly seen. Wide screens and
  * exports keep the step's lit.
- * boxes: each note's box on the slate, by id. inset, over: as in stepTarget.
+ * boxes: each note's box on the slate, by id. inset, over: as in stepTarget. spoken: ids that are never cut (a note's box may be
+ * wider than its words, and a sentence that is read is no neighbor).
  */
-export function litOnScreen(step, screen = {}, boxes = null, { inset = 0, over = 0 } = {}) {
+export function litOnScreen(step, screen = {}, boxes = null, { inset = 0, over = 0, foot = 0, spoken = null } = {}) {
   if (!isPhone(screen) || !step || !boxes || typeof boxes.get !== 'function') return step
   const every = step.lit === 'all' || step.lit == null
   if (!every && !Array.isArray(step.lit)) return step
   const lit = every ? [...boxes.keys()] : step.lit
-  const target = stepTarget(stepForScreen(step, screen, { boxes }), { inset, over })
+  const target = stepTarget(stepForScreen(step, screen, { boxes }), { inset, over, foot })
   const cam = cameraFor(target.bbox, screen, target)
   const turn = ((cam.roll || 0) * Math.PI) / 180
   const onScreen = (x, y) => {
@@ -226,7 +364,9 @@ export function litOnScreen(step, screen = {}, boxes = null, { inset = 0, over =
     const sy = dx * Math.sin(turn) + dy * Math.cos(turn) + screen.h / 2 + (cam.dy || 0)
     return sx >= -1 && sx <= screen.w + 1 && sy >= target.top - 1 && sy <= screen.h - target.bottom + 1
   }
+  const read = new Set((spoken ?? []).map(String))
   const whole = (id) => {
+    if (read.has(String(id))) return true
     const b = boxes.get(String(id))
     if (!validBox(b)) return true
     return onScreen(b.x, b.y) && onScreen(b.x + b.width, b.y) && onScreen(b.x, b.y + b.height) && onScreen(b.x + b.width, b.y + b.height)
@@ -237,7 +377,7 @@ export function litOnScreen(step, screen = {}, boxes = null, { inset = 0, over =
   // of the slate the screen shows around it is dimmed, so the title stands out instead of a speck of the whole board
   const framed = every && step.phone && validBox(step.phone.box) ? step.phone.box : null
   const slack = framed ? 0.01 * Math.max(framed.width, framed.height) : 0
-  const kept = lit.filter(shows).filter((id) => !framed || !validBox(boxes.get(String(id))) || inside(framed, boxes.get(String(id)), slack))
+  const kept = lit.filter(shows).filter((id) => !framed || read.has(String(id)) || !validBox(boxes.get(String(id))) || inside(framed, boxes.get(String(id)), slack))
   // every note the phone cuts, so a cut label in a lit row is not lit with it (presentationDim litWithGround `off`)
   const cut = [...boxes.keys()].map(String).filter((id) => !shows(id))
   if (!every && kept.length === lit.length && !cut.length) return step
@@ -257,9 +397,9 @@ export function deckStage(aspect = 16 / 9, height = DECK_STAGE_HEIGHT) {
  * that holds all of it (the rectangle itself when there is no roll). The stage is `aspect` wide and
  * no controls cover it (inset 0), as in a full-screen presenter whose controls have faded.
  */
-export function settledView(step, { aspect = 16 / 9, height = DECK_STAGE_HEIGHT, inset = 0, calm = false } = {}) {
+export function settledView(step, { aspect = 16 / 9, height = DECK_STAGE_HEIGHT, inset = 0, over = 0, calm = false } = {}) {
   const view = deckStage(aspect, height)
-  const target = stepTarget(step, { inset, calm })
+  const target = stepTarget(step, { inset, over, calm })
   // The engine's Camera.resolve: cameraFor(the box, the viewport, the target with its roll).
   const cam = cameraFor(target.bbox, view, { ...target, roll: target.roll })
   // The engine's Camera.apply, on a canvas the size of the screen: the viewbox is what shows.
@@ -271,12 +411,13 @@ export function settledView(step, { aspect = 16 / 9, height = DECK_STAGE_HEIGHT,
 /**
  * A presentation step's page (a PDF page, a PowerPoint slide): its settled view on a 16:9 stage. A
  * step that frames nothing on the slate as it is now (its notes are gone) shows the whole slate,
- * `content`. Null when there is nothing to show. step: { box, camera?: { fill, cover, roll }, deep? }.
+ * `content`. Null when there is nothing to show. step: { box, camera?: { fill, cover, roll }, deep? }. over: the pixels the
+ * step's words take from the stage's top (export-words.mjs).
  */
-export function slidePage(step, content = null) {
+export function slidePage(step, content = null, { over = 0 } = {}) {
   const box = validBox(step?.box) ? step.box : validBox(content) ? content : null
   if (!box) return null
-  return deckPage(settledView({ ...step, box }, { aspect: DECK_ASPECT }))
+  return deckPage(settledView({ ...step, box }, { aspect: DECK_ASPECT, over }))
 }
 
 const sameBox = (a, b) => validBox(a) && validBox(b) && ['x', 'y', 'width', 'height'].every((k) => Math.abs(a[k] - b[k]) < 0.5)

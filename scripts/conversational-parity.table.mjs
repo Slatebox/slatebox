@@ -98,7 +98,14 @@ const SLATE_MENU = [
 
 const PRESENT_MENU = [
   { uiAction: 'Make a presentation', where: 'Present', actionId: 'presentations.create', askIntent: 'present.create', card: 'present', mcpTool: 'create_presentation' },
-  { uiAction: 'Present in 3D, or flat again', where: 'Present mode > 3D; More presenter options > Present in 3D, Calm motion', actionId: 'presentations.setLift', askIntent: 'present.lift', card: 'present', mcpTool: 'lift_presentation_steps' },
+  { uiAction: 'Present in 3D, or in 2D again', where: 'Present mode > 2D | 3D, and the mark of each step in the strip; More presenter options > Present in 3D, Calm motion', actionId: 'presentations.setLift', askIntent: 'present.lift', card: 'present', mcpTool: 'lift_presentation_steps' },
+  { uiAction: 'Turn a scene, lean it, come closer', where: 'Present mode > Angle & light > Angle', actionId: 'presentations.setLift', askIntent: 'present.lift', card: 'present', mcpTool: 'lift_presentation_steps' },
+  { uiAction: 'Light a scene: its look, the sun, strength, warmth', where: 'Present mode > Angle & light > Light', actionId: 'presentations.setLift', askIntent: 'present.lift', card: 'present', mcpTool: 'lift_presentation_steps' },
+  { uiAction: 'Choose what is behind a scene', where: 'Present mode > Angle & light > Space', actionId: 'presentations.setLift', askIntent: 'present.lift', card: 'present', mcpTool: 'lift_presentation_steps' },
+  { uiAction: 'Choose how the talk gets to a scene: glide or cut', where: 'Present mode > Angle & light > Move', actionId: 'presentations.setLift', askIntent: 'present.lift', card: 'present', mcpTool: 'lift_presentation_steps' },
+  { uiAction: 'Use a scene on other steps', where: 'Present mode > Angle & light > Copy to steps', actionId: 'presentations.setLift', askIntent: 'present.lift', card: 'present', mcpTool: 'lift_presentation_steps' },
+  { uiAction: 'Show a step once more, seen another way', where: 'Present mode > Angle & light > Add after', actionId: 'presentations.setLift', askIntent: 'present.lift', card: 'present', mcpTool: 'lift_presentation_steps' },
+  { uiAction: 'Give a scene back to Slatebox', where: 'Present mode > Angle & light > Back to automatic', actionId: 'presentations.setLift', askIntent: 'present.lift', card: 'present', mcpTool: 'lift_presentation_steps' },
   { uiAction: 'Music & sounds', where: 'Present mode > Music & sounds; More presenter options > Music & sounds', actionId: 'presentations.setSound', askIntent: 'present.sound', card: 'present', mcpTool: 'set_presentation_sound' },
   { uiAction: 'Present on this screen', where: 'Present menu', actionId: null, askIntent: 'present.here', card: 'present', mcpTool: null, personOnlyReason: 'Presenting here is a view on the person\'s own screen; no server action.', handoff: 'card:present' },
   { uiAction: 'Present to everyone here', where: 'Present menu', actionId: 'presentations.live.start', askIntent: 'present.everyone', card: 'present', mcpTool: 'start_live_presentation' },

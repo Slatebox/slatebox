@@ -175,7 +175,7 @@ export const STYLES = {
     palette: ['#ff2e93-#ff9e2c', '#00f0ff-#7a5cff', '#b6ff00-#00d27a', '#ff2e93-#7a5cff', '#ff9e2c-#ffe600', '#00f0ff-#b6ff00'],
     dim: 0.12,
     fonts: { display: 'Anton', body: 'Space Grotesk' },
-    chrome: { ink: '#ffffff', accent: '#00f0ff', bar: '#ff2e93', panel: 'transparent', captionFont: 'Anton', kickerFont: 'Space Grotesk', captionCase: 'uppercase' },
+    chrome: { ink: '#ffffff', accent: '#00f0ff', bar: '#ff2e93', panel: 'transparent', captionFont: 'Anton', kickerFont: 'Space Grotesk', captionCase: 'none' },
     motion: { arc: 'prezi', rollMax: 6, pace: 0.8, deep: true, reveal: 'pop' },
     rhythm: ['sweep', 'hero', 'bigNumber', 'dive', 'trace'],
     art: 'sunburst',

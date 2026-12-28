@@ -47,7 +47,7 @@ const pageLayout = (caption) => {
   return JSON.parse(JSON.stringify({ ...layout, nodes: [...layout.nodes, { nodeId: 'sb-stage-9-quote', description: caption, metrics: { rotation: 0, bbox: { x: 0, y: 0, width: 100, height: 50 } }, childrenNodes: [] }] }))
 }
 // a deck planned while the board was answered, changed by its owner: captions, a step's own look, the presenter's notes
-async function ready({ styled = true } = {}) {
+async function ready({ styled = true, asks = true } = {}) {
   meteor.resetDb()
   await db.users.insertOne({ _id: 'own', orgId: 'A', isOrgOwner: true, teams: [{ orgId: 'A', owner: true, via: 'invite' }], profile: { firstName: 'Ana' }, emails: [{ address: 'ana@example.com', verified: true }] })
   await db.organizations.insertOne({ _id: 'A', name: 'A' })
@@ -55,16 +55,18 @@ async function ready({ styled = true } = {}) {
   await createPresentationFor({ userId: 'own', shareId: 'planShare' })
   const layout = pageLayout('Quokka sales tripled'), made = deckRecord({ layout, name: 'Plan', style: { id: 'editorial' } })
   const viewpoints = [['intro'], ['two'], ['answer'], ['three']].map((nodeIds, i) => ({ nodeIds, narrative: ['Your turn', 'Before the quokka story', 'Quokka sales tripled', 'Third'][i], duration: 3000 }))
-  const direction = { ...made.direction, steps: made.direction.steps.concat({ nodeIds: ['two'], layout: 'statement', headline: 'It tripled!', caption: 'And the merger did it' }) }
+  // (in the order the steps play)
+  const { local: _byItself, ...agents } = made.direction, direction = { ...agents, steps: made.direction.steps.concat({ nodeIds: ['three'], layout: 'statement', headline: 'It tripled!', caption: 'And the merger did it' }) }
   await db.slatePresentations.updateMany({}, { $set: { automatic: false, name: ANSWER, description: 'Why it tripled', presentationData: layout, viewpoints, ...(styled ? { style: { id: 'editorial' }, direction } : { style: null, direction: null }),
-    speakerNotes: keepNotes(viewpoints, ['', 'Ask Mia first', 'Pause here, then tell the merger story slowly', 'Thank the class']),
+    speakerNotes: keepNotes(viewpoints, ['', asks ? 'Ask Mia first' : '', 'Pause here, then tell the merger story slowly', 'Thank the class']),
     viewpointsManuallyChanged: { deleted: [], updated: [{ nodeIds: ['answer'], duration: 4000, narrative: 'Quokka sales tripled' }] } } })
   const row = await db.slatePresentations.findOne({})
   assert.ok(tells(row)); return row
 }
 const stored = async () => {
   const { updated: _a, timestamp: _b, publishedAt: _c, snapshotGeneration: _d, heldWords: _e, saveMark: _h, rewrittenLines: _i, beforeStyle: _j, imagesDay: _f, _id, created: _g, ...row } = await asStored(await db.slatePresentations.findOne({}))
-  return JSON.parse(JSON.stringify(row, (key, value) => (key === 'checkedAt' || key === 'at' && typeof value === 'number' && value > 1e12 ? 0 : value)))
+  // (each step's lasting name is its own in every talk)
+  return JSON.parse(JSON.stringify(row, (key, value) => (key === 'sid' ? undefined : key === 'checkedAt' || key === 'at' && typeof value === 'number' && value > 1e12 ? 0 : value)))
 }
 // what the page has of it now, as its presenter holds it
 const opened = () => page('load', { slate: { shareId: 'planShare', name: 'Plan' } })
@@ -107,9 +109,9 @@ test('a suggestion kept while the board is cleared: the deck keeps its words, an
       // (four steps of one kind in a row: one of them is offered another look)
       const alike = ['two', 'three', 'intro', 'two'].map((id, at) => ({ layout: 'focus', nodeIds: [id], kicker: '', caption: ['It tripled!', 'Third', 'Your turn', 'And the merger did it'][at] }))
       const direction = { ...row.direction, steps: [row.direction.steps[0], ...alike, row.direction.steps.at(-2)] }
-      // (its owner changed steps by hand: what is offered is about the steps they have)
-      const viewpoints = alike.map(({ layout, nodeIds, caption }) => ({ layout, nodeIds, narrative: caption, duration: 3000 }))
-      await db.slatePresentations.updateMany({}, { $set: { direction, viewpoints }, $unset: { quality: '' } }); return db.slatePresentations.findOne({})
+      // (the steps it plays are those of its direction)
+      const viewpoints = direction.steps.map(({ nodeIds, caption }) => ({ nodeIds, narrative: caption ?? '', duration: 3000 }))
+      await db.slatePresentations.updateMany({}, { $set: { direction, viewpoints }, $unset: { quality: '' } }); return asStored(await db.slatePresentations.findOne({}))
     }
     const keep = async (coachId) => presentationsCoach.handler(me, { shareId: 'planShare', coachId }, await ctx()).catch((error) => error)
     for (const { id } of qualityOf(await begin(), await db.slates.findOne({}))?.coaching ?? []) {
@@ -155,7 +157,8 @@ for (const from of ['Present', 'the slate\'s style panel']) test(`a style worn a
   const never = await wornAndBack(false), now = await wornAndBack(true)
   // (the style's own caption and heading for the hidden note's step, made of its words, are made only while it shows)
   const made = (value) => JSON.parse(JSON.stringify(value).replace(/"Zoom: Quokka[^"]*"/g, '""').replace(/"#02 Quokka[^"]*"/g, '"#02"'))
-  assert.ok(tells(never.direction)); assert.deepEqual(made(now), made(never))
+  assert.ok(tells(never.direction))
+  assert.deepEqual(made(now), made(never))
 })
 
 for (const styled of [true, false]) test(`published while the board is cleared${styled ? '' : ', a plain deck'}: a visitor gets nothing of the answer, its owner loses nothing`, async () => {
@@ -175,7 +178,7 @@ for (const styled of [true, false]) test(`published while the board is cleared${
   // changed after that: the visitor's stays clean, the owner's whole
   const again = await opened(), steps = again.viewpoints.map((one) => ({ ...one })); steps[0].narrative = 'Now you'
   await page('update', { presentationId: again.presentationId, viewpoints: steps, updatedViewpoint: steps[0] })
-  assert.equal(tells(await visitor()), false); assert.equal((await visitor()).viewpoints[0].narrative, 'Now you')
+  assert.equal(tells(await visitor()), false); assert.equal((await visitor()).viewpoints[0].narrative, 'Your turn', 'visitors have it as it was published')
   await turn('yes')
   assert.equal(tells(await visitor()), false, 'answering the board publishes nothing by itself')
   const back = await stored()
@@ -264,8 +267,8 @@ test('every change to a kept deck on the server goes one way (saveDeck)', async 
   for (const file of await readdir(root, { recursive: true })) if (/\.m?js$/.test(file) && !file.includes('node_modules')) {
     for (const [, line] of (await readFile(new URL(file, root), 'utf8')).matchAll(/(SlatePresentations\.(?:updateAsync|upsertAsync|insertAsync)\([^\n]*)/g)) found.push(`${file}: ${line}`)
   }
-  // (five that make, publish or save a deck; the sixth writes the speaker notes alone: moveNotes)
-  assert.deepEqual(found.map((line) => line.split(':')[0]).sort(), ['actions/mount.js', ...Array(6).fill('methods/presentations.js')].sort(), found.join('\n'))
+  // (six that make, publish or save a deck, the next version beside another one among them: nextVersion; the seventh writes the speaker notes alone: moveNotes)
+  assert.deepEqual(found.map((line) => line.split(':')[0]).sort(), ['actions/mount.js', ...Array(7).fill('methods/presentations.js')].sort(), found.join('\n'))
   assert.equal(typeof saveDeck, 'function')
 })
 
@@ -397,11 +400,12 @@ test('every hidden line that is stored comes back, or nothing is saved: whatever
   assert.deepEqual((await stored()).viewpoints.map((one) => one.narrative), ['Now you', 'Before the quokka story', '', 'Third'])
 })
 
-test('a refused save is no dead end: read again, the same change is saved', async () => {
+test('a hidden line on a step this page has not heard of stays, and the page\'s change is saved', async () => {
   await ready({ styled: false }); await turn('tray'); const old = await opened()
   await deps.savePresentation(old.presentationId, { viewpoints: [...(await deps.storedPresentation(old.presentationId)).row.viewpoints, { nodeIds: ['two'], narrative: 'Quokka sales, one more time', duration: 3000 }] })
   const change = (deck) => page('update', { presentationId: deck.presentationId, viewpoints: deck.viewpoints.map((one, k) => (k ? one : { ...one, narrative: 'Now you' })), updatedViewpoint: { ...deck.viewpoints[0], narrative: 'Now you' }, before: deck.viewpoints[0] })
-  assert.equal((await change(old).catch((error) => error)).error, 'presentation-changed'); await change(await opened()); await turn('yes')
+  // (the line this page has not heard of is on a step with a name of its own: it stays, so there is nothing to refuse)
+  await change(old); assert.equal((await opened()).viewpoints.length, 5); await change(await opened()); await turn('yes')
   assert.deepEqual((await stored()).viewpoints.map((one) => one.narrative), ['Now you', 'Before the quokka story', 'Quokka sales tripled', 'Third', 'Quokka sales, one more time'])
 })
 
@@ -441,15 +445,15 @@ test('Revert with the server\'s own copy, which has no steps: a hidden line that
     await say((steps) => [...steps, { nodeIds: ['answer', 'three'], narrative: 'The merger tripled it, I say', duration: 3000 }])
     const again = await opened(), { slate: back, presentation } = revertToOriginal(worn.slate); await meanwhile?.(say)
     const got = await page('update', { presentationId: deck.presentationId, revert: revertedPresentation(back, presentation, again.viewpoints) })
-    return { told: got.linesMissing === true, line: (await stored()).viewpoints.find((one) => String(one.nodeIds) === 'answer,three').narrative }
+    return { told: got.linesMissing === true, line: (await stored()).viewpoints.find((one) => String(one.nodeIds) === 'answer,three')?.narrative ?? 'taken off' }
   }
   assert.deepEqual(await reverted(), { told: false, line: 'The merger tripled it, I say' }, 'nothing is missing: no false alarm')
-  assert.deepEqual(await reverted((say) => say((steps) => steps.slice(0, -1).concat({ nodeIds: ['answer', 'two'], narrative: 'Quokka, other words of an agent', duration: 3000 }))), { told: true, line: '' })
+  assert.deepEqual(await reverted((say) => say((steps) => steps.slice(0, -1).concat({ nodeIds: ['answer', 'two'], narrative: 'Quokka, other words of an agent', duration: 3000 }))), { told: true, line: 'taken off' }, 'an agent took that step off meanwhile: it does not come back blank')
 })
 
 test('an agent wears a style while the board is cleared: the captions and kickers its person wrote stay, in the steps too', async () => {
   const wear = async (clear) => {
-    await ready(); const { row } = await deps.storedPresentation((await db.slatePresentations.findOne({}))._id)
+    await ready({ asks: false }); const { row } = await deps.storedPresentation((await db.slatePresentations.findOne({}))._id)
     await deps.savePresentation(row._id, { direction: { ...row.direction, local: false, steps: row.direction.steps.map((one, i) => (String(one.nodeIds) === 'answer' ? { ...one, kicker: `Quokka part ${i}`, caption: `The merger, in my own words ${i}`, headline: `Tripled, I say ${i}` } : one)) } })
     if (clear) await turn('tray'); await presentationsSetStyle.handler(me, { shareId: 'planShare', style: 'neon' }, await ctx()); if (clear) await turn('yes')
     return stored()
@@ -460,16 +464,23 @@ test('an agent wears a style while the board is cleared: the captions and kicker
   assert.deepEqual(lines(now.viewpoints), lines(never.viewpoints)); assert.deepEqual(lines(now.deck.steps), lines(never.deck.steps))
 })
 
+test('an agent is told when a style has no place for a step its person speaks to, and nothing changes', async () => {
+  // (that step is in the presentation, not in its art direction, so the style makes none of it)
+  await ready(); const before = await stored(), { options } = await db.slates.findOne({})
+  await assert.rejects(async () => presentationsSetStyle.handler(me, { shareId: 'planShare', style: 'neon' }, await ctx()), (error) => error.status === 409 && error.details.reason === 'steps_left_out' && /step 1 \("Before the quokka story"\)/.test(error.message))
+  assert.deepEqual(await stored(), before); assert.deepEqual((await db.slates.findOne({})).options, options)
+})
+
 test('an agent wears a style while its person writes a hidden line anew: the new words are in the deck', async () => {
   const save = deps.saveCore.save, meanwhile = async (change, run) => { let once = true; deps.saveCore.save = async (...args) => { const saved = await save(...args); if (once) { once = false; await change() } return saved }; try { return await run() } finally { deps.saveCore.save = save } }
   const said = async (caption) => { const deck = (await deps.storedPresentation((await db.slatePresentations.findOne({}))._id)).row; await deps.savePresentation(deck._id, { direction: { ...deck.direction, steps: deck.direction.steps.map((one) => (String(one.nodeIds) === 'answer' ? { ...one, headline: caption } : one)) } }) }
   const wear = async () => presentationsSetStyle.handler(me, { shareId: 'planShare', style: 'neon' }, await ctx()), headlines = (row) => row.direction.steps.map((one) => one.headline)
   // the same as when it was written before the agent began, and never blank
-  await ready(); await said('Quokka sales, newer'); await turn('tray'); await wear(); await turn('yes'); const first = await stored()
-  await ready(); await turn('tray'); await meanwhile(() => said('Quokka sales, newer'), wear); await turn('yes'); const between = await stored()
+  await ready({ asks: false }); await said('Quokka sales, newer'); await turn('tray'); await wear(); await turn('yes'); const first = await stored()
+  await ready({ asks: false }); await turn('tray'); await meanwhile(() => said('Quokka sales, newer'), wear); await turn('yes'); const between = await stored()
   assert.ok(headlines(first).includes('Quokka sales, newer')); assert.deepEqual(headlines(between), headlines(first)); assert.deepEqual(between.viewpoints, first.viewpoints)
   // somebody who never stops changing it: said so, and what they wrote stands
-  await ready(); await turn('tray'); const busy = deps.savePresentation; let n = 0
+  await ready({ asks: false }); await turn('tray'); const busy = deps.savePresentation; let n = 0
   deps.savePresentation = async (id, set, since) => { if (since === undefined) return busy(id, set); n += 1; await busy(id, { name: `Plan ${n}` }); return busy(id, set, since) }
   try { await assert.rejects(wear(), (error) => error.status === 409 && /wears the style/.test(error.message)) } finally { deps.savePresentation = busy }
   assert.equal((await stored()).style.id, 'editorial'); assert.equal((await stored()).name, `Plan ${n}`)
@@ -597,7 +608,7 @@ test('every way to lose a word: a deck changed while its board was cleared is st
 test('planned again while its board is cleared: a new version, from what may be seen, and the one before keeps every word', async () => {
   await ready({ styled: false }); const first = await stored(); await turn('tray'); await createPresentationFor({ userId: 'own', shareId: 'planShare' })
   const rows = await db.slatePresentations.find({}).sort({ version: 1 }).toArray(); assert.equal(rows.length, 2)
-  await turn('yes'); const kept = await asStored(rows[0]); assert.deepEqual([kept.name, kept.viewpoints, kept.speakerNotes].map((one) => JSON.stringify(one)), [first.name, first.viewpoints, first.speakerNotes].map((one) => JSON.stringify(one)))
+  await turn('yes'); const kept = await asStored(rows[0]); assert.deepEqual([kept.name, kept.viewpoints, kept.speakerNotes].map((one) => JSON.stringify(one, (key, value) => (key === 'sid' ? undefined : value))), [first.name, first.viewpoints, first.speakerNotes].map((one) => JSON.stringify(one)))
   assert.equal(tells(rows[1]), false)
 })
 

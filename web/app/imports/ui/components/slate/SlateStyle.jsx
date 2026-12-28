@@ -15,7 +15,8 @@ import { shownBackground } from '../presentations/presentationBackground.mjs'
 import { GradientPicker, PicturePicker } from './StyleBackground'
 import { tryBackground } from '../../../api/client/tryOn.mjs'
 import { replaceInOwnStep } from '../../../api/client/replaceSlate.mjs'
-import { deckWornStyle, hasStyleOriginal, revertToOriginal, revertedPresentation, setSlateBackground, takeOffStyle, wearStyle, wornStyle } from '../presentations/presentationBake.mjs'
+import { REVERT_TAKES_MORE, deckWornStyle, hasStyleOriginal, revertTakesMore, revertToOriginal, revertedPresentation, setSlateBackground, takeOffStyle, wearStyle, wornStyle } from '../presentations/presentationBake.mjs'
+import { originalNamed } from '../../../api/common/original-names.mjs'
 import { plainColor } from '../../../api/common/svg-values.mjs'
 
 /**
@@ -54,7 +55,7 @@ export async function revertSlateAndPresentations(slate, { call = (...args) => M
   for (const row of saved?.presentations || []) {
     // (every deck a style was worn in, also an older style: none may point at art the revert took away; a camera deck has none)
     if (!deckWornStyle(row)) continue
-    const revert = revertedPresentation(back, presentation, row.viewpoints)
+    const revert = revertedPresentation(back, originalNamed(presentation, row.originalNames), row.viewpoints)
     const done = await call(CONSTANTS.methods.presentations.update, { presentationId: row._id, revert })
     missing ||= done?.linesMissing === true
   }
@@ -68,8 +69,7 @@ export async function revertSlateAndPresentations(slate, { call = (...args) => M
  * style (its background, its notes' outlines, fills, fonts and colors, its lines and the style's
  * decoration, all real and editable on the canvas). No note or word of anyone's is removed: a style
  * adds its art and restyles notes, and the first time the slate wears one its original is kept, so
- * "Revert to original" brings back its notes, layout and background (keeping notes and words added
- * since). "Remove style" takes off the style's decoration and the words it wrote, and keeps every
+ * "Revert to original" takes away what the styles brought and keeps what anyone changed since. "Remove style" takes off the style's decoration and the words it wrote, and keeps every
  * note and word of the slate's own. The background below (a color, a gradient or a picture) is
  * part of the style too. A
  * presentation's title cards and captions come from Present's style picker, which wears the same
@@ -195,7 +195,7 @@ export default function SlateStyle({ slate = null }) {
         )}
       </Box>
       <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }}>
-        {original ? 'Revert to original brings back the notes, layout and background from before the first style. Notes and words added since are kept.' : 'Once the slate wears a style, Revert to original brings back its notes, layout and background as they are now.'}
+        {original ? 'Revert to original takes away what the styles brought: their look, art and background. What anyone changed since stays.' + (revertTakesMore(doc) ? ' ' + REVERT_TAKES_MORE : '') : 'Once the slate wears a style, Revert to original brings back its notes, layout and background as they are now.'}
         {worn ? ' Remove style takes off the style\'s decoration and the words it wrote, and keeps every note and word of yours.' : ''}
       </Typography>
 

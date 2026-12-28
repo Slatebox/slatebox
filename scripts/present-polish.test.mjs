@@ -3,9 +3,8 @@
 //    writes its other keys (update_nodes), the fill among them; an open canvas draws a fill change by painting the note's
 //    shape with the color, over the picture. A note whose picture is its whole face (a photo, a video's poster) is kept
 //    with no fill change (suggestions.mjs addNoteOps). Laid out here on the real engine in a real browser.
-// 2. On a touch phone the theme's 44px minimum (muiThemes.js PHONE_TAP) won over the presenter bar's sizes: Play became
-//    a 36x44 oval and the 32px icons grew to 44. On the bar the icons keep their size and stay round, and the 44px target
-//    is an invisible ::before centered on each (presenterBar.mjs). Laid out at 360, 390 and 414 with touch.
+// 2. On a touch phone the presenter bar's buttons are 44px each way (the theme's own size for a finger, muiThemes.js
+//    PHONE_TAP) and round, and no button lies on another's taps (presenterBar.mjs). Laid out at 360, 390 and 414 with touch.
 // 3. A published deck's logo sat under the caption at 390. The caption keeps clear of it on every width
 //    (presenterBar.mjs captionPlaceSx).
 // 4. /courses had no <title> of its own: it is "Courses · Slatebox", on the server and once the page runs.
@@ -19,8 +18,9 @@ import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { React, renderToStaticMarkup } from './jsx-render.mjs'
-import { LOGO, PHONE_BAR, PHONE_TAP, TAP, captionPlaceSx, phoneBarSx } from '../web/app/imports/ui/components/presentations/presenterBar.mjs'
+import { CAPTION_BY_CLOSE, LOGO, ONE_ROW, PHONE_BAR, PHONE_TAP, TAP, besidePanelSx, captionPlaceSx, phoneBarSx } from '../web/app/imports/ui/components/presentations/presenterBar.mjs'
 import { addNoteOps } from '../web/app/server/agents/suggestions.mjs'
+import { sceneLayout } from '../web/app/imports/ui/components/presentations/sceneStops.mjs'
 import { DOC_TITLE, PAGE_TITLE } from '../web/app/imports/ui/components/learn/catalog/catalogCopy.mjs'
 import { withPageTitle } from '../web/app/server/library/item-meta.mjs'
 import { capabilitySummary } from '../enterprise/server/tools.mjs'
@@ -145,10 +145,9 @@ const appTheme = () => createTheme({
 })
 
 // The owner's styled-deck bar as BasePresent.jsx lays it out (the pill, Play, Previous and Next, the presenter's tools).
-function ownerBar({ tapRules = true } = {}) {
+function ownerBar({ rules = true } = {}) {
   const chrome = { ink: '#fff' }
-  const phone = phoneBarSx(chrome)
-  if (!tapRules) delete phone[PHONE_TAP]
+  const phone = rules ? phoneBarSx(chrome) : {}
   const iconButton = (label, Icon) => h(IconButton, { 'aria-label': label, key: label, sx: { color: '#fff' } }, h(icon(Icon)))
   return h(ThemeProvider, { theme: appTheme() }, h(Box, {
     className: 'sb-presentation-controls',
@@ -161,34 +160,28 @@ function ownerBar({ tapRules = true } = {}) {
   },
   h(Button, { className: 'sb-presentation-play', 'aria-label': 'Play presentation', variant: 'contained', sx: { minWidth: 'auto', width: 40, height: 40, borderRadius: '50%', p: 0 } }, h(icon('PlayArrow'))),
   h(Box, { className: 'sb-presentation-nav', sx: { display: 'flex', gap: 1 } }, iconButton('Previous', 'NavigateBefore'), iconButton('Next', 'NavigateNext')),
-  iconButton('Refine presentation', 'AutoFixHigh'), iconButton('Wear a style', 'Palette'), iconButton('Speaker notes', 'SpeakerNotes'), iconButton('More presenter options', 'MoreHoriz'),
+  iconButton('Refine presentation', 'AutoFixHigh'), iconButton('Speaker notes', 'SpeakerNotes'), iconButton('More presenter options', 'MoreHoriz'),
   h(Box, { className: 'sb-presentation-steps', sx: { width: 'auto', minWidth: 52, px: 1.25, height: 32, borderRadius: '999px', bgcolor: '#fff', color: '#000', display: 'flex', alignItems: 'center' } }, '3 / 12')))
 }
 const page = (body) => `<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>body{margin:0;font:400 16px Arial,sans-serif}
 .stage{position:relative;width:100vw;height:100vh;overflow:hidden;background:#123}</style></head><body><div class="stage">${renderToStaticMarkup(body)}</div></body></html>`
 
-// Each button's box, its ::before (the tap target) and whether a tap 20px right of its middle (outside a 32px icon,
-// inside 44px) reaches it.
+// Each button's box, and whether a tap 20px from its middle, each way, is its own.
 const measureButtons = (tab) => tab.evaluate(() => {
   const vw = document.documentElement.clientWidth
   return [...document.querySelectorAll('.sb-presentation-controls .MuiIconButton-root, .sb-presentation-play')].map((el) => {
     const r = el.getBoundingClientRect()
-    const before = getComputedStyle(el, '::before')
     const cx = r.left + r.width / 2
     const cy = r.top + r.height / 2
     const probe = (dx, dy) => { const at = document.elementFromPoint(cx + dx, cy + dy); return Boolean(at && (at === el || el.contains(at))) }
     return {
       label: el.getAttribute('aria-label'), width: r.width, height: r.height, radius: getComputedStyle(el).borderTopLeftRadius,
-      tapWidth: parseFloat(before.width) || 0, tapHeight: parseFloat(before.height) || 0, content: before.content,
-      // straight down from the middle, 20px: outside the 32px icon, inside the 44px target, and clear of the neighbors
-      reachedBelow: probe(0, 20), inside: r.left >= -0.5 && r.right <= vw + 0.5,
-      // the icon's own face, just inside each edge: a neighbor's tap target never takes a tap on it
-      faceOwn: [-1, 1].every((side) => probe(side * (r.width / 2 - 1.5), 0)),
+      own: [[0, 20], [0, -20], [20, 0], [-20, 0]].every(([dx, dy]) => probe(dx, dy)), inside: r.left >= -0.5 && r.right <= vw + 0.5,
     }
   })
 })
 
-test('on a touch phone the bar\'s icons stay round at their size, and each still takes a 44px tap (360, 390, 414)', { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
+test('on a touch phone the bar\'s buttons are 44px each way, round, and each keeps its own taps (360, 390, 414)', { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
   const browser = await chromium.launch()
   try {
     for (const width of [360, 390, 414]) {
@@ -197,26 +190,20 @@ test('on a touch phone the bar\'s icons stay round at their size, and each still
       assert.equal(await tab.evaluate(() => matchMedia('(pointer: coarse)').matches), true, 'a touch screen')
       await tab.setContent(page(ownerBar()))
       const buttons = await measureButtons(tab)
-      assert.equal(buttons.length, 7)
+      assert.equal(buttons.length, 6)
       for (const b of buttons) {
-        const size = b.label === 'Play presentation' ? 36 : 32
-        assert.deepEqual([b.width, b.height], [size, size], `${b.label} at ${width}px: a ${size}px circle, not an oval`)
+        assert.deepEqual([b.width, b.height], [TAP, TAP], `${b.label} at ${width}px: a finger's size, and a circle`)
         assert.equal(b.radius, '50%', `${b.label}: round`)
-        assert.deepEqual([b.tapWidth, b.tapHeight], [TAP, TAP], `${b.label} at ${width}px: a 44px tap target`)
-        assert.equal(b.content, '""', 'the target draws nothing')
-        assert.ok(b.reachedBelow, `${b.label} at ${width}px: a tap past its icon, inside 44px, reaches it`)
-        assert.ok(b.faceOwn, `${b.label} at ${width}px: a tap on its own face, by either edge, is its own (not a neighbor's)`)
+        assert.ok(b.own, `${b.label} at ${width}px: every tap on it is its own`)
         assert.ok(b.inside, `${b.label} at ${width}px: inside the screen`)
       }
       // the everyday bar is one row
       const height = await tab.evaluate(() => document.querySelector('.sb-presentation-controls').getBoundingClientRect().height)
-      assert.ok(height <= 48, `one row at ${width}px (${height}px)`)
-      // Revert check: without the bar's touch rules the theme's minimum wins, and Play is a 36x44 oval (the walk).
-      await tab.setContent(page(ownerBar({ tapRules: false })))
-      const old = await measureButtons(tab)
-      const play = old.find((b) => b.label === 'Play presentation')
-      assert.deepEqual([play.width, play.height], [36, 44], `the old Play at ${width}px was an oval`)
-      assert.equal(old.find((b) => b.label === 'Next').width, 44, 'and the icons grew to 44')
+      assert.ok(height <= 54, `one row at ${width}px (${height}px)`)
+      // Revert check: without the bar's phone rules Play is a narrow oval, pressed together by the others.
+      await tab.setContent(page(ownerBar({ rules: false })))
+      const play = (await measureButtons(tab)).find((b) => b.label === 'Play presentation')
+      assert.ok(play.width < TAP, `Play without them at ${width}px: ${play.width}`)
       await context.close()
     }
     // A wide screen with a mouse: none of it applies.
@@ -225,21 +212,71 @@ test('on a touch phone the bar\'s icons stay round at their size, and each still
     await tab.setContent(page(ownerBar()))
     const wide = await measureButtons(tab)
     assert.equal(wide.find((b) => b.label === 'Play presentation').width, 40)
-    assert.equal(wide.find((b) => b.label === 'Next').tapWidth, 0, 'no tap target off a phone')
+    assert.equal(wide.find((b) => b.label === 'Next').width, 40)
     await context.close()
   } finally {
     await browser.close()
   }
 })
 
-test('the bar\'s touch rules use the app theme\'s touch-phone query and size, and sit inside the bar\'s phone rules', () => {
+test('beside the open scene panel the bar keeps to its room: the chip that says who directed it waits behind More on a small laptop', { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
+  const base = app('imports/ui/components/presentations/BasePresent.jsx')
+  assert.match(base, /\.\.\.\(asked\?\.bar && \{ left: asked\.bar\.left, .+ \.\.\.besidePanelSx\(asked\.bar\.width\) \}\),/)
+  assert.match(app('imports/ui/components/PresentSlate.jsx'), /label="Directed by Slatebox" className="sb-presentation-plan-chip"/)
+  const part = (className, width) => h(Box, { key: className, className, sx: { width, height: 48, flexShrink: 0 } })
+  const browser = await chromium.launch()
+  try {
+    for (const width of [900, 930, 1024, 1100, 1180, 1280, 1440]) {
+      const { bar } = sceneLayout({ width, height: 800 })
+      const tab = await browser.newPage({ viewport: { width, height: 800 } })
+      const measure = async (rules) => {
+        // (Play, back and next, the wand, the style, the switch of the step, the sound, the notes, More and the count, as wide as they are there)
+        await tab.setContent(page(h(Box, { className: 'sb-bar', sx: { position: 'absolute', left: bar.left, width: 'fit-content', transform: `translateX(calc(${bar.width / 2}px - 50%))`, bottom: bar.bottom, display: 'flex', flexWrap: 'nowrap', gap: 1, px: 0.75, py: 0.75, ...rules } },
+          part('play', 48), part('nav', 88), part('sb-presentation-plan-chip', 140), part('wand', 40), part('style', 40), part('step', 158), part('speaker', 40), part('music', 40), part('notes', 40), part('more', 40), part('count', 62))))
+        return tab.evaluate(() => { const r = document.querySelector('.sb-bar').getBoundingClientRect(); return { left: r.left, right: r.right, chip: document.querySelector('.sb-presentation-plan-chip').getBoundingClientRect().width > 0 } })
+      }
+      const at = await measure(besidePanelSx(bar.width))
+      assert.ok(at.left >= bar.left && at.right <= bar.left + bar.width, `${width}px: from ${at.left} to ${at.right}, its room is ${bar.left} to ${bar.left + bar.width}`)
+      assert.equal(at.chip, bar.width >= 840, `${width}px: the chip shows where there is room`)
+      // Revert check: with the chip it lay over the panel, and its Play was cut off
+      if (width === 1100) { const was = await measure({}); assert.ok(was.left < bar.left && was.right > bar.left + bar.width, 'the old bar') }
+      await tab.close()
+    }
+  } finally {
+    await browser.close()
+  }
+})
+
+test('on a window as narrow as 600px the bar beside the open scene panel is one row, with every button in sight', { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
+  assert.match(app('imports/ui/components/PresentSlate.jsx'), /<Box data-present-3d sx=/)
+  const browser = await chromium.launch(), at = (name, width, more) => h(Box, { key: name, className: name, ...more, sx: { width, height: 48, flexShrink: 0 } })
+  try {
+    for (const width of [600, 640, 699]) {
+      const { bar } = sceneLayout({ width, height: 800 }), tab = await browser.newPage({ viewport: { width, height: 800 } })
+      const measure = async (rules) => {
+        await tab.setContent(page(h(Box, { className: 'sb-bar', sx: { position: 'absolute', left: bar.left, width: 'fit-content', maxWidth: '100%', boxSizing: 'border-box', transform: `translateX(calc(${bar.width / 2}px - 50%))`, bottom: bar.bottom, display: 'flex', gap: 1, ...ONE_ROW, flexWrap: 'nowrap', px: 0.75, py: 0.75, ...rules } },
+          at('sb-tool', 48), h(Box, { key: 'nav', className: 'sb-presentation-nav', sx: { display: 'flex', flexShrink: 0, gap: 1 } }, at('sb-tool', 40), at('sb-tool', 40)),
+          ...['wand', 'style'].map((key) => h(React.Fragment, { key }, at('sb-tool', 40))), at('sb-tool', 158, { 'data-present-3d': '' }),
+          ...['speaker', 'notes', 'more'].map((key) => h(React.Fragment, { key }, at('sb-tool', 40))), h(Box, { key: 'count', className: 'sb-presentation-steps sb-tool', sx: { width: 50, height: 50, flexShrink: 0, boxSizing: 'border-box' } }, '1 / 3'))))
+        return tab.evaluate(() => [...document.querySelectorAll('.sb-tool')].map((tool) => { const r = tool.getBoundingClientRect(); return [r.left, r.right] }))
+      }
+      const good = (tools) => tools.every(([left, right], k) => left >= bar.left && right <= bar.left + bar.width && (!k || left >= tools[k - 1][1]))
+      const now = await measure(besidePanelSx(bar.width))
+      assert.ok(good(now), `${width}px: ${JSON.stringify(now)}`)
+      // Revert check: the tools of the step asked for a row of their own, where there is one row, and Play was off the screen
+      assert.ok(!good(await measure({})), `${width}px: the old bar`)
+      await tab.close()
+    }
+  } finally {
+    await browser.close()
+  }
+})
+
+test('the bar\'s size for a finger is the app theme\'s', () => {
   const theme = app('imports/ui/common/muiThemes.js')
   assert.ok(theme.includes(`export const PHONE_TAP = '${PHONE_TAP}'`), 'the same query as the theme')
   assert.ok(theme.includes(`export const PHONE_TAP_MIN = ${TAP}`), 'the same size as the theme')
-  const rules = phoneBarSx(null)
-  assert.ok(rules[PHONE_BAR], 'the phone rules are unchanged')
-  assert.equal(rules[PHONE_TAP]['& .MuiIconButton-root, & .sb-presentation-play'].minHeight, 0)
-  assert.equal(rules[PHONE_TAP]['& .MuiIconButton-root::before, & .sb-presentation-play::before'].width, `${TAP}px`)
+  assert.equal(phoneBarSx(null)[PHONE_BAR]['& .sb-presentation-play'].height, `${TAP}px`)
 })
 
 // ---- 3. the published deck's logo and its caption -------------------------------------------------------------------
@@ -290,12 +327,47 @@ test('a published deck\'s caption keeps clear of its logo at 360, 390, 414, 768,
   }
 })
 
+// The presenter's caption and the button that closes, which floats over the stage's corner: where PresenterFrame.jsx puts it
+// and what it says to the caption, alone or with words beside it (a live presentation).
+const frameSource = app('imports/ui/components/presentations/PresenterFrame.jsx')
+test('the presenter\'s words keep clear of the button that closes, alone, with words beside it, and beside the open panel', { skip: browserSkip(!chromium && 'playwright is not installed') }, async () => {
+  const [, live, alone] = frameSource.match(/\.\.\.\(immersive && \(status \? \{ ('--sb-caption-top': '\d+px') \} : \{ ('--sb-caption-sides': '\d+px') \}\)\)/)
+  assert.match(frameSource, /top: \{ xs: 8, sm: 'var\(--sb-stage-top, 12px\)' \}, right: \{ xs: 8, sm: 'var\(--sb-stage-right, 12px\)' \}/)
+  const said = (words) => Object.fromEntries([words.split(': ').map((part) => part.replaceAll("'", ''))])
+  const browser = await chromium.launch()
+  try {
+    for (const width of [360, 390, 600, 768, 1000, 1024, 1440]) {
+      const context = await browser.newContext({ viewport: { width, height: 844 } })
+      const tab = await context.newPage()
+      const edge = width < 600 ? 8 : 12
+      const boxes = async (vars, buttonWidth, sx) => {
+        await tab.setContent(page(h(Box, { sx: { position: 'absolute', inset: 0, ...vars } },
+          h(Box, { className: 'sb-close', sx: { position: 'absolute', top: edge, right: edge, width: buttonWidth, height: 36 } }),
+          h(Box, { className: 'sb-caption', sx: { position: 'absolute', ...captionPlaceSx(false), ...sx, boxSizing: 'border-box', p: { xs: 1, sm: 1.5 } } }, h(Typography, { variant: 'h4', align: 'center', sx: { fontSize: 'clamp(16px, 2vw, 32px)' } }, 'Each team owns one lane, and every card moves left to right as the work moves forward')))))
+        return tab.evaluate(() => ['.sb-close', '.sb-caption'].map((sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom } }))
+      }
+      for (const [vars, buttonWidth] of [[said(alone), 36], [said(live), 236]]) {
+        const [close, words] = await boxes(vars, buttonWidth, CAPTION_BY_CLOSE)
+        assert.ok(!overlaps(close, words), `at ${width}px the words (${words.left}-${words.right}, from ${words.top}) are clear of the button (from ${close.left}, to ${close.bottom})`)
+        assert.ok(words.right - words.left >= Math.min(900, width - 112) - 0.5 && Math.abs((words.left + words.right) / 2 - width / 2) < 1, 'as wide as there is room, centered')
+      }
+      // Revert check: where the caption sat before, it lay under the button on any screen under 1000px
+      if (width < 1000) { const [close, words] = await boxes(said(alone), 36, { top: { xs: 8, sm: 12 } }); assert.ok(overlaps(close, words), `the old place at ${width}px`) }
+      await context.close()
+    }
+  } finally {
+    await browser.close()
+  }
+})
+
 test('BasePresent places the caption with captionPlaceSx, by whether its logo shows', () => {
   const base = app('imports/ui/components/presentations/BasePresent.jsx')
   assert.match(base, /const logoShown = !isEditable && !curPresentation\.isEmbedded/)
   assert.match(base, /\{logoShown && \(\n\s+<Box\n\s+className="sb-presentation-logo"/)
   assert.match(base, /top: LOGO\.top,\n\s+left: LOGO\.left,\n\s+width: `\$\{LOGO\.width\}px`,/)
-  assert.match(base, /top: \{ xs: 8, sm: 12 \},\n\s+\.\.\.captionPlaceSx\(logoShown\),/)
+  // on the live stage the words stand at the foot, over the controls, where no logo is; over the slate's drawing at the top, clear of it
+  assert.match(base, /isLive \? \{ bottom: `\$\{Number\(wordsFrom \+ WORDS_OFF\)\}px`, \.\.\.captionPlaceSx\(false\) \}/)
+  assert.match(base, /: \{ top: \{ xs: 8, sm: 12 \}, \.\.\.captionPlaceSx\(logoShown\), \.\.\.\(isEditable && CAPTION_BY_CLOSE\) \}/)
 })
 
 // ---- 4. /courses has a title of its own ----------------------------------------------------------------------------

@@ -12,6 +12,7 @@ import { withoutMarks, wordsBack } from '../../imports/api/common/hidden-lines.m
 import { HELD_WORDS } from '../../imports/api/common/presentation-private.mjs'
 import { heldNotes, quotingArt, waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { withoutTheseNotes } from '../../imports/api/common/hidden-copy.mjs'
+import { timetableWithout, withTimetable } from '../../imports/api/common/presentation-timetable.mjs'
 import { drawnWithout, forgetting, wordsOnTheirLines } from '../../imports/ui/components/presentations/untold.mjs'
 import { sanitizeLayout } from './presentationRequest.mjs'
 import { rowUnanswered } from '../common/unanswered.mjs'
@@ -19,8 +20,8 @@ import { rowUnanswered } from '../common/unanswered.mjs'
 /** The fields of a slate this reads: what a caller fetches. */
 export const HIDING_FIELDS = Object.freeze({ nodes: 1, 'creative.model': 1, boards: 1, projectId: 1 })
 // What a kept deck says in words, and what of it a visitor of a published one is sent.
-const SAID_IN = ['name', 'description', 'viewpoints', 'direction', 'deck', 'viewpointsManuallyChanged', 'speakerNotes', 'quality']
-const SHOWN_IN = ['name', 'description', 'viewpoints', 'deck', 'direction'] // (a line in several is named by the step it plays in)
+const SAID_IN = ['name', 'description', 'viewpoints', 'direction', 'deck', 'viewpointsManuallyChanged', 'speakerNotes', 'quality', 'timetable']
+const SHOWN_IN = ['name', 'description', 'viewpoints', 'deck', 'direction', 'timetable'] // (a line in several is named by the step it plays in)
 export const SAID_FIELDS = Object.freeze([...SAID_IN, 'presentationData'])
 export const saidIn = (row) => Object.fromEntries(SAID_IN.filter((key) => row[key] !== undefined).map((key) => [key, row[key]]))
 const same = (one, other) => JSON.stringify(one) === JSON.stringify(other)
@@ -30,7 +31,10 @@ function forgetNotes(slate, hidden, kept, sent) {
   if (!hidden.size) return null
   const now = layoutOf(sent), layouts = [...[kept].flat().map((row) => layoutOf(row?.presentationData)), now]
   // (styles name their captions alike: those of the layout that goes out are judged, not an older one's of the same name)
-  return Object.assign(forgetting(slate.nodes, hidden, layouts), { hidden, undrawn: undrawnOf(slate.nodes, hidden, now ? [now] : layouts, layouts), onLines: wordsOnTheirLines(slate.nodes, hidden) })
+  const words = forgetting(slate.nodes, hidden, layouts), undrawn = undrawnOf(slate.nodes, hidden, now ? [now] : layouts, layouts)
+  // (a timetable says nothing of such a note either: when it comes, who drags it, where it is typed)
+  const forget = (deck, mark) => { const out = words(deck, mark); return out?.timetable ? { ...out, timetable: timetableWithout(out.timetable, undrawn) } : out }
+  return Object.assign(forget, words, { hidden, undrawn, onLines: wordsOnTheirLines(slate.nodes, hidden) })
 }
 // The page's layout holds a style's titles and captions as notes of their own (presentationCompose.mjs names them so), with the
 // words they had then: the style may be off the slate by now, or a caption of the same name say something else.
@@ -93,7 +97,7 @@ export function stillShows(row, slate) {
  * them. What it says of a quiz's answers goes too (common/unanswered.mjs): the quiz itself is given to them unanswered.
  */
 export function deckForReader(row, slate) {
-  const [shown] = decksWithoutHidden([rowUnanswered(row, slate)], slate)
+  const shown = withTimetable(decksWithoutHidden([rowUnanswered(row, slate)], slate)[0], { given: true })
   if (!stillShows(row, slate)) return shown
   const { imageUrl: _url, imageWidth: _width, imageHeight: _height, ...withoutPicture } = shown
   return withoutPicture
@@ -107,8 +111,8 @@ const isObject = (value) => Boolean(value) && typeof value === 'object' && !Arra
 export const deckMarker = (key, row) => (words) => createHmac('sha256', key).update(JSON.stringify([row.slateShareId ?? '', row._id ?? '', 'line', words])).digest('base64url').slice(0, 32)
 
 const MOST_REWRITTEN = 100
-// (lists of notes, never of lines)
-const NO_LINES = new Set(['nodeIds', 'lit', 'own', 'hide', 'decor', 'box', 'camera'])
+// (lists of notes, or of what a person wrote by hand, never of lines)
+const NO_LINES = new Set(['nodeIds', 'sid', 'lit', 'own', 'hide', 'decor', 'box', 'camera', 'hand'])
 const STEPS_ONLY = new Set(['viewpoints', 'updatedViewpoint'])
 const READ_OUT = new Set(['narrative', 'caption', 'headline', 'closing', 'title'])
 /**

@@ -11,6 +11,9 @@
 // "NIST-approved" or "NIST compliant".
 import { csfWheelOps, CSF_FUNCTIONS } from './csf-wheel.mjs'
 import { icon, line, note } from './kit.mjs'
+import { wheelUp } from './p3-scene.mjs'
+import { inDepth } from './scene.mjs'
+import { board } from './told.mjs'
 
 const PAPER = '#f6f5f1'
 const INK = '#111111'
@@ -209,7 +212,39 @@ const orbit = (code, roll, extra = {}) => ({
 })
 const tierIds = (n) => [`tier-${n}`, `tier-${n}-n`, `tier-${n}-name`, `tier-${n}-body`]
 
+
+/** What is told before the wheel stands up and after it (told.mjs). */
+function telling() {
+  const b = board({ paper: PAPER, ink: INK, muted: MUTED, display: FONT, body: FONT, mono: MONO }).at(0, 5400), [gv, ...five] = CSF_FUNCTIONS
+  const ring = (now) => b.over([{ ...b.shape('ellipse', 300, 300, { fill: now === 'GV' || !now ? GOV : GREY }), x: 350, y: 350 }, ...five.map((f, k) => { const a = ((k * 72 - 54) * Math.PI) / 180, here = !now || f.code === now, size = here && now ? 330 : 240; return { ...b.shape('ellipse', size, size, { fill: here ? f.color : GREY }), x: 500 + 355 * Math.cos(a) - size / 2, y: 500 + 355 * Math.sin(a) - size / 2 } })], { w: 1000, h: 1000 })
+  const DOES = { GV: 'Set the strategy, and watch it', ID: 'Know what you have at risk', PR: 'Put safeguards in place', DE: 'Notice an attack', RS: 'Act on it', RC: 'Get back to work' }
+  b.place('cover', { l: [b.small('NIST CSF 2.0'), b.t('Six jobs. One wheel.', 230)], r: [ring()], steps: [{ id: 'wheel', move: 'zoom', reason: 'context', kicker: 'CSF 2.0', say: 'Six Functions on one wheel. GOVERN in the middle informs the other five.' }] })
+  CSF_FUNCTIONS.forEach((f, k) => b.place(`job-${f.code}`, { side: k % 2 ? 'r' : 'l', l: [ring(f.code)], r: [b.t(f.name, 170, { color: k ? f.color : GOV }), b.t(DOES[f.code], 96)], steps: [{ id: `job-${f.code.toLowerCase()}`, move: k === 0 ? 'push' : k % 2 ? 'pan' : 'zoom', reason: 'follow', roll: k === 2 ? 3 : 0, kicker: f.name, say: f.outcome }] }))
+  b.place('ask', { side: 'r', l: [b.t('How high are you today?', 210)], r: [b.row(five.map((f, k) => b.over([{ ...b.shape('rectangle', 170, 620, { fill: '#e6e2d6' }) }, { ...b.shape('rectangle', 170, k < 2 ? 620 : 150, { fill: f.color }), y: k < 2 ? 0 : 470 }], { w: 170, h: 620 })), { gap: 37 }), b.small('A made-up example')], steps: [{ id: 'heights', move: 'pull', reason: 'compare', kicker: 'A Profile', say: 'Score each Function as it is today. In this example three are not met yet.' }] })
+  b.close('from', 'Which Function would you work on first?', 'Source: NIST CSWP 29 (2024). Not endorsed by NIST. The example is made up.', { id: 'citation', move: 'pan' })
+  return b
+}
+
+/** Where 3D is on: the profile and the four Tiers stand up (p3-scene.mjs). */
+const RISEN = {
+  draw: () => wheelUp({ functions: CSF_FUNCTIONS, tiers: ['Partial', 'Risk Informed', 'Repeatable', 'Adaptive'] }),
+  at: { scale: 1.4, x: 6600, y: -2600 },
+  drop: ['tier-kicker', 'tier-says', 'tier-cite', ...[1, 2, 3, 4].flatMap(tierIds), ...CURRENT.ids.all, ...TARGET.ids.all, 'prof-kicker', 'prof-cur', 'prof-cur-body', 'prof-tgt', 'prof-tgt-body', 'prof-gap', 'prof-cite'],
+  telling,
+  steps: [
+    { told: 'wheel' },
+    ...CSF_FUNCTIONS.map((f) => ({ told: `job-${f.code.toLowerCase()}` })),
+    { told: 'heights' },
+    { scene: 'now', move: 'zoom', reason: 'context' },
+    { scene: 'between', move: 'push', reason: 'compare' },
+    { scene: 'goal', move: 'pull', reason: 'arrive' },
+    { scene: 'tiers', move: 'pan', reason: 'follow' },
+    { told: 'citation' },
+  ],
+}
+
 export const P3_CSF = Object.freeze({
+  build: inDepth(() => P3_CSF, RISEN),
   slug: 'nist-csf-2-in-10-minutes',
   title: 'NIST CSF 2.0 in 10 minutes',
   summary: 'The Cybersecurity Framework 2.0 on one wheel: GOVERN at the hub, the five Functions, Tiers, Profiles and a small-business start.',

@@ -12,7 +12,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { React, renderToStaticMarkup } from './jsx-render.mjs'
-import { PHONE_BAR, PHONE_TAP, phoneBarSx } from '../web/app/imports/ui/components/presentations/presenterBar.mjs'
+import { PHONE_BAR, TAP, phoneBarSx } from '../web/app/imports/ui/components/presentations/presenterBar.mjs'
 import { cutByScreen, fitFrame } from '../web/app/imports/ui/components/presentations/presentationFraming.mjs'
 import { isPhoneScreen } from '../web/app/imports/ui/components/presentations/presentationCamera.mjs'
 import { litWithGround } from '../web/app/imports/ui/components/presentations/presentationDim.mjs'
@@ -46,10 +46,10 @@ function ownerBar({ chrome, planning = false, ready = false, phoneRules = true }
     ...(phoneRules ? phoneBarSx(chrome) : {}),
   }
   const tools = chrome
-    ? [iconButton('Refine presentation', 'AutoFixHigh'), iconButton('Wear a style', 'Palette'), iconButton('Speaker notes', 'SpeakerNotes'), iconButton('More presenter options', 'MoreHoriz')]
+    ? [iconButton('Refine presentation', 'AutoFixHigh'), h(Box, { component: 'span', key: 'style', sx: phoneRules ? { [PHONE_BAR]: { display: 'none' } } : null }, iconButton('Wear a style', 'Palette')), iconButton('Speaker notes', 'SpeakerNotes'), iconButton('More presenter options', 'MoreHoriz')]
     : [iconButton('Refine presentation', 'AutoFixHigh'), iconButton('Speaker notes', 'SpeakerNotes'), iconButton('Presentation Settings', 'Settings'),
       h(Button, { key: 'v', variant: 'outlined', size: 'small', sx: { color: '#fff' } }, 'Version 3 of 3'),
-      h(Button, { key: 'p', size: 'small', 'aria-label': 'Publish presentation', sx: { color: '#fff' } }, 'Publish to anyone with the link')]
+      h(Button, { key: 'p', size: 'small', sx: { color: '#fff' } }, 'Publish to anyone with the link')]
   return h(Box, { className: 'sb-presentation-controls', sx },
     h(Button, { className: 'sb-presentation-play', 'aria-label': 'Play presentation', variant: 'contained', sx: { minWidth: 'auto', width: chrome ? 40 : 48, height: chrome ? 40 : 48, borderRadius: '50%', p: 0 } }, h(icon('PlayArrow'))),
     h(Box, { className: 'sb-presentation-nav', sx: { display: 'flex', gap: 1 } }, iconButton('Previous', 'NavigateBefore'), iconButton('Next', 'NavigateNext')),
@@ -76,7 +76,10 @@ async function measure(tab) {
     const outside = parts.filter((el) => { const r = el.getBoundingClientRect(); return r.left < -0.5 || r.right > vw + 0.5 || r.top < -0.5 || r.bottom > vh + 0.5 })
       .map((el) => el.getAttribute('aria-label') || el.className.baseVal || String(el.className).split(' ').find((c) => c.startsWith('sb-')) || el.tagName)
     const row = (sel) => document.querySelector(sel)?.getBoundingClientRect()
-    return { outside, height: bar.getBoundingClientRect().height, play: row('.sb-presentation-play')?.width, steps: row('.sb-presentation-steps')?.height }
+    const buttons = [...bar.querySelectorAll('.MuiIconButton-root, .sb-presentation-play')].map((el) => [el.getAttribute('aria-label'), el.getBoundingClientRect()]).filter(([, r]) => r.width > 0)
+    const small = buttons.filter(([, r]) => r.width < 44 || r.height < 44).map(([name]) => name)
+    const over = buttons.flatMap(([a, p], i) => buttons.slice(i + 1).filter(([, q]) => Math.min(p.right, q.right) > Math.max(p.left, q.left) && Math.min(p.bottom, q.bottom) > Math.max(p.top, q.top)).map(([b]) => `${a} on ${b}`))
+    return { outside, small, over, height: bar.getBoundingClientRect().height, play: row('.sb-presentation-play')?.width, steps: row('.sb-presentation-steps')?.height }
   })
 }
 
@@ -98,10 +101,10 @@ test('the owner\'s presenter bar fits a phone at 360, 390 and 414: no control ou
         await tab.setContent(page(ownerBar(one)))
         const got = await measure(tab)
         assert.deepEqual(got.outside, [], `${one.name} at ${width}px: outside the screen`)
-        assert.equal(got.play, 36, `${one.name} at ${width}px: Play is a 36px icon`)
+        assert.deepEqual([got.small, got.over], [[], []], `${one.name} at ${width}px: every button is a finger's size, none on another`)
         assert.equal(got.steps, 28, `${one.name} at ${width}px: the counter is a compact pill`)
-        // the owner's everyday bar (Play, Previous, Next, the four tools, the counter) is one row on a phone
-        if (one.chrome && !one.planning && !one.ready) assert.ok(got.height <= 48, `${one.name} at ${width}px: one row (${got.height}px)`)
+        // the owner's everyday bar (Play, Previous, Next, the three tools, the counter) is one row on a phone
+        if (one.chrome && !one.planning && !one.ready) assert.ok(got.height <= 54, `${one.name} at ${width}px: one row (${got.height}px)`)
       }
       await context.close()
     }
@@ -130,7 +133,8 @@ test('the bar\'s phone rules: below 600px, spread last on BasePresent\'s bar, wh
   assert.equal(PHONE_BAR, '@media (max-width: 599.95px)')
   const rules = phoneBarSx({ ink: '#fff' })[PHONE_BAR]
   assert.equal(rules.flexWrap, 'wrap', 'a row that cannot fit wraps, never runs off the screen')
-  assert.equal(rules['& .MuiIconButton-root'].padding, '4px')
+  assert.deepEqual([rules['& .MuiIconButton-root'].width, rules['& .MuiIconButton-root'].height, rules['& .sb-presentation-play'].width], ['44px', '44px', '44px'])
+  assert.equal(TAP, 44)
   assert.equal(phoneBarSx(null)[PHONE_BAR].borderRadius, undefined, 'a plain bar keeps its own corners')
   const base = app('imports/ui/components/presentations/BasePresent.jsx')
   assert.match(base, /\.\.\.phoneBarSx\(chrome, \{ roomy \}\),\n\s+\}\}\n\s+>/, 'the phone rules come last in the bar\'s sx')
@@ -140,7 +144,10 @@ test('the bar\'s phone rules: below 600px, spread last on BasePresent\'s bar, wh
   assert.equal(roomy['& .MuiIconButton-root'].width, '48px')
   assert.equal(roomy['& .MuiIconButton-root'].height, '48px')
   assert.equal(roomy['& .sb-presentation-play'].width, '48px')
-  assert.equal(phoneBarSx(null, { roomy: true })[PHONE_TAP], undefined, 'no 44px stand-in: the buttons are big enough')
+  // Wear a style: off the live talk's bar on a phone, and behind More there
+  const present = app('imports/ui/components/PresentSlate.jsx')
+  assert.match(present, /sx=\{liveDeck \? \{ \[PHONE_BAR\]: \{ display: 'none' \} \} : null\}>\n\s+<IconButton\n\s+aria-label="Wear a style"/)
+  assert.match(present, /data-present-style-more [^\n]+\n\s+sx=\{\{ display: 'none', gridColumn: '1 \/ -1', justifySelf: 'start', color: '#fff', \[PHONE_BAR\]: \{ display: 'inline-flex' \} \}\}>Wear a style</)
   assert.match(base, /className="sb-presentation-play"/)
   assert.match(base, /<Box className="sb-presentation-nav" sx=\{\{ display: 'flex', gap: 1 \}\}>/)
   assert.match(base, /<Tooltip title=\{pages \? 'Pages' : 'Presentation steps'\}>\n\s+<Box\n\s+className="sb-presentation-steps"/)

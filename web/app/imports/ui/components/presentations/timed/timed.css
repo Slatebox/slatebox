@@ -1,0 +1,67 @@
+/* A presentation that plays by its timetable (TimedPlayer.jsx): the presenter's dark glass, as small as it can be. Sizes in rem, so larger text has its room. */
+.sbt { position: absolute; inset: 0; z-index: 5; overflow: hidden; overflow: clip; font: 500 0.9375rem/1.4 'Manrope', system-ui, sans-serif; color: #fff; --sbt-glass: rgba(14, 18, 20, 0.76); }
+.sbt :is(p, ol) { margin: 0; padding: 0; list-style: none; }
+.sbt button, .sbt a { box-sizing: border-box; font: inherit; color: inherit; cursor: pointer; text-decoration: none; }
+.sbt button { appearance: none; border: 0; margin: 0; background: none; }
+.sbt button:disabled { cursor: default; opacity: 0.45; }
+.sbt :is(button, a, input):focus-visible { outline: 3px solid #f2c14e; outline-offset: 2px; }
+.sbt-bar .sbt-button:focus-visible { outline-offset: -3px; }
+.sbt svg { display: block; }
+.sbt-stage { position: absolute; inset: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
+.sbt-stopped .sbt-stage { cursor: grab; }
+.sbt-stopped .sbt-stage:active { cursor: grabbing; }
+.sbt-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* (under the middle: what the first picture is about stands there) */
+.sbt-start { position: absolute; left: 50%; bottom: max(8rem, 16%); transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: 0.5rem; min-height: 4rem; padding: 0 1.75rem 0 1.25rem !important; border-radius: 99px; background: var(--sbt-glass) !important; backdrop-filter: blur(10px); font-size: 1.125rem !important; font-weight: 800 !important; }
+.sbt-start svg { width: 2rem; height: 2rem; }
+
+.sbt-foot { position: absolute; left: 0; right: 0; bottom: max(12px, env(safe-area-inset-bottom)); max-height: calc(100% - 24px); z-index: 1; padding: 0 12px; display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: none; }
+.sbt-caption { max-width: min(46rem, 100%); padding: 0.4rem 0.9rem !important; border-radius: 10px; background: var(--sbt-glass); font-size: clamp(1rem, 1.6vw, 1.375rem); font-weight: 600; text-align: center; text-wrap: balance; }
+/* said twice, while nobody has stopped it yet: smaller than a caption, and never a button */
+.sbt-asks { padding: 0.3rem 0.8rem !important; border-radius: 99px; background: var(--sbt-glass); font-size: 0.875rem; font-weight: 600; text-align: center; text-wrap: balance; }
+.sbt-still, .sbt-bar { pointer-events: auto; background: var(--sbt-glass); backdrop-filter: blur(10px); }
+/* one line of it where there is room */
+.sbt-still { box-sizing: border-box; max-width: min(52rem, 100%); min-height: 0; overflow-y: auto; padding: 14px 18px; border-radius: 18px; display: flex; align-items: center; gap: 12px 24px; }
+@media (max-width: 40rem) { .sbt-still { flex-direction: column; padding: 14px; text-align: center; } }
+.sbt-line { font-size: 1.0625rem; font-weight: 800; text-wrap: balance; }
+.sbt-hint { font-size: 0.8125rem; opacity: 0.86; text-wrap: balance; }
+.sbt-ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+/* (side by side where there is room: one over the other leaves a hole beside the words) */
+@media (min-width: 60rem) { .sbt-ways { flex-flow: row; flex: none; max-width: 65%; } }
+.sbt-ways > :is(button, a) { min-height: 44px; padding: 0.4rem 1.1rem; border-radius: 99px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.sbt-ways > .sbt-on { background: #fff; color: #14201a; }
+.sbt-ways > .sbt-go { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.7); }
+
+.sbt-bar { position: relative; box-sizing: border-box; max-width: 100%; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px; padding: 10px 6px 2px; border-radius: 16px; transition: opacity 200ms ease; }
+.sbt-button { width: 44px; height: 44px; padding: 0 !important; border-radius: 50%; display: grid; place-items: center; }
+.sbt-button:not(:disabled):hover { background: rgba(255, 255, 255, 0.16) !important; }
+.sbt-button[aria-pressed="false"] { opacity: 0.72; }
+.sbt-button svg { width: min(1.5rem, 30px); height: min(1.5rem, 30px); }
+.sbt-clock { padding: 0 8px 0 2px; font-size: 0.8125rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* a phone: the buttons in one row, and with large text on it no more words than it takes */
+@media (max-width: 26rem) { .sbt-clock { display: none; } }
+@media (max-width: 15em) { .sbt-hint { display: none; } }
+/* the note at the end: on the slate, where it stands, or here where it is too small there to type in */
+.sbt .sbt-own { box-sizing: border-box; width: min(22rem, 100%); padding: 0.6rem 0.8rem; border: 0; border-radius: 10px; background: #fff; color: #14262e; font: 600 1rem/1.35 'Manrope', system-ui, sans-serif; resize: none; pointer-events: auto; }
+.sbt .sbt-own::placeholder { color: inherit; opacity: 0.72; }
+.sbt .sbt-there { position: absolute; z-index: 1; padding: 0.3em 0.2em; align-content: center; border-radius: 6px; font-weight: 700; line-height: 1.25; text-align: center; box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.55); }
+/* its line. (main.css has rules for every slider of the app, with !important, and takes the ground off a box that holds one: the span is that box here) */
+.sbt .sbt-time { appearance: none; position: absolute; left: 14px; right: 14px; top: 0; width: calc(100% - 28px); height: 20px; margin: 0; cursor: pointer; --sbt-line: linear-gradient(to right, #fff calc(var(--sbt-at, 0) * 100%), rgba(255, 255, 255, 0.34) 0); }
+.sbt .sbt-time::-webkit-slider-runnable-track { width: auto; height: 4px; border-radius: 2px; background-color: transparent !important; background-image: var(--sbt-line); }
+.sbt .sbt-time::-moz-range-track { height: 4px; border-radius: 2px; background-color: transparent !important; background-image: var(--sbt-line); }
+.sbt .sbt-bar .sbt-time::-webkit-slider-thumb { appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background-color: #fff !important; transform: none; box-shadow: none; }
+.sbt .sbt-bar .sbt-time::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background-color: #fff !important; box-shadow: none; }
+
+/* playing, and nobody touches anything: the picture alone, and the captions */
+.sbt:not(.sbt-awake) .sbt-bar:not(:focus-within) { opacity: 0; pointer-events: none; }
+.sbt:not(.sbt-awake) .sbt-stage { cursor: none; }
+
+/* over the bar it belongs to, right after its button for the keys; a blur of its own can't be had inside another one */
+.sbt .sbt-scenes { position: absolute; left: 50%; bottom: calc(100% + 10px); transform: translateX(-50%); box-sizing: border-box; width: min(24rem, 100vw - 24px); max-height: calc(100vh - 100% - 3rem); overflow-y: auto; padding: 6px; border-radius: 16px; background: rgba(14, 18, 20, 0.92); }
+.sbt-scenes button { width: 100%; min-height: 44px; padding: 0.4rem 0.8rem; border-radius: 10px; display: flex; justify-content: space-between; align-items: center; gap: 1rem; text-align: left; font-weight: 600; }
+.sbt-scenes button:hover, .sbt-scenes [aria-current] { background: rgba(255, 255, 255, 0.16); }
+.sbt-scenes span:last-child { font-variant-numeric: tabular-nums; opacity: 0.86; }
+
+@media (prefers-reduced-motion: reduce) { .sbt-bar { transition: none; } }
+@media (forced-colors: active) { .sbt :is(.sbt-bar, .sbt-still, .sbt-scenes, .sbt-start, .sbt-caption, .sbt-asks) { border: 1px solid; } }

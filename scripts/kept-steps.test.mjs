@@ -11,17 +11,18 @@ import * as plan from '../web/app/imports/ui/components/presentations/presentati
 import * as bake from '../web/app/imports/ui/components/presentations/presentationBake.mjs'
 import { carryImages, composeDeck } from '../web/app/imports/ui/components/presentations/presentationCompose.mjs'
 import { publishedLook } from '../web/app/imports/ui/components/presentations/libraryPlay.mjs'
+import { layoutIds, styledDeck as open } from '../web/app/imports/ui/components/presentations/pageLook.mjs'
 import { presentationSteps } from '../web/app/imports/ui/components/slate/slatePdf.js'
 import { slateLayout } from '../web/app/server/methods/presentationLayout.mjs'
 import { deckRecord, pictureChange, wearDeckOnSlate } from '../web/app/server/methods/presentationDeck.mjs'
 import { contentForReader } from '../web/app/server/library/content-for-reader.mjs'
 import { snapshotDeck } from '../web/app/server/library/snapshot.mjs'
 import { deckStepTitles } from '../web/app/server/seo/library-crawl.mjs'
-import { ownSteps } from '../web/app/imports/api/common/kept-steps.mjs'
+import { asKept } from '../web/app/imports/api/common/presentation-lift.mjs'
+import { PUBLISHED_AS, SAVE_MARK } from '../web/app/imports/api/common/presentation-private.mjs'
 import { stampQuality } from '../web/app/imports/api/common/presentation-quality.mjs'
 import { stepKey } from '../web/app/imports/api/common/speaker-notes.mjs'
 
-const PAGE = readFileSync(new URL('../web/app/imports/ui/components/PresentSlate.jsx', import.meta.url), 'utf8')
 const METHODS = readFileSync(new URL('../web/app/server/methods/presentations.js', import.meta.url), 'utf8')
 process.chdir(fileURLToPath(new URL('../web/app', import.meta.url)))
 await import('../web/app/server/permissions.js')
@@ -30,10 +31,7 @@ const { deps } = await import('../web/app/server/actions/mount.js')
 const { playedDeckOf, presentationsCoach, qualityOf } = await import('../web/app/server/actions/presentations.mjs')
 const { addToStep } = await import('../web/app/server/rooms/steps.mjs')
 
-// The page's own function that opens a kept presentation with its look, as it stands in PresentSlate.jsx.
-const source = PAGE.match(/\nfunction styledDeck\(saved, layout\) \{[\s\S]*?\n\}\n/)[0]
-const open = new Function('isBakedDeck', 'composeDeck', 'playedSteps', `${source}; return styledDeck`)(bake.isBakedDeck, composeDeck, plan.playedSteps)
-
+// (the page's own function that opens a kept presentation with its look)
 const { db } = meteor
 const me = { userId: 'own' }
 const page = (method, args) => meteor.call(`presentations.${method}`, me, ['update', 'publish'].includes(method) ? { marks: true, ...args } : args)
@@ -50,6 +48,7 @@ async function ready({ worn = false, direction = null } = {}) {
   await db.organizations.insertOne({ _id: 'A', name: 'A' })
   await db.slates.insertOne({ _id: 'shop', shareId: 'shopShare', userId: 'own', orgId: 'A', revision: 1, ...structuredClone(SLATE) })
   const layout = await layoutNow(), made = deckRecord({ layout, name: 'Shop', style: { id: 'editorial' } })
+  made.direction.local = false // (an agent planned it: lines Slatebox makes up by itself go, lines-before.mjs)
   made.direction.steps = ['goal', 'lease', 'team', 'stock', 'press', 'day'].map((id) => ({ layout: 'focus', nodeIds: [id], kicker: '', caption: `About ${id}` }))
   if (direction) direction(made.direction)
   let row = { _id: 'deck', slateShareId: 'shopShare', userId: 'own', version: 1, name: 'Shop', automatic: false, planVersion: plan.PLAN_VERSION, presentationData: JSON.stringify(layout),
@@ -79,8 +78,16 @@ async function changeByHand() {
   now = await opened()
   const from = at('press'), before = now.viewpoints[from], edited = { ...before, narrative: 'The paper comes on Monday', duration: 9000 }
   const rest = now.viewpoints.filter((_step, i) => i !== from); rest.splice(1, 0, edited)
-  await page('update', { presentationId: now.id, viewpoints: rest, updatedViewpoint: edited, before })
+  // (moved: behind which step, by its name, as the page says it)
+  await page('update', { presentationId: now.id, viewpoints: rest, updatedViewpoint: { ...edited, at: 1, after: rest[0].sid ?? null }, before })
   return said(rest)
+}
+
+// The presentation as a version before steps had names stored it: the change in the steps alone, the words still in what they were
+// made of. first: the row before anybody changed it
+async function asBefore(first) {
+  const unnamed = (steps) => steps.map(({ sid: _name, hand: _hand, ...step }) => step), now = await db.slatePresentations.findOne({})
+  await db.slatePresentations.updateOne({ _id: 'deck' }, { $set: { viewpoints: unnamed(now.viewpoints), direction: first.direction, ...(first.deck && { deck: first.deck }) }, $unset: { [PUBLISHED_AS]: '' } })
 }
 
 for (const worn of [false, true]) {
@@ -137,7 +144,8 @@ for (const worn of [false, true]) test(`a library copy ${worn ? 'in a worn style
   } })
   // (as it was made, nothing is left out: nobody changed it)
   const whole = snapshotDeck(await deps.latestPresentation('shopShare', 'own'))
-  assert.deepEqual(whole.direction, (await db.slatePresentations.findOne({})).direction)
+  const unnamed = ({ steps, ...direction }) => ({ ...direction, steps: steps.map(({ sid: _name, ...step }) => step) })
+  assert.deepEqual(unnamed(whole.direction), unnamed((await db.slatePresentations.findOne({})).direction))
   await changeByHand()
   // the opening and the ending too
   for (const which of [0, -1]) {
@@ -149,8 +157,8 @@ for (const worn of [false, true]) test(`a library copy ${worn ? 'in a worn style
   assert.equal(mine.some(([, words]) => /Zebra/.test(words)), false, 'THE SETUP IS WRONG: a step with those words still plays')
   assert.deepEqual(JSON.stringify(deck).match(/Zebra \w+( \w+)?|zebra\.png|Our old words/g) ?? [], [])
   assert.deepEqual(said(open({ ...deck, libraryCopy: true }, await layoutNow()).viewpoints), mine)
-  // its author still has all of it
-  assert.match(JSON.stringify(await db.slatePresentations.findOne({})), /Zebra budget one/)
+  // (a step taken out takes its words out of the author's own art direction too: no other style brings it back)
+  assert.equal(JSON.stringify((await db.slatePresentations.findOne({})).direction.steps).includes(SECRET), false)
 })
 
 const DIVE = (more) => ({ layout: 'dive', nodeIds: ['team', 'stock'], kicker: 'Money', caption: 'What it costs', headline: 'Big words', detail: { label: '1', fine: 'Small print', caption: 'Look at rent' }, ...more })
@@ -183,7 +191,7 @@ for (const worn of [false, true]) test(`a library copy ${worn ? 'in a worn style
   for (const [act, wants] of [
     [() => change((step) => step.deep, 'Rent is fine'), { 'What it costs': true, 'Look at rent': false, 'Rent is fine': true, 'Big words': true }],
     [() => change((step) => step.deep), { 'What it costs': true, 'Look at rent': false, 'Big words': true, 'Small print': true }],
-    [() => change((step) => step.kicker === 'Money'), { Money: false, 'What it costs': false, 'Big words': false, 'Look at rent': true, 'Small print': true }],
+    [() => change((step) => step.kicker === 'Money'), { Money: false, 'What it costs': false, 'Big words': false, 'Look at rent': false, 'Small print': false }],
     [async () => { await change((step) => step.kicker === 'Money'); await change((step) => step.deep) }, { Money: false, 'What it costs': false, 'Look at rent': false, 'Small print': false }],
   ]) {
     await ready({ worn, direction: (made) => { made.steps.splice(2, 0, DIVE()) } }); await act()
@@ -206,12 +214,14 @@ test('a version stored before the words were left out is read without them, and 
   assert.deepEqual(contentForReader(content), content)
 })
 
-for (const worn of [false, true]) test(`published ${worn ? 'in a worn style' : 'with an art direction'}: whoever is not its author gets no words of a step that was taken out, by the link, an agent's read or a copy`, async () => {
+for (const old of [false, true]) for (const worn of [false, true]) test(`published ${worn ? 'in a worn style' : 'with an art direction'}${old ? ' before steps had names' : ''}: whoever is not its author gets no words of a step that was taken out, by the link, an agent's read or a copy`, async () => {
   await ready({ worn, direction: (made) => { Object.assign(made.steps.find((step) => step.nodeIds[0] === 'team'), { kicker: 'Zebra one', headline: 'Zebra two' }) } })
+  const first = await db.slatePresentations.findOne({}); assert.match(JSON.stringify(first), /Zebra one/, 'THE SETUP IS WRONG: the row does not have them')
   const mine = await changeByHand(); await publish(await opened())
   await db.slates.updateOne({ _id: 'shop' }, { $set: { 'options.isPublic': true, 'options.isPrivate': false } })
+  if (old) await asBefore(first)
   await db.users.insertOne({ _id: 'eve', orgId: 'B', teams: [{ orgId: 'B', via: 'invite' }], profile: { firstName: 'Eve' }, emails: [{ address: 'eve@example.com', verified: true }] })
-  assert.match(JSON.stringify(await db.slatePresentations.findOne({})), /Zebra one/, 'THE SETUP IS WRONG: the row does not have them')
+  assert.equal(/Zebra one/.test(JSON.stringify(await db.slatePresentations.findOne({}))), old, 'THE SETUP IS WRONG: only the old row has them still')
   const row = await deps.publishedPresentation('shopShare')
   await deps.copyPresentation(row, { shareId: 'copy1', sourceShareId: 'shopShare', user: { _id: 'eve', orgId: 'B' }, now: 5 })
   const doors = { link: await visitor(), agent: await deps.shownToReaders(row, 'eve'), copy: await db.slatePresentations.findOne({ slateShareId: 'copy1' }) }
@@ -219,9 +229,8 @@ for (const worn of [false, true]) test(`published ${worn ? 'in a worn style' : '
     assert.equal(/Zebra/.test(JSON.stringify(given)), false, door)
     assert.deepEqual(said(open(given, await layoutNow()).viewpoints), mine, `${door}: what plays is the same`)
   }
-  // its author's own, and their own copy, are whole
-  assert.match(JSON.stringify(await deps.shownToReaders(row, 'own')), /Zebra one/)
-  assert.match(JSON.stringify((await opened()).saved.direction), /Zebra one/)
+  // its author opens the same steps
+  assert.deepEqual(said((await opened()).viewpoints), mine)
 })
 
 test('one stored before in a worn style, its change in one place only, opens with the change, and its scenes are saved on the right step', async () => {
@@ -232,6 +241,16 @@ test('one stored before in a worn style, its change in one place only, opens wit
   await page('update', { presentationId: 'deck', scenes: [{ step: 3, notes: stepKey(now.viewpoints[3]), set: { turn: 20 } }] })
   const then = await db.slatePresentations.findOne({})
   assert.equal(then.viewpoints[3].lift.turn, 20); assert.equal(then.deck.steps[3].lift.turn, 20); assert.equal(then.deck.steps.length, kept.length)
+})
+
+for (const old of [false, true]) for (const worn of [false, true]) test(`another style on steps somebody changed${old ? ' before steps had names' : ''} ${worn ? 'in a worn style' : 'with an art direction'}: their words and time stay, and a step they took out stays out`, async () => {
+  const first = structuredClone(await ready({ worn })); await changeByHand(); if (old) await asBefore(first)
+  const { asStored } = await import('../web/app/server/methods/presentations.js')
+  const slate = await db.slates.findOne({}), row = await asStored(await db.slatePresentations.findOne({}))
+  const { change } = wearDeckOnSlate(slate, row, { id: 'blueprint' })
+  const mine = change.deck.steps.filter((step) => step.nodeIds.map(String).includes('press') && step.narrative === 'The paper comes on Monday')
+  assert.deepEqual(mine.map(({ duration }) => duration), [9000], JSON.stringify(said(change.deck.steps)))
+  assert.equal(change.deck.steps.some((step) => /About team|Hire four/.test(step.narrative ?? '') || String(step.nodeIds[0]) === 'team'), false)
 })
 
 test('another picture leaves the steps somebody changed as they are', async () => {
@@ -294,11 +313,12 @@ for (const worn of [false, true]) test(`the title and the ending taken out ${wor
 
 // The server's own function that keeps a picture found after the presentation was saved, as it stands in methods/presentations.js: it SAVES.
 test('a picture that comes in late is kept in the look, and the steps somebody changed stay as they are in what is saved', async () => {
-  const from = METHODS.match(/\nasync function keepLatePicture\(presentationId, hit\) \{[\s\S]*?\n\}\n/)[0]
+  const from = METHODS.match(/\nasync function keepLatePicture\(presentationId, hit\) \{[\s\S]*?\n\}\nasync function pictureKept\([\s\S]*?\n\}\n/)[0]
   const { asStored, saveDeck } = await import('../web/app/server/methods/presentations.js')
   const rows = { findOneAsync: (where, { fields }) => db.slatePresentations.findOne(where, { projection: fields }) }
   const hit = { url: 'https://example.com/late.jpg', query: 'shop', why: 'the shop', source: 'search' }
-  const late = new Function('asStored', 'SlatePresentations', 'carryImages', 'composeDeck', 'asOwned', 'saveDeck', 'today', `${from}; return keepLatePicture`)(asStored, rows, carryImages, composeDeck, ownSteps, saveDeck, () => '2026-12-28')
+  const uses = { isBakedDeck: bake.isBakedDeck, asStored, SlatePresentations: rows, carryImages, composeDeck, asKept, layoutIds, saveDeck, today: () => '2026-12-28', SAVE_MARK, SAVE_TRIES: 20, savePause: () => null }
+  const late = new Function(...Object.keys(uses), `${from}; return keepLatePicture`)(...Object.values(uses))
   for (const worn of [false, true]) {
     await ready({ worn, direction: (one) => { one.steps[1] = { ...one.steps[1], layout: 'photo', image: { query: 'shop', why: 'the shop' } } } })
     const mine = await changeByHand()
