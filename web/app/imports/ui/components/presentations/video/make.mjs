@@ -114,7 +114,7 @@ export async function openFilm({ deck: written, slateJSON, name = '', told: spok
 export async function makeFilm(open, { sound = null, can, tell = () => {}, signal = null }) {
   const size = { width: open.canvas.width, height: open.canvas.height }, frames = Math.round(open.seconds * FPS), clock = FPS * 1000, samples = []
   let config = null, failed = null, wake = null
-  const encoder = new VideoEncoder({
+  const encoder = new window.VideoEncoder({
     output: (chunk, meta) => { if (meta?.decoderConfig?.description) config = bytesOf(meta.decoderConfig.description); const data = new Uint8Array(chunk.byteLength); chunk.copyTo(data); samples.push({ data, pts: Math.round((chunk.timestamp * FPS) / 1e6) * 1000, long: 1000, key: chunk.type === 'key' }) },
     error: (error) => { failed = error; wake?.() },
   })
@@ -127,7 +127,7 @@ export async function makeFilm(open, { sound = null, can, tell = () => {}, signa
     let since = performance.now()
     for (let n = 0; n < frames; n += 1) {
       live()
-      const canvas = await open.ready(n / FPS), picture = new VideoFrame(canvas, { timestamp: Math.round((n * 1e6) / FPS), duration: Math.round(1e6 / FPS) })
+      const canvas = await open.ready(n / FPS), picture = new window.VideoFrame(canvas, { timestamp: Math.round((n * 1e6) / FPS), duration: Math.round(1e6 / FPS) })
       encoder.encode(picture, { keyFrame: n % KEYS === 0 }); picture.close()
       while (encoder.encodeQueueSize > WAITING && !failed && !signal?.aborted) await new Promise((done) => { wake = done })
       wake = null

@@ -21,6 +21,7 @@ test('every row names its registry action, card and MCP tool; Save to is the per
   assert.deepEqual(EXPORT_ROWS.map((r) => [r.intent, r.actionId, r.card, r.mcpTool]), [
     ['export.mermaid', 'slates.exportMermaid', 'mermaid', 'export_mermaid'],
     ['export.embed', 'embeds.get', 'embed', 'get_embed'],
+    ['export.video', 'client.makeVideo', 'video', null],
     ['export.download', 'exports.slate', 'download', 'export_slate'],
     ['export.saveTo', 'places.saveTo', 'save-to', 'save_to'],
   ])

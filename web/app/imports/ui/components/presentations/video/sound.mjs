@@ -36,7 +36,7 @@ export async function soundOf({ seconds, music, hits = [] }, { stopped = () => f
 async function encoded(length, read) {
   const samples = []
   let config = null, failed = null
-  const encoder = new AudioEncoder({
+  const encoder = new window.AudioEncoder({
     output: (chunk, meta) => { if (meta?.decoderConfig?.description) config = new Uint8Array(meta.decoderConfig.description.slice?.(0) ?? meta.decoderConfig.description); const data = new Uint8Array(chunk.byteLength); chunk.copyTo(data); samples.push({ data, pts: samples.length * FRAME, long: FRAME }) },
     error: (error) => { failed = error },
   })
@@ -46,7 +46,7 @@ async function encoded(length, read) {
     for (let from = 0; from < length; from += block) {
       const n = Math.min(block, length - from), data = new Float32Array(n * 2)
       read(from, n, data)
-      const piece = new AudioData({ format: 'f32-planar', sampleRate: RATE, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round((from * 1e6) / RATE), data })
+      const piece = new window.AudioData({ format: 'f32-planar', sampleRate: RATE, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round((from * 1e6) / RATE), data })
       encoder.encode(piece); piece.close()
       if (encoder.encodeQueueSize > 40) await turn()
       if (failed) throw failed
@@ -65,15 +65,15 @@ const USUAL = 2112
  * So a click is made into AAC and back: where it comes out, less where it went in. In samples.
  */
 export async function leadOf() {
-  if (typeof AudioDecoder === 'undefined') return USUAL
+  if (typeof window.AudioDecoder === 'undefined') return USUAL
   const at = 6000, length = 12000, loud = (i) => (i >= at && i < at + 64 ? 0.9 * Math.sin(((i - at) * Math.PI) / 8) * (1 - (i - at) / 64) : 0)
   const { config, samples } = await encoded(length, (from, n, data) => { for (let i = 0; i < n; i += 1) data[i] = data[n + i] = loud(from + i) })
   const heard = []
   let failed = false
-  const decoder = new AudioDecoder({ output: (data) => { const one = new Float32Array(data.numberOfFrames); data.copyTo(one, { planeIndex: 0, format: 'f32-planar' }); heard.push(one); data.close() }, error: () => { failed = true } })
+  const decoder = new window.AudioDecoder({ output: (data) => { const one = new Float32Array(data.numberOfFrames); data.copyTo(one, { planeIndex: 0, format: 'f32-planar' }); heard.push(one); data.close() }, error: () => { failed = true } })
   try {
     decoder.configure({ codec: AAC.codec, sampleRate: RATE, numberOfChannels: 2, description: config })
-    for (const [i, { data }] of samples.entries()) decoder.decode(new EncodedAudioChunk({ type: 'key', timestamp: Math.round((i * FRAME * 1e6) / RATE), data }))
+    for (const [i, { data }] of samples.entries()) decoder.decode(new window.EncodedAudioChunk({ type: 'key', timestamp: Math.round((i * FRAME * 1e6) / RATE), data }))
     await decoder.flush()
   } catch { failed = true } finally { if (decoder.state !== 'closed') decoder.close() }
   const all = new Float32Array(heard.reduce((sum, one) => sum + one.length, 0))

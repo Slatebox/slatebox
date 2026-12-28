@@ -272,7 +272,7 @@ export const EXPORT_ROWS = Object.freeze([
   }),
   Object.freeze({
     intent: 'export.video',
-    actionId: null,
+    actionId: 'client.makeVideo',
     card: 'video',
     personOnly: true,
     personOnlyReason: VIDEO_REASON,
