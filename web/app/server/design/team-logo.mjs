@@ -10,7 +10,7 @@ import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
 import { logoLook, plateOf } from '../../imports/api/common/design/logo-look.mjs'
 
 /** The largest file a kit takes (server/sbImages.js), and the largest that is cleaned as it is: a larger one is drawn smaller first. */
-export const LOGO_BYTES = 20 * 1024 * 1024, CLEANED_BYTES = 8 * 1024 * 1024
+export const LOGO_BYTES = 20 * 1024 * 1024, CLEANED_BYTES = 3 * 1024 * 1024
 /** The longer side an SVG is drawn at, and a file that is too large. */
 export const LONG = 1200
 const isSvg = (bytes) => /^(?:<\?xml|<!--|<!doctype svg|<svg)/i.test(bytes.subarray(0, 200).toString('utf8').replace(/^\ufeff?\s*/, ''))

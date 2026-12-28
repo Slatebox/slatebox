@@ -6,7 +6,7 @@ import test from 'node:test'
 import { applyPlanToJSON } from 'slateboxjs/operations'
 import { besidePage } from '../web/app/imports/api/common/design/act.mjs'
 import { boxOf, isLogo, readPages, sizesOf, thingsSaid, wordsOf } from '../web/app/imports/api/common/design/pages.mjs'
-import { inkOf, logosOn } from '../web/app/imports/api/common/design/room.mjs'
+import { inkOf, logosOn, readsStill } from '../web/app/imports/api/common/design/room.mjs'
 import { loadStarter, pagedPlans, startersFit, wordStarter } from '../web/app/imports/api/common/make/starters.mjs'
 import { photosPlan } from '../web/app/imports/api/common/photos/photos.mjs'
 import { pageWords } from './design-starters-still.mjs'
@@ -82,4 +82,15 @@ test('the reply says which sizes it goes on, and the layer asks and says it once
   assert.match(layer, /const sent = logoFiles && gone\.length \? \[logoFiles\.photo\(gone\)\] : gone/)
   assert.match(layer, /bad: problems\.length > 0 \|\| Boolean\(logo\?\.bad\)/)
   assert.match(layer, /ids: landed\.slice\(0, 1\), at: 0, alike: landed/)
+})
+test('words moved up to a turned drawing are not taken to read there: where it lies is not known', () => {
+  const dot = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="10" fill="#aa2222"/></svg>', words = (y) => ({ x: 100, y, width: 400, height: 40 })
+  const reads = (rotationAngle) => {
+    const nodes = [
+      { options: { id: 'p', page: { width: 1080, height: 1080, unit: 'px' }, xPos: 0, yPos: 0, width: 1080, height: 1080, backgroundColor: '#fff8ec' } },
+      { options: { id: 'd', pageId: 'p', xPos: 503, yPos: 420, width: 300, height: 200, svgContent: dot, artwork: { fit: 'meet' }, backgroundColor: 'transparent', rotate: { rotationAngle } } },
+    ]
+    return readsStill(readPages(nodes)[0], { letters: words(500), was: words(100), ink: '#222222', size: 40 })
+  }
+  assert.deepEqual([reads(0), reads(45)], [true, false])
 })

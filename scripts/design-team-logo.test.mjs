@@ -62,9 +62,12 @@ test('a file with nothing to see in it is no logo: nothing is kept and nothing i
   assert.equal(done.stored.length, 0)
 })
 test('a file too large to be cleaned as it is is drawn smaller, not refused', async () => {
-  const { teamLogo, done } = service({ bytes: Buffer.alloc(9 * 1024 * 1024, 1), more: { smaller: async (bytes) => Buffer.from(`smaller than ${bytes.length}`) } })
-  assert.ok(await teamLogo({ userId: 'ana', slateId: 's' }))
-  assert.match(String(done.stored[0].bytes), /^smaller than 9437184$/)
+  // (a photo-like file of 4 MB was refused once, while one of 12 went on)
+  for (const size of [4, 9, 19].map((n) => n * 1024 * 1024)) {
+    const { teamLogo, done } = service({ bytes: Buffer.alloc(size, 1), more: { smaller: async (bytes) => Buffer.from(`smaller than ${bytes.length}`) } })
+    assert.ok(await teamLogo({ userId: 'ana', slateId: 's' }))
+    assert.equal(String(done.stored[0].bytes), `smaller than ${size}`)
+  }
 })
 test('an SVG is drawn as a picture, as sharp as a photo', async () => {
   for (const svg of ['<svg xmlns="http://www.w3.org/2000/svg" width="100" height="40"/>', '\ufeff<?xml version="1.0"?><svg/>']) {

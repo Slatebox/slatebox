@@ -110,7 +110,7 @@ function behind(page, box) {
     if (!meets(b, box)) continue
     if (kind === 'photo' || (kind === 'note' && !filled(o) && o.fillGradient)) return null
     // (a line drawn there runs through the words)
-    if (kind === 'drawing' && linesThrough(artOf(o), b, { ...box, x: box.x - b.x, y: box.y - b.y }) !== false) return null
+    if (kind === 'drawing' && (turned(o) || linesThrough(artOf(o), b, { ...box, x: box.x - b.x, y: box.y - b.y }) !== false)) return null
     const paints = paintsOf(o, points)
     if (paints.includes(null)) return null
     seen = seen.map((was, i) => paints[i] ?? was)

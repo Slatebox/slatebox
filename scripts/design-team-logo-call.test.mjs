@@ -48,7 +48,7 @@ test('a kit with only a wide logo gives that one, and the square one goes first'
   await db.organizationSettings.updateOne({ _id: 'l1' }, { $set: { deleted: true } })
   assert.equal((await logo('ana')).name, 'wide.png')
 })
-test('a file with nothing to see in it gives none, and one of more than 8 MB is made smaller', async () => {
+test('a file with nothing to see in it gives none, and one of many MB is made smaller', async () => {
   file = await sharp({ create: { width: 60, height: 24, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer()
   assert.equal(await logo('ana'), null)
   assert.equal(stored.length, 0)
