@@ -1260,7 +1260,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
   }
   /** A change of the sound that was asked for in words → { words: what is said, sound: for undoOf }. */
   const changeSound = async (change) => {
-    const { takesBack } = await import('../../api/common/switched-off.mjs')
+    // (without what can put it back it is changed all the same, with no Undo)
+    const takesBack = await import('../../api/common/switched-off.mjs').then((all) => all.takesBack, () => () => null)
     const back = takesBack(talkSound.sound, change), got = await talkSound.change(change)
     return got ? { words: [got.say, got.words].filter(Boolean).join(' '), sound: back && { back, is: got } } : { words: SOUND_STAYS, sound: null }
   }

@@ -672,7 +672,7 @@ export default function SceneEditor({ steps, current, boardBoxes, slate, engine,
               <button type="button" className="sb-scene-plain" aria-disabled={!adds || undefined} onClick={add} title="These notes once more, from another side" data-scene-add><Icon name="add" size={15} />Add after</button>
             </div>
             {byHand && backToAuto()}
-            {low && <p className="sb-scene-hint">Choose, add and copy steps on a larger screen.</p>}
+            {low && <p className="sb-scene-hint">Choose and copy steps on a larger screen.</p>}
             {!trouble && saved}
           </footer>
         </> : <>

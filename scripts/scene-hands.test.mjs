@@ -258,6 +258,6 @@ test('on a phone on its side the slate stays readable, with the panel beside it 
     assert.ok(stage.top >= 12 && stage.top + stage.height + 11 <= foot && panel.top + panel.height + 11 <= foot, `${at}: over the controls`)
   }
   // what is not there is said
-  assert.match(readFileSync(new URL('../web/app/imports/ui/components/presentations/SceneEditor.jsx', import.meta.url), 'utf8'), /\{low && <p className="sb-scene-hint">Choose, add and copy steps on a larger screen\.<\/p>\}/)
+  assert.match(readFileSync(new URL('../web/app/imports/ui/components/presentations/SceneEditor.jsx', import.meta.url), 'utf8'), /\{low && <p className="sb-scene-hint">Choose and copy steps on a larger screen\.<\/p>\}/)
   for (const [width, height] of [[1440, 826], [1280, 600], [700, 620], [768, 1024]]) assert.equal(sceneLayout({ width, height }).low, false, `${width}x${height}`)
 })
