@@ -84,6 +84,16 @@ test('a team\'s members are everyone in it, whichever team is their current one,
   assert.deepEqual(withMembers('A'), memberSelector('A'))
 })
 
+test('no team named: nobody is in it, and nobody owns it', async () => {
+  const users = people()
+  for (const orgId of [undefined, null, '', { $ne: null }]) {
+    for (const selector of [memberSelector(orgId), withMembers(orgId, { _id: { $ne: 'x' } }), ownerSelector(orgId)]) {
+      assert.deepEqual(ids(await users.find(selector).toArray()), [])
+      assert.doesNotMatch(JSON.stringify(selector), /orgId/)
+    }
+  }
+})
+
 test('joining a second team keeps the current one and the first; joining a first team makes it current; never twice', async () => {
   const users = people()
   const read = (id) => users.findOne({ _id: id })

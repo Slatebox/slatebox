@@ -43,6 +43,16 @@ test('adding to a pack still needs it to be your own', async () => {
   await assert.rejects(meteor.call('iconPacks.update', { userId: 'ben' }, { _id: 'p1', visibility: 'private', icons: [icon('c')] }), /own packs/)
 })
 
+test('an icon leaves a pack by its id', async () => {
+  await db.iconPacks.insertOne({ _id: 'p2', userId: 'ana', name: 'B', visibility: 'private', icons: [icon('a'), icon(7), icon('c')] })
+  const left = async () => (await db.iconPacks.findOne({ _id: 'p2' })).icons.map((i) => i.id)
+  for (const id of [undefined, null, { $ne: null }]) await assert.rejects(meteor.call('iconPacks.removeIcon', { userId: 'ana' }, 'p2', id), /Match/)
+  assert.deepEqual(await left(), ['a', 7, 'c'])
+  await meteor.call('iconPacks.removeIcon', { userId: 'ana' }, 'p2', 'a')
+  await meteor.call('iconPacks.removeIcon', { userId: 'ana' }, 'p2', 7)
+  assert.deepEqual(await left(), ['c'])
+})
+
 test('the picker lists the person\'s own packs first, then everyone else\'s, each by name', () => {
   const packs = [
     { _id: '1', name: 'Alpha public', userId: 'x' },

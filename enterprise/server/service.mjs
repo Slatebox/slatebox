@@ -984,7 +984,7 @@ export function createConnectorService({
 
   async function call(principal, input) {
     // by the slate its agent is on (looked up only for somebody in a class)
-    await checkApps(principal, async () => ({ slateId: (await connections.findOne({ _id: input?.connectionId }))?.slateId }))
+    await checkApps(principal, async () => ({ slateId: typeof input?.connectionId === 'string' ? (await connections.findOne({ _id: input.connectionId }))?.slateId : undefined }))
     return oneAtATime(principal, () => callNow(principal, input))
   }
 

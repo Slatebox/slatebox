@@ -65,12 +65,16 @@ export const isMemberOf = (user, orgId) => Boolean(membershipIn(user, orgId))
 /** Whether the account owns orgId (an owner membership). */
 export const ownsTeam = (user, orgId) => membershipIn(user, orgId)?.owner === true
 
+// (no team named: nobody)
+const NOBODY = Object.freeze({ _id: { $in: [] } })
+
 /**
  * The Mongo selector for the active members of orgId: everyone whose current team it is, and
  * everyone with an active membership of it. Combine with other conditions through $and
  * (withMembers), never by spreading: it is an $or.
  */
 export function memberSelector(orgId) {
+  if (!text(orgId)) return NOBODY
   return { $or: [{ orgId }, { teams: { $elemMatch: { orgId, disabled: { $ne: true } } } }] }
 }
 
@@ -79,6 +83,7 @@ export const withMembers = (orgId, extra = {}) => (Object.keys(extra).length ? {
 
 /** The Mongo selector for the owner of orgId, whichever team is their current one. */
 export function ownerSelector(orgId) {
+  if (!text(orgId)) return NOBODY
   return { $or: [{ orgId, isOrgOwner: true }, { teams: { $elemMatch: { orgId, owner: true } } }] }
 }
 

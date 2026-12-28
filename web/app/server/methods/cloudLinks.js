@@ -143,7 +143,7 @@ method[CONSTANTS.methods.utils.getCloudLink] = async function (
           { shareId: 1 }
         )
         // console.log('got shareSlate', slateId, shareSlate)
-        if (shareSlate) {
+        if (shareSlate?.shareId) {
           // console.log('udpating apilinks', slateImageUrl)
           await APILinks.updateAsync(
             { slateShareId: shareSlate.shareId },

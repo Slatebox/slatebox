@@ -129,6 +129,8 @@ method[CONSTANTS.methods.iconPacks.update] = async (iconPack) => {
 }
 
 method[CONSTANTS.methods.iconPacks.removeIcon] = async (iconPackId, iconId) => {
+  check(iconPackId, Match.Maybe(String))
+  check(iconId, Match.OneOf(String, Number))
   const user = await Meteor.userAsync()
   if (user) {
     const res = await IconPacks.updateAsync(

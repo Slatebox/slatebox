@@ -50,6 +50,16 @@ test('a drawing, or a picture in a note, that is more than a slate can draw at o
   assert.equal(await pictureOf(), said.slateImageUrl)
 })
 
+test('a slate with no address of its own changes the picture of no link', async () => {
+  await db.apiLinks.insertOne({ _id: 'l1', slateShareId: 'share1', imageUrl: 'https://files.example/before.svg' })
+  await db.slates.updateOne({ _id: 's1' }, { $unset: { shareId: '' } })
+  await link(slate(note('a', '<rect width="9" height="9"/>')), 'owner', true)
+  assert.equal((await db.apiLinks.findOne({ _id: 'l1' })).imageUrl, 'https://files.example/before.svg')
+  await db.slates.updateOne({ _id: 's1' }, { $set: { shareId: 'share1' } })
+  const { slateImageUrl } = await link(slate(note('a', '<rect width="9" height="9"/>')), 'owner', true)
+  assert.equal((await db.apiLinks.findOne({ _id: 'l1' })).imageUrl, slateImageUrl)
+})
+
 test('a picture that is too much as a whole is not stored: the one from before stays, for its other links too', async () => {
   await db.apiLinks.insertOne({ _id: 'l1', slateShareId: 'share1', imageUrl: 'https://files.example/before.svg' })
   for (const whole of [slate(OVER), slate(picture + note('a', '<rect/>'))]) {

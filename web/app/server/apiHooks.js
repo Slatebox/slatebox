@@ -101,10 +101,11 @@ app.get('/slates/createOrDisplay', async (req, res) => {
     const auth = await isApiSignatureValid({ bearer, dateString })
     if (auth) {
       // check for potential APILinks where this promptHash already exists
-      const existingLinks = await APILinks.find({
+      const named = [userId, promptHash].every((value) => typeof value === 'string' && value)
+      const existingLinks = named ? await APILinks.find({
         userId,
         promptHash,
-      }).fetchAsync()
+      }).fetchAsync() : []
       const existingLink =
         existingLinks.length > 1
           ? existingLinks.find((l) => l.imageUrl !== null)
