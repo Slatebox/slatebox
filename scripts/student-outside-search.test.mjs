@@ -21,7 +21,7 @@ const PICTURE = { link: 'https://example.org/a.jpg', title: 'A', displayLink: 'e
 meteor.mock('node-fetch', { default: async (url) => { if (String(url).includes('stability')) { asked.made.push(String(url)); return { ok: true, json: async () => ({ artifacts: [{ base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' }] }) } } asked.pictures.push(String(url)); return { ok: true, json: async () => ({ items: [PICTURE], queries: {} }) } } })
 meteor.mock('oauth', { default: { OAuth: class { get(url, a, b, done) { asked.icons.push(String(url)); done(null, JSON.stringify({ icons: [] })) } } } })
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
-meteor.mock('server/common/s3Utils', { putS3Object: async () => {}, deleteS3Object() {}, listS3Keys() {}, readS3Object() {}, openS3Object() {}, s3ObjectExists() {}, createCloudFrontInvalidation() {} })
+meteor.mock('server/common/s3Utils', { putS3Object: async () => {}, copyS3Object() {}, deleteS3Object() {}, listS3Keys() {}, readS3Object() {}, openS3Object() {}, s3ObjectExists() {}, createCloudFrontInvalidation() {} })
 // the open collections, which take a registered person's own words in the app and nobody else's here
 const museums = []
 let copies = 60

@@ -8,7 +8,7 @@ import { OVER } from './drawing-samples.mjs'
 const files = []
 let stored = () => {}
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
-meteor.mock('server/common/s3Utils', { putS3Object: async (file) => { files.push(file); await stored() }, deleteS3Object() {}, listS3Keys() {}, readS3Object() {}, openS3Object() {}, s3ObjectExists() {}, createCloudFrontInvalidation() {} })
+meteor.mock('server/common/s3Utils', { putS3Object: async (file) => { files.push(file); await stored() }, copyS3Object() {}, deleteS3Object() {}, listS3Keys() {}, readS3Object() {}, openS3Object() {}, s3ObjectExists() {}, createCloudFrontInvalidation() {} })
 meteor.Meteor.settings.aws = { imageBucket: 'pictures', cloudUrl: 'https://files.example' }
 await import('../web/app/server/methods/cloudLinks.js')
 const { storeExport } = await import('../web/app/server/common/fileStore.js')

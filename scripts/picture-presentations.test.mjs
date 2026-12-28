@@ -15,7 +15,7 @@ meteor.mock('node-fetch', { default: async (url) => {
   asked.google.push(String(url)); return reply(googleHas ? { items: [FOUND], queries: {} } : { queries: {} })
 } })
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
-meteor.mock('server/common/s3Utils', { putS3Object: async () => {}, deleteS3Object() {}, listS3Keys() {}, readS3Object() {}, openS3Object() {}, s3ObjectExists() {}, createCloudFrontInvalidation() {} })
+meteor.mock('server/common/s3Utils', { putS3Object: async () => {}, copyS3Object() {}, deleteS3Object() {}, listS3Keys() {}, readS3Object() {}, openS3Object() {}, s3ObjectExists() {}, createCloudFrontInvalidation() {} })
 const MUSEUM = (word) => ({ id: `aic:${word}`, title: word, source: 'Art Institute of Chicago', page: 'https://www.artic.edu/artworks/1', image: `https://www.artic.edu/${word}.jpg`, width: 900, height: 600, license: { name: 'CC0 1.0', url: 'https://creativecommons.org/publicdomain/zero/1.0/' } })
 meteor.mock('server/pictures/meteor', {
   openPictures: { search: async ({ query }) => { asked.museums.push(query); return { records: [MUSEUM(query)], more: false } }, articles: async (queries) => { asked.articles.push(...queries); return new Map(queries.map((query) => [query, null])) } },
