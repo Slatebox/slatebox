@@ -244,6 +244,20 @@ test('a request that says what it wants in it opens the conversation, never a bo
     assert.equal(plan.creationBrief, text)
   }
 })
+// The owner's rule (2026-12-28), in English, German and Spanish: criteria, chapters and stages of something to be made are talked
+// through; things of a kind are a list.
+const MADE = ['Compare three vendors: price, support, security', 'Lesson on photosynthesis for grade 7: warm-up, lab, quiz', 'Lesson plan: hook, reading, discussion', 'Course on beekeeping: hives, seasons, honey', 'Agenda for Monday: numbers, hiring, office', 'Talk about remote work: story, data, advice', 'Newsletter for parents: trips, dates, thanks', 'Vendor comparison: price, support, uptime', 'Wedding in June: church, dinner, band', 'Trip to Rome: flights, hotel, food', 'Compare Acme, Globex and Initech',
+  'Vergleiche drei Anbieter: Preis, Support, Sicherheit', 'Unterrichtsstunde zur Fotosynthese: Einstieg, Versuch, Quiz', 'Plane unseren Betriebsausflug: Bus, Essen, Spiele', 'Vortrag über Bienen: Einleitung, Hauptteil, Schluss', 'Tagesordnung für Montag: Zahlen, Personal, Büro',
+  'Compara tres proveedores: precio, soporte, seguridad', 'Clase sobre la fotosíntesis: introducción, práctica, cierre', 'Organiza la mudanza de la oficina: fechas, costos, equipo', 'Viaje a Lisboa en mayo: vuelos, hotel, comida', 'Plan de marketing: canales, mensajes, presupuesto', 'Onboarding for our new cook: first day, first week']
+const THINGS = ['Bugs to fix: login, export, print', 'Shopping for the party: chips, cola, candles', 'Party supplies: balloons, cups, candles', 'Interview questions: strengths, last job, salary', 'Course topics: tea, coffee, cocoa', 'Reading list: Dune, Emma, Ulysses', 'Things to pack: socks, charger, passport', 'Wedding guests: Ana, Bo, Cem', 'Fix the login, call Ann, send the invoice', 'Call Ann, book the band, send the invites', 'Vendors: Acme, Globex, Initech',
+  'Einkaufsliste: Milch, Eier, Brot', 'Fehler zu beheben: Login, Export, Druck', 'Aufgaben für den Umzug: Kisten packen, Strom abmelden, Schlüssel abgeben', 'Packliste für Rom: Pass, Ladegerät, Sonnencreme', 'Ideen für das Sommerfest: Grill, Quiz, Musik',
+  'Lista de compras: leche, huevos, pan', 'Errores por corregir: inicio, exportar, imprimir', 'Tareas de la mudanza: cajas, llaves, contrato', 'Compras: leche, huevos, pan', 'Haz una lista de compras: leche, huevos, pan', 'Erstelle eine Packliste für Rom: Pass, Ladegerät, Hut']
+test('parts that are criteria, chapters or stages open the conversation; parts that are the things themselves stay a list', () => {
+  for (const text of MADE) assert.deepEqual([textRoute(text), resolveFirstText(text).board], ['talk', null], text)
+  for (const text of THINGS) assert.deepEqual([textRoute(text), resolveFirstText(text).route], ['structured', 'list'], text)
+  assert.equal(textRoute('Lesson on photosynthesis for grade 7:\nwarm-up\nlab\nquiz'), 'talk', 'one to a line reads the same')
+  assert.equal(textRoute('Bugs to fix:\nlogin\nexport\nprint'), 'structured')
+})
 test('a list stays a list, and a brief with its figures stays a board made at once', () => {
   for (const text of ['Launch checklist: design, build, ship', 'Make a checklist for the trip: passports, tickets, chargers', 'Groceries: milk, eggs, bread', 'Tasks for the office move: pack, hire movers, change address',
     '- Plan the offsite with the whole team\n- Book a room', 'Create a landing page for the new app\nFix the billing bug\nCall Ann', 'Groceries:\nmilk\neggs', 'Design review: auth, billing, search', 'Site map for our marketing site: home, pricing, docs, blog', 'Our launch: design, build, ship', 'Research tasks: call three schools, read the survey']) assert.deepEqual([textRoute(text), resolveFirstText(text).route], ['structured', 'list'], text)

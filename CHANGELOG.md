@@ -129,6 +129,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **On New slate, a request with a colon is a request.** "Plan a two-hour kickoff for a team of six: agenda with times, who prepares what"
   became a board with those two cards. Now Ask Slatebox takes it up. A budget or a pipeline asked for in plain words does too; it used to
   answer with how to write it. A list you type, such as "Launch checklist: design, build, ship", still opens as a board at once.
+- **A comparison, a lesson or an agenda is talked through.** "Compare three vendors: price, support, security" opened a board with three bare
+  cards. Now Slatebox asks and then makes it. "Bugs to fix: login, export, print" is still your list. In English, German and Spanish.
 - **In the library, the Tab key goes from card to card.** It used to stop at every note inside the cards' pictures, more than two hundred
   times on a page of boards, with nothing said to a screen reader.
 - **On a phone, a slate somebody shared says what you can do with it.** Drag to look around, pinch to zoom, and tap Edit where you may

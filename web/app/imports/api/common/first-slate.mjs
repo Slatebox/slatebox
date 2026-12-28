@@ -282,8 +282,35 @@ const WANTED = /(?:^|\s)(?:who|what|when|where|why|how|which|with|by when)(?:\s|
 const MEASURE = /^(?:(?:for|about|around|max|under|budget(?: of)?|up to)\s+)?(?:[$€£]\s?)?(?:\d[\d.,]*\s?k?|one|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty|thirty|forty|fifty)(?:[\s-](?:people|persons|adults|kids|children|guests|days?|nights?|weeks?|months?|hours?|minutes?|euros?|dollars?|pounds?|eur|usd|gbp))?$/i
 // "Schedule for a wedding day", "Workshop for ten people": something to work out for someone; "Site map for our site" is a name
 const FOR_SOME = /\b(?:for|with|of)\s+(?:an?|\d+|two|three|four|five|six|seven|eight|nine|ten|twelve|twenty|thirty|forty|fifty)\s/i
+// ---- what the heading names: things of a kind, or something to be made --------------------------------------------------
+// The owner's rule (2026-12-28): a list stays a list only when its parts are the things themselves ("Bugs to fix: login, export,
+// print"), not when they are the criteria, chapters or stages of something to be made ("Compare three vendors: price, support",
+// "Lesson on photosynthesis: warm-up, lab, quiz"). English, German and Spanish; in doubt it is talked through.
+// The words before "for", "of", "on": what it is; the rest says what it is about.
+const HEAD_ENDS = /\s+(?:for|of|on|about|to|in|at|with|from|by|für|über|zum|zur|zu|von|vom|mit|im|am|bis|para|de|del|sobre|en|con|por)\s/i
+const headNoun = heading => heading.trim().split(HEAD_ENDS)[0]
+// things of a kind, in its last word ("Party supplies", "Einkaufsliste", "Tareas")
+const THINGS = /(?:^|[\s-])(?:lists?|checklists?|tasks?|to-?dos?|to do|backlog|errands|chores|groceries|shopping|packing|items|topics|ideas|bugs|issues|questions|guests|names|supplies|materials|ingredients|things|cards|lanes|columns|\p{L}*liste|\p{L}*aufgaben|einkauf|einkäufe|besorgungen|\p{L}*themen|ideen|fehler|fragen|gäste|zutaten|sachen|dinge|lista|tareas|compras?|pendientes|recados|temas|errores|preguntas|invitados|ingredientes|materiales|cosas)$/iu
+// something to be made or held, wherever it stands in it ("Lesson plan", "Hochzeit im Mai", "Clase sobre Roma")
+const MADE_THING = /(?:^|[\s-])(?:lessons?|course|class|curriculum|syllabus|workshop|talk|presentation|speech|webinar|seminar|training|tutorial|guide|handbook|essay|report|article|newsletter|proposal|pitch|agenda|itinerary|trip|vacation|holiday|weekend|party|wedding|event|conference|meeting|offsite|retreat|interview|exam|quiz|comparison|analysis|strategy|program(?:me)?|schedule|steps|stages|\p{L}+plan|unterricht|\p{L}*stunde|\p{L}*kurs|vortrag|präsentation|tagesordnung|ablauf|\p{L}*reise|ausflug|\p{L}*feier|hochzeit|\p{L}*fest|vergleich|bericht|aufsatz|schulung|konferenz|besprechung|programm|strategie|konzept|leitfaden|wochenende|clase|lección|curso|taller|charla|presentación|discurso|formación|guía|ensayo|informe|artículo|propuesta|orden del día|viaje|vacaciones|fiesta|boda|evento|conferencia|reunión|comparación|comparativa|análisis|estrategia|programa|horario)$|(?:^|[\s-])(?:lesson|course|class|workshop|training|onboarding|meeting|trip|event|wedding|party|reise|ausflug|kurs|vortrag|clase|curso|taller|charla|viaje|fiesta|boda|evento)\s|^plan\s+(?:for|of|to|de|del|para|für)\s/iu
+// the same words anywhere, for a request that makes a list ("Erstelle eine Packliste für Rom", "Haz una lista de compras")
+const THINGS_NAMED = /(?:^|\s)(?:\p{L}*liste|\p{L}*aufgaben|lista|tareas|pendientes)(?:\s|$)/iu
+const COMPARES = /(?:^|\s)(?:compar(?:e|es|ing|ison|ar|a|ación|ativa)|versus|vs\.?|vergleich\p{L}*|pros and cons|pros y contras|vor- und nachteile)(?:\s|$)/iu
+const ASKING_DE_ES = /^(?:(?:bitte|kannst du|können wir|könntest du|ich (?:möchte|will|brauche)|wir (?:möchten|wollen|brauchen)|hilf (?:mir|uns)(?: bei)?|por favor|puedes|podemos|quiero|queremos|necesito|necesitamos|ayúda(?:me|nos)(?: a)?)\s+)*(?:plane|organisiere|erstelle|mache?|entwirf|schreibe?|zeige?|erkläre?|bereite|gestalte|skizziere|zeichne|baue?|planea|planifica|organiza|crea|haz(?:me|nos)?|prepara|diseña|escribe|explica|muestra|dibuja|arma|planear|planificar|organizar|crear|hacer|preparar|diseñar)\s+\S/iu
+// parts that say what about it, not which ones: criteria, chapters, stages
+const FACET = /^(?:the\s+)?(?:prices?|costs?|pricing|support|security|privacy|quality|speed|features|pros|cons|goals?|risks?|timeline|budget|agenda|intro(?:duction)?|background|problem|solution|methods?|results?|summary|conclusion|next steps|warm-?up|wrap-?up|labs?|quiz|exercises?|discussion|homework|q&a|practice|theory|preise?|kosten|sicherheit|qualität|ziele?|risiken|zeitplan|einleitung|einstieg|hauptteil|schluss|übung(?:en)?|zusammenfassung|fazit|hausaufgaben?|precios?|costos?|costes?|soporte|seguridad|calidad|objetivos?|metas?|riesgos?|presupuesto|introducción|desarrollo|cierre|ejercicios?|práctica|teoría|resumen|conclusión|tarea)$/iu
+/** 'things' (a list of theirs), 'made' (its parts are what it should hold), or null: the heading alone does not say. */
+const headingSays = (heading, parts) => {
+  const head = headNoun(heading)
+  if (COMPARES.test(heading)) return 'made'
+  if (THINGS.test(head)) return 'things'
+  return MADE_THING.test(head) || MADE_THING.test(heading.trim()) || parts.filter(part => FACET.test(part.trim())).length > 1 ? 'made' : null
+}
 const measures = parts => parts.some(part => MEASURE.test(part) && !/^\d+$/.test(part))
 const asksInHeading = (heading, parts) => {
+  const says = headingSays(heading, parts)
+  if (says === 'made') return true
+  if (ASKING_DE_ES.test(heading)) return !THINGS_NAMED.test(heading)
   if (MAKING.test(heading)) return !LIST_WORD.test(heading)
   // "Design review", "Research tasks" are names; "Plan the offsite", "Prepare a board meeting" ask
   if (ASKING.test(heading) && (words(heading) > 4 || /\b(?:an?|the|our|my|me|us|this|next)\b/i.test(heading))) return true
@@ -297,12 +324,16 @@ const asksFor = text => {
   const lines = tidy(text).split('\n').map(line => line.trim()).filter(Boolean)
   const found = HEADING.exec(lines[0] ?? '') ?? (/:$/.test(lines[0] ?? '') ? [null, lines[0].slice(0, -1), ''] : null)
   if (lines.length > 1) {
-    if (found && (!found[2] || /,/.test(found[2]))) return ASKING.test(found[1]) && !(MAKING.test(found[1]) && LIST_WORD.test(found[1]))
+    if (found && headingSays(found[1], [...found[2].split(/\s*[,;]\s*/), ...lines.slice(1)]) === 'made') return true
+    if (found && (!found[2] || /,/.test(found[2]))) return (ASKING.test(found[1]) || (ASKING_DE_ES.test(found[1]) && !THINGS_NAMED.test(found[1]))) && !(MAKING.test(found[1]) && LIST_WORD.test(found[1]))
     // one request over several lines ("Plan a kickoff for six people / two hours / who prepares what"); a list of jobs opens each line alike
     return words(lines[0]) > 5 && ASKING.test(lines[0]) && !lines.slice(1).some(line => IMPERATIVE.test(line) || JOB.test(line))
   }
   if (found) return asksInHeading(found[1].trim(), found[2].split(/\s*[,;]\s*/).filter(Boolean))
-  return measures((lines[0] ?? '').split(/\s*[,;]\s*/).slice(1))
+  // no heading: "Compare Acme, Globex, Initech" asks; "Plan the party, book the band, send the invites" is a list of jobs
+  const [first = '', ...rest] = (lines[0] ?? '').split(/\s*[,;]\s*|\s+(?:and|und|y)\s+/)
+  if (rest.length && (COMPARES.test(first) || ((ASKING.test(first) || ASKING_DE_ES.test(first)) && !rest.every(part => IMPERATIVE.test(part) || JOB.test(part + ' ') || ASKING.test(part) || ASKING_DE_ES.test(part))))) return true
+  return measures(rest)
 }
 // how a line of a list of jobs opens
 const JOB = /^(?:[-*•]|\d+[.)]|call|book|fix|hire|send|buy|order|update|ship|test|check|ask|meet|pay|clean|email|finish|get|pick|move|add|invite|print|publish|launch|sign|set)\s/i
