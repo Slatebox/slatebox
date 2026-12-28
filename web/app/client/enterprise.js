@@ -10,7 +10,7 @@ import { Tracker } from 'meteor/tracker'
 import { loadEnterpriseClient } from '../imports/api/client/enterprise-slots.mjs'
 import { enterpriseState } from '../imports/api/common/edition.mjs'
 import { outsideAppsFor } from '../imports/api/client/outside-apps.mjs'
-import { afterFirstSlate } from '../imports/api/client/first-load.mjs'
+import { afterFirstSlate, startPage } from '../imports/api/client/first-load.mjs'
 import { slicedImport } from '../imports/api/client/sliced-import-meteor'
 
 Meteor.startup(() => {
@@ -18,7 +18,8 @@ Meteor.startup(() => {
   const load = () => loadEnterpriseClient({ settings: Meteor.settings, load: () => slicedImport(module, '/enterprise/client', () => import('/enterprise/client')) }).catch((error) =>
     console.warn('[enterprise]', error)
   )
-  // Where it is locked nothing is fetched, so the slots settle at once.
+  // Where it is locked nothing is fetched, so the slots settle at once. On the start page the canvas follows the page itself,
+  // and this chunk stays behind the canvas, or a first slate would wait for both (first-load.mjs startLine).
   if (!enterpriseState(Meteor.settings).unlocked) load()
-  else afterFirstSlate(window, load)
+  else afterFirstSlate(window, () => startPage.slate().then(load))
 })

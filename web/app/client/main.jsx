@@ -57,7 +57,7 @@ import { handOffAfter, leaveServerHead, leaveServerTitle, markPageDrawn } from '
 import { authShellLost, dropAuthShell } from '../imports/api/common/auth-hand-off.mjs'
 import { leaveShell } from '../imports/ui/pages/shellHandover.mjs'
 import { dropServerArchBar } from '../imports/api/client/arch-bar-hand-off.mjs'
-import { homeStart } from '../imports/api/client/first-load.mjs'
+import { homeStart, startPage } from '../imports/api/client/first-load.mjs'
 import { dropSplash } from '../imports/api/client/boot-splash.mjs'
 import { slicedImport } from '../imports/api/client/sliced-import-meteor'
 // Sign out, and a session ending while a page is open, lead to the sign-in page.
@@ -147,6 +147,8 @@ function CreationEntry({ alias = false }) {
   if (decided.current?.at !== search + hash) decided.current = null
   const route = decided.current?.route ?? creationRoute({ ...arrival(), door: Meteor.settings.public?.design?.on === true, hash, search, profileStart: account.profileStart, member: account.member, startSave: savingFromStart(), stored: storedStart(), tiles: account.tiles, wide: wideScreen() })
   if (!account.loading && (route === 'first' || route === 'blank' || route === 'saved')) decided.current ??= { at: search + hash, route }
+  // another page than the start page: the canvas needn't wait for that one (first-load.mjs startLine)
+  if (!account.loading && route !== 'first') startPage.stands()
   // (its tags stay: the site's ref-pass adds them to the old Friday link, and a launch-day welcome reads them)
   if (route === 'retired') return <Navigate replace to={`/new${search}`} />
   // Building a smart component (/new#build): on a phone, a note instead (PhoneViewGate), before any guest is made.

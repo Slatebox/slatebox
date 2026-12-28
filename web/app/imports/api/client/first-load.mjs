@@ -60,9 +60,21 @@ export function prefetchSlateChunks(mod, chunks = SLATE_CHUNKS) {
   })).then((done) => done.reduce((a, b) => a + b, 0))
 }
 
-/** The start page's own parts (designs on), then what the slate it leads to needs; however the first ones end. */
+/**
+ * Whose turn it is on the start page's line. Meteor answers imports in the order they were asked for, so whatever the page
+ * still asks for after the canvas waits for all of the canvas (6.5 s on a slow phone, 2026-12-28). `stands()`: the page is
+ * drawn and has asked for its own parts, or a slate is wanted now, or another page is coming. `slate`: the canvas's files.
+ */
+export function startLine({ limit = 6000, wait = (go, ms) => setTimeout(go, ms) } = {}) {
+  let stands, slate = Promise.resolve()
+  const stood = new Promise((resolve) => { stands = () => resolve() })
+  return { stands, stood: () => Promise.race([stood, new Promise((resolve) => { wait(resolve, limit) })]), keep: (files) => { slate = Promise.resolve(files).catch(() => {}); return slate }, slate: () => slate }
+}
+export const startPage = startLine()
+
+/** The start page's own parts (designs on), then, once it stands, what the slate it leads to needs; however the first ones end. */
 export const START_CHUNKS = Object.freeze(['../imports/ui/pages/FirstSlate', '../imports/ui/components/make/DoorPage'])
-export const startPageFirst = (ask, canvas) => ask([...START_CHUNKS]).then(canvas, canvas)
+export const startPageFirst = (ask, canvas, line = startPage) => line.keep(ask([...START_CHUNKS]).then(line.stood, line.stood).then(canvas))
 
 /** Whether the start page's question the server painted still stands (server/first-load/new-shell-early.mjs). */
 const servedQuestion = (doc) => { const el = doc?.getElementById?.('sb-new'); return Boolean(el && !el.hidden && el.hasAttribute?.('data-sb-hold')) }

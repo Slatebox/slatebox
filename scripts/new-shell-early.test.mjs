@@ -334,19 +334,47 @@ test('more words than are read at once go back into the box, before what came af
   assert.deepEqual([page.input.value, page.el.hasAttribute('data-sb-sent')], ['first second', false])
 })
 
-test('the start page\'s own files come first and alone, then the canvas, also when the first ones fail', async () => {
-  const { START_CHUNKS, startPageFirst } = await import('../web/app/imports/api/client/first-load.mjs')
+test('the start page\'s own files come first and alone; the canvas once the page stands, also when the first ones fail', async () => {
+  const { START_CHUNKS, startLine, startPageFirst } = await import('../web/app/imports/api/client/first-load.mjs')
+  const turn = () => new Promise((resolve) => { setImmediate(resolve) })
   for (const end of ['resolve', 'reject']) {
-    const asked = []
-    let done
-    const first = startPageFirst((ids) => { asked.push(...ids); return new Promise((resolve, reject) => { done = { resolve, reject }[end] }) }, () => asked.push('canvas'))
-    await Promise.resolve()
-    assert.deepEqual(asked, [...START_CHUNKS])
-    done(new Error('offline'))
-    await first
-    assert.deepEqual(asked, [...START_CHUNKS, 'canvas'])
+    for (const by of ['the page', 'the limit']) {
+      const asked = [], limits = []
+      let done, here
+      const line = startLine({ limit: 6000, wait: (go, ms) => limits.push([go, ms]) })
+      startPageFirst((ids) => { asked.push(...ids); return new Promise((resolve, reject) => { done = { resolve, reject }[end] }) }, () => { asked.push('canvas'); return new Promise((resolve) => { here = resolve }) }, line)
+      // the enterprise chunk (client/enterprise.js), asked for while the canvas is not here
+      line.slate().then(() => asked.push('enterprise'))
+      await turn()
+      assert.deepEqual(asked, [...START_CHUNKS])
+      done(new Error('offline'))
+      await turn()
+      // Meteor answers imports in order: asked for now, the canvas would hold back what the page itself still asks for
+      assert.deepEqual(asked, [...START_CHUNKS], 'the page does not stand yet')
+      assert.deepEqual(limits.map(([, ms]) => ms), [6000])
+      if (by === 'the page') line.stands(); else limits[0][0]()
+      await turn()
+      assert.deepEqual(asked, [...START_CHUNKS, 'canvas'])
+      here()
+      await turn()
+      assert.deepEqual(asked, [...START_CHUNKS, 'canvas', 'enterprise'])
+    }
   }
-  assert.match(readFileSync(new URL('../web/app/client/canvas-prefetch.js', import.meta.url), 'utf8'), /startPageFirst\(\(ids\) => prefetchSlateChunks\(module, ids\), canvas\)/)
+  // another page than the start page said so before the files were here: the canvas waits no longer than they do
+  const asked = [], line = startLine({ wait: () => {} })
+  line.stands()
+  await startPageFirst(() => Promise.resolve(), () => asked.push('canvas'), line)
+  assert.deepEqual(asked, ['canvas'])
+  // no start page here (a slate's own address): nothing to wait for
+  await startLine().slate()
+  const read = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
+  assert.match(read('client/canvas-prefetch.js'), /startPageFirst\(\(ids\) => prefetchSlateChunks\(module, ids\), canvas\)/)
+  assert.match(read('client/canvas-prefetch.js'), /return prefetchSlateChunks\(module, SLATE_CHUNKS\)/)
+  assert.match(read('client/enterprise.js'), /afterFirstSlate\(window, \(\) => startPage\.slate\(\)\.then\(load\)\)/)
+  assert.match(read('client/main.jsx'), /if \(!account\.loading && route !== 'first'\) startPage\.stands\(\)/)
+  assert.match(read('imports/ui/components/make/DoorPage.jsx'), /useEffect\(\(\) => \{ if \(drawn\) startPage\.stands\(\) \}, \[drawn\]\)/)
+  assert.match(read('imports/ui/pages/FirstSlate.jsx'), /async function create\(answer\) \{\n\s+startPage\.stands\(\)/)
+  assert.match(read('imports/ui/pages/FirstSlate.jsx'), /if \(!doors\) startPage\.stands\(\)/)
 })
 
 test('a press on the served page does not fetch the enterprise files before the app is here', async () => {

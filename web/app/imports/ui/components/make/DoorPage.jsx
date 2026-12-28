@@ -17,6 +17,7 @@ import EnterpriseSlot from '../../common/EnterpriseSlot'
 import MakeBox from './MakeBox'
 import useChatFiles from '../useChatFiles'
 import createAnonymousUser from '../../../api/client/createAnonymousUser'
+import { startPage } from '../../../api/client/first-load.mjs'
 import MakeGroups from './MakeGroups'
 import { FOCUS, MakeTiles } from './MakeTile'
 import useDoor, { doorHas } from './useDoor.mjs'
@@ -83,6 +84,8 @@ export default function DoorPage({ search, text, setText, focusWords, returning,
   const [desk] = useState(() => { try { return window.matchMedia('(min-width: 900px) and (pointer: fine)').matches } catch { return false } })
   const [drawn, setDrawn] = useState(false)
   useEffect(() => { let timer; const frame = requestAnimationFrame(() => { timer = setTimeout(() => setDrawn(true)) }); return () => { cancelAnimationFrame(frame); clearTimeout(timer) } }, [])
+  // its own parts are asked for by now: the canvas may come (first-load.mjs startLine)
+  useEffect(() => { if (drawn) startPage.stands() }, [drawn])
   // Under a filter what stands below the finished ones comes once they are known, or known to be none, so it never moves. A read
   // that takes longer holds it back no more, and the room stays as it is.
   const [came, setCame] = useState(null), filter = designs || door.group === 'all' ? null : door.group

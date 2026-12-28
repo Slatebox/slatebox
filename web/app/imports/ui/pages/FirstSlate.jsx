@@ -42,6 +42,7 @@ import SlideshowOutlined from '@mui/icons-material/SlideshowOutlined'
 import ArrowBack from '@mui/icons-material/ArrowBack'
 import CONSTANTS from '../../api/common/constants'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
+import { startPage } from '../../api/client/first-load.mjs'
 import { forgetShellWords, keepOnReload, keptShellWords, startWait } from '../../api/client/startWait'
 import { leaveShell, nextWords, ownWords, readShell, samePlace, shellBox, takeOver, unsend } from './shellHandover.mjs'
 import useShell from './useShell.mjs'
@@ -228,6 +229,7 @@ export default function FirstSlate() {
   useEffect(() => { if (stepJob && !building) heading.current?.focus() }, [stepJob, building])
 
   async function create(answer) {
+    startPage.stands()
     const plan = answer.via === 'text' || answer.via === 'talk' || answer.via === 'fallback' || answer.starter ? null : firstSlatePlan(answer.via === 'skip' ? {} : answer)
     setError('')
     // eslint-disable-next-line no-nested-ternary
@@ -360,6 +362,7 @@ export default function FirstSlate() {
   useShell({ on: !fromLink && !doors, own: doors ? null : own, box, said, text, setText,
     send: words => (tooLongLine(words) ? null : () => create({ text: words, via: oneDoor && textRoute(words) === 'talk' ? 'talk' : 'text' })),
     then: read => { samePlace(read); const job = jobOf(read.make); return job ? () => pick(job) : null } })
+  useEffect(() => { if (!doors) startPage.stands() }, [doors])
   // (a page of choices that does not come: its own line and Try again are under the served page, which then steps aside)
   const taken = useRef(!doors)
   useEffect(() => {

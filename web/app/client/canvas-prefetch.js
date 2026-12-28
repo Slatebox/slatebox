@@ -58,10 +58,11 @@ Meteor.startup(() => {
   // the slate's own files, with the studio's part of the canvas (withStudio.mjs)
   const canvas = () => {
     if (designs) prefetchSlateChunks(module, ['../imports/ui/studioParts']).catch(() => { /* asked for again */ })
-    prefetchSlateChunks(module, SLATE_CHUNKS).catch(() => { /* each loads again when the page asks for it */ })
+    return prefetchSlateChunks(module, SLATE_CHUNKS).catch(() => { /* each loads again when the page asks for it */ })
   }
   // "What should we make?" (designs on) is a part of the start page of its own: it comes first and alone, so on a slow phone it
-  // never shares the line with a canvas nobody has asked for yet. The canvas follows while the person looks and types.
+  // never shares the line with a canvas nobody has asked for yet. The canvas follows once the page
+  // stands, while the person looks and types: asked for earlier, all the page's own later imports would wait behind it (startLine).
   if (designs && slate && !/^\/canvas(\/|$)/.test(window.location.pathname)) startPageFirst((ids) => prefetchSlateChunks(module, ids), canvas)
   else if (slate) canvas()
   else if (opensHome(window.location.pathname, () => window.localStorage)) prefetchSlateChunks(module, HOME_CHUNKS).catch(() => { /* the same */ })

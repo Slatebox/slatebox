@@ -939,7 +939,7 @@ test('budget: it fails a page whose words wait for the app, sit under the splash
 
 test('client/enterprise.js defers only where enterprise code is unlocked', () => {
   const loader = read('client/enterprise.js')
-  assert.match(loader, /if \(!enterpriseState\(Meteor\.settings\)\.unlocked\) load\(\)\s+else afterFirstSlate\(window, load\)/)
+  assert.match(loader, /if \(!enterpriseState\(Meteor\.settings\)\.unlocked\) load\(\)\s+else afterFirstSlate\(window, \(\) => startPage\.slate\(\)\.then\(load\)\)/)
 })
 
 // ---------- An infographic slate is an ordinary slate: no listener; Facts and sources loads when first opened ----------
