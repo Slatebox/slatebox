@@ -77,6 +77,18 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **In a quiz, two answers with the same words count the same.** When a question had two cards that read alike and belong in different
   columns, it could be graded wrong although each column had the right card.
 
+## [2.85.1] - 2026-12-28
+
+### Highlights
+
+#### Security
+
+- Security fixes: update as soon as you can.
+
+### Fixed
+
+- **server:** upgrade requests go to the listener they belong to ([28a3f2c7](https://github.com/Slatebox/slatebox/commit/28a3f2c796ead6a5e6b8570e1b2a899527009546))
+
 ## [2.85.0] - 2026-12-28
 
 ### Highlights
