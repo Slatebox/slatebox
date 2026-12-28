@@ -174,6 +174,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   script could take seconds to make. It is ready right away now and looks the same.
 - **A signed paper keeps its own words in order beside Arabic and Hebrew.** After a statement or a source name in such a script, the
   paper's own words and the address could stand in front of it. They follow it now.
+- **A server without a signing key no longer says "Verified" on a share card.** The card and the README badge say what the page says:
+  a record of completion, not a verifiable badge.
 - **Chinese, Arabic, Thai, Hindi and emoji show in the pictures and PDFs of your slates, presentations and certificates.** Letters that a
   font does not have, in names like Nguyễn or Işık too, could print as an empty box or not at all in a PNG, a PDF, a PowerPoint file or a
   shared picture. They are drawn now, on Slatebox Cloud and self-hosted, with emoji in color and lines from right to left in their order.

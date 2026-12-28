@@ -265,3 +265,16 @@ test('8: the live README badge says revoked once the issuer revokes it', async (
   const live = await routes(t)('/badges/:id.svg', { id })
   assert.ok(live.body.includes('>revoked<'))
 })
+
+test('without a signing key the share card and the README badge say what the page says: a record, nothing verified', () => {
+  const record = (more) => ({ certificateId: 'cert1', learner: { name: 'Ana' }, course: { projectId: 'p', title: 'Data safety', version: 1 }, badge: { name: 'Data safety', color: '#2b6cb0' }, issuer: 'School', issuedBy: { name: 'School' }, issuedAt: '2026-12-27T10:00:00Z', verifyUrl: 'https://app.example/verify/cert1', ...more })
+  const plain = record({ kind: 'completion-record' })
+  const card = shareCardSvg(plain, { faces: {} }), badge = liveBadgeSvg(plain)
+  assert.ok(card.includes('RECORD OF COMPLETION') && card.includes('Not a verifiable badge · app.example'), card.slice(-1500))
+  for (const svg of [card, badge]) assert.doesNotMatch(svg, /[Vv]erified|CERTIFICATE/)
+  assert.ok(badge.includes('>completed<'), badge)
+  // and with one, as before
+  const signed = record({ kind: 'certificate', credential: { json: 'x' }, credentialCheck: { ok: true } })
+  assert.ok(shareCardSvg(signed, { faces: {} }).includes('Verified · Open Badges 3.0 · app.example'))
+  assert.ok(liveBadgeSvg(signed).includes('>verified<'))
+})

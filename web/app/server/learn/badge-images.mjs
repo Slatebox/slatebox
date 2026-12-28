@@ -22,8 +22,10 @@ import { SHARE_CARD_SIZE, verifiedAtHost } from '../../imports/api/common/learn/
 
 const esc = (value) => drawable(value).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 
-/** What state a certificate is in for its pictures: revoked, expired, or verified. */
-export const badgeState = (record) => (record?.revoked ? 'revoked' : record?.expired ? 'expired' : 'verified')
+/** A server with no signing key gives a record, never something that reads as a verifiable badge (as its page says). */
+const isRecord = (record) => record?.kind === 'completion-record'
+/** What state a certificate is in for its pictures: revoked, expired, or verified (a record's: completed). */
+export const badgeState = (record) => (record?.revoked ? 'revoked' : record?.expired ? 'expired' : isRecord(record) ? 'completed' : 'verified')
 
 /** The card's foot: who issued it ("issued by Slatebox"; where it is verified is on the card's Verified line). */
 export function cardFooter(record) {
@@ -52,7 +54,7 @@ export function shareCover(record, cover = null) {
  * The share card as an SVG document (1200 by 627): the course's own cover (its palette, its illustrated scene, its
  * display type, as course-og.mjs draws the course's card), the certificate's medal in the badge's color, "Certificate of
  * completion", the course title, "Earned by <name>" (only when the holder turned that on: name is null otherwise), the
- * date, and "Verified · Open Badges 3.0 · <host>" (Open Badges only for a signed credential). An author's badge never
+ * date, and "Verified · Open Badges 3.0 · <host>" (Open Badges only for a signed credential; a record says that it is no verifiable badge). An author's badge never
  * leads with Slatebox (cardFooter). cover: shareCover's input; faces: course-og.mjs loadFaces().
  */
 export function shareCardSvg(record, { name = null, faces = {}, cover = null } = {}) {
@@ -66,7 +68,7 @@ export function shareCardSvg(record, { name = null, faces = {}, cover = null } =
   const color = badgeColor(record?.badge?.color)
   const lapsed = badgeState(record) === 'expired'
   const course = String(record?.course?.title || record?.badge?.name || 'Course')
-  const kicker = lapsed ? 'CERTIFICATE OF COMPLETION · LAPSED' : 'CERTIFICATE OF COMPLETION'
+  const kicker = `${isRecord(record) ? 'RECORD' : 'CERTIFICATE'} OF COMPLETION${lapsed ? ' · LAPSED' : ''}`
   const title = wrapTitle(faces.display, course, { sizes: [66, 58, 50], width: 640, most: 3 })
   const lineHeight = Math.round(title.size * 1.08)
   const titleTop = 186 + title.size * 0.2
@@ -78,9 +80,10 @@ export function shareCardSvg(record, { name = null, faces = {}, cover = null } =
   const issued = writtenDate(record?.issuedAt)
   if (issued) { lines.push(textPath(faces.text, { text: `${issued}${lapsed ? ' · lapsed' : ''}`, x: LEFT, y, size: 28, fill: muted, family: 'sans-serif', weight: 600 })); y += 44 }
   const host = verifiedAtHost(record?.verifyUrl)
-  const verified = ['Verified', record?.credential ? 'Open Badges 3.0' : null, host || null].filter(Boolean).join(' · ')
-  lines.push(`<path d="M${LEFT} ${y - 9} l7 7 l13 -15" fill="none" stroke="${accent}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`)
-  lines.push(textPath(faces.text, { text: verified, x: LEFT + 30, y, size: 26, fill: accent, family: 'sans-serif', weight: 600 }))
+  const verified = [isRecord(record) ? 'Not a verifiable badge' : 'Verified', record?.credential ? 'Open Badges 3.0' : null, host || null].filter(Boolean).join(' · ')
+  // (the tick stands for the check: a record has none)
+  if (!isRecord(record)) lines.push(`<path d="M${LEFT} ${y - 9} l7 7 l13 -15" fill="none" stroke="${accent}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>`)
+  lines.push(textPath(faces.text, { text: verified, x: isRecord(record) ? LEFT : LEFT + 30, y, size: 26, fill: accent, family: 'sans-serif', weight: 600 }))
   const footer = cardFooter(record)
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`
     + `<defs><linearGradient id="sc-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${p.bg}"/><stop offset="1" stop-color="${p.bg2}"/></linearGradient>`
@@ -105,7 +108,7 @@ export function shareCardSvg(record, { name = null, faces = {}, cover = null } =
 }
 
 // the live badge's colors by state (a README badge reads at a glance: green, amber, red)
-const STATE_COLORS = Object.freeze({ verified: '#2e7d32', expired: '#9a6700', revoked: '#b42318' })
+const STATE_COLORS = Object.freeze({ verified: '#2e7d32', completed: '#1f5f99', expired: '#9a6700', revoked: '#b42318' })
 // Verdana 11px, as README badges are drawn: an average advance per letter, wide enough that nothing is cut
 const textWidth = (text) => Math.ceil(Array.from(String(text)).length * 6.6) + 12
 
