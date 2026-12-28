@@ -257,6 +257,8 @@ test('a sign no picture can hold is left out of a name or title: every picture i
     assert.ok((await certificatePdf(one)).length > 1000)
     assert.equal(JSON.stringify(one), kept)
   }
+  // a name of nothing but such signs is no empty line
+  assert.ok(said(certificateLook(view({ learner: { name: '\uffff' } }))).includes('Someone'))
   // a line break of a word processor is still a space
   assert.ok(said(certificateLook(view({ learner: { name: 'Ana\u000bLee' } }))).includes('Ana Lee'))
 })
@@ -276,6 +278,19 @@ test('every line of a name written from the right is set from the right, one tha
   const own = words(certificateLook(view({ learner: { name: long } }))).filter((s) => s.role === 'name')
   assert.ok(own.length > 1 && own.every((s) => s.fromRight === true))
   assert.deepEqual(lines(long, own.map((s) => s.text)), own.map(() => true))
+})
+
+test('a title far too long is cut where it is full without measuring the rest of it', () => {
+  for (const words of ['数据安全基础课程学习', 'ความปลอดภัยของข้อมูล', 'Security of data ']) {
+    const started = performance.now()
+    const long = fitLines('title', words.repeat(200), { width: 700, sizes: [42, 38, 34, 30], most: 2 })
+    const took = performance.now() - started
+    assert.ok(long.cut && long.lines.length === 2 && long.lines[1].endsWith('…'), words)
+    for (const line of long.lines) assert.ok(widthOf('title', line, long.size) <= 700)
+    // the same as of a text only a little too long
+    assert.deepEqual(fitLines('title', words.repeat(20), { width: 700, sizes: [42, 38, 34, 30], most: 2 }), long)
+    assert.ok(took < 3000, `${words}: ${Math.round(took)} ms`)
+  }
 })
 
 test('the paper a reader most likely has', () => {

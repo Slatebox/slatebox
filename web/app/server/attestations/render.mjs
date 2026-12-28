@@ -12,7 +12,7 @@ import { slateLineLayout } from 'slateboxjs/lines'
 import { stickyOutlineOf } from '../../imports/api/common/sticky-shape.mjs'
 import { wrapWords } from '../common/note-words.mjs'
 import { breaksOf, drawable, widthOfLetters } from '../common/letters.mjs'
-import { paperLetters } from '../common/paper-letters.mjs'
+import { paperLetters, within } from '../common/paper-letters.mjs'
 import { MOST_WORK, textWork } from '../common/set-text.mjs'
 
 const esc = (value) => drawable(value, '\ufffd').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
@@ -288,11 +288,12 @@ export async function signedOffPicture(slate, footer, draw) {
 /**
  * The PDF of a signed-off version: a page of the record (who, when, the note, the sources, the hash
  * and where to check it) and a page of the picture.
- *   record: the public record (core.mjs publicRecord); png: the picture's bytes and size; leftOut: what it leaves out (slateSvg).
+ *   record: the public record (core.mjs publicRecord); png: the picture's bytes and size; leftOut: what it leaves out (slateSvg);
+ *   draw?: what draws the letters no font of ours holds (paper-letters.mjs), else the server's renderer.
  */
-export async function attestationPdf(record, { png, width, height, leftOut = '', photosLeftOut = false }) {
+export async function attestationPdf(record, { png, width, height, leftOut = '', photosLeftOut = false, draw }) {
   const pdf = await PDFDocument.create()
-  const letters = await paperLetters(pdf, record)
+  const letters = await paperLetters(pdf, record, { draw })
   const at = new Date(record.reviewedAt)
   pdf.setTitle(letters.title(`Signed-off version: ${record.name}`))
   pdf.setSubject('A diagram version signed off in Slatebox')
@@ -308,8 +309,9 @@ export async function attestationPdf(record, { png, width, height, leftOut = '',
   let y = 792 - margin
   const ink = rgb(0.12, 0.16, 0.2)
   const quiet = rgb(0.35, 0.4, 0.45)
-  const write = (text, { size = 11, f = font, color = ink, gap = 4 } = {}) => {
-    for (const line of letters.lines(text, { font: f, size, width: 612 - margin * 2, role: f === bold ? 'strong' : 'text' })) {
+  // ours: a line of the paper's own that only begins with a text somebody wrote: it starts at the left whatever that text is
+  const write = (text, { size = 11, f = font, color = ink, gap = 4, ours = false } = {}) => {
+    for (const line of letters.lines(text, { font: f, size, width: 612 - margin * 2, role: f === bold ? 'strong' : 'text', ours })) {
       if (y < margin + size) {
         page = pdf.addPage([612, 792])
         y = 792 - margin
@@ -319,9 +321,9 @@ export async function attestationPdf(record, { png, width, height, leftOut = '',
       y -= size + gap + (line.below ?? 0)
     }
   }
-  const field = (label, value, f = font) => {
+  const field = (label, value, f = font, ours = false) => {
     write(label, { size: 9, f: bold, color: quiet, gap: 2 })
-    write(value, { f })
+    write(value, { f, ours })
     y -= 6
   }
   write('Signed-off diagram version', { size: 20, f: bold, gap: 8 })
@@ -331,10 +333,10 @@ export async function attestationPdf(record, { png, width, height, leftOut = '',
   field('Review note', record.note)
   if (record.selfReview) field('Own change', 'The person who signed off also made changes in this version.')
   else if (record.ownChange) field('Own change', ownChangeWords(record))
-  if (record.statement) field('Statement by the person who signed off', `"${record.statement}" ${STATEMENT_NOTE}`)
+  if (record.statement) field('Statement by the person who signed off', `"${within(record.statement)}" ${STATEMENT_NOTE}`, font, true)
   const savers = saversWords(record)
   if (savers) field(savers.label, savers.text)
-  if (record.sources?.length) field('Sources', record.sources.map((s) => `${s.label ? `${s.label}: ` : ''}${s.url}`).join('\n'))
+  if (record.sources?.length) field('Sources', record.sources.map((s) => `${s.label ? `${within(s.label)}: ` : ''}${s.url}`).join('\n'), font, true)
   if (record.imported) field('Imported from', record.imported.sourceUrl
     ? `${record.imported.format}: ${record.imported.fileName}, ${record.imported.sourceUrl} (SHA-256 ${record.imported.fileSha256})`
     : `${record.imported.format} file ${record.imported.fileName} (SHA-256 ${record.imported.fileSha256})`)

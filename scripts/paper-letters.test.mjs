@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { PDFDict, PDFDocument, PDFName, StandardFonts, rgb } from 'pdf-lib'
-import { attestationPdf } from '../web/app/server/attestations/render.mjs'
+import { attestationPdf, slateSvg } from '../web/app/server/attestations/render.mjs'
 import { needsLetters, paperLetters, within } from '../web/app/server/common/paper-letters.mjs'
 import { linesToSet } from '../web/app/server/common/set-text.mjs'
 import { EXERCISE_CONTROLS, pdfName, recordPdf, seal, trainingRecord } from '../enterprise/server/learn/evidence.mjs'
@@ -23,12 +23,12 @@ const exercise = (text) => ({
   suggestedControls: EXERCISE_CONTROLS, signedBy: { userId: 'u1', name: text }, madeBy: { kind: 'person' }, signedAt: '2026-12-06T00:00:00.000Z',
 })
 const bare = (text) => text.replace(/\s+/g, '')
+const JPG = Uint8Array.from(Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAA//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AN//Z', 'base64'))
 const PAPER = { width: 500, size: 11, y: 700, x: 54, color: rgb(0, 0, 0) }
 /** What one paper's letters come to with a stand-in for the server's drawing: the markup it is given, and what it says of missing letters. */
 async function pictures(texts, { ours, letters } = {}) {
   const pdf = await PDFDocument.create(), page = pdf.addPage([612, 792]), font = await pdf.embedFont(StandardFonts.Helvetica), given = []
-  const jpg = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAA//EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AN//Z', 'base64')
-  const paper = await paperLetters(pdf, texts, { draw: async (svg) => { given.push(svg); return Uint8Array.from(jpg) }, letters: letters ?? (async () => () => true) })
+  const paper = await paperLetters(pdf, texts, { draw: async (svg) => { given.push(svg); return JPG }, letters: letters ?? (async () => () => true) })
   const lines = texts.flatMap((text) => paper.lines(text, { font, size: PAPER.size, width: PAPER.width, ours }))
   lines.forEach((line, i) => paper.put(page, line, { ...PAPER, font, y: PAPER.y - i * 20 }))
   await paper.end()
@@ -122,6 +122,25 @@ test('a text written from the right goes that way on each of its lines; a line o
   assert.deepEqual(ways(own), [false])
   const order = linesToSet(own).parts.find((part) => part.pieces).pieces.map((piece) => piece.text ?? '').join('')
   assert.ok(order.indexOf('דנה') < order.indexOf('2026') && order.indexOf('2026') < order.indexOf('90%'), order)
+})
+
+test('the picture of a signed-off slate holds no sign a picture may not have', () => {
+  const svg = slateSvg({ name: 'Payments', nodes: [{ options: { id: 'a', xPos: 0, yPos: 0, width: 200, height: 80, text: 'Pay\uffff now \ud83d' } }] }, { footer: 'Signed off by Ana\ufffe' }).svg
+  assert.ok(svg.includes('Signed off by Ana') && svg.includes('Pay'), svg.slice(0, 300))
+  assert.doesNotMatch(svg, /[\uffff\ufffe]|[\ud800-\udbff](?![\udc00-\udfff])/)
+})
+
+test('in a sign-off the paper\'s own words after an Arabic or Hebrew statement and before a source\'s address keep their order', async () => {
+  for (const name of ['דנה כהן', 'فاطمة الزهراء']) {
+    const given = []
+    await attestationPdf(signOff({ statement: name, sources: [{ label: name, url: 'https://a.example/x' }] }), { png, width: 1, height: 1, draw: async (svg) => { given.push(svg); return JPG } })
+    const lines = linesToSet(given.join('')).parts.filter((part) => part.pieces).map((part) => part.pieces.map((piece) => piece.text ?? '').join(' '))
+    assert.equal(lines.length, 2)
+    const [statement, source] = lines, first = name.split(' ')[0]
+    // as the line stands on paper, from left to right
+    assert.ok(statement.indexOf(first) >= 0 && statement.indexOf(first) < statement.indexOf('This is their own statement.'), statement)
+    assert.ok(source.indexOf(first) >= 0 && source.indexOf(first) < source.indexOf('https://a.example/x'), source)
+  }
 })
 
 test('two lines of a paper never touch, and none is wider than its place', async () => {

@@ -236,6 +236,7 @@ export function certificateLook(view, { paper = 'letter', code = null } = {}) {
   const cx = W / 2
   const mid = (role, text, y, size, color, more) => ({ role, text, x: cx, y, size, color, anchor: 'middle', ...more })
   const title = plainLine(view.course?.title) || 'Course'
+  const learner = plainLine(view.learner?.name) || 'Someone'
   const record = view.kind === 'completion-record'
   const issuer = plainLine(view.issuedBy?.name || view.issuer) || 'Slatebox'
   const learned = learnedOf(view)
@@ -256,9 +257,9 @@ export function certificateLook(view, { paper = 'letter', code = null } = {}) {
     put('title', [record ? 'Record of Completion' : 'Certificate of Completion'], head, t.deep, head * 1.16)
     put('italic', ['This certifies that'], 23 * k, t.quiet, 46 * k)
     // the name: one line as large as it goes, or two when one would make it small
-    const single = one('name', view.learner?.name || 'Someone', { width: W - 300, sizes: [90, 82, 74, 66, 60].map((size) => size * large), most: 1 })
-    const name = single.cut ? one('name', view.learner?.name, { width: W - 260, sizes: [58, 52, 46, 40].map((size) => size * large), most: 2 }) : single
-    put('name', name.lines, name.size, t.ink, over('name', name.lines[0], name.size, name.size * 0.95 + 4 * k), { name: true, fromRight: isFromRight(view.learner?.name) })
+    const single = one('name', learner, { width: W - 300, sizes: [90, 82, 74, 66, 60].map((size) => size * large), most: 1 })
+    const name = single.cut ? one('name', learner, { width: W - 260, sizes: [58, 52, 46, 40].map((size) => size * large), most: 2 }) : single
+    put('name', name.lines, name.size, t.ink, over('name', name.lines[0], name.size, name.size * 0.95 + 4 * k), { name: true, fromRight: isFromRight(learner) })
     set.push({ rule: true, gap: name.size * Math.max(0.36, inkOf(shape('name', name.lines.at(-1)).runs).down + 0.05) })
     put('italic', ['finished the course'], 23 * k, t.quiet, 36 * k)
     const course = one('title', title, { width: W - 290, sizes: [42, 38, 34, 30].map((size) => size * large), most: 2 })

@@ -170,6 +170,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
   certificate and its badge from being drawn. Now it is left out of them, and a signed paper names it in its small print. The records stay
   as they are. A badge also shows its whole name when that is one long word or in Khmer, and a picture that could not be made once is made
   when you ask again.
+- **Long course titles no longer slow a certificate down.** A certificate with a very long title or name in Chinese, Thai or another
+  script could take seconds to make. It is ready right away now and looks the same.
+- **A signed paper keeps its own words in order beside Arabic and Hebrew.** After a statement or a source name in such a script, the
+  paper's own words and the address could stand in front of it. They follow it now.
 - **Chinese, Arabic, Thai, Hindi and emoji show in the pictures and PDFs of your slates, presentations and certificates.** Letters that a
   font does not have, in names like Nguyễn or Işık too, could print as an empty box or not at all in a PNG, a PDF, a PowerPoint file or a
   shared picture. They are drawn now, on Slatebox Cloud and self-hosted, with emoji in color and lines from right to left in their order.

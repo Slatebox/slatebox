@@ -179,6 +179,7 @@ export const linePieces = (line) => line.split(' ').flatMap((word) => (JOINED_WO
 export function fitLines(role, value, { width, sizes, most = 2, tracking = 0 }) {
   const line = plainLine(value)
   const parts = linePieces(line)
+  // (one line more than there may be says that it is too long: nobody needs the rest)
   const lay = (size, wide) => {
     const lines = []
     let now = ''
@@ -186,6 +187,7 @@ export function fitLines(role, value, { width, sizes, most = 2, tracking = 0 }) 
       const next = now ? `${now}${joined ? '' : ' '}${part}` : part
       if (!now || widthOf(role, next, size, tracking) <= wide) now = next
       else { lines.push(now); now = part }
+      if (lines.length > most) return lines
     }
     if (now) lines.push(now)
     return lines
@@ -206,9 +208,16 @@ export function fitLines(role, value, { width, sizes, most = 2, tracking = 0 }) 
   const size = sizes.at(-1)
   const all = lay(size, width)
   const lines = all.slice(0, most)
-  let last = lettersOf(all.length > most ? all.slice(most - 1).join(' ') : lines.at(-1))
-  while (last.length > 1 && widthOf(role, `${last.join('').trimEnd()}…`, size, tracking) > width) last.pop()
+  // as many letters as go with an ellipsis: tried from where they are just too wide, not from the end of a long text
+  const cutTo = (letters) => {
+    const wide = (count) => widthOf(role, `${letters.slice(0, count).join('').trimEnd()}…`, size, tracking) > width
+    let count = 1
+    while (count < letters.length && !wide(count)) count = Math.min(letters.length, count * 2)
+    while (count > 1 && wide(count)) count -= 1
+    return letters.slice(0, count)
+  }
+  const last = cutTo(lettersOf(all.length > most ? all.slice(most - 1).join(' ') : lines.at(-1)))
   if (all.length > most || last.length < lettersOf(lines.at(-1)).length) lines[lines.length - 1] = `${last.join('').trimEnd()}…`
   // (one long word on an earlier line)
-  return { size, cut: true, lines: lines.map((one) => { let l = lettersOf(one); if (widthOf(role, one, size, tracking) <= width) return one; while (l.length > 1 && widthOf(role, `${l.join('')}…`, size, tracking) > width) l.pop(); return `${l.join('')}…` }) }
+  return { size, cut: true, lines: lines.map((one) => (widthOf(role, one, size, tracking) <= width ? one : `${cutTo(lettersOf(one)).join('')}…`)) }
 }
