@@ -213,3 +213,9 @@ test('nothing made with a model gets into a file: the sound comes from our own c
   const source = readFileSync(new URL('../web/app/imports/ui/components/presentations/video/sound.mjs', import.meta.url), 'utf8')
   assert.doesNotMatch(source, /fetch\(|\.mp3|\.webm|decodeAudioData/)
 })
+
+test('in a tall video no words are laid where TikTok and YouTube Shorts put their own buttons, by the numbers both publish', () => {
+  const { page, by, clear } = SHAPES.tall
+  assert.deepEqual([page.w * by, page.h * by], [1080, 1920])
+  assert.ok(clear.top * by >= 288 && clear.foot * by >= 672, `${clear.top * by} and ${clear.foot * by}`)
+})

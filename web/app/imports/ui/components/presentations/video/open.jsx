@@ -38,7 +38,7 @@ function show(sheet) {
 export function openVideo({ shareId, slateJSON, title = '', shape = 'wide' }) {
   if (isMaking()) { show(null); return false }
   const source = () => videoOf({ shareId, slateJSON, title, call: (...args) => Meteor.callAsync(...args) })
-  show(<VideoSheet key={`${shareId} ${Date.now()}`} source={source} shape={shape} onClose={() => show(null)} onMake={({ film, sound, can }) => {
+  show(<VideoSheet key={`${shareId} ${Date.now()}`} source={source} shape={shape} nameFor={(as) => exportFileName(title, shareId, 'mp4', as)} onClose={() => show(null)} onMake={({ film, sound, can }) => {
     show(null)
     void make({ film, sound, can, fileName: exportFileName(title, shareId, 'mp4', film.shape), onDone: (job) => { save(job); noteDownload(shareId, 'mp4') } })
   }} />)

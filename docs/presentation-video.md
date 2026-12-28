@@ -21,11 +21,20 @@ works for it, and it costs nothing.
 
 It goes as fast as the computer can. A slow one takes longer and leaves nothing out, because no picture is filmed off the screen.
 
+## The dialog
+
+The shape is chosen first, and everything below it is shown in that shape: the preview (the film itself, on the canvas the file is
+made from), and a small picture of each step to go to. The whole length, the file's name and the most it can weigh are said before
+anything is made. **What apps cover**, in a tall one, shades what TikTok and YouTube Shorts lay their own buttons and words over, by
+what each of them publishes for 1080 x 1920 (the larger of the two at each edge: 288 at the top, 672 at the foot, 192 at the right
+in the middle). `SHAPES.tall.clear` in `plan.mjs` keeps words out of the top and the foot of it: a step in 3D and a step the video
+lays out itself end above it. A step with a tall layout of its own (`phone.place`) keeps that.
+
 ## Music
 
 Only sound that Slatebox's own code computes goes into a file (the four pieces marked `ours` in `api/common/bank-pieces.mjs`, and
 the transition sounds). Pieces made with a model are heard in Slatebox and never put into a file: the piece of ours that stands in
-for one goes along, and the dialog says which.
+for one goes along. The dialog says so before anything is made, plays it in the preview, and lets the person choose another of ours.
 
 ## Where it works
 

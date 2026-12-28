@@ -10,7 +10,9 @@ import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
 import IconButton from '@mui/material/IconButton'
+import MenuItem from '@mui/material/MenuItem'
 import Switch from '@mui/material/Switch'
+import TextField from '@mui/material/TextField'
 import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
@@ -19,10 +21,13 @@ import PauseIcon from '@mui/icons-material/Pause'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import { FPS, SHAPES, sizeOf } from './plan.mjs'
 import { openFilm, soundOf, Stopped, whatItMakes } from './make.mjs'
-import { NO_SOUND, NO_VIDEO } from './support.mjs'
+import { TO_TAKE } from './source.mjs'
+import { NO_SOUND, NO_VIDEO, sizeWords } from './support.mjs'
 
 /** How high the preview is, on a phone and on anything wider. */
-const STAGE = { xs: 216, sm: 300 }
+const STAGE = { xs: 200, sm: 300 }
+/** How high the small pictures of the steps are. */
+const SMALL = 56
 const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
 const COULD_NOT = 'This presentation could not be opened as a video. Try again, or open it with Present first.'
 const FLAT = 'This browser can\'t draw 3D here, so the steps in 3D are flat in this video.'
@@ -39,12 +44,32 @@ function Choice({ title, about, checked, onChange, disabled = false, ...rest }) 
   )
 }
 
+/** What TikTok and YouTube Shorts lay over a tall video, as each of them publishes it: the larger of the two at every edge. */
+const COVERED = [{ top: 0, left: 0, right: 0, height: '15%' }, { bottom: 0, left: 0, right: 0, height: '35%' }, { top: '43.75%', right: 0, width: '17.8%', height: '21.25%' }]
+
+/** A picture of each step, as it stands in the film. film: an open one. → [{ second, url }]; it goes on from where the film was */
+async function picturesOf(film, live) {
+  const { width, height } = film.canvas, small = document.createElement('canvas'), k = (SMALL * 2) / height, out = []
+  small.width = Math.round(width * k); small.height = SMALL * 2
+  const pen = small.getContext('2d', { alpha: false })
+  pen.imageSmoothingQuality = 'high'
+  for (const second of film.stops) {
+    if (!live()) return []
+    await film.ready(second)
+    pen.drawImage(film.canvas, 0, 0, small.width, small.height)
+    out.push({ second, url: small.toDataURL('image/jpeg', 0.8) })
+  }
+  return out
+}
+
 /** source(): → what openFilm takes and { music }, or { problem }; onMake({ film, sound, can }): the film is the job's from then on */
-export default function VideoSheet({ source, shape: asked = 'wide', onMake, onClose }) {
+export default function VideoSheet({ source, shape: asked = 'wide', nameFor = () => '', onMake, onClose }) {
   const [shape, setShape] = useState(SHAPES[asked] ? asked : 'wide')
   const [sound, setSound] = useState(true), [closing, setClosing] = useState(true)
   const [from, setFrom] = useState(null), [can, setCan] = useState(null)
-  const [ready, setReady] = useState(null) // { seconds, flat } of the film that is open
+  const [score, setScore] = useState(null) // the piece somebody chose here
+  const [covered, setCovered] = useState(false)
+  const [ready, setReady] = useState(null) // { seconds, flat, steps } of the film that is open
   const [problem, setProblem] = useState(''), [playing, setPlaying] = useState(false), [second, setSecond] = useState(0)
   const film = useRef(null), stage = useRef(null), run = useRef(0), audio = useRef(null), kept = useRef(false), at = useRef(0), closes = useRef(closing)
 
@@ -71,19 +96,21 @@ export default function VideoSheet({ source, shape: asked = 'wide', onMake, onCl
     setReady(null); setProblem(''); at.current = 0; setSecond(0)
     void (async () => {
       try {
-        mine = await openFilm({ ...from, score: from.music.score }, shape, { closing: closes.current, signal: gone.signal })
+        mine = await openFilm({ ...from, score: score ?? from.music.score }, shape, { closing: closes.current, signal: gone.signal })
         if (gone.signal.aborted) { mine.close(); return }
         film.current = mine
+        const steps = await picturesOf(mine, () => !gone.signal.aborted)
+        if (gone.signal.aborted) return
         await mine.ready(0)
         if (gone.signal.aborted) return
         mine.canvas.setAttribute('role', 'img'); mine.canvas.setAttribute('aria-label', 'Preview of the video')
         Object.assign(mine.canvas.style, { display: 'block', maxWidth: '100%', maxHeight: 'inherit', borderRadius: '6px' })
         stage.current?.replaceChildren(mine.canvas)
-        setReady({ seconds: mine.seconds, flat: mine.flat })
+        setReady({ seconds: mine.seconds, flat: mine.flat, steps })
       } catch (error) { if (!(error instanceof Stopped) && !gone.signal.aborted) { console.error(error); setProblem(error.said ?? COULD_NOT) } }
     })()
     return () => { gone.abort(); pause(); audio.current?.context.close(); audio.current = null; if (!kept.current) mine?.close(); film.current = null }
-  }, [from, shape, can === null, none])
+  }, [from, shape, score, can === null, none])
 
   useEffect(() => {
     closes.current = closing
@@ -119,15 +146,23 @@ export default function VideoSheet({ source, shape: asked = 'wide', onMake, onCl
     requestAnimationFrame(step)
   }
 
+  /** The preview stands at this second; what was playing stops. */
+  function look(t) {
+    pause(); at.current = t; setSecond(t)
+    void film.current?.ready(t).catch((error) => console.error(error))
+  }
+
   function go() {
     pause()
     kept.current = true
     onMake({ film: film.current, sound: sound && can.sound, can })
   }
 
-  const music = from && !from.timetable ? from.music : null, size = sizeOf(SHAPES[shape]), stopped = none ? NO_VIDEO : problem
+  const music = from && !from.timetable ? from.music : null, piece = music && TO_TAKE.find(({ id }) => id === (score ?? music.score)), heard = sound && can?.sound !== false
+  const here = ready ? ready.steps.findLastIndex((step) => step.second <= second + 0.6) : -1
+  const size = sizeOf(SHAPES[shape]), stopped = none ? NO_VIDEO : problem
   return (
-    <Dialog open onClose={onClose} maxWidth="sm" fullWidth aria-labelledby="sb-video-title" data-video-sheet="">
+    <Dialog open onClose={onClose} maxWidth={stopped ? 'sm' : 'md'} fullWidth aria-labelledby="sb-video-title" data-video-sheet="">
       <DialogTitle id="sb-video-title" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pr: 1.5, pb: 1 }}>
         Make a video
         <IconButton aria-label="Close" onClick={onClose}><CloseIcon /></IconButton>
@@ -143,25 +178,56 @@ export default function VideoSheet({ source, shape: asked = 'wide', onMake, onCl
                 </ToggleButton>
               ))}
             </ToggleButtonGroup>
-            <Box sx={{ position: 'relative', height: { xs: STAGE.xs + 24, sm: STAGE.sm + 24 }, display: 'grid', placeItems: 'center', borderRadius: 2, bgcolor: 'action.hover', overflow: 'hidden' }}>
-              <Box ref={stage} sx={{ visibility: ready ? 'visible' : 'hidden', display: 'grid', placeItems: 'center', maxWidth: '100%', maxHeight: STAGE, px: 1.5, boxSizing: 'border-box' }} />
-              {!ready && <Box role="status" sx={{ position: 'absolute', display: 'grid', justifyItems: 'center', gap: 1 }}><CircularProgress size={24} color="secondary" /><Typography variant="body2" color="text.secondary">Getting the preview ready…</Typography></Box>}
-            </Box>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 34 }}>
-              <Button size="small" color="secondary" disabled={!ready} startIcon={playing ? <PauseIcon /> : <PlayArrowIcon />} onClick={() => (playing ? pause() : void play())} data-video-play="">{playing ? 'Pause' : 'Play preview'}</Button>
-              <Typography variant="body2" color="text.secondary" sx={{ ml: 'auto', fontVariantNumeric: 'tabular-nums' }} data-video-length="">{ready ? `${playing || second ? `${clock(second)} of ` : ''}${clock(ready.seconds)}, ${size.width} × ${size.height}` : ''}</Typography>
-            </Box>
-            <Box sx={{ borderTop: 1, borderColor: 'divider' }}>
-              <Choice title="Sound" data-video-sound="" checked={sound && can?.sound !== false} disabled={can?.sound === false} onChange={setSound}
-                about={can?.sound === false ? NO_SOUND : music ? `${music.name}, our own music, free to post.${music.instead ? ` (${music.instead} plays in Slatebox only.)` : ''}` : 'The music and sounds of this presentation, free to post.'} />
-              <Choice title="Closing picture" data-video-closing="" checked={closing} onChange={setClosing} about="Ends with “Made with Slatebox”." />
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) 320px' }, columnGap: 3, rowGap: 1.5, alignItems: 'start' }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1.5 }}>
+                <Box sx={{ position: 'relative', height: { xs: STAGE.xs + 16, sm: STAGE.sm + 24 }, display: 'grid', placeItems: 'center', borderRadius: 2, bgcolor: 'action.hover', overflow: 'hidden' }}>
+                  <Box ref={stage} sx={{ visibility: ready ? 'visible' : 'hidden', display: 'grid', placeItems: 'center', maxWidth: '100%', maxHeight: STAGE, px: 1.5, boxSizing: 'border-box' }} />
+                  {ready && covered && shape === 'tall' && (
+                    <Box aria-hidden data-video-covered="" sx={{ position: 'absolute', height: STAGE, aspectRatio: '9 / 16', borderRadius: '6px', overflow: 'hidden', pointerEvents: 'none' }}>
+                      {COVERED.map((at) => <Box key={JSON.stringify(at)} sx={{ position: 'absolute', ...at, bgcolor: 'rgba(214, 60, 48, .42)' }} />)}
+                    </Box>
+                  )}
+                  {!ready && <Box role="status" sx={{ position: 'absolute', display: 'grid', justifyItems: 'center', gap: 1 }}><CircularProgress size={24} color="secondary" /><Typography variant="body2" color="text.secondary">Getting the preview ready…</Typography></Box>}
+                </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minHeight: 34 }}>
+                  <Button size="small" color="secondary" disabled={!ready} startIcon={playing ? <PauseIcon /> : <PlayArrowIcon />} onClick={() => (playing ? pause() : void play())} data-video-play="">{playing ? 'Pause' : 'Play'}</Button>
+                  {shape === 'tall' && <Button size="small" color="inherit" disabled={!ready} aria-pressed={covered} onClick={() => setCovered(!covered)} data-video-zones="" sx={{ px: 1.25, whiteSpace: 'nowrap', bgcolor: covered ? 'action.selected' : undefined }}>What apps cover</Button>}
+                  <Typography variant="body2" color="text.secondary" sx={{ ml: 'auto', fontVariantNumeric: 'tabular-nums' }} data-video-length="">{ready ? `${playing || second ? `${clock(second)} of ` : ''}${clock(ready.seconds)}` : ''}{ready && <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>, {size.width} × {size.height}</Box>}</Typography>
+                </Box>
+                {ready?.steps.length > 1 && (
+                  <Box role="group" aria-label="Steps" data-video-steps="" sx={{ display: 'flex', gap: 0.75, overflowX: 'auto', minHeight: SMALL + 8, p: 0.5, mt: -1 }}>
+                    {ready.steps.map(({ second: to, url }, k) => (
+                      <Box key={to} component="button" type="button" aria-label={`Step ${k + 1}`} aria-pressed={k === here} onClick={() => look(to)}
+                        sx={{ p: 0, border: 0, flex: 'none', height: SMALL, borderRadius: '5px', overflow: 'hidden', cursor: 'pointer', bgcolor: 'transparent', outline: '2px solid', outlineColor: k === here ? 'secondary.main' : 'transparent', '&:focus-visible': { outlineColor: 'text.primary' } }}>
+                        <Box component="img" src={url} alt="" sx={{ display: 'block', height: '100%' }} />
+                      </Box>
+                    ))}
+                  </Box>
+                )}
+              </Box>
+              <Box sx={{ borderTop: { xs: 1, md: 0 }, borderColor: 'divider', mt: { md: -1 } }}>
+                <Choice title="Sound" data-video-sound="" checked={sound && can?.sound !== false} disabled={can?.sound === false} onChange={setSound}
+                  about={can?.sound === false ? NO_SOUND : music ? 'Music and a sound for every move, ours and free to post.' : 'The music and sounds of this presentation, free to post.'} />
+                {heard && music && (
+                  <Box sx={{ pt: 0.75, pb: 1.25 }}>
+                    <TextField select fullWidth size="small" label="Music" value={piece.id} onChange={(event) => setScore(event.target.value)} slotProps={{ htmlInput: { 'data-video-music': '' }, select: { renderValue: () => piece.name } }}>
+                      {TO_TAKE.map(({ id, name, about }) => <MenuItem key={id} value={id} sx={{ display: 'block' }}>{name}<Typography variant="body2" component="span" color="text.secondary" sx={{ display: 'block' }}>{about}</Typography></MenuItem>)}
+                    </TextField>
+                    {music.instead && <Alert severity="info" data-video-instead="" sx={{ mt: 1 }}>“{music.instead}” can play in Slatebox only. The video gets “{piece.name}”. Press Play to hear it.</Alert>}
+                  </Box>
+                )}
+                <Choice title="Closing picture" data-video-closing="" checked={closing} onChange={setClosing} about="Ends with “Made with Slatebox”." />
+              </Box>
             </Box>
             {ready?.flat && <Alert severity="info">{FLAT}</Alert>}
           </>
         )}
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2.5, gap: 1 }}>
-        <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>{stopped ? '' : 'Made in your browser. Nothing is uploaded.'}</Typography>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          {!stopped && ready && <Typography variant="body2" noWrap title={nameFor(shape)} data-video-name="">{nameFor(shape)}</Typography>}
+          {!stopped && <Typography variant="body2" color="text.secondary" data-video-size="">{ready ? `MP4, ${sizeWords(ready.seconds)}. ` : ''}Made in your browser, nothing is uploaded.</Typography>}
+        </Box>
         {stopped ? <Button color="secondary" onClick={onClose}>Close</Button> : <Button variant="contained" color="secondary" disableElevation disabled={!ready} onClick={go} data-video-make="">Make video</Button>}
       </DialogActions>
     </Dialog>

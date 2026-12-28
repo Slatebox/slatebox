@@ -1,13 +1,16 @@
 // What a video is made of: the presentation Present plays for this slate, its words, and the music it may take along. The slate is
 // the one on screen now, so what somebody changed a moment ago is in it.
 import { cleanSlateSound } from '../../../../api/common/slate-sound.mjs'
-import { FIRST_PIECE, pieceOf, standIn } from '../../../../api/common/bank-pieces.mjs'
+import { FIRST_PIECE, PIECES, pieceOf, standIn } from '../../../../api/common/bank-pieces.mjs'
 import { cleanTimetable } from '../../../../api/common/presentation-timetable.mjs'
 
 export const NO_DECK = 'This slate has no presentation yet. Press Present to make one, and then make the video.'
 export const STACKED = 'This presentation goes through more than one slate, and a video can show one. Make a presentation of this slate alone, and try again.'
 
 const plays = (row) => Array.isArray(row?.viewpoints) && row.viewpoints.length > 0
+
+/** The pieces that may go along: Slatebox's own, computed note by note, so nobody else has a say in them. */
+export const TO_TAKE = Object.freeze(PIECES.filter(({ by }) => by === 'ours').map(({ id, name, about }) => Object.freeze({ id, name, about })))
 
 /**
  * What may be heard in a file that leaves Slatebox: a piece of our own. One made with a model stays here, and ours that stands in

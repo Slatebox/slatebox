@@ -6,6 +6,8 @@ const CODECS = ['avc1.640028', 'avc1.4d0028', 'avc1.42e028']
 /** Bits a second: a little more than the places that show films keep, so that they have a good one to work from. */
 const BITS = 10e6
 export const videoAs = (codec, { width, height }, fps) => ({ codec, width, height, framerate: fps, bitrate: BITS, latencyMode: 'quality', avc: { format: 'avc' } })
+/** How large a file gets, in MB, in words: the most the encoder may take. Most films are half of it. */
+export const sizeWords = (seconds) => `up to ${Math.max(1, Math.ceil((BITS + 192e3) * seconds / 8e6 / 5) * 5)} MB`
 export const NO_VIDEO = 'This browser can\'t make a video. Open this slate in Chrome, Edge or Safari on a computer, and it can be made there.'
 export const NO_SOUND = 'This browser can make the picture, but not the sound. For a video with sound, open this slate in Chrome or Edge on a Mac or Windows computer, or in Safari 26.'
 

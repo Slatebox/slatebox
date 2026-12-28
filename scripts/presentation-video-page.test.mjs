@@ -117,6 +117,38 @@ test('the look finds black pictures and silence where they are', { skip, timeout
   await tab.close()
 })
 
+test('the dialog shows every step in the shape that was chosen, what apps cover, the name and size of the file, and which music it gets', { skip, timeout: 180000 }, async (t) => {
+  const tab = await site.page(), can = await tab.evaluate(() => window.can(1080, 1920)), row = rowOf({ timetable: false })
+  if (!can.codec) { await tab.close(); t.skip('this browser writes no H.264: run it where Google Chrome is'); return }
+  await tab.evaluate(() => { window.sound = { on: true, music: 'bank', piece: 'sunrise' } })
+  await dialog(tab, 'tall', row)
+  const steps = tab.locator('[data-video-steps] button'), length = () => tab.textContent('[data-video-length]')
+  assert.ok(await steps.count() >= row.viewpoints.length - 1)
+  assert.ok(await steps.first().evaluate((el) => el.offsetHeight > 1.5 * el.offsetWidth), 'tall ones')
+  const was = await length()
+  await steps.nth(2).click()
+  assert.notEqual(await length(), was)
+  assert.equal(await steps.nth(2).getAttribute('aria-pressed'), 'true')
+  assert.equal(await tab.locator('[data-video-covered]').count(), 0)
+  await tab.click('[data-video-zones]')
+  assert.equal(await tab.locator('[data-video-covered] > *').count(), 3)
+  assert.match(await tab.textContent('[data-video-name]'), /tall.*\.mp4$/)
+  assert.match(await tab.textContent('[data-video-size]'), /MP4, up to \d+ MB/)
+  if (can.sound) {
+    assert.match(await tab.textContent('[data-video-instead]'), /Sunrise.*in Slatebox only.*Morning walk/)
+    await tab.locator('[data-video-sheet] [role=combobox]').click()
+    assert.equal(await tab.locator('[role=option]').count(), 4)
+    await tab.locator('[role=option]', { hasText: 'Low tide' }).click()
+    await tab.waitForSelector('[data-video-make]:not([disabled])')
+    assert.match(await tab.textContent('[data-video-instead]'), /gets “Low tide”/)
+  }
+  await tab.click('[data-video-shape=wide]')
+  await tab.waitForFunction(() => { const el = document.querySelector('[data-video-steps] button'); return el && el.offsetWidth > 1.5 * el.offsetHeight })
+  assert.equal(await tab.locator('[data-video-zones]').count(), 0)
+  assert.match(await tab.textContent('[data-video-name]'), /wide.*\.mp4$/)
+  await tab.close()
+})
+
 test('it goes on without its dialog, one at a time, and Stop leaves nothing', { skip, timeout: 180000 }, async (t) => {
   const tab = await site.page(), can = await tab.evaluate(() => window.can(1080, 1920))
   if (!can.codec) { await tab.close(); t.skip('this browser writes no H.264: run it where Google Chrome is'); return }

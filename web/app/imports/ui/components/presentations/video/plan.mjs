@@ -7,11 +7,15 @@ import { landsAt, wayOf } from '../sound/grid.mjs'
 import { SCORES } from '../sound/score.mjs'
 
 export const FPS = 30
-/** The three shapes a video has. page: what the presenter is told its screen is; by: how many pixels one of those is. */
+/**
+ * The three shapes a video has. page: what the presenter is told its screen is; by: how many pixels one of those is.
+ * clear: how much of the page no words stand in, from each edge. In a tall one that is what TikTok and YouTube Shorts lay their own
+ * buttons and words over, by what each of them publishes (of 1080 x 1920: 240 and 288 at the top, 660 and 672 at the foot).
+ */
 export const SHAPES = Object.freeze({
-  wide: Object.freeze({ id: 'wide', name: 'Wide', ratio: '16:9', about: 'YouTube, a page, a meeting', page: Object.freeze({ w: 960, h: 540 }), by: 2 }),
-  tall: Object.freeze({ id: 'tall', name: 'Tall', ratio: '9:16', about: 'TikTok, Reels, Shorts', page: Object.freeze({ w: 432, h: 768 }), by: 2.5 }),
-  square: Object.freeze({ id: 'square', name: 'Square', ratio: '1:1', about: 'Posts in a feed', page: Object.freeze({ w: 720, h: 720 }), by: 1.5 }),
+  wide: Object.freeze({ id: 'wide', name: 'Wide', ratio: '16:9', about: 'YouTube, a page, a meeting', page: Object.freeze({ w: 960, h: 540 }), by: 2, clear: Object.freeze({ top: 64, foot: 35 }) }),
+  tall: Object.freeze({ id: 'tall', name: 'Tall', ratio: '9:16', about: 'TikTok, Reels, Shorts', page: Object.freeze({ w: 432, h: 768 }), by: 2.5, clear: Object.freeze({ top: 116, foot: 269 }) }),
+  square: Object.freeze({ id: 'square', name: 'Square', ratio: '1:1', about: 'Posts in a feed', page: Object.freeze({ w: 720, h: 720 }), by: 1.5, clear: Object.freeze({ top: 64, foot: 47 }) }),
 })
 export const sizeOf = ({ page, by }) => ({ width: page.w * by, height: page.h * by })
 
