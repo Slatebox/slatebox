@@ -148,10 +148,9 @@ test('a question asked twice: in every style the first round is a quiet fill in 
   for (const id of STYLE_IDS) {
     const style = resolveStyle(id)
     const [now, before] = [`rr${k}-b0`, `rr${k}-b10`].map((one) => pollLook(one, style))
-    assert.equal(now.backgroundColor, style.palette[0], id)
-    // a pale accent (sketch: pink on cream) has the words' ink round it, or the round before would stand out more
-    const contrast = contrastRatio(style.palette[0], style.bg)
-    assert.equal(now.borderWidth > 0 && now.borderColor === before.borderColor, contrast !== null && contrast < 1.5, `${id}: ${contrast}`)
+    // sketch's first color is a pale pink on cream: its strong accent instead, or the round before would stand out more
+    assert.equal(now.backgroundColor, id === 'sketch' ? style.chrome.accent : style.palette[0], id)
+    assert.ok((contrastRatio(now.backgroundColor, style.bg) ?? 9) > 2, `${id}: ${now.backgroundColor} on ${style.bg}`)
     const [ground, fill, ink] = [style.bg, before.backgroundColor, before.borderColor].map(luminance)
     const share = (fill - ground) / (ink - ground)
     assert.ok(before.borderWidth > 0 && before.backgroundColor !== now.backgroundColor && share > 0.2 && share < 0.3, `${id}: ${before.backgroundColor}, ${share} of the way to the ink`)
@@ -180,7 +179,7 @@ test('a style worn by the slate keeps a poll a chart in the style: same boxes, w
       assert.ok(!o.rotate?.rotationAngle, `${id}: ${nid} is not turned`)
       assert.notEqual(o.shapeHint, 'custom', `${id}: ${nid} keeps its plain outline`)
       const part = pollPart(nid)
-      if (part === 'bar') assert.equal(o.backgroundColor, style.palette[0], `${id}: bars in the accent`)
+      if (part === 'bar') assert.equal(o.backgroundColor, id === 'sketch' ? style.chrome.accent : style.palette[0], `${id}: bars in the accent`)
       else if (part === 'area') assert.notEqual(o.borderStyle, 'dashed', `${id}: no dashed edge`)
       else if (o.text) {
         const contrast = Math.abs(luminance(o.fontColor ?? o.foregroundColor) - luminance(style.bg))

@@ -356,7 +356,8 @@ export function pollLook(id, style) {
   const part = pollPart(id)
   if (!part) return null
   const ink = textOn(style.bg)
-  const accent = style.palette?.[0] || style.chrome?.accent || ink
+  // (a first color as pale as sketch's pink on cream says little as a bar: the style's strong accent then; a gradient has no contrast to read)
+  const accent = [style.palette?.[0], style.chrome?.accent].find((color) => color && (contrastRatio(color, style.bg) ?? 9) >= 1.5) || ink
   const body = style.fonts?.body
   const plain = { backgroundColor: 'transparent', borderWidth: 0, fontColor: ink, ...(body ? { fontFamily: body } : {}) }
   if (part === 'card') return { ...plain, ...(style.fonts?.display ? { fontFamily: style.fonts.display } : {}) }
@@ -364,8 +365,7 @@ export function pollLook(id, style) {
   // the round before, of a question asked twice: a quarter of the words' ink in an outline, beside the accent of now; told apart
   // in every style (an accent can be pale, or a gradient) and seen from the back of a room
   if (isEarlierBar(id)) return { backgroundColor: blend([ink, style.bg, style.bg, style.bg]) || 'transparent', borderColor: ink, borderWidth: 2, borderOpacity: 0.7, borderStyle: 'solid' }
-  // (a pale accent, pink on cream, would be the fainter of the two)
-  if (part === 'bar') return { backgroundColor: accent, ...((contrastRatio(accent, style.bg) ?? 9) < 1.5 ? { borderColor: ink, borderWidth: 2 } : { borderWidth: 0 }) }
+  if (part === 'bar') return { backgroundColor: accent, borderWidth: 0 }
   return plain
 }
 
