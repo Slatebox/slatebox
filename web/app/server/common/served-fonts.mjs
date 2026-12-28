@@ -404,7 +404,7 @@ export function pictureFonts({ on = designHere(), maxFiles = MAX_FILES, maxMs = 
 /** Letters no font here holds, as text in the middle of their place: only the font that draws them knows their width. */
 function asText({ text, width }, x, y, size, paint) {
   const language = languageOf(text)
-  return `<text x="${round(x)}" y="${round(y)}" text-anchor="middle" font-family="sans-serif" font-size="${size}"${language ? ` xml:lang="${language}"` : ''}${mayRunWide(text) ? ` data-room="${round(width * size)}"` : ''} ${paint}>${esc(text)}</text>`
+  return `<text x="${round(x)}" y="${round(y)}" text-anchor="middle" font-family="sans-serif" font-size="${size}"${language ? ` xml:lang="${esc(language)}"` : ''}${mayRunWide(text) ? ` data-room="${round(width * size)}"` : ''} ${paint}>${esc(text)}</text>`
 }
 
 const COMMANDS = { moveTo: 'M', lineTo: 'L', quadraticCurveTo: 'Q', bezierCurveTo: 'C', closePath: 'Z' }

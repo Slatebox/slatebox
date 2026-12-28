@@ -85,13 +85,16 @@ export function hanLanguage(text) {
   const [many, few] = [text.match(TRADITIONAL)?.length || 0, text.match(SIMPLIFIED)?.length || 0]
   return many === few ? null : many > few ? 'zh-Hant' : 'zh-Hans'
 }
+const LANGUAGES = new Set(['ja', 'ko', 'zh-Hant', 'zh-Hans'])
 /**
- * The language to name on a run of text for its Chinese characters: its own, else what is written around it. Japanese
- * and Korean write many of the same characters as either Chinese, so among them those tell nothing.
+ * The language to name on a run of text for its Chinese characters: its own, else that of what is written around it
+ * (a language, or the words themselves, which are only read for theirs). Japanese and Korean write many of the same
+ * characters as either Chinese, so among them those tell nothing. → one of LANGUAGES, or null.
  */
 export function languageOf(text, around = null) {
   if (!HAN.test(text)) return null
-  const own = hanLanguage(text), near = typeof around === 'function' ? around() : around
+  const beside = typeof around === 'function' ? around() : around
+  const own = hanLanguage(text), near = LANGUAGES.has(beside) ? beside : hanLanguage(String(beside ?? ''))
   return /^(ja|ko)$/.test(near) && !/^(ja|ko)$/.test(own) ? near : own || near || 'zh-Hans'
 }
 

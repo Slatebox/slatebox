@@ -11,6 +11,9 @@ import { badgeLook, certificateLook, learnedOf, PAPERS } from '../web/app/server
 import { fitLines, shape, widthOf } from '../web/app/server/learn/certificate-type.mjs'
 import { COURSE_EMBLEMS, EMBLEMS, emblemFor } from '../web/app/imports/api/common/learn/badge-emblems.mjs'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
+import { slateSvg } from '../web/app/server/attestations/render.mjs'
+import { shareCardSvg } from '../web/app/server/learn/badge-images.mjs'
+import { courseOgSvg, loadFaces } from '../web/app/server/learn/course-og.mjs'
 import { verifyPage } from '../web/app/server/attestations/verify-page.mjs'
 import { linesToSet } from '../web/app/server/common/set-text.mjs'
 import { routesFor, world } from './learn-test-world.mjs'
@@ -24,6 +27,7 @@ const view = (more = {}) => ({
   issuer: 'Slatebox', issuedBy: { name: 'Slatebox', library: true }, issuedAt: '2026-12-27T10:00:00Z', expiresAt: '2027-12-27T10:00:00Z',
   entryHash: '9f2c4d8a71b0e35c6d1f48a2b7c93e05d6f8a1427be39c50d4e7f8126a3b9c0d', verifyUrl: 'https://app.slatebox.com/verify/7Kq2mZx9Pb4RtW8cYd3LnFhs', ...more,
 })
+const FONTS = loadFaces()
 const LONG = {
   learner: { name: 'Alexandra-Konstantina Papadopoulou-Wolfeschlegelstein' },
   course: { projectId: 'p1', title: 'Handling personal data at work: GDPR and UK GDPR basics', version: 2 },
@@ -151,6 +155,33 @@ test('the certificate for the page is light, one picture with its words told, an
   assert.ok(svg.length < 200 * 1024, `${svg.length} bytes`)
   assert.ok(svg.includes(`role="img" aria-label="${certificateLabel(view(LONG))}"`))
   assert.ok(!certificateSvg(view({ learner: { name: '<script>x</script>' } })).includes('<script>'))
+})
+
+// Every script, each with words that try to end the attribute and the tag they stand in.
+const CLOSING = ['Ana', '王', '東京 はなこ', '김하늘', 'فاطمة', 'דנה', 'प्रिया', 'สมชาย', 'Александр', '🎓'].flatMap((name) => [`${name} "><script>x()</script>`, `"/><image href="x:y" onload='x()'/> ${name}`, `${name}' onload="x()`])
+/** Every tag of a file is one we write, and no value in it was closed early. */
+function onlyOurs(file, name, elements) {
+  const rest = file.replace(/<\/?([\w:]+)((?:\s+[\w:-]+="[^"<>]*")*)\s*\/?>/g, (_, element, set) => {
+    assert.match(element, elements, `${name}: <${element}>`)
+    for (const [, attribute, value] of set.matchAll(/\s([\w:-]+)="([^"]*)"/g)) assert.ok(!/^on/i.test(attribute) && !(attribute === 'href' && value === 'x:y'), `${name}: ${attribute}`)
+    return ''
+  })
+  assert.doesNotMatch(rest, /[<>]/, name)
+}
+
+test('no name, title or school can become markup, in any script: certificate, badge, link pictures, a sign-off\'s picture', () => {
+  const drawn = /^(svg|defs|path|use|g|text|rect|circle|clipPath|linearGradient|radialGradient|stop|title|line|ellipse|tspan|image|style|pattern|filter|fe\w+|mask)$/
+  for (const text of CLOSING) {
+    const course = { projectId: 'p1', title: text, version: 1 }
+    const each = [{ learner: { name: text } }, { course, badge: { name: text, color: '#0f766e' } }, { issuer: text, issuedBy: { name: text, library: false } }, { checks: [{ title: `Check: ${text}` }] }]
+    for (const more of each) onlyOurs(certificateSvg(view(more)), text, /^(svg|defs|path|use|g|text)$/)
+    onlyOurs(badgeSvg({ name: text, title: text, projectId: 'p1', color: `#0f766e${text}`, issuer: text }), text, /^(svg|defs|path|use|g|text)$/)
+    for (const faces of [{}, FONTS]) {
+      onlyOurs(shareCardSvg(view({ learner: { name: text }, course, issuer: text, issuedBy: { name: text, library: false } }), { name: text, faces }), text, drawn)
+      onlyOurs(courseOgSvg({ title: text, topicTitle: text, badge: { name: text }, author: text }, { faces }), text, drawn)
+    }
+    onlyOurs(slateSvg({ options: {}, nodes: [{ options: { id: 'a', text, xPos: 0, yPos: 0, width: 200, height: 80 } }] }, { footer: `Signed off by ${text}` }).svg, text, drawn)
+  }
 })
 
 test('the paper a reader most likely has', () => {

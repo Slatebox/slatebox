@@ -110,7 +110,7 @@ export function textPath(fonts, { text, x, y, size, fill, tracking = 0, family =
   const asText = (run, left, middle = false) => {
     const said = plainText(run)
     const language = languageOf(said)
-    return `<text x="${Math.round(left * 100) / 100}" y="${y}"${middle ? ' text-anchor="middle"' : ''} font-family="${esc(fonts?.length ? familiesOf(family) : family)}" font-weight="${weight}" font-size="${size}"${language ? ` xml:lang="${language}"` : ''} fill="${fill}"${opacity < 1 ? ` fill-opacity="${opacity}"` : ''}>${esc(said)}</text>`
+    return `<text x="${Math.round(left * 100) / 100}" y="${y}"${middle ? ' text-anchor="middle"' : ''} font-family="${esc(fonts?.length ? familiesOf(family) : family)}" font-weight="${weight}" font-size="${size}"${language ? ` xml:lang="${esc(language)}"` : ''} fill="${fill}"${opacity < 1 ? ` fill-opacity="${opacity}"` : ''}>${esc(said)}</text>`
   }
   // A line that reads from right to left keeps its order only whole.
   if (!fonts?.length || RIGHT_TO_LEFT.test(text)) return asText(text, x)

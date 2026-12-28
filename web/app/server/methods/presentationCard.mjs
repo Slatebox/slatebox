@@ -178,7 +178,7 @@ export function ogCardText({ text, x, y, size, family, weight = 'normal', italic
   const asText = (words, left, wide, side, most = null) => {
     const language = languageOf(words, around)
     const [anchor, part] = ANCHORS[side] ?? []
-    return `<text x="${anchor ? Math.round((left + wide * part) * 100) / 100 : left}" y="${y}"${anchor ? ` text-anchor="${anchor}"` : ''} font-family="${esc(familiesOf(font ? nameOf(family, weight) : family))}" font-weight="${font ? drawnFace(family, weight).want : weight}" font-size="${size}"${language ? ` xml:lang="${language}"` : ''} fill="${esc(fill)}" opacity="${opacity}"${most ? ` data-room="${Math.round(most * 100) / 100}"` : ''}>${esc(words)}</text>`
+    return `<text x="${anchor ? Math.round((left + wide * part) * 100) / 100 : left}" y="${y}"${anchor ? ` text-anchor="${anchor}"` : ''} font-family="${esc(familiesOf(font ? nameOf(family, weight) : family))}" font-weight="${font ? drawnFace(family, weight).want : weight}" font-size="${size}"${language ? ` xml:lang="${esc(language)}"` : ''} fill="${esc(fill)}" opacity="${opacity}"${most ? ` data-room="${Math.round(most * 100) / 100}"` : ''}>${esc(words)}</text>`
   }
   // (null: a letter no face of ours holds)
   const set = font && readable(line, (words) => {

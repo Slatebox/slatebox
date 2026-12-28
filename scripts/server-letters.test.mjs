@@ -38,6 +38,10 @@ test('the language of Chinese characters, from what is written', () => {
   assert.equal(languageOf('東京', 'ja'), 'ja')
   assert.equal(languageOf('中文'), 'zh-Hans')
   assert.equal(languageOf('Tokyo', 'ja'), null)
+  // whatever is written around it is only ever read as a language: never handed back as it is
+  assert.equal(languageOf('王', '王 "><b>'), 'zh-Hans')
+  assert.equal(languageOf('東京', '東京 はなこ'), 'ja')
+  assert.equal(languageOf('中', () => 'xx" y="1'), 'zh-Hans')
   assert.equal(familiesOf(`Lora, "Noto Serif", serif`), "'Lora', 'Noto Serif', serif, sans-serif")
 })
 
