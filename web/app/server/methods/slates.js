@@ -280,12 +280,15 @@ export async function getSlatesForUser(opts, user, { inPage = false } = {}) {
     // (DisplaySlates, as projects.get takes it), a canvas address as projectKey (?p=<key>). No role:
     // an empty list, as for a project that does not exist.
     let projectIds
+    let shut = []
     if (opts.type === 'project') {
       projectIds = await projectAccess.listableProjectIds(user, opts.projectId, {
         linkKey: opts.linkKey || opts.projectKey || null,
         nested: opts.nested === true,
       })
       if (!projectIds.length) return { slates: [], counts: { total: 0 } }
+      // the project's slates this person may not open are not listed (project-access.mjs shutSlates)
+      shut = await projectAccess.shutSlates(user, projectIds, { linkKey: opts.linkKey || opts.projectKey || null, inPage: true })
     }
     const sFilter = await slateFilter({
       type: opts.type,
@@ -301,6 +304,7 @@ export async function getSlatesForUser(opts, user, { inPage = false } = {}) {
       courseSlates: opts.type === 'mine' && ['hide', 'only'].includes(opts.courseSlates) ? opts.courseSlates : null,
     })
     if (!sFilter.length) return { slates: [], counts: { total: 0 } }
+    if (shut.length) sFilter.push({ _id: { $nin: shut } })
     // A search finds nothing by a note a board still keeps back, for somebody who may not edit that slate (their own always).
     const queryable = opts.type === 'mine' ? sFilter : await searchForReader({
       query: sFilter, asked: opts.filterString, userId: user._id,

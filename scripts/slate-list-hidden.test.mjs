@@ -71,3 +71,70 @@ test('a list is My slates, a team\'s or a project\'s: any other kind is an empty
     assert.deepEqual(await ids('ana', { type: 'project', projectId: 'none', filterString }), [])
   }
 })
+
+test('a project\'s list holds the slates its reader may open, and no other, at every door', async (t) => {
+  meteor.resetDb()
+  const { default: CONSTANTS } = await import('../web/app/imports/api/common/constants.js')
+  const { projectsCore } = await import('../web/app/server/projects/meteor.js')
+  const { projectsHost } = await import('../web/app/server/projects/host.mjs')
+  const { createProjectOrganizer } = await import('../web/app/server/projects/organize.mjs')
+  const organizer = createProjectOrganizer({ core: projectsCore, stores: { reorgs: db.reorgs, projects: db.projects, slates: db.slates }, request: async () => null, run: async () => null, newId: () => 'x' })
+  const { deps } = await import('../web/app/server/actions/mount.js')
+  const KEY = 'k'.repeat(24)
+  const person = (id, orgId, more = {}) => db.users.insertOne({ _id: id, orgId, teams: [{ orgId }], emails: [{ address: `${id}@a.example`, verified: true }], profile: { firstName: id }, ...more })
+  // tess teaches maya now, lee and lena did; ada runs the team, olly owns a project, mo is a member of it, linda holds its link
+  for (const id of ['tess', 'lee', 'ada', 'olly', 'mo', 'tim']) await person(id, 'T')
+  for (const id of ['linda', 'lena']) await person(id, 'L')
+  await person('maya', 'T', { classroom: { student: true } })
+  const row = (userId, role, more = {}) => db.rosterIdentities.insertOne({ _id: `row-${userId}`, userId, role, connectionId: 'R', externalId: userId, ...more })
+  await row('maya', 'student'); await row('tess', 'teacher'); await row('lee', 'teacher', { archivedAt: new Date() }); await row('lena', 'teacher', { archivedAt: new Date() })
+  await db.permissions.insertOne({ _id: 'p', userId: 'ada', orgId: 'T', claimId: CONSTANTS.claims.admin._id })
+  await db.rosterClasses.insertOne({ _id: 'K', connectionId: 'R', projectId: 'class', teacherUserId: 'tess' })
+  const project = async (id, ownerId, more = {}) => {
+    await db.projects.insertOne({ _id: id, rootId: id, parentId: null, ownerId, orgId: 'T', name: id, ...more })
+    await db.projects.insertOne({ _id: `${id}-in`, rootId: id, parentId: id, ownerId, orgId: 'T', name: 'Inside' })
+    await db.projectAccess.insertOne({ _id: `mo-${id}`, projectId: id, kind: 'user', userId: 'mo', role: 'viewer' })
+    if (!more.roster) await db.projectAccess.insertOne({ _id: `lee-${id}`, projectId: id, kind: 'user', userId: 'lee', role: 'editor' })
+    if (!more.roster) await db.projectAccess.insertOne({ _id: `link-${id}`, projectId: id, kind: 'link', accessKey: KEY, role: 'viewer' })
+    const slate = (name, userId, options, projectId = id) => db.slates.insertOne({ _id: `${id}-${name}`, shareId: `share-${id}-${name}`, userId, orgId: 'T', projectId, lastSaved: 1, nodes: [{ options: { id: 'n', text: 'words' } }], options: { id: `${id}-${name}`, name, ...options } })
+    await slate('own', 'maya', { isPrivate: true }); await slate('inside', 'maya', { isPrivate: true }, `${id}-in`)
+    await slate('unlisted', 'maya', { isUnlisted: true }); await slate('public', 'maya', { isPublic: true })
+    await slate('named', 'maya', { isPrivate: true }); await slate('colleague', 'tim', { isPrivate: true })
+    await db.slateAccess.insertOne({ _id: `u-${id}`, slateId: `${id}-unlisted`, type: 'unlisted', accessKey: `u-${id}`, slateAccessPermissionId: 'READ' })
+    for (const userId of ['olly', 'lee', 'ada']) await db.slateAccess.insertOne({ _id: `${userId}-${id}`, slateId: `${id}-named`, type: 'private', userId, orgId: 'T', accessKey: `${userId}-${id}`, slateAccessPermissionId: 'READ' })
+  }
+  await project('ordinary', 'olly'); await project('class', 'tess', { roster: { classId: 'K' } })
+  // (one shared with the whole team: tim is in it by that alone)
+  await project('teams', 'olly'); await db.projectAccess.insertOne({ _id: 'team-teams', projectId: 'teams', kind: 'team', orgId: 'T', role: 'viewer' })
+  // the numbers beside the folders are counted by the database (core.mjs countsOf)
+  const raw = db.slates
+  t.after(() => { delete raw.aggregate })
+  raw.aggregate = ([{ $match }]) => ({ toArray: async () => [...Map.groupBy(await raw.find($match).toArray(), (one) => one.projectId)].map(([_id, rows]) => ({ _id, n: rows.length })) })
+  const ALL = ['colleague', 'inside', 'named', 'own', 'public', 'unlisted'], SHARED = ['colleague', 'named', 'public']
+  const linkOf = (who) => (['linda', 'lena'].includes(who) ? KEY : null)
+  const WANT = { ordinary: { olly: SHARED, lee: SHARED, ada: SHARED, mo: ALL, linda: ALL, lena: ['colleague', 'public'], tess: null, tim: null }, class: { tess: ALL, mo: ALL, ada: null, lee: null, olly: null }, teams: { tim: ALL, lee: SHARED } }
+  for (const [projectId, people] of Object.entries(WANT)) {
+    for (const [who, want] of Object.entries(people)) {
+      const said = `${projectId}, ${who}`, linkKey = linkOf(who), names = (rows) => rows.map((one) => one.options.name).sort()
+      const page = await meteor.call('slates.open', { userId: who }, { type: 'project', projectId, nested: true, skip: 0, limit: 50, linkKey })
+      assert.deepEqual([names(page.slates), page.counts.total], [want ?? [], (want ?? []).length], said)
+      for (const one of page.slates) assert.ok((await meteor.call('slates.open', { userId: who }, { shareId: one.shareId, ...(linkKey && { projectKey: linkKey }) }))?.slateBase, `${said}: ${one.options.name} opens`)
+      for (const list of ['listSlates', 'listItems']) {
+        if (want) assert.deepEqual(names(await projectsCore[list]({ userId: who, kind: 'user' }, projectId, { linkKey })), want, `${said}, ${list}`)
+        else await assert.rejects(projectsCore[list]({ userId: who, kind: 'user' }, projectId, { linkKey }), said)
+      }
+      // what a search finds, the numbers beside the project and its folders, and what the agent would read to organize it
+      const found = await meteor.call('slates.open', { userId: who }, { type: 'project', projectId, nested: true, filterString: 'words', skip: 0, limit: 50, linkKey })
+      assert.deepEqual([names(found.slates), found.counts.total], [want ?? [], (want ?? []).length], `${said}, searched`)
+      if (want) {
+        const shown = await projectsCore.get({ userId: who, kind: 'user' }, projectId, { linkKey }), inside = want.includes('inside') ? 1 : 0
+        assert.deepEqual([shown.slateCount, shown.totalCount, shown.driveFolders.map((one) => one.totalCount)], [want.length - inside, want.length, [inside]], `${said}, counted`)
+        if (!linkKey) assert.equal((await organizer.estimate({ userId: who, kind: 'user' }, projectId)).slates, want.length, `${said}, organized`)
+      }
+      // what a recipe lists for its person, as a token of theirs
+      if (!linkKey && who !== 'ada' && want) assert.deepEqual((await projectsHost.api.listSlates(projectId, { userId: who })).map((one) => one.name).sort(), want, `${said}, for a recipe`)
+      // a token has no link's right and no team admin's
+      if (!linkKey) assert.deepEqual(names(await deps.listSlates({ userId: who, orgId: 'T', scope: 'project', projectId, limit: 50 })), who === 'ada' ? [] : want ?? [], `${said}, by a token`)
+    }
+  }
+})

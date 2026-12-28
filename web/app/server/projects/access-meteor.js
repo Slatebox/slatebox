@@ -5,15 +5,31 @@
 import { Meteor } from 'meteor/meteor'
 import AuthManager from '../../imports/api/common/AuthManager'
 import CONSTANTS from '../../imports/api/common/constants'
-import { ProjectAccess, ProjectArrivals, Projects } from '../../imports/api/common/models'
+import { ProjectAccess, ProjectArrivals, Projects, SlateAccess, Slates } from '../../imports/api/common/models'
 import { createArrivals } from './arrivals.mjs'
 import { createProjectAccess } from './project-access.mjs'
 import { projectRoleToSlateRole } from './project-role.mjs'
 import { recipeHooks } from '../recipes-hooks.mjs'
 import { departedHolds } from '../roster/departed-meteor'
 import { staffReach } from '../roster/staff-reach-meteor'
+import { ownName, ownNameQuery, resolveSlateRole, slateVisibility } from '../methods/slate-role.mjs'
+import { openGuardedRows } from '../link-protection/guard.mjs'
+import { PERSON_FIELDS } from '../sharing/named-access.mjs'
 
 export const projectArrivals = createArrivals({ arrivals: ProjectArrivals.rawCollection() })
+
+// Of these slates, the ids of those their own sharing opens for this person, their project and team left out: a public one, or
+// one they are named on. (A course's mark only lowers a role, methods/slate-role.mjs courseSlateCap: it is not read here.)
+async function openAlone(userId, slates) {
+  const user = await Meteor.users.rawCollection().findOne({ _id: userId }, { projection: PERSON_FIELDS })
+  if (!user || !slates.length) return new Set()
+  const rows = await SlateAccess.rawCollection().find({ slateId: { $in: slates.map((slate) => slate._id) }, $or: [{ userId }, { type: 'public' }] }).toArray()
+  const bySlate = Map.groupBy(await openGuardedRows(rows, { user }), (row) => row.slateId)
+  return new Set(slates.filter((slate) => {
+    const all = bySlate.get(slate._id) ?? [], type = slateVisibility(slate), own = ownNameQuery(slate, user)
+    return resolveSlateRole(slate, user, false, [...all.filter((row) => row.type === type), ...ownName(own, all)])
+  }).map((slate) => slate._id))
+}
 
 export const projectAccess = createProjectAccess({
   arrivals: projectArrivals,
@@ -28,6 +44,9 @@ export const projectAccess = createProjectAccess({
   // a school class's project: its owner's and a team admin's rights only for its present real teacher (roster/staff-reach.mjs)
   driveRight: (userId, drive) => staffReach.driveRight(userId, drive),
   slateReach: (userId, slate) => staffReach.slateReach(userId, slate),
+  slates: Slates.rawCollection(),
+  slateReaches: (userId, slates) => staffReach.slateReaches(userId, slates),
+  openAlone,
 })
 
 // The slate rule's projectRole input (methods/slate-role.mjs resolveSlateRole).

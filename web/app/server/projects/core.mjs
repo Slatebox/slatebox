@@ -270,14 +270,16 @@ export function createProjectsCore({
 
   // How many slates sit directly in each project of a tree, and in it with everything below it.
   // One $group over the tree's ids where the store has aggregate (MongoDB), else one count each.
-  async function countsOf(tree) {
+  // who: the person the numbers are for (listed).
+  async function countsOf(tree, who, linkKey) {
     const ids = tree.map((row) => row._id)
+    const theirs = await listed(who, ids, linkKey)
     const own = new Map()
     if (typeof slates.aggregate === 'function') {
-      const rows = await slates.aggregate([{ $match: { projectId: { $in: ids } } }, { $group: { _id: '$projectId', n: { $sum: 1 } } }]).toArray()
+      const rows = await slates.aggregate([{ $match: theirs }, { $group: { _id: '$projectId', n: { $sum: 1 } } }]).toArray()
       for (const row of rows) own.set(row._id, row.n)
     } else {
-      for (const id of ids) own.set(id, await slates.countDocuments({ projectId: id }))
+      for (const id of ids) own.set(id, await slates.countDocuments({ ...theirs, projectId: id }))
     }
     const children = new Map()
     for (const row of tree) if (row.parentId) children.set(row.parentId, [...(children.get(row.parentId) || []), row._id])
@@ -361,12 +363,12 @@ export function createProjectsCore({
     // the project's page, opened with its link's key (arrivals.mjs)
     if (linkKey && !who.token) await access.arrive(who.user, drive._id, linkKey)
     const tree = await driveTree(drive._id)
-    const counts = await countsOf(tree)
+    const counts = await countsOf(tree, who, linkKey)
     const byId = new Map(tree.map((row) => [row._id, row]))
     const path = []
     for (let at = project; at && at.parentId; at = byId.get(at.parentId)) path.unshift(at.parentId)
     const folders = tree.filter((row) => row.parentId === project._id).sort((a, b) => a.name.localeCompare(b.name))
-    const slateCount = await slates.countDocuments({ projectId: project._id })
+    const slateCount = counts.own.get(project._id) || 0
     // Whether the project's link lets anyone in (its slates then are not private): never the key or its role.
     const link = (await grantsOf(drive._id)).find((row) => row.kind === 'link')
     return {
@@ -633,6 +635,12 @@ export function createProjectsCore({
     return { projectId, deleted: true, folders: childFolders.length, deletedSlates: 0, returnedSlates: 0, movedSlates: childSlates }
   }
 
+  // The slates of these projects that who may open: the ones they may not are in no list of theirs (project-access.mjs shutSlates).
+  async function listed(who, ids, linkKey = null) {
+    const shut = await access.shutSlates(who.user, ids, { token: who.token, linkKey: who.token ? null : linkKey, inPage: !who.token })
+    return { projectId: { $in: ids }, ...(shut.length && { _id: { $nin: shut } }) }
+  }
+
   // linkKey: a drive link's key (/p/<key>): its holder lists the drive's slates at the link's role,
   // as projects.get opens the drive for them (never for a token).
   // sort: updated (the default, newest first), name, created or owner; dir asc or desc.
@@ -640,7 +648,7 @@ export function createProjectsCore({
     const who = await caller(principal)
     await withRole(who, projectId, 'open', linkKey)
     const ids = await folderIds(projectId, { nested })
-    const selector = { projectId: { $in: ids } }
+    const selector = await listed(who, ids, linkKey)
     if (q) selector['options.name'] = { $regex: escapeRegex(q), $options: 'i' }
     const order = slateSort(sort, dir)
     const projection = { _id: 1, shareId: 1, userId: 1, lastSaved: 1, created: 1, projectId: 1, 'options.name': 1, 'options.description': 1, 'options.isPublic': 1, 'options.isUnlisted': 1 }
@@ -664,7 +672,7 @@ export function createProjectsCore({
     if (kind !== null && !PROJECT_ITEM_KINDS.includes(kind)) throw invalid(`kind is one of ${PROJECT_ITEM_KINDS.join(', ')}.`)
     const ids = await folderIds(projectId, { nested })
     const most = Math.min(Math.max(limit, 1), 100)
-    const rows = await slates.find({ projectId: { $in: ids } }, {
+    const rows = await slates.find(await listed(who, ids, linkKey), {
       projection: { _id: 1, shareId: 1, userId: 1, lastSaved: 1, projectId: 1, 'options.name': 1, ...PROJECT_ITEM_FIELDS },
       sort: { lastSaved: -1 },
       limit: kind ? ITEMS_SCANNED : most,
@@ -1301,6 +1309,7 @@ export function createProjectsCore({
     update,
     remove,
     removeClassDrive,
+    listed,
     listSlates,
     listItems,
     moveSlate,

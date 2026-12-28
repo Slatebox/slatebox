@@ -15,6 +15,9 @@
 //                     person: on a school class's project only for its present real teacher (server/roster/staff-reach.mjs);
 //                     optional
 //   arrivals          who came by a project's link (arrivals.mjs); optional
+//   slates            the 'slates' collection, for what a list of a project's slates leaves out (shutSlates); optional. With it:
+//   slateReaches(userId, slates) -> Map   slateReach for many slates at once, by their ids
+//   openAlone(userId, slates) -> Set      the ids of those whose own sharing opens them for this person
 //
 // The answer feeds resolveSlateRole's projectRole (methods/slate-role.mjs) at every door.
 import { PROJECT_ROLE_RANK, resolveProjectRole } from './project-role.mjs'
@@ -28,10 +31,12 @@ export const DRIVE_FIELDS = { _id: 1, ownerId: 1, orgId: 1, rootId: 1, parentId:
 // Last term's class (Slatebox Classes rollover, server/roster/service.mjs sweep) is a read-only archive: whatever
 // role a person had in it, its owner the teacher included, they may open it and nothing more.
 const ARCHIVE_ROLE = 'viewer'
+// (what a slate's own sharing is read from: methods/slate-role.mjs)
+const OWN_SHARING_FIELDS = { _id: 1, userId: 1, orgId: 1, 'options.isPublic': 1, 'options.isUnlisted': 1, 'options.isPrivate': 1 }
 /** Whether the drive is a read-only archive (last term's class). */
 export const isArchiveDrive = (drive) => drive?.lastTerm === true
 
-export function createProjectAccess({ projects, projectAccess, users, isTeamAdmin = async () => false, publicView = async () => null, heldDrives = async () => null, driveRight = async () => true, slateReach = async () => 'all', arrivals = null }) {
+export function createProjectAccess({ projects, projectAccess, users, isTeamAdmin = async () => false, publicView = async () => null, heldDrives = async () => null, driveRight = async () => true, slateReach = async () => 'all', arrivals = null, slates = null, slateReaches = async () => new Map(), openAlone = async () => new Set() }) {
   async function driveOf(projectId) {
     if (!isId(projectId)) return null
     const found = await projects.findOne({ _id: projectId }, { projection: DRIVE_FIELDS })
@@ -131,9 +136,71 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
     return out
   }
 
+  // The role the slate's drive gives this person (null when the slate is in no drive).
+  // publicView: false leaves out a slate its recipe opens to anyone with the link (the doors of a slate's
+  // team-only parts: chat, comments, transcripts, calls, voice), so those stay with the people it is shared with.
+  // inPage: the person asks from a page (or a page's open feed does, for them), so the link they came by counts. A door
+  // that does not say so gets their own right only: a token, a connected app and work without the person never ride on it.
+  async function slateProjectRole(board, user, { linkKey: given = null, token = false, inPage = false, publicView: viaLink = true } = {}) {
+    if (!board?.projectId) return null
+    const drive = await driveOf(board.projectId)
+    const linkKey = inPage && !token ? await keyFor(drive, user, given) : given
+    let role = await roleIn(drive, user, { linkKey, token })
+    // someone else's slate: a school student's opens through the project only as far as the roster rule lets this person
+    // (roster/staff-reach.mjs slateReach): owning or running the project or team gives nothing by itself there
+    if (role && user?._id && board.userId && board.userId !== user._id) {
+      const reach = await slateReach(user._id, board)
+      if (reach !== 'all') role = await reachingRole(drive, user, reach, { linkKey, token })
+    }
+    // Someone with no account opens through a drive link as a viewer at most: editing and
+    // commenting need an account (a guest's save is refused on any private slate).
+    if (!user?._id && role) return 'viewer'
+    if (role) return role
+    // Nobody shared the drive with this person: a slate its recipe opens to anyone with the link
+    // (Living architecture of a public repository) opens read-only. Never for an API token: an
+    // agent reads what its person was given.
+    if (drive && !token && viaLink && (await publicView(board, drive))) return 'viewer'
+    return null
+  }
+
+  // The role a right that reaches this far gives on someone else's slate in the drive (roster/staff-reach.mjs: 'all', 'grants'
+  // or 'none'): for the slate that is opened (slateProjectRole) and for a list of them (shutSlates).
+  async function reachingRole(drive, user, reach, options) {
+    if (reach === 'none') return null
+    return roleIn(drive, user, reach === 'grants' ? { ...options, grantsOnly: true } : options)
+  }
+
+  /**
+   * Of the slates in these projects (all in one drive, which this person has a role in), the ids of those they may not open: no
+   * list, count, search or agent gives them one (docs: roster/staff-reach.mjs). Only a school student's slate can be such a one,
+   * so a project with none costs two reads, and one with thousands a few more, however many they are. What opens only by its
+   * link (unlisted, or its recipe's) stays shut here: a list never hands out an address. linkKey, token, inPage: as
+   * slateProjectRole's.
+   */
+  async function shutSlates(user, projectIds, { linkKey: given = null, token = false, inPage = false } = {}) {
+    if (!slates || !user?._id || !projectIds?.length) return []
+    const inside = { projectId: { $in: projectIds } }
+    const owners = (await slates.distinct('userId', inside)).filter((id) => id && id !== user._id)
+    if (!owners.length) return []
+    const students = (await users.find({ _id: { $in: owners }, 'classroom.student': true }, { projection: { _id: 1 } }).toArray()).map((one) => one._id)
+    if (!students.length) return []
+    const drive = await driveOf(projectIds[0])
+    const linkKey = inPage && !token ? await keyFor(drive, user, given) : given
+    const reaches = await slateReaches(user._id, students.map((id) => ({ _id: id, userId: id, projectId: projectIds[0] })))
+    const reachOf = (id) => reaches.get(id) ?? 'none'
+    const roles = new Map()
+    for (const reach of new Set(students.map(reachOf))) roles.set(reach, await reachingRole(drive, user, reach, { linkKey, token })) // eslint-disable-line no-await-in-loop
+    const shut = students.filter((id) => !roles.get(reachOf(id)))
+    if (!shut.length) return []
+    const rows = await slates.find({ ...inside, userId: { $in: shut } }, { projection: OWN_SHARING_FIELDS }).toArray()
+    const open = await openAlone(user._id, rows)
+    return rows.filter((row) => !open.has(row._id)).map((row) => row._id)
+  }
+
   return {
     driveOf,
     folderIds,
+    shutSlates,
     arrive,
     async roleFor(user, projectId, options = {}) {
       return roleIn(await driveOf(projectId), user, options)
@@ -168,33 +235,7 @@ export function createProjectAccess({ projects, projectAccess, users, isTeamAdmi
       if (!role) return []
       return folderIds(projectId, { nested })
     },
-    // The role the slate's drive gives this person (null when the slate is in no drive).
-    // publicView: false leaves out a slate its recipe opens to anyone with the link (the doors of a slate's
-    // team-only parts: chat, comments, transcripts, calls, voice), so those stay with the people it is shared with.
-    // inPage: the person asks from a page (or a page's open feed does, for them), so the link they came by counts. A door
-    // that does not say so gets their own right only: a token, a connected app and work without the person never ride on it.
-    async slateProjectRole(board, user, { linkKey: given = null, token = false, inPage = false, publicView: viaLink = true } = {}) {
-      if (!board?.projectId) return null
-      const drive = await driveOf(board.projectId)
-      const linkKey = inPage && !token ? await keyFor(drive, user, given) : given
-      let role = await roleIn(drive, user, { linkKey, token })
-      // someone else's slate: a school student's opens through the project only as far as the roster rule lets this person
-      // (roster/staff-reach.mjs slateReach): owning or running the project or team gives nothing by itself there
-      if (role && user?._id && board.userId && board.userId !== user._id) {
-        const reach = await slateReach(user._id, board)
-        if (reach === 'none') role = null
-        else if (reach === 'grants') role = await roleIn(drive, user, { linkKey, token, grantsOnly: true })
-      }
-      // Someone with no account opens through a drive link as a viewer at most: editing and
-      // commenting need an account (a guest's save is refused on any private slate).
-      if (!user?._id && role) return 'viewer'
-      if (role) return role
-      // Nobody shared the drive with this person: a slate its recipe opens to anyone with the link
-      // (Living architecture of a public repository) opens read-only. Never for an API token: an
-      // agent reads what its person was given.
-      if (drive && !token && viaLink && (await publicView(board, drive))) return 'viewer'
-      return null
-    },
+    slateProjectRole,
     // The role a drive link gives by itself, from the stored link, when its key is given for a slate of that drive, or the
     // person in a page (inPage) came by it before; else null. The person's own role never counts here: a slate's comments,
     // calls and voice ask it (common/slate-access.js canReadComments).

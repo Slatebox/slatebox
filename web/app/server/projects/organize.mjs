@@ -353,7 +353,7 @@ export function createProjectOrganizer({ core, stores, request, run, estimateMic
   // within the input budget.
   async function readScope(who, scope, tree, { nested = true } = {}) {
     const ids = await core.folderIds(scope._id, { nested })
-    const selector = { projectId: { $in: ids } }
+    const selector = await core.listed(who, ids)
     const inScope = await slates.find(selector, {
       projection: { _id: 1, shareId: 1, userId: 1, projectId: 1, 'options.name': 1, 'options.description': 1, 'nodes.options.text': 1 },
       sort: { lastSaved: -1 },

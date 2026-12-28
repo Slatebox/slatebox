@@ -357,10 +357,13 @@ export const deps = {
       let adminExclusion = null
       let grantedIds = []
       let projectIds = null
+      let shut = []
       if (scope === 'project') {
         // A token's account: its own and its team's grants in the project (never a link or admin rights).
         const role = await projectAccess.roleFor({ _id: userId, orgId }, projectId, { token: true })
         projectIds = role ? await projectAccess.folderIds(projectId, { nested: true }) : []
+        // (nor one of them this person may not open: project-access.mjs shutSlates)
+        shut = await projectAccess.shutSlates({ _id: userId, orgId }, projectIds, { token: true })
       }
       if (scope === 'team' && orgId) {
         isAdmin = await AuthManager.userHasClaim(userId, [CONSTANTS.claims.admin._id], undefined, { inTeam: orgId })
@@ -376,7 +379,7 @@ export const deps = {
       }
       const selector = slateListSelector({ userId, orgId, scope, isAdmin, adminExclusion, grantedIds, projectIds, q })
       if (!selector) return []
-      return Slates.rawCollection().find(selector, {
+      return Slates.rawCollection().find(shut.length ? { $and: [selector, { _id: { $nin: shut } }] } : selector, {
         projection: { shareId: 1, userId: 1, created: 1, lastSaved: 1, projectId: 1, 'options.name': 1, 'options.description': 1, 'options.isPublic': 1, 'options.isUnlisted': 1, 'options.isPrivate': 1 },
         sort: slateListSort(sort),
         limit,

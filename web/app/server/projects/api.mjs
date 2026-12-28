@@ -6,7 +6,8 @@
 //   get(projectId) -> Project | null
 //   roleFor(userId, projectId) -> 'owner'|'manager'|'editor'|'commenter'|'viewer'|null
 //   roleInItsTeam(userId, projectId) -> the same, whichever of their teams they have open
-//   listSlates(projectId, { folders = true }) -> [{ _id, shareId, name, userId, lastSaved, projectId }]
+//   listSlates(projectId, { folders = true, userId }) -> [{ _id, shareId, name, userId, lastSaved, projectId }]
+//     userId: for a person who picks or reads them: only those they may open
 //   ensureFolder(userId, parentId, name) -> Project      idempotent by (parentId, name); needs editor
 //   ensureManagedFolder(userId, parentId, { key, name, instanceId, known }) -> Project
 //                                                         a recipe's folder, found by its key (even renamed)
@@ -69,12 +70,14 @@ export function createProjectsApi(core, { hooks = null } = {}) {
       const open = orgId && activeMemberships(user).some((one) => one.orgId === orgId) ? orgId : user.orgId ?? null
       return (await c.access.rolesFor({ ...user, orgId: open, teams: user.teams ?? null }, [projectId], { token: true })).get(projectId) ?? null
     },
-    async listSlates(projectId, { folders = true } = {}) {
+    async listSlates(projectId, { folders = true, userId = null } = {}) {
       const c = live()
       const { stores } = c
       const ids = await c.folderIds(projectId, { nested: folders })
       if (!ids.length) return []
-      const rows = await stores.slates.find({ projectId: { $in: ids } }, {
+      const user = userId ? await stores.users.findOne({ _id: userId }, { projection: { _id: 1, orgId: 1, teams: 1 } }) : null
+      if (userId && !user) return []
+      const rows = await stores.slates.find(user ? await c.listed({ user: { ...user, orgId: user.orgId ?? null }, token: true }, ids) : { projectId: { $in: ids } }, {
         projection: { _id: 1, shareId: 1, userId: 1, lastSaved: 1, projectId: 1, 'options.name': 1 },
         sort: { lastSaved: -1 },
       }).toArray()

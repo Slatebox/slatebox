@@ -207,11 +207,11 @@ export function createRunner(deps) {
     return out
   }
 
-  // The project's slates, read once per run (a mapped slate must be one of them).
+  // The project's slates its person may open, read once per run (a mapped slate must be one of them).
   const listed = new WeakMap()
   async function projectSlates(instance) {
     // (a Sync to GitHub keeper is one project's, as its recipes are: it never reads another project's slates)
-    if (!listed.has(instance)) listed.set(instance, projects.listSlates(instance.projectId, { folders: true }).catch(() => []))
+    if (!listed.has(instance)) listed.set(instance, projects.listSlates(instance.projectId, { folders: true, userId: instance.ownerId }).catch(() => []))
     return listed.get(instance)
   }
 
@@ -754,7 +754,7 @@ export function createRunner(deps) {
       mermaid: (slateId, options) => slates.mermaid?.(slateId, options) ?? null,
       boardState: (role, key = '') => boardStateOf(instance, role, key),
       project: {
-        listSlates: async ({ folders = true } = {}) => (await projects.listSlates(instance.projectId, { folders })).map(({ _id, shareId, name, lastSaved, projectId }) => ({ _id, shareId, name, lastSaved, projectId, url: `${origin()}/canvas/${shareId}` })),
+        listSlates: async ({ folders = true } = {}) => (await projects.listSlates(instance.projectId, { folders, userId: instance.ownerId })).map(({ _id, shareId, name, lastSaved, projectId }) => ({ _id, shareId, name, lastSaved, projectId, url: `${origin()}/canvas/${shareId}` })),
         recipes: async () => (await store.instances.find({ projectId: instance.projectId }, { limit: 100 }).toArray()).map((r) => ({ id: r._id, name: r.name, agentName: recipeFor(r)?.manifest?.agentName || r.name, slateMap: r.slateMap || {} })),
       },
     })

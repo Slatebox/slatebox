@@ -172,11 +172,11 @@ export function createRecipeService(deps) {
   // A recipe built from words says its own watched slates and vendor match (from its slots); a built-in's come from its config.
   const watchOf = (entry, config) => (entry.watchSlates ? entry.watchSlates(config) : watchSlatesFor(entry.manifest, config))
   const matchOf = (entry, config) => (entry.matchFor ? entry.matchFor(config) : matchFor(entry.manifest, config))
-  // A sync map names only slates in the recipe's own project (a slate elsewhere is refused by name).
-  async function checkWatched(entry, config, projectId) {
+  // A sync map names only slates in the recipe's own project that the person it runs for may open (any other is refused by name).
+  async function checkWatched(entry, config, projectId, userId) {
     const watch = watchOf(entry, config)
     if (!watch.length) return watch
-    const inProject = new Set((await projects.listSlates(projectId, { folders: true })).map((s) => s.shareId))
+    const inProject = new Set((await projects.listSlates(projectId, { folders: true, userId })).map((s) => s.shareId))
     const outside = watch.findIndex((id) => !inProject.has(id))
     const listOf = (config.maps || []).some((m) => m?.shareId === watch[outside]) ? 'maps' : 'followed'
     if (outside >= 0) refuse(400, 'bad_config', 'Pick slates from this project.', { pointer: entry.watchSlates ? '/' : `/${listOf}/${(config[listOf] || []).findIndex((m) => m?.shareId === watch[outside])}/shareId` })
@@ -424,7 +424,7 @@ export function createRecipeService(deps) {
       // Diagrams as code: the slates it follows by role are Slatebox's to keep (refreshCompanions), never a caller's
       const checked = checkConfig(manifest, manifest.id === DIAGRAMS_AS_CODE && config && typeof config === 'object' ? withoutKey(withoutKey(withoutKey(config, 'followed'), 'documents'), 'pages') : config, { partial })
       if (manifest.id === DIAGRAMS_AS_CODE && checked.repo) await branchFree(checked, null)
-      const watchSlates = await checkWatched(entry, checked, projectId)
+      const watchSlates = await checkWatched(entry, checked, projectId, principal.userId)
       const now = new Date(clock())
       const complete = !validate(manifest.configSchema, checked)
       const doc = {
@@ -490,7 +490,7 @@ export function createRecipeService(deps) {
         if (manifest.id === DIAGRAMS_AS_CODE && set.config.repo) await branchFree(set.config, instance._id)
         const complete = !validate(manifest.configSchema, set.config)
         set.match = complete ? await resolveMatch(manifest, matchOf(entry, set.config), instance.ownerId) : matchOf(entry, set.config)
-        set.watchSlates = await checkWatched(entry, set.config, instance.projectId)
+        set.watchSlates = await checkWatched(entry, set.config, instance.projectId, instance.ownerId)
       }
       if (triggers !== undefined) set.triggers = checkTriggers(manifest, triggers)
       if (set.triggers || set.config) {
@@ -597,7 +597,7 @@ export function createRecipeService(deps) {
         instance = {
           _id: `pi_${newId()}`, recipeId: entry.manifest.id, projectId, ownerId: principal.userId, orgId: project?.orgId ?? null, name: own.name, spec: own, specHash: specHash(own),
           config: checked, triggers: defaultTriggers(entry.manifest), match: await resolveMatch(entry.manifest, matchOf(entry, checked), principal.userId),
-          watchSlates: await checkWatched(entry, checked, projectId), state: 'draft', cursor: {}, slateMap: {}, applyMode: 'suggest',
+          watchSlates: await checkWatched(entry, checked, projectId, principal.userId), state: 'draft', cursor: {}, slateMap: {}, applyMode: 'suggest',
         }
       } else {
         instance = (await instanceFor(principal, target, 'editor', 'preview recipes')).instance
@@ -1110,7 +1110,7 @@ export function createRecipeService(deps) {
         // A sync map's choices: the slates of the project the recipe goes in, for an editor of it.
         if (typeof projectId !== 'string') refuse(400, 'invalid_request', 'Name the project.')
         await needRole(principal, projectId, 'editor', 'add recipes')
-        const listed = await projects.listSlates(projectId, { folders: true })
+        const listed = await projects.listSlates(projectId, { folders: true, userId: principal.userId })
         return { options: listed.slice(0, 500).map((s) => ({ value: s.shareId, label: s.name || 'Untitled slate' })) }
       }
       const options = deps.pickerOptions ? await deps.pickerOptions(principal.userId, manifest, picker) : []

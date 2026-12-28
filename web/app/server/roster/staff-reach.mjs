@@ -128,9 +128,9 @@ export function createStaffReach({ identities, classes, users, projects = null }
       if (master || (teamAdmin && (await this.slateRight(user._id, slate)))) return { [SLATE_ADMIN]: true, slateId: slate._id }
       return false
     },
-    /** Of these slates (each { _id, userId, projectId }), the ids a team admin's right reaches for this person, in one go. */
-    async allowedSlates(userId, list) {
-      const out = new Set()
+    /** slateReach for many slates (each { _id, userId, projectId }), in one go: a Map by their ids. One it could not tell is not in it: none. */
+    async slateReaches(userId, list) {
+      const out = new Map()
       await safely(async () => {
         const r = reads()
         const owners = [...new Set(list.map((slate) => slate.userId).filter(Boolean))]
@@ -145,9 +145,13 @@ export function createStaffReach({ identities, classes, users, projects = null }
             r.memo.set(`student ${id}`, Promise.resolve(accounts.find((one) => one._id === id)?.classroom?.student === true))
           }
         }
-        for (const slate of list) if ((await r.reach(userId, slate)) === 'all') out.add(slate._id)
+        for (const slate of list) out.set(slate._id, await r.reach(userId, slate))
       }, null)
       return out
+    },
+    /** Of these slates, the ids a team admin's right reaches for this person. */
+    async allowedSlates(userId, list) {
+      return new Set([...(await this.slateReaches(userId, list))].filter(([, reach]) => reach === 'all').map(([id]) => id))
     },
     /**
      * For a list of a team's slates that a team admin's right would show this person (the Slates page, slates.list, a team

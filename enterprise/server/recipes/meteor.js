@@ -534,7 +534,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
       connected: (userId, integration) => connectedFor(userId, integration),
       connectUrl: (userId, integration) => (integration === 'github' && vendors.get('github') ? vendors.get('github').installUrl(userId).catch(() => null) : null),
       options: async (userId, picker, projectId) => {
-        if (picker === 'slates') return projectId ? (await projects.listSlates(projectId, { folders: true })).slice(0, 500).map((row) => ({ value: row.shareId, label: row.name || 'Untitled slate' })) : []
+        if (picker === 'slates') return projectId ? (await projects.listSlates(projectId, { folders: true, userId })).slice(0, 500).map((row) => ({ value: row.shareId, label: row.name || 'Untitled slate' })) : []
         return pickerOptionsFor(userId, picker)
       },
       // "Make this a recipe": what the slate holds (its name, its boards and their lanes), for someone who can read it
@@ -589,7 +589,7 @@ export function startRecipes({ via = null, isUnlocked = () => true, projects, re
     connected: (userId, vendor) => connectedFor(userId, vendor),
     connectUrl: (userId, vendor, target) => (vendor === 'github' && vendors.get('github') ? vendors.get('github').installUrl(userId, target).catch(() => null) : null),
     pickerOptions: async (userId, picker, projectId) => {
-      if (picker === 'slates') return projectId ? (await projects.listSlates(projectId, { folders: true })).slice(0, 500).map((row) => ({ value: row.shareId, label: row.name || 'Untitled slate' })) : []
+      if (picker === 'slates') return projectId ? (await projects.listSlates(projectId, { folders: true, userId })).slice(0, 500).map((row) => ({ value: row.shareId, label: row.name || 'Untitled slate' })) : []
       return pickerOptionsFor(userId, picker)
     },
     roleFor: (userId, projectId) => projects.roleFor(userId, projectId),
