@@ -23,6 +23,7 @@ import emailInviteActions from './slate-invite-email.mjs'
 import huddleLinkActions from './huddle-link.mjs'
 import slatesUpdateSettings from './slate-update-settings.mjs'
 import slatesCopy from './slate-copy.mjs'
+import takeNotesActions from './slate-take-notes.mjs'
 import slatesExportMermaid from './slate-mermaid-export.mjs'
 import slatesExport from './slate-export.mjs'
 import linkActions from './links.mjs'
@@ -155,6 +156,8 @@ export const actions = [
   ...emailInviteActions,
   slatesUpdateSettings,
   slatesCopy,
+  // notes copied onto another slate, asked for in Ask Slatebox (slates.notesTo, slates.takeNotes)
+  ...takeNotesActions,
   slatesExportMermaid,
   slatesExport,
   // one lasting link anyone can open, with every form of the slate behind it, and turning it off (server/shared-links)

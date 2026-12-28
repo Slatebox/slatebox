@@ -217,6 +217,7 @@ import AddTools from '../components/stylebar/AddTools'
 import { designHere } from '../../api/common/photos/flag.mjs'
 import { cutOutHere } from '../../api/common/design/parts.mjs'
 import { loadPhotoLayer, wordsChanged } from '../components/photos/photoBus'
+import { loadNotesClipboard } from '../components/clipboard/clipboardBus'
 import AskAboutNote from '../components/stylebar/AskAboutNote'
 import { canvasStep } from '../../api/common/undo-after-keep.mjs'
 import { outsideSearchTold } from '../components/stylebar/useOutsideSearch'
@@ -336,6 +337,9 @@ MermaidDialog.what = 'Mermaid'
 // Photos pasted, dropped or picked: its own chunk, only where the design studio is on (photos/flag.mjs).
 const PhotoLayer = lazy(loadPhotoLayer)
 PhotoLayer.what = 'Adding photos'
+// Notes copied on one slate and pasted on another, through the browser's own clipboard: its own chunk, once the slate is drawn.
+const NotesClipboard = lazy(loadNotesClipboard)
+NotesClipboard.what = 'Copying and pasting notes'
 // Cutting a photo out: what its bar, Ask Slatebox and a link open it through, only where it is set up (design/parts.mjs).
 const CutOutHost = lazy(() => slicedImport(module, '../components/design/cutout/CutOutHost', () => import('../components/design/cutout/CutOutHost')))
 CutOutHost.what = 'Cut out'
@@ -3098,6 +3102,9 @@ export default function Canvas() {
             anchorOrigin={{ vertical: phone ? 'top' : 'bottom', horizontal: 'center' }} sx={phone ? { top: '64px !important' } : undefined} />)(boards.find(board => board.shapeNotice) ?? workshop)}
           {answersHidden.id === id && <React.Suspense fallback={null}><StillShownNotice again={id} shareId={id} times={answersHidden.times} phone={phone} /></React.Suspense>}
           {designHere() && showTools && barEditable && slate.current?.v2 && <React.Suspense fallback={null}><PhotoLayer key={id} slate={slate.current} body={canvasBody} phone={phone} updateNode={updateNode} /></React.Suspense>}
+          {/* Who may copy the notes: who may edit the slate, and anyone where the slate itself may be copied (slates.copy). */}
+          {boardLoaded && !asEmbed && slate.current?.v2 && <React.Suspense fallback={null}><NotesClipboard key={id} slate={slate.current} mayPaste={Boolean(showTools && barEditable)}
+            mayCopy={(!grantedReadOnly.current && !accessLevel.current.isCommentOnly) || viewerCanCopy({ isPublic: slate.current.options?.isPublic === true, allowCopy: slate.current.options?.allowCopy })} /></React.Suspense>}
           {cutOutHere() && boardLoaded && !asEmbed && slate.current?.v2 && <React.Suspense fallback={null}><CutOutHost key={id} slate={slate.current} editable={barEditable} mayEdit={phoneView} selected={selectedOwnNotes} updateNode={updateNode} /></React.Suspense>}
           {/* A video link that could not become a video note, or a font that could not be loaded, said in plain words (the same place). */}
           <Snackbar data-media-notice key={mediaNotice?.key} open={Boolean(mediaNotice)} message={mediaNotice?.text}

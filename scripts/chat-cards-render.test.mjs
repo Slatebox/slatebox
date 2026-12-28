@@ -97,7 +97,8 @@ test('the card registry maps each kind to its component', () => {
   // Restated (your own photos, 2026-12-21): the photos card (chat-intents/photos.mjs), off with the studio's setting.
   // Restated (a page of a design checked, and its file, 2026-12-22): design/PageCards.jsx, in a chunk of their own.
   // Restated (cut out a photo, 2026-12-26): which photo, when a request can mean more than one (chat-intents/cutout.mjs).
-  assert.deepEqual(Object.keys(CHAT_CARDS).sort(), ['classes', 'connect', 'connected', 'course', 'cut-out', 'design-check', 'design-file', 'disconnect', 'download', 'embed', 'invite', 'mermaid', 'my-courses', 'photos', 'pictures', 'save-to', 'teach', 'together-team'])
+  // Restated (notes copied to another slate, 2026-12-28): the copy card (chat-intents/copy-notes.mjs).
+  assert.deepEqual(Object.keys(CHAT_CARDS).sort(), ['classes', 'connect', 'connected', 'copy-notes', 'course', 'cut-out', 'design-check', 'design-file', 'disconnect', 'download', 'embed', 'invite', 'mermaid', 'my-courses', 'photos', 'pictures', 'save-to', 'teach', 'together-team'])
 })
 
 test('the Find a picture card shows what was asked for with its source and license, and a press adds one to this slate', async () => {

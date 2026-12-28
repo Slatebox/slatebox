@@ -32,6 +32,9 @@ PicturesCard.what = 'Find a picture'
 // The person's own photos, and photos people add by link: its own chunk too.
 const PhotosCard = lazy(() => import('./PhotosCard'))
 PhotosCard.what = 'Your photos'
+// Notes copied onto another slate: its own chunk too.
+const CopyNotesCard = lazy(() => import('./CopyNotesCard'))
+CopyNotesCard.what = 'Copy to another slate'
 // Which photo to cut out: its own chunk too.
 const CutOutCard = lazy(() => import('./CutOutCard'))
 CutOutCard.what = 'Cut out'
@@ -66,6 +69,8 @@ export const CHAT_CARDS = Object.freeze({
   pictures: PicturesCard,
   // "add my photos", "let guests add photos"
   photos: PhotosCard,
+  // "copy these three to my Launch slate"
+  'copy-notes': CopyNotesCard,
   // "cut out the dog", with more than one photo it may mean: which one, and the same card its bar's Cut out opens
   'cut-out': ({ intent }) => <CutOutCard what={intent?.args?.what || ''} />,
   // "is it ready to print?", "download it", about a page of a design

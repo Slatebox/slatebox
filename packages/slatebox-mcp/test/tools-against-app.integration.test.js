@@ -1080,6 +1080,9 @@ return slatebox.presence.step({ shareId: "canvas", index: 0, status: "done" })`)
   const listed = await ok(`return slatebox.slates.list({})`);
   assert.ok(listed.slates.some((slate) => slate.shareId === "canvas" && slate.owner === "you"));
   const copy = await ok(`return slatebox.slates.copy({ shareId: "canvas", name: "Probe copy" })`);
+  // Notes of one slate, with their lines, onto another (2026-12-28).
+  const brought = await ok(`return slatebox.slates.takeNotes({ shareId: "canvas", noteIds: ["b"], to: "copied" })`);
+  assert.deepEqual([brought.shareId, brought.count], [copy.shareId, 1]);
   assert.equal(copy.shareId, "copied");
   assert.equal((await stored("copied")).options.name, "Probe copy");
   await confirmed(`return slatebox.slates.delete({ shareId: "copied" })`, ["removes"]);

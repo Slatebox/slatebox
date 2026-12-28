@@ -42,6 +42,7 @@ export const ACTION_AUDIT = Object.freeze({
   'slates.applyOperations': { inside: SAVE_CORE },
   'slates.updateSettings': { inside: SAVE_CORE },
   'slates.copy': { inside: SAVE_CORE },
+  'slates.takeNotes': { inside: SAVE_CORE },
   'slates.importMermaid': { inside: SAVE_CORE },
   'security.set': { inside: SAVE_CORE },
   'security.draw': { inside: SAVE_CORE },

@@ -19,6 +19,7 @@ import VerticalAlignBottomIcon from '@mui/icons-material/VerticalAlignBottom'
 import CategoryOutlinedIcon from '@mui/icons-material/CategoryOutlined'
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome'
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
+import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz'
 import PaletteOutlinedIcon from '@mui/icons-material/PaletteOutlined'
 import CropSquareIcon from '@mui/icons-material/CropSquare'
@@ -50,6 +51,7 @@ import {
 import { CREDIT_IN_FILE_LINE, pictureCreditOf, roomForCredit } from '../../../api/common/picture-credit.mjs'
 import { askForPhotos } from '../photos/photoBus'
 import { waitsForPhoto } from '../../../api/common/design/empty-place.mjs'
+import { askNotesClipboard } from '../clipboard/clipboardBus'
 import { recentColoursBySlate, copiedNoteStyle, globalMessage, registrationDetails, agentStarterRun, conversationOpen } from '../../jotai/atoms'
 import { BarButton, Pop, Sheet, Choices, useRoving, focusInto } from './parts'
 import { ColourPanel, CustomColour } from './ColourPanel'
@@ -303,7 +305,7 @@ export default function NoteBar({
   // Cut out a photo's background, where this server has the files for it (design/parts.mjs).
   const cutOut = several || template ? null : studio?.cutOut(options[0])
   const rows = moreRows(options, { copiedStyle: copied, template, phone: mode === 'phone', animations: slate?.filters?.availableAnimations ?? {}, security, infographic, solid, cutOut })
-    .filter((r) => !locked || ['locked', 'copy-picture', 'selection-svg', 'order'].includes(r.key))
+    .filter((r) => !locked || ['locked', 'copy-notes', 'copy-picture', 'selection-svg', 'order'].includes(r.key))
     .filter((r) => r.key !== 'line' || canLine)
     .concat(picturePlaces.items.map((item, i) => ({ key: item.key, label: item.label, value: item.hint, icon: item.icon, divider: i === 0, place: item })))
   const register = (message) => setRegistration({ type: 'registration', registrationOpen: true, registrationMessage: message || 'Want to search pictures? It just takes a second to register.' })
@@ -422,6 +424,8 @@ export default function NoteBar({
       // On a phone the line tool is in More: the sheet closes, then a tap on a note or the canvas ends the line.
       case 'line': setPhoneSheet?.(null); close(false); drawLine(); break
       case 'duplicate': slate.duplicateSelection?.(); close(false); break
+      // (inside the press, as a browser asks of whoever uses the clipboard)
+      case 'copy-notes': case 'paste-notes': askNotesClipboard(key === 'copy-notes' ? 'copy' : 'paste'); setPhoneSheet?.(null); close(false); break
       case 'copy-style': setCopied(copyStyleOf(options[0])); setMessage({ visible: true, text: 'Style copied. Select notes and choose Paste style in More.', severity: 'info', autoHide: 5000 }); close(false); break
       case 'paste-style': send((node) => pasteStylePackages(copied, node.options)); close(false); break
       case 'copy-picture': copyPicture('png'); close(false); break
@@ -543,6 +547,11 @@ export default function NoteBar({
   const canConnectTo = simple && !several && !locked && typeof onConnect === 'function' && (typeof connectable !== 'function' || connectable(nodes[0]))
   // A phone's Replace: another photo in the same frame (the photo layer opens the phone's own picker).
   const canReplace = simple && studio && !several && !locked && !canAddPhoto && studio.takesPicture(options[0])
+  // Copy, for any slate (Paste is under + Add). A bar holds seven buttons on a narrow phone: with seven already, it is in Style.
+  const canCopy = simple && !options.some((o) => o?.isComment)
+  const copyInBar = canCopy && [canAddPhoto, canText, !locked && (show.fill || show.border || show.textColour), !locked && (show.sizes || show.shape), canReplace, canAsk && show.ask, canConnectTo, !locked].filter(Boolean).length < 7
+  const copyLabel = several ? `Copy ${nodes.length} notes` : 'Copy this note'
+  const copyNotes = () => { askNotesClipboard('copy'); setPhoneSheet?.(null) }
   // A design's place that waits for a photo: what it is there for comes first, on every screen.
   const addPhoto = canAddPhoto && (
     <BarButton className={mode === 'phone' ? 'sb-phone-btn' : 'sb-ask'} tip={false} label="Add photo" data-add-photo="" onClick={() => { setPhoneSheet?.(null); setOpen(null); askForPhotos({ noteId: nodes[0].id }) }}>
@@ -594,6 +603,11 @@ export default function NoteBar({
           {canConnectTo && (
             <BarButton className="sb-phone-btn" tip={false} label={PHONE_CONNECT_COPY.label} onClick={() => { setPhoneSheet(null); onConnect(nodes[0]) }}>
               <LineIcon /><span>{PHONE_CONNECT_COPY.button}</span>
+            </BarButton>
+          )}
+          {copyInBar && (
+            <BarButton className="sb-phone-btn" tip={false} label={copyLabel} onClick={copyNotes}>
+              <ContentCopyIcon aria-hidden /><span>Copy</span>
             </BarButton>
           )}
           {!simple && <BarButton className="sb-phone-btn" tip={false} label="More" expanded={phoneSheet === 'more'} onClick={() => setPhoneSheet('more')}>
@@ -673,6 +687,7 @@ export default function NoteBar({
                   </>
                 )}
                 {simple && !locked && cutOut && <button type="button" className="sb-quiet" data-cut-out-ask="" onClick={() => { setPhoneSheet(null); studio.openCutOut(nodes[0].id) }}>Cut out the background</button>}
+                {canCopy && !copyInBar && <button type="button" className="sb-quiet" onClick={copyNotes}>{copyLabel}</button>}
                 {simple && <p className="sb-hint">{PHONE_MORE_TOOLS}</p>}
               </>
             )}

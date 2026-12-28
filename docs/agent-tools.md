@@ -8,7 +8,7 @@ open-source app; [integrations, recipes and Live](agent-tools-cloud.md) run besi
 enterprise module. Some need a feature the server turned on, an administrator, or a permission your token may not have.
 A row that says "a person's press" is refused to every agent, with whose step it is.
 
-344 methods.
+345 methods.
 
 ## account
 
@@ -625,6 +625,7 @@ Read, create, edit, copy, share and delete slates.
 | `slates.live` | Watch a slate live | `watch_slate_live` | `GET /api/v1/slates/{shareId}/live` |
 | `slates.redo` | Redo | `redo_my_edit` | `POST /api/v1/slates/{shareId}/redo` |
 | `slates.revokeInvite` | Unshare | `revoke_slate_invite` | `DELETE /api/v1/slates/{shareId}/invite/{inviteId}` |
+| `slates.takeNotes` | Copy notes to another slate |  | `POST /api/v1/slates/{shareId}/notes/copy` |
 | `slates.undo` | Undo | `undo_my_edit` | `POST /api/v1/slates/{shareId}/undo` |
 | `slates.updateSettings` | Slate settings | `update_slate_settings` | `PATCH /api/v1/slates/{shareId}/settings` |
 | `slates.view` | Show | `show_slate` | `GET /api/v1/slates/{shareId}/view` |

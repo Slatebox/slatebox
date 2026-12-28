@@ -27412,6 +27412,97 @@
       }
     },
     {
+      "name": "slates.takeNotes",
+      "id": "slates.takeNotes",
+      "title": "Copy notes to another slate",
+      "summary": "Copy notes of one slate, with the lines between them, onto another slate you may edit, in free space beside what is there. You need the rights to copy the slate they are on (slates.copy). They keep their looks, drawings, groups and depth; comments, votes and answers stay behind, and a card of a board arrives as a plain note.",
+      "kind": "write",
+      "readOnly": false,
+      "destructive": false,
+      "openWorld": false,
+      "confirm": false,
+      "scope": "slates:write",
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/notes/copy",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "noteIds",
+          "to"
+        ]
+      },
+      "index": "slates.takeNotes({shareId,noteIds,to}): Copy notes to another slate",
+      "heldTool": true,
+      "words": "copy paste notes shapes selection bring over reuse from another slate to another board between slates",
+      "types": [],
+      "dts": "declare namespace slatebox.slates {\n  /** Copy notes to another slate. Copy notes of one slate, with the lines between them, onto another slate you may edit, in free space beside what is there. You need the rights to copy the slate they are on (slates.copy). They keep their looks, drawings, groups and depth; comments, votes and answers stay behind, and a card of a board arrives as a plain note. @scope slates:write */\n  function takeNotes(input: {\n    /** The slate the notes are on. (1–80 characters) */\n    shareId: string;\n    /** The ids of the notes (slates.get lists them). (1–500 items) */\n    noteIds: string[];\n    /** The slate they go to. (1–80 characters) */\n    to: string;\n  }): Promise<({\n    /** The slate they are on now. */\n    shareId: string;\n    name?: string;\n    /** How many notes were copied. (at least 1) */\n    count: number;\n    revision?: number;\n    /** What could not come along, in one sentence; empty when everything did. */\n    said?: string;\n    /** For an agent: saved, or suggested (its person keeps it on the slate). */\n    outcome?: string;\n    [key: string]: unknown;\n  }) & { mode: \"save\" }>;\n}",
+      "tool": {
+        "name": "copy_notes",
+        "title": "Copy notes to another slate",
+        "description": "Copy some notes of one slate, with the lines between them, onto another slate the person may edit.\n\nCopy notes of one slate, with the lines between them, onto another slate you may edit, in free space beside what is there. You need the rights to copy the slate they are on (slates.copy). They keep their looks, drawings, groups and depth; comments, votes and answers stay behind, and a card of a board arrives as a plain note.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "shareId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate the notes are on."
+            },
+            "noteIds": {
+              "type": "array",
+              "description": "The ids of the notes (slates.get lists them).",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "minItems": 1,
+              "maxItems": 500
+            },
+            "to": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "The slate they go to."
+            },
+            "confirm": {
+              "type": "string",
+              "pattern": "^cf_[A-Za-z0-9]{24}$",
+              "description": "The confirmation id from a confirmation_required result, once the person agreed."
+            },
+            "idempotencyKey": {
+              "type": "string",
+              "pattern": "^[!-~]{1,128}$",
+              "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+            }
+          },
+          "required": [
+            "shareId",
+            "noteIds",
+            "to"
+          ],
+          "additionalProperties": false
+        },
+        "annotations": {
+          "title": "Copy notes to another slate",
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "name": "slates.undo",
       "id": "slates.undo",
       "title": "Undo",

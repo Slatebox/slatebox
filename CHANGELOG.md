@@ -20,6 +20,10 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
+### Added
+
+- Copy notes from one slate and paste them into another.
+
 ### Changed
 
 - **Questions people send from their phones are no longer part of a signed-off version.** The results stay, as counts, and so does everything

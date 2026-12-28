@@ -650,6 +650,8 @@ export function moreRows(nodes, { copiedStyle = null, template = false, phone = 
   }
   rows.push({ key: 'locked', label: 'Locked', value: style.locked.mixed ? 'Mixed' : style.locked.value ? 'On' : 'Off', toggle: true })
   rows.push({ key: 'order', label: 'Order', value: 'Front, back', divider: true })
+  // A phone has no Ctrl+C: the notes go on the clipboard here, and Paste takes them from it on any slate (clipboard/).
+  if (phone) rows.push({ key: 'copy-notes', label: one ? 'Copy' : `Copy ${list.length} notes`, value: 'To any slate' }, { key: 'paste-notes', label: 'Paste' })
   rows.push({ key: 'duplicate', label: 'Duplicate' })
   if (one) rows.push({ key: 'copy-style', label: 'Copy style' })
   if (copiedStyle) rows.push({ key: 'paste-style', label: one ? 'Paste style' : `Paste style on ${list.length} notes` })

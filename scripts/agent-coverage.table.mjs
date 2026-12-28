@@ -48,7 +48,7 @@ export const ALWAYS_FOR_AGENTS = /^(?:solids|designs|pictures|make)\.|^slates\.a
 export const CAPABILITIES = Object.freeze({
   slates: { guide: 'conversation.md', actions: `
       get live view create applyOperations issueInvite revokeInvite updateSettings copy exportMermaid saveToCanva importMermaid importDiagram checkMove undo
-      redo list delete addMedia addPhoto addPicture attest` },
+      redo list delete addMedia addPhoto addPicture attest notesTo takeNotes` },
   designs: { guide: 'designs-for-agents.md', actions: 'starters start check export' },
   solids: { guide: '3d-slates.md', actions: 'check export picture' },
   drawings: { guide: 'designs-for-agents.md', actions: 'create place list update remove recolor' },
@@ -209,6 +209,7 @@ export const NOT_BY_AGENTS = Object.freeze([
   { kind: 'page', actions: 'ltiPicker.choices ltiPicker.respond', why: 'The picker a school\'s LMS opens inside its own page.' },
   // no person has a button for these, or an agent has another
   { kind: 'agents', actions: 'exec.run exec.get', why: 'A script does not start or read scripts. The exec tool, REST and the CLI run them.' },
+  { kind: 'covered', by: 'slates.list', actions: 'slates.notesTo', why: 'The slates a name may mean, for the card in chat. An agent finds them with slates.list.' },
   { kind: 'covered', by: 'presentations.create', actions: 'presentations.createForSlate', why: 'The same presentation, by the route the Zapier and Make apps call.' },
   { kind: 'covered', by: 'comments.add', actions: 'comments.start', why: 'A comment on a new bubble, from "Comment" in "+". An agent comments on a note, one it adds first if need be.' },
   { kind: 'covered', by: 'recipes.undoRun', actions: 'recipes.undoPlan', why: 'What the window before Undo this run says goes back and stays. An agent\'s undoRun shows its person the same first (its peek).' },

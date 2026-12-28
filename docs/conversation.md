@@ -45,6 +45,9 @@ enterprise module; the full list is in [Agent tools on Slatebox Cloud and enterp
 | "Show older versions", "Restore Tuesday's version" | A versions picker, then a confirm card | `list_slate_versions`, `restore_slate_version` |
 | "Share with ana@example.com as an editor", "Make it private" | A share card (making it public asks first, and is your click) | `create_slate_invite`, `revoke_slate_invite` |
 
+With notes selected, "Copy these three to my Launch slate" shows your slates of that name; press one and the notes, with the
+lines between them, are there. (For an agent: `slates.takeNotes` in exec and on the API.)
+
 ## Outside agents
 
 Point any MCP client at hosted MCP (`https://app.slatebox.com/mcp`) or run the `slatebox-mcp` package with

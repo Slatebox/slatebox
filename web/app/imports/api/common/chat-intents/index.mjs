@@ -35,13 +35,14 @@ import { COURSES_ROWS } from './courses.mjs'
 import { EDUCATION_ROWS } from './education.mjs'
 import { CLASSES_ROWS } from './classes.mjs'
 import { TEAM_ROWS } from './team.mjs'
+import { COPY_NOTES_ROWS } from './copy-notes.mjs'
 
 export { cleanRequest, foldName, resolveVendor, vendorNames } from './words.mjs'
 export { agentsOnSlateForReply, notOnSlateReply, resolveSlateAgent, slateAgentsForIntents, slateNoteTexts } from './connect.mjs'
 
 // Every area's rows: the one list of what Ask Slatebox can do by words (scripts/conversational-parity.test.mjs and
 // scripts/conversational-guard.test.mjs read it).
-export const INTENT_ROWS = [...CONNECT_ROWS, ...IMPORT_ROWS, ...EXPORT_ROWS, ...SHARE_PRESENT_ROWS, ...FACILITATION_ROWS, ...COURSE_ROWS, ...COURSES_ROWS, ...EDUCATION_ROWS, ...CLASSES_ROWS, ...TEAM_ROWS]
+export const INTENT_ROWS = [...CONNECT_ROWS, ...IMPORT_ROWS, ...EXPORT_ROWS, ...SHARE_PRESENT_ROWS, ...FACILITATION_ROWS, ...COURSE_ROWS, ...COURSES_ROWS, ...EDUCATION_ROWS, ...CLASSES_ROWS, ...TEAM_ROWS, ...COPY_NOTES_ROWS]
 
 // The rows this file's matcher answers (connect, export). Import, share/present and facilitation rows keep their own
 // matchers, each run earlier in NativeCanvasConversation send(): import-match.mjs matchImportIntent,
@@ -53,10 +54,11 @@ export const INTENT_ROWS = [...CONNECT_ROWS, ...IMPORT_ROWS, ...EXPORT_ROWS, ...
 // classes: "show my classes" (classes.mjs), the Classes card (classes.list), which opens the Classes page
 // team: "add everyone here to my team", "make a project for this" (team.mjs), the worked-together card (team.fromSlate), first:
 // its words are anchored and never name a vendor
+// notes: "copy these three to my Launch slate" (copy-notes.mjs), the notes selected onto another slate (slates.takeNotes)
 // pictures: "find a picture of a lighthouse" (pictures.mjs), the picture card (pictures.search, slates.addPicture)
 // photos: "add my photos", "let guests add photos" (photos.mjs), the photos card (slates.addPhoto, photoLinks.*)
 // design: the changes to a page of a design (design.mjs), read only where the page hands its reading in
-export const ROUTED_ROWS = [...TEAM_ROWS, ...CONNECT_ROWS, ...EXPORT_ROWS, ...COURSE_ROWS, ...COURSES_ROWS, ...EDUCATION_ROWS, ...CLASSES_ROWS]
+export const ROUTED_ROWS = [...TEAM_ROWS, ...COPY_NOTES_ROWS, ...CONNECT_ROWS, ...EXPORT_ROWS, ...COURSE_ROWS, ...COURSES_ROWS, ...EDUCATION_ROWS, ...CLASSES_ROWS]
 
 /** The studio's rows (studio-rows.mjs hands them in), or the pictures' alone (picture-rows.mjs), each once: a page's changes are read before
  *  export, pictures and photos last. */

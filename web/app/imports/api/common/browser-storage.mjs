@@ -54,6 +54,8 @@ export const BROWSER_STORAGE = Object.freeze([
   e('slatebox-agent-sign-in', 'local', 'person', true, ['sign-out', 'session-end']),
   // what somebody typed in Ask Slatebox before going to sign in, back in the box once (api/client/ask-draft.mjs): half an hour
   e('slatebox:ask-draft', 'local', 'device', true, ['sign-out', 'expiry', 'taken']),
+  // the fingerprint of the notes copied last at this browser (components/clipboard): it says a paste is this browser's own copy, no words
+  e('slatebox:copied-notes', 'local', 'device', false, ['sign-out']),
   // where the canvas looked at a kept preview, for the reload a Keep makes (api/client/kept-view.mjs): a box, no words
   e('slatebox:kept-view', 'session', 'slate', false, ['taken', 'expiry', 'tab']),
   // a guest's session, until their slates have come over to the account that took over (api/common/guest-owed.mjs)

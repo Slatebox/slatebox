@@ -8,6 +8,7 @@ import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome'
 import DrawIcon from '@mui/icons-material/Draw'
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined'
 import ImageOutlinedIcon from '@mui/icons-material/ImageOutlined'
+import ContentPasteIcon from '@mui/icons-material/ContentPaste'
 import ShapeMaker from '../shapes/ShapeMaker'
 import { noteBase, plainNoteIsSticky } from '../node/addNote'
 import defaultShapes from '../node/defaultShapes'
@@ -19,6 +20,7 @@ import { lazyInside as lazy } from '../../common/guarded'
 import { designHere } from '../../../api/common/photos/flag.mjs'
 import { iconPaint, newIconLook, shapedLook } from '../../../api/common/note-style.mjs'
 import { askForPhotos } from '../photos/photoBus'
+import { askNotesClipboard, notesWereCopied } from '../clipboard/clipboardBus'
 
 // The sheet's Boards and starters row: its own chunk, fetched when the sheet opens.
 const BoardsRow = lazy(() => loadBoardsRows().then((m) => ({ default: m.BoardsRow })))
@@ -75,6 +77,8 @@ export default function AddTools({ slate, onAdded, commentOnly = false, canComme
       ...(designHere() ? [{ key: 'page', name: 'Page', icon: <DescriptionOutlinedIcon />, run: () => import('../../common/addPage.mjs').then((m) => m.default(slate)).catch((err) => console.error('That page could not be added', err)) }] : []),
       // Photos from the phone's library or its camera (the photo layer opens the phone's own picker).
       ...(designHere() ? [{ key: 'photos', name: 'Photos', icon: <ImageOutlinedIcon />, run: askForPhotos }] : []),
+      // Notes copied on another slate (or this one), once some were: a slate with nothing on it has no note's menu to paste from.
+      ...(open && notesWereCopied() ? [{ key: 'paste', name: 'Paste', icon: <ContentPasteIcon />, run: () => askNotesClipboard('paste') }] : []),
       ...(simple ? [] : [{ key: 'line', name: 'Line', icon: <HorizontalRuleIcon />, shape: shape('line') }]),
       // The Pen: draw freehand with a finger or a stylus (its bar opens at the foot of the canvas).
       ...(onDraw ? [{ key: 'draw', name: 'Draw', icon: <DrawIcon />, draw: true }] : []),

@@ -45,7 +45,7 @@ const READS_THE_SLATE = ['drawings.create']
 // Everything else that names a slate and takes an agent. None of it is part of the design studio, and each has rules and tests
 // of its own (slates.applyOperations: scripts/agent-suggestions.test.mjs). A new method that writes a design, a drawing, a
 // picture or a photo belongs in LANDS or BESIDE, never here.
-const OTHERS = `slates.applyOperations slates.issueInvite slates.revokeInvite links.share invites.protect invites.email slates.updateSettings slates.copy
+const OTHERS = `slates.applyOperations slates.issueInvite slates.revokeInvite links.share invites.protect invites.email slates.updateSettings slates.copy slates.takeNotes
   slates.importMermaid security.set security.draw slates.importDiagram classroom.post presence.plan presence.step slates.undo slates.redo versions.restore
   presentations.create presentations.createForSlate presentations.setStyle presentations.setSound presentations.setLift presentations.coach.keep presentations.notes.set presentations.live.start
   presentations.live.move presentations.live.end slates.delete trash.restore trash.purge comments.add comments.resolve comments.remove agentTasks.create

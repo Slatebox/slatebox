@@ -43,6 +43,7 @@ export const HELD_TOOLS = Object.freeze([
   'lift_presentation_steps', // presentations.setLift, since 2026-12-22 (only where 3D is on)
   'get_presentation_sound', // presentations.getSound, since 2026-12-23 (only where presentation sound is on)
   'set_presentation_sound', // presentations.setSound, the same
+  'copy_notes', // slates.takeNotes, since 2026-12-28
 ])
 // The methods whose listed tool keeps an old sentence for the same wait (HELD_WORDS, web/app/server/actions/agent-surface.mjs).
 export const HELD_SENTENCES = Object.freeze([

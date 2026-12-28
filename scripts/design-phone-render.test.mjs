@@ -32,7 +32,7 @@ const words = { id: 'names', text: 'Wren', pageId: 'p', xPos: 0, yPos: 0, width:
 /** The bar over a note with these options, on a phone; press(label) presses one of its buttons, sheet() is the open sheet. */
 async function bar(options, sent = [], props = { mode: 'phone', simple: true }) {
   const host = document.body.appendChild(document.createElement('div')), root = createRoot(host), node = { id: options.id, options, canEditTextInline: () => true }
-  const Held = () => { const [sheet, setSheet] = React.useState(null); return React.createElement(NoteBar, { slate: { options: { id: 's' }, v2: {} }, nodes: [node], ...props, send: (p) => sent.push(p), onAsk() {}, canAsk: false, layer: null, barRef: { current: null }, noteRect: null, phoneSheet: sheet, setPhoneSheet: setSheet }) }
+  const Held = () => { const [sheet, setSheet] = React.useState(null); return React.createElement(NoteBar, { slate: { options: { id: 's' }, v2: {} }, nodes: [node], ...props, send: (p) => sent.push(p), onAsk() {}, canAsk: Boolean(props.asks), layer: null, barRef: { current: null }, noteRect: null, phoneSheet: sheet, setPhoneSheet: setSheet }) }
   await act(async () => root.render(React.createElement(Held)))
   const press = (el) => act(async () => el.dispatchEvent(new win.MouseEvent('click', { bubbles: true })))
   return { host, sent, press: (label) => press(host.querySelector(`[aria-label="${label}"]`)), tap: press, sheet: () => document.querySelector('.sb-sheet'), done: async () => { await act(async () => root.unmount()); host.remove() } }
@@ -158,3 +158,32 @@ for (const [where, props] of [['a phone', { mode: 'phone', simple: true }], ['a 
     win.removeEventListener(PHOTOS_EVENT, heard)
   })
 }
+
+// ---- Copy, to paste on any slate (components/clipboard) -----------------------------------------------------------------------------
+test('a phone copies from the bar of a note, and from Style where the bar holds seven buttons already; a comment stays', async () => {
+  const { CLIPBOARD_EVENT } = await import('../web/app/imports/ui/components/clipboard/clipboardBus.js')
+  const asked = [], heard = (event) => asked.push(event.detail.what), phone = { mode: 'phone', simple: true, asks: true, onConnect() {} }
+  win.addEventListener(CLIPBOARD_EVENT, heard)
+  const names = (on) => [...on.host.querySelectorAll('.sb-phone-btn')].map((el) => el.textContent)
+  const note = await bar({ ...words, pageId: undefined }, [], phone)
+  assert.deepEqual(names(note), ['Text', 'Color', 'Style', 'Ask', 'Connect', 'Copy', 'Delete'])
+  await note.press('Copy this note')
+  assert.deepEqual(asked, ['copy'])
+  await note.press('Style')
+  assert.equal([...note.sheet().querySelectorAll('button')].some((el) => /^Copy/.test(el.textContent)), false, 'once is enough')
+  await note.done()
+  const photo = await bar({ ...words, pageId: undefined, image: PHOTO }, [], phone)
+  assert.deepEqual(names(photo), ['Text', 'Color', 'Style', 'Replace', 'Ask', 'Connect', 'Delete'])
+  await photo.press('Style')
+  await photo.tap([...photo.sheet().querySelectorAll('button')].find((el) => el.textContent === 'Copy this note'))
+  assert.deepEqual(asked, ['copy', 'copy'])
+  assert.equal(photo.sheet(), null)
+  await photo.done()
+  const locked = await bar({ ...words, pageId: undefined, isLocked: true }, [], phone)
+  assert.ok(names(locked).includes('Copy'), 'copying changes nothing here')
+  await locked.done()
+  const remark = await bar({ ...words, pageId: undefined, isComment: true }, [], phone)
+  assert.equal(names(remark).includes('Copy'), false)
+  await remark.done()
+  win.removeEventListener(CLIPBOARD_EVENT, heard)
+})

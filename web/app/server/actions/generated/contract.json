@@ -11876,6 +11876,120 @@
       }
     },
     {
+      "id": "slates.takeNotes",
+      "title": "Copy notes to another slate",
+      "description": "Copy notes of one slate, with the lines between them, onto another slate you may edit, in free space beside what is there. You need the rights to copy the slate they are on (slates.copy). They keep their looks, drawings, groups and depth; comments, votes and answers stay behind, and a card of a board arrives as a plain note.",
+      "action": "slates.takeNotes",
+      "toolset": "slates",
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false,
+      "openWorld": false,
+      "confirm": false,
+      "principals": [
+        "person",
+        "guest",
+        "agent"
+      ],
+      "modes": [
+        "save"
+      ],
+      "idempotency": "optional",
+      "scope": "slates:write",
+      "http": {
+        "method": "POST",
+        "path": "/api/v1/slates/{shareId}/notes/copy",
+        "pathParams": [
+          "shareId"
+        ],
+        "queryParams": [],
+        "bodyParams": [
+          "noteIds",
+          "to"
+        ],
+        "idempotencyKey": "optional"
+      },
+      "input": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate the notes are on."
+          },
+          "noteIds": {
+            "type": "array",
+            "description": "The ids of the notes (slates.get lists them).",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "minItems": 1,
+            "maxItems": 500
+          },
+          "to": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate they go to."
+          }
+        },
+        "required": [
+          "shareId",
+          "noteIds",
+          "to"
+        ],
+        "additionalProperties": false
+      },
+      "output": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "description": "The slate they are on now."
+          },
+          "name": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "How many notes were copied."
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "said": {
+            "type": "string",
+            "description": "What could not come along, in one sentence; empty when everything did."
+          },
+          "outcome": {
+            "type": "string",
+            "description": "For an agent: saved, or suggested (its person keeps it on the slate)."
+          }
+        },
+        "required": [
+          "shareId",
+          "count"
+        ]
+      },
+      "tool": {
+        "name": "copy_notes",
+        "title": "Copy notes to another slate",
+        "description": "Copy some notes of one slate, with the lines between them, onto another slate the person may edit.",
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      }
+    },
+    {
       "id": "slates.exportMermaid",
       "title": "To Mermaid",
       "description": "Write a slate you can open as Mermaid text: notes and lines as a flowchart (direction from the layout; shapes, labels, arrow ends and dashed, thick or hidden lines kept; a note drawn behind notes it holds becomes a subgraph of them; a workshop's lanes become subgraphs of cards), a mind map as a mindmap, a launch plan as a Gantt chart (format gantt, start is its first day), or any slate as a classDiagram (format class: each note a class, its first line the name and the rest members; a frame a namespace), stateDiagram-v2 (format state: frames as composite states, small dark circles as start and end) or erDiagram (format er: each note an entity, its rows fields). A line's words carry a class relation's kind (\"extends\", \"implements\", \"part of\", \"belongs to\") and cardinality (\"[1 → many]\", ER \"[exactly one → zero or more]\"), as import_mermaid draws them. Returns the text, the same as a Markdown code block, and for a public slate its plain-text address (/slates/<id>.mmd). A public slate reads without a token. What Mermaid cannot say is named in warnings: dashed lines are written as Mermaid's one broken style (dotted), a line with an arrow only at its start is written from its other end, and a line with an end on the open canvas is left out.",
