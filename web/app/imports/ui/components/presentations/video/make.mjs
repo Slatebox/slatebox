@@ -30,6 +30,7 @@ const OPENS = 45000
  * film: { deck, slateJSON, name, told (what is said of each step, or null), timetable (its own, or null), score, say (room.mjs), shorter, loop (plan.mjs) }
  * shape: 'wide' | 'tall' | 'square'
  * → { canvas, plan, shape, flat, seconds, show(second): paints that moment, ready(second): the same once all it needs is there, close() }
+ *   from: which of the presentation's steps each of the film's is of
  *   flat: true where the presentation has steps in 3D and this browser shows them flat; small, out: the presentation's steps whose words are too
  *   small to read there, and those in 3D with notes whose words don't fit into the picture
  */
@@ -78,7 +79,7 @@ export async function openFilm({ deck: written, slateJSON, name = '', told: spok
       return painter.canvas
     }
     return {
-      canvas: painter.canvas, plan, shape, flat: lifted.length > 0 && !up, small: lay.small, out: up && narrow ? [...new Set(lifted.filter((k) => mounted.timed.out(k).length).map((k) => lay.from[k]))] : [], speaks: steps.some((_, k) => lines[k].written) || Boolean(timetable?.captions?.length),
+      canvas: painter.canvas, plan, shape, flat: lifted.length > 0 && !up, small: lay.small, from: lay.from, out: up && narrow ? [...new Set(lifted.filter((k) => mounted.timed.out(k).length).map((k) => lay.from[k]))] : [], speaks: steps.some((_, k) => lines[k].written) || Boolean(timetable?.captions?.length),
       /** Where each step stands still enough to be looked at, in seconds. */
       stops: film.steps.map(({ to }, k) => Math.min(k ? to + 0.5 : 0, (film.steps[k + 1]?.from ?? plan.closes) - 0.05)),
       /** (one with a timetable of its own ends with it; any other lets the last chord ring, over the closing picture or the last step) */

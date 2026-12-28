@@ -71,3 +71,9 @@ for one goes along. The dialog says so before anything is made, plays it in the 
 The dialog asks the browser itself. A browser that can't write H.264 is told so. One that writes no AAC (Firefox, and browsers on
 Linux) makes the picture without sound, and says so. Steps in 3D need a graphics card, as in Present; without one they are flat,
 and the dialog says so. A presentation that goes through more than one slate can't be a video yet. Five minutes is the most.
+
+## Words on what the step shows
+
+In a tall or a square picture a step's words often stand on its things. Where a side of one runs through them (`busyBehind` in
+`sceneFrame.mjs`), they get a soft ground of the slate's own color under the letters, in the editor's shapes and in the video alike.
+Words too small for a phone are named in the dialog, each step to press, and in the scene editor on the step itself.

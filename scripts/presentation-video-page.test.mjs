@@ -118,7 +118,7 @@ test('the look finds black pictures and silence where they are', { skip, timeout
 })
 
 test('the dialog shows every step in the shape that was chosen, what apps cover, the name and size of the file, and which music it gets', { skip, timeout: 180000 }, async (t) => {
-  const tab = await site.page(), can = await tab.evaluate(() => window.can(1080, 1920)), row = rowOf({ timetable: false })
+  const tab = await site.page(), can = await tab.evaluate(() => window.can(1080, 1920)), made = rowOf({ timetable: false }), row = { ...made, slateJSON: made.slateJSON.replace(/"fontSize":\d+/g, '"fontSize":5') }
   if (!can.codec) { await tab.close(); t.skip('this browser writes no H.264: run it where Google Chrome is'); return }
   await tab.evaluate(() => { window.sound = { on: true, music: 'bank', piece: 'sunrise' } })
   await dialog(tab, 'tall', row)
@@ -132,6 +132,12 @@ test('the dialog shows every step in the shape that was chosen, what apps cover,
   assert.equal(await tab.locator('[data-video-covered]').count(), 0)
   await tab.click('[data-video-zones]')
   assert.equal(await tab.locator('[data-video-covered] > *').count(), 3)
+  // (steps with something to know about them are there to press: the preview goes to that one)
+  const looks = tab.locator('[data-video-small] [data-video-look]')
+  assert.match(await tab.textContent('[data-video-small]'), /too small for a phone/)
+  const name = await looks.last().textContent()
+  await looks.last().click()
+  assert.match(await tab.locator('[data-video-steps] [aria-pressed=true]').getAttribute('aria-label'), new RegExp(`: ${name}$`))
   assert.match(await tab.textContent('[data-video-name]'), /tall.*\.mp4$/)
   assert.match(await tab.textContent('[data-video-size]'), /MP4, up to \d+ MB/)
   if (can.sound) {

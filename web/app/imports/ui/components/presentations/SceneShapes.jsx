@@ -18,16 +18,17 @@ export function useShape(load = () => import('./ShapedStage')) {
   }
   return { shape, shaped, failed, covered, cover, choose }
 }
-/** What a video does to a step in this shape, in one line: one that would be too small to read there becomes a few. */
-export function sayShaped(from, index, shape) {
+/** What a video does to a step in this shape, in one line: one that would be too small to read there becomes a few. small: the steps where that did not help. */
+export function sayShaped(from, index, shape, small = []) {
   const pictures = from.filter((k) => k === index).length
   if (!pictures) return `A ${shape} video leaves this step out: it is too much to read there.`
+  if (small.includes(index)) return 'Its words are too small for a phone. Show less in this step.'
   return pictures > 1 ? `In a ${shape} video this step is ${pictures} pictures. This is the first.` : ''
 }
 
 export default function SceneShapes({ seen: { shape, shaped, failed, covered, cover, choose }, box, deck, slate, index }) {
-  const from = useMemo(() => (shaped && deck && slate ? shaped.lay(deck, slate).from : null), [shaped, deck, slate])
-  const said = failed ? NOT_LOADED : from ? sayShaped(from, index, shape) : ''
+  const laid = useMemo(() => (shaped && deck && slate ? shaped.lay(deck, slate) : null), [shaped, deck, slate])
+  const said = failed ? NOT_LOADED : laid ? sayShaped(laid.from, index, shape, laid.small) : ''
   return (
     <div className="sb-scene-shapes" style={box}>
       <div role="group" aria-label="Shape of the picture">

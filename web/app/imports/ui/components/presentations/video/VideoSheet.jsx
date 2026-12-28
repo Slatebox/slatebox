@@ -19,7 +19,7 @@ import Typography from '@mui/material/Typography'
 import CloseIcon from '@mui/icons-material/Close'
 import PauseIcon from '@mui/icons-material/Pause'
 import PlayArrowIcon from '@mui/icons-material/PlayArrow'
-import { stepNames } from '../presentationSteps.mjs'
+import { stepName } from '../presentationSteps.mjs'
 import { COVERED, FPS, SHAPES, sizeOf } from './plan.mjs'
 import { openFilm, soundOf, Stopped, whatItMakes } from './make.mjs'
 import { TO_TAKE } from './source.mjs'
@@ -38,8 +38,20 @@ const SAYS = [['panel top', 'On a panel, at the top'], ['panel foot', 'On a pane
 const ENDS = [['', 'On the last step', ''], ['again', 'Where it begins', 'So that it can play round and round.']]
 /** (a film that is longer than its steps ask for says why) */
 const whyLong = (asked, film) => (asked > 0 && film > asked * 1.1 + 0.5 ? `Your steps add up to ${clock(asked)}. The words need longer to be read.` : '')
-const noRoom = (steps, shape) => `Some notes don’t fit into a ${shape} picture: ${stepNames(steps).replace(/^[TS]/, (letter) => letter.toLowerCase())}. To see it and move the scene, open Angle & light and choose ${SHAPES[shape].name} over the picture.`
-const tooSmall = (count) => `The words of ${count === 1 ? 'one step are' : `${count} steps are`} too small to read on a phone. Make steps that show less at a time.`
+const noRoom = (count, shape) => `${count === 1 ? 'This step has' : `These ${count} steps have`} notes that don’t fit into a ${shape} picture. To move the scene, open Angle & light and choose ${SHAPES[shape].name} over the picture.`
+const tooSmall = (count) => `${count === 1 ? 'This step has' : `These ${count} steps have`} words too small for a phone. They read better when a step shows less, or its words are larger.`
+
+/** Something to know about some steps, with those steps to press: the preview goes there. */
+function About({ steps, say, onLook, ...rest }) {
+  return (
+    <Alert severity="info" {...rest}>
+      {say}
+      <Box role="group" aria-label="See these steps" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.75, ml: -1 }}>
+        {steps.map((k) => <Button key={k} size="small" color="inherit" onClick={() => onLook(k)} data-video-look={k} sx={{ px: 1, minWidth: 0, minHeight: { xs: 40, sm: 30 }, textDecoration: 'underline', textUnderlineOffset: 3 }}>{stepName(k)}</Button>)}
+      </Box>
+    </Alert>
+  )
+}
 
 function Pick({ label, value, options, onChange, disabled = false, help = '', ...rest }) {
   return (
@@ -123,7 +135,7 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
         mine.canvas.setAttribute('role', 'img'); mine.canvas.setAttribute('aria-label', 'Preview of the video')
         Object.assign(mine.canvas.style, { display: 'block', maxWidth: '100%', maxHeight: 'inherit', borderRadius: '6px' })
         stage.current?.replaceChildren(mine.canvas)
-        setReady({ seconds: mine.seconds, flat: mine.flat, steps, small: mine.small.length, out: mine.out, why: whyLong(mine.plan.asked, mine.plan.closes) })
+        setReady({ seconds: mine.seconds, flat: mine.flat, steps, small: mine.small, out: mine.out, from: mine.from, why: whyLong(mine.plan.asked, mine.plan.closes) })
         setSpeaks(mine.speaks)
       } catch (error) { if (!(error instanceof Stopped) && !gone.signal.aborted) { console.error(error); setProblem(error.said ?? COULD_NOT) } }
     })()
@@ -170,6 +182,9 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
     void film.current?.ready(t).catch((error) => console.error(error))
   }
 
+  /** The preview at one of the presentation's steps, where the film comes to it first. */
+  const lookAt = (k) => { const step = ready.steps[ready.from.indexOf(k)]; if (step) { look(step.second); stage.current?.scrollIntoView({ block: 'nearest' }) } }
+
   function go() {
     pause()
     kept.current = true
@@ -215,7 +230,7 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
                 {ready?.steps.length > 1 && (
                   <Box role="group" aria-label="Steps" data-video-steps="" sx={{ display: 'flex', gap: 0.75, overflowX: 'auto', minHeight: SMALL + 8, p: 0.5, mt: -1 }}>
                     {ready.steps.map(({ second: to, url }, k) => (
-                      <Box key={to} component="button" type="button" aria-label={`Step ${k + 1}`} aria-pressed={k === here} onClick={() => look(to)}
+                      <Box key={to} component="button" type="button" aria-label={`Picture ${k + 1}: ${stepName(ready.from[k])}`} aria-pressed={k === here} onClick={() => look(to)}
                         sx={{ p: 0, border: 0, flex: 'none', height: SMALL, borderRadius: '5px', overflow: 'hidden', cursor: 'pointer', bgcolor: 'transparent', outline: '2px solid', outlineColor: k === here ? 'secondary.main' : 'transparent', '&:focus-visible': { outlineColor: 'text.primary' } }}>
                         <Box component="img" src={url} alt="" sx={{ display: 'block', height: '100%' }} />
                       </Box>
@@ -241,8 +256,8 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
               </Box>
             </Box>
             {ready?.flat && <Alert severity="info">{FLAT}</Alert>}
-            {ready?.small > 0 && shape !== 'wide' && <Alert severity="info" data-video-small="">{tooSmall(ready.small)}</Alert>}
-            {ready?.out.length > 0 && <Alert severity="info" data-video-out="">{noRoom(ready.out, shape)}</Alert>}
+            {ready?.small.length > 0 && shape !== 'wide' && <About steps={ready.small} say={tooSmall(ready.small.length)} onLook={lookAt} data-video-small="" />}
+            {ready?.out.length > 0 && <About steps={ready.out} say={noRoom(ready.out.length, shape)} onLook={lookAt} data-video-out="" />}
           </>
         )}
       </DialogContent>
