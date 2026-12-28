@@ -22,7 +22,9 @@ export const DOCK_ORDER = Object.freeze({
 // (viewerCopy, viewer-to-signup 2026-12-13: a guest's Make this slate your own, last: it waits for any other.)
 // (joinerKeep, shared-link sign-up 2026-12-13: the joiner's keep card, right after the save card: they took part here.)
 // (ownSlate, activation P5 2026-12-14: Make your own slate on an untouched ready-made board, last: it waits for any other.)
-export const GROWTH_CARDS = Object.freeze(['guestSave', 'joinerKeep', 'together', 'teammate', 'viewerCopy', 'ownSlate'])
+// (foundUs, 2026-12-28: a new account's one question stood on top of Bring a teammate; before it, so the question, once up,
+// is never pushed away by the next card while they answer.)
+export const GROWTH_CARDS = Object.freeze(['guestSave', 'joinerKeep', 'together', 'foundUs', 'teammate', 'viewerCopy', 'ownSlate'])
 
 /** The dock items that show: every item, but only the first growth card of GROWTH_CARDS that is up. */
 export function visibleCards({ cards = [] } = {}) {

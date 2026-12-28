@@ -18,6 +18,7 @@ import {
   foundUsCardDue, foundUsGuess, foundUsHeldOn, foundUsOrder,
 } from '../../api/common/found-us.mjs'
 import { useLocation } from '../router'
+import useQuestionTurn from '../common/useQuestionTurn'
 import SignupTips from './SignupTips'
 import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 
@@ -33,7 +34,7 @@ const NEXT = { agent: 'agent', other: 'other' }
  * "How did you hear about Slatebox?" (imports/api/common/found-us.mjs): once, right after someone makes an account, a
  * small card with one-tap choices, in the guest's save card's place (the person just saved). It is the post-sign-up
  * screen: "Your account is ready." over the question, as soon as the account dialog closes (or the page is back from
- * Google, GitHub or Microsoft), never waiting for the cookie notice; on a phone it sits just above that notice. Any choice is saved as it
+ * Google, GitHub or Microsoft; on a slate, once they have made something there and paused, foundUsWaits), never waiting for the cookie notice; on a phone it sits just above that notice. Any choice is saved as it
  * is tapped; "An agent" then asks which one and "Other" offers a short line, both optional. Skip and × put it away for
  * good. It never blocks anything: errors are swallowed and the card simply goes. On a phone it sits along the bottom.
  */
@@ -49,6 +50,8 @@ function ReferralSurvey() {
   const dialogOpen = Boolean(useAtomValue(registrationDetails)?.registrationOpen)
   // not on the start page a new account lands on: one thing at a time there (found-us.mjs foundUsHeldOn)
   const { pathname } = useLocation()
+  // on a slate: once they have made something there, and no other card is up
+  const turn = useQuestionTurn(pathname)
   // 'ask' (the choices), 'agent' (which one), 'other' (the short line), 'thanks', or null (not showing)
   const [phase, setPhase] = useState(null)
   const [choice, setChoice] = useState(null)
@@ -56,7 +59,7 @@ function ReferralSurvey() {
   const asked = useRef(false)
   const due = !asked.current && foundUsCardDue({
     member: user?.member, student: user?.student, ask: user?.ask, cloud: Meteor.settings.public?.growth?.on === true, privacy: privacySignal(), dialogOpen,
-  }) && !foundUsHeldOn(pathname)
+  }) && !foundUsHeldOn(pathname) && turn
 
   useEffect(() => {
     if (!due) return undefined
@@ -152,7 +155,7 @@ function ReferralSurvey() {
     return <Box sx={{ position: 'fixed', left: 12, right: 12, bottom: FOUND_US_ABOVE_COOKIE, zIndex: 1250 }}>{card}</Box>
   }
   // On a canvas, in the corner dock where the guest's save card was (CanvasCornerDock.jsx); elsewhere, its own place.
-  return <CornerDockItem order={DOCK_ORDER.guestSave} fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
+  return <CornerDockItem order={DOCK_ORDER.guestSave} growth="foundUs" fallback={{ position: 'fixed', left: 16, bottom: 'calc(var(--sb-canvas-bottom, 0px) + 72px)', zIndex: 1250 }}>
     {card}
   </CornerDockItem>
 }

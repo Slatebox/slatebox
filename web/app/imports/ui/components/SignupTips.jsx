@@ -11,6 +11,8 @@ import { privacySignal } from '../../api/common/privacy-signal.mjs'
 import { FOUND_US_ABOVE_COOKIE, foundUsCardDue } from '../../api/common/found-us.mjs'
 import { CornerDockItem, DOCK_ORDER } from './CanvasCornerDock'
 import { registrationDetails } from '../jotai/atoms'
+import { useLocation } from '../router'
+import useQuestionTurn from '../common/useQuestionTurn'
 
 // Share the post-signup slot with the optional referral survey. Registration and
 // the canvas never wait for email preferences. Each account owns its own UI state.
@@ -20,10 +22,12 @@ export default function SignupTips({ children }) {
     return u && { id: u._id, member: u.isAnonymous === false, student: !!u.classroom?.student, ask: u.foundUsAsk }
   }, [])
   const dialogOpen = Boolean(useAtomValue(registrationDetails)?.registrationOpen)
-  const due = Meteor.settings.public.personalizedTips && foundUsCardDue({
+  // on a slate it waits, as the question does, until they have made something there
+  const turn = useQuestionTurn(useLocation().pathname)
+  const due = Meteor.settings.public.personalizedTips && turn && foundUsCardDue({
     ...user, cloud: Meteor.settings.public.growth?.on === true, privacy: privacySignal(), dialogOpen,
   })
-  const returning = Meteor.settings.public.personalizedTips && user?.member && !user.student &&
+  const returning = Meteor.settings.public.personalizedTips && turn && user?.member && !user.student &&
     Meteor.settings.public.growth?.on === true && !privacySignal() && !dialogOpen && !due
   return <Invitation key={user?.id} id={user?.id} welcome={!!due} due={!!(due || returning)}>{children}</Invitation>
 }
@@ -145,5 +149,5 @@ function Invitation({ id, due, welcome, children }) {
   </Paper>
   const position = { position:'fixed', zIndex:1250, left:12, bottom:FOUND_US_ABOVE_COOKIE }
   if (window.matchMedia?.('(max-width: 600px)').matches) return <Box sx={position}>{card}</Box>
-  return <CornerDockItem order={DOCK_ORDER.guestSave} fallback={position}>{card}</CornerDockItem>
+  return <CornerDockItem order={DOCK_ORDER.guestSave} growth="foundUs" fallback={position}>{card}</CornerDockItem>
 }

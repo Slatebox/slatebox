@@ -244,7 +244,8 @@ test('the guest save card and its pill never ask for more than the dock gives th
 test('at most one growth card shows, on a phone and on a wide screen (guest save, then together, then teammate, then the viewer card)', async () => {
   const { GROWTH_CARDS, visibleCards } = await import('../web/app/imports/api/common/corner-dock.mjs')
   // Restated (activation P5, 2026-12-14): Make your own slate last of all, so it waits for any other card on a phone.
-  assert.deepEqual(GROWTH_CARDS, ['guestSave', 'joinerKeep', 'together', 'teammate', 'viewerCopy', 'ownSlate'])
+  // Restated (2026-12-28): a new account's question is one of them, before Bring a teammate (they stood on each other on TEST).
+  assert.deepEqual(GROWTH_CARDS, ['guestSave', 'joinerKeep', 'together', 'foundUs', 'teammate', 'viewerCopy', 'ownSlate'])
   assert.deepEqual(visibleCards({ phone: true, cards: ['ownSlate', 'guestSave'] }), ['guestSave'], 'the save card first on a phone')
   assert.deepEqual(visibleCards({ phone: true, cards: ['ownSlate'] }), ['ownSlate'])
   assert.deepEqual(visibleCards({ phone: true, cards: ['viewerCopy', 'together'] }), ['together'], 'the viewer card waits on a phone')

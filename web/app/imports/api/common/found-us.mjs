@@ -117,7 +117,7 @@ export function foundUsStepKind(step, kind) {
 /**
  * Whether the card shows now: a member (not a guest, not a student) whose account is marked 'due', on Slatebox Cloud,
  * in a browser that has not asked not to be tracked, with the account dialog closed (it shows after the dialog, never
- * over it). It is the post-sign-up moment itself, so it never waits for anything else: an unanswered cookie notice
+ * over it). It never waits for the cookie notice (on a slate it waits for their own work, foundUsWaits): an unanswered one
  * stays where it is and the card sits above it (FOUND_US_ABOVE_COOKIE). Launch day 2026-12-09: waiting for the notice
  * meant 3 of 4 new accounts never saw the question, and 0 answers ever.
  */
@@ -135,6 +135,21 @@ const FOUND_US_HELD = [/^\/new(\/|$)/, /^\/start$/, /^\/canvas\/new$/, /^\/signu
 export function foundUsHeldOn(pathname = '') {
   return FOUND_US_HELD.some((re) => re.test(String(pathname || '')))
 }
+
+/**
+ * On a slate the question waits until the person has made something on it, and has paused (2026-12-28): it came a second
+ * after a new account's first slate, over an empty or untouched board, and on a phone it covered most of it. Of 38
+ * accounts with a slate, 14 had not changed a thing on theirs. It never comes beside another of the canvas's cards either
+ * (corner-dock.mjs GROWTH_CARDS). Everywhere else (the library, My slates) it shows as before.
+ * madeOn: the slate they made something on (ui/common/useQuestionTurn.js); cards: the growth cards up now.
+ */
+export const FOUND_US_PAUSE_MS = 15 * 1000
+export function foundUsWaits({ pathname = '', madeOn = null, cards = [] } = {}) {
+  const shareId = foundUsSlate(pathname)
+  return Boolean(shareId) && (madeOn !== shareId || cards.some((card) => card !== 'foundUs'))
+}
+/** The slate the page is on, or null. */
+export const foundUsSlate = (pathname = '') => /^\/canvas\/([^/?#]+)/.exec(String(pathname || ''))?.[1] ?? null
 
 /**
  * How far above the foot of the screen the card sits on a phone: clear of an unanswered cookie notice (main.css sets

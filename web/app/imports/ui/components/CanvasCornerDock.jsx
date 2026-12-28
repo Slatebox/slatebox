@@ -197,7 +197,8 @@ const subscribeGrowth = (listener) => {
   growthListeners.add(listener)
   return () => growthListeners.delete(listener)
 }
-const useGrowthUp = () => useSyncExternalStore(subscribeGrowth, () => growthSnapshot, () => growthSnapshot)
+/** The growth cards up now, shown or waiting. */
+export const useGrowthUp = () => useSyncExternalStore(subscribeGrowth, () => growthSnapshot, () => growthSnapshot)
 
 /**
  * One item in the dock, at its place in the stack (DOCK_ORDER: lower is nearer Undo/Redo). Where
