@@ -526,7 +526,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   const rooms = new Map()
   const insetAt = (index) => {
     const foot = under[index] || 0
-    if (learning || timed || (deck.scenes && isPhoneScreen(size())) || !deck.steps[index]?.credits?.length) return inset
+    if (learning || timed || shape || (deck.scenes && isPhoneScreen(size())) || !deck.steps[index]?.credits?.length) return inset
     const { w, h } = size()
     const key = `${index} ${w} ${h} ${foot}`
     if (!rooms.has(key)) {
@@ -560,7 +560,7 @@ export async function mountLiveDeck({ host, Slatebox, slateJSON, deck, reduced =
   const coversOf = (index) => (covers ? [...covers.all, ...(covers.steps[index] ? [covers.steps[index]] : [])] : bandsOver(size(), { over: over[index], inset: insetAt(index), foot: under[index] }))
   function framedStep(index) {
     const step = stepForScreen(onScreen(played(index)), size(), { boxes: learning ? null : notes.boxes })
-    if (learning || timed || deck.pages || !step) return { step, aside: [] }
+    if (learning || timed || shape || deck.pages || !step) return { step, aside: [] } // (in a video's shape: as the video, which plays by a clock)
     const key = JSON.stringify([size(), insetAt(index), over[index] || 0, under[index] || 0, coversOf(index), step.box]), known = cleared.get(index)
     if (known?.key === key && known.from === played(index)) return known
     const shown = litOn(index), cut = new Set(shown.cut || []), about = [...new Set([...(shown.nodeIds || []), ...(shown.own || [])].map(String))].filter((id) => !cut.has(id))

@@ -38,7 +38,7 @@ const SAYS = [['panel top', 'On a panel, at the top'], ['panel foot', 'On a pane
 const ENDS = [['', 'On the last step', ''], ['again', 'Where it begins', 'So that it can play round and round.']]
 /** (a film that is longer than its steps ask for says why) */
 const whyLong = (asked, film) => (asked > 0 && film > asked * 1.1 + 0.5 ? `Your steps add up to ${clock(asked)}. The words need longer to be read.` : '')
-const NO_ROOM = (steps) => `${stepNames(steps)}: words of some notes do not fit into this shape. See it there under Angle & light, with the shape chosen over the picture, and move it until they do.`
+const noRoom = (steps, shape) => `Some notes don’t fit into a ${shape} picture: ${stepNames(steps).replace(/^[TS]/, (letter) => letter.toLowerCase())}. To see it and move the scene, open Angle & light and choose ${SHAPES[shape].name} over the picture.`
 const tooSmall = (count) => `The words of ${count === 1 ? 'one step are' : `${count} steps are`} too small to read on a phone. Make steps that show less at a time.`
 
 function Pick({ label, value, options, onChange, disabled = false, help = '', ...rest }) {
@@ -242,7 +242,7 @@ export default function VideoSheet({ source, shape: asked = 'wide', nameFor = ()
             </Box>
             {ready?.flat && <Alert severity="info">{FLAT}</Alert>}
             {ready?.small > 0 && shape !== 'wide' && <Alert severity="info" data-video-small="">{tooSmall(ready.small)}</Alert>}
-            {ready?.out.length > 0 && <Alert severity="info" data-video-out="">{NO_ROOM(ready.out)}</Alert>}
+            {ready?.out.length > 0 && <Alert severity="info" data-video-out="">{noRoom(ready.out, shape)}</Alert>}
           </>
         )}
       </DialogContent>

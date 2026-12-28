@@ -33,12 +33,14 @@ lays out itself end above it. A flat step with a tall layout of its own (`phone.
 
 - **Words.** What is said of a step has one place through the whole film: at the top in a tall one, right under what the apps cover, and
   at the foot in a wide or a square one. The person can choose the other place, and large words without a panel. With its words at
-  the top, an upright flat step fills 90 % of the width of a phone and goes on down behind the apps' own words.
+  the top, an upright flat step fills 90 % of the width of a phone and goes on down behind the apps' own words. They fade in and out
+  as a whole, so that a still of any second shows a whole sentence or none.
 - **Length.** Nothing is on for less time than it takes to read, so a film can be longer than its steps ask for. The dialog says so, and
   offers **Shorter**: read more quickly, with quicker moves.
 - **Ends.** On the last step, with the closing picture (2 seconds) or without it. Or **where it begins**: the first step comes once
   more, and the film ends as the camera gets there, so that it can play round and round. The mark is then small, in a corner.
-- In a tall or a square video the dialog says how many steps have words too small to read on a phone.
+- In a tall or a square video the dialog says how many steps have words too small to read on a phone, and names the steps in 3D where
+  words of a note are outside the picture (`missedAt` in `sceneFrame.mjs`: gone, or more than a quarter of them).
 
 ## Steps in 3D, in each shape
 
@@ -47,7 +49,7 @@ Nobody else does it, so the two show the same.
 
 - **A scene somebody set** is one place to stand. The eye stays there and looks at the same middle in every shape. A tall or a square
   picture is the wide one with more above it and below it, drawn in from the sides only until about a third of it is bare ground, and
-  so that no words are cut which are whole in the wide one. What is bare is worked out from the true heights of what stands there. The lens is that much
+  so that no words are lost which are whole in the wide one. What is bare is worked out from the true heights of what stands there. The lens is that much
   higher (up to 4 in the engine, where 1 is the strongest in the editor), so the drawing keeps its look.
 - **A camera of Slatebox's own** fits what the step is about into the shape. While more than a third of the picture is bare ground it
   comes closer, up to 2.2 times. The drawing then grows downward, never up under the words over it, and no label of the step is cut.
@@ -60,7 +62,7 @@ editor's picture over the film's, step by step, and fails when their middles are
 
 ## Music
 
-Only sound that Slatebox's own code computes goes into a file (the four pieces marked `ours` in `api/common/bank-pieces.mjs`, and
+Only sound that Slatebox's own code computes goes into a file (the fourteen pieces marked `ours` in `api/common/bank-pieces.mjs`, and
 the transition sounds). Pieces made with a model are heard in Slatebox and never put into a file: the piece of ours that stands in
 for one goes along. The dialog says so before anything is made, plays it in the preview, and lets the person choose another of ours.
 
