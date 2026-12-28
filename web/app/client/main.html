@@ -111,7 +111,7 @@
       function stopped(network) {
         var form = d.getElementById('sb-auth'), el = d.createElement('div'), mode, card
         if (form && form.style.display !== 'none') return !started && w.sbAuth && w.sbAuth.lost()
-        if (d.getElementById('sb-stopped')) return
+        if (d.getElementById('sb-stopped') || (!started && w.sbNew && w.sbNew.lost())) return
         try { mode = localStorage.getItem('mui-mode') } catch (e) {}
         el.id = 'sb-stopped'
         if (mode === 'dark' || (mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) el.className = 'sb-dark'

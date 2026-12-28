@@ -39,6 +39,7 @@ import {canPlay,previewAsksForCards,previewCheck,KEEP_WHY,keepProblem,NOTHING_MA
 import SignInToAsk from './SignInToAsk'
 import {buttonsInSight} from '../common/newestTurn.mjs'
 import {keepAskDraft,takeAskDraft} from '../../api/client/ask-draft.mjs'
+import {handNext} from '../pages/shellHandover.mjs'
 import {useAtom,useAtomValue,useSetAtom,useStore} from 'jotai'
 import {agentStarterRun,askableAgentsAtom,chatAskAtom,feedbackOpenAtom,huddleEnabled,importDiagramDialog,openChatWithAtom} from '../jotai/atoms'
 import {AGENT_ASK_MAX,agentChatReply,agentErrorReply,agentOfTurn,mentionItems,routeMessage,sameAgentName} from '../../api/common/agent-mention.mjs'
@@ -191,6 +192,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   // A guest's refused request runs again, once, as soon as they save their work (register).
   useRerunWhenSaved(isGuestRefusal(refusal) ? refusal : null, pending => ask(pending.message,{shown:pending.shown}))
   const inFlight=useRef(false), asked=useRef(0), before=useRef(''), input=useRef(null)
+  // the next message, begun on the start page while this slate was made, is written on here
+  useEffect(()=>handNext({box:()=>input.current,set:setText}),[])
   // A design being made in steps (server/design): followed until it ends, its step said above the box. Each better version
   // takes the last one's place on the canvas, and any of them can be kept. A page that closes stops it.
   const designRun=useRef(null)

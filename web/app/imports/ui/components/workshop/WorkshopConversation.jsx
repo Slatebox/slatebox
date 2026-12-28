@@ -51,6 +51,7 @@ import { NO_TALK } from '../../../api/common/design/no-talk.mjs'
 import SignInToAsk from '../SignInToAsk'
 import { buttonsInSight } from '../../common/newestTurn.mjs'
 import { keepAskDraft, takeAskDraft } from '../../../api/client/ask-draft.mjs'
+import { handNext } from '../../pages/shellHandover.mjs'
 import { proposalWords, settlePreviewTurns } from '../../../api/common/preview-words.mjs'
 import { ANSWER, previewAnswer, replyAnswer } from '../../../api/common/voice-answers.mjs'
 import { reloadPage } from '../../voice/voiceReload'
@@ -264,6 +265,8 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   const starterAsk = useRef(null)
   const mounted = useRef(false)
   const input = useRef(null)
+  // the next message, begun on the start page while this board was made, is written on here
+  useEffect(() => handNext({ box: () => input.current, set: setRequest }), [])
   // Invited agents on this slate (enterprise; none where it is locked): "@name …" and its chip's "Ask in chat" ask one
   // here too, as on a plain slate's Ask Slatebox (r2w2-1213: on a board slate Ask in chat did nothing and "@name" went to
   // the board). Who the conversation is with lasts this visit only.

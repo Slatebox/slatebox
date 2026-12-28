@@ -39,6 +39,15 @@ export default function useMaker({ door, text, inputRef, act }) {
     if (row.opens === 'job' || row.opens === 'steps') return act.say(words, row.id)
     return act.hand({ make: row.id, text: words })
   }
+  // A message sent before the app was here (pages/shellHandover.mjs): it stays sent, so what is still missing is asked for in the
+  // conversation it opens. → what does it, or null: more words than are read at once, and they belong in the box again.
+  const sent = (words, tag = null) => {
+    if (tooLongBy(words)) return null
+    const read = readMake(words, { tag }), row = makeOf(read.kinds[0])
+    if (!row || (row.when === 'designs' && !designHere())) return () => act.say(words, row?.id)
+    if (gap(row, read)) return () => act.hand({ make: row.id, text: words, asks: true })
+    return row.opens === 'job' || row.opens === 'steps' ? () => act.say(words, row.id) : () => act.hand({ make: row.id, text: words })
+  }
   const design = (one) => (long ? focus() : act.design(one))
-  return { pick, design, submit, clear, asked, skip: () => { skipped.current = true; submit() }, ready: Boolean(text.trim() || door.tag || door.enter === 'empty') }
+  return { pick, design, submit, sent, clear, asked, skip: () => { skipped.current = true; submit() }, ready: Boolean(text.trim() || door.tag || door.enter === 'empty') }
 }

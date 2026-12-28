@@ -3,6 +3,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import InputBase from '@mui/material/InputBase'
 import Typography from '@mui/material/Typography'
+import useMediaQuery from '@mui/material/useMediaQuery'
 import MakeTag from './MakeTag'
 import MessageFiles, { DropHere, Paperclip } from '../MessageFiles'
 import { notUp, pastedFiles } from '../useChatFiles'
@@ -19,6 +20,7 @@ import { tooLongLine } from '../../../api/common/words-limit.mjs'
  */
 export default function MakeBox({ text, onText, row = null, onClear, onSubmit, ready, inputRef, big = false, focus = false, button = true, input = {}, files = null, over = false }) {
   const pictures = useArt(), longId = useId()
+  const phone = useMediaQuery((theme) => theme.breakpoints.down('sm'), { noSsr: true })
   // more words than are read at once stay in the box, whole, and nothing is made of them until they fit
   const long = tooLongLine(text), go = ready && !long
   // a file that did not go up belongs to what they ask for: nothing is made without it
@@ -38,7 +40,7 @@ export default function MakeBox({ text, onText, row = null, onClear, onSubmit, r
       {files && <Paperclip files={files} sx={{ width: 44, height: 44, flex: 'none', color: 'text.secondary', mr: -.5 }} />}
       {row && <MakeTag art={pictures[row.id]} onClear={onClear}>{row.label}</MakeTag>}
       <InputBase inputRef={inputRef} value={text} autoFocus={focus} multiline maxRows={4} onChange={(event) => onText(event.target.value)}
-        placeholder={row ? row.ask : DOOR.hint} onKeyDown={(event) => {
+        placeholder={row ? row.ask : big && phone ? DOOR.hintShort : DOOR.hint} onKeyDown={(event) => {
           if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); make() }
           if (event.key === 'Backspace' && row && !event.target.selectionStart && !event.target.selectionEnd) { event.preventDefault(); onClear() }
         }}

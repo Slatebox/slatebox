@@ -241,6 +241,7 @@ const loadPresence = loadOnce(() => slicedImport(module, '../components/presence
 const loadComments = loadOnce(() => import('../components/CommentDrawer'))
 import CanvasCornerDock from '../components/CanvasCornerDock'
 import { hasAskDraft } from '../../api/client/ask-draft.mjs'
+import { nextWords } from './shellHandover.mjs'
 import { askWasClosed, noteAsk } from '../../api/client/ask-closed.mjs'
 // Only somebody not signed in, on an edit link, who opens Ask Slatebox sees it: it brings the whole conversation panel.
 const AskAfterSignIn = lazy(() => import('../components/AskAfterSignIn'))
@@ -1515,7 +1516,8 @@ export default function Canvas() {
     // Opened by the slate itself: its button opens it, not closes it, until it is in sight (conversation-toggle.mjs).
     setConversationArrival(openConversationNow ? { shownAt: null } : null)
     // back from signing in with words typed before it: they wait in the box (SignInToAsk.jsx)
-    if (hasAskDraft(id)) setNativeChatOpen(true)
+    // (and the next message, begun on the start page while this slate was made: shellHandover.mjs)
+    if (hasAskDraft(id) || nextWords()) setNativeChatOpen(true)
     setCreativeKind(slate.current.creativeKind || null)
 
     // for outside access

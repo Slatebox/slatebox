@@ -9,7 +9,8 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { DOOR, firstMakes, groupLink, makeLink, makeOf } from '../../../api/common/make/list.mjs'
-import { saidSize, sizeOf } from '../../../api/common/design/sizes.mjs'
+import { BARE } from '../../../api/common/make/bare.mjs'
+import { pickedLine } from '../../../api/common/make/picked-line.mjs'
 import { hasStarters } from '../../../api/common/make/kinds.mjs'
 import { space } from '../../common/AccountLayout'
 import EnterpriseSlot from '../../common/EnterpriseSlot'
@@ -20,6 +21,8 @@ import MakeGroups from './MakeGroups'
 import { FOCUS, MakeTiles } from './MakeTile'
 import useDoor, { doorHas } from './useDoor.mjs'
 import useMaker from './useMaker.mjs'
+import useShell from '../../pages/useShell.mjs'
+import { readShell, samePlace, shellBox } from '../../pages/shellHandover.mjs'
 import { lazy, lazyQuiet } from '../../common/guarded'
 
 // The finished designs of a kind: fetched when a design is picked, never before.
@@ -34,8 +37,6 @@ const GROUP_ROOM = { minHeight: { xs: 580, sm: 720 } }
 const WAIT_MS = 3000
 // the strip's: its heading and one row of boards (Boards.jsx)
 const STRIP_ROOM = { minHeight: { xs: 200, sm: 232 } }
-// under Boards those that are made at once stand in their groups (make/boards.mjs): here only the ways to start from nothing
-const BARE = ['steps', 'picture', 'empty']
 // what stands among the first choices already
 const FIRST_IDS = firstMakes({ on: { designs: true, infographics: true } }).map(({ id }) => id)
 
@@ -45,12 +46,20 @@ const newOne = { fontWeight: 800, fontSize: 18, lineHeight: '26px', letterSpacin
 const quiet = { minHeight: 44, px: 1, borderRadius: 6, fontWeight: 600, color: 'text.secondary', '&:focus-visible': FOCUS }
 
 /** act: { say, board, hand, empty, design } (useMaker.mjs, and the design picked). top: the buttons over the question. mine: their own tiles. */
-export default function DoorPage({ search, text, setText, focusWords, returning, member, welcome, top, mine, act, onTalk, onImport, live, back = null, onLeave }) {
+export default function DoorPage({ search, text, setText, focusWords, returning, member, welcome, top, mine, act, onTalk, onImport, live, back = null, onLeave, shell = false, said = '', onTaken }) {
   const user = useTracker(() => Meteor.user({ fields: { 'profile.made': 1 } }), [])
   const inputRef = useRef(null)
   const [linked] = useState(() => makeLink(search, doorHas()))
-  const door = useDoor({ text, member: returning, user, group: back?.group ?? groupLink(search), tag: linked && !['job', 'entry', 'picture', 'empty'].includes(linked.opens) ? linked.id : null })
+  // what was pressed on the served page before this one was here (pages/useShell.mjs): the first drawing has it already
+  const [early] = useState(() => { const served = shell ? shellBox() : null; return served ? readShell(served) : null })
+  const picks = (row) => Boolean(row) && !['job', 'entry', 'picture', 'empty'].includes(row.opens)
+  const first = early?.make ? makeOf(early.make) : linked
+  const door = useDoor({ text, member: returning, user, group: back?.group ?? (early ? early.group ?? 'all' : groupLink(search)), tag: picks(first) ? first.id : null })
   const maker = useMaker({ door, text, inputRef, act })
+  useShell({ on: shell, box: inputRef, said, text, setText,
+    before: (read) => { const row = makeOf(read.make); if ((read.group ?? 'all') !== door.group) door.setGroup(read.group ?? 'all'); if ((picks(row) ? row.id : null) !== door.tag) door.setTag(picks(row) ? row.id : null) },
+    send: (words, read) => maker.sent(words, picks(makeOf(read.make)) ? read.make : null),
+    then: (read) => { samePlace(read); onTaken?.(); const row = makeOf(read.make); return row && !picks(row) ? () => maker.pick(row) : null } })
   // a file needs somebody to belong to: a visitor becomes a guest with the first one
   const files = useChatFiles({ before: async () => { if (!Meteor.userId()) await createAnonymousUser() } })
   // a file let go anywhere on the page goes with what they ask for: beside the box, the browser would open it in place of the page
@@ -69,8 +78,7 @@ export default function DoorPage({ search, text, setText, focusWords, returning,
   const submit = () => { const batch = files.take(); if (batch) act.hand({ make: door.tag, text: text.trim(), files: batch }); else maker.submit() }
   const row = makeOf(door.tag)
   const designs = row?.opens === 'design' && hasStarters(row.id)
-  const size = row && sizeOf(row.page)
-  const status = maker.asked?.question ?? (row ? (door.read.line && text.trim() ? door.read.line : size ? `${saidSize(size)}. Change the size any time.` : row.hint ? `For example: ${row.hint}` : '') : door.line ?? '')
+  const status = maker.asked?.question ?? (row ? (door.read.line && text.trim() ? door.read.line : pickedLine(row)) : door.line ?? '')
   // Enter opens an empty slate for somebody who has been here: the box has the keyboard, but on a phone it would only cover the page
   const [desk] = useState(() => { try { return window.matchMedia('(min-width: 900px) and (pointer: fine)').matches } catch { return false } })
   const [drawn, setDrawn] = useState(false)
@@ -95,7 +103,7 @@ export default function DoorPage({ search, text, setText, focusWords, returning,
     {top}
     <Typography component="h1" variant="h2" sx={{ fontWeight: 800, letterSpacing: '-.035em', lineHeight: 1.05, fontSize: { xs: 34, sm: 48, md: 60 } }}>{DOOR.question}</Typography>
     <Typography sx={{ color: 'text.secondary', fontSize: { xs: 17, sm: 20 }, mt: space.text, mb: space.block, maxWidth: 640 }}>{line}</Typography>
-    <MakeBox big text={text} onText={setText} row={row} files={files} over={over} onClear={maker.clear} onSubmit={submit} ready={maker.ready || files.items.length > 0} inputRef={inputRef} focus={focusWords || Boolean(linked) || (returning && desk)}
+    <MakeBox big text={text} onText={setText} row={row} files={files} over={over} onClear={maker.clear} onSubmit={submit} ready={maker.ready || files.items.length > 0} inputRef={inputRef} focus={!early && (focusWords || Boolean(linked) || (returning && desk))}
       input={{ 'data-first-text': '', ...(onTalk ? {} : { 'data-start-talk': '' }) }} />
     <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 2, rowGap: 1, mt: space.group, mb: space.text, minHeight: 32 }}>
       <MakeGroups big group={designs ? null : door.group} onGroup={(id) => { if (designs) maker.clear(); door.setGroup(id) }} has={door.has} />

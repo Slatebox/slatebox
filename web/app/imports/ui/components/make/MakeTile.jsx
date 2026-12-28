@@ -21,6 +21,11 @@ export function useArt() {
   return ready ?? {}
 }
 
+// The served page (server/first-load/new-shell-early.mjs) has the same pictures in it: until this page's own are here, a tile
+// takes its from there, so none goes empty as the one page takes over from the other.
+const served = (id) => (globalThis.document?.getElementById?.(`sb-a-${id}`)
+  ? <svg viewBox="0 0 160 90" width="100%" height="100%" style={{ display: 'block' }} aria-hidden="true" focusable="false"><use href={`#sb-a-${id}`} /></svg> : null)
+
 export const FOCUS = { outline: '3px solid', outlineColor: 'primary.main', outlineOffset: '2px' }
 export const CARD_SX = { width: '100%', height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'stretch', justifyContent: 'flex-start', textAlign: 'left', minWidth: 0, bgcolor: 'background.paper', color: 'text.primary',
   position: 'relative', borderRadius: `${CARD.radius}px`, border: 1, borderColor: 'divider', transition: 'border-color .15s, box-shadow .15s',
@@ -65,7 +70,7 @@ export function MakeTiles({ rows, on = [], enter = null, last = [], onPick, cols
   buttons.current.length = rows.length
   return <Box component="ul" aria-label={label} data-make-tiles="" sx={{ listStyle: 'none', p: 0, m: 0, display: 'grid', gridTemplateColumns: cols, gap, gridAutoRows: '1fr' }}>
     {rows.map((row, index) => <Box component="li" key={row.id} sx={{ minWidth: 0 }}>
-      <MakeTile row={row} picture={pictures[row.id]} on={on.includes(row.id)} enter={enter === row.id} last={last.includes(row.id)} big={big} dense={dense} low={low} small={small} wide={wide}
+      <MakeTile row={row} picture={pictures[row.id] ?? served(row.id)} on={on.includes(row.id)} enter={enter === row.id} last={last.includes(row.id)} big={big} dense={dense} low={low} small={small} wide={wide}
         ref={(node) => { buttons.current[index] = node }} tabIndex={index === at ? 0 : -1} onFocus={() => setActive(index)}
         onKeyDown={(event) => roveCards(event, buttons.current, index, setActive)} onClick={() => onPick(row)} />
     </Box>)}

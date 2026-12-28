@@ -3,7 +3,7 @@
 // canvas page is one of them: public routes never load it. On My Slates, for someone signed in: the list and the canvas.
 import { Meteor } from 'meteor/meteor'
 import { DRAW_PAGE_CHUNK } from '../imports/api/common/slate-chunks.mjs'
-import { AUTH_CHUNKS, HOME_CHUNKS, SLATE_CHUNKS, homeStart, opensHome, opensSlate, prefetchSlateChunks } from '../imports/api/client/first-load.mjs'
+import { AUTH_CHUNKS, HOME_CHUNKS, SLATE_CHUNKS, homeStart, opensHome, opensSlate, prefetchSlateChunks, startPageFirst } from '../imports/api/client/first-load.mjs'
 import { firstPage } from '../imports/api/common/draw-hand-off.mjs'
 import { rememberFetches } from '../imports/api/client/sliced-import-meteor'
 
@@ -53,11 +53,16 @@ Meteor.startup(() => {
   // a first visit on / goes straight to /new (first-load.mjs homeStart), so it is a slate's page too
   if (opensSlate(window.location.pathname) || homeStart(document, window.location.pathname) || opensHome(window.location.pathname, () => window.localStorage)) rememberFetches()
   const designs = Meteor.settings.public?.design?.on === true
-  // "What should we make?" (designs on) is a part of the start page of its own: asked for first, beside it
-  if (designs && (/^\/(?:new|start)\/?$/.test(window.location.pathname) || homeStart(document, window.location.pathname))) prefetchSlateChunks(module, ['../imports/ui/pages/FirstSlate', '../imports/ui/components/make/DoorPage']).catch(() => { /* asked for again */ })
-  // the studio's part of the canvas is drawn with it (withStudio.mjs)
-  if (designs && (opensSlate(window.location.pathname) || homeStart(document, window.location.pathname))) prefetchSlateChunks(module, ['../imports/ui/studioParts']).catch(() => { /* asked for again */ })
   // a first visit on / goes straight to /new (first-load.mjs homeStart): the same chunks
-  if (opensSlate(window.location.pathname) || homeStart(document, window.location.pathname)) prefetchSlateChunks(module, SLATE_CHUNKS).catch(() => { /* each loads again when the page asks for it */ })
+  const slate = opensSlate(window.location.pathname) || homeStart(document, window.location.pathname)
+  // the slate's own files, with the studio's part of the canvas (withStudio.mjs)
+  const canvas = () => {
+    if (designs) prefetchSlateChunks(module, ['../imports/ui/studioParts']).catch(() => { /* asked for again */ })
+    prefetchSlateChunks(module, SLATE_CHUNKS).catch(() => { /* each loads again when the page asks for it */ })
+  }
+  // "What should we make?" (designs on) is a part of the start page of its own: it comes first and alone, so on a slow phone it
+  // never shares the line with a canvas nobody has asked for yet. The canvas follows while the person looks and types.
+  if (designs && slate && !/^\/canvas(\/|$)/.test(window.location.pathname)) startPageFirst((ids) => prefetchSlateChunks(module, ids), canvas)
+  else if (slate) canvas()
   else if (opensHome(window.location.pathname, () => window.localStorage)) prefetchSlateChunks(module, HOME_CHUNKS).catch(() => { /* the same */ })
 })

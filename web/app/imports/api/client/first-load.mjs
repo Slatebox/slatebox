@@ -60,6 +60,13 @@ export function prefetchSlateChunks(mod, chunks = SLATE_CHUNKS) {
   })).then((done) => done.reduce((a, b) => a + b, 0))
 }
 
+/** The start page's own parts (designs on), then what the slate it leads to needs; however the first ones end. */
+export const START_CHUNKS = Object.freeze(['../imports/ui/pages/FirstSlate', '../imports/ui/components/make/DoorPage'])
+export const startPageFirst = (ask, canvas) => ask([...START_CHUNKS]).then(canvas, canvas)
+
+/** Whether the start page's question the server painted still stands (server/first-load/new-shell-early.mjs). */
+const servedQuestion = (doc) => { const el = doc?.getElementById?.('sb-new'); return Boolean(el && !el.hidden && el.hasAttribute?.('data-sb-hold')) }
+
 /**
  * Runs `run` once: at once on a page that opens no slate and came with no page of the server's; on one that opens a
  * slate, when the browser is next idle after the slate has drawn its notes or the start page's job picker shows; on
@@ -75,7 +82,8 @@ export function afterFirstSlate(win, run, { wait = 15000, every = 250, idleTimeo
   let done = false
   let timer = null
   const presses = ['keydown', 'pointerdown']
-  const early = () => go()
+  // (typing or pressing on the page the server painted is no reason to fetch it: it would keep the app from coming)
+  const early = () => { if (!servedQuestion(win.document)) go() }
   const cleanup = () => {
     if (timer !== null) win.clearTimeout(timer)
     for (const type of presses) win.removeEventListener?.(type, early, true)

@@ -437,8 +437,9 @@ test('a link that says what they want (?say=) opens the first run with their wor
   assert.match(page, /const \[fromLink\] = useState\(\(\) => Boolean\(linkedWords\(params\.toString\(\)\)\)\)/)
   assert.match(page, /autoFocus=\{fromLink\}/)
   // (words kept from before a "Try again" reload go into the served page's own field first, so they arrive like typed ones)
-  assert.match(page, /keepWords\(served, said\)/)
-  assert.equal((page.match(/\bsaid\b/g) || []).length, 3, 'said is only read into the field')
+  // (pages/useShell.mjs takes the served page over for both start pages: this one and "What should we make?")
+  assert.match(readFileSync(new URL('../web/app/imports/ui/pages/useShell.mjs', import.meta.url), 'utf8'), /keepWords\(served, said\)/)
+  assert.equal((page.match(/\bsaid\b/g) || []).length, 5, 'said is only read into the field, here or on the page of choices')
 })
 
 test('launch-day welcome: Show HN and Product Hunt arrivals are greeted by name, and named no slate', async () => {

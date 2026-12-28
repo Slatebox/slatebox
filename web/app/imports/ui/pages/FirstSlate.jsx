@@ -11,8 +11,7 @@
 // slate with Listen to a call opened on it, for someone with a call coming up. A member, or anyone who keeps tiles, comes back to it on "Create slate": it then asks what
 // this slate should do, and keeps "Start with an empty slate" at the top.
 // Theme tokens only; no timers; reduced motion turns the transitions off. Copy in lowercase prose.
-import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { flushSync } from 'react-dom'
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Random } from 'meteor/random'
 import { Link as RouterLink, useNavigate, useSearchParams } from '../router'
@@ -44,7 +43,10 @@ import ArrowBack from '@mui/icons-material/ArrowBack'
 import CONSTANTS from '../../api/common/constants'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
 import { forgetShellWords, keepOnReload, keptShellWords, startWait } from '../../api/client/startWait'
-import { backInBox, keepWords, readShell, shellBox, takeOver } from './shellHandover.mjs'
+import { leaveShell, nextWords, readShell, samePlace, shellBox, takeOver, unsend } from './shellHandover.mjs'
+import useShell from './useShell.mjs'
+import { keepAskDraft } from '../../api/client/ask-draft.mjs'
+import { CODE_MS } from '../../api/common/start-wait.mjs'
 import { JOBS, STEP_TWO, STORAGE_KEY, asksStepTwo, buildingLine, cardAnswer, firstSlatePlan, jobOf, startRecord, textRoute, tileAnswer, validWith } from '../../api/common/first-slate.mjs'
 import { START_EXTRAS, WELCOMED_KEY, launchWelcome, linkedWords, startExtras, startOrder } from '../../api/common/first-slate-route.mjs'
 import { welcomeLine } from '../../api/common/welcome-start.mjs'
@@ -195,8 +197,8 @@ export default function FirstSlate() {
   // the served page's question, taken over once the start page has drawn (shellHandover.mjs): its words as they are at
   // that moment, its cursor for someone who was in it, and an Enter pressed there sent once
   const box = useRef(null)
-  const handover = useRef(null)
-  const [, setTook] = useState(0)
+  // the next message, begun on the served page after the first one was sent, when that page had to go before a slate was here
+  const next = useRef('')
   const [active, setActive] = useState(0)
   const [building, setBuilding] = useState(null)
   const [error, setError] = useState('')
@@ -232,7 +234,11 @@ export default function FirstSlate() {
     setBuilding(answer.picture ?? label)
     // The same answer, tried again, names the same request: the server makes its slate once.
     const key = JSON.stringify([answer.job, answer.with, answer.text, answer.via, answer.starter])
-    if (!requests.current.has(key)) requests.current.set(key, Random.id())
+    // (sent on the served page: it keeps the name of the request, so Try again there, a new page, names the same one)
+    const early = shellBox()?.shell
+    const waits = early?.hasAttribute('data-sb-sent') ? early : null
+    if (!requests.current.has(key)) requests.current.set(key, waits?.getAttribute('data-sb-ask') || Random.id())
+    waits?.setAttribute('data-sb-ask', requests.current.get(key))
     try {
       // The guest is made on the click: a visitor who leaves before choosing leaves nothing behind.
       // (each wait has a limit, start-wait.mjs: past it the error says so, and Try again names the same guest and request)
@@ -251,11 +257,17 @@ export default function FirstSlate() {
       setAIContext(null)
       // made here: on a phone it opens editing (phoneView.mjs)
       openMadeSlateEditing(shareId)
+      // the next message, begun meanwhile, is written on in Ask Slatebox there (shellHandover.mjs handNext)
+      const goesOn = words => keepAskDraft(shareId, words)
+      goesOn(nextWords()?.input.value || next.current)
       navigate('/canvas/' + shareId, { replace: true })
+      leaveShell({ lost: goesOn })
     } catch (err) {
       // turned off since this page was opened: their words build a board, as on a server without the talk
       if (err?.error === 'turned-off' && answer.via === 'talk' && answer.text) { create({ ...answer, via: 'text' }); return }
       setBuilding(null)
+      // (this page says what went wrong and tries again: the served one goes, and what was begun after the message is kept)
+      if (waits) { next.current = nextWords()?.input.value || next.current; const served = shellBox(); if (served) takeOver(served, null, readShell(served)) }
       setError(err?.reason || 'Could not open the board. Try again.')
       requests.current.lastAnswer = answer
     }
@@ -341,47 +353,25 @@ export default function FirstSlate() {
     create({ text: words, via: oneDoor && textRoute(words) === 'talk' ? 'talk' : 'text' })
   }
 
-  useLayoutEffect(() => {
-    const served = !fromLink && shellBox()
-    if (!served) return undefined
-    const kept = keepWords(served, said)
-    const take = (sync) => {
-      const read = backInBox(readShell(served), kept)
-      handover.current = { served, read }
-      const set = () => { setText(read.value); setTook(n => n + 1) }
-      if (sync) flushSync(set)
-      else set()
-    }
-    // mid-word in an input method: taken over once the word is in (a composition does not move between boxes)
-    if (served.input.hasAttribute('data-composing')) {
-      // (meanwhile the page's own box under it is neither read out nor reached: one box at a time)
-      const form = box.current?.closest('form')
-      if (form) form.inert = true
-      const done = () => setTimeout(() => { if (form) form.inert = false; take(true) })
-      served.input.addEventListener('compositionend', done, { once: true })
-      return () => { served.input.removeEventListener('compositionend', done); if (form) form.inert = false }
-    }
-    take(false)
-    return undefined
+  // the page of jobs takes the served one over here; "What should we make?" does it itself, once it stands (DoorPage.jsx)
+  const doors = designHere() && !linked && !talk
+  useShell({ on: !fromLink && !doors, box, said, text, setText,
+    send: words => (tooLongLine(words) ? null : () => create({ text: words, via: oneDoor && textRoute(words) === 'talk' ? 'talk' : 'text' })),
+    then: read => { samePlace(read); const job = jobOf(read.make); return job ? () => pick(job) : null } })
+  // (a page of choices that does not come: its own line and Try again are under the served page, which then steps aside)
+  const taken = useRef(!doors)
+  useEffect(() => {
+    if (taken.current) return undefined
+    const timer = setTimeout(() => {
+      const served = shellBox()
+      if (taken.current || !served || served.shell.hasAttribute('data-sb-ask')) return
+      unsend(served)
+      const read = readShell(served)
+      setText(read.value)
+      takeOver(served, null, { ...read, focused: false })
+    }, CODE_MS)
+    return () => clearTimeout(timer)
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => {
-    const now = handover.current
-    if (!now) return
-    // a start page that draws no box of its own (a job already on its way): the served one goes all the same
-    if (!box.current) { handover.current = null; takeOver(now.served, null, { ...now.read, focused: false }); return }
-    if (box.current.value !== now.read.value) return
-    // still in the same task as the reading (a layout effect), so this is the box as it is: read again if it moved
-    const again = readShell(now.served)
-    if (again.value !== now.read.value || again.start !== now.read.start || again.end !== now.read.end) {
-      handover.current = { ...now, read: again }
-      setText(again.value)
-      setTook(n => n + 1)
-      return
-    }
-    handover.current = null
-    takeOver(now.served, box.current, now.read)
-    if (now.read.sent) submitText()
-  })
 
   if (React.isValidElement(building)) return building
   if (building) return <Box component="main"><SlateLoading label={building} /></Box>
@@ -494,7 +484,8 @@ export default function FirstSlate() {
     const act = {
       say: (words, make) => create({ text: words, make, via: oneDoor && textRoute(words) === 'talk' ? 'talk' : 'text' }),
       board: row => create({ ...tileAnswer(row.id), via: 'card', make: row.id }),
-      hand: pick => { setMake({ ...pick, via: 'page', at: Date.now() }); keepStart({ via: 'empty' }, pick.make); navigate('/new?empty=1', { replace: true }) },
+      // (asks: sent before the page was here, so what is missing is asked for there, as for words from the card)
+      hand: ({ asks = false, ...pick }) => { setMake({ ...pick, via: asks ? 'card' : 'page', at: Date.now() }); keepStart({ via: 'empty' }, pick.make); navigate('/new?empty=1', { replace: true }); leaveShell({ lost: words => keepAskDraft(/^\/canvas\/([^/?#]+)/.exec(window.location.pathname)?.[1], words) }) },
       // (what is typed next goes in the slate's own message box; on a phone that would only bring the keyboard up over it)
       empty: () => { if (!phone) setMake({ make: null, text: '', box: true, via: 'page', at: Date.now() }); startEmpty('/new?empty=1') },
       design: ({ name, make, text: words, picture }) => create({ starter: name, make, text: words.trim() || null, via: 'card', picture }),
@@ -507,7 +498,7 @@ export default function FirstSlate() {
     return <Box component="main" sx={page}>
       <Box sx={column}>
         <React.Suspense fallback={<Box sx={{ minHeight: '80svh' }} />}>
-          <DoorPage search={`?${params.toString()}`} text={text} setText={setText} focusWords={text !== '' && !back} back={back} onLeave={keepDoor} returning={returning} member={member} welcome={welcome?.name ?? null}
+          <DoorPage search={`?${params.toString()}`} text={text} setText={setText} focusWords={text !== '' && !back} back={back} onLeave={keepDoor} shell={doors && !fromLink} said={said} onTaken={() => { taken.current = true }} returning={returning} member={member} welcome={welcome?.name ?? null}
             top={top} mine={mineBlock} act={act} onTalk={oneDoor ? null : openTalk} onImport={member ? () => setImportOpen(true) : null} live={live} />
         </React.Suspense>
         {importOpen && <React.Suspense fallback={null}><ImportDiagramDialog open onClose={() => setImportOpen(false)} /></React.Suspense>}

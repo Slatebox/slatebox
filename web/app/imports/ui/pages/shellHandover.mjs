@@ -2,6 +2,10 @@
 // what was typed there, where the cursor (or a selection) was, whether the person was in it, and an Enter pressed there
 // while the app was on its way. The served box stays shown while someone is in it (its CSS), so every letter lands in one
 // box or the other, and the switch happens within one task: no key can come between reading it and taking over.
+//
+// What was sent, pressed and filtered there before the app was here (server/first-load/new-shell-early.mjs) is read with it. A
+// message that was sent stays over its box while the slate is made for it, so what is typed next (the next message) goes on
+// into Ask Slatebox's box, wherever that opens: handNext, below.
 
 /** The served page's question while it is shown, else null. */
 export function shellBox(doc = globalThis.document) {
@@ -37,9 +41,24 @@ export function readShell({ shell, input }, doc = globalThis.document) {
     direction: input.selectionDirection || 'none',
     focused: doc?.activeElement === input,
     composing: input.hasAttribute('data-composing'),
-    sent: shell.hasAttribute('data-sb-sent'),
+    sent: shell.getAttribute?.('data-sb-sent') || null,
+    make: shell.getAttribute?.('data-sb-make') || null,
+    group: shell.getAttribute?.('data-sb-group') || null,
+    ask: shell.getAttribute?.('data-sb-ask') || null,
+    at: focusOf(shell, doc?.activeElement),
+    scroll: shell.scrollTop || 0,
   }
 }
+
+/** The choice or the filter the keyboard is on, so it is on the same one in the app: { make } | { group } | null. */
+function focusOf(shell, on) {
+  if (!on?.getAttribute || !shell.contains?.(on)) return null
+  const make = on.getAttribute('data-new-make') || on.getAttribute('data-new-job'), group = on.getAttribute('data-new-group')
+  return make ? { make } : group ? { group } : null
+}
+
+const EARLY = ['data-sb-sent', 'data-sb-make', 'data-sb-group', 'data-sb-hold', 'data-sb-ask', 'data-sb-taken']
+const gone = (shell) => { for (const name of EARLY) shell.removeAttribute(name); shell.hidden = true }
 
 /** The app's box takes the served one's place: the cursor where it was (only for someone who was in it), the served box hidden. */
 export function takeOver({ shell }, box, read) {
@@ -47,6 +66,56 @@ export function takeOver({ shell }, box, read) {
     box.focus({ preventScroll: true })
     try { box.setSelectionRange(read.start, read.end, read.direction) } catch { /* a box that holds no selection */ }
   }
+  gone(shell)
+}
+
+/** A sent message goes back into its box, before what was typed after it (more words than are read at once: the box says so). */
+export function unsend({ shell, input }) {
+  input.value = [shell.getAttribute('data-sb-sent'), input.value].filter(Boolean).join(' ')
   shell.removeAttribute('data-sb-sent')
-  shell.hidden = true
+  try { input.setSelectionRange(input.value.length, input.value.length) } catch { /* a box that holds no selection */ }
+}
+
+/** The page is where the served one was: as far down, and the keyboard on the same choice or filter. */
+export function samePlace(read, { doc = globalThis.document, win = globalThis.window } = {}) {
+  if (read.scroll) win.scrollTo(0, read.scroll)
+  const at = read.focused ? null : read.at
+  const to = at?.make ? `[data-make="${at.make}"],[data-first-job="${at.make}"]` : at?.group ? `[data-make-group="${at.group}"]` : null
+  if (to) doc.querySelector(to)?.focus({ preventScroll: true })
+}
+
+/** The served page with a message sent there and the next one begun, else null. */
+export function nextWords(doc = globalThis.document) {
+  const served = shellBox(doc)
+  return served && served.shell.hasAttribute('data-sb-sent') && served.input.value ? served : null
+}
+
+/**
+ * The served page goes as another page opens, unless the next message is being written in it: then it stays until Ask Slatebox's
+ * box is here (handNext), but no longer than NEXT_MS. → what was still in it when it went without one, for lost(words).
+ */
+export const NEXT_MS = 30000
+export function leaveShell({ doc = globalThis.document, lost = () => {}, later = setTimeout } = {}) {
+  const served = shellBox(doc)
+  if (!served) return
+  if (!nextWords(doc)) { gone(served.shell); return }
+  later(() => { const still = nextWords(doc); if (still) { const words = still.input.value; gone(still.shell); lost(words) } }, NEXT_MS)
+}
+
+/**
+ * The next message goes on in Ask Slatebox's box: box() is that box once it stands, set(words) writes into it. The served page
+ * goes in the same task in which both hold the same words. → stops trying.
+ */
+export function handNext({ box, set, doc = globalThis.document, frame = globalThis.requestAnimationFrame }) {
+  let over = false
+  const step = () => {
+    const served = over ? null : nextWords(doc)
+    if (!served) return
+    const read = readShell(served, doc), to = box()
+    if (to && !read.composing && to.value === read.value) { takeOver(served, to, read); return }
+    if (to && !read.composing) set(read.value)
+    frame(step)
+  }
+  step()
+  return () => { over = true }
 }

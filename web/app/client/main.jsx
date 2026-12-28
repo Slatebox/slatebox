@@ -55,6 +55,7 @@ import { SocialSignInReturn } from '../imports/ui/social/SocialSignIn'
 import { globalMessage } from '../imports/ui/jotai/atoms'
 import { handOffAfter, leaveServerHead, leaveServerTitle, markPageDrawn } from '../imports/api/client/page-drawn.mjs'
 import { authShellLost, dropAuthShell } from '../imports/api/common/auth-hand-off.mjs'
+import { leaveShell } from '../imports/ui/pages/shellHandover.mjs'
 import { dropServerArchBar } from '../imports/api/client/arch-bar-hand-off.mjs'
 import { homeStart } from '../imports/api/client/first-load.mjs'
 import { dropSplash } from '../imports/api/client/boot-splash.mjs'
@@ -175,6 +176,8 @@ function ServerPageHandOff() {
   useEffect(() => { if (pathname !== first.current) dropServerArchBar(document, { unlessTaken: true }) }, [pathname])
   // the sign-in or sign-up form the server painted belongs to its own address (server/first-load/auth-shell.mjs)
   useEffect(() => { if (pathname !== first.current) dropAuthShell() }, [pathname])
+  // the start page's question the server painted belongs to the start page (server/first-load/new-shell-early.mjs)
+  useEffect(() => { if (!/^\/(?:new|start)?\/?$/.test(pathname)) leaveShell() }, [pathname])
   return null
 }
 

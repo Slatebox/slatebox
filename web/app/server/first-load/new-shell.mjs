@@ -44,7 +44,7 @@ import { withoutTrailingSlashes } from '../../imports/api/common/trailing-slashe
 import { designHere } from '../../imports/api/common/design/flag.mjs'
 import { DOOR, GROUPS, firstMakes, makesIn } from '../../imports/api/common/make/list.mjs'
 import { doorHas } from '../../imports/api/common/make/here.mjs'
-import { WELLS } from '../../imports/api/common/make/wells.mjs'
+import { SHELL_SEND_WAIT_MS, EARLY_STYLE, artSheet, doorData, earlyAbove, earlyClip, earlyLine, earlyMore, newShellEarlyScript, underFilters, wellHtml } from './new-shell-early.mjs'
 
 export const NEW_SHELL_PATHS = Object.freeze(['/new', '/start'])
 /** The app's home (My slates), which a first visit only passes through on its way to /new. */
@@ -153,6 +153,9 @@ const PLAIN_PARAM_RE = new RegExp(PLAIN_PARAM.slice(1, -1))
 // against 0.92 s for /new. / keeps PLAIN_PARAM: its hand-off address (ARRIVAL_TAGS) would drop these.
 export const NEW_SHELL_PARAM = '/^(ref|utm_[a-z_]+|fbclid|gclid|msclkid|probe|gbraid|wbraid|gad_source|gad_campaignid|dclid|srsltid|twclid|ttclid|li_fat_id|igshid|mc_cid|mc_eid|yclid|_gl)$/'
 
+// "What should we make?" also opens with a filter or a choice named in the address: the page stands so at once (new-shell-early.mjs)
+export const DOOR_PARAM = NEW_SHELL_PARAM.replace('/^(ref|', '/^(ref|group|make|')
+
 /** This browser has had a session (or started something) here: the server keeps / for it (homeRedirect). No secret. */
 export const KNOWN_COOKIE = 'sb_known'
 /** Set on the redirect from / to /new, for two minutes: /new's script sends a known browser back to / at once. */
@@ -239,10 +242,9 @@ export function bareCanvasRedirectHandler() {
  * stays hidden for a member who signed out here or any Meteor login token (a namespaced one too), and, once shown,
  * marks the page with where the app goes next (HOME_START_ATTR: /new with the arrival tags).
  */
-/** How long an Enter in the served question waits for the app to send it before the plain form goes. */
-export const SHELL_SEND_WAIT_MS = 30000
+export { SHELL_SEND_WAIT_MS }
 
-export function newShellScript({ home = false, line = NEW_SHELL_WORDS.line } = {}) {
+export function newShellScript({ home = false, line = NEW_SHELL_WORDS.line, door = false } = {}) {
   return '<script>(function(){'
     + 'var el=document.getElementById("sb-new");if(!el)return;'
     + 'try{'
@@ -257,7 +259,7 @@ export function newShellScript({ home = false, line = NEW_SHELL_WORDS.line } = {
     + `if(/(^|; )${FROM_HOME_COOKIE}=/.test(document.cookie)){document.cookie="${FROM_HOME_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax"+Z;if(K){location.replace("/"+location.search+location.hash);return}}`
     + 'if(location.hash&&location.hash!=="#")return;'
     + 'var s=new URLSearchParams(location.search),ok=true;'
-    + `s.forEach(function(v,k){if(!${home ? PLAIN_PARAM : NEW_SHELL_PARAM}.test(k))ok=false});`
+    + `s.forEach(function(v,k){if(!${home ? PLAIN_PARAM : door ? DOOR_PARAM : NEW_SHELL_PARAM}.test(k))ok=false});`
     + 'if(!ok)return;'
     + `if(localStorage.getItem("Meteor.loginToken")||localStorage.getItem(${JSON.stringify(STORAGE_KEY)}))return;`
     + `if(sessionStorage.getItem(${JSON.stringify(START_SAVE_KEY)}))return;`
@@ -272,27 +274,18 @@ export function newShellScript({ home = false, line = NEW_SHELL_WORDS.line } = {
     + `try{wd=sessionStorage.getItem(${JSON.stringify(WELCOMED_KEY)})==="1"}catch(e){}`
     + 'var p=el.querySelector&&el.querySelector(".sb-new-line");'
     + `if(g&&!wd&&p)for(var w=W.length;w--;){if(W[w].w.indexOf(g)!==-1||W[w].w.indexOf("www."+g)!==-1){p.textContent="Welcome, "+W[w].n+". "+${JSON.stringify(line)};break}}`
-    // the start page takes the question over (shellHandover.mjs): it is told when a word is mid-way in an input method, and
-    // an Enter waits for it (sent once, by the app) unless the app never comes: then the plain form goes, as without script
-    + 'var f=el.querySelector&&el.querySelector("form[data-new-say]"),n=f&&f.querySelector("input");'
-    + 'if(n&&n.addEventListener){'
-    + 'n.addEventListener("compositionstart",function(){n.setAttribute("data-composing","")});'
-    + 'n.addEventListener("compositionend",function(){n.removeAttribute("data-composing")});'
-    + 'f.addEventListener("submit",function(e){if(el.hidden)return;e.preventDefault();el.setAttribute("data-sb-sent","");'
-    + `setTimeout(function(){if(!el.hidden&&!document.getElementById("sb-stopped")){el.removeAttribute("data-sb-sent");f.submit()}},${SHELL_SEND_WAIT_MS})})}`
     + 'el.hidden=false'
     + (home ? `;var t=new URLSearchParams();s.forEach(function(v,k){if(${ARRIVAL_TAGS}.test(k))t.append(k,v)});`
       + `var q=t.toString();document.documentElement.setAttribute(${JSON.stringify(HOME_START_ATTR)},"/new"+(q?"?"+q:""))` : '')
-    // (the app's code is of another release than this page: it loads again by itself, packages/dynamic-import client.js)
-    + ';if(n)addEventListener("sb:reload",function(){try{if(!el.hidden&&n.isConnected&&n.value)sessionStorage.setItem("sb.startWords",n.value)}catch(e){}})'
+    + ';'
     + '}catch(e){}'
     + '})()</script>'
 }
 
 // "What should we make?" (designs on, ui/components/make/DoorPage.jsx): the same question, box, filters and first eight
 // choices the app draws, in the same places and the same words from the same list. A choice is a plain link: a board is
-// made at once, as a press on it is; the rest open the page with it picked. The pictures come with the app, into wells
-// that stand here already in their colors.
+// made at once, as a press on it is; the rest open the page with it picked. The pictures are the app's own (new-shell-art.mjs),
+// and with script every press, filter and message is taken here and waits for the app (new-shell-early.mjs).
 const DOOR_STYLE = '<style>'
   + '#sb-new .sb-new-line{margin-bottom:24px}'
   + '#sb-new form{flex-wrap:nowrap;margin-bottom:16px}#sb-new input{border-color:#53685b;border-radius:28px;padding:0 18px;font-size:17px}#sb-new.sb-dark input{border-color:#bdcdbd}'
@@ -303,21 +296,36 @@ const DOOR_STYLE = '<style>'
   + '#sb-new .sb-new-job{padding:8px 6px 0;font-size:15px;line-height:23px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}#sb-new .sb-new-job-line{padding:1px 6px 6px;font-size:13px;line-height:1.4}'
   + '@media (max-width:599.95px){#sb-new form{flex-wrap:wrap}}@media (max-width:379.95px){#sb-new .sb-new-groups{gap:4px}#sb-new .sb-new-few a{min-width:28%}}@media (pointer:coarse){#sb-new .sb-new-groups a{min-height:44px;line-height:42px;border-radius:22px}}'
   + '@media (min-width:600px){#sb-new .sb-new-groups{display:flex;flex-wrap:wrap}#sb-new .sb-new-groups a{flex:none;padding:0 12px}#sb-new .sb-new-groups a[aria-current]{padding:0 11px}#sb-new .sb-new-job{font-size:17px}#sb-new .sb-new-job-line{font-size:14px}}@media (min-width:900px){#sb-new ul{grid-template-columns:repeat(4,minmax(0,1fr))}}'
+  // a filter's choices (ui/components/make/MakeTile.jsx small and wide: a line with its picture beside the name on a phone)
+  + '#sb-new .sb-new-text{display:block;min-width:0}#sb-new h2[data-new-fresh]{font-size:18px;line-height:26px;letter-spacing:-.015em}'
+  + '#sb-new ul.sb-new-small{gap:8px!important}#sb-new .sb-new-small a,#sb-new .sb-new-lone a{display:flex;align-items:center}#sb-new .sb-new-small .sb-new-well{flex:none;width:64px}#sb-new .sb-new-small .sb-new-text{flex:1}'
+  + '#sb-new .sb-new-small .sb-new-job{padding:0 6px;font-size:14px;line-height:1.3;white-space:normal}#sb-new .sb-new-small .sb-new-job-line{display:none}'
+  + '#sb-new ul.sb-new-lone{grid-template-columns:minmax(0,1fr)}#sb-new .sb-new-lone a{gap:4px}#sb-new .sb-new-lone .sb-new-well{flex:none;width:112px}#sb-new .sb-new-lone .sb-new-job{padding-top:0}#sb-new .sb-new-lone .sb-new-job-line{padding-bottom:0}#sb-new .sb-new-hint{display:none!important}'
+  + '@media (max-width:379.95px){#sb-new .sb-new-small .sb-new-well{width:36px}}'
+  + '@media (min-width:600px){#sb-new ul.sb-new-small{gap:12px!important;grid-template-columns:repeat(4,minmax(0,1fr))}#sb-new .sb-new-small a{display:block}#sb-new .sb-new-small .sb-new-well{width:auto}#sb-new .sb-new-small .sb-new-job{padding-top:6px;font-size:15px;line-height:21px;white-space:nowrap}#sb-new .sb-new-small .sb-new-job-line{display:block;font-size:13px;padding-bottom:4px}'
+  + '#sb-new .sb-new-lone a{gap:12px}#sb-new .sb-new-lone .sb-new-well{width:160px}#sb-new .sb-new-hint{display:block!important}}@media (min-width:900px){#sb-new ul.sb-new-small{grid-template-columns:repeat(6,minmax(0,1fr))}#sb-new ul.sb-new-lone{grid-template-columns:minmax(0,1fr)}}'
+  // the app's own colors and sizes (common/muiThemes.js), so nothing changes its look as it takes over
+  + '#sb-new{color:#213d32}#sb-new.sb-dark{color:#f5f3e9}#sb-new li a,#sb-new input{background:#fffef8}#sb-new.sb-dark li a,#sb-new.sb-dark input{background:#23362d}#sb-new a{border-color:#d3d7c9}#sb-new.sb-dark a{border-color:#475e50}'
+  + '#sb-new form{position:relative}#sb-new form input{padding-left:55px}#sb-new input::placeholder{color:#53685b;opacity:1}#sb-new.sb-dark input::placeholder{color:#bdcdbd}'
+  + '#sb-new form .sb-new-clip{position:absolute;left:7px;top:6px;width:44px;min-height:44px;height:44px;padding:12px;background:none;color:#53685b}#sb-new.sb-dark form .sb-new-clip{background:none;color:#bdcdbd}#sb-new .sb-new-clip svg{display:block;width:20px;height:20px;fill:currentColor}'
+  + '#sb-new:not([data-sb-make]) input:placeholder-shown~button{background:rgba(0,0,0,.12);color:rgba(0,0,0,.26)}#sb-new.sb-dark:not([data-sb-make]) input:placeholder-shown~button{background:rgba(255,255,255,.12);color:rgba(255,255,255,.3)}'
+  + `${NEW_SHELL_PHONE_TAP}{#sb-new form button{min-height:44px}}`
   + '</style>'
 /** A choice's link before the app is here: a board as a press makes it, anything else picked on the page. */
 export const doorHref = (row) => (row.opens === 'job' ? shellJobHref(row.id, tileAnswer(row.id)) : '/new?make=' + encodeURIComponent(row.id))
 function doorShellHtml({ home, on }) {
   const rows = firstMakes({ on })
-  const tiles = rows.map((row) => `<li><a href="${esc(doorHref(row))}" data-new-make="${esc(row.id)}"><span class="sb-new-well" style="background:${WELLS[row.id]}"></span>`
-    + `<span class="sb-new-job">${esc(row.label)}</span><span class="sb-new-job-line">${esc(row.line)}</span></a></li>`).join('')
+  const tiles = rows.map((row) => `<li><a href="${esc(doorHref(row))}" data-new-make="${esc(row.id)}">${wellHtml(row.id)}`
+    + `<span class="sb-new-text"><span class="sb-new-job">${esc(row.label)}</span><span class="sb-new-job-line">${esc(row.line)}</span></span></a></li>`).join('')
   const here = GROUPS.filter(({ id }) => id === 'all' || makesIn(id, on).length)
-  const groups = here.map(({ id, label }) => `<a href="/new${id === 'all' ? '' : '?group=' + id}"${id === 'all' ? ' aria-current="page"' : ''}>${esc(label)}</a>`).join('')
-  return `${STYLE}${DOOR_STYLE}<main id="sb-new" hidden aria-labelledby="sb-new-title"><div class="sb-new-col">`
-    + `<h1 id="sb-new-title">${esc(DOOR.question)}</h1><p class="sb-new-line">${esc(DOOR.line)}</p>`
+  const groups = here.map(({ id, label }) => `<a href="/new${id === 'all' ? '' : '?group=' + id}" data-new-group="${id}"${id === 'all' ? ' aria-current="page"' : ''}>${esc(label)}</a>`).join('')
+  return `${STYLE}${DOOR_STYLE}${EARLY_STYLE}<main id="sb-new" hidden aria-labelledby="sb-new-title"><div class="sb-new-col">`
+    + `<h1 id="sb-new-title">${esc(DOOR.question)}</h1><p class="sb-new-line">${esc(DOOR.line)}</p>${earlyAbove()}`
     + `<form action="/new" method="get" data-new-say=""><label class="sb-new-vh" for="sb-new-say">${esc(DOOR.question)}</label>`
-    + `<input id="sb-new-say" name="say" type="text" required enterkeyhint="go" autocomplete="off" placeholder="${esc(DOOR.hint)}">`
+    + `${earlyClip()}<input id="sb-new-say" name="say" type="text" required enterkeyhint="go" autocomplete="off" placeholder="${esc(DOOR.hint)}" data-short="${esc(DOOR.hintShort)}">`
     + `<button type="submit">${esc(DOOR.make)}</button></form>`
-    + `<nav class="sb-new-groups${here.length === 6 ? '' : ' sb-new-few'}" aria-label="Show">${groups}</nav><ul>${tiles}</ul></div></main>${newShellScript({ home, line: DOOR.line })}`
+    + `<nav class="sb-new-groups${here.length === 6 ? '' : ' sb-new-few'}" aria-label="Show">${groups}</nav>${earlyLine()}<h2 data-new-fresh hidden>${esc(DOOR.fresh)}</h2>`
+    + `${artSheet(rows)}<ul>${tiles}</ul><ul data-new-under hidden></ul>${earlyMore()}</div>${artSheet(underFilters(on), rows)}</main>${newShellScript({ home, line: DOOR.line, door: true })}${newShellEarlyScript(doorData(on))}`
 }
 
 /** The shell: its style, the hidden <main> with the question, their own words and the jobs, and the script that shows it. */
@@ -325,10 +333,10 @@ export function newShellHtml({ home = false, door = designHere() } = {}) {
   if (door) return doorShellHtml({ home, on: { ...doorHas(), designs: true } })
   const jobs = JOBS.map((job) => `<li><a href="${esc(shellJobHref(job.id))}" data-new-job="${esc(job.id)}">`
     + `<span class="sb-new-job">${esc(job.title)}</span><span class="sb-new-job-line">${esc(job.line)}</span></a></li>`).join('')
-  return `${STYLE}<main id="sb-new" hidden aria-labelledby="sb-new-title"><div class="sb-new-col">`
-    + `<h1 id="sb-new-title">${esc(NEW_SHELL_WORDS.title)}</h1><p class="sb-new-line">${esc(NEW_SHELL_WORDS.line)}</p>`
+  return `${STYLE}${EARLY_STYLE}<main id="sb-new" hidden aria-labelledby="sb-new-title"><div class="sb-new-col">`
+    + `<h1 id="sb-new-title">${esc(NEW_SHELL_WORDS.title)}</h1><p class="sb-new-line">${esc(NEW_SHELL_WORDS.line)}</p>${earlyAbove()}`
     + `<form action="/new" method="get" data-new-say=""><label class="sb-new-vh" for="sb-new-say">${esc(NEW_SHELL_WORDS.say)}</label>`
     + `<input id="sb-new-say" name="say" type="text" required enterkeyhint="go" autocomplete="off" placeholder="${esc(NEW_SHELL_WORDS.say)}">`
     + `<button type="submit">${esc(NEW_SHELL_WORDS.make)}</button></form>`
-    + `<h2>${esc(NEW_SHELL_WORDS.jobs)}</h2><ul>${jobs}</ul></div></main>${newShellScript({ home })}`
+    + `<h2>${esc(NEW_SHELL_WORDS.jobs)}</h2>${earlyLine()}<ul>${jobs}</ul></div></main>${newShellScript({ home })}${newShellEarlyScript()}`
 }

@@ -23,6 +23,7 @@ export const DOOR = Object.freeze({
   line: 'Make one, take a course, or copy a finished one. No account needed.',
   memberLine: 'Make one, take a course, or copy a finished one.',
   hint: 'A wedding invitation, a launch plan, a presentation',
+  hintShort: 'An invitation, a launch plan', // (one line on a phone, so the box keeps its height)
   make: 'Make it',
   everything: 'See everything',
   fresh: 'Make a new one',

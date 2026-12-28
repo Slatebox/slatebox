@@ -69,6 +69,8 @@ export const wasMadeHere = (shareId) => made.has(shareId)
 // tab when Try again starts the page over, read by the start page (FirstSlate.jsx), then forgotten.
 const WORDS = 'sb.startWords'
 export function keepShellWords() {
+  // (what was sent and picked there as well, for the served page to show again: new-shell-early.mjs)
+  if (window.sbNew?.keep) { window.sbNew.keep(); return }
   try {
     const typed = document.querySelector('#sb-new input[name="say"]')?.value
     if (typed) window.sessionStorage.setItem(WORDS, typed)
