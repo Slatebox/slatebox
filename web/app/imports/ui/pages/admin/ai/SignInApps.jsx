@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { useReleaseHold } from '../../../../api/client/release-hold.mjs'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -21,6 +22,7 @@ const linesOf = (text) => text.split('\n').map((line) => line.trim()).filter(Boo
 function ServiceRow({ service, onChanged }) {
   const [redirects, setRedirects] = useState(service.redirects.join('\n'))
   const [secret, setSecret] = useState('')
+  useReleaseHold(secret) // (shown once)
   const [problem, setProblem] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)

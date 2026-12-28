@@ -35,7 +35,8 @@ const idOf = (value) => (typeof value === 'string' && value ? value : null)
 // recorded first, then everything held by its id and share id goes, then its document, then those parts once more
 // (anything written in between). Stopped part way, the slate is still there and the next run finishes it. The trash's
 // purge removes its own row last for the same reason.
-export function createDeletedSlates({ deleted, now = Date.now, parts = null, users = null }) {
+// onRecorded(rows): told of each batch once it is recorded (what is remembered of a blank slate goes: slates-opened).
+export function createDeletedSlates({ deleted, now = Date.now, parts = null, users = null, onRecorded = async () => {} }) {
   if (!deleted) throw new Error('createDeletedSlates needs its store')
 
   /**
@@ -88,6 +89,7 @@ export function createDeletedSlates({ deleted, now = Date.now, parts = null, use
     await deleted.bulkWrite(list.map((row) => ({
       updateOne: { filter: { _id: row._id }, update: { $set: { deletedAt: at, ...(idOf(row.shareId) && { shareId: row.shareId }), ...(known.has(row.userId) && { projectId: row.projectId }) } }, upsert: true },
     })), { ordered: false })
+    await onRecorded(list)
     return list.length
   }
 

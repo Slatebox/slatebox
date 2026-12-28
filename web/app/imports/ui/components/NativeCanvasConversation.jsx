@@ -2,6 +2,7 @@ import React, {Suspense,useEffect,useMemo,useRef,useState} from 'react'
 import useWaitingPreview, {withPreview} from './useWaitingPreview'
 import useLanded, {landNow,neverLands} from './useLanded'
 import {noNotes} from '../../api/common/landed.mjs'
+import {useReleaseHold} from '../../api/client/release-hold.mjs'
 import {createPortal} from 'react-dom'
 import {Meteor} from 'meteor/meteor'
 import {Random} from 'meteor/random'
@@ -33,6 +34,7 @@ import {PANE_WORDS,TALK_KEPT,TALK_SENT,askedLast,askedWhatYouDo,eitherAnswer,fil
 import {fileQuestion,placesApart} from '../../api/common/chat-files.mjs'
 import {askedFirst} from '../../api/common/pasted.mjs'
 import {firstRunGreeting} from '../../api/common/first-slate-starters.mjs'
+import {talkKey} from '../../api/common/unsaved-here.mjs'
 import {drawingReadHere} from '../../api/common/drawings-here.mjs'
 import {aboutKeptDrawing} from '../../api/common/design-art/flag.mjs'
 import {drawingsHere} from '../../api/common/design/parts.mjs'
@@ -83,6 +85,7 @@ import {openCard} from '../../api/common/chat-intents/share-present-cards.mjs'
 import {PendingInviteCards,SharePresentTurn,createCardSession} from './chat-cards/share-present'
 import {chatClientSteps,liveCanOpen,runChatAction} from '../../api/client/chatActions'
 import {roomsHere} from '../../api/common/rooms/flag.mjs'
+import {sharedLinksHere} from '../../api/common/shared-links/flag.mjs'
 import {educatorWords} from '../../api/common/educator-start.mjs'
 import {useSearchParams} from '../router'
 import {FACILITATION_ROWS} from '../../api/common/chat-intents/facilitation.mjs'
@@ -151,7 +154,7 @@ const WARNINGS={
   rewrites_text:count=>`This rewrites the text of ${count} notes.`,
   others_notes:()=>'This changes notes someone else wrote.',
   widens_audience:()=>'This puts content where more people can see it.',
-  widens_access:()=>'This gives more people access.',
+  widens_access:(_count,reason)=>reason?.say || 'This gives more people access.',
   // a contact or a price on a design that differs from theirs (server/exec/design-draft.mjs designWarning)
   design_check:(count,reason)=>reason?.words || '',
   breaks_board_rule:(count,reason)=>`This moves ${count===1?'a card':(count||'some')+' cards'} past the board's rules: ${(reason?.rules||[]).join(' ')}`.trim(),
@@ -193,7 +196,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   // A refusal the pay sheet answers (Get Pro, top up…), with the message it refused, to send again after.
   const [refusal,setRefusal]=useState(null)
   // A guest's refused request runs again, once, as soon as they save their work (register).
-  useRerunWhenSaved(isGuestRefusal(refusal) ? refusal : null, pending => ask(pending.message,{shown:pending.shown}))
+  useRerunWhenSaved(isGuestRefusal(refusal) ? refusal : null, pending => ask(pending.message,{shown:pending.shown,quiet:pending.quiet}))
   const inFlight=useRef(false), asked=useRef(0), before=useRef(''), input=useRef(null)
   // the next message, begun on the start page while this slate was made, is written on here
   useEffect(()=>handNext({box:()=>input.current,set:setText}),[])
@@ -205,7 +208,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   useEffect(() => () => {designRun.current?.leave()}, [])
   // The turn waiting for its answer (its "thinking" bubble goes if the person cancels).
   const pendingTurn=useRef(null)
-  const historyKey = 'slatebox:native-chat:' + Meteor.userId() + ':' + shareId
+  const historyKey = talkKey(Meteor.userId(),shareId)
   const whose=useRef(null)
   whose.current ??= ownerOf(Meteor.userId())
   const [history,setHistory] = useState(() => {
@@ -371,6 +374,8 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
   // again when the time is up, while the person stays: up to DRAFT_WAIT_TRIES times in a row, then Try again. A newer
   // request gives it way (its turn says so, with Try again); closing the conversation drops it.
   const [draftWait,setDraftWait]=useState(null)
+  // The preview, a request on its way or waiting its turn, one refused for now, and words back in the box are only on this page.
+  useReleaseHold(draft || draftWait || busy || refusal || text.trim())
   useEffect(() => {
     if(!draftWait) return undefined
     const tick=()=>{
@@ -406,6 +411,14 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       answer(reply,{failed:true,next:{kind:next,agentId:agent.agentId,refusal:next==='pay' ? {error:e.error,reason:e.reason,details:e.details,message} : null}})
     }
   }
+  // The server hears that something was said here, never the words: a new slate is in My slates from then on, also when all
+  // that came of it is this conversation (server/slates-opened). Once a visit; not heard, it is told with the next message.
+  const toldWorked=useRef(false)
+  const tellWorked=() => {
+    if(toldWorked.current) return
+    toldWorked.current=true
+    Promise.resolve(Meteor.callAsync('slates.workedOn',shareId)).then(heard=>{toldWorked.current=heard!==false},()=>{toldWorked.current=false})
+  }
   // What is asked leaves the message box if it stands there; anything else being written stays (a press on Try again, on an answer).
   const unwrite = words => setText(now => (now.trim()===words.trim() ? '' : now))
   // notFeedback: asked again from a feedback card's "No, do it on the slate": the words go to the slate as they are.
@@ -434,6 +447,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
     if(!anew) {if(['here','changed'].includes(landed.on?.phase)) markAgentKept(shareId);landed.over()}
     keptQuiet.current=false
     inFlight.current=true;setBusy('asking');setError('');setRefusal(null);setRoomKept(false)
+    tellWorked()
     const turn=++asked.current
     const asOf=readNodes()
     if(!revising) before.current=asOf
@@ -545,7 +559,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       }
       // Share, present, rooms, Live and the huddle ("share with ana@example.com as editor", "present to everyone here",
       // "start a huddle"): a card, with no agent call. Anything else, a drawing about sharing too, goes on as before.
-      const sharePresent=made ? null : aboutKeptDrawing(message) ? null : matchSharePresent(message,{rooms:roomsHere(),live:liveCanOpen(),places:enterpriseState(Meteor.settings).unlocked,solids:solidsHere(),sound:soundHere(),afterSound:cardSession.current.sound})
+      const sharePresent=made ? null : aboutKeptDrawing(message) ? null : matchSharePresent(message,{rooms:roomsHere(),live:liveCanOpen(),places:enterpriseState(Meteor.settings).unlocked,solids:solidsHere(),sound:soundHere(),afterSound:cardSession.current.sound,links:sharedLinksHere()})
       cardSession.current.sound=sharePresent?.intent==='present.sound'
       if(sharePresent) {
         const typed=!outside
@@ -563,7 +577,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       const guestComment=guestIntentRefusal(facilitation,Meteor.user()?.isAnonymous===true,FACILITATION_ROWS)
       if(guestComment) {
         forget(id);setText(shown)
-        setRefusal({...guestComment,message,shown})
+        setRefusal({...guestComment,message,shown,quiet})
         return {text:guestComment.reason,ok:false}
       }
       if(facilitation) {
@@ -597,7 +611,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       const guestAsk=guestIntentRefusal(intent,Meteor.user()?.isAnonymous===true)
       if(guestAsk) {
         forget(id)
-        setRefusal({...guestAsk,message,shown})
+        setRefusal({...guestAsk,message,shown,quiet})
         return {text:guestAsk.reason,ok:false}
       }
       // (one photo it can mean: its Cut out is open already, and nothing is left to choose here)
@@ -734,7 +748,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         const without=direct ? null : await design.refused(e,message,{turn:id}).catch(error=>{console.error('[designs] ready-made',error);return null})
         if(without) {
           // used up: finished designs to choose from, and the ways on under them
-          setRefusal(isCreditRefusal(e.error) || Boolean(e.details?.pay) || isGuestRefusal(e) ? {error:e.error,reason:e.reason,details:e.details,message,shown,beside:true} : null)
+          setRefusal(isCreditRefusal(e.error) || Boolean(e.details?.pay) || isGuestRefusal(e) ? {error:e.error,reason:e.reason,details:e.details,message,shown,quiet,beside:true} : null)
           const {keep:unread,...kept}=without
           tell({...kept,...(e.details?.signIn && {signIn:true})})
           // what nobody read is theirs to say another way: it goes back in the box, unless they have begun something new
@@ -745,7 +759,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
         // said as Slatebox's reply, with what to do next: never red words under the box.
         // A guest is asked to save their work (Save your work in the message); the request runs again once they have.
         const paying=isCreditRefusal(e.error) || Boolean(e.details?.pay) || isGuestRefusal(e)
-        setRefusal(paying ? {error:e.error,reason:e.reason,details:e.details,message,shown} : null)
+        setRefusal(paying ? {error:e.error,reason:e.reason,details:e.details,message,shown,quiet} : null)
         // The refused request is said once, in the refusal's own block: its waiting turn goes.
         // (used up while a preview waits: the preview stays, and the words are back in the box)
         if(paying) {forget(id);setText(revising ? shown : '')}
@@ -1238,7 +1252,7 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       {/* Where these words are kept, once, before the first of them. */}
       {talk && <Typography component="li" variant="caption" color="text.secondary" data-history-kept-here="" sx={{display:'block',textAlign:'center',my:1,'@media (max-width:999.98px) and (max-height:560px)':{display:'none'}}}>{HISTORY_KEPT_HERE}</Typography>}
       {/* A launch-day welcome's slate (Show HN, Product Hunt) says hello first, until the first message. */}
-      {!talk && board.options?.firstRun?.welcome && <ChatTurn who="slatebox">{firstRunGreeting(board.options.firstRun)}</ChatTurn>}
+      {!talk && board.options?.firstRun?.welcome && <ChatTurn who="slatebox">{firstRunGreeting(board.options.firstRun,{own:isOwner})}</ChatTurn>}
       {/* A teacher's first slate (/teach): what to do with it is said here, never on a note. */}
       {!talk && board.options?.educatorStart && <ChatTurn who="slatebox">{educatorWords(board.options.educatorStart, { rooms: roomsHere() })}</ChatTurn>}
       <BeganTurns turns={began} />
@@ -1308,9 +1322,9 @@ export default function NativeCanvasConversation({shareId,board,onClose,onKeep,o
       {nextWords.turn}
       {/* The refused request and the refusal, with Pro or a balance as buttons in the message (the same pay sheet); it runs again once paid. */}
       {refusal && !busy && <Box component="li" ref={refusalRef} aria-label="Refused request" data-refused-request="" sx={{listStyle:'none'}}>
-        {!refusal.beside && <ChatTurn who="you" as="div">{refusal.shown ?? refusal.message}</ChatTurn>}
+        {!refusal.beside && !refusal.quiet && <ChatTurn who="you" as="div">{refusal.shown ?? refusal.message}</ChatTurn>}
         <ChatTurn who="slatebox" as="div">{isGuestRefusal(refusal) ? <GuestSaveTurn reason={refusal.reason} agentLimit={isAgentLimitRefusal(refusal)} />
-          : <PayNotice refusal={refusal} from="draft" retry={() => ask(refusal.message,{shown:refusal.shown})} inline ownKey />}</ChatTurn>
+          : <PayNotice refusal={refusal} from="draft" retry={() => ask(refusal.message,{shown:refusal.shown,quiet:refusal.quiet})} inline ownKey />}</ChatTurn>
       </Box>}
       {/* (the answers to "Keep the newsletter first?" are its keys while that is asked) */}
       {draft && (stale || !last?.either) && <KeepRow check={check} note={drawingNext ? REDRAWING_WORDS : ''}>

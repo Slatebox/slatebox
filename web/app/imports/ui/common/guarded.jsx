@@ -5,6 +5,8 @@
 //   import { lazy } from '../common/guarded'         a part of its own (a dialog, a bar): the line floats over the page
 //   import { lazyInside as lazy } from …             a part inside a panel or a dialog: the line stands in its place
 //   import { lazyQuiet as lazy } from …              a nudge nobody asked for: it goes without a word
+//   import { lazyPage as lazy } from …               a whole page (SBRoutes.jsx): its place says that it did not load, inside the
+//                                                    header and the menu; a page that breaks is left to client/main.html's card
 //   <Guarded what="Comments" again={id}>…</Guarded>  the same around a part that is already here
 //
 //   Export.what = 'Export'                           its name in the line
@@ -16,7 +18,8 @@ import { useAtom } from 'jotai'
 import Beside from './Beside'
 import PartStopped from './PartStopped'
 import { readyPart } from './ready-part.mjs'
-import { unreached } from '../../api/common/unreached.mjs'
+import { authShellLost } from '../../api/common/auth-hand-off.mjs'
+import { newerRelease, unreached } from '../../api/common/unreached.mjs'
 
 // Every part that could not be fetched is asked for again when the connection comes back, and on any one's Try again.
 let back = 0
@@ -66,3 +69,49 @@ const guardedLazy = ({ inside = false, quiet = false } = {}) => (load) => {
 export const lazy = guardedLazy()
 export const lazyInside = guardedLazy({ inside: true })
 export const lazyQuiet = guardedLazy({ quiet: true })
+
+// What a page that did not load says (PageStopped.jsx). Fetched when a first page is drawn, so it is here before the
+// connection goes; the one line of PartStopped.jsx says it until then.
+let PageStopped = null
+let coming = null
+const bringPageStopped = () => (coming ??= import('./PageStopped').then((part) => { PageStopped = part.default }, (error) => { coming = null; throw error }))
+
+class PageGuard extends React.Component {
+  static getDerivedStateFromError(error) { return { error: error ?? new Error('unknown') } }
+
+  constructor(props) {
+    super(props)
+    this.state = { error: null }
+    this.here = () => this.setState({ error: null })
+    this.bring = () => { bringPageStopped().then(() => { if (!this.gone) this.forceUpdate() }, () => { if (!this.gone) setTimeout(this.bring, 2000) }) }
+  }
+
+  componentDidCatch(error, info) {
+    if (!unreached(error)) return
+    window.sbPage?.note('page', error, info?.componentStack)
+    this.props.part.again()
+    if (PageStopped) return
+    authShellLost()
+    this.bring()
+  }
+
+  componentWillUnmount() { this.gone = true }
+
+  render() {
+    const { error } = this.state
+    if (!error) return this.props.children
+    if (!unreached(error)) throw error
+    if (!PageStopped) return <PartStopped inside what="This page" error={error} onTryAgain={() => this.props.part.load().then(this.here, () => {})} />
+    return <PageStopped load={this.props.part.load} onHere={this.here} newer={newerRelease(error)} onSlate={/^\/canvas\/./.test(window.location.pathname)} />
+  }
+}
+
+export const lazyPage = (load) => {
+  const part = readyPart(load, React.lazy)
+  function Drawn(props) {
+    const [Page] = React.useState(() => part.now() ?? part.lazy)
+    React.useEffect(() => { bringPageStopped().catch(() => {}) }, [])
+    return <Page {...props} />
+  }
+  return function GuardedPage(props) { return <PageGuard part={part}><Drawn {...props} /></PageGuard> }
+}

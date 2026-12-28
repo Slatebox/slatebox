@@ -139,13 +139,13 @@ const DRAWS_FROM_OUTSIDE = new Set(['infographics.create', 'infographics.update'
  * The warnings a preview shows above Keep for one write, from the reasons the gate would hold it for. An infographic
  * drawn on this slate reads public sources for its facts and pictures (openWorld) but shares nothing, so "This gives
  * more people access." would be wrong under it (PROD walk 2026-12-07, a private new slate): that one reason is not
- * said for it. Anything else that widens access still says so. → [{ rule, count? }]
+ * said for it. Anything else that widens access still says so. → [{ rule, count?, say? }]
  */
 export function previewWarnings(write, reasons, shareId) {
   const out = []
   for (const reason of reasons || []) {
     if (reason.rule === 'widens_access' && DRAWS_FROM_OUTSIDE.has(write?.method) && shareId && write.input?.shareId === shareId) continue
-    out.push({ rule: reason.rule, ...(reason.count && { count: reason.count }) })
+    out.push({ rule: reason.rule, ...(reason.count && { count: reason.count }), ...(reason.say && { say: reason.say }) })
   }
   return out
 }

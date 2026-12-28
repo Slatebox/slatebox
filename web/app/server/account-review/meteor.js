@@ -12,6 +12,8 @@ import { multiTeam, teamInvitations, teamsCore } from '../teams/store'
 import { endTeamRoles } from '../teams/end-roles-meteor'
 import { makeSlatePrivate } from '../methods/slateAccess'
 import { audit } from '../audit/recorder.mjs'
+import { sharedLinks } from '../shared-links/meteor'
+import { LINK_STAYS, sharedLinkSource, withLink } from '../shared-links/review.mjs'
 import { createAccountReview } from './core.mjs'
 import { shownName } from '../../imports/api/common/person-name.mjs'
 
@@ -107,13 +109,23 @@ addReviewSource({
     const open = new Set(boards.map((board) => board._id))
     const rest = await Slates.find({ _id: { $in: [...new Set(named.map((row) => row.slateId))].filter((id) => !open.has(id)) }, userId }, { fields: { 'options.name': 1 } }).fetchAsync()
     const people = (id) => named.filter((row) => row.slateId === id).length
+    // a link for anyone is a thing of its own (below): making the slate private leaves it on, as in the Share window
+    const linked = await withLink(sharedLinks, userId)
+    const and = (id) => (linked.has(id) ? ` ${LINK_STAYS}` : '')
     return [
-      ...boards.map((board) => ({ id: board._id, title: board.options?.name || 'Untitled slate', detail: board.options?.isPublic ? 'Anyone can open it.' : 'Anyone with the link can open it.' })),
-      ...rest.map((board) => ({ id: board._id, title: board.options?.name || 'Untitled slate', detail: `Shared with ${plural(people(board._id), 'person', 'people')} in your team.` })),
+      ...boards.map((board) => ({ id: board._id, title: board.options?.name || 'Untitled slate', detail: `${board.options?.isPublic ? 'Anyone can open it.' : 'Anyone with the link can open it.'}${and(board._id)}` })),
+      ...rest.map((board) => ({ id: board._id, title: board.options?.name || 'Untitled slate', detail: `Shared with ${plural(people(board._id), 'person', 'people')} in your team.${and(board._id)}` })),
     ]
   },
   remove: (userId, slateId) => makeSlatePrivate(slateId, userId),
 })
+
+addReviewSource(sharedLinkSource(sharedLinks, {
+  async turnedOff(shareId) {
+    const board = await Slates.findOneAsync({ shareId }, { fields: { orgId: 1, 'options.name': 1 } })
+    await audit.record({ action: 'sharing.linkTurnedOff', target: { type: 'slate', id: shareId, name: board?.options?.name || 'Untitled slate' }, slateId: shareId, ...(board?.orgId && { orgId: board.orgId }) })
+  },
+}))
 
 // the account's own, and those of a team it owns
 const keyOwners = async (userId) => [

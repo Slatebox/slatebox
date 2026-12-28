@@ -361,6 +361,8 @@ const CONSTANTS = {
     // The signed-out "Create slate" first run (pages/FirstSlate.jsx, server/methods/first-slate.js).
     // a map of a public GitHub repository, as a slate of your own (server/repo-map, pages/MapCopy.jsx)
     repoMap: { copy: 'repoMap.copy', adminList: 'repoMap.admin.list', adminBlock: 'repoMap.admin.block' },
+    // a shared link's presentation, and the pictures its maker's browser drew (server/shared-links/meteor.js)
+    sharedLinks: { forPlayer: 'sharedLinks.forPlayer', setPictures: 'sharedLinks.setPictures' },
     firstSlate: {
       create: 'firstSlate.create',
       // their own words open a slate with them as its first note, and a conversation with the agent beside it
@@ -378,6 +380,7 @@ const CONSTANTS = {
     slates: {
       update: 'slates.update',
       generateShareId: 'slates.generateShareId',
+      workedOn: 'slates.workedOn',
       getEmbedCode: 'slates.getEmbedCode',
       open: 'slates.open',
       // the tags of a list of slates and how many each has (server/slate-kinds)

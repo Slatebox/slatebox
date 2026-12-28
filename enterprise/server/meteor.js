@@ -36,7 +36,8 @@ import { runAIAction } from '/server/metering/context.mjs'
 import { presence } from '/server/presence/meteor'
 import { firstNameOf, sanitizeClientName } from '/imports/api/common/agent-label.mjs'
 import { AIAgents, LibraryItems, Slates } from '/imports/api/common/models'
-import { SHARE_IMAGE_FIELDS, slateShareImage, slateShareText } from '/server/common/share-image.mjs'
+import { SHARE_IMAGE_FIELDS, slateShareText } from '/server/common/share-image.mjs'
+import { pictureLook } from '/server/common/picture-look-meteor'
 import { setLibraryIntegrations } from '/server/library/integration-hooks.mjs'
 import { librarySync } from '/server/library/package-meteor'
 import { setProfileIntegrations } from '/server/profile/integration-hooks.mjs'
@@ -431,11 +432,10 @@ async function editableSlates(userId, { query = '', limit = 100 } = {}) {
 const publicPreview = createPublicPreview({
   openSlate: (shareId) => Slates.findOneAsync({ shareId }, deckSlateFields),
   async publicSlate(shareId) {
-    const slate = await Slates.findOneAsync({ shareId, 'options.isPublic': true, 'options.isPrivate': { $ne: true }, 'options.isUnlisted': { $ne: true } },
-      { fields: { 'options.id': 1, 'options.name': 1, 'options.description': 1, 'options.isPublic': 1, 'options.isPrivate': 1, 'options.isUnlisted': 1, 'options.staticImage': 1, ...SHARE_IMAGE_FIELDS } })
-    return slate ? checkCopies.start(slate) : null
+    return await Slates.findOneAsync({ shareId, 'options.isPublic': true, 'options.isPrivate': { $ne: true }, 'options.isUnlisted': { $ne: true } },
+      { fields: { 'options.id': 1, 'options.name': 1, 'options.description': 1, 'options.isPublic': 1, 'options.isPrivate': 1, 'options.isUnlisted': 1, 'options.staticImage': 1, ...SHARE_IMAGE_FIELDS } }) ?? null
   },
-  publishedDeckOf, deckGivenOut, slateShareText, slateShareImage, storedFileBase,
+  publishedDeckOf, deckGivenOut, slateShareText, slateShareImage: async (slate) => (await pictureLook(slate, { wait: true })).url, storedFileBase,
 })
 
 const storeOf = (collection) => ({

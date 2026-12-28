@@ -180,9 +180,9 @@ export const agentUsage = (day = {}) => ({
  * Only for an AI request of an agent feature, from a guest, a person without the included amount
  * (no Pro where Pro is needed: person.included === false) or with an unconfirmed email (withoutIncluded). An own key that serves it is decided before
  * this (policy.mjs route). taken: why the hold was refused (meter-core.mjs): 'used-up', 'address',
- * 'person', 'busy', 'cloud', 'guest-cloud', 'paused' or 'no-address'.
+ * 'person', 'too-large', 'busy', 'cloud', 'guest-cloud', 'paused' or 'no-address'.
  * → null | { ok: true, tier, perDay, perAddress, left, counts }
- *   | { ok: false, tier, perDay, level, usedUp?: true, reason?: 'address' | 'cloud' | 'guest-cloud' | 'paused' | 'stopped' | 'no-address' | 'person' | 'busy' }
+ *   | { ok: false, tier, perDay, level, usedUp?: true, reason?: 'address' | 'cloud' | 'guest-cloud' | 'paused' | 'stopped' | 'no-address' | 'person' | 'too-large' | 'busy' }
  * usedUp is only ever the day's uses, so "You've used today's N" is said only when they were.
  */
 export function agentAllowanceCheck({ kind, feature, person, usage = {}, settings, level = 0, taken = null, countsAsDraft = true }) {
@@ -204,6 +204,8 @@ export function agentAllowanceCheck({ kind, feature, person, usage = {}, setting
   if (taken === 'used-up' || used >= perDay) return { ...base, usedUp: true }
   // the person's spend: a request still running holds their share, or today's free spend is reached
   if (taken === 'busy') return { ...base, reason: 'busy' }
+  // this one request needs more than a whole day gives: nothing is used up, and tomorrow is no different
+  if (taken === 'too-large') return { ...base, reason: 'too-large' }
   if (taken === 'person' || (usage.agentToday?.spentMicros || 0) >= allowance.personMicrosPerDay) return { ...base, reason: 'person' }
   return { ok: true, tier, perDay, perAddress, left: perDay - used, counts: countsAsDraft !== false }
 }
@@ -264,6 +266,7 @@ export function agentPausedWords(reason, tier = 'member') {
   if (reason === 'stopped') return 'Free agent requests are not available on this account.'
   if (reason === 'no-address') return "Free agent requests aren't available on this connection just now."
   if (reason === 'busy') return 'Your last agent request is still running. Try again in a moment.'
+  if (reason === 'too-large') return 'This takes more than the free agent use of one day.'
   if (reason === 'person') return "Today's free agent use has reached its daily limit. It comes back tomorrow."
   return null
 }
@@ -292,7 +295,7 @@ export function holdShare({ ceilingMicros, estimateMicros, personLeft, usesLeft 
  * the request turns out to be an edit.
  * keys: { day, global, globalDay, address? }
  * → { ok: true, route: 'allowance', agent: true, tier, field, counted, keys, holdMicros, leftMicros, used: false, left, perDay, perAddress, guestShare }
- *   | { ok: false, code: 'used-up' | 'address' | 'person' | 'busy' | 'cloud' | 'guest-cloud' | 'paused' }
+ *   | { ok: false, code: 'used-up' | 'address' | 'person' | 'too-large' | 'busy' | 'cloud' | 'guest-cloud' | 'paused' }
  */
 export async function holdAgentAllowance(io, {
   tier, perDay, perAddress, counts = true, keys, ceilingMicros, estimateMicros, globalCap,
@@ -313,6 +316,7 @@ export async function holdAgentAllowance(io, {
     if (keys.address && (place[field] || 0) >= perAddress) return refuse('address')
     const globalLeft = globalCap - (global.freeMicros || 0) - (global.heldMicros || 0)
     if (globalLeft < need) return refuse('paused')
+    if (need > personMicrosPerDay) return refuse('too-large')
     const personSpentLeft = personMicrosPerDay - (day.agentMicros || 0)
     const personLeft = personSpentLeft - (day.agentHeldMicros || 0)
     if (personSpentLeft < need) return refuse('person')

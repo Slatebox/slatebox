@@ -115,27 +115,8 @@ async function libraryDeck(slug) {
 /** A library deck's Copy this, beside "Made with Slatebox" while it plays: its page's ?copy=1 (Open a copy, run once). */
 export const libraryCopyPath = (item) => (item && item.kind !== 'course' ? `/library/${encodeURIComponent(item.slug || item.id)}?copy=1` : null)
 
-export default function Present() {
-  const { slateShareId, slug } = useParams()
-  // what a screen reader hears while it loads: a library item says what it is (an infographic, a presentation)
-  const [label, setLabel] = useState('Loading presentation')
-  // a library presentation's item: its last step offers what comes next (LibraryNext.jsx LibraryPlayEnd)
-  const [libraryItem, setLibraryItem] = useState(null)
-  useEffect(() => {
-    if (!slug) return undefined
-    let gone = false
-    readLibraryItem(slug).then((answer) => {
-      if (gone || !answer?.item) return
-      setLabel(loadingLabel(answer.item))
-      setLibraryItem(answer.item)
-    }, () => {})
-    return () => { gone = true }
-  }, [slug])
-
-  if (!slateShareId && !slug) {
-    return <NotFound />
-  }
-
+/** The player's own frame: full bleed, in its own dark look (SharedPresent.jsx too). */
+export function PresentFrame({ children }) {
   return (
     <Box
       sx={{
@@ -164,12 +145,40 @@ export default function Present() {
             overflow: 'hidden',
           }}
         >
-          {slug
-            ? <PresentPublishedSlate slateShareId={slug} load={libraryDeck} loadingLabel={label} copyTo={libraryCopyPath(libraryItem)}
-                ending={libraryItem?.kind === 'presentation' ? ({ replay }) => <LibraryPlayEnd item={libraryItem} onReplay={replay} /> : null} />
-            : <PresentPublishedSlate slateShareId={slateShareId} />}
+          {children}
         </Container>
       </ThemeProvider>
     </Box>
+  )
+}
+
+export default function Present() {
+  const { slateShareId, slug } = useParams()
+  // what a screen reader hears while it loads: a library item says what it is (an infographic, a presentation)
+  const [label, setLabel] = useState('Loading presentation')
+  // a library presentation's item: its last step offers what comes next (LibraryNext.jsx LibraryPlayEnd)
+  const [libraryItem, setLibraryItem] = useState(null)
+  useEffect(() => {
+    if (!slug) return undefined
+    let gone = false
+    readLibraryItem(slug).then((answer) => {
+      if (gone || !answer?.item) return
+      setLabel(loadingLabel(answer.item))
+      setLibraryItem(answer.item)
+    }, () => {})
+    return () => { gone = true }
+  }, [slug])
+
+  if (!slateShareId && !slug) {
+    return <NotFound />
+  }
+
+  return (
+    <PresentFrame>
+      {slug
+        ? <PresentPublishedSlate slateShareId={slug} load={libraryDeck} loadingLabel={label} copyTo={libraryCopyPath(libraryItem)}
+            ending={libraryItem?.kind === 'presentation' ? ({ replay }) => <LibraryPlayEnd item={libraryItem} onReplay={replay} /> : null} />
+        : <PresentPublishedSlate slateShareId={slateShareId} />}
+    </PresentFrame>
   )
 }

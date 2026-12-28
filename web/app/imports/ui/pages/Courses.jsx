@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from '../router'
 import AppPage from '../common/AppPage'
 import Box from '@mui/material/Box'
@@ -17,7 +17,7 @@ import TopicChips from '../components/learn/catalog/TopicChips'
 import ContinueLearning from '../components/learn/catalog/ContinueLearning'
 import BadgesEarned from '../components/learn/catalog/BadgesEarned'
 import {
-  DOC_TITLE, EMPTY_ALL, PAGE_LINE, PAGE_TITLE, SEARCH_LABEL, catalogInput, catalogQuery, countLine, emptyFiltered, filteredHeading, isFiltered, readCatalogQuery,
+  DOC_TITLE, EMPTY_ALL, PAGE_LINE, PAGE_TITLE, SEARCH_LABEL, catalogInput, catalogQuery, countLine, emptyFiltered, filteredHeading, isFiltered, readCatalogQuery, shelvesWithoutRepeats,
 } from '../components/learn/catalog/catalogCopy.mjs'
 import { markPageDrawn } from '../../api/client/page-drawn.mjs'
 import useInTurns from '../common/useInTurns'
@@ -46,7 +46,8 @@ export default function Courses() {
   useEffect(() => { if (shown) markPageDrawn() }, [shown])
   useEffect(() => { document.title = DOC_TITLE }, [])
   // the first screen's shelves (or cards of a list) at once, the rest a few a task (api/client/in-turns.mjs)
-  const shelvesShown = useInTurns(home?.shelves?.length ?? 0, 'shelves', { first: 2, step: 1 })
+  const shelves = useMemo(() => shelvesWithoutRepeats(home?.shelves), [home])
+  const shelvesShown = useInTurns(shelves.length, 'shelves', { first: 2, step: 1 })
   const cardsShown = useInTurns(list?.courses?.length ?? 0, key)
 
   const setFilters = useCallback((next) => {
@@ -127,7 +128,7 @@ export default function Courses() {
         </Box>
       )}
 
-      {!filtered && home && home.shelves.slice(0, shelvesShown).map((shelf) => (
+      {!filtered && home && shelves.slice(0, shelvesShown).map((shelf) => (
         <Shelf key={shelf.id} id={shelf.id} title={shelf.title} line={shelf.line} courses={shelf.courses} onSeeAll={() => setFilters({ shelf: shelf.id, topic: null, q: '' })} />
       ))}
 

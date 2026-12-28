@@ -13,6 +13,7 @@ import PresenterFrame from '../presentations/PresenterFrame'
 import { frameOf } from '../presentations/presentationSteps.mjs'
 import { currentPresentation, slateBackgroundColorAtom, slatePrivacy } from '../../jotai/atoms'
 import { WALKTHROUGH_LIMITS, clock, walkthroughPath } from '../../../api/common/walkthroughs.mjs'
+import { useStageHold } from '../../../api/client/release-hold.mjs'
 import { createMarks, recordingType, toParts } from './recording.mjs'
 import { COPY_LINK_WORDS } from '../../../api/common/copy-link.mjs'
 
@@ -41,6 +42,7 @@ export default function WalkthroughRecorder({ slate, shareId, title, workshop, o
   const marks = useRef(createMarks())
   const media = useRef(null)
   const closing = useRef(false)
+  useStageHold() // (what is recorded, or could not be saved yet, is only on this page)
   // A recording whose save failed (the network, the server): kept here so Save again sends it, never lost.
   const [unsaved, setUnsaved] = useState(null)
 

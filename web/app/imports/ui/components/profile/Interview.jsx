@@ -14,6 +14,7 @@ import ConversationPanel, { ConversationComposer } from '../ConversationPanel'
 import ChatTurn, { ChatThinking } from '../ChatTurn'
 import PayNotice, { isCreditRefusal } from '../PayNotice'
 import { FinePrint, SPACE } from '../../common/AccountLayout'
+import { useReleaseHold } from '../../../api/client/release-hold.mjs'
 import { ANSWER, interviewAnswer, keptFactsAnswer, replyAnswer } from '../../../api/common/voice-answers.mjs'
 
 const noop = () => {}
@@ -126,6 +127,8 @@ export default function Interview({ onKept = noop, onDone }) {
   const keepError = useRef('')
   // One Keep saves at a time: the other Keep buttons wait (and say so) until it is done.
   const [saving, setSaving] = useState(false)
+  // (the talk so far, and what it offers to keep, are only on this page)
+  useReleaseHold(turns.length || waiting || saving)
 
   // The talk is announced the moment it opens: focus goes to its name until the first question is here.
   useEffect(() => {

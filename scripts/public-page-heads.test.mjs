@@ -17,6 +17,7 @@ import * as courses from '../web/app/imports/api/common/learn/public-catalog.mjs
 import * as catalogCopy from '../web/app/imports/ui/components/learn/catalog/catalogCopy.mjs'
 import * as share from '../web/app/server/common/share-image.mjs'
 import { presentationMeta } from '../web/app/server/common/presentationMeta.mjs'
+import { fetcherOf } from '../web/app/server/library/demand.mjs'
 import { createCourseShellReader } from '../web/app/server/first-load/course-shell-read.mjs'
 import { pageRobots } from '../web/app/server/seo/noindex-routes.mjs'
 import { withoutTrailingSlashes } from '../web/app/imports/api/common/trailing-slashes.mjs'
@@ -101,12 +102,15 @@ function world({ selfHost = false, broken = false } = {}) {
     console: { error() {}, warn() {}, log() {} },
     // a shared slate's check step goes through the check copy first (startup.js); here the slate as it is
     checkCopies: { start: async (slate) => slate },
+    // its picture is made anew where an old one shows a quiz (common/picture-look.mjs); here the one it has
+    fetcherOf, pictureLook: async (slate) => ({ url: share.slateShareImage(slate, null), soon: false }),
     COURSES_DOC_TITLE: catalogCopy.DOC_TITLE,
     READER_FIELDS, contentForReader,
     LibraryItems: broken ? { findOneAsync: down } : collection(ITEMS), LibraryVersions: collection([]), Slates: collection(Object.values(SLATES).map((row) => row.slate)),
     pageTitles: titles, pageLeads: leads,
     leadBody: (sink, html) => leads.set(sink.request, html),
     appendDefaults() {},
+    presentHead: async () => null, // none of these addresses is a shared link's player
     libraryCrawlEntries: async () => entries, libraryItemOutline: async () => null,
     libraryItemPhrases: async (row) => (row.kind === 'component' ? [{ text: 'Lock Senior eng', words: 'Lock a signed offer' }] : []),
     libraryRelated: async (row) => crawl.relatedEntries(row, entries),
@@ -383,7 +387,9 @@ test('the tab: the app keeps the server\'s title on an item, and gives it back w
   assert.equal(read('client/main.html').match(/<title>([^<]*)<\/title>/)[1], APP_TITLE)
   for (const row of ITEMS.filter((entry) => LISTED.includes(entry.slug))) assert.equal(itemDocTitle(row), meta.libraryItemTitle(row), row.slug)
   assert.match(read('imports/ui/pages/LibraryItem.jsx'), /document\.title = itemDocTitle\(body\.item\)/)
-  assert.match(read('imports/ui/pages/Library.jsx'), /document\.title = LIBRARY_DOC_TITLE\n\s+return \(\) => \{ document\.title = APP_TITLE \}/)
+  assert.match(read('imports/ui/pages/Library.jsx'), /document\.title = LIBRARY_DOC_TITLE \}, \[\]\)/)
+  // the next page's own title takes its place, on every page (components/PageTitle.jsx; page-titles.test.mjs)
+  assert.match(read('client/main.jsx'), /<Suspense fallback=\{null\}><PageTitle \/>/)
   assert.equal(heads.publicPageTitle('/library'), LIBRARY_DOC_TITLE)
   const doc = { title: 'New slate, no account needed | Slatebox' }
   leaveServerTitle('New slate, no account needed | Slatebox', doc)

@@ -150,10 +150,10 @@ export default function useStartTalk({ shareId, brief, onBuilt, typing = false }
 
   // Something on the slate within the first exchange (growth tick 61): what the talk does next on its own, counted down
   // a second at a time; typing, a tap, Not yet or Change something stops it (useTalkAuto.js, shared with the start page's talk).
-  const { auto, hold } = useTalkAuto({ turns, waiting, error, refusal, built, typing, go: (next) => {
+  const { auto, hold, reach } = useTalkAuto({ turns, waiting, error, refusal, built, typing, go: (next) => {
     if (next.kind === 'plan') send(AUTO_GO, { planNow: true, auto: true })
     else build({ auto: true })
   } })
 
-  return { turns, plan, waiting, waitsFor, error, refusal, answers, send, stop, again, stopped: turns.at(-1)?.stopped === true, build, auto, hold, full: answers >= START_LIMITS.talkAnswers }
+  return { turns, plan, waiting, waitsFor, error, refusal, answers, send, stop, again, stopped: turns.at(-1)?.stopped === true, build, auto, hold, reach, full: answers >= START_LIMITS.talkAnswers }
 }

@@ -3,6 +3,7 @@
 // hidden team; the report says what came across and what did not, and the administrator confirms
 // it (the team goes live) or discards it (everything the import wrote is deleted).
 import React from 'react'
+import { useReleaseHold } from '../../../api/client/release-hold.mjs'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -176,6 +177,7 @@ export default function TeamImports() {
   const [file, setFile] = React.useState(null)
   const [passphrase, setPassphrase] = React.useState('')
   const [busy, setBusy] = React.useState(false)
+  useReleaseHold(busy || file || passphrase)
   const [error, setError] = React.useState(null)
   const [imports, setImports] = React.useState([])
   const [open, setOpen] = React.useState(null) // { importId, report }

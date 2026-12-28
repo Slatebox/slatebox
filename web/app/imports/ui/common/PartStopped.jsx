@@ -6,11 +6,12 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import IconButton from '@mui/material/IconButton'
 import CloseIcon from '@mui/icons-material/Close'
-import { unreached } from '../../api/common/unreached.mjs'
+import { newerRelease, unreached } from '../../api/common/unreached.mjs'
 import { useBottomTurn } from '../../api/client/bottom-popups.mjs'
 
-export const stoppedLine = (what = 'This part of Slatebox', error = null) => (unreached(error)
-  ? `${what} did not load. Check your connection, then try again.`
+export const stoppedLine = (what = 'This part of Slatebox', error = null) => (newerRelease(error)
+  ? `${what} did not load: Slatebox was updated. Reload the page when you’re ready.`
+  : unreached(error) ? `${what} did not load. Check your connection, then try again.`
   : `${what} stopped working. Try again, or reload the page.`)
 
 let waiting = []

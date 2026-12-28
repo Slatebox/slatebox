@@ -89,10 +89,12 @@ export function register(api, context) {
     if (!started) throw starting()
     return started.canva
   }))
+  // A save a person runs into their own account: the card their agent asked for is told what came of it (places.result).
+  const saving = (principal, what, save) => (started ? started.service.placeSaving(principal, what, save) : save())
   // Send to Canva (infographics.sendToCanva) and Save to > Canva for any slate (slates.saveToCanva):
   // the person's own Canva connection imports the PowerPoint file as a design, or uploads the SVG as a
   // graphic (./canva-handoff.mjs).
-  setCanvaHandoff(createCanvaHandoff(() => started?.canva ?? null, { audit: (entry) => console.log('[canva]', JSON.stringify(entry)), refusal: context.appsRefusal }))
+  setCanvaHandoff(createCanvaHandoff(() => started?.canva ?? null, { saving, audit: (entry) => console.log('[canva]', JSON.stringify(entry)), refusal: context.appsRefusal }))
   // Import from Canva (canva.designs, canva.importDesign): the person's own Canva connection exports a
   // design as PowerPoint, read into notes, lines and frames by the app's own import (./canva-import.mjs).
   const canvaImport = createCanvaImport(() => started?.canva ?? null, { audit: (entry) => console.log('[canva]', JSON.stringify(entry)) })
@@ -116,7 +118,7 @@ export function register(api, context) {
   api.addActions(googleActions(() => {
     if (!started) throw starting()
     return started.google
-  }))
+  }, { saving }))
   // Slack, native on its Web API: connect in one click (slack.connect, slack.status). Its agent is asked
   // like any (connectors.call); its changes wait on cards.
   api.addActions(slackActions(() => {

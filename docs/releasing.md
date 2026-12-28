@@ -156,6 +156,9 @@ app release.
 
 ### After the tag: publishing
 
+- **The website's changelog (one command):** in the website's repo, on its live branch:
+  `node scripts/build-changelog.mjs --pull`, commit what it wrote, deploy. It reads this repo's
+  `CHANGELOG.md` from `main` and changes nothing when nothing is new.
 - **Self-host image (automatic):** `.github/workflows/selfhost-image.yml` builds
   `ghcr.io/slatebox/slatebox:X.Y.Z` from the tag, on a native runner per architecture, from the
   engine and relay commits the tag pins in `self-host/sources.json` (written by `release.mjs app
@@ -288,3 +291,26 @@ from: the npm packages by matching each published tarball's files to a commit, a
 previews by the commit recorded in each image's `org.opencontainers.image.revision` label.
 `slatebox-mcp` 0.3.4 (published from an uncommitted version change) and 0.1.0 (published from
 history that predates this repository) have no tag; their changelog entries say so.
+
+## Pages that are still open
+
+A page open when a release goes out may keep running the previous release's code for hours: it loads the new one by
+itself only when nobody has touched it for two minutes, it is out of view or was never touched, nothing would be lost by
+it (`web/app/imports/api/common/release-reload.mjs` says what it waits for) and the server has just answered. In every
+other case its notice stays, and the person chooses.
+Its requests for code are refused by a server of another release, but its method calls are answered. So a release that
+changes what a method takes or returns must still accept the call the previous release's page makes, and answer in a
+shape that page can read. Remove the old shape one release later at the earliest.
+
+A new screen that keeps something only in the page (a preview, a filled-in step, a secret shown once, an upload) says
+so with `useReleaseHold` (`web/app/imports/api/client/release-hold.mjs`). What takes or sends a file is found by
+`scripts/release-hold-parts.test.mjs`, which fails until it holds the page.
+
+`node --import ./scripts/enterprise-resolve.mjs scripts/previous-page.mjs --from <live sha>` names every call the live release's page has
+that this server no longer defines or takes less of (a few seconds; `npm run test:meteor-methods` runs it too). It reads
+names, the actions' input schemas and the `check()` calls of plain methods. It cannot see a changed answer, nor a rule
+further inside the code: those stay with whoever writes the change.
+
+Before a ship, always pass the sha that is live where the ship goes. More releases ship than are tagged, and without
+`--from` it compares with the newest `v*` tag, so it would miss a call that only an untagged release had. It exits 0 when
+nothing is lost, 1 when something is, and 2 when it could not compare (the sha is not in this clone, or none was given).

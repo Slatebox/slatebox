@@ -16,7 +16,7 @@ import { Tracker } from 'meteor/tracker'
 import CONSTANTS from '../common/constants'
 import { SLATE_CLOSED } from '../common/slate-closed.mjs'
 import {
-  connectionNotice, probeReach, afterReconnect, disconnectCause, RETRY,
+  connectionNotice, liveNotice, probeReach, afterReconnect, disconnectCause, RETRY,
   PROBE_EVERY_MS, SAVED_SHOW_MS, COLLAB_WAIT_MS, QUIET_MS, OFFLINE_AFTER_MS, LATE_SAVE_MS,
 } from '../common/connection-notice.mjs'
 import { fullWatchTookOver } from './quick-reconnect.mjs'
@@ -41,9 +41,11 @@ const state = {
   // after a reconnect that followed a notice with no save waiting: until when a new save is one that waited
   lateSavesUntil: 0,
   lateFrom: 0,
+  // the open slate's live connection: gone since when, and whether the page says so
+  live: { notLive: false, since: null },
 }
 let lateTimer = null
-let snapshot = { kind: 'none', tryNow: false, after: 'none' }
+let snapshot = { kind: 'none', tryNow: false, after: 'none', notLive: false }
 let waitingCheck = null
 let viewTimer = null
 let probeTimer = null
@@ -54,8 +56,8 @@ let offlineAt = null
 let offlineTimer = null
 
 function publish() {
-  const next = { kind: state.view.kind, tryNow: state.view.tryNow, after: state.after }
-  if (next.kind === snapshot.kind && next.tryNow === snapshot.tryNow && next.after === snapshot.after) return
+  const next = { kind: state.view.kind, tryNow: state.view.tryNow, after: state.after, notLive: state.live.notLive }
+  if (next.notLive === snapshot.notLive && next.kind === snapshot.kind && next.tryNow === snapshot.tryNow && next.after === snapshot.after) return
   snapshot = next
   listeners.forEach(fn => fn())
 }
@@ -322,6 +324,31 @@ export function retryFailed() {
     try { Promise.resolve(failed.retry()).catch(() => {}) } catch { /* settleAfter says so again */ }
   }
   settleAfter()
+}
+
+const LOOK_LIVE_MS = 2000
+let liveLook = null
+/**
+ * The open slate's own live connection (the canvas): `check()` answers true, false, or null when none is open yet. The page
+ * says when it is gone while the server is there: nothing else would tell (ConnectionStatus.jsx).
+ */
+export function setLiveCheck(check) {
+  clearInterval(liveLook)
+  const look = () => {
+    let live = null
+    try { live = check() } catch { live = null }
+    state.live = liveNotice({ connected: state.connected, live, since: state.live.since, now: now() })
+    publish()
+  }
+  const mine = setInterval(look, LOOK_LIVE_MS)
+  liveLook = mine
+  return () => {
+    clearInterval(mine)
+    if (liveLook !== mine) return
+    liveLook = null
+    state.live = { notLive: false, since: null }
+    publish()
+  }
 }
 
 /** Something else that must be back before "All changes saved" (the canvas: its live document). */

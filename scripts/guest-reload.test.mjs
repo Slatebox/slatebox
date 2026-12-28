@@ -5,6 +5,7 @@
 // The real page code (social-signin.js, guest-handover.js, signOut.js) on pages that can be left at any moment, over Meteor's own
 // order of a login (accounts_client.js callLoginMethod): the new session is stored first, the hooks run when the account is here.
 // Run: node --import ./scripts/one-engine.mjs --test scripts/guest-reload.test.mjs
+import { unsavedSince } from '../web/app/imports/api/common/unsaved-here.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
@@ -324,7 +325,8 @@ async function myList(onceHandedOver) {
   const list = async () => { const slatesNow = slates.filter((s) => s.userId === page.user._id).map((s) => s._id); await settle(); return { slates: slatesNow, counts: { total: slatesNow.length } } }
   const Asked = { userId: () => Meteor.userId(), call: (name, given, done) => { calls.push('list'); list().then((answer) => done(null, answer)) } }
   const ref = (current) => ({ current }), names = { Meteor: Asked, CONSTANTS, onceHandedOver, type: 'mine', slateFilter: { slateRecordsPerPage: 20 }, address: { only: [], not: [], words: '', page: 1 }, change: nothing, movedTo: ref(null), lastPageLeft: () => null,
-    askedAt: ref(0), asking: ref(0), waiting: ref(false), askQuietly: ref(null), setLoading: nothing, setSlateFilter: nothing, setAnswer: nothing, setCourseCount: nothing, onSlatesLoaded: null, setSlates: (now) => shown.push(now) }
+    askedAt: ref(0), asking: ref(0), waiting: ref(false), searching: ref(false), askQuietly: ref(null), setLoading: nothing, setSlateFilter: nothing, setAnswer: nothing, setCourseCount: nothing, onSlatesLoaded: null, setSlates: (now) => shown.push(now),
+    filtered: false, typed: ref(''), setHereWords: nothing, askedAgain: ref([]), waitingHere: async () => [], unsavedSince }
   new Function(...Object.keys(names), asks)(...Object.values(names)) // eslint-disable-line no-new-func
   await settle(); await settle(); await settle(); await settle()
   return shown

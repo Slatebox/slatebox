@@ -1,9 +1,10 @@
 // The Meteor side of check-copy.mjs, on the real collections. It imports no other part of Learn, so the doors a slate opens
 // through (methods/slates.js, common/relay-seats-meteor.js, publications.js) can ask it.
 import { MongoInternals } from 'meteor/mongo'
-import { Projects } from '../../imports/api/common/models'
+import { Projects, SlateSnapshots, Slates } from '../../imports/api/common/models'
 import { API_TOKEN_SCOPES } from '../api-token-core.mjs'
 import { principalFromUser } from '../actions/principal.mjs'
+import { createPictureQuizzes } from '../common/past-quizzes.mjs'
 import { createCheckCopies } from './check-copy.mjs'
 import { createLearnAttempts } from './attempts.mjs'
 
@@ -16,5 +17,6 @@ export const checkCopies = createCheckCopies({
     return !found || !found.rootId || found.rootId === found._id ? found : Projects.rawCollection().findOne({ _id: found.rootId }, FIELDS)
   },
   attempts: { mine: (...asked) => createLearnAttempts({ collection: collection('learnAttempts') }).mine(...asked) },
+  pictureQuizzes: (slate) => createPictureQuizzes({ slates: Slates.rawCollection(), attempts: collection('learnAttempts'), events: collection('slateEvents'), versions: SlateSnapshots.rawCollection() })(slate),
   principalOf: (user) => principalFromUser(user, API_TOKEN_SCOPES),
 })

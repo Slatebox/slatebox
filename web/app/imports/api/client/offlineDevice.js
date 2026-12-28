@@ -133,6 +133,10 @@ export function forgetOwnName(key) {
 let openPage = null
 export const setOpenPage = (page) => { openPage = page }
 export const getOpenPage = () => openPage
+// Whether the browser asks before this page closes: it holds changes that are neither saved nor kept (offlineCanvas.js).
+let asks = false
+export const setLeavingAsks = (on) => { asks = on }
+export const leavingAsks = () => asks
 
 // Sign out was chosen: nothing is kept here any more while the page goes.
 let left = false

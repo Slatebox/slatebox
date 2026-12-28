@@ -52,7 +52,7 @@ export function startWait(step, run, { limitMs = STEP_MS, recover = freshConnect
   }
   return boundedWait(run, {
     limitMs,
-    recover: recover && (() => { seen = look(); return recover() }),
+    recover: recover && ((again) => { seen = look(); return recover(again) }),
     onEnd: (how, waitedMs) => report({ step, how, waitedMs: Math.round(waitedMs), ...(seen ?? look()) }),
     stalledError: () => new Meteor.Error('start-stalled', SLOW_LINE),
     ...options,

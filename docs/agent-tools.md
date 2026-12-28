@@ -8,7 +8,7 @@ open-source app; [integrations, recipes and Live](agent-tools-cloud.md) run besi
 enterprise module. Some need a feature the server turned on, an administrator, or a permission your token may not have.
 A row that says "a person's press" is refused to every agent, with whose step it is.
 
-340 methods.
+344 methods.
 
 ## account
 
@@ -385,6 +385,17 @@ The shared library: components, slates, drafts.
 | `library.stats` | Library counts | `get_library_stats` | `GET /api/v1/library/stats` |
 | `library.submit` | Submit to the library | `submit_to_library` | `POST /api/v1/library/submissions` |
 | `library.withdraw` | Withdraw | `withdraw_library_item` | `POST /api/v1/library/{itemId}/withdraw` |
+
+## links
+
+A slate's links: get, share, turn off, copy.
+
+| Method | What it does | MCP tool | REST |
+|---|---|---|---|
+| `links.get` | A slate's links |  | `GET /api/v1/slates/{shareId}/links` |
+| `links.list` | Your shared links |  | `GET /api/v1/shared-links` |
+| `links.share` | Share with a link |  | `POST /api/v1/slates/{shareId}/shared-link` |
+| `links.turnOff` | Turn off a link |  | `DELETE /api/v1/shared-links/{linkId}` |
 
 ## ltiClasses
 

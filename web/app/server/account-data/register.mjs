@@ -74,10 +74,14 @@ export const ACCOUNT_DATA = Object.freeze({
   // (one that was handed over stays, without their id: private-rows.mjs formerOwner; a project too)
   slates: row('their slates', ['userId', 'formerOwnerId', 'heldOwnerId'], goes('web/app/server/methods/users.js', 'deleteSlatesForGood(owner)')),
   slateTrash: row('their deleted slates', ['userId', 'slate.formerOwnerId', 'heldOwnerId'], goes('web/app/server/methods/users.js', 'purgeTrashOf(user._id)')),
+  slatesOpened: row('new slates they opened and have done nothing on: the address only', ['userId'], goes('web/app/server/slates-opened/store.js', 'accountRemoved: (userId) => openedRows.forgetPerson(userId)')),
   deletedSlates: row('ids of slates deleted for good, so none is made again', [], expires('365 days (deletedAt)')),
   slateSnapshots: row('versions of a slate, and who made each (one kept before a save took the notes away names nobody, and goes after three days or with the slate)', ['userId'], goes('web/app/server/methods/users.js', 'SlateSnapshots.removeAsync(owner)')),
   slateEvents: row('who saved a slate, and which cards moved', ['actor'], stays('a team\'s record of a slate; ' + IF_PART)),
   slateAccess: row('who a slate is shared with', ['userId', 'owningUserId', 'email'], goes(LISTENER.accountRows, 'namedAccess.accountGone(userId)')),
+  // one on a slate that stays (another person's, or handed over) only stops naming them
+  sharedLinks: row('a slate\'s link for anyone: who made it, who turned it off', ['ownerId', 'madeBy.userId', 'offBy'], goes('web/app/server/shared-links/meteor.js', 'accountRemoved: sharedLinks.accountRemoved')),
+  sharedLinkVersions: row('the slate as its link for anyone shows it, with its files', [], withSlate('slatesRemoved', { hook: true })),
   slateLinkSecrets: row('a password on a slate\'s link (hash)', [], withSlate(PART)),
   slateLinkUnlocks: row('who opened a link with its password', ['personKey'], withSlate(PART)),
   slateEmailInvites: row('people they invited to a slate by email', ['ownerId', 'email'], expires('30 days after the invite ends (purgeAt); kept until then so one address is not mailed without end')),

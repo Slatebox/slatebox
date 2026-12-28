@@ -3,8 +3,10 @@
 // it (showMadeWith); this component asks the server once whether the mark is on here (madeWith.status: always on
 // Slatebox Cloud, off on a self-hosted server until its administrator turns it on) and draws it, clear of the content.
 // Inside another site's frame the link opens the whole tab (target _top); elsewhere a new tab, so the viewer keeps what
-// they were looking at. copyTo (a library item's ?copy=1 address) adds Copy this beside it. one: a single chip (a
-// phone's presentation player folds its asks into one): with copyTo, "Made with Slatebox · Copy this" to the copy.
+// they were looking at. copyTo (a library item's ?copy=1 address) adds Copy this beside it (copyLabel: other words). one: a single chip (a
+// phone's presentation player folds its asks into one): with copyTo, "Made with Slatebox · Copy this" (or copyLabel) to
+// the copy. 'small': the same one chip at the mark's own size (a shared link's player on a wide screen).
+const COPY_THIS = 'Copy this'
 export const MADE_WITH_COPY_TEXT = 'Made with Slatebox · Copy this'
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
@@ -50,7 +52,7 @@ const CORNERS = {
   'present': { right: { xs: 8, sm: 12 }, bottom: { xs: 72, md: 12 } },
 }
 
-export default function MadeWithSlatebox({ surface, show = true, placement = 'bottom-left', at = null, tone = null, zIndex = 5, copyTo = null, one = false }) {
+export default function MadeWithSlatebox({ surface, show = true, placement = 'bottom-left', at = null, tone = null, zIndex = 5, copyTo = null, copyLabel = COPY_THIS, one = false }) {
   const enabled = useMadeWithEnabled()
   const theme = useTheme()
   const mark = React.useRef(null)
@@ -115,9 +117,9 @@ export default function MadeWithSlatebox({ surface, show = true, placement = 'bo
       }}
     >
       {one && copyTo ? (
-        <Box component="a" href={copyTo} target={target} rel="noopener" data-made-with={surface} data-made-with-copy={surface} sx={{ ...pill, minHeight: 44, px: 2, fontSize: 14, fontWeight: 600 }}>
+        <Box component="a" href={copyTo} target={target} rel="noopener" data-made-with={surface} data-made-with-copy={surface} sx={{ ...pill, fontWeight: 600, ...(one !== 'small' && { minHeight: 44, px: 2, fontSize: 14 }) }}>
           <Box component="img" src="/images/sb_yellow_boxes.svg" alt="" aria-hidden="true" sx={{ width: 16, height: 16, flex: 'none' }} />
-          <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{MADE_WITH_COPY_TEXT}</Box>
+          <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{copyLabel === COPY_THIS ? MADE_WITH_COPY_TEXT : `Made with Slatebox · ${copyLabel}`}</Box>
         </Box>
       ) : (
       <Box component="a" href={madeWithHref(surface, { cloud: isCloudEdition(Meteor.settings) })} target={target} rel="noopener" aria-label={MADE_WITH_LABEL} data-made-with={surface} sx={{ ...pill, ...(one && { minHeight: 44, px: 2, fontSize: 14 }) }}>
@@ -126,7 +128,7 @@ export default function MadeWithSlatebox({ surface, show = true, placement = 'bo
       </Box>
       )}
       {copyTo && !one && (
-        <Box component="a" href={copyTo} target={target} rel="noopener" data-made-with-copy={surface} sx={{ ...pill, flex: 'none', fontWeight: 600 }}>Copy this</Box>
+        <Box component="a" href={copyTo} target={target} rel="noopener" data-made-with-copy={surface} sx={{ ...pill, flex: 'none', fontWeight: 600 }}>{copyLabel}</Box>
       )}
     </Box>
   )

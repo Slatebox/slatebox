@@ -15,7 +15,7 @@ const stubs = {
   'meteor/tracker': 'export const Tracker = globalThis.__app.tracker',
   './connectionWatch': 'let waiting = 0; export const savesWaiting = () => waiting > 0; export const trackSave = (promise) => { waiting += 1; const done = () => { waiting -= 1 }; promise.then(done, done); return promise }',
   './letInAgain': 'export const letInAgain = async () => false',
-  './offlineDevice': 'export const { deviceSlates, deviceUserId, forgetOwnName, getOpenPage, hasIndexedDB, setOpenPage, signingOut } = globalThis.__app.device',
+  './offlineDevice': 'export const { deviceSlates, deviceUserId, forgetOwnName, getOpenPage, hasIndexedDB, setLeavingAsks, setOpenPage, signingOut } = globalThis.__app.device',
 }
 const hooks = registerHooks({
   resolve(specifier, context, next) {
@@ -51,7 +51,7 @@ Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, config
 globalThis.__app = {
   meteor: { status: () => status, userId: () => 'ana', user: () => null, loggingIn: () => false, callAsync: () => answer() },
   tracker: { autorun(fn) { const run = () => fn(); watching.add(run); run(); return { stop: () => watching.delete(run) } }, nonreactive: (fn) => fn() },
-  device: { deviceSlates, deviceUserId: () => 'ana', forgetOwnName() {}, getOpenPage: () => null, hasIndexedDB: () => true, setOpenPage() {}, signingOut: () => false },
+  device: { deviceSlates, deviceUserId: () => 'ana', forgetOwnName() {}, getOpenPage: () => null, hasIndexedDB: () => true, setLeavingAsks() {}, setOpenPage() {}, signingOut: () => false },
 }
 const { keepWhileOffline, rememberLoaded, rememberSaved, saveUnsaved } = await import('../web/app/imports/api/client/offlineCanvas.js')
 const { default: saveSlateLite, rememberSaveBase, unansweredFor } = await import('../web/app/imports/api/client/saveSlateLite.js')

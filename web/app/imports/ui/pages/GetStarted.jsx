@@ -33,10 +33,13 @@ export default function GetStarted() {
   useEffect(() => {
     let active = true
     const onStalled = () => setStalled(true)
+    // Just opened, nothing asked for: My slates leaves the slate out until something is done on it (server/slates-opened).
+    // "Add a slate" in a project, a call to listen to and a goal's question ask for one: those always show.
+    const opened = !live && !goal && !params.get('projectId')
     // (a sign-in under way is waited for first, in createAnonymousUser)
     creation.current ||= (async () => {
       if (!Meteor.userId()) await createAnonymousUser({ onStalled })
-      const shareId = await startWait('share', () => Meteor.callAsync(CONSTANTS.methods.slates.generateShareId), { onStalled })
+      const shareId = await startWait('share', () => Meteor.callAsync(CONSTANTS.methods.slates.generateShareId, { opened }), { onStalled })
       if (!shareId) throw new Error('Missing share ID')
       madeHere(shareId)
       return shareId

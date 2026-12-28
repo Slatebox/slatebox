@@ -661,6 +661,23 @@ async function instance(t) {
     // Export (exports.slate, exports.presentation): the file is kept for its download address. The
     // pages, the picture and the route have their own tests (scripts/slate-export.test.mjs).
     exportFiles: createExportFiles({ collection: memoryDriverCollection() }),
+    // Links anyone can open (links.*): the record, the pages and the rules have their own tests
+    // (scripts/shared-links*.test.mjs). Here: the routes, the calls and the person's yes.
+    sharedLinks: (() => {
+      let row = null;
+      const now = "2026-12-22T00:00:00.000Z";
+      const live = () => (row?.on ? row : null);
+      return {
+        on: () => true, refusal: async () => null, mayShare: async () => true, linkOf: async () => live(), idFor: async () => row?._id,
+        open: async () => (live() ? { state: "on", link: row } : { state: "off" }),
+        notMade: async () => ({ never: [], unsure: [] }),
+        ask: async (_who, slate, asked) => ({ edit: `${slate.revision}:${asked.forms}`, say: "Anyone with the link can open it." }),
+        share: async (_who, slate, asked) => (row = { _id: "Lk22probeProbeProbe222", on: true, version: 1, shareId: slate.shareId, revision: slate.revision ?? 0, deckKey: null, forms: asked.forms, createdAt: now, updatedAt: now, madeBy: { kind: "agent", name: "Probe" } }),
+        planOff: async (_who, linkId) => ({ linkId, say: "The link stops working." }),
+        turnOff: async (_who, linkId) => { row.on = false; return { linkId, shareId: row.shareId, say: "The link is off." }; },
+        mine: async () => (live() ? [{ row, slate: await slates.findOne({ shareId: row.shareId }) }] : []),
+      };
+    })(),
     // Who calls (the app's deps.loadUser): the shape library is per person and team.
     loadUser: async (id) => (id === "owner" ? { _id: "owner", orgId: null } : null),
     // team.fromSlate: the owner is a saved account with no team yet, and no one else is live on the probe's slates.
@@ -1022,6 +1039,14 @@ return slatebox.presence.step({ shareId: "canvas", index: 0, status: "done" })`)
   assert.ok(pdf.pages >= 1 && pdf.size > 0);
   const png = await ok(`return slatebox.exports.slate({ shareId: "canvas", format: "png", scale: 1 })`);
   assert.deepEqual([png.mimeType, png.scale], ["image/png", 1]);
+  // A link anyone can open: held for the person, then in every answer until it is turned off, which is held too.
+  assert.equal((await ok(`return slatebox.links.get({ shareId: "canvas" })`)).link, null);
+  const sharedLink = await confirmed(`return slatebox.links.share({ shareId: "canvas", forms: ["view", "png"] })`, ["widens_access"]);
+  assert.match(sharedLink.links[0].url, /\/s\/Lk22probeProbeProbe222$/);
+  assert.match(sharedLink.say, /^\[View diagram\]\(/);
+  assert.deepEqual((await ok(`return slatebox.links.list({})`)).links.map((link) => [link.shareId, link.kind]), [["canvas", "link"]]);
+  assert.equal((await confirmed(`return slatebox.links.turnOff({ linkId: ${JSON.stringify(sharedLink.link.linkId)} })`, ["removes"])).off, true);
+  assert.deepEqual((await ok(`return slatebox.links.list({})`)).links, []);
   const deckPdf = await ok(`return slatebox.exports.presentation({ shareId: "canvas" })`);
   assert.deepEqual([deckPdf.mimeType, deckPdf.width, deckPdf.height], ["application/pdf", 960, 540]);
   assert.equal(deckPdf.pages, restyled.steps.length);

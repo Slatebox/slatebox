@@ -913,6 +913,14 @@ export const presentationsSetNotes = defineAction({
   },
 })
 
+/** A deck's steps as its file draws them: each one's words and the frame the player's camera comes to rest on. */
+export function deckFileSteps(row, slate, { withNotes: ownNotes = false } = {}) {
+  const { steps } = deckSummary(row, slate, { withNotes: ownNotes })
+  const frames = framesOf(row, slate)
+  const shown = picturedCaptions(row, slate)
+  return steps.map((step, i) => ({ ...step, captionAsText: !shown(i), camera: frames[i]?.camera || { fill: step.fill }, deep: Boolean(frames[i]?.deep) }))
+}
+
 /**
  * One deck's PDF or PowerPoint file (export_presentation, and Save to > Canva for a slate with a
  * presentation): each page where the player's camera comes to rest on its step, the step's whole
@@ -922,10 +930,7 @@ export const presentationsSetNotes = defineAction({
  */
 export async function makeDeckFile(principal, deps, stored, row, format, deadline, { speakerNotes = true } = {}) {
   const slate = slateOfDeck(stored, row)
-  const { steps: summary } = deckSummary(row, slate, { withNotes: speakerNotes && format === 'pptx' && ownDeck(row, principal) })
-  const frames = framesOf(row, slate)
-  const shown = picturedCaptions(row, slate)
-  const steps = summary.map((step, i) => ({ ...step, captionAsText: !shown(i), camera: frames[i]?.camera || { fill: step.fill }, deep: Boolean(frames[i]?.deep) }))
+  const steps = deckFileSteps(row, slate, { withNotes: speakerNotes && format === 'pptx' && ownDeck(row, principal) })
   return exportDeckFile(await slatePicture(slateForFile(slate), undefined, { pause: exportTurns({ deadline }) }), steps, {
     format,
     name: row.name || slate.options?.name,

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useReleaseHold } from '../../api/client/release-hold.mjs'
 import { CHAT_FILE_ACCEPT, CHAT_FILE_LIMITS, cannotTake, likelyKind, mayBeTaken } from '../../api/common/chat-files.mjs'
 import { askInPaste, isLongPaste, isPaste, pasteName, pasteTooLong, shownPaste } from '../../api/common/pasted.mjs'
 
@@ -31,6 +32,7 @@ export function pastedFiles(event) {
  */
 export default function useChatFiles({ shareId = null, refuse = null, onOpen = null, before = null } = {}) {
   const [items, setItems] = useState([]), [error, setError] = useState('')
+  useReleaseHold(items.length) // (they are on this page only)
   const now = useRef(items), going = useRef(new Map()), here = useRef(true), pictures = useRef([])
   const put = (next) => { now.current = next; if (here.current) setItems(next) }
   const change = (key, part) => { if (now.current.some((item) => item.key === key)) put(now.current.map((item) => (item.key === key ? { ...item, ...part } : item))) }

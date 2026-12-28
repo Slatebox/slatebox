@@ -84,6 +84,7 @@ const PUBLICATIONS = {
     "'rooms.liveForHost'": because('the room they opened themselves: the query names its host, which never changes'),
     "'rooms.reactionsForHost'": because('counts of reactions in a room they opened themselves, whose host never changes'),
   },
+  'web/app/server/slates-opened/meteor.js': { OPENED_CHANGES_PUBLICATION: because('one number for a person\'s own marks: how often a slate their lists leave out has changed, never which slate or what is on it') },
   'web/app/server/voting/meteor.js': { "'votes.forSlate'": watch('followReading') },
 }
 

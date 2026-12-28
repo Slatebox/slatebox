@@ -13,6 +13,7 @@ import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { isGraded, startingBoard, submittedBoard, unansweredBoard } from '../../imports/api/common/learn/check-taking.mjs'
 import { waitingNotes, waitingOn } from '../../imports/api/common/waiting-notes.mjs'
 import { holdsExplanations, unexplainedBoard } from '../common/quiet-boards.mjs'
+import { madeOfPast, quizzesOn } from '../common/past-quizzes.mjs'
 import { slateForReader } from '../common/slate-for-reader.mjs'
 import { learnerOf } from './attempts.mjs'
 
@@ -70,18 +71,19 @@ function withoutSteps(slate) {
 
 // the pictures last taken of a slate, by the page of whoever edits it
 const PICTURES = ['staticImage', 'staticImageTimestamp', 'staticFrameImage']
-/** The slate without the pictures last taken of it while a quiz on it is graded: they show it as it lay there just then. Else the same slate. */
-function withoutPictures(slate) {
-  if (!PICTURES.some((key) => slate.options?.[key] !== undefined) || !slateBoards(slate).some(({ model }) => isGraded(model.workshop))) return slate
+/** The slate without the pictures last taken of it while a quiz on it is graded, or was when they were taken: they show it as it lay there just then. Else the same slate. */
+async function withoutPictures(slate, quizzesOf) {
+  if (!PICTURES.some((key) => slate.options?.[key] !== undefined) || (!quizzesOn(slate).length && !madeOfPast(await quizzesOf(slate), slate))) return slate
   return { ...slate, options: Object.fromEntries(Object.entries(slate.options).filter(([key]) => !PICTURES.includes(key))) }
 }
 
 /**
  * driveOf(projectId) → the project with its course, whichever of its folders projectId names.
  * attempts: { mine(slateId, boardId, learner) } (attempts.mjs). principalOf(user) → who answers.
+ * pictureQuizzes(slate): which quizzes stood on it when its picture was taken (common/past-quizzes.mjs).
  * canEdit: whether they may edit the slate, or a function that says so (asked only where it matters).
  */
-export function createCheckCopies({ driveOf, attempts, principalOf }) {
+export function createCheckCopies({ driveOf, attempts, principalOf, pictureQuizzes = async (slate) => slate.pictureQuizzes ?? [] }) {
   // the project whose course has this slate as a check step, or null
   async function courseOf(slate) {
     const drive = slate?.projectId ? await driveOf(slate.projectId) : null
@@ -91,7 +93,7 @@ export function createCheckCopies({ driveOf, attempts, principalOf }) {
    * The slate for whoever only reads it: each quiz on it as everybody starts it, every other board as it is stored. The very
    * same object when there is nothing to change. Its creative and boards have to be read with it.
    */
-  const start = async (slate) => (slate ? withoutPictures(withoutSteps(asStarted(slate))) : slate)
+  const start = async (slate) => (slate ? withoutPictures(withoutSteps(asStarted(slate)), pictureQuizzes) : slate)
   /** A check step as every learner starts it, for its author too; any other slate as it is stored. Its _id and projectId have to be read with it. */
   async function startForEveryone(slate) {
     const own = slate?.projectId ? asStarted(slate) : slate

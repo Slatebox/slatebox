@@ -7,6 +7,7 @@ import FormControlLabel from '@mui/material/FormControlLabel'
 import Switch from '@mui/material/Switch'
 import Typography from '@mui/material/Typography'
 import CONSTANTS from '../../../api/common/constants'
+import { useReleaseHold } from '../../../api/client/release-hold.mjs'
 import { KIND_LABELS } from '../../../api/common/personal-facts.mjs'
 import { IMPORT_LIMITS, importSwitchKey } from '../../../api/common/profile-import.mjs'
 import { keepOutcome } from '../../../api/common/interview.mjs'
@@ -41,6 +42,7 @@ export default function ExportUpload({ settings = null, setSource, onKept, annou
   const [chips, setChips] = useState([])
   const [saving, setSaving] = useState(false)
   const [movedFrom, setMovedFrom] = useState(null)
+  useReleaseHold(reading || saving || chips.some((chip) => chip.state === 'open')) // (the file is not kept: what it gave is only here)
   const fileInput = useRef(null)
   const chooseButton = useRef(null)
   const keepButtons = useRef(new Map())

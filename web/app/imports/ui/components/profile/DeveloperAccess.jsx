@@ -1,5 +1,6 @@
 /* eslint-disable no-underscore-dangle */
 import React from 'react'
+import { useReleaseHold } from '../../../api/client/release-hold.mjs'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useSearchParams } from '../../router'
@@ -37,6 +38,7 @@ export default function DeveloperAccess() {
   const [name, setName] = React.useState('Codex and Claude')
   const [scopes, setScopes] = React.useState(['slates:read', 'slates:write'])
   const [newToken, setNewToken] = React.useState('')
+  useReleaseHold(newToken) // (shown once)
   const [busy, setBusy] = React.useState(false)
   const [error, setError] = React.useState('')
   // What this instance says about itself: the same document GET /api/v1/instance serves.

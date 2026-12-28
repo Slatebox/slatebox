@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import 'slateboxjs/workshops/behaviour'
-import { gradeQuiz, readPlacements, validateWorkshop } from 'slateboxjs/workshops/model'
+import { gradeQuiz, readPlacements, validateWorkshop, workshopToSlate } from 'slateboxjs/workshops/model'
 import { LIBRARY_COURSES } from '../web/app/imports/api/common/learn/library-courses/index.mjs'
 import { compiledCourse } from '../web/app/server/learn/course-pack.mjs'
 import { componentsOf, gradeComponent, packCompiled, readComponentAnswer, responseTags } from '../web/app/server/learn/component-answers.mjs'
@@ -17,7 +17,7 @@ import {
   answerShape, answersOnDrop, answersWhenWhole, applyResponse, attemptAfterRespond, axisChips, courseAttempt, courseTransport, earlierOnBoard,
   flowSlots, isGraded, isRound2, rankedCards, responseAnswered, responseComplete, responseOfBoard, round2Qid, round2Shown, withTally, withTruth,
 } from '../web/app/imports/api/common/learn/component-taking.mjs'
-import { createAnswerSync } from '../web/app/imports/api/common/learn/check-taking.mjs'
+import { createAnswerSync, unansweredBoard } from '../web/app/imports/api/common/learn/check-taking.mjs'
 import { ANSWER_EDITS, answerOfChange } from '../web/app/imports/api/common/learn/course-play.mjs'
 
 const grade = { read: readPlacements, quiz: gradeQuiz }
@@ -93,6 +93,18 @@ test('per shape: the answer read off the board as the learner drew it is what th
     graded += 1
   }
   assert.ok(graded >= 14, `graded round 2 boards proven: ${graded}`)
+})
+
+test('a round 2 board put back to unanswered is a board, and as nobody had tried it', () => {
+  const places = (board) => workshopToSlate(board, { native: true, origin: { x: 0, y: 0 } }).nodes.map(({ options: { id, xPos, yPos, text } }) => [id, xPos, yPos, text])
+  for (const c of round2) {
+    const tried = validateWorkshop(applyResponse(c.model, rightResponse(c))), back = validateWorkshop(unansweredBoard(tried))
+    assert.notDeepEqual(tried.cards, c.model.cards, c.id)
+    assert.deepEqual(places(back), places(c.model), c.id)
+    for (const { at, range, parentId, ...card } of back.cards) if (!c.model.cards.some((one) => one.id === card.id && one.laneId === card.laneId && one.at === at && one.parentId === parentId) || range) assert.fail(`${c.id}: ${card.id} says where it was`)
+    assert.equal(unansweredBoard(back), back, 'nothing left to move')
+    assert.equal(unansweredBoard(c.model), c.model)
+  }
 })
 
 test('an answer is not whole until every part is placed; a graded board of several parts waits for Submit', () => {

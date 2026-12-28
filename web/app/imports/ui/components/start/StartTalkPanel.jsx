@@ -3,7 +3,7 @@ import { Link as RouterLink } from '../../router'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
-import { BOARD_KIND_LABELS, PLAN_NOW, START_LIMITS, START_TALK_WORDS, START_WORDS, briefForBox, planTurnLines } from '../../../api/common/start-interview.mjs'
+import { BOARD_KIND_LABELS, PLAN_NOW, START_LIMITS, START_TALK_WORDS, START_WORDS, briefForBox, planTurnLines, wentWith } from '../../../api/common/start-interview.mjs'
 import ConversationPanel, { ConversationComposer } from '../ConversationPanel'
 import ChatTurn, { ChatWait, Told } from '../ChatTurn'
 import { Answers } from '../PreviewCard'
@@ -65,7 +65,7 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
   // sent (the talk is kept in this browser), a reload must NOT refill the box: that would hold the auto countdown and
   // let one Enter send the brief a second time. briefForBox decides from the turns already on record.
   const [text, setText] = useState(() => briefForBox({ brief, waits: Boolean(startTalk?.waits), turns: readTalk(shareId) }))
-  const { turns, plan, waiting, waitsFor, error, refusal, send, stop, again, stopped, build, auto, hold, full } = useStartTalk({ shareId, brief: autoRun ? brief : '', onBuilt, typing: Boolean(text.trim()) })
+  const { turns, plan, waiting, waitsFor, error, refusal, send, stop, again, stopped, build, auto, hold, reach, full } = useStartTalk({ shareId, brief: autoRun ? brief : '', onBuilt, typing: Boolean(text.trim()) })
   // typing holds what the talk would do by itself: their words go first
   const type = (value) => { if (String(value).trim()) hold(); setText(value) }
   const input = useRef(null)
@@ -95,7 +95,7 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
       error={error && error.code !== 'guest' ? error.message : ''} />
   )
   return (
-    <ConversationPanel onClose={onClose} composer={composer} room={plan && !waiting ? 'door' : 'talk'} onFiles={files.add}>
+    <ConversationPanel onClose={onClose} composer={<Box {...reach}>{composer}</Box>} room={plan && !waiting ? 'door' : 'talk'} onFiles={files.add}>
       <Box data-start-talk-panel="" component="ol" aria-label="Conversation" data-conversation="" sx={{ listStyle: 'none', m: 0, p: 0 }}>
         <Typography component="li" variant="caption" color="text.secondary" data-history-kept-here="" sx={{ display: 'block', textAlign: 'center', my: 1, '@media (max-width:999.98px) and (max-height:560px)': { display: 'none' } }}>{HISTORY_KEPT_HERE}</Typography>
         {/* their words from /new: the opening line of this talk — shown as sent only when it
@@ -104,13 +104,13 @@ export default function StartTalkPanel({ shareId, startTalk, onClose, onBuilt })
         {turns.map((turn, index) => {
           if (turn.role === 'status') return <Box component="li" key={turn.id} role="status" data-start-talk-status="" sx={{ listStyle: 'none', my: .5, typography: 'caption', color: 'text.secondary', textAlign: 'center' }}>{turn.content}</Box>
           // an answer the page sent for them when a question's wait ran out: said as Slatebox's line, never as theirs
-          if (turn.role === 'user' && turn.auto) return <Box component="li" key={turn.id} role="status" data-start-talk-status="" data-start-talk-went="" sx={{ listStyle: 'none', my: .5, typography: 'caption', color: 'text.secondary', textAlign: 'center' }}>{START_TALK_WORDS.autoWent}</Box>
+          if (turn.role === 'user' && turn.auto) return <Box component="li" key={turn.id} role="status" data-start-talk-status="" data-start-talk-went="" sx={{ listStyle: 'none', my: .5, typography: 'caption', color: 'text.secondary', textAlign: 'center' }}>{wentWith(turns, index)}</Box>
           if (turn.role === 'user') return <ChatTurn key={turn.id} who="you">{turn.files?.length > 0 && <Box component="span" sx={{ display: 'flex', flexWrap: 'wrap', gap: .5, mb: .75 }}>{turn.files.map((file, i) => <FileChip key={i} name={file.name} />)}</Box>}{turn.content}</ChatTurn>
           const chips = index === lastAsk && !waiting && !turn.plan ? turn.suggestions || [] : []
           // a plan turn: Slatebox's own line, the card, then the agent's refining question as optional (planTurnLines)
           const lines = turn.plan ? planTurnLines(turn.plan) : null
           return (
-            <ChatTurn key={turn.id} who="slatebox" after={(
+            <ChatTurn key={turn.id} who="slatebox" {...(index === lastAsk && reach)} after={(
               <>
                 {(chips.length > 0 || (index === lastAsk && !plan)) && !waiting && !stopped && <Answers inSight items={[...chips.map((chip) => ({ label: chip, 'data-start-talk-chip': chip, onClick: () => submit(chip) })),
                   ...(plan ? [] : [{ label: 'Make the plan now', 'data-start-talk-plan-now': '', onClick: () => send(PLAN_NOW, { planNow: true }) }])]} />}

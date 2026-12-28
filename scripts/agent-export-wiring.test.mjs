@@ -84,11 +84,12 @@ const PLAIN_VIEW = {
   'web/app/server/mcp/slate-view.mjs': 'the view itself, and the default a test draws with',
   'web/app/server/actions/slate-view.mjs': 'show_slate: its page draws notes and lines, not drawings',
   'web/app/server/actions/course-view.mjs': 'show_course: the same page of notes and lines',
+  'web/app/server/actions/slate-canva.mjs': 'only how far the lines reach, for the frame of the slide; the drawings go in on their own',
   'web/app/server/mcp/meteor.js': 'show_slate\'s refresh',
   'web/app/server/infographics/export.mjs': 'the lines of an editable PowerPoint file, whose drawings go in on their own',
   'web/app/server/first-load/canvas-shell-board.mjs': 'the first paint of a public slate leaves a drawing\'s place empty',
 }
-const MAKES_FILES = { 'web/app/server/common/slate-export.mjs': 'where it is defined', 'web/app/server/actions/slate-export.mjs': 'makeSlateFile' }
+const MAKES_FILES = { 'web/app/server/common/slate-export.mjs': 'where it is defined', 'web/app/server/actions/slate-export.mjs': 'makeSlateFile', 'web/app/server/shared-links/draw.mjs': 'the picture a link keeps, made by slatePicture without a board\'s own notes' }
 
 test('nothing else on the server makes a picture of its own: the Drive save and an infographic\'s preview call makeSlateFile', () => {
   const files = ['web/app/server', 'enterprise'].flatMap((dir) => readdirSync(join(root, dir), { recursive: true })

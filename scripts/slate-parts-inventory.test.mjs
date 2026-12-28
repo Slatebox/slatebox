@@ -9,6 +9,9 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { purgeSelectors } from '../web/app/server/trash/core.mjs'
 import { OWNED } from '../web/app/server/teams/unused-account.mjs'
+import { BESIDE } from '../web/app/server/slates-opened/hidden.mjs'
+import { ALL_INDEXES } from '../web/app/server/indexes/all.mjs'
+import { toSpec } from '../web/app/server/indexes/ensure.mjs'
 
 const ROOT = new URL('../', import.meta.url).pathname
 const DIRS = ['web/app/server', 'web/app/imports', 'enterprise/server', 'enterprise/common']
@@ -20,9 +23,11 @@ const HOOKED = {
   'photos/meteor.js (with the files of the photos nobody put on the slate)': ['photoLinks', 'linkPhotos'],
   'chat-files/meteor.js (with the sealed files; else gone within the day)': ['chatFiles'],
   'ideas/meteor.js': ['slateIdeas'],
+  'slates-opened (recorded as it goes: deleted-slates/meteor.js onRecorded, trash/meteor.js onTrashed)': ['slatesOpened'],
   'learn/meteor.js': ['learnKeys', 'learnAttempts', 'learnSessions'],
   'rooms/meteor.js (the room ends; its rows go by TTL)': ['rooms', 'roomAsks', 'roomSeats', 'roomResponses', 'roomTallies', 'roomQuestions'],
   'sound/meteor.js': ['slateSounds', 'slateSoundTracks', 'slateSoundParts'],
+  'shared-links/meteor.js (a link says it is off for good; only its address stays)': ['sharedLinks'],
   'walkthroughs/meteor.js': ['slateWalkthroughs', 'slateWalkthroughAudio'],
   'attestations/meteor.js (content removed, the hash kept so a record can still be checked)': ['slateAttestations'],
   'enterprise/server/live/meteor.js': ['liveSessions', 'liveNotes', 'liveTranscripts', 'liveLedger', 'liveReceipts', 'liveRoster'],
@@ -54,7 +59,7 @@ const KEPT = {
   'the install and the servers': ['installHostnames', 'installPings', 'installRegistrations', 'installStats', 'instanceIdentity', 'selfhostFlows', 'startupLeases', 'systemSettings', 'relayServers', 'uploadRemovals', 'selfHostUpdateEvents'],
   'shared catalogs and look-ups': ['shapes', 'shapeGenerations', 'infographicPlans', 'cachedImages', 'iconPacks', 'nounProjectResults', 'nounProjectResultsMetaData', 'pictureAnswers', 'videoHelpGuides', 'videoHelpGuideLikes'],
   'recipes: an instance\'s, project\'s or owner\'s own rows (its notes on a slate go with the slate: recipeNotes)': ['recipeMigrationBackups', 'recipeMigrations', 'recipeInstances', 'recipeRuns', 'recipeGrants', 'recipeHooks', 'recipeDeliveries', 'recipeLedger', 'recipeInbox', 'recipeCards', 'recipeSettings', 'recipeInstalls'],
-  'shown to a page only, never stored': ['slateIdeaViews', 'slateVoteViews', 'joinedSlateRows', 'creativeSlateStates', 'nativePresentationStates', 'aiSurfacesStatus', 'liveSeats', 'roomReactions', 'learnInFlight', 'projectSlateChanges', 'projectLiveRoles', 'teamPeople'],
+  'shown to a page only, never stored': ['openedSlateChanges', 'slateIdeaViews', 'slateVoteViews', 'joinedSlateRows', 'creativeSlateStates', 'nativePresentationStates', 'aiSurfacesStatus', 'liveSeats', 'roomReactions', 'learnInFlight', 'projectSlateChanges', 'projectLiveRoles', 'teamPeople'],
   'no longer written or read': ['featuredSlates', 'unicornFodder', 'archivedSlates', 'collaborators'],
   'Slatebox Live usage, per person': ['liveUsage', 'liveTickets'],
 }
@@ -72,9 +77,11 @@ const GENERIC = new Map([
   ['web/app/server/indexes/ensure.mjs', 'collection(spec.collection): the index lists (server/indexes/*.mjs) name collections opened elsewhere'],
   ['web/app/server/indexes/meteor.js', 'the same, on the Meteor side'],
   ['web/app/server/upload-removal.js', '.collection(n): FILE_KEY_COLLECTIONS, each opened by name elsewhere'],
+  ['web/app/server/slates-opened/hidden.mjs', 'collection(name): BESIDE, what can be kept beside a slate, each opened by name elsewhere (only-opened.test.mjs names where)'],
   ['web/app/server/teams/unused-account.mjs', 'collection(name): OWNED, what an account can own, each opened by name elsewhere (unused-account.test.mjs holds it to account-data/register.mjs)'],
   ['web/app/server/roster/join-accounts.mjs', 'collection(name): what comes along, each opened by name elsewhere (join-accounts.test.mjs holds it to account-data/register.mjs)'],
   ['web/app/server/classroom/outside-apps-meteor.js', 'findRow(name, …): the rows an action\'s input can name (enterprise/server/student-apps.mjs ROWS), each opened by name elsewhere'],
+  ['web/app/server/common/fileStore.js', '\'files.chunks\': the parts of an uploaded file (GridFS), read one after the other; no part of a slate, they go with their file (upload-removal.js)'],
   ['enterprise/server/evidence/service.mjs', 'raw(method, …) there is an HTTP request, not a collection'],
 ])
 
@@ -177,6 +184,44 @@ test('every collection the code makes goes with a slate, is cleared by a hook, o
   const loose = []
   for (const [name, where] of collectionsInCode().found) if (!purged.has(name) && !hooked.has(name) && !kept.has(name)) loose.push(`${name} (${where})`)
   assert.deepEqual(loose, [], 'put each in trash/core.mjs purgeSelectors, or in HOOKED or KEPT here with why')
+})
+
+// My slates leaves out a new slate nothing was done on (slates-opened/hidden.mjs). What is kept in another collection is
+// work the slate itself says nothing of, so a collection that names slates shows its slate (BESIDE), or stands here with why
+// it can't be the only thing on one. In doubt: BESIDE.
+const NOT_BESIDE = {
+  'the slate itself, what is remembered of it when it goes, and the list of opened ones': ['slates', 'slateTrash', 'deletedSlates', 'slatesOpened'],
+  'written with a save, which the slate\'s own revision and touches tell': ['slateEvents', 'slateOperationRuns', 'slateSnapshots'],
+  'sharing it changes the slate (sharingRevision, its settings)': ['slateAccess', 'slateLinkSecrets', 'slateLinkUnlocks', 'guestViews', 'slateJoinNotices'],
+  'of a note or a board, which is on the slate': ['iconCreditLegends', 'syncedCards', 'recipeNotes', 'workshopRooms', 'learnKeys', 'learnAttempts', 'learnSessions'],
+  'parts of a row that is in BESIDE: a room, a call listened to, a piece of music, a walkthrough, a connected agent, a link for anyone': ['roomSeats', 'roomResponses', 'roomTallies', 'roomQuestions',
+    'liveNotes', 'liveTranscripts', 'liveLedger', 'liveReceipts', 'liveRoster', 'slateSoundParts', 'slateWalkthroughAudio', 'mcpOutsideActions', 'sharedLinkVersions'],
+  'who is there now, or a hand-over between two pages, for minutes; a record of what was done': ['agentPresence', 'slateLive', 'placeHandoffs', 'auditEvents'],
+  'making one forgets the slate\'s opened row (rows.mjs forgetSlates)': ['slatePresentations'],
+  'the oldest live edits: nothing writes them now': ['collaboration'],
+}
+const NAMES_SLATE = /^(?:slateId|slateShareId|shareId|boardId|watchSlates)$/
+// createIndex calls outside server/indexes (scripts/index-sites.test.mjs lets no new one in): whose they are.
+const INDEXED_BY = {
+  'web/app/server/agents/agentTasks.mjs': ['agentTasks'], 'web/app/server/agents/suggestions.mjs': ['agentSuggestions'], 'web/app/server/attestations/store.mjs': ['slateAttestations'], 'web/app/server/audit/store.mjs': ['auditEvents'],
+  'web/app/server/link-protection/meteor.js': ['slateLinkSecrets'], 'web/app/server/presence/agentPresence.mjs': ['agentPresence'], 'web/app/server/rooms/core.mjs': ['rooms'], 'web/app/server/rooms/meteor.js': ['roomAsks'],
+  'web/app/server/sharing/email-invites-meteor.js': ['slateEmailInvites'], 'web/app/server/slate-save.js': ['slateEvents'], 'web/app/server/startup.js': ['slatePresentations'], 'web/app/server/teams/from-slate-core.mjs': ['slateLive'],
+  'web/app/server/walkthroughs/meteor.js': ['slateWalkthroughs'], 'enterprise/server/live/store.mjs': ['liveSessions', 'liveNotes'], 'enterprise/server/live/transcripts.mjs': ['liveTranscripts'],
+  'enterprise/server/meteor.js': ['mcpConnections', 'placeHandoffs', 'mcpOutsideActions'], 'enterprise/server/synced-cards/meteor.js': ['syncedCards'],
+}
+
+test('every collection that names a slate shows a new slate in My slates, or says why it need not', async () => {
+  const names = new Set([...purged, ...hooked])
+  const { default: recipes } = await import('../enterprise/server/indexes/recipes.mjs')
+  for (const { collection, key } of [...ALL_INDEXES, ...recipes].map(toSpec)) if (Object.keys(key).some((field) => NAMES_SLATE.test(field))) names.add(collection)
+  const sites = DIRS.flatMap((dir) => { try { return files(join(ROOT, dir)) } catch { return [] } }).filter((path) => [...readFileSync(path, 'utf8').matchAll(/createIndex\(\s*\{([^}]*)\}/g)]
+    .some((call) => [...call[1].matchAll(/(\w+)['"]?\s*:/g)].some((field) => NAMES_SLATE.test(field[1])))).map((path) => path.slice(ROOT.length))
+  assert.deepEqual(sites.sort(), Object.keys(INDEXED_BY).sort(), 'say in INDEXED_BY whose index it is')
+  Object.values(INDEXED_BY).flat().forEach((name) => names.add(name))
+  const beside = new Set(BESIDE.map(([name]) => name))
+  const excepted = Object.values(NOT_BESIDE).flat()
+  assert.deepEqual([...names].filter((name) => !beside.has(name) && !excepted.includes(name)), [], 'put each in slates-opened/hidden.mjs BESIDE, or in NOT_BESIDE here with why')
+  assert.deepEqual(excepted.filter((name) => beside.has(name) || !names.has(name)), [], 'an exception that is none (any more)')
 })
 
 test('no collection is in two of the lists', () => {

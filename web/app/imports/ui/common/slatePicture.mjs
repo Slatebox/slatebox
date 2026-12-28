@@ -427,9 +427,10 @@ export const loadInlinePictures = onceFound(() => import('slateboxjs').then((m) 
 
 /**
  * The photos of one export (exportPictures.mjs): hand the same one to every page of it, with pages: true, so each photo is
- * fetched once; .missing is how many could not be read (missingPicturesWords says it).
+ * fetched once; .missing is how many could not be read (missingPicturesWords says it). wait: { signal, onWait }, for a
+ * person who sees how far it is and can cancel it.
  */
-export const slatePictures = ({ pages = false } = {}) => createPictures({ inline: loadInlinePictures, pages })
+export const slatePictures = ({ pages = false, wait = null } = {}) => createPictures({ inline: loadInlinePictures, pages, wait })
 
 /** An SVG the slate's engine drew, with its photos written into it, large enough for `scale` pixels per slate unit. */
 export const withPictures = (svg, slate, { frame, scale = 2, pictures = slatePictures() } = {}) =>
@@ -453,11 +454,12 @@ export async function slateSvg(slate, opts = {}, { doc, fetcher, picked } = {}) 
  * (scale, base64, asBinary, alpha, frame, nodes, noBackground, backgroundOnly), `lines: false` for a picture
  * without the slate's lines, and result (a data URL,
  * its base64, or a Blob; empty when it cannot be drawn), and the same callback, which also hears { missing }: how many
- * photos could not be read. pictures: slatePictures(), when this is one page of several. picked: as in slateSvg. Returns a promise.
+ * photos could not be read. pictures: slatePictures(), when this is one page of several; wait: slatePictures's, when it is
+ * the only one. picked: as in slateSvg. Returns a promise, which fails only when it was canceled.
  * maxBytes: a file larger than this is drawn again with fewer pixels until it is not, and the callback hears smaller:
  * { width, height, bytes, full }, its size and how many bytes it would have been.
  */
-export async function slatePng(slate, { lines = true, ...opts } = {}, callback, { pictures = slatePictures(), picked } = {}) {
+export async function slatePng(slate, { lines = true, wait = null, ...opts } = {}, callback, { pictures = slatePictures({ wait }), picked } = {}) {
   const engine = engineOf(slate)
   // Where no picture can be drawn here (no page: a test's stand-in engine, a worker), the engine's own.
   if (typeof document === 'undefined' || typeof engine?.svg !== 'function') return forExport(() => engine.png(opts, callback), { slate: engine, picked, lines })
@@ -492,7 +494,8 @@ export async function slatePng(slate, { lines = true, ...opts } = {}, callback, 
         fewer.smaller = { width: Math.floor(width * scale), height: Math.floor(height * scale), bytes: bytesOf(result), full }
       }
     }
-  } catch {
+  } catch (error) {
+    if (error?.canceled) throw error
     result = empty
   }
   callback?.(result, { missing: pictures.missing, ...fewer })

@@ -210,6 +210,22 @@ export async function readS3Object(key, maxBytes) {
   }
 }
 
+// An object to be read as it comes: { size, tag, body } (body: a stream; whoever asked ends it), or null when it is not
+// there. One client for all of them, its connections kept: a class exporting its slates asks for thousands of photos.
+const STREAMS = 256
+let streaming = null
+export async function openS3Object(key, { signal } = {}) {
+  const agent = { keepAlive: true, maxSockets: STREAMS }
+  streaming ??= new S3Client({ region: Meteor.settings.aws.region || 'us-east-1', credentials: credentials(), requestHandler: { httpAgent: agent, httpsAgent: agent } })
+  try {
+    const { Body, ContentLength, ETag } = await streaming.send(new GetObjectCommand({ Bucket: Meteor.settings.aws.imageBucket, Key: key }), { abortSignal: signal })
+    return { size: Number(ContentLength), tag: ETag || '', body: Body }
+  } catch (error) {
+    if (error?.name === 'NoSuchKey' || error?.$metadata?.httpStatusCode === 404) return null
+    throw error
+  }
+}
+
 // One CloudFront invalidation (cdn-invalidation.mjs builds it): the CDN in front of the image
 // bucket drops its copies of these paths. CloudFront is global; its API answers in us-east-1.
 export async function createCloudFrontInvalidation(input) {

@@ -9637,6 +9637,179 @@ declare namespace slatebox.library {
   }) & { mode: "save" }>;
 }
 
+declare namespace slatebox.links {
+  /** A slate's links. Every link to a slate that still works: the page, picture files, PowerPoint and presentation anyone can open when its owner shared it, and the ones for the people on it (edit, present, download). Each says who can open it and how long it lasts, and say is the same as one ready sentence to hand over. It changes nothing; links.share makes the link anyone can open. @scope slates:read */
+  function get(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+  }): Promise<{
+    shareId: string;
+    name: string;
+    /** Every link that works, in the order to hand them over. */
+    links: Array<{
+      kind: "view" | "file" | "present" | "edit" | "invite";
+      /** file: its format. */
+      format?: "png" | "svg" | "pdf" | "pptx";
+      label: string;
+      url: string;
+      /** file: the address that shows the picture, to put in a page or a chat. */
+      src?: string;
+      /** Who it opens for: anyone with the link, or the people on the slate, signed in. */
+      access: "anyone_with_link" | "people_on_slate";
+      lasts: "until_turned_off" | "always";
+      endsAt?: string;
+      outdated?: boolean;
+      [key: string]: unknown;
+    }>;
+    /** The links as one ready sentence, in Markdown. */
+    say: string;
+    /** Whether this person may make a link that anyone can open. */
+    canShare: boolean;
+    /** The link anyone can open, for whoever may share the slate; null when there is none. */
+    link: {
+      linkId: string;
+      /** Which time it was shared: one more each time it is brought up to date. (at least 1) */
+      version?: number;
+      forms: Array<"view" | "png" | "svg" | "pdf" | "present" | "pptx">;
+      /** Whether people may make their own copy. */
+      copy: boolean;
+      in3d?: boolean;
+      /** When it ends by itself, or null. */
+      endsAt: string | null;
+      createdAt?: string;
+      updatedAt?: string;
+      madeBy?: {
+        kind?: "person" | "agent";
+        name?: string | null;
+        [key: string]: unknown;
+      };
+      /** How many times people opened it: a total, never who. (at least 0) */
+      opens: number;
+      /** The slate or its presentation changed since; share it again to bring the link up to date. */
+      outdated: boolean;
+      /** What the files drawn on the server leave out, when they leave something out. */
+      leftOut?: string[];
+      /** It opens for nobody now: a board on the slate hides a note that it shows, or asks about cards that it shows. Sharing again opens it, without the note or the answers. */
+      paused?: boolean;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.links {
+  /** Your shared links. Every link anyone can open to your slates, and your published presentations: the slate, what it opens, who made it, when, and how many times it was opened. Turn one off with links.turnOff. @scope slates:read */
+  function list(input: Record<string, unknown>): Promise<{
+    /** (at most 400 items) */
+    links: Array<{
+      /** What links.turnOff takes. */
+      linkId: string;
+      /** link: a shared link. presentation: a published presentation. */
+      kind: "link" | "presentation";
+      shareId: string;
+      name: string;
+      url: string;
+      forms: Array<"view" | "png" | "svg" | "pdf" | "present" | "pptx">;
+      copy?: boolean;
+      endsAt?: string | null;
+      updatedAt?: string | null;
+      madeBy?: {
+        kind?: "person" | "agent";
+        name?: string | null;
+        [key: string]: unknown;
+      };
+      /** (at least 0) */
+      opens?: number | null;
+      outdated?: boolean;
+      [key: string]: unknown;
+    }>;
+    [key: string]: unknown;
+  }>;
+}
+
+declare namespace slatebox.links {
+  /** Share with a link. Make one lasting link to a slate that anyone can open without an account, or bring the link it has up to date: a page, PNG, SVG, PDF, and with a presentation, Present and PowerPoint. It shows the slate as it is at that moment; share again after a change. Leave forms out for all of them (or to keep an existing link's). copy lets people make their own copy; endsAt ends it by itself. For the slate's owner, or an owner or manager of its project. Always held for the person to agree, and asked again if the slate changed since. It works until it is turned off (links.turnOff). Speaker notes are never in it. A link an agent makes or updates has none of people's own photos; one the person makes or updates in Slatebox can show them in its picture. @scope slates:share @destructive @openWorld @confirm */
+  function share(input: {
+    /** The slate ID from its address: /canvas/<shareId>. (1–80 characters) */
+    shareId: string;
+    /** What the link opens: view (always there), png, svg, pdf, present and pptx (both need a presentation). Left out: all of them, or what the link has now. (1–6 items) */
+    forms?: Array<"view" | "png" | "svg" | "pdf" | "present" | "pptx">;
+    /** Let people make their own copy of what the link shows. Never against the owner's own setting. Left out: off, unless the slate is public with copying on. */
+    copy?: boolean;
+    /** Open in 3D, where this server has it. */
+    in3d?: boolean;
+    /** When the link ends by itself (ISO date and time), or null for no end. (at most 40 characters) */
+    endsAt?: string | null;
+  }): Promise<({
+    shareId: string;
+    name: string;
+    /** Every link that works, in the order to hand them over. */
+    links: Array<{
+      kind: "view" | "file" | "present" | "edit" | "invite";
+      /** file: its format. */
+      format?: "png" | "svg" | "pdf" | "pptx";
+      label: string;
+      url: string;
+      /** file: the address that shows the picture, to put in a page or a chat. */
+      src?: string;
+      /** Who it opens for: anyone with the link, or the people on the slate, signed in. */
+      access: "anyone_with_link" | "people_on_slate";
+      lasts: "until_turned_off" | "always";
+      endsAt?: string;
+      outdated?: boolean;
+      [key: string]: unknown;
+    }>;
+    /** The links as one ready sentence, in Markdown. */
+    say: string;
+    /** Whether this person may make a link that anyone can open. */
+    canShare: boolean;
+    /** The link anyone can open, for whoever may share the slate; null when there is none. */
+    link: {
+      linkId: string;
+      /** Which time it was shared: one more each time it is brought up to date. (at least 1) */
+      version?: number;
+      forms: Array<"view" | "png" | "svg" | "pdf" | "present" | "pptx">;
+      /** Whether people may make their own copy. */
+      copy: boolean;
+      in3d?: boolean;
+      /** When it ends by itself, or null. */
+      endsAt: string | null;
+      createdAt?: string;
+      updatedAt?: string;
+      madeBy?: {
+        kind?: "person" | "agent";
+        name?: string | null;
+        [key: string]: unknown;
+      };
+      /** How many times people opened it: a total, never who. (at least 0) */
+      opens: number;
+      /** The slate or its presentation changed since; share it again to bring the link up to date. */
+      outdated: boolean;
+      /** What the files drawn on the server leave out, when they leave something out. */
+      leftOut?: string[];
+      /** It opens for nobody now: a board on the slate hides a note that it shows, or asks about cards that it shows. Sharing again opens it, without the note or the answers. */
+      paused?: boolean;
+      [key: string]: unknown;
+    } | null;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
+declare namespace slatebox.links {
+  /** Turn off a link. End a shared link in every form at once: the page, its files and the presentation, for everyone who has it. linkId is the link's id (links.list, links.get), the slate's shareId, or a published presentation's id from links.list, which is taken down. The slate itself stays. Sharing again makes a new address. @scope slates:share @destructive */
+  function turnOff(input: {
+    /** The link's id (links.get says it), the slate's shareId, or the id a published presentation is listed with (p_…). (1–80 characters) */
+    linkId: string;
+  }): Promise<({
+    off: boolean;
+    linkId: string;
+    shareId?: string;
+    /** What the person is told: the link is off. */
+    say: string;
+    [key: string]: unknown;
+  }) & { mode: "save" }>;
+}
+
 declare namespace slatebox.ltiClasses {
   /** Get an LMS class. One LMS class you teach: its name, the people in its class list (names and roles only) and whether students may open Slatebox from it yet (classroom mode). @scope projects:read */
   function get(input: {

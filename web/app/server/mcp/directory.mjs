@@ -10,6 +10,7 @@
 // The address stays fixed across versions (OpenAI requires it): change the tools here, never
 // the path.
 import { MCP_INTRO, PROMPTS, RESOURCE_TEMPLATES, servedPrompt, servedTool } from '../actions/agent-surface.mjs'
+import { DIRECTORY_LINK_TOOLS } from './link-tools.mjs'
 
 export const DIRECTORY_PATH = '/mcp/apps'
 
@@ -241,18 +242,20 @@ function directorySchema(typed, methodTools) {
 /**
  * The directory profile's tools from renderExecTool's output: [{served, typed}], served being what
  * tools/list answers and typed the /mcp typed tool it runs as. Throws when a listed tool is not
- * served by /mcp (a renamed action), so the profile never lists a tool that cannot run.
+ * served by /mcp (a renamed action), so the profile never lists a tool that cannot run. The link tools and the exports
+ * come after the others where they are turned on (link-tools.mjs).
  */
 export function directoryTools(tools) {
+  const wanted = tools.linkTools ? [...DIRECTORY_TOOLS, ...DIRECTORY_LINK_TOOLS] : DIRECTORY_TOOLS
   const byName = new Map(tools.typed.map((tool) => [tool.name, tool]))
   const methodTools = new Map(
-    DIRECTORY_TOOLS.map(({ name }) => {
+    wanted.map(({ name }) => {
       const typed = byName.get(name)
       if (!typed) throw new Error(`The directory profile lists ${name}, which /mcp does not serve`)
       return [typed.method, name]
     })
   )
-  return DIRECTORY_TOOLS.map(({ name, description }) => {
+  return wanted.map(({ name, description }) => {
     const typed = byName.get(name)
     const served = servedTool({ ...typed, description, inputSchema: directorySchema(typed, methodTools) })
     return { served, typed }

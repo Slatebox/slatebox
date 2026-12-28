@@ -18,7 +18,8 @@
 // connection. Meteor itself needs about 32 s to notice a connection that died without saying so.
 export const STEP_MS = 15000
 // What carries a lot of data: a slate that may be large, and a page's code. At 400 kbit/s, 45 s is 2 MB. These are
-// never asked again by themselves (a slow download that works would start over): only Try again is offered.
+// never asked again while they may be on their way (a slow download that works would start over): Try again is offered.
+// A slate is asked for once more only when the connection answers a ping meanwhile (client/largeSlate.js).
 export const DATA_MS = 45000
 // The canvas's code took 30 to 39 s at 400 kbit/s (2026-12-18), and Try again would fetch all of it from the start: room
 // for half that speed. (A request for it that is never answered is asked again after 20 s: packages/dynamic-import.)
@@ -32,15 +33,16 @@ export const SLOW_LINE = 'Slatebox is taking too long to answer. Check your conn
 
 /**
  * Wait for `run()` with a limit. Answers what it answers, or throws what it throws.
- * - recover(): called once, at the first limit; may answer a promise, which then counts as the answer too. Without it
- *   the first limit is the last.
+ * - recover(run): called once, at the first limit; may answer a promise of { done: true, value }, which then counts as the
+ *   answer too. Without it the first limit is the last.
+ * - stallMs: how long after recover() the last limit is (limitMs, unless said).
  * - onStalled(): called at the last limit, and the wait goes on. Without it the wait ends there with stalledError().
  * - onEnd(how, waitedMs): 'stalled' at the last limit, 'recovered' when the answer came after recover() and before it.
  *   Never called for a start that kept within its limit.
  * - gone(): the page has moved on; nothing more is done or told.
  */
 export function boundedWait(run, {
-  limitMs = STEP_MS, recover = null, onStalled = null, onEnd = () => {}, gone = () => false,
+  limitMs = STEP_MS, stallMs = limitMs, recover = null, onStalled = null, onEnd = () => {}, gone = () => false,
   stalledError = () => new Error(SLOW_LINE),
   now = () => Date.now(), setTimer = setTimeout, clearTimer = clearTimeout,
 } = {}) {
@@ -58,7 +60,8 @@ export function boundedWait(run, {
       pass(value)
     }
     const arm = () => {
-      const due = now() + limitMs
+      const ms = recovered ? stallMs : limitMs
+      const due = now() + ms
       timer = setTimer(() => {
         if (settled || gone()) return
         if (now() - due > ASLEEP_MS) { arm(); return }
@@ -66,14 +69,14 @@ export function boundedWait(run, {
           recovered = true
           arm()
           // (a recovery that fails is no answer: the wait goes on to its last limit)
-          Promise.resolve().then(recover).then((answer) => { if (answer?.done) settle(resolve)(answer.value) }, () => {})
+          Promise.resolve().then(() => recover(run)).then((answer) => { if (answer?.done) settle(resolve)(answer.value) }, () => {})
           return
         }
         stalled = true
         onEnd('stalled', now() - began)
         if (onStalled) onStalled()
         else settle(reject)(stalledError())
-      }, limitMs)
+      }, ms)
     }
     arm()
     // (at once, so nothing is asked later than it would have been)

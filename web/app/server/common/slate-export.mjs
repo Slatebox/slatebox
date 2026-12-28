@@ -12,7 +12,7 @@ import { pptxInWorker, PptxWorkerError, PPTX_TIMEOUT_MS } from './pptx-worker.mj
 import { boxesMeet, exportFileName, PNG_SCALES, slatePages, SMALLER_TILES_NOTE } from '../../imports/api/common/export-layout.mjs'
 import { slidePage } from '../../imports/ui/components/presentations/presentationCamera.mjs'
 import { MOST_WORK, passesOver, textWork } from './set-text.mjs'
-import { lettersNote, pictureBounds, slateSvgSteps, wordlessIn } from './slate-export-svg.mjs'
+import { lettersNote, pictureBounds, slateSvgSteps, withLines, wordlessIn } from './slate-export-svg.mjs'
 import { leftOutOf } from './left-out.mjs'
 import { fontsMissing } from './note-fonts.mjs'
 import { lighterWhenSlow } from './lighter-picture.mjs'
@@ -144,7 +144,8 @@ const some = (list, count = 5) => `${list.slice(0, count).join(', ')}${list.leng
 /** The fonts whose words an export draws in Roboto, named. */
 export const inRoboto = (names) => `Words in ${some(names)}${names.length > 5 ? ` font${names.length > 6 ? 's' : ''}` : ''} are drawn in Roboto. Download from the slate in Slatebox to keep fonts.`
 
-async function warningsOf(picture, { svg = false } = {}) {
+/** What a file of this slate leaves out, whatever its size, in plain words. */
+export async function warningsOf(picture, { svg = false } = {}) {
   const out = [...(picture?.warnings || [])]
   if (picture?.truncated) out.push(`Only the first ${picture.nodes.length} notes are drawn.`)
   const pictures = (picture?.nodes || []).filter((node) => node.picture && !node.drawing).length
@@ -254,8 +255,9 @@ async function drawPages(drawn, pages, opts) {
  */
 export async function exportSlateFile(picture, { format = 'pdf', scale = 2, layout = 'fit', paper = 'letter', name = '', shareId = '', link = {}, date = null, render = renderSvgToPng, now = Date.now, deadline = now() + EXPORT_BUDGET_MS } = {}) {
   if (!FORMATS.includes(format)) throw new ExportError(400, 'invalid_request', 'format is pdf, png or svg.')
-  const bounds = pictureBounds(picture)
-  if (!bounds) throw new ExportError(422, 'empty', 'This slate has no notes to export yet.')
+  const notes = pictureBounds(picture)
+  if (!notes) throw new ExportError(422, 'empty', 'This slate has no notes to export yet.')
+  const bounds = withLines(notes, picture)
   const warnings = await warningsOf(picture, { svg: format === 'svg' })
   const draw = { render, deadline, now, pause: turns() }
   try {

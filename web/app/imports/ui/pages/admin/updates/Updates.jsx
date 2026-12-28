@@ -5,6 +5,7 @@
 import { Breakdown } from '../AdminCharts'
 import { groupCounts } from '../admin-charts.mjs'
 import React from 'react'
+import { ReleaseHold } from '../../../../api/client/release-hold.mjs'
 import { Meteor } from 'meteor/meteor'
 import { useSetAtom } from 'jotai'
 import Alert from '@mui/material/Alert'
@@ -119,6 +120,7 @@ export default function Updates() {
 
   return (
     <AppPage navigation={<AdminNavigation />} title="Updates" subtitle="New versions of Slatebox come from GitHub, signed by Slatebox. Choose when this server applies them.">
+      <ReleaseHold on={dirty} />
 
       <Box sx={{ display: 'grid', gap: 3 }} data-testid="admin-updates">
         {status.decision?.notice && <Alert severity="error">{status.decision.notice}</Alert>}

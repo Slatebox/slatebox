@@ -9,6 +9,7 @@ export const STAYS_BEHIND = Object.freeze([
   'Classes, class lists and assignments',
   'Sign-offs, votes, recorded walkthroughs and slates in the trash',
   'Chat on slates, call transcripts and the activity log',
+  'Links that anyone can open without an account: make them again where the team goes',
   'Icon packs and single sign-on setup',
   'Courses, recipes and integrations you published in the library',
   'Pictures used only in older versions of a slate',

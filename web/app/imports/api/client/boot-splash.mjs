@@ -16,6 +16,9 @@ export function dropSplash(doc = globalThis.document) {
   if (!held && doc?.getElementById?.('react-target')?.childNodes.length) splash(doc)?.remove()
 }
 
+/** Whether a page's own code is still on its way (RouteLoading.jsx): there is nothing on it yet. */
+export const routeLoading = () => held > 0
+
 /** Keeps the splash on screen. Returns what lets go of it (call it once). */
 export function holdSplash(doc = globalThis.document) {
   held += 1

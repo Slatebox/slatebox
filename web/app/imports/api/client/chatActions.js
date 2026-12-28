@@ -9,9 +9,15 @@ import { ROOM_CODE_ACTIONS, rememberRoomCode, withRoomCode } from '../../ui/comp
  * run(actionId, input): one press, one key, so a reconnect's resend is answered once. A room's code (rooms.open,
  * rooms.rotateCode) is kept on this screen, so the presenter's badge shows the code the card showed (room-codes.mjs).
  */
-export const runChatAction = (actionId, input) =>
-  Meteor.callAsync('chatActions.run', actionId, withRoomCode(actionId, input), { idempotencyKey: 'chat-' + Random.id(20) })
-    .then((body) => (ROOM_CODE_ACTIONS.has(actionId) ? rememberRoomCode(body) : body))
+export async function runChatAction(actionId, input) {
+  // a link made or brought up to date: the slate as the person sees it now, and what the server's drawing leaves out of it is drawn here
+  const links = actionId === 'links.share' ? await import('./sharedLinks').catch(() => null) : null
+  const engine = links && (window.slate?.v2 ?? window.slate ?? null)
+  const seen = links && await links.readyToShare(engine)
+  const body = await Meteor.callAsync('chatActions.run', actionId, withRoomCode(actionId, input), { idempotencyKey: 'chat-' + Random.id(20) })
+  if (links && body?.link) return links.withOwnPictures(engine, input.shareId, body, seen).catch(() => body)
+  return ROOM_CODE_ACTIONS.has(actionId) ? rememberRoomCode(body) : body
+}
 
 export const LIVE_ASK_EVENT = 'slatebox:live-ask'
 

@@ -51,6 +51,14 @@ const SERVED = {
   'text/plain': 'text/plain; charset=utf-8',
 }
 
+/** A shared link's file (fileStore.js storeSharedFile). */
+export const isSharedFileKey = (key) => typeof key === 'string' && /^shared\/[A-Za-z0-9]{32}\.[a-z]{3,4}$/.test(key)
+/**
+ * What the store's own address (/files/<key>) serves: read(key)'s file, or null for a shared link's. That one has one
+ * address, the link's (shared-links/routes.mjs), which asks first whether the link is on.
+ */
+export const servedFromStore = async (key, read) => (isSharedFileKey(key) ? null : read(key))
+
 /**
  * The response headers of a file the app serves from its database (/files/, sbImages.js), from what
  * was stored with it: { contentType, contentDisposition, kind } and its length.

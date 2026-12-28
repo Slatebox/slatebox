@@ -62,9 +62,9 @@ export const LIFT = 0.1
 const STYLE = '<style>'
   + `@font-face{font-family:sb-auth-words;font-style:normal;font-weight:200 800;font-display:block;src:url(${NEW_SHELL_FONT}) format("woff2");unicode-range:${LATIN}}`
   + `@font-face{font-family:sb-auth-title;font-weight:700;font-display:block;src:url(${HEADING_FONT}) format("truetype")}`
-  + `${P}{--ink:#213d32;--soft:#53685b;--paper:#fffef8;--edge:#d3d7c9;--main:#254b3b;--main-half:rgba(37,75,59,.5);--on:#fff;--page:#f8f7ef;--bar:#223e32;--field:rgba(0,0,0,.23);--focus:#39604c;`
+  + `${P}{--ink:#213d32;--soft:#53685b;--paper:#fffef8;--edge:#d3d7c9;--main:#254b3b;--main-half:rgba(37,75,59,.5);--on:#fff;--page:#f8f7ef;--field:rgba(0,0,0,.23);--focus:#39604c;`
   + 'position:fixed;inset:0;z-index:2;overflow:auto;background:var(--page);color:var(--ink);font:16px/1.5 sb-auth-words,Manrope,system-ui,sans-serif;-webkit-font-smoothing:antialiased}'
-  + `${P}.sb-dark{--ink:#f5f3e9;--soft:#bdcdbd;--paper:#23362d;--edge:#475e50;--main:#f2ce8b;--main-half:rgba(242,206,139,.5);--on:#17251f;--page:#17251f;--bar:#172b22;--field:rgba(255,255,255,.23);--focus:#bed7b5;color-scheme:dark}`
+  + `${P}.sb-dark{--ink:#f5f3e9;--soft:#bdcdbd;--paper:#23362d;--edge:#475e50;--main:#f2ce8b;--main-half:rgba(242,206,139,.5);--on:#17251f;--page:#17251f;--field:rgba(255,255,255,.23);--focus:#bed7b5;color-scheme:dark}`
   + `${P},${P} *{box-sizing:border-box}${P} h1,${P} p{margin:0}${P} a{color:inherit}`
   // buttons, as the theme draws them
   + `${P} .b{display:flex;align-items:center;justify-content:center;gap:8px;position:relative;width:100%;margin:0;padding:5px 15px;border:1px solid transparent;border-radius:24px;background:transparent;color:var(--main);font:inherit;font-size:14px;font-weight:650;line-height:24.5px;text-align:center;text-decoration:none;cursor:pointer;-webkit-tap-highlight-color:transparent}`
@@ -80,34 +80,31 @@ const STYLE = '<style>'
   + `${P} .w label{position:absolute;left:9px;top:9px;padding:0 5px;background:var(--page);color:var(--soft);line-height:23px;pointer-events:none;transform-origin:0 0}`
   + `${P} .w input:focus+label,${P} .w input:not(:placeholder-shown)+label{transform:translateY(-18px) scale(.75)}${P} .w input:focus+label{color:var(--focus)}`
   + `${P} .w input:-webkit-autofill+label{transform:translateY(-18px) scale(.75)}`
-  + `${P} .h{margin:3px 14px 0;font-size:12px;line-height:1.66;color:var(--soft)}`
+  + `${P} .h{margin:4px 14px 0;font-size:12px;line-height:1.66;color:var(--soft)}`
   + `${P} .or{display:flex;align-items:center;color:var(--soft);font-size:14px;line-height:1.5;white-space:nowrap}${P} .or::before,${P} .or::after{content:"";flex:1;border-top:1px solid var(--edge)}${P} .or span{padding:0 9.6px}`
   + `${P} .late:not(:empty){margin-top:8px}${P} .late{font-size:14px;color:var(--soft);text-align:center}${P} .again{margin:4px auto 0;width:auto}`
   + `${P} .heard{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}`
   + `@media (prefers-reduced-motion:reduce){${P} .b[aria-busy]::after{animation:none}}`
   + `${NEW_SHELL_PHONE_TAP}{${P} .b{min-height:44px}}`
-const LOGIN_STYLE = `${P} header{display:flex;align-items:center;justify-content:space-between;padding:12px 20px;border-bottom:1px solid var(--edge);background:var(--paper)}`
+// both pages: the bar, the heading, the ways in, the fields and the main button
+const PAGE_STYLE = `${P} header{display:flex;align-items:center;justify-content:space-between;padding:12px 20px;border-bottom:1px solid var(--edge);background:var(--paper)}`
   + `${P} .brand{display:inline-flex;align-items:center;gap:8px;text-decoration:none;font-size:23px;font-weight:800;letter-spacing:-.055em}${P} .brand img{display:block}`
-  + `${P} .mode{width:auto;min-width:64px;padding:3px 9px;font-size:13px;line-height:22.75px;border-color:var(--main-half)}`
   + `${P} main{max-width:444px;margin:0 auto;padding:40px 16px 48px}`
   + `${P} h1{margin-bottom:12px;font-family:sb-auth-title,"Archivo Narrow",Arial,sans-serif;font-weight:700;font-size:${44 + LIFT}px;line-height:${44 * 1.02}px;letter-spacing:-.01em;text-align:center}`
   + `${P} .lede{margin-bottom:24px;font-size:${17 + LIFT}px;line-height:24.65px;color:var(--soft);text-align:center}`
-  + `${P} .sso{display:grid;gap:8px;margin-bottom:16px}${P} .sso .b:not(.f){padding:6px 8px;border:0;font-weight:600}`
-  + `${P} .school{display:flex;flex-direction:column;gap:8px;margin:8px 0 10px}${P} .ways{display:grid;gap:10px}${P} .ways .or{margin-top:8px}`
-  + `${P} form{display:flex;flex-direction:column}${P} .w{margin:16px 0 8px}${P} .go{margin:16px 0 8px}${P} .key{margin:8px 0}`
-  + `${P} .row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}${P} .new{margin:24px 0}${P} .else{display:grid;gap:10px}${P} .else .b:last-child{padding:6px 8px;border:0;font-weight:600}`
-  + `${P} .terms{padding-top:32px;line-height:24px;text-align:center}${P} .terms span{font-size:12px;line-height:19.2px;color:var(--soft)}${P} .terms a{color:var(--ink)}`
+  + `${P} .ways{display:grid;gap:10px}${P} .ways .or{margin-top:8px}`
+  + `${P} form{display:flex;flex-direction:column}${P} .w{margin:16px 0 8px}${P} .go{margin:16px 0 8px}`
   + `@media (min-width:600px){${P} main{padding-left:24px;padding-right:24px}}`
   + `@media (min-width:900px){${P} header{padding-left:48px;padding-right:48px}${P} main{padding-top:64px}${P} h1{font-size:${56 + LIFT}px;line-height:${56 * 1.02}px}}`
-const SIGNUP_STYLE = `${P} header{display:flex;align-items:center;min-height:56px;padding:0 16px;background:var(--bar);color:#fff}${P} header p{margin-left:16px;font-size:20px;font-weight:500;line-height:1.6}`
-  + `${P} header button{flex:none;display:grid;place-items:center;width:40px;height:40px;margin-left:-12px;padding:8px;border:0;border-radius:50%;background:transparent;color:#fff;cursor:pointer}${P} header svg{width:24px;height:24px;fill:currentColor}`
-  + `${P} main{max-width:600px;margin:0 auto;padding:48px 16px}${P} .mark{display:grid;place-items:center;width:52px;height:52px;margin-bottom:24px;border-radius:50%;background:var(--main);color:var(--page)}${P} .mark svg{width:24px;height:24px;fill:currentColor}`
-  + `${P} h1{margin-bottom:12px;font-size:${34 + LIFT}px;font-weight:400;line-height:41.99px}${P} .lede{max-width:520px;font-size:${16 + LIFT}px;line-height:24px;color:var(--soft)}`
-  + `${P} .note{margin-top:20px;font-size:14px;font-weight:600;line-height:1.43;color:var(--main)}${P} .ways{display:grid;gap:10px;margin-top:32px}${P} .ways .or{margin-top:8px}${P} form{margin-top:32px}`
-  + `${P} .w+.w,${P} .choice{margin-top:20px}${P} .w input{height:56px}${P} .w label{top:16px}${P} .w input:focus+label,${P} .w input:not(:placeholder-shown)+label,${P} .w input:-webkit-autofill+label{transform:translateY(-25px) scale(.75)}`
-  + `${P} .choice .b{width:auto;padding:6px 8px;border:0;font-weight:600}${P} .end{display:flex;flex-direction:column;gap:12px;margin-top:32px}${P} .end .b:last-of-type{padding:8px 11px;border:0;color:inherit}`
-  + `${NEW_SHELL_PHONE_TAP}{${P} header button{width:44px;height:44px}}`
-  + `@media (min-width:600px){${P} header{min-height:64px;padding:0 24px}${P} main{padding:80px 24px 48px}${P} .end{flex-direction:row;align-items:center}${P} .end .b{width:auto}${P} .end .f{min-width:220px}}`
+const LOGIN_STYLE = `${P} .mode{width:auto;min-width:64px;padding:3px 9px;font-size:13px;line-height:22.75px;border-color:var(--main-half)}`
+  + `${P} .sso{display:grid;gap:8px;margin-bottom:16px}${P} .sso .b:not(.f){padding:6px 8px;border:0;font-weight:600}`
+  + `${P} .school{display:flex;flex-direction:column;gap:8px;margin:8px 0 10px}${P} .key{margin:8px 0}`
+  + `${P} .row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}${P} .new{margin:24px 0}${P} .else{display:grid;gap:10px}${P} .else .b:last-child{padding:6px 8px;border:0;font-weight:600}`
+  + `${P} .terms{padding-top:32px;line-height:24px;text-align:center}${P} .terms span{font-size:12px;line-height:19.2px;color:var(--soft)}${P} .terms a{color:var(--ink)}`
+const SIGNUP_STYLE = `${P} header button{flex:none;display:grid;place-items:center;width:40px;height:40px;margin:-6px -8px -6px 0;padding:8px;border:0;border-radius:50%;background:transparent;color:var(--ink);cursor:pointer}${P} header svg{width:24px;height:24px;fill:currentColor}`
+  + `${P} .note{margin-bottom:24px;font-size:14px;font-weight:600;line-height:1.43;color:var(--main);text-align:center}`
+  + `${P} .choice{display:flex;margin-top:4px}${P} .choice .b{width:auto;padding:6px 8px;border:0;font-weight:600}${P} .no{margin-top:8px;padding:6px 8px;border:0;font-weight:600}`
+  + `${NEW_SHELL_PHONE_TAP}{${P} header button{width:44px;height:44px;margin:0 -8px 0 0}}`
 
 // last, and stronger than a button's own display: a button that waits (a passkey's, Try again) is not there until it is shown
 const HIDDEN = `${P}[hidden],${P}${P} [hidden]{display:none}`
@@ -115,7 +112,6 @@ const HIDDEN = `${P}[hidden],${P}${P} [hidden]{display:none}`
 const ICONS = {
   key: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 10h-8.35C11.83 7.67 9.61 6 7 6c-3.31 0-6 2.69-6 6s2.69 6 6 6c2.61 0 4.83-1.67 5.65-4H13l2 2 2-2 2 2 4-4.04zM7 15c-1.65 0-3-1.35-3-3s1.35-3 3-3 3 1.35 3 3-1.35 3-3 3"></path></svg>',
   close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>',
-  lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2m6-9h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2M8.9 6c0-1.71 1.39-3.1 3.1-3.1s3.1 1.39 3.1 3.1v2H8.9zM18 20H6V10h12z"></path></svg>',
 }
 const button = (name, look, words, icon = '', more = '') => `<button type="${name === 'submit' ? 'submit' : 'button'}" class="b ${look}" data-auth="${name}"${more}>${icon}${esc(words)}</button>`
 const field = (name, label, attrs) => `<div class="w"><input id="${AUTH_SHELL_ID}-${name}" data-auth="${name}" name="${name}" placeholder=" " required ${attrs}><label for="${AUTH_SHELL_ID}-${name}">${label}<span aria-hidden="true"> *</span></label></div>`
@@ -145,13 +141,13 @@ function loginHtml(hint, sso) {
 
 function signupHtml(hint) {
   const copy = registrationCopy({ guest: true, intent: 'signup' })
-  return `<header><button type="button" data-auth="close" aria-label="Close">${ICONS.close}</button><p>Slatebox</p></header>`
-    + `<main><div class="mark">${ICONS.lock}</div><h1>${esc(copy.heading)}</h1><p class="lede">${esc(copy.lede)}</p>`
+  return `<header><span class="brand"><img src="/brand/slatebox.svg" width="31" height="31" alt="">Slatebox</span><button type="button" data-auth="close" aria-label="Close">${ICONS.close}</button></header>`
+    + `<main><h1>${esc(copy.heading)}</h1><p class="lede">${esc(copy.lede)}</p>`
     + `<p class="note" data-auth-note hidden>${esc(signupNote('/oauth/consent?'))}</p>${ways(hint)}`
     + `<form method="post" action="/signup" novalidate>${field('email', 'Email address', `type="email" autocomplete="email" aria-describedby="${AUTH_SHELL_ID}-eh"`).replace('</div>', `<p class="h" id="${AUTH_SHELL_ID}-eh">${esc(copy.emailHelper)}</p></div>`)}`
     + `${field('password', 'Password', `type="password" autocomplete="new-password" aria-describedby="${AUTH_SHELL_ID}-ph"`).replace('</div>', `<p class="h" id="${AUTH_SHELL_ID}-ph">At least 8 characters.</p></div>`)}`
     + `${hint?.passkeys ? `<div class="choice"${PASSKEY}>${button('choice', '', PASSKEY_WORDS.useInstead)}</div>` : ''}`
-    + `<div class="end">${button('submit', 'l f', copy.action)}${button('dismiss', 'l', copy.dismiss)}</div>${LATE}</form></main>`
+    + `${button('submit', 'l f go', copy.action)}${LATE}${button('dismiss', 'no', copy.dismiss)}</form></main>`
 }
 
 /**
@@ -219,6 +215,6 @@ export const authShellHead = () => `<link rel="preload" href="${NEW_SHELL_FONT}"
  */
 export function authShellHtml(page, { ways: hint = {}, sso = {} } = {}) {
   const server = { enabled: sso?.enabled === true, only: sso?.enabled === true && sso?.only === true, label: sso?.label }
-  return `${STYLE}${page === 'login' ? LOGIN_STYLE : SIGNUP_STYLE}${HIDDEN}</style><div id="${AUTH_SHELL_ID}" data-auth-page="${page}" hidden>${authShellScript(page)}`
+  return `${STYLE}${PAGE_STYLE}${page === 'login' ? LOGIN_STYLE : SIGNUP_STYLE}${HIDDEN}</style><div id="${AUTH_SHELL_ID}" data-auth-page="${page}" hidden>${authShellScript(page)}`
     + `${page === 'login' ? loginHtml(hint, server) : signupHtml(hint)}${PARSED}</div>`
 }

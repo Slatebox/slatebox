@@ -15,6 +15,7 @@ import { deps, exec, registry } from '../actions/mount'
 import { drawnSlate } from '../actions/slate-view.mjs'
 import { slateViewModel } from './slate-view.mjs'
 import { mountMcp as mount } from './endpoint.mjs'
+import { linkToolsOn } from '../../imports/api/common/shared-links/flag.mjs'
 import { oauth } from '../oauth/meteor'
 import { SlateApiTokens } from '../../imports/api/common/models'
 import { sanitizeClientName } from '../presence/agentPresence.mjs'
@@ -78,6 +79,8 @@ export function mountMcp(app) {
     // describe only), read by the endpoint (an unknown value is core). A connection may ask with /mcp?tools=.
     // exec and describe are always listed, and every typed tool answers tools/call in every state.
     typedTools: process.env.SLATEBOX_MCP_TYPED_TOOLS,
+    // The link tools, listed (settings.mcp.linkTools or SLATEBOX_LINK_TOOLS=1): off unless a server says so.
+    linkTools: linkToolsOn(process.env, Meteor.settings),
     // GET /mcp/view: show_slate's view refreshes with its token; the account's read of the slate
     // is checked again on every refresh (the rule every token read takes).
     views: {

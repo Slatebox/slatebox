@@ -1,3 +1,4 @@
+import { holdRelease } from './release-hold.mjs'
 import uploadHeaders from './uploadHeaders'
 
 /**
@@ -6,6 +7,7 @@ import uploadHeaders from './uploadHeaders'
  * `onProgress` hears 0 to 100.
  */
 export default function uploadImage(file, onProgress = () => {}) {
+  const done = holdRelease()
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('POST', '/sbupload/image')
@@ -16,5 +18,5 @@ export default function uploadImage(file, onProgress = () => {}) {
     const form = new FormData()
     form.append('file', file)
     xhr.send(form)
-  })
+  }).finally(done)
 }

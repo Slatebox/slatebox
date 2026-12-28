@@ -20,7 +20,7 @@ export const JOBS = Object.freeze([
   { id: 'golive', title: 'Get a customer live', line: 'One plan for your steps and theirs, toward a go-live date.', group: 'plan', label: 'customer go-lives' },
   { id: 'feedback', title: 'Make sense of feedback', line: 'Customer quotes that re-rank as you sort them.', group: 'decide', label: 'customer feedback' },
   { id: 'lookback', title: 'Look back and improve', line: 'A retro, an incident review, or a 5 whys.', group: 'meetings', label: 'looking back and improving' },
-  { id: 'money', title: 'Plan a budget or hires', line: 'A fixed total, or runway that moves as hires move.', group: 'plan', label: 'budgets and hiring' },
+  { id: 'money', title: 'Plan a budget or hires', line: 'A total you can split and change, or runway that moves as hires move.', group: 'plan', label: 'budgets and hiring' },
   { id: 'plan', title: 'Plan my week or term', line: 'Now, Next, Later, where Next holds 3.', group: 'plan', label: 'planning a week or term' },
 ])
 
@@ -51,7 +51,11 @@ export const cardAnswer = id => (jobOf(id) ? { job: id, with: asksStepTwo(id) ? 
 /** What a tile of the start page opens: as its job's card, but "Our plan" is a team's, never a term's reading list. */
 export const tileAnswer = id => (id === 'plan' ? { job: 'plan', with: 'team' } : cardAnswer(id))
 /** What the page says while it builds: "Building your launch plan…". */
-export const buildingLine = title => 'Building your ' + String(title || 'board').toLowerCase() + '…'
+/** "Building your launch plan…", and "Building our week…" for a title that already says whose it is. */
+export const buildingLine = title => {
+  const what = String(title || 'board').toLowerCase()
+  return 'Building ' + (/^(?:our|your|my|the)\b/.test(what) ? what : 'your ' + what) + '…'
+}
 
 // A starter is a whole message; `part` is what a person most likely replaces (selected when it fills
 // the box). `kind` says how it is read: a change to the board ('edit'), a board brief ('brief'), a library

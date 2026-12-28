@@ -56,6 +56,7 @@ export function askedWords(q) {
 // The methods and their order are the ordinary ones. A request not recognized here loses the sentence and nothing else.
 export const ACCESS_NEXT = 'Who can open a slate: a person changes this in the slate\'s Share dialog. No method makes a slate public, takes a public one back to private, lists who has access, or changes or removes one person, so give its owner the slate\'s link and say so. ' +
   'Methods change its unlisted link only: slates.issueInvite turns it on and slates.revokeInvite turns it off, and people added by name keep their access. ' +
+  'For a page, a picture or the presentation of it that anyone can open without an account, links.share makes a link of its own, once the person agrees. ' +
   'A slate in a shared project also opens for the project\'s people: projects.access lists them and projects.share changes them.'
 
 // A request is read in two steps. First its nouns become one capital letter each (the rest is lower case): the slate at hand

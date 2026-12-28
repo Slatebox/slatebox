@@ -13,6 +13,7 @@ import { takeLinkGuest } from '../common/link-guests-meteor'
 import { openSlateRole } from '../common/slate-open-role.mjs'
 import { linkProtection } from '../link-protection/meteor'
 import { projectsCore } from '../projects/meteor'
+import { sharedLinks } from '../shared-links/meteor'
 import { slateOpenStores } from './slates'
 
 // what decides who opens a slate, and none of its notes: this is asked before anyone is signed in
@@ -22,6 +23,7 @@ const opens = createLinkCheck({
   gate: (key) => linkProtection.gate(key, null),
   project: (key) => projectsCore.resolveLink(key),
   library: (id) => LibraryItems.findOneAsync({ $or: [{ _id: id }, { slug: id }], status: 'published' }, { fields: { _id: 1 } }),
+  shared: async (id) => { const opened = await sharedLinks.open(id); return opened.state === 'on' && sharedLinks.copyOf(opened) },
 })
 
 const name = CONSTANTS.methods.users.createGuestFromLink

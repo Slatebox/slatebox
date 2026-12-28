@@ -181,6 +181,8 @@ export const BROWSER_STORAGE = Object.freeze([
   e('sb.startStall', 'session', 'device', false, ['taken']),
   // when this tab last loaded its page again by itself, for a release (packages/dynamic-import client.js): once in ten minutes
   e('sb.whole', 'session', 'device', false, ['tab']),
+  // until when this tab goes without a live socket, where none gets through (socket-fallback.mjs)
+  e('sb.plainRequests', 'session', 'device', false, ['taken', 'tab']),
   e('sb.newSlateProject', 'session', 'device', false, ['taken']),
   e('sb-pay-after-sign-in', 'session', 'device', false, ['taken', 'expiry']),
   e('sb-offer-link', 'session', 'device', false, ['taken']),

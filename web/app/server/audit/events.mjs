@@ -39,6 +39,8 @@ export const AUDIT_ACTIONS = Object.freeze({
   'sharing.inviteRevoked': { group: 'sharing', text: 'turned off an invitation link to {target}' },
   'sharing.emailInvite': { group: 'sharing', text: 'invited someone to {target} by email: {role} ({mode})' },
   'sharing.linkProtected': { group: 'sharing', text: 'changed the password or end date of the link to {target}' },
+  'sharing.linkShared': { group: 'sharing', text: 'shared {target} with a link anyone can open' },
+  'sharing.linkTurnedOff': { group: 'sharing', text: 'turned off the shared link to {target}' },
   'sharing.embedOpened': { group: 'sharing', text: 'opened the embed code of {target}' },
   'sharing.cloudLink': { group: 'sharing', text: 'made a {format} cloud link to a picture of {target}' },
   'sharing.guestAdmitted': { group: 'sharing', text: 'opened {target} as a guest' },

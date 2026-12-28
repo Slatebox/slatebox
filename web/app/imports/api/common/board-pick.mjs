@@ -6,6 +6,8 @@
 // 5. otherwise a message for the slate itself (notes, a drawing, a question) goes to the slate;
 //    A picture ("draw a fox") goes to the slate before any of these, even beside one board, unless its words name
 //    something on a board: a card called Fox, a lane, the board's title, or a change to it;
+//    Notes asked for ("add a few plain notes") go to the slate too, beside the boards, unless they are put into a
+//    lane: then to the board that has it;
 // 6. and only a change to a board makes the chat ask: "Which board, Retro or Sprint?", one chip per board.
 // Pure: `boards` are the page's boards ({ boardId, focus, selection, model }), first board first.
 import { noteRequest, noteRequestProblem } from './note-requests.mjs'
@@ -48,7 +50,7 @@ export function boardInMessage(boards, message) {
   return found.length === 1 && found[0].rest ? found[0] : null
 }
 
-const politely = /^(?:(?:can|could|would|will) you\s+|please\s+|i(?:'|’)?d like (?:you to\s+)?|i want (?:you to\s+)?|let(?:'|’)?s\s+)*/i
+const politely = /^(?:(?:can|could|would|will) you\s+|please\s+|i(?:'|’)?d like (?:you to\s+)?|i (?:want|need) (?:you to\s+)?|we need\s+|let(?:'|’)?s\s+)*/i
 // The things a board holds: a message about them (or put into them) is a change to a board.
 const boardThings = /\b(?:boards?|lanes?|columns?|cards?|stages?|stations?|tokens?|deals?|tasks?|swimlanes?|wip|limits?|rules?)\b/i
 // Something put into a part of a board, with no comma between: "… to the Doing lane".
@@ -64,6 +66,38 @@ const notesAbout = /^(?:add|make|create|write|draw|put|give me|brainstorm|sugges
 // A drawing for the slate: "draw a flowchart of onboarding", steps typed out with arrows.
 const drawingWords = /^(?:draw|sketch|diagram|map out|chart)\b/i
 
+// Notes asked for however it is said ("add some plain notes with ideas for the offsite", "a couple more regular notes
+// under the budget"): the verb, then how many and what kind (taken once, as in notesAbout), then what they are.
+const notesFirst = /^(?:(?:just|also|now)\s+)?(?:add|make|create|write|draw|put|place|drop|give me|jot down|stick|(?:throw|toss|pop) in|(?=(?:\S+\s+){1,3}(?:notes?|stickies|post-?its?)(?:\s+(?:please|here))*[.!]?$))\s*(?=((?:(?:a|an|another|one|some|several|few|couple|pair|bunch|of|more|\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|new|other|extra|regular|ordinary|plain|blank|empty|normal|simple|sticky|separate|loose)\s+)*))\1(?:stickies|notes?|post-?its?)(?![\w-])(?!\s+(?:columns?|lanes?|sections?|boards?|cards?|stages?)\b)/i
+// Said of where they go, not into a board: "next to the boards", "below the plan", "not cards", "not on a board".
+const besideBoards = /\b(?:beside|next to|alongside|outside|near|around|under|below|above|by|between|apart from|separate from)\s+(?:(?:the|this|that|these|those|my|our|all|of|any|both|two|three)\s+)*(?:boards?|plans?)\b|\b(?:not|never|instead of|rather than)\s+(?:as\s+|on\s+|in\s+)?(?:(?:a|the|any|my|our)\s+)?(?:cards?|boards?)\b/gi
+const putInto = /\b(?:to|into|in|inside|under)\s+(?:the\s+|my\s+|our\s+)?["“'‘]?/gi
+// Onto a board called by a part of its title: "add a note to Retro: buy milk", "add a few notes to the budget". On its own,
+// "on" says what they are about ("add notes on events"); "on the Events lane" is a place.
+const putOnto = /\b(?:to|into|in|onto|on(?=\s+(?:(?:the|my|our)\s|["“'‘])))\s+(?:the\s+|my\s+|our\s+)?["“'‘]?([^"”'’:,.!?]+?)["”'’]?\s*(?:[:,.!?]|$)/gi
+const anyBoard = new Set(['board', 'boards', 'plan', 'plans', 'map', 'chart', 'slate', 'notes', 'team', 'our', 'the'])
+
+/** Whether a board's title has all these words, and one of them says which board it is. */
+const partOfTitle = (board, said) => {
+  const title = words(board.model?.title).split(' ')
+  return said.length > 0 && said.every(word => title.includes(word)) && said.some(word => word.length > 2 && !anyBoard.has(word))
+}
+
+/** The boards a message puts its notes into, by a lane, card or step of theirs, or by a part of their title: "add two notes to Went well". */
+function boardsPutInto(boards, message) {
+  const after = [...String(message).matchAll(putInto)].map(hit => words(message.slice(hit.index + hit[0].length, hit.index + hit[0].length + 200)) + ' ')
+  const onto = [...String(message).matchAll(putOnto)].map(hit => words(hit[1]).replace(/ (?:boards?|cards?|columns?|lanes?|stages?|steps?)$/, ''))
+  const labels = board => Object.values(board.model ?? {}).filter(Array.isArray).flat().map(item => words(item?.label)).filter(label => label.length >= 2)
+  const into = boards.filter(board => labels(board).some(label => onto.includes(label) || after.some(said => said.startsWith(label + ' '))))
+  return into.length ? into : boards.filter(board => onto.some(said => partOfTitle(board, said.split(' '))))
+}
+
+/** Whether a message asks for notes of the slate's own: not for a card, a lane or anything else of a board. */
+export function asksForNotes(message) {
+  const bare = String(message ?? '').trim().replace(politely, '')
+  return notesFirst.test(bare) && !intoBoardThing(bare.replace(besideBoards, ' '))
+}
+
 /**
  * Whether a message is for the slate itself, not for one of its boards: notes (by number, by name or
  * about something), a drawing, or a question that names nothing a board holds. `kind` is how the slate's
@@ -73,6 +107,7 @@ const drawingWords = /^(?:draw|sketch|diagram|map out|chart)\b/i
 export function forTheSlate(message, kind = 'draw') {
   const text = String(message ?? '').trim()
   if (!text || kind !== 'draw' || asksWhatElse(text)) return false
+  if (asksForNotes(text)) return true
   const bare = text.replace(politely, '')
   if (intoBoardThing(bare)) return false
   if (noteRequest(text) || noteRequestProblem(text)) return true
@@ -103,9 +138,16 @@ export function pickBoard(boards, message, chosen = null, kind = 'draw') {
   }
   if (boards.length <= 1) return { board: boards[0] ?? null, message }
   const held = boards.find(board => board.preview) ?? boards.find(board => board.focus) ?? boards.find(board => board.selection)
-  if (held) return { board: held, message }
+  // Notes with a card or a lane selected are the slate's as much as with nothing selected, unless they go "here".
+  const notes = kind === 'draw' && asksForNotes(message)
+  if (held && !(notes && !held.preview && !held.focus && !/\s(?:here|(?:to|in|into|on|under)\s+(?:it|this))[.!]?$/i.test(message))) return { board: held, message }
   const named = boardInMessage(boards, message)
   if (named) return { board: named.board, message: named.rest }
+  // (into a part of a board that is called one, "on the QA card", as well)
+  if (notes || (kind === 'draw' && notesFirst.test(String(message ?? '').trim().replace(politely, '')))) {
+    const into = boardsPutInto(boards, message)
+    if (into.length) return into.length === 1 ? { board: into[0], message } : { ask: into }
+  }
   if (forTheSlate(message, kind)) return { slate: true, message }
   return { ask: boards }
 }

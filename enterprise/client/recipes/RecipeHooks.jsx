@@ -8,6 +8,7 @@
 // A new secret is shown once. Rotating keeps the old one signing for 24 h. Send test posts a signed ping;
 // the delivery log keeps 14 days.
 import React, { useEffect, useState } from 'react'
+import { useReleaseHold } from '/imports/api/client/release-hold.mjs'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'
@@ -28,6 +29,7 @@ import { deliveryRow, hookEvents, hookUrlProblem, inboundCurlSample, interceptPo
 const DIRECTION_WORDS = { outbound: 'Send events', inbound: 'Run from outside', intercept: 'Ask before acting' }
 
 function SecretOnce({ secret, url, sample }) {
+  useReleaseHold(secret)
   const [copied, setCopied] = useState('')
   const copy = async (text, what) => { try { await navigator.clipboard.writeText(text); setCopied(`${what} copied.`) } catch { setCopied('Select it and copy it.') } }
   return (

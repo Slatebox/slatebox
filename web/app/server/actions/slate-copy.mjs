@@ -160,6 +160,7 @@ export default defineAction({
     // a copy of a class slate says so, for the server alone: the agent looks for no pictures or icons there either
     Object.assign(row, await deps.classCopyMark?.({ slateId: source._id }))
     const made = await deps.saveCore.create({ row, actor: principal, source: 'copy', classChecked: true })
+    await deps.forgetOpened?.(source) // (a blank slate someone copied shows in My slates: server/slates-opened)
     // A slate's published presentation goes with it, as a private presentation of the copier's. A
     // workshop's presentation is a snapshot of its own workshop and is copied by its own route.
     if (presentation && !presentation.workshop)

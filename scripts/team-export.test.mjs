@@ -11,7 +11,7 @@ import { createRequire } from 'node:module'
 import { createHash, generateKeyPairSync } from 'node:crypto'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import express from 'express'
-import { memoryDb } from './team-export-store.mjs'
+import { memoryCollection as teamCollection, memoryDb } from './team-export-store.mjs'
 import { readArchive, writeArchive } from '../web/app/server/team-export/archive.mjs'
 import { IDENTITY_FIELDS, LIMITS, NOT_IN_A_FILE, OPTION_FLAGS, OPTION_IDENTITY, SLATE_FLAGS, contentHash, switchRulesOff } from '../web/app/server/team-export/format.mjs'
 import { createTeamExporter } from '../web/app/server/team-export/export-core.mjs'
@@ -845,6 +845,27 @@ test('one file named by many addresses is in the archive four times at most', as
   assert.deepEqual([report.sections.slates.skipped, report.skipped, report.files.created], [0, [], 1])
   const moved = world.db.slates.docs().find((slate) => slate.teamImportId && slate.options.name === 'Roadmap')
   assert.ok(moved.nodes.length > 50 && !JSON.stringify(moved).includes(world.aliceFile.split('/').pop()), 'every one of them shows the picture here')
+})
+
+test('a link anyone can open stays on its server: the archive says how many, never their ids, and the import makes none', async () => {
+  const world = seed()
+  const plain = await exportBytes(world, world.A)
+  world.db.sharedLinks = teamCollection('sharedLinks')
+  for (const row of [
+    { _id: 'SECRETLINKID1', slateId: 'slateA1', on: true, forms: ['view'] },
+    { _id: 'SECRETLINKID2', slateId: 'slateA2', on: false },
+    { _id: 'SECRETLINKID3', slateId: 'slateB1', on: true },
+  ]) await world.db.sharedLinks.insertOne(row)
+  const { bytes, skipped } = await exportBytes(world, world.A)
+  const { records } = await lines(bytes)
+  assert.deepEqual(records.filter((record) => record.s === 'sharedLinks'), [{ t: 'skip', s: 'sharedLinks', id: 'slateA1', reason: 'stays_here' }])
+  assert.deepEqual(skipped.filter((entry) => entry.s === 'sharedLinks').length, 1)
+  assert.equal(gunzipSync(bytes).toString('utf8').includes('SECRETLINKID'), false)
+  const { report } = await importerFor(world).importArchive(readArchive(from(bytes)), { actorUserId: world.root })
+  assert.deepEqual(report.sections.sharedLinks, { created: 0, skipped: 1 })
+  assert.equal(world.db.sharedLinks.docs().length, 3)
+  // a server without shared links writes the archive it always did
+  assert.equal((await lines(plain.bytes)).records.some((record) => record.s === 'sharedLinks'), false)
 })
 
 test('the round trip: an export imports as a new hidden team with new ids, private slates, rules off and no secrets', async () => {

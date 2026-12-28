@@ -222,6 +222,8 @@ body:has(.sb-cookie) .sb-canvas-page{box-sizing:border-box;padding-bottom:calc(m
 #slateCanvas g[data-node-id]:hover { filter: none; }
 /* the layer a moving view is shown by (gpuCamera.mjs): the slate around the drawn view shows too */
 .sb-gpu-camera>svg{overflow:visible!important}
+/* A click on the empty canvas draws no focus ring round all of it; reached with Tab it still does. */
+#slateCanvas > svg:focus:not(:focus-visible) { outline: none; }
 /* The same stylesheet clamps the minimap to 150x100 at 768px and narrower (an iPad held upright), but its map is drawn
    200x150 (the engine's default size, which the app keeps): the clamp cropped the map and its view box. Keep its size. */
 @media (max-width:768px){#slateCanvas .slateboxjs-birdseye{width:200px!important;height:150px!important}}

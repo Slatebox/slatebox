@@ -105,14 +105,14 @@ const pageScale = (page) => {
 /**
  * The slate as a PDF: { layout: 'fit' | 'tiled', paper: 'letter' | 'a4' } → bytes, page count, and
  * trueSize (false when tiles had to be drawn smaller to fit 48 pages), and missing (photos that could not be read).
- * onPage(n, total) before each page.
+ * onPage(n, total) before each page. wait: slatePictures's, for who waits for it.
  */
-export async function slatePdfBytes(engine, { layout = 'fit', paper = 'letter', title = '', onPage = null } = {}) {
+export async function slatePdfBytes(engine, { layout = 'fit', paper = 'letter', title = '', onPage = null, wait = null } = {}) {
   const bounds = contentBounds(engine)
   if (!bounds) throw new Error('This slate has nothing to export yet.')
   const { pages, trueSize } = slatePages(bounds, { layout, paper })
   const pictures = []
-  const photos = slatePictures({ pages: true })
+  const photos = slatePictures({ pages: true, wait })
   for (const [i, page] of pages.entries()) {
     onPage?.(i + 1, pages.length)
     pictures.push({ size: page.size, place: page.place, png: await framedPng(engine, page.frame, pageScale(page), null, photos) })
@@ -165,12 +165,12 @@ export async function presentationSteps({ shareId, slateJSON, call }) {
 
 // Each step's page: its frame, drawn by the engine, with the step's words beside it. light: one still large may be a JPEG
 // (smallPictures.mjs), for a file that takes both kinds.
-async function deckPictures(engine, steps, onPage, { light = true } = {}) {
+async function deckPictures(engine, steps, onPage, { light = true, wait = null } = {}) {
   if (!steps.length) throw new Error('This slate has no presentation yet. Press Present to make one.')
   const bounds = contentBounds(engine)
   const all = engine?.nodes?.allNodes ?? []
   const pictures = []
-  const photos = slatePictures({ pages: true })
+  const photos = slatePictures({ pages: true, wait })
   const lifts = steps.find((step) => step.lifted)?.lifted
   const stills = lifts ? await import('../presentations/liftStills.mjs').then((m) => m.openLiftStills({ engine, ...lifts, slateJSON: cleanCopy(lifts.slateJSON, engine) })).catch(() => null) : null
   try {
@@ -202,14 +202,14 @@ async function deckPictures(engine, steps, onPage, { light = true } = {}) {
 }
 
 /** The presentation as a PDF: one 16:9 page per step. */
-export async function deckPdfBytes(engine, steps, { title = '', onPage = null } = {}) {
-  const { pictures, missing } = await deckPictures(engine, steps, onPage)
+export async function deckPdfBytes(engine, steps, { title = '', onPage = null, wait = null } = {}) {
+  const { pictures, missing } = await deckPictures(engine, steps, onPage, { wait })
   return { bytes: await picturesToPdf(pictures, { title, date: new Date() }), pages: pictures.length, missing }
 }
 
 /** The presentation as a PowerPoint file: one 16:9 slide per step, its speaker notes on its notes page. */
-export async function deckPptxBytes(engine, steps, { title = '', onPage = null } = {}) {
-  const { pictures, missing } = await deckPictures(engine, steps, onPage)
+export async function deckPptxBytes(engine, steps, { title = '', onPage = null, wait = null } = {}) {
+  const { pictures, missing } = await deckPictures(engine, steps, onPage, { wait })
   return { bytes: picturesToPptx(pictures, { title, date: new Date() }), pages: pictures.length, missing }
 }
 

@@ -36,15 +36,17 @@ export function createLinkGuestLimit({ quota, hash, windows = LINK_GUESTS, note 
 
 /**
  * Whether what a visitor named opens for someone with no account.
- * deps: slate(id) → what openSlateRole answers with no person, gate(key) → { gate }, project(key), library(id) → found or null
+ * deps: slate(id) → what openSlateRole answers with no person, gate(key) → { gate }, project(key), library(id) → found or null,
+ * shared(id) → whether that shared link is on and offers a copy
  */
-export function createLinkCheck({ slate, gate, project, library }) {
+export function createLinkCheck({ slate, gate, project, library, shared = async () => false }) {
   const opens = {
     slate: async (id) => Boolean((await slate(id))?.slate),
     // only a password stands between them and the slate; one past its end date opens nothing
     link: async (id) => (await gate(id))?.gate === 'password',
     project: async (id) => Boolean(await project(id)),
     library: async (id) => Boolean(await library(id)),
+    shared: async (id) => (await shared(id)) === true,
   }
   return async (from) => (Object.hasOwn(opens, from?.kind) ? opens[from.kind](from.id) : false)
 }

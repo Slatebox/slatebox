@@ -5,6 +5,8 @@ import { createApiLoginLink } from './methods/users'
 import { Meteor } from 'meteor/meteor'
 import app from './expressApp'
 import { storedFileBase } from './common/fileStore'
+import { SHARE_IMAGE_FIELDS } from './common/share-image.mjs'
+import { checkCopies } from './learn/check-copy-meteor.js'
 import {
   APILinks,
   Slates,
@@ -12,6 +14,7 @@ import {
 import { deckGivenOut, publishedDeckOf } from './methods/presentations'
 import { mountActions } from './actions/mount'
 import { mountRepoMaps } from './repo-map/meteor'
+import { mountSharedLinks } from './shared-links/meteor'
 import { mountMcp } from './mcp/meteor'
 import { mountOAuth } from './oauth/meteor'
 import { mountLicenses } from './licenses/meteor'
@@ -50,6 +53,8 @@ mountSeo(app)
 mountMarketingRedirects(app, { settings: () => Meteor.settings })
 // /map: a public GitHub repository as a map anyone can open, with no account (server/repo-map); ahead of the app's page.
 mountRepoMaps(app)
+// /s/<id>: a slate somebody shared with a link anyone can open, its page and files (server/shared-links); ahead of the app's page.
+mountSharedLinks(app)
 // Every /api/v1 route, its OpenAPI document and the matching Meteor methods come from the
 // action registry (server/actions).
 mountActions(app)
@@ -118,9 +123,12 @@ app.get('/slates/createOrDisplay', async (req, res) => {
       //   prompt,
       //   !!existingLink
       // )
-      if (existingLink && existingLink.imageUrl) {
+      // the slate's picture as anyone is given it; without one, the page the token opens takes it anew
+      const pictured = existingLink?.imageUrl && await Slates.findOneAsync({ shareId: existingLink.slateShareId }, { fields: { options: 1, ...SHARE_IMAGE_FIELDS } })
+      const imageUrl = pictured && (await checkCopies.start(pictured)).options.staticImage
+      if (imageUrl) {
         res.writeHead(200)
-        res.write(JSON.stringify({ imageUrl: existingLink.imageUrl }))
+        res.write(JSON.stringify({ imageUrl }))
       } else {
         const token = await createApiLoginLink({ userId, promptHash, prompt })
         // console.log('got token', token)

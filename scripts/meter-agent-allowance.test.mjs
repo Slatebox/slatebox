@@ -265,6 +265,18 @@ test('a person\'s spend cap is a backstop: each request holds only its share; re
   assert.deepEqual([summary.left, summary.paused, summary.words], [0, true, limit])
 })
 
+test('a request larger than a whole day of free use says that, never that today is used up', async () => {
+  const w = await meterWorld({ person: guestPerson, settings: withAgent({ personMicrosPerDay: 60_000 }), address: ADDRESS })
+  const words = 'This takes more than the free agent use of one day.'
+  // an infographic is priced whole before it starts (infographics/cost.mjs), and is asked for as the day's first request
+  await assert.rejects(runAIAction({ feature: 'infographic', estimateMicros: 1_160_000, ceilingMicros: 1_160_000 }, async () => 'never runs'),
+    error => error.error === 'guest' && error.reason === `${words} Save your work to keep your slate.` && !/daily limit|tomorrow/.test(error.reason))
+  assert.ok(!dayRow(w)?.[AGENT_FIELD] && !dayRow(w)?.agentHeldMicros, 'it took no use and holds nothing')
+  // the next ordinary request still runs
+  assert.equal(await ask('welcome', 2000), 'allowance')
+  assert.ok(decide(member, { allowanceTaken: 'too-large' }).message.startsWith(`${words} `))
+})
+
 test('one running draft never blocks the next message: a request holds its share, not the person\'s whole day', async () => {
   // a member's first draft: generation's estimate is 30,000, so its share is 150,000 of the $0.60
   assert.equal(holdShare({ ceilingMicros: 200_000, estimateMicros: 30_000, personLeft: 600_000, usesLeft: 15 }), 150_000)
@@ -580,7 +592,7 @@ test('messages per state: what was free, what is left, then the way on; "agent",
   // copy rules: agent, not AI; US spelling
   const said = [0, 1, 4].map(agentLeftWords)
   for (const tier of ['guest', 'unconfirmed', 'member']) for (const settings of [own, noOwn]) said.push(agentUsedUpWords(tier, 5, settings))
-  said.push(...['address', 'cloud', 'paused', 'person', 'busy', 'stopped', 'no-address'].map(r => agentPausedWords(r)), agentPausedWords('guest-cloud', 'guest'), agentPausedWords('guest-cloud', 'unconfirmed'),
+  said.push(...['address', 'cloud', 'paused', 'person', 'too-large', 'busy', 'stopped', 'no-address'].map(r => agentPausedWords(r)), agentPausedWords('guest-cloud', 'guest'), agentPausedWords('guest-cloud', 'unconfirmed'),
     agentAllowanceSummary({ person: { ...guestPerson }, settings: own }).words, AGENT_SHARE_MESSAGE)
   // only the 'cloud' reason (Cloud's day) says "rest of today"; the month's pause never does
   assert.doesNotMatch(agentPausedWords('paused'), /today/)

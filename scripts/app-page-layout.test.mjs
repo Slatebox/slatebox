@@ -59,6 +59,7 @@ const LAYOUT = {
   // sharing safety: a protected link's gate and the trash
   LinkGate: ['pages/LinkGate.jsx'],
   Trash: ['pages/Trash.jsx'],
+  SharedLinks: ['pages/SharedLinks.jsx'],
   // Slatebox Classes (server/roster)
   Classes: ['pages/Classes.jsx'],
   // outside the app's frame (client/main.jsx): pads 24px as the main area does, then AppPage

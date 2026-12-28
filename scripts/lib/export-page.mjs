@@ -95,8 +95,8 @@ export async function openExportPage() {
   writeFileSync(join(work, 'entry.jsx'), ENTRY)
   writeFileSync(join(work, 'meteor.mjs'), 'export const Meteor = globalThis.Meteor\n')
   writeFileSync(join(work, 'random.mjs'), 'export const Random = { id: () => crypto.randomUUID() }\n')
-  writeFileSync(join(work, 'tracker.mjs'), 'export const useTracker = (read) => read()\n')
-  execFileSync(esbuild, ['entry.jsx', '--bundle', '--splitting', '--format=esm', '--outdir=.', '--log-level=error', '--loader:.js=jsx', '--loader:.svg=dataurl', '--loader:.png=dataurl', '--external:node:*', '--external:module', '--alias:meteor/meteor=./meteor.mjs', '--alias:meteor/random=./random.mjs', '--alias:meteor/react-meteor-data=./tracker.mjs', '--define:process.env.NODE_ENV="production"'],
+  writeFileSync(join(work, 'tracker.mjs'), 'export const useTracker = (read) => read()\nexport const Tracker = { autorun: (fn) => fn({ stop() {} }), nonreactive: (fn) => fn() }\n')
+  execFileSync(esbuild, ['entry.jsx', '--bundle', '--splitting', '--format=esm', '--outdir=.', '--log-level=error', '--loader:.js=jsx', '--loader:.svg=dataurl', '--loader:.png=dataurl', '--external:node:*', '--external:module', '--alias:meteor/meteor=./meteor.mjs', '--alias:meteor/random=./random.mjs', '--alias:meteor/react-meteor-data=./tracker.mjs', '--alias:meteor/tracker=./tracker.mjs', '--define:process.env.NODE_ENV="production"'],
     { cwd: work, stdio: 'inherit', env: { ...process.env, NODE_PATH: [join(APP, 'node_modules'), join(REPO, 'node_modules')].join(':') } })
   const server = createServer((req, res) => {
     const path = decodeURIComponent(new URL(req.url, 'http://x').pathname)

@@ -7,7 +7,7 @@ import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import CONSTANTS from '../../../api/common/constants'
 import createAnonymousUser from '../../../api/client/createAnonymousUser'
-import { AUTO_GO, BOARD_KIND_LABELS, START_LIMITS, START_OPENING, START_TALK_WORDS, START_WORDS, planTurnText, startHistoryFor } from '../../../api/common/start-interview.mjs'
+import { AUTO_GO, BOARD_KIND_LABELS, START_LIMITS, START_OPENING, START_TALK_WORDS, START_WORDS, planTurnText, startHistoryFor, wentWith } from '../../../api/common/start-interview.mjs'
 import { tileBuildWords } from '../../../api/common/personal-tiles.mjs'
 import { namesDrawing } from '../../../api/common/start-kind.mjs'
 import ConversationPanel, { ConversationComposer } from '../ConversationPanel'
@@ -152,7 +152,7 @@ export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing 
       if (out.plan) {
         const changed = Boolean(made)
         setMade({ plan: out.plan, tile: out.tile })
-        setTurns((all) => [...all, { id: newId(), role: 'assistant', content: planTurnText(out.plan), plan: true }])
+        setTurns((all) => [...all, { id: newId(), role: 'assistant', content: planTurnText(out.plan), plan: true, title: out.plan.title }])
         setStatus(changed ? `Your plan is changed: ${out.plan.title}.` : `Your plan is ready: ${out.plan.title}. It is kept under Yours.`)
         onPlanned(out.tile)
         requestAnimationFrame(() => planRef.current?.focus())
@@ -204,7 +204,7 @@ export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing 
     const talkMs = firstAnswerAt.current === null ? null : Math.min(TALK_MS_MAX, Math.max(0, Math.round(Date.now() - firstAnswerAt.current)))
     onBuild(tile, { auto: auto === true, ...(talkMs !== null && { talkMs }) })
   }
-  const { auto, hold } = useTalkAuto({ turns, waiting, error, refusal, built: buildAsked || Boolean(building), typing: Boolean(message.trim()), go: (next) => {
+  const { auto, hold, reach } = useTalkAuto({ turns, waiting, error, refusal, built: buildAsked || Boolean(building), typing: Boolean(message.trim()), go: (next) => {
     if (next.kind === 'plan') send(AUTO_GO, true, { auto: true })
     else if (made) build(made.tile, { auto: true })
   } })
@@ -247,7 +247,7 @@ export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing 
 
   return (
     <Box data-start-interview="">
-      <ConversationPanel title="Talk it through with Slatebox" headingLevel="h1" inline returnFocus="[data-start-talk]" onClose={onClose} composer={composer} onFiles={files.add}>
+      <ConversationPanel title="Talk it through with Slatebox" headingLevel="h1" inline returnFocus="[data-start-talk]" onClose={onClose} composer={<Box {...reach}>{composer}</Box>} onFiles={files.add}>
         <Box component="ol" aria-label="Conversation" data-conversation="" sx={{ m: 0, p: 0 }}>
           {turns.map((turn, index) => {
             // the countdown under the latest of Slatebox's turns: a question's wait, or the plan's countdown to Build it; and what may be pressed there
@@ -256,7 +256,7 @@ export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing 
             const ways = newest && made ? <Answers label="Other ways on" items={[{ label: 'Start over', 'data-start-over': '', onClick: startOver }]} />
               : newest && answers >= 2 ? <Answers label="Other ways on" items={[{ label: 'Make my plan now', 'data-start-plan-now': '', onClick: () => send(PLAN_WORDS, true) }]} /> : null
             // an answer the page sent for them when a question's wait ran out: said as Slatebox's line, never as theirs
-            if (turn.role === 'user' && turn.auto) return <Box component="li" key={turn.id} role="status" data-start-talk-went="" sx={{ listStyle: 'none', my: .5, typography: 'caption', color: 'text.secondary', textAlign: 'center' }}>{START_TALK_WORDS.autoWent}</Box>
+            if (turn.role === 'user' && turn.auto) return <Box component="li" key={turn.id} role="status" data-start-talk-went="" sx={{ listStyle: 'none', my: .5, typography: 'caption', color: 'text.secondary', textAlign: 'center' }}>{wentWith(turns, index)}</Box>
             return turn.plan ? (
               // a plan's turn: the latest is its card (Build it), an earlier one only says it was changed after
               <ChatTurn key={turn.id} who="slatebox" after={index === lastPlan && made ? (
@@ -265,7 +265,7 @@ export default function StartInterview({ onPlanned, onBuild, onClose, onDrawing 
                   {autoLine}{ways}
                 </Box>
               ) : null}>{index === lastPlan ? 'Here is your plan.' : 'A plan, changed below.'}</ChatTurn>
-            ) : <ChatTurn key={turn.id} who={turn.role === 'user' ? 'you' : 'slatebox'} after={autoLine || ways ? <>{autoLine}{ways}</> : null}>{turn.files?.length > 0 && <Box component="span" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mb: 0.75 }}>{turn.files.map((file, i) => <FileChip key={i} name={file.name} />)}</Box>}{turn.content}</ChatTurn>
+            ) : <ChatTurn key={turn.id} who={turn.role === 'user' ? 'you' : 'slatebox'} {...(index === lastAsk && reach)} after={autoLine || ways ? <>{autoLine}{ways}</> : null}>{turn.files?.length > 0 && <Box component="span" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mb: 0.75 }}>{turn.files.map((file, i) => <FileChip key={i} name={file.name} />)}</Box>}{turn.content}</ChatTurn>
           })}
           {refusal && !waiting && (
             <ChatTurn who="slatebox">

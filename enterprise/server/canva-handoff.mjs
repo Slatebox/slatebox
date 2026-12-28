@@ -21,10 +21,13 @@ const CONNECT_REASONS = new Set(['not_configured', 'not_connected', 'needs_sign_
  * The hand-off every Canva path calls (web/app/server/canva/send.mjs setCanvaHandoff).
  * canva: () → the running Canva service (./canva/canva.mjs createCanvaService), or null while it is not.
  * refusal({ userId, where }) → why this person may not send this slate to an outside app (classroom/outside-apps.mjs), or null
- * → async ({ principal, target, title, what, file: { bytes, mimeType } }) → { url, editUrl?, name? } | { needsConnect: true, reason }
+ * saving(principal, { shareId, action, format }, save): runs a slate's save so that a card an agent asked for hears of it.
+ * → async ({ principal, target, title, what, shareId?, file: { bytes, mimeType } }) → { url, editUrl?, name? } | { needsConnect: true, reason }
  */
-export function createCanvaHandoff(canva, { audit = () => {}, refusal = async () => null } = {}) {
-  return async function handoff({ principal, target, title, what, file, shareId = null }) {
+export function createCanvaHandoff(canva, { audit = () => {}, refusal = async () => null, saving = (_principal, _what, save) => save() } = {}) {
+  return (asked) => saving(asked.principal, { shareId: asked.shareId, action: 'slates.saveToCanva', format: asked.target }, () => handoff(asked))
+
+  async function handoff({ principal, target, title, what, file, shareId = null }) {
     const refused = await refusal({ userId: principal?.userId, where: { shareId } })
     if (refused) throw Object.assign(new Error(refused), { status: 403, code: 'classroom_blocked' })
     const service = canva()

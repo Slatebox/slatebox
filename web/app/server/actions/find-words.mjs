@@ -25,6 +25,8 @@ export const FIND_WORDS = Object.freeze({
   'slates.importDiagram': 'visio vsdx lucidchart lucid draw.io drawio excalidraw powerpoint xmind file upload open bring in migrate',
   'exports.slate': 'download save image picture png pdf svg print file draw.io drawio excalidraw',
   'exports.presentation': 'download save powerpoint pptx slides deck pdf handout print',
+  'links.share': 'without an account public picture link png presentation link',
+  'links.list': 'shared',
   'embeds.get': 'website web page iframe notion confluence blog wiki put on site',
   'security.set': 'encryption encrypted protocol',
   'invites.email': 'invite coworker colleague teammate share send person people editor viewer',

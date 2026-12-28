@@ -83,12 +83,8 @@ export default function DrawLink() {
 
   const name = read?.slate?.options.name
   // The tab's title never says what the link carries: a title goes to browser history and whatever reads a page's title.
-  useEffect(() => {
-    // (the server sends this title with the page: another page then says its own)
-    const before = document.title === 'Diagram | Slatebox' ? 'Slatebox' : document.title
-    document.title = 'Diagram | Slatebox'
-    return () => { document.title = before }
-  }, [])
+  // (the server sends this title with the page; the next page says its own, PageTitle.jsx)
+  useEffect(() => { document.title = 'Diagram | Slatebox' }, [])
   const opened = Boolean(read?.slate)
   useEffect(() => { if (opened) reportDrawStep('open') }, [opened])
 

@@ -17,6 +17,7 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle'
 import CloseIcon from '@mui/icons-material/Close'
 import { useNavigate } from '../../router'
 import learnApi, { learnPath, rememberLearning } from '../../../api/client/learn'
+import { useStageHold } from '../../../api/client/release-hold.mjs'
 import { READ_DWELL_SECONDS, STEP_KIND_WORDS } from '../../../api/common/learn/course-model.mjs'
 import { isLastSlide } from '../projects/courseModel.mjs'
 import { isPresentOpen } from '../../jotai/atoms'
@@ -40,6 +41,7 @@ export default function LearnBar({ shareId, top = 12, mode = null, check = null,
   const { projectId, linkKey, answer, setAnswer, place, leave } = mode ?? own
   const openPresent = useSetAtom(isPresentOpen)
   const stepId = place?.step.stepId
+  useStageHold(place) // (a step somebody is reading or taking is never reloaded under them, as a course being played is not)
   const kind = place?.step.kind
   // the certificate this learner earned by the step just done (the server says issuedNow once)
   const [earned, setEarned] = React.useState(null)

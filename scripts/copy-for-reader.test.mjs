@@ -556,8 +556,9 @@ test('each place that makes a library copy shows what was left out of it', () =>
 test('no other code copies a slate past these', () => {
   const files = readdirSync(new URL('../web/app/server', import.meta.url), { recursive: true }).filter((name) => /\.m?js$/.test(name))
   const found = files.filter((name) => /(?<!function )\bcopyDocument\(/.test(readFileSync(new URL(`../web/app/server/${name}`, import.meta.url), 'utf8').replace(/\/\/.*$/gm, '')))
-  // (roster: a class's teacher copies the class's own staff's slates, all theirs to edit, into the next term: rosters.copyForward)
-  assert.deepEqual(found.sort(), ['actions/slate-copy.mjs', 'library/core.mjs', 'roster/meteor.js'])
+  // (roster: a class's teacher copies the class's own staff's slates, all theirs to edit, into the next term: rosters.copyForward;
+  // links: what a shared link shows, made without any note a board hides: shared-links/versions.mjs versionContent)
+  assert.deepEqual(found.sort(), ['actions/links.mjs', 'actions/slate-copy.mjs', 'library/core.mjs', 'roster/meteor.js'])
 })
 
 test('a talk is planned without what a style wrote out of a hidden note, and a course\'s first view draws it neither', () => {

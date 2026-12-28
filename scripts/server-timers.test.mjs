@@ -34,6 +34,7 @@ const FOLDERS = ['web/app/server', 'enterprise']
 const BROWSER_SCRIPTS = {
   'web/app/server/launch/busy.mjs': 1, // the busy page's reload countdown
   'web/app/server/mcp/course-viewer-html.mjs': 1, // the course viewer's play button
+  'web/app/server/shared-links/page-script.mjs': 1, // the shared page's two seconds in front of a person
 }
 
 const INTERVAL_CALL = /(?:^|[^\w$])(?:[\w$]+\.)?setInterval\(/

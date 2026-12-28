@@ -59,6 +59,8 @@ export const SETTINGS = Object.freeze([
   // Cutting out a photo (docs/cut-out.md): the folder inside the container that holds its files, mounted read only. Without it
   // nothing of cut out is offered; nothing is ever downloaded for it by itself.
   'SLATEBOX_CUTOUT_DIR',
+  // The tools for links anyone can open on connected agents' lists (docs/shared-links.md): off unless this is on.
+  'SLATEBOX_LINK_TOOLS',
 ])
 /**
  * The settings the app reads from its environment by the same name, and that nothing else here needs: the words a switch may
@@ -79,6 +81,7 @@ export const PASSED_ON = Object.freeze({
   SLATEBOX_AWS_ACCESS_KEY_ID: null,
   SLATEBOX_AWS_SECRET_ACCESS_KEY: null,
   SLATEBOX_CUTOUT_DIR: FOLDER,
+  SLATEBOX_LINK_TOOLS: Object.freeze(['on', 'off', '1', '0', 'true', 'false']),
 })
 /** → { env } for app.env, only what was set, or { problem } (the sentence configure.mjs stops with). */
 export function passedOn(setting) {

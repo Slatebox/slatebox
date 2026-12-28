@@ -10,6 +10,7 @@ const by = (field) => Object.freeze({ field, also: Object.freeze([]) })
 /** What comes along: the field that says whose a row is. */
 export const COMES_ALONG = Object.freeze({
   slates: byUser(),
+  slatesOpened: byUser(),
   slateTrash: byUser('slate.userId'),
   slateSnapshots: byUser(),
   slateAccess: by('owningUserId'),
@@ -35,6 +36,7 @@ export const BY_READING = Object.freeze(['courseResources', 'slateSnapshots', 's
 export const NOT_A_STUDENTS = Object.freeze([
   'passkeys', 'slateApiTokens', 'ssoDomainClaims', 'ssoConnections', 'scimTokens', 'scimGroups', 'providerKeys', 'aiChoices', 'personalizedTips', 'tipCampaignSettings', 'teamImports', 'teamAddresses', 'teamAddressFlags', 'teamAddressBlocklist',
   'selfhostFlows', 'enterpriseLicenses', 'unlinkedSubscriptions', 'educationReviews', 'educationDomains', 'installRegistrations', 'selfHostUpdateEvents', 'systemSettings',
+  'sharedLinks', // (a link for anyone is refused to a class account: sharing/sharing-refusal.mjs)
   'agentSuggestions', 'agentSlateControls', 'roomAsks', 'aiProviders', 'aiModels', 'aiBindings', 'aiBindingVersions', 'aiAgents', 'aiPrompts', 'aiPromptVersions', 'aiControlState',
   'learnKeys', 'learnCoursePacks', 'learnTeamRules', 'learnEvidenceReports', 'learnEvidenceSchedules', 'classroomLinks', 'classroomImports', 'classroomPosts', 'rosterConnections', 'rosterClasses', 'rosterRuns', 'rosterDeletedAccounts', 'ltiPlatforms',
   'integrations', 'mcpCredentials', 'mcpConnections', 'mcpOutsideActions', 'mcpSignins', 'googleDocLinks', 'googleSlateFiles', 'slackWorkspaces', 'linearAccounts', 'miroAccounts', 'canvaAccounts', 'microsoftAccounts',

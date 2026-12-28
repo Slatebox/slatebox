@@ -8,6 +8,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import Link from '@mui/material/Link'
 import Paper from '@mui/material/Paper'
 import TextField from '@mui/material/TextField'
 import ToggleButton from '@mui/material/ToggleButton'
@@ -20,12 +21,28 @@ import { secretInputAttrs } from '/imports/ui/common/secretInput.mjs'
 
 const CARD_SX = { p: 1.5, mt: 1, borderRadius: 2, display: 'grid', gap: 1, maxWidth: 420 }
 
-function Buttons({ card, busy, onPress }) {
-  if (!card.buttons?.length) return null
+// row: the buttons of one row of the card's list; without it, the card's own
+function Buttons({ card, busy, onPress, row = undefined }) {
+  const buttons = (card.buttons || []).filter((button) => button.row === row)
+  if (!buttons.length) return null
   return <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
-    {card.buttons.map((button) => <Button key={button.id} size="small" disabled={busy}
+    {buttons.map((button) => <Button key={button.id} size="small" disabled={busy}
       variant={button.primary ? 'contained' : button.danger ? 'outlined' : 'text'} color={button.danger ? 'error' : 'primary'}
-      data-chat-card-button={button.id} onClick={() => onPress(button.id)}>{button.label}</Button>)}
+      data-chat-card-button={button.id} {...(button.href ? { href: button.href, target: '_blank', rel: 'noopener' } : { onClick: () => onPress(button.id) })}>{button.label}</Button>)}
+  </Box>
+}
+
+// The slate's links (or every slate's: "what have I shared"), one row each: what it is, its address, and its buttons.
+function LinkRows({ card, busy, onPress }) {
+  return <Box component="ul" aria-label="Links" data-chat-card-links="" sx={{ m: 0, p: 0, listStyle: 'none', display: 'grid', gap: 0.75 }}>
+    {card.data.rows.map((row) => <Box component="li" key={row.id} data-chat-card-link={row.id}
+      sx={{ display: 'flex', alignItems: 'center', gap: 1, p: 1, borderRadius: 1.5, bgcolor: 'action.hover', flexWrap: 'wrap' }}>
+      <Box sx={{ flex: '1 1 140px', minWidth: 0 }}>
+        <Link href={row.url} target="_blank" rel="noopener" variant="body2" sx={{ display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 600 }}>{row.name}</Link>
+        {row.note && <Typography variant="caption" color="text.secondary" component="p">{row.note}</Typography>}
+      </Box>
+      <Box sx={{ flex: 'none' }}><Buttons card={card} busy={busy} onPress={onPress} row={row.id} /></Box>
+    </Box>)}
   </Box>
 }
 
@@ -95,6 +112,7 @@ export function ChatActionCardView({ card, values, setValues, busy, waits = '', 
       </ToggleButtonGroup>
       {values.kind === 'poll' && <Typography variant="caption" color="text.secondary">Choices: {(values.options || []).join(', ')}</Typography>}
     </>}
+    {kind === 'links' && !card.done && !card.confirming && card.data?.rows?.length > 0 && <LinkRows card={card} busy={busy} onPress={onPress} />}
     {kind === 'place' && !card.done && (slots.place || <Typography variant="body2" color="text.secondary">Connect Gamma or Google on Integrations to make one from here.</Typography>)}
     {card.error && !waits && <Typography variant="body2" color="error" role="alert">{card.error}</Typography>}
     <Buttons card={card} busy={busy} onPress={onPress} />
@@ -153,4 +171,5 @@ export const RoomCard = SharePresentTurn
 export const RoomAskCard = SharePresentTurn
 export const LiveCard = SharePresentTurn
 export const HuddleCard = SharePresentTurn
-export const SHARE_PRESENT_CARDS = Object.freeze({ share: ShareCard, present: PresentCard, place: PlaceCardTurn, room: RoomCard, roomAsk: RoomAskCard, live: LiveCard, huddle: HuddleCard })
+export const LinksCard = SharePresentTurn
+export const SHARE_PRESENT_CARDS = Object.freeze({ share: ShareCard, present: PresentCard, place: PlaceCardTurn, room: RoomCard, roomAsk: RoomAskCard, live: LiveCard, huddle: HuddleCard, links: LinksCard })

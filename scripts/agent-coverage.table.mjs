@@ -56,6 +56,7 @@ export const CAPABILITIES = Object.freeze({
   photoLinks: { guide: 'designs-for-agents.md', actions: 'start get stop place remove' },
   fonts: { guide: 'fonts.md', actions: 'list' },
   embeds: { guide: 'embeds.md', actions: 'get' },
+  links: { guide: 'shared-links.md', actions: 'get share turnOff list copy' },
   invites: { guide: 'sharing-safety.md', actions: 'protect email approveEmail declineEmail pendingEmail' },
   exports: { guide: 'export.md', actions: 'slate presentation' },
   security: { guide: 'security-architecture.md', actions: 'get set draw' },
@@ -151,7 +152,7 @@ export const CAPABILITIES = Object.freeze({
       sessions.list actions.list actions.update actions.push history` },
   canva: { guide: 'canva.md', actions: 'status connect disconnect designs importDesign' },
   integrations: { guide: 'integrations.md', actions: 'list discover useKey connect review setRule setActing allowChanges disconnect invite applyRules slateSetting setSlateSetting connectLink connectables' },
-  places: { guide: 'integrations.md', actions: 'list run saveTo pending settlePending hide suggested keepSuggested notNowSuggested restore resumeStart resumeTake addStep listLibrary' },
+  places: { guide: 'integrations.md', actions: 'list run saveTo pending settlePending hide suggested keepSuggested notNowSuggested restore resumeStart resumeTake addStep listLibrary result' },
   google: { guide: 'integrations.md', actions: 'status connect saveToDrive exportDoc lastDoc exportSlides importFile slateFiles attachFiles' },
   slack: { actions: 'status connect' },
   linear: { actions: 'status connect disconnect' },
@@ -204,6 +205,7 @@ export const NOT_BY_AGENTS = Object.freeze([
   { kind: 'settings', actions: 'ai.providers.archive ai.models.remove ai.prompts.publish ai.prompts.rollback ai.control.setGlobal ai.agents.gallery.save ai.agents.gallery.reorder oauthClients.list oauthClients.remove teamScim.get teamScim.mapGroup teamScim.setRecipient teamSso.get teamSso.saveConnection teamSso.removeConnection teamSso.addDomain teamSso.checkDomain teamSso.removeDomain teamSso.setPolicy teamSso.tryConnection sso.signOutUrl ltiPlatforms.save ltiPlatforms.remove ltiPlatforms.makeLink ltiPlatforms.names ltiPlatforms.setPerson recipes.admin.status recipes.admin.pauseAll recipes.admin.setEnabled recipes.team.set live.team.get live.team.set live.admin.get live.admin.set', why: 'An administrator\'s decision over everyone on a server or a team.' },
   { kind: 'settings', actions: 'audit.list audit.verify audit.export audit.scopes', why: 'The whole team\'s activity: an audit:read token reads it over REST, never a script that hands it to a model.' },
   { kind: 'settings', actions: 'teamMove.start teamMove.list teamMove.get teamMove.confirm teamMove.invite teamMove.discard', why: 'Moving a whole team needs its archive\'s bytes: npx slatebox migrate, or REST.' },
+  { kind: 'page', actions: 'links.copy', why: 'Make a copy, for somebody who opened a link: their own press on the link\'s page.' },
   { kind: 'page', actions: 'ltiPicker.choices ltiPicker.respond', why: 'The picker a school\'s LMS opens inside its own page.' },
   // no person has a button for these, or an agent has another
   { kind: 'agents', actions: 'exec.run exec.get', why: 'A script does not start or read scripts. The exec tool, REST and the CLI run them.' },
@@ -263,6 +265,7 @@ export const NOT_IN_CHAT = Object.freeze([
   { kind: 'step', of: 'classes.list', actions: 'classes.get classes.create classes.readPhoto classes.addStudents classes.removeStudent classes.ending classes.end classes.rotateCode classes.cards classes.cardsPrinted classes.cardsSafe classes.setGroupWork classes.copyForward', why: 'On the Classes page chat opens.' },
   // pages of their own
   { kind: 'page', actions: 'learn.startAttempt learn.answer learn.submit learn.attempts learn.setKey learn.getKey learn.setCourse learn.updatePath learn.publishCourse learn.progress learn.markSeen learn.mine learn.enroll learn.course learn.courseStep learn.respond learn.tally learn.courseResults learn.myEnrollments learn.certificates learn.getCertificate learn.revokeCertificate learn.setCertificateSharing learn.certificateMoveStatus learn.requestCertificateMove learn.previewCertificateMove learn.confirmCertificateMove learn.assign learn.unassign learn.report learn.build.propose learn.build.list learn.build.apply learn.build.undo learn.build.draftStep learn.build.revise learn.build.review learn.build.slates learn.exercise.start learn.exercise.join learn.exercise.get learn.exercise.next learn.exercise.reveal learn.exercise.close learn.exercise.idea learn.exercise.vote learn.teamReport learn.evidence.exercise learn.evidence.schedules learn.evidence.schedule', why: 'The course player, a project\'s Course tab and the training reports.' },
+  { kind: 'page', actions: 'links.copy', why: 'On the page a shared link opens, for whoever opened it.' },
   { kind: 'page', actions: 'courses.recall courses.recallAnswer courses.setVisibility courses.report courses.rate courses.feature courses.unpublish courses.catalog courses.shelves courses.export courses.page', why: 'The public course pages and their review.' },
   { kind: 'page', actions: 'library.review.queue library.review.open library.review.refine library.review.update library.review.approve library.review.requestChanges library.review.reject library.review.unpublish library.review.feature library.branch library.saveDraft library.setAudience library.withdraw library.discard library.comment library.stats library.export library.mine packages.catalog packages.get packages.import packages.remote packages.setSync', why: 'The library, My library and its review queue.' },
   { kind: 'page', actions: 'start.tiles.list start.tiles.rename start.tiles.remove start.tiles.build start.tiles.rebuild personal.ideas.list personal.ideas.refresh personal.ideas.dismiss personal.ideas.build', why: 'The start page and My slates.' },
@@ -276,6 +279,7 @@ export const NOT_IN_CHAT = Object.freeze([
   { kind: 'settings', actions: 'recipes.admin.status recipes.admin.pauseAll recipes.admin.setEnabled recipes.team.get recipes.team.set recipes.clouds.connect recipes.clouds.disconnect live.team.get live.team.set live.admin.get live.admin.set learn.teamRules.get learn.teamRules.set learn.publicCourses.today learn.publicCourses.caps.get learn.publicCourses.caps.set connectors.githubApp.get connectors.githubApp.set connectors.githubApp.clear connectors.githubApp.manifest connectors.apps.list connectors.apps.set connectors.apps.slackManifest connectors.apps.clear', why: 'A team\'s and a server\'s switches.' },
   { kind: 'agents', actions: 'designs.starters designs.start designs.export', why: 'How an outside agent makes a design. A person says what they want made and the page makes it, and Download is on the page\'s own bar.' },
   { kind: 'agents', actions: 'solids.check solids.export solids.picture', why: 'How an outside agent checks a slate in 3D, looks at it and gets its files. A person presses 3D on the slate, sees it turn and gets the files there.' },
+  { kind: 'agents', actions: 'places.result', why: 'How an outside agent hears what became of a save it asked for. The person sees it on the card they pressed.' },
   { kind: 'agents', actions: 'exec.run exec.get instance.describe presence.plan presence.step slates.checkMove slates.live', why: 'How an agent looks before it acts and shows what it is doing; the page has its own.' },
   { kind: 'counts', actions: 'audit.recordDownload growth.prompt', why: 'The page\'s own note of a click.' },
 ])
@@ -336,6 +340,7 @@ export const OUTSIDE_THE_REGISTRY = Object.freeze([
   { kind: 'covered', by: 'recipes.draft', methods: 'nativeCanvas.recipe', why: 'Chat\'s way to a recipe.' },
   { kind: 'covered', by: 'projects.access', methods: 'projects.openLinks', why: 'Whether the link of a class project that came to its owner without the class is open; projects.share turns it off.' },
   { kind: 'covered', by: 'projects.get', methods: 'projects.openLink', why: 'Opening a project by its link.' },
+  { kind: 'covered', by: 'links.share', methods: 'sharedLinks.setPictures', why: 'The pictures the page draws for a link its person has just made or brought up to date.' },
   { kind: 'covered', by: 'trail.get', methods: 'trail.visitor', why: 'The trail, for a visitor.' },
   { kind: 'covered', by: 'personal.ideas.list', methods: 'personal.ideas.line', why: 'The one line For you is on My slates: how many ideas wait, and the ideas once it is open.' },
   { kind: 'page', methods: 'slates.movedHere', why: 'Where a pressed link goes: a slate of a team that moved here.' },
@@ -347,12 +352,13 @@ export const OUTSIDE_THE_REGISTRY = Object.freeze([
   // the page itself
   { kind: 'screen', methods: 'slates.createSnapshot slates.scale slates.translate images.getColors images.removeImage colors.buildColorPalette comments.removeForDeletedNote messages.recreateMessagesForComment utils.getCloudLink utils.base64StringFromRemoteUrl utils.urlExists users.get users.getSlateAccessUrl videoHelpGuides.get videoHelpGuideLikes.post videoHelpGuideLikes.get classes.closeMoved', why: 'Drawing, keeping a version as the person works, tidying up after an edit, and help.' },
   { kind: 'screen', methods: 'slateAccess.projectReach classroom.outsideSearch offlineDevice.accountGone', why: 'What the Share window says of the slate\'s project (projects.get tells an agent), whether the picture and icon searches show, and forgetting an account that is gone.' },
+  { kind: 'screen', methods: 'sharedLinks.forPlayer', why: 'Playing the presentation of a shared link, for whoever opened it.' },
   { kind: 'screen', methods: 'teams.formerOf', why: 'The words on a slate that no longer opens, for someone who was in its team: the team\'s name.' },
   { kind: 'screen', methods: 'users.classesEndWithAccount', why: 'How many classes end with the account, said in the Delete account window. An agent never deletes an account.' },
   { kind: 'screen', methods: 'personal.ideas.fold', why: 'Whether the person keeps For you open or closed on My slates.' },
   { kind: 'screen', methods: 'messages.mentionAccess', why: 'The marks in the comment drawer\'s "@" list. An agent\'s comment names nobody.' },
   { kind: 'screen', methods: 'designs.lab designs.spent designs.ask', why: 'For a site made for trying things: one step of a design, and what a design run costs. It answers on no other server.' },
-  { kind: 'counts', methods: 'tips.follow growth.visit growth.starter growth.live growth.teammate growth.saveCard growth.library growth.drawLink growth.viewer growth.joiner growth.pay growth.foundUs growth.forget library.demand architecturePublic.view architecturePublic.event connection.report firstSlate.shareSeen organizations.trackGuest shapes.used chatWoot.identifyUser', why: 'What happened, for the counts.' },
+  { kind: 'counts', methods: 'tips.follow growth.visit growth.starter growth.live growth.teammate growth.saveCard growth.library growth.drawLink growth.viewer growth.joiner growth.pay growth.foundUs growth.forget slates.workedOn library.demand architecturePublic.view architecturePublic.event connection.report firstSlate.shareSeen organizations.trackGuest shapes.used chatWoot.identifyUser', why: 'What happened, for the counts.' },
 ])
 
 // ─── How many gaps there are ──────────────────────────────────────────────────────────────────────────────────────────

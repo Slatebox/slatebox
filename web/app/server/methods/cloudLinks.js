@@ -5,6 +5,7 @@ import { Meteor } from 'meteor/meteor'
 import { check, Match } from 'meteor/check'
 import { requireEditableSlate } from '../common/slate-access'
 import { drawPicture } from '../common/picture-worker.mjs'
+import { quizzesOn } from '../common/past-quizzes.mjs'
 import { photoKind } from '../common/photo-clean.mjs'
 import CONSTANTS from '../../imports/api/common/constants'
 import { APILinks, Slates } from '../../imports/api/common/models'
@@ -102,7 +103,7 @@ method[CONSTANTS.methods.utils.getCloudLink] = async function (
   const user = await Meteor.userAsync()
   if (user) {
     // Only someone who may edit the slate sets its preview images.
-    await requireEditableSlate(user._id, { slateId }, { inPage: true })
+    const drawn = await requireEditableSlate(user._id, { slateId }, { inPage: true })
     if (imgData.length > 30 * 1024 * 1024) throw new Meteor.Error('too-large', 'That image is too large.')
     try {
       let slateImageUrl, left
@@ -127,6 +128,7 @@ method[CONSTANTS.methods.utils.getCloudLink] = async function (
         'options.staticImage': slateImageUrl,
         'options.staticImageTimestamp': Date.now(),
         previewHid: hid,
+        pictureQuizzes: quizzesOn(drawn),
       }
 
       // save static images to slate

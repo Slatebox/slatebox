@@ -764,7 +764,7 @@ test('the library cards, the course shelves and a course page\'s lower part are 
   assert.match(library, /const cardsShown = useInTurns\(list\.items\.length, key\)/)
   assert.match(library, /list\.items\.slice\(0, cardsShown\)\.map\(item => <LibraryCard/)
   const courses = read('imports/ui/pages/Courses.jsx')
-  assert.match(courses, /home\.shelves\.slice\(0, shelvesShown\)\.map/)
+  assert.match(courses, /home && shelves\.slice\(0, shelvesShown\)\.map/)
   assert.match(courses, /\.slice\(0, cardsShown\)\.map\(\(course\) => <CourseCard/)
   const course = read('imports/ui/components/learn/coursePage/CoursePage.jsx')
   assert.match(course, /\{belowFold && <CourseKeepGoing item=\{item\} look=\{look\} \/>\}/)

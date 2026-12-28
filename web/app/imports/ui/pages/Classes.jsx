@@ -5,6 +5,7 @@
 // one of them), Export, Disconnect, the classroom policy and a note for IT. A student sees the classes they are in.
 // The page calls classes.* and rosters.*, the actions an agent calls too.
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { useReleaseHold } from '../../api/client/release-hold.mjs'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
 import { Link as RouterLink } from '../router'
@@ -1046,6 +1047,7 @@ export default function Classes() {
   const [adding, setAdding] = useState(false)
   const [connecting, setConnecting] = useState(false)
   const [made, setMade] = useState(null)
+  useReleaseHold(made) // (a class code shown once)
   const [copied, setCopied] = useState(false)
   const [linked, setLinked] = useState(null) // { ok } or { problem }: linking a school after a school sign-in
   const [toLink, setToLink] = useState(null) // the school whose link waits for the person's yes

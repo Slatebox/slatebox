@@ -149,6 +149,7 @@ export const AREA_PURPOSES = Object.freeze({
   invites: 'Invite by email, protect invitation links',
   learn: 'Take, assign and review courses',
   library: 'The shared library: components, slates, drafts',
+  links: 'A slate\'s links: get, share, turn off, copy',
   packages: 'Library packages: copy library items between Slatebox servers',
   ltiClasses: 'LMS classes over LTI',
   ltiPlatforms: 'LMSs that launch Slatebox',
@@ -421,15 +422,64 @@ export function slateLinksIn(result, { origin = null } = {}) {
  * What the agent passes on to the person, or null: after a run that saved a change, { open: [links], share }; and for
  * a result that names courses with a quick run (course-runs.mjs, courses everywhere 2026-12-13), { quickRuns: [links],
  * say }, a read included. via: 'tool' (a typed tool names create_slate_invite) or 'exec' (a script names
- * slatebox.slates.issueInvite).
+ * slatebox.slates.issueInvite). A run about a slate's links (links.*) hands over the links' own sentence instead (linksForPerson).
  */
-export function forPerson(output, { origin = null, via = 'tool', view = true, canShare = true, offer = true, made = null } = {}) {
-  const saved = savedForPerson(output, { origin, via, view, canShare, offer, made })
+export function forPerson(output, { origin = null, via = 'tool', view = true, canShare = true, offer = true, made = null, ready = false } = {}) {
+  const saved = linksForPerson(output, { origin, view, ready }) || savedForPerson(output, { origin, via, view, canShare, offer, made })
   const runs = quickRunsForPerson(output, { origin })
   if (!runs) return saved
   if (!saved) return runs
   // Both: the saved slate keeps its own say; the quick run's say rides beside it.
   return { ...saved, quickRuns: runs.quickRuns, quickRunSay: runs.say }
+}
+
+// A slate's links (links.*, actions/links.mjs, 2026-12-22): the answer holds one ready sentence, and that is what the person
+// gets. Once they agreed to a link anyone can open, the slate's own address (for the people on it) is never handed over in
+// its place, and once a link is off there is nothing to open. { open, tell }: the addresses and the sentence to pass on.
+// ready: the answer carries the slate's links beside its own (mcp/link-tools.mjs), so its sentence is the only one.
+export const LINK_MADE = 'The link is made, and this result does not name it: read it with slatebox.links.get({ shareId }) and give the person its say.'
+export const LINK_OFF = 'The link is off: it no longer opens for anyone.'
+const LINK_SHARE = 'links.share'
+const LINK_TURN_OFF = 'links.turnOff'
+
+/** What links.get and links.share answer, and what links.turnOff does, where a result holds them (4 levels, 20 per list). */
+export function linkAnswersIn(result, { origin = null } = {}) {
+  let base = null
+  try { base = origin ? new URL(origin).origin : null } catch { base = null }
+  const [links, off] = [[], []]
+  const own = (url) => typeof url === 'string' && /^https?:\/\//.test(url) && (!base || url.startsWith(`${base}/`))
+  const walk = (value, depth) => {
+    if (depth > 4 || value === null || typeof value !== 'object') return
+    if (Array.isArray(value)) return value.slice(0, 20).forEach((item) => walk(item, depth + 1))
+    if (typeof value.say === 'string' && value.say) {
+      if (value.off === true && typeof value.linkId === 'string') return void off.push(value)
+      if (Array.isArray(value.links) && value.links.length && value.links.every((row) => typeof row?.label === 'string' && own(row.url))) return void links.push(value)
+    }
+    Object.values(value).forEach((item) => walk(item, depth + 1))
+  }
+  walk(result, 0)
+  return { links: links.slice(0, PERSON_LINKS_MAX), off: off.slice(0, PERSON_LINKS_MAX) }
+}
+
+export function linksForPerson(output, { origin = null, view = true, ready = false } = {}) {
+  if (output?.status !== 'completed') return null
+  const done = (output.calls || []).filter((call) => call?.ok)
+  const ran = (method) => done.some((call) => call.method === method)
+  const shared = ran(LINK_SHARE)
+  if (shared || ran('links.get') || (ready && savedSomething(output))) {
+    const { links } = linkAnswersIn(output.result, { origin })
+    if (links.length) {
+      const open = links.map(({ links: rows }) => (rows.find((row) => row.kind === 'view') || rows.find((row) => row.kind === 'edit') || rows[0]).url)
+      const shown = view && !shared && ready ? viewShareId(output.result) : null
+      return { open, tell: links.map(({ say }) => say).join(' '), ...(shown && { view: { tool: 'show_slate', arguments: { shareId: shown } } }) }
+    }
+    if (shared) return { say: LINK_MADE }
+  }
+  // only links were turned off: nothing to open
+  const saves = done.filter((call) => call.mode === 'save')
+  if (!saves.length || saves.some((call) => call.method !== LINK_TURN_OFF)) return null
+  const { off } = linkAnswersIn(output.result, { origin })
+  return { tell: off.length ? off.map(({ say }) => say).join(' ') : LINK_OFF }
 }
 
 function savedForPerson(output, { origin, via, view, canShare, offer = true, made = null }) {
@@ -535,15 +585,22 @@ export function viewShareId(result, open = []) {
   return first ? first[1] : null
 }
 
+const viewLine = (next) => (next.view ? [`view: call show_slate with shareId "${next.view.arguments.shareId}" to draw the slate here, where your host shows views; give the link either way.`] : [])
+
 /** forPerson as the lines a host's model reads, or [] for null. */
 export function forPersonLines(next) {
   if (!next) return []
+  // the links' own sentence (linksForPerson): the only one, to pass on as it is
+  if (!next.quickRuns || next.quickRunSay) {
+    if (next.tell && !next.say) return [`for the person (put this in your reply as it is): ${next.tell}`, ...viewLine(next), ...quickRunLines(next)]
+    if (next.say && !next.open?.length) return [`say: ${next.say}`, ...quickRunLines(next)]
+  }
   const open = next.open?.length
     ? [
       `for the person (show them this link): open it in Slatebox: ${next.open.join(' | ')}`,
       `say: ${next.say}`,
       ...(next.tell ? [`tell them: ${next.tell}`] : []),
-      ...(next.view ? [`view: call show_slate with shareId "${next.view.arguments.shareId}" to draw the slate here, where your host shows views; give the link either way.`] : []),
+      ...viewLine(next),
       ...(next.share ? [`share: ${next.share}`] : []),
     ]
     : []
@@ -552,13 +609,13 @@ export function forPersonLines(next) {
 
 // via: 'tool' when the host lists create_slate_invite, else 'exec' (the core list leaves it out, and a host calls
 // only what it was shown).
-export function typedToolText(tool, output, { origin = null, via = 'tool', view = true, canShare = true, offer = true, made = null } = {}) {
+export function typedToolText(tool, output, { origin = null, via = 'tool', view = true, canShare = true, offer = true, made = null, ready = false } = {}) {
   const lines = []
   if (output.status === 'completed') {
-    lines.push(`${tool.name}: done.`, ...forPersonLines(forPerson(output, { origin, via, view, canShare, offer, made })), `result: ${DATA_NOTE}`, JSON.stringify(output.result ?? null))
+    lines.push(`${tool.name}: done.`, ...forPersonLines(forPerson(output, { origin, via, view, canShare, offer, made, ready })), `result: ${DATA_NOTE}`, JSON.stringify(output.result ?? null))
   } else if (output.status === 'confirmation_required') {
     const reasons = (output.confirmation?.reasons || [])
-      .map((r) => r.rule + (r.shareId ? ` on ${r.shareId}` : '') + (r.count ? ` (${r.count})` : '') + (r.rule === 'removes' && r.rules?.length ? `: ${r.rules.join(' ')}` : ''))
+      .map((r) => r.rule + (r.shareId ? ` on ${r.shareId}` : '') + (r.count ? ` (${r.count})` : '') + (r.rule === 'removes' && r.rules?.length ? `: ${r.rules.join(' ')}` : r.say ? `: ${r.say.replace(/\.$/, '')}` : ''))
       .join('; ')
     lines.push(
       `${tool.name}: held for the person to agree: ${reasons}.`,
@@ -574,13 +631,13 @@ export function typedToolText(tool, output, { origin = null, via = 'tool', view 
   return lines.join('\n')
 }
 
-export function typedToolResult(tool, output, { origin = null, via = 'tool', view = true, canShare = true, offer = true, made = null } = {}) {
+export function typedToolResult(tool, output, { origin = null, via = 'tool', view = true, canShare = true, offer = true, made = null, ready = false } = {}) {
   // A tool with a view: the token and the picture go to the view (_meta), never to the model.
   const withView = tool.ui ? uiToolResult(tool, output) : null
   if (withView) return withView
-  const next = forPerson(output, { origin, via, view, canShare, offer, made })
+  const next = forPerson(output, { origin, via, view, canShare, offer, made, ready })
   return {
-    content: [{ type: 'text', text: typedToolText(tool, output, { origin, via, view, canShare, offer, made }) }],
+    content: [{ type: 'text', text: typedToolText(tool, output, { origin, via, view, canShare, offer, made, ready }) }],
     structuredContent: next ? { ...output, forPerson: next } : output,
     isError: output.status === 'failed',
   }

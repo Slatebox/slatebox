@@ -12,7 +12,8 @@
 //   handoffs a native entry an agent ran (Save to Canva, Google Docs or Slides: places.run, save_to): a pending
 //            card bound to one person and one slate, shown in their Ask Slatebox and on the slate, which only
 //            they approve (the approval runs the same person-only action from their click) or decline. It
-//            expires; nobody else sees it, and an agent can neither see nor approve it.
+//            expires; nobody else sees it, and an agent can neither see nor approve it. The agent that asked can
+//            hear what became of it (places.result): once the person's save ran, its row keeps the new file's address.
 // Only the token's hash is kept, never the token.
 import { createHash, randomBytes } from 'node:crypto'
 import { PLACE_PENDING_MAX, PLACE_PENDING_MS } from '../common/places.mjs'
@@ -39,7 +40,7 @@ const EXPIRED = 'That way back to your slate has expired. Open the slate again; 
  * resumes: { findOne({ _id }), insert(doc), claim(id, from, set) } one row per token:  { _id: hash, userId, shareId, entryId, place, state, expiresAt }
  * handoffs: { findOne({ _id }), find(query), insert(doc), claim(id, from, set) } one row per pending card:
  *           { _id, userId, shareId, entryId, place, format, by: { kind, tokenId, name }, state, createdAt, expiresAt }
- *           state: waiting -> approved | declined (claimed once)
+ *           state: waiting -> approved | declined (claimed once); approved, then result: { link } or { error } once its save ran
  */
 /**
  * The hidden-rows store in memory (tests, and a server without the database wiring): the same contract as the
@@ -66,6 +67,12 @@ export function hiddenMemoryStore() {
   }
 }
 
+/** How long an answered card is kept, so the agent that asked can hear of it. */
+export const ANSWERED_MS = 7 * 24 * 60 * 60 * 1000
+// The save runs from the person's click right after they approve: longer than this without an answer, it did not finish.
+export const SAVING_MS = 15 * 60 * 1000
+const ASKED_MAX = 10
+const FILE_LINK = /^https:\/\/[^\s<>"']{4,2000}$/
 export const HANDOFF_STATES = Object.freeze(['waiting', 'approved', 'declined'])
 const HANDOFF_ID = /^h[A-Za-z0-9_-]{10,40}$/
 const GONE = 'That card is no longer waiting. Ask again if you still want it.'
@@ -135,7 +142,12 @@ export function createPlaceMemory({ hidden, resumes, handoffs = handoffMemorySto
      */
     async queue(userId, { shareId, entryId, place, format = null, by = {} }) {
       const waiting = (await handoffs.find({ userId, shareId, entryId, state: 'waiting' })).filter(live)
-      if (waiting[0]) return { ...pendingRow(waiting[0]), repeated: true }
+      if (waiting[0]) {
+        // another agent asking for the same save gets the same card, and may hear what became of it too
+        const { _id, by: first, alsoAsked = [] } = waiting[0]
+        if (by.tokenId && by.tokenId !== first?.tokenId && !alsoAsked.includes(by.tokenId)) await handoffs.claim(_id, ['waiting'], { alsoAsked: [...alsoAsked, by.tokenId].slice(-ASKED_MAX) })
+        return { ...pendingRow(waiting[0]), repeated: true }
+      }
       const open = (await handoffs.find({ userId, state: 'waiting' })).filter(live)
       if (open.length >= PLACE_PENDING_MAX) refuse(429, 'too_many', 'Too many cards are waiting for this person already. They approve or decline those first.')
       const row = {
@@ -164,8 +176,37 @@ export function createPlaceMemory({ hidden, resumes, handoffs = handoffMemorySto
       // another person's card reads as no card at all: it says nothing about whose it is
       if (!row || row.userId !== userId) refuse(404, 'not_found', GONE)
       if (!live(row)) refuse(410, 'expired', GONE)
-      if (!(await handoffs.claim(cardId, ['waiting'], { state: outcome, settledAt: new Date(now()) }))) refuse(410, 'expired', GONE)
+      if (!(await handoffs.claim(cardId, ['waiting'], { state: outcome, settledAt: new Date(now()), expiresAt: new Date(now() + ANSWERED_MS) }))) refuse(410, 'expired', GONE)
       return pendingRow(row)
+    },
+    /**
+     * A save this person ran from one of these entries (their click, right after they approved): its card, the newest
+     * they approved that has no file yet, keeps where the file is, or why it was not made. A save nobody's card asked
+     * for changes nothing. -> whether a card was told
+     */
+    async saved(userId, { shareId, entryIds, link = null, error = null }) {
+      const at = now()
+      const row = (await handoffs.find({ userId, shareId, state: 'approved' }))
+        .filter((r) => entryIds.includes(r.entryId) && !r.result?.made && at - new Date(r.settledAt).getTime() < SAVING_MS)
+        .sort((a, b) => new Date(b.settledAt) - new Date(a.settledAt))[0]
+      if (!row) return false
+      const result = error ? { made: false, error: String(error).slice(0, 300) } : { made: true, link: typeof link === 'string' && FILE_LINK.test(link) ? link : null }
+      return handoffs.claim(row._id, ['approved'], { result, expiresAt: new Date(at + ANSWERED_MS) })
+    },
+    /**
+     * What became of a card, for its person, or for the one agent (tokenId) that asked for it; null for anybody else,
+     * as for no card at all. -> { cardId, shareId, entryId, state, link?, error? }
+     */
+    async resultOf(userId, cardId, { tokenId = null } = {}) {
+      if (typeof cardId !== 'string' || !HANDOFF_ID.test(cardId)) return null
+      const row = await handoffs.findOne({ _id: cardId })
+      if (!row || row.userId !== userId || (tokenId && row.by?.tokenId !== tokenId && !row.alsoAsked?.includes(tokenId))) return null
+      const said = (state, more = {}) => ({ cardId, shareId: row.shareId, entryId: row.entryId, state, ...more })
+      if (row.state === 'waiting') return said(live(row) ? 'waiting' : 'ended')
+      if (row.state === 'declined') return said('declined')
+      if (row.result?.made) return said('done', row.result.link ? { link: row.result.link } : {})
+      if (row.result) return said('failed', { error: row.result.error })
+      return now() - new Date(row.settledAt).getTime() < SAVING_MS ? said('waiting', { saving: true }) : said('failed')
     },
   }
 }

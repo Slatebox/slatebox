@@ -631,9 +631,36 @@ export function joinerStepKind(step, kind) {
   return offer === undefined ? moment : null
 }
 
+// Side steps too: files and links a slate leaves Slatebox by (server/shared-links/counting.mjs). export-made: a file made
+// ('<format>-agent' or '<format>-person'); link-made and link-off: a link anyone can open made or turned off ('agent' or
+// 'person', whoever asked); link-open: a person had its page before them for two seconds ('<view|present>-<agent|person>',
+// whoever made it); link-file: one of its files fetched whole, saved ('<format>') or shown somewhere else than on its page
+// ('<format>-shown'), which a program can do too, so it is never called an open. Totals by day: no slate, link, name or address.
+export const LINK_STEPS = Object.freeze(['export-made', 'link-made', 'link-off', 'link-open', 'link-file'])
+export const LINK_STEP_LABELS = Object.freeze({
+  'export-made': 'Made a file of a slate',
+  'link-made': 'Shared a slate with a link anyone can open',
+  'link-off': 'Turned off a shared link',
+  'link-open': 'Opened a shared link',
+  'link-file': 'Fetched a file of a shared link',
+})
+/** The link steps an account takes; the others are a visitor's. */
+export const LINK_ACCOUNT_STEPS = Object.freeze(['export-made', 'link-made', 'link-off'])
+export const LINK_MAKERS = Object.freeze(['agent', 'person'])
+const LINK_FILE_KINDS = Object.freeze(['png', 'svg', 'pdf', 'pptx', 'drawio', 'excalidraw', 'mermaid'])
+/** A link step's kind as kept, or null. */
+export function linkStepKind(step, kind) {
+  if (!LINK_STEPS.includes(step) || typeof kind !== 'string') return null
+  const [what, maker, ...rest] = kind.split('-')
+  if (rest.length) return null
+  if (step === 'link-made' || step === 'link-off') return maker === undefined && LINK_MAKERS.includes(what) ? what : null
+  if (step === 'link-file') return (maker === undefined || maker === 'shown') && LINK_FILE_KINDS.includes(what) ? kind : null
+  return (step === 'link-open' ? ['view', 'present'] : LINK_FILE_KINDS).includes(what) && LINK_MAKERS.includes(maker) ? `${what}-${maker}` : null
+}
+
 /** Every side step beside the funnel. */
 // And "How did you hear about Slatebox?" (growth tick 44, found-us.mjs): the choice, and which agent.
-export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...MAP_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...COURSE_QUICK_STEPS, ...COURSE_STOP_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS, ...LIBRARY_STEPS, ...DRAW_STEPS, ...TOGETHER_STEPS, ...SAVE_CARD_STEPS, ...TOGETHER_CARD_STEPS, ...ACTIVATION_STEPS, ...VIEWER_STEPS, ...JOINER_STEPS, ...AGENT_SLATE_STEPS])
+export const SIDE_STEPS = Object.freeze([...AGENT_STEPS, ...STARTER_STEPS, ...PROMPT_STEPS, ...START_STEPS, ...ARCH_STEPS, ...MAP_STEPS, ...LIVE_STEPS, ...LIVE_ENTRY_STEPS, ...COURSE_STEPS, ...COURSE_QUICK_STEPS, ...COURSE_STOP_STEPS, ...HUMAN_STEPS, ...FOUND_US_STEPS, ...TEAMMATE_STEPS, ...LIBRARY_STEPS, ...DRAW_STEPS, ...TOGETHER_STEPS, ...SAVE_CARD_STEPS, ...TOGETHER_CARD_STEPS, ...ACTIVATION_STEPS, ...VIEWER_STEPS, ...JOINER_STEPS, ...AGENT_SLATE_STEPS, ...LINK_STEPS])
 export const PAID_LABELS = Object.freeze({
   business: 'Slatebox Business',
   pro: 'Slatebox Pro',

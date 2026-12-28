@@ -10,7 +10,7 @@ export function addNoteAt(slate, at) {
   const node = v2.addNode(noteAt(slate.noteStyle, at))
   Promise.resolve(node?.ready).then(() => {
     v2.selectNodes?.([node])
-    node?.editor?.startInline?.()
+    node?.editor?.startInline?.({ fresh: true })
   })
   return node
 }

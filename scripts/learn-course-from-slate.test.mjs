@@ -361,7 +361,7 @@ test('Ask Slatebox, a guest: no Make it a course card; the guest refusal (Save y
   const refusalAt = page.indexOf('guestIntentRefusal(intent,Meteor.user()?.isAnonymous===true)')
   assert.ok(refusalAt > 0, 'the conversation asks guestIntentRefusal with the guest state')
   assert.ok(refusalAt < page.indexOf('const reply=intentReply(intent)'), 'before the card is remembered')
-  assert.match(page.slice(refusalAt, refusalAt + 300), /setRefusal\(\{\.\.\.guestAsk,message,shown\}\)/) // Restated (chat that flows, 2026-12-26)
+  assert.match(page.slice(refusalAt, refusalAt + 300), /setRefusal\(\{\.\.\.guestAsk,message,shown,quiet\}\)/) // Restated (chat that flows, 2026-12-26)
 })
 
 test('courses.fromSlate (builder), a guest: the refusal names slates and asks them to sign up; a post keeps its own words', async () => {

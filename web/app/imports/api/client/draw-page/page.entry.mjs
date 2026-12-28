@@ -12,6 +12,7 @@
 import { CANVAS, inkCanvas } from '../../../ui/common/canvasTheme.mjs'
 import { purgeModuleCacheOnce } from '../../common/client-arch.mjs'
 import { pageDark } from '../../common/page-mode.mjs'
+import { askScript } from './ask-script.mjs'
 import { camera } from './camera.mjs'
 import { countOpen } from './count.mjs'
 import { DRAW_PAGE_ID, startApp } from '../../common/draw-hand-off.mjs'
@@ -86,7 +87,8 @@ function warm() {
   if (window.requestIdleCallback) window.requestIdleCallback(ask, { timeout: 4000 }); else setTimeout(ask, 1000)
 }
 
-// The app's script can fail to arrive, most likely after a deploy while this page was open: its file then has a new name.
+// The app's script can fail to arrive though it was asked for again (ask-script.mjs), most likely after a deploy while
+// this page was open: its file then has a new name.
 // The page is loaded again (the link is in its address) and what was pressed is pressed again, once; then, or with no
 // connection, the person is told and can press again.
 function lost() {
@@ -111,9 +113,9 @@ function start() {
   const wanted = bundle().map((tag) => tag.src)
   startApp(doc)
   const scripts = [...doc.scripts].filter((script) => wanted.includes(script.src))
-  for (const script of scripts) script.addEventListener('error', lost)
   // (a server with no such file can answer with a page, which runs nothing)
-  scripts.at(-1)?.addEventListener('load', () => { if (!window.Meteor) lost() })
+  const arrived = () => { if (!window.Meteor) lost() }
+  scripts.forEach((script, at) => askScript(script, { lost, arrived: at === scripts.length - 1 ? arrived : null }))
 }
 
 // Told once, after the link's own work: the visit, and the link opened when it drew.

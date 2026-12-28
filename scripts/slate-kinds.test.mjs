@@ -140,7 +140,7 @@ test('the page: what is chosen is in the address, another choice lets go of what
   assert.match(page, /const \[address, change\] = useListAddress\(\)/)
   assert.match(page, /useEffect\(\(\) => \{ setSlateChecks\(\[\]\); return \(\) => setSlateChecks\(\[\]\) \}, \[chosen\]\)/)
   assert.match(page, /const select = type === 'mine' && !phoneView/)
-  assert.match(page, /const here = slates\.map\(/, 'Select all takes the slates of the list as it is filtered, never others')
+  assert.match(page, /const here = shownSlates\.map\(/, 'Select all takes the slates of the list as it is filtered, never others')
 })
 
 // ---------- the lists on the server ----------

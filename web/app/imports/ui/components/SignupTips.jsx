@@ -14,6 +14,7 @@ import { registrationDetails } from '../jotai/atoms'
 import { useLocation } from '../router'
 import { onHandsOff } from '../../api/client/hands.mjs'
 import useQuestionTurn from '../common/useQuestionTurn'
+import { useReleaseHold } from '../../api/client/release-hold.mjs'
 
 // Share the post-signup slot with the optional referral survey. Registration and
 // the canvas never wait for email preferences. Each account owns its own UI state.
@@ -42,6 +43,7 @@ function Invitation({ id, due, welcome, children }) {
   const [mine, setMine] = useState(false)
   const turn = useQuestionTurn(useLocation().pathname, due && phase === 'check' && !mine)
   useEffect(() => { if (due && turn) setMine(true) }, [due, turn])
+  useReleaseHold(['ask', 'saving', 'error'].includes(phase)) // (offered once, and what is chosen is only here)
   useEffect(() => {
     if (!due || !mine || phase !== 'check') return undefined
     let current = true, stop = null

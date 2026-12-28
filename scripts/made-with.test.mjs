@@ -206,7 +206,9 @@ test('every shared surface draws it', () => {
   assert.match(canvas, /canvasSurface\(\{ embedded: embeddedView \}\)/)
   const published = read('imports/ui/components/PresentPublishedSlate.jsx')
   assert.match(published, /<MadeWithSlatebox surface=\{curPresentation\.isEmbedded \? 'embed' : 'present'\}/)
-  assert.match(published, /copyTo=\{copyTo\} one=\{phone\} \/>/, 'a library deck has Copy this beside it (one chip on a phone)')
+  // Restated (2026-12-22): a shared link's player keeps the one chip on a wide screen too (oneAsk).
+  assert.match(published, /copyTo=\{copyTo\} copyLabel=\{copyLabel\} one=\{phone \|\| \(oneAsk && Boolean\(copyTo\) && 'small'\)\} \/>/, 'a library deck has Copy this beside it (one chip on a phone)')
+  assert.match(published, /oneAsk = false/)
   assert.match(published, /show=\{Boolean\(published\) && \(askShown \|\| onePage\)\}/, 'on a phone only from step 3 or at the end, and at once on a design of one page, which has no steps')
   assert.doesNotMatch(published, /Built with/, 'one mark, not two')
   assert.match(read('imports/ui/components/presentations/FollowPresentation.jsx'), /<MadeWithSlatebox surface="follow" show=\{madeWith\}/)

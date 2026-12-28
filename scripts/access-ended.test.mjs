@@ -7,7 +7,7 @@ import { meteor } from './meteor-stubs.mjs'
 const kept = []
 let saving = false
 const quiet = { async keepPending(entry) { kept.push(entry); return true }, async refuse() { return [] }, async waits() { return [] } }
-meteor.mock('imports/api/client/offlineDevice', { deviceSlates: quiet, deviceUserId: () => 'ben', forgetOwnName() {}, getOpenPage: () => null, setOpenPage() {}, hasIndexedDB: () => true, signingOut: () => false })
+meteor.mock('imports/api/client/offlineDevice', { deviceSlates: quiet, deviceUserId: () => 'ben', forgetOwnName() {}, getOpenPage: () => null, setOpenPage() {}, setLeavingAsks() {}, hasIndexedDB: () => true, signingOut: () => false })
 meteor.mock('imports/api/client/connectionWatch', { savesWaiting: () => saving, trackSave: (save) => save, setWaitingCheck() {} })
 Object.assign(meteor.Meteor, { userId: () => 'ben', loggingIn: () => false, status: () => ({ connected: true }) })
 

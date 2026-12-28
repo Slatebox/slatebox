@@ -12,6 +12,7 @@ import { hintShape, practiceHint, shuffledForAttempt } from '../../../api/common
 import { callKept, watchLeave } from '../../../api/client/leaveSave'
 import createAnonymousUser from '../../../api/client/createAnonymousUser'
 import { guestRefusal } from '../../../api/common/guest-refusal.mjs'
+import { useReleaseHold } from '../../../api/client/release-hold.mjs'
 // The delight kit loads the first time something celebrates, never with the page.
 const kit = () => import('../../delight')
 const MAIN_BOARD = 'main'
@@ -81,6 +82,8 @@ export default function useComponentTaking({ source = null, shareId = null, boar
   // answer (the strip's one button). Opening it makes no guest and asks the server for nothing.
   const signedOut = useTracker(() => !Meteor.userId() && !Meteor.loggingIn(), [])
   const visitor = !course && taking && signedOut
+  // an open check is one screen's: the question it is at, its hints and what was just graded go with a reload
+  useReleaseHold(taking)
   // a course board graded for feedback that counts toward nothing (course-play.mjs practiceBoard): checked, not submitted
   const practice = Boolean(course && from.practice)
   // a badge check (assessment.mjs: an era check's board, `assessment` its attempt window from the server): no hints,

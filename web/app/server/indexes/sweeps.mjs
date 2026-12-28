@@ -3,8 +3,8 @@
 import { OFFER_TTL_DAYS } from '../mcp/share-offers.mjs'
 import { JOIN_NOTICE_TTL_DAYS } from '../presence/join-notice.mjs'
 import { DELETED_SLATE_TTL_SECONDS } from '../deleted-slates/core.mjs'
-/** The collections that name stored files today (a slate, a snapshot, a deck, a library item, a suggestion, a logo). */
-export const FILE_KEY_COLLECTIONS = Object.freeze(['slates', 'slateSnapshots', 'slateTrash', 'slatePresentations', 'libraryItems', 'libraryVersions', 'learnCoursePacks', 'agentSuggestions', 'organizations', 'organizationSettings', 'users', 'linkPhotos'])
+/** The collections that name stored files today (a slate, a snapshot, a deck, a library item, a suggestion, a logo, a shared link). */
+export const FILE_KEY_COLLECTIONS = Object.freeze(['slates', 'slateSnapshots', 'slateTrash', 'slatePresentations', 'libraryItems', 'libraryVersions', 'learnCoursePacks', 'agentSuggestions', 'organizations', 'organizationSettings', 'users', 'linkPhotos', 'sharedLinkVersions'])
 
 /** How long a slate's snapshots are kept: 3 rolling days. */
 export const SNAPSHOT_TTL_SECONDS = 3 * 24 * 60 * 60
@@ -88,4 +88,6 @@ export default [
   // "X joined your slate" (server/presence/join-notice.mjs): rows go after JOIN_NOTICE_TTL_DAYS; a slate's, by slate
   ['slateJoinNotices', { at: 1 }, { expireAfterSeconds: JOIN_NOTICE_TTL_DAYS * 86400 }],
   ['slateJoinNotices', { slateId: 1 }],
+  // the addresses a new-slate page was just opened for (server/slates-opened): a person's few, read with My slates
+  ['slatesOpened', { userId: 1 }],
 ]

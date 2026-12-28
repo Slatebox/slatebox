@@ -1,6 +1,7 @@
 // Every collection the server keeps says what becomes of a person's rows when their account ends
 // (web/app/server/account-data/register.mjs). A collection added without saying so fails here.
 // Run: node --import ./scripts/one-engine.mjs --test scripts/account-data.test.mjs
+import { BESIDE } from '../web/app/server/slates-opened/hidden.mjs'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -65,6 +66,8 @@ const WORKED_OUT = {
     'const suggestions = collection(SUGGESTIONS',
     'for (const [name, field] of NAMED_ROWS) await collection(name',
   ], () => [...INTEGRATION_ROWS, ...NAMED_ROWS].map(([name]) => name).concat(listIn('web/app/server/integrations/account-removal.mjs', 'SUGGESTIONS'))],
+  // what can be kept beside a slate nothing was done on
+  'web/app/server/slates-opened/hidden.mjs': [['for (const key of await collection(name'], () => BESIDE.map(([name]) => name)],
   // what an account can own, looked at before one nobody used is deleted
   'web/app/server/teams/unused-account.mjs': [['collection(name'], () => Object.keys(OWNED)],
   // what goes along when two accounts of a student become one

@@ -22,7 +22,7 @@ const storage = () => { try { return window.localStorage } catch { return null }
 
 // A presentation, an embedded slate or a page inside another site's frame shows the slate alone.
 function embeddedView({ pathname, search }) {
-  if (pathname.startsWith('/present/')) return true
+  if (pathname.startsWith('/present/') || pathname.startsWith('/s/')) return true
   if (/^\/canvas\/[^/]+\/[^/]+\/[^/]+/.test(pathname)) return true
   if (new URLSearchParams(search).get('isEmbedded') === 'true') return true
   try { return window.self !== window.top } catch { return true }
@@ -56,8 +56,9 @@ export default function PhoneAppBanner() {
   // the phone is editing (one it made, or after Edit), a course's step and every page without a slate leave it null.
   const viewing = useAtomValue(phoneViewSlate)
   const offerEdit = Boolean(viewing?.offerEdit)
+  const join = Boolean(viewing?.join)
   const [closed, setClosed] = React.useState(false)
-  const banner = React.useMemo(() => phoneBanner({ settings: Meteor.settings, storage: storage(), offerEdit }), [offerEdit])
+  const banner = React.useMemo(() => phoneBanner({ settings: Meteor.settings, storage: storage(), offerEdit, join }), [offerEdit, join])
   const shown = Boolean(phoneView && viewing && !closed && banner && !embedded && !embeddedView(location) && !bannerHiddenOn(location.pathname))
   const ref = React.useRef(null)
   useRoomFor(ref, shown)

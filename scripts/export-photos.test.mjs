@@ -167,6 +167,164 @@ test('the server is busy: asked again a moment later, for as long as photos keep
   assert.ok(Date.now() - at < 500)
 })
 
+const photoIn = (parts, { gap = 5, cut = false, type = 'image/jpeg' } = {}) => new Response(new ReadableStream({ async start(to) {
+  for (const part of parts) { await new Promise((done) => { setTimeout(done, gap) }); to.enqueue(new TextEncoder().encode(part)) }
+  if (cut) to.error(new TypeError('network error'))
+  else to.close()
+} }), { headers: { 'content-type': type } })
+
+test('a photo that breaks off on its way is asked for again, one at a time from then on', async () => {
+  const all = Array.from({ length: 6 }, (_, i) => upload(i))
+  const times = new Map()
+  let now = 0, alone = 0
+  const { fetcher, asked } = web(async (address) => {
+    const n = (times.get(address) || 0) + 1
+    times.set(address, n)
+    now += 1
+    if (n > 1) alone = Math.max(alone, now)
+    const made = photoIn(['s', 'e', 'a'], { cut: n === 1 && address !== through(all[5]) })
+    made.clone().text().catch(() => {}).then(() => { now -= 1 })
+    return made
+  })
+  const made = pictures(fetcher)
+  assert.deepEqual(addressesIn(await made.write(svgOf(all))), all.map(() => written('sea')))
+  assert.equal(made.missing, 0)
+  assert.equal(alone, 1, 'the line to itself')
+  assert.ok(asked.every((address) => address.startsWith(APP)), 'never where the browser may not read it')
+  // the same when this page's own limit ends it while it is still coming (all of them share a slow line)
+  const seen = new Set()
+  const { fetcher: slowLine } = web((address) => {
+    const again = seen.has(address)
+    seen.add(address)
+    return photoIn(again ? ['s', 'e', 'a'] : 'abcdefghijklmnopqrstuvwxyz', { gap: again ? 5 : 20 })
+  })
+  const late = pictures(slowLine, { limits: { ...PICTURE_LIMITS, oursLongestMs: 150 } })
+  assert.deepEqual(addressesIn(await late.write(svgOf(all.slice(0, 4)))), all.slice(0, 4).map(() => written('sea')))
+  // one that always breaks off is given up
+  const { fetcher: bad, asked: tried } = web(() => photoIn(['s'], { cut: true }))
+  const none = pictures(bad)
+  assert.ok(isGray(addressesIn(await none.write(svgOf([upload(1)])))[0]))
+  assert.equal(tried.length, 1 + PICTURE_LIMITS.cuts)
+})
+
+test('photos that never come hold an export for so long and no longer; one that still comes is waited for', async () => {
+  const limits = { ...PICTURE_LIMITS, oursQuietMs: 250, patienceMs: 300, lineMs: 1200, retryMs: 20 }
+  const timed = async (answer, count = 12, more = {}) => {
+    const { fetcher, asked } = web((address) => (address.startsWith(APP) ? answer(address) : null))
+    const made = pictures(fetcher, { limits: { ...limits, ...more } })
+    const at = Date.now()
+    await made.write(svgOf(Array.from({ length: count }, (_, i) => upload(i))))
+    return { ms: Date.now() - at, missing: made.missing, asked }
+  }
+  const busy = (headers) => () => new Response(null, { status: 503, headers })
+  const silent = await timed(() => new Promise(() => {}))
+  assert.equal(silent.missing, 12)
+  assert.ok(silent.ms >= 240 && silent.ms < 600, `no answer: ${silent.ms}`)
+  assert.ok(silent.asked.every((address) => address.startsWith(APP)), 'and nothing is asked for where it cannot be read')
+  const full = await timed(busy())
+  assert.ok(full.missing === 12 && full.ms >= 290 && full.ms < 700, `always busy: ${full.ms}`)
+  const line = await timed(busy({ 'slatebox-line': 'moving' }))
+  assert.ok(line.missing === 12 && line.ms >= 1190, `a line that moves is worth waiting in: ${line.ms}`)
+  // another site's photos that are not there say nothing about this app's line
+  const gone = new Map([400, 440, 480].map((ms) => [`https://gone.example/${ms}.jpg`, ms]))
+  const { fetcher, asked } = web((address) => (gone.has(address) ? later(gone.get(address)).then(() => new Response(null, { status: 404 })) : busy({ 'slatebox-line': 'moving' })()))
+  const at = Date.now()
+  await pictures(fetcher, { limits: { ...limits, retryMs: 100 } }).write(svgOf([upload(0), ...gone.keys()]))
+  assert.ok([...gone.keys()].every((address) => asked.includes(address)) && Date.now() - at >= 1190, `the line still moves: ${Date.now() - at}`)
+  // one photo longer on its way than all of that, a little at a time
+  const slow = await timed((address) => (address === through(upload(0)) ? photoIn('abcdefghijkl', { gap: 60 }) : photo('sea')), 5)
+  assert.equal(slow.missing, 0)
+})
+
+// found-reviewer, 2026-12-22: the time was counted from the last bytes, whatever happened since; the next photo was not asked for.
+const later = (ms) => new Promise((done) => { setTimeout(done, ms) })
+const PATIENT = { ...PICTURE_LIMITS, quietMs: 1000, oursQuietMs: 250, patienceMs: 200, askedMs: 500, retryMs: 20 }
+
+test('time between photos of ours does not count: a page drawn meanwhile, or another site\'s slow photos', async () => {
+  const pages = web(() => photo('sea'))
+  const made = pictures(pages.fetcher, { pages: true, limits: PATIENT })
+  await made.write(svgOf([upload(1)]))
+  await later(PATIENT.patienceMs + 60)
+  assert.deepEqual(addressesIn(await made.write(svgOf([upload(1), upload(2)]))), [written('sea'), written('sea')])
+  assert.equal(made.missing, 0)
+  const theirs = Array.from({ length: 4 }, (_, i) => `https://slow.example/${i}.jpg`)
+  const mixed = web(async (address) => { if (theirs.includes(address)) await later(PATIENT.patienceMs + 60); return photo('sea') })
+  const both = pictures(mixed.fetcher, { limits: PATIENT })
+  const all = [upload(1), ...theirs, upload(2), upload(3)]
+  assert.deepEqual(addressesIn(await both.write(svgOf(all))), all.map(() => written('sea')))
+})
+
+test('a wait this app asked for does not count, however many were told so at once, up to a limit', async () => {
+  const limits = { ...PATIENT, patienceMs: 900, askedMs: 5000 }
+  let told = 0
+  const { fetcher } = web(() => ((told += 1) <= 4 ? new Response(null, { status: 429, headers: { 'retry-after': '1' } }) : photo('sea')))
+  const made = pictures(fetcher, { limits })
+  await made.write(svgOf(Array.from({ length: 6 }, (_, i) => upload(i))))
+  assert.equal(made.missing, 0)
+  // four told so at once, then nothing more: one wait and the patience, not four waits
+  told = 0
+  const began = Date.now()
+  const once = pictures(web(() => new Response(null, { status: (told += 1) <= 4 ? 429 : 503, headers: told <= 4 ? { 'retry-after': '1' } : {} })).fetcher, { limits })
+  await once.write(svgOf(Array.from({ length: 6 }, (_, i) => upload(i))))
+  assert.equal(once.missing, 6)
+  assert.ok(Date.now() - began >= 1900 && Date.now() - began < 1500 + 900 + 500, `${Date.now() - began} ms`)
+  // always told so: given up after the limit and the patience
+  const at = Date.now()
+  const never = web(() => new Response(null, { status: 429, headers: { 'retry-after': '1' } }))
+  const none = pictures(never.fetcher, { limits: { ...limits, askedMs: 1200 } })
+  await none.write(svgOf(Array.from({ length: 6 }, (_, i) => upload(i))))
+  assert.equal(none.missing, 6)
+  const ms = Date.now() - at
+  assert.ok(ms >= 1200 + 900 && ms < 1200 + 900 + 1700, `${ms} ms`)
+})
+
+test('a store that never answers holds a PDF of many pages once, not once a page', async () => {
+  const { fetcher } = web(() => new Response(null, { status: 503 }))
+  const made = pictures(fetcher, { pages: true, limits: PATIENT })
+  const at = Date.now()
+  for (let n = 0; n < 8; n += 1) { await made.write(svgOf([upload(n)])); await later(20) }
+  assert.equal(made.missing, 8)
+  assert.ok(Date.now() - at < 2.5 * PATIENT.patienceMs + 8 * 20, `${Date.now() - at} ms`)
+})
+
+test('another site that has sent nothing and let one photo run out of time is not waited for as long', async () => {
+  const at = Date.now()
+  const { fetcher } = web(() => new Promise(() => {}))
+  const made = pictures(fetcher, { limits: { ...PICTURE_LIMITS, quietMs: 400, hurryMs: 10 } })
+  await made.write(svgOf(Array.from({ length: 6 }, (_, i) => `https://slow.example/${i}.jpg`)))
+  assert.equal(made.missing, 6)
+  assert.ok(Date.now() - at < 700, `${Date.now() - at} ms, not 800`)
+})
+
+test('who waits sees how far it is, and can cancel it', async () => {
+  const all = Array.from({ length: 5 }, (_, i) => upload(i))
+  const limits = { ...PICTURE_LIMITS, tellMs: 20 }
+  const told = []
+  const slowly = web(async () => { await new Promise((done) => { setTimeout(done, 40) }); return photo('sea') })
+  await pictures(slowly.fetcher, { limits, wait: { onWait: (now) => told.push(now) } }).write(svgOf(all))
+  assert.deepEqual(told[0], { got: 0, of: 5 })
+  assert.deepEqual(told.slice(-2), [{ got: 5, of: 5 }, null])
+  // quick ones are not told of
+  const quick = []
+  await pictures(web(() => photo('sea')).fetcher, { limits: { ...limits, tellMs: 2000 }, wait: { onWait: (now) => quick.push(now) } }).write(svgOf(all))
+  assert.deepEqual(quick, [])
+  // canceled while photos are on their way, and while it waits to ask again: over at once, and nothing more is asked for
+  for (const answer of [(_, init) => new Promise((__, no) => { init.signal.addEventListener('abort', () => no(new DOMException('', 'AbortError'))) }), () => new Response(null, { status: 503, headers: { 'retry-after': '20' } })]) {
+    const { fetcher, asked } = web(answer)
+    const stop = new AbortController()
+    const last = []
+    const work = pictures(fetcher, { limits, wait: { signal: stop.signal, onWait: (now) => last.push(now) } }).write(svgOf(all))
+    setTimeout(() => stop.abort(), 60)
+    const at = Date.now()
+    await assert.rejects(work, (error) => error.canceled === true)
+    assert.ok(Date.now() - at < 1000)
+    assert.equal(last.at(-1), null)
+    const so = asked.length
+    await new Promise((done) => { setTimeout(done, 30) })
+    assert.equal(asked.length, so)
+  }
+})
+
 test('its store fails: asked a few times, not for every photo', async () => {
   const { fetcher, asked } = web((address) => (address.startsWith(APP) ? new Response(null, { status: 502 }) : null))
   const made = pictures(fetcher)
@@ -238,7 +396,8 @@ test('every export writes its photos through the one door, and says in plain wor
   assert.match(png, /svg = await withPictures\(svg, engine, \{ frame: opts\.frame, scale: opts\.scale \|\| 2, pictures \}\)/)
   assert.match(png, /callback\?\.\(result, \{ missing: pictures\.missing, \.\.\.fewer \}\)/)
   assert.match(ui('components/workshop/gridPrint.js'), /svg = await withPictures\(svg, engine, \{ frame: page\.frame, scale: PRINT_SCALE, pictures \}\)/)
-  assert.match(ui('components/slate/SlateExport.jsx'), /await withPictures\(opts\.svg, engine\(\), \{ pictures \}\)/)
+  // Restated (2026-12-22): Copy link is the slate's link for anyone; its pictures are drawn in sharedLinks.js.
+  assert.match(read('web/app/imports/api/client/sharedLinks.js'), /await withPictures\(await slateSvg\(engine\), engine, \{ pictures \}\)/)
   for (const file of ['components/slate/SlateExport.jsx', 'components/workshop/GridPrintButton.jsx', 'components/stylebar/NoteBar.jsx', 'components/infographics/InfographicExportCard.jsx']) assert.match(ui(file), /missingPicturesWords\(/, file)
   for (const file of ['components/slate/SlateExport.jsx', 'components/workshop/gridPrint.js', 'components/slate/slatePdf.js', 'components/slate/placeDraw.js', 'components/stylebar/NoteBar.jsx']) assert.doesNotMatch(ui(file), /inlinePictures/i, file)
 })

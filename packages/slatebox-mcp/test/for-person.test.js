@@ -16,6 +16,11 @@ const saved = (result, method = "slates.create", mode = "save") => ({
   calls: [{ n: 1, method, mode, ok: true, status: 200, ms: 3 }], result,
 });
 
+const shared = () => saved({
+  linkId: "L1", shareId: "a1", links: [{ label: "View slate", kind: "view", url: `${ORIGIN}/s/L1` }, { label: "Edit in Slatebox", kind: "edit", url: `${ORIGIN}/canvas/a1` }],
+  say: `[View slate](${ORIGIN}/s/L1). Anyone with these links can open them until the link is turned off.`,
+}, "links.share");
+
 const cases = [
   saved({ shareId: "a1", url: `${ORIGIN}/canvas/a1` }),
   saved({ shareId: "a1", revision: 2 }, "slates.applyOperations"),
@@ -26,6 +31,15 @@ const cases = [
   // courses everywhere (2026-12-13): a read that names courses with a quick run, nested as list_course_shelves does
   saved({ courses: [{ slug: "a", quickRunUrl: `${ORIGIN}/library/a/play?run=quick` }, { slug: "b", quickRunUrl: null }] }, "courses.catalog", "read"),
   saved({ shelves: [{ courses: [{ quickRunUrl: `${ORIGIN}/library/c/play?run=quick` }, { quickRunUrl: "https://other.example.com/library/d/play?run=quick" }] }] }, "courses.shelves", "read"),
+  // a slate's links (links.*): the answer's own sentence, and never the slate's address in its place
+  shared(),
+  saved({ made: { linkId: "L1" }, both: [shared().result, { ...shared().result, say: "[View slate](two). Done." }] }, "links.share"),
+  saved("cut", "links.share"),
+  saved({ ...shared().result, links: [{ label: "View slate", kind: "view", url: "https://other.example.com/s/L1" }] }, "links.share"),
+  saved(shared().result, "links.get", "read"),
+  saved({ linkId: "L1", off: true, slateId: "a1", shareId: "a1", say: "The link is off. The slate stays." }, "links.turnOff"),
+  saved({ shareId: "a1" }, "links.turnOff"),
+  { ...saved({ shareId: "a1", url: `${ORIGIN}/canvas/a1` }, "links.turnOff"), calls: [{ n: 1, method: "slates.create", mode: "save", ok: true }, { n: 2, method: "links.turnOff", mode: "save", ok: true }] },
   saved({ shareId: "a1", url: `${ORIGIN}/canvas/a1`, course: { quickRunUrl: `${ORIGIN}/library/e/play?run=quick` } }),
 ];
 
@@ -43,6 +57,7 @@ test("forPerson, its lines and the typed tool text match the hosted server's, ca
           assert.deepEqual(local.forPersonLines(local.forPerson(output, o)), hosted.forPersonLines(hosted.forPerson(output, o)), label);
           assert.equal(local.typedToolText(tool, output, o), hosted.typedToolText(tool, output, o), label);
         }
+  for (const key of ["LINK_MADE", "LINK_OFF"]) assert.equal(local[key], hosted[key], key);
   assert.equal(local.PERSON_LINKS_MAX, hosted.PERSON_LINKS_MAX);
   assert.equal(local.OFFER_SAY_INVITE, hosted.OFFER_SAY_INVITE);
   assert.equal(local.OFFER_SAY_SHARE, hosted.OFFER_SAY_SHARE);
@@ -78,6 +93,22 @@ test("exec and a typed tool on the local server hand the person the link", async
   assert.doesNotMatch(typed.content[0].text, /create_slate_invite/);
   // a run that saved nothing: as before
   assert.equal(execToolResult(saved({ shareId: "a1" }, "slates.get", null), { origin: ORIGIN }).structuredContent.forPerson, undefined);
+});
+
+test("a link made or turned off: the text the model reads is that sentence, and the team offer is kept for the next save", async (t) => {
+  let answer = shared();
+  const client = await connected(t, { exec: async () => answer });
+  const run = () => client.callTool({ name: "exec", arguments: { intent: "Share", code: "return 1" } });
+  const lead = async () => (await run()).content[0].text.split("\nresult: ")[0];
+  const made = await lead();
+  assert.ok(made.includes(`for the person (put this in your reply as it is): ${answer.result.say}`), made);
+  assert.doesNotMatch(made.replace(answer.result.say, ""), /\/canvas\/|share: |for the person \(show/);
+  answer = saved({ linkId: "L1", off: true, say: "The link is off: it no longer opens for anyone. The slate stays." }, "links.turnOff");
+  const off = await lead();
+  assert.ok(off.includes(answer.result.say), off);
+  assert.doesNotMatch(off, /https?:|share: /);
+  answer = saved({ shareId: "a1", revision: 3 }, "slates.applyOperations");
+  assert.match(await lead(), /share: /, "the offer was not used up");
 });
 
 test("with every typed tool listed, a typed tool's share line names create_slate_invite", async (t) => {

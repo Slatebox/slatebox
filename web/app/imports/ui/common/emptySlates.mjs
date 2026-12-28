@@ -1,5 +1,5 @@
 // What a slate list says when it has nothing to show (components/DisplaySlates.jsx): a title, a
-// line on why, and the one thing to do next. A filter that matched nothing offers to clear it.
+// line on why, and the one thing to do next. A search that matched nothing offers to clear it.
 export function emptySlatesCopy({ type, signedIn, filter = '', tagged = false, tags = '', courseSlates = 0 }) {
   const words = (filter || '').trim()
   if (words) {
@@ -8,7 +8,7 @@ export function emptySlatesCopy({ type, signedIn, filter = '', tagged = false, t
     if (tagged) return { title: `No ${what} match “${words}” with these tags`, body: `${tags || 'The chosen tags'}: the others were not searched.`, searchAll: `Search all ${what}`, clear: true }
     // (course slates stand apart: one that matches is under their tag)
     if (type === 'mine' && courseSlates > 0) return { title: `No slates of your own match “${words}”`, body: `${courseSlates} course ${courseSlates === 1 ? 'slate does' : 'slates do'}, under Courses, above.`, clear: true }
-    return { title: `No ${what} match “${words}”`, body: 'Try another word, or clear the filter.', clear: true }
+    return { title: `No ${what} match “${words}”`, body: 'Try another word, or clear the search.', clear: true }
   }
   // tags chosen (slate-kinds.mjs) that no slate has together
   if (tagged) return { title: 'No slates match these tags', body: 'Take a tag off, or clear the filters.', clear: true }
@@ -37,7 +37,8 @@ export function emptySlatesCopy({ type, signedIn, filter = '', tagged = false, t
 // and never tells someone with slates that they have none because a fetch failed.
 export function slateListView({ signedIn, loading, answer }) {
   if (!signedIn) return 'empty'
-  if (loading || !answer) return 'loading'
+  // a search keeps the slates it was typed over (answer.shown) until its own answer comes
+  if (!answer || (loading && !(answer.shown && answer.total > 0))) return 'loading'
   if (!answer.ok) return 'error'
   return answer.total === 0 ? 'empty' : 'list'
 }

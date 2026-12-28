@@ -66,7 +66,7 @@ const OURS = {
   library: new Set(),
   slates: new Set(['_id', 'shareId', 'userId', 'orgId', 'created', 'lastSaved', 'revision', 'recentTouches', 'projectId', 'sharingRevision', 'archivedDate',
     // which hidden notes its picture was made without: this server's own word, so until it makes the picture again a slate that hides some shows none
-    'previewHid',
+    'previewHid', 'pictureQuizzes',
     // what this server knows of its own pages and saves: a room's clock, and the sizes an older page took away
     'roomTime', 'solidGone',
     // what kinds of slate it is, worked out from it again as it is saved here (slate-save-core.mjs)
@@ -76,7 +76,7 @@ const OURS = {
   options: new Set(['id', 'shareId', 'userId', 'orgId', 'isPrivate', 'isPublic', 'isUnlisted', 'searchName', 'searchText', 'searchDescription', 'accessKey', 'url_name', 'urlName',
     'container', 'instance', 'collabBaseline', 'isTemplate', 'templateApproved', 'isFeatured', 'isCommunity', 'isSharing', 'allowCollaboration']),
   comments: new Set(['_id', 'slateId', 'createdByUserId']),
-  presentations: new Set(['_id', 'slateShareId', 'userId', 'orgId', 'isPublic', 'isPublished', 'isFeatured', 'publishedFor', 'snapshotGeneration', 'sourceOwnerId', 'originalPresentationId', 'originalSlateShareId']),
+  presentations: new Set(['_id', 'slateShareId', 'userId', 'orgId', 'isPublic', 'isPublished', 'isFeatured', 'publishedFor', 'quizzes', 'snapshotGeneration', 'sourceOwnerId', 'originalPresentationId', 'originalSlateShareId']),
   presentationChats: new Set(['_id', 'slateShareId', 'userId', 'presentationId']),
 }
 

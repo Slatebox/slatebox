@@ -5,7 +5,7 @@
 // everybody's. Read by the library, by a reader's and a student's copy (hidden-decks.mjs deckForReader). Pure.
 import { workshopNodeIds } from 'slateboxjs/workshops/model'
 import { askedBoards, boardNotes } from '../../imports/api/common/learn/asked-boards.mjs'
-import { checkQuestions, isGraded } from '../../imports/api/common/learn/check-taking.mjs'
+import { checkQuestions } from '../../imports/api/common/learn/check-taking.mjs'
 import { answersIn, isEverybodys, wordsOf } from '../../imports/api/common/answer-words.mjs'
 import { numbersIn, withDigits } from '../../imports/api/common/number-words.mjs'
 import { drawingTree } from '../../imports/api/common/drawing-parts.mjs'
@@ -24,10 +24,9 @@ import { workshopScenes } from '../../imports/ui/components/presentations/worksh
 import { asStarted } from '../learn/check-copy.mjs'
 import { playerSlateCopy } from '../methods/presentationDeck.mjs'
 import { sanitizeLayout } from '../methods/presentationRequest.mjs'
+import { gradedOn, madeOfPast } from './past-quizzes.mjs'
 import { slateOfDeck } from './slate-of-deck.mjs'
 
-/** The quizzes on a slate that a right answer is kept for: what any other board shows once it is answered, everybody sees there. */
-const gradedOn = (slate) => slateBoards(slate).filter(({ model }) => isGraded(model.workshop))
 export const holdsGraded = (slate) => gradedOn(slate).length > 0
 
 export const plain = (text) => withoutTags(String(text ?? '')).replace(/\s+/g, ' ').trim()
@@ -266,19 +265,23 @@ const reframed = (steps, layout) => steps.map((step) => {
   return frame ? { ...rest, ...frame, scale: Math.min(1600 / frame.width, 900 / frame.height) } : rest
 })
 
+/** What a slate's boards are presented by, question by question (behaved) or column by column as a quiz was before. */
+function scenesOf(slate, behaved = true) {
+  const boards = slateBoards(slate).filter(({ model }) => model?.kind === 'workshop').map(({ id, model: { workshop } }) => ({ id, workshop: behaved ? workshop : { ...workshop, behaviour: undefined } }))
+  const place = ({ id }) => (id === 'main' ? 0 : Number(id.slice(1)) || Infinity)
+  return workshopScenes(boards.sort((a, b) => place(a) - place(b)))
+}
+/** The steps Slatebox makes by itself of a slate over this layout. */
+function stepsBySelf(slate, layout, name, scenes) {
+  const notes = new Map((slate.nodes || []).map((node) => [String(node?.options?.id), node.options])), style = slate.options?.style
+  return workshopDeck(buildFallbackPresentation(ownLayout(layout, (id) => notes.get(id), { worn: Boolean(style?.id) }), name, { scenes }).viewpoints, layout, { name, scenes, style }).viewpoints
+}
 /** Whether the steps are the ones Slatebox makes by itself of the untried quizzes, over the layout they are kept with (PresentSlate.jsx: the local sequence). */
 function plannedByItself(row, slate, layout) {
   if (!layout?.nodes?.length || isTrivialLayout(layout)) return false
-  const boards = slateBoards(slate).filter(({ model }) => model?.kind === 'workshop').map(({ id, model }) => ({ id, workshop: model.workshop }))
-  const place = ({ id }) => (id === 'main' ? 0 : Number(id.slice(1)) || Infinity)
-  boards.sort((a, b) => place(a) - place(b))
-  // (question by question, or column by column as a quiz was presented before)
-  const ways = [boards, boards.map(({ id, workshop }) => ({ id, workshop: { ...workshop, behaviour: undefined } }))].map(workshopScenes)
-  const notes = new Map((slate.nodes || []).map((node) => [String(node?.options?.id), node.options])), style = slate.options?.style
-  const own = ownLayout(layout, (id) => notes.get(id), { worn: Boolean(style?.id) })
   const names = [...new Set([slate.options?.name, String(row.name ?? '').replace(/ — automatic$/, '')])]
-  return ways.some((scenes) => names.some((name) => {
-    const { viewpoints } = workshopDeck(buildFallbackPresentation(own, name, { scenes }).viewpoints, layout, { name, scenes, style })
+  return [true, false].map((behaved) => scenesOf(slate, behaved)).some((scenes) => names.some((name) => {
+    const viewpoints = stepsBySelf(slate, layout, name, scenes)
     return viewpoints.length === row.viewpoints?.length && viewpoints.every((step, i) => alikeStep(row.viewpoints[i], step))
   }))
 }
@@ -312,7 +315,30 @@ function roomOf(slate) {
   const width = right - left + 20, height = bottom - top + 20 // (as the engine measures it, with a margin of 10)
   return { orientation: height > width ? 'portrait' : 'landscape', left: left - 10, top: top - 10, width, height }
 }
+/** Without the fields beside its steps that say something about a quiz: kept from other steps, or written about them. */
+const BESIDE = ['direction', 'deck', 'quality', 'viewpointsManuallyChanged']
+const withoutAsides = (row, tells) => { const gone = BESIDE.filter((key) => linesIn(row[key]).some((line) => tells(line))); return gone.length ? Object.fromEntries(Object.entries(row).filter(([key]) => !gone.includes(key))) : row }
 const withoutNotes = (row) => { if (!row.speakerNotes?.length) return row; const { speakerNotes: _notes, ...rest } = row; return rest }
+
+/** The boards whose notes a presentation shows: for one from before it kept its quizzes (quizzesOn). A question's own board (asked-boards.mjs) counts as its quiz's. */
+function boardsIn(row) {
+  const ids = [...(Array.isArray(row.viewpoints) ? row.viewpoints : []).flatMap((step) => idsOf(step?.nodeIds)), ...notesIn(read(row.presentationData)).map(({ nodeId }) => String(nodeId)), ...[...String(row.svg ?? '').matchAll(/data-node-id="([^"]*)"/g)].map(([, id]) => id)]
+  const boards = ids.map((id) => /^(?:b(\d+):)?(?:lane|card)-/.exec(id)).filter(Boolean).map(([, n = 1]) => (n < 1000 ? Number(n) : Math.floor(n / 1000)))
+  return [...new Set(boards)].map((n) => (n === 1 ? 'main' : `b${n}`))
+}
+/** Whether a presentation was made while a quiz stood on the slate that is none there now, or gone. One that kept no word of it: whether a board it shows is gone. */
+export function deckOfPast(row, slate) {
+  if (Array.isArray(row?.quizzes)) return madeOfPast(row.quizzes, slate)
+  const there = new Set(slateBoards(slate).map(({ id }) => id))
+  return Boolean(row) && boardsIn(row).some((id) => !there.has(id))
+}
+/** Such a presentation: the slate as it is now, as Slatebox presents it by itself. */
+function presentedNow(row, stored) {
+  const slate = asStarted(stored), { layout } = sanitizeLayout(presentedSlateLayout(slate)), name = String(slate.options?.name ?? '').trim() || 'Presentation', viewpoints = stepsBySelf(slate, layout, name, scenesOf(slate))
+  const rest = Object.fromEntries(Object.entries(row).filter(([key]) => ![...MADE_OF_IT, 'quizzes', 'slateJSON', 'orientData', 'presentationData'].includes(key)))
+  return { ...rest, name, ...(row.description !== undefined && { description: '' }), viewpoints, presentationData: like(row.presentationData ?? '', layout), orientData: like(row.orientData ?? '', roomOf(slate)),
+    slateJSON: like(row.slateJSON ?? '', read(playerSlateCopy(slateOfDeck(slate, { viewpoints })))) }
+}
 
 /**
  * A stored presentation (its row, or a library version's deck) as somebody gets it who comes to the slate's quizzes unanswered:
@@ -320,6 +346,7 @@ const withoutNotes = (row) => { if (!row.speakerNotes?.length) return row; const
  * slate has no graded quiz, and where the presentation tells nothing or has nothing of a quiz. slate: as they get it, with its options.
  */
 export function rowUnanswered(row, slate) {
+  if (deckOfPast(row, slate)) return presentedNow(row, slate)
   if (!row || !holdsGraded(slate)) return row
   const untried = asStarted(slate), quizzes = gradedOn(untried), tells = telling(quizzes)
   if (madeWithout(row, untried, quizzes, tells)) return withoutNotes(row)
@@ -336,7 +363,7 @@ export function rowUnanswered(row, slate) {
     ...((row.slateJSON || row.svg) && { slateJSON: row.slateJSON && typeof row.slateJSON === 'object' ? read(copy) : copy }),
   }
   if (!drawnUntried(row, untried, quizzes, { layouts, copies: [copy, whole] })) return { ...made, viewpoints: reframed(steps.viewpoints, layout) }
-  if (stepsUntried(row, { ...made, viewpoints: steps.viewpoints }, untried, quizzes, layouts)) return withoutNotes(withoutPicture(row))
+  if (stepsUntried(row, { ...made, viewpoints: steps.viewpoints }, untried, quizzes, layouts)) return withoutAsides(withoutNotes(withoutPicture(row)), tells)
   // (its drawing shows the quizzes untried, and somebody changed its steps or an agent planned them: they play over it as they are made here)
   const { slateJSON: _copy, ...rest } = made, kept = Object.fromEntries(['svg', 'presentationData', 'orientData', 'slateJSON'].filter((key) => row[key] !== undefined).map((key) => [key, row[key]]))
   return { ...rest, ...kept, viewpoints: reframed(steps.viewpoints, row.presentationData ? read(row.presentationData) : layout) }

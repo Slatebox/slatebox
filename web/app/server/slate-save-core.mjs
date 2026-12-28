@@ -21,6 +21,7 @@
 //
 // The write is one conditional update on the revision the core read, so the touch record and
 // the content change together; a concurrent save makes the core read again and rebuild.
+import { SAVE_KEEPS } from '../imports/api/common/save-keeps.mjs'
 import { createHash } from 'node:crypto'
 import { SEARCH_FIELDS, searchDescription, searchFieldsOf, searchName, searchText } from './slate-search-fields.mjs'
 import { moveAnnotation } from './workshop-move-log.mjs'
@@ -203,8 +204,7 @@ export function diffSlate(current, set) {
     properties.push(...diff.properties)
   }
   for (const [path, value] of Object.entries(set)) {
-    // (solidGone, roomTime: what the slate remembers of removed notes and of its room, common/older-page-saves.mjs)
-    if (path === 'lastSaved' || path === 'revision' || path === 'recentTouches' || path === 'solidGone' || path === 'roomTime') continue
+    if (SAVE_KEEPS.has(path)) continue
     if (path === 'nodes') {
       const diff = diffItems(current?.nodes, value)
       take(diff)

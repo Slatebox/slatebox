@@ -872,7 +872,7 @@ export function createTeamImporter({
           continue
         }
         if (record.t === 'skip') {
-          skip(SECTIONS.includes(record.s) ? record.s : 'other', record.id, 'left_out_by_export:' + shortText(record.reason, 40), record)
+          skip(SECTIONS.includes(record.s) || record.s === 'sharedLinks' ? record.s : 'other', record.id, 'left_out_by_export:' + shortText(record.reason, 40), record)
           continue
         }
         if (waiting && record.t === 'doc' && (record.s === 'team' || record.s === 'members')) {

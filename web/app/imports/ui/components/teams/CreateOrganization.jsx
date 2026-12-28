@@ -23,6 +23,7 @@ import InviteTeamMembers from './InviteTeamMembers'
 import RequestPrivateBeta from './RequestPrivateBeta'
 
 import { globalMessage, organizationInvites, orgCreated } from '../../jotai/atoms'
+import { useReleaseHold } from '../../../api/client/release-hold.mjs'
 import { holdTeamReload } from '../../common/team-reload'
 import { sayAfterReload } from '../../common/after-reload-message.mjs'
 import { refusedIn, teamMadeNotInvited } from './create-team-words.mjs'
@@ -69,6 +70,7 @@ export default function CreateOrganization({ privateBetaAccess, another = false,
   const steps = inviteLater ? getSteps().slice(0, 1) : getSteps()
   const noSpecialChars = /^[_A-z0-9]*((-|\s| )*[_A-z0-9])*$/g
   const [teamName, setTeamName] = React.useState('')
+  useReleaseHold(teamName.trim() || currentInvites.length)
   const closeWarning = () => {
     setWarningOpen(false)
   }

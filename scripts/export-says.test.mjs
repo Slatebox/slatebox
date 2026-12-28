@@ -38,7 +38,12 @@ async function savePng(t, { size = 2, hidden = [], said }) {
   t.mock.method(dom.window.HTMLAnchorElement.prototype, 'click', function () { files.push(this.download) })
   const host = document.body.appendChild(document.createElement('div')), root = createRoot(host)
   t.after(() => { root.unmount(); host.remove() })
-  const onExport = (kind, opts, done) => { asked.push([kind, opts]); done(`data:image/png;base64,${'A'.repeat(40)}`, said) }
+  const onExport = (kind, { wait, ...opts }, done) => {
+    // every PNG can be waited for, or stopped
+    assert.ok(wait.signal instanceof AbortSignal && !wait.signal.aborted && typeof wait.onWait === 'function')
+    asked.push([kind, opts])
+    done(`data:image/png;base64,${'A'.repeat(40)}`, said)
+  }
   flushSync(() => root.render(React.createElement(Provider, { store }, React.createElement(SlateExport, { onExport, slate: { v2: engine } }))))
   await new Promise((done) => { setTimeout(done, 40) })
   flushSync(() => host.querySelector('[data-export-png]').click())

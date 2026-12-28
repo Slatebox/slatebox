@@ -6,6 +6,7 @@
 // and every refusal is in the activity log). Members see it read-only, so they know why something was
 // refused. On Slatebox Cloud it is part of Business; a self-hosted server never names a plan.
 import React, { useEffect, useState } from 'react'
+import { useReleaseHold } from '/imports/api/client/release-hold.mjs'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import Box from '@mui/material/Box'
@@ -28,6 +29,9 @@ export default function AgentPolicy() {
   const [phrasesText, setPhrasesText] = useState('')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+
+  // choices not saved yet (a switch or a menu leaves no words behind)
+  useReleaseHold(draft && (JSON.stringify(draft) !== JSON.stringify(view?.policy) || serversText !== view.policy.servers.allowed.join('\n') || phrasesText !== view.policy.phrases.join('\n')))
 
   const take = (out) => {
     setView(out)

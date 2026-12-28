@@ -178,6 +178,7 @@ export function createGate({
     // first: held only when it removes something, and the agreement names the edit it would take back.
     if (action.peek && typeof registry.peek === 'function') {
       if (widensAccess) reasons.push({ rule: 'widens_access', ...(shareId && { shareId }) })
+      const widens = reasons[0]
       let seen = null
       try {
         seen = await registry.peek(ctx.principal, action.id, input)
@@ -186,10 +187,15 @@ export function createGate({
         if (!(Number.isInteger(error?.status) && error.status >= 400 && error.status < 500)) reasons.push({ rule: 'removes', ...(shareId && { shareId }) })
         return { reasons }
       }
+      // what agreeing gives away, in words the person can read (links.share: which forms, for whom, until when). Whole: the longest
+      // question a link asks is under this, so nothing the person agrees to is cut off its end
+      const say = seen?.say ? String(seen.say).slice(0, 1200) : null
+      if (widens && say) widens.say = say
       // parts: what goes back on each slate, in sentences to show the person (recipes.undoRun)
       if (seen?.removes && seen.parts?.length)
         for (const part of seen.parts) reasons.push({ rule: 'removes', shareId: part.shareId, count: part.count, rules: part.rules, edit: seen.edit })
-      else if (seen?.removes) reasons.push({ rule: 'removes', ...(shareId && { shareId }), count: seen.removes, ...(seen.edit && { edit: seen.edit }) })
+      // what is taken away: how many things, or (links.turnOff) what stops, in words
+      else if (seen?.removes) reasons.push({ rule: 'removes', ...(shareId && { shareId }), ...(say && !widens ? { say } : { count: seen.removes }), ...(seen.edit && { edit: seen.edit }) })
       return { reasons, ...(seen?.edit && { fingerprintInput: { ...input, edit: seen.edit } }) }
     }
     if (action.id !== 'slates.applyOperations') {

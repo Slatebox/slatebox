@@ -56,6 +56,7 @@ function stubServices(world) {
     listSlates: note('listSlates', () => []),
     appOrigin: () => 'https://app.slatebox.test',
     trash: { list: note('trash.list', () => ({ slates: [] })) },
+    sharedLinks: { mine: note('links.mine', () => []) },
     teamTransfer: {
       listImports: note('teamTransfer.listImports', () => []),
       startImport: note('teamTransfer.startImport', () => ({ uploadUrl: 'https://uploads.example.test/x', method: 'PUT', expiresAt: new Date(Date.now() + 60_000).toISOString() })),

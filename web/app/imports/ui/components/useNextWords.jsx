@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
+import { useReleaseHold } from '../../api/client/release-hold.mjs'
 import ChatTurn from './ChatTurn'
 import { joined } from './useChatFiles'
 import { PANE_WORDS } from '../../api/common/ask-pane.mjs'
@@ -13,6 +14,7 @@ import { PANE_WORDS } from '../../api/common/ask-pane.mjs'
  */
 export default function useNextWords({ blocked, refused, send, setText, input }) {
   const [next, setNext] = useState(null)
+  useReleaseHold(next)
   const back = (words) => { setText((now) => [words.text, now].filter((value) => value.trim()).join('\n')); words.batch?.back(); setNext(null) }
   useEffect(() => {
     if (!next || blocked) return

@@ -13,6 +13,7 @@ import { roomsHere } from '../common/rooms/flag.mjs'
 import { enterpriseSlots } from './enterprise-slots.mjs'
 import { freePicturesHere } from '../../ui/components/stylebar/useOutsideSearch'
 import { liveCanOpen } from './chatActions'
+import { sharedLinksHere } from '../common/shared-links/flag.mjs'
 import { chatCard } from '../../ui/components/chat-cards/import-cards.jsx'
 
 /**
@@ -36,7 +37,7 @@ export function createIntentRouter({ shareId }) {
         // a tool this server has not turned on (SharePoint and OneDrive while off): its plain words, as on a plain slate
         importUnavailable: enterpriseSlots.get('chat.importUnavailable') || [],
         acceptImportCard: name => Boolean(chatCard(name)),
-        rooms: roomsHere(), live: liveCanOpen(), places: enterpriseState(Meteor.settings).unlocked,
+        rooms: roomsHere(), live: liveCanOpen(), places: enterpriseState(Meteor.settings).unlocked, links: sharedLinksHere(),
         vendors: found, onSlate, shareId, integrations: integrationsOpen(), student: !freePicturesHere(), board, boardOwns,
       })
     },

@@ -131,7 +131,7 @@ function page(own, servers, { store = new Map(), tab = tabOf(), key = own.key, p
   const get = async (id) => { const tree = await meteorInstall.fetch({ [id]: { options: { eval: context.eval } } }); id.split('/').filter(Boolean).reduce((at, part) => at[part], tree)(); return /of (\w+), (\S+) \*/.exec(sources).slice(1).join(' ') }
   starts.forEach((begin) => begin())
   // (what Meteor does when its live connection reaches a server of another build)
-  const p = { get, ask, asked, stored, reloads, waits, store, busy, again, otherServer: Reload._reload, signsInElsewhere: () => holds.map((one) => one(() => {}, { immediateMigration: true })).every(([ready]) => ready) }
+  const p = { gate: (may) => { context.sbMayReload = may }, get, ask, asked, stored, reloads, waits, store, busy, again, otherServer: Reload._reload, signsInElsewhere: () => holds.map((one) => one(() => {}, { immediateMigration: true })).every(([ready]) => ready) }
   return p
 }
 const refused = (answer) => answer.status === 409
@@ -244,6 +244,28 @@ test('a reload that waits for a save goes when the save is through, however long
   const next = page(server('new'), [server('new')], { tab, clock })
   next.otherServer()
   assert.deepEqual(next.reloads, [])
+})
+
+test('a page in use says no and asks again itself; its yes is still once in ten minutes, and the person\'s own Reload is not', () => {
+  const [tab, clock] = [tabOf(), clockOf()]
+  const p = page(server('old'), [server('old')], { tab, clock })
+  let may = 0
+  let retry = null
+  p.gate((again) => { retry = again; return may })
+  p.otherServer()
+  clock.pass(700_000)
+  assert.deepEqual([p.reloads, tab().getItem('sb.whole')], [[], null], 'nothing kept, nothing counted, however long it takes')
+  may = 1
+  retry()
+  assert.deepEqual(p.reloads, ['sb:reload', 'Meteor'])
+  // the page that came of it hears of the other build at once
+  const next = page(server('new'), [server('new')], { tab, clock })
+  next.gate(() => may)
+  next.otherServer()
+  assert.deepEqual(next.reloads, [], 'not a circle')
+  may = 2
+  next.again()
+  assert.deepEqual(next.reloads, ['sb:reload', 'Meteor'], 'a person who presses Reload is never told no')
 })
 
 test('in development every change of the code still loads the page again', () => {

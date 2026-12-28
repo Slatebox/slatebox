@@ -44,7 +44,7 @@ export function routeImport(message, ctx = {}) {
 
 /**
  * What a chat message asks the router for, or null (the message goes on: a board edit, the library, a drawing).
- * ctx: { origin (this app's, for the MCP address), importSources, importUnavailable, acceptImportCard(name) → boolean, rooms, live, places,
+ * ctx: { origin (this app's, for the MCP address), importSources, importUnavailable, acceptImportCard(name) → boolean, rooms, live, places, links,
  *        vendors, onSlate (the agents invited here: slateAgentsForIntents), shareId, integrations, student (this page has no picture search: no picture card), board (a workshop model, when the chat is a board's), boardOwns(text) → boolean (the board's own sentences read it),
  *        factsHere (the slate's notes carry facts: a fact edit is read only then) }
  * On a board, a slate control (facilitation: "turn on the grid", "set the background to blue") that is also one of the
@@ -59,7 +59,7 @@ export function routeChatIntent(message, ctx = {}) {
   if (agent) return { kind: 'agentConnect', match: agent }
   const imported = routeImport(text, here)
   if (imported) return imported
-  const shared = matchSharePresent(text, { rooms: Boolean(here.rooms), live: Boolean(here.live), places: here.places, solids: Boolean(here.solids) })
+  const shared = matchSharePresent(text, { rooms: Boolean(here.rooms), live: Boolean(here.live), places: here.places, solids: Boolean(here.solids), links: Boolean(here.links) })
   if (shared) return { kind: 'sharePresent', match: shared }
   const facilitation = matchFacilitationIntent(text, { factsHere: Boolean(here.factsHere) })
   if (facilitation) return here.board && typeof here.boardOwns === 'function' && here.boardOwns(text) ? null : { kind: 'facilitation', match: facilitation }

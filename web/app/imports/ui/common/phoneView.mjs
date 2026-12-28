@@ -8,7 +8,7 @@
 // (it has a fine pointer), and so does a tablet.
 export {
   PHONE_SHORT_SIDE, isPhoneView, readPhoneView, subscribePhoneView, phoneViewStore, PHONE_BANNER_KEY,
-  PHONE_VIEW_LINE, PHONE_TAP_EDIT, phoneBanner, NO_BANNER_PATHS, bannerHiddenOn, dismissPhoneBanner, PHONE_GATE_COPY,
+  PHONE_VIEW_LINE, PHONE_TAP_EDIT, PHONE_TAP_JOIN, phoneBanner, NO_BANNER_PATHS, bannerHiddenOn, dismissPhoneBanner, PHONE_GATE_COPY,
 } from './phone-view-shell.mjs'
 
 /**
@@ -103,6 +103,8 @@ export const PHONE_EDIT_KEY = 'slatebox:phone-editing'
 export const PHONE_MODE_COPY = {
   edit: 'Edit',
   editHint: 'Edit this slate',
+  join: 'Join to edit',
+  joining: 'Joining…',
   done: 'Done',
   doneHint: 'Done editing',
   comment: 'Comment',

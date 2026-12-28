@@ -35,6 +35,11 @@ export const HELD_TOOLS = Object.freeze([
   'start_design', // designs.start, since 2026-12-22
   'check_design', // designs.check, since 2026-12-22
   'export_design', // designs.export, since 2026-12-22
+  'get_place_result', // places.result, since 2026-12-25 (Slatebox Cloud)
+  'get_slate_links', // links.get, since 2026-12-25
+  'share_slate_link', // links.share, since 2026-12-25
+  'turn_off_slate_link', // links.turnOff, since 2026-12-25
+  'list_shared_links', // links.list, since 2026-12-25
   'lift_presentation_steps', // presentations.setLift, since 2026-12-22 (only where 3D is on)
   'get_presentation_sound', // presentations.getSound, since 2026-12-23 (only where presentation sound is on)
   'set_presentation_sound', // presentations.setSound, the same

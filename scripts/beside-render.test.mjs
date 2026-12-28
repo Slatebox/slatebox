@@ -33,7 +33,7 @@ const { createPortal } = await import('app:react-dom')
 const { createRoot } = await import('app:react-dom/client')
 const { default: Beside } = await import('../web/app/imports/ui/common/Beside.jsx')
 const { default: AskStopped } = await import('../web/app/imports/ui/components/AskStopped.jsx')
-const { Guarded, lazy, lazyInside, lazyQuiet } = await import('../web/app/imports/ui/common/guarded.jsx')
+const { Guarded, lazy, lazyInside, lazyPage, lazyQuiet } = await import('../web/app/imports/ui/common/guarded.jsx')
 const { readyPart } = await import('../web/app/imports/ui/common/ready-part.mjs')
 const h = React.createElement
 const settle = () => act(async () => { await new Promise((resolve) => { setTimeout(resolve, 5) }) })
@@ -166,6 +166,52 @@ test('a part that loads later: named, asked for again when the connection comes 
   await settle()
   assert.equal(page.at.textContent, 'the slateexportstylenudge')
   await page.end()
+})
+
+test('a page that did not load says so in its own place, the menu stays, and it opens by itself; one that breaks is the whole page\'s word', async () => {
+  let online = false
+  let fetches = 0
+  const Page = lazyPage(async () => { fetches += 1; if (!online) throw new TypeError('Failed to fetch'); return { default: () => h('b', null, 'projects') } })
+  const { MemoryRouter } = await import('../web/app/imports/ui/router.js')
+  const page = mount()
+  // (one line until the whole words are here, and both have Try again)
+  const lines = new Set()
+  new win.MutationObserver(() => { if (line(page)) lines.add(line(page).textContent) }).observe(page.at, { childList: true, subtree: true })
+  await page.draw(h(MemoryRouter, null, h('nav', null, 'menu'), h(React.Suspense, { fallback: null }, h(Page))))
+  const { default: PageStopped } = await import('../web/app/imports/ui/common/PageStopped.jsx')
+  await settle()
+  assert.deepEqual([...lines], ['This page did not load. Check your connection, then try again.Try again'])
+  const said = () => page.at.querySelector('[data-page-stopped]')
+  assert.match(said().textContent, /^This page didn’t load/)
+  assert.equal(said().getAttribute('role'), 'alert')
+  assert.equal(page.at.querySelector('nav').textContent, 'menu')
+  assert.deepEqual([page.gone.length, page.noted.length], [0, 1])
+  const before = fetches
+  online = true
+  await press(said(), 'Try again')
+  await settle()
+  assert.ok(fetches > before)
+  assert.equal(page.at.textContent, 'menuprojects')
+  await page.end()
+  // by itself, and Try again with a connection that still brings nothing starts the page over
+  let tries = 0
+  const heard = []
+  const alone = mount()
+  await alone.draw(h(MemoryRouter, null, h(PageStopped, { waits: [5], load: async () => { tries += 1; if (tries < 3) throw new TypeError('Failed to fetch') }, onHere: () => heard.push('here'), startOver: () => heard.push('over') })))
+  await act(async () => { await new Promise((done) => { setTimeout(done, 60) }) })
+  assert.deepEqual([tries, heard], [3, ['here']])
+  await alone.end()
+  const still = mount()
+  await still.draw(h(MemoryRouter, null, h(PageStopped, { waits: [1e6], load: async () => { throw new TypeError('Failed to fetch') }, onHere: () => heard.push('never'), startOver: () => heard.push('over') })))
+  await press(still.at, 'Try again')
+  await settle()
+  assert.deepEqual(heard, ['here', 'over'])
+  await still.end()
+  const Broken = lazyPage(async () => ({ default: () => { throw new Error('broke') } }))
+  const other = mount()
+  const element = h('main', null, h(React.Suspense, { fallback: null }, h(Broken)))
+  await assert.rejects(async () => { await other.draw(element); await settle() }, /broke/)
+  none(other.at.querySelector('[data-page-stopped]'))
 })
 
 test('a part that breaks while drawing says that it stopped; its line breaking too leaves nothing, never an empty page', async () => {
@@ -332,6 +378,8 @@ function unguarded(name, source) {
   return laterParts(source).flatMap(({ by, of, name: part, own, path, says }) => {
     if (by === 'react') return PAYMENT[name]?.includes(part) || (path && ROUTES[name]?.test(path)) || WHOLE[name]?.includes(part) ? [] : [`${name}: ${part ?? 'a part'} is React's lazy: take it from common/guarded`]
     if (!own) return [`${name}: a guarded part needs a constant of its own`]
+    // (a nudge says nothing, and a page is "This page")
+    if (of === 'lazyPage') return ROUTES[name]?.test(path) ? [] : [`${name}: ${part} is no page of its own`]
     return says || of === 'lazyQuiet' ? [] : [`${name}: ${part} has no name to say`]
   })
 }

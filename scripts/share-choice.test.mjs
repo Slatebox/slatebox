@@ -287,7 +287,7 @@ test('Enter held down on Done with Public picked for a slate that has a link: no
   assert.equal(win.document.activeElement.textContent, 'Make public')
 })
 
-test('while the window is held there is one button that applies, at its foot; saved, the focus is on a button', async () => {
+test('while the window is held there is one button that applies, at its foot; saved, the keyboard is on Copy link', async () => {
   await show({}, [])
   await press([...box().querySelectorAll('button')].find((one) => /^Public/.test(one.textContent)))
   await pick('Can edit')
@@ -296,7 +296,7 @@ test('while the window is held there is one button that applies, at its foot; sa
   await escape()
   assert.deepEqual([count(), Boolean(held())], [1, true])
   await apply()
-  assert.deepEqual([levels(), open(), win.document.activeElement.textContent], [['public EDIT'], true, 'Done'])
+  assert.deepEqual([levels(), open(), win.document.activeElement.textContent], [['public EDIT'], true, 'Copy link'])
 })
 
 test('under "Can view" it says that comments can be read too, also while it is only picked; under the others not', async () => {

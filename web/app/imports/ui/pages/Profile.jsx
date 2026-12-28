@@ -24,6 +24,8 @@ import TabPanel from '../common/TabPanel'
 import AppPage from '../common/AppPage'
 import { AccountActions, AccountPanel, AccountSection, AccountTabs, FinePrint, SPACE, dangerZone } from '../common/AccountLayout'
 import Credits from '../components/billing/Credits'
+import { Avatar, displayName } from '../components/AccountMenu'
+import { planName } from '../common/planName.mjs'
 import { registrationDetails, globalMessage } from '../jotai/atoms'
 import AuthManager from '../../api/common/AuthManager'
 import Alert from '@mui/material/Alert'
@@ -70,9 +72,10 @@ export default function Profile() {
   const [currentPassword, setCurrentPassword] = React.useState('')
   const [newPassword1, setNewPassword1] = React.useState('')
   const [newPassword2, setNewPassword2] = React.useState('')
-  const [email, setEmail] = React.useState(
-    Meteor.user()?.emails?.[0]?.address ?? ''
-  )
+  // the account's address until the person types another (the account can arrive after the page: an empty field in red)
+  const accountEmail = useTracker(() => Meteor.user()?.emails?.[0]?.address ?? null, [])
+  const [typedEmail, setEmail] = React.useState(null)
+  const email = typedEmail ?? accountEmail ?? ''
   const [confirmState, setConfirmState] = React.useState(null)
   const waiting = useTracker(() => waitingChange(Meteor.user()), [])
   const pending = waiting?.address || ''
@@ -90,11 +93,14 @@ export default function Profile() {
     const asked = TABS[searchParams.get('tab')]
     if (asked !== undefined) setTabValue(asked)
   }, [searchParams])
+  // the plan's name, once the meter has answered (null: not known, so not named)
+  const [plan, setPlan] = React.useState(null)
   const [balanceCents, setBalanceCents] = React.useState(0)
   const [refundableCents, setRefundableCents] = React.useState(0)
   useEffect(() => {
     if (!metered) return
     Meteor.callAsync(CONSTANTS.methods.meter.summary).then(summary => {
+      setPlan(planName(summary))
       setBalanceCents(summary?.balanceCents || 0)
       setRefundableCents(summary?.refundableCents || 0)
     }).catch(() => {})
@@ -110,12 +116,7 @@ export default function Profile() {
     const checkForUser = window.setInterval(() => {
       if (Meteor.user()) {
         window.clearInterval(checkForUser)
-        if (!Meteor.user().isAnonymous) {
-          const getEmail = Meteor.user()?.emails[0]?.address
-          setEmail(getEmail)
-        } else {
-          openRegistration()
-        }
+        if (Meteor.user().isAnonymous) openRegistration()
       }
     }, 500)
   }
@@ -148,7 +149,7 @@ export default function Profile() {
     try {
       await Meteor.callAsync(name)
       setMessage({ visible: true, text, severity: 'info', autoHide: 10000 })
-      if (name === CONSTANTS.methods.confirmAddress.cancelChange) setEmail(Meteor.user()?.emails?.[0]?.address ?? '')
+      if (name === CONSTANTS.methods.confirmAddress.cancelChange) setEmail(null)
     } catch (error) {
       setMessage({ visible: true, text: error?.reason || 'That did not work. Try again.', severity: 'error', autoHide: 10000 })
     }
@@ -333,8 +334,25 @@ export default function Profile() {
           </AccountTabs>
           <TabPanel value={tabValue} index={1}>
             <AccountPanel>
-              {!student && Meteor.settings.public.personalizedTips && <TipPreference />}
-              <AccountSection title="Change Email">
+              {/* who is signed in first, then what they have, the rest, and deleting the account last */}
+              <AccountSection data-profile-person="">
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: SPACE.text, minWidth: 0 }}>
+                  <Avatar name={displayName(user)} size={56} />
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography component="h2" variant="h6" noWrap sx={{ lineHeight: 1.3 }}>{displayName(user)}</Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{accountEmail}</Typography>
+                  </Box>
+                </Box>
+              </AccountSection>
+              {credits && (
+                <AccountSection title="Your plan" data-profile-plan="">
+                  <Typography sx={{ minHeight: '1.5em' }}>{plan}</Typography>
+                  <AccountActions>
+                    <Button variant="outlined" onClick={() => changeTab(null, TABS.credits)}>See plan and credits</Button>
+                  </AccountActions>
+                </AccountSection>
+              )}
+              <AccountSection title="Change email">
                 <TextField
                   autoComplete="email"
                   type="email"
@@ -349,8 +367,7 @@ export default function Profile() {
                   onChange={(e) => {
                     setEmail(e.target.value)
                   }}
-                  error={email?.indexOf('@') === -1}
-                  autoFocus
+                  error={typedEmail !== null && !email.includes('@')}
                   sx={{ ...field, mt: SPACE.tight }}
                   slotProps={{
                     input: {
@@ -394,8 +411,26 @@ export default function Profile() {
                   onConfirmed={() => { setConfirmState(null); changeEmail() }}
                 />
               </AccountSection>
-
-
+              {!student && Meteor.settings.public.personalizedTips && <TipPreference />}
+              {enterpriseState(Meteor.settings).unlocked && (
+                <AccountSection title="Integrations">
+                  <Typography variant="body2" sx={{ mb: 1 }}>{isStudentAccount(user) ? STUDENT_LOCKS.mcp : 'Connect outside agents and Google once, then invite them onto any slate.'}</Typography>
+                  <Button component={RouterLink} to="/integrations" variant="outlined" data-profile-integrations="">Manage integrations</Button>
+                </AccountSection>
+              )}
+              {adminLinks.length > 0 && (
+                <AccountSection title="Server admin" data-profile-server-admin="">
+                  <Typography variant="body2" sx={{ mb: 1 }}>You administer this Slatebox server.</Typography>
+                  <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 1 }}>
+                    {adminLinks.map((section) => (
+                      <li key={section.id}>
+                        <Link component={RouterLink} to={section.to} underline="hover" sx={{ fontWeight: 650 }} data-profile-admin-link={section.id}>{section.title}</Link>
+                        <Typography variant="body2" color="text.secondary" component="span">{` — ${section.detail}`}</Typography>
+                      </li>
+                    ))}
+                  </Box>
+                </AccountSection>
+              )}
               {user && !user?.orgId ? (
                 <AccountSection>
                   <Alert
@@ -408,11 +443,11 @@ export default function Profile() {
                         variant="contained"
                         onClick={handleAccountDeletion}
                       >
-                        Delete My Account &rarr;
+                        Delete my account &rarr;
                       </Button>
                     }
                   >
-                    <AlertTitle>Danger Zone</AlertTitle>
+                    <AlertTitle>Delete your account</AlertTitle>
                     <Typography>
                       <b>Warning:</b> This action cannot be undone. Once you
                       delete your account, it cannot be recovered.
@@ -443,25 +478,6 @@ export default function Profile() {
                       </>
                     ))}
                   </FinePrint>
-                </AccountSection>
-              )}
-              {enterpriseState(Meteor.settings).unlocked && (
-                <AccountSection title="Integrations">
-                  <Typography variant="body2" sx={{ mb: 1 }}>{isStudentAccount(user) ? STUDENT_LOCKS.mcp : 'Connect outside agents and Google once, then invite them onto any slate.'}</Typography>
-                  <Button component={RouterLink} to="/integrations" variant="outlined" data-profile-integrations="">Manage integrations</Button>
-                </AccountSection>
-              )}
-              {adminLinks.length > 0 && (
-                <AccountSection title="Server admin" data-profile-server-admin="">
-                  <Typography variant="body2" sx={{ mb: 1 }}>You administer this Slatebox server.</Typography>
-                  <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, display: 'grid', gap: 1 }}>
-                    {adminLinks.map((section) => (
-                      <li key={section.id}>
-                        <Link component={RouterLink} to={section.to} underline="hover" sx={{ fontWeight: 650 }} data-profile-admin-link={section.id}>{section.title}</Link>
-                        <Typography variant="body2" color="text.secondary" component="span">{` — ${section.detail}`}</Typography>
-                      </li>
-                    ))}
-                  </Box>
                 </AccountSection>
               )}
             </AccountPanel>

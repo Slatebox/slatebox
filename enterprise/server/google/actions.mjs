@@ -15,8 +15,10 @@ const png = { type: 'string', maxLength: 28 * 1024 * 1024, description: 'The sla
 const view = { type: 'object', properties: { x: { type: 'number' }, y: { type: 'number' }, width: { type: 'number', minimum: 40 }, height: { type: 'number', minimum: 40 } }, required: ['x', 'y', 'width', 'height'], additionalProperties: false, description: 'The part of the canvas you can see now: the suggestion lands there.' }
 
 /** The actions, over a getter for the running Google service (set at server start). */
-export function googleActions(service) {
+// saving(principal, { shareId, action }, save): runs a save so that a card an agent asked for hears of it (service.mjs).
+export function googleActions(service, { saving = (_principal, _what, save) => save() } = {}) {
   const run = (name) => async (principal, input) => ({ status: 200, body: await service()[name](principal, input) })
+  const save = (name) => async (principal, input) => ({ status: 200, body: await saving(principal, { shareId: input.shareId, action: `google.${name}` }, () => service()[name](principal, input)) })
   const base = { toolset: 'connectors', principals: ['person', 'agent'] }
   return [
     defineAction({
@@ -75,7 +77,7 @@ export function googleActions(service) {
       mounts: { ddp: true, http: { method: 'POST', path: '/slates/{shareId}/google/doc', operationId: 'exportSlateToDoc' } },
       input: { type: 'object', properties: { shareId: shareIdInput, image: png, update: { type: 'boolean' } }, required: ['shareId'], additionalProperties: false },
       output: obj({ documentId: { type: 'string' }, url: { type: 'string' }, updated: { type: 'boolean' }, picture: { type: 'boolean', description: 'Whether the slate\'s picture went in (Google must be able to fetch it from this server).' } }),
-      handler: run('exportDoc'),
+      handler: save('exportDoc'),
     }),
     defineAction({
       ...base,
@@ -102,7 +104,7 @@ export function googleActions(service) {
       mounts: { ddp: true, http: { method: 'POST', path: '/slates/{shareId}/google/slides', operationId: 'exportSlidesToGoogle' } },
       input: { type: 'object', properties: { shareId: shareIdInput, slides: { type: 'array', minItems: 1, maxItems: 30, items: { type: 'object', properties: { title: { type: 'string', maxLength: 200 }, image: png }, additionalProperties: false } } }, required: ['shareId', 'slides'], additionalProperties: false },
       output: obj({ presentationId: { type: 'string' }, url: { type: 'string' }, slides: { type: 'integer' }, picture: { type: 'boolean' } }),
-      handler: run('exportSlides'),
+      handler: save('exportSlides'),
     }),
     defineAction({
       ...base,

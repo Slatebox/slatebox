@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire, registerHooks } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { none } from './dom-assert.mjs'
-import { boundedWait, mayAskAgain, methodWait, ASLEEP_MS, CODE_MS, SLOW_LINE, STEP_MS } from '../web/app/imports/api/common/start-wait.mjs'
+import { boundedWait, DATA_MS, mayAskAgain, methodWait, ASLEEP_MS, CODE_MS, SLOW_LINE, STEP_MS } from '../web/app/imports/api/common/start-wait.mjs'
 import { guestIdOf, guestStart, KEEP_MS, START_KEY } from '../web/app/server/common/guest-start.mjs'
 
 const read = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
@@ -292,7 +292,9 @@ async function page(t) {
   mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_700_000_000_000 })
   open()
   const html = read('client/main.html')
-  document.head.innerHTML = `<style>${/<style>([\s\S]*?)<\/style>/.exec(html)[1]}</style>`
+  // (beside the components' own styles, which the tests below read)
+  const styles = document.head.appendChild(document.createElement('style'))
+  styles.textContent = /<style>([\s\S]*?)<\/style>/.exec(html)[1]
   document.body.innerHTML = '<div id="react-target"></div><div id="sb-boot" role="status"><p>Opening Slatebox…</p></div>'
   const codes = {}
   const lazy = (name) => React.lazy(() => new Promise((resolve) => { codes[name] = (view) => resolve({ default: view }) }))
@@ -302,7 +304,7 @@ async function page(t) {
   const App = () => { React.useEffect(() => dropSplash(), []); return h(React.Fragment, null, h('header', null, 'Slatebox'), waiting(h(Page))) }
   const root = createRoot(document.getElementById('react-target'))
   await act(async () => { root.render(h(App)); await settle() })
-  t.after(async () => { await act(async () => root.unmount()); document.head.innerHTML = ''; document.body.innerHTML = ''; mock.timers.reset() })
+  t.after(async () => { await act(async () => root.unmount()); styles.remove(); document.body.innerHTML = ''; mock.timers.reset() })
   const splash = () => { const boot = document.getElementById('sb-boot'); return Boolean(boot && getComputedStyle(boot).display !== 'none') }
   return { h, codes, lazy, waiting, splash, arrive: (name, view) => act(async () => { codes[name](view); await settle() }), text: () => document.getElementById('react-target').textContent }
 }
@@ -406,6 +408,108 @@ test('what a fresh connection may ask again: only what is named, or was never se
   assert.equal(mayAskAgain(block('slates.open', { noRetry: true })), false, 'Meteor would fail it on a new connection')
 })
 
+// ---------- a slate somebody else made: large perhaps, so asked again only when nothing is on its way ----------
+
+const { startWait } = await import('../web/app/imports/api/client/startWait.js')
+const { answersNow, askedInVain, LARGE_SLATE } = await import('../web/app/imports/api/client/largeSlate.js')
+const { default: StartStalled } = await import('../web/app/imports/ui/components/StartStalled.jsx')
+
+/** Opening one on a connection that answers a ping (`alive`) or not; `answerAt`: when the slate's answer comes. */
+async function large(t, { alive, answerAt = null, secondAt = null, other = null, stream = true }) {
+  mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_700_000_000_000 })
+  t.after(() => mock.timers.reset())
+  sessionStorage.clear()
+  let again = 0
+  let stalled = 0
+  let heard = null
+  const pings = []
+  const asked = { _message: { method: 'slates.open' }, sentMessage: true }
+  const methods = [...(other ? [{ _message: { method: other }, sentMessage: true }] : []), asked]
+  let up = true
+  globalThis.__guestStart = { Meteor: { Error, status: () => ({ connected: up, status: 'connected' }), callAsync: async () => null, disconnect() { up = false }, reconnect() { again += 1; up = true },
+    connection: { _outstandingMethodBlocks: [{ methods }], ...(stream && { _stream: { on: (_, fn) => { heard = fn } } }),
+      _send: (message) => { pings.push(message.msg); if (alive) setTimeout(() => heard(JSON.stringify({ msg: 'pong', id: message.id })), 200) } } } }
+  const answers = []
+  let asks = 0
+  const ask = () => new Promise((resolve) => {
+    asks += 1
+    const [mine, after, slate] = asks === 1 ? [asked, answerAt, 'slate'] : [{ _message: { method: 'slates.open' }, sentMessage: true }, secondAt, 'the same slate']
+    if (asks > 1) methods.push(mine)
+    if (after) setTimeout(() => { mine._methodResult = [slate]; methods.splice(methods.indexOf(mine), 1); resolve(slate) }, after)
+  })
+  startWait('open', ask, { ...LARGE_SLATE, onStalled: () => { stalled += 1 } }).then((slate) => answers.push(slate))
+  const go = async (ms) => { for (let left = ms; left > 0; left -= 100) { await settle(); mock.timers.tick(Math.min(100, left)); await settle() } }
+  return { go, pings, answers, get asks() { return asks }, get again() { return again }, get stalled() { return stalled } }
+}
+
+test('a teammate\'s slate whose answer was lost is asked for once more on the same connection, and opens', async (t) => {
+  const p = await large(t, { alive: true, secondAt: 300 })
+  await p.go(STEP_MS - 100)
+  assert.deepEqual([p.pings, p.asks], [[], 1])
+  await p.go(700)
+  assert.deepEqual([p.pings, p.asks, p.again, p.stalled, p.answers], [['ping'], 2, 0, 0, ['the same slate']])
+})
+
+test('a server that needs 18 s, or 32 s, opens it then: nothing is started over', async (t) => {
+  for (const answerAt of [18000, 32000]) {
+    const p = await large(t, { alive: true, answerAt, secondAt: answerAt }) // (the server takes them in turn)
+    await p.go(answerAt + 100)
+    assert.deepEqual([p.asks, p.again, p.stalled, p.answers], [2, 0, 0, ['slate']], `${answerAt} ms`)
+    await p.go(60000)
+    assert.deepEqual([p.asks, p.again, p.stalled, p.answers.length], [2, 0, 0, 1])
+    mock.timers.reset()
+  }
+})
+
+test('neither answer came: Try again shows after 45 s, and a server still at it is not started over', async (t) => {
+  const p = await large(t, { alive: true, answerAt: 50000 })
+  await p.go(DATA_MS - 100)
+  assert.deepEqual([p.again, p.stalled], [0, 0])
+  await p.go(500)
+  assert.deepEqual([p.asks, p.again, p.stalled], [2, 0, 1])
+  await p.go(5000)
+  assert.deepEqual([p.asks, p.again, p.stalled, p.answers], [2, 0, 1, ['slate']], 'it opens when the server is done')
+})
+
+test('a large one on its way is never started over, and opens once', async (t) => {
+  const p = await large(t, { alive: false, answerAt: 40000 })
+  await p.go(41000)
+  assert.deepEqual([p.pings, p.again, p.stalled, p.answers], [['ping'], 0, 0, ['slate']])
+  assert.equal(p.asks, 1)
+  mock.timers.reset()
+  const quick = await large(t, { alive: true, answerAt: STEP_MS + 100 })
+  await quick.go(STEP_MS + 1000)
+  assert.deepEqual([quick.again, quick.answers], [0, ['slate']], 'it came before the pong')
+  assert.equal(quick.asks, 1)
+})
+
+test('not asked again for it: something else unsafe to ask twice is waiting, or a connection of another shape', async (t) => {
+  const p = await large(t, { alive: true, other: 'nativeCanvas.ask' })
+  await p.go(DATA_MS + 100)
+  assert.deepEqual([p.again, p.stalled], [0, 1])
+  mock.timers.reset()
+  const other = await large(t, { alive: true, stream: false })
+  await other.go(DATA_MS + 100)
+  assert.deepEqual([other.again, other.stalled], [0, 1])
+  assert.equal(await askedInVain(), false)
+  let hear
+  const answer = answersNow({ on: (_, fn) => { hear = fn } }, () => {}, { id: 'mine', waitMs: 1000 })
+  hear('{"msg":"pong","id":"other"}'); hear('x'.repeat(500) + '"pong" mine')
+  mock.timers.tick(1000)
+  assert.equal(await answer, false, 'only its own pong counts')
+})
+
+test('in an embed: the same words and Try again, sized for a small frame', async () => {
+  const host = document.body.appendChild(document.createElement('div'))
+  const root = createRoot(host)
+  await act(async () => { root.render(React.createElement(StartStalled, { small: true, fill: false })) })
+  assert.match(host.textContent, new RegExp(`${SLOW_LINE.replace(/[.]/g, '\\.')}Try again`))
+  assert.equal(host.querySelector('[role=alert]').textContent, SLOW_LINE)
+  const box = window.getComputedStyle(host.firstElementChild)
+  assert.deepEqual([box.position, box.overflow], ['absolute', 'auto'])
+  await act(async () => root.unmount()); host.remove()
+})
+
 test('words typed into the served question survive Try again, in this tab only', async () => {
   const { forgetShellWords, keepOnReload, keepShellWords, keptShellWords } = await import('../web/app/imports/api/client/startWait.js')
   document.body.innerHTML = '<div id="sb-new"><input name="say" value="plan our launch"></div>'
@@ -476,8 +580,13 @@ test('wired: the key is checked and never kept, and every wait on the way to the
   assert.match(canvas, /await startWait\('open', \(\) => Meteor\.callAsync\(CONSTANTS\.methods\.slates\.open/)
   assert.match(canvas, /await startWait\('draw', \(\) => loadSlate\(/)
   assert.match(canvas, /startWait\('account', \(\) => account, /)
-  assert.match(canvas, /!wasMadeHere\(id\) && \{ limitMs: DATA_MS, recover: null \}/, 'a slate that may be large is never asked again by itself')
-  assert.match(canvas, /\{!boardDrawn && !asEmbed && openStalled && <StartStalled fill=\{false\} \{\.\.\.\(openStalled !== true && \{ line: openStalled \}\)\} \/>\}/)
+  assert.match(canvas, /const opening = \{ \.\.\.told, \.\.\.\(!wasMadeHere\(id\) && LARGE_SLATE\) \}/, 'a slate that may be large has its own limits (tested above)')
+  assert.match(canvas, /\{!boardDrawn && !asEmbed && openStalled && <StartStalled fill=\{false\} \{\.\.\.\(openStalled !== true && \{ line: openStalled \}\)\} \/>\}/, 'only until the slate is drawn')
+  assert.match(canvas, /<EmbedOpening [^>]*drawn=\{boardDrawn[^>]*stalled=\{openStalled\} \/>/, 'an embed says it too')
+  assert.match(read('imports/ui/components/EmbedOpening.jsx'), /\{stalled && !drawn && <StartStalled fill=\{false\} small \{\.\.\.\(stalled !== true && \{ line: stalled \}\)\} \/>\}/, 'small, and only until its slate is drawn')
+  const opens = canvas.slice(canvas.indexOf('async function prep()'), canvas.indexOf('} // prep'))
+  for (const [, before] of opens.matchAll(/([^\n]*)(?:methods\.slates\.open|methods\.slateAccess\.linkGate|sendKept\()/g)) assert.match(before, /startWait\(|open: \(\) =>/, 'no step before the slate is drawn is without a limit')
+  assert.match(canvas, /await startWait\('draw', draw, \{ limitMs: DATA_MS, /, 'and every drawing has its own, inside loadSlate')
   assert.match(canvas, /const refused = error\?\.error !== 500 && error\?\.reason\n\s+if \(active\) setOpenStalled\(refused \|\| 'Could not open this slate\. Try again\.'\)/, 'a refusal says why, not that it took too long')
   assert.match(made, /fields: \{ isAnonymous: 1, orgId: 1, createdAt: 1, emails: 1, handedOverTo: 1 \}/)
   const first = read('imports/ui/pages/FirstSlate.jsx')

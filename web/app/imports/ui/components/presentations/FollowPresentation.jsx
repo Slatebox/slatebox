@@ -18,6 +18,7 @@ import { boardStyleOf, isTrivialLayout } from './presentationPlan.mjs'
 import MadeWithSlatebox from '../MadeWithSlatebox'
 import { SoundButton } from './SoundButton'
 import useTalkSound from './useTalkSound'
+import { useStageHold } from '../../../api/client/release-hold.mjs'
 import { showMadeWith } from '../../../api/common/made-with.mjs'
 
 /** A followed talk without a style, on the live canvas: 3D is on (liveDeckLook). */
@@ -33,6 +34,7 @@ const plainStage = (deck) => Boolean(deck.stage && !deck.direction?.steps && !is
 export default function FollowPresentation({ slate, deck, step, workshop, sound = null, projectKey = null }) {
   const { hooks, talk, step: soundStep } = useTalkSound({ shareId: sound && slate?.shareId, address: sound, projectKey })
   const containerRef = useRef(null)
+  useStageHold()
   const [presentation, setPresentation] = useAtom(currentPresentation)
   const stageJSON = useCleanStage(presentation.slateJSON, slate)
   const [failed, setFailed] = useState(false)

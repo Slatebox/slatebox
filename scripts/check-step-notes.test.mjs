@@ -126,7 +126,7 @@ test('a comment on such a note waits too', async () => {
 // (pictures.search: the slate it names only says whether there are any; it answers with pictures of a collection)
 const NOT_ASKED = `
   agentTasks.create agentTasks.update audit.recordDownload classroom.post comments.remove comments.resolve comments.start designs.start ideas.clear ideas.start
-  infographics.facts.update infographics.fonts invites.email learn.answer learn.setKey learn.submit library.submit photoLinks.place photoLinks.remove
+  infographics.facts.update infographics.fonts invites.email learn.answer learn.setKey learn.submit library.submit links.share photoLinks.place photoLinks.remove
   pictures.search presentations.notes.set presentations.soundPart projects.moveSlate rooms.ask rooms.removeAsk security.draw slates.addMedia slates.addPicture slates.attest slates.delete
   suggestions.decide timer.set
   trail.setParent trash.purge versions.restore votes.cast votes.clear votes.start walkthroughs.addAudio walkthroughs.audio walkthroughs.delete
@@ -139,8 +139,9 @@ const SAY_NOTHING = `
   agentTasks.list agents.control attestations.list brand.apply comments.add courses.fromSlate designs.check designs.export
   exports.presentation huddle.link ideas.add ideas.cluster ideas.get ideas.reveal infographics.create infographics.hero infographics.plan
   infographics.relayout infographics.update invites.pendingEmail invites.protect learn.attempts learn.getKey learn.startAttempt library.mine
-  library.saveDraft pendingCards.list photoLinks.get photoLinks.start photoLinks.stop presentations.getSound presentations.setLift presentations.setSound rooms.asks rooms.open security.set slates.addPhoto
-  slates.copy slates.importDiagram slates.importMermaid slates.updateSettings solids.picture team.fromSlate team.togetherCard trail.get trash.restore
+  library.saveDraft links.get pendingCards.list photoLinks.get photoLinks.start photoLinks.stop presentations.getSound presentations.setLift
+  presentations.setSound rooms.asks rooms.open security.set slates.addPhoto slates.copy slates.importDiagram slates.importMermaid
+  slates.updateSettings solids.picture team.fromSlate team.togetherCard trail.get trash.restore
   versions.list votes.summarize walkthroughs.list`.trim().split(/\s+/)
 // an answer as text: a file as its text, and a PowerPoint or another zip as the text of what is in it
 const inside = (answer) => JSON.stringify(answer, function show(key, value) {
@@ -308,7 +309,7 @@ const WITH_IDS = {
   'agentTasks.create': { text: 'Read note answer', assignee: 'slatebox', nodeId: 'answer' }, 'agentTasks.update': { taskId: 'task1', action: 'note', text: 'hi' }, 'audit.recordDownload': { format: 'svg' },
   'classroom.post': { courseId: '1', kind: 'slate' }, 'comments.remove': { commentId: 'c1' }, 'comments.resolve': { noteId: 'answer' }, 'comments.start': { x: 0, y: 0, text: 'hi' }, 'ideas.clear': {}, 'ideas.start': {},
   'infographics.facts.update': { factId: 'f1', display: '4x', expectedRevision: 1 }, 'infographics.fonts': { fonts: [{ family: 'Inter', weight: 400, style: 'normal', characters: 'abc' }] }, 'invites.email': { email: 'new@x.example', role: 'read' },
-  'learn.answer': { attemptId: 'mine', rev: 1, placements: [{ cardId: 'chip', laneId: 'yes', index: 0 }] }, 'learn.setKey': { keys: {} }, 'learn.submit': { attemptId: 'mine' }, 'library.submit': { kind: 'slate' },
+  'learn.answer': { attemptId: 'mine', rev: 1, placements: [{ cardId: 'chip', laneId: 'yes', index: 0 }] }, 'learn.setKey': { keys: {} }, 'learn.submit': { attemptId: 'mine' }, 'links.share': {}, 'library.submit': { kind: 'slate' },
   'pictures.search': { q: 'lighthouse' }, 'presentations.notes.set': { notes: [{ step: 0, text: 'hi' }] }, 'presentations.soundPart': { id: 'rain', index: 0 }, 'projects.moveSlate': { projectId: null }, 'rooms.ask': { kind: 'pulse' }, 'rooms.removeAsk': { askId: 'ask1' }, 'security.draw': { what: 'threat-model' },
   'designs.start': { kind: 'flyer' }, 'photoLinks.place': { photoIds: ['photo-1'] }, 'photoLinks.remove': { photoIds: ['photo-1'] },
   'slates.addMedia': { url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }, 'slates.addPicture': { pictureId: 'picture-1' }, 'slates.attest': { note: 'Checked against the plan' }, 'slates.delete': {},
@@ -329,7 +330,7 @@ test('nor do those that need an id: a learner is refused, or answered without a 
   for (const id of NOT_ASKED) for (const userId of ['learner', 'other']) {
     await db.learnAttempts.insertOne({ _id: 'mine', slateId: 'quiz', boardId: 'main', learner: `user:${userId}`, n: 1, rev: 1, state: 'open', placements: id === 'learn.submit' ? all : [] })
     let answer
-    try { answer = (await registry.run(page(userId), id, { shareId: 'sharequiz', ...WITH_IDS[id] }, { inPage: true, ...(id === 'comments.start' && { idempotencyKey: `start-${userId}` }) })).body; answered.push(`${id} ${userId}`) } catch (error) {
+    try { answer = (await registry.run(page(userId), id, { shareId: 'sharequiz', ...WITH_IDS[id] }, { inPage: true, ...(['comments.start', 'links.share'].includes(id) && { idempotencyKey: `${id}-${userId}` }) })).body; answered.push(`${id} ${userId}`) } catch (error) {
       if (![403, 404, 422, 501].includes(error.status)) answered.push(`${id} ${userId}: ${error.status} ${error.message}`)
       answer = `${error.message} ${JSON.stringify(error.details ?? '')}`
     }

@@ -40,6 +40,9 @@ import { DEFAULT_PRESET_QUERY, currentLogo, defaultPreset } from '../../imports/
 import { createPendingCards } from '../pending-cards/core.mjs'
 import { presetLook } from '../../imports/ui/common/noteStyle.mjs'
 import AuthManager from '../../imports/api/common/AuthManager'
+import { withoutHidden } from '../slates-opened/hidden.mjs'
+import { hiddenIds } from '../slates-opened/meteor'
+import { openedRows } from '../slates-opened/store'
 import { slateListSelector, slateListSort } from './slate-list.mjs'
 import { slateKinds } from '../slate-kinds/meteor.js'
 import { problem } from './errors.mjs'
@@ -112,6 +115,7 @@ import { growthPrompts } from '../growth/meteor'
 import { voting } from '../voting/meteor'
 import { linkProtection, SlateLinkSecrets } from '../link-protection/meteor'
 import { trash } from '../trash/meteor'
+import { sharedLinkDeps } from '../shared-links/meteor'
 import { ideas } from '../ideas/meteor'
 import { checkCopies } from '../learn/check-copy-meteor.js'
 import { classCopyMark, markClassCopy } from '../classroom/outside-search-meteor.js'
@@ -300,8 +304,9 @@ export const deps = {
         ...(presentation.userId === user._id ? deck : asItPlays(withoutShownBefore(deck))),
         _id: Random.id(),
         slateShareId: shareId,
-        originalPresentationId: presentation._id,
-        originalSlateShareId: sourceShareId,
+        // a copy made from a shared link says nothing of the slate it came from (actions/links.mjs)
+        ...(presentation._id && { originalPresentationId: presentation._id }),
+        ...(sourceShareId && { originalSlateShareId: sourceShareId }),
         copiedOn: now,
         version: 1,
         userId: user._id,
@@ -385,7 +390,10 @@ export const deps = {
       }
       const selector = slateListSelector({ userId, orgId, scope, isAdmin, adminExclusion, grantedIds, projectIds, q })
       if (!selector) return []
-      const listed = shut.length ? { $and: [selector, { _id: { $nin: shut } }] } : selector
+      // the same slates as My slates (server/slates-opened): none left out unless a new-slate page just opened it
+      const own = scope === 'project' || scope === 'team' ? [] : withoutHidden(await hiddenIds(userId))
+      const also = [...(shut.length ? [{ _id: { $nin: shut } }] : []), ...own]
+      const listed = also.length ? { $and: [selector, ...also] } : selector
       // Kinds asked for: the slates that match, over the whole list (server/slate-kinds). Older slates are read for theirs
       // once, some in each round; an answer is never short of slates without saying so.
       let ids = null
@@ -483,6 +491,7 @@ deps.auditDownloads = {
     const access = await deps.resolveSlateForUser(shareId, principal.userId, { inPage })
     if (!access?.canRead) return false
     await audit.record({ action: 'export.download', target: { type: 'slate', id: shareId }, slateId: shareId, details: { format: format.toUpperCase(), reported: 'client' } }, { coalesce: true })
+    deps.countExport?.(principal, format)
     return true
   },
 }
@@ -522,6 +531,7 @@ deps.importPlace = createImportPlaces()
 deps.readComponents = createComponentReader({ program: () => Assets.getTextAsync('apart/components.cjs'), log: (error) => console.warn('[security.draw] reading', error.code, error.cause?.message || '') }) // eslint-disable-line no-console
 // slates.importMermaid, slates.importDiagram: a large diagram is laid out in a process of its own too
 deps.layOutDiagram = createDiagramReader({ program: () => Assets.getTextAsync('apart/diagrams.cjs'), log: (error) => console.warn('[diagrams] layout', error.code, error.cause?.message || '') }) // eslint-disable-line no-console
+deps.forgetOpened = (slate) => openedRows.forgetSlates(slate)
 deps.placeSlate = (user, projectId, options) => checkPlacement({ access: projectAccess }, user, projectId, options)
 // slates.attest, slates.attestations, attestations.* (server/attestations): signed-off versions
 deps.attestations = attestations
@@ -580,6 +590,8 @@ export const quota = createWindowQuota({ collection: RateWindows.rawCollection()
 deps.exportQuota = quota
 // solids.*: a slate worked out in 3D, in a thread of its own (server/common/solid-worker.mjs)
 deps.solids = solidRunner
+// links.*: one lasting link per slate anyone can open, and turning it off (server/shared-links)
+Object.assign(deps, sharedLinkDeps)
 // huddle.link: the slate's call link, never a new call (server/huddle/link.mjs); asked so many times per slate an hour
 deps.huddleLinks = meteorHuddleLinks({ quota, appOrigin })
 // invites.email: the invitation link by email, a person's click sends, an agent's waits (server/sharing)

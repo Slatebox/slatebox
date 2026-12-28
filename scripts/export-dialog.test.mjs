@@ -151,3 +151,18 @@ test('Options: one small toggle, closed by default; open, the PNG size, PDF page
   for (const [, id] of labels) assert.match(open, new RegExp(`role="group"[^>]*aria-labelledby="${id}"|aria-labelledby="${id}"[^>]*role="group"`))
   assert.match(open, /aria-pressed="true"[^>]*value="4"|value="4"[^>]*aria-pressed="true"/)
 })
+
+// ─── photos that take long ──────────────────────────────────────────────
+
+test('photos that take long: the dialog says how many are in and offers Cancel; the file is then not made, and it says so', async () => {
+  const { default: Cards } = await import('../web/app/imports/ui/components/slate/ExportCards.jsx')
+  const html = (props) => clean(renderToStaticMarkup(React.createElement(Cards, { busy: true, progress: 'Making the PNG…', ...props })))
+  assert.match(text(html()), /Making the PNG…/)
+  assert.doesNotMatch(html(), /data-export-cancel/)
+  const long = html({ photos: { got: 3, of: 12 } })
+  assert.match(text(long), /Making the PNG… Still fetching photos: 3 of 12\. Cancel/)
+  assert.match(/<button[^>]*data-export-cancel[^>]*>/.exec(long)[0], /^(?!.*disabled)/)
+  const panel = read('web/app/imports/ui/components/slate/SlateExport.jsx')
+  assert.match(panel, /onCancel=\{\(\) => canceling\.current\?\.abort\(\)\}/)
+  assert.equal(panel.match(/error\?\.canceled \? CANCELED/g).length, 3, 'the PNG, the PDF and the PowerPoint file')
+})

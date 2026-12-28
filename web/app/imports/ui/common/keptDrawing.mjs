@@ -1,7 +1,7 @@
 // What the page does as a drawing previewed in Ask Slatebox is kept (Canvas.jsx, beside a board and without one). The
 // server saved it, SlateOperationListener draws it here as one step its person can undo, and the view stays with it:
 // the page is never opened again for it.
-import { voiceIsLive } from '../voice/voiceReload'
+import { voiceOn } from '../voice/voiceReload'
 
 /**
  * `kept`: what .keep answered ({ revisions, nativeConversationRevision }). `keepView`: useConversationPreview's.
@@ -18,6 +18,6 @@ export default function keptDrawing(kept, { slate, stay = false, keepView, holdR
     holdRevision(kept.nativeConversationRevision)
   }
   const drawn = keepView()
-  if (!(drawn?.page || drawn?.small) || stay || window.innerWidth >= 600 || voiceIsLive()) return
+  if (!(drawn?.page || drawn?.small) || stay || window.innerWidth >= 600 || voiceOn()) return
   giveScreen()
 }

@@ -5,7 +5,7 @@ import { LEFT_OUT } from './left-out.mjs'
 import { RULES_BACK_ON } from './team-move-words.mjs'
 
 export const REPORT_TO = 'info@slatebox.com'
-const NEVER_COMES = new Set(['events', 'tokens'])
+const NEVER_COMES = new Set(['events', 'tokens', 'sharedLinks'])
 const EXPORT = 'left_out_by_export:'
 
 // [one, many, without a name]: these are listed one by one

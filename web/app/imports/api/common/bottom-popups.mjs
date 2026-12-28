@@ -11,6 +11,8 @@
  *             did not come, and the line says so, with Try again
  *   feedback  the Send feedback dialog (FeedbackDialog.jsx), while the person has it open: they asked for it, so every
  *             popup at the foot, the cookie notice too, waits behind it and comes back when it closes
+ *   release   the notice of a newer release over a presentation or a course (ReleaseNotice.jsx), which shows there only
+ *             when the page needs code it can no longer get: nothing else works properly until the page is loaded again
  *   inHand    somebody is in a crop (PhotoShapes.jsx), Swap (SwapPanel.jsx), Cut out (CutOutDialog.jsx) or a phone's sheet
  *             (stylebar/parts.jsx Sheet): one thing at a time, so everything below waits until they are done, and comes back
  *             as it was, with what was typed in it. It draws nothing here
@@ -39,7 +41,7 @@
  *   madeWith  the "Made with Slatebox · Make your own" mark (MadeWithSlatebox.jsx): the quietest, and the bar says the
  *             same thing
  */
-export const BOTTOM_POPUPS = Object.freeze(['stopped', 'feedback', 'inHand', 'photos', 'sizes', 'agentMove', 'proOffer', 'barInUse', 'saveCard', 'cookie', 'archBar', 'madeWith'])
+export const BOTTOM_POPUPS = Object.freeze(['stopped', 'feedback', 'release', 'inHand', 'photos', 'sizes', 'agentMove', 'proOffer', 'barInUse', 'saveCard', 'cookie', 'archBar', 'madeWith'])
 
 // The cookie notice has a strip of its own under the canvas and never lies over a bar in it. Taken away for the bar, it gave the
 // strip back: the canvas grew at each press on something, under the finger.

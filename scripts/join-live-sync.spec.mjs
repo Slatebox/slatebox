@@ -118,12 +118,11 @@ test('a note added the moment Join to edit lands still reaches the owner live (1
   expect(errors).toEqual([])
 })
 
-test('a teammate on a phone (Edit, then Join to edit) edits a smart board live both ways (390)', async ({ browser }) => {
+test('a teammate on a phone (one tap: Join to edit) edits a smart board live both ways (390)', async ({ browser }) => {
   const { owner, link } = await ownersSlate(browser, { board: true })
   const { visitor, errors } = await visitorOn(browser, link, phone)
   await visitor.waitForFunction(() => Boolean(window.slate.v2.nodes.one('card-example-2')), null, { timeout: 60000 })
-  // A phone opens a shared slate in view mode: Edit first (offered to a visitor who may join), then Join to edit.
-  await visitor.getByRole('button', { name: 'Edit this slate' }).click({ timeout: 30000 })
+  // A phone opens a shared slate in view mode: its one button says Join to edit, and joins.
   await expect(visitor.getByRole('button', { name: 'Join to edit' })).toBeVisible({ timeout: 30000 })
   await visitor.getByRole('button', { name: 'Join to edit' }).click()
   await visitor.waitForFunction(() => Boolean(window.Meteor.userId()), null, { timeout: 30000 })
@@ -152,7 +151,6 @@ test('a note added on a phone the moment Join to edit lands still reaches the ow
       return ask(reason)
     }
   }, TOKEN_LATENCY_MS)
-  await visitor.getByRole('button', { name: 'Edit this slate' }).click({ timeout: 30000 })
   await expect(visitor.getByRole('button', { name: 'Join to edit' })).toBeVisible({ timeout: 30000 })
   await visitor.getByRole('button', { name: 'Join to edit' }).click()
   const fromVisitor = await addNote(visitor)

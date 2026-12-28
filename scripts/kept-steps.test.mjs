@@ -317,6 +317,17 @@ test('published in a worn style before this was put right: its link, a file and 
   assert.deepEqual(said((await playedDeckOf(deps, 'shopShare', { userId: 'mate' }, await db.slates.findOne({}))).deck.steps), mine)
 })
 
+test('a link anyone can open plays the steps somebody changed, also of a presentation kept in a worn style before this was put right', async () => {
+  const { playerRow } = await import('../web/app/server/shared-links/versions.mjs')
+  for (const worn of [false, true]) {
+    const row = await ready({ worn }), mine = await changeByHand()
+    if (worn) await db.slatePresentations.updateOne({ _id: 'deck' }, { $set: { deck: row.deck } }) // (as it was stored then: the deck without the change)
+    const slate = await db.slates.findOne({}), { content } = await deps.sharedLinks.plan(me, slate, { forms: ['present', 'pptx'] }), presentation = playerRow(content)
+    assert.equal(content.slides.steps.length, mine.length, 'its PowerPoint file has a slide for each of them')
+    assert.deepEqual(said(presentation.deck.steps).map(([key, , ms]) => [key, ms]), mine.map(([key, , ms]) => [key, ms]), worn ? 'in a worn style' : 'with an art direction')
+  }
+})
+
 test('a step taken out whose notes no other step shows does not come back, and one the look has no step for has a frame', async () => {
   await ready(); let now = await opened()
   const few = now.viewpoints.filter((step) => step.nodeIds.length === 1 && ['goal', 'lease'].includes(String(step.nodeIds[0]))), out = now.viewpoints.filter((step) => !few.includes(step))

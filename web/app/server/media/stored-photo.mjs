@@ -2,29 +2,36 @@
 // (imports/api/common/stored-photo.mjs says why). The same bytes the picture's public address gives anyone, so nobody
 // signs in for it: a guest and a phone export too.
 //   - Only a picture this app stored (keyOf + isUpload), never a path from the request, never another site.
-//   - Its type is told from its bytes, never from its name: PNG, JPEG, GIF or WebP, what an upload may be. An SVG is
+//   - Its type is told from its first bytes, never from its name: PNG, JPEG, GIF or WebP, what an upload may be. An SVG is
 //     refused (uploads turn one into a PNG): it is a document, and could run on this app's own address.
-//   - One address can be a whole school: 30 people exporting a slate of 45 photos at once are 1,350 requests. They wait
-//     in line; what is limited is the memory the photos take here together (PHOTO_DESK.room), and one address never has
-//     all of it. Beyond that, so many a minute for one address and for everyone (take), a large picture counting for more.
-//     A line that is too long, or slow, answers 503 with Retry-After, and the page asks again.
-//   - Nobody holds a picture in memory by reading it slowly, and a store that never answers does not keep its place.
-//   - Every refusal of a file is the same 404, whether it is gone, too large, of another kind or not ours.
+//   - It is passed on as it is read, a part at a time, and never kept here whole.
+//   - One address can be a whole school: 30 people exporting a slate of 45 photos at once are 1,350 requests. They wait in
+//     line for a place (PHOTO_DESK). One address never has more than its share of the places, and a free one goes to the
+//     address that has the fewest, so who comes alone is next. Beyond that, so many a minute for one address and for
+//     everyone (take), a large picture counting for more.
+//   - Whoever stops reading, and a store that stops answering, gives the place back after some seconds.
+//   - A wait that is too long is answered 503 with Retry-After, and whether the line moves (LINE_HEADER): the page asks again.
+//   - Every refusal of a file is the same 404, whether it is gone, too large, of another kind or not ours. One that breaks
+//     off closes the connection: the page sees it is not whole.
 //   - A browser may keep a photo for an hour (its own person's browser only); this server and shared caches keep none, so
 //     a photo that was removed is gone from here at once.
 // Pure Node, no Meteor (stored-photo-route.js mounts it).
 import { createHash } from 'node:crypto'
+import { LINE_HEADER } from '../../imports/api/common/stored-photo.mjs'
 
 const MB = 1024 * 1024
 export const MAX_PHOTO = 25 * MB
-// room: bytes of photos in memory at once in one server process, and for one address (a photo takes MAX_PHOTO until its
-// size is known); how many may wait, in all and for one address, and how long; how long a read and a send may take
-export const PHOTO_DESK = Object.freeze({ room: 240 * MB, perAddress: 180 * MB, waiting: 4000, perAddressWaiting: 3000, waitMs: 25_000, readMs: 20_000, sendMs: 60_000 })
+// places: photos on their way at once in one server process, and for one address; how many may wait, in all and for one
+// address, and how long. How long the store may send nothing, a reader may take nothing, and one photo may take in all.
+// (The page waits longer for a first answer than waitMs + readMs: exportPictures.mjs PICTURE_LIMITS.oursQuietMs.)
+export const PHOTO_DESK = Object.freeze({ places: 160, perAddress: 20, waiting: 4000, perAddressWaiting: 3000, waitMs: 12_000, readMs: 10_000, stallMs: 10_000, sendMs: 180_000 })
 // A minute's requests, for one server process (address-limit.mjs). A class behind one school address exports a slate of 45
 // photos together, then again: 2,700, and as many as three times that when the photos are large.
 export const PHOTO_RATE = Object.freeze({ perAddress: 9000, everyone: 24_000, busy: 18_000 })
 /** What one of them counts: this much of a picture. */
 const SHARE = 4 * MB
+/** Handed to the reader at once: small, so that a slow one is seen to be reading. */
+const PART = 64 * 1024
 
 /** 'image/png' and so on when these bytes are a photo a browser can read, else null. */
 export function photoType(bytes) {
@@ -38,63 +45,90 @@ export function photoType(bytes) {
 }
 
 /**
- * Room for so many bytes: enter(who, size, gone) → { fits(bytes), leave() }, or null when the line is full, the wait too
- * long, or who asked has gone (gone: a promise). fits: it needs only this much, so others may come in.
+ * So many places: enter(who, gone) → { leave() }, or { moving } when the line is full, the wait too long, or who asked has
+ * gone (gone: a promise). moving: whether somebody of that address was let in within twice the time one may wait.
  */
-export function createDesk({ room, perAddress, waiting, perAddressWaiting = waiting, waitMs }) {
+export function createDesk({ places, perAddress, waiting, perAddressWaiting = waiting, waitMs, now = Date.now }) {
   const held = new Map()
-  const inLine = new Map()
-  const line = new Set()
+  const lines = new Map() // an address → those of it who wait, in the order they came
+  const last = new Map() // an address that waits → when somebody of it was last let in
   let all = 0
-  const count = (map, who, by) => { const n = (map.get(who) || 0) + by; if (n > 0) map.set(who, n); else map.delete(who) }
-  const open = (who, size) => all + size <= room && (held.get(who) || 0) + size <= perAddress
-  const out = (one) => { if (line.delete(one)) { clearTimeout(one.timer); count(inLine, one.who, -1) } }
-  const next = () => {
-    const full = new Set()
-    for (const one of line) {
-      if (all >= room) return
-      // first come, first served within an address
-      if (full.has(one.who)) continue
-      if (!open(one.who, one.size)) { full.add(one.who); continue }
-      out(one)
-      one.done(admit(one.who, one.size))
+  let inLine = 0
+  const admit = (who) => {
+    all += 1
+    held.set(who, (held.get(who) || 0) + 1)
+    last.set(who, now())
+    let here = true
+    return () => {
+      if (!here) return
+      here = false
+      all -= 1
+      const left = held.get(who) - 1
+      if (left) held.set(who, left)
+      else held.delete(who)
+      next()
+      forget(who)
     }
   }
-  const admit = (who, size) => {
-    let mine = size
-    all += size
-    count(held, who, size)
-    const fits = (bytes) => {
-      if (bytes >= mine) return
-      all -= mine - bytes
-      count(held, who, bytes - mine)
-      mine = bytes
-      next()
+  const forget = (who) => { if (!held.has(who) && !lines.has(who)) last.delete(who) }
+  const refused = (who) => ({ moving: now() - (last.get(who) ?? -Infinity) <= 2 * waitMs })
+  const out = (who, one) => {
+    const line = lines.get(who)
+    if (!line?.delete(one)) return false
+    clearTimeout(one.timer)
+    inLine -= 1
+    if (!line.size) lines.delete(who)
+    return true
+  }
+  const next = () => {
+    while (all < places && lines.size) {
+      let who = null
+      let fewest = perAddress
+      for (const address of lines.keys()) {
+        const has = held.get(address) || 0
+        if (has < fewest) { fewest = has; who = address }
+        if (!fewest) break
+      }
+      if (who === null) return
+      const [one] = lines.get(who)
+      out(who, one)
+      one.done({ leave: admit(who) })
     }
-    return { fits, leave: () => fits(0) }
   }
   return {
-    enter(who, size, gone) {
-      if (!inLine.get(who) && open(who, size)) return Promise.resolve(admit(who, size))
-      if (line.size >= waiting || (inLine.get(who) || 0) >= perAddressWaiting) return Promise.resolve(null)
+    enter(who, gone) {
+      if (!lines.has(who) && all < places && (held.get(who) || 0) < perAddress) return Promise.resolve({ leave: admit(who) })
+      if (inLine >= waiting || (lines.get(who)?.size || 0) >= perAddressWaiting) return Promise.resolve(refused(who))
       return new Promise((done) => {
-        const one = { who, size, done }
-        const give = () => { out(one); done(null) }
+        const one = { done }
+        const give = () => { if (out(who, one)) { done(refused(who)); forget(who) } }
         one.timer = setTimeout(give, waitMs)
-        line.add(one)
-        count(inLine, who, 1)
+        if (!lines.has(who)) lines.set(who, new Set())
+        lines.get(who).add(one)
+        inLine += 1
         gone?.then(give)
       })
     },
   }
 }
 
+/** A promise's answer, or an error when it takes longer than ms. */
+async function within(ms, promise) {
+  let timer
+  try {
+    return await Promise.race([promise, new Promise((_, no) => { timer = setTimeout(() => no(new Error('late')), ms) })])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /**
- * on: () => whether it is offered; keyOf(address) → a stored file's key or null; isUpload(key); read(key, max) → bytes,
- * null, or max + 1 bytes when larger; addressOf(req) → who asks; take(who) → { ok, retryAfter } (address-limit.mjs).
+ * on: () => whether it is offered; keyOf(address) → a stored file's key or null; isUpload(key); open(key, { signal }) →
+ * { size, tag, body } (body: its bytes, in parts; tag: changes when they do) or null; addressOf(req) → who asks;
+ * take(who) → { ok, retryAfter } (address-limit.mjs).
  * → an Express handler (GET, and HEAD through it).
  */
-export function createStoredPhoto({ on = () => true, keyOf, isUpload, read, addressOf = () => '', take = () => ({ ok: true }), limits = PHOTO_DESK }) {
+export function createStoredPhoto({ on = () => true, keyOf, isUpload, open, addressOf = () => '', take = () => ({ ok: true }), limits = PHOTO_DESK }) {
   const desk = createDesk(limits)
   return async function photo(req, res) {
     const refuse = (status, retryAfter) => {
@@ -110,42 +144,82 @@ export function createStoredPhoto({ on = () => true, keyOf, isUpload, read, addr
     const who = addressOf(req)
     const turn = take(who)
     if (!turn.ok) return refuse(429, turn.retryAfter)
-    const sent = new Promise((done) => { res.once('close', done) })
-    const place = await desk.enter(who, MAX_PHOTO, sent)
-    if (res.destroyed) return place?.leave()
-    if (!place) return refuse(503, 2)
-
-    // The place is given up once the read is over and the answer is sent, or given up on: the bytes are in memory until
-    // then. A read that never ends has no bytes to speak of.
-    const reading = Promise.resolve().then(() => read(key, MAX_PHOTO))
-    const never = setTimeout(place.leave, limits.readMs * 2)
-    reading.catch(() => {}).then(() => clearTimeout(never))
-    Promise.allSettled([reading, sent]).then(place.leave)
-    let late
-    let bytes
-    try {
-      bytes = await Promise.race([reading, new Promise((_, no) => { late = setTimeout(() => no(new Error('late')), limits.readMs) })])
-    } catch {
-      return refuse(502)
-    } finally {
-      clearTimeout(late)
+    let closed = false
+    const gone = new Promise((done) => { res.once('close', () => { closed = true; done() }) })
+    const { leave, moving } = await desk.enter(who, gone)
+    if (closed) return leave?.()
+    if (!leave) {
+      if (moving) res.setHeader(LINE_HEADER, 'moving')
+      return refuse(503, 2)
     }
-    if (!bytes) return refuse(404)
-    if (bytes.length > MAX_PHOTO) return refuse(404)
-    place.fits(bytes.length)
-    const type = photoType(bytes)
-    if (!type) return refuse(404)
-    for (let more = SHARE; more < bytes.length; more += SHARE) take(who)
 
-    const etag = `"${createHash('sha256').update(bytes).digest('base64url').slice(0, 27)}"`
-    res.setHeader('Cache-Control', 'private, max-age=3600')
-    res.setHeader('ETag', etag)
-    if (req.headers?.['if-none-match'] === etag) return res.status(304).end()
-    res.setHeader('Content-Type', type)
-    res.setHeader('Content-Length', String(bytes.length))
-    const slow = setTimeout(() => res.destroy(), limits.sendMs)
-    sent.then(() => clearTimeout(slow))
-    res.status(200)
-    return req.method === 'HEAD' ? res.end() : res.end(bytes)
+    const stop = new AbortController()
+    gone.then(() => stop.abort())
+    let parts = null
+    let file = null
+    let longest = null
+    try {
+      let head = Buffer.alloc(0)
+      try {
+        const opening = Promise.resolve().then(() => open(key, { signal: stop.signal }))
+        // (one that opens after it was given up on is closed again)
+        opening.then((late) => { if (stop.signal.aborted) end(late?.body) }, () => {})
+        file = await within(limits.readMs, opening)
+        if (!file) return refuse(404)
+        parts = file.body[Symbol.asyncIterator]()
+        if (!(file.size <= MAX_PHOTO)) return refuse(404)
+        while (head.length < 12) {
+          const { done, value } = await within(limits.readMs, parts.next())
+          if (done) break
+          head = head.length ? Buffer.concat([head, value]) : value
+        }
+      } catch {
+        return closed ? undefined : refuse(502)
+      }
+      const type = photoType(head)
+      if (!type) return refuse(404)
+      for (let more = SHARE; more < file.size; more += SHARE) take(who)
+
+      const etag = `"${createHash('sha256').update(`${key} ${file.size} ${file.tag ?? ''}`).digest('base64url').slice(0, 27)}"`
+      res.setHeader('Cache-Control', 'private, max-age=3600')
+      res.setHeader('ETag', etag)
+      if (req.headers?.['if-none-match'] === etag) return res.status(304).end()
+      res.setHeader('Content-Type', type)
+      res.setHeader('Content-Length', String(file.size))
+      res.status(200)
+      if (req.method === 'HEAD') return res.end()
+
+      longest = setTimeout(() => res.destroy(), limits.sendMs)
+      gone.then(() => clearTimeout(longest))
+      // (a part is asked of the store only when the one before it has been taken)
+      const send = (bytes) => within(limits.stallMs, Promise.race([gone, new Promise((done, no) => { res.write(bytes, (error) => (error ? no(error) : done())) })]))
+      let sent = 0
+      for (let part = head; part;) {
+        sent += part.length
+        if (sent > file.size) throw new Error('larger than it said')
+        for (let at = 0; at < part.length && !closed; at += PART) await send(part.subarray(at, at + PART))
+        if (closed) return undefined
+        const { done, value } = await within(limits.readMs, parts.next())
+        part = done ? null : value
+      }
+      if (sent !== file.size) throw new Error('not whole')
+      return res.end()
+    } catch {
+      // it has begun: closing the connection is the only way to say that this is not all of it
+      return res.destroy()
+    } finally {
+      stop.abort()
+      end(file?.body)
+      end(parts)
+      leave()
+    }
   }
+}
+
+/** Closes what a photo is read from, whether it is being read or not. */
+function end(body) {
+  try {
+    body?.destroy?.()
+    Promise.resolve(body?.return?.()).catch(() => {})
+  } catch { /* closed already */ }
 }

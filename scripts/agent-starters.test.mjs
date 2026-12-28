@@ -325,7 +325,9 @@ test('growth: "starter shown" and "starter used" are side steps beside the free 
     'joiner-card-shown', 'joiner-card-clicked', 'joiner-card-dismissed', 'joiner-kept', 'joiner-signup',
     // an agent-made slate's way to the team: offered once, the edit link copied or sent, a teammate joined
     // (agent-slate-share-loop, 2026-12-14, agent-slate-share-loop.test.mjs)
-    'agent-slate-share-offered', 'agent-slate-link-copied', 'agent-slate-teammate-joined'])
+    'agent-slate-share-offered', 'agent-slate-link-copied', 'agent-slate-teammate-joined',
+    // files made and links anyone can open: made, turned off, opened, a file fetched (shared-links-counting.test.mjs)
+    'export-made', 'link-made', 'link-off', 'link-open', 'link-file'])
   for (const step of STARTER_STEPS) {
     assert.ok(!AGENT_STEPS.includes(step) && !STEPS.includes(step), step)
     assert.doesNotMatch(STARTER_STEP_LABELS[step], /\bAI\b/)

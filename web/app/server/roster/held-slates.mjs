@@ -5,10 +5,13 @@
 // back exactly.
 //
 // A held slate: { userId: whoever has the class, heldOwnerId: the person who left, held: { classId, projectId (the class
-// project), connectionId, at, options (isPublic, isUnlisted, isPrivate as they were) } }. Held, it is private, and the
-// links and invitations its owner made stop (slateAccess rows without a person, theirs), and so does a published
-// presentation of it (it could show the students' names); names on it stay, as private ones. A held row of theirs in the trash (and its
-// kept slate) is held the same way. Presentations are opened through their slate's owner and roles, so they follow it.
+// project), connectionId, at, options (isPublic, isUnlisted, isPrivate as they were; sharedLink: it had a link that
+// stopped) } }. Held, it is private, and what opened it stops: the links and invitations its owner made (slateAccess rows
+// without a person, theirs), its shared link, whoever made that (shared-links/core.mjs endHeld), and a published
+// presentation of it. They could show the students' names. Names on it stay, as private ones. A held row of theirs in the
+// trash (and its kept slate) is held the same way. Presentations are opened through their slate's owner and roles, so they
+// follow it. What whoever had the class after them shared of it ends the same way once they leave the roster too, or their
+// account goes (closeHolders).
 //
 // - Who owns it: the class's teacher now; a class still with the person who left (it waits for a teacher, or ended with
 //   them) holds it with the roster's holder account (service.mjs holderAccount), nobody's. Never the person who left. Only
@@ -28,7 +31,7 @@
 //   (forgetOwner). It goes on with the class as before; it is never given back, and goes with the class at last.
 // Runs without Meteor.
 
-export function createHeldSlates({ slates, slateTrash = null, slateAccess = null, presentations = null, projects, events = null, users = null, comments = null, now = () => new Date() }) {
+export function createHeldSlates({ slates, slateTrash = null, slateAccess = null, presentations = null, projects, events = null, users = null, comments = null, endSharedLinks = null, now = () => new Date() }) {
   const PRIVATE = { 'options.isPublic': false, 'options.isUnlisted': false, 'options.isPrivate': true }
 
   /** The slates of ownerId in the class project go to `to`, held; then what links they made on them stop. */
@@ -50,8 +53,9 @@ export function createHeldSlates({ slates, slateTrash = null, slateAccess = null
   }
 
   /**
-   * Links and invitations the person who left made on their held slates stop, and a deck of them they published (again
-   * each run: a stop before is finished). held: their held rows in this class, { slates: [{ _id, shareId }], trash: [_id] }.
+   * Links and invitations the person who left made on their held slates stop, their shared links and a deck of them they
+   * published (again each run: a stop before is finished). held: their held rows in this class, { slates: [{ _id, shareId }],
+   * trash: [_id], since: Map(_id → when it was held) }.
    */
   async function closeLinks(ownerId, held) {
     const all = [...held.slates.map((one) => one._id), ...held.trash]
@@ -61,8 +65,52 @@ export function createHeldSlates({ slates, slateTrash = null, slateAccess = null
       // a name counts under the slate's visibility (methods/slate-role.mjs): private now, so are the names on it
       await slateAccess.updateMany({ slateId: { $in: all }, userId: { $ne: null }, type: { $ne: 'private' } }, { $set: { type: 'private' } })
     }
+    // (held.options.sharedLink: whoever has the class is told that a link of it stopped, service.mjs madePrivate)
+    const over = (await endSharedLinks?.(all.map((slateId) => ({ slateId, ownerId, at: held.since.get(slateId) ?? null })))) || []
+    if (over.length) await slates.updateMany({ _id: { $in: over }, heldOwnerId: ownerId }, { $set: { 'held.options.sharedLink': true } })
     const shareIds = held.slates.map((one) => one.shareId).filter(Boolean)
     if (presentations && shareIds.length) await presentations.updateMany({ slateShareId: { $in: shareIds }, userId: ownerId, isPublished: true }, { $set: { isPublished: false, heldUnpublished: true } })
+  }
+
+  /**
+   * Somebody had the class for a while and then left the roster too: what they shared of its held slates ends as the first
+   * owner's does. The slate is private again, their links and invitations stop, and so does a deck of it they published.
+   * (The first owner's own: closeLinks.) rows: held rows, { _id, shareId, userId, heldOwnerId, trash }. Asked of who shared
+   * it, not of who has it now, so one that went on to another teacher in between is found too, and a stop is finished later.
+   */
+  async function closeHolders(rows, left) {
+    if (!rows.length) return
+    const byId = new Map(rows.map((one) => [one._id, one]))
+    const ids = [...byId.keys()]
+    const gone = async (userId, slateId) => Boolean(userId) && userId !== byId.get(slateId)?.heldOwnerId && (await left(userId))
+    const grants = []
+    if (slateAccess) {
+      for (const one of await slateAccess.find({ slateId: { $in: ids }, userId: null }, { projection: { slateId: 1, owningUserId: 1 } }).toArray()) if (await gone(one.owningUserId, one.slateId)) grants.push(one)
+    }
+    const theirs = new Set(grants.map((one) => one.slateId))
+    for (const one of rows) if (await gone(one.userId, one._id)) theirs.add(one._id)
+    // private first, then the rows that opened it (what it was is kept: whoever has the class is told, service.mjs madePrivate)
+    for (const [stored, at] of [[slates, 'options'], [slateTrash, 'slate.options']]) {
+      if (!stored || !theirs.size) continue
+      const open = await stored.find({ _id: { $in: [...theirs] }, heldOwnerId: { $exists: true }, $or: [{ [`${at}.isPublic`]: true }, { [`${at}.isUnlisted`]: true }] }, { projection: { heldOwnerId: 1, options: 1, 'slate.options': 1 } }).toArray()
+      for (const one of open) {
+        const was = (stored === slates ? one.options : one.slate?.options) || {}
+        await stored.updateOne({ _id: one._id, heldOwnerId: one.heldOwnerId }, {
+          $set: { [`${at}.isPublic`]: false, [`${at}.isUnlisted`]: false, [`${at}.isPrivate`]: true, ...(was.isPublic === true && { 'held.options.isPublic': true }), ...(was.isUnlisted === true && { 'held.options.isUnlisted': true }) },
+          ...(stored === slates && { $inc: { sharingRevision: 1 } }),
+        })
+      }
+    }
+    if (slateAccess && theirs.size) await slateAccess.updateMany({ slateId: { $in: [...theirs] }, userId: { $ne: null }, type: { $ne: 'private' } }, { $set: { type: 'private' } })
+    if (grants.length) await slateAccess.deleteMany({ _id: { $in: grants.map((one) => one._id) } })
+    const over = (await endSharedLinks?.(ids.map((slateId) => ({ slateId, ownerId: null, at: null, left: (userId) => gone(userId, slateId) })))) || []
+    if (over.length) await slates.updateMany({ _id: { $in: over }, heldOwnerId: { $exists: true } }, { $set: { 'held.options.sharedLink': true } })
+    const shareIds = new Map(rows.filter((one) => one.shareId && !one.trash).map((one) => [one.shareId, one._id]))
+    if (presentations && shareIds.size) {
+      for (const deck of await presentations.find({ slateShareId: { $in: [...shareIds.keys()] }, isPublished: true }, { projection: { userId: 1, slateShareId: 1 } }).toArray()) {
+        if (await gone(deck.userId, shareIds.get(deck.slateShareId))) await presentations.updateOne({ _id: deck._id, isPublished: true }, { $set: { isPublished: false, heldUnpublished: true } })
+      }
+    }
   }
 
   /** The person is back with the class: each row of theirs still held and still in the class project is theirs again. */
@@ -101,7 +149,7 @@ export function createHeldSlates({ slates, slateTrash = null, slateAccess = null
     const classIds = rows.map((row) => row._id)
     const held = new Map()
     const kept = (classId) => { if (!held.has(classId)) held.set(classId, []); return held.get(classId) }
-    const shape = { heldOwnerId: 1, 'held.classId': 1, projectId: 1, userId: 1, shareId: 1 }
+    const shape = { heldOwnerId: 1, 'held.classId': 1, 'held.at': 1, projectId: 1, userId: 1, shareId: 1 }
     for (const one of await slates.find({ 'held.classId': { $in: classIds } }, { projection: shape }).toArray()) kept(one.held.classId).push({ ...one, trash: false })
     if (slateTrash) for (const one of await slateTrash.find({ 'held.classId': { $in: classIds } }, { projection: shape }).toArray()) kept(one.held.classId).push({ ...one, trash: true })
     return { trees, owned, held }
@@ -121,12 +169,15 @@ export function createHeldSlates({ slates, slateTrash = null, slateAccess = null
     // rows held for this class (as the survey found them, and any held just now)
     const inTree = new Set(tree)
     const rows = (seen.owned.get(row.projectId)?.size ? [
-      ...(await slates.find({ 'held.classId': row._id }, { projection: { heldOwnerId: 1, projectId: 1, userId: 1, shareId: 1 } }).toArray()).map((one) => ({ ...one, trash: false })),
-      ...(slateTrash ? (await slateTrash.find({ 'held.classId': row._id }, { projection: { heldOwnerId: 1, projectId: 1, userId: 1 } }).toArray()).map((one) => ({ ...one, trash: true })) : []),
+      ...(await slates.find({ 'held.classId': row._id }, { projection: { heldOwnerId: 1, 'held.at': 1, projectId: 1, userId: 1, shareId: 1 } }).toArray()).map((one) => ({ ...one, trash: false })),
+      ...(slateTrash ? (await slateTrash.find({ 'held.classId': row._id }, { projection: { heldOwnerId: 1, 'held.at': 1, projectId: 1, userId: 1 } }).toArray()).map((one) => ({ ...one, trash: true })) : []),
     ] : seen.held.get(row._id) || []).filter((one) => inTree.has(one.projectId))
+    // (before anything changes hands: it goes on, or back, without what they opened)
+    await closeHolders(rows, left)
     const byOwner = new Map()
     for (const one of rows.filter((held) => held.heldOwnerId)) {
-      if (!byOwner.has(one.heldOwnerId)) byOwner.set(one.heldOwnerId, { slates: [], trash: [] })
+      if (!byOwner.has(one.heldOwnerId)) byOwner.set(one.heldOwnerId, { slates: [], trash: [], since: new Map() })
+      byOwner.get(one.heldOwnerId).since.set(one._id, one.held?.at)
       if (one.trash) byOwner.get(one.heldOwnerId).trash.push(one._id)
       else byOwner.get(one.heldOwnerId).slates.push({ _id: one._id, shareId: one.shareId })
     }
@@ -149,15 +200,20 @@ export function createHeldSlates({ slates, slateTrash = null, slateAccess = null
   /**
    * An account is about to be deleted: the held slates it owns for a class are not its own, so they are not deleted with
    * it. They go to `placeholder(row)` (the roster's holder id) until the next sync gives them to whoever has the class.
+   * What it shared of them ends first.
    */
   // orgId: only those in that team (its owner deletes the team and keeps the account: organizations.js deleteTeamOnly)
   async function release(userId, placeholder, { orgId } = {}) {
     const out = new Map()
     const inTeam = typeof orgId === 'string' && orgId ? { orgId } : {}
-    for (const one of await slates.find({ userId, heldOwnerId: { $exists: true }, ...inTeam }, { projection: { _id: 1, held: 1 } }).toArray()) out.set(one._id, placeholder(one.held))
+    const shape = { projection: { _id: 1, held: 1, heldOwnerId: 1, shareId: 1, userId: 1 } }
+    const rows = await slates.find({ userId, heldOwnerId: { $exists: true }, ...inTeam }, shape).toArray()
+    const trashed = slateTrash ? await slateTrash.find({ userId, heldOwnerId: { $exists: true }, ...inTeam }, shape).toArray() : []
+    await closeHolders([...rows, ...trashed.map((one) => ({ ...one, trash: true }))], async (id) => id === userId)
+    for (const one of rows) out.set(one._id, placeholder(one.held))
     for (const [_id, to] of out) await slates.updateOne({ _id, userId }, { $set: { userId: to }, $inc: { sharingRevision: 1 } })
     if (slateTrash) {
-      for (const one of await slateTrash.find({ userId, heldOwnerId: { $exists: true }, ...inTeam }, { projection: { _id: 1, held: 1 } }).toArray()) {
+      for (const one of trashed) {
         const to = placeholder(one.held)
         await slateTrash.updateOne({ _id: one._id, userId }, { $set: { userId: to, 'slate.userId': to } })
       }
@@ -171,8 +227,9 @@ export function createHeldSlates({ slates, slateTrash = null, slateAccess = null
    */
   async function forgetOwner(ownerId) {
     if (typeof ownerId !== 'string' || !ownerId) return 0
-    const theirs = async (rows) => (rows ? rows.find({ heldOwnerId: ownerId }, { projection: { _id: 1, shareId: 1 } }).toArray() : [])
-    await closeLinks(ownerId, { slates: await theirs(slates), trash: (await theirs(slateTrash)).map((one) => one._id) })
+    const theirs = async (rows) => (rows ? rows.find({ heldOwnerId: ownerId }, { projection: { _id: 1, shareId: 1, 'held.at': 1 } }).toArray() : [])
+    const [live, trashed] = [await theirs(slates), await theirs(slateTrash)]
+    await closeLinks(ownerId, { slates: live, trash: trashed.map((one) => one._id), since: new Map([...live, ...trashed].map((one) => [one._id, one.held?.at])) })
     let cleared = 0
     // slates before and after the trash: one that goes in or comes out meanwhile (trash/core.mjs) is found on one side or the other
     for (const [rows, field] of [[slates, 'heldOwnerId'], [slateTrash, 'heldOwnerId'], [slateTrash, 'slate.heldOwnerId'], [slates, 'heldOwnerId']]) {

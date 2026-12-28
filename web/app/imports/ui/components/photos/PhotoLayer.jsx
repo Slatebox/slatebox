@@ -13,6 +13,7 @@ import CircularProgress from '@mui/material/CircularProgress'
 import CloseIcon from '@mui/icons-material/Close'
 import executeSlateOperations from '../../../api/client/executeSlateOperations'
 import { useBottomTurn } from '../../../api/client/bottom-popups.mjs'
+import { holdRelease } from '../../../api/client/release-hold.mjs'
 import { uploadPhotos } from '../../../api/client/uploadPhoto'
 import { designHere } from '../../../api/common/design/flag.mjs'
 import { altOf, altPackage } from '../../../api/common/photos/photo-note.mjs'
@@ -95,13 +96,15 @@ export default function PhotoLayer({ slate, body, phone = false, updateNode, onA
     if (typeof byId(landed[0])?.label === 'function' && !askedNotTo()) setAsking(logo ? { ids: landed.slice(0, 1), at: 0, alike: landed } : { ids: landed, at: 0 })
   }
   // One after another: a second drop waits for the first, so two groups never take the same place.
+  // A newer release waits from here until they are on the slate, not only until they are sent: the page is their only holder.
   const run = (files, options) => {
+    const letGo = holdRelease()
     line.current = line.current.then(() => add(files, options)).catch((error) => {
       // eslint-disable-next-line no-console
       console.error('Unable to add photos', error)
       setWork(null)
       setSaid({ words: ['The photos could not be added. Try again.'], bad: true })
-    })
+    }).finally(letGo)
     return line.current
   }
 

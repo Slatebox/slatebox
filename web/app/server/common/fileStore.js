@@ -9,9 +9,11 @@ import { Random } from 'meteor/random'
 import { dateFolder, uploadKey } from './upload-keys.mjs'
 import { accountFileKeyFor, bucketUploadsOf } from './upload-removal.mjs'
 import { cdnDistributionOf } from './cdn-invalidation.mjs'
-import { createCloudFrontInvalidation, deleteS3Object, listS3Keys, putS3Object, readS3Object, s3ObjectExists } from './s3Utils'
-import { EXPORT_KIND, baseType, storedDisposition } from './stored-file-headers.mjs'
+import { createCloudFrontInvalidation, deleteS3Object, listS3Keys, openS3Object, putS3Object, readS3Object, s3ObjectExists } from './s3Utils'
+import { EXPORT_KIND, baseType, storedDisposition, isSharedFileKey } from './stored-file-headers.mjs'
+import { cleanSvg } from './clean-svg.mjs'
 import { readExportSvg } from '../../imports/api/common/export-svg-sanitize.mjs'
+import { isStoredPhotoKey } from '../../imports/api/common/stored-photo.mjs'
 import { inTurns } from './turns.mjs'
 
 const inBucket = () => Boolean(Meteor.settings.aws?.imageBucket)
@@ -84,6 +86,15 @@ export async function storeExport({ body, key, contentType, onRead }) {
     return written
   }
   return writeFile({ body, key, contentType, kind: EXPORT_KIND })
+}
+
+// A file of a shared link (server/shared-links/files.mjs), under a random name nobody is told: it is sent by the link's own
+// address, which asks first whether the link is on, never by the store's. An SVG is what the export sanitizer wrote
+// (files.mjs keep); any other is written again here (clean-svg.mjs), so no caller can store one that was not.
+export async function storeSharedFile({ body, key, contentType }) {
+  if (!isSharedFileKey(key)) throw new Error('A shared link file needs its own key.')
+  const bytes = baseType(contentType) === 'image/svg+xml' ? await cleanSvg(body) : body
+  return writeFile({ body: bytes, key, contentType })
 }
 
 // A person's upload (the editor's image upload, a photo from the phone app): one name for both
@@ -186,4 +197,25 @@ export async function readStoredObject(key, maxBytes) {
   const chunks = []
   for await (const chunk of files.openDownloadStream(file._id)) chunks.push(chunk)
   return Buffer.concat(chunks)
+}
+
+// A stored picture to be read as it comes: { size, tag, body } (body: its bytes, in parts), or null when it is not there.
+// Its key may be one of the names of before December 2026 (stored-photo.mjs), which only a bucket holds.
+export async function openStoredPhoto(key, { signal } = {}) {
+  if (!isStoredPhotoKey(key)) return null
+  if (inBucket()) return openS3Object(key, { signal })
+  const [file] = await databaseFiles().find({ filename: key }).sort({ uploadDate: -1 }).limit(1).toArray()
+  if (!file) return null
+  return { size: Number(file.length), tag: String(file._id), body: databaseParts(file._id) }
+}
+
+// (a file's parts two at a time: read as one stream, the database hands over as many as fill 16 MB)
+async function* databaseParts(id) {
+  const { db } = MongoInternals.defaultRemoteCollectionDriver().mongo
+  const parts = db.collection('files.chunks').find({ files_id: id }).sort({ n: 1 }).batchSize(2)
+  try {
+    for await (const { data } of parts) yield Buffer.isBuffer(data) ? data : data.buffer.subarray(0, data.position)
+  } finally {
+    await parts.close()
+  }
 }

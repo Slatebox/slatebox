@@ -25,6 +25,7 @@ meteor.mock('imports/api/common/models', { SlateOperationRuns: { find: () => ({ 
 const kept = new Map()
 let online = true
 meteor.mock('imports/api/client/offlineDevice', {
+  setLeavingAsks() {},
   deviceSlates: { async keepPending({ key, slate }) { kept.set(key, JSON.parse(JSON.stringify(slate))); return true }, async refuse() { return [] }, async waits() { return [] }, async pending() { return null }, async entries() { return [] } },
   deviceUserId: () => 'ben', forgetOwnName() {}, getOpenPage: () => null, setOpenPage() {}, hasIndexedDB: () => true, signingOut: () => false,
 })

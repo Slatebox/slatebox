@@ -19,14 +19,13 @@ const endOfDay = (day) => new Date(`${day}T23:59:59`).toISOString()
 // the link stops working (invites.protect, server/link-protection). Only on an unlisted link.
 // draft: where the Share window finds what is typed here and not set yet ({ apply, discard }, null when nothing is), and
 // onDraft(true or false) tells it: leaving the window applies it or says so (share-choice.mjs).
-export default function LinkProtection({ shareId, grant, busy, draft, onDraft }) {
+export default function LinkProtection({ shareId, grant, busy, note: always = '', draft, onDraft }) {
   const guard = grant?.guard || null
   const [password, setPassword] = useState('')
   const [day, setDay] = useState(dateField(guard?.expiresAt))
   const [saving, setSaving] = useState(false)
   const [note, setNote] = useState('')
   useEffect(() => { setDay(dateField(guard?.expiresAt)) }, [guard?.expiresAt ? new Date(guard.expiresAt).getTime() : null])
-  const ended = Boolean(guard?.expiresAt && new Date(guard.expiresAt).getTime() <= Date.now())
   const today = dateField(new Date())
   // The furthest end date the server takes: two years from today (EXPIRY_MAX_MS, guard.mjs).
   const latest = dateField(new Date(Date.now() + 2 * 365 * 86400000))
@@ -67,8 +66,13 @@ export default function LinkProtection({ shareId, grant, busy, draft, onDraft })
   }
   useEffect(() => { onDraft?.(typed) }, [typed])
   useEffect(() => () => { if (draft) draft.current = null; onDraft?.(false) }, [])
-  return <Box data-link-protection="" sx={{ display: 'grid', gap: 1.25, width: '100%', mt: 1 }}>
-    <Typography variant="subtitle2" component="h3">Link safety</Typography>
+  // Folded: what is on is said in the row itself, and who can open the link stays in sight above it (link-who.mjs).
+  const on = [guard?.password && 'password on', guard?.expiresAt && 'end date set'].filter(Boolean).join(', ')
+  return <Box component="details" data-link-protection="" sx={{ width: '100%' }}>
+    <Box component="summary" sx={{ cursor: 'pointer', py: .75, borderRadius: 1, typography: 'body2', fontWeight: 600, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 } }}>
+      {on ? `Password and end date (${on})` : 'Add a password or an end date'}
+    </Box>
+    <Box sx={{ display: 'grid', gap: 1.25, pt: 1 }}>
     <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center' }}>
       <TextField size="small" type="password" label={guard?.password ? 'New password' : 'Password'} value={password}
         onChange={event => setPassword(event.target.value)} helperText="At least 6 characters"
@@ -85,12 +89,8 @@ export default function LinkProtection({ shareId, grant, busy, draft, onDraft })
       <Button variant="outlined" disabled={off || !day || day < today || day > latest} onClick={() => save({ expiresAt: endOfDay(day) }, `The link stops working after ${day}.`)}>Set end date</Button>
       {guard?.expiresAt && <Button disabled={off} onClick={() => save({ expiresAt: null }, 'End date removed.')}>Remove end date</Button>}
     </Box>
-    <Typography variant="body2" color="text.secondary">
-      {guard?.password ? 'People with the link enter the password first. ' : ''}
-      {ended ? 'This link has ended: it opens for nobody until you set a new date or remove it.'
-        : guard?.expiresAt ? `The link stops working after ${dateField(guard.expiresAt)}.` : ''}
-      {!guard ? 'Anyone with the link can open this slate.' : ' Teammates you named still open it.'}
-    </Typography>
+    {guard && always && <Typography variant="body2" color="text.secondary">{always}</Typography>}
     {note && <Typography role="status" variant="body2">{note}</Typography>}
+    </Box>
   </Box>
 }

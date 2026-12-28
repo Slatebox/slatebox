@@ -4,6 +4,7 @@
 // chooses which group gives which role, and who receives the slates of someone turned off.
 // What the card shows comes from scim-card-model.mjs.
 import React from 'react'
+import { useReleaseHold } from '../../../../api/client/release-hold.mjs'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -52,6 +53,7 @@ export default function ScimCard({ noun = 'team' }) {
   const [loadError, setLoadError] = React.useState(null)
   const [error, setError] = React.useState(null)
   const [made, setMade] = React.useState(null)
+  useReleaseHold(made) // (a token shown once)
   const [busy, setBusy] = React.useState(false)
   const access = useBusinessAccess()
 

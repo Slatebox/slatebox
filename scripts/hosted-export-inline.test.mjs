@@ -294,7 +294,10 @@ test('source: the hosted SVG link is stored only as the sanitized export; nothin
   for (const file of ['web/app/server/sbImages.js', 'web/app/server/actions/mount.js', 'web/app/server/media/meteor.js', 'web/app/server/methods/presentations.js', 'web/app/server/methods/stabilityai.js', 'web/app/server/team-export/meteor.js', 'enterprise/server/meteor.js']) {
     assert.doesNotMatch(read(file), /contentDisposition/, file)
   }
-  // The browser writes the pictures into the SVG first, so the hosted file shows them.
+  // Copy link in the Export window is the slate's link for anyone, which can be turned off; it makes no hosted file of its own.
   const dialog = read('web/app/imports/ui/components/slate/SlateExport.jsx')
-  assert.match(dialog, /const svg = await withPictures\(opts\.svg, engine\(\), \{ pictures \}\)\.catch\(\(\) => opts\.svg\)\n[\s\S]{0,200}CONSTANTS\.methods\.utils\.getCloudLink,\n\s+slate\.options\.id,\n\s+svg,/)
+  assert.doesNotMatch(dialog, /getCloudLink/)
+  assert.match(dialog, /onPngLink=\{\(\) => setLinkTo\('png'\)\}[\s\S]*onSvgLink=\{\(\) => setLinkTo\('svg'\)\}/)
+  // The browser writes the photos into the pictures it sends for that link, so they show them.
+  assert.match(read('web/app/imports/api/client/sharedLinks.js'), /withPictures\(await slateSvg\(engine\), engine, \{ pictures \}\)[\s\S]{0,200}methods\.sharedLinks\.setPictures/)
 })

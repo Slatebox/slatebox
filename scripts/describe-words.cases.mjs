@@ -41,6 +41,11 @@ export const LIVE = Object.freeze([
   // sharing
   ['invite a coworker', ['invites.email', 'slates.issueInvite']],
   ['share link', ['slates.issueInvite']],
+  ['give me a link anyone can open', ['links.share']],
+  ['a picture link I can paste in an email', ['links.share']],
+  ['a link to the presentation without an account', ['links.share']],
+  ['what have I shared', ['links.list']],
+  ['turn off the shared link', ['links.turnOff', 'slates.revokeInvite']],
   ['put a password on the link', ['invites.protect']],
   ['stop people using the old link', ['slates.revokeInvite', 'invites.protect']],
   ['leave a comment for Dana', ['comments.add']],

@@ -46,12 +46,15 @@ export function firstRunStarters(model, seeded) {
  * changes come as previews to Keep).
  */
 export const FIRST_RUN_GREETING = 'This board is yours. Want me to fit it to your team? Tell me about it, or try a starter.'
+/** The same line for someone the slate was shared with: the board is not theirs to be handed. */
+export const JOINED_GREETING = 'Want to change something on this board? Say it here, or try a starter.'
 
 // Where a launch-day welcome came from (first-slate-route.mjs LAUNCH_WELCOMES), by the key stored on the slate.
 const WELCOME_NAMES = { hn: 'Hacker News', producthunt: 'Product Hunt' }
 
-/** The first line on a first-run slate: with a launch-day welcome (options.firstRun.welcome), it says hello first. */
-export function firstRunGreeting(firstRun) {
+/** The first line on a first-run slate: with a launch-day welcome (options.firstRun.welcome), it says hello first. own: it is this person's slate. */
+export function firstRunGreeting(firstRun, { own = true } = {}) {
+  if (!own) return JOINED_GREETING
   const name = WELCOME_NAMES[firstRun?.welcome]
   // the launch-day page, "Where Slatebox fits" (welcome-ecosystem.mjs): its chips and these starters draw beside it
   if (name && firstRun?.key === 'welcome.ecosystem') return `Welcome, ${name}. This slate is live and yours, no sign-up needed. Click a chip on the page and the agent draws it beside the page, or pick a starter here and press Send.`

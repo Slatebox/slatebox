@@ -232,3 +232,24 @@ test('every component the drawings are part of compiles', () => {
   const files = ['NativeCanvasConversation.jsx', 'workshop/WorkshopConversation.jsx', ...readdirSync(`${dir}shapes`).filter((f) => f.endsWith('.jsx')).map((f) => `shapes/${f}`)]
   for (const file of files) assert.doesNotThrow(() => babel.parseSync(readFileSync(dir + file, 'utf8'), { babelrc: false, configFile: false, sourceType: 'module', parserOpts: { plugins: ['jsx'] } }), file)
 })
+
+// A conversation stays in the browser it was had in, so the server is told that there was one, never what was said: a new
+// slate somebody only talked on is in My slates, on their other devices too (server/slates-opened).
+test('Ask Slatebox on a plain slate: the first message of a visit tells the server the slate was worked on, without its words, and again when that was not heard', async (t) => {
+  const was = answers['canvasConversation.preview']
+  const told = []
+  answers['canvasConversation.preview'] = () => ({ reply: 'A launch plan.' })
+  answers['slates.workedOn'] = (...args) => { told.push(args); if (told.length === 1) throw new Error('gone'); return true }
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  t.after(async () => { answers['canvasConversation.preview'] = was; delete answers['slates.workedOn']; await act(async () => root.unmount()); host.remove() })
+  await act(async () => root.render(React.createElement(MemoryRouter, null, React.createElement(Panel, { ...props, shareId: 'talked1', board: { _id: 's2', shareId: 'talked1', nodes: [], options: {} } }))))
+  await act(async () => { await new Promise((resolve) => { setTimeout(resolve, 50) }) })
+  assert.deepEqual(told, [], 'opening the conversation is no work')
+  for (const [at, text] of ['what is a launch plan good for?', 'and who should read it?', 'and when?'].entries()) {
+    await act(async () => getDefaultStore().set(agentStarterRun, { nonce: `talk${at}`, shareId: 'talked1', text }))
+    await settle(() => host.textContent.includes(text) && host.textContent.split('A launch plan.').length === at + 3) // (each answer in its turn, and the last one read aloud)
+  }
+  assert.deepEqual(told, [['talked1'], ['talked1']])
+})

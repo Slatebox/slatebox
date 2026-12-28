@@ -11,6 +11,7 @@ import TextField from '@mui/material/TextField'
 import Typography from '@mui/material/Typography'
 import Close from '@mui/icons-material/Close'
 import { registrationDetails } from '../jotai/atoms'
+import { useReleaseHold } from '../../api/client/release-hold.mjs'
 import CONSTANTS from '../../api/common/constants'
 import { privacySignal, readRemembered } from '../../api/common/growth.mjs'
 import {
@@ -58,6 +59,7 @@ function ReferralSurvey() {
   const asked = useRef(false)
   // on a slate: once they have made something there, and no other card or dialog is up
   const turn = useQuestionTurn(pathname, !asked.current && user?.ask === 'due')
+  useReleaseHold(phase && phase !== 'thanks') // (it is asked once: a reload would lose it)
   const due = !asked.current && foundUsCardDue({
     member: user?.member, student: user?.student, ask: user?.ask, cloud: Meteor.settings.public?.growth?.on === true, privacy: privacySignal(), dialogOpen,
   }) && !foundUsHeldOn(pathname) && turn

@@ -4,9 +4,10 @@
 // has no network, "Can't reach Slatebox" only when nothing answers at all, and a server coming back shows
 // nothing for 5 s and then only a calm "Reconnecting…".
 import { strict as assert } from 'node:assert'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {
-  connectionNotice, probeReach, afterReconnect, disconnectCause, RETRY, retryDelay, WORDS,
+  connectionNotice, probeReach, afterReconnect, disconnectCause, liveNow, RETRY, retryDelay, WORDS,
   QUIET_MS, TRY_NOW_MS, OFFLINE_AFTER_MS,
 } from '../web/app/imports/api/common/connection-notice.mjs'
 
@@ -128,4 +129,16 @@ test('reconnect timing: a server back within 3.5 s is reached before the 5 s qui
     assert.ok(later.every(ms => ms <= 30000 * 1.25), 'never past 30 s (+25%)')
   }
   assert.ok(retryDelay(40, () => 1) <= 37500)
+})
+
+test('a slate is called live, or not, only where the server gave the page a live room', () => {
+  const room = (up, synced) => ({ isCollabConnected: () => up, synced })
+  assert.equal(liveNow(room(false), false), null, 'a server set up without live editing')
+  assert.equal(liveNow(null, true), null, 'nothing drawn yet')
+  assert.equal(liveNow(room(false), true), false)
+  assert.equal(liveNow(room(true, false), true), false)
+  assert.equal(liveNow(room(true, true), true), true)
+  const canvas = readFileSync(new URL('../web/app/imports/ui/pages/Canvas.jsx', import.meta.url), 'utf8')
+  assert.match(canvas, /setLiveCheck\(\(\) => liveNow\(slate\.current\?\.v2\?\.collab, liveRoom\.current === id\)\)/)
+  assert.match(canvas, /liveRoom\.current = collaboratorDetails\.wsParams\?\.token \? id : null/)
 })

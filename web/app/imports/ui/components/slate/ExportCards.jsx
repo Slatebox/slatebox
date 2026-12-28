@@ -2,7 +2,7 @@
 // screen and one above the other on a phone.
 //   Download: one row per kind of file, made here in the browser. Each row has its name, one plain line
 //     saying what it makes (with the options it will use) and one Download button. Anything more for
-//     that file (a hosted link, the presentation's PDF) is in the row's More menu, drawn only when it
+//     that file (a link to it, the presentation's PDF) is in the row's More menu, drawn only when it
 //     holds something. The few options (PNG size, PDF pages and paper) sit behind Options; the dialog
 //     remembers them (exportOptions.mjs).
 //   Send to: the agent place's list (saveTo: enterprise/client/places/SaveToList.jsx), one row per
@@ -11,7 +11,7 @@
 //     3D is not turned on.
 // Every button waits while a file is being made (busy), and a status line says how far it is.
 // Props only, no Meteor: a test renders it.
-import React, { useId, useRef, useState } from 'react'
+import React, { useEffect, useId, useRef, useState } from 'react'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import IconButton from '@mui/material/IconButton'
@@ -30,8 +30,10 @@ import ExportCard from './ExportCard.jsx'
 export const DECK_PDF_ITEM = Object.freeze({ primary: 'Presentation PDF', secondary: 'One page per slide of this slate\'s presentation' })
 /** What the PowerPoint row says (its Download waits) when the slate has no presentation. */
 export const NO_DECK = 'This slate has no presentation yet. Press Present to make one.'
-/** The hosted link in the PNG and SVG rows' More menus. */
-export const COPY_LINK_ITEM = Object.freeze({ primary: 'Copy link', secondary: 'A hosted copy anyone with the link can open' })
+/** The slate's link for anyone (LinkDialog), in the PNG and SVG rows' More menus. It shows the whole slate, whatever the row's options say. */
+export const COPY_LINK_ITEM = Object.freeze({ primary: 'Copy link', secondary: 'Anyone with the link can open the slate, until you turn it off' })
+// A Download button's own attribute, by the word a link asks for it with (?download=).
+const DOWNLOADS = Object.freeze({ png: 'data-export-png', svg: 'data-export-svg', pdf: 'data-export-pdf', pptx: 'data-export-deck-pptx' })
 /** The diagram row's menu: a file each tool opens, or Mermaid text. */
 export const DIAGRAM_ITEMS = Object.freeze([
   Object.freeze({ key: 'drawio', primary: 'draw.io file' }),
@@ -71,8 +73,9 @@ function Choice({ label, value, onChange, options, disabled = false }) {
   )
 }
 
-// A button that opens a menu: its items are { key, primary, secondary?, run, attrs? }.
-function MenuButton({ items, busy, label, menuLabel, attrs = {}, children, icon = false }) {
+// A button that opens a menu: its items are { key, primary, secondary?, run, attrs? }. A second line longer than a phone is
+// wide goes on below (a menu's own words never do).
+function MenuButton({ items, busy, label, menuLabel, attrs = {}, children, icon = false, main = false }) {
   const [open, setOpen] = useState(false)
   const anchor = useRef(null)
   const menuId = useId()
@@ -84,13 +87,13 @@ function MenuButton({ items, busy, label, menuLabel, attrs = {}, children, icon 
     <>
       {icon
         ? <IconButton size="small" aria-label={label} {...common}>{children}</IconButton>
-        : <Button variant="outlined" color="secondary" size="small" aria-label={label} endIcon={<ArrowDropDownIcon />} {...common}>{children}</Button>}
+        : <Button variant={main ? 'contained' : 'outlined'} color="secondary" size="small" disableElevation aria-label={label} endIcon={<ArrowDropDownIcon />} {...common}>{children}</Button>}
       <Menu id={menuId} anchorEl={anchor.current} open={open} onClose={() => setOpen(false)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}
         slotProps={{ list: { 'aria-label': menuLabel } }}>
         {items.map((item) => (
           <MenuItem key={item.key} disabled={busy} {...item.attrs} onClick={() => { setOpen(false); item.run() }}>
-            <ListItemText primary={item.primary} secondary={item.secondary} />
+            <ListItemText primary={item.primary} secondary={item.secondary} slotProps={{ secondary: { sx: { whiteSpace: 'normal' } } }} />
           </MenuItem>
         ))}
       </Menu>
@@ -118,17 +121,23 @@ function Row({ id, name, about, more = [], busy, children }) {
 }
 
 export default function ExportCards({
-  busy = false, cloudLinks = false, slides = null, progress = '',
+  busy = false, cloudLinks = false, slides = null, progress = '', photos = null, onCancel,
   pngScale = 2, onPngScale, layout = 'fit', onLayout, paper = 'letter', onPaper,
   onPng, onPngLink, onSvg, onSvgLink, onPdf, onDeckPdf, onPptx, onDiagram, onMermaid,
-  saveTo = null, solids = null, optionsOpen = false,
+  saveTo = null, solids = null, optionsOpen = false, chosen = null,
 }) {
   const [options, setOptions] = useState(optionsOpen)
   const optionsId = useId()
   const hasDeck = slides > 0
   const about = rowAbout({ pngScale, layout, paper, slides })
   const link = (kind, run) => (cloudLinks ? [{ key: 'link', ...COPY_LINK_ITEM, run, attrs: { 'data-export-cloud-link': kind } }] : [])
-  const download = (name, attrs, onClick, main = false) => (
+  // chosen: the file a link asked for (?download=): its Download stands out in place of the PNG's, and has the focus
+  const first = DOWNLOADS[chosen] || DOWNLOADS.png
+  const panel = useRef(null)
+  useEffect(() => {
+    if (chosen) panel.current?.querySelector(`[data-export-row="${chosen}"] button`)?.focus()
+  }, [chosen, busy, hasDeck])
+  const download = (name, attrs, onClick, main = first in attrs) => (
     <Button variant={main ? 'contained' : 'outlined'} color="secondary" size="small" disableElevation disabled={busy}
       aria-label={`Download ${name}`} onClick={onClick} {...attrs} sx={{ minWidth: 112 }}>
       Download
@@ -141,12 +150,12 @@ export default function ExportCards({
   }))
 
   return (
-    <Box aria-busy={busy} data-export-panel="">
+    <Box ref={panel} aria-busy={busy} data-export-panel="" data-export-chosen={chosen || undefined}>
       <Box data-export-cards="" sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(auto-fit, minmax(320px, 1fr))' }, gap: 2, alignItems: 'start' }}>
         <ExportCard title="Download" description="Made here in your browser. Free, with nothing added." data-export-card="download">
           <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
             <Row id="png" name="PNG" about={about.png} busy={busy} more={link('png', onPngLink)}>
-              {download('PNG', { 'data-export-png': '' }, onPng, true)}
+              {download('PNG', { 'data-export-png': '' }, onPng)}
             </Row>
             <Row id="svg" name="SVG" about={about.svg} busy={busy} more={link('svg', onSvgLink)}>
               {download('SVG', { 'data-export-svg': '' }, onSvg)}
@@ -182,7 +191,10 @@ export default function ExportCards({
         {saveTo}
       </Box>
       {solids && <Box sx={{ mt: 2 }}>{solids}</Box>}
-      <Typography variant="body2" role="status" aria-live="polite" data-export-progress="" sx={{ mt: progress ? 2 : 0 }}>{progress}</Typography>
+      <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, minHeight: progress ? 32 : 0, mt: progress ? 2 : 0 }}>
+        <Typography variant="body2" role="status" aria-live="polite" data-export-progress="">{photos ? `${progress} Still fetching photos: ${photos.got} of ${photos.of}.` : progress}</Typography>
+        {photos && <Button size="small" onClick={onCancel} data-export-cancel="">Cancel</Button>}
+      </Box>
     </Box>
   )
 }

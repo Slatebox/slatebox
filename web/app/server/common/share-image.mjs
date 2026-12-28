@@ -11,8 +11,8 @@ import { waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 /** Whether a slate is public: anyone may find and open it. */
 export const publicSlate = slate => Boolean(slate?.options?.isPublic && !slate.options.isPrivate && !slate.options.isUnlisted)
 
-/** What the picture is judged by, beside its options: which notes the slate's boards keep back now, and which it left out (previewHid). */
-export const SHARE_IMAGE_FIELDS = Object.freeze({ 'creative.model': 1, boards: 1, previewHid: 1, projectId: 1 })
+/** What the picture is judged by, beside its options: which notes the slate's boards keep back now, which it left out (previewHid), and which quizzes stood there then (pictureQuizzes). */
+export const SHARE_IMAGE_FIELDS = Object.freeze({ 'creative.model': 1, boards: 1, previewHid: 1, pictureQuizzes: 1, projectId: 1 })
 
 /**
  * The board picture a public slate's share card shows, or null (the card then shows the logo): also while a board keeps a

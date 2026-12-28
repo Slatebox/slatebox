@@ -9,8 +9,10 @@ import { ServiceConfiguration } from 'meteor/service-configuration'
 import app from './expressApp'
 import { withoutTrailingSlashes } from '../imports/api/common/trailing-slashes.mjs'
 import { presentationMeta } from './common/presentationMeta.mjs'
-import { SHARE_IMAGE_FIELDS, slateShareImage, slateShareText } from './common/share-image.mjs'
+import { SHARE_IMAGE_FIELDS, slateShareText } from './common/share-image.mjs'
+import { pictureLook } from './common/picture-look-meteor.js'
 import { checkCopies } from './learn/check-copy-meteor.js'
+import { fetcherOf } from './library/demand.mjs'
 import { DOC_TITLE as COURSES_DOC_TITLE } from '../imports/ui/components/learn/catalog/catalogCopy.mjs'
 import { coursesAppHead, infographicsIndexHead, libraryItemHead, libraryItemTitle, libraryPlayHead, librarySlugOf, withPageTitle } from './library/item-meta.mjs'
 import { publicSources } from '../imports/api/common/infographics/public-sources.mjs'
@@ -42,6 +44,7 @@ import { quickFirst } from '../imports/api/common/learn/course-quick.mjs'
 import { withShownAuthor } from './common/outside-names-meteor'
 import { deckSlateFields, oembed } from './oembed/meteor'
 import { slateOpenStores } from './methods/slates'
+import { presentHead } from './shared-links/meteor'
 import { deckGivenOut, publishedDeckOf } from './methods/presentations'
 import { LibraryItems, LibraryVersions } from '../imports/api/common/models'
 import setup from './email/setup'
@@ -467,6 +470,15 @@ onPageLoad(async (sink) => {
     return
   }
 
+  // The presentation of a shared link (/s/<id>/present): its name and small picture where the link is pasted.
+  const shown = await presentHead(pathname).catch(() => null)
+  if (shown) {
+    appendDefaults(sink)
+    sink.appendToHead(shown.head)
+    if (sink.request) pageTitles.set(sink.request, shown.title)
+    return
+  }
+
   // Extract path type and ID using regex
   const match = urlPath.match(/\/(canvas|present)\/([^/?]+)/)
 
@@ -490,7 +502,9 @@ onPageLoad(async (sink) => {
             { fields: { 'options.id': 1, 'options.name': 1, 'options.description': 1, 'options.isPublic': 1, 'options.isPrivate': 1, 'options.isUnlisted': 1, 'options.staticImage': 1, ...SHARE_IMAGE_FIELDS } }
           ).catch(() => null)
         : null
-    const boardImage = shared && slateShareImage(await checkCopies.start(shared), storedFileBase())
+    // (a chat app's look waits a moment for a picture that is drawn anew, a person's page never; until it is there, the page is not kept long)
+    const { url: boardImage = null, soon = false } = shared ? await pictureLook(shared, { wait: Boolean(fetcherOf(sink.request?.headers?.['user-agent'])) }) : {}
+    if (soon) sink.setHeader?.('Cache-Control', 'private, max-age=60')
     const sharedText = shared && slateShareText(shared)
 
     const imageUrl =

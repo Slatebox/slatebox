@@ -59,7 +59,8 @@ import { TOO_MUCH, plainDeckDrawingInTurns, plainSetInTurns } from '../common/pl
 import { deckWornStyle, playsWornStyle } from '../../imports/ui/components/presentations/presentationBake.mjs'
 import { quotingArt, waitingNotes } from '../../imports/api/common/waiting-notes.mjs'
 import { drawnWithout } from '../../imports/ui/components/presentations/untold.mjs'
-import { holdsGraded, rowUnanswered } from '../common/unanswered.mjs'
+import { quizzesOn } from '../common/past-quizzes.mjs'
+import { deckOfPast, holdsGraded, rowUnanswered } from '../common/unanswered.mjs'
 import {
   HIDING_FIELDS, SAID_FIELDS, canShowAgain, conversationWithout, deckChange, deckForReader, deckMarker, decksWithoutHidden, forgetHeldOf, forgetHiddenOf, heldWords, layoutKept, layoutWithout, linesBack, linesBlanked, linesLeftOut, lookBeforeStyle, losesLines, revertedSteps, rewriteLines,
   saidIn, stepsLose, stillShows, storedDeck, undrawnOf,
@@ -84,6 +85,7 @@ import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { sameCopy } from './same-copy.mjs'
 import { ownPhotosShown } from '../../imports/api/common/published-photos.mjs'
 import { waitsForPhoto } from '../../imports/api/common/design/empty-place.mjs'
+import { openedRows } from '../slates-opened/store'
 
 // The largest slate copy a published deck keeps for its live player (characters of JSON).
 const MAX_SLATE_JSON = 5_000_000
@@ -414,7 +416,7 @@ export async function deckGivenOut(row, { mayEdit = async () => false } = {}) {
   if (!row) return row
   const { nodes: _nodes, ...light } = HIDING_FIELDS
   const boards = await checkCopies.start(await Slates.findOneAsync({ shareId: row.slateShareId }, { fields: light }))
-  if (boards && !waitingNotes(boards).size && !holdsGraded(boards)) return row
+  if (boards && !waitingNotes(boards).size && !holdsGraded(boards) && !deckOfPast(row, boards)) return row
   const slate = boards && await checkCopies.start(await Slates.findOneAsync({ shareId: row.slateShareId }, { fields: { ...HIDING_FIELDS, options: 1 } }))
   if (!slate) return null // (deleted since)
   if (!await checkCopies.onCourse(slate) && await mayEdit()) return row
@@ -438,7 +440,35 @@ async function mayChangePublished(userId, row) {
   if (!slate) return row.userId === userId
   if (await canEditSlate(userId, slate)) return true
   if (row.userId !== userId || !await slateInArchive(slate)) return false
-  return slate.userId === userId || Boolean(await slateProjectRoleOf(slate, await Meteor.userAsync(), { publicView: false }))
+  return slate.userId === userId || Boolean(await slateProjectRoleOf(slate, await Meteor.users.findOneAsync(userId), { publicView: false }))
+}
+
+/** The published player's bar for a slate: its team's colors and square logo, as this viewer may see them. */
+export async function playerChrome(slateDetails) {
+  const none = { presentationMenuBgColorKey: null, presentationControlsColorKey: null, logoUrl: null }
+  if (!slateDetails?.userId) return none
+  const author = await Meteor.users.findOneAsync(slateDetails.userId, { fields: { orgId: 1 } })
+  const orgId = author?.orgId
+  // The team's one slate style for the bar colors, and the square logo in use: the newest one
+  // not removed (brandSettings.mjs, the same pick as the brand kit page).
+  const orgSettings = orgId ? await OrganizationSettings.find({
+    orgId,
+    $or: [
+      { ...DEFAULT_PRESET_QUERY },
+      { type: 'logo', 'value.logoType': 'squareLogo' },
+    ],
+  }).fetchAsync() : []
+  // the team's one slate style (the default preset), whatever made the slate
+  const bar = barColors(defaultPreset(orgSettings)?.value)
+  return {
+    presentationMenuBgColorKey: bar.presentationMenuBgColorKey,
+    presentationControlsColorKey: bar.presentationControlsColorKey,
+    logoUrl: await playerLogo(currentLogo(orgSettings, 'squareLogo')?.value?.url, {
+      base: storedFileBase(),
+      orgId,
+      viewer: async () => (Meteor.userId() ? Meteor.users.findOneAsync(Meteor.userId(), { fields: { orgId: 1, teams: 1 } }) : null),
+    }),
+  }
 }
 
 method[CONSTANTS.methods.presentations.forPlayer] = async ({
@@ -465,28 +495,7 @@ method[CONSTANTS.methods.presentations.forPlayer] = async ({
       }
     )
 
-    if (slateDetails?.userId) {
-      const author = await Meteor.users.findOneAsync(slateDetails.userId, { fields: { orgId: 1 } })
-      const orgId = author?.orgId
-      // The team's one slate style for the bar colors, and the square logo in use: the newest one
-      // not removed (brandSettings.mjs, the same pick as the brand kit page).
-      const orgSettings = orgId ? await OrganizationSettings.find({
-        orgId,
-        $or: [
-          { ...DEFAULT_PRESET_QUERY },
-          { type: 'logo', 'value.logoType': 'squareLogo' },
-        ],
-      }).fetchAsync() : []
-      // the team's one slate style (the default preset), whatever made the slate
-      const bar = barColors(defaultPreset(orgSettings)?.value)
-      presentationMenuBgColorKey = bar.presentationMenuBgColorKey
-      presentationControlsColorKey = bar.presentationControlsColorKey
-      logoUrl = await playerLogo(currentLogo(orgSettings, 'squareLogo')?.value?.url, {
-        base: storedFileBase(),
-        orgId,
-        viewer: async () => (Meteor.userId() ? Meteor.users.findOneAsync(Meteor.userId(), { fields: { orgId: 1, teams: 1 } }) : null),
-      })
-    }
+    ;({ presentationMenuBgColorKey, presentationControlsColorKey, logoUrl } = await playerChrome(slateDetails))
 
     let presentation = await deckGivenOut(await publishedDeckOf(slateDetails), { mayEdit: async () => Boolean(Meteor.userId()) && canEditSlate(Meteor.userId(), slateDetails, { inPage: true }) })
 
@@ -620,20 +629,37 @@ async function withdrawReplaced(slateShareId, mayEdit) {
   }
 }
 
+const takeDownDenied = () => new Meteor.Error('slate-denied', 'Only someone who can edit this slate can take its presentation down.')
+/** A published deck this person may take down: { name, shareId }; refused for anyone else, and null when it is not published. */
+export async function publishedToTakeDown(userId, presentationId) {
+  const deck = await SlatePresentations.findOneAsync({ _id: presentationId, isPublished: true }, { fields: { slateShareId: 1, userId: 1, name: 1 } })
+  if (!deck) return null
+  if (!await mayChangePublished(userId, deck)) throw takeDownDenied()
+  return { name: deck.name || 'Presentation', shareId: deck.slateShareId ?? null }
+}
+
+/**
+ * Take a published deck down, for the person's own button and for links.turnOff (server/actions/links.mjs): whoever may
+ * edit the slate it presents. → the share id of that slate, or null when it was not published.
+ */
+export async function takeDownPublished(userId, presentationId) {
+  const deck = await publishedToTakeDown(userId, presentationId)
+  // an older one still to be taken down goes first, or the link would play it again
+  const slateOf = deck?.shareId && await findSlate({ shareId: deck.shareId })
+  if (slateOf) {
+    const edits = await canEditSlate(userId, slateOf) // in a read-only archive nobody does: other people's stay
+    await withdrawReplaced(deck.shareId, (other) => !edits || canEditSlate(other, slateOf))
+  }
+  await withdrawVersion({ _id: presentationId, isPublished: true })
+  if (deck?.shareId) await audit.record({ action: 'presentation.unpublished', target: { type: 'slate', id: deck.shareId }, slateId: deck.shareId })
+  return deck?.shareId ?? null
+}
+
 method[CONSTANTS.methods.presentations.unpublish] = async ({ presentationId }) => {
   const user = await Meteor.userAsync()
   if (!user) return null
   if (typeof presentationId !== 'string') throw publicationChanged()
-  const deckOf = await SlatePresentations.findOneAsync({ _id: presentationId, isPublished: true }, { fields: { slateShareId: 1, userId: 1 } })
-  if (deckOf && !await mayChangePublished(user._id, deckOf)) throw new Meteor.Error('slate-denied', 'Only someone who can edit this slate can take its presentation down.')
-  // an older one still to be taken down goes first, or the link would play it again
-  const slateOf = deckOf && await findSlate({ shareId: deckOf.slateShareId })
-  if (slateOf) {
-    const edits = await canEditSlate(user._id, slateOf) // in a read-only archive nobody does: other people's stay
-    await withdrawReplaced(deckOf.slateShareId, (userId) => !edits || canEditSlate(userId, slateOf))
-  }
-  await withdrawVersion({ _id: presentationId, isPublished: true })
-  if (deckOf?.slateShareId) await audit.record({ action: 'presentation.unpublished', target: { type: 'slate', id: deckOf.slateShareId }, slateId: deckOf.slateShareId })
+  await takeDownPublished(user._id, presentationId)
   return true
 }
 
@@ -818,6 +844,7 @@ async function publishOnce(user, {
         [SAVE_MARK]: Random.id(),
         isPublished: true,
         publishedFor: slateShareId,
+        quizzes: quizzesOn(slateOf),
         ...(dress ? { boardStyle: dress } : {}),
         snapshotGeneration,
         svg: drawing,
@@ -1302,6 +1329,7 @@ async function analyzePresentation(args, user, stored, layout, counted, { brief 
       const notesBefore = forget && before.speakerNotes?.length ? forget({ speakerNotes: before.speakerNotes }).speakerNotes : before.speakerNotes
       speakerNotes = notesCarried(before.viewpoints, notesBefore, viewpoints, speakerNotes)
     }
+    await openedRows.forgetSlates(slate) // (a blank slate with a presentation shows in My slates: server/slates-opened)
     presentationId = await SlatePresentations.insertAsync({
       slateShareId: slate.shareId,
       timestamp: Date.now(),

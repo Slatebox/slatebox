@@ -89,6 +89,7 @@ const GROUPS = {
     ['a course request', SERVER + 'learn/public-builder.mjs', (m, text) => m.forPerson(text), 'a'],
     ['a public copy', SERVER + 'library/refine-ai.mjs', (m, text) => m.personalDataChecks({ title: text }), 'a'],
     ['a message about a board', SHARED + 'board-pick.mjs', (m, text) => { m.forTheSlate(text); m.boardInMessage([{ boardId: 'a', model: { title: 'Retro', lanes: [] } }], text) }, 'add '],
+    ['notes for the slate', SHARED + 'board-pick.mjs', (m, text) => m.pickBoard(['a', 'b'].map((boardId) => ({ boardId, model: { title: boardId, lanes: [{ label: 'Doing' }] } })), text), 'add notes under '],
     ['a request for notes', SHARED + 'note-requests.mjs', (m, text) => { m.noteRequest(text); m.noteRequestProblem(text) }, 'add a note '],
   ],
   'addresses and headers': [

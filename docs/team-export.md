@@ -16,6 +16,7 @@ No file holds these. They stay on the server the team came from, so keep it unti
 - Classes, class lists and assignments.
 - Sign-offs, votes, recorded walkthroughs and slates in the trash.
 - Chat on slates, call transcripts and the activity log.
+- Links that anyone can open without an account: make them again where the team goes.
 - Icon packs and single sign-on setup.
 - Courses, recipes and integrations you published in the library.
 - Pictures used only in older versions of a slate. Those versions still point at the old server.

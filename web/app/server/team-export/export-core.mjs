@@ -256,6 +256,13 @@ export function createTeamExporter({ db, readFile, cloudUrl, limits = LIMITS, no
       for await (const grant of db.slateAccess.find({ slateId: { $in: batch }, endedAt: null, ...(only && { userId: null }) }))
         yield* small('links', { _id: grant._id, slateId: grant.slateId, type: grant.type, userId: grant.userId ?? null, role: grant.slateAccessPermissionId }, skipped)
     if (only) return // the team, its settings, connections and library are there already
+    // a link anyone can open is this server's own address and copy (server/shared-links): it stays here, and the move says
+    // how many there were. Named by its slate: the link's own id opens it.
+    for (const batch of chunks(ids))
+      for (const link of (await db.sharedLinks?.find({ slateId: { $in: batch }, on: true }, { projection: { slateId: 1 } }).toArray()) || []) {
+        skipped.push({ s: 'sharedLinks', id: link.slateId, reason: 'stays_here' })
+        yield { t: 'skip', s: 'sharedLinks', id: link.slateId, reason: 'stays_here' }
+      }
     for await (const setting of db.orgSettings.find({ orgId })) yield* small('settings', setting, skipped)
 
     // AI: the team's connections without their keys, and which one each feature uses.

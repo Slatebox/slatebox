@@ -7,6 +7,7 @@ import { API_TOKEN_SCOPES } from '../api-token-core.mjs'
 import { toActionError } from '../actions/errors.mjs'
 import { withAuditContext } from '../audit/recorder.mjs'
 import { registry } from '../actions/mount'
+import { sharedLinks } from '../shared-links/meteor'
 import { createChatActionRunner } from './run.mjs'
 
 async function currentInvite(shareId, userId) {
@@ -18,7 +19,15 @@ async function currentInvite(shareId, userId) {
   return grant ? { inviteId: grant.inviteId } : null
 }
 
-const run = createChatActionRunner({ registry, allowed: CARD_ACTIONS, scopes: API_TOKEN_SCOPES, currentInvite, newKey: () => 'chat-' + Random.id(20) })
+// the owner's: whoever may withdraw the invitation may turn this one off too
+async function sharedLinkOn(shareId, userId) {
+  if (typeof shareId !== 'string') return null
+  const slate = await Slates.rawCollection().findOne({ shareId, userId }, { projection: { _id: 1 } })
+  const link = slate && await sharedLinks.linkOf(slate._id)
+  return link && (await sharedLinks.open(link._id)).state === 'on' ? link._id : null
+}
+
+const run = createChatActionRunner({ registry, allowed: CARD_ACTIONS, scopes: API_TOKEN_SCOPES, currentInvite, sharedLinkOn, newKey: () => 'chat-' + Random.id(20) })
 
 Meteor.methods({
   async 'chatActions.run'(actionId, input, options = {}) {

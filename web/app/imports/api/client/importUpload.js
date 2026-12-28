@@ -1,5 +1,6 @@
 // The file a person chose in Import a diagram (ImportDiagramDialog.jsx, chat-cards/FileImportCard.jsx), made ready here and
 // sent as itself to POST /sbupload/import (server/diagram-import/road.mjs). Loaded when a file is chosen, never with the page.
+import { holdRelease } from './release-hold.mjs'
 import uploadHeaders from './uploadHeaders'
 import { readyPhoto } from './uploadPhoto.js'
 import { IMPORT_MAX_BYTES, IMPORT_PHOTO_BYTES, fileTooLarge, pictureTooLong, pngHoldsDrawio } from '../common/diagram-formats.mjs'
@@ -83,7 +84,11 @@ export const howFar = (sent, size) => (sent < size
  * (a server of the release before, during an update; a proxy in front of a server of one's own that takes less). onProgress hears howFar(...) as it goes out. signal: stops it (the server then lets go of it, and asks the agent
  * nothing it has not asked yet). to, asked: another road of the same shape and the header `input` goes in (chatFiles.js).
  */
-export async function sendImport(file, input, { call = null, to = '/sbupload/import', asked = 'X-Slatebox-Import', headers = uploadHeaders, signal = null, onProgress = () => {}, fetcher = post } = {}) {
+export async function sendImport(...file) {
+  const done = holdRelease() // (until its answer: reading a long one takes minutes)
+  try { return await send(...file) } finally { done() }
+}
+async function send(file, input, { call = null, to = '/sbupload/import', asked = 'X-Slatebox-Import', headers = uploadHeaders, signal = null, onProgress = () => {}, fetcher = post } = {}) {
   let answer
   const stopped = () => { if (signal?.aborted) throw refusal({ error: 'canceled', reason: 'Canceled.' }) }
   stopped()

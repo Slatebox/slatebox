@@ -117,6 +117,7 @@ export async function deliverExport(principal, deps, slate, made, format, cameBy
   // The person's own download is noted the same way (audit.recordDownload), once an hour each.
   if (principal?.userId)
     audit.record({ action: 'export.download', target: { type: 'slate', id: slate.shareId, name: slate.options?.name }, slateId: slate.shareId, ...(slate.orgId && { orgId: slate.orgId }), details: { format } }, { coalesce: true })
+  deps.countExport?.(principal, format)
   return {
     shareId: slate.shareId,
     name: `${slate.options?.name ?? ''}`,

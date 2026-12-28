@@ -47,12 +47,12 @@ test('only what this server sells and this person can take: Pro on is "Run it no
 test('every chat surface shows the meter’s refusal with its ways on inside the message, each with its retry', () => {
   const workshop = read('imports/ui/components/workshop/WorkshopConversation.jsx')
   // (with Use your own key beside Pro and a balance where own keys are on: ownKey)
-  assert.match(workshop, /<PayNotice refusal=\{payRefusal\} from="draft" retry=\{\(\) => submit\(payRefusal\.message\)\} inline ownKey \/>/)
+  assert.match(workshop, /<PayNotice refusal=\{payRefusal\} from="draft" retry=\{\(\) => submit\(payRefusal\.message, null, \{ quiet: payRefusal\.quiet \}\)\} inline ownKey \/>/)
   // In the refusing message itself (the turn's bubble), not a chip under the starters; a guest's turn carries Save your work there instead.
   assert.match(workshop, /\{last && turn\.pay && payRefusal && !busy\s*\n[^\n]*\n\s*\? isGuestRefusal\(payRefusal\) \? <GuestSaveTurn reason=\{payRefusal\.reason\} agentLimit=\{isAgentLimitRefusal\(payRefusal\)\} \/>\n\s*: <PayNotice/)
   assert.doesNotMatch(workshop, /extra=\{[\s\S]{0,200}<PayNotice/)
   const native = read('imports/ui/components/NativeCanvasConversation.jsx')
-  assert.match(native, /<ChatTurn who="slatebox" as="div">\{isGuestRefusal\(refusal\) \? <GuestSaveTurn reason=\{refusal\.reason\} agentLimit=\{isAgentLimitRefusal\(refusal\)\} \/>\n\s*: <PayNotice refusal=\{refusal\} from="draft" retry=\{\(\) => ask\(refusal\.message,\{shown:refusal\.shown\}\)\} inline ownKey \/>\}<\/ChatTurn>/)
+  assert.match(native, /<ChatTurn who="slatebox" as="div">\{isGuestRefusal\(refusal\) \? <GuestSaveTurn reason=\{refusal\.reason\} agentLimit=\{isAgentLimitRefusal\(refusal\)\} \/>\n\s*: <PayNotice refusal=\{refusal\} from="draft" retry=\{\(\) => ask\(refusal\.message,\{shown:refusal\.shown,quiet:refusal\.quiet\}\)\} inline ownKey \/>\}<\/ChatTurn>/)
   const review = read('imports/ui/components/library/review/ReviewPanel.jsx')
   assert.match(review, /<PayNotice refusal=\{turn\.refusal\} from="draft" retry=\{onAgain\} inline \/>/)
   assert.match(review, /onAgain=\{\(\) => ask\(turn\.ask\)\}/)

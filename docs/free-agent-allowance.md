@@ -87,6 +87,8 @@ Each is kept with one conditional database update, so requests at the same momen
     recovers."
   - a network address used up: "Free agent requests from this network are used up for today. They come
     back tomorrow."
+  - one request that needs more than a whole day's free use (an infographic is priced whole before it starts):
+    "This takes more than the free agent use of one day."
   - a person's spend backstop reached: "Today's free agent use has reached its daily limit. It comes back
     tomorrow."
   - a request of theirs still running holds what is left: "Your last agent request is still running. Try

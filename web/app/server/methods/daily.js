@@ -11,6 +11,7 @@ import { canReadComments, findSlate } from '../common/slate-access'
 import { keepSlateReadable } from '../link-protection/live-recheck-meteor'
 import { aiSettings } from './ai/ai-settings'
 import { shownName } from '../../imports/api/common/person-name.mjs'
+import { openedRows } from '../slates-opened/store'
 
 // One Daily room per call. The person who starts a call pays for it from their included calls (Pro credits),
 // their own Daily key or their balance; people who join pay nothing. Rooms expire unless the
@@ -66,6 +67,7 @@ async function openCall({ grant, user, mode, now }) {
   const call = { ...startCall({ callId, shareId: grant.shareId, starterId: user._id, decision, now }), starterName: displayName(user), notice: decision.notice ?? null }
   const ownKey = decision.route === 'byok' ? (await credentialsFor(decision.keyOwner, 'daily')).apiKey : null
   try {
+    await openedRows.forgetSlates(grant) // (a blank slate with a call shows in My slates: server/slates-opened)
     await HuddleCalls.rawCollection().insertOne(call)
   } catch (error) {
     if (error?.code === 11000) throw new Meteor.Error('huddle-busy', 'You already have a call open. End it before you start another.')

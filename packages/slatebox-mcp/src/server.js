@@ -13,7 +13,7 @@ import {
 import { defaultGenerated } from "./generated.js";
 import { describe } from "./describe.js";
 import { summaryLine, withoutViewTokens } from "./exec/result.js";
-import { DEFAULT_TYPED_TOOLS, clientGuide, forPerson, forPersonLines, invitedIn, madeAccess, offeredShareIds, savedSomething, slateLinksIn, matchSlateResource, promptMessages, resourceExecArgs, typedExecArgs, typedToolResult, typedToolsMode } from "./typed-tools.js";
+import { DEFAULT_TYPED_TOOLS, clientGuide, forPerson, forPersonLines, invitedIn, linksForPerson, madeAccess, offeredShareIds, savedSomething, slateLinksIn, matchSlateResource, promptMessages, resourceExecArgs, typedExecArgs, typedToolResult, typedToolsMode } from "./typed-tools.js";
 import { appMeta, listedApps, toolUiMeta, viewerHtml } from "./apps.js";
 
 const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
@@ -106,7 +106,8 @@ export function learnShare(session, result) {
 // an invite counts as the offer made.
 export function offerOnce(session, result, { origin = null } = {}) {
   if (!session) return true;
-  if (!savedSomething(result)) return true;
+  // (a run about a slate's links hands over the links' own sentence: no offer rides on it, and none is used up)
+  if (!savedSomething(result) || linksForPerson(result, { origin })) return true;
   const ids = offeredShareIds(slateLinksIn(result.result, { origin }));
   if (!ids.length) return true;
   session.offered ??= new Set();

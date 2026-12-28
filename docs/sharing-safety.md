@@ -12,7 +12,7 @@ through `slatebox exec`). An agent can do what its person can, and nothing more.
 
 ## Link password and end date
 
-Open **Share**, choose **Unlisted**, and make the link. Under **Link safety**:
+Open **Share**, choose **Unlisted**, and make the link. Open **Add a password or an end date** under it:
 
 - **Set password** (6 to 128 characters). **Remove password** takes it off. A new password signs out
   everyone who entered the old one. Setting the same password again changes nothing.
@@ -21,6 +21,9 @@ Open **Share**, choose **Unlisted**, and make the link. Under **Link safety**:
 
 When a link ends, or its sharing changes so someone may no longer open the slate, a canvas they already have
 open stops too: its live updates end with the link, and its comments, chat and transcripts stop arriving.
+
+A slate can also have a link that opens without an account and shows the slate as it was shared
+([shared-links.md](shared-links.md)). It is another link: the password and end date here are not asked there.
 
 Only an unlisted link has these. Making the slate public removes them; making it private removes the link. Either way the stored password
 hash is deleted.

@@ -245,6 +245,18 @@ for (const [name, board] of Object.entries(KINDS)) test(`${name}: a presentation
   assert.equal(away.svg, row.svg); assert.notEqual(away.viewpoints[0].height, row.viewpoints[0].height + 90)
 })
 
+test('what a presentation keeps beside its steps goes out with them, but for a field about the quiz itself', () => {
+  for (const board of [ranking(0).untouched, ranking(3).untouched, LINE_OF_FIVE]) {
+    const { slate, row } = byPresent(board), word = `1. ${board.cards[0].label}`, look = { direction: { idea: 'Calm and clear' }, quality: { items: ['Every step fits its screen'] } }
+    const plain = { ...row, ...look }
+    assert.equal(deckForReader(plain, slate), plain)
+    for (const [key, value] of Object.entries({ direction: { idea: word }, quality: { items: [word] }, viewpointsManuallyChanged: { updated: [{ narrative: word }], deleted: [] } })) {
+      const { [key]: _about, ...rest } = plain
+      assert.deepEqual(deckForReader({ ...plain, [key]: value }, slate), rest, key)
+    }
+  }
+})
+
 test('once a card was moved the presentation is made anew, the same whichever card it was', () => {
   const solve = (order, open) => order.reduce((board, id) => move(board, id, 'ranked'), open), moved = (open) => [['sow', 'reap'], ['sell', 'mill'], ['bake', 'sow', 'sell']].map((order) => solve(order.map((label) => open.cards.find((card) => card.label.toLowerCase() === label).id), open))
   const lines = [{ k0: 1910 }, { k4: 1905, k2: 1999 }].map((at) => applyResponse(LINE_OF_FIVE, { t: 'values', at }))
@@ -260,4 +272,27 @@ test('once a card was moved the presentation is made anew, the same whichever ca
   // a note beside the quiz that had other words then, about it
   const { slate, row } = byPresent(ranking(3).untouched), told = { ...row, svg: row.svg.replace('The mill', 'Sow comes first') }
   assert.equal(deckForReader(told, slate).svg, undefined)
+})
+
+// (the slate once its quiz is taken off it, with a note that was beside it)
+const without = (slate) => ({ ...slate, creative: null, nodes: [{ options: { id: 'n1', text: 'Notes from the mill', xPos: 0, yPos: 0, width: 200, height: 80 } }, { options: { id: 'n2', text: 'Bring flour', xPos: 300, yPos: 0, width: 200, height: 80 } }] })
+test('a presentation made while a quiz stood on the slate plays the slate as it is now once the quiz is gone, whatever lay on it', () => {
+  for (const [name, open] of Object.entries(KINDS)) {
+    const first = open.cards.find((card) => card.laneId !== 'ranked'), boards = [open, ...(open.kind === 'axis' ? [applyResponse(open, { t: 'values', at: { [first.id]: open.axis.min ?? 0 } })] : [move(open, first.id, open.lanes.find(({ id }) => id !== first.laneId).id)])]
+    const shown = boards.map((board) => { const { slate, row } = byPresent(board, true, 'The harbor'); return { slate, row, given: [undefined, ['main']].map((quizzes) => deckForReader({ ...row, ...(quizzes && { quizzes }) }, without(slate))) } })
+    for (const { row, given } of shown) for (const one of given) {
+      assert.deepEqual([one.svg, one.imageUrl, one.quizzes], [undefined, undefined, undefined], name)
+      assert.ok(one.viewpoints.length && one.viewpoints.every(({ nodeIds }) => nodeIds.every((id) => /^n\d$/.test(id))), name)
+      assert.deepEqual(one, shown[0].given[0], name)
+      for (const { label } of open.cards) assert.ok(!JSON.stringify(one).includes(label), `${name}: ${label}`)
+      assert.ok(row.svg)
+    }
+  }
+})
+test('a presentation of a board without a right answer stays as it was published when the board is taken off; so does one published after the quiz was gone', () => {
+  const { slate, row } = byPresent(ranking(3).untouched, true)
+  const team = { ...row, quizzes: [] }
+  assert.equal(deckForReader(team, without(slate)), team)
+  const plain = { ...row, viewpoints: [{ layout: 'group', nodeIds: ['n1'], narrative: 'Hello' }], svg: '<svg><g data-node-id="n1"></g></svg>', presentationData: undefined }
+  assert.equal(deckForReader(plain, without(slate)), plain, 'one that never had a board')
 })

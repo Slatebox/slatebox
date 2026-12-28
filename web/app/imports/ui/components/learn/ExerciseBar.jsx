@@ -16,6 +16,7 @@ import DialogContent from '@mui/material/DialogContent'
 import DialogActions from '@mui/material/DialogActions'
 import InputBase from '@mui/material/InputBase'
 import learnApi from '../../../api/client/learn'
+import { useReleaseHold } from '../../../api/client/release-hold.mjs'
 import { builderErrorWords, exerciseControls, exerciseStatus } from '../projects/courseBuilderModel.mjs'
 
 const POLL_MS = 4000
@@ -57,6 +58,8 @@ export default function ExerciseBar({ projectId, stepId, shareId, linkKey = null
     return () => { ++change.current; clearInterval(timer) }
   }, [read])
   React.useEffect(() => { if (session?.credited) onCredited?.() }, [session?.credited])
+  // whoever runs it or takes part is not taken out of it by an update
+  useReleaseHold(session && session.state !== 'closed' && (session.facilitator || session.joined))
   if (session === undefined) return null
 
   const show = exerciseControls(session, { canRun })

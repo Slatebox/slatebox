@@ -7,6 +7,7 @@
 // Its indexes (the TTL on deletedAt, the share id) are declared in server/indexes/sweeps.mjs.
 import { Mongo, MongoInternals } from 'meteor/mongo'
 import { Slates } from '../../imports/api/common/models'
+import { openedRows } from '../slates-opened/store'
 import { createDeletedSlates } from './core.mjs'
 import { removeSuggestionsOfSlateIds } from '../agents/suggestions-removal'
 
@@ -14,7 +15,8 @@ import { removeSuggestionsOfSlateIds } from '../agents/suggestions-removal'
 export const DeletedSlates = new Mongo.Collection('deletedSlates')
 
 const raw = (name) => MongoInternals.defaultRemoteCollectionDriver().mongo.db.collection(name)
-export const deletedSlates = createDeletedSlates({ deleted: DeletedSlates.rawCollection(), parts: raw, users: raw('users') })
+// (what is remembered of a slate a new-slate page made goes with it: server/slates-opened)
+export const deletedSlates = createDeletedSlates({ deleted: DeletedSlates.rawCollection(), parts: raw, users: raw('users'), onRecorded: (rows) => openedRows.forgetSlates(rows) })
 
 /**
  * A slate that was deleted, as far as whom it was open to: { projectId, userId } in the trash, { projectId } deleted for good,

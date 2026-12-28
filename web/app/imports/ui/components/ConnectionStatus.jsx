@@ -1,9 +1,10 @@
-import React, { useEffect, useSyncExternalStore } from 'react'
+import React, { useEffect, useState, useSyncExternalStore } from 'react'
 import Snackbar from '@mui/material/Snackbar'
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
 import Box from '@mui/material/Box'
 import { WORDS } from '../../api/common/connection-notice.mjs'
+import { useReleaseOnTop } from '../../api/client/release-on-top.mjs'
 import {
   connectionSnapshot, reconnectNow, retryFailed, startConnectionWatch, subscribeConnection,
 } from '../../api/client/connectionWatch'
@@ -27,7 +28,12 @@ const calm = {
 }
 
 export default function ConnectionStatus() {
-  const { kind, tryNow, after } = useConnectionNotice()
+  const { kind, tryNow, after, notLive } = useConnectionNotice()
+  // a newer release waits: its line has this place, and says that the page is not live too
+  const release = useReleaseOnTop()
+  // read once, it is a small mark for as long as it is true; the next time starts with the whole line
+  const [read, setRead] = useState(false)
+  useEffect(() => { if (!notLive) setRead(false) }, [notLive])
 
   if (kind === 'offline' || kind === 'unreachable') {
     return (
@@ -63,6 +69,17 @@ export default function ConnectionStatus() {
     return (
       <Snackbar anchorOrigin={top} open>
         <Box data-connection-status={after} role="status" sx={calm}>{WORDS[after]}</Box>
+      </Snackbar>
+    )
+  }
+  if (notLive && !release) {
+    return (
+      <Snackbar anchorOrigin={top} open sx={{ top: { xs: 68, sm: 76 } }}>
+        <Box data-connection-status="not-live" role="status" sx={calm}>
+          {read
+            ? <Button size="small" color="inherit" aria-label={`${WORDS.notLiveShort}. ${WORDS.notLive}`} onClick={() => setRead(false)} sx={{ minWidth: 0, py: 0 }}>{WORDS.notLiveShort}</Button>
+            : <>{WORDS.notLive}<Button size="small" onClick={() => setRead(true)} sx={{ ml: 1, minWidth: 0, py: 0 }}>OK</Button></>}
+        </Box>
       </Snackbar>
     )
   }

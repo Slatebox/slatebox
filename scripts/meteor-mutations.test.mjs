@@ -187,7 +187,7 @@ const MUTATIONS = [
   ['account-private-rows', 'server/account-data/private-rows.mjs', "const cleared = [\n      await forget(collection('slates'), 'formerOwnerId'),", "const cleared = ["],
   ['account-private-rows', 'server/account-data/private-rows.mjs', "await forget(collection('projects'), 'formerOwnerId'),", ""],
   ['account-private-rows', 'server/account-data/private-rows.mjs', "await forget(collection('slatePresentations'), 'sourceOwnerId'),", ""],
-  ['account-private-rows', 'server/roster/held-slates.mjs', "await closeLinks(ownerId, { slates: await theirs(slates), trash: (await theirs(slateTrash)).map((one) => one._id) })", ""],
+  ['account-private-rows', 'server/roster/held-slates.mjs', "await closeLinks(ownerId, { slates: live, trash: trashed.map((one) => one._id), since: new Map([...live, ...trashed].map((one) => [one._id, one.held?.at])) })", ""],
   ['account-private-rows', 'server/account-data/private-rows.mjs', "(await collection('slateAccess').updateMany({ owningUserId: userId }, { $set: { owningUserId: null } })).modifiedCount,", ""],
 ]
 

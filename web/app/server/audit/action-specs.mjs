@@ -83,6 +83,9 @@ export const ACTION_AUDIT = Object.freeze({
   'slates.issueInvite': own('sharing.inviteIssued', { details: (input) => ({ role: input.role }) }),
   'slates.revokeInvite': own('sharing.inviteRevoked'),
   'invites.protect': own('sharing.linkProtected'),
+  'links.share': own('sharing.linkShared', { details: (input, output) => ({ scope: (output?.link?.forms || []).join(' ') }) }),
+  'links.turnOff': own('sharing.linkTurnedOff'),
+  'links.copy': { inside: SAVE_CORE },
   // Comments (never their text)
   'comments.add': own('comment.added'),
   'comments.start': own('comment.added'),

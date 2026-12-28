@@ -99,7 +99,9 @@ function mayGo() {
   return goes;
 }
 
-// Meteor asks everyone before it loads the page again. Where that has to wait, the page stays as it is until it has been
+// Meteor asks everyone before it loads the page again. While the person would lose something by it, the page's own gate says
+// no and asks again itself (sbMayReload, imports/api/client/release-reload.js: it comes after the page); 2 is the person's
+// own press on Reload, which nothing holds. Where it has to wait for the ten minutes, the page stays as it is until it has been
 // open for ten minutes. "sb:reload": words typed on /new are kept (new-shell.mjs, startWait.js). In development
 // every change of the code loads the page again.
 Meteor.startup(function () {
@@ -108,8 +110,10 @@ Meteor.startup(function () {
   Package.reload.Reload._onMigrate(function (retry, options) {
     // (a sign-in that leaves for another site asks the same: that is no reload)
     if (options && options.immediateMigration) return [true];
+    var may = global.sbMayReload ? global.sbMayReload(retry) : 1;
+    if (! may) return [false];
     var left = born + ONCE_MS - Date.now();
-    if (! mayGo() && left > 0) {
+    if (! mayGo() && may !== 2 && left > 0) {
       setTimeout(retry, left);
       return [false];
     }

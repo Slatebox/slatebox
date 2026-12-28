@@ -614,7 +614,10 @@ export default function Main() {
             {/* A self-hosted install: its administrator may move the team to Slatebox Cloud */}
             {signedIn && <MoveToCloudButton />}
             {signedIn && <MessagesMenu />}
-            {guest && <Button variant="outlined" color="inherit" startIcon={<SaveIcon />} onClick={saveYourWork}>Save your work</Button>}
+            {/* one line at every width: on a phone, Save */}
+            {guest && <Button variant="outlined" color="inherit" startIcon={<SaveIcon />} onClick={saveYourWork} aria-label="Save your work" sx={{ whiteSpace: 'nowrap', flexShrink: 0 }}>
+              Save<Box component="span" sx={{ whiteSpace: 'pre', '@media (max-width:599px)': { display: 'none' } }}> your work</Box>
+            </Button>}
             {/* Send feedback, one click from every page */}
             <FeedbackButton />
             <AccountMenu user={loadedUser} sheet={narrow} />

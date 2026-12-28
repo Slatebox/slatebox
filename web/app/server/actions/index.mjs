@@ -9,6 +9,7 @@ import infographicActions from './infographics/index.mjs'
 import { INFOGRAPHICS_HIDDEN, INFOGRAPHICS_OFF, infographicsHere, infographicsHiddenHere } from '../../imports/api/common/infographics/flag.mjs'
 import roomActions from './rooms.mjs'
 import { ROOMS_OFF, roomsHere } from '../../imports/api/common/rooms/flag.mjs'
+import { SHARED_LINKS_OFF, sharedLinksHere } from '../../imports/api/common/shared-links/flag.mjs'
 import { MICROSOFT_IMPORT_OFF, microsoftImportHere } from '../../imports/api/common/microsoft-import/flag.mjs'
 import embedsGet from './embeds-get.mjs'
 import slatesLive from './slate-live.mjs'
@@ -24,6 +25,7 @@ import slatesUpdateSettings from './slate-update-settings.mjs'
 import slatesCopy from './slate-copy.mjs'
 import slatesExportMermaid from './slate-mermaid-export.mjs'
 import slatesExport from './slate-export.mjs'
+import linkActions from './links.mjs'
 import slateCanvaActions from './slate-canva.mjs'
 import slatesImportMermaid from './slate-mermaid-import.mjs'
 import securityActions from './slate-security.mjs'
@@ -155,6 +157,8 @@ export const actions = [
   slatesCopy,
   slatesExportMermaid,
   slatesExport,
+  // one lasting link anyone can open, with every form of the slate behind it, and turning it off (server/shared-links)
+  ...linkActions,
   // Save to > Canva for any slate, the person's own click (Agent places; server/canva/send.mjs)
   ...slateCanvaActions,
   slatesImportMermaid,
@@ -375,8 +379,14 @@ export const photoLinksGate = (on) => {
 }
 // design: whether what is part of the design studio runs here (studio-gate.mjs), the same way; by default SLATEBOX_DESIGN or
 // settings.design.on.
-export const createAppRegistry = ({ extraActions = [], infographics, rooms, microsoftImport, solids = solidsHere(), design, photoLinks, sound = soundHere(), ...options } = {}) => {
+// sharedLinks: whether links.* run here; by default unless settings.sharedLinks.enabled is false
+// (imports/api/common/shared-links/flag.mjs). Turning one off and listing them always answer: what is open can be closed.
+export const sharedLinksGate = (on) => {
+  const isOn = typeof on === 'function' ? on : typeof on === 'boolean' ? () => on : sharedLinksHere
+  return (action) => (['links.share', 'links.copy'].includes(action.id) && !isOn() ? { status: 501, code: 'not_available', message: SHARED_LINKS_OFF } : null)
+}
+export const createAppRegistry = ({ extraActions = [], infographics, rooms, microsoftImport, solids = solidsHere(), design, photoLinks, sharedLinks, sound = soundHere(), ...options } = {}) => {
   const served = sound ? actions : actions.filter((action) => !soundActions.includes(action))
-  const gates = [infographicsGate(infographics), roomsGate(rooms), microsoftImportGate(microsoftImport), studioGate(design), photoLinksGate(photoLinks)]
+  const gates = [infographicsGate(infographics), roomsGate(rooms), microsoftImportGate(microsoftImport), studioGate(design), photoLinksGate(photoLinks), sharedLinksGate(sharedLinks)]
   return createRegistry({ actions: [...(solids ? [...served, ...solidActions, presentationsLift] : served.map(withoutSolidPrompts)), ...extraActions], components: slateComponentsFor({ solids, design: typeof design === 'function' ? design() : design ?? designHere() }), scopes: API_TOKEN_SCOPES, auditSpecs: ACTION_AUDIT, gate: (action, call) => gates.reduce((off, gate) => off || gate(action, call), null), ...options })
 }

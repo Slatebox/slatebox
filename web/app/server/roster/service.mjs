@@ -173,7 +173,7 @@ export function createRosterService({ stores: allStores, io: server }) {
     leftRowId: (row) => leftRowId(row), seatPeople: (...args) => seatPeople(...args), seatAfter: (...args) => seatAfter(...args), projectStands: (row) => projectStands(row),
     endKeptShares: (...args) => endKeptShares(...args), settleAccounts: (connection) => settleAccounts(connection), settleTeams: (...args) => settleTeams(...args),
   })
-  const heldSlatesNow = () => createHeldSlates({ slates, slateTrash: stores.slateTrash || null, slateAccess: stores.slateAccess || null, presentations: stores.presentations || null, projects, events: stores.slateEvents || null, comments: stores.comments || null, users, now: () => at() })
+  const heldSlatesNow = () => createHeldSlates({ slates, slateTrash: stores.slateTrash || null, slateAccess: stores.slateAccess || null, presentations: stores.presentations || null, projects, events: stores.slateEvents || null, comments: stores.comments || null, users, endSharedLinks: io.endSharedLinks || null, now: () => at() })
   // a course the teacher made from the class's project, when they end the class (kept-course.mjs)
   const keptCourse = createKeptCourse({ slates, slateTrash, projects, classes, identities, users, held: () => heldSlatesNow(), io, at: () => at() })
   const now = () => (io.now ? io.now() : Date.now())
@@ -2377,11 +2377,11 @@ export function createRosterService({ stores: allStores, io: server }) {
       ...(row.teacherUserId === viewerId && await (async () => {
         const out = (row.studentIds || []).map((id) => people.get(id)).filter((p) => p && !p.tombstone && !p.archivedAt && !own.has(p._id))
         const leftBy = await printersWhoLeft(connection, row, out)
-        // and the slates in it that the teacher before had shared publicly or by link: private now (held-slates.mjs)
+        // and the slates in it that the teacher before had shared publicly or by link (an invitation or a shared link): private now (held-slates.mjs)
         const tree = slates && row.projectId ? (await projects.find({ rootId: row.projectId }, { projection: { _id: 1 } }).toArray()).map((p) => p._id) : []
         // how many came from a teacher before who left the roster (held): theirs again if the roster puts them back
         const heldSlates = tree.length ? await slates.countDocuments({ projectId: { $in: tree }, 'held.classId': row._id, heldOwnerId: { $ne: null } }) : 0
-        const madePrivate = tree.length ? (await slates.find({ projectId: { $in: tree }, 'held.classId': row._id, 'options.isPublic': { $ne: true }, 'options.isUnlisted': { $ne: true }, $or: [{ 'held.options.isPublic': true }, { 'held.options.isUnlisted': true }] }, { projection: { _id: 1 } }).toArray()).length : 0
+        const madePrivate = tree.length ? (await slates.find({ projectId: { $in: tree }, 'held.classId': row._id, 'options.isPublic': { $ne: true }, 'options.isUnlisted': { $ne: true }, $or: [{ 'held.options.isPublic': true }, { 'held.options.isUnlisted': true }, { 'held.options.sharedLink': true }] }, { projection: { _id: 1 } }).toArray()).length : 0
         return { cardsBefore: out.filter((p) => cardFromBefore(row, p, leftBy)).length, ...(heldSlates && { heldSlates }), ...(madePrivate && { madePrivate }) }
       })()),
     }

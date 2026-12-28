@@ -58,6 +58,7 @@ export default function SlateMenu({ slate, projectRole = null, linkOnly = false,
       theme,
       title: `Delete ${slate.options.name}?`,
       message: 'It goes to the trash. You can restore it there for 30 days.',
+      actionItems: [{ key: 'delete', label: 'Delete', return: true }, { key: 'keep', label: 'Keep it', return: false }],
     })
     if (result) {
       try {
@@ -80,11 +81,35 @@ export default function SlateMenu({ slate, projectRole = null, linkOnly = false,
   // Visibility changes through sharing, the same server function the Share dialog uses. The
   // link keeps the permission the owner chose for it; a slate with no link yet gets a view link.
   async function changeSlatePrivacy() {
+    try {
+      if (!slate.options.isPublic) await setPrivacy('public')
+      else {
+        const { AlsoTheLink, goPrivate } = await import('./links/goPrivate')
+        const done = await goPrivate({ shareId: slate.shareId, ask: (link, words) => askAboutLink(AlsoTheLink, words), close: () => setPrivacy('private') })
+        if (done?.said) setMessage({ visible: true, text: done.said, severity: done.failed ? 'error' : 'info', autoHide: 10000 })
+      }
+    } catch (err) {
+      setMessage({ visible: true, text: err.reason || 'Could not update sharing.', severity: 'error', autoHide: 60000 })
+    }
+  }
+
+  async function askAboutLink(AlsoTheLink, words) {
+    let off = true
+    const goOn = await confirmService.show({
+      theme,
+      title: `Make ${slate.options.name || 'this slate'} private?`,
+      message: <>{words}<AlsoTheLink defaultChecked onChange={(checked) => { off = checked }} /></>,
+      actionItems: [{ key: 'private', label: 'Make private', return: true }, { key: 'cancel', label: 'Cancel', return: false }],
+    })
+    return goOn ? { off } : null
+  }
+
+  async function setPrivacy(type) {
     const grants = await Meteor.callAsync(CONSTANTS.methods.slateAccess.get, { id: slate._id })
     const link = grants.find((grant) => !grant.userId && ['public', 'unlisted'].includes(grant.type))
     await Meteor.callAsync(CONSTANTS.methods.slateAccess.configureLink, {
       slateId: slate._id,
-      type: slate.options.isPublic ? 'private' : 'public',
+      type,
       // a protected link keeps its role under guard.role (server/link-protection)
       permission: link?.guard?.role || link?.slateAccessPermissionId || 'READ',
     })

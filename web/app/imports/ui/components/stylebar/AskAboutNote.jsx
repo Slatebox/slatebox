@@ -38,7 +38,7 @@ export default function AskAboutNote({ send }) {
         <button type="button" style={chip} disabled={busy} onClick={() => setView(view === 'tone' ? null : 'tone')} aria-expanded={view === 'tone'}>Change tone</button>
         {about.ids.length === 1 && picturesOffered && (
           <button type="button" style={chip} disabled={busy} onClick={() => setView(view === 'picture' ? null : 'picture')} aria-expanded={view === 'picture'}>
-            Make a picture <span style={{ color: '#b45309', fontSize: 11, marginLeft: 4 }}>counts as AI use</span>
+            Make a picture <span style={{ color: '#b45309', fontSize: 11, marginLeft: 4 }}>counts as an agent request</span>
           </button>
         )}
       </div>

@@ -29,6 +29,7 @@ const SILENT = {
   'web/app/server/actions/photo-links.mjs': [1, OWN],
   'web/app/server/actions/photos.mjs': [1, AGENT],
   'web/app/server/actions/pictures.mjs': [1, AGENT],
+  'web/app/server/actions/links.mjs': [1, OWN],
   'web/app/server/actions/presentations.mjs': [1, WORK],
   'web/app/server/actions/slate-access.mjs': [1, FILE],
   'web/app/server/actions/slate-delete.mjs': [1, OWNER],
@@ -71,6 +72,7 @@ const SILENT = {
   // (its second asks the same of the same person, whether they may edit)
   'web/app/server/presence/publication.js': [2, LATER],
   'web/app/server/publications.js': [1, NOBODY],
+  'web/app/server/shared-links/meteor.js': [1, OWNER],
   'web/app/server/sharing/link-owner.js': [1, OWNER],
   'web/app/server/slate-versions/meteor.js': [1, OWNER],
   'web/app/server/start/meteor.js': [4, AGENT],

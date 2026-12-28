@@ -28,7 +28,7 @@ import { withoutTrailingSlashes } from '../../imports/api/common/trailing-slashe
 export const KNOWN_ROUTES = Object.freeze([
   '/account-review',
   // client/main.jsx
-  '/workshops', '/present/:slateShareId', '/library/:slug/play', '/start', '/canvas/new', '/new/:creativeKind', '/new', '/draw',
+  '/workshops', '/present/:slateShareId', '/s/:linkId/present', '/s/:linkId/copy', '/library/:slug/play', '/start', '/canvas/new', '/new/:creativeKind', '/new', '/draw',
   '/tips/:link', '/login/:email?', '/oauth/consent', '/device', '/team-move/join', '/sso/done', '/lti/done', '/lti/rejoin', '/lti/pick/:launchId',
   '/lti/class/:classId', '/c/*', '/c', '/classes/signed-in', '/schools/sign-in',
   // imports/ui/SBRoutes.jsx
@@ -40,7 +40,7 @@ export const KNOWN_ROUTES = Object.freeze([
   '/integrations/slack/installed', '/integrations/zoom/installed', '/learn', '/library', '/library/:slug',
   '/library/:slug/results', '/library/:slug/slate', '/library/mine', '/library/more', '/link/:key',
   '/login-link/:token', '/map/:owner/:repo/copy', '/p/:accessKey', '/presentations', '/pro', '/profile', '/projects', '/projects/:projectId/:folderId?',
-  '/recipes/install/:key', '/recipes/new', '/recover/:email?', '/reset-password/:token', '/schools', '/signup',
+  '/recipes/install/:key', '/recipes/new', '/recover/:email?', '/reset-password/:token', '/schools', '/shared-links', '/signup',
   '/teach', '/team', '/team/audit',
   '/team/branding', // the old /team/branding redirects to Team settings > Branding (SBRoutes BrandingRedirect)
   '/team/settings', '/team/slates',
@@ -92,6 +92,8 @@ export const NOINDEX_PREFIXES = Object.freeze([
   '/schools/sign-in', '/integrations', '/zoom', '/ai',
   // nothing to read: a payment or a sign-in, a new slate, a page that is empty without an account
   '/pro', '/business', '/workshops', '/classroom', '/library/more',
+  // a link somebody shared is for whoever has it, and the list of them is a person's own
+  '/s', '/shared-links',
 ])
 // under a page that is listed: /new/<kind> makes a slate, /library/<slug>/results is one course's own learners
 const NOINDEX_PATHS = Object.freeze([/^\/new\/./, /^\/library\/[^/]+\/results$/])

@@ -10806,6 +10806,172 @@
       "kind": "write"
     },
     {
+      "name": "get_slate_links",
+      "title": "Get a slate's links",
+      "description": "Every link to a slate that still works, who can open each one, and one ready sentence to give the person.\n\nEvery link to a slate that still works: the page, picture files, PowerPoint and presentation anyone can open when its owner shared it, and the ones for the people on it (edit, present, download). Each says who can open it and how long it lasts, and say is the same as one ready sentence to hand over. It changes nothing; links.share makes the link anyone can open.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Get a slate's links",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "links.get",
+      "kind": "read",
+      "held": true
+    },
+    {
+      "name": "list_shared_links",
+      "title": "List shared links",
+      "description": "Every link anyone can open to the person's slates, and their published presentations, with what each opens and how to turn it off.\n\nEvery link anyone can open to your slates, and your published presentations: the slate, what it opens, who made it, when, and how many times it was opened. Turn one off with links.turnOff.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "List shared links",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "method": "links.list",
+      "kind": "read",
+      "held": true
+    },
+    {
+      "name": "share_slate_link",
+      "title": "Share a slate with a link",
+      "description": "Use this when the person asks for a link that anyone can open. It is held for the person to agree first. Works until it is turned off.\n\nMake one lasting link to a slate that anyone can open without an account, or bring the link it has up to date: a page, PNG, SVG, PDF, and with a presentation, Present and PowerPoint. It shows the slate as it is at that moment; share again after a change. Leave forms out for all of them (or to keep an existing link's). copy lets people make their own copy; endsAt ends it by itself. For the slate's owner, or an owner or manager of its project. Always held for the person to agree, and asked again if the slate changed since. It works until it is turned off (links.turnOff). Speaker notes are never in it. A link an agent makes or updates has none of people's own photos; one the person makes or updates in Slatebox can show them in its picture.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The slate ID from its address: /canvas/<shareId>."
+          },
+          "forms": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "view",
+                "png",
+                "svg",
+                "pdf",
+                "present",
+                "pptx"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 6,
+            "description": "What the link opens: view (always there), png, svg, pdf, present and pptx (both need a presentation). Left out: all of them, or what the link has now."
+          },
+          "copy": {
+            "type": "boolean",
+            "description": "Let people make their own copy of what the link shows. Never against the owner's own setting. Left out: off, unless the slate is public with copying on."
+          },
+          "in3d": {
+            "type": "boolean",
+            "description": "Open in 3D, where this server has it."
+          },
+          "endsAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 40,
+            "description": "When the link ends by itself (ISO date and time), or null for no end."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Share a slate with a link",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "method": "links.share",
+      "kind": "write",
+      "held": true
+    },
+    {
+      "name": "turn_off_slate_link",
+      "title": "Turn off a shared link",
+      "description": "End a shared link in every form at once, for everyone who has it. The slate stays. It is held for the person to agree first.\n\nEnd a shared link in every form at once: the page, its files and the presentation, for everyone who has it. linkId is the link's id (links.list, links.get), the slate's shareId, or a published presentation's id from links.list, which is taken down. The slate itself stays. Sharing again makes a new address.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "linkId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The link's id (links.get says it), the slate's shareId, or the id a published presentation is listed with (p_…)."
+          },
+          "confirm": {
+            "type": "string",
+            "pattern": "^cf_[A-Za-z0-9]{24}$",
+            "description": "The confirmation id from a confirmation_required result, once the person agreed."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[!-~]{1,128}$",
+            "description": "Send with confirm: the idempotencyKey from the confirmation_required result."
+          }
+        },
+        "required": [
+          "linkId"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "title": "Turn off a shared link",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "method": "links.turnOff",
+      "kind": "write",
+      "held": true
+    },
+    {
       "name": "get_lti_class",
       "title": "Read an LMS class",
       "description": "Read one LMS class the person teaches: its class list (names and roles only) and whether students may open Slatebox from it yet.\n\nOne LMS class you teach: its name, the people in its class list (names and roles only) and whether students may open Slatebox from it yet (classroom mode).",

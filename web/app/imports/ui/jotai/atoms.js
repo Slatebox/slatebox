@@ -127,6 +127,8 @@ export const onCanvas = atom(false)
 export const isSlateDrawerOpen = atom(false)
 // Export or Embed, opened from the slate menu: null, 'export' or 'embed'
 export const slateOutputOpen = atom(null)
+// The kind of file a link asked Export to open at (/canvas/<id>?download=png): 'png', 'svg', 'pdf', 'pptx' or null
+export const exportFormatAsked = atom(null)
 
 // The Mermaid dialog: null (closed), 'export' or 'import'.
 export const mermaidDialog = atom(null)

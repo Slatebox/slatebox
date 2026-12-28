@@ -4,9 +4,12 @@
 //
 // What was fetched is read from Meteor's fetch hook (meteorInstall.fetch, set by the dynamic-import package; install.js
 // hands it { [id]: { module, deps } }). It is wrapped once, as this file loads: every call goes through unchanged, and is asked again if it is lost (chunk-retry.mjs).
+// A server of another release has no answer for this page (packages/dynamic-import client.js asks for a reload then):
+// release-reload.js hears of it, so its notice says so over a presentation too.
 import { askAgain } from './chunk-retry.mjs'
 import { browserPause, runInSlices } from './boot-slices.mjs'
 import { chunkTurns, importInSlices } from './sliced-import.mjs'
+import { newerRelease } from '../common/unreached.mjs'
 
 // The enterprise chunk (client/enterprise.js) is for after the page, but the first key or press asks for it at once: its
 // slices then wait while a page's own run, or the start page's box would answer later for whoever reached for it early.
@@ -19,6 +22,9 @@ const settled = () => new Promise((resolve) => {
 })
 
 const watchers = new Set()
+let otherRelease = null
+/** Who hears that the server is of another release (release-reload.js). */
+export const onOtherRelease = (fn) => { otherRelease = fn }
 // Everything fetched since rememberFetches() was first called, by absolute id: a chunk fetched at start is installed
 // before its page asks for it, so its modules are read from here when it is imported (sliced-import.mjs `known`).
 const remembered = {}
@@ -41,7 +47,10 @@ function installer() {
       for (const watcher of watchers) {
         try { watcher(args[0]) } catch { /* a watcher never stops a fetch */ }
       }
-      return askAgain(() => original.apply(this, args))
+      return askAgain(() => original.apply(this, args)).catch((error) => {
+        if (newerRelease(error)) otherRelease?.()
+        throw error
+      })
     }
     watched.slateboxWatched = true
     install.fetch = watched

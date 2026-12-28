@@ -406,6 +406,8 @@ test('the course builder reads a slate as its person may read it', async () => {
 test('a seat in the live room, which carries every edit, only for who may edit while a note waits', async () => {
   const { Meteor } = await import('meteor/meteor'), had = { ...Meteor.settings }
   Object.assign(Meteor.settings, { slateboxAPI: { publicKey: 'pk', secretKey: 'relay-secret' }, public: { ...had.public, wsUrl: 'wss://relay.test' } })
+  // the tests above ask more in one minute than a token may (rate-limit.mjs): here the next minute has begun
+  await db.apiRateWindows.deleteMany({})
   try {
     const seat = (name) => ask(reader(name), 'slates.live')
     for (const name of ['viewer\'s token', 'visitor, public slate']) {

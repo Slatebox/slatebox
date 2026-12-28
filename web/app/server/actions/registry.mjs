@@ -109,8 +109,8 @@ export function defineAction(definition) {
   if (definition.removes != null && (typeof definition.removes !== 'function' || !definition.destructive))
     fail(id, 'removes is a function, on a destructive action')
   // peek(principal, input, ctx): what a destructive call would do to the slate as it stands, read without
-  // saving ({ edit, removes }). The exec gate holds the call only when it removes something, and the
-  // person's agreement names that edit (registry.peek).
+  // saving ({ edit, removes, say? }). The exec gate holds the call only when it removes something (or widens access,
+  // where say is what the person agrees to, in words; or a link of theirs that stops, say naming it), and the person's agreement names that edit (registry.peek).
   if (definition.peek != null && (typeof definition.peek !== 'function' || !definition.destructive))
     fail(id, 'peek is a function, on a destructive action')
   const confirm = Boolean(definition.confirm)

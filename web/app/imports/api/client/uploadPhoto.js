@@ -1,3 +1,4 @@
+import { holdRelease } from './release-hold.mjs'
 import uploadHeaders from './uploadHeaders'
 import { PHOTO_RULES, PHOTO_WORDS, photoFileKind } from '../common/photos/photos.mjs'
 
@@ -81,7 +82,11 @@ export async function readyPhoto(file, { sides = [PHOTO_RULES.maxSide, 1800, 120
 }
 
 /** One photo, opened and sent → { url, width, height } of the stored copy. */
-export default async function uploadPhoto(file, { signal, to = '/sbupload/photo', headers = uploadHeaders } = {}) {
+export default async function uploadPhoto(file, options) {
+  const done = holdRelease()
+  try { return await sendPhoto(file, options) } finally { done() }
+}
+async function sendPhoto(file, { signal, to = '/sbupload/photo', headers = uploadHeaders } = {}) {
   const blob = await readyPhoto(file)
   if (navigator.onLine === false) throw new PhotoProblem(PHOTO_WORDS.offline)
   const form = new FormData()

@@ -58,7 +58,7 @@ test('a setting passed on to the app is a setting of the image, is read by the a
   const guide = read('self-host/README.md')
   const app = ['web/app/imports/api/common/talk-sound-flag.mjs', 'web/app/server/sound/gate.mjs', 'web/app/server/start/text-talk.mjs', 'web/app/server/agent-reach/sov-meteor.js',
     'web/app/server/library/package-meteor.js', 'enterprise/server/canva/canva.mjs', 'enterprise/server/infra/providers/aws.mjs',
-    'web/app/imports/api/common/design/parts.mjs'].map(read).join('\n')
+    'web/app/imports/api/common/design/parts.mjs', 'web/app/imports/api/common/shared-links/flag.mjs'].map(read).join('\n')
   for (const name of Object.keys(PASSED_ON)) {
     assert.ok(SETTINGS.includes(name), `${name} is in SETTINGS`)
     assert.match(app, new RegExp(`\\b${name}\\b`), `${name} is read by the app`)

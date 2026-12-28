@@ -97,11 +97,13 @@ function dismissed(storage) {
 // what one can do on somebody else's slate (one's own opens ready to change: phoneView.mjs phoneStartsEditing)
 export const PHONE_VIEW_LINE = 'Drag to look around, pinch to zoom.'
 export const PHONE_TAP_EDIT = 'Tap Edit to make changes.'
-export function phoneBanner({ settings, storage, offerEdit = true } = {}) {
+export const PHONE_TAP_JOIN = 'Tap Join to edit to make changes.'
+export function phoneBanner({ settings, storage, offerEdit = true, join = false } = {}) {
   if (dismissed(storage)) return null
   const mobile = settings?.public?.mobile ?? {}
   const stores = STORES.map(({ key, label }) => ({ label, href: storeHref(mobile[key]) })).filter((store) => store.href)
-  const tapEdit = offerEdit ? PHONE_TAP_EDIT : null
+  const words = join ? PHONE_TAP_JOIN : PHONE_TAP_EDIT
+  const tapEdit = offerEdit ? words : null
   const editLines = [stores.length ? PHONE_VIEW_LINE : null, tapEdit].filter(Boolean)
   return {
     text: stores.length ? 'Slatebox works best in the app.' : PHONE_VIEW_LINE,

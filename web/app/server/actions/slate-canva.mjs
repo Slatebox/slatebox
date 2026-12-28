@@ -21,7 +21,9 @@ import { slateForFile } from './slate-view.mjs'
 import { canvasEdit } from './slate-operations.mjs'
 import { exportProblem, makeSlateFile, runExport } from './slate-export.mjs'
 import { makeDeckFile, playedDeckOf } from './presentations.mjs'
+import { slateViewModel } from '../mcp/slate-view.mjs'
 import { ExportError, MAX_FILE_BYTES } from '../common/slate-export.mjs'
+import { withLines } from '../common/slate-export-svg.mjs'
 import { CANVA_TARGETS } from '../../imports/api/common/infographics/contract.mjs'
 import { exportFileName } from '../../imports/api/common/export-layout.mjs'
 import { recordView as recordOf } from '../../imports/api/common/infographics/model.mjs'
@@ -64,8 +66,10 @@ export async function canvaFileOf(principal, deps, slate, target, deadline) {
   })
   if (row) return { made: await makeDeckFile(principal, deps, slate, row, 'pptx', deadline, { speakerNotes: false }), what: 'presentation' }
   const drawn = slateForFile(slate)
-  const frame = notesBox(drawn)
-  if (!frame) throw problem(422, 'empty', 'This slate has no notes to send yet.')
+  const notes = notesBox(drawn)
+  if (!notes) throw problem(422, 'empty', 'This slate has no notes to send yet.')
+  // A line that goes around the notes is on the slide too.
+  const frame = withLines(notes, slateViewModel(drawn))
   const built = await buildInfographicPptx(drawn, null, null, { ...drawing, frame })
   // The same 12 MB every other file Slatebox hands out keeps to (pictures in it can add up past it).
   if (built.bytes.length > MAX_FILE_BYTES)

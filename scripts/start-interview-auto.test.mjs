@@ -1,14 +1,14 @@
 // LAUNCH-NICE (2026-12-05), after growth tick 61. The start page's "Talk it through" (StartInterview.jsx, the tile
 // interview) sat at its first question for ever with no plan: t61 had given only the start conversation on a slate its
 // countdowns. Now both talks share one countdown (useTalkAuto.js, TalkAutoLine.jsx, talkAutoStep): a question nobody
-// answers asks for the plan after 6 s, a plan nobody builds is built after 4 s, the same stop rules, and the same
+// answers asks for the plan after 20 s, a plan nobody builds is built after 4 s, the same stop rules, and the same
 // first-change step (kind interview.<auto|press>.<bucket>). And Save your work (/signup?to=start) for a guest with no tile
 // goes back to their last slate or the start page, never to a new blank slate.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import 'slateboxjs/workshops/behaviour'
-import { AUTO_GO, START_OPENING, START_TALK_AUTO, talkAutoStep } from '../web/app/imports/api/common/start-interview.mjs'
+import { AUTO_GO, START_OPENING, START_TALK_AUTO, talkAutoStep, wentWith } from '../web/app/imports/api/common/start-interview.mjs'
 import { firstChangeKind, readFirstChangeKind } from '../web/app/imports/api/common/growth.mjs'
 import { createPersonalTiles } from '../web/app/server/start/tiles-core.mjs'
 import { parseComponentDraft } from '../web/app/server/methods/workshop-component-draft.mjs'
@@ -29,7 +29,7 @@ const planned = (id) => ({ id, role: 'assistant', content: 'Team week\n…', pla
 test('the start page’s talk: its own opening question never counts down; the agent’s first question does, then the plan', () => {
   // nothing of theirs yet: the page's opening question waits for their first answer
   assert.equal(talkAutoStep({ turns: [opening] }), null)
-  // "Run our team week…", then the agent's first question: the 6 s wait, the same as on a slate
+  // "Run our team week…", then the agent's first question: the 20 s wait, the same as on a slate
   const asked = [opening, you('u1'), ask('a1')]
   assert.deepEqual(talkAutoStep({ turns: asked }), { kind: 'plan', turnId: 'a1', seconds: START_TALK_AUTO.askSeconds })
   // the same stop rules: typing, a turn under way, an error, a refusal, Not yet
@@ -42,6 +42,14 @@ test('the start page’s talk: its own opening question never counts down; the a
   assert.equal(talkAutoStep({ turns: pressed, built: true }), null)
   const went = [opening, you('u1'), ask('a1'), you('u2', AUTO_GO, { auto: true }), planned('p1')]
   assert.deepEqual(talkAutoStep({ turns: went }), { kind: 'build', turnId: 'p1', seconds: 0 })
+  // reached for once: no question counts again in this talk, and a plan still builds itself
+  assert.equal(talkAutoStep({ turns: asked, touched: true }), null)
+  assert.equal(talkAutoStep({ turns: [...asked, you('u2', 'Six'), ask('a2')], touched: true }), null)
+  assert.equal(talkAutoStep({ turns: pressed, touched: true }).kind, 'build')
+  // what it went with: their words until the plan has a name
+  assert.equal(wentWith([ask('a1'), you('u2', AUTO_GO, { auto: true })], 1), 'I went with what you said. Change it any time.')
+  assert.equal(wentWith([ask('a1'), you('u2', AUTO_GO, { auto: true }), { ...planned('p1'), plan: { title: 'Team week' } }], 1), 'I went with Team week. Change it any time.')
+  assert.equal(wentWith([ask('a1'), you('u2', AUTO_GO, { auto: true }), { ...planned('p1'), title: 'Team week' }], 1), 'I went with Team week. Change it any time.')
   // once per talk: after a wait ran out, a later question waits for them
   assert.equal(talkAutoStep({ turns: [opening, you('u1'), ask('a1'), you('u2', AUTO_GO, { auto: true }), ask('a2')] }), null)
 })
@@ -135,7 +143,7 @@ test('start.tiles.build takes the talk’s auto and talkMs (bounded); rebuild do
 
 test('wiring: one countdown for both talks, not a copy; the start page’s talk counts down, holds on typing and says Not yet', () => {
   const shared = app('imports/ui/components/start/useTalkAuto.js')
-  assert.match(shared, /talkAutoStep\(\{ turns, waiting, error, refusal, built, held, typing \}\)/)
+  assert.match(shared, /talkAutoStep\(\{ turns, waiting, error, refusal, built, held, typing, touched \}\)/)
   assert.match(shared, /setInterval\(/)
   const line = app('imports/ui/components/start/TalkAutoLine.jsx')
   assert.match(line, /data-start-talk-auto=\{auto\.kind\}/)
@@ -158,7 +166,7 @@ test('wiring: one countdown for both talks, not a copy; the start page’s talk 
   assert.match(talk, /onChange=\{type\}/)
   assert.match(talk, /<AutoLine auto=\{auto\} onHold=\{hold\} \/>/)
   // the answer sent for them shows as Slatebox's line, never in their bubble
-  assert.match(talk, /if \(turn\.role === 'user' && turn\.auto\) return <Box[^\n]*data-start-talk-went=""[^\n]*\{START_TALK_WORDS\.autoWent\}/)
+  assert.match(talk, /if \(turn\.role === 'user' && turn\.auto\) return <Box[^\n]*data-start-talk-went=""[^\n]*\{wentWith\(turns, index\)\}/)
   // it no longer says nothing is built until they press
   assert.doesNotMatch(talk, /Nothing is built until you choose Build it/)
   // Build it, pressed or on its own, sends how long after their first answer and whether it went on its own

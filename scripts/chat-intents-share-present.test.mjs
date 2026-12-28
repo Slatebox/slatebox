@@ -110,7 +110,7 @@ test('every row names its action, card and agent path; person-only rows say why'
     intents.add(row.intent)
     assert.ok(row.patterns.length > 0 && row.patterns.every((re) => re instanceof RegExp), row.intent)
     assert.match(row.actionId, /^[a-z][A-Za-z]*(\.[a-zA-Z]+)+$/, row.intent)
-    assert.ok(['share', 'present', 'place', 'room', 'roomAsk', 'live', 'huddle'].includes(row.card), row.intent)
+    assert.ok(['share', 'present', 'place', 'room', 'roomAsk', 'live', 'huddle', 'links'].includes(row.card), row.intent)
     assert.match(row.mcpTool, /^[a-z_]+$/, row.intent)
     if (row.personOnly) assert.ok(row.personOnlyReason?.length > 40, `${row.intent} says why only the person may`)
     // a row that runs a core registry action names that action's own tool (live.* and places.* are enterprise)

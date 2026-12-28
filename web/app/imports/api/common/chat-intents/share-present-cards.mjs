@@ -10,6 +10,7 @@
 //                    button's join, which runs daily.join), liveOpen / liveZoom (Listen to a call, whose Start runs
 //                    live.open after Tell the room), copy (the clipboard), makePublic / makePrivate (Share's own
 //                    link setting, slateAccess.configureLink)
+//            href:   a page of the app, opened beside this one; row: the row of data.rows it stands in
 //            confirm: the card first turns into "Are you sure?" with the words given, and runs only on Confirm
 //   autoRun  the run the card makes as it opens, for what the words asked outright and that sends nothing to
 //            anyone outside: a presentation (planned for the asker only), presenting to the people already here,
@@ -24,6 +25,8 @@ import { MAKING_MUSIC, MUSIC_COUNTS, plainlyOther, soundAsk } from '../slate-sou
 import { readWish, VIBES } from '../music-wish.mjs'
 
 const MUSIC_ASK = 'What mood should the music have? Say it in a few words, or pick one.'
+
+import { linkState, listState, openLinksCard, stillSharedState, turnedOffState } from './links-card.mjs'
 
 export const ROLE_LABELS = Object.freeze({ read: 'Can view', comment: 'Can comment', edit: 'Can edit' })
 const ROLE_OF_WORDS = Object.freeze({ view: 'read', read: 'read', comment: 'comment', edit: 'edit' })
@@ -67,6 +70,7 @@ const LIFT_TITLES = Object.freeze({ on: 'Present in 3D', off: 'Present flat', ca
 const AUTO_RUN_LABELS = Object.freeze({
   'presentations.create': 'Make the presentation', 'presentations.setLift': 'Change it', 'presentations.setSound': 'Change it', 'presentations.live.start': 'Present to everyone', 'presentations.live.move': 'Move everyone',
   'presentations.live.end': 'End the presentation', 'rooms.open': 'Open a room', 'rooms.rotateCode': 'Make a new code', 'rooms.results': 'Show the results', 'huddle.link': 'Find the call',
+  'links.get': 'Show the links', 'links.list': 'Show what I share',
 })
 
 /**
@@ -115,6 +119,11 @@ function cardFor(match, here) {
         ],
       }
     }
+    case 'links.share':
+    case 'links.get':
+    case 'links.turnOff':
+    case 'links.list':
+      return openLinksCard(base, params)
     case 'share.protect':
       return {
         ...base, kind: 'share', title: 'Protect the link',
@@ -130,7 +139,7 @@ function cardFor(match, here) {
     case 'share.revoke':
       return {
         ...base, kind: 'share', title: intent === 'share.revoke' ? 'Withdraw the link' : 'Make it private',
-        words: 'Anyone holding the slate\'s link loses access at once. People you added by name keep theirs.',
+        words: 'Anyone holding the slate\'s link loses access at once. People you added by name keep theirs. A link for anyone, if you made one, stays on: say “turn off the link” for that one.',
         buttons: [
           { id: 'confirm', label: intent === 'share.revoke' ? 'Withdraw link' : 'Make private', danger: true, confirm: 'Withdraw the link now?', run: { actionId: 'slates.revokeInvite', input: { shareId } } },
           { id: 'cancel', label: 'Keep it' },
@@ -343,8 +352,17 @@ export function settle(card, actionId, result, session = createCardSession()) {
     case 'invites.protect':
       return { ...card, done: true, buttons: [], words: [result?.passwordProtected ? 'The link asks for its password now.' : 'The link has no password.', result?.expiresAt ? `It stops working ${new Date(result.expiresAt).toUTCString().slice(0, 16)}.` : ''].filter(Boolean).join(' ') }
     case 'slates.revokeInvite':
+      // the slate's link for anyone is still on: said, with the way to turn it off (links-card.mjs)
+      if (result?.sharedLink) return stillSharedState(card, result)
       // a public slate stays public when its link goes (chat-actions/run.mjs sets `public`): never "private again"
       return { ...card, done: true, buttons: [], words: result?.public ? 'The link is withdrawn. The slate is still public; make it private in Share.' : 'The link is withdrawn. The slate is private again.' }
+    case 'links.get':
+    case 'links.share':
+      return linkState(card, result)
+    case 'links.list':
+      return listState(card, result.links)
+    case 'links.turnOff':
+      return turnedOffState(card, result)
     case 'presentations.create': {
       const steps = Array.isArray(result?.steps) ? result.steps : []
       const coaching = card.data?.byPage ? [] : coachingOf(result) // their own pages, as they are: nothing to make over
@@ -523,6 +541,7 @@ async function act(card, button, { run, client, values, session }) {
   try {
     if (button.client) {
       await client(button.client.step, button.client.args)
+      if (button.said) return { ...base, words: button.said }
       if (button.client.step === 'copy') return { ...base, words: `Copied. ${base.data.link || ''}`.trim() }
       if (button.client.step === 'makePublic') return { ...base, done: true, buttons: [], words: 'The slate is public. Anyone on the web can open it.' }
       return base
@@ -609,6 +628,7 @@ export const CARD_ACTIONS = Object.freeze([
   'presentations.create', 'presentations.setLift', 'presentations.getSound', 'presentations.setSound', 'presentations.coach.keep', 'presentations.live.start', 'presentations.live.move', 'presentations.live.end',
   'rooms.open', 'rooms.showJoinCard', 'rooms.rotateCode', 'rooms.lock', 'rooms.unlock', 'rooms.end',
   'rooms.ask', 'rooms.openActivity', 'rooms.results', 'rooms.reveal', 'huddle.link',
+  'links.get', 'links.share', 'links.turnOff', 'links.list',
 ])
 
 /** The card as it opens: its autoRun made (if it has one), as the chat and the transcripts both show it. */

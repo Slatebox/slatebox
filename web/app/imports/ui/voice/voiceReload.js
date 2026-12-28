@@ -15,8 +15,11 @@ export function registerVoice(session) {
   return () => { live.delete(session) }
 }
 
-/** Whether someone is talking with the agent on this page now. */
-export const voiceIsLive = () => live.size > 0
+/** Whether a session is live on this page. */
+export const voiceOn = () => live.size > 0
+
+/** Every live session finishes and hands itself over, each for at most as long as it takes. */
+export const pauseVoices = () => Promise.allSettled([...live].map((session) => Promise.resolve().then(() => session.pauseForReload())))
 
 /** Reload the page, letting each live session finish and hand itself over first. */
 export function reloadPage() {

@@ -22,8 +22,9 @@ import Chip from '@mui/material/Chip'
 import Pagination from '@mui/material/Pagination'
 import useMediaQuery from '@mui/material/useMediaQuery'
 import promisify from '../../api/client/promisify'
-import { forgetOwnName } from '../../api/client/offlineDevice'
+import { deviceSlates, deviceUserId, forgetOwnName } from '../../api/client/offlineDevice'
 import { onceHandedOver } from '../../api/client/coming-over.mjs'
+import { askUnsaved, talkedHere, unsavedSince } from '../../api/common/unsaved-here.mjs'
 import CONSTANTS from '../../api/common/constants'
 import { designHere } from '../../api/common/design/flag.mjs'
 import getUserName from '../../api/common/getUserName'
@@ -32,16 +33,20 @@ import { choiceWords, hasChoice, pressCardTag, standing, tagLabel, visibilityTag
 import RecentlyJoined from './RecentlyJoined'
 import ForYouLine from './personal/ForYouLine'
 import SlateTags from './slates/SlateTags'
+import BlankPicture from './BlankPicture'
 import SlateListBar, { ListWords } from './slates/SlateListBar'
 import { useListAddress } from './slates/listAddress'
 import { keepRoom, roomKept } from './slates/listRoom.mjs'
 import { useSlateTags } from './slates/useSlateTags'
 import EmptyState from './EmptyState'
+import { hereNote, slatesHere } from '../common/slatesHere.mjs'
 import { emptySlatesCopy, slateListView, SLATES_FAILED_COPY } from '../common/emptySlates.mjs'
 import usePhoneView from '../common/usePhoneView'
 import { PHONE_TAP, PHONE_TAP_MIN, fingerRoom } from '../common/muiThemes'
 import Title from './Title'
 import ListPicture from './ListPicture'
+import StarterBoards from './StarterBoards'
+import { STARTER_WORDS, isBlankSlate, listIsBare } from '../common/starterBoards.mjs'
 import SlateMenu from './SlateMenu'
 import confirmService from '../common/confirm'
 import {
@@ -57,6 +62,7 @@ import { slatePathInProject } from './projects/projectsModel.mjs'
 import ProjectSlateTable from './projects/ProjectSlateTable'
 import { endDrag, useEdgeAutoScroll } from './projects/projectDrag'
 import { slateAuthorLabel } from './slateAuthorLabel.mjs'
+import { useOpenedChanges } from '../../api/client/openedChanges'
 import { useProjectSlateChanges } from '../../api/client/projectSlateChanges'
 import AppPage, { PAGE_SPACE } from '../common/AppPage'
 import { SLATE_VISIBILITY_WORDS, slateVisibility } from '../common/slateVisibility.mjs'
@@ -133,9 +139,25 @@ export default function DisplaySlates({
   const [courseCount, setCourseCount] = React.useState(0)
   // What is chosen, searched for, and the page: in the address (slates/listAddress.js).
   const [address, change] = useListAddress()
+  // one or two letters typed: the slates on this page they find (slatesHere.mjs), until the server is asked
+  const [hereWords, setHereWords] = React.useState('')
+  const typed = React.useRef(address.words) // what the search field last said
+  const shownSlates = React.useMemo(() => slatesHere(slates, hereWords), [slates, hereWords])
+  // A new key clears the search field: another list, or Clear the search, whose words may never have been asked for.
+  const [titleKey, setTitleKey] = React.useState(0)
+  const clearField = () => { typed.current = ''; setHereWords(''); setTitleKey((k) => k + 1) }
+  const list = [type, userId, projectId].join('|')
+  const searched = React.useRef(list)
+  useEffect(() => {
+    if (searched.current !== list) clearField()
+    searched.current = list
+  }, [list])
+  // Words that wait on this device, and a conversation kept in it: their slates are never left out (unsaved-here.mjs).
+  const waitingHere = async () => (type === 'mine' ? [...await askUnsaved(() => deviceSlates.waitingFor(deviceUserId())), ...talkedHere(() => window.localStorage, Meteor.userId())] : [])
   const nested = projectView?.nested === true
-  const [slateTags, askTags] = useSlateTags({ type, projectId, linkKey, nested, onSorted: () => askQuietly.current?.() })
+  const [slateTags, askTags] = useSlateTags({ type, projectId, linkKey, nested, waitingHere, onSorted: () => askQuietly.current?.() })
   // Another choice is another list: what was selected in the last one is let go, so nothing out of sight is deleted.
+  const filtered = hasChoice(address) || Boolean(address.words)
   const chosen = JSON.stringify([type, address.only, address.not, address.words])
   useEffect(() => { setSlateChecks([]); return () => setSlateChecks([]) }, [chosen])
   // Another way to order a project's slates starts at its first page.
@@ -152,6 +174,10 @@ export default function DisplaySlates({
   const asking = React.useRef(0)
   const waiting = React.useRef(false)
   const askQuietly = React.useRef(null)
+  // slates found with words that wait on this device, after an answer came without them
+  const askedAgain = React.useRef([])
+  // a search keeps the slates it was typed over until its own answer comes
+  const searching = React.useRef(false)
 
   // the page that was left for the last there is: it is asked for already
   const movedTo = React.useRef(null)
@@ -162,10 +188,18 @@ export default function DisplaySlates({
     let onPage = address.page
     // quiet: the person is back at a list that stands there. It stays as it is, page, filter and scroll place too, until
     // the answer is in, and if none comes.
-    function getSlates({ quiet = false } = {}) {
+    async function getSlates({ quiet = false } = {}) {
       askedAt.current = Date.now()
       const turn = ++asking.current
-      if (!quiet) { waiting.current = true; setLoading(true) }
+      if (!quiet) {
+        waiting.current = true
+        if (!searching.current) setAnswer((was) => was && { ...was, shown: false })
+        searching.current = false
+        setLoading(true)
+      }
+      // (with those found after the last answer, should the store be slow this time)
+      const unsaved = type === 'mine' ? [...new Set([...await waitingHere(), ...askedAgain.current])] : []
+      if (turn !== asking.current) return
       Meteor.call(
         CONSTANTS.methods.slates.open,
         {
@@ -176,6 +210,7 @@ export default function DisplaySlates({
           ...(address.only.length && { only: address.only }),
           ...(address.not.length && { not: address.not }),
           ...(type === 'mine' && { courseSlates: 'hide' }),
+          ...(unsaved.length && { unsaved }),
           ...(type === 'project' && {
             projectId,
             ...(linkKey && { linkKey }),
@@ -201,16 +236,25 @@ export default function DisplaySlates({
             if (!nextSlates) return
             setSlates(nextSlates.slates)
             if (onSlatesLoaded) onSlatesLoaded(nextSlates.slates)
-            setAnswer({ ok: true, total: nextSlates.counts.total })
+            setAnswer({ ok: true, total: nextSlates.counts.total, shown: true, filtered })
             if (type === 'mine' && Number.isInteger(nextSlates.counts.courseSlates)) setCourseCount(nextSlates.counts.courseSlates)
             return
           }
           if (nextSlates) {
             const allSlates = nextSlates.slates
             setSlates(allSlates)
+            // (one or two letters typed since then keep their own filter until the next answer)
+            if (address.words && typed.current === address.words) setHereWords('')
             if (onSlatesLoaded) onSlatesLoaded(allSlates)
-            setAnswer({ ok: true, total: nextSlates.counts.total })
+            setAnswer({ ok: true, total: nextSlates.counts.total, shown: true, filtered })
             if (type === 'mine' && Number.isInteger(nextSlates.counts.courseSlates)) setCourseCount(nextSlates.counts.courseSlates)
+            if (type === 'mine') {
+              waitingHere().then((now) => {
+                if (turn !== asking.current || !unsavedSince(unsaved, now)) return
+                askedAgain.current = now // (once for each: a slow device store never keeps the list asking)
+                askQuietly.current?.()
+              })
+            }
             setLoading(false)
           } else {
             setSlates([])
@@ -250,6 +294,27 @@ export default function DisplaySlates({
     seenChanges.current = projectChanges
   }, [projectChanges])
 
+  // My slates lists again when a slate it left out was first worked on, on any device (server/slates-opened)
+  const openedChanges = useOpenedChanges(type === 'mine')
+  const seenOpened = React.useRef(null)
+  useEffect(() => {
+    if (openedChanges != null && seenOpened.current != null && seenOpened.current !== openedChanges) {
+      // (a list still on its way was asked for before)
+      if (waiting.current) setRerender(Random.id())
+      else { askQuietly.current?.(); askTags() }
+    }
+    seenOpened.current = openedChanges
+  }, [openedChanges])
+
+  // as the person types (SearchSlates.jsx): the slates shown stay, a little faded, until the answer replaces them. The words
+  // are in the address, one step back for a whole search and not for each pause in it.
+  const search = (words) => {
+    if (words) typed.current = words
+    if (words === address.words) return
+    searching.current = true
+    change({ words }, { replace: Boolean(words && address.words) })
+  }
+
   const onChangePage = (e, page) => change({ page })
   // the pages under a phone's list: the next page starts at its first slate
   const onChangePageBelow = (e, page) => { onChangePage(e, page); scrollRef.current?.scrollTo?.({ top: 0 }) }
@@ -260,7 +325,7 @@ export default function DisplaySlates({
 
   // The slates on this page, of the list as it is filtered.
   const pickPage = () => {
-    const here = slates.map((slate) => ({ slateId: slate.options.id, shareId: slate.shareId, name: slate.options.name }))
+    const here = shownSlates.map((slate) => ({ slateId: slate.options.id, shareId: slate.shareId, name: slate.options.name }))
     setSlateChecks((had) => [...had, ...here.filter((one) => !had.some((s) => s.slateId === one.slateId))])
   }
 
@@ -268,7 +333,8 @@ export default function DisplaySlates({
     if (getSlateChecks.length > 0) {
       const result = await confirmService.show({
         theme,
-        title: `Delete ${getSlateChecks.length} slate(s)?`,
+        title: `Delete ${getSlateChecks.length} ${getSlateChecks.length === 1 ? 'slate' : 'slates'}?`,
+        actionItems: [{ key: 'delete', label: 'Delete', return: true }, { key: 'keep', label: getSlateChecks.length === 1 ? 'Keep it' : 'Keep them', return: false }],
         message: (
           <>
             These slates go to the trash. You can restore them there for 30 days.
@@ -333,17 +399,21 @@ export default function DisplaySlates({
     setSlateChecks(lastChecked)
   }
 
-  const filtered = hasChoice(address) || Boolean(address.words)
   // The button that clears goes away with what it cleared: whoever pressed it goes on at the tags, or at the filter box.
   const cleared = (choice) => {
     change(choice)
     setTimeout(() => (document.querySelector('[data-slates-page] [data-slate-tag]') ?? document.getElementById('search-text'))?.focus({ preventScroll: true }), 0)
   }
-  const clearFilter = () => cleared({ only: [], not: [], words: '' })
+  const clearFilter = () => { clearField(); cleared({ only: [], not: [], words: '' }) }
   const searchAll = () => cleared({ only: [], not: [] })
-  const view = slateListView({ signedIn: Boolean(Meteor.userId()), loading, answer })
+  const listed = slateListView({ signedIn: Boolean(Meteor.userId()), loading, answer })
+  const view = listed === 'list' && hereWords && !shownSlates.length ? 'empty' : listed
   const total = answer?.ok ? answer.total : 0
-  const empty = emptySlatesCopy({ type, signedIn: Boolean(Meteor.userId()), filter: address.words, tagged: hasChoice(address), tags: choiceWords(address, (id) => slateTags?.tags.find((tag) => tag.id === id)?.label ?? tagLabel(id)), courseSlates: type === 'mine' ? courseCount : 0 })
+  const empty = emptySlatesCopy({ type, signedIn: Boolean(Meteor.userId()), filter: hereWords || address.words, tagged: hasChoice(address), tags: choiceWords(address, (id) => slateTags?.tags.find((tag) => tag.id === id)?.label ?? tagLabel(id)), courseSlates: type === 'mine' ? courseCount : 0 })
+
+  // My slates before the first slate: starter boards, and no tools for a list that is not there yet
+  // (an answer to a search or a choice says nothing of the whole list)
+  const bare = listIsBare({ type, signedIn: Boolean(Meteor.userId()), answer, filtered: filtered || answer?.filtered === true, courseSlates: courseCount })
 
   let headerMessage = SLATE_LIST_WORDS.mySlates
   let subHeaderMessage = SLATE_LIST_WORDS.mySlatesSubHeader
@@ -381,15 +451,17 @@ export default function DisplaySlates({
   const words = <ListWords total={answer?.ok ? total : null} tags={slateTags} address={address} onClear={clearFilter} />
   const titleBar = (
     <Title
+      key={titleKey}
       count={small && !filtered && total > 1 ? words : null}
       compact={projectLayout}
       showAdd={type !== 'project'}
       // New, among slates already made: a blank slate (the first run is for Create slate before any).
       onAdd={() => history(designHere() ? '/new' : '/new?empty=1')}
       words={address.words}
-      // nothing to filter yet: no box
-      showFilter={!answer || filtered || total > 0 || courseCount > 0}
-      onWords={(words) => { if (words.trim() !== address.words) change({ words }) }}
+      // nothing to search yet: no box
+      showFilter={!answer || filtered || answer.filtered === true || total > 0 || courseCount > 0}
+      onWords={search}
+      onHere={(words) => { typed.current = words; setHereWords(words) }}
       showPaging={total > least && !pinSlatePerPageCount}
       perPage={slateFilter.slateRecordsPerPage}
       least={least}
@@ -403,7 +475,7 @@ export default function DisplaySlates({
   // selection (Ctrl or Cmd+A, Move to…).
   const checked = new Set(getSlateChecks.map((one) => one.slateId))
   const select = type === 'mine' && !phoneView
-    ? { onPage: slates.length, picked: slates.filter((slate) => checked.has(slate.options?.id)).length, selected: getSlateChecks.length, onAll: pickPage, onNone: () => setSlateChecks([]), onDelete }
+    ? { onPage: shownSlates.length, picked: shownSlates.filter((slate) => checked.has(slate.options?.id)).length, selected: getSlateChecks.length, onAll: pickPage, onNone: () => setSlateChecks([]), onDelete }
     : null
   // Under the title: the tags, and the line on what is listed. A list of one says nothing worth a line, nor one with nothing in
   // it, unless a filter emptied it. On a phone they scroll with the cards, so the cards keep the screen.
@@ -452,7 +524,7 @@ export default function DisplaySlates({
           const field = event.target?.closest?.('input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable="true"]')
           if (!field && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'a') {
             event.preventDefault()
-            onSelectAll(slates.map((slate) => slate.shareId))
+            onSelectAll(shownSlates.map((slate) => slate.shareId))
           }
         } : undefined}
         // focusable where it selects, so Ctrl/Cmd+A works from the list itself, not only from a card
@@ -463,8 +535,8 @@ export default function DisplaySlates({
         {projectLayout && (
           <>
             {header}
-            {/* one row: view controls on the left, paging and the filter on the right */}
-            {(toolbarWhenEmpty || view !== 'empty' || filtered) && (
+            {/* one row: view controls on the left, paging and the search on the right */}
+            {(toolbarWhenEmpty || view !== 'empty' || filtered || hereWords) && (
               <Box data-slates-header="" data-project-toolbar="" sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap', pb: 1.5 }}>
                 {toolbar}
                 {titleBar}
@@ -478,8 +550,14 @@ export default function DisplaySlates({
         )}
         {small && <Box sx={{ mb: 1.5, '&:not(:has([data-slate-tags], [data-slates-bar]))': { mb: 0 } }}>{listHead}</Box>}
         {/* For you: ideas made for this person's work (server/personal); "See ideas made for you" after a talk asks afresh */}
-        {type === 'mine' && <ForYouLine fresh={location.state?.forYou === 'fresh'} />}
-        {type === 'mine' && <RecentlyJoined />}
+        {/* (put aside while searching: what was searched for comes first) */}
+        <Box sx={{ display: address.words || hereWords ? 'none' : 'contents' }}>
+          {type === 'mine' && <ForYouLine fresh={location.state?.forYou === 'fresh'} />}
+          {type === 'mine' && <RecentlyJoined />}
+        </Box>
+        {hereWords && view !== 'loading' && total > slates.length && (
+          <Typography variant="body2" color="text.secondary" data-search-here="" sx={{ mb: 1.5 }}>{hereNote(total)}</Typography>
+        )}
         {view === 'loading' ? (
           <ImageList
             gap={20}
@@ -511,8 +589,10 @@ export default function DisplaySlates({
             <Typography variant="body1" color="text.secondary">{SLATES_FAILED_COPY.line}</Typography>
             <Button size="small" onClick={() => setRerender(Random.id())}>{SLATES_FAILED_COPY.retry}</Button>
           </Box>
-        ) : view === 'empty' && type === 'project' && projectEmpty && !filtered ? (
+        ) : view === 'empty' && type === 'project' && projectEmpty && !filtered && !hereWords ? (
           projectEmpty
+        ) : view === 'empty' && bare ? (
+          <StarterBoards title={empty.title} body={STARTER_WORDS} action={empty.action} />
         ) : view === 'empty' ? (
           <EmptyState variant="empty" title={empty.title} body={empty.body} action={empty.action}
             secondary={empty.secondary} onClear={empty.clear ? clearFilter : undefined}
@@ -521,7 +601,7 @@ export default function DisplaySlates({
             {empty.searchAll && <Button variant="contained" disableElevation size="large" sx={{ borderRadius: 6, px: 3, order: -1 }} onClick={searchAll}>{empty.searchAll}</Button>}
           </EmptyState>
         ) : type === 'project' && projectView?.view === 'list' ? (
-          <ProjectSlateTable narrow={!mdmq} slates={slates} linkKey={linkKey} projectRole={projectRole} linkOnly={linkOnly} linkRole={linkRole} projectSharedByLink={projectSharedByLink}
+          <ProjectSlateTable narrow={!mdmq} slates={shownSlates} linkKey={linkKey} projectRole={projectRole} linkOnly={linkOnly} linkRole={linkRole} projectSharedByLink={projectSharedByLink}
             selectedIds={selectedIds || []} onSelect={onSelect} canSelect={canSelect && !phoneView} onDragSlates={onDragSlates}
             onMoveToFolder={onMoveToFolder} folderLabel={projectView?.nested ? folderLabel : null}
             onOpen={(slate) => { setMainDrawerOpen(false); history(slatePathInProject(slate.shareId, linkKey)) }} />
@@ -531,7 +611,9 @@ export default function DisplaySlates({
             cols={type === 'project' && projectView?.view === 'large' && mdmq ? 2 : cols || (xlmq ? 4 : lgmq ? 3 : 2)}
             rowHeight={cellHeight ? parseInt(cellHeight, 10) : 250}
             data-slates-view={type === 'project' ? projectView?.view || 'grid' : undefined}
+            aria-busy={loading || undefined}
             sx={{
+              opacity: loading ? 0.6 : 1,
               width: 'auto',
               minHeight: '200px',
               height: 'auto',
@@ -539,7 +621,7 @@ export default function DisplaySlates({
               padding: 0,
             }}
           >
-            {slates.map((slate, i) => {
+            {shownSlates.map((slate, i) => {
               const name = slate.options?.name || SLATE_LIST_WORDS.defaultNewSlateName
               // The slate's owner, never the viewer: a shared project lists other people's slates.
               const author = slate.options?.userNameOverride || slateAuthorLabel(slate, Meteor.userId(), getUserName)
@@ -567,7 +649,7 @@ export default function DisplaySlates({
                     {/* The thumbnail is one picture, named after the slate; its parts say nothing and take no focus or clicks. */}
                     <Box role="img" aria-label={name} sx={{ width: '100%', height: '100%' }}>
                       <Box inert="" sx={{ width: '100%', height: '100%' }}>
-                        <ListPicture slate={slate} index={i} />
+                        {isBlankSlate(slate) ? <BlankPicture /> : <ListPicture slate={slate} index={i} />}
                       </Box>
                     </Box>
                     <Box component="button" type="button" onClick={openSlate} aria-label={`Open ${name}`}

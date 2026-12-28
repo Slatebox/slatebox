@@ -22,6 +22,7 @@ import executeSlateOperations from '../../../api/client/executeSlateOperations'
 import { nextStep, standing } from '../../../api/client/photoSteps.mjs'
 import { notesNow, tryOn } from '../../../api/client/tryOn.mjs'
 import ColorInput from '../../common/ColorInput'
+import { useReleaseHold } from '../../../api/client/release-hold.mjs'
 import { askForPhotos } from '../photos/photoBus'
 import { canCutOut } from '../../../api/common/design/cutout.mjs'
 import { cutOutHere } from '../../../api/common/design/parts.mjs'
@@ -63,6 +64,7 @@ export default function ThingBar({ slate, nodes, mode, layer, barRef, noteRect, 
   React.useLayoutEffect(() => { onReady?.() }, [fits, Boolean(look)]) // eslint-disable-line react-hooks/exhaustive-deps
   useRoving(barRef, [mode, id, fits, Boolean(look)])
   React.useEffect(() => { setOpen(null); setSaid(''); setProblem('') }, [id])
+  useReleaseHold(crop) // (it is the slate's only at Done)
   // the engine says when a crop opens and ends, by a double-click as much as by this bar
   React.useEffect(() => {
     const events = v2?.options?.events

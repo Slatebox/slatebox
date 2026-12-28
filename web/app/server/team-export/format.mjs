@@ -22,6 +22,7 @@
 //   {"t":"doc","s":"tokens","d":{...}}        the names and scopes of the members' API tokens (never a secret)
 //   {"t":"doc","s":"library","d":{...}}       the shared-library items the members wrote: details and content (arrive as drafts)
 //   {"t":"skip","s":…,"id":…,"reason":…}       something the exporter left out, and why
+//                                              (s sharedLinks: a link anyone can open, by its slate: it stays on its server)
 //   {"t":"end", ...}                          counts, the digest of every line before it and its signature
 //
 // Never in an archive: passwords and their hashes, sessions and sign-in links, API, MCP and exec

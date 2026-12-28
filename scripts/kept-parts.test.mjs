@@ -12,7 +12,7 @@ let backend = null
 let store = null
 let slateNow = null
 const device = new Proxy({}, { get: (_, name) => (...args) => store[name](...args) })
-meteor.mock('imports/api/client/offlineDevice', { deviceSlates: device, deviceUserId: () => 'ben', forgetOwnName() {}, getOpenPage: () => open, setOpenPage(page) { open = page }, hasIndexedDB: () => true, signingOut: () => false })
+meteor.mock('imports/api/client/offlineDevice', { setLeavingAsks() {}, deviceSlates: device, deviceUserId: () => 'ben', forgetOwnName() {}, getOpenPage: () => open, setOpenPage(page) { open = page }, hasIndexedDB: () => true, signingOut: () => false })
 meteor.mock('imports/api/client/connectionWatch', { savesWaiting: () => false, trackSave: (save) => save, setWaitingCheck() {} })
 Object.assign(meteor.Meteor, { userId: () => 'ben', loggingIn: () => false, status: () => ({ connected: true }), user: () => ({}) })
 const listeners = { addEventListener() {}, removeEventListener() {} }

@@ -18,7 +18,7 @@
 // typed tools only, no exec and no describe, the resources and prompts that need neither, and
 // results without the run's own data.
 import { DEFAULT_SCOPES } from '../oauth/core.mjs'
-import { DEFAULT_TYPED_TOOLS, TYPED_TOOLS_MODES, clientGuide, forPerson, forPersonLines, invitedIn, madeAccess, matchSlateResource, memoryShareOffers, offeredShareIds, savedSomething, slateLinksIn, promptMessages, resourceExecArgs, servedPrompt, typedExecArgs, typedToolResult, typedToolsMode } from '../actions/agent-surface.mjs'
+import { DEFAULT_TYPED_TOOLS, TYPED_TOOLS_MODES, clientGuide, forPerson, forPersonLines, invitedIn, linksForPerson, madeAccess, matchSlateResource, memoryShareOffers, offeredShareIds, savedSomething, slateLinksIn, promptMessages, resourceExecArgs, servedPrompt, typedExecArgs, typedToolResult, typedToolsMode } from '../actions/agent-surface.mjs'
 import { describeClient, instructionsFor, wantsInstance, listedPrompts, listedTemplates, listedTools, renderDeclarations } from '../actions/client-render.mjs'
 import { ActionError } from '../actions/errors.mjs'
 import { holdsScope } from '../actions/registry.mjs'
@@ -33,6 +33,7 @@ import { COURSE_VIEWER_URI } from './course-view.mjs'
 import { COURSE_VIEWER_HTML } from './course-viewer-html.mjs'
 import { BROWSER_PAGE_CSP, mcpBrowserPage, wantsBrowserPage } from './browser-page.mjs'
 import { DIRECTORY_INSTRUCTIONS, DIRECTORY_PATH, DIRECTORY_PROMPTS, DIRECTORY_RESOURCE_TEMPLATES, directoryError, directoryOutput, directoryPrompts, directoryRefusalWords, directoryResult, directoryTools, isPlanRefusal } from './directory.mjs'
+import { withLinkTools, withSlateLinks } from './link-tools.mjs'
 
 export const MCP_PATH = '/mcp'
 /** An MCP Apps view's document: show_course's course viewer, else show_slate's slate viewer. */
@@ -116,7 +117,7 @@ export function execText(output, { origin = null, view = true, canShare = true, 
   if (output.status === 'confirmation_required')
     lines.push(
       'Held for the person to agree: ' +
-        output.confirmation.reasons.map((r) => r.rule + (r.shareId ? ` on ${r.shareId}` : '') + (r.count ? ` (${r.count})` : '') + (r.rule === 'removes' && r.rules?.length ? `: ${r.rules.join(' ')}` : '')).join('; ') +
+        output.confirmation.reasons.map((r) => r.rule + (r.shareId ? ` on ${r.shareId}` : '') + (r.count ? ` (${r.count})` : '') + (r.rule === 'removes' && r.rules?.length ? `: ${r.rules.join(' ')}` : r.say ? `: ${r.say.replace(/\.$/, '')}` : '')).join('; ') +
         `. If they agree, run the same code again with confirm "${output.confirmation.id}" and idempotencyKey "${output.idempotencyKey}".`
     )
   if (output.error) lines.push(`error: ${output.error.code}: ${output.error.message}${output.error.line ? ` (line ${output.error.line})` : ''}`)
@@ -244,8 +245,9 @@ export function createMcpHandler({
     const canShare = Array.isArray(principal?.scopes) ? holdsScope(principal, 'slates:share') : null
     // Whether this result offers the person's team a way in (agent-slate-share-loop): once per slate per account. A run
     // that made an invite counts as the offer made. A store that fails offers again: better twice than never.
-    const offerFor = async (output) => {
-      if (!savedSomething(output)) return true
+    const offerFor = async (output, ready = false) => {
+      // (a run about a slate's links hands over the links' own sentence: no offer rides on it, and none is used up)
+      if (!savedSomething(output) || linksForPerson(output, { origin: allowedOrigin, ready })) return true
       const ids = offeredShareIds(slateLinksIn(output.result, { origin: allowedOrigin }))
       if (!ids.length) return true
       try {
@@ -326,19 +328,24 @@ export function createMcpHandler({
         try {
           // Marked as this typed tool's run: a ui tool's result is shaped for its view (uiToolResult
           // moves the view token into _meta), so only show_slate's own run is given one.
-          const output = await runExec({ ...principal, typedTool: typed.name }, typedExecArgs(typed, args ?? {}))
-          challengeIf(output.error, output.calls)
-          await ended(output)
-          const offer = await offerFor(output)
+          const ran = await runExec({ ...principal, typedTool: typed.name }, typedExecArgs(typed, args ?? {}))
+          challengeIf(ran.error, ran.calls)
+          await ended(ran)
+          // the slate's links, read as the same person: all of them where the link tools are listed, else once one is on (link-tools.mjs)
+          const listsLinks = tools.linkTools === true
+          const output = await withSlateLinks(typed.name, args, ran, async (shareId) => (await registry.run({ ...principal, via: 'mcp' }, 'links.get', { shareId })).body, { listed: listsLinks, directory: Boolean(directory) })
+          const ready = listsLinks || (output !== ran && Array.isArray(output.result.links))
+          const offer = await offerFor(output, ready)
           // who can open what the call made (a new slate is private), for the sentence the agent passes on
           const made = madeAccess(typed.name, args)
-          if (!directory) return typedToolResult(typed, output, { origin: allowedOrigin, via: inviteVia, view, canShare, offer, made })
+          const said = { origin: allowedOrigin, via: inviteVia, view, canShare, offer, made, ready }
+          if (!directory) return typedToolResult(typed, output, said)
           // The text the model reads carries the same lean result as structuredContent.
           // A plan refusal says what ran out and links the plans page, never a price or checkout (directoryError).
           const lean = output?.status === 'completed'
             ? { ...output, result: directoryResult(typed.name, output.result) }
             : output?.error ? { ...output, error: directoryError(output.error) } : output
-          const reply = typedToolResult(typed, lean, { origin: allowedOrigin, via: inviteVia, view, canShare, offer, made })
+          const reply = typedToolResult(typed, lean, said)
           return { ...reply, structuredContent: directoryOutput(reply.structuredContent, typed.name) }
         } catch (error) {
           challengeIf(error)
@@ -469,7 +476,9 @@ export function createMcpHandler({
 // resource metadata), POST /mcp/apps too, the directory profile (directory.mjs), unless typed
 // tools are off (then /mcp/apps is not served: the profile is typed tools only). The core and all
 // states leave /mcp/apps as it is.
-export function mountMcp(app, { express, views = null, directory = null, ...options }) {
+// linkTools: the one setting for shared links (link-tools.mjs), read once, here.
+export function mountMcp(app, { express, views = null, directory = null, linkTools = false, ...given }) {
+  const options = linkTools ? { ...given, tools: withLinkTools(given.tools) } : given
   const handle = createMcpHandler(options)
   const parse = express.json({ limit: MCP_BODY_LIMIT })
   if (directory && serverMode(options.typedTools) !== 'off')

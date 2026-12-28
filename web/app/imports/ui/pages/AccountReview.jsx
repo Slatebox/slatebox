@@ -12,11 +12,12 @@ import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import { Link as RouterLink, useNavigate } from '../router'
 import CONSTANTS from '../../api/common/constants'
+import { LINK_CARD_WORDS } from '../../api/common/shared-links/link-view.mjs'
 
 const M = CONSTANTS.methods.accountReview
 const GROUPS = [
   ['recipe', 'Recipes'], ['webhook', 'Webhooks'], ['integration', 'Integrations'], ['ownAI', 'Your own agent connections'],
-  ['team', 'Teams'], ['teamAdmin', 'People who run your team'], ['teamInvitation', 'Invitations you sent'], ['projectShare', 'Shared projects'], ['slateShare', 'Shared slates'],
+  ['team', 'Teams'], ['teamAdmin', 'People who run your team'], ['teamInvitation', 'Invitations you sent'], ['projectShare', 'Shared projects'], ['slateShare', 'Shared slates'], ['sharedLink', LINK_CARD_WORDS.title],
 ]
 
 export default function AccountReview() {

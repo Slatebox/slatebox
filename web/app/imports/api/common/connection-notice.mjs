@@ -28,6 +28,9 @@ export const WORDS = Object.freeze({
   saving: 'Saving your changes…',
   saved: 'All changes saved',
   failed: "Some changes couldn't be saved.",
+  // the server answers, but the slate's live connection does not (a network that blocks it): true alone or with others
+  notLive: 'Changes others make aren\u2019t reaching this page. Reload to see them.',
+  notLiveShort: 'Not live',
 })
 
 /**
@@ -70,6 +73,28 @@ export async function probeReach({ fetch, url = '/readyz', timeoutMs = PROBE_TIM
   } finally {
     clearTimer(timer)
   }
+}
+
+// How long a slate's live connection may be gone, with the server there, before the page says so: a new one takes a second
+// or two, and one that drops as the relay restarts is back within a few.
+export const NOT_LIVE_MS = 10000
+/**
+ * Whether the slate on the canvas is live: true, false, or null where nothing is meant to be (no slate drawn yet, or
+ * `relay` false: the server gave this page no live room, as one set up without live editing does).
+ */
+export function liveNow(collab, relay) {
+  if (!relay || typeof collab?.isCollabConnected !== 'function') return null
+  return collab.isCollabConnected() && collab.synced !== false
+}
+
+/**
+ * Whether the open slate is to be called not live. `live`: true, false, or null where there is nothing to be live (no slate
+ * open). Answers { notLive, since }: since when it has not been, to pass in again next time.
+ */
+export function liveNotice({ connected, live, since = null, now }) {
+  if (!connected || live !== false) return { notLive: false, since: null }
+  const from = since ?? now
+  return { notLive: now - from >= NOT_LIVE_MS, since: from }
 }
 
 /**

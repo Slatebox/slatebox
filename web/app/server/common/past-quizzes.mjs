@@ -1,0 +1,37 @@
+// What was made of a slate while a quiz stood on it: the picture last taken of it, a published presentation. Each keeps which
+// quizzes stood there then, so once one of them is gone, or is no quiz any more, it is made anew of the slate as it is.
+import { isGraded } from '../../imports/api/common/learn/check-taking.mjs'
+import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
+
+/** The quizzes on a slate that a right answer is kept for: what any other board shows once it is answered, everybody sees there. */
+export const gradedOn = (slate) => slateBoards(slate).filter(({ model }) => isGraded(model.workshop))
+/** The same by their boards' ids: kept with what is made of the slate now. */
+export const quizzesOn = (slate) => gradedOn(slate).map(({ id }) => id)
+/** Whether one of the quizzes something was made with is a quiz on the slate no more. */
+export const madeOfPast = (quizzes, slate) => { const now = new Set(quizzesOn(slate)); return quizzes.some((id) => !now.has(id)) }
+
+const BOARD_NOTE = /"id":"(?:b\d+:)?(?:card|lane)-/
+/**
+ * Which quizzes stood on a slate when its picture was taken: → of(slate) → their boards' ids. A picture from before that was kept
+ * with it is asked about once, and the answer kept: what was answered there (learnAttempts, slateId_1_boardId_1_learner_1), the
+ * boards its saves name that it has no more (slateEvents, slateId_1_revision_1) and its versions (slateSnapshots,
+ * slateId_1_userId_1_created_1). All raw collections, and only read but for the slate itself.
+ */
+export function createPictureQuizzes({ slates, attempts, events, versions, maxTimeMS = 1500 }) {
+  return async function of(slate) {
+    if (Array.isArray(slate.pictureQuizzes)) return slate.pictureQuizzes
+    const row = await slates.findOne({ _id: slate._id }, { projection: { pictureQuizzes: 1, 'options.staticImage': 1, 'creative.model': 1, boards: 1 } })
+    if (!row || Array.isArray(row.pictureQuizzes)) return row?.pictureQuizzes ?? []
+    const slateId = row._id, there = new Set(slateBoards(row).map(({ id }) => id))
+    try {
+      const [answered, saved, version] = await Promise.all([attempts.distinct('boardId', { slateId }, { maxTimeMS }), events.distinct('fields', { slateId }, { maxTimeMS }),
+        there.size ? null : versions.findOne({ slateId, snapshot: BOARD_NOTE }, { projection: { _id: 1 }, maxTimeMS })])
+      const named = saved.map((path) => (/^(?:workshop|creative)\b/.test(path) ? 'main' : /^boards\.([a-z0-9]{1,12})\b/.exec(path)?.[1]))
+      const quizzes = [...new Set([...quizzesOn(row), ...answered, ...(version ? ['main'] : []), ...named.filter((id) => id && !there.has(id))])]
+      await slates.updateOne({ _id: slateId, 'options.staticImage': row.options?.staticImage, pictureQuizzes: { $exists: false } }, { $set: { pictureQuizzes: quizzes } })
+      return quizzes
+    } catch {
+      return ['unknown'] // (it could not be read: as if one had stood there, and asked again at the next look)
+    }
+  }
+}

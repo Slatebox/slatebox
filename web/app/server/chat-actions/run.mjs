@@ -30,9 +30,10 @@ export function chatPrincipal(action, { user, connectionId, scopes }) {
 
 /**
  * registry: the app registry; allowed: action ids the chat cards run; scopes: every scope a session holds;
+ * sharedLinkOn(shareId, userId) → the id of the slate's link for anyone while it is on (server/shared-links), or null
  * currentInvite(shareId, userId) → { inviteId } | { public: true } | null (the owner's slate link, for "withdraw the link")
  */
-export function createChatActionRunner({ registry, allowed, scopes, currentInvite, newKey }) {
+export function createChatActionRunner({ registry, allowed, scopes, currentInvite, sharedLinkOn = async () => null, newKey }) {
   const allow = new Set(allowed)
   return async function runChatAction({ user, connectionId, actionId, input, idempotencyKey }) {
     if (typeof actionId !== 'string' || !allow.has(actionId)) throw problem(403, 'forbidden', 'Ask Slatebox cannot do that from here.')
@@ -48,14 +49,20 @@ export function createChatActionRunner({ registry, allowed, scopes, currentInvit
     // "Withdraw the link" names no invitation: the slate's current link is the one (owner only, as revoking is)
     if (revoking && !given.inviteId) {
       if (current?.public) throw problem(409, 'public_slate', 'This slate is public. Make it private in Share.')
+      // no invitation, but a link for anyone that is on: said, never "private already"
+      const linkId = current?.inviteId ? null : await sharedLinkOn(given.shareId, user._id)
+      if (linkId) return { shareId: given.shareId, revoked: false, sharedLink: { linkId } }
       if (!current?.inviteId) throw problem(409, 'no_link', 'This slate has no link to withdraw. It is private already, or only its owner can change it.')
       given = { ...given, inviteId: current.inviteId }
     }
     const takesKey = action.kind === 'write' && action.idempotency !== 'none'
     const key = takesKey ? (typeof idempotencyKey === 'string' && KEY.test(idempotencyKey) ? idempotencyKey : newKey()) : undefined
     const result = await registry.run(principal, actionId, given, key ? { idempotencyKey: key } : {})
-    // The link is gone, and the slate is still public: the card says so (share-present-cards.mjs).
-    if (revoking && current?.public && result.body && typeof result.body === 'object') return { ...result.body, public: true }
+    // The invitation is gone, and the slate is still public or still has its link for anyone: the card says so (share-present-cards.mjs).
+    if (revoking && result.body && typeof result.body === 'object') {
+      const linkId = await sharedLinkOn(given.shareId, user._id)
+      return { ...result.body, ...(current?.public && { public: true }), ...(linkId && { sharedLink: { linkId } }) }
+    }
     return result.body
   }
 }

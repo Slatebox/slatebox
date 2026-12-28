@@ -72,7 +72,7 @@ import { COPY_LINK_WORDS, COPY_SOURCE, copyByHand, copyLinkPlan, projectLinkOf, 
 import { copyAllowed } from '../../api/common/viewer-copy.mjs'
 import { originCredit } from './library/libraryCopy.mjs'
 import confirmService from '../common/confirm'
-import { builderHeaderSlot, chatAskAtom, collaborationUsers, connectAgentOpen, conversationArrival, conversationAvailable, conversationOpen, globalMessage, huddleVisitorHidden, importDiagramDialog, isPresentOpen, mermaidDialog, presentersOnScreen, shareDialogAsk, signOffDialog, slateDrawnFor, slateRoom } from '../jotai/atoms'
+import { builderHeaderSlot, chatAskAtom, collaborationUsers, connectAgentOpen, conversationArrival, conversationAvailable, conversationOpen, exportFormatAsked, globalMessage, huddleVisitorHidden, importDiagramDialog, isPresentOpen, mermaidDialog, presentersOnScreen, shareDialogAsk, signOffDialog, slateDrawnFor, slateOutputOpen, slateRoom } from '../jotai/atoms'
 import { toggledConversation } from '../../api/common/conversation-toggle.mjs'
 import { PRESENT_LINK_WAIT_MS, presentedBoards } from './presentations/workshopScenes.mjs'
 import usePhoneView from '../common/usePhoneView'
@@ -310,6 +310,21 @@ export default function CanvasToolbar({ slate, title: appTitle, privacy: appPriv
     setAskOpen(true)
     setChatAsk({ text: chatBack.text, nonce: Date.now() })
   }, [chatBack?.text, Boolean(slate), importsReady])
+
+  // A link to a file of this slate (/canvas/<id>?download=png, server/shared-links/handover.mjs): Export opens with that
+  // kind chosen, for whoever the slate opened for. A guest on their own slate is asked to save it first, as Export asks.
+  const setExportAsked = useSetAtom(exportFormatAsked)
+  const setOutputOpen = useSetAtom(slateOutputOpen)
+  const downloadAsked = ['png', 'svg', 'pdf', 'pptx'].find((format) => format === search.get('download')) || null
+  useEffect(() => {
+    if (!downloadAsked || !slate) return
+    const rest = new URLSearchParams(search)
+    rest.delete('download')
+    setSearch(rest, { replace: true })
+    setExportAsked(downloadAsked)
+    if (manage) onOutput('export')
+    else setOutputOpen('export')
+  }, [downloadAsked, Boolean(slate), manage])
 
   // The slate's link (copy-link.mjs) has one place for each person. The owner's is Share, which knows the link that opens
   // (a password, view or edit); on their private slate the chip beside the name opens it at its copy step (Copy edit link,

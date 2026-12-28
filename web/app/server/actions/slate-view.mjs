@@ -11,10 +11,10 @@ import { VIEWER_URI, VIEW_PATH, slateViewModel } from '../mcp/slate-view.mjs'
 
 /**
  * The slate as the canvas draws it for a reader: a workshop's lanes and cards as notes, never the pre-style copy, and no
- * note that a board shows only once it is answered.
+ * note that a board shows only once it is answered. hidden: the ids to leave out, when not only the ones that wait now.
  */
-export const drawnSlate = (slate) =>
-  withoutWaitingNotes(slate?.creative?.model?.kind === 'workshop' ? slatePreview(slate) : withoutStyleOriginal(slate), slate)
+export const drawnSlate = (slate, hidden) =>
+  withoutWaitingNotes(slate?.creative?.model?.kind === 'workshop' ? slatePreview(slate) : withoutStyleOriginal(slate), slate, hidden)
 /** The same for a file that leaves Slatebox: a design's place that still waits for a photo is there without "Put your photo here". */
 export const slateForFile = (slate) => withoutPlaceWords(drawnSlate(slate))
 

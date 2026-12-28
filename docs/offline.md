@@ -140,7 +140,8 @@ keeps its rooms to itself.
 - A page and the code it loads later are always of one build. While a release rolls out, old and new servers stand behind one
   address: a page names its build with every request for code, and a server of another build refuses it. The page asks again,
   and if no server of its build is left it is loaded again, whole, with Meteor's own reload
-  (`web/app/packages/dynamic-import/client.js`). Nothing of another build is run or kept in the browser.
+  (`web/app/packages/dynamic-import/client.js`): at once while the page is still opening, otherwise as releasing.md says
+  ("Pages that are still open"), and until then the part says it did not load. Nothing of another build is run or kept in the browser.
 - For a release, a tab loads its page again by itself at most once in ten minutes, whoever asks for it. A page that has just
   come from such a reload stays as it is for that long; if code it needs is refused meanwhile, the card with **Reload** says so.
 - Not counted: a page whose app script never came or broke before it started. Nothing of the app is there to tell it.

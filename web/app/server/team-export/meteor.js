@@ -84,6 +84,8 @@ const db = {
   importMap: raw(TeamImportMap),
   // read only: whether the team has a school's LMS connected (teams/classes-team.mjs)
   ltiPlatforms: Organizations.rawDatabase().collection('ltiPlatforms'),
+  // read only: how many links anyone can open stay behind (server/shared-links)
+  sharedLinks: Organizations.rawDatabase().collection('sharedLinks'),
 }
 
 // A team or an account that ends takes along its rows of slates that aren't there.

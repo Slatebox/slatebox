@@ -41,7 +41,8 @@ const publishedDeck = (slateShareId) => Meteor.callAsync(CONSTANTS.methods.prese
 // step, LibraryNext.jsx LibraryPlayEnd); nothing by default.
 // own: a change of theirs that waits for Keep, played to themselves (PlayPreview.jsx): no mark, no way to somewhere else.
 // copyTo: a library deck's Copy this, beside "Made with Slatebox" (Present.jsx libraryCopyPath); none for a slate's own.
-export default function PresentPublishedSlate({ slateShareId, surfaceId = 'presentMain', load = publishedDeck, loadingLabel = 'Loading presentation', ending = null, copyTo = null, own = false }) {
+// copyLabel: its words (a shared link's: Make your own copy). oneAsk: that and the mark are one chip on a wide screen too. help: what to do when there is nothing to play.
+export default function PresentPublishedSlate({ slateShareId, surfaceId = 'presentMain', load = publishedDeck, loadingLabel = 'Loading presentation', ending = null, copyTo = null, copyLabel = undefined, oneAsk = false, help = 'Ask the presenter for a published presentation link.', own = false }) {
   const refMethods = useRef(null)
   const containerRef = useRef(null)
   const [curPresentation, setCurPresentation] = useAtom(currentPresentation)
@@ -174,7 +175,7 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
   if (unavailable && own) return <Box role="status" sx={{ mx: 'auto', mt: '18vh', maxWidth: 480, px: 2 }}><Typography variant="h4" component="h1">Nothing to play yet</Typography><Typography sx={{ mt: 1 }}>Go back and look at it on the slate.</Typography></Box>
   if (unavailable) return <Box sx={{ mx: 'auto', mt: '18vh', maxWidth: 480 }}>
     <Typography variant="h4" component="h1">Presentation unavailable</Typography>
-    <Typography sx={{ mt: 1 }}>Ask the presenter for a published presentation link.</Typography>
+    <Typography sx={{ mt: 1 }}>{help}</Typography>
   </Box>
 
   // the last step of a deck of more than one, once drawn: the page's ending (a library item's next step). In the bar, where
@@ -325,7 +326,7 @@ export default function PresentPublishedSlate({ slateShareId, surfaceId = 'prese
       {/* "Made with Slatebox" (made-with.mjs): a published presentation is shared with whoever opens it. */}
       {!own && <MadeWithSlatebox surface={curPresentation.isEmbedded ? 'embed' : 'present'} show={Boolean(published) && (askShown || onePage)}
         placement={curPresentation.isEmbedded ? 'bottom-right' : 'present'} at={phone && !curPresentation.isEmbedded ? { right: 8, bottom: onePage ? 12 : 84 } : null}
-        tone="dark" zIndex={11} copyTo={copyTo} one={phone} />}
+        tone="dark" zIndex={11} copyTo={copyTo} copyLabel={copyLabel} one={phone || (oneAsk && Boolean(copyTo) && 'small')} />}
       <BasePresent
         ref={refMethods}
         containerRef={containerRef}

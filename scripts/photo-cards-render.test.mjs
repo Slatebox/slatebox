@@ -15,7 +15,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const app = fileURLToPath(new URL('../web/app', import.meta.url))
 registerHooks({
   resolve(specifier, context, next) {
-    if (/\/(executeSlateOperations|uploadHeaders)$/.test(specifier)) return { url: 'data:text/javascript,export default () => {}', shortCircuit: true }
+    if (/\/executeSlateOperations$/.test(specifier)) return { url: 'data:text/javascript,export default () => globalThis.__landing?.()', shortCircuit: true }
+    if (/\/uploadHeaders$/.test(specifier)) return { url: 'data:text/javascript,export default () => {}', shortCircuit: true }
     if (specifier.startsWith('/imports/')) {
       for (const ext of ['', '.mjs', '.js', '.jsx']) {
         const file = app + specifier + ext
@@ -37,6 +38,9 @@ win.matchMedia = (query) => ({ matches: false, media: query, addListener() {}, r
 globalThis.matchMedia = win.matchMedia
 
 let answers = {}
+// what putting photos on the slate waits for, where a test says so
+let landing = null, landed = null
+globalThis.__landing = () => landing
 globalThis.__paySheetTest = {
   settings: { public: {} }, userId: () => 'own1', user: () => null, subscribe: () => ({ ready: () => true }), watch: () => () => {},
   call: async (name, args) => answers[name](args),
@@ -73,10 +77,10 @@ const named = (host, name) => [...host.querySelectorAll('button')].find((b) => (
 function Suggestion() {
   return useBottomTurn('saveCard') ? h('p', { 'data-suggestion': '' }, '2 people worked on this together.') : null
 }
-function Page() {
+function Page({ upload }) {
   const body = React.useRef(null)
   const slate = React.useMemo(() => ({ v2: { nodes: { allNodes: [] }, clientToWorld: (at) => at } }), [])
-  return h('div', null, h('div', { ref: body }), h(Suggestion), h(PhotoLayer, { slate, body, updateNode() {} }))
+  return h('div', null, h('div', { ref: body }), h(Suggestion), h(PhotoLayer, { slate, body, updateNode() {}, upload }))
 }
 
 test('a suggestion waits while the photo card is up, and is back once it is closed', async () => {
@@ -91,6 +95,33 @@ test('a suggestion waits while the photo card is up, and is back once it is clos
   await click(named(host.querySelector('[data-photo-problem]'), 'Close'))
   assert.ok(!host.querySelector('[data-photo-problem]'))
   assert.ok(host.querySelector('[data-suggestion]'), 'the suggestion is back')
+  await done()
+})
+
+// A page moved to a newer release while photos were on their way, and they were gone (2026-12-25): it waits until they are
+// on the slate, the second group that waits for the first too.
+test('photos on their way hold the page until they are on the slate, and one that fails lets go', async () => {
+  const { releaseHeld } = await import('../web/app/imports/api/client/release-hold.mjs')
+  const waiting = []
+  const upload = (file) => new Promise((resolve, reject) => { waiting.push({ sent: () => resolve({ url: '/' + file.name, width: 40, height: 30 }), failed: () => reject(new Error('gone')) }) })
+  const { host, done } = await mount(h(Page, { upload }))
+  const input = host.querySelector('[data-photo-input]')
+  const pick = async (...names) => {
+    Object.defineProperty(input, 'files', { value: names.map((name) => new win.File(['x'], name, { type: 'image/jpeg' })), configurable: true })
+    await act(async () => { input.dispatchEvent(new win.Event('change', { bubbles: true })) })
+    await settle()
+  }
+  assert.equal(releaseHeld(), false)
+  await pick('one.jpg')
+  await pick('two.jpg')
+  assert.deepEqual([waiting.length, releaseHeld()], [1, true])
+  landing = new Promise((resolve) => { landed = resolve })
+  await act(async () => { waiting[0].sent() }); await settle()
+  assert.equal(releaseHeld(), true, 'sent, and not on the slate yet')
+  await act(async () => { landed() }); await settle()
+  assert.deepEqual([waiting.length, releaseHeld()], [2, true], 'the second group')
+  await act(async () => { waiting[1].failed() }); await settle()
+  assert.equal(releaseHeld(), false)
   await done()
 })
 

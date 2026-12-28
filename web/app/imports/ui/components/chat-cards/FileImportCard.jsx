@@ -7,6 +7,7 @@ import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Typography from '@mui/material/Typography'
 import { IMPORT_ACCEPT, IMPORT_PHOTO_EXTENSIONS, IMPORT_TAKES } from '../../../api/common/diagram-formats.mjs'
+import { useReleaseHold } from '../../../api/client/release-hold.mjs'
 import { importFile } from '../../../api/common/chat-intents/import-flow.mjs'
 
 /** A chosen File as the import takes it: { name, send(input) }, made smaller where that is needed, or an error sentence. */
@@ -28,6 +29,7 @@ export default function FileImportCard({ attachment = null, call, shareId = null
   const picker = useRef(null)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  useReleaseHold(busy) // (from the choice of the file until its notes are there: a reload would lose it)
   const run = async (file) => {
     setBusy(true)
     setNote(`Bringing in ${file.name}…`)

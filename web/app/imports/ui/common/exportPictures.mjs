@@ -8,17 +8,24 @@
 //     the note's own shape, and is counted, so the export can say so (missingPictures).
 // The engine does the writing (ExportModule.inlinePictures): at most 40 pictures of 8 MB a call, so it is called again
 // until all are in, each time with pictures already here. slatePicture.mjs is the door to this file.
-import { storedPhotoAddress } from '../../api/common/stored-photo.mjs'
+import { LINE_HEADER, storedPhotoAddress } from '../../api/common/stored-photo.mjs'
 import { withoutOriginals } from '../../api/common/design/cutout-address.mjs'
 
 export const PICTURE_LIMITS = Object.freeze({
   atOnce: 4,
   // Another site: how long it may send nothing, and take in all. One that let this many run out of time is not asked
-  // again, and after as many in all, no site is waited for as long: photos that never come must not add up.
+  // again. One that let one run out and has sent none, and after as many in all every site, is not waited for as long:
+  // photos that never come must not add up.
   quietMs: 8000, longestMs: 60_000, strikes: 4, hurryMs: 1500,
-  // This app, which may have a whole class in line: it holds a request up to 25 s, then says when to come back. Asked
-  // again for as long as photos keep coming; given up when none has for this long.
-  oursQuietMs: 45_000, oursLongestMs: 180_000, patienceMs: 120_000, retryMs: 1500, tries: 3,
+  // This app, which may have a whole class in line: it answers within some 20 s, if only to say when to come back. Given
+  // up when nothing of any photo has come for patienceMs; for lineMs while it says that the line moves. Only time spent
+  // waiting for its photos counts: not the page's own work between them, another site's photos, nor a wait this app asked
+  // for (Retry-After; at most askedMs of those before something comes).
+  oursQuietMs: 25_000, oursLongestMs: 185_000, patienceMs: 30_000, lineMs: 120_000, askedMs: 90_000, retryMs: 1500, tries: 3,
+  // A photo that breaks off on its way (a slow line: the server has waited long enough) is asked for again, so often, and
+  // from then on one photo has the line to itself.
+  cuts: 2,
+  tellMs: 2500, // photos that take longer than this are told of (wait.onWait)
   bytes: 40 * 1024 * 1024, // what is read at all
   written: 7.5 * 1024 * 1024, // the engine writes up to 8 MB
   small: 400 * 1024, // written as it is
@@ -146,68 +153,151 @@ export async function shrinkPicture(blob, need, limits = PICTURE_LIMITS) {
  *   missing  how many could not be read so far
  * pages: more pages follow, which may need a photo larger (its file is kept until the export is done).
  * inline: () → the engine's inlinePictures or null.
+ * wait: somebody waits for them: { signal, onWait }. signal stops it (write throws an error that is .canceled); onWait
+ * hears { got, of } while photos take long, and null when they are all in.
  */
-export function createPictures({ inline, pages = false, fetcher = globalThis.fetch?.bind(globalThis), shrink = shrinkPicture, base = pageBase(), limits = PICTURE_LIMITS }) {
+export function createPictures({ inline, pages = false, wait = null, fetcher = globalThis.fetch?.bind(globalThis), shrink = shrinkPicture, base = pageBase(), limits = PICTURE_LIMITS }) {
   const photos = new Map()
   const missing = new Set()
   const strikes = new Map()
   const origin = (() => { try { return new URL(base).origin } catch { return null } })()
-  const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
+  const pause = (ms) => new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms)
+    wait?.signal?.addEventListener('abort', () => { clearTimeout(timer); resolve() }, { once: true })
+  })
+
+  const canceled = () => Object.assign(new Error('Canceled.'), { canceled: true })
+  const goOn = () => { if (wait?.signal?.aborted) throw canceled() }
 
   let slow = 0
-  let came = null // when the last photo came through this app
+  const sent = new Set() // the sites that have sent a photo
+  // The clock of how long this app has sent nothing. It stands still while nothing is asked of it, and while it said to wait.
+  const clock = {
+    since: 0, // when the last bytes came, moved on by the time that does not count
+    asks: 0, stopped: null, // how many ask now; since when nobody does
+    until: 0, asked: 0, // the end of the wait it asked for; how much of those was left out so far
+    start() {
+      if (this.asks === 0) this.since = this.stopped === null ? Date.now() : this.since + Date.now() - this.stopped
+      this.asks += 1
+    },
+    stop() {
+      this.asks -= 1
+      if (this.asks === 0) this.stopped = Date.now()
+    },
+    heard() {
+      this.asked = 0
+      this.since = Math.max(Date.now(), this.until)
+    },
+    /** It said to come back in ms. Several asks told so at once wait the same time, which is left out once. */
+    toldToWait(ms) {
+      const from = Math.max(Date.now(), this.until)
+      const more = Math.min(Date.now() + ms - from, limits.askedMs - this.asked)
+      if (!(more > 0)) return
+      this.until = from + more
+      this.asked += more
+      this.since += more
+    },
+    left: () => clock.since + (moving ? limits.lineMs : limits.patienceMs) - Date.now(),
+  }
+  let moving = false // its line, when it last said to come back
+  // How many are asked of this app at once, and those who wait for a turn.
+  let width = limits.atOnce
+  let running = 0
+  const turns = new Set()
+  const inTurn = async (work) => {
+    while (running >= width) await new Promise((go) => { turns.add(go) })
+    running += 1
+    try { return await work() } finally {
+      running -= 1
+      const next = [...turns]
+      turns.clear()
+      next.forEach((go) => go())
+    }
+  }
 
-  // → the file, null when it cannot be read
+  // → the file; null when it cannot be read; undefined when this app does not have it (it may be read where it is)
   async function ask(address, ours) {
     const site = new URL(address).origin
-    came ??= Date.now()
+    const strike = () => strikes.set(site, (strikes.get(site) || 0) + 1)
+    let cuts = 0
     for (let tries = 1; ; tries += 1) {
+      goOn()
       if ((strikes.get(site) || 0) >= limits.strikes) return null
       let again = 0
+      let after = 0
       try {
-        const quiet = ours ? limits.oursQuietMs : slow >= limits.strikes ? limits.hurryMs : limits.quietMs
-        const { status, wait, blob } = await answerOf(address, quiet, ours ? limits.oursLongestMs : limits.longestMs)
+        const answer = await (ours ? inTurn(() => {
+          const left = clock.left()
+          return left > 0 ? answerOf(address, Math.min(limits.oursQuietMs, left), limits.oursLongestMs, () => clock.heard()) : { status: 0 }
+        }) : answerOf(address, slow >= limits.strikes || (strikes.get(site) && !sent.has(site)) ? limits.hurryMs : limits.quietMs, limits.longestMs))
+        const { status, blob } = answer
+        after = answer.after || 0
         if (blob) {
-          if (ours) { came = Date.now(); strikes.delete(site) }
+          sent.add(site)
+          if (ours) strikes.delete(site)
           return blob.size && blob.size <= limits.bytes && /^image\//.test(blob.type) ? blob : null
         }
         // in line behind others: there is room a moment later
         const busy = status === 503 || status === 429
-        if (!busy && status !== 502) return null
+        if (!busy && status !== 502) return status ? undefined : null
         // its store fails: a few of these, and it is not asked for the rest
-        if (!busy) strikes.set(site, (strikes.get(site) || 0) + 1)
-        if (ours && busy ? Date.now() - came > limits.patienceMs : tries >= limits.tries) return null
-        again = Math.max(wait * 1000, limits.retryMs)
+        if (!busy) strike()
+        if (!(ours && busy) && tries >= limits.tries) return null
+        again = Math.max(after * 1000, limits.retryMs)
       } catch (err) {
-        if (!err?.late) return null
-        strikes.set(site, (strikes.get(site) || 0) + 1)
-        if (!ours) slow += 1
-        return null
+        if (err?.canceled) throw err
+        if (err?.late && !(ours && err.cut)) {
+          strike()
+          if (!ours) slow += 1
+          return null
+        }
+        if (!ours || !err?.cut) return undefined
+        if ((cuts += 1) > limits.cuts) return null
+        width = 1
+        continue
       }
       // not everyone at the same moment again
-      await pause(again * (1 + Math.random() / 2))
+      again *= 1 + Math.random() / 2
+      if (ours && after > 0) clock.toldToWait(again)
+      await pause(again)
     }
   }
-  /** One request → { status, wait (seconds, as it asks), blob }; throws when it fails, sends nothing for `quiet`, or takes too long. */
-  async function answerOf(address, quiet, longest) {
+  async function askOurs(address) {
+    clock.start()
+    try { return await ask(address, true) } finally { clock.stop() }
+  }
+  /**
+   * One request → { status, after (seconds, as it asks), blob }; throws when it fails (.cut: on its way), sends nothing for
+   * `quiet` or takes too long (.late, and .cut when some of it came), or is canceled. heard: called as bytes come.
+   */
+  async function answerOf(address, quiet, longest, heard = () => {}) {
+    goOn()
     const stop = new AbortController()
     const timers = {}
     let give
-    const late = new Promise((_, reject) => { give = () => { reject(Object.assign(new Error('late'), { late: true })); stop.abort() } })
-    const heard = () => { clearTimeout(timers.quiet); timers.quiet = setTimeout(give, quiet) }
-    timers.longest = setTimeout(give, longest)
-    heard()
+    const over = new Promise((_, reject) => { give = (error) => { reject(error); stop.abort() } })
+    let size = 0
+    const late = () => give(Object.assign(new Error('late'), { late: true }))
+    const tooLong = () => give(Object.assign(new Error('late'), { late: true, cut: size > 0 }))
+    const cancel = () => give(canceled())
+    const listen = () => { clearTimeout(timers.quiet); timers.quiet = setTimeout(late, quiet) }
+    timers.longest = setTimeout(tooLong, longest)
+    wait?.signal?.addEventListener('abort', cancel, { once: true })
+    listen()
     const answer = async () => {
       const response = await fetcher(address, { mode: 'cors', credentials: 'omit', signal: stop.signal })
-      if (!response.ok) return { status: response.status, wait: Number(response.headers?.get('retry-after')) || 0, blob: null }
+      if (!response.ok) {
+        if (response.status === 503 && new URL(address).origin === origin) moving = response.headers?.get(LINE_HEADER) === 'moving'
+        return { status: response.status, after: Number(response.headers?.get('retry-after')) || 0, blob: null }
+      }
       const type = response.headers?.get('content-type')?.split(';')[0].trim() || ''
       const reader = response.body?.getReader?.()
       if (!reader) return { status: response.status, blob: await response.blob() }
       const parts = []
-      let size = 0
       for (;;) {
-        const { done, value } = await reader.read()
+        const { done, value } = await reader.read().catch((error) => { throw Object.assign(new Error('cut', { cause: error }), { cut: true }) })
         if (done) break
+        listen()
         heard()
         parts.push(value)
         size += value.length
@@ -216,16 +306,18 @@ export function createPictures({ inline, pages = false, fetcher = globalThis.fet
       return { status: response.status, blob: new Blob(parts, { type }) }
     }
     try {
-      return await Promise.race([answer(), late])
+      return await Promise.race([answer(), over])
     } finally {
       clearTimeout(timers.quiet)
       clearTimeout(timers.longest)
+      wait?.signal?.removeEventListener('abort', cancel)
     }
   }
   async function read(address) {
     if (!/^(?:https?|blob):/.test(address)) return null
     const ours = origin && storedPhotoAddress(address, origin)
-    return (ours && await ask(ours, true)) || ask(address, false)
+    const file = ours ? await askOurs(ours) : undefined
+    return file === undefined ? (await ask(address, false)) ?? null : file
   }
 
   let line = Promise.resolve()
@@ -251,6 +343,7 @@ export function createPictures({ inline, pages = false, fetcher = globalThis.fet
   }
 
   async function write(svg, { sizes = new Map(), scale = 2 } = {}) {
+    goOn()
     if (typeof svg !== 'string' || !svg.includes('<image')) return svg
     const used = new Set([...svg.matchAll(/url\((?:&quot;|["'])?#([^)"'&]+)/g)].map((m) => m[1]))
     // A photo fills its note through a <pattern>; the pattern of a note left out of the picture is still in the file.
@@ -262,14 +355,28 @@ export function createPictures({ inline, pages = false, fetcher = globalThis.fet
       if (address && !skip(address, m.index) && !wanted.has(address)) wanted.set(address, null)
     }
     const queue = [...wanted.keys()]
+    let got = 0
+    const of = queue.length
+    let telling = false
+    const tell = () => { if (telling) wait.onWait({ got, of }) }
+    const start = wait?.onWait && of ? setTimeout(() => { telling = true; tell() }, limits.tellMs) : null
     const share = { ...limits, written: Math.min(limits.written, limits.allWritten / queue.length), pixels: Math.min(limits.pixels, limits.allPixels / queue.length) }
-    await Promise.all(Array.from({ length: limits.atOnce }, async () => {
-      while (queue.length) {
-        const address = queue.shift()
-        const size = sizes.get(address)
-        wanted.set(address, await ready(address, size ? { width: size.width * scale, height: size.height * scale } : null, share))
-      }
-    }))
+    try {
+      await Promise.all(Array.from({ length: limits.atOnce }, async () => {
+        while (queue.length) {
+          goOn()
+          const address = queue.shift()
+          const size = sizes.get(address)
+          wanted.set(address, await ready(address, size ? { width: size.width * scale, height: size.height * scale } : null, share))
+          got += 1
+          tell()
+        }
+      }))
+    } finally {
+      clearTimeout(start)
+      if (telling) { telling = false; wait.onWait(null) }
+    }
+    goOn()
 
     const names = [...wanted.keys()]
     const grayFor = (tag, address) => {

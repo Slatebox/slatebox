@@ -31,7 +31,7 @@ import { makeDeckFile, playedDeckOf } from '../web/app/server/actions/presentati
 import { slateViewModel, viewParentActive } from '../web/app/server/mcp/slate-view.mjs'
 import { drawnSlate } from '../web/app/server/actions/slate-view.mjs'
 import { SvgRenderError } from '../web/app/server/common/render-svg.mjs'
-import { layoutOf, pictureBounds, slateSvg } from '../web/app/server/common/slate-export-svg.mjs'
+import { layoutOf, pictureBounds, slateSvg, withLines } from '../web/app/server/common/slate-export-svg.mjs'
 import { layoutNote, wrapWords } from '../web/app/server/common/note-words.mjs'
 import { slateLineLayout } from 'slateboxjs/lines'
 import { createExportLane, drawableScale, exportDeckFile, exportSlateFile, exportTurns, ExportError, MAX_FILE_BYTES, MAX_PICTURE_PIXELS, PDF_PIXEL_BUDGET, withinPixelBudget } from '../web/app/server/common/slate-export.mjs'
@@ -247,6 +247,64 @@ test('a place that still waits for a photo is in every file without its words, a
   const slate = at({}, WAITS)
   await svg(slate)
   assert.equal(slate.nodes[0].options.text, WAITS, 'the slate itself is not touched')
+})
+
+test('a line that goes around the notes, and its label, are inside the picture; nothing else widens it', () => {
+  const box = (id, x, y, w, h) => ({ id, x, y, w, h })
+  const nodes = [box('a', 0, 0, 100, 60), box('b', 300, 0, 100, 60)]
+  const plain = { x: -40, y: -40, width: 480, height: 140 }
+  const line = (d, extra = {}) => ({ nodes, lines: [{ id: 'l', from: 'a', to: 'b', path: { d, start: null, end: null, labelAt: null }, ...extra }] })
+  assert.deepEqual(withLines(plain, line('M50 0 L50 -20 L350 -20 L350 0')), plain, 'a line within the margin')
+  assert.deepEqual(withLines(plain, line('M50 0 L50 -80.5 L350 -80.5 L350 0')), { x: -40, y: -97, width: 480, height: 197 })
+  const label = line('M100 30 L300 30', { label: 'yes, approved', path: { d: 'M100 30 L300 30', labelAt: { x: -40, y: 30 } } })
+  const wide = withLines(plain, label)
+  assert.ok(wide.x < -80 && wide.x + wide.width === 440, `the label is inside: ${wide.x}`)
+  assert.deepEqual(pictureBounds(line('M50 0 L50 -80 L350 -80 L350 0')), plain, 'a presentation keeps the presenter\'s frame')
+})
+
+test('a curve pinned to the far sides of its notes is inside the picture, which is no wider than the curve needs', () => {
+  const note = (id, xPos, yPos, associations = []) => ({ options: { id, xPos, yPos, width: 160, height: 80, text: id }, relationships: { associations } })
+  const line = { id: 'l', parentId: 'a', childId: 'b', lineType: 'bezier', lineCurviness: 1, showChildArrow: true }
+  const drawn = (pins) => slateViewModel({ options: {}, nodes: [note('a', 0, 0, [{ ...line, ...pins }]), note('b', 700, 0)] })
+  const pinned = drawn({ sourceAnchor: { x: 0, y: 0.5 }, targetAnchor: { x: 1, y: 0.5 } })
+  const [notes, own] = [pictureBounds(pinned), pinned.lines[0].path.d]
+  const all = withLines(notes, pinned)
+  assert.match(own, /C/)
+  // the curve's own reach, from the shape of a cubic
+  const [x0, , x1, , x2, , x3] = own.match(/-?\d+(?:\.\d+)?/g).map(Number)
+  const xs = Array.from({ length: 2001 }, (_, k) => k / 2000).map((t) => (1 - t) ** 3 * x0 + 3 * (1 - t) ** 2 * t * x1 + 3 * (1 - t) * t * t * x2 + t ** 3 * x3)
+  const [left, right] = [Math.min(...xs), Math.max(...xs)]
+  assert.ok(left < notes.x && right > notes.x + notes.width, 'it was cut off at the notes\' margin')
+  assert.ok(Math.abs(all.x - (left - 16)) < 2 && Math.abs(all.x + all.width - (right + 16)) < 2, `${all.x} for ${left}`)
+  assert.ok(all.x > Math.min(x1, x2), 'not as wide as its control points')
+  assert.deepEqual(withLines(pictureBounds(drawn({})), drawn({})), pictureBounds(drawn({})), 'a line whose ends follow stays in the margin')
+})
+
+test('a line that bows far out is drawn on every page of a tiled PDF it runs over', async () => {
+  const note = (id, yPos, associations = []) => ({ options: { id, xPos: 0, yPos, width: 160, height: 80, text: id }, relationships: { associations } })
+  const left = { x: 0, y: 0.5 }
+  const picture = slateViewModel({ options: {}, nodes: [note('a', 0, [{ id: 'l', parentId: 'a', childId: 'b', lineType: 'bezier', showChildArrow: true, sourceAnchor: left, targetAnchor: left }]), note('b', 4800)] })
+  const [x0, y0, x1, y1, x2, y2, x3, y3] = picture.lines[0].path.d.match(/-?\d+(?:\.\d+)?/g).map(Number)
+  const along = Array.from({ length: 501 }, (_, k) => k / 500).map((t) => [[x0, x1, x2, x3], [y0, y1, y2, y3]].map(([p, q, u, v]) => (1 - t) ** 3 * p + 3 * (1 - t) ** 2 * t * q + 3 * (1 - t) * t * t * u + t ** 3 * v))
+  const drawn = []
+  const made = await exportSlateFile(picture, { format: 'pdf', layout: 'tiled', paper: 'a4', render: async (svg) => { drawn.push(svg); return { png: await png1() } } })
+  let beyond = 0
+  for (const svg of drawn) {
+    const [x, y, w, h] = /viewBox="([^"]+)"/.exec(svg)[1].split(' ').map(Number)
+    if (!along.some(([px, py]) => px > x && px < x + w && py > y && py < y + h)) continue
+    assert.match(svg, /data-line="l"/, `the page at ${x}, ${y}`)
+    if (x + w < -160) beyond += 1
+  }
+  assert.equal(drawn.length, made.pages)
+  assert.ok(beyond > 0, 'some of it is on pages far from both notes')
+})
+
+test('a thick line and its arrowhead are inside the picture whole', () => {
+  const nodes = [{ id: 'a', x: 0, y: 0, w: 100, h: 60 }, { id: 'b', x: 300, y: 0, w: 100, h: 60 }]
+  const line = (width) => ({ nodes, lines: [{ id: 'l', from: 'a', to: 'b', width, path: { d: 'M50 0 L50 -80 L350 -80 L350 0', start: null, end: null, labelAt: null } }] })
+  const top = (width) => withLines({ x: -40, y: -40, width: 480, height: 140 }, line(width)).y
+  assert.equal(top(3), -96)
+  assert.ok(top(60) <= -110, `half of 60 past the line's middle: ${top(60)}`)
 })
 
 test('agents\' files: PNG at 1x, 2x and 4x; PDF fitted and tiled on Letter and A4; SVG; the same bytes every time', async () => {
@@ -540,7 +598,7 @@ test('people: Export has PNG at 1x, 2x and 4x, a PDF of the slate (one page or t
   // sit behind Options and are remembered (exportOptions.mjs).
   const cards = app('imports/ui/components/slate/ExportCards.jsx')
   assert.match(cards, /options=\{\[\[1, '1x'\], \[2, '2x'\], \[4, '4x'\]\]\}/)
-  assert.match(panel, /onExport\('png', \{ scale, \.\.\.\(pngScale < 4 && \{ maxBytes: PNG_MAIL_BYTES \}\) \}, /)
+  assert.match(panel, /onExport\('png', \{ scale, \.\.\.\(pngScale < 4 && \{ maxBytes: PNG_MAIL_BYTES \}\), wait: waiting\(\) \}, /)
   assert.match(cards, /\['fit', 'One page'\], \['tiled', 'Tiled, true size'\]/)
   assert.match(cards, /\['letter', 'Letter'\], \['a4', 'A4'\]/)
   assert.match(panel, /noteDownload\(slate\?\.shareId, 'pdf'\)/)

@@ -1,7 +1,8 @@
 /* eslint-disable react/jsx-props-no-spreading */
 /* eslint-disable react/jsx-boolean-value */
 /* eslint-disable no-underscore-dangle */
-import React, { Suspense, lazy, useEffect, useState } from 'react'
+import React, { Suspense, useEffect, useState } from 'react'
+import { lazyPage as lazy } from './common/guarded'
 import { Meteor } from 'meteor/meteor'
 import { recipeInstallPath } from '../api/common/recipe-install-path.mjs'
 import { invitationSignIn } from '../api/common/invitation-link.mjs'
@@ -88,6 +89,7 @@ const ProjectLink = lazy(() => import('./pages/ProjectLink'))
 const GuestByProjectLink = lazy(() => import('./pages/ProjectLink').then((page) => ({ default: page.GuestByProjectLink })))
 // sharing safety (server/link-protection, server/trash): a protected link's gate, and the trash
 const LinkGate = lazy(() => import('./pages/LinkGate'))
+const SharedLinks = lazy(() => import('./pages/SharedLinks'))
 const Trash = lazy(() => import('./pages/Trash'))
 // Slatebox Classes: a teacher's classes, a district's school rosters, a student's classes (server/roster)
 const Classes = lazy(() => import('./pages/Classes'))
@@ -324,6 +326,7 @@ export default function SBRoutes() {
       <Route path="/projects/:projectId/:folderId?" element={<ProjectRoute />} />
       <Route path="/p/:accessKey" element={<ProjectLink />} />
       <Route path="/link/:key" element={<LinkGate />} />
+      <Route path="/shared-links" element={<PrivateRoute><SharedLinks /></PrivateRoute>} />
       <Route path="/trash" element={<PrivateRoute><Trash /></PrivateRoute>} />
       <Route path="/classes" element={<PrivateRoute><Classes /></PrivateRoute>} />
       <Route path="/map/:owner/:repo/copy" element={<MapCopy />} />

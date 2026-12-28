@@ -325,14 +325,15 @@ export const START_TALK_WORDS = Object.freeze({
   // countdown. Typing, a tap or Not yet stops either one; the talk goes on after the build.
   autoAsk: 'No answer needed. I’ll make a first draft from what you said in {n}s.',
   autoBuild: 'Building it in {n}s. Type to change it first.',
-  autoWent: 'You didn’t answer, so I went ahead with what you said. Tell me more any time.',
+  autoWent: 'I went with {what}. Change it any time.',
   autoHold: 'Not yet',
   full: 'That is all I need to ask. Build it, and go on from there.',
 })
 
 /** How long the start conversation waits before it goes on by itself (growth tick 61), in seconds. */
-// 6s and 4s (posture 12-11): the first change should land within the first ten seconds of the talk
-export const START_TALK_AUTO = Object.freeze({ askSeconds: 6, buildSeconds: 4 })
+// A question waits 20 s (2026-12-21): 6 s ran out while people were still reading it. Once they reach for it (a press, the
+// pointer moving over it, the keyboard arriving) no question counts again in that talk.
+export const START_TALK_AUTO = Object.freeze({ askSeconds: 20, buildSeconds: 4 })
 /** The answer sent for the person when a question's wait runs out: the history carries it as their turn. */
 export const AUTO_GO = 'Go ahead with what I said so far.'
 /** What the "make the plan now" button says for them (StartTalkPanel.jsx). */
@@ -354,7 +355,7 @@ export const briefForBox = ({ brief = '', waits = false, turns = [] } = {}) =>
 /**
  * What the start conversation does next on its own (growth tick 61), or null: { kind: 'plan' | 'build', turnId, seconds }.
  * - A question (the latest turn is the agent's, with no plan) that nobody answers: the plan is asked for after
- *   askSeconds, once per talk (never after an earlier wait ran out).
+ *   askSeconds, once per talk (never after an earlier wait ran out), and never once the person reached for a question (touched).
  * - A plan nobody has built yet: Build it after buildSeconds, at once when the plan came from a wait that ran out
  *   (the person already saw one countdown).
  * Never while a turn or a build is under way, after an error or a refusal (no retries that spend turns), once built,
@@ -363,7 +364,7 @@ export const briefForBox = ({ brief = '', waits = false, turns = [] } = {}) =>
  * Shared by the start conversation on a slate and the start page's "Talk it through" (ui/components/start/useTalkAuto.js).
  * turns: the talk as the page keeps it ([{ id, role, content, plan?, auto? }], status lines among them).
  */
-export function talkAutoStep({ turns = [], waiting = null, error = null, refusal = null, built = false, held = null, typing = false } = {}) {
+export function talkAutoStep({ turns = [], waiting = null, error = null, refusal = null, built = false, held = null, typing = false, touched = false } = {}) {
   if (waiting || error || refusal || built || typing) return null
   const spoken = (Array.isArray(turns) ? turns : []).filter((turn) => turn && (turn.role === 'user' || turn.role === 'assistant'))
   const last = spoken.at(-1)
@@ -373,8 +374,15 @@ export function talkAutoStep({ turns = [], waiting = null, error = null, refusal
   // nothing of theirs to go ahead with yet: the start page's own opening question waits for their first answer
   if (!spoken.some((turn) => turn.role === 'user')) return null
   if (last.plan) return { kind: 'build', turnId: last.id, seconds: spoken.at(-2)?.auto === true ? 0 : START_TALK_AUTO.buildSeconds }
-  if (spoken.some((turn) => turn.auto === true)) return null
+  if (touched || spoken.some((turn) => turn.auto === true)) return null
   return { kind: 'plan', turnId: last.id, seconds: START_TALK_AUTO.askSeconds }
+}
+
+/** The line where a question's wait ran out (turns[index]): what was gone with, by its plan's name once there is one. */
+export function wentWith(turns, index) {
+  const next = turns.slice(index + 1).find((turn) => turn.plan)
+  const title = next?.plan?.title || next?.title
+  return START_TALK_WORDS.autoWent.replace('{what}', () => title || 'what you said')
 }
 
 /**

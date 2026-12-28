@@ -339,6 +339,10 @@ const keepTab = (tab) => {
   } catch { /* storage off: the page still opens on its default */ }
 }
 
+// One column, as wide as the page and never wider: a grid's own column grows to its longest line that does not wrap (a
+// tile's name, the tabs), which made the page 614 px wide on a 390 px phone.
+const column = { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', minWidth: 0 }
+
 export default function IntegrationsPage() {
   const [state, setState] = useState({ integrations: null })
   const [google, setGoogle] = useState(null)
@@ -609,7 +613,7 @@ export default function IntegrationsPage() {
     : 'You connected everything listed here.'
   // Tiles by category, as Browse all lists them (headings one level down under "More to connect").
   const groupsOf = (groups, heading = 'h2') => groups.map((group) => (
-    <Box key={group.category} component="section" aria-labelledby={`integrations-category-${group.category}`} sx={{ display: 'grid', gap: 1 }} data-integrations-category={group.category}>
+    <Box key={group.category} component="section" aria-labelledby={`integrations-category-${group.category}`} sx={{ ...column, gap: 1 }} data-integrations-category={group.category}>
       <Typography id={`integrations-category-${group.category}`} variant="subtitle1" component={heading} sx={{ fontWeight: 700 }}>{group.label}</Typography>
       <TileGrid phone={phone}>{group.tiles.map(tileOf)}</TileGrid>
     </Box>
@@ -624,7 +628,7 @@ export default function IntegrationsPage() {
   const siblings = sheetTile?.id === 'google' ? GOOGLE_SIBLINGS.map((id) => findTile(model.tiles, id)).filter(Boolean) : []
 
   return (
-    <Box data-integrations-page="" sx={{ display: 'grid', gap: 2, minWidth: 0 }}>
+    <Box data-integrations-page="" sx={{ ...column, gap: 2 }}>
       <AppPageHeader sx={{ mb: 1 }} title="Integrations"
         subtitle="Connect an agent or your Google account once. Then invite it onto any slate, or let it join every slate you own, with no new sign-in."
         actions={phone
@@ -643,7 +647,7 @@ export default function IntegrationsPage() {
         </Tabs>
       </Box>
       {waiting && <LinearProgress aria-label="Loading your integrations" />}
-      <Box role="tabpanel" id="integrations-panel" aria-labelledby={choosing ? undefined : `integrations-tab-${tab}`} data-integrations-panel={choosing ? '' : tab} sx={{ display: 'grid', gap: 2, minWidth: 0 }}>
+      <Box role="tabpanel" id="integrations-panel" aria-labelledby={choosing ? undefined : `integrations-tab-${tab}`} data-integrations-panel={choosing ? '' : tab} sx={{ ...column, gap: 2 }}>
         {waiting && <TileSkeletons phone={phone} />}
         {!waiting && tab === 'connected' && (
           <>
@@ -652,7 +656,7 @@ export default function IntegrationsPage() {
                 <Typography variant="body2">Nothing connected yet. Connect your Google account, Linear, or an agent once, then invite it onto any slate. Everything you can connect is below.</Typography>
               </Box>
             )}
-            <Box component="section" aria-labelledby="integrations-more" sx={{ display: 'grid', gap: 1.5, mt: 1 }} data-integrations-more="connected">
+            <Box component="section" aria-labelledby="integrations-more" sx={{ ...column, gap: 1.5, mt: 1 }} data-integrations-more="connected">
               <Typography id="integrations-more" variant="h6" component="h2" sx={{ fontWeight: 700, fontSize: 18 }}>More to connect</Typography>
               {searchBox}
               {!more.length && <Typography variant="body2" color="text.secondary" data-integrations-search-none="">{searchNone}</Typography>}
@@ -673,7 +677,7 @@ export default function IntegrationsPage() {
               </Button>
             </TileGrid>
             {more.length > 0 && (
-              <Box component="section" aria-labelledby="integrations-more" sx={{ display: 'grid', gap: 1.5, mt: 1 }} data-integrations-more="agents">
+              <Box component="section" aria-labelledby="integrations-more" sx={{ ...column, gap: 1.5, mt: 1 }} data-integrations-more="agents">
                 <Typography id="integrations-more" variant="h6" component="h2" sx={{ fontWeight: 700, fontSize: 18 }}>Agents to connect</Typography>
                 {groupsOf(more, 'h3')}
               </Box>

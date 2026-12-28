@@ -42,7 +42,7 @@ const sign = { fontSize: 18, mt: '1px', flex: 'none' }
  * lay under Listen to a call), or in the same place where the stack is away (`dock` false: a narrow window's chat);
  * `docked` gives it a row of its own under the canvas instead (a phone, where it would cover a card).
  */
-export function WorkshopStatus({ board, docked = false, dock = true, conversationOpen = false, onReview, viewing = false }) {
+export function WorkshopStatus({ board, docked = false, dock = true, conversationOpen = false, onReview, viewing = false, barSays = false }) {
   const { editable: canEdit, canJoin: mayJoin, joining, saving, offline, error, failure } = board
   const saidSaving = useSavingSaid(saving, offline)
   // while a quick save is under way the line before it stands
@@ -51,9 +51,10 @@ export function WorkshopStatus({ board, docked = false, dock = true, conversatio
   const notice = saidSaving || error ? null : last.current
   // `viewing`: a phone, where slates are only viewed (phoneView.mjs): no Join to edit, and it says View only.
   const editable = canEdit && !viewing
-  const canJoin = mayJoin && !viewing
+  const canJoin = mayJoin && !viewing && !(docked && joining)
   // An embed is always read-only and says nothing about it.
-  const viewOnly = board.ready && !editable && !canJoin && !board.embedded
+  // `barSays`: a phone's bar under this strip has Edit, Join to edit or Done, so a "View only" row above it says nothing more.
+  const viewOnly = board.ready && !editable && !canJoin && !board.embedded && !barSays
   // A proposal holds the board still until it is answered. With the conversation closed, say so and offer the way back;
   // with it open, its own line says what the preview is: one notice, not two (and no strip with nothing in it).
   const previewing = board.previewing && !conversationOpen

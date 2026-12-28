@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { ReleaseHold } from '../../../../api/client/release-hold.mjs'
 import { Meteor } from 'meteor/meteor'
 import Alert from '@mui/material/Alert'
 import Box from '@mui/material/Box'
@@ -150,6 +151,7 @@ export default function Bindings() {
 
   return (
     <Box>
+      <ReleaseHold on={changes.length} />
       {note && <Alert severity={note.severity} sx={{ mb: 2 }} onClose={() => setNote(null)}>{note.text}</Alert>}
       {(listed.skipped || []).map((h) => <Alert key={h.id} severity="warning" sx={{ mb: 2 }}>{h.id}: {h.problem}. That part uses the default until this is fixed.</Alert>)}
       <Box display="flex" alignItems="baseline" gap={2} flexWrap="wrap" mb={1}>

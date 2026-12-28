@@ -715,6 +715,22 @@ export function placeActions(service) {
       output: obj({ cardId: { type: 'string' }, shareId: { type: 'string' }, entryId: { type: 'string' }, place: { type: 'string' }, format: { type: 'string' }, by: { type: 'string' }, state: { type: 'string', enum: ['approved', 'declined'] }, createdAt: { type: 'string' }, expiresAt: { type: 'string' } }),
       handler: run('placesSettlePending'),
     }),
+    // What became of a card, for the agent that asked for it: approving stays the person's alone.
+    defineAction({
+      id: 'places.result',
+      title: 'See what became of a save',
+      description: 'What became of a card places.run or places.saveTo made (cardId): waiting (for the person, or while it is being made), done (url: the design, Doc, deck or file, once there is one), declined, ended (nobody answered in time) or failed (error). An agent hears only of cards it asked for itself; it never approves one. Answered cards are kept for a week.',
+      toolset: 'connectors',
+      kind: 'read',
+      scope: 'slates:read',
+      principals: ['person', 'agent'],
+      heldTool: true,
+      mounts: { ddp: true, http: { method: 'GET', path: '/places/cards/{cardId}', operationId: 'getPlaceResult' } },
+      input: { type: 'object', properties: { cardId: { type: 'string', minLength: 7, maxLength: 41, pattern: '^[ho][A-Za-z0-9_-]+$', description: 'The card, as places.run or places.saveTo gave it.' } }, required: ['cardId'], additionalProperties: false },
+      output: obj({ cardId: { type: 'string' }, shareId: { type: 'string' }, entryId: { type: ['string', 'null'] }, state: { type: 'string', enum: ['waiting', 'done', 'declined', 'ended', 'failed'] }, url: { type: 'string', format: 'uri', description: 'done: where the person opens it, in their own account.' }, error: { type: 'string' }, say: { type: 'string', description: 'The same as one sentence to pass on.' } }),
+      tool: { name: 'get_place_result', title: 'See what became of a save', description: 'What became of a save the person had to approve (save_to, run_place_action): waiting, done with the address of the design, Doc or deck, declined, ended or failed.' },
+      handler: run('placesResult'),
+    }),
     // Connect rows (slice 2): a person's own menus, in the app only (an agent never hides a person's rows,
     // nor starts or takes their way back into a card).
     defineAction({

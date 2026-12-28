@@ -16,7 +16,8 @@
 //   mcpTool           the typed tool an outside agent uses for the same thing (or the link handoff tool that
 //                     brings the person to the click)
 //   reader            after a pattern matches, decides: (text) → what the words ask for, or null (params.ask)
-//   needs             'solids': only where 3D is on here; 'sound': only where a presentation can have sound; 'rooms': only where Join by phone is on here; 'live': only where Slatebox Live runs here
+//   needs             'solids': only where 3D is on here; 'sound': only where a presentation can have sound; 'links': only where shared links are on (their rows are links-card.mjs); 'rooms': only where Join by phone is on here; 'live': only where Slatebox Live runs here
+//   named             the words name what they are about, so a "diagram" in them is this slate, never one to draw
 //   read(words, text) the details the words carry (an email address and a role, the question for the room)
 //
 // Nothing here calls anything: a match is only words → { intent, row, params }. Pure.
@@ -25,6 +26,7 @@ import { liftAsk } from '../lift-ask.mjs'
 import { NEW_PRESENTATION, styleAsked } from '../presentation-style-words.mjs'
 import { soundAsk } from '../slate-sound.mjs'
 import { withPictures } from '../with-pictures.mjs'
+import { LINK_ROWS } from './links-card.mjs'
 
 // Words that name pictures: the server alone says whether they ask for any (server/methods/deck-pictures-asked.mjs)
 const NAMES_PICTURES = /\b(?:pictures?|photos?|photographs?|images?|pics|illustrations?|imagery|fotos?|imágenes|imagen|bilder|bild|immagini)(?=$|[\s.,;:!?)'"])/iu
@@ -90,6 +92,8 @@ export const SHARE_PRESENT_ROWS = Object.freeze([
     mcpTool: 'invite_by_email',
     read: (text) => ({ email: (String(text).match(EMAIL) || [''])[0].toLowerCase(), role: roleOf(text) || 'view' }),
   },
+  // the link for anyone, before the invitation link's words ("turn off the link" shows both)
+  ...LINK_ROWS,
   {
     intent: 'share.viewLink',
     patterns: [/^(?:make|create|get|give me|turn on|set up)\s+(?:an?|the)?\s*(?:view(?:-only)?|read(?:-only)?|edit(?:ing)?|comment(?:ing)?|share|sharing|invite|invitation)\s+link\b/i,
@@ -337,7 +341,7 @@ const ORDERED = [...SHARE_PRESENT_ROWS].sort((a, b) => Boolean(b.reader) - Boole
 
 /**
  * The share/present row these words ask for, or null (the message goes on to the next route, the drawing last).
- * here: { rooms, live, places, solids, sound, afterSound } — what this server and page have on; a row that needs one that is off is not
+ * here: { rooms, live, places, solids, sound, afterSound, links } — what this server and page have on; a row that needs one that is off is not
  * matched, so the words go on as before.
  * → { intent, row, params } | null
  */
@@ -358,10 +362,12 @@ export function matchSharePresent(text, here = {}) {
     return { intent: create.intent, row: create, params: { ...params, ...(in3D && { brief: [params.brief, in3D].filter(Boolean).join('. ') }) } }
   }
   // "draw a sharing diagram", "map how we present": a drawing about these things
-  if (DRAWING.test(words) && !CALL_NOTES.test(words)) return null
+  const drawing = DRAWING.test(words) && !CALL_NOTES.test(words)
   for (const row of ORDERED) {
+    if (drawing && !row.named) continue
     if (row.needs === 'solids' && !here.solids) continue
     if (row.needs === 'sound' && !here.sound) continue
+    if (row.needs === 'links' && !here.links) continue
     if (row.needs === 'rooms' && !here.rooms) continue
     if (row.needs === 'live' && !here.live) continue
     if (row.needs === 'places' && here.places === false) continue

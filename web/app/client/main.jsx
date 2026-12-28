@@ -60,6 +60,8 @@ import { dropServerArchBar } from '../imports/api/client/arch-bar-hand-off.mjs'
 import { homeStart, startPage } from '../imports/api/client/first-load.mjs'
 import { dropSplash } from '../imports/api/client/boot-splash.mjs'
 import { slicedImport } from '../imports/api/client/sliced-import-meteor'
+// A network that drops WebSockets: the next try goes straight to plain requests.
+import '../imports/api/client/socketFallback'
 // Sign out, and a session ending while a page is open, lead to the sign-in page.
 import '../imports/api/client/signOut'
 import { useMayStartGuest } from '../imports/api/client/signOut'
@@ -79,8 +81,12 @@ const LtiDone = ltiPage('LtiDone')
 const LtiRejoin = ltiPage('LtiRejoin')
 const LtiPick = ltiPage('LtiPick')
 const LtiClass = ltiPage('LtiClass')
+// A newer release and this open page: after the page, so nothing of it is in the first load.
+const ReleaseNotice = lazyQuiet(() => import('../imports/ui/components/ReleaseNotice'))
 // The growth beacon (above: it loads after the page)
 const GrowthBeacon = lazyQuiet(() => import('../imports/ui/components/GrowthBeacon'))
+// The words on the browser's tab: after the page, so nothing of it is in the first load.
+const PageTitle = lazyQuiet(() => import('../imports/ui/components/PageTitle'))
 // The start page's question (/new for a first-time visitor): the server sends its words and jobs in the page itself
 // (server/first-load/new-shell.mjs), so it reads at once while this loads (prefetched at start on /new).
 const FirstSlate = lazy(() => import('../imports/ui/pages/FirstSlate'))
@@ -95,6 +101,9 @@ const DrawLink = lazy(() => import('../imports/ui/pages/DrawLink'))
 const Login = lazy(() => slicedImport(module, '../imports/ui/pages/Login', () => import('../imports/ui/pages/Login')))
 // Pages a first visit to a slate never opens: each loads when its route is first opened.
 const Present = lazy(() => import('../imports/ui/pages/Present'))
+// a link anyone can open (/s/<id>, the server's own page): its presentation, and a copy of one's own
+const SharedPresent = lazy(() => import('../imports/ui/pages/SharedPresent'))
+const SharedCopy = lazy(() => import('../imports/ui/pages/SharedCopy'))
 const LibraryPlay = lazy(() => import('../imports/ui/pages/LibraryPlay'))
 const Workshops = lazy(() => import('../imports/ui/pages/DecisionWorkshopPage.jsx'))
 const OpenTip = lazy(() => import('../imports/ui/pages/OpenTip'))
@@ -253,12 +262,20 @@ function AppWrapper() {
         sx={{
           position: 'fixed',
           zIndex: 10000,
+          // under the header, never over its buttons (Huddle, Ask Slatebox, Share)
+          ...(message.place !== 'course' && { top: { xs: 68, sm: 76 } }),
           ...(message.place === 'course' && { bottom: { xs: 80, sm: 24 }, maxWidth: { sm: 520 } }),
         }}
       >
         {/* message.action: one way on, e.g. a refusal's "Top up" (PayNotice.jsx usePayAction) */}
         <Alert severity={message.severity}
-          sx={message.stay ? { maxWidth: 520 } : undefined}
+          sx={{
+            ...(message.stay && { maxWidth: 520 }),
+            // the app's own surface, not the kit's pale blue
+            ...(message.severity === 'info' && { bgcolor: 'background.paper', color: 'text.primary', border: 1, borderColor: 'divider', borderRadius: 3, boxShadow: 3, '& .MuiAlert-icon': { color: 'primary.main' } }),
+            // its button keeps to one line; on a phone it stands under the words
+            ...(message.action && !message.stay && { flexWrap: { xs: 'wrap', sm: 'nowrap' }, '& .MuiAlert-message': { flex: { xs: '1 1 70%', sm: '1 1 auto' } }, '& .MuiAlert-action .MuiButton-root': { whiteSpace: { sm: 'nowrap' } } }),
+          }}
           action={message.action && !message.stay ? (
             <Button color="inherit" size="small" onClick={() => { handleClose(); message.action.run() }}>{message.action.label}</Button>
           ) : undefined}>
@@ -285,6 +302,7 @@ function AppWrapper() {
       <Router>
         <ServerPageHandOff />
         <SsoGate />
+        <Suspense fallback={null}><PageTitle /><ReleaseNotice /></Suspense>
         {/* On a phone: viewing only, and the app is where slates are made (once, until dismissed). */}
         <Beside><PhoneAppBanner /></Beside>
         <Suspense fallback={null}><GrowthBeacon /></Suspense>
@@ -301,6 +319,8 @@ function AppWrapper() {
           <Route element={<OutsideShell />}>
           <Route path="/workshops" element={<Workshops />} />
           <Route path="/present/:slateShareId" element={<Present />} />
+          <Route path="/s/:linkId/present" element={<SharedPresent />} />
+          <Route path="/s/:linkId/copy" element={<SharedCopy />} />
           {/* Play on a library item: a course plays as its course slate (learn mode), a presentation as a published one plays. */}
           <Route path="/library/:slug/play" element={<LibraryPlay />} />
           {/* Making a slate, on a phone too (phoneView.mjs, 2026-12-03); building a smart component waits for a larger screen (CreationEntry). */}

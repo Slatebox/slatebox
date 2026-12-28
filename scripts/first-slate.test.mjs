@@ -503,7 +503,7 @@ test('launch-day welcome: the server keeps only the welcome key on the first-run
   const content = firstSlateContent(firstSlatePlan({ job: 'ship', with: 'team' }))
   assert.ok(content.options.firstRun, 'the launch plan carries options.firstRun for the greeting')
   const page = fs.readFileSync(new URL('../web/app/imports/ui/components/workshop/WorkshopConversation.jsx', import.meta.url), 'utf8')
-  assert.match(page, /firstRunGreeting\(firstRun\)/)
+  assert.match(page, /firstRunGreeting\(firstRun, \{ own: isOwner \}\)/)
 })
 
 // posture 12-11 (W1-5): a job card is instant, whether or not the start conversation is on

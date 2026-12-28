@@ -310,13 +310,13 @@ test('the dialog: the presentation PDF is in the PDF row\'s More menu; PowerPoin
   assert.ok(text(cardsHtml({ slides: 1 })).includes('1 slide with your speaker notes.'))
 })
 
-test('the dialog: hosted links are one Copy link in the PNG and SVG rows\' More menus, only where the host stores images; every button waits while a file is made', () => {
+test('the dialog: hosted links are one Copy link in the PNG and SVG rows\' More menus, only where shared links are on; every button waits while a file is made', () => {
   const off = cardsHtml({ cloudLinks: false, slides: 0 })
   assert.doesNotMatch(off, /data-export-more=|Copy hosted link|Copy link/, 'no More menus with nothing in them')
   const on = cardsHtml({ cloudLinks: true })
   assert.deepEqual([...on.matchAll(/aria-label="(More [A-Z]+ downloads)"[^>]*data-export-more="([a-z]+)"/g)].map((m) => [m[1], m[2]]),
     [['More PNG downloads', 'png'], ['More SVG downloads', 'svg'], ['More PDF downloads', 'pdf']])
-  assert.deepEqual({ ...COPY_LINK_ITEM }, { primary: 'Copy link', secondary: 'A hosted copy anyone with the link can open' })
+  assert.deepEqual({ ...COPY_LINK_ITEM }, { primary: 'Copy link', secondary: 'Anyone with the link can open the slate, until you turn it off' })
   assert.match(app('imports/ui/components/slate/ExportCards.jsx'), /cloudLinks \? \[\{ key: 'link', \.\.\.COPY_LINK_ITEM, run, attrs: \{ 'data-export-cloud-link': kind \} \}\] : \[\]/)
   assert.doesNotMatch(on, /Copy hosted link/, 'no link buttons on the dialog itself')
   assert.doesNotMatch(app('imports/ui/components/slate/SlateExport.jsx'), /FileCopyIcon|IconButton/)

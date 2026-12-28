@@ -2,6 +2,7 @@ import React, { Suspense, useEffect, useRef, useState } from 'react'
 import useWaitingPreview, { withPreview } from '../useWaitingPreview'
 import useLanded, { landNow, neverLands } from '../useLanded'
 import { landedOn, noNotes } from '../../../api/common/landed.mjs'
+import { useReleaseHold } from '../../../api/client/release-hold.mjs'
 import { createPortal } from 'react-dom'
 import PreviewBar, { previewBarReason } from './PreviewBar'
 import useDraftWait from '../useDraftWait'
@@ -162,7 +163,7 @@ function loadHistory(key, drawingKey, keep, { justMade = false } = {}) {
 // element over the canvas where the preview's own Keep and Discard are drawn (PreviewBar); `onOpen` brings it back. `away`: it was closed
 // (nobody talks with it then).
 const NO_NODES = () => ''
-export default function WorkshopConversation({ board: shown, boards: all, onChangeBoard, onKept, onKeeping = null, shareId, onClose, onPreview, onStay = null, readNodes, library = null, firstRun = null, creationBrief = null,
+export default function WorkshopConversation({ board: shown, boards: all, onChangeBoard, onKept, onKeeping = null, shareId, onClose, onPreview, onStay = null, readNodes, library = null, firstRun = null, isOwner = true, creationBrief = null,
   canvasBar = null, away = false, onOpen = null, onCanvasKey = null, selection: pressedOn = null, slateNow = null, readFrame = null }) {
   const { useDesignTalk, besideBoard } = held.ask ?? NO_ASK
   // The talk this slate began with (its first words, what was asked, the plan): the beginning of this same conversation.
@@ -233,8 +234,10 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
   // Drafting this request is past this month's included amount (or needs Slatebox Pro); the notice offers the way on.
   // A refusal the pay sheet answers (Get Pro, top up…), with the message it refused, to send again after.
   const [payRefusal, setPayRefusal] = useState(null)
+  // The previews, a request on its way, one refused for now, and words back in the box are only on this page.
+  useReleaseHold(drawing || busy || payRefusal || request.trim() || boards.some(item => item.preview))
   // A guest's refused request (kept as payRefusal, error 'guest') runs again, once, as soon as they save their work.
-  useRerunWhenSaved(isGuestRefusal(payRefusal) ? payRefusal : null, pending => submit(pending.message))
+  useRerunWhenSaved(isGuestRefusal(payRefusal) ? payRefusal : null, pending => submit(pending.message, null, { quiet: pending.quiet }))
   // The library view in place of the conversation, and "What can this do?" for this board.
   const [playing, setPlaying] = useState(null)
   const [view, setView] = useState(null)
@@ -811,7 +814,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
         const pays = isCreditRefusal(err.error) || err.details?.pay || isGuestRefusal(err)
         // The refusing turn is marked: only it carries the ways on, never a later turn ("Which board?", "what can it do?").
         append(userTurn(said), { role: 'assistant', content: err.reason, ...(pays && { pay: true }), ...(signIn && { signIn: true }) })
-        setPayRefusal(pays ? { error: err.error, reason: err.reason, details: err.details, message } : null)
+        setPayRefusal(pays ? { error: err.error, reason: err.reason, details: err.details, message, quiet } : null)
       } else {
         const why = err.reason || err.message || 'Could not prepare this change. Try again.'
         append(userTurn(said), { role: 'assistant', content: waitsNow ? PANE_WORDS.notChanged(why) : why, retry: true })
@@ -1411,7 +1414,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
       <BeganTurns turns={began} />
       {/* A first-run slate's welcome, until the first message. */}
       {!talk && creationBrief && <ChatTurn who="slatebox">{PANE_WORDS.brief(creationBrief)}</ChatTurn>}
-      {!talk && (firstRun ? <ChatTurn who="slatebox">{firstRunGreeting(firstRun)}</ChatTurn> : !creationBrief && <ChatTurn who="slatebox" data-first-words="">{PANE_WORDS.slate}</ChatTurn>)}
+      {!talk && (firstRun ? <ChatTurn who="slatebox">{firstRunGreeting(firstRun, { own: isOwner })}</ChatTurn> : !creationBrief && <ChatTurn who="slatebox" data-first-words="">{PANE_WORDS.slate}</ChatTurn>)}
       {history.map((turn, index) => {
         const last = index === history.length - 1
         if (turn.preview && drawing?.turn === turn.id) return <ChatTurn who="slatebox" key={index}>{card}</ChatTurn>
@@ -1457,7 +1460,7 @@ export default function WorkshopConversation({ board: shown, boards: all, onChan
           </>}>{last && turn.pay && payRefusal && !busy
             // The refusal's ways on inside its own message: Pro or a balance, in the same pay sheet; the request runs again once paid.
             ? isGuestRefusal(payRefusal) ? <GuestSaveTurn reason={payRefusal.reason} agentLimit={isAgentLimitRefusal(payRefusal)} />
-              : <PayNotice refusal={payRefusal} from="draft" retry={() => submit(payRefusal.message)} inline ownKey />
+              : <PayNotice refusal={payRefusal} from="draft" retry={() => submit(payRefusal.message, null, { quiet: payRefusal.quiet })} inline ownKey />
             : <>{turn.content}{index === boardTurn && boardCard}</>}</ChatTurn>
       })}
       {boardCard && boardTurn < 0 && <ChatTurn who="slatebox">{boardCard}</ChatTurn>}

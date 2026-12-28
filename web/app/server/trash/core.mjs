@@ -90,6 +90,8 @@ export function purgeSelectors(row) {
     { collection: 'recipeNotes', selector: { slateId: row._id } },
     // designs being made for it (their words and drafts; else gone after half an hour)
     { collection: 'designRuns', selector: { boardId: row._id } },
+    // what its shared link showed (the link's own row and its files: shared-links/meteor.js, told before this)
+    { collection: 'sharedLinkVersions', selector: { slateId: row._id } },
   ]
   if (typeof row.shareId === 'string' && row.shareId) {
     out.push({ collection: 'messages', selector: { slateShareId: row.shareId } })

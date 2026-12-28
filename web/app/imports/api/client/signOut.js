@@ -35,6 +35,8 @@ export const leavesTogether = () => leaving && together
 const SAVE_LIMIT_MS = 3000
 // (a browser whose storage never answers does not keep anyone signed in)
 const LOOK_LIMIT_MS = 4000
+// (the dialog's own code: a page of an earlier release may never get it)
+const CODE_LIMIT_MS = 5000
 const within = (ms, work, otherwise) => {
   let timer
   const late = new Promise(resolve => { timer = setTimeout(resolve, ms, otherwise) })
@@ -46,9 +48,9 @@ const ASK = 'You have changes that are not saved yet. Signing out deletes them f
 // (a guest's slates that did not come over yet: guest-owed.mjs)
 const OWED = 'What you made as a guest is not in your account yet. Signing out now leaves it behind.'
 async function askToLeave(message) {
-  let dialog
-  try { dialog = await Promise.all([import('../../ui/common/confirm'), import('../../ui/common/muiThemes')]) } catch {
-    // (no connection, and the dialog's code was never loaded here)
+  const dialog = await within(CODE_LIMIT_MS, () => Promise.all([import('../../ui/common/confirm'), import('../../ui/common/muiThemes')]), null)
+  if (!dialog) {
+    // (no connection, or another release, and the dialog's code was never loaded here)
     return window.confirm(message) // eslint-disable-line no-alert
   }
   const [{ default: confirmService }, { default: theme }] = dialog

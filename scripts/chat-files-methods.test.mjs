@@ -40,7 +40,7 @@ meteor.mock('server/methods/ai/ai-settings', {
 })
 meteor.mock('server/common/fileStore', {
   storedFileBase: () => 'https://files.example.com', isStoredFileKey: () => true, storedFileKey: (url) => (String(url).startsWith('https://files.example.com/') ? url.slice(26) : null), storedFileCdn: () => null,
-  storeFile: async ({ key, body }) => { store.set(key, body); return `https://files.example.com/${key}` }, storeExport: async () => {}, storeImage: async () => {},
+  storeFile: async ({ key, body }) => { store.set(key, body); return `https://files.example.com/${key}` }, storeExport: async () => {}, storeImage: async () => {}, storeSharedFile: async () => {},
   newUploadKey: (userId, ext) => uploadKey(userId, 'P'.repeat(17), ext), deleteStoredFile: async (key) => { store.delete(key) }, listUploadsOf: async () => [], listUploadFolder: async () => [],
   readDatabaseFile: async () => null, readStoredFile: async () => null, readStoredObject: async (key) => { opened.push(key); return store.get(key) ?? null },
 })

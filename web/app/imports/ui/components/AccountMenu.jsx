@@ -22,6 +22,7 @@ import { useColorScheme } from '@mui/material/styles'
 import AccountCircle from '@mui/icons-material/AccountCircle'
 // (the app bar's own My slates icon, Main.jsx: already in the first load)
 import Dashboard from '@mui/icons-material/Dashboard'
+import InsertLink from '@mui/icons-material/InsertLink'
 import Brightness4 from '@mui/icons-material/Brightness4'
 import Logout from '@mui/icons-material/Logout'
 import Login from '@mui/icons-material/Login'
@@ -50,6 +51,7 @@ import { EDUCATION_METHODS, TEACH_ENTRY } from '../../api/education/methods.mjs'
 import { STAFF_WORDS, isStaffMode, staffModeEligible } from '../../api/education/staff-mode.mjs'
 import { isStudentAccount } from '../../api/common/classroom.mjs'
 import { useSaveYourWork } from './saveYourWork'
+import { sharedLinksHere } from '../../api/common/shared-links/flag.mjs'
 import { plainColor } from '../../api/common/svg-values.mjs'
 
 // Only a server with a meter (Slatebox Cloud) has credits, a balance and Slatebox Pro to show.
@@ -176,6 +178,9 @@ export default function AccountMenu({ sheet = false }) {
       </MenuItem>}
       {!guest && <MenuItem onClick={go(() => navigate('/profile'))}>
         <ListItemIcon><AccountCircle fontSize="small" /></ListItemIcon><ListItemText>Profile</ListItemText>
+      </MenuItem>}
+      {!guest && sharedLinksHere() && <MenuItem onClick={go(() => navigate('/shared-links'))} data-account-shared-links="">
+        <ListItemIcon><InsertLink fontSize="small" /></ListItemIcon><ListItemText>Shared links</ListItemText>
       </MenuItem>}
       {offerTeach && <MenuItem onClick={go(() => navigate(TEACH_ENTRY.path))} data-account-teach="">
         <ListItemIcon><School fontSize="small" /></ListItemIcon><ListItemText>{TEACH_ENTRY.menu}</ListItemText>

@@ -48,7 +48,31 @@ const LINK = linkTo(`flowchart LR
 
 const drawing = (page) => page.getByTestId('draw-link-drawing')
 const drawn = (page) => expect(drawing(page)).toHaveAttribute('data-state', 'drawn', { timeout: 60000 })
-const canvasReady = (page) => page.waitForFunction(() => window.slate?.v2?.nodes?.allNodes?.length > 8, null, { timeout: 90000 })
+/** What the page that got stuck shows and heard: kept with the failure (the run's own picture is of the first page only). */
+const heardOn = new WeakMap()
+const watched = (page) => {
+  const heard = []
+  const began = Date.now()
+  const note = (words) => { if (heard.length < 200) heard.push(`${((Date.now() - began) / 1000).toFixed(1)} ${words}`) }
+  heardOn.set(page, heard)
+  page.on('response', (r) => { if (r.status() >= 400) note(`${r.status()} ${r.request().method()} ${new URL(r.url()).pathname}`) })
+  page.on('requestfailed', (r) => note(`lost ${r.method()} ${new URL(r.url()).pathname} ${r.failure()?.errorText}`))
+  page.on('websocket', (w) => { const { pathname } = new URL(w.url()); note(`socket ${pathname}`); w.on('close', () => note(`socket closed ${pathname}`)) })
+  page.on('framenavigated', (frame) => { if (frame === page.mainFrame()) note(`at ${new URL(page.url()).pathname}`) })
+  page.on('pageerror', (error) => note(`error ${error.message.slice(0, 200)}`))
+  page.on('console', (message) => { if (message.type() === 'error') note(`console ${message.text().slice(0, 200)}`) })
+  return page
+}
+const orKeep = (page, waiting) => waiting.catch(async (error) => {
+  const state = await page.evaluate(() => ({ at: location.pathname, words: document.body.innerText.slice(0, 600), connection: window.Meteor?.status?.(), signedIn: Boolean(window.Meteor?.userId?.()),
+    transport: window.Meteor?.connection?._stream?.socket?.transport, notes: window.slate?.v2?.nodes?.allNodes?.length ?? null,
+    unanswered: (window.Meteor?.connection?._outstandingMethodBlocks ?? []).flatMap((block) => block.methods.map((m) => `${m._message?.method}${m.sentMessage ? ' sent' : ' waiting'}`)) })).catch((e) => ({ unreadable: e.message }))
+  await test.info().attach('stuck-page.json', { body: JSON.stringify({ ...state, heard: heardOn.get(page) ?? [] }, null, 1), contentType: 'application/json' }).catch(() => {})
+  const picture = await page.screenshot().catch(() => null)
+  if (picture) await test.info().attach('stuck-page.png', { body: picture, contentType: 'image/png' }).catch(() => {})
+  throw error
+})
+const canvasReady = (page) => orKeep(page, page.waitForFunction(() => window.slate?.v2?.nodes?.allNodes?.length > 8, null, { timeout: 90000 }))
 // (the first page runs no app: there, the account this browser keeps)
 const who = (page) => page.evaluate(() => ({ id: window.Meteor?.userId?.() ?? localStorage.getItem('Meteor.userId'), anonymous: window.Meteor?.user?.()?.isAnonymous }))
 const shareKey = (page) => new URL(page.url()).pathname.split('/')[2]
@@ -99,7 +123,7 @@ const errorsOf = (page) => {
 }
 const pressEdit = async (page) => {
   await page.getByRole('button', { name: 'Edit', exact: true }).click()
-  await page.waitForURL(/\/canvas\/[A-Za-z0-9]+/, { timeout: 60000 })
+  await orKeep(page, page.waitForURL(/\/canvas\/[A-Za-z0-9]+/, { timeout: 60000 }))
   return shareKey(page)
 }
 const openSlate = (page, shareId) => page.evaluate((id) => window.Meteor.callAsync('slates.open', { shareId: id }).then((a) => a?.slateBase ?? null), shareId)
@@ -218,7 +242,7 @@ test('4. Share opens the share dialog, and a teammate with the edit link sees th
   await expect(field).toHaveValue(/\/canvas\//, { timeout: 20000 })
   const invite = new URL(await field.inputValue())
   const context = await browser.newContext()
-  const teammate = await context.newPage()
+  const teammate = watched(await context.newPage())
   try {
     await teammate.goto(ORIGIN + invite.pathname)
     await canvasReady(teammate)
@@ -309,7 +333,7 @@ test('6. two presses, two tabs and Back make one slate; a deleted one is made ag
 
 test('7. a member\'s goes to the team they are in, and one from another team is left alone', async ({ browser }) => {
   const context = await browser.newContext()
-  const page = await context.newPage()
+  const page = watched(await context.newPage())
   const call = (name, ...args) => page.evaluate(([method, given]) => window.Meteor.callAsync(method, ...given), [name, args])
   const team = (orgId) => page.waitForFunction((id) => window.Meteor.user()?.orgId === id, orgId, { timeout: 30000 })
   // the page loads itself again in a team it has just moved to, which can cut a page opened meanwhile: off the app first
@@ -508,22 +532,39 @@ test('11. the app\'s code comes ahead of Edit, unrun, and nothing of the diagram
   }
 })
 
-test('12. the app\'s script did not arrive at Edit: loaded again and carried out, or said', async ({ browser }) => {
+test('12. the app\'s script did not arrive at Edit: asked again, loaded again and carried out, or said', async ({ browser }) => {
   const context = await browser.newContext({ serviceWorkers: 'block' })
   const page = await context.newPage()
   const app = /meteor_js_resource/
   try {
     await page.addInitScript(() => Object.defineProperty(navigator, 'connection', { value: { saveData: true } })) // (no copy of it here)
-    // a deploy: its name is gone, once
+    // a deploy: its name is gone, until the page is loaded again
     let gone = 0
-    await page.route(app, (route) => { gone += 1; return gone === 1 ? route.fulfill({ status: 404, body: '' }) : route.continue() })
+    let loads = 0
+    page.on('load', () => { loads += 1 })
+    await page.route(app, (route) => { gone += 1; return loads < 2 && gone <= 3 ? route.fulfill({ status: 404, body: '' }) : route.continue() })
     await page.goto(LINK)
     await drawn(page)
     await page.getByRole('button', { name: 'Edit', exact: true }).click()
     await page.waitForURL(/\/canvas\//, { timeout: 60000 })
-    expect(gone).toBeGreaterThan(1)
+    expect(gone).toBeGreaterThan(3)
     await canvasReady(page)
   } finally { await remove(page); await context.close() }
+  // one answer lost (a proxy's 502): asked again, with no reload
+  const blip = await browser.newContext({ serviceWorkers: 'block' })
+  const once = await blip.newPage()
+  try {
+    await once.addInitScript(() => Object.defineProperty(navigator, 'connection', { value: { saveData: true } }))
+    let asked = 0
+    let loads = 0
+    once.on('load', () => { loads += 1 })
+    await once.route(app, (route) => { asked += 1; return asked === 1 ? route.fulfill({ status: 502, body: '' }) : route.continue() })
+    await once.goto(LINK)
+    await drawn(once)
+    await pressEdit(once)
+    await canvasReady(once)
+    expect([asked, loads]).toEqual([2, 1])
+  } finally { await remove(once); await blip.close() }
   // a server that answers a missing file with a page; and it stays gone: said once, not loaded again and again
   const other = await browser.newContext({ serviceWorkers: 'block' })
   const stuck = await other.newPage()

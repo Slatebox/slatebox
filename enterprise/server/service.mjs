@@ -1825,6 +1825,8 @@ export function createConnectorService({
     if (tool.destructive) refuse(403, 'destructive', 'Slatebox never offers a change that deletes or closes something here.')
     // The same entry already waiting for this person here: that card, not a second one.
     const waiting = (await outside.find({ slateId: slate._id, kind: 'card' })).find((c) => c.origin === 'place' && c.entryId === entryId && c.requestedById === principal.userId && c.state === 'waiting')
+    if (waiting && principal.tokenId && ![waiting.requestedByToken, ...(waiting.alsoAsked || [])].includes(principal.tokenId))
+      await outside.update(waiting._id, { alsoAsked: [...(waiting.alsoAsked || []), principal.tokenId].slice(-10) })
     if (waiting) return { cards: [publicCard(waiting, principal.userId)], repeated: true, say: `${waiting.label} is already waiting for approval.` }
     const ids = Array.isArray(selection) ? selection.filter((id) => typeof id === 'string').slice(0, 60) : []
     // A place that acts on the selection only (the note menu) sends the selected notes, never more, whatever it may see.
@@ -1933,6 +1935,64 @@ export function createConnectorService({
   }
 
   /**
+   * A save into the person's own account as it runs from their click (slates.saveToCanva, google.exportDoc and
+   * exportSlides): the card an agent asked for, if there is one, is told where the file is or why there is none.
+   */
+  async function placeSaving(principal, { shareId, action, format = null }, save) {
+    const tell = async (outcome) => {
+      if (principal?.kind !== 'person' || !shareId) return
+      try {
+        const entryIds = (await placeCards()).flatMap((card) => card.places
+          .filter((entry) => entry.action === action && (!format || !entry.formats || entry.formats.includes(format)))
+          .map((entry) => `${card.id}.${entry.key}`))
+        await placeMemory.saved(principal.userId, { shareId, entryIds, ...outcome })
+      } catch {
+        // the save itself is what the person asked for: a card that could not be told never fails it
+      }
+    }
+    let made
+    try {
+      made = await save()
+    } catch (error) {
+      await tell({ error: error?.status && error.status < 500 && error.message ? plainText(error.message, 300) : 'It could not be saved.' })
+      throw error
+    }
+    await tell(made?.needsConnect ? { error: 'It needs to be connected again on the Integrations page.' } : { link: made?.url || made?.editUrl || null })
+    return made
+  }
+
+  /**
+   * places.result: what became of a card an entry made (places.run, save_to), with the file's address once there is
+   * one. The person's own cards; an agent hears only of a card it asked for itself. Any other id reads as no card.
+   */
+  async function placesResult(principal, { cardId }) {
+    const none = () => refuse(404, 'not_found', 'There is no such card: it ended, or somebody else asked for it.')
+    const tokenId = principal.kind === 'person' ? null : principal.tokenId || none()
+    let found
+    if (cardId.startsWith('h')) found = await placeMemory.resultOf(principal.userId, cardId, { tokenId })
+    else {
+      const card = await cardRow(cardId)
+      if (!card || card.kind !== 'card' || card.requestedById !== principal.userId || (tokenId && ![card.requestedByToken, ...(card.alsoAsked || [])].includes(tokenId))) none()
+      const over = card.state === 'waiting' && card.expiresAt && new Date(card.expiresAt).getTime() <= now()
+      const making = card.state === 'running' || (card.state === 'done' && card.result?.following && !card.result.link)
+      const state = over ? 'ended' : making ? 'waiting' : card.state === 'unclear' ? 'failed' : card.state
+      found = { cardId, shareId: card.shareId, entryId: card.entryId || null, state, ...(making && { saving: true }), ...(state === 'done' && card.result?.link && { link: card.result.link }), ...(state === 'failed' && card.error && { error: card.error }), label: card.label, ...(state === 'done' && card.result?.reason && { reason: card.result.reason }) }
+    }
+    if (!found) none()
+    const { link, error, saving, label, reason, ...rest } = found
+    const entry = label ? null : (await placeCards()).flatMap((card) => card.places.map((e) => ({ id: `${card.id}.${e.key}`, label: e.label }))).find((e) => e.id === rest.entryId)
+    const name = plainText(label || entry?.label || 'The save', 80)
+    const say = {
+      waiting: saving ? `${name}: approved, and being made now.` : `${name} still waits for the person to approve it.`,
+      done: link ? `${name} is ready: ${link}` : `${name} is saved.${reason ? ` ${reason}` : ''}`,
+      declined: `${name}: the person said no.`,
+      ended: `${name} was not approved in time. Ask again if they still want it.`,
+      failed: `${name} was approved but could not be made.${error ? ` ${error}` : ''} Ask again if they still want it.`,
+    }[rest.state]
+    return { ...rest, ...(link && { url: link }), ...(error && { error }), say }
+  }
+
+  /**
    * places.saveTo (save_to): Save to by name ("Canva", "a Google Doc", "Gamma webpage"), found among this
    * slate's Save to entries by their own words. check: which entry that is, with its state (connect,
    * unset, ready...) and the others that match too; nothing runs. Else places.run on it,
@@ -1997,6 +2057,8 @@ export function createConnectorService({
         nodeId: null,
         actionId: null,
         requestedById: principal.userId,
+        // the agent that asked, so it alone among agents hears what became of it (places.result)
+        ...(principal.tokenId && { requestedByToken: principal.tokenId }),
         createdAt: at,
         updatedAt: at,
         // A waiting card holds the words it would post: an integration that keeps answers shorter (Slack) keeps it as long.
@@ -3299,6 +3361,8 @@ export function createConnectorService({
     placesResumeTake,
     placesPending,
     placesSettlePending,
+    placesResult,
+    placeSaving,
     placesSaveTo,
     placesSuggested,
     placesKeepSuggested,

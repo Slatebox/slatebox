@@ -37,9 +37,8 @@ export function quotingArt(nodes, hidden) {
   return out
 }
 
-/** A slate about to be drawn, without those notes, what a style wrote out of them, and the lines that end on them. waiting: how many notes were left out. */
-export function withoutWaitingNotes(drawn, slate) {
-  const hidden = waitingNotes(slate)
+/** A slate about to be drawn, without those notes (or the ones named in hidden), what a style wrote out of them, and the lines that end on them. waiting: how many notes were left out. */
+export function withoutWaitingNotes(drawn, slate, hidden = waitingNotes(slate)) {
   if (!hidden.size) return drawn
   const left = drawn.nodes.filter((node) => !hidden.has(node?.options?.id)), art = quotingArt(drawn.nodes, hidden)
   return { ...drawn, nodes: art.size ? left.filter((node) => !art.has(node?.options?.id)) : left, waiting: drawn.nodes.length - left.length }

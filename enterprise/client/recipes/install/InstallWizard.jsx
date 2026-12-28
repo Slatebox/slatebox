@@ -12,6 +12,7 @@
 // only once someone clicked on this page, signed in here, or came back from a vendor this setup sent them
 // to; otherwise its step waits on Show what it makes. Words from a link are filled in, not drafted.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useReleaseHold } from '/imports/api/client/release-hold.mjs'
 import { Link as RouterLink, useLocation, useNavigate } from '/imports/ui/router'
 import Button from '@mui/material/Button'
 import Box from '@mui/material/Box'
@@ -65,6 +66,7 @@ export default function InstallWizard({ recipeKey, signedIn, Account = null, arm
   const [preview, setPreview] = useState(null)
   const [hook, setHook] = useState(null)
   const [busy, setBusy] = useState('')
+  useReleaseHold(preview || busy)
   const [error, setError] = useState('')
   // what helps with the error (a refusal's details.action: credits, github-access)
   const [errorAction, setErrorAction] = useState(null)

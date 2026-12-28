@@ -73,6 +73,12 @@ const SLATE_MENU = [
   // the person's own separate step (courses.publish).
   { uiAction: 'Make a course from this slate', where: 'Slate menu > Make a copy or course > Make a course from this slate', actionId: 'courses.fromSlate', askIntent: 'courses.fromSlate', card: 'course', mcpTool: 'make_course_from_slate' },
   { uiAction: 'Copy link', where: 'Share; header > Copy link; slate menu > Copy link where the header has none', actionId: 'slates.issueInvite', askIntent: 'share.copyLink', card: 'share', mcpTool: 'create_slate_invite' },
+  // The slate's link for anyone (Share > Link for anyone, Export > Copy link, the Shared links page): the link tools wait
+  // behind one server setting while the directory listing is under review, and exec's say with them (heldTool).
+  { uiAction: 'Make a link anyone can open', where: 'Share > Link for anyone, Export > Copy link', actionId: 'links.share', askIntent: 'links.share', card: 'links', mcpTool: 'share_slate_link' },
+  { uiAction: 'See a slate\'s links', where: 'Share > Link for anyone', actionId: 'links.get', askIntent: 'links.get', card: 'links', mcpTool: 'get_slate_links' },
+  { uiAction: 'Turn off a link', where: 'Share > Link for anyone, Shared links', actionId: 'links.turnOff', askIntent: 'links.turnOff', card: 'links', mcpTool: 'turn_off_slate_link' },
+  { uiAction: 'See everything you share', where: 'Account menu > Shared links', actionId: 'links.list', askIntent: 'links.list', card: 'links', mcpTool: 'list_shared_links' },
   { uiAction: 'Export as Mermaid', where: 'Slate menu > Import and export > Mermaid', actionId: 'slates.exportMermaid', askIntent: 'export.mermaid', card: 'mermaid', mcpTool: 'export_mermaid' },
   { uiAction: 'Import Mermaid', where: 'Slate menu > Import and export > Mermaid', actionId: 'slates.importMermaid', askIntent: 'import.file', card: 'preview-keep-discard', mcpTool: 'import_mermaid' },
   { uiAction: 'Export PNG, PDF, SVG, Excalidraw, draw.io', where: 'Slate menu > Import and export > Export', actionId: 'exports.slate', askIntent: 'export.download', card: 'download', mcpTool: 'export_slate' },

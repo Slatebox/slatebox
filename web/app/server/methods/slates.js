@@ -56,6 +56,10 @@ import { isLinkUnlocked } from '../link-protection/meteor'
 import { GRANT_FIELDS } from '../sharing/named-access.mjs'
 import { SlateTrash, trash } from '../trash/meteor'
 import { deletedSlates } from '../deleted-slates/meteor'
+import { withoutHidden } from '../slates-opened/hidden.mjs'
+import { hiddenIds } from '../slates-opened/meteor'
+import { unsavedKeys } from '../../imports/api/common/unsaved-here.mjs'
+import { openedRows } from '../slates-opened/store'
 import { createShareIdGenerator, givenShareId } from './share-id.mjs'
 import { rowForCard } from '../common/slate-for-reader.mjs'
 import { searchForReader } from '../common/search-for-reader.mjs'
@@ -266,7 +270,10 @@ async function listQuery(opts, user) {
     mayEdit: (row) => canEditSlate(user._id, row, { projectKey: opts.linkKey || opts.projectKey || null, inPage: true }),
   })
   const query = await alsoByName({ query: sFilter, searched, asked: opts.filterString, find: findSlates })
-  return query.length ? query : null
+  if (!query.length) return null
+  // My slates leaves out a slate made by just opening a new-slate page, until something is done on it (slates-opened)
+  if (opts.type === 'mine') query.push(...withoutHidden(await hiddenIds(user._id, { unsaved: unsavedKeys(opts.unsaved) })))
+  return query
 }
 
 const inOrder = (rows, ids) => { const at = new Map(rows.map((row) => [row._id, row])); return ids.map((id) => at.get(id)).filter(Boolean) }
@@ -380,7 +387,7 @@ export async function getSlatesForUser(opts, user, { inPage = false } = {}) {
 // (server/slate-kinds). Of the whole list, whatever is chosen or searched for, so the tags stand still as they are pressed.
 method[CONSTANTS.methods.slates.kinds] = async function slatesKinds(asked) {
   this.unblock?.()
-  check(asked, { type: Match.OneOf('mine', 'team', 'project'), projectId: Match.Maybe(shortText), linkKey: Match.Maybe(shortText), nested: Match.Maybe(Boolean) })
+  check(asked, { type: Match.OneOf('mine', 'team', 'project'), projectId: Match.Maybe(shortText), linkKey: Match.Maybe(shortText), nested: Match.Maybe(Boolean), unsaved: Match.Maybe([String]) })
   const user = await Meteor.userAsync()
   const none = { tags: [], total: 0, left: 0 }
   if (!user) return none
@@ -402,12 +409,22 @@ method[CONSTANTS.methods.slates.getEmbedCode] = async (opts) => {
   return { iframe_share: iframe, iframe_noshare: iframe, non_share: iframe, non_noshare: iframe }
 }
 
-method[CONSTANTS.methods.slates.generateShareId] = async () => {
+// opened: a new-slate page that was just opened asks (GetStarted.jsx); no other caller says so
+method[CONSTANTS.methods.slates.generateShareId] = async (opts) => {
   const user = await Meteor.userAsync()
   if (user) {
-    return attempt()
+    const shareId = await attempt()
+    if (shareId && opts?.opened === true) await openedRows.mark(shareId, user._id)
+    return shareId
   }
   return null
+}
+
+// A message to Ask Slatebox on a new slate is work on it, whatever comes of it, and the conversation stays in that browser. So
+// the slate shows from then on, on every device (server/slates-opened). The address only, never the words.
+method[CONSTANTS.methods.slates.workedOn] = async (shareId) => {
+  check(shareId, String)
+  return Meteor.userId() ? openedRows.workedOn(shareId, Meteor.userId()) : true
 }
 
 // Who keeps versions of a slate, and reads their own of it: its owner, and a manager or the owner of its project.

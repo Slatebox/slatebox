@@ -60,10 +60,10 @@ const copyWithout = (slateJSON, hidden) => reading(slateJSON, (copy) => withoutT
 /**
  * One slate's decks (rows as stored; null stays null) as they are shown or read now: the rows given are never changed.
  * marker(row): for whoever edits them, the deckMarker of each: a line left out says that it is hidden, not empty, and finds its
- * words again when it comes back (hidden-lines.mjs, linesBack).
+ * words again when it comes back (hidden-lines.mjs, linesBack). ever: also without the notes a board shows now that it is answered.
  */
-export function decksWithoutHidden(rows, slate, { marker = null } = {}) {
-  const forget = forgetHiddenOf(slate, rows.filter(Boolean))
+export function decksWithoutHidden(rows, slate, { marker = null, ever = false } = {}) {
+  const forget = (ever ? forgetHeldOf : forgetHiddenOf)(slate, rows.filter(Boolean))
   return forget ? rows.map((row) => {
     if (!row) return row
     const shown = forget(saidIn(row), marker?.(row))

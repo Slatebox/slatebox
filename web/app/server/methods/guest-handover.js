@@ -11,6 +11,7 @@ import { attributionToCarry, handOverGuest } from '../../imports/api/common/gues
 import { learn } from '../learn/meteor'
 import { handOverGuestCourses } from '../learn/public-courses-meteor'
 import { growthHandOver } from '../growth/meteor'
+import { openedRows } from '../slates-opened/store'
 
 const reassign = (collection, field = 'userId', also = []) => async (fromId, toId) =>
   collection.rawCollection().updateMany({ [field]: fromId }, { $set: { [field]: toId, ...Object.fromEntries(also.map(f => [f, toId])) } })
@@ -24,6 +25,8 @@ const deps = {
   findMember: memberId => Meteor.users.findOneAsync({ _id: memberId }, { fields: { _id: 1, isAnonymous: 1, orgId: 1 } }),
   moves: [
     { name: 'slates', move: reassign(Slates) },
+    // which of them were only opened (server/slates-opened)
+    { name: 'opened', move: (fromId, toId) => openedRows.handOver(fromId, toId) },
     { name: 'snapshots', move: reassign(SlateSnapshots) },
     { name: 'presentations', move: reassign(SlatePresentations) },
     { name: 'presentationChats', move: reassign(SlatePresentationConversations) },

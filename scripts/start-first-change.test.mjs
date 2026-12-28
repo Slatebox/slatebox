@@ -26,10 +26,10 @@ const planned = (id) => ({ id, role: 'assistant', content: START_TALK_WORDS.plan
 const status = (id) => ({ id, role: 'status', content: 'Read example.com: 2 pages (Home, About).' })
 
 test('a question nobody answers: the plan is asked for after a short wait, once per talk', () => {
-  assert.deepEqual(START_TALK_AUTO, { askSeconds: 6, buildSeconds: 4 })
+  assert.deepEqual(START_TALK_AUTO, { askSeconds: 20, buildSeconds: 4 })
   // their words, a site status line, then the agent's question: the wait starts on the question
   const turns = [you('u1'), status('s1'), ask('a1')]
-  assert.deepEqual(talkAutoStep({ turns }), { kind: 'plan', turnId: 'a1', seconds: 6 })
+  assert.deepEqual(talkAutoStep({ turns }), { kind: 'plan', turnId: 'a1', seconds: 20 })
   // nothing while a turn is under way, after an error or a refusal, or while they type
   for (const busy of [{ waiting: 'ask' }, { waiting: 'plan' }, { error: { code: 'unavailable' } }, { refusal: { error: 'guest' } }, { typing: true }]) {
     assert.equal(talkAutoStep({ turns, ...busy }), null, JSON.stringify(busy))
@@ -63,7 +63,7 @@ test('the answer sent for them is a real turn in the history, plain lowercase wo
   assert.equal(AUTO_GO, 'Go ahead with what I said so far.')
   assert.doesNotMatch(AUTO_GO, /[A-Z]{3,}/, 'no all-caps tokens in words the model reads')
   for (const key of ['autoAsk', 'autoBuild']) assert.match(START_TALK_WORDS[key], /\{n\}s/, key)
-  assert.match(START_TALK_WORDS.autoWent, /went ahead with what you said/)
+  assert.match(START_TALK_WORDS.autoWent, /^I went with \{what\}\. Change it any time\.$/)
   assert.equal(START_TALK_WORDS.autoHold, 'Not yet')
 })
 
@@ -155,7 +155,7 @@ test('wiring: the server passes auto and the slate’s creation time; the page c
   assert.match(meteor, /const event = \(user, step, kind = null\) => growthStep\(user\._id, step, kind\)/)
   const hook = app('imports/ui/components/start/useStartTalk.js')
   // the countdown itself is shared with the start page's talk (useTalkAuto.js, LAUNCH-NICE 2026-12-05)
-  assert.match(app('imports/ui/components/start/useTalkAuto.js'), /talkAutoStep\(\{ turns, waiting, error, refusal, built, held, typing \}\)/)
+  assert.match(app('imports/ui/components/start/useTalkAuto.js'), /talkAutoStep\(\{ turns, waiting, error, refusal, built, held, typing, touched \}\)/)
   assert.match(hook, /useTalkAuto\(\{ turns, waiting, error, refusal, built, typing, go:/)
   assert.match(hook, /send\(AUTO_GO, \{ planNow: true, auto: true \}\)/)
   assert.match(hook, /build\(\{ auto: true \}\)/)
@@ -173,5 +173,5 @@ test('wiring: the server passes auto and the slate’s creation time; the page c
   assert.match(line, /data-start-talk-auto=\{auto\.kind\}/)
   assert.match(line, /data-start-talk-hold=""/)
   // the answer sent for them shows as Slatebox's line, never in their bubble
-  assert.match(panel, /if \(turn\.role === 'user' && turn\.auto\) return <Box[^\n]*data-start-talk-went=""[^\n]*\{START_TALK_WORDS\.autoWent\}/)
+  assert.match(panel, /if \(turn\.role === 'user' && turn\.auto\) return <Box[^\n]*data-start-talk-went=""[^\n]*\{wentWith\(turns, index\)\}/)
 })

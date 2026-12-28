@@ -18,6 +18,7 @@ import shapes from './shapes.mjs'
 import designs from './designs.mjs'
 import sound from './sound.mjs'
 import imports from './imports.mjs'
+import sharedLinks from './shared-links.mjs'
 
-export const INDEX_GROUPS = Object.freeze({ launch, publications, projects, slateApi, sweeps, learn, startup, slates, messages, email, repoMaps, accounts, roster, installs, shapes, designs, sound, imports })
+export const INDEX_GROUPS = Object.freeze({ launch, publications, projects, slateApi, sweeps, learn, startup, slates, messages, email, repoMaps, accounts, roster, installs, shapes, designs, sound, imports, sharedLinks })
 export const ALL_INDEXES = Object.freeze(Object.values(INDEX_GROUPS).flat())

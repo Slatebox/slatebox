@@ -13,7 +13,7 @@ const device = Object.fromEntries(['keepPending', 'refuse', 'waits', 'saved', 't
 // (a slate opened here is known by the right it was opened with)
 device.keepPending = (entry) => store.keepPending({ ...entry, access: entry.access ?? 'edit' })
 meteor.mock('tracker', { Tracker: { autorun(fn) { watching.push(fn); fn({}); return { stop() { watching.splice(watching.indexOf(fn), 1) } } }, nonreactive: (fn) => fn() } })
-meteor.mock('imports/api/client/offlineDevice', { deviceSlates: device, deviceUserId: () => user, forgetOwnName() {}, getOpenPage: () => openPage, setOpenPage(page) { openPage = page }, hasIndexedDB: () => true, signingOut: () => false })
+meteor.mock('imports/api/client/offlineDevice', { setLeavingAsks() {}, deviceSlates: device, deviceUserId: () => user, forgetOwnName() {}, getOpenPage: () => openPage, setOpenPage(page) { openPage = page }, hasIndexedDB: () => true, signingOut: () => false })
 meteor.mock('imports/api/client/connectionWatch', { savesWaiting: () => saving, trackSave: (save) => save, setWaitingCheck() {} })
 Object.assign(meteor.Meteor, { userId: () => user, loggingIn: () => false, status: () => ({ connected: true }) })
 const listeners = { addEventListener() {}, removeEventListener() {} }

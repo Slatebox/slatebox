@@ -101,7 +101,7 @@ test('the searches that only run inside the app read the same letters', () => {
   assert.match(read('web/app/server/lti/meteor.js'), /searchFold\(q\.trim\(\)\)[\s\S]{0,120}searchFold\(row\.options\?\.name\)\.includes\(needle\)/)
   const list = read('web/app/server/methods/slates.js')
   // (the one query every answer about a list starts from: its slates, their count, its tags and the slates of a tag)
-  assert.match(list, /async function listQuery\([\s\S]*?\n  const query = await alsoByName\(\{ query: sFilter, searched, asked: opts\.filterString, find: findSlates \}\)\n  return query\.length \? query : null\n\}/)
+  assert.match(list, /async function listQuery\([\s\S]*?\n  const query = await alsoByName\(\{ query: sFilter, searched, asked: opts\.filterString, find: findSlates \}\)\n  if \(!query\.length\) return null\n/)
   assert.match(list, /const queryable = await listQuery\(/)
   assert.match(list, /const only = await alsoByName\(\{ query: await slateFilter\([^\n]*asked: opts\.filterString, find: findSlates \}\)/, 'and the count of course slates')
 })

@@ -21,7 +21,7 @@ const PICTURE = { link: 'https://example.org/a.jpg', title: 'A', displayLink: 'e
 meteor.mock('node-fetch', { default: async (url) => { if (String(url).includes('stability')) { asked.made.push(String(url)); return { ok: true, json: async () => ({ artifacts: [{ base64: 'iVBORw0KGgo=' }] }) } } asked.pictures.push(String(url)); return { ok: true, json: async () => ({ items: [PICTURE], queries: {} }) } } })
 meteor.mock('oauth', { default: { OAuth: class { get(url, a, b, done) { asked.icons.push(String(url)); done(null, JSON.stringify({ icons: [] })) } } } })
 meteor.mock('sharp', { default: () => { throw new Error('sharp is not loaded in this test') } })
-meteor.mock('server/common/s3Utils', { putS3Object: async () => {}, deleteS3Object() {}, listS3Keys() {}, readS3Object() {}, s3ObjectExists() {}, createCloudFrontInvalidation() {} })
+meteor.mock('server/common/s3Utils', { putS3Object: async () => {}, deleteS3Object() {}, listS3Keys() {}, readS3Object() {}, openS3Object() {}, s3ObjectExists() {}, createCloudFrontInvalidation() {} })
 // the open collections, which take a registered person's own words in the app and nobody else's here
 const museums = []
 let copies = 60
@@ -688,7 +688,7 @@ test('every place that makes a slate asks for the class mark of what it puts the
     if (sites.length) made[dir + name] = [sites.filter(Boolean).length, sites.filter((asks) => !asks).length]
   }
   assert.deepEqual(made, { // [asks for the mark, or hands on whether its caller did; drawn for them there and then, or passed on]
-    'web/app/server/actions/designs.mjs': [0, 1], 'web/app/server/actions/presentations.mjs': [0, 1], 'web/app/server/actions/slate-copy.mjs': [1, 0], 'web/app/server/actions/slate-diagram-import.mjs': [0, 1],
+    'web/app/server/actions/designs.mjs': [0, 1], 'web/app/server/actions/links.mjs': [1, 0], 'web/app/server/actions/presentations.mjs': [0, 1], 'web/app/server/actions/slate-copy.mjs': [1, 0], 'web/app/server/actions/slate-diagram-import.mjs': [0, 1],
     'web/app/server/actions/slate-import-core.mjs': [1, 0], 'web/app/server/actions/slate-mermaid-import.mjs': [0, 2], 'web/app/server/actions/slate-security.mjs': [0, 1], 'web/app/server/create-slate-api.mjs': [0, 1],
     'web/app/server/infographics/land.mjs': [1, 0], 'web/app/server/learn/builder.mjs': [2, 0], 'web/app/server/learn/course-pack.mjs': [1, 0], 'web/app/server/learn/course-publish.mjs': [1, 0], 'web/app/server/learn/meteor.js': [0, 3],
     'web/app/server/library/core.mjs': [1, 0], 'web/app/server/methods/creative-slates.js': [0, 1], 'web/app/server/methods/native-slate-save.mjs': [0, 1],

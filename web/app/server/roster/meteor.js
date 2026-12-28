@@ -52,6 +52,7 @@ import { addRemovalHooks } from '../removal-hooks.mjs'
 import { keepPublishedDecks } from '../methods/published-deck-meteor'
 import { namedAccess, ENDED } from '../sharing/named-access-meteor'
 import { JOINING, JOINING_WORDS } from './same-after-all.mjs'
+import { sharedLinks } from '../shared-links/meteor'
 import { DELETING_WORDS, createStudentRemoval } from './student-removal.mjs'
 import { markTouchedBy } from './student-marks-meteor'
 import { readOneRosterZip } from './oneroster-csv.mjs'
@@ -232,6 +233,8 @@ export const rosters = createRosterService({
       await namedAccess.expireLeft()
     },
     keepPublished: keepPublishedDecks,
+    // the shared links of the class slates of a teacher who left (held-slates.mjs closeLinks)
+    endSharedLinks: (held) => sharedLinks.endHeld(held),
     // their grants on the team's drives end. The drives they made stay theirs: a student who changes class or teacher, or
     // whom a teacher takes off a list, never loses their own work to the team's owner
     async leftTeam(userId, orgId, { until = null } = {}) {

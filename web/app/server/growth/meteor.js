@@ -455,6 +455,9 @@ Meteor.methods({
     // what the viewer card on someone else's slate brings (viewer-readout.mjs): shown, pressed, copies, sign-ups (live.viewerCopy)
     const { viewerCopyReadout } = await import('./viewer-readout.mjs')
     if (live) live.viewerCopy = viewerCopyReadout(rows, { now })
+    // links anyone can open and files made, by a person or their agent, and what came of the links (link-readout.mjs): live.sharedLinks
+    const { linkReadout } = await import('./link-readout.mjs')
+    if (live) live.sharedLinks = linkReadout(rows, { now })
     // what "Keep what you made here" brings (joiner-readout.mjs): shown, pressed, kept, sign-ups, the shared-join links (live.joinerKeep)
     const { joinerReadout } = await import('./joiner-readout.mjs')
     if (live) live.joinerKeep = joinerReadout(rows, { now })

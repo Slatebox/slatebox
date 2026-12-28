@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { meteor } from './meteor-stubs.mjs'
+import { defaultContainerStyle } from '../web/app/imports/api/common/slateBackground.mjs'
 
 await import('../web/app/server/methods/slates.js')
 const { db } = meteor
@@ -35,4 +36,18 @@ test('a new slate starts at the address the server gave the page, and again afte
       assert.match(id, /^[0-9a-f]{10}$/)
     }
   }
+})
+
+// The slate whose person only talked with the agent: nothing of it is on the server, the words are in that browser.
+test('a message to Ask Slatebox on a new slate shows it in My slates, on any device; nobody else can say so for it', async () => {
+  const { hiddenIds } = await import('../web/app/server/slates-opened/meteor.js')
+  const address = await meteor.call('slates.generateShareId', as('ana'), { opened: true })
+  await db.slates.insertMany([{ _id: 'new1', userId: 'ana', shareId: address, nodes: [], revision: 1, recentTouches: [], options: { id: 'new1', name: 'Untitled slate', isPrivate: true, containerStyle: defaultContainerStyle() } }])
+  assert.deepEqual(await hiddenIds('ana'), ['new1'], 'opened, nothing said or done')
+  assert.equal(await meteor.call('slates.workedOn', as('bo'), address), true)
+  assert.equal(await meteor.call('slates.workedOn', as(null), address), true)
+  await assert.rejects(meteor.call('slates.workedOn', as('ana'), { $ne: null }))
+  assert.deepEqual(await hiddenIds('ana'), ['new1'])
+  assert.equal(await meteor.call('slates.workedOn', as('ana'), address), true)
+  assert.deepEqual(await hiddenIds('ana'), [])
 })

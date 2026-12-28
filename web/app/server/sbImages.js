@@ -8,7 +8,7 @@ import { Accounts } from 'meteor/accounts-base'
 import { CachedImages } from '../imports/api/common/models'
 import { newUploadKey, readDatabaseFile, storeFile, storedFileKey } from './common/fileStore'
 import { uploadKeyFor } from './common/upload-keys.mjs'
-import { storedFileHeaders } from './common/stored-file-headers.mjs'
+import { servedFromStore, storedFileHeaders } from './common/stored-file-headers.mjs'
 import app from './expressApp'
 import { PHOTO_CLEAN_LIMITS } from './common/photo-clean.mjs'
 import { photoUpload } from './photos/upload.mjs'
@@ -109,7 +109,7 @@ app.get('/sbimages/:url', async (req, res) => {
 export const STORED_FILE_ROUTE = /^\/files\/(.+)$/
 app.get(STORED_FILE_ROUTE, async (req, res) => {
   try {
-    const file = await readDatabaseFile(req.params[0])
+    const file = await servedFromStore(req.params[0], readDatabaseFile)
     if (!file) return res.status(404).type('text/plain').send('Not found.')
     res.writeHead(200, storedFileHeaders({ ...file, length: file.bytes.length }))
     return res.end(file.bytes)

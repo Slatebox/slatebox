@@ -29,6 +29,6 @@ export default function EmbedOpening({ canvas, drawn, stalled = false }) {
   if (seen) return null
   return <>
     <SlateLoading fill={false} />
-    {stalled && !drawn && <StartStalled fill={false} {...(stalled !== true && { line: stalled })} />}
+    {stalled && !drawn && <StartStalled fill={false} small {...(stalled !== true && { line: stalled })} />}
   </>
 }

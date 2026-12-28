@@ -27,6 +27,7 @@ import { adoptGuestLearning } from '../learn/adopt-guest'
 import { businessCovers, checkoutTried, nudgeArms, nudgeDue } from '../pro-nudge.mjs'
 import { emailLogoUrl } from '../email/setup'
 import { firstNameOf, proMergeLink as proMergeLinkEmail } from '../email/templates.mjs'
+import { openedRows } from '../slates-opened/store'
 
 // Mongo store for pro-billing.mjs.
 export const billingStore = {
@@ -110,6 +111,7 @@ export const claimStore = {
   },
   async moveSlates(fromId, toId) {
     const result = await Slates.rawCollection().updateMany({ userId: fromId }, { $set: { userId: toId } })
+    await openedRows.handOver(fromId, toId).catch(() => {}) // (left behind, its slates show)
     return result.modifiedCount
   },
   // A guest's start page tiles, the private library drafts those tiles built (server/start/tiles-core.mjs: "Make

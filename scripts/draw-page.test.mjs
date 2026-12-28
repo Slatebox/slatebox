@@ -350,6 +350,35 @@ test('a link opened without the app is counted by the same two methods, with not
   assert.match(read('imports/ui/components/GrowthBeacon.jsx'), /if \(visitCounted\(\)\) \{[\s\S]{0,160}reported = true/)
 })
 
+test('the app\'s script is asked for again, twice, before the page is loaded again for it', async () => {
+  const { AGAIN_MS, askScript } = await import('../web/app/imports/api/client/draw-page/ask-script.mjs')
+  const run = (answers, { online = true } = {}) => {
+    const heard = []
+    const waits = []
+    const make = () => {
+      const on = {}
+      const tag = { attributes: [], on, ownerDocument: { createElement: make }, setAttribute: (name, value) => tag.attributes.push({ name, value }), addEventListener: (type, fn) => { (on[type] ??= []).push(fn) }, replaceWith: (next) => { tags.push(next) } }
+      return tag
+    }
+    const tags = []
+    const first = make()
+    first.setAttribute('src', '/app.js'); first.setAttribute('integrity', 'sha512-x')
+    tags.push(first)
+    askScript(first, { arrived: () => heard.push('arrived'), lost: () => heard.push('lost') }, { online: () => online, wait: (fn, ms) => { waits.push(ms); fn() } })
+    for (let at = 0; at < answers.length; at += 1) (tags[at].on[answers[at]] ?? []).forEach((fn) => fn())
+    return { heard, waits, tags }
+  }
+  assert.deepEqual(run(['load']).heard, ['arrived'])
+  const once = run(['error', 'load'])
+  assert.deepEqual([once.heard, once.waits, once.tags.length], [['arrived'], [AGAIN_MS[0]], 2])
+  assert.deepEqual(once.tags[1].attributes, once.tags[0].attributes, 'the same file, checked the same way')
+  assert.equal(once.tags[1].async, false)
+  assert.deepEqual(run(['error', 'error', 'load']).heard, ['arrived'])
+  const gone = run(['error', 'error', 'error'])
+  assert.deepEqual([gone.heard, gone.waits], [['lost'], [...AGAIN_MS]])
+  assert.deepEqual(run(['error'], { online: false }).heard, ['lost'], 'no connection: said at once')
+})
+
 test('the two files stay small: the gain is the app not being here', () => {
   const [page, worker] = [DRAW_FILES.page, DRAW_FILES.layout].map(built)
   assert.ok(gzipSync(page, { level: 9 }).length < 18000, 'what runs on the page (15.4 KB gzip when written)')

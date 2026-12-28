@@ -9,8 +9,9 @@ import SlateLoading from './SlateLoading'
 import { SLOW_LINE, STEP_MS } from '../../api/common/start-wait.mjs'
 import { keepShellWords, startWait } from '../../api/client/startWait'
 
-/** `onRetry`: what Try again does (a step that was refused); without it, the page starts over, as the same guest. */
-export default function StartStalled({ line = SLOW_LINE, onRetry = null, fill = true }) {
+/** `onRetry`: what Try again does (a step that was refused); without it, the page starts over, as the same guest. `small`: in
+ * an embed, whose frame may be a couple of hundred pixels. */
+export default function StartStalled({ line = SLOW_LINE, onRetry = null, fill = true, small = false }) {
   const [trying, setTrying] = useState(false)
   // The served page's question stays over the app while someone is in it (new-shell.mjs); this offer is drawn in the app, so
   // the question steps aside while it shows. Its words stay where they are, for Try again (keepShellWords) or for the start
@@ -32,11 +33,11 @@ export default function StartStalled({ line = SLOW_LINE, onRetry = null, fill = 
     Meteor.reconnect()
     setTrying(true)
   })
-  if (trying) return <SlateLoading fill={fill} />
-  return <Box sx={{ ...(fill ? { minHeight: '100svh' } : { position: 'absolute', inset: 0, zIndex: 2 }), bgcolor: 'background.default', color: 'text.primary', p: 3,
-    display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 2, textAlign: 'center' }}>
-    <Typography role="alert" sx={{ fontSize: 17 }}>{line}</Typography>
-    <Button variant="contained" disableElevation sx={{ borderRadius: 6, px: 3 }} onClick={again}>Try again</Button>
+  if (trying) return small ? null : <SlateLoading fill={fill} />
+  return <Box sx={{ ...(fill ? { minHeight: '100svh' } : { position: 'absolute', inset: 0, zIndex: 2 }), bgcolor: 'background.default', color: 'text.primary', p: small ? 1 : 3,
+    display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: small ? 'safe center' : 'center', gap: small ? 1 : 2, textAlign: 'center', ...(small && { overflow: 'auto', boxSizing: 'border-box' }) }}>
+    <Typography role="alert" sx={{ fontSize: small ? 14 : 17, ...(small && { lineHeight: 1.35 }) }}>{line}</Typography>
+    <Button variant="contained" disableElevation size={small ? 'small' : 'medium'} sx={{ borderRadius: 6, px: small ? 2 : 3, flexShrink: 0 }} onClick={again}>Try again</Button>
   </Box>
 }
 

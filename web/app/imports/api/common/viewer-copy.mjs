@@ -18,8 +18,11 @@
 // pressed (copy or start), put away, a copy made, and a sign-up after any of them (VIEWER_SIGNUP_DAYS), each by surface.
 
 export const VIEWER_COPY_REF = 'viewer-copy'
-/** Where the card was seen: an unlisted or invited view link (share), a public slate (public), another site's frame (embed). */
-export const VIEWER_SURFACES = Object.freeze(['share', 'public', 'embed'])
+/**
+ * Where the card was seen: an unlisted or invited view link (share), a public slate (public), another site's frame (embed);
+ * or the page of a link anyone can open (server/shared-links), one a person made (link) or an agent (agentlink).
+ */
+export const VIEWER_SURFACES = Object.freeze(['share', 'public', 'embed', 'link', 'agentlink'])
 /** What the card offers: a copy of this slate, or a new one of their own. */
 export const VIEWER_OFFERS = Object.freeze(['copy', 'start'])
 /** Time on the canvas (page visible) before the card shows by itself. */

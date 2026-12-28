@@ -96,6 +96,7 @@ test("/mcp?tools=all lists every typed tool; ?tools=off exec and describe; an un
   const all = await at("?tools=all");
   const listed = (await all.listTools()).tools;
   assert.equal(all.getInstructions(), generated.instructions);
+  // (A held tool, heldTool: true, answers by name and is not listed: scripts/held-tools.mjs.)
   // Restated (AI control S2): one typed tool per method but the admin toolset's (spec 4: hidden
   // from everyone's tool list; an administrator reaches them through exec).
   assert.deepEqual(listed.slice(2).map((tool) => tool.name), world.exec.manifest.methods.filter(inFullList).map((m) => m.tool.name));

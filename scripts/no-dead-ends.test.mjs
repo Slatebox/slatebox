@@ -97,12 +97,12 @@ test('#9 an empty list is a designed state with a next step, never an alert', ()
   // Community slates are retired (the shared library replaced them): no list has that copy any more.
   assert.deepEqual(emptySlatesCopy({ type: 'team', signedIn: true, filter: ' retro ' }), {
     title: 'No team slates match “retro”',
-    body: 'Try another word, or clear the filter.',
+    body: 'Try another word, or clear the search.',
     clear: true,
   })
   assert.deepEqual(emptySlatesCopy({ type: 'mine', signedIn: true, filter: ' retro ' }), {
     title: 'No slates match “retro”',
-    body: 'Try another word, or clear the filter.',
+    body: 'Try another word, or clear the search.',
     clear: true,
   })
   assert.deepEqual(emptySlatesCopy({ type: 'mine', signedIn: true }), {
@@ -134,6 +134,9 @@ test('#9 the empty state waits for a reply saying none; a failed fetch says so a
   // Before the first reply the list is loading, never empty (no flash of "No slates yet").
   assert.equal(slateListView({ signedIn: true, loading: false, answer: null }), 'loading')
   assert.equal(slateListView({ signedIn: true, loading: true, answer: { ok: true, total: 0 } }), 'loading')
+  // while someone types, the slates found so far stay; an empty answer is never shown for words not asked yet
+  assert.equal(slateListView({ signedIn: true, loading: true, answer: { ok: true, total: 3, shown: true } }), 'list')
+  assert.equal(slateListView({ signedIn: true, loading: true, answer: { ok: true, total: 0, shown: true } }), 'loading')
   assert.equal(slateListView({ signedIn: true, loading: false, answer: { ok: true, total: 0 } }), 'empty')
   assert.equal(slateListView({ signedIn: true, loading: false, answer: { ok: true, total: 3 } }), 'list')
   // A failed fetch never says "No slates yet" to someone who has slates.
@@ -147,20 +150,17 @@ test('#9 the empty state waits for a reply saying none; a failed fetch says so a
   assert.match(list, /view === 'error'[\s\S]{0,400}SLATES_FAILED_COPY\.retry/)
 })
 
-test('#9 the filter searches from an icon in the field, and the title does not wrap on a phone', () => {
+test('#9 the search is one field at every size, and the title does not wrap on a phone', () => {
   const title = ui('components/Title.jsx')
   assert.doesNotMatch(title, />\s*go\s*</)
   assert.doesNotMatch(title, />\s*clear\s*</)
-  assert.match(title, /aria-label="Search"/)
-  assert.match(title, /aria-label="Clear the filter"/)
-  assert.match(title, /<SearchIcon/)
   assert.doesNotMatch(title, /marginLeft: '50px'/, 'no indent for an empty subheading')
   assert.match(title, /noWrap/)
   // Below md the title and + New share one row: the title grows (and ellipsizes), New keeps its width.
   // Restated (2026-12-28, tags over the lists): a phone filters too, so the box has the whole second row there, after New.
   assert.match(title, /size=\{\{ xs: 'grow', md:/, 'the heading takes what is left of the row on a phone')
   assert.match(title, /size=\{\{ xs: 'auto', md: 'auto' \}\} order=\{\{ xs: 2, md: 3 \}\}[\s\S]{0,200}>New</, '+ New sits at the end of the same row')
-  assert.match(title, /<Grid size=\{\{ xs: 12, md: 'auto' \}\} order=\{\{ xs: 3, md: 2 \}\}>\s*<FilterBox /, 'the filter has a row of its own on a phone')
+  assert.match(title, /<Grid size=\{\{ xs: 12, md: 'auto' \}\} order=\{\{ xs: 3, md: 2 \}\}>\s*<SearchSlates /, 'the search has a row of its own on a phone')
 })
 
 test('#13 the cookie notice is one slim line on a phone and the canvas keeps room for exactly that', () => {

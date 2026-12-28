@@ -28,7 +28,7 @@ import { bubblesGone, dropStrayBubbles } from './drawBubble.mjs'
 import { checkRoom, roomJoined } from './roomCheck.mjs'
 import { slateAgain } from '../common/role-change.mjs'
 import { savesWaiting } from './connectionWatch'
-import { deviceSlates, deviceUserId, forgetOwnName, getOpenPage, hasIndexedDB, setOpenPage, signingOut } from './offlineDevice'
+import { deviceSlates, deviceUserId, forgetOwnName, getOpenPage, hasIndexedDB, setLeavingAsks, setOpenPage, signingOut } from './offlineDevice'
 import { replaceInOwnStep } from './replaceSlate.mjs'
 import { drewSaves, exportForSave, nameSave, unansweredFor, savedJson } from './saveSlateLite'
 import { engineLoadGuard } from './engineMarks'
@@ -78,7 +78,9 @@ function unkept(place, on) {
   askBeforeLeaving()
 }
 function askBeforeLeaving() {
-  if (offered || [...places.values()].some(one => one.unkept)) window.addEventListener('beforeunload', askFirst)
+  const asks = offered || [...places.values()].some(one => one.unkept)
+  setLeavingAsks(asks)
+  if (asks) window.addEventListener('beforeunload', askFirst)
   else window.removeEventListener('beforeunload', askFirst)
 }
 

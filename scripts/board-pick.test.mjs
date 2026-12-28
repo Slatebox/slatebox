@@ -72,6 +72,40 @@ test('a message for the slate itself (notes, a drawing, a question) goes to the 
   assert.match(chat, /await ask\(onSlate \? said : message\)/)
 })
 
+test('plain notes asked for with several boards on the slate go beside them, however it is said', () => {
+  const budget = board('main', 'Next year’s budget'), went = { ...retro, boardId: 'b2', model: { title: 'Retro', lanes: [{ id: 'w', label: 'Went well' }], cards: [{ id: 'c', label: 'Pairing' }] } }
+  const slate = [budget, went, launch]
+  for (const said of ['add a few plain notes', 'add some plain notes', 'just add plain notes', 'please add several plain notes here', 'add a few plain notes, not cards',
+    'add a few plain notes next to the board', 'add a few plain notes outside the boards', 'add three sticky notes with ideas for the offsite',
+    'add a couple more regular notes under the budget with two ideas for saving money']) {
+    assert.deepEqual(pickBoard(slate, said), { slate: true, message: said }, said)
+    // A card selected on one of them changes nothing: these are not cards.
+    if (!/here$/.test(said)) assert.deepEqual(pickBoard([budget, { ...went, selection: { kind: 'card', id: 'c' } }], said), { slate: true, message: said }, said)
+  }
+  // Said without a verb of adding, or with another one.
+  for (const said of ['I need a few plain notes', 'some plain notes please', 'a few plain notes', 'throw in some sticky notes', 'we need three more notes']) assert.deepEqual(pickBoard(slate, said), { slate: true, message: said }, said)
+  // A board called by a part of its title is that board; a card or lane by its name, called so, is its board's.
+  for (const [said, on] of [['add a note to Retro: buy milk', went], ['add a few notes to the budget', budget], ['add two notes on the launch plan', launch], ['add a note on the Pairing card', went]]) assert.equal(pickBoard(slate, said).board, on, said)
+  // A part of no title, or of what a note is about, is not.
+  for (const said of ['add a few notes to the slate', 'add three notes on saving money for the budget']) assert.deepEqual(pickBoard(slate, said), { slate: true, message: said }, said)
+  // Notes on a subject are about it, also when a lane has that name; on the lane, they are its board's.
+  const fair = { ...retro, boardId: 'b5', model: { title: 'Fair', lanes: [{ id: 'e', label: 'Events' }], cards: [] } }
+  for (const said of ['add notes on events', 'add a few notes on events']) assert.deepEqual(pickBoard([...slate, fair], said), { slate: true, message: said }, said)
+  for (const said of ['add two notes on the Events lane', 'add a note on “Events”', 'add notes to events']) assert.equal(pickBoard([...slate, fair], said).board, fair, said)
+  // A column of notes is a change to a board.
+  for (const said of ['create a notes column', 'add a sticky notes lane']) assert.ok(pickBoard(slate, said).ask, said)
+  // Put into a lane or under a card, they are that board's; so are notes for "here" with its lane selected, and all that is said of a board in focus.
+  for (const said of ['add three notes to Went well', 'add a note called Thanks to Went well', 'add two notes under “Pairing” about reviews']) assert.equal(pickBoard(slate, said).board, went, said)
+  const selected = { ...went, selection: { kind: 'lane', id: 'w' } }
+  assert.equal(pickBoard([budget, selected], 'add two notes here').board, selected)
+  assert.equal(pickBoard([budget, { ...went, focus: 'b2' }], 'add some plain notes').board.boardId, 'b2')
+  // Two boards with that lane: the chat asks between those two.
+  const other = { ...went, boardId: 'b4', model: { ...went.model, title: 'Last retro' } }
+  assert.deepEqual(pickBoard([...slate, other], 'add three notes to Went well').ask, [went, other])
+  // Notes put into what every board holds, and notes already there, still ask.
+  for (const said of ['add plain notes to the Doing column', 'turn the notes into cards', 'move the notes to Went well']) assert.ok(pickBoard(slate, said).ask, said)
+})
+
 test('the board chat adds a library entry beside the boards, and says "Add on a new slate" only at 8 boards', () => {
   const app = (path) => readFileSync(new URL('../web/app/' + path, import.meta.url), 'utf8')
   const chat = app('imports/ui/components/workshop/WorkshopConversation.jsx')

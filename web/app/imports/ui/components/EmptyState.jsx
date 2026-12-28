@@ -44,7 +44,7 @@ const linkButton = (item, variant) => (
 )
 
 // `children`: the page's own buttons beside the links (a project's Add a slate).
-export default function EmptyState({ variant = 'empty', title, body, action, secondary, onClear, clearLabel = 'Clear the filter', headingLevel = 'h2', fill = false, children = null }) {
+export default function EmptyState({ variant = 'empty', title, body, action, secondary, onClear, clearLabel = 'Clear the search', headingLevel = 'h2', fill = false, children = null }) {
   return (
     <Box role={fill ? undefined : 'status'} sx={{
       display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 1.5,

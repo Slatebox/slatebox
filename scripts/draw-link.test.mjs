@@ -243,7 +243,7 @@ test('the page sends nothing until the diagram is kept, and the server takes onl
   const page = readFileSync(new URL('../web/app/imports/ui/pages/DrawLink.jsx', import.meta.url), 'utf8')
   assert.equal(page.match(/callAsync\(/g).length, 1)
   // a page title is kept in browser history and read by whatever counts pages: it never names the diagram
-  assert.deepEqual(page.match(/document\.title = .*/g), ["document.title = 'Diagram | Slatebox'", 'document.title = before }'])
+  assert.deepEqual(page.match(/document\.title = .*/g), ["document.title = 'Diagram | Slatebox' }, [])"])
   // (the link's own two fields, as the first page or this one read them)
   assert.match(page, /const draw = first\?\.draw \?\? read\?\.draw\n[\s\S]*callAsync\(CONSTANTS\.methods\.drawLink\.keep, draw\)/)
   const method = readFileSync(new URL('../web/app/server/methods/draw-link.js', import.meta.url), 'utf8')

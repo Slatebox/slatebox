@@ -344,7 +344,8 @@ export default function ShapeMaker({ open, onClose, onApply, target = 'new', fil
           gap: 2.5,
           pl: 'max(20px, env(safe-area-inset-left))',
           pr: 'max(20px, env(safe-area-inset-right))',
-          pt: 0.5,
+          // (the first field's floating name stands 8px above its box)
+          pt: 1.25,
           pb: 'max(20px, env(safe-area-inset-bottom))',
         }}
       >

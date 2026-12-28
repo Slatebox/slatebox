@@ -3,6 +3,7 @@
 // handed in (`call(method, input)`) and so is `ensureUser()` (the page makes a guest on the first send, as /new does),
 // so tests drive it with stand-ins. .jsx so plain node tests load it.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useReleaseHold } from '../../../../api/client/release-hold.mjs'
 import { BUILDER_WORDS, TOPIC_MAX, answerInput, composerMode, isGoNow, refusalWords, sharedIn, skipInput, upgradeCard } from '../../../../api/common/learn/course-builder-ui.mjs'
 
 const POLL_MS = 4000
@@ -28,6 +29,8 @@ export default function useCourseBuild({ call, ensureUser = async () => {}, init
   const [preview, setPreview] = useState(null)
   const [previewing, setPreviewing] = useState(null)
   const [published, setPublished] = useState(null)
+  // (the talk's words, what was shared and the previews are only on this page)
+  useReleaseHold(busy || previewing || value.trim() || attachments.length || shared || ((said.length || draft) && !published))
   // the part the author last changed (kept, discarded, revised, fixed): the live slate follows it, and a change that
   // waits on it (a revision) is what the slate shows in place
   const [touched, setTouchedState] = useState(null)

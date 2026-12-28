@@ -53,6 +53,23 @@ export function filteredHeading(filters) {
   return `Courses matching “${filters.q}”`
 }
 
+/**
+ * The shelves as the page draws them: a course on one shelf is not on the next one too (Staff picks and Trending began
+ * with the same four). A shelf with nothing of its own left is not drawn; See all and the topic chips still list it all.
+ */
+export function shelvesWithoutRepeats(shelves = []) {
+  const out = []
+  let above = new Set()
+  for (const shelf of shelves) {
+    const courses = (shelf.courses || []).filter((course) => !above.has(course.id))
+    if (courses.length) {
+      out.push({ ...shelf, courses })
+      above = new Set(courses.map((course) => course.id))
+    }
+  }
+  return out
+}
+
 /** "3 courses" under a filtered heading. */
 export const countLine = (n) => `${n} ${n === 1 ? 'course' : 'courses'}`
 

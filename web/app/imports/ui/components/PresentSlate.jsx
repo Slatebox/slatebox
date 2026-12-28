@@ -2124,7 +2124,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
                   size="small"
                   fullWidth={sheet}
                   startIcon={<PublishIcon />}
-                  sx={{ ...toolColor(curPresentation?.presentationControlsColorKey), ...(sheet && { minHeight: 36, whiteSpace: 'nowrap' }) }}
+                  // published, the button only says who may open it: as readable as the rest of the bar
+                  sx={{ ...toolColor(curPresentation?.presentationControlsColorKey, { readable: currentPublished }), ...(sheet && { minHeight: 36, whiteSpace: 'nowrap' }) }}
                 >
                   {offer.label}
                 </Button>

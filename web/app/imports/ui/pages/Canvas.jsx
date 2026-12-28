@@ -47,7 +47,8 @@ import {
 import { handedOver, refusalOf } from '../../api/common/offline-slates.mjs'
 import { carryOn, followSeat } from '../../api/client/liveSeat'
 import { letInAgain, roomTokens } from '../../api/client/letInAgain'
-import { setWaitingCheck } from '../../api/client/connectionWatch'
+import { setLiveCheck, setWaitingCheck } from '../../api/client/connectionWatch'
+import { liveNow } from '../../api/common/connection-notice.mjs'
 import { staysLive } from '../../api/client/liveReconnect'
 import { watchCanvasKeys } from '../../api/client/canvasKeys'
 import { guestHere } from '../../api/client/guest'
@@ -258,6 +259,7 @@ import { handsOver, makeAtom } from '../jotai/make.mjs'
 import SlateLoading from '../components/SlateLoading'
 import StartStalled from '../components/StartStalled'
 import EmbedOpening from '../components/EmbedOpening'
+import { LARGE_SLATE } from '../../api/client/largeSlate'
 import { startWait, wasMadeHere } from '../../api/client/startWait'
 import { restoredSays, restoredSince } from '../../api/client/replaceSlate.mjs'
 import createAnonymousUser from '../../api/client/createAnonymousUser'
@@ -965,6 +967,7 @@ export default function Canvas() {
   const firstSave = React.useRef(null)
   // stops following what this person may do in the slate's live room (liveSeat.js)
   const seatStop = React.useRef(null)
+  const liveRoom = React.useRef(null) // the slate (its address) the server gave this page a live room for
   // stops watching the slate's unsaved changes for the leave save (leaveSave.js)
   const unwatchLeave = React.useRef(null)
   async function loadSlate(slateBase, isNew, isGuest, offline = false) {
@@ -1305,6 +1308,7 @@ export default function Canvas() {
           carry: (fresh, pass) => (fresh?.carry && pass ? carryOn({ wsUrl: collaboratorDetails.wsUrl, room: fresh.carry, from: pass, to: fresh.wsParams.token }) : null),
           again: async () => isGuest && letInAgain({ slateId: slateBase.options.id, ...own }),
         })
+        liveRoom.current = collaboratorDetails.wsParams?.token ? id : null
         // The server says at once when what this person may do here changes (liveSeat.js): the live room asks for a new
         // token (view only, or none), and the page stops or starts editing.
         seatStop.current?.()
@@ -1325,7 +1329,9 @@ export default function Canvas() {
           refreshWebsocketParams: async () => {
             staysLive(slate.current?.v2?.collab)
             if (checkCopy.current) return null
-            return nextToken()
+            const fresh = await nextToken()
+            if (fresh?.token) liveRoom.current = id
+            return fresh
           },
           ...collaborator.current,
           x: 0,
@@ -1622,7 +1628,7 @@ export default function Canvas() {
     const added = node.v2 ?? node
     Promise.resolve(added?.ready).then(() => {
       v2?.selectNodes?.([added])
-      if (shape?.key === 'addText') added.editor?.startInline?.()
+      if (shape?.key === 'addText') added.editor?.startInline?.({ fresh: true })
     })
   }
 
@@ -1702,8 +1708,11 @@ export default function Canvas() {
     // Opened once: from the server, or (with no connection) from the copy kept on this device.
     let started = false
     // Each wait until the slate is drawn has a limit (start-wait.mjs); past it, Try again shows while it goes on. A slate
-    // this page just made (/new) is small: it is asked for again by itself first. Any other may be a large download.
-    const opening = { gone: () => !active, onStalled: () => setOpenStalled(true), ...(!wasMadeHere(id) && { limitMs: DATA_MS, recover: null }) }
+    // this page just made (/new) is small: it is asked for again by itself first. Any other may be a large download: it is
+    // asked for again when nothing is on its way (largeSlate.js). Nothing is drawn yet, so nobody has written here.
+    const told = { gone: () => !active, onStalled: () => setOpenStalled(true) }
+    const opening = { ...told, ...(!wasMadeHere(id) && LARGE_SLATE) }
+    const once = { ...told, limitMs: DATA_MS, recover: null }
     async function prep() {
       let isNew = false
       let slateBase = null
@@ -1728,14 +1737,15 @@ export default function Canvas() {
       setGuestAnswers(getSlate?.guestAnswers === true)
       // (what waits here for this slate is saved when it is opened to be edited, never through a page that lacks notes)
       if (getSlate?.slateBase && !asEmbed && !checkCopy.current) {
-        const kept = await sendKept(id, getSlate.slateBase.nativeConversationRevision, {
+        const kept = await startWait('open', () => sendKept(id, getSlate.slateBase.nativeConversationRevision, {
           opened: getSlate, open: () => Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id, page: pageName.current })),
-        })
+        }), once)
         if (!active) return
         if (kept.sent) {
-          getSlate = await Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id, page: pageName.current }))
+          getSlate = await startWait('open', () => Meteor.callAsync(CONSTANTS.methods.slates.open, fromHere({ shareId: id, page: pageName.current })), opening)
           if (!active) return
         } else if (kept.answer) getSlate = kept.answer
+        setOpenStalled(false)
         drawOn = kept.waiting ?? null
         if (kept.refused) setGlobalMessage(unsavedNotice('refused', { key: id, entries: kept.entries, why: kept.refused, ...noticeWays }))
       }
@@ -1798,8 +1808,9 @@ export default function Canvas() {
       if (!slateBase) {
         // A protected invitation link (a password, or an end date that passed): its gate, with
         // nothing of the slate (server/link-protection).
-        const gate = id && await Meteor.callAsync(CONSTANTS.methods.slateAccess.linkGate, id).catch(() => null)
+        const gate = id && await startWait('open', () => Meteor.callAsync(CONSTANTS.methods.slateAccess.linkGate, id), once).catch(() => null)
         if (!active) return
+        setOpenStalled(false)
         if (gate?.gate) {
           history(`/link/${encodeURIComponent(id)}`, { replace: true })
           return
@@ -1815,7 +1826,6 @@ export default function Canvas() {
       setPlainCards(cardsPredateLook(slateBase))
       // Kept on this device as the server holds it, so it opens offline next time (offline-slates.mjs says which).
       if (!checkCopy.current) rememberLoaded({ key: id, slateBase, accessLevel: accessLevel.current, requiresTracking, asEmbed, isNew })
-      // (a slate opened from a link may wait for its reader in a dialog meanwhile: only a new one has the limit)
       storedNotes.current = isNew ? null : handedOver(slateBase)
       if (drawOn && !isNew) {
         const waiting = drawWaiting(id, slateBase, drawOn)
@@ -1824,6 +1834,7 @@ export default function Canvas() {
         if (active && slate.current) slate.current.saveBase = waiting.base(slate.current.saveBase)
         if (active) unsavedDrawn(id, slate.current, waiting.slateBase, waiting.names)
       } else {
+        // (any other slate's drawing has its limit in loadSlate)
         if (wasMadeHere(id)) await startWait('draw', () => loadSlate(slateBase, isNew, requiresTracking), opening)
         else await loadSlate(slateBase, isNew, requiresTracking)
         if (active && !asEmbed && !checkCopy.current) unsavedDrawn(id, slate.current, slateBase)
@@ -2001,6 +2012,9 @@ export default function Canvas() {
       return typeof live?.isCollabConnected === 'function' && !live.isCollabConnected()
     } catch { return false }
   }), [id])
+  // A network that lets the server through and not the slate's live connection: the page says it is not live. (An embed
+  // shows the slate as it was opened, and has no room for a line.)
+  useEffect(() => (asEmbed ? undefined : setLiveCheck(() => liveNow(slate.current?.v2?.collab, liveRoom.current === id))), [id])
 
   // The header asks whether this slate's room is up before it takes an empty list of people for "nobody else is here".
   const setSlateRoom = useSetAtom(slateRoom)
@@ -2425,12 +2439,14 @@ export default function Canvas() {
   const commentOnly = !phoneView && Boolean(accessLevel.current.isCommentOnly)
   // Edit (view mode) or Done (editing) under a phone's canvas, for anyone the sharing lets comment or edit.
   // A visitor on a board's edit link is read-only until they join, and they join from the board's strip, which a
-  // phone shows only while editing: Edit is offered to them too, or a phone could never join (launch walk,
-  // 2026-12-05: "Tap Edit to make changes" with no Edit and no Join to edit).
+  // phone shows only while editing: the button is offered to them too, or a phone could never join (launch walk,
+  // 2026-12-05: "Tap Edit to make changes" with no Edit and no Join to edit). Theirs says Join to edit and joins at once
+  // (2026-12-21); the strip keeps its own for a join that failed.
   const mayJoinBoard = Boolean(workshopSlate && workshop.canJoin && !asEmbed)
   const phoneMode = phoneCanvasMode({ phone: onPhone, editing: phoneEditing, readOnly: Boolean(accessLevel.current.isReadOnly) && !mayJoinBoard })
   const phoneModeControl = boardLoaded && !asEmbed && (phoneMode.offerEdit || phoneMode.offerDone)
-    ? <PhoneModeButton editing={phoneMode.offerDone} onChange={setPhoneEditing} /> : null
+    ? <PhoneModeButton editing={phoneMode.offerDone} onChange={setPhoneEditing}
+      onJoin={mayJoinBoard ? () => workshopJoin.current?.() : null} joining={Boolean(workshopSlate && workshop.joining)} /> : null
   // The phone banner speaks of view mode, so it shows only on this slate while this phone views it (growth tick 64):
   // not while editing, not on a course's step, and saying "Tap Edit" only where Edit is offered. Leaving the slate
   // takes it away (My slates, the pay sheet and a 404 have no slate, so no banner).
@@ -2439,7 +2455,7 @@ export default function Canvas() {
   const boardModels = boards.map(board => board.model)
   const bannerSlate = phoneBannerSlate({ phone: onPhone, loaded: boardLoaded, embedded: Boolean(asEmbed), learning: Boolean(learnMode.projectId), quiz: checksTaken.length > 0 || asksHere(boardModels), mode: phoneMode, settling: boardSettling })
   const bannerOfferEdit = bannerSlate ? bannerSlate.offerEdit : null
-  React.useEffect(() => { setPhoneViewSlate(bannerOfferEdit === null ? null : { offerEdit: bannerOfferEdit }) }, [bannerOfferEdit])
+  React.useEffect(() => { setPhoneViewSlate(bannerOfferEdit === null ? null : { offerEdit: bannerOfferEdit, join: mayJoinBoard }) }, [bannerOfferEdit, mayJoinBoard])
   React.useEffect(() => () => setPhoneViewSlate(null), [])
   // In view mode a commenter (the comment role, or an editor with an account, as "+ Add" offers it) still adds a
   // comment: the comment note, its thread open in the drawer, as "+ Add" makes it.
@@ -3050,7 +3066,7 @@ export default function Canvas() {
           </Guarded>
           <Guarded what="The board's status" again={id}>
           {workshopSlate && workshop.active && phone &&
-            <WorkshopStatus docked board={boards.find(board => board.error || board.saving || board.failure) ?? current} conversationOpen={conversationVisible || conversationMounted} onReview={() => setNativeChatOpen(true)} viewing={phoneView} />}
+            <WorkshopStatus docked board={boards.find(board => board.error || board.saving || board.failure) ?? current} conversationOpen={conversationVisible || conversationMounted} onReview={() => setNativeChatOpen(true)} viewing={phoneView} barSays={Boolean(phoneModeControl)} />}
           </Guarded>
           <Guarded what="The board's outcome" again={id}>
           {workshopSlate && current.ready && <WorkshopOutcomes workshop={current.visible} />}
@@ -3083,6 +3099,7 @@ export default function Canvas() {
               onBuilt={startBuilt} /></React.Suspense>
           : workshopSlate
           ? <React.Suspense fallback={<ConversationRoom />}><WorkshopConversation key={id} shareId={id} board={current} boards={boards} onChangeBoard={changeBoard} library={libraryRequest}
+              isOwner={Boolean(viewer.userId && viewer.userId === (nativeBoard?.userId ?? slate.current?.userId))}
               firstRun={nativeBoard?.options?.firstRun ?? null} creationBrief={nativeBoard?.options?.firstRun ? nativeBoard.options.creationBrief ?? null : null}
               onKeeping={asked => expectOwnRuns(slate.current, asked, kept => kept?.revisions)}
               onKept={kept => {

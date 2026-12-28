@@ -70,11 +70,11 @@ test('both conversations show Save your work for a guest and run the refused req
   assert.match(menu, /typeof options\?\.message === 'string' && options\.message \? options\.message : '',/)
 
   const native = read('web/app/imports/ui/components/NativeCanvasConversation.jsx')
-  assert.match(native, /useRerunWhenSaved\(isGuestRefusal\(refusal\) \? refusal : null, pending => ask\(pending\.message,\{shown:pending\.shown\}\)\)/) // Restated (chat that flows, 2026-12-26): run again as it was typed
+  assert.match(native, /useRerunWhenSaved\(isGuestRefusal\(refusal\) \? refusal : null, pending => ask\(pending\.message,\{shown:pending\.shown,quiet:pending\.quiet\}\)\)/) // Restated (chat that flows, 2026-12-26): run again as it was typed
   assert.match(native, /isGuestRefusal\(refusal\) \? <GuestSaveTurn reason=\{refusal\.reason\} agentLimit=\{isAgentLimitRefusal\(refusal\)\} \/>/)
   assert.match(native, /const paying=isCreditRefusal\(e\.error\) \|\| Boolean\(e\.details\?\.pay\) \|\| isGuestRefusal\(e\)/)
   const workshop = read('web/app/imports/ui/components/workshop/WorkshopConversation.jsx')
-  assert.match(workshop, /useRerunWhenSaved\(isGuestRefusal\(payRefusal\) \? payRefusal : null, pending => submit\(pending\.message\)\)/)
+  assert.match(workshop, /useRerunWhenSaved\(isGuestRefusal\(payRefusal\) \? payRefusal : null, pending => submit\(pending\.message, null, \{ quiet: pending\.quiet \}\)\)/)
   assert.match(workshop, /isGuestRefusal\(payRefusal\) \? <GuestSaveTurn reason=\{payRefusal\.reason\} agentLimit=\{isAgentLimitRefusal\(payRefusal\)\} \/>/)
   for (const text of [native, workshop]) assert.doesNotMatch(text, /'Sign in to use AI/)
 })
@@ -83,7 +83,7 @@ test('the refusals offer your own key beside Pro and a balance, and say so', () 
   const native = read('web/app/imports/ui/components/NativeCanvasConversation.jsx')
   // Restated (chat that flows, 2026-12-26): a turn is asked again as it was typed, with its files
   assert.equal(native.match(/<PayNotice refusal=\{[^}]*\} from="draft" retry=\{\(\) => (?:ask|again)\([^)]*\)\} inline ownKey \/>/g)?.length, 2)
-  assert.match(read('web/app/imports/ui/components/workshop/WorkshopConversation.jsx'), /<PayNotice refusal=\{payRefusal\} from="draft" retry=\{\(\) => submit\(payRefusal\.message\)\} inline ownKey \/>/)
+  assert.match(read('web/app/imports/ui/components/workshop/WorkshopConversation.jsx'), /<PayNotice refusal=\{payRefusal\} from="draft" retry=\{\(\) => submit\(payRefusal\.message, null, \{ quiet: payRefusal\.quiet \}\)\} inline ownKey \/>/)
   assert.equal(OWN_KEY_COPY.aiToday, "You've used today's free agent requests. Get Pro, add a balance, or use your own key.")
   assert.equal(OWN_KEY_COPY.aiMonth, "You've used this month's free agent requests. Get Pro, add a balance, or use your own key.")
   // where own keys are off, no key is offered
@@ -810,5 +810,5 @@ test('a guest who comments in Ask Slatebox is asked for an account first, their 
   assert.equal(guestIntentRefusal(found, false, FACILITATION_ROWS), null)
   assert.equal(guestIntentRefusal(matchFacilitationIntent('show comments'), true, FACILITATION_ROWS), null)
   const native = readFileSync(new URL('../web/app/imports/ui/components/NativeCanvasConversation.jsx', import.meta.url), 'utf8')
-  assert.match(native, /if\(guestComment\) \{\n\s+forget\(id\);setText\(shown\)\n\s+setRefusal\(\{\.\.\.guestComment,message,shown\}\)/) // Restated (chat that flows, 2026-12-26)
+  assert.match(native, /if\(guestComment\) \{\n\s+forget\(id\);setText\(shown\)\n\s+setRefusal\(\{\.\.\.guestComment,message,shown,quiet\}\)/) // Restated (chat that flows, 2026-12-26)
 })

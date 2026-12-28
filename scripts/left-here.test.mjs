@@ -21,7 +21,7 @@ let open = null
 let store = null
 let backend = null
 const device = new Proxy({}, { get: (_, name) => (...args) => store[name](...args) })
-meteor.mock('imports/api/client/offlineDevice', { deviceSlates: device, deviceUserId: () => user, forgetOwnName() {}, getOpenPage: () => open, setOpenPage(page) { open = page }, hasIndexedDB: () => true, signingOut: () => false })
+meteor.mock('imports/api/client/offlineDevice', { setLeavingAsks() {}, deviceSlates: device, deviceUserId: () => user, forgetOwnName() {}, getOpenPage: () => open, setOpenPage(page) { open = page }, hasIndexedDB: () => true, signingOut: () => false })
 meteor.mock('imports/api/client/connectionWatch', { savesWaiting: () => false, trackSave: (save) => save, setWaitingCheck() {} })
 Object.assign(meteor.Meteor, { user: () => account, userId: () => user, loggingIn: () => false, status: () => ({ connected }) })
 const { keepWhileOffline, rememberLoaded, saveUnsaved, someoneElses } = await import('../web/app/imports/api/client/offlineCanvas.js')

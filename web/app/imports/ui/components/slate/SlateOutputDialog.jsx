@@ -1,5 +1,5 @@
 import React, { Suspense, useState } from 'react'
-import { useAtom } from 'jotai'
+import { useAtom, useSetAtom } from 'jotai'
 import Box from '@mui/material/Box'
 import Dialog from '@mui/material/Dialog'
 import DialogContent from '@mui/material/DialogContent'
@@ -8,7 +8,7 @@ import IconButton from '@mui/material/IconButton'
 import Tooltip from '@mui/material/Tooltip'
 import CloseIcon from '@mui/icons-material/Close'
 import SlateEmbed from './SlateEmbed'
-import { slateOutputOpen } from '../../jotai/atoms'
+import { exportFormatAsked, slateOutputOpen } from '../../jotai/atoms'
 import { lazyInside as lazy } from '../../common/guarded'
 
 // Export (PDF, PowerPoint, images, diagram files) loads when the dialog first opens on it: a slate opening never needs it.
@@ -24,7 +24,8 @@ const titles = { export: 'Export', embed: 'Embed', solids: '3D and fabrication' 
 /** Export and Embed, opened from the slate menu (their only place; the slate settings hold neither). */
 export default function SlateOutputDialog({ slate, getOrientation, onExport, editable = true }) {
   const [open, setOpen] = useAtom(slateOutputOpen)
-  const close = () => setOpen(null)
+  const setAsked = useSetAtom(exportFormatAsked)
+  const close = () => { setOpen(null); setAsked(null) }
   // Export is wide (Download and Send to side by side, one above the other on a phone), Embed narrow; the width holds while the dialog closes.
   const [shown, setShown] = useState(open)
   if (open && open !== shown) setShown(open)

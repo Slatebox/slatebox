@@ -63,7 +63,7 @@ for (const [name, [open, now]] of Object.entries(KINDS)) test(`${name}, presente
   assert.ok(await meteor.call('presentations.publish', { userId: 'own' }, { marks: true, slateShareId: 'mill', version: 1, svg: sent, rawSVG: '', orientData, presentationData: JSON.stringify(sanitizeLayout(presentedSlateLayout(slateOf(open))).layout), viewpoints: STEPS }))
   await db.slatePresentations.updateOne({ _id: 'pub' }, { $set: PICTURE })
   const stored = await db.slatePresentations.findOne({ _id: 'pub' })
-  assert.deepEqual(placesIn(stored.svg), placesIn(sent), 'kept as its author sent it')
+  assert.deepEqual(placesIn(stored.svg), placesIn(sent), 'kept as its author sent it'); assert.deepEqual(stored.quizzes, ['main'], 'and which quizzes stood there')
   const given = await deckGivenOut(await publishedDeckOf(slate)), embed = await createOembed({ origin: () => 'https://app.slatebox.test', openSlate: async () => null, publishedPresentation: async () => given }).resolve({ kind: 'presentation', shareId: 'mill' })
   for (const [door, deck] of Object.entries({ visitor: await play('visitor'), nobody: await play(null), given, agent: await deckUnansweredFor(stored, 'visitor'), copy: deckForReader(stored, asStarted(slate)) })) {
     assert.ok(!deck.svg || JSON.stringify(placesIn(deck.svg)) === JSON.stringify(placesIn(first)), door)
@@ -81,8 +81,12 @@ test('a link\'s preview in Slack says what the link\'s page does', async () => {
   const published = { isPublished: true, publishedFor: 'mill', ...PICTURE }
   await seed(slateOf(KINDS['a top three'][1]), { ...published, svg: drawing(slateOf(KINDS['a top three'][1])), description: '1. Sow, then 2. Reap' })
   assert.deepEqual(await preview('present', 'mill'), { title: 'Mill Street', description: '', imageUrl: null })
-  // no quiz: as it is
+  // the quiz taken off the slate: a presentation made with it says nothing of it, one made without it goes out as it is
   await db.slates.updateOne({ _id: 's' }, { $unset: { creative: '' } }); await db.slatePresentations.updateOne({ _id: 'pub' }, { $set: { description: 'Two notes' } })
+  assert.deepEqual(await preview('present', 'mill'), { title: 'Mill Street', description: '', imageUrl: null })
+  for (const played of [await play('visitor'), await play(null)]) assert.deepEqual([played.svg, /Sow|Reap/.test(JSON.stringify(played)), played.viewpoints.length > 0], [undefined, false, true])
+  assert.equal((await play('own')).imageUrl, PICTURE.imageUrl)
+  await db.slatePresentations.updateOne({ _id: 'pub' }, { $set: { svg: drawing(slateOf(null)), presentationData: JSON.stringify(sanitizeLayout(presentedSlateLayout(slateOf(null))).layout) } })
   assert.deepEqual(await preview('present', 'mill'), { title: 'Mill Street', description: 'Two notes', imageUrl: PICTURE.imageUrl })
   // the one the link plays: not one of somebody who may not publish it there, nor one that is not published, nor a slate that is gone
   await db.slatePresentations.updateOne({ _id: 'pub' }, { $set: { userId: 'stranger' }, $unset: { publishedFor: '' } })
@@ -101,6 +105,6 @@ test('a public slate\'s preview has the picture its own page has', async () => {
   assert.equal((await preview('canvas', 'mill')).imageUrl, staticImage)
   // (the server asks for all that is judged by)
   const source = readFileSync(new URL('../enterprise/server/meteor.js', import.meta.url), 'utf8'), wired = source.slice(source.indexOf('const publicPreview = createPublicPreview('), source.indexOf('const storeOf'))
-  for (const part of ['...SHARE_IMAGE_FIELDS', 'checkCopies.start(slate)', 'publishedDeckOf, deckGivenOut', 'deckSlateFields']) assert.ok(wired.includes(part), part)
+  for (const part of ['...SHARE_IMAGE_FIELDS', 'pictureLook(slate, { wait: true })', 'publishedDeckOf, deckGivenOut', 'deckSlateFields']) assert.ok(wired.includes(part), part)
   assert.ok(Object.keys(SHARE_IMAGE_FIELDS).includes('previewHid'))
 })

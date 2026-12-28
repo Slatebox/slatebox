@@ -47,12 +47,12 @@ test('the banner waits for the canvas: nothing shows it on a page without a slat
   assert.doesNotMatch(atoms, /phoneEditingSlate/)
   assert.match(banner, /const viewing = useAtomValue\(phoneViewSlate\)/)
   assert.match(banner, /const shown = Boolean\(phoneView && viewing && /)
-  assert.match(banner, /phoneBanner\(\{ settings: Meteor\.settings, storage: storage\(\), offerEdit \}\)/)
+  assert.match(banner, /phoneBanner\(\{ settings: Meteor\.settings, storage: storage\(\), offerEdit, join \}\)/)
   // each line its own paragraph ("Tap Edit" too), so the lines the canvas shell paints first are never outgrown
   assert.match(banner, /\{banner\.editLines\.map\(\(line\) => \(\s*<Typography key=\{line\} component="p" sx=\{\{ fontSize: 12\.5, lineHeight: 1\.3 \}\}>/)
   // only Canvas sets it, from phoneBannerSlate, and clears it when it leaves the slate
   assert.match(canvas, /const bannerSlate = phoneBannerSlate\(/)
-  assert.match(canvas, /setPhoneViewSlate\(bannerOfferEdit === null \? null : \{ offerEdit: bannerOfferEdit \}\)/)
+  assert.match(canvas, /setPhoneViewSlate\(bannerOfferEdit === null \? null : \{ offerEdit: bannerOfferEdit, join: mayJoinBoard \}\)/)
   assert.match(canvas, /React\.useEffect\(\(\) => \(\) => setPhoneViewSlate\(null\), \[\]\)/)
   // a course step counts from the address, so the player never flashes the banner while its course loads
   assert.match(canvas, /learning: Boolean\(learnMode\.projectId\)/)

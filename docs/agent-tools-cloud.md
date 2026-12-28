@@ -12,7 +12,7 @@ Integration work is conversational: ask for a connect link and the person approv
 always the person's click. A change outside Slatebox is approved by the person on its card, or by an agent they
 gave that permission. See [Do everything by conversation](conversation.md).
 
-Edition: `cloud|enterprise`. 105 tools.
+Edition: `cloud|enterprise`. 106 tools.
 
 ## Living architecture
 
@@ -133,6 +133,7 @@ Edition: `cloud|enterprise`. 105 tools.
 |---|---|---|---|
 | `add_presentation_step` | `places.addStep` | Add a note to your presentation as a step | write |
 | `list_place_actions` | `places.list` | List what connected agents offer in a Slatebox menu | read |
+| `get_place_result` | `places.result` | See what became of a save | read |
 | `run_place_action` | `places.run` | Run an entry from a Slatebox menu | write |
 | `save_to` | `places.saveTo` | Save a slate to a connected tool, by name | write |
 

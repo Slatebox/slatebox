@@ -30,7 +30,7 @@ import { BOARDS_ONLY } from '../../api/common/library-model.mjs'
 import { FORMAT_CHIP, categoryChipsFor, chipAriaLabel, countLine, emptyCategory, emptyTabText, facetScope, galleryQuery, kindTabsFor, libraryLead, listInput, readGalleryQuery, LIBRARY_DOC_TITLE, SORTS, tabsShown } from '../components/library/gallery/galleryCopy.mjs'
 import ContinueCourses from '../components/learn/ContinueCourses'
 import { QuickRunCards, useFeaturedQuickRuns } from '../components/learn/QuickRuns'
-import { APP_TITLE, markPageDrawn } from '../../api/client/page-drawn.mjs'
+import { markPageDrawn } from '../../api/client/page-drawn.mjs'
 import useInTurns from '../common/useInTurns'
 
 /**
@@ -75,11 +75,8 @@ export default function Library() {
   const [added, setAdded] = useState(null)
   const addToProject = !phoneView && drives?.length ? (item) => setAdding(item) : null
 
-  // The tab says Library while it is open, and the app's title when the person leaves (a slate sets none of its own).
-  useEffect(() => {
-    document.title = LIBRARY_DOC_TITLE
-    return () => { document.title = APP_TITLE }
-  }, [])
+  // (the next page's own title takes its place: components/PageTitle.jsx)
+  useEffect(() => { document.title = LIBRARY_DOC_TITLE }, [])
   useEffect(() => { libraryApi.stats().then(setStats, () => setStats(null)).finally(() => setStatsSettled(true)) }, [])
 
   const setFilters = useCallback((change) => {
@@ -205,7 +202,7 @@ export default function Library() {
 
       {list.total === 0 && !loading && !error && !dropCategory && (
         <Box sx={{ py: 6, textAlign: 'center' }} data-library-empty>
-          <Typography variant="h6">Nothing here yet</Typography>
+          <Typography variant="h6">{filters.q && filters.q !== 'infographic' ? `Nothing matches “${filters.q}”` : 'Nothing here yet'}</Typography>
           <Typography color="text.secondary" sx={{ mb: 2 }}>
             {filters.format === 'infographic' && infographicsHiddenHere() ? INFOGRAPHICS_HIDDEN : filters.kind === 'infographic' && infographicsHiddenHere() ? INFOGRAPHICS_HIDDEN : emptyTabText(filters, { making: infographicsHere() })}
           </Typography>

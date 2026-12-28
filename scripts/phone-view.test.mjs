@@ -376,7 +376,7 @@ test('entry points to making a slate are back on a phone (2026-12-03); managing 
   // Selection (for Delete) is on My slates only: never on team or project slates others may own.
   assert.match(list, /\{type === 'mine' && !phoneView && \(\s*<Checkbox/)
   assert.equal(list.match(/<SlateMenu /g).length, 1)
-  // A workshop on a phone offers no Join to edit; it says View only.
+  // A workshop's strip on a phone in view mode offers no Join to edit: the bar's one button does (phone-one-bar.test.mjs).
   assert.match(ui('components/workshop/WorkshopChrome.jsx'), /const canJoin = mayJoin && !viewing/)
   assert.equal(ui('pages/Canvas.jsx').match(/viewing=\{phoneView\}/g).length, 2)
 })
@@ -451,7 +451,7 @@ test('Edit is remembered per slate in this tab until Done; blocked or junk stora
 })
 
 test('the phone mode copy; no welcome dialog on a shared slate (the banner and Edit say it)', () => {
-  assert.deepEqual(PHONE_MODE_COPY, { edit: 'Edit', editHint: 'Edit this slate', done: 'Done', doneHint: 'Done editing', comment: 'Comment' })
+  assert.deepEqual(PHONE_MODE_COPY, { edit: 'Edit', editHint: 'Edit this slate', join: 'Join to edit', joining: 'Joining…', done: 'Done', doneHint: 'Done editing', comment: 'Comment' })
   // The spoken name starts with the words on the button (label in name).
   assert.ok(PHONE_MODE_COPY.editHint.startsWith(PHONE_MODE_COPY.edit))
   assert.ok(PHONE_MODE_COPY.doneHint.startsWith(PHONE_MODE_COPY.done))
@@ -472,7 +472,7 @@ test('the canvas wires Edit and Done into the bar under it, through the engine\'
   // strip, which a phone shows only while editing).
   assert.match(canvas, /const mayJoinBoard = Boolean\(workshopSlate && workshop\.canJoin && !asEmbed\)/)
   assert.match(canvas, /const phoneMode = phoneCanvasMode\(\{ phone: onPhone, editing: phoneEditing, readOnly: Boolean\(accessLevel\.current\.isReadOnly\) && !mayJoinBoard \}\)/)
-  assert.match(canvas, /<PhoneModeButton editing=\{phoneMode\.offerDone\} onChange=\{setPhoneEditing\} \/>/)
+  assert.match(canvas, /<PhoneModeButton editing=\{phoneMode\.offerDone\} onChange=\{setPhoneEditing\}\n\s*onJoin=\{mayJoinBoard \? \(\) => workshopJoin\.current\?\.\(\) : null\} joining=/)
   assert.match(canvas, /\(canShowConversation \|\| askAfterSignIn \|\| showHuddle \|\| \(addInBar && showTools\) \|\| phoneModeControl\) &&\n\s*<CanvasBottomBar conversation=\{canShowConversation \|\| askAfterSignIn\} huddle=\{showHuddle\} mode=\{phoneModeControl\}/)
   // Comments: the drawer posts for a commenter in view mode, a tap on a comment note opens its thread, and Comment adds one.
   // (accountMayComment: a visitor on a project's comment link, whom the drawer offers an account: comment-drawer-render.test.mjs)

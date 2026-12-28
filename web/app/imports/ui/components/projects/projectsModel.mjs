@@ -282,7 +282,7 @@ export const looksLikeEmail = (text) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String
  */
 export function projectEmptyState({ abilities, folder = false, filter = '' }) {
   const words = String(filter || '').trim()
-  if (words) return { title: `No slates match “${words}”`, body: 'Try another word, or clear the filter.', actions: [], clear: true }
+  if (words) return { title: `No slates match “${words}”`, body: 'Try another word, or clear the search.', actions: [], clear: true }
   const where = folder ? 'this folder' : 'this project'
   if (!abilities?.addSlates) {
     return { title: `Nothing in ${where} yet`, body: 'Slates added here show up for everyone the project is shared with.', actions: [] }

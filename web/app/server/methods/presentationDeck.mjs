@@ -283,13 +283,15 @@ function designOf(options, copy, pages, room) {
 }
 // Notes a board still hides are left out, and the lines that end on them: nothing on the page would hide them.
 export const playerSlateCopy = (slate, options) => playerSlate(slate, options)?.slateJSON ?? null
+/** The most notes a copy holds, and the most lines of one of them: what is past that is not in it. */
+export const PLAYER_NOTES = 2000, PLAYER_NOTE_LINES = 200
 /** The copy, and how many notes and lines have only the beginning of their words in it. → { slateJSON, shortened: { notes, lines } } or null */
 export function playerSlate(slate, { solids = solidsHere(), designs = designHere(), ownPhotos = false } = {}) {
   if (!Array.isArray(slate?.nodes)) return null
   const slateDoc = withoutWaitingNotes(slate, slate), { nodes } = slateDoc
   const there = slateDoc.waiting ? new Set(nodes.map((node) => node?.options?.id)) : null
   const style = slateDoc.options?.style
-  const pages = designs ? new Set(nodes.filter((node) => node?.options?.id != null).slice(0, 2000).filter((node) => field(node.options, 'page')).map((node) => node.options.id)) : null, laid = { left: PLAYER_WORDS.notes }
+  const pages = designs ? new Set(nodes.filter((node) => node?.options?.id != null).slice(0, PLAYER_NOTES).filter((node) => field(node.options, 'page')).map((node) => node.options.id)) : null, laid = { left: PLAYER_WORDS.notes }
   // (a design is whole for a visitor whether or not this server has 3D: its letters, fills and drawings, and the edge of its page)
   const dressed = solids || Boolean(pages?.size), keys = solids ? PLAYER_NODE_KEYS_3D : dressed ? PLAYER_NODE_KEYS_DRESSED : PLAYER_NODE_KEYS
   let drawn = 0
@@ -312,7 +314,7 @@ export function playerSlate(slate, { solids = solidsHere(), designs = designHere
       ...(style && typeof style === 'object' && typeof style.id === 'string' ? { style: cleanStyleRecord(style) } : {}),
       ...(slateDoc.options?.space3d && typeof slateDoc.options.space3d === 'object' ? { space3d: pick(slateDoc.options.space3d, ['v', ...SPACE3D_FIELDS]) } : {}),
     },
-    nodes: nodes.filter((node) => node?.options?.id != null).slice(0, 2000).map((node) => {
+    nodes: nodes.filter((node) => node?.options?.id != null).slice(0, PLAYER_NOTES).map((node) => {
       const options = { ...pick(node.options, keys), ...(dressed && looksOf(node.options)), text: designs && waitsForPhoto(node.options) ? '' : wordsOf(node.options.text, 'notes', PLAYER_WORDS.note, PLAYER_WORDS.always) }
       // A person's own pictures stay unpublished; a worn style's pictures (its art, or one found for a step with
       // a reason and a credit) are part of the presentation (common/published-photos.mjs, where Publish's line comes from too).
@@ -327,7 +329,7 @@ export function playerSlate(slate, { solids = solidsHere(), designs = designHere
       }
       return {
         options,
-        relationships: { associations: (node.relationships?.associations || []).filter((line) => !there || (there.has(line?.childId) && there.has(line?.parentId ?? node.options.id))).slice(0, 200).map(lineOf) },
+        relationships: { associations: (node.relationships?.associations || []).filter((line) => !there || (there.has(line?.childId) && there.has(line?.parentId ?? node.options.id))).slice(0, PLAYER_NOTE_LINES).map(lineOf) },
       }
     }),
   }

@@ -97,9 +97,9 @@ export function barGlass(ground) {
 
 /** One of the presenter's tools, in the bar or in its dark menu: the color of its icon and words. While it waits (the talk is being
  * planned) it is that color too, the bar's own in the bar, only paler: the theme's dark gray for what is locked can't be read there. */
-export const toolColor = (color) => {
+export const toolColor = (color, { readable = false } = {}) => {
   const own = plainColor(color)
-  return { color: own || 'common.white', '&.Mui-disabled': { color: `var(--sb-bar-ink, ${own || '#fff'})`, opacity: 0.6 } }
+  return { color: own || 'common.white', '&.Mui-disabled': { color: `var(--sb-bar-ink, ${own || '#fff'})`, opacity: readable ? 1 : 0.6 } }
 }
 
 /**

@@ -20,6 +20,7 @@ import { PREVIEW_GONE, PREVIEW_SHOWN } from '../../../api/client/kept-view.mjs'
 import { inClear, showPage } from '../../common/showPage.mjs'
 import { boardNotes } from '../../common/boardNotes.mjs'
 import { pageMostSeen } from '../../../api/common/design/bar-place.mjs'
+import { useReleaseHold } from '../../../api/client/release-hold.mjs'
 import { lazyQuiet as lazy } from '../../common/guarded'
 import { markAgentKept } from '../GuestSaveNudge'
 import MakeTag from '../make/MakeTag'
@@ -57,6 +58,8 @@ export default function useDesignTalk({ shareId, slateNow, readNodes, selection,
   const [working, setWorking] = useState(false)
   const [whole, setWhole] = useState(null) // the selection whose tag was taken off: they mean the whole slate
   const setName = useSetAtom(currentSlateName), setOpen = useSetAtom(conversationOpen)
+  // (a change on its way, and takes to choose from, are only on this page)
+  useReleaseHold(working || state.choice)
   const talk = useRef(null), props = useRef({}), lib_ = useRef(null)
   // a phone that only shows the slate: a change asked for in words starts with Edit, for whoever may edit
   const lookOnly = async (message) => {

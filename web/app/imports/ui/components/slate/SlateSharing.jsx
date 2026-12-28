@@ -1,5 +1,5 @@
 /* eslint-disable no-underscore-dangle */
-import React, { useEffect, useId, useState } from 'react'
+import React, { Suspense, useEffect, useId, useState } from 'react'
 import { Meteor } from 'meteor/meteor'
 import { useTracker } from 'meteor/react-meteor-data'
 import { useAtom } from 'jotai'
@@ -30,6 +30,7 @@ import TableBody from '@mui/material/TableBody'
 import Paper from '@mui/material/Paper'
 import RadioGroup from '@mui/material/RadioGroup'
 import Radio from '@mui/material/Radio'
+import Checkbox from '@mui/material/Checkbox'
 import FormControlLabel from '@mui/material/FormControlLabel'
 import Switch from '@mui/material/Switch'
 import { COPY_SWITCH_WORDS, copyAllowed } from '../../../api/common/viewer-copy.mjs'
@@ -41,11 +42,14 @@ import CONSTANTS from '../../../api/common/constants'
 import { Permissions, SlateAccess, Slates } from '../../../api/common/models'
 import { sharedLink, shownVisibility } from '../../../api/common/shared-link.mjs'
 import PublishStatus from '../library/PublishStatus'
+import { lazyInside } from '../../common/guarded'
+import { sharedLinksHere } from '../../../api/common/shared-links/flag.mjs'
 import { markShareAttempt } from '../GuestSaveNudge'
 import { markOwnUse } from '../../common/ownChange.mjs'
 import { publishKindFor } from '../library/libraryCopy.mjs'
 import { libraryInfographicsHere } from '../../../api/common/infographics/flag.mjs'
 import LinkProtection from './LinkProtection'
+import { isCourseSlate, protectedNote, whoOpens } from './link-who.mjs'
 import { CLASSROOM_WORDS, classroomShareUrl, slateClassroomLink } from '../../../api/common/education.mjs'
 import { EDUCATION_METHODS } from '../../../api/education/methods.mjs'
 import { educationActive } from '../../../api/education/entitlement.mjs'
@@ -67,6 +71,10 @@ import {
   shareDialogAsk,
   slatePrivacy,
 } from '../../jotai/atoms'
+
+// The slate's link for anyone (server/shared-links): it loads when Share opens.
+const LinkForAnyone = lazyInside(() => import('../links/LinkForAnyone'))
+LinkForAnyone.what = 'The link for anyone'
 
 // Share to Google Classroom's placement (imports/api/education/classroom-scope.mjs): the server's
 // answer, asked once per person and slate a page, when the dialog opens. null while it is asked.
@@ -91,14 +99,24 @@ function useClassroomHint(slateId, open) {
 
 // choice: the picked level that isn't stored yet (share-choice.mjs), kept by the window: leaving it asks. The link, its
 // Copy and the line under Unlisted or Public stay what is stored; a level that changes keeps the same link.
-function LinkSettings({ type, active, grant, currentPermission, busy, configure, shareId, slateName = '', choice, setChoice, held, draft, onDraft }) {
+function LinkSettings({ type, active, grant, currentPermission, busy, configure, shareId, slateName = '', justMade = false, slate = null, choice, setChoice, held, draft, onDraft }) {
   const [copyState, setCopyState] = useState('')
   const urlField = React.useRef(null)
+  const copyButton = React.useRef(null)
   const permission = choice?.type === type ? choice.permission : currentPermission
   const url = active && grant?.type === type && grant.accessKey
     ? new URL('/canvas/' + grant.accessKey, window.location.origin).href : ''
   const picked = !url || permission !== currentPermission
   useEffect(() => { setCopyState('') }, [url, permission])
+  // The next thing after making a link is to copy it: once it is here, Copy link has the keyboard.
+  const ready = justMade && Boolean(url)
+  const given = React.useRef(false)
+  useEffect(() => {
+    if (busy) given.current = false
+    else if (ready && !given.current) { given.current = true; copyButton.current?.focus() }
+  }, [ready, busy])
+  // who a password or an end date never stops
+  const where = { team: Boolean(slate?.orgId), project: Boolean(slate?.projectId) }
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(url)
@@ -126,7 +144,7 @@ function LinkSettings({ type, active, grant, currentPermission, busy, configure,
         sx={{ width: '100%', boxSizing: 'border-box', color: 'text.primary', bgcolor: 'background.paper',
           border: 1, borderColor: 'divider', borderRadius: 1, font: 'inherit', p: 1 }} />
       <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-        <Button variant={picked ? 'outlined' : 'contained'} disabled={busy} onClick={copyLink}>Copy link</Button>
+        <Button ref={copyButton} variant={picked ? 'outlined' : 'contained'} disabled={busy} data-share-copy="" onClick={copyLink}>Copy link</Button>
         {/* the device's own share sheet (Slack, Teams, Mail, Messages…), only where the browser has one */}
         {canSendLink() && <Button variant="outlined" disabled={busy} data-share-send="" onClick={async () => {
           const sent = await sendLink({ url, title: slateName })
@@ -134,7 +152,8 @@ function LinkSettings({ type, active, grant, currentPermission, busy, configure,
         }}>{SEND_LABEL}</Button>}
       </Box>
       {copyState && <Typography role="status">{copyState}</Typography>}
-      {type === 'unlisted' && <LinkProtection shareId={shareId} grant={grant} busy={busy} draft={draft} onDraft={onDraft} />}
+      <Typography variant="body2" data-share-who="">{whoOpens({ type, permission: currentPermission, guard: grant?.guard, course: isCourseSlate(slate), ...where })}</Typography>
+      {type === 'unlisted' && <LinkProtection shareId={shareId} grant={grant} busy={busy} note={protectedNote(where)} draft={draft} onDraft={onDraft} />}
     </>}
   </Box>
 }
@@ -234,15 +253,20 @@ export default function SlateSharing({ slate }) {
     team: Boolean(Meteor.user()?.orgId),
     added: slateAccess.some(row => row.type === 'private' && row.userId && row.userId !== Meteor.userId() && row.slateAccessPermissionId !== CONSTANTS.slateAccessPermissions.none.id),
   })
+  // (undefined: not known yet, or it could not be looked up)
+  const [anyoneLink, setAnyoneLink] = useState(undefined)
   const privateSays = <>
     {privateSaid.who}
     {privateSaid.link && <Box component="span" data-share-project-link="" sx={{ display: 'block', mt: .5 }}>{privateSaid.link}</Box>}
+    {visibility === 'private' && anyoneLink && <Box component="span" sx={{ display: 'block', mt: .5 }}>Its link for anyone, below, still opens too.</Box>}
   </>
   const [panel, setPanel] = useState(null)
   const expandedPanel = panel ?? visibility
   const panelPermission = link?.type === expandedPanel ? permission : CONSTANTS.slateAccessPermissions.read.id
   const [linkError, setLinkError] = useState('')
   const [savingLink, setSavingLink] = useState(false)
+  // the part whose link a press in this window made: its Copy link takes the keyboard
+  const [justMade, setJustMade] = useState(null)
   // Two presses in one moment are one change (the state above is read a moment later).
   const sending = React.useRef(false)
   // Picked and not applied yet (share-choice.mjs): a level here, a password or an end date in Link safety.
@@ -277,6 +301,7 @@ export default function SlateSharing({ slate }) {
     try {
       const answer = await Meteor.callAsync(CONSTANTS.methods.slateAccess.configureLink, { slateId, type, permission: nextPermission, source })
       setPanel(type)
+      setJustMade(visibility !== type ? type : null)
       setChoice(null)
       setSlatePrivacy({ isPublic: type === 'public', isPrivate: type === 'private', isUnlisted: type === 'unlisted' })
       return answer || true
@@ -376,6 +401,7 @@ export default function SlateSharing({ slate }) {
 
   const closeShareDialog = () => {
     setPanel(null)
+    setJustMade(null)
     setChoice(null)
     setHeld(null)
     setLinkError('')
@@ -455,9 +481,41 @@ export default function SlateSharing({ slate }) {
   // An infographic is published as one where infographics are on (its own tab in the library); otherwise as a slate.
   const libraryKind = publishKindFor(ownSlate, libraryInfographicsHere())
 
+  // The link for anyone is a thing of its own: making the slate private leaves it on unless it is turned off here too.
+  const [alsoLink, setAlsoLink] = useState(true)
+  const [linkTurn, setLinkTurn] = useState(0)
+  const heardLink = React.useCallback((answer) => setAnyoneLink(answer?.link ?? null), [])
+  const [askedLate, setAskedLate] = useState('')
+  useEffect(() => { setAnyoneLink(undefined); setAlsoLink(true); setAskedLate('') }, [slateId, openShareDialog])
+  async function makeItPrivate() {
+    let done
+    try {
+      const { goPrivate } = await import('../links/goPrivate')
+      done = await goPrivate({
+        shareId: slate.shareId, link: anyoneLink,
+        // a link found only now: its question is on the page, and the next press answers it
+        ask: (found, words) => {
+          if (anyoneLink) return { off: alsoLink }
+          setAnyoneLink(found)
+          setAskedLate(words)
+          return null
+        },
+        close: async () => Boolean(await configureLink('private')),
+      })
+    } catch (error) {
+      setLinkError(error.reason || 'Could not update sharing.')
+    }
+    if (!done) return
+    setAnyoneLink(done.link)
+    if (done.failed) setLinkError(done.said)
+    if (!done.link) setLinkTurn(turn => turn + 1)
+  }
   const makePrivate = <Box sx={{ mb: 2 }}>
     <Typography sx={{ mb: 1 }}>This will turn off the current invitation link.</Typography>
-    <Button variant="outlined" disabled={savingLink} onClick={() => configureLink('private')}>Make private</Button>
+    {askedLate && <Typography role="status" sx={{ mb: 1 }}>{askedLate}</Typography>}
+    {anyoneLink && <FormControlLabel sx={{ display: 'flex', mb: 1 }} label="Also turn off the link for anyone"
+      control={<Checkbox checked={alsoLink} disabled={savingLink} onChange={event => setAlsoLink(event.target.checked)} slotProps={{ input: { 'data-share-also-link': '' } }} />} />}
+    <Button variant="outlined" disabled={savingLink} onClick={makeItPrivate}>Make private</Button>
   </Box>
   const getAccordionBorderStyle = (type) => {
     if (visibility !== type) {
@@ -698,7 +756,7 @@ export default function SlateSharing({ slate }) {
             </List>
           </AccordionSummary>
           <AccordionDetails>
-            {expandedPanel === 'unlisted' && <LinkSettings type="unlisted" active={visibility === 'unlisted'} grant={link} shareId={slate?.shareId} slateName={slate?.options?.name || ''}
+            {expandedPanel === 'unlisted' && <LinkSettings type="unlisted" justMade={justMade === 'unlisted'} slate={ownSlate} active={visibility === 'unlisted'} grant={link} shareId={slate?.shareId} slateName={slate?.options?.name || ''}
               currentPermission={panelPermission} busy={savingLink || !visibility || !accessReady} configure={configureLink}
               choice={choice} setChoice={setChoice} held={holding} draft={draft} onDraft={setSafetyOpen} />}
           </AccordionDetails>
@@ -726,7 +784,7 @@ export default function SlateSharing({ slate }) {
             </List>
           </AccordionSummary>
           <AccordionDetails>
-            {expandedPanel === 'public' && <LinkSettings type="public" active={visibility === 'public'} grant={link} slateName={slate?.options?.name || ''}
+            {expandedPanel === 'public' && <LinkSettings type="public" justMade={justMade === 'public'} slate={ownSlate} active={visibility === 'public'} grant={link} slateName={slate?.options?.name || ''}
               currentPermission={panelPermission} busy={savingLink || !visibility || !accessReady} configure={configureLink}
               choice={choice} setChoice={setChoice} held={holding} draft={draft} onDraft={setSafetyOpen} />}
             {expandedPanel === 'public' && visibility === 'public' && <Box sx={{ mt: 1.5 }}>
@@ -737,6 +795,11 @@ export default function SlateSharing({ slate }) {
             </Box>}
           </AccordionDetails>
         </Accordion>
+        {sharedLinksHere() && openShareDialog && slate?.shareId && <Box sx={{ mt: 2, '&:empty': { display: 'none' } }}>
+          <Suspense fallback={null}>
+            <LinkForAnyone key={linkTurn} shareId={slate.shareId} engine={slate.v2 ?? slate} allowCopy={copyShown} onAnswer={heardLink} />
+          </Suspense>
+        </Box>}
         {visibility && !classroomOpen && (
           <Box sx={{ mt: 2 }}>
             <Button size="small" color="inherit" onClick={() => setMoreWays(open => !open)} aria-expanded={moreWays} aria-controls={classroomId}

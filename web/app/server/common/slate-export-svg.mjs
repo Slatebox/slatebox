@@ -35,6 +35,7 @@ export const POLYGONS = Object.freeze({
 })
 
 const PAD = 40
+const LINE_PAD = 16
 const esc = (text) => plainText(text).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const r = (n) => Math.round(n * 100) / 100
 const f = (n) => r(n).toString()
@@ -53,6 +54,77 @@ export function turnedBounds(node) {
   const halfW = (Math.abs(node.w * Math.cos(angle)) + Math.abs(node.h * Math.sin(angle))) / 2
   const halfH = (Math.abs(node.w * Math.sin(angle)) + Math.abs(node.h * Math.cos(angle))) / 2
   return { x: cx - halfW, y: cy - halfH, width: halfW * 2, height: halfH * 2 }
+}
+
+const CURVE_STEPS = 32 // points a curve is read at: within a pixel of how far it goes, on any slate
+/** Points along a line's path (absolute M L H V C Q): its corners, and a curve where it runs, not its control points, which lie far outside it. */
+function pathPoints(d) {
+  const out = []
+  let at = [0, 0]
+  for (const [, command, rest] of d.matchAll(/([MLHVCQ])([^A-Za-z]*)/g)) {
+    const n = (rest.match(/-?\d*\.?\d+(?:e-?\d+)?/g) || []).map(Number)
+    if (command === 'H') at = [n[n.length - 1], at[1]]
+    else if (command === 'V') at = [at[0], n[n.length - 1]]
+    const size = { C: 6, Q: 4 }[command] || 2
+    for (let i = 0; !/[HV]/.test(command) && i + size <= n.length; i += size) {
+      const row = [at]
+      for (let k = i; k < i + size; k += 2) row.push([n[k], n[k + 1]])
+      for (let step = 1; size > 2 && step < CURVE_STEPS; step += 1) {
+        const t = step / CURVE_STEPS
+        let points = row
+        while (points.length > 1) points = points.slice(1).map(([x, y], k) => [points[k][0] + (x - points[k][0]) * t, points[k][1] + (y - points[k][1]) * t]) // eslint-disable-line no-loop-func
+        out.push(points[0])
+      }
+      at = row[row.length - 1]
+      out.push(at)
+    }
+    if (/[HV]/.test(command)) out.push(at)
+  }
+  return out
+}
+
+const lineBoxes = new WeakMap()
+/**
+ * The box a line's own path, its arrowheads and its label take up, in whole units with LINE_PAD around it, or null. Kept
+ * with the line: every page of a file asks for it.
+ */
+function lineBox(line, a, b) {
+  const had = lineBoxes.get(line)
+  if (had && had.a === a && had.b === b && had.d === line.path?.d) return had.box
+  const [{ d, width, labelAt, labelWidth, labelSize }] = lineGeometry({ nodes: [a, b], lines: [line] })
+  const pad = Math.max(LINE_PAD, width + 4) // a thick line's own half and its arrowhead's
+  let [x1, y1, x2, y2] = [Infinity, Infinity, -Infinity, -Infinity]
+  const reach = (x, y, rx, ry) => {
+    x1 = Math.min(x1, Math.floor(x - rx))
+    y1 = Math.min(y1, Math.floor(y - ry))
+    x2 = Math.max(x2, Math.ceil(x + rx))
+    y2 = Math.max(y2, Math.ceil(y + ry))
+  }
+  for (const [x, y] of pathPoints(d)) reach(x, y, pad, pad)
+  if (labelAt) reach(labelAt.x, labelAt.y, labelWidth / 2 + LINE_PAD, labelSize)
+  const box = { x: x1, y: y1, width: x2 - x1, height: y2 - y1 }
+  lineBoxes.set(line, { a, b, d: line.path?.d, box: validBox(box) ? box : null })
+  return lineBoxes.get(line).box
+}
+
+/**
+ * The box, wider where a line or its label comes closer than LINE_PAD to its edge: a line that goes
+ * around the notes was cut off there. For a file of the whole slate; a presentation's pages keep the
+ * presenter's own frame (pictureBounds). Whole units, so a box no line widens stays as it was.
+ */
+export function withLines(box, picture) {
+  const byId = new Map((picture?.nodes || []).map((node) => [node.id, node]))
+  let [x1, y1, x2, y2] = [box.x, box.y, box.x + box.width, box.y + box.height]
+  for (const line of picture?.lines || []) {
+    const [a, b] = [byId.get(line.from), byId.get(line.to)]
+    const own = a && b && lineBox(line, a, b)
+    if (!own) continue
+    x1 = Math.min(x1, own.x)
+    y1 = Math.min(y1, own.y)
+    x2 = Math.max(x2, own.x + own.width)
+    y2 = Math.max(y2, own.y + own.height)
+  }
+  return { x: x1, y: y1, width: x2 - x1, height: y2 - y1 }
 }
 
 /** The notes' bounds with the canvas's 40 px margin (what Download SVG frames), or null with no notes. */
@@ -599,7 +671,8 @@ export function* slateSvgSteps(picture, { frame = null, width = null, height = n
     return made.svg
   }
   // Only what crosses the frame is drawn (a tile of a large slate holds a few of its notes): a note
-  // by its turned bounds, a line by the box around its two notes, with room for borders and labels.
+  // by its turned bounds, a line by the box around its two notes, with room for borders and labels, or
+  // by the box it takes up itself: one that bows far out is on pages its notes are nowhere near.
   const onPage = (b, slack) => !validBox(frame) || boxesMeet(b, reach, slack)
   const crossing = (picture?.lines || []).filter((line) => {
     const a = byId.get(line.from)
@@ -607,7 +680,9 @@ export function* slateSvgSteps(picture, { frame = null, width = null, height = n
     if (!a || !b) return false
     const x = Math.min(a.x, b.x)
     const y = Math.min(a.y, b.y)
-    return onPage({ x, y, width: Math.max(a.x + a.w, b.x + b.w) - x, height: Math.max(a.y + a.h, b.y + b.h) - y }, LINE_SLACK)
+    if (onPage({ x, y, width: Math.max(a.x + a.w, b.x + b.w) - x, height: Math.max(a.y + a.h, b.y + b.h) - y }, LINE_SLACK)) return true
+    const own = lineBox(line, a, b)
+    return own !== null && onPage(own, 0)
   })
   let lines = ''
   for (const line of crossing) {

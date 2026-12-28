@@ -2,19 +2,15 @@
 import React from 'react'
 import { Meteor } from 'meteor/meteor'
 import { Accounts } from 'meteor/accounts-base'
-import Avatar from '@mui/material/Avatar'
 import Button from '@mui/material/Button'
 import TextField from '@mui/material/TextField'
 import Box from '@mui/material/Box'
-import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
 import Typography from '@mui/material/Typography'
 import { useTheme } from '@mui/material/styles'
 import Container from '@mui/material/Container'
 import Stack from '@mui/material/Stack'
 import { useNavigate } from '../router'
 import Dialog from '@mui/material/Dialog'
-import AppBar from '@mui/material/AppBar'
-import Toolbar from '@mui/material/Toolbar'
 import IconButton from '@mui/material/IconButton'
 import CloseIcon from '@mui/icons-material/Close'
 import { useAtom } from 'jotai'
@@ -57,6 +53,9 @@ import { authShell } from '../../api/common/auth-hand-off.mjs'
 import { readSignInHint } from '../../api/common/sign-in-hint.mjs'
 import { focusOnLoad } from '../passkeys/passkey-request.mjs'
 import usePhoneView from './usePhoneView'
+
+// the theme's phone tap query (muiThemes.js PHONE_TAP): a finger's size there
+const PHONE_TAP = '@media (pointer: coarse) and (max-width:599.95px)'
 
 let emailCheckTimer = null
 // Bumped whenever a pending email check is called off (the form was sent, the dialog closed): a check
@@ -554,27 +553,20 @@ export default function Register({ user = null }) {
       }}
       aria-labelledby="account-claim-title"
     >
-      <AppBar
-        sx={{ position: 'relative', bgcolor: 'shell.main' }}
-        elevation={0}
-      >
-        <Toolbar>
-          <IconButton
-            edge="start"
-            sx={{ color: 'white' }}
-            onClick={handleClose}
-            aria-label="Close"
-            data-auth="close"
-          >
-            <CloseIcon />
-          </IconButton>
-          <Typography variant="h6" sx={{ ml: 2, color: '#fff' }}>
-            Slatebox
-          </Typography>
-        </Toolbar>
-      </AppBar>
+      {/* The sign-in page's look (pages/Login.jsx, BrandBar.jsx): the same bar, heading, fields and buttons, with Close
+          where that page has its light or dark switch. Not a link here: it would leave the slate being saved. */}
+      <Box component="header" sx={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        borderBottom: 1, borderColor: 'divider', px: { xs: 2.5, md: 6 }, py: 1.5, bgcolor: 'background.paper' }}>
+        <Box sx={{ display: 'inline-flex', gap: 1, alignItems: 'center', color: 'text.primary', fontSize: 23, fontWeight: 800, letterSpacing: '-.055em' }}>
+          <img src="/brand/slatebox.svg" width="31" height="31" alt="" />Slatebox
+        </Box>
+        <IconButton onClick={handleClose} aria-label="Close" data-auth="close"
+          sx={{ color: 'text.primary', width: 40, height: 40, my: '-6px', mr: '-8px', [PHONE_TAP]: { width: 44, height: 44, my: 0 } }}>
+          <CloseIcon />
+        </IconButton>
+      </Box>
 
-      <Container component="main" maxWidth="sm">
+      <Container component="main" maxWidth="xs">
         {!accountTypeReady ? (
           <Stack
             alignItems="center"
@@ -592,37 +584,27 @@ export default function Register({ user = null }) {
             data-testid={isAnon ? 'guest-account-claim' : 'email-verification'}
             data-verify-layout="full"
             sx={{
-              pt: { xs: 6, sm: 10 },
+              pt: { xs: 5, md: 8 },
               pb: 6,
               width: '100%',
             }}
           >
-            <Avatar
-              sx={{
-                width: 52,
-                height: 52,
-                mb: 3,
-                bgcolor: 'primary.main',
-              }}
-            >
-              <LockOutlinedIcon />
-            </Avatar>
             <Typography
               component="h1"
-              variant="h4"
               id="account-claim-title"
-              sx={{ mb: 1.5 }}
+              sx={{ fontFamily: '"Archivo Narrow", "Archivo Narrow Wait", Arial, sans-serif', fontWeight: 700,
+                fontSize: { xs: 44, md: 56 }, lineHeight: 1.02, letterSpacing: '-.01em', mb: 1.5, textAlign: 'center' }}
             >
               {copy.heading}
             </Typography>
-            <Typography color="text.secondary" sx={{ maxWidth: 520 }}>
+            <Typography sx={{ color: 'text.secondary', textAlign: 'center', fontSize: 17, lineHeight: 1.45, mb: 3 }}>
               {isAnon ? copy.lede : verifyLede}
             </Typography>
             {getRegistrationDetails.registrationMessage && (
               <Typography
                 variant="body2"
                 color="primary.main"
-                sx={{ mt: 2.5, fontWeight: 600 }}
+                sx={{ mb: 3, fontWeight: 600, textAlign: 'center' }}
               >
                 {getRegistrationDetails.registrationMessage}
               </Typography>
@@ -635,18 +617,18 @@ export default function Register({ user = null }) {
                 next={getRegistrationDetails.loginReturn || (window.location.pathname === '/signup' ? '/' : `${window.location.pathname}${window.location.search}`)}
                 divider="or with email"
                 email={formVals.email.value}
-                sx={{ mt: 4 }}
               />
             )}
             <Box
               component="form"
               onSubmit={invokeRegistration}
-              sx={{ mt: 4 }}
+              sx={{ display: 'flex', flexDirection: 'column' }}
               noValidate
             >
-              <Stack spacing={2.5}>
                 <TextField
                   variant="outlined"
+                  margin="normal"
+                  size="small"
                   required
                   fullWidth
                   id="email"
@@ -668,6 +650,8 @@ export default function Register({ user = null }) {
                 {isAnon && !passkeyChosen && (
                   <TextField
                     variant="outlined"
+                    margin="normal"
+                    size="small"
                     required
                     fullWidth
                     name="password"
@@ -686,51 +670,49 @@ export default function Register({ user = null }) {
                   />
                 )}
                 {isAnon && passkeyOffered && (
-                  <Button
-                    id="registerPasskeyChoice"
-                    type="button"
-                    variant="text"
-                    color="primary"
-                    onClick={() => setUsePasskey((current) => !current)}
-                    sx={{ alignSelf: 'flex-start', textTransform: 'none', fontWeight: 600 }}
-                  >
-                    {passkeyChosen ? PASSKEY_WORDS.usePassword : PASSKEY_WORDS.useInstead}
-                  </Button>
+                  <Box sx={{ display: 'flex', mt: 0.5 }}>
+                    <Button
+                      id="registerPasskeyChoice"
+                      type="button"
+                      variant="text"
+                      color="primary"
+                      onClick={() => setUsePasskey((current) => !current)}
+                      sx={{ textTransform: 'none', fontWeight: 600 }}
+                    >
+                      {passkeyChosen ? PASSKEY_WORDS.usePassword : PASSKEY_WORDS.useInstead}
+                    </Button>
+                  </Box>
                 )}
-              </Stack>
 
-              <Stack
-                direction={{ xs: 'column', sm: 'row' }}
-                spacing={1.5}
-                alignItems={{ xs: 'stretch', sm: 'center' }}
-                sx={{ mt: 4 }}
+              <Button
+                type="submit"
+                fullWidth
+                variant="contained"
+                color="primary"
+                disableElevation
+                size="large"
+                disabled={verifyDisabled}
+                sx={{ mt: 2, mb: 1, borderRadius: 6 }}
               >
-                <Button
-                  type="submit"
-                  variant="contained"
-                  color="primary"
-                  size="large"
-                  disabled={verifyDisabled}
-                  sx={{ minWidth: 220 }}
-                >
-                  {isSubmitting ? (
-                    <CircularProgress size={24} color="inherit" />
-                  ) : (
-                    actionLabel
-                  )}
-                </Button>
-                {isAnon && (
-                  <Button
-                    type="button"
-                    size="large"
-                    color="inherit"
-                    onClick={handleClose}
-                    data-auth="dismiss"
-                  >
-                    {copy.dismiss}
-                  </Button>
+                {isSubmitting ? (
+                  <CircularProgress size={24} color="inherit" />
+                ) : (
+                  actionLabel
                 )}
-              </Stack>
+              </Button>
+              {isAnon && (
+                <Button
+                  type="button"
+                  fullWidth
+                  variant="text"
+                  color="primary"
+                  onClick={handleClose}
+                  data-auth="dismiss"
+                  sx={{ mt: 1, borderRadius: 6, fontWeight: 600 }}
+                >
+                  {copy.dismiss}
+                </Button>
+              )}
 
               {!isAnon && !isVerified && emailSent && (
                 <Stack

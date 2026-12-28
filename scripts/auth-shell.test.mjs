@@ -386,3 +386,19 @@ test('both pages are in the boot budget, at what was measured', () => {
   assert.deepEqual(overBudget({ tbtMs: 100, cls: 0.006, lcpMs: 100 }, AUTH_BUDGET).length, 1)
   assert.match(authShellHead(), /rel="preload"[^>]*as="font"/)
 })
+
+test('Sign up looks like Sign in: the same bar, heading, fields and full-width buttons, on the first page and in the app (design walk 2026-12-21)', () => {
+  const login = open('/login'), signup = open('/signup')
+  const rules = (page) => page.doc.querySelector('style').textContent + [...page.doc.querySelectorAll('style')].map((x) => x.textContent).join('')
+  const rule = (page, name) => rules(page).match(new RegExp(`#${page.shell().id} ${name}\\{[^}]*\\}`, 'g')).join('')
+  for (const name of ['header', '\\.brand', 'main', 'h1', '\\.lede', '\\.w', '\\.go']) assert.equal(rule(signup, name), rule(login, name), name)
+  assert.equal(signup.doc.querySelector('.brand').textContent, login.doc.querySelector('.brand').textContent)
+  assert.equal(signup.doc.querySelector('.brand').closest('a'), null, 'no link out of a form that is saving a slate')
+  assert.equal(signup.part('submit').className, login.part('submit').className)
+  const app = read('imports/ui/common/Register.jsx'), signIn = read('imports/ui/pages/Login.jsx')
+  for (const look of ['"Archivo Narrow", "Archivo Narrow Wait", Arial, sans-serif', 'fontSize: { xs: 44, md: 56 }, lineHeight: 1.02', "textAlign: 'center', fontSize: 17, lineHeight: 1.45, mb: 3", 'maxWidth="xs"', 'mt: 2, mb: 1, borderRadius: 6']) {
+    assert.ok(app.includes(look), look)
+    assert.ok(signIn.includes(look), look)
+  }
+  assert.doesNotMatch(app, /<AppBar|<Avatar|LockOutlined/)
+})

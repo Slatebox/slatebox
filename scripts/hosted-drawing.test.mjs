@@ -104,7 +104,7 @@ test('a picture kept only as what a count reads counts the same', () => {
   }
 })
 
-test('source: the hosted link is made of it, and the page shows what was left out', () => {
+test('source: the hosted link and the link for anyone are made of it', () => {
   const read = (path) => readFileSync(new URL(`../web/app/${path}`, import.meta.url), 'utf8')
   // the count comes before anything is stored: when it throws, the picture from before stays
   const link = read('server/methods/cloudLinks.js')
@@ -113,6 +113,7 @@ test('source: the hosted link is made of it, and the page shows what was left ou
   assert.match(link, /const \{ svg, left \} = await hostedDrawing\(sent\)\n\s+return \{ url: await storeExport\(\{ body: svg, [^\n]*\), left \}/)
   assert.match(link, /err\?\.code === 'too-much'\) throw new Meteor\.Error\(err\.code, err\.message\)/)
   assert.match(read('server/methods/cloudLinks.js'), /return \{ slateImageUrl, \.\.\.\(left && \{ left \}\) \}/)
-  assert.match(read('imports/ui/components/slate/SlateExport.jsx'), /'Copied the hosted link\.', notShown\(pictures\.missing\), urlDetails\.left\]/)
-  assert.match(read('imports/ui/components/slate/SlateExport.jsx'), /const notShown = \(missing\) => \[missingPicturesWords\(missing\), /)
+  // Export's Copy link is the slate's link for anyone now: its SVG is made the same way (shared-links-files.test.mjs)
+  assert.doesNotMatch(read('imports/ui/components/slate/SlateExport.jsx'), /getCloudLink/)
+  assert.match(read('server/common/clean-svg.mjs'), /inHostedTurn\(\{ who, size: text\.length, connection \}, async \(\) => \{\n\s+const bytes = Buffer\.from\(\(await hostedDrawing\(text\)\)\.svg, 'utf8'\)/)
 })

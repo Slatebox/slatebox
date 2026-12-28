@@ -189,7 +189,7 @@ test('a notice with nothing waiting clears without a word', async (t) => {
   assert.equal(p.now().kind, 'reconnecting')
   p.back()
   await p.settle()
-  assert.deepEqual(p.now(), { kind: 'none', tryNow: false, after: 'none' })
+  assert.deepEqual(p.now(), { kind: 'none', tryNow: false, after: 'none', notLive: false })
 })
 
 test('no network (navigator.onLine false): "You are offline" after a moment; back online, it tries at once', async (t) => {
@@ -320,4 +320,34 @@ test('a save whose slate closed before it was read is not called saved, and has 
   assert.equal(p.now().after, 'none')
   assert.deepEqual(p.seen.slice(from).filter((s) => s.after !== 'none'), [])
   assert.equal(p.watch.savesWaiting(), false)
+})
+
+test('the server is there and the slate\'s live connection is not: said after 10 s, until it is back', async (t) => {
+  const p = await page(t)
+  let live = null
+  const stop = p.watch.setLiveCheck(() => { if (live === 'throws') throw new Error('mid-draw'); return live })
+  await p.tick(2000); await p.tick(30000)
+  assert.equal(p.now().notLive, false, 'no slate open yet')
+  live = false
+  for (let i = 0; i < 5; i++) await p.tick(2000)
+  assert.equal(p.now().notLive, false, 'a live connection that is starting, or whose relay restarts')
+  await p.tick(2000)
+  assert.equal(p.now().notLive, true)
+  live = true
+  await p.tick(2000)
+  assert.equal(p.now().notLive, false)
+  // the page itself is disconnected: that has its own line, and the wait starts again after it
+  live = false
+  for (let i = 0; i < 6; i++) await p.tick(2000)
+  assert.equal(p.now().notLive, true)
+  p.drop(); await p.tick(2000)
+  assert.equal(p.now().notLive, false)
+  p.back(); await p.tick(2000)
+  assert.equal(p.now().notLive, false)
+  for (let i = 0; i < 5; i++) await p.tick(2000)
+  assert.equal(p.now().notLive, true)
+  stop()
+  assert.equal(p.now().notLive, false, 'the slate was closed')
+  await p.tick(20000)
+  assert.equal(p.now().notLive, false)
 })

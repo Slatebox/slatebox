@@ -137,12 +137,58 @@ export function quickRunLines(next) {
 }
 
 export function forPerson(output, { origin = null, via = "tool", view = true, canShare = true, offer = true, made = null } = {}) {
-  const saved = savedForPerson(output, { origin, via, view, canShare, offer, made });
+  const saved = linksForPerson(output, { origin }) || savedForPerson(output, { origin, via, view, canShare, offer, made });
   const runs = quickRunsForPerson(output, { origin });
   if (!runs) return saved;
   if (!saved) return runs;
   // Both: the saved slate keeps its own say; the quick run's say rides beside it.
   return { ...saved, quickRuns: runs.quickRuns, quickRunSay: runs.say };
+}
+
+// A slate's links (links.*): the answer holds one ready sentence, and that is what the person gets, never the slate's own
+// address in its place. A port of agent-surface.mjs linksForPerson, without what only a listed link tool adds there.
+export const LINK_MADE = "The link is made, and this result does not name it: read it with slatebox.links.get({ shareId }) and give the person its say.";
+export const LINK_OFF = "The link is off: it no longer opens for anyone.";
+const LINK_SHARE = "links.share";
+const LINK_TURN_OFF = "links.turnOff";
+
+/** What links.get and links.share answer, and what links.turnOff does, where a result holds them (4 levels, 20 per list). */
+export function linkAnswersIn(result, { origin = null } = {}) {
+  let base = null;
+  try { base = origin ? new URL(origin).origin : null; } catch { base = null; }
+  const [links, off] = [[], []];
+  const own = (url) => typeof url === "string" && /^https?:\/\//.test(url) && (!base || url.startsWith(`${base}/`));
+  const walk = (value, depth) => {
+    if (depth > 4 || value === null || typeof value !== "object") return;
+    if (Array.isArray(value)) return value.slice(0, 20).forEach((item) => walk(item, depth + 1));
+    if (typeof value.say === "string" && value.say) {
+      if (value.off === true && typeof value.linkId === "string") return void off.push(value);
+      if (Array.isArray(value.links) && value.links.length && value.links.every((row) => typeof row?.label === "string" && own(row.url))) return void links.push(value);
+    }
+    Object.values(value).forEach((item) => walk(item, depth + 1));
+  };
+  walk(result, 0);
+  return { links: links.slice(0, PERSON_LINKS_MAX), off: off.slice(0, PERSON_LINKS_MAX) };
+}
+
+export function linksForPerson(output, { origin = null } = {}) {
+  if (output?.status !== "completed") return null;
+  const done = (output.calls || []).filter((call) => call?.ok);
+  const ran = (method) => done.some((call) => call.method === method);
+  const shared = ran(LINK_SHARE);
+  if (shared || ran("links.get")) {
+    const { links } = linkAnswersIn(output.result, { origin });
+    if (links.length) {
+      const open = links.map(({ links: rows }) => (rows.find((row) => row.kind === "view") || rows.find((row) => row.kind === "edit") || rows[0]).url);
+      return { open, tell: links.map(({ say }) => say).join(" ") };
+    }
+    if (shared) return { say: LINK_MADE };
+  }
+  // only links were turned off: nothing to open
+  const saves = done.filter((call) => call.mode === "save");
+  if (!saves.length || saves.some((call) => call.method !== LINK_TURN_OFF)) return null;
+  const { off } = linkAnswersIn(output.result, { origin });
+  return { tell: off.length ? off.map(({ say }) => say).join(" ") : LINK_OFF };
 }
 
 function savedForPerson(output, { origin, via, view, canShare, offer = true, made = null }) {
@@ -225,6 +271,11 @@ export function viewShareId(result, open = []) {
 
 export function forPersonLines(next) {
   if (!next) return [];
+  // the links' own sentence (linksForPerson): the only one, to pass on as it is
+  if (!next.quickRuns || next.quickRunSay) {
+    if (next.tell && !next.say) return [`for the person (put this in your reply as it is): ${next.tell}`, ...quickRunLines(next)];
+    if (next.say && !next.open?.length) return [`say: ${next.say}`, ...quickRunLines(next)];
+  }
   const open = next.open?.length
     ? [
       `for the person (show them this link): open it in Slatebox: ${next.open.join(" | ")}`,
@@ -245,7 +296,7 @@ export function typedToolText(tool, output, { origin = null, via = "tool", view 
     lines.push(`${tool.name}: done.`, ...forPersonLines(forPerson(output, { origin, via, view, canShare, offer, made })), `result: ${DATA_NOTE}`, JSON.stringify(output.result ?? null));
   } else if (output.status === "confirmation_required") {
     const reasons = (output.confirmation?.reasons || [])
-      .map((r) => r.rule + (r.shareId ? ` on ${r.shareId}` : "") + (r.count ? ` (${r.count})` : ""))
+      .map((r) => r.rule + (r.shareId ? ` on ${r.shareId}` : "") + (r.count ? ` (${r.count})` : "") + (r.say ? `: ${r.say.replace(/\.$/, "")}` : ""))
       .join("; ");
     lines.push(
       `${tool.name}: held for the person to agree: ${reasons}.`,

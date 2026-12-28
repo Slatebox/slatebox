@@ -5,6 +5,7 @@
 // (recipes.hooks.add answers the secret only then), with copy-ready ways to post to it. Used by the
 // install sheet (a library recipe) and the recipe card (a recipe built from words).
 import React from 'react'
+import { useReleaseHold } from '/imports/api/client/release-hold.mjs'
 import { Meteor } from 'meteor/meteor'
 import Box from '@mui/material/Box'
 import TextField from '@mui/material/TextField'
@@ -25,6 +26,7 @@ export function hookSnippets(url, secret) {
 export const hookUrl = (hook) => (hook ? `${String(Meteor.absoluteUrl()).replace(/\/$/, '')}${hook.url || hook.hook?.url || ''}` : '')
 
 export default function WebhookShownOnce({ hook }) {
+  useReleaseHold(hook?.secret)
   if (!hook?.secret) return null
   const url = hookUrl(hook)
   return (

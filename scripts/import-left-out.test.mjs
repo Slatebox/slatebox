@@ -44,7 +44,7 @@ test('each thing left out has its name and a plain reason; what never moves by d
     ['Quarterly review', "Its slate wasn't imported, so it wasn't either."],
   ])
   assert.deepEqual([left.also, left.more, left.still, left.again], ['2 saved versions and 1 comment', 0, 'all', true])
-  assert.equal(importLeftOut({ sections: { slates: { created: 2, skipped: 0 }, events: { created: 0, skipped: 9 }, tokens: { created: 0, skipped: 1 } }, skipped: [{ section: 'events', id: 'e', reason: 'x' }] }), null)
+  assert.equal(importLeftOut({ sections: { slates: { created: 2, skipped: 0 }, events: { created: 0, skipped: 9 }, tokens: { created: 0, skipped: 1 }, sharedLinks: { created: 0, skipped: 2 } }, skipped: [{ section: 'events', id: 'e', reason: 'x' }, { section: 'sharedLinks', id: 's', reason: 'left_out_by_export:stays_here' }] }), null)
   assert.equal(importLeftOut(undefined), null)
 })
 
