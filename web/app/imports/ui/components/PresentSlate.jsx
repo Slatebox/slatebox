@@ -61,6 +61,7 @@ import { pagesSeen } from '../../api/common/design/piece.mjs'
 import { readPages } from '../../api/common/design/pages.mjs'
 import { calmMotion, focusNote } from '../common/note-focus.mjs'
 import { photosDrawn, photosNotShown } from './presentations/photosNotShown.mjs'
+import { layoutNotes } from './presentations/presentationFraming.mjs'
 import { leftOutAfter } from './presentations/leftOutWords.mjs'
 import { cssUrl } from './presentations/presentationBackground.mjs'
 import {
@@ -90,7 +91,7 @@ import SpeakerNotes from './presentations/SpeakerNotes'
 import PayNotice from './PayNotice'
 import { plainColor } from '../../api/common/svg-values.mjs'
 import { solidsHere } from '../../api/common/solids/flag.mjs'
-import { LiftButton, LiftOptions, liftState } from './presentations/LiftButton'
+import { LiftButton, LiftOptions, liftState, simple2D } from './presentations/LiftButton'
 import { drawsSolids, flatWords } from './presentations/liftLoader.mjs'
 import { liftAsk } from '../../api/common/lift-ask.mjs'
 import { keepIn3D, keyed, liftScenes, liftedSteps, stepFields, withLifts, withScenes } from '../../api/common/presentation-lift.mjs'
@@ -1014,7 +1015,7 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
     liftPressed.current = ask.want === 'on'
     const look = curPresentation.deckLook
     const saved = curPresentation.slateJSON
-    if (!look || !saved) return
+    if (!look || !saved) { sayLift(look ? 'The presentation is still being made ready. Try again in a moment.' : simple2D(workshopScenes(workshop).length > 0, !layoutNotes(curPresentation.presentationData).size)); return }
     // (3D is seen on the stage: a small talk whose scenes are being edited goes back to it)
     if (look.stage && ask.want !== 'off') setShowViewpointBorders(false)
     try {
@@ -1028,7 +1029,8 @@ export default function PresentSlate({ slate, canAuthor = false, workshop = null
       const lanes = new Set(workshopScenes(workshop).flatMap((scene) => scene.nodeIds.map(String)))
       const boards = deck.steps.filter((step) => step.box && [step.nodeIds ?? []].flat().some((id) => lanes.has(String(id)))).map((step) => step.box)
       const done = applyLiftHere({ ask, here: here ? currentView : null, deck: { ...deck, steps }, slate: drawn, boards })
-      if (!done.lifts.length) { if (done.refused) sayLift(done.say); return }
+      // (nothing to change: the sentence says how it plays already)
+      if (!done.lifts.length) { sayLift(done.say); return }
       if (liftToSay({ ask, here: here ? currentView : null, done })) sayLift(done.say)
       const next = withLifts(row, done.lifts)
       // (pressed on the first page: its step is gone to, once the steps play in place of the pages)

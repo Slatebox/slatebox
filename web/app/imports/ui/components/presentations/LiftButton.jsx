@@ -37,6 +37,9 @@ export function LiftButton({ state, busy = false, disabled = false, color = 'com
   )
 }
 
+/** Why a presentation that is not played on the live canvas has no step in 3D: on a board (`boards`), of a slate with no notes (`empty`), or while it has no look. */
+export const simple2D = (boards, empty) => (boards ? 'This presentation plays on a board, in 2D, so its cards stay easy to read.' : empty ? 'This slate has no notes to show yet. Add some, then refresh the presentation.' : 'This presentation has no look yet, so it plays in 2D. Refresh it to give it one.')
+
 /** The same for the whole talk, in the presenter's options: on a phone the only place for it. */
 export function LiftOptions({ state, disabled = false, onAsk }) {
   const [busy, setBusy] = useState(false)

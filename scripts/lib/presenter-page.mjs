@@ -49,9 +49,10 @@ export const nodes = [note('root', 'The shop', 600, 0, ['g1', 'g2', 'g3']), ...[
   ...['a', 'b', 'c'].map((k, j) => note(group + k, `Point ${k} of ${i + 1}\nmore about it`, i * 600 - 150 + j * 220, 560)),
 ])]
 export const options = { name: 'The shop' }
-const slate = { shareId: 'abc123', options, nodes: { allNodes: nodes, one: (id) => nodes.find((each) => each.options.id === id) }, exportJSON: () => JSON.stringify({ options, nodes }) }
+let drawn = nodes // (the notes on the slate of the page that is open)
+const slate = { shareId: 'abc123', options, nodes: { get allNodes() { return drawn }, one: (id) => drawn.find((each) => each.options.id === id) }, exportJSON: () => JSON.stringify({ options, nodes: drawn }) }
 export const { layout } = layoutOfNodes(nodes)
-globalThis.__drawing = async () => ({ svg: '<svg/>', rawSvg: '<svg/>', orient: { x: 0, y: 0, width: 2000, height: 800 }, layout })
+globalThis.__drawing = async () => ({ svg: '<svg/>', rawSvg: '<svg/>', orient: { x: 0, y: 0, width: 2000, height: 800 }, layout: drawn === nodes ? layout : layoutOfNodes(drawn).layout })
 /** The sequence the page plays by itself. */
 export const automatic = pushInDeckRecord({ layout, name: options.name })
 
@@ -63,11 +64,12 @@ const open = new Set()
 /** Closes what a test left open (one that failed): the page would keep the run alive. */
 export const closeAll = async () => { for (const close of [...open]) await close() }
 /** The presenter, open on the slate. at(step): it goes there. */
-export async function present({ canAuthor = true } = {}) {
+export async function present({ canAuthor = true, workshop = null, notes = nodes } = {}) {
+  drawn = notes
   const store = createStore(), root = createRoot(document.getElementById('host'))
-  await act(async () => { root.render(React.createElement(Provider, { store }, React.createElement(PresentSlate, { slate, canAuthor }))) })
+  await act(async () => { root.render(React.createElement(Provider, { store }, React.createElement(PresentSlate, { slate, canAuthor, workshop }))) })
   const now = () => store.get(currentPresentation)
-  await until(() => now().viewpoints.length, 'its steps')
+  if (notes.length) await until(() => now().viewpoints.length, 'its steps')
   const close = async () => { if (open.delete(close)) await act(async () => root.unmount()) }
   open.add(close)
   globalThis.__goTo = (currentView) => store.set(currentPresentation, (was) => ({ ...was, currentView }))
