@@ -70,13 +70,22 @@ shipped early. The next release is 2.0.0, which is above both lines.
   name to end it, and it can't be undone.
 - **Ask Slatebox knows "sign off this slate".** It knows "sign this board off" and "mark the slate as reviewed" too. It opens the sign-off card,
   and nothing is signed until you press Sign off.
+- **One link for a slate that anyone can open.** Share > **Link for anyone** makes it: a page with the drawing, its PNG, SVG and PDF, and
+  the presentation with its PowerPoint file, all without an account. It shows the slate as you shared it, until you update the link. Turn
+  it off and every part of it stops at once. **Shared links** in the account menu lists them all. A note that a board shows only once it
+  is answered is never in it, and a quiz is shown unanswered. With the slate open in front of you, the picture
+  has your photos, shadows and glows; where the server draws it instead, the link says what is left out. A link holds up to 2,000 notes.
+- **Make private asks about that link too.** In the Share window, in a slate's menu and in a project's list, it offers to turn the link for
+  anyone off with the rest, and says so when it stays on.
+- **Your agent can hand you those links.** Ask for a picture link or a presentation link in Ask Slatebox or a connected agent. A link
+  that anyone can open always waits for your yes. Once a slate's link is on, the agent has it in every answer about that slate.
 
 #### Changed
 
 - **Find your slates by what they are.** Tags over **My slates**, **Team slates** and a project's slates say what is there and how many:
   designs, presentations, smart components, courses, infographics, imported diagrams, 3D slates, those a recipe keeps, by the recipe's name,
   and private, unlisted and public ones. Press a tag to see only those, press it again to leave them out, and combine it with other tags and
-  the filter box. The tags cover all your slates, not only the ones on the page; **Clear filters** clears everything in one press; Back,
+  the search field. The tags cover all your slates, not only the ones on the page; **Clear filters** clears everything in one press; Back,
   a reload and a copied address keep the choice. A tag on a slate's card shows only those, and pressed again shows the others too.
   Agents can do it as well: `slates.list` in a script and in the API takes `kinds` and `notKinds`.
 - **For you is one line now.** On **My slates** your slates come first. The line says how many ideas wait; open it to see them, and it stays
@@ -121,6 +130,35 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **3D is on for everyone, on your own server too.** Press **3D** beside the zoom control. To turn it off on your own server, start
   Slatebox with `SLATEBOX_SETTINGS='{"solids":{"on":false}}'`; a server that had already turned it off stays off. What people make in 3D is made
   in their browser. An agent's 3D work is done by the server, and where that has too little memory the agent is told so, and what to do.
+- **The browser tab says which page is open.** My slates, Projects, Team settings and the rest name themselves; a slate's tab
+  carries its name once you have it open.
+- **My slates starts with real boards.** With no slates yet, it shows four boards from the library with their pictures. Open one and it
+  is yours. A slate with nothing on it has a picture that says so.
+- **Search your slates at any size, from the first letter.** My slates, Team slates and projects have one "Search slates" field, on a
+  phone and a tablet too.
+- **One tap to join a shared board on a phone.** The bar under the board says **Join to edit**, and that tap joins you and starts
+  editing. The View only row above it is gone. Who may edit is unchanged.
+- **Creating an account looks like signing in.** The same bar, heading, fields and buttons on both pages.
+- **Your profile starts with you.** Your name and email first, your plan next, and deleting the account at the end.
+- **Share in one step.** One press makes the link and puts you on **Copy link**. One line beside it always says who can open the slate,
+  and the password and end date are folded away under it.
+- **More time to answer.** The agent's first question waits 20 seconds before it goes ahead, and stops counting for good once you touch
+  it, point at it or move to it with the keyboard. When it does go ahead, it says what it went with.
+- **No repeats from shelf to shelf.** On Courses, a course on one shelf is not on the next one too.
+- **Clearer words.** Deleting a slate asks **Delete** or **Keep it**, and a library search with no match says so.
+- **Opening a new slate and leaving again no longer fills My slates.** An untouched blank slate stays out of the list, its search
+  and its count until you do something on it or say something to the agent there. From then on it is there, on your other devices too. Slates made by an agent, an
+  import, a copy or Add a slate always show.
+- **Copy link in the Export window is a link you can turn off.** In the PNG and SVG rows it now makes or copies the slate's own link for
+  anyone. Only the slate's owner, or the owner or a manager of its project, can make one. Hosted links you copied before still open.
+- **An update no longer interrupts you.** Slatebox used to reload an open page the moment it was updated. Now a line with a **Reload**
+  button says so, and you choose when. A page reloads by itself only after two minutes in which nobody touched it, and only if it is
+  out of view or was never touched since it was opened. It never does so while you have changes that are not saved, words in a field,
+  a preview to keep, a form, a check or a survey half done, a file or photos on their way, a crop open, or a huddle or a voice session
+  on, while a presentation or a course is playing, or while Slatebox cannot be reached. A page that is still opening takes the new
+  version right away. After a reload, Undo and your place on the slate start fresh.
+- **When a class ends, so do the links to its slates.** A link for anyone to a slate that goes with the class stops at once. The slates that stay
+  yours keep theirs, and so does a copy. The window before you end a class says so.
 
 #### Fixed
 
@@ -192,6 +230,31 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **The label of a note that opens another slate is a button.** A click opens the slate, and so does a tap on a phone, where the label now shows
   too. It says when the slate holds a quiz, a poll, a course or a board, and it stays clear of other notes and of the note's bar.
 - **"Mark as reviewed" tells you when a board on the slate still hides some notes,** before you sign. They're part of what you sign.
+- **A new note you leave empty goes away with Escape.** Nothing stays behind on the slate, and there is no step to undo.
+- **A page that does not load says so and opens by itself.** With the connection gone, the header and the menu stay, the page says it did
+  not load, and it opens as soon as it can. **Try again** is there too.
+- **An infographic that is more than a day of free agent use says that.** It said today's limit was reached and would be back tomorrow,
+  also when nothing had been used.
+- **Integrations fits a phone.** The page no longer scrolls sideways. A guest's Save button in the header is one line, and Profile no
+  longer shows your email empty and in red for a moment.
+- **Easier to read.** After you publish a presentation, **Anyone with the link** is as clear as the rest of the bar. **Confirm your email**
+  keeps to one line, and the name over the icon search is no longer cut off. Messages appear under the header instead of over its buttons.
+- **A board somebody shares with you is not called yours.** Ask Slatebox greets you as someone who joined.
+- **"Add a few plain notes" makes plain notes with several boards on the slate too.** The agent asked which board they were for, and
+  made them cards there. They now go beside the boards, unless you name a board, a lane or a card to put them in.
+- **Photos come whole in a picture, PDF or PowerPoint file.** On a slow connection a large photo could be cut off on its way and come out
+  gray. It is asked for again now, and it has more time. When photos take long, a download from Export says how many are in, and **Cancel**
+  ends it with no file. Most pictures added long ago are in the files too.
+- **A line that runs around the outside of the notes is no longer cut off** when Slatebox makes a picture or PDF of a slate, or a file for
+  Canva, for your agent.
+- **Slatebox connects on slow school networks that block live connections.** Where a network silently drops WebSockets and answers
+  slowly, the page could go on connecting for good. It now connects another way at its second try, and remembers that for the next
+  page you open in the tab.
+- **A slate shared with you opens even when a request gets lost.** Slatebox asks for it again by itself, and if it still cannot be
+  shown, the page says so with **Try again** instead of staying empty. An embedded slate says so too.
+- **Edit on a diagram link works when an answer gets lost.** The page asks for what it needs again instead of starting over.
+- **The page says when a slate is not live.** Some networks let Slatebox through but block its live connection. The page now tells you
+  that changes others make are not reaching it.
 
 #### Security
 
