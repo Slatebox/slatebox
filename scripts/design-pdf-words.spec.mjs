@@ -183,6 +183,14 @@ test('a word nobody can see is not in the file: an answer under a card, words in
   expect(text).not.toContain('Keywords')
 })
 
+test('an older slate whose background is a gradient no pen reads is white in the file: words are judged on white too', async ({ page }) => {
+  const paper = PAGES.resume.slate.nodes.find(({ options }) => options.page).options, clear = { page: undefined, pageName: undefined, pageId: 'p', width: 700, height: 80, fontSize: 30, backgroundColor: 'transparent', borderWidth: 0 }
+  const say = (id, text, yPos, color) => ({ options: { ...structuredClone(paper), ...clear, id, text, xPos: 100, yPos, fontColor: color, foregroundColor: color } })
+  const { read: [one] } = await made(page, 'older-gradient', { options: { name: 'Older', containerStyle: { backgroundColor: '90-#203040-#8090a0' } },
+    nodes: [{ options: { ...structuredClone(paper), id: 'p', page: { unit: 'px', w: 960, h: 960 }, xPos: 0, yPos: 0, width: 960, height: 960, text: '', backgroundColor: 'transparent' } }, say('dark', 'Read me', 100, '#111111'), say('pale', 'Nobody sees this', 300, '#ffffff')] })
+  expect(said(one)).toBe('Read me')
+})
+
 test('a letter is judged by its own ink: words under a large letter of another note, or in their note\'s own color with a sign, are not in the file', async ({ page }) => {
   const paper = PAGES.resume.slate.nodes.find(({ options }) => options.page).options
   const at = (id, more) => ({ options: { ...structuredClone(paper), page: undefined, pageName: undefined, id, pageId: 'p', textAlign: 'middle', textXAlign: 'middle', fontColor: '#000000', foregroundColor: '#000000', backgroundOpacity: 0, borderWidth: 0, ...more } })

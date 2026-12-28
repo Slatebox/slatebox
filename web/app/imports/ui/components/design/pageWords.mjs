@@ -4,6 +4,7 @@
 // still cannot be seen (an answer under a card, words cut off by a frame, white on white) is not either (seenWords).
 import { across, around, barsOf, laidWords, lettersIn, markAddresses, markOwnOver, pastBox, readsFromRight, seenWords } from '../../../api/common/design/page-words.mjs'
 import { plainColor } from '../../../api/common/svg-values.mjs'
+import { fillGround } from '../../common/slatePicture.mjs'
 
 const SVG = 'http://www.w3.org/2000/svg'
 const KEPT = new Set(['svg', 'g', 'a', 'text', 'tspan', 'textPath'])
@@ -149,8 +150,7 @@ async function dotsOf(drawing, { x, y, width, height, scale }, background) {
     await image.decode?.().catch(() => {})
     const canvas = Object.assign(document.createElement('canvas'), { width: across, height: down })
     const ink = canvas.getContext('2d', { willReadFrequently: true })
-    ink.fillStyle = background
-    ink.fillRect(0, 0, across, down)
+    fillGround(ink, background, across, down)
     ink.drawImage(image, 0, 0, across, down)
     return ink.getImageData(0, 0, across, down)
   } finally { URL.revokeObjectURL(url) }
