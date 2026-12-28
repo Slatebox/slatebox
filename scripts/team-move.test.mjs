@@ -1118,3 +1118,13 @@ test('format: a newer server takes an older archive (no library section), and an
   await assert.rejects(move(fresh, fresh.alice, newer), { code: 'section_unknown', message: /Update this server to the latest Slatebox, then import it again/ })
   assert.equal(fresh.db.slates.docs().length, 0)
 })
+
+test('a team that came with two owners: the mover who is one of them gets their own place, whichever stands first', async () => {
+  const { moverSeats } = await import('../web/app/server/team-export/seats.mjs')
+  const owner = (name, emailVerified) => ({ _id: name, profile: { firstName: name }, isOrgOwner: true, importPlaceholder: { importId: 'i1', email: name + '@acme.test', emailVerified } })
+  const rows = [owner('ann', true), owner('bea', false)]
+  for (const order of [rows, [...rows].reverse()]) {
+    const { place, seats } = moverSeats(order, [{ address: 'bea@acme.test', verified: false }])
+    assert.deepEqual([place, seats.map((row) => row._id)], ['yours', ['bea']])
+  }
+})

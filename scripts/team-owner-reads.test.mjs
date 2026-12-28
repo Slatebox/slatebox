@@ -24,7 +24,7 @@ const KEPT = {
   'web/app/server/sso/index.js': [3, "lists a team's admins, then drops anyone off a roster who holds it"],
   'web/app/server/sso/admin.mjs': [2, 'labels and picks from that list'],
   'web/app/server/team-export/export-core.mjs': [1, 'writes the flag into an export'],
-  'web/app/server/team-export/import-core.mjs': [1, 'picks the placeholder an import made for the owner'],
+  'web/app/server/team-export/seats.mjs': [1, 'picks the placeholder an import made for the owner'],
   'web/app/server/team-export/transfer.mjs': [1, 'needs the gated admin check too: refuses more'],
 }
 

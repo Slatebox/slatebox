@@ -25,7 +25,8 @@ export function moverSeats(rows, emails = []) {
   const mine = rows.filter((row) => here.has(addressOf(row)))
   const sure = mine.filter((row) => confirmedThere(row) && here.get(addressOf(row)))
   if (sure.length) return { place: 'yours', seats: sure, name: shownName(sure[0]), says: 'Your slates from the old server come to your account.' }
-  const owner = mine.find((row) => row.isOrgOwner) || rows.find((row) => row.isOrgOwner) || null
+  const owners = rows.filter((row) => row.isOrgOwner) // which place came as the owner's: data of the move, nobody's right here
+  const owner = owners.find((row) => mine.includes(row)) || owners[0] || null
   if (owner && mine.every((row) => row === owner)) {
     if (mine.length) return { place: 'yours', seats: [owner], name: shownName(owner), says: 'Your slates from the old server come to your account.' }
     return { place: 'owner', seats: [owner], name: shownName(owner), says: `Nobody in this team has your address, so you take its owner's place: the slates of ${shownName(owner)} come to your account.` }
