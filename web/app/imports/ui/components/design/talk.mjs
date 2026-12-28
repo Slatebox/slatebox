@@ -3,7 +3,7 @@
 // a slate has a page or a design is asked for (useDesignTalk.mjs). Pure: the slate, the server and the clock come in as `host`,
 // so scripts/design-pane.test.mjs runs all of it without a browser.
 //
-// host: { shareId, nodes() as stored, selected() → ids or null, pageInView() → id or null, can, kit() → the brand kit, logo() → the logo in it as a photo of theirs { name, url, width, height }, or null,
+// host: { shareId, nodes() as stored, selected() → ids or null, pageInView() → id or null, can, kit() → the brand kit, logo() → the logo in it as a photo of theirs { name, url, width, height, inks }, or null (with { plate: true } on a plate),
 //   apply(plans, label) one own step, undo(), canUndo(), mark() the slate as it is, to know whether it has changed since, settled(),
 //   named(name) the slate's name, or gives it another, called(name) names one nobody named,
 //   keep(id, n, label) saves a design of a run, look(box) brings a box into view, choose(id) selects a page, call(method, ...args), say(turnId, reply),
@@ -279,7 +279,15 @@ export function createDesignTalk(host) {
   /** One action, read or pressed, on the slate as it is. */
   async function doIt(found, at, { turn, message }) {
     let out = run(found.id, found.input, at, found)
-    if (out?.need === 'logo') out = run(found.id, found.input, at, { ...found, logo: await host.logo?.() ?? null })
+    if (out?.need === 'logo') {
+      const logo = await host.logo?.() ?? null
+      out = run(found.id, found.input, at, { ...found, logo })
+      // (a page has its colors: it comes on a plate, or as it is where none could be made)
+      if (out?.need === 'logo') {
+        const plated = await host.logo({ plate: true })
+        out = run(found.id, found.input, at, { ...found, logo: plated ? { ...logo, plated } : { ...logo, inks: undefined, faint: true } })
+      }
+    }
     if (out?.need === 'brand') out = run(found.id, found.input, at, { ...found, kit: await host.kit() })
     if (!out) return null
     const calendar = !found.named && out.ops?.length && message ? clashes(at.nodes, out.plans ?? [out.ops]) : null

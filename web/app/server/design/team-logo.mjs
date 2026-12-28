@@ -1,37 +1,50 @@
 // The logo in a team's brand kit, for the design of somebody who asked for "our logo" in words: read here, with the right of whoever asks
 // and never by their page. It is their own team's square logo and nobody else's; a guest has none, a student none, and a class slate gets none.
 // They get a copy of it that is a photo of their own (server/photos/store.js), so a design keeps its logo when the kit gets another one, and an
-// SVG is a picture every file made of the design can hold. Whatever does not work is no logo: they choose a file, as before. Pure: the
+// SVG is a picture every file made of the design can hold. Its see-through edges are cut off, and with it goes what it is painted in, so a page it
+// would be lost on is known (imports/api/common/design/room.mjs); then it is asked for on a plate. Whatever does not work is no logo: they choose a file, as before. Pure: the
 // accounts, the kit, the class rule, the files and the photo store are given (design/meteor.js).
 import { Buffer } from 'node:buffer'
 import { brandKitFrom } from '../../imports/api/common/brand-apply.mjs'
 import { isStudentAccount } from '../../imports/api/common/classroom.mjs'
+import { logoLook, plateOf } from '../../imports/api/common/design/logo-look.mjs'
 
 export const LOGO_BYTES = 8 * 1024 * 1024
 /** The longer side an SVG is drawn at. */
 const LONG = 1200
 const isSvg = (bytes) => /^(?:<\?xml|<!--|<!doctype svg|<svg)/i.test(bytes.subarray(0, 200).toString('utf8').replace(/^\ufeff?\s*/, ''))
 
+/** The painted part of a picture (logoLook's cut), and that on its plate when its colors are given: an SVG. */
+export function cutOut({ bytes, type, width, height }, cut, inks = null) {
+  const part = cut ?? { x: 0, y: 0, width: 1, height: 1 }, [w, h] = [Math.max(1, Math.round(part.width * width)), Math.max(1, Math.round(part.height * height))]
+  const plate = inks ? plateOf({ width: w, height: h }, inks) : { width: w, height: h, pad: 0 }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${plate.width}" height="${plate.height}" viewBox="0 0 ${plate.width} ${plate.height}">${plate.fill ? `<rect width="${plate.width}" height="${plate.height}" rx="${plate.round}" fill="${plate.fill}"/>` : ''}<svg x="${plate.pad}" y="${plate.pad}" width="${w}" height="${h}" viewBox="${Math.round(part.x * width)} ${Math.round(part.y * height)} ${w} ${h}"><image width="${width}" height="${height}" href="data:${type};base64,${bytes.toString('base64')}"/></svg></svg>`
+}
+
 /**
  * deps: { loadUser(id), teamBrand(orgId), classCopy({ slateId }) → whether it is a class slate, read(url) → its bytes or null,
- *   draw(svg, { density, who }) → { png, width, height }, photos (photoStore), warn }
- * → teamLogo({ userId, slateId }) → { name, url, width, height }, or null
+ *   draw(svg, { density, who }) → { png, width, height }, look(bytes, who) → { data, width, height }: its pixels, small, photos (photoStore), warn }
+ * → teamLogo({ userId, slateId, plate }) → { name, url, width, height, inks, plate }, or null. plate: on one, for a page it would be lost on.
+ *   inks: the colors it is painted in; none for one with a ground of its own, and left out when it could not be read (logo-look.mjs)
  */
-export function createTeamLogo({ loadUser, teamBrand, classCopy, read, draw, photos, warn = console.warn }) {
+export function createTeamLogo({ loadUser, teamBrand, classCopy, read, draw, look, photos, warn = console.warn }) {
   async function drawn(svg, who) {
     const first = await draw(svg, { density: 72, who }), long = Math.max(first.width, first.height)
     return long >= LONG || !(long > 0) ? first.png : (await draw(svg, { density: Math.min(2400, Math.round((72 * LONG) / long)), who })).png
   }
-  return async function teamLogo({ userId, slateId } = {}) {
+  return async function teamLogo({ userId, slateId, plate = false } = {}) {
     try {
       const user = userId && slateId ? await loadUser(userId) : null
       if (!user?.orgId || user.isAnonymous || isStudentAccount(user) || await classCopy({ slateId })) return null
       const { logo } = brandKitFrom(await teamBrand(user.orgId))
       const bytes = logo && await read(logo.url)
       if (!bytes?.length || bytes.length > LOGO_BYTES || !photos.limit.take(userId)) return null
-      const cleaned = await photos.cleanPicture(isSvg(bytes) ? Buffer.from(await drawn(bytes, userId)) : bytes, { who: userId })
+      const clean = (one) => photos.cleanPicture(one, { who: userId })
+      let cleaned = await clean(isSvg(bytes) ? Buffer.from(await drawn(bytes, userId)) : bytes)
+      const { cut, inks } = await look(cleaned.bytes, userId).then(logoLook).catch(() => ({}))
+      if (cut || plate) cleaned = await clean(Buffer.from(await drawn(Buffer.from(cutOut(cleaned, cut, plate && (inks ?? []))), userId)))
       const { url } = await photos.store({ userId, bytes: cleaned.bytes, type: cleaned.type, ext: cleaned.ext })
-      return { name: logo.name, url, width: cleaned.width, height: cleaned.height }
+      return { name: logo.name, url, width: cleaned.width, height: cleaned.height, ...(plate ? { plate: true } : inks && { inks }) }
     } catch (error) {
       warn('[design] the team\'s logo was not read:', error?.message)
       return null

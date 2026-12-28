@@ -21,9 +21,11 @@ import { createDesignRuns } from './runs.mjs'
 import { LOGO_BYTES, createTeamLogo } from './team-logo.mjs'
 import { OrganizationSettings } from '../../imports/api/common/models'
 import { currentLogo } from '../../imports/api/common/brandSettings.mjs'
+import { LOOK_SIDE } from '../../imports/api/common/design/logo-look.mjs'
 import { classCopyMark } from '../classroom/outside-search-meteor.js'
 import { readStoredObject, storedFileKey } from '../common/fileStore'
 import { fetchPublicImage } from '../common/safe-fetch.mjs'
+import { drawPicture } from '../common/picture-worker.mjs'
 import { renderSvgToPng } from '../common/render-svg.mjs'
 import { photoStore } from '../photos/store'
 
@@ -55,7 +57,7 @@ export const teamLogo = createTeamLogo({
   classCopy: async (of) => Boolean((await classCopyMark(of)).classCopy),
   // (one from before logos were uploaded here is at an address of its own)
   read: async (url) => { const key = storedFileKey(url); return key ? readStoredObject(key, LOGO_BYTES) : (await fetchPublicImage(url, { maxBytes: LOGO_BYTES, timeoutMs: 8000 })).bytes },
-  draw: renderSvgToPng, photos: photoStore,
+  draw: renderSvgToPng, look: (bytes, who) => drawPicture(bytes, { who, maxSide: LOOK_SIDE, as: 'raw' }), photos: photoStore,
 })
 
 const runs = createDesignRuns({

@@ -40,6 +40,11 @@ test('whoever has the slate open gets their own team\'s logo, a copy that is the
   assert.match(got.url, /\/u_ana_1\./)
   assert.deepEqual([got.width, got.height, read.map(([key]) => key), stored.length], [60, 24, ['acme.png'], 1])
 })
+test('on a plate, where they ask for one: drawn, cleaned and theirs', async () => {
+  const got = await meteor.call('canvasConversation.teamLogo', { userId: 'ana' }, 'share1', { plate: true })
+  assert.deepEqual([got.plate, got.name, stored.length], [true, 'acme.png', 1])
+  assert.ok(Math.abs(got.width / got.height - 74 / 38) < 0.05, `${got.width} x ${got.height}`)
+})
 test('a slate they may not open, a guest, nobody, no team, or a server without designs: no logo, and no file is read', async () => {
   await assert.rejects(logo('ben'))
   await slate('d2', { userId: 'guest' })

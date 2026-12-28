@@ -5,6 +5,7 @@
 //   overlaps(page)                    → how many of its words stand on other words or off the page
 import { contrast } from '../note-style.mjs'
 import { UNKNOWN, linesThrough, paintsAt } from './behind.mjs'
+import { plateOf, seenOn } from './logo-look.mjs'
 import { boxOf, isLogo, kindOf, sizesOf, spoken, wordsOf } from './pages.mjs'
 
 const round = (n, places = 1) => Math.round(n * 10 ** places) / 10 ** places
@@ -89,27 +90,30 @@ export function safeOf(page) {
   return { x: box.x + m, y: box.y + (tall ? box.height * 0.13 : m), right: box.x + box.width - m, bottom: box.y + box.height * (tall ? 0.82 : 1) - (tall ? 0 : m) }
 }
 const SPOTS = [0.02, 0.18, 0.34, 0.5, 0.66, 0.82, 0.98].flatMap((x) => [0.05, 0.275, 0.5, 0.725, 0.95].map((y) => [x, y]))
+const paperOf = ({ options }) => (options.fillGradient ? options.fillGradient.stops?.[0]?.color ?? options.backgroundColor : options.backgroundColor)
+const artOf = (o) => ({ svg: o.svgContent, fit: o.artwork?.fit, align: o.artwork?.align })
+/** What a part paints at points of the page: a color, null where that cannot be known (a photo), undefined where it paints nothing. */
+function paintsOf(o, points) {
+  const b = boxOf(o), kind = kindOf(o), of = (paint) => points.map(([x, y]) => (x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height ? paint : undefined))
+  if (kind === 'photo' || (kind === 'note' && !filled(o) && o.fillGradient)) return of(null)
+  if ((kind === 'note' || kind === 'words') && filled(o)) return of(o.backgroundColor)
+  if (kind !== 'drawing') return of(undefined)
+  const paints = turned(o) ? null : paintsAt(artOf(o), b, points.map(([x, y]) => [(x - b.x) / b.width, (y - b.y) / b.height])), there = of(null)
+  return paints ? paints.map((paint, i) => (there[i] === undefined || !paint ? undefined : paint === UNKNOWN ? null : (paint.name && o.artwork?.tokens?.[paint.name]) ?? paint.hex)) : there
+}
 /** The colors behind a box, from the page and its drawings, or null where that cannot be known (a photo, a line drawn there). */
 function behind(page, box) {
-  let seen = SPOTS.map(() => page.options.backgroundColor)
-  if (page.options.fillGradient) seen = SPOTS.map(() => page.options.fillGradient.stops?.[0]?.color ?? page.options.backgroundColor)
+  const points = SPOTS.map(([x, y]) => [box.x + x * box.width, box.y + y * box.height])
+  let seen = points.map(() => paperOf(page))
   for (const o of page.parts) {
     const b = boxOf(o), kind = kindOf(o)
     if (!meets(b, box)) continue
     if (kind === 'photo' || (kind === 'note' && !filled(o) && o.fillGradient)) return null
-    if (kind === 'note' && filled(o) || kind === 'words' && filled(o)) { seen = seen.map((was, i) => { const [x, y] = [box.x + SPOTS[i][0] * box.width, box.y + SPOTS[i][1] * box.height]; return x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height ? o.backgroundColor : was }); continue }
-    if (kind !== 'drawing') continue
-    const spots = SPOTS.map(([x, y]) => [(box.x + x * box.width - b.x) / b.width, (box.y + y * box.height - b.y) / b.height])
-    const paints = turned(o) ? null : paintsAt({ svg: o.svgContent, fit: o.artwork?.fit, align: o.artwork?.align }, b, spots)
-    if (!paints) return null
     // (a line drawn there runs through the words)
-    if (linesThrough({ svg: o.svgContent, fit: o.artwork?.fit, align: o.artwork?.align }, b, { ...box, x: box.x - b.x, y: box.y - b.y }) !== false) return null
-    for (const [i, paint] of paints.entries()) {
-      const [x, y] = spots[i]
-      if (x < 0 || x > 1 || y < 0 || y > 1 || !paint) continue
-      if (paint === UNKNOWN) return null
-      seen[i] = (paint.name && o.artwork?.tokens?.[paint.name]) ?? paint.hex
-    }
+    if (kind === 'drawing' && linesThrough(artOf(o), b, { ...box, x: box.x - b.x, y: box.y - b.y }) !== false) return null
+    const paints = paintsOf(o, points)
+    if (paints.includes(null)) return null
+    seen = seen.map((was, i) => paints[i] ?? was)
   }
   return seen
 }
@@ -136,21 +140,57 @@ export function readsStill(page, { letters, was, ink, size }) {
   return page.parts.some((o) => kindOf(o) === 'photo' && meets(boxOf(o), was)) || (letters.x >= was.x - near && letters.y >= was.y - near && letters.x + letters.width <= was.x + was.width + near && letters.y + letters.height <= was.y + was.height + near)
 }
 
+const CELLS = 40
+/** Whether a box lies on a plain field of a page: its own color, or a color that fills a corner of it or that its words stand on. A figure drawn there is none. */
+function fieldsOf(page) {
+  const { box } = page, points = Array.from({ length: CELLS * CELLS }, (_, i) => [box.x + (((i % CELLS) + 0.5) / CELLS) * box.width, box.y + ((Math.floor(i / CELLS) + 0.5) / CELLS) * box.height])
+  const at = (x, y) => Math.min(CELLS - 1, Math.max(0, Math.floor(((y - box.y) / box.height) * CELLS))) * CELLS + Math.min(CELLS - 1, Math.max(0, Math.floor(((x - box.x) / box.width) * CELLS)))
+  let own = points.map(() => true), seen = points.map(() => paperOf(page))
+  for (const o of page.parts) { const paints = paintsOf(o, points); own = own.map((was, i) => was && paints[i] === undefined); seen = seen.map((was, i) => (paints[i] === undefined ? was : paints[i])) }
+  const field = new Set(), next = [0, CELLS - 1, CELLS * (CELLS - 1), CELLS * CELLS - 1, ...own.flatMap((one, i) => (one ? [i] : [])), ...page.parts.filter((o) => wordsOf(o) && !filled(o)).map((o) => { const b = inkOf(o); return at(b.x + b.width / 2, b.y + b.height / 2) })]
+  while (next.length) {
+    const i = next.pop()
+    if (field.has(i) || seen[i] === null) continue
+    field.add(i)
+    for (const [to, there] of [[i - 1, i % CELLS > 0], [i + 1, i % CELLS < CELLS - 1], [i - CELLS, i >= CELLS], [i + CELLS, i < CELLS * (CELLS - 1)]]) if (there && seen[to] === seen[i]) next.push(to)
+  }
+  return (b) => SPOTS.every(([x, y]) => field.has(at(b.x + x * b.width, b.y + y * b.height)))
+}
+/** What its headline weighs: the box of its largest words. */
+function headlineOf(page) {
+  const words = page.parts.filter((o) => wordsOf(o) && Number(o.fontSize) > 0), most = Math.max(...words.map((o) => Number(o.fontSize)))
+  return words.filter((o) => Number(o.fontSize) > most * 0.8).reduce((sum, o) => { const b = inkOf(o); return sum + b.width * b.height }, 0)
+}
+/** Whether a logo painted in these colors would be lost in the place a design keeps for one (a part of the page). */
+export const lostIn = (page, place, inks = []) => inks.length > 0 && Boolean(behind({ ...page, parts: page.parts.filter((o) => o !== place) }, boxOf(place))?.some((ground) => !seenOn(inks, ground)))
 /**
- * Where a logo has room on a page: a corner first, then anywhere, on one plain color and clear of every word and drawing, larger before
- * smaller. shape: its width by its height. → { x, y, width, height }, or null
+ * Where a logo has room on a page: { x, y, width, height }, or null. On a plain field in one color, a corner first, then anywhere, clear of
+ * every word and drawing and in line with the words, larger before smaller; one with a ground of its own also stands in a corner of a page
+ * that has no such field (a photo). A logo takes the same area whatever its shape (its width by its height), and at most a quarter of what the
+ * headline does. inks: what it is painted in, each to be seen there (logo-look.mjs); none for one with its own ground; left out: not known.
  */
-export function logoBox(page, shape = 1) {
-  const safe = safeOf(page), { box: paper } = page, words = page.parts.filter((o) => wordsOf(o)).map((o) => inkOf(o)), pad = Math.min(paper.width, paper.height) * 0.025
-  for (const share of [0.3, 0.24, 0.18, 0.13]) {
-    const scale = Math.min(paper.width * share, paper.height * share * 0.6 * shape), width = scale, height = scale / shape
-    const right = safe.right - width, low = safe.bottom - height, xs = [right, safe.x, ...[0.75, 0.5, 0.25].map((k) => safe.x + (right - safe.x) * k)], ys = [safe.y, low, ...[0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875].map((k) => safe.y + (low - safe.y) * k)]
+export function logoBox(page, shape = 1, inks = null) {
+  const safe = safeOf(page), { box: paper } = page, words = page.parts.filter((o) => wordsOf(o)), inksOfWords = words.map((o) => inkOf(o)), pad = Math.min(paper.width, paper.height) * 0.025
+  const plain = fieldsOf(page), wide = Math.min(paper.width, paper.height * 1.8), quarter = headlineOf(page) / 4 || Infinity, areaOf = (share) => (share * wide) ** 2 / 3
+  // (the edge its words begin at, or end at, when that is near the margin)
+  const near = (side) => words.flatMap((o, i) => (o.textXAlign === side ? [side === 'left' ? inksOfWords[i].x : inksOfWords[i].x + inksOfWords[i].width] : [])).filter((x) => x >= safe.x - 1 && x <= safe.right + 1)
+  const begins = Math.min(...near('left')), ends = Math.max(...near('right')), left = begins - safe.x < paper.width * 0.08 ? begins : safe.x, rightEdge = safe.right - ends < paper.width * 0.08 ? ends : safe.right
+  const sizes = [...new Set([0.3, 0.24, 0.18, 0.13].map((share) => Math.max(Math.min(areaOf(share), quarter), areaOf(0.13))).concat(areaOf(0.1)))].map((area) => {
+    const scale = Math.min(1, (paper.width * 0.4) / Math.sqrt(area * shape), (paper.height * 0.3) / Math.sqrt(area / shape))
+    return { width: Math.sqrt(area * shape) * scale, height: Math.sqrt(area / shape) * scale }
+  })
+  const clear = (spot) => !inksOfWords.some((b) => meets(b, spot, pad)), given = ({ x, y, width, height }) => ({ x: round(x), y: round(y), width: round(width), height: round(height) })
+  for (const { width, height } of sizes) {
+    const right = rightEdge - width, low = safe.bottom - height, xs = [right, left, ...[6, 9, 3, 7, 5, 8, 4, 10, 2, 11, 1].map((k) => left + ((right - left) * k) / 12)], ys = [safe.y, low, ...Array.from({ length: 15 }, (_, k) => safe.y + ((low - safe.y) * (k + 1)) / 16)]
     if (right < safe.x || low < safe.y) continue
     for (const y of ys) for (const x of xs) {
-      const spot = { x, y, width, height }, ground = behind(page, { x: x - pad, y: y - pad, width: width + pad * 2, height: height + pad * 2 })
-      if (ground && new Set(ground).size === 1 && !words.some((b) => meets(b, spot, pad))) return { x: round(x), y: round(y), width: round(width), height: round(height) }
+      const spot = { x, y, width, height }
+      if (!clear(spot)) continue
+      const air = { x: x - pad, y: y - pad, width: width + pad * 2, height: height + pad * 2 }, ground = plain(air) && behind(page, air)
+      if (ground && new Set(ground).size === 1 && (!inks || seenOn(inks, ground[0]))) return given(spot)
     }
   }
+  if (inks?.length === 0) for (const { width, height } of sizes) for (const y of [safe.y, safe.bottom - height]) for (const x of [rightEdge - width, left]) if (x >= safe.x - 1 && y >= safe.y - 1 && clear({ x, y, width, height })) return given({ x, y, width, height })
   return null
 }
 const named = (pages) => { const names = [...new Set(pages.map(({ name }) => spoken(name)))]; return names.length > 1 ? `${names.slice(0, -1).join(', the ')} and the ${names.at(-1)}` : names[0] }
@@ -161,23 +201,29 @@ export const logoAlso = (pages, page) => { const more = page ? without(pages, pa
 /**
  * A chosen logo on a page of a design and on its other sizes, each where that one has room: { places, bad, say }. places: one photosPlan's
  * for each, this page's first; beside(box) → where it stands when this page has no room at all. bad: a page is without it, which say names.
+ * photo: { url, width, height, inks (logo-look.mjs), plated: the same logo on its plate, for a page it would be lost on }. lost: there is such a page,
+ * and its plate is not here yet.
  */
 export function logosOn(pages, id, photo, beside) {
   const page = pages.find((one) => one.id === id)
   if (!page) return null
   const all = [page, ...without(pages, page)].map((one) => [one, logoPlaces(one, photo)]), full = all.filter(([, place]) => !place).map(([one]) => one), on = all.filter(([, place]) => place)
-  const shape = photo.width / photo.height || 1, width = round(Math.min(page.box.width * 0.3, page.box.height * 0.2 * shape)), height = round(width / shape), stands = !full.includes(page)
+  const beyond = photo.plated ?? photo, shape = beyond.width / beyond.height || 1, width = round(Math.min(page.box.width * 0.3, page.box.height * 0.2 * shape)), height = round(width / shape), stands = !full.includes(page)
   const lacks = full.filter((one) => one !== page), told = [
     on.length ? `Your logo is on the ${named(on.map(([one]) => one))}.` : '',
     stands ? '' : `There is no room for your logo on the ${named([page])}, so it stands beside it. Take something out or make some words smaller, then drag it on.`,
     lacks.length ? `There is no room for it on the ${named(lacks)}, so ${lacks.length > 1 ? 'they are' : 'that one is'} without it.` : '',
   ]
-  return { places: [...(stands ? [] : [{ boxes: [{ ...beside({ width, height }, page), width, height }], into: [], page: null, words: [] }]), ...on.map(([, place]) => place)], bad: full.length > 0, say: told.filter(Boolean).join(' ') }
+  const lost = Boolean(photo.inks?.length && !photo.plated) && full.some((one) => logoPlaces(one, { ...photo, plated: plateOf(photo, photo.inks) }))
+  return { lost, places: [...(stands ? [] : [{ boxes: [{ ...beside({ width, height }, page), width, height }], into: [], page: null, words: [], photo: beyond }]), ...on.map(([, place]) => place)], bad: full.length > 0, say: told.filter(Boolean).join(' ') }
 }
-/** The same as places for a chosen file (photos/photos.mjs photosPlan): on that page, over no words. */
-export function logoPlaces(page, { width, height }) {
-  const box = logoBox(page, width / height || 1)
-  return box && { boxes: [box], into: [], page: page.id, words: [], part: 'Logo' }
+/** The same as places for a chosen file (photos/photos.mjs photosPlan): on that page, over no words. photo: which of the two goes there, it or its plate. */
+export function logoPlaces(page, photo) {
+  const { plated = null } = photo
+  let box = logoBox(page, photo.width / photo.height || 1, photo.inks)
+  if (box || !plated) return box && { boxes: [box], into: [], page: page.id, words: [], part: 'Logo', photo }
+  box = logoBox(page, plated.width / plated.height || 1, [])
+  return box && { boxes: [box], into: [], page: page.id, words: [], part: 'Logo', photo: plated }
 }
 /** How many pieces of words stand on others, or off the page. */
 export function overlaps(page) {
