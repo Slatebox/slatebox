@@ -153,7 +153,8 @@ test('/new?live=start: a fresh slate with Listen to a call asked, on a wide scre
 
   const main = read('web/app/client/main.jsx')
   assert.match(main, /tiles: account\.tiles, wide: wideScreen\(\) \}\)/)
-  assert.match(main, /window\.matchMedia\('\(min-width: 900px\)'\)\.matches/)
+  assert.match(main, /^import \{[^}]*\bwideScreen\b[^}]*\} from '\.\.\/imports\/api\/client\/start-arrival\.mjs'$/m)
+  assert.match(read('web/app/imports/api/client/start-arrival.mjs'), /wideScreen = \(win = window\) => \{ try \{ return win\.matchMedia\('\(min-width: 900px\)'\)\.matches/)
   const started = read('web/app/imports/ui/pages/GetStarted.jsx')
   assert.match(started, /const live = liveLink\(`\?\$\{params\.toString\(\)\}`\)/)
   assert.match(started, /navigate\(`\/canvas\/\$\{shareId\}\$\{live \? `\?live=\$\{live\}` : ''\}`/)
