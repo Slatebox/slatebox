@@ -20,17 +20,26 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-### Changed
+## [2.85.0] - 2026-12-28
+
+### Highlights
+
+#### Changed
 
 - **Glass, metal, glossy and glowing notes show in 3D right away.** A surface you choose under **Surface** changes the note in 3D as soon
   as you choose it, on a computer and on a phone. Before, it showed only when you presented. You see through glass, and its words stay
   readable, also when you present. GLB and USDZ files keep the surface; files to print or cut are the same as before. The list under
   **Shape** now says which shapes show only when presenting, and on a phone the note you choose moves up from under its card.
 
-### Fixed
+#### Fixed
 
 - **A design with several pages keeps a clean slate name when you change a name on it.** Changing "Wren" to "Wren & Otis" in Ask Slatebox
   put the new words into the slate's name once for every page. Now they go in once, and Undo takes them out again.
+
+### Fixed
+
+- **3d:** the 3D card shows glass, metal, glossy and glowing notes, and names the shapes for presenting ([0d45594c](https://github.com/Slatebox/slatebox/commit/0d45594c67563a723b37b2e3189efb4f03b0e87c))
+- **design:** a changed name goes into the slate's name once, not once a page ([8c35100a](https://github.com/Slatebox/slatebox/commit/8c35100a6e7f5edf64026b92948a4d317e042fbb))
 
 ## [2.84.1] - 2026-12-27
 
@@ -7363,7 +7372,8 @@ Self-host image preview `ghcr.io/slatebox/slatebox:0.1.0` (index `sha256:94f761b
 
 - Removed unused imports and fixed import naming conflict in `Main.jsx`.
 
-[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.84.1...HEAD
+[Unreleased]: https://github.com/Slatebox/slatebox/compare/v2.85.0...HEAD
+[2.85.0]: https://github.com/Slatebox/slatebox/compare/v2.84.1...v2.85.0
 [2.84.1]: https://github.com/Slatebox/slatebox/compare/v2.84.0...v2.84.1
 [2.84.0]: https://github.com/Slatebox/slatebox/compare/v2.83.2...v2.84.0
 [2.83.2]: https://github.com/Slatebox/slatebox/compare/v2.83.1...v2.83.2
