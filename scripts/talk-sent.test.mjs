@@ -153,7 +153,7 @@ test('a board drafted from a talk that does not fit: whole messages, the newest,
     drafts.length = 0
     await call('nativeCanvas.preview', 'share1', 'Make a workshop with lanes for our launch', talkSent(Array.from({ length: 39 }, (_, i) => turn(`fact ${i} `.padEnd(long, 'x'), 'Noted.')))).catch(() => {})
     const lines = drafts[0].split('\n')
-    assert.match(lines[0], /^The beginning of this talk was too long/, `${long} characters each`)
+    assert.match(lines[0], /^The beginning of this conversation was too long/, `${long} characters each`)
     for (const line of lines.slice(1, -1)) assert.equal(line.length, long + 9)
     assert.ok(lines.at(-2).startsWith('Earlier: fact 38 '))
     assert.ok(drafts[0].length <= 6400)

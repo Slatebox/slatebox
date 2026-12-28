@@ -9,8 +9,8 @@ export const TALK_SENT = 6
 /** Characters of a talk that go along at most: what the six longest turns came to before. */
 export const TALK_ROOM = 49000
 /** What the agent is told when something stayed behind: what was too long, and what was finished before (`cut` of the first turn). */
-export const LEFT_OUT = 'The beginning of this talk was too long to send and is not here. If the request needs something that may have been said there (a date, a place, a price, a name), ask for it in your answer, and never guess it.'
-export const LEFT_DONE = 'Earlier parts of this talk, about things that are finished and on the slate, are not here. Only when the request builds on them, look for what it needs on the slate, and ask for what is not there.'
+export const LEFT_OUT = 'The beginning of this conversation was too long to send and is not here. If the request needs something that may have been said there (a date, a place, a price, a name), ask for it in your answer, and never guess it.'
+export const LEFT_DONE = 'Earlier parts of this conversation, about things that are finished and on the slate, are not here. Only when the request builds on them, look for what it needs on the slate, and ask for what is not there.'
 /** The line for what a page left out, or null. */
 export const leftOutLine = (turns) => ({ long: LEFT_OUT, done: LEFT_DONE })[turns?.[0]?.cut] ?? null
 const REPLY_MAX = 4000, REPLY_EARLIER = 600, REPLY_SHORT = 120
