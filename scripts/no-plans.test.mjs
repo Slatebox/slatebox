@@ -87,7 +87,7 @@ test('no user-facing string asks anyone to upgrade or unlock a feature', () => {
       if ((ownerAllowed[file] || []).includes(text.trim())) continue
       if (selfhostUpgradeImport.test(text) || selfhostUpgradeRoutes[file]?.test(text)) continue
       // Node's HTTP 'upgrade' event (a WebSocket handshake, server/voice/relay.mjs) is a protocol name nobody reads, not an upsell.
-      if (text === 'upgrade' && source.slice(Math.max(0, m.index - 12), m.index).match(/\.(on|off|once)\(\s*$/)) continue
+      if (text === 'upgrade' && source.slice(Math.max(0, m.index - 21), m.index).match(/\.(on|off|once|listeners|removeAllListeners)\(\s*$/)) continue
       // The command that moves a self-hosted install to a new version (`slatebox upgrade`) is its name, not an upsell.
       if (/\bslatebox upgrade\b/.test(text) && !/\bupgrade\b/i.test(text.replace(/\bslatebox upgrade\b/g, ''))) continue
       if (/\bupgrade\b|upgrade today|upgrade now|unlock (themes|more|pro|features|video|ai)\b/i.test(text)) hits.push(`${file}: ${text.slice(0, 80)}`)

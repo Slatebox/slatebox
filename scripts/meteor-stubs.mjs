@@ -446,7 +446,7 @@ export const packages = {
   ejson: { EJSON: { clone: (v) => structuredClone(v), stringify: JSON.stringify, parse: JSON.parse, equals: (a, b) => JSON.stringify(a) === JSON.stringify(b) } },
   tracker: { Tracker: { autorun: (fn) => { fn({}); return { stop() {} } }, nonreactive: (fn) => fn(), Dependency: class { depend() {} changed() {} } } },
   fetch: { fetch: (...args) => globalThis.fetch(...args) },
-  webapp: { WebApp: { connectHandlers: { use() {} }, rawConnectHandlers: { use() {} }, handlers: { use() {} }, rawHandlers: { use() {} } }, WebAppInternals: {} },
+  webapp: { WebApp: { httpServer: { listeners: () => [], removeAllListeners() {}, on() {}, off() {} }, connectHandlers: { use() {} }, rawConnectHandlers: { use() {} }, handlers: { use() {} }, rawHandlers: { use() {} } }, WebAppInternals: {} },
   email: { Email: { sendAsync: async () => {}, send() {}, hookSend() { return { stop() {} } } } },
 }
 const mocks = new Map()

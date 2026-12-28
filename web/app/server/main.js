@@ -1,13 +1,13 @@
 import { Meteor } from 'meteor/meteor'
 // A page address longer than any of ours is turned away before anything reads it (long-address.mjs).
 import './long-address-meteor'
-// Which upgrade requests go on to the live-update sockets (live-update-door.mjs).
-import './live-update-door-meteor'
 // Before any write: every write to a collection that may name a stored file keeps its fileKeys true
 // (file-keys-writes.js, common/file-keys.mjs; the upload-removal check reads by that index).
 import './file-keys-writes'
 // Before anything watches a record: a page watching one record is not handed the others (common/own-record-watch.mjs).
 import './common/own-record-watch-meteor'
+// Which upgrade requests go on to the live-update sockets (live-update-door.mjs).
+import './live-update-door-meteor'
 // Method, login and publication timing per 5-minute window, when settings.metrics.methodTiming is on
 // (server/metrics/method-timing.mjs). First, so it is listening before any client connects.
 import './metrics/meteor'
