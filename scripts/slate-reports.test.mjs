@@ -2,6 +2,8 @@
 // never does, what a decision does, what its owner and its teacher learn, and people kept apart. Over in-memory stores.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createStaffReach } from '../web/app/server/roster/staff-reach.mjs'
 import { createTrash } from '../web/app/server/trash/core.mjs'
 import { createBlocks } from '../web/app/server/blocks/core.mjs'
 import { ALERTS_AN_HOUR, createSlateReports } from '../web/app/server/slate-reports/core.mjs'
@@ -64,6 +66,7 @@ function world({ on = true, config = {}, harmful = false } = {}) {
     sameTeam: async (userId, slate) => blocks.together(userId, slate.userId),
     classOf: async (slate) => (slate.projectId === 'p-class' ? { classId: 'c1', name: 'Science 5B', teacherIds: ['teacher'] } : null),
     teaches: async (userId, classId) => userId === 'teacher' && classId === 'c1',
+    inClass: async (userId, classId) => ['pupil', 'pupil2', 'teacher'].includes(userId) && classId === 'c1',
     takeReport: async ({ userId, address }) => { told.taken.push([userId, address]) },
     hashes: async (address) => ({ addressHash: `h-${address}`, networkHash: `n-${address.split('.').slice(0, 3).join('.')}` }),
     confirmHarmful: async () => harmful,
@@ -313,6 +316,51 @@ test('its owner’s account deleted: what is being checked is kept until decided
   assert.equal(await w.trash.checked('s1'), null)
 })
 
+test('a teacher reports a pupil\'s slate too, or an automatic look does: what the pupils reported stays on the teacher\'s list', async () => {
+  const w = world()
+  const list = async () => (await w.service.forTeacher(w.who('teacher'))).cases
+  await w.send('teacher', { key: 'klass1', reason: 'harmful' })
+  assert.deepEqual(await list(), [], 'their own report alone asks nothing of them')
+  await w.send('pupil2', { key: 'klass1', reason: 'other', note: 'Not nice' })
+  assert.equal((await list()).length, 1)
+  await w.slates.updateOne({ _id: 'k1' }, { $set: { 'options.isPublic': true } })
+  assert.equal(await w.service.queue({ slateId: 'k1', why: 'words' }), true)
+  assert.deepEqual((await list()).map((one) => one.reports.some((row) => row.note === 'Not nice')), [true])
+  const v = world()
+  await v.send('pupil2', { key: 'klass1', reason: 'other', note: 'Not nice' })
+  await v.send('teacher', { key: 'klass1', reason: 'harmful' })
+  assert.equal((await v.service.forTeacher(v.who('teacher'))).cases.length, 1)
+  assert.equal(v.told.teachers.length, 1, 'and the teacher is not told of their own')
+})
+
+test('the teacher is told "in your class" only when it was', async () => {
+  const w = world()
+  await w.slates.updateOne({ _id: 'k1' }, { $set: { 'options.isPublic': true } })
+  await w.send('pupil2', { key: 'klass1', reason: 'other' })
+  await w.send('a', { key: 'klass1', reason: 'other' })
+  assert.deepEqual(w.told.teachers.map((one) => one.fromClass), [true, false])
+  const page = readFileSync(new URL('../web/app/server/slate-reports/meteor.js', import.meta.url), 'utf8')
+  assert.match(page, /fromClass \? `Somebody in your class \$\{className\} reported a slate` : `Somebody reported a slate in your class \$\{className\}`/)
+})
+
+test('who is in a class: its students, its teacher and its co-teachers, by the class list, while they are on it', async () => {
+  const row = (_id, userId, externalId, more = {}) => ({ _id, userId, externalId, connectionId: 'school', role: 'student', archivedAt: null, ...more })
+  const reach = createStaffReach({
+    users: memoryCollection([]),
+    classes: memoryCollection([{ _id: 'c1', connectionId: 'school', teacherUserId: 'teacher', studentIds: ['x1', 'x3'], coTeacherIds: ['t2'] }]),
+    identities: memoryCollection([
+      row('1', 'pupil', 'x1'), row('2', 'elsewhere', 'x2'), row('3', 'left', 'x3', { archivedAt: new Date(T0) }), row('4', 'other-school', 'x1', { connectionId: 'another' }),
+      row('5', 'teacher', 't1', { role: 'teacher' }), row('6', 'co', 't2', { role: 'teacher' }), row('7', 'staff', 't3', { role: 'teacher' }),
+    ]),
+  })
+  const inIt = []
+  for (const id of ['pupil', 'elsewhere', 'left', 'other-school', 'teacher', 'co', 'staff', 'nobody', null]) if (await reach.inClass(id, 'c1')) inIt.push(id)
+  assert.deepEqual(inIt, ['pupil', 'teacher', 'co'])
+  assert.equal(await reach.inClass('pupil', 'no-such-class'), false)
+  const broken = createStaffReach({ users: memoryCollection([]), identities: memoryCollection([]), classes: { findOne: async () => { throw new Error('no answer') } } })
+  assert.equal(await broken.inClass('pupil', 'c1'), false, 'not known is not said')
+})
+
 test('a class: the teacher answers, a classmate may report, and nobody is named', async () => {
   const w = world()
   assert.equal((await w.service.may(w.who('pupil2'), { key: 'klass1' })).klass, true)
@@ -447,6 +495,9 @@ test('the mails: the owner reads the reason and never a reporter; every text is 
     assert.doesNotMatch(mail.text, /reported by|people reported/i)
   }
   assert.match(ownerMail({ kind: 'removed', name: 'Plan', reason: 'scam' }).text, /scam or led to malware/)
+  // what is said of its files is what files.mjs does: back with it, for its 30 days
+  assert.match(ownerMail({ kind: 'removed', name: 'Plan', reason: 'scam' }).text, /brought back for 30 days, with its pictures and files/)
+  assert.match(ownerMail({ kind: 'restored', name: 'Plan', wasRemoved: true }).text, /just as it was, with its sharing, comments, versions, pictures and files/)
   assert.equal(ownerLine({ kind: 'suspended', name: 'x' }), null)
   assert.match(reportAlertMail({ text: 'A slate was reported: "Plan"', adminUrl: 'https://x.example/admin' }).text, /Reported slates/)
 })

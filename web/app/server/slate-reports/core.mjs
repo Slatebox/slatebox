@@ -47,7 +47,7 @@ const openToAll = (slate) => Boolean(slate?.options?.isPublic || slate?.options?
  *   findSlate(slateId) → the slate as it is now, or null
  *   isAdministrator(userId), accountsOf(ids) → Map(id → { createdAt, isAnonymous, isDisabled, confirmed, orgIds, domain,
  *     student, name, email }), sameTeam(userId, slate) → in the slate's team, or its owner's
- *   classOf(slate) → { classId, name, teacherIds } or null; teaches(userId, classId)
+ *   classOf(slate) → { classId, name, teacherIds } or null; teaches(userId, classId), inClass(userId, classId)
  *   takeReport({ userId, address }) → throws when the day's limit is reached; hashes(address) → { addressHash, networkHash }
  *   confirmHarmful({ slate, note }) → whether an automatic check agrees that a public slate is harmful
  *   library.hide({ slateId, shareId, ownerId }) / library.show({ slateId })   what its owner published from it
@@ -57,7 +57,7 @@ const openToAll = (slate) => Boolean(slate?.options?.isPublic || slate?.options?
  *   suspend(userId), reinstate(userId)
  *   tellAdministrators({ slateId, name, reason, child, why, again }) one slate; tellJoined({ total, closed, child }) how many
  *     more; both throw when nobody was told. tellOwner({ userId, name, kind, reason, message }),
- *   tellTeachers({ teacherIds, name, className, hidden })
+ *   tellTeachers({ teacherIds, name, className, hidden, fromClass }): fromClass, whether who reported it is in that class
  *   canReply(userId) → whether our email reaches this owner and their answer reaches us
  *   picture(slate) → an SVG text or null, without its photos; attached(slate, keys set aside) → what is on it
  *   beside the drawing (attached.mjs);
@@ -67,7 +67,7 @@ export function createSlateReports(deps) {
   const {
     reports, cases, state, trash, blocks, newId, now = Date.now, config = DEFAULT_SLATE_REPORTS, on = () => false,
     openSlate, openChecked = async () => null, findSlate, isAdministrator = async () => false, accountsOf, sameTeam = async () => false,
-    classOf = async () => null, teaches = async () => false, takeReport = async () => {}, hashes = async () => ({ addressHash: null, networkHash: null }),
+    classOf = async () => null, teaches = async () => false, inClass = async () => false, takeReport = async () => {}, hashes = async () => ({ addressHash: null, networkHash: null }),
     confirmHarmful = async () => false, library = { hide: async () => {}, show: async () => {} }, settleFiles = async () => null, trashSlate, suspend = async () => false, reinstate = async () => false,
     tellAdministrators = async () => {}, tellJoined = async () => {}, tellOwner = async () => {}, tellTeachers = async () => {}, canReply = async () => false, picture = async () => null, attached = () => ({ files: [], more: 0, closed: 0, inside: 0 }), words = async () => '',
     log = console,
@@ -161,9 +161,11 @@ export function createSlateReports(deps) {
     const before = await cases.findOne({ _id: slate._id })
     const open = await reports.countDocuments({ slateId: slate._id, status: 'open' })
     const fresh = !before || before.status === 'closed'
+    // (a teacher's own report, or an automatic look, names no teacher: what pupils reported before stays on the teacher's list)
+    const earlier = !fresh && before.classId === (klass?.classId || null) ? before.teacherIds || [] : []
     const set = {
       shareId: slate.shareId || null, name: nameOf(slate), ownerId: slate.userId, orgId: slate.orgId || null, projectId: slate.projectId || null,
-      classId: klass?.classId || null, className: klass?.name || null, teacherIds, status: 'open', open, lastAt: at(),
+      classId: klass?.classId || null, className: klass?.name || null, teacherIds: [...new Set([...earlier, ...teacherIds])], status: 'open', open, lastAt: at(),
       urgent: urgent || (!fresh && before.urgent === true), child: child || (!fresh && before.child === true),
       ...(automatic && { automatic }),
       ...(fresh && { firstAt: at(), teacher: null, again: before?.decision?.action === 'restore', ...(!automatic && { automatic: null }) }),
@@ -181,7 +183,7 @@ export function createSlateReports(deps) {
     if (isUrgent(row.reason) || hidden) {
       await alertOnce({ slateId: slate._id, name: nameOf(slate), reason: row.reason, child: row.child, why: hidden ? verdict : null, again: known.again === true })
     }
-    if (teacherIds.length) await quietly('teachers', () => tellTeachers({ slateId: slate._id, teacherIds, name: nameOf(slate), className: klass?.name || '', hidden }))
+    if (teacherIds.length) await quietly('teachers', async () => tellTeachers({ slateId: slate._id, teacherIds, name: nameOf(slate), className: klass?.name || '', hidden, fromClass: await inClass(row.userId, klass?.classId) }))
   }
 
   /**

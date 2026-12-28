@@ -244,9 +244,9 @@ async function tellOwner({ userId, slateId, name, kind, reason, message, wasRemo
   await Email.sendAsync({ from: Meteor.settings.mailFrom || 'no-reply@slatebox.com', to, ...(replyTo && { replyTo }), subject: mail.subject, text: mail.text, html: mail.html })
 }
 
-const tellTeachers = ({ slateId, teacherIds, name, className, hidden }) => tellPeople(teacherIds, {
+const tellTeachers = ({ slateId, teacherIds, name, className, hidden, fromClass }) => tellPeople(teacherIds, {
   key: `slate-report-class:${slateId}`,
-  text: hidden ? `A slate in your class ${className} is closed while an administrator looks at it: "${name}"` : `Somebody in your class ${className} reported a slate: "${name}"`,
+  text: hidden ? `A slate in your class ${className} is closed while an administrator looks at it: "${name}"` : `${fromClass ? `Somebody in your class ${className} reported a slate` : `Somebody reported a slate in your class ${className}`}: "${name}"`,
   url: '/classes#reported',
 })
 
@@ -254,7 +254,7 @@ export const slateReports = createSlateReports({
   reports: SlateReports.rawCollection(), cases: SlateReportCases.rawCollection(), state: SlateReportState.rawCollection(), trash, blocks, newId: () => Random.id(), config, on: slateReportsHere,
   openSlate: (principal, input) => opens(slateOpenStores, principal, input), openChecked,
   findSlate: (slateId) => Slates.rawCollection().findOne({ _id: slateId }),
-  isAdministrator: isLibraryReviewer, accountsOf, sameTeam, classOf, teaches: (userId, classId) => staffReach.teaches(userId, classId),
+  isAdministrator: isLibraryReviewer, accountsOf, sameTeam, classOf, teaches: (userId, classId) => staffReach.teaches(userId, classId), inClass: (userId, classId) => staffReach.inClass(userId, classId),
   takeReport: (who) => publicCourseCaps.takeReport(who), hashes, confirmHarmful, library, settleFiles, suspend, reinstate, picture, attached, words,
   async trashSlate(slate, by) {
     const row = await trash.put(slate, { by })

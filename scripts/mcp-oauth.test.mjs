@@ -751,6 +751,26 @@ test("/mcp is asked and answered as before: every scope it lists is given, an un
   assert.equal(refreshed.body.error, "invalid_scope");
 });
 
+test("a refresh that repeats the app's list gets what the person ticked, never more, on every address", async (t) => {
+  const { core, stores, world, grant, tokenRequest } = await setup(t);
+  for (const resource of [core.urls.resource, core.urls.directoryResource, null]) {
+    const list = "slates:read slates:write slates:share";
+    const { tokens, client } = await grant({ resource, scope: list, allowScopes: ["slates:read", "slates:write"] });
+    assert.equal(tokens.scope, "slates:read slates:write");
+    const refresh = (refresh_token, scope) => tokenRequest({ grant_type: "refresh_token", client_id: client.client_id, refresh_token, scope });
+    const again = await refresh(tokens.refresh_token, list);
+    assert.equal(again.status, 200, JSON.stringify(again.body));
+    assert.equal(again.body.scope, "slates:read slates:write");
+    const row = world.tokens.docs.at(-1);
+    assert.deepEqual([row.scopes, row.grantedScopes], [["slates:read", "slates:write"], ["slates:read", "slates:write"]]);
+    // only what was left out, or one it never asked for: refused as before
+    for (const scope of ["slates:share", "slates:read slates:delete"]) assert.equal((await refresh(again.body.refresh_token, scope)).body.error, "invalid_scope", scope);
+  }
+  // Nothing left out: nothing more is kept about it.
+  await grant({ scope: "slates:read" });
+  assert.equal("leftOut" in world.tokens.docs.at(-1) || "leftOut" in stores.codes.docs.at(-1), false);
+});
+
 test("an app that asks /mcp/apps for its four permissions gets them in the order it asked, as before", async (t) => {
   const { core, world, stores, grant } = await setup(t);
   for (const scope of ["slates:read slates:write slates:share slates:delete", "slates:share slates:read", "slates:delete"]) {

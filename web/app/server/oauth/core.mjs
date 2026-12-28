@@ -567,6 +567,7 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
         grantedScopes: row.scopes,
         resource: row.resource,
         ...(row.forGoogle && { forGoogle: true }),
+        ...(row.leftOut && { leftOut: row.leftOut }),
         createdAt: now(),
         expiresAt: now() + ACCESS_TOKEN_SECONDS * 1000,
         refreshExpiresAt: now() + refreshSecondsOf(steady) * 1000,
@@ -605,7 +606,10 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       if (resource && !sameResource(resource.href, row.resource)) throw new InvalidTargetError(`This token is for ${row.resource}.`)
       const grant = row.grantedScopes || row.scopes
       // One of Google's may repeat the list it first asked for: what was left out then is left out again.
-      const asked = givenAt(row.resource, scopes).filter((scope) => !row.forGoogle || grant.includes(scope))
+      const named = givenAt(row.resource, scopes).filter((scope) => !row.forGoogle || grant.includes(scope))
+      // So may any app: what the person left unticked is left out again. One that names nothing they granted is refused.
+      const kept = named.filter((scope) => grant.includes(scope) || !row.leftOut?.includes(scope))
+      const asked = kept.length ? kept : named
       if (asked.some((scope) => !grant.includes(scope))) throw new InvalidScopeError('A refresh may not add scopes the person did not grant.')
       if (!(await validAccount(row.userId))) throw new InvalidGrantError('The account that authorized this app is not available.')
       const offAtRefresh = await inactive(client.client_id)
@@ -863,6 +867,8 @@ export function createOAuthCore({ clients, requests, codes, refreshFamily, apiTo
       redirectUri: request.redirectUri,
       codeChallenge: request.codeChallenge,
       scopes: granted,
+      // what the app asked for and the person did not tick: a refresh that repeats the app's own list leaves it out again
+      ...(granted.length < request.scopes.length && { leftOut: request.scopes.filter((scope) => !granted.includes(scope)) }),
       resource: request.resource,
       ...(request.forGoogle && { forGoogle: true }),
       createdAt: now(),

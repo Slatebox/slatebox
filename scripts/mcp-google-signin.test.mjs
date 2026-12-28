@@ -15,12 +15,7 @@ test("every token on every address, for Google's client and another app's, every
   const say = [];
   for (const [who, redirect] of [["google", GEMINI_REDIRECT], ["app", APP]]) for (const [res, resource] of [["none", null], ["mcp", u.resource], ["apps", u.directoryResource], ["google", u.googleResource], ["all", `${door.origin}/mcp?tools=all`]]) {
     const client = (await door.register({ redirect_uris: [redirect], client_name: "x" })).body;
-    if (res === "apps") {
-      const wide = await door.signIn(client, { redirect, scope: EVERY, resource });
-      assert.equal(wide.refused, "invalid_scope", who);
-    }
-    const scope = res === "apps" ? "slates:read slates:write slates:share slates:delete" : EVERY;
-    const signed = await door.signIn(client, { redirect, scope, resource });
+    const signed = await door.signIn(client, { redirect, scope: EVERY, resource });
     if (signed.refused) { say.push(`${who} ${res}: refused ${signed.refused}`); continue; }
     const { body } = await door.exchange(signed, S(client));
     const opens = [];

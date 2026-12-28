@@ -160,6 +160,159 @@ test('the slate is gone for good: what was set aside is deleted, and nothing els
   assert.equal(w.removed.length, 3, 'and the addresses still answer nothing')
 })
 
+// Several removed slates and several servers: the bytes themselves, not only which addresses went.
+async function shelf(pics) {
+  const db = createMemoryDb()
+  const names = ['slates', 'slateTrash', 'slateSnapshots', 'slatePresentations', 'libraryItems', 'libraryVersions', 'messages']
+  const collection = (name) => db[name]
+  const bytes = new Map()
+  const crash = { afterCopy: null }
+  const index = { ready: true }
+  let n = 0
+  const refs = createFileKeyReferences({ collections: async () => names, collection, stamp: async () => ({ modifiedCount: 0 }), ready: async () => index.ready })
+  const removal = createUploadRemoval({ queue: {}, isUsed: refs.isUsed, ready: async () => index.ready, files: { remove: async () => { throw new Error('never deleted from here') } } })
+  const close = async (id) => {
+    await db.slates.deleteOne({ _id: id })
+    await db.slateTrash.insertOne({ _id: id, shareId: `share-${id}`, checking: { state: 'removed' }, slate: { _id: id, shareId: `share-${id}`, options: { id: `opt-${id}` }, nodes: pics[id].map((p) => ({ options: { image: url(pic(p)) } })) } })
+  }
+  for (const [id, own] of Object.entries(pics)) {
+    for (const p of own) bytes.set(pic(p), `bytes ${p}`)
+    await close(id)
+    await db.slateReportCases.insertOne({ _id: id, hidden: 'removed' })
+  }
+  const server = () => createSlateFiles({
+    collection, checked: async (_id) => { const row = await db.slateTrash.findOne({ _id, checking: { $exists: true } }); return row?.purgingAt ? null : row },
+    removeNow: removal.removeNow, uncache: removal.uncache, now: () => NOW,
+    move: async (from, to) => {
+      if (!bytes.has(from)) return false
+      bytes.set(to, bytes.get(from))
+      await new Promise((resolve) => { setTimeout(resolve, 2) })
+      if (crash.afterCopy === from) { crash.afterCopy = null; throw new Error('stopped') }
+      return bytes.delete(from)
+    },
+    remove: async (key) => bytes.delete(key), newKey: (key) => heldKey(key, String(n += 1).padStart(32, '0')), base: () => BASE, keyOf: (at) => (at?.startsWith?.(`${BASE}/`) ? at.slice(BASE.length + 1) : null),
+  })
+  const run = (id, with_ = server()) => with_({ slateId: id, shareId: `share-${id}` })
+  const restore = async (id) => { const row = await db.slateTrash.findOne({ _id: id }); await db.slates.insertOne(row.slate); await db.slateTrash.deleteOne({ _id: id }) }
+  const purge = (id) => db.slateTrash.deleteOne({ _id: id })
+  const aside = async (id) => (await db.slateReportCases.findOne({ _id: id })).aside || []
+  return { db, bytes, crash, index, run, close, restore, purge, aside, open: (p) => bytes.get(pic(p)) }
+}
+
+test('two removed slates name one picture: it is out of reach, and whichever comes back first has it, in every order', async () => {
+  for (const first of ['a', 'b']) {
+    const second = first === 'a' ? 'b' : 'a'
+    const w = await shelf({ a: [1], b: [1, 2] })
+    assert.equal(await w.run('a'), null, 'the other removed slate is no use of it')
+    await w.run('b')
+    assert.deepEqual([w.open(1), w.open(2), w.bytes.size], [undefined, undefined, 2])
+    await w.restore(first)
+    await w.run(first)
+    assert.equal(w.open(1), 'bytes 1', `${first} is back with its picture`)
+    // the one still removed is gone for good: the one that is back keeps it
+    await w.purge(second)
+    await w.run(second)
+    assert.equal(w.open(1), 'bytes 1')
+    assert.deepEqual([await w.aside('a'), await w.aside('b')], [[], []])
+    assert.equal(w.bytes.size, first === 'b' ? 2 : 1, 'and nothing of it lies on')
+  }
+})
+
+test('one of two is gone for good first: the other still brings the picture back, also when only one of them was looked at', async () => {
+  for (const both of [true, false]) {
+    for (const gone of ['a', 'b']) {
+      const kept = gone === 'a' ? 'b' : 'a'
+      const w = await shelf({ a: [1], b: [1] })
+      await w.run(gone)
+      if (both) await w.run(kept)
+      await w.purge(gone)
+      await w.run(gone)
+      assert.deepEqual([w.open(1), w.bytes.size], [undefined, 1], 'out of reach, not deleted')
+      await w.restore(kept)
+      await w.run(kept)
+      assert.deepEqual([w.open(1), w.bytes.size], ['bytes 1', 1])
+    }
+    const w = await shelf({ a: [1], b: [1], c: [1] })
+    for (const id of both ? ['a', 'b', 'c'] : ['a']) await w.run(id)
+    for (const id of ['a', 'b', 'c']) { await w.purge(id); await w.run(id) }
+    assert.equal(w.bytes.size, 0, 'gone with the last of them')
+  }
+})
+
+test('back, and removed again: out of reach again, and still the other\'s', async () => {
+  const w = await shelf({ a: [1], b: [1] })
+  await w.run('a')
+  await w.restore('b')
+  await w.run('b')
+  assert.equal(w.open(1), 'bytes 1')
+  await w.close('b')
+  await w.run('b')
+  assert.equal(w.open(1), undefined)
+  await w.restore('a')
+  await w.run('a')
+  assert.deepEqual([w.open(1), w.bytes.size], ['bytes 1', 1])
+})
+
+test('a slate being deleted for good is not back: its files stay out of reach, also when the deletion stops part way', async () => {
+  const w = await shelf({ a: [1, 2] })
+  await w.run('a')
+  await w.db.slateTrash.updateOne({ _id: 'a' }, { $set: { purgingAt: new Date(NOW) } })
+  assert.equal(await w.run('a'), NOW + AGAIN_FAILED_MS, 'looked at again')
+  assert.deepEqual([w.open(1), w.open(2), (await w.aside('a')).length], [undefined, undefined, 2])
+  await w.purge('a')
+  assert.equal(await w.run('a'), null)
+  assert.deepEqual([w.bytes.size, await w.aside('a')], [0, []])
+})
+
+test('two servers at once, and one that stops between a copy and its delete: the same bytes, once, at the same addresses', async () => {
+  const w = await shelf({ a: [1, 2, 3] })
+  w.crash.afterCopy = pic(1)
+  await Promise.allSettled([w.run('a'), w.run('a')])
+  await w.run('a')
+  assert.deepEqual([1, 2, 3].map(w.open), [undefined, undefined, undefined])
+  await w.restore('a')
+  w.crash.afterCopy = (await w.aside('a'))[0].to
+  await Promise.allSettled([w.run('a'), w.run('a')])
+  await w.run('a')
+  assert.deepEqual([1, 2, 3].map(w.open), ['bytes 1', 'bytes 2', 'bytes 3'])
+  assert.deepEqual([w.bytes.size, await w.aside('a')], [3, []])
+  // restored while another server still sets it aside
+  const again = await shelf({ a: [1, 2, 3] })
+  const running = again.run('a')
+  await new Promise((resolve) => { setTimeout(resolve, 4) })
+  await again.restore('a')
+  await Promise.all([running, again.run('a')])
+  assert.deepEqual([[1, 2, 3].map(again.open), again.bytes.size], [['bytes 1', 'bytes 2', 'bytes 3'], 3])
+})
+
+test('a slate that names the picture only after it was set aside has it once the removed one is gone, never a deleted one', async () => {
+  const w = await shelf({ a: [1] })
+  await w.run('a')
+  await w.db.slates.insertOne({ _id: 'late', options: { id: 'late' }, nodes: [{ options: { image: url(pic(1)) } }] })
+  await w.run('a')
+  assert.equal(w.open(1), undefined, 'not while the removed slate can come back')
+  await w.purge('a')
+  await w.run('a')
+  assert.deepEqual([w.open(1), w.bytes.size, await w.aside('a')], ['bytes 1', 1, []])
+  // something of the deleted slate itself was left behind: that is nobody using it
+  const left = await shelf({ a: [1] })
+  await left.run('a')
+  await left.purge('a')
+  await left.db.agentSuggestions.insertOne({ _id: 'left', slateId: 'a', nodes: [{ options: { image: url(pic(1)) } }] })
+  await left.run('a')
+  assert.deepEqual([left.open(1), left.bytes.size], [undefined, 0])
+  // the check of who names it can't be made yet: nothing is deleted
+  const wait = await shelf({ a: [1] })
+  await wait.run('a')
+  await wait.purge('a')
+  wait.index.ready = false
+  assert.equal(await wait.run('a'), NOW + AGAIN_FAILED_MS)
+  assert.deepEqual([wait.bytes.size, (await wait.aside('a')).length], [1, 1])
+  wait.index.ready = true
+  assert.equal(await wait.run('a'), null)
+  assert.equal(wait.bytes.size, 0)
+})
+
 test('a file set aside has a random name the store’s own address never serves, and the list of them keeps no file', async () => {
   const key = heldKey(pic(1), 'a'.repeat(32))
   assert.equal(key, `held/${'a'.repeat(32)}.png`)

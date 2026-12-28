@@ -32,7 +32,7 @@ export function joinedAlert({ total, closed = 0, child = 0 }) {
 
 /**
  * To the slate's owner. kind: 'hidden' | 'restored' | 'removed' | 'suspended'; reason: one of OWNER_REASONS; message: what
- * the administrator wrote to them; wasRemoved: a restored slate had been removed, so its own pictures are gone; canReply: whether a reply to this email reaches somebody.
+ * the administrator wrote to them; wasRemoved: a restored slate had been removed; canReply: whether a reply to this email reaches somebody.
  */
 export function ownerMail({ kind, name, reason = null, message = null, wasRemoved = false, firstName = null, url = null, canReply = false, logoUrl = DEFAULT_LOGO_URL }) {
   const slate = `“${oneLine(name) || 'Untitled slate'}”`
@@ -48,11 +48,11 @@ export function ownerMail({ kind, name, reason = null, message = null, wasRemove
     restored: {
       headline: `Your slate ${slate} is open again`,
       paragraphs: [wasRemoved
-        ? 'A person looked at it again. It is back with its sharing, comments and versions, but pictures and files that only this slate used are gone.'
+        ? 'A person looked at it again. It is back just as it was, with its sharing, comments, versions, pictures and files.'
         : 'A person looked at it and found nothing wrong. It is back just as it was, with its sharing, comments and versions.'],
       cta: url ? { label: 'Open the slate', url, textLabel: 'Open the slate' } : null,
     },
-    removed: { headline: `Your slate ${slate} was removed`, paragraphs: [`A person looked at it and removed it. ${why}`, `${mistake} It can be brought back for 30 days, without the pictures and files that only this slate used.`], quote },
+    removed: { headline: `Your slate ${slate} was removed`, paragraphs: [`A person looked at it and removed it. ${why}`, `${mistake} It can be brought back for 30 days, with its pictures and files.`], quote },
     suspended: { headline: 'Your Slatebox account is turned off', paragraphs: [`We removed your slate ${slate} and turned off your account. ${why}`, mistake], quote },
   }
   const mail = mails[kind]

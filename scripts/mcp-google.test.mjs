@@ -429,6 +429,48 @@ test("removing a line is held too; the notes stay", async (t) => {
   assert.equal(world.slate("demo").nodes.length, 2);
 });
 
+// Connecting, disconnecting, removing and changing with input that is right in itself: on another person's private slate and
+// on another team's, nothing is found and nothing is changed, and an answer got on one's own slate opens neither.
+for (const suggestions of [true, false]) test(`no tool reaches another person's private slate or another team's lines (${suggestions ? "edits wait" : "edits are saved at once"})`, async (t) => {
+  const { call, bearer, world } = await connected(t, { suggestions });
+  const drawn = world.slate("demo");
+  const like = (more) => ({ ...structuredClone(drawn), lastSaved: 1000, ...more, options: { ...structuredClone(drawn.options), isPublic: false, isPrivate: true } });
+  world.slates.push(like({ _id: "slate-private", shareId: "private", userId: "other" }), like({ _id: "slate-team", shareId: "otherteam", userId: "other", orgId: "org-elsewhere" }));
+  const right = {
+    connect_notes: { lines: [{ from: "second", to: "welcome" }] },
+    disconnect_notes: { lines: [{ from: "welcome", to: "second" }] },
+    remove_notes: { noteIds: ["second"] },
+    change_notes: { notes: [{ id: "welcome", text: "Changed" }] },
+    add_notes: { notes: [{ id: "fresh", text: "Added" }] },
+  };
+  const ownRevision = async () => (await call(bearer, "get_slate", { shareId: "demo" })).said.revision;
+  // refused, and in the words a slate that does not exist gets: nobody learns that there is one
+  const answerOf = async (name, args) => {
+    const { said, result, error } = await call(bearer, name, args);
+    assert.ok(error || result?.isError === true, `${name} is refused: ${JSON.stringify(said)}`);
+    assert.match(JSON.stringify(error ?? said), args.confirm ? /no slate with that id|confirmation was used already/i : /no slate with that id/i, name);
+    return { said, error };
+  };
+  const before = structuredClone(world.slates.filter((slate) => slate.userId === "other"));
+  for (const [name, input] of Object.entries(right)) {
+    // held first where it takes something away: the key that answer gives, for the slates that are not theirs
+    const own = (await call(bearer, name, { shareId: "demo", revision: await ownRevision(), ...input })).said;
+    assert.equal(own.error, undefined, `${name} takes this input: ${JSON.stringify(own)}`);
+    assert.equal(own.status === "confirmation_required", ["disconnect_notes", "remove_notes"].includes(name), `${name}: ${JSON.stringify(own)}`);
+    for (const shareId of ["private", "otherteam"]) {
+      const revision = world.slate(shareId).revision ?? 0;
+      for (const held of [{}, ...(own.confirm ? [{ confirm: own.confirm, idempotencyKey: own.idempotencyKey }] : [])]) {
+        assert.deepEqual(await answerOf(name, { shareId, revision, ...input, ...held }), await answerOf(name, { shareId: "nosuchslate", revision, ...input, ...held }), `${name} on ${shareId}`);
+      }
+    }
+  }
+  for (const [name, input] of [["get_slate", {}], ["export_mermaid", {}], ["copy_slate", { name: "Mine" }], ["undo_my_edit", {}]]) {
+    for (const shareId of ["private", "otherteam"]) assert.deepEqual(await answerOf(name, { shareId, ...input }), await answerOf(name, { shareId: "nosuchslate", ...input }), `${name} on ${shareId}`);
+  }
+  assert.deepEqual(world.slates.filter((slate) => slate.userId === "other"), before, "as they were");
+  if (suggestions) assert.ok((await pendingOn(world)).every((action) => action.slateId === undefined || action.slateId === "slate-1"));
+});
+
 test("what can be put right is said in the result, in words that name no tool or field of ours", async (t) => {
   const { call, bearer } = await connected(t);
   await call(bearer, "change_notes", { shareId: "demo", revision: 0, notes: [{ id: "welcome", text: "Hello" }] });

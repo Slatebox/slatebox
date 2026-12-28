@@ -61,6 +61,13 @@ export function createStaffReach({ identities, classes, users, projects = null }
       if (!row || row.teacherUserId !== userId) return false
       return (await r.staffOn(userId)).has(row.connectionId)
     }
+    /** Whether this person is in this class now: a student of it, its teacher or a co-teacher. */
+    r.inClass = async (userId, classId) => {
+      const row = userId && classId ? await classes.findOne({ _id: classId }, { projection: { connectionId: 1, studentIds: 1, coTeacherIds: 1 } }) : null
+      if (!row) return false
+      const listed = new Set([...(row.studentIds || []), ...(row.coTeacherIds || [])])
+      return (await r.rowsOf(userId)).some((one) => one.connectionId === row.connectionId && current(one) && listed.has(one.externalId)) || r.teaches(userId, classId)
+    }
     /** The class a project (or a folder in one) belongs to, or null. drive: its root, when already read. */
     r.classOfProject = async (projectId, drive = null) => {
       if (drive?.roster?.classId) return drive.roster.classId
@@ -101,6 +108,7 @@ export function createStaffReach({ identities, classes, users, projects = null }
 
   return {
     teaches: (userId, classId) => safely(() => reads().teaches(userId, classId), false),
+    inClass: (userId, classId) => safely(() => reads().inClass(userId, classId), false),
     classOfProject: (projectId, drive = null) => reads().classOfProject(projectId, drive),
     /**
      * Whether a drive owner's or team admin's right on this project counts for this person. A class's project: only for its
