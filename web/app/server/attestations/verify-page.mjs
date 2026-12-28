@@ -157,6 +157,11 @@ export function movedPage({ appName = 'Slatebox' } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Moved · ${esc(appName)}</title><style>${STYLE}</style></head><body><main><h1>${MOVED_WORDS.title}</h1><p class="lead">${MOVED_WORDS.lead}</p></main></body></html>`
 }
 
+/** Too many ask at once, or for the same certificate: the page that asks again by itself (its Refresh header, routes.mjs). */
+export function comingPage({ appName = 'Slatebox' } = {}) {
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Your certificate is coming · ${esc(appName)}</title><style>${STYLE}</style></head><body><main><h1>Your certificate is coming</h1><p class="lead">Many requests came at the same time. It comes by itself in a few seconds: leave this page open.</p></main></body></html>`
+}
+
 /** A download address past its hour, opened in a browser: the way back to the version. It names nothing about the slate. */
 export function expiredDownloadPage(id, { appName = 'Slatebox' } = {}) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Download expired · ${esc(appName)}</title><style>${STYLE}</style></head><body><main><h1>This download address has expired</h1><p class="lead">A download address works for an hour. Open the version again to get a new one.</p><p><a href="/verify/${esc(encodeURIComponent(id))}">Open the version</a></p></main></body></html>`

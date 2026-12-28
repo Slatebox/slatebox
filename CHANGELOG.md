@@ -181,6 +181,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
   somebody who saved the slate, the paper's own words and the address could stand in front of it. They follow it now.
 - **A server without a signing key no longer says "Verified" on a share card.** The card and the README badge say what the page says:
   a record of completion, not a verifiable badge.
+- **A whole class can download its certificates at once.** Behind one school address only twelve certificate files a minute could be
+  downloaded, and the next pupil read "Too many requests". Now a class of forty gets every PDF and picture within the same minute;
+  whoever is a little early waits a moment and the file comes by itself.
 - **Chinese, Arabic, Thai, Hindi and emoji show in the pictures and PDFs of your slates, presentations and certificates.** Letters that a
   font does not have, in names like Nguyễn or Işık too, could print as an empty box or not at all in a PNG, a PDF, a PowerPoint file or a
   shared picture. They are drawn now, on Slatebox Cloud and self-hosted, with emoji in color and lines from right to left in their order.
