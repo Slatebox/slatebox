@@ -28,6 +28,8 @@ import { deleteStoredFile, storedFileBase, storedFileKey } from '../common/fileS
 import { moveStoredFile } from '../common/set-aside'
 import { heldKey } from '../common/stored-file-headers.mjs'
 import { slateSvgInTime } from '../common/slate-export.mjs'
+import { slatePicture } from '../common/slate-picture.mjs'
+import { uploadKeysIn } from '../common/upload-removal.mjs'
 import { pictureBounds } from '../common/slate-export-svg.mjs'
 import { PUBLIC_MAIL_PROVIDERS } from '../education/domains.mjs'
 import { emailLogoUrl } from '../email/setup'
@@ -38,7 +40,6 @@ import { KEEP_DAYS } from '../metering/address-store.mjs'
 import { addressHash as hashOf } from '../metering/address-store-meteor'
 import { addressBucket, widerBucket } from '../metering/client-address.mjs'
 import { alertAs, callerAddress, meterSettings, tellPeople } from '../metering/meteor'
-import { slateViewModel } from '../mcp/slate-view.mjs'
 import { publishedDeckOf } from '../methods/presentations'
 import { setCheckingReader, slateOpenStores } from '../methods/slates'
 import { Passkeys } from '../passkeys/meteor'
@@ -160,11 +161,15 @@ async function words(slate) {
   return waiting ? `Suggested by an agent, and nobody kept it yet:\n${waiting}\n\nOn the slate:\n${slateWords(slate)}` : slateWords(slate)
 }
 
+// (with its drawings, as an export has them; its photos are not in it: attached)
 async function picture(slate) {
-  const view = slateViewModel(drawnSlate(slate))
+  const view = await slatePicture(drawnSlate(slate))
   const frame = pictureBounds(view)
   return frame ? slateSvgInTime(view, { frame }, { deadline: Date.now() + 20_000, maxBytes: 4 * 1024 * 1024 }) : null
 }
+
+// The photos and files the slate names, by address: an administrator opens each one on its own.
+const attached = (slate) => [...uploadKeysIn(slate)].map((key) => `${storedFileBase()}/${key}`)
 
 // What its owner published in the library from the slate: hidden with it, and only that comes back with it.
 const library = {
@@ -250,7 +255,7 @@ export const slateReports = createSlateReports({
   openSlate: (principal, input) => opens(slateOpenStores, principal, input), openChecked,
   findSlate: (slateId) => Slates.rawCollection().findOne({ _id: slateId }),
   isAdministrator: isLibraryReviewer, accountsOf, sameTeam, classOf, teaches: (userId, classId) => staffReach.teaches(userId, classId),
-  takeReport: (who) => publicCourseCaps.takeReport(who), hashes, confirmHarmful, library, settleFiles, suspend, reinstate, picture, words,
+  takeReport: (who) => publicCourseCaps.takeReport(who), hashes, confirmHarmful, library, settleFiles, suspend, reinstate, picture, attached, words,
   async trashSlate(slate, by) {
     const row = await trash.put(slate, { by })
     if (row) await audit.record({ action: 'slate.deleted', target: { type: 'slate', id: slate.shareId || slate._id, name: row.name }, slateId: slate.shareId || slate._id, ...(slate.orgId && { orgId: slate.orgId }) })

@@ -26,6 +26,8 @@ import {
 } from '../../imports/api/common/slate-reports/model.mjs'
 
 const HOUR = 3600_000
+/** How many of a slate's photos and files an administrator is given to open. */
+const FILES_SHOWN = 100
 const DAY = 24 * HOUR
 const problem = (status, code, message, details) => Object.assign(new Error(message), { status, code, ...(details && { details }) })
 const NOT_HERE = 'That slate is not open to you, or it no longer exists.'
@@ -59,7 +61,8 @@ const openToAll = (slate) => Boolean(slate?.options?.isPublic || slate?.options?
  *     more; both throw when nobody was told. tellOwner({ userId, name, kind, reason, message }),
  *   tellTeachers({ teacherIds, name, className, hidden })
  *   canReply(userId) → whether our email reaches this owner and their answer reaches us
- *   picture(slate) → an SVG text or null; words(slate) → every word on it, also what is not seen
+ *   picture(slate) → an SVG text or null, without its photos; attached(slate) → the addresses of the photos and files on it;
+ *   words(slate) → every word on it, also what is not seen
  */
 export function createSlateReports(deps) {
   const {
@@ -67,7 +70,7 @@ export function createSlateReports(deps) {
     openSlate, openChecked = async () => null, findSlate, isAdministrator = async () => false, accountsOf, sameTeam = async () => false,
     classOf = async () => null, teaches = async () => false, takeReport = async () => {}, hashes = async () => ({ addressHash: null, networkHash: null }),
     confirmHarmful = async () => false, library = { hide: async () => {}, show: async () => {} }, settleFiles = async () => null, trashSlate, suspend = async () => false, reinstate = async () => false,
-    tellAdministrators = async () => {}, tellJoined = async () => {}, tellOwner = async () => {}, tellTeachers = async () => {}, canReply = async () => false, picture = async () => null, words = async () => '',
+    tellAdministrators = async () => {}, tellJoined = async () => {}, tellOwner = async () => {}, tellTeachers = async () => {}, canReply = async () => false, picture = async () => null, attached = () => [], words = async () => '',
     log = console,
   } = deps
   const at = () => new Date(now())
@@ -345,16 +348,16 @@ export function createSlateReports(deps) {
     return { on: on(), waiting: await cases.countDocuments({ status: 'open' }), any: Boolean(await cases.findOne({}, { projection: { _id: 1 } })) }
   }
 
-  /** What an administrator reads to decide: the slate drawn, and every word on it, also what the drawing does not show. */
+  /** What an administrator reads to decide: the slate drawn, its photos and files to open, and every word on it, also what the drawing does not show. */
   async function open(principal, { slateId } = {}) {
     await requireAdministrator(principal)
     const one = isId(slateId) ? await cases.findOne({ _id: slateId }) : null
     if (!one) throw problem(404, 'not_found', 'Nobody reported a slate with that id.')
     const slate = (await findSlate(slateId)) || (await trash.kept(slateId))
-    if (!slate) return { slateId, gone: true, svg: null, words: '' }
+    if (!slate) return { slateId, gone: true, svg: null, files: [], words: '' }
     let svg = null
     try { svg = await picture(slate) } catch (error) { log.error?.('[slate-reports] picture', error?.message) }
-    return { slateId, gone: false, svg, words: String(await words(slate) || '').slice(0, 20_000) }
+    return { slateId, gone: false, svg, files: (await attached(slate)).slice(0, FILES_SHOWN), words: String(await words(slate) || '').slice(0, 20_000) }
   }
 
   /**

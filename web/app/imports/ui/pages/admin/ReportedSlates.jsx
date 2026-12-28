@@ -12,6 +12,7 @@ import DialogActions from '@mui/material/DialogActions'
 import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
 import FormControlLabel from '@mui/material/FormControlLabel'
+import Link from '@mui/material/Link'
 import MenuItem from '@mui/material/MenuItem'
 import Skeleton from '@mui/material/Skeleton'
 import TextField from '@mui/material/TextField'
@@ -41,10 +42,17 @@ function LookDialog({ one, api, onClose }) {
         {problem && <Alert severity="error">{problem}</Alert>}
         {!seen && !problem && <Skeleton variant="rounded" height={260} />}
         {seen?.gone && <Typography>This slate was deleted for good.</Typography>}
-        {/* a picture, never markup of this page: nothing in the slate runs or loads here */}
+        {/* a picture, never markup of this page: nothing in the slate runs or loads here, so its photos are opened one by one */}
         {seen?.svg && <Box component="img" alt={`The slate ${one.name}`} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(seen.svg)}`}
           sx={{ width: '100%', maxHeight: 460, objectFit: 'contain', border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: '#fff' }} />}
         {seen && !seen.gone && !seen.svg && <Typography color="text.secondary">There is nothing to draw on this slate.</Typography>}
+        {seen?.files?.length > 0 && <Box data-reported-files="">
+          <Typography variant="subtitle2" component="h3" sx={{ mb: 0.5 }}>Photos and files on it</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>The picture above leaves them out. Each opens in a new tab.</Typography>
+          <Box component="ul" sx={{ m: 0, p: 0, listStyle: 'none', display: 'flex', flexWrap: 'wrap', columnGap: 2, rowGap: 0.5 }}>
+            {seen.files.map((address, i) => <li key={address}><Link href={address} target="_blank" rel="noopener noreferrer">{`File ${i + 1}`}</Link></li>)}
+          </Box>
+        </Box>}
         {seen?.words && <Box>
           <Typography variant="subtitle2" component="h3" sx={{ mb: 0.5 }}>Every word on it, also what the picture does not show</Typography>
           <Box component="pre" tabIndex={0} aria-label="Every word on the slate" sx={{ m: 0, p: 1.5, maxHeight: 220, overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', font: 'inherit', fontSize: 14, border: 1, borderColor: 'divider', borderRadius: 1 }}>{seen.words}</Box>

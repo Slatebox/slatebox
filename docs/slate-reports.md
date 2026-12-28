@@ -39,8 +39,9 @@ or a page that shows the picture from there, still gets it. They close when an a
 
 ## For administrators
 
-**Admin**, **Library review**, **Reported slates**. Look at it draws the slate and lists every word on it, also what the
-picture does not show, such as instructions hidden for agents. What an agent suggested and nobody kept yet comes first, under
+**Admin**, **Library review**, **Reported slates**. Look at it draws the slate, gives its photos and files to open
+one by one (the drawing leaves them out), and lists every word on it, also what the picture does not show, such as
+instructions hidden for agents. What an agent suggested and nobody kept yet comes first, under
 its own heading. Then:
 
 | Choice | What it does |

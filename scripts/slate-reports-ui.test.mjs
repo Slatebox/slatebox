@@ -179,7 +179,7 @@ test('the administrators’ tab: what is closed, who reported by kind, the pictu
   let cases = [caseRow]
   const api = {
     list: async ({ tab }) => ({ on: true, cases: tab === 'waiting' ? cases : [] }),
-    open: async () => ({ slateId: 's1', gone: false, svg: '<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>', words: 'Hello\nhidden words' }),
+    open: async () => ({ slateId: 's1', gone: false, svg: '<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>', files: ['https://files.example/a.png', 'https://files.example/b.pdf'], words: 'Hello\nhidden words' }),
     decide: async (input) => { decided.push(input); cases = []; return { action: input.action, suspended: input.action === 'suspend' } },
   }
   await render(h(ReportedSlates, { api }))
@@ -189,6 +189,8 @@ test('the administrators’ tab: what is closed, who reported by kind, the pictu
   assert.match(document.querySelector('[role="dialog"] img').getAttribute('src'), /^data:image\/svg\+xml/)
   assert.equal(document.querySelectorAll('[role="dialog"] script').length, 0)
   assert.match(document.querySelector('[role="dialog"] pre').textContent, /hidden words/)
+  assert.deepEqual([...document.querySelectorAll('[data-reported-files] a')].map((a) => [a.textContent, a.getAttribute('href'), a.rel]),
+    [['File 1', 'https://files.example/a.png', 'noopener noreferrer'], ['File 2', 'https://files.example/b.pdf', 'noopener noreferrer']])
   await clear()
   await render(h(ReportedSlates, { api }))
   assert.equal(Boolean(button('Restore')), true)
