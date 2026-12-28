@@ -17,12 +17,24 @@ import { wordFaults } from './make-pages.mjs'
 await loadContent()
 await pageWords()
 
+const worded = (page) => page.parts.filter((o) => String(o.text ?? '').trim())
+/** The only sizes that are not made, by design, page and size: a line would have no room in letters large enough to print, or the picture would be a strip. */
+const NOT_MADE = new Set(['a-lot Wide sticker', 'a-lot Wide bookmark', 'long-lunch Wide bookmark', 'empty-seat Letter bookmark', 'empty-seat A4 bookmark', 'house-number Front banner', 'house-number Front ticket', 'house-number Front bookmark', 'house-number Front, Europe banner', 'house-number Front, Europe ticket', 'house-number Front, Europe bookmark', 'house-number Front door-hanger', 'house-number Front, Europe door-hanger'])
+const refused = new Set()
 let pages = 0
 for (const kind of KINDS) for (const name of starterNames(kind)) test(`${name} as ${kind}: clean in all ${SIZES.length} sizes`, async () => {
   const bad = []
   for await (const { text, size, was, now, faults } of allPairs({ kinds: [kind], only: [name], everyPage: true })) {
     pages += 1
-    assert.ok(now, `${was.name} “${text}” ${size.id}: ${faults}`)
+    // (a size is made with every line somebody wrote, or it is not made and says why)
+    if (!now) {
+      const key = `${name} ${was.name} ${size.id}`
+      refused.add(key)
+      if (!NOT_MADE.has(key) || !/there is no room for “.+” in letters large enough to print|cuts this picture to a strip/.test(faults[0])) bad.push(`${key} “${text.slice(0, 20)}”: ${faults}`)
+      continue
+    }
+    const gone = worded(was).filter((o) => !now.parts.some((one) => one.partName === o.partName && String(one.text ?? '').replace(/\s+/g, ' ').trim() === String(o.text).replace(/\s+/g, ' ').trim()))
+    if (gone.length) bad.push(`${was.name} “${text.slice(0, 20)}” ${size.id}: without “${gone.map((o) => o.text).join('”, “')}”`)
     if (faults.length) bad.push(`${was.name} “${text.slice(0, 20)}” ${size.id}: ${faults.join('; ')}`)
     // (one ground under it all, and on paper no letters smaller than 6 points)
     if (now.parts.some(({ partName }) => partName === 'Panel')) bad.push(`${was.name} ${size.id}: a box in a second shade`)
@@ -34,6 +46,7 @@ test('all of them were looked at', () => {
   assert.ok(SIZES.length >= 25 && KINDS.length >= 8, `${SIZES.length} sizes, ${KINDS.length} kinds`)
   assert.ok(pages > 9000, String(pages))
   for (const kind of KINDS) assert.ok(SAID[kind]?.length > 1, kind)
+  assert.deepEqual([...NOT_MADE].filter((key) => !refused.has(key)), [], 'made now: take it off the list')
 })
 
 const svg = (marks, view = '0 0 100 100') => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${view}">${marks}</svg>`
@@ -126,26 +139,26 @@ test('a picture that ran off the right of its page stands at the right of a wide
     assert.ok(!now.parts.some((o) => /id="soft-/.test(o.svgContent ?? '')), name)
   }
 })
-test('on a small card a short day stays on its line, and what has no room is left out and said', async () => {
-  const made = await designOn('flyer', 'gym-planets', ''), was = made.pages[0]
-  const on = (id, name) => {
-    const out = act('sizes', { sizes: [{ name, page: pageChange(sizeOf(id)) }] }, { slate: { nodes: made.nodes }, target: { page: was.id }, newId: (() => { let n = 0; return () => `${id}-${n += 1}` })() })
-    const now = readPages(applyPlanToJSON({ options: {}, nodes: structuredClone(made.nodes) }, { message: name, operations: out.ops }).slate.nodes).find((page) => page.id === out.pages[0])
-    return { say: out.say, now, gone: was.parts.filter((o) => String(o.text ?? '').trim() && !now.parts.some((one) => one.text === o.text)).map(({ text }) => text) }
-  }
-  // a business card holds every line, and the day is on one
-  const card = on('business-card-us', 'Business card'), day = partOf(card.now, 'Day')
-  assert.deepEqual(card.gone, [], card.say)
-  assert.doesNotMatch(card.say, /left out/)
+test('on a small card a short day stays on its line, every line is on it, and a size without room for one is not made and says which', async () => {
+  const on = (made, ids) => act('sizes', { sizes: ids.map((id) => ({ name: sizeOf(id).name, page: pageChange(sizeOf(id)) })) }, { slate: { nodes: made.nodes }, target: { page: made.pages[0].id }, newId: (() => { let n = 0; return () => `new-${n += 1}` })() })
+  const pagesOn = (made, out) => readPages(applyPlanToJSON({ options: {}, nodes: structuredClone(made.nodes) }, { message: 'Sizes', operations: out.ops }).slate.nodes)
+  const texts = (page) => worded(page).map(({ text }) => String(text).replace(/\s+/g, ' ')).sort()
+  // a business card, a sticker and a bookmark hold every line, the name of the school too, and the day is on one
+  const made = await designOn('flyer', 'gym-planets', ''), out = on(made, ['business-card-us', 'sticker', 'bookmark']), now = pagesOn(made, out)
+  assert.deepEqual([out.pages.length, out.small], [3, undefined], out.say)
+  for (const id of out.pages) assert.deepEqual(texts(now.find((page) => page.id === id)), texts(made.pages[0]))
+  const day = partOf(now.find(({ id }) => id === out.pages[0]), 'Day')
   assert.ok(inkOf(day).height < day.fontSize * 1.3, 'the day on one line')
-  // a sticker doesn't: the reply names what is gone, and what people need stays
-  const sticker = on('sticker', 'Sticker')
-  assert.ok(sticker.gone.length > 0 && sticker.gone.every((text) => sticker.say.includes(text.slice(0, 40))), `${sticker.say} / ${sticker.gone}`)
-  assert.match(sticker.say, /Too small to print with everything on it, so I left out “.+” on the sticker/)
-  for (const name of ['What', 'Day', 'Time', 'Place']) assert.ok(partOf(sticker.now, name), `${name} is on it`)
-  // the page it was made from keeps every line, and a story, which is no paper, leaves nothing out
-  assert.deepEqual(readPages(made.nodes)[0].parts.length, was.parts.length)
-  assert.equal(resized(made, was, sizeOf('story')).page.parts.length, was.parts.length)
+  // one that can't: the others are made, and the reply names each line it has no room for. The page it was asked from is as it was
+  const seat = await designOn('flyer', 'empty-seat', ''), both = on(seat, ['ticket', 'bookmark']), after = pagesOn(seat, both)
+  assert.deepEqual([both.pages.length, both.small, after.length], [1, ['bookmark'], seat.pages.length + 1])
+  assert.match(both.say, /^A ticket .*beside yours\. A bookmark is too small for every line of this page: there is no room for “.+” in letters large enough to print\. So I didn’t make that one\. The first page stays as it is\.$/)
+  assert.deepEqual(texts(after.find(({ id }) => id === seat.pages[0].id)), texts(seat.pages[0]))
+  // alone, it changes nothing at all; and the page itself is not made that size either
+  const alone = on(seat, ['bookmark']), itself = act('size', { page: pageChange(sizeOf('bookmark')) }, { slate: { nodes: seat.nodes }, target: { page: seat.pages[0].id } })
+  assert.deepEqual([alone.ops, alone.pages, itself.ops], [undefined, undefined, undefined])
+  assert.match(alone.say, /So I made no other page\.$/)
+  assert.match(itself.say, /there is no room for “.+So the page is as it was\.$/)
 })
 test('on a business card the words are one list with one left edge: the day, its hours and the place follow each other', async () => {
   const zipper = resized(...await (async () => { const made = await designOn('flyer', 'unzipped', ''); return [made, made.pages[0], sizeOf('business-card-us')] })()).page
@@ -174,7 +187,6 @@ test('over a band that runs from side to side a headline joins whole lines in a 
 test('words on a plate stay well inside its rim in every size, and on a small card made from a story the plate is as high as the card', async () => {
   // how far out the corner of a line reaches, 1 being the rim
   const reach = (page, o) => { const plate = boxOf(page.parts.find(({ partName }) => partName === 'Plate')), ink = inkOf(o); return Math.max(...[ink.x, ink.x + ink.width].flatMap((x) => [ink.y, ink.y + ink.height].map((y) => Math.hypot((x - plate.x - plate.width / 2) / (plate.width / 2), (y - plate.y - plate.height / 2) / (plate.height / 2))))) }
-  const worded = (page) => page.parts.filter((o) => String(o.text ?? '').trim())
   for (const [kind, text] of [['story', ''], ['story', 'The new menu starts Monday'], ['post', '']]) {
     const one = await designOn(kind, 'long-lunch', text)
     for (const size of SIZES) {
@@ -189,16 +201,15 @@ test('words on a plate stay well inside its rim in every size, and on a small ca
   }
 })
 
-test('a wide size made from a square or tall page is filled: no group in the middle of nothing, and no line lost that another start of the design keeps', async () => {
-  const lines = (page) => page.parts.filter((o) => String(o.text ?? '').trim())
+test('a wide size made from a square or tall page is filled: no group in the middle of nothing, and no line lost', async () => {
   const inkFor = (o) => { const b = boxOf(o); if (kindOf(o) === 'words') return inkOf(o); const grid = kindOf(o) === 'drawing' && gridOf({ svg: o.svgContent, fit: o.artwork?.fit, align: o.artwork?.align }, b); return grid ? { x: b.x + grid.ink.x * b.width, y: b.y + grid.ink.y * b.height, width: grid.ink.width * b.width, height: grid.ink.height * b.height } : b }
-  const found = [], kept = new Map()
+  const found = []
   for (const [kind, name] of [['story', 'quiet-frame'], ['card', 'quiet-frame'], ['flyer', 'quiet-frame'], ['post', 'long-lunch'], ['story', 'long-lunch'], ['post', 'first-bowls'], ['story', 'first-bowls'], ['menu', 'big-words'], ['menu', 'paper-shapes'], ['invitation', 'evening']]) for (const text of SAID[kind].slice(0, 2)) {
     const one = await designOn(kind, name, text), was = one.pages[0]
     for (const size of SIZES) {
       const { page } = resized(one, was, size)
       if (!page || page.box.width < page.box.height * 1.2) continue
-      for (const o of lines(was)) { const key = `${name} ${size.id} ${o.text}`; kept.set(key, [...(kept.get(key) ?? []), lines(page).some(({ partName }) => partName === o.partName)]) }
+      for (const o of worded(was)) if (!worded(page).some(({ partName }) => partName === o.partName)) found.push(`${kind} ${name} on ${size.id}: without “${o.text}”`)
       const inks = page.parts.map((o) => [o, inkFor(o)]).filter(([, ink]) => ink.width < page.box.width * 0.93), bands = page.parts.filter((o) => kindOf(o) !== 'words' && inkFor(o).width >= page.box.width * 0.93 && inkFor(o).height < page.box.height * 0.6)
       const left = Math.min(...inks.map(([, ink]) => ink.x)) - page.box.x, right = page.box.x + page.box.width - Math.max(...inks.map(([, ink]) => ink.x + ink.width)), high = Math.max(...inks.map(([, ink]) => ink.y + ink.height)) - Math.min(...inks.map(([, ink]) => ink.y))
       // (over an awning, or under a band of shapes, the height is what that leaves)
@@ -206,7 +217,16 @@ test('a wide size made from a square or tall page is filled: no group in the mid
       if (Math.min(left, right) > page.box.width / 3 && high < room * 0.6) found.push(`${kind} ${name} on ${size.id}: ${(high / room).toFixed(2)} of the height, a third empty on both sides`)
     }
   }
-  for (const [key, all] of kept) if (all.includes(true) && all.includes(false)) found.push(`${key} is left out from one start and kept from another`)
+  assert.deepEqual(found, [])
+})
+test('a bookmark is filled from its head to its foot, and picture and words are never a small block in the middle of it', async () => {
+  const found = []
+  for (const [kind, name] of [['invitation', 'reef-knot'], ['invitation', 'toasted'], ['invitation', 'one-more-peg'], ['flyer', 'gym-planets'], ['poster', 'gym-planets'], ['post', 'pistachio-bar'], ['story', 'pistachio-bar']]) for (const text of SAID[kind].slice(0, 2)) {
+    const one = await designOn(kind, name, text), { page } = resized(one, one.pages[0], sizeOf('bookmark')), words = worded(page).map((o) => inkOf(o))
+    const wide = Math.max(...words.map((ink) => ink.x + ink.width)) - Math.min(...words.map((ink) => ink.x)), head = Math.max(...worded(page).map((o) => Number(o.fontSize)))
+    if (wide < page.box.width * 0.6) found.push(`${kind} ${name} “${text.slice(0, 12)}”: its words take ${(wide / page.box.width).toFixed(2)} of the width`)
+    if (worded(page).filter((o) => Number(o.fontSize) === head).length === worded(page).length) found.push(`${kind} ${name}: no line stands out`)
+  }
   assert.deepEqual(found, [])
 })
 test('short lines of a headline join evenly, and stand clear of the line of a frame', async () => {

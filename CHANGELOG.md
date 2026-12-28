@@ -31,7 +31,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   ground, without a box in a second shade beside the words. A picture keeps the side it ran off, a headline inside a drawing stays inside
   it, and one over an awning uses the whole width. Words on a plate stay
   well inside its rim, with the plate as high as the card, and words
-  alone fill the height, short headline lines joined. On paper no letters are smaller than 6 points: when a small card has no room for a line, it is left out and the reply names it.
+  alone fill the height, short headline lines joined. On paper no letters are smaller than 6 points,
+  and every line you wrote stays on the page: a size too small for all of them is not made, and the reply names the line that has no room.
 
 ### Changed
 

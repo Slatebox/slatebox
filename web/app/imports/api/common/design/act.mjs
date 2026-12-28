@@ -99,7 +99,7 @@ const leastOn = ({ width, height, page }) => (page.unit === 'px' ? Math.sqrt(wid
 /** The least size of letters in print: 6 points. */
 const PRINT = 8
 const WHEN = /\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\d\s?[ap]\.?m\b|\d:\d\d|o['’]clock/i
-/** The words a small page can do without, the least important first: never the headline, nor when and where it is. */
+/** Which words of a page would have to go for a small one, the least important first: never the headline, nor when and where it is. None of them goes: a size without room for them is not made, and the answer names them. */
 function spare(page) {
   const words = page.parts.filter((o) => wordsOf(o)), most = Math.max(...words.map((o) => Number(o.fontSize) || 0))
   const needed = (o) => Number(o.fontSize) >= most * 0.9 || /^(?:day|date|time|place|where|when|opens|name|title|what|back)\b/i.test(o.partName ?? '') || (WHEN.test(wordsOf(o)) && !/\b(?:reply|rsvp|ask|tell|say yes|by)\b/i.test(wordsOf(o)))
@@ -123,7 +123,7 @@ function resizeOps(page, size, at, newId, ids = (id) => id, group = page.options
   const anew = laid.panel || !old.length || !laid.faults
   if (anew) page = { ...page, box: from, parts: rest } // eslint-disable-line no-param-reassign
   else laid = refit({ ...page.box }, size, of(page.parts), { ...by, split: false })
-  // on paper no letters are smaller than print can show: what is least important is left out before that
+  // on paper no letters are smaller than print can show. What has no room there is looked for only to be named: nothing somebody wrote is left out
   let left = []
   if (size.page.unit !== 'px' && (laid.wrong || laid.strays) && !(old.length && !anew)) {
     const could = spare(page), worse = (one) => one.wrong * 2 + (one.strays ? 1 : 0)
@@ -155,7 +155,7 @@ function resizeOps(page, size, at, newId, ids = (id) => id, group = page.options
   const notes = new Map(page.parts.map((o) => [o.id, o])), inks = moved ? readableStill(page, boxes) : new Map()
   const sized = size.page
   return {
-    scale, moved, left: left.map((o) => wordsOf(o).replace(/\s+/g, ' ')),
+    scale, moved, left: left.map((o) => wordsOf(o).replace(/\s+/g, ' ')), huddled: Boolean(laid.huddled),
     ops: [
       update([ids(page.id)], { x: at.x, y: at.y, page: { ...sized, bleed: sized.unit === 'px' ? null : sized.unit === 'mm' ? 3 : 0.125, margin: null, safe: sized.unit === 'px' && sized.h / sized.w > 1.7 ? 'story' : null } }),
       ...boxes.map((box) => {
@@ -559,6 +559,9 @@ function dishOn(text, mates, newId) {
   return { ops, notes: notes.slice(0, 1), say: `Added ${quoted(capital(name))} at ${price}.${others.length ? ` The ${others.length > 2 ? 'other pages have' : `${others.join(' and the ')} ${others.length > 1 ? 'have' : 'has'}`} it too.` : ''}` }
 }
 
+/** Why a page is not made in a size, or null: a line of it would not be large enough to print, or it is a slice of its picture with small words in the middle. */
+const noRoomIn = ({ left, huddled }) => (left.length ? `is too small for every line of this page: there is no room for ${listed(left.map(quoted), 'and')} in letters large enough to print.` : huddled ? 'cuts this picture to a strip, with small words in the middle.' : null)
+
 const ACTS = {
   start: ({ input }) => ({ run: { kind: 'start', ...input } }),
   pick: ({ input }) => ({ run: { kind: 'pick', ...input } }),
@@ -580,9 +583,11 @@ const ACTS = {
     const hits = optionsOf(nodes).some((o) => !mine.includes(o.id) && !o.isComment && meets(boxOf(o), { ...page.box, width: size.width, height: size.height }))
     const at = hits ? besidePage(nodes, page, size, mine) : { x: page.box.x, y: page.box.y }
     const laid = resizeOps(page, size, at, newId)
+    const no = noRoomIn(laid)
+    if (no) return { small: true, say: `${sizeWords(size.page)} ${no} So the page is as it was.` }
     if (input.name) laid.ops[0].changes.page = { ...laid.ops[0].changes.page, name: input.name }
     return { ops: [...stampPage(page), ...laid.ops, ...(input.name ? sizesRenamed(pages, page, input.name) : [])], pages: [page.id],
-      say: `${input.name ? `A ${input.name.toLowerCase()}, ` : ''}${sizeWords(size.page)}${input.name ? '' : ' now'}.${laid.moved ? ' The shape changed, so I laid the words out again.' : ''}${hits ? ' It stands beside your notes, where it has room.' : ''}${laid.left.length ? ` I left out ${listed(laid.left.map(quoted), 'and')}: there is no room for ${laid.left.length > 1 ? 'them' : 'it'} in letters large enough to print. Undo brings ${laid.left.length > 1 ? 'them' : 'it'} back.` : ''}`, ...(laid.moved && { lands: 'keep' }) }
+      say: `${input.name ? `A ${input.name.toLowerCase()}, ` : ''}${sizeWords(size.page)}${input.name ? '' : ' now'}.${laid.moved ? ' The shape changed, so I laid the words out again.' : ''}${hits ? ' It stands beside your notes, where it has room.' : ''}`, ...(laid.moved && { lands: 'keep' }) }
   },
   sizes({ input, page, pages, nodes, newId }) {
     if (input.unknown) return { ask: `How big is ${/^[aeiou]/i.test(input.unknown) ? 'an' : 'a'} ${input.unknown}? Say its size, like 5 x 7 in, and I make it with the rest.`, open: input }
@@ -596,16 +601,19 @@ const ACTS = {
     if (!wanted.length) return stale.ops.length ? { ops: stale.ops, say: `${already}${now}.` } : { say: `${already}. Say “copy the ${spoken(mateOf(had[0]).name)}” for another one.` }
     const ops = [...stampPage(page), ...stale.ops], made = [], all = linesOn(nodes, pages), piece = pieceOf(all, all.find(({ id }) => id === page.id) ?? page)
     const set = page.set ?? page.id
-    if (!page.set) ops.push(update([page.id], { page: { set: {} } }))
     let after = { ...page, box: { ...page.box } }
-    const taken = [...nodes], less = []
-    for (const [i, one] of wanted.entries()) {
+    const taken = [...nodes], less = [], fit = []
+    for (const one of wanted) {
+      const i = fit.length
       const size = inBox(one.page ?? asPage(one)), at = besidePage(taken, after, size)
       const ids = new Map([page.id, ...page.parts.map((o) => o.id)].map((id) => [id, newId()])), group = page.options.groupId ? newId() : undefined
       // (the order the notes are stacked in is the order their copies are named in)
       const stacked = optionsOf(nodes).filter((o) => ids.has(o.id)).map((o) => o.id)
+      const laid = resizeOps(page, size, at, newId, (id) => ids.get(id), group), no = noRoomIn(laid)
+      if (no) { less.push([one, no]); continue }
+      if (!page.set && !fit.length) ops.push(update([page.id], { page: { set: {} } }))
+      fit.push(one)
       ops.push({ kind: 'duplicate_nodes', target: { ids: stacked }, offset: { x: at.x - page.box.x, y: at.y - page.box.y }, ids: stacked.map((id) => ids.get(id)) }, ...ownGroup(page, ids, () => group))
-      const laid = resizeOps(page, size, at, newId, (id) => ids.get(id), group)
       laid.ops[0].changes.page = { ...laid.ops[0].changes.page, name: one.name, set, index: Math.max(...setOf(pages, page).map((one) => one.index)) + i + 1 }
       // (whoever opens its link is not shown the same piece in every size: piece.mjs)
       const box = { ...at, width: size.width, height: size.height }
@@ -614,10 +622,10 @@ const ACTS = {
       after = { ...after, box: { ...after.box, ...at, width: size.width, height: size.height } }
       taken.push({ options: { id: ids.get(page.id), xPos: at.x, yPos: at.y, width: size.width, height: size.height } })
       made.push(ids.get(page.id))
-      if (laid.left.length) less.push([one.name.toLowerCase(), laid.left])
     }
-    const title = titleOn(page)
-    return { ops, pages: made, lands: 'keep', long: true, say: `${Cap(listed(wanted.map(a), 'and'))}${title ? ` of ${title}` : ''}, beside yours. ${less.length ? `Too small to print with everything on ${less.length > 1 ? 'them' : 'it'}, so I left out ${listed(less.map(([name, words]) => `${listed(words.map(quoted), 'and')} on the ${name}`), 'and')}. ` : ''}${already ? `${already}${now || `, so I left ${had.length > 1 ? 'those' : 'that'}`}. ` : ''}The first page stays as it is.` }
+    const title = titleOn(page), not = less.map(([one, why]) => `${Cap(a(one))} ${why}`).join(' '), names = less.map(([one]) => one.name.toLowerCase())
+    if (!made.length) return { small: names, say: `${not} So I made ${less.length > 1 ? 'none' : 'no other page'}.${already ? ` ${already}${now}.` : ''}`, ...(stale.ops.length && { ops: stale.ops }) }
+    return { ops, pages: made, lands: 'keep', long: true, ...(less.length && { small: names }), say: `${Cap(listed(fit.map(a), 'and'))}${title ? ` of ${title}` : ''}, beside yours. ${less.length ? `${not} So I didn’t make ${less.length > 1 ? 'those' : 'that one'}. ` : ''}${already ? `${already}${now || `, so I left ${had.length > 1 ? 'those' : 'that'}`}. ` : ''}The first page stays as it is.` }
   },
   addPage({ input, page, pages, nodes, newId }) {
     if (input.about) return { agent: { does: 'addPage', about: input.about, back: input.back ?? false } }

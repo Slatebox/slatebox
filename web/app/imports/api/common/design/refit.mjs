@@ -28,7 +28,7 @@ const SIDE = { x: { at: 'x', long: 'width', near: 'left', far: 'right' }, y: { a
  *   set(scale, width, least): the same words, larger or smaller, in lines no wider than width → { scale, width, height, at(x, y) → box }
  *   art: a drawing; those that touch are one picture. runsOff: a drawing with something drawn at its right edge, or { left, right, top, bottom }
  *   grid: what a drawing paints, { n, at: [row by row: a color, '?' or null] }. elastic: a drawing that may be stretched (a frame)
- * → { boxes: [{ id, x, y, width, height, scale, crop, stretched, ink }], scale, moved, panel } panel: the part of the page a picture stands on when it ends in a
+ * → { boxes: [{ id, x, y, width, height, scale, crop, stretched, ink }], scale, moved, huddled, panel } huddled: no way fills this shape. panel: the part of the page a picture stands on when it ends in a
  * straight line inside the page, { x, y, width, height }: with a shade of its own there, the line is the panel's edge. crop: the part of a drawing that
  * shows, [x, y, width, height] of 1, when the rest would hang off the page; moved: the shape changed, so words stand somewhere else.
  */
@@ -36,7 +36,7 @@ export function refit(page, to, parts, { split = true, paper = null, least = nul
   const model = modelOf(page, parts), by = Math.min(to.width / page.width, to.height / page.height), moved = !sameShape(page, to)
   if (!parts.length) return { boxes: [], scale: by, moved, faults: 0, wrong: 0, over: [] }
   const judge = judgeOf(model, to, paper), floor = least ?? 0, turn = to.width / to.height / (page.width / page.height)
-  const done = (laid) => ({ boxes: laid.boxes.map((box, i) => finished(page, to, box, box.flush ? { ...model.parts[i], words: 'left' } : model.parts[i])), scale: laid.scale, moved, faults: best.faults, wrong: best.wrong, over: best.over, ...(held && !inside && { strays: true }), ...(laid.panel && { panel: { x: tidy(page.x + laid.panel.x), y: tidy(page.y + laid.panel.y), width: tidy(laid.panel.width), height: tidy(laid.panel.height) } }) })
+  const done = (laid) => ({ boxes: laid.boxes.map((box, i) => finished(page, to, box, box.flush ? { ...model.parts[i], words: 'left' } : model.parts[i])), scale: laid.scale, moved, faults: best.faults, wrong: best.wrong, over: best.over, ...(held && !inside && { strays: true }), ...(huddled(model, to, laid) && { huddled: true }), ...(laid.panel && { panel: { x: tidy(page.x + laid.panel.x), y: tidy(page.y + laid.panel.y), width: tidy(laid.panel.width), height: tidy(laid.panel.height) } }) })
   // (a slant of color under it all: words stand in what is left over it)
   const slant = model.parts.some(({ art, elastic }) => art && elastic)
   let best = null, held = false, inside = false
@@ -44,6 +44,11 @@ export function refit(page, to, parts, { split = true, paper = null, least = nul
   const ways = split ? [turn >= 1.25 && to.width >= to.height * 0.95 && beside, turn <= 0.9 && (page.width >= page.height * 1.05 || parts.some(({ cutAt }) => cutAt?.right)) && stacked] : []
   // a drawing with the headline inside it, a zipper open around its words, holds them in a wide shape too; hills run on from side to side
   held = Boolean(ways[0] && carries(model))
+  // (a headline built of several words, each larger than the last, stays the one piece it is)
+  if ((moved || model.words.some(({ print }) => print)) && take(asBlock(model, to))) return done(best.laid)
+  // (on a strip the name stands beside its list, not over it)
+  if (to.width >= to.height * 2.2 && plainWords(model)) for (const sink of model.pictures.some(({ longX }) => longX) ? [0.62, 0.5, ...model.sinks] : [0]) for (const share of [1, 0.8, 0.6]) for (const small of [1, 0.85, 0.7]) if (take(apart(model, to, asRows(model, to, { by: by * share, sink, follow: true }), floor * small))) return done(best.laid)
+  best = null
   // (words with no picture beside them fill the height of a wide page, as far as their margins let them: larger, and in fewer, longer lines)
   if (ways[0] && !held && plainWords(model)) {
     const head = model.words.filter(({ size }) => size === model.largest), longer = [null, ...(head.length === 1 && !model.cover.length ? (head[0].folds?.() ?? []).filter(({ text }) => even(text)) : [])], most = model.cover.length ? Math.max(to.width / page.width, to.height / page.height) / by : 3
@@ -60,6 +65,8 @@ export function refit(page, to, parts, { split = true, paper = null, least = nul
   // (words on a plate: the plate is as high as the new page, and what lay over and under it lies at its sides)
   if (ways[0]) for (const high of [0.92, 0.86, 0.8]) if (take(tableOf(model, to, high))) return done(best.laid)
   if (held) for (const small of [1, 0.85, 0.7]) for (const from of [0, 0.12, 0.25, 0.4]) for (const single of model.words.some(({ print }) => print) ? [false, 'middle'] : [false]) if (take(heldBy(model, to, floor * small, from, single))) { inside = true; return done(best.laid) }
+  // (on a small card its lines stand closer before any of them would have to leave the open room)
+  if (held && model.words.some(({ print }) => print)) for (const from of [0, 0.12, 0.25, 0.4]) if (take(heldBy(model, to, floor * 0.75, from, 'middle', true))) { inside = true; return done(best.laid) }
   // (where every picture runs from side to side a headline of short lines gets longer ones: as large as it can be, with the lines nearest to what they were)
   const tops = ways[0] && !held && !model.cover.length && model.pictures.length > 0 && model.pictures.every(({ longX }) => longX) ? model.words.filter(({ size }) => size === model.largest) : [], folds = tops.length === 1 ? (tops[0].folds?.() ?? []).filter(({ text }) => even(text)) : []
   if (folds.length) for (const share of [2.6, 2.3, 2, 1.8, 1.6, 1.45, 1.3, 1.15, 1]) for (const fold of folds) for (const small of [1, 0.85, 0.7]) for (const sink of [...model.sinks, 0.5, 0.62]) {
@@ -77,6 +84,13 @@ export function refit(page, to, parts, { split = true, paper = null, least = nul
     if (take(asRows(model, to, { by: by * share, floor: floor * small, sink, lean, follow }))) return done(best.laid)
   }
   for (const way of ways) if (way) for (const small of [1, 0.7, 0.4, 0]) for (const last of way === beside ? sidesOf(model) : [false]) for (const single of way === beside && model.words.some(({ print }) => print) ? [false, true] : [false]) take(way(model, to, floor * small, { always: true, last, single }), single ? 0.3 : 0.25)
+  // (every line somebody gave stays on a small card: its picture gets less room, and the lines stand closer)
+  if (best?.wrong !== 0 && model.words.some(({ print }) => print)) {
+    if (!held && carries(model)) for (const from of [0, 0.12, 0.25, 0.4]) if (take(heldBy(model, to, floor * 0.75, from, 'middle', true))) return done(best.laid)
+    const bands = [false, true].flatMap((high) => [0.55, 0.45, 0.36, 0.28].map((share) => () => banded(model, to, floor * 0.75, share, high))), sides = [0.45, 0.38, 0.32, 0.26].flatMap((narrow) => sidesOf(model).map((last) => () => beside(model, to, floor * 0.75, { last, single: true, narrow })))
+    // (a bookmark is filled from its top to its foot: side by side there both would be tiny, in the middle of nothing)
+    for (const way of to.height > to.width * 2.2 ? [...bands, ...sides] : [...sides, ...bands]) if (take(way())) return done(best.laid)
+  }
   // (on a bookmark, too, a zipper holds its words in one list)
   if (!held && model.words.some(({ print }) => print) && carries(model)) for (const from of [0, 0.12, 0.25, 0.4]) take(heldBy(model, to, floor * 0.75, from, 'middle'), 0.1)
   // (a cloth under it all lies under the whole new page, whatever stands on it)
@@ -135,7 +149,7 @@ function carries({ cover, words, largest }) {
 const band = ({ W, H, cover, pictures }) => !cover.length && pictures.length > 0 && pictures.some(({ longX, ends, ink }) => longX && ends.top !== ends.bottom && ink.height < H * 0.42 && ink.width > W * 0.97)
 
 /** Words at a size: as they were set, or a plain box when nobody can say. */
-const setAt = (one, scale, most = Infinity, least = 0) => one.set?.(scale, most, least) ?? { scale, width: one.ink.width * scale, height: one.ink.height * scale, at: (x, y) => ({ x: x - (one.ink.x - one.box.x) * scale, y: y - (one.ink.y - one.box.y) * scale, width: one.box.width * scale, height: one.box.height * scale }) }
+const setAt = (one, scale, most = Infinity, least = 0, loose = false) => one.set?.(scale, most, least, loose) ?? { scale, width: one.ink.width * scale, height: one.ink.height * scale, at: (x, y) => ({ x: x - (one.ink.x - one.box.x) * scale, y: y - (one.ink.y - one.box.y) * scale, width: one.box.width * scale, height: one.box.height * scale }) }
 /** How much larger or smaller these words get: with the page, and small ones never under what can be read while there is room. */
 const sizeFor = (one, by, floor, largest) => (one.size ? Math.max(by, (one.print ?? SMALLEST) / one.size, Math.min(floor / one.size, (largest * by * 0.6) / one.size, 2.6 * by)) : by)
 
@@ -285,8 +299,8 @@ function paintAt({ grid }, box, [x, y]) {
 }
 
 /** Only the words, as large as they fit in a place, in the middle of it. The room a picture had between them is not kept. */
-function column(model, room, floor, { middle = true, most = Infinity, single = false } = {}) {
-  if (single) return listOf(model, room, floor, { middle: single === 'middle' })
+function column(model, room, floor, { middle = true, most = Infinity, single = false, dense = false } = {}) {
+  if (single) return listOf(model, room, floor, { middle: single === 'middle', dense })
   // (lines set in the middle of a picture begin under a headline that begins at the left, now that they stand under it)
   const head = model.words.find(({ size }) => size === model.largest), alone = (word) => head?.words === 'left' && word.words === 'middle' && model.words.every((other) => other === word || other.words === 'middle' || other.ink.y > word.ink.y + word.ink.height || other.ink.y + other.ink.height < word.ink.y)
   const words = model.words.map((word) => (alone(word) ? { ...word, words: 'left', ink: { ...word.ink, x: head.ink.x }, box: { ...word.box, x: word.box.x + head.ink.x - word.ink.x } } : word)).sort((a, b) => a.ink.y - b.ink.y), block = around(words.map(({ ink }) => ink)), rows = []
@@ -312,7 +326,7 @@ function column(model, room, floor, { middle = true, most = Infinity, single = f
  * An upright page turned into a wide one: the picture on one side, the words beside it, as large as they fit. Over each other, as they
  * would be from edge to edge, neither is seen. Null when the page has only words or only a picture, or words that belong on it.
  */
-function beside(model, to, floor, { always = false, last = false, high = 1, single = false } = {}) {
+function beside(model, to, floor, { always = false, last = false, high = 1, single = false, narrow = 0 } = {}) {
   const { W, H, parts, cover, pictures, words, edge } = model
   if (parts.some(({ on, elastic, ground, reach }) => on || (ground && !elastic && !(reach.left && reach.right)))) return null
   // (a slant of color over the whole page is its ground, and is stretched to the new one)
@@ -326,10 +340,10 @@ function beside(model, to, floor, { always = false, last = false, high = 1, sing
   // (a pattern at the top of its page, or all over it, covers its side of the page, too)
   const solid = Object.values(reach).filter(Boolean).length > 2 && art.some((one) => one.grid && one.grid.ends.top && one.grid.ends.bottom && (one.grid.ends.left || one.grid.ends.right) && one.grid.at.filter(Boolean).length > one.grid.at.length * 0.6 && holds(one.ink, scene, 0.95))
   // (a band from side to side with words over and under it stays one)
-  if (!always && reach.left && reach.right && !reach.top && !reach.bottom && scene.height < H * 0.8 && words.some(({ ink }) => ink.y < scene.y + scene.height * 0.2) && words.some(({ ink }) => ink.y > scene.y + scene.height * 0.8)) return null
+  if (!always && !narrow && reach.left && reach.right && !reach.top && !reach.bottom && scene.height < H * 0.8 && words.some(({ ink }) => ink.y < scene.y + scene.height * 0.2) && words.some(({ ink }) => ink.y > scene.y + scene.height * 0.8)) return null
   const cut = Object.fromEntries(['left', 'right', 'top', 'bottom'].map((side) => [side, art.some(({ ends }) => ends[side])]))
   // (what runs from top to bottom does so still, and is not cut at its sides for it)
-  const plain = to.width * (to.width < to.height * 1.25 || single ? 0.45 : 0.5), stands = cut.top && cut.bottom && !cut.left && !cut.right ? (scene.width * to.height) / scene.height : 0, side = stands > plain && stands < to.width * 0.6 ? stands : plain, air = art.some(({ said }) => said) ? Math.min(to.width, to.height) * 0.05 : 0
+  const plain = to.width * (narrow || (to.width < to.height * 1.25 || single ? 0.45 : 0.5)), stands = cut.top && cut.bottom && !cut.left && !cut.right ? (scene.width * to.height) / scene.height : 0, side = !narrow && stands > plain && stands < to.width * 0.6 ? stands : plain, air = art.some(({ said }) => said) ? Math.min(to.width, to.height) * 0.05 : 0
   const fits = Math.min((side - air) / scene.width, (to.height - (cut.top && cut.bottom ? 0 : air)) / scene.height), full = Math.max(side / scene.width, to.height / scene.height), most = solid ? full : Math.min(full, fits * (scene.height > H * 0.9 ? 1.65 : 1))
   const placed = (by) => {
     const wide = scene.width * by, tall = scene.height * by
@@ -345,7 +359,9 @@ function beside(model, to, floor, { always = false, last = false, high = 1, sing
     return solid || art.every(({ ink, said }) => { const now = { x: left + (ink.x - scene.x) * by, y: top + (ink.y - scene.y) * by, width: ink.width * by, height: ink.height * by }; const clear = Math.min(to.width, to.height) * 0.036; return (!said || (now.x >= clear && now.y >= clear && now.y + now.height <= to.height - clear)) && shared(now, room) >= now.width * now.height * (said ? 0.999 : stands ? 0.98 : ink.width * ink.height < scene.width * scene.height * 0.2 ? 0.92 : 0.8) })
   }
   const by = [1, 0.75, 0.5, 0.25].map((share) => fits + (most - fits) * share).find(kept) ?? fits, { half, left, top, wide, tall } = placed(by), room = to.width - half
-  const pad = Math.min(to.width, to.height) * 0.055, set = (gap) => column(model, { x: last ? pad : half + gap, y: pad, width: room - gap - pad, height: (to.height - pad * 2) * high }, floor, { single })
+  // (what runs from the top to the foot is not made shorter to get narrower)
+  if (narrow && cut.top && cut.bottom && tall < to.height - 1) return null
+  const pad = Math.min(to.width, to.height) * 0.055, set = (gap) => column(model, { x: last ? pad : half + gap, y: pad, width: room - gap - pad, height: (to.height - pad * 2) * high }, floor, { single, dense: narrow > 0 })
   let laid = set(pad)
   // (large words want more air between them and the picture)
   const wants = laid && Math.max(...words.map((word) => (word.size ?? 0) * (laid.boxes.get(word.id)?.scale ?? 0))) * 0.36
@@ -363,7 +379,7 @@ function beside(model, to, floor, { always = false, last = false, high = 1, sing
   return { boxes, scale: laid.scale, ...(line && { panel: { x: 0, y: 0, width: half, height: to.height } }) }
 }
 /** The drawing over the whole new page, from some way down it, and all the words in the open room it leaves in its middle. */
-function heldBy(model, to, floor, from, single = false) {
+function heldBy(model, to, floor, from, single = false, dense = false) {
   const { parts, cover, words } = model, now = new Map(), pad = Math.min(to.width, to.height) * 0.055
   if (parts.some((one) => !cover.includes(one) && !words.includes(one))) return null
   for (const one of cover) { const scale = Math.max(to.width / one.ink.width, to.height / one.ink.height); now.set(one, scaled(one, one.ink, (to.width - one.ink.width * scale) / 2, (to.height - one.ink.height * scale) * from, scale)) }
@@ -373,17 +389,31 @@ function heldBy(model, to, floor, from, single = false) {
   let room = null
   for (let a = 0; a < ROWS; a += 1) { let half = Infinity; for (let b = a; b < ROWS; b += 1) { half = Math.min(half, open[b]); const y = Math.max(pad, (to.height * a) / ROWS + pad * 0.6), one = { x: to.width / 2 - half + pad * 0.8, y, width: half * 2 - pad * 1.6, height: Math.min(to.height - pad, (to.height * (b + 1)) / ROWS - pad * 0.6) - y }; if (one.width > 0 && one.height > 0 && (!room || one.width * one.height > room.width * room.height)) room = one } }
   if (!room || room.width * room.height < to.width * to.height * 0.2) return null
-  const laid = column(model, room, floor, { single })
+  const laid = column(model, room, floor, { single, dense })
   return laid && { boxes: parts.map((one) => ({ id: one.id, ...(laid.boxes.get(one.id) ?? now.get(one)) })), scale: laid.scale }
 }
 /** The words as one list, a line under a line, in the largest size there is room for; its small letters no larger than need be. */
-function listOf(model, room, floor, { middle = false } = {}) {
+function listOf(model, room, floor, { middle = false, dense = false } = {}) {
+  const rows = rowsOf(model), head = headOf(model)
+  // (in a drawing's open room the headline keeps a little air: letters may be wider than thought)
+  for (const share of (middle ? SHARES.slice(3) : SHARES).concat([0.46, 0.4, 0.34], dense ? [0.29, 0.25, 0.21] : [])) {
+    const by = (room.width / head) * share, list = setRows(model, rows, room.width, by, floor, dense)
+    if (list.tall > room.height + 1 || list.most > room.width + 1) continue
+    return { boxes: list.at(room.x + (middle ? (room.width - list.most) / 2 : 0), room.y + (room.height - list.tall) / 2, room.x + room.width), scale: by }
+  }
+  return null
+}
+const headOf = (model) => Math.max(...model.words.filter(({ size }) => size === model.largest).map(({ ink }) => ink.width))
+/** Which lines of a page stand in one row of a list, and in what order they are read. */
+function rowsOf(model) {
   const across = (a, b) => a.ink.x < b.ink.x + b.ink.width && b.ink.x < a.ink.x + a.ink.width, bands = []
   for (const word of [...model.words].sort((a, b) => a.ink.y - b.ink.y)) { const last = bands.at(-1); if (last && word.ink.y < last.foot - Math.min(word.ink.height, last.foot - last.head) * 0.2) { last.of.push(word); last.foot = Math.max(last.foot, word.ink.y + word.ink.height) } else bands.push({ of: [word], foot: word.ink.y + word.ink.height, head: word.ink.y }) }
   const columnsOf = (of) => { const columns = []; for (const word of of) { const own = columns.filter((column) => column.some((other) => across(word, other))); if (own.length > 1) return null; if (own.length) own[0].push(word); else columns.push([word]) } return columns.sort((a, b) => a[0].ink.x - b[0].ink.x) }
   // (dishes and what they cost stay on one line; other columns are read one after the other: the day, its hours, then the place)
   const priced = bands.filter(({ of }) => of.length > 1).length > 2, rows = []
-  if (priced) for (const { of } of bands) rows.push(...(of.length === 2 && of[1].ink.width < of[0].ink.width * 0.5 ? [[...of].sort((a, b) => a.ink.x - b.ink.x)] : of.map((word) => [word])))
+  // (a price stands at the right of its line, or is much shorter than its dish: "Lamb" and "22" are nearly as wide)
+  const pair = ([a, b]) => (b.words === 'right' && a.words === 'left' && b.ink.width < b.ink.height * 4.5) || b.ink.width < a.ink.width * 0.5
+  if (priced) for (const { of } of bands) { const [a, b] = [...of].sort((p, q) => p.ink.x - q.ink.x); rows.push(...(of.length === 2 && pair([a, b]) ? [[a, b]] : of.map((word) => [word]))) }
   else {
     const merged = []
     for (const { of } of bands) { const last = merged.at(-1), both = last && last.length > 1 && (columnsOf(last)?.length ?? 0) > 1 && columnsOf([...last, ...of]); if (both && both.length === columnsOf(last).length) last.push(...of); else merged.push([...of]) }
@@ -393,19 +423,54 @@ function listOf(model, room, floor, { middle = false } = {}) {
       for (const word of (next ? [next, ...columns.filter((column) => column !== next)] : columns)?.flat() ?? of) rows.push([word])
     }
   }
-  const head = Math.max(...model.words.filter(({ size }) => size === model.largest).map(({ ink }) => ink.width))
+  return rows
+}
+/** Rows set at a size, in no more than a width: how high and how wide they get, and their boxes at a place. dense: as near to each other as they can be read. */
+function setRows(model, rows, width, by, floor, dense = false) {
   // (every line of the list begins at one edge, so that is how it is set)
   const flush = new Set(rows.map(([word]) => word).filter(({ left }) => left)), listed = (word) => (flush.has(word) ? { ...word, set: word.left } : word)
-  // (in a drawing's open room the headline keeps a little air: letters may be wider than thought)
-  for (const share of (middle ? SHARES.slice(3) : SHARES).concat([0.46, 0.4, 0.34])) {
-    const by = (room.width / head) * share, set = new Map(rows.flat().map((word) => [word, setAt(listed(word), sizeFor(word, word.size === model.largest ? by : by * 0.6, floor, model.largest), room.width, (word.print ?? SMALLEST) / (word.size ?? 14))]))
-    const letters = (word) => word.size * set.get(word).scale, high = (row) => Math.max(...row.map((word) => set.get(word).height)), wide = (row) => row.reduce((sum, word) => sum + set.get(word).width, 0) + (row.length - 1) * 12
-    const gaps = rows.map((row, i) => { if (!i) return 0; const [now, was] = [row[0], rows[i - 1][0]], apart = now.ink.y - was.ink.y - was.ink.height; return Math.min(letters(now), letters(was)) * (apart > now.size * 1.2 || apart < 0 ? 0.75 : 0.4) }), tall = rows.reduce((sum, row, i) => sum + high(row) + gaps[i], 0), most = Math.max(...rows.map(wide))
-    if (tall > room.height + 1 || most > room.width + 1) continue
-    const boxes = new Map(), left = room.x + (middle ? (room.width - most) / 2 : 0)
-    let y = room.y + (room.height - tall) / 2
-    rows.forEach((row, i) => { y += gaps[i]; row.forEach((word, n) => { const one = set.get(word), x = n ? room.x + room.width - one.width : left; boxes.set(word.id, { id: word.id, ...one.at(x, y), scale: one.scale, ...(flush.has(word) && { flush: true }), ink: { x, y, width: one.width, height: one.height } }) }); y += high(row) })
-    return { boxes, scale: by }
+  const set = new Map(rows.flat().map((word) => [word, setAt(listed(word), sizeFor(word, word.size === model.largest ? by : by * 0.6, floor, model.largest), dense ? width * 0.91 : width, (word.print ?? SMALLEST) / (word.size ?? 14), dense && word.size < model.largest * 0.9)]))
+  const letters = (word) => word.size * set.get(word).scale, high = (row) => Math.max(...row.map((word) => set.get(word).height)), wide = (row) => row.reduce((sum, word) => sum + set.get(word).width, 0) + (row.length - 1) * 12
+  const gaps = rows.map((row, i) => {
+    if (!i) return 0
+    const [now, was] = [row[0], rows[i - 1][0]], apart = now.ink.y - was.ink.y - was.ink.height, far = apart > now.size * 1.2 || apart < 0
+    return (dense && letters(was) > letters(now) * 1.3 ? letters(was) * 0.12 : 0) + Math.min(letters(now), letters(was)) * (dense ? (far ? 0.5 : apart > now.size * 0.2 ? 0.32 : 0.12) : far ? 0.75 : 0.4)
+  })
+  return {
+    tall: rows.reduce((sum, row, i) => sum + high(row) + gaps[i], 0), most: Math.max(0, ...rows.map(wide)),
+    at(left, top, right) {
+      const boxes = new Map()
+      let y = top
+      rows.forEach((row, i) => { y += gaps[i]; row.forEach((word, n) => { const one = set.get(word), x = n ? right - one.width : left; boxes.set(word.id, { id: word.id, ...one.at(x, y), scale: one.scale, ...(flush.has(word) && { flush: true }), ink: { x, y, width: one.width, height: one.height } }) }); y += high(row) })
+      return boxes
+    },
+  }
+}
+/**
+ * A narrow page (a bookmark, a sticker) with its picture as a band across it, no higher than a share of the page, and the words as lists over
+ * it and under it: what stood over the picture still does. high: the words over it begin at the head of the page. Null when words belong on
+ * the picture.
+ */
+function banded(model, to, floor, share, high = false) {
+  const { H, W, parts, cover, pictures, words, edge } = model, art = [...cover, ...pictures.flatMap(({ of }) => of)].filter(({ elastic }) => !elastic)
+  if (!art.length || !words.length || parts.some(({ on, ground, elastic }) => on || (ground && !elastic))) return null
+  // (several lines of about one size are no headline inside a drawing, whatever faint glow of it reaches them)
+  const titled = words.length < 3 || model.largest > Math.min(...words.map(({ size }) => size)) * 1.8
+  if (titled && words.some((word) => word.size >= model.largest * 0.9 && art.some((one) => one.grid && lies(word, { of: [one] })))) return null
+  const scene = around(art.map(({ ink }) => ink)), cut = Object.fromEntries(['left', 'right', 'top', 'bottom'].map((side) => [side, art.some(({ ends }) => ends[side])])), pad = Math.min(to.width, to.height) * 0.055
+  if (cut.top && cut.bottom) return null
+  const across = to.width / scene.width, by = cut.left && cut.right ? across : Math.min(across * (cut.left || cut.right ? 1 : 0.86), (to.height * share) / scene.height), wide = scene.width * by, tall = scene.height * by
+  if (tall > to.height * share + 1) return null
+  const left = cut.right && !cut.left ? to.width - wide : cut.left ? 0 : (to.width - wide) / 2, middle = scene.y + scene.height / 2, along = words.filter(({ ink }) => ink.y > scene.y && ink.y + ink.height < scene.y + scene.height).length > 2
+  const over = cut.top || (along && !cut.bottom) ? [] : words.filter(({ ink }) => cut.bottom || ink.y + ink.height / 2 < middle), under = words.filter((word) => !over.includes(word)), rows = rowsOf(model), of = (some) => rows.map((row) => row.filter((word) => some.includes(word))).filter((row) => row.length)
+  const [above, below] = [of(over), of(under)], width = to.width - pad * 2
+  for (const part of SHARES.concat([0.46, 0.4, 0.34, 0.29, 0.25])) {
+    const size = (width / headOf(model)) * part, [first, last] = [above, below].map((some) => setRows(model, some, width, size, floor, part < 0.7)), air = Math.max(pad, model.largest * size * 0.3)
+    const room = to.height - tall - first.tall - last.tall - (above.length ? air : 0) - (below.length ? air : 0) - (cut.top && !above.length ? 0 : pad) - (cut.bottom && !below.length ? 0 : pad)
+    if (room < 0 || Math.max(first.most, last.most) > width + 1) continue
+    // (what is left over goes between the picture and its words, and to the ends of the page)
+    const more = room / 4, top = cut.top ? 0 : cut.bottom ? to.height - tall : pad + (above.length ? more + first.tall + air + more : more * 2), boxes = new Map([...first.at(pad, high ? pad * 1.4 : cut.bottom ? pad + more * 2 : pad + more, to.width - pad), ...last.at(pad, top + tall + air + (cut.top ? more * 2 : more), to.width - pad)])
+    return { boxes: parts.map((one) => ({ id: one.id, ...(boxes.get(one.id) ?? (one.elastic ? { x: (one.box.x * to.width) / W, y: (one.box.y * to.height) / H, width: (one.box.width * to.width) / W, height: (one.box.height * to.height) / H, scale: size, stretched: Math.min(to.width / W, to.height / H) } : scaled(one, scene, left, top, by))) })), scale: size }
   }
   return null
 }
@@ -449,6 +514,43 @@ function stickersOf(model, to, laid) {
 const plainWords = ({ W, H, cover, words, shapes, pictures }) => words.length > 0 && !shapes.some(({ ground, elastic, longX }) => ground && !elastic && !longX) && (cover.length < 1 || pictures.length < 1) && pictures.every(({ ink, ends, longX }) => (longX && ink.height < H * 0.3) || (!Object.values(ends).some(Boolean) && ink.width * ink.height < W * H * 0.05))
 /** Whether no line but the last is much shorter than the longest. */
 const even = (text) => { const long = String(text).split('\n').map((line) => line.trim().length); return long.slice(0, -1).every((n) => n >= Math.max(...long) * 0.6) }
+/** Words alone whose headline is several parts of several sizes: the whole block, as large as the page lets it be. Bars along the foot stay there. Null for any other page. */
+function asBlock({ W, H, parts, words, cover, pictures, largest }, to) {
+  const bars = parts.filter((one) => !words.includes(one)), foot = Math.min(H, ...bars.map(({ box }) => box.y)), block = around(words.map(({ ink }) => ink))
+  if (cover.length || pictures.length || words.filter(({ size }) => size > largest * 0.4).length < 2 || new Set(words.map(({ size }) => size)).size < 3) return null
+  if (bars.some(({ ground, elastic, reach }) => !ground || elastic || !reach.left || !reach.right) || (bars.length && block.y + block.height > foot)) return null
+  const low = bars.length ? to.height * Math.min(0.24, (H - foot) / H) : 0, room = to.height - low, pad = Math.min(room, to.width) * 0.085
+  const by = Math.min((room - pad * 2) / block.height, (to.width - pad * 2) / block.width), left = words.every((one) => one.words === 'left') ? pad : (to.width - block.width * by) / 2, top = (room - block.height * by) / 2
+  return { scale: by, boxes: parts.map((one) => {
+    if (bars.includes(one)) return { id: one.id, x: 0, y: room + ((one.box.y - foot) / (H - foot)) * low, width: to.width, height: (one.box.height / (H - foot)) * low, scale: by }
+    const scale = Math.max(by, (one.print ?? SMALLEST) / one.size), set = setAt(one, scale), at = (n) => left + (n - block.x) * by, x = one.words === 'right' ? at(one.ink.x + one.ink.width) - set.width : one.words === 'left' ? at(one.ink.x) : at(one.ink.x + one.ink.width / 2) - set.width / 2, y = top + (one.ink.y + one.ink.height / 2 - block.y) * by - set.height / 2
+    return { id: one.id, ...set.at(x, y), scale, ink: { x, y, width: set.width, height: set.height } }
+  }) }
+}
+/** Whether words in the middle of one drawing (a number on a house) are small on a strip, wide or tall, that shows only a slice of it, with a third of the page empty on both sides. */
+function huddled(model, to, { boxes }) {
+  const tall = to.height > to.width * 2.2
+  if (!model.cover.length || !model.words.length || (!tall && to.width < to.height * 2.2)) return false
+  const all = around(free(model).map(inkAt(model, boxes)))
+  if (tall) return all.width < to.width * 0.4 && Math.min(all.y, to.height - all.y - all.height) > to.height / 3
+  return all.height < to.height * 0.6 && Math.min(all.x, to.width - all.x - all.width) > to.width / 3
+}
+/** A name and its list (a menu) on a strip: the name at the left, the list at its right, in the room a band along an edge leaves. */
+function apart(model, to, laid, floor) {
+  const heads = model.words.filter(({ size }) => size === model.largest), rows = rowsOf(model), rest = rows.map((row) => row.filter((word) => !heads.includes(word))).filter((row) => row.length)
+  if (!laid || heads.length !== 1 || rest.filter((row) => row.length > 1).length < 3) return null
+  const at = inkAt(model, laid.boxes), bands = model.parts.filter((one) => !one.letters && !(one.elastic && !one.longX)).map(at), over = bands.filter(({ y }) => y <= 1).map(({ y, height }) => y + height), under = bands.filter(({ y }) => y > 1).map(({ y }) => y)
+  const y0 = Math.max(0, ...over), y1 = Math.min(to.height, ...under), room = y1 - y0, [head] = heads
+  if (room < to.height * 0.4) return null
+  for (const share of [0.74, 0.68, 0.62, 0.55]) for (const part of [1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4]) {
+    const by = Math.min((to.width * 0.4) / head.ink.width, (room * share * 0.95) / head.ink.height), wide = to.width * 0.3, list = setRows(model, rest, wide, by * part, floor)
+    if (list.tall > room * share || list.most > wide) continue
+    const name = setAt(head, by), gap = to.width * 0.07, left = (to.width - name.width - gap - wide) / 2, y = y0 + (room - name.height) / 2, boxes = list.at(left + name.width + gap, y0 + (room - list.tall) / 2, left + name.width + gap + wide)
+    boxes.set(head.id, { ...name.at(left, y), scale: name.scale, ink: { x: left, y, width: name.width, height: name.height } })
+    return { ...laid, boxes: laid.boxes.map((box) => ({ ...box, ...boxes.get(box.id), id: box.id })) }
+  }
+  return null
+}
 /** What of a page of words stands free on it: the words and their ornaments. */
 const free = ({ words, pictures }) => [...words, ...pictures.filter(({ longX }) => !longX).flatMap(({ of }) => of)]
 const inkAt = ({ parts }, boxes) => (one) => { const box = boxes[parts.findIndex(({ id }) => id === one.id)]; return box.ink ?? box }

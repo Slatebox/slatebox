@@ -62,15 +62,15 @@ export function inkOf(o, box = boxOf(o)) {
 /**
  * The same words in letters `scale` times as large, for a page in another size: → { scale, width, height, at(x, y) → box } what the letters
  * take, and the note's box when they begin at a place. In lines no wider than `most`: a little smaller when that is enough or when the
- * lines were broken by hand (never under `least`), else in more lines. Null: a plain box.
+ * lines were broken by hand (never under `least`), else in more lines. loose: also what was broken by hand may break once more. Null: a plain box.
  */
 export function setterOf(o) {
   if (turned(o) || filled(o) || !(Number(o.fontSize) > 0)) return null
   // (words with an outline of their own, a design made here, keep a share of their box clear on each side)
   const across = 1 - 2 * (Number(o.textBox?.x) || 0), down = Number(o.textBox?.h) || 1
   const box = boxOf(o), size = Number(o.fontSize), room = Math.max(box.width * across - 14, 1), { rows: were, wide: most } = laidOf(o, room), wide = most * 1.03
-  return (asked, most = Infinity, least = 0) => {
-    const fits = most / wide, narrow = asked > fits, whole = String(o.text).includes('\n') || (were.length === 1 && String(o.text).trim().length <= 24) // (a day, a place, a name stays on its line)
+  return (asked, most = Infinity, least = 0, loose = false) => {
+    const fits = most / wide, narrow = asked > fits, whole = (!loose && String(o.text).includes('\n')) || (were.length === 1 && String(o.text).trim().length <= 24) // (a day, a place, a name stays on its line)
     let scale = narrow && (whole || fits > asked * 0.72) ? Math.max(least, Math.min(asked, fits)) : asked
     // (one line more than there were, no tower of single words)
     while (narrow && !whole && scale > least && linesOf({ ...o, fontSize: size * scale }, most * 0.92).length > were.length + 1) scale = Math.max(least, scale * 0.93)
