@@ -11,6 +11,8 @@ import { fileURLToPath } from 'node:url'
 import { findEsbuild } from './esbuild.mjs'
 
 const REPO = fileURLToPath(new URL('../../', import.meta.url)), APP = join(REPO, 'web/app'), UI = join(APP, 'imports/ui')
+// (Meteor takes this file as it lies there; esbuild goes by what the package exports)
+const STYLIS = [APP, REPO].map((at) => join(at, 'node_modules/stylis/dist/umd/stylis.js')).find(existsSync) ?? 'stylis'
 let chromium = null
 try { ({ chromium } = createRequire(import.meta.url)('playwright')) } catch { /* said below */ }
 const esbuild = findEsbuild()
@@ -108,14 +110,15 @@ const PAGE = (styles) => `<!doctype html><html lang="en"><head><meta charset="ut
 <body><div id="presentMain"><div id="page" style="display:contents"></div></div><script type="module" src="/entry.js"></script></body></html>`
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm' }
 
+/** entry: the page's own module, where it shows something else. */
 /** → { page(options): a tab with window.open3, asked: every path the page fetched, errors, origin, browser, close() }. launch: more for Chromium. */
-export async function openTimedPage({ launch = {} } = {}) {
+export async function openTimedPage({ launch = {}, entry = ENTRY } = {}) {
   const work = mkdtempSync(join(tmpdir(), 'timed-page-'))
-  writeFileSync(join(work, 'entry.jsx'), ENTRY)
+  writeFileSync(join(work, 'entry.jsx'), entry)
   writeFileSync(join(work, 'meteor.mjs'), 'export const Meteor = globalThis.Meteor\n')
   writeFileSync(join(work, 'random.mjs'), 'export const Random = { id: () => crypto.randomUUID() }\n')
   writeFileSync(join(work, 'tracker.mjs'), 'export const useTracker = (read) => read()\n')
-  execFileSync(esbuild, ['entry.jsx', '--bundle', '--splitting', '--format=esm', '--outdir=.', '--log-level=error', '--chunk-names=[name]-[hash]', '--loader:.js=jsx', '--loader:.svg=dataurl', '--loader:.png=dataurl', '--external:node:*', '--external:module', '--alias:meteor/meteor=./meteor.mjs', '--alias:meteor/random=./random.mjs', '--alias:meteor/react-meteor-data=./tracker.mjs', '--define:process.env.NODE_ENV="production"'],
+  execFileSync(esbuild, ['entry.jsx', '--bundle', '--splitting', '--format=esm', '--outdir=.', '--log-level=error', '--chunk-names=[name]-[hash]', '--loader:.js=jsx', '--loader:.svg=dataurl', '--loader:.png=dataurl', '--external:node:*', '--external:module', '--alias:meteor/meteor=./meteor.mjs', '--alias:meteor/random=./random.mjs', '--alias:meteor/react-meteor-data=./tracker.mjs', `--alias:stylis/dist/umd/stylis.js=${STYLIS}`, '--define:process.env.NODE_ENV="production"'],
     { cwd: work, stdio: 'inherit', env: { ...process.env, NODE_PATH: [join(APP, 'node_modules'), join(REPO, 'node_modules')].join(':') } })
   const asked = [], styles = readdirSync(work).filter((name) => name.endsWith('.css'))
   const server = createServer((req, res) => {

@@ -1,5 +1,5 @@
 // A presentation as a video: when it moves and what is heard, how a tall one is laid out, and the file it ends in. The pictures
-// themselves are looked at in a browser (scripts/presentation-video-walk.mjs).
+// themselves are looked at in a browser (scripts/presentation-video-page.test.mjs).
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'

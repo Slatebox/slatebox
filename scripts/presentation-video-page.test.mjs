@@ -1,0 +1,133 @@
+// A video from the dialog to the finished file, in a browser: a small presentation, flat and in 3D, is made in each shape, and the
+// file itself is opened again and looked at: how long it is, whether its pictures show something and move, whether it sounds. The
+// same look at a file of black pictures and silence must find both, or it proves nothing. H.264 is not in the browser the other
+// tests use: this wants Google Chrome, and says so where there is none. (Which shape is laid out how: presentation-video.test.mjs.)
+import test, { after, before } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { missing, openTimedPage, rowOf } from './lib/timed-page.mjs'
+
+const ui = (path) => JSON.stringify(fileURLToPath(new URL(`../web/app/imports/ui/components/presentations/${path}`, import.meta.url)))
+const ENTRY = `
+import { openVideo } from ${ui('video/open.jsx')}
+import { jobNow } from ${ui('video/job.mjs')}
+import { makeFilm, whatItMakes } from ${ui('video/make.mjs')}
+let row = null
+window.ask = (given, shape) => {
+  row = given
+  window.Meteor.callAsync = async (name) => (name === 'presentations.forPlayer' ? { presentations: [{ ...row, slateJSON: undefined }] } : name === 'presentations.getSound' ? window.sound ?? null : null)
+  return openVideo({ shareId: 'abc', title: row.name, slateJSON: row.slateJSON, shape })
+}
+window.job = () => { const { state, share, seconds, bytes, error } = jobNow(); return { state, share, seconds, bytes, error } }
+window.hosts = () => [...document.querySelectorAll('body > div')].filter((el) => el.style.contain === 'strict').length
+window.can = async (width, height) => whatItMakes({ width, height }, 30)
+/** Two seconds of black without a sound: what the look below has to find. */
+window.black = async () => {
+  const canvas = document.createElement('canvas'); canvas.width = 1920; canvas.height = 1080; canvas.getContext('2d').fillRect(0, 0, 1920, 1080)
+  const can = await window.can(1920, 1080), sound = can.sound ? new AudioBuffer({ numberOfChannels: 2, length: 96000, sampleRate: 48000 }) : null
+  return URL.createObjectURL(await makeFilm({ canvas, seconds: 2, ready: async () => canvas }, { sound, can }))
+}
+/** The file, opened as anybody's player opens it. */
+window.look = async (url = jobNow().url) => {
+  const video = document.createElement('video'); video.muted = true; video.preload = 'auto'; video.src = url
+  await new Promise((done, failed) => { video.onloadeddata = done; video.onerror = () => failed(new Error('the file does not open')) })
+  const small = document.createElement('canvas'); small.width = 64; small.height = 64
+  const pen = small.getContext('2d', { willReadFrequently: true }), seen = [], step = 0.25
+  for (let t = 0.02; t < video.duration - 0.03; t += step) {
+    await new Promise((done) => { video.onseeked = done; video.currentTime = t })
+    pen.drawImage(video, 0, 0, 64, 64)
+    const { data } = pen.getImageData(0, 0, 64, 64), light = []
+    for (let i = 0; i < data.length; i += 4) light.push(Math.max(data[i], data[i + 1], data[i + 2]))
+    seen.push(light)
+  }
+  const black = seen.filter((light) => Math.max(...light) < 12).length
+  const moved = seen.slice(1).filter((light, k) => light.reduce((sum, v, i) => sum + Math.abs(v - seen[k][i]), 0) / light.length > 0.15).length
+  let heard = null
+  try {
+    const sound = await new OfflineAudioContext(2, 48000, 48000).decodeAudioData(await (await fetch(url)).arrayBuffer()), one = sound.getChannelData(0), loud = []
+    for (let i = 0; i < one.length; i += 48000) { let sum = 0; const part = one.subarray(i, i + 48000); for (const v of part) sum += v * v; loud.push(Math.sqrt(sum / part.length)) }
+    heard = { seconds: sound.duration, silent: loud.filter((v) => v < 0.001).length, loudest: Math.max(...loud) }
+  } catch { /* none in it */ }
+  return { width: video.videoWidth, height: video.videoHeight, seconds: video.duration, looked: seen.length, black, moved, heard }
+}
+window.isReady = true
+`
+const skip = missing
+let site = null, chrome = false
+before(async () => {
+  if (skip) return
+  site = await openTimedPage({ entry: ENTRY, launch: { channel: 'chrome' } }).then((it) => { chrome = true; return it }, () => openTimedPage({ entry: ENTRY }))
+}, { timeout: 120000 })
+after(() => site?.close())
+
+/** The dialog for a presentation, ready to make it (or saying why not). */
+async function dialog(tab, shape, row = rowOf({ timetable: false })) {
+  assert.equal(await tab.evaluate(([row, shape]) => window.ask(row, shape), [row, shape]), true)
+  await tab.waitForSelector('[data-video-make]:not([disabled]), [data-video-problem]', { timeout: 90000 })
+  return (await tab.locator('[data-video-problem]').count()) ? tab.textContent('[data-video-problem]') : null
+}
+const SIZES = { wide: [1920, 1080], tall: [1080, 1920], square: [1080, 1080] }
+
+test('a browser that can\'t write H.264 says so in one sentence, and offers no button that would fail', { skip, timeout: 120000 }, async (t) => {
+  const tab = await site.page()
+  await tab.evaluate(() => { delete window.VideoEncoder })
+  assert.match(await dialog(tab, 'wide'), /can't make a video.*Chrome, Edge or Safari/)
+  assert.equal(await tab.locator('[data-video-make]').count(), 0)
+  await tab.close()
+  if (!chrome) t.diagnostic('Google Chrome is not here: the files themselves were not looked at')
+})
+
+for (const shape of Object.keys(SIZES)) {
+  test(`${shape}: the finished file opens, is as long as was said, shows something in every picture, moves and sounds`, { skip, timeout: 300000 }, async (t) => {
+    const tab = await site.page(), can = await tab.evaluate(([w, h]) => window.can(w, h), SIZES[shape])
+    if (!can.codec) { await tab.close(); t.skip('this browser writes no H.264: run it where Google Chrome is'); return }
+    assert.equal(await dialog(tab, shape), null)
+    const said = (await tab.textContent('[data-video-length]')).match(/(\d+):(\d\d)/), coming = tab.waitForEvent('download', { timeout: 240000 })
+    coming.catch(() => {})
+    await tab.click('[data-video-make]')
+    // (a making that failed is said at once, with what the page said about it, not after minutes of waiting)
+    const failed = tab.waitForFunction(() => window.job().state === 'failed', null, { timeout: 0 }).then(() => null, () => null)
+    const file = await Promise.race([coming, failed])
+    assert.ok(file, `it could not be made: ${site.errors.join(' | ')}`)
+    const bytes = readFileSync(await file.path())
+    assert.match(file.suggestedFilename(), new RegExp(`${shape}.*\\.mp4$`))
+    assert.equal(bytes.subarray(4, 8).toString(), 'ftyp')
+    assert.ok(bytes.indexOf('moov') < bytes.indexOf('mdat'), 'it can start before all of it has come')
+    const job = await tab.evaluate(() => window.job()), seen = await tab.evaluate(() => window.look())
+    t.diagnostic(JSON.stringify({ job, seen }))
+    assert.equal(job.bytes, bytes.length)
+    assert.deepEqual([seen.width, seen.height], SIZES[shape])
+    assert.ok(Math.abs(seen.seconds - job.seconds) < 0.05, `${seen.seconds} and ${job.seconds}`)
+    assert.equal(Math.floor(job.seconds), Number(said[1]) * 60 + Number(said[2]))
+    assert.equal(seen.black, 0, 'no black picture')
+    assert.ok(seen.moved > seen.looked * 0.5, `the camera moves: ${seen.moved} of ${seen.looked}`)
+    if (can.sound) { assert.ok(Math.abs(seen.heard.seconds - job.seconds) < 0.06, `sound ${seen.heard.seconds}`); assert.equal(seen.heard.silent, 0); assert.ok(seen.heard.loudest > 0.03) } else assert.equal(seen.heard, null)
+    assert.equal(await tab.evaluate(() => window.hosts()), 0, 'nothing is left behind')
+    await tab.close()
+  })
+}
+
+test('the look finds black pictures and silence where they are', { skip, timeout: 120000 }, async (t) => {
+  const tab = await site.page(), can = await tab.evaluate(() => window.can(1920, 1080))
+  if (!can.codec) { await tab.close(); t.skip('this browser writes no H.264: run it where Google Chrome is'); return }
+  const seen = await tab.evaluate(async () => window.look(await window.black()))
+  assert.equal(seen.black, seen.looked); assert.equal(seen.moved, 0)
+  if (can.sound) assert.equal(seen.heard.silent, 2)
+  await tab.close()
+})
+
+test('it goes on without its dialog, one at a time, and Stop leaves nothing', { skip, timeout: 180000 }, async (t) => {
+  const tab = await site.page(), can = await tab.evaluate(() => window.can(1080, 1920))
+  if (!can.codec) { await tab.close(); t.skip('this browser writes no H.264: run it where Google Chrome is'); return }
+  await dialog(tab, 'tall')
+  await tab.click('[data-video-make]')
+  await tab.waitForSelector('[data-video-stop]')
+  await tab.waitForSelector('[data-video-sheet]', { state: 'detached' })
+  assert.equal(await tab.evaluate((row) => window.ask(row, 'wide'), rowOf({ timetable: false })), false)
+  await tab.click('[data-video-stop]')
+  await tab.waitForFunction(() => window.job().state === 'idle')
+  assert.equal(await tab.locator('[data-video-job]').count(), 0)
+  assert.equal(await tab.evaluate(() => window.hosts()), 0)
+  await tab.close()
+})
