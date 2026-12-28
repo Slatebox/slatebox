@@ -186,7 +186,7 @@ export const classesEnd = defineAction({
   kind: 'write',
   id: 'classes.end',
   title: 'End a class',
-  description: 'End a class the teacher made: its students lose access at once, and their accounts and work are deleted after 30 days. It takes the class\'s name as typed and the key of what classes.ending said.',
+  description: 'End a class the teacher made: its students lose access and its project\'s link stops at once, and their accounts, work and certificates are deleted after 30 days. It takes the class\'s name as typed and the key of what classes.ending said.',
   destructive: true,
   idempotent: false,
   successStatus: 200,

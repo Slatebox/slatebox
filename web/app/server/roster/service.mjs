@@ -1138,7 +1138,7 @@ export function createRosterService({ stores: allStores, io: server }) {
     return true
   }
 
-  /** The links and invitations of a class's project and its folders stop (someone who left the roster made them). */
+  /** The links and invitations of a class's project and its folders stop (someone who left the roster made them, or the class ended). */
   async function closeProjectLinks(projectId) {
     const tree = (await projects.find({ rootId: projectId }, { projection: { _id: 1 } }).toArray()).map((one) => one._id)
     await projectAccess.deleteMany({ projectId: { $in: [...new Set([projectId, ...tree])] }, $or: [{ kind: 'link' }, { kind: 'user', userId: null }] })
@@ -3063,6 +3063,9 @@ export function createRosterService({ stores: allStores, io: server }) {
     const ids = row.studentIds || []
     // a phone's seat in a live room is no account: it ends with the room, asked for before any slate leaves the class
     await io.endRoomsOn?.(await slatesIn(row))
+    // the project's link and the invitations nobody took stop, before whoever has a slate open is asked again. The link of a
+    // course the teacher made from the project is the course's: the class's rest moves out from under it (kept-course.mjs)
+    if (row.projectId && !(await keptCourse.holdsCourse(row))) await closeProjectLinks(row.projectId)
     // their places first, then the class says it is closed (a student being taken out by hand keeps that mark: the sweep
     // finishes it by itself)
     if (!row.archivedAt) await closeClass(connection, row, when)

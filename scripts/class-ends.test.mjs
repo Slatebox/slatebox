@@ -576,6 +576,44 @@ test('the project belongs to someone else by now: their course is no part of the
   assert.equal((await w.stores.projects.findOne({ _id: row.projectId })).name, 'Room 4')
 })
 
+// The project shared by its own link, and an address invited that has not signed in yet, by the app's own code.
+async function sharedOut({ w, row, core }) {
+  await core.share(me, row.projectId, { link: 'editor' })
+  await w.stores.projectAccess.insertOne({ _id: `invite_x_${row.projectId}`, projectId: row.projectId, kind: 'user', userId: null, email: 'kim@example.test', role: 'editor', grantedBy: 'teacher' })
+  return w.stores.projectAccess.all().find((one) => one.kind === 'link').accessKey
+}
+const openDoors = (w) => w.stores.projectAccess.all().filter((one) => one.kind === 'link' || one.userId === null).length
+
+test('a class with no course: its project\'s link and open invitations stop as it ends, before open pages are asked again', async () => {
+  const c = await withCourse()
+  const { w, row, maya } = c
+  await w.stores.projects.updateOne({ _id: row.projectId }, { $unset: { course: '' } })
+  const linkKey = await sharedOut(c)
+  assert.equal(await w.access.roleFor(null, row.projectId, { linkKey }), 'editor', 'the link lets anyone write until then')
+  // whenever a slate is asked again from the press on, the doors are shut already
+  const open = []
+  const { updateMany } = w.stores.slates
+  w.stores.slates.updateMany = async (query, change, ...rest) => { if (change.$inc?.sharingRevision) open.push(openDoors(w)); return updateMany(query, change, ...rest) }
+  await end(w)
+  w.stores.slates.updateMany = updateMany
+  assert.deepEqual([...new Set(open)], [0])
+  assert.equal(openDoors(w), 0)
+  const cls = await w.stores.classes.findOne({ _id: row._id })
+  for (const id of new Set([cls.projectId, ...w.stores.slates.all().filter((one) => one.userId === maya.userId).map((one) => one.projectId)])) assert.equal(await w.access.roleFor(null, id, { linkKey }), null)
+  assert.equal(await w.stores.projectAccess.countDocuments({ projectId: row.projectId, userId: 'sam' }), 1, 'whoever was let in by name is no open door')
+})
+
+test('a class with a course: the link and the invitations are the course\'s and go on, and open nothing of the class', async () => {
+  const c = await withCourse()
+  const { w, row, maya } = c
+  const linkKey = await sharedOut(c)
+  await end(w)
+  const cls = await courseIsTheirs(c)
+  assert.equal(openDoors(w), 2)
+  assert.equal(await w.access.roleFor(null, row.projectId, { linkKey }), 'editor')
+  for (const id of new Set([cls.projectId, ...w.stores.slates.all().filter((one) => one.userId === maya.userId).map((one) => one.projectId)])) assert.equal(await w.access.roleFor(null, id, { linkKey }), null)
+})
+
 test('the live rooms on a class\'s slates end with it, before any of its slates leaves it', async () => {
   const { w } = await withCourse()
   await end(w)

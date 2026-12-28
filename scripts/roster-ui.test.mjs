@@ -275,7 +275,8 @@ test('the window before a class ends: what happens now, in 30 days, and which of
   const none = { count: 0, names: [] }
   const many = endClassLines({ students: 24, ownAccounts: ['Robin O.'], slates: { count: 7, names: ['A', 'B', 'C', 'D', 'E', 'F', 'G'] } })
   assert.equal(many.now, 'Now: its 24 students are signed out and lose access to the class.')
-  assert.match(many.later, /^In 30 days: their accounts and work are deleted\. /)
+  assert.match(many.later, /^In 30 days: their accounts and work are deleted, and so are the certificates and badges they earned\. /)
+  assert.equal(many.links, 'The link that shares the class\'s project, and invitations nobody has accepted yet, stop working now.')
   assert.equal(many.own, 'Robin O. keeps their own account and slates.')
   assert.equal(many.slates, '7 of your slates go with the class then, because a student wrote on them or may have: A, B, C, D, E and 2 more. If you delete the team before then, they go at once. Your other slates in it move to My slates.')
   const one = endClassLines({ students: 1, slates: { count: 1, names: ['Plan'] } })
@@ -296,12 +297,15 @@ test('the window before a class ends: every name a line leaves out is behind Sho
   assert.deepEqual(endClassAll(undefined), [])
   const page = readFileSync(new URL('../web/app/imports/ui/pages/Classes.jsx', import.meta.url), 'utf8')
   assert.match(page, /endClassAll\(said\)\.map\(\(list\) => <ShowAll /)
-  for (const line of ['course', 'steps', 'others']) assert.ok(page.includes(`lines.${line}`), `the window leaves out ${line}`)
+  // the same words as the window that deletes one student
+  assert.ok(page.includes('and so are the certificates and badges they earned.'))
+  for (const line of ['links', 'course', 'steps', 'others']) assert.ok(page.includes(`lines.${line}`), `the window leaves out ${line}`)
 })
 
 test('the window before a class ends: a course of the teacher\'s stays theirs, and each step that does not simply stay is named', () => {
   const none = { count: 0, names: [] }
   const said = (course) => endClassLines({ students: 2, slates: none, course: { title: 'Cells', out: [], others: [], ...course } })
+  assert.equal(said({}).links, null, 'the link is the course\'s, and goes on')
   const whole = said({})
   assert.equal(whole.course, 'Your course "Cells" stays yours: it keeps working as a project of its own, with the slates its steps use.')
   assert.equal(whole.steps, null)

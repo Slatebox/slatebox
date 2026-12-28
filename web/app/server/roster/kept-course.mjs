@@ -71,6 +71,9 @@ export function createKeptCourse({ slates, slateTrash = null, projects, classes,
     return { key: [project._id, project.course.rev ?? 0, key], said: { title: project.course.title || project.name, out, others } }
   }
 
+  /** Whether the class's project is a course of the teacher's, and so stays theirs. */
+  const holdsCourse = async (row) => Boolean(await courseOf(row))
+
   /** The slates of the teacher's that steps of their course use: they stay in its project. */
   async function stepSlates(row) {
     return new Set(((await courseOf(row))?.course.path || []).map((step) => step.slateId))
@@ -149,5 +152,5 @@ export function createKeptCourse({ slates, slateTrash = null, projects, classes,
     return classes.findOne({ _id: row._id })
   }
 
-  return Object.freeze({ survey, stepSlates, settle })
+  return Object.freeze({ survey, holdsCourse, stepSlates, settle })
 }
