@@ -22,7 +22,8 @@ const FAR = 0.9, FAR_SECONDS = 2.3
 /** Reading: so long to find the words, so long for each. The least and the most a step stands, in seconds, whatever it says. */
 const FIND = 0.8, WORD = 0.28, LEAST = 1.5, MOST = 12
 /** While it stands the camera goes on round it, as far as this at the most: degrees a second and in all, and how much nearer. */
-const ROUND = 3, ROUND_ALL = 13, NEARER = 0.014, NEARER_ALL = 0.06
+const ROUND = 3, ROUND_ALL = 13, NARROW = 0.45, NEARER = 0.014, NEARER_ALL = 0.06
+/** (NARROW: so much of that in a tall or square film, where what stands at the side is soon out of the picture) */
 /** On the flat slate it only comes nearer, and so little that nothing at the edge leaves the picture. */
 const FLAT = 0.008, FLAT_ALL = 0.025
 /** After the last step: the last chord, with the closing picture over it when there is one, in seconds. */
@@ -45,7 +46,7 @@ const shotOf = ({ box, lift }) => ({ frame: box, turn: lift?.turn ?? 0, tilt: li
  * → { timetable, seconds, moves: [{ step, kind, from, to, lands }], music: { score, parts, phase } or null, hits, closes } or { problem }
  *   closes: when the last step has been read, and the closing begins. phase: how far into its bars the music is at second 0.
  */
-export function planOf({ steps, said = [], score = 'first-light' }) {
+export function planOf({ steps, said = [], score = 'first-light', narrow = false }) {
   if (!steps.length) return { problem: 'This presentation has no steps yet.' }
   if (steps.length > TIMETABLE_MOST.steps) return { problem: TOO_LONG }
   const piece = SCORES[score] ?? SCORES['first-light'], beat = 60 / piece.bpm, bar = BAR * beat, stroke = beat * piece.strokes
@@ -79,7 +80,7 @@ export function planOf({ steps, said = [], score = 'first-light' }) {
   const drift = (k) => {
     const stands = (laid.at[k + 1]?.from ?? seconds) - laid.at[k].to, near = steps[k].lift ? [NEARER, NEARER_ALL] : [FLAT, FLAT_ALL]
     const nearer = Math.min(near[0], near[1] / stands)
-    return steps[k].lift ? [(k % 2 ? 1 : -1) * Math.min(ROUND, ROUND_ALL / stands), 0, nearer] : [0, 0, nearer]
+    return steps[k].lift ? [(k % 2 ? 1 : -1) * Math.min(ROUND, ROUND_ALL / stands) * (narrow ? NARROW : 1), 0, narrow ? nearer * NARROW : nearer] : [0, 0, nearer]
   }
   const names = steps.map((step, k) => (typeof step.sid === 'string' && step.sid ? step.sid : String(k)))
   const timetable = cleanTimetable({ v: 1, seconds, steps: laid.at.map(({ from, to }, k) => ({ step: names[k], from: Math.max(0, from), to, ...(ways[k]?.feel && { feel: ways[k].feel }), drift: drift(k) })) }, steps, { given: true })

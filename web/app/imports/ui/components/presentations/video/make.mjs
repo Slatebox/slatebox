@@ -46,7 +46,7 @@ export async function openFilm({ deck: written, slateJSON, name = '', told: spok
   const made = narrow && !timetable ? composed(written.steps.map((step) => ({ ...step, lift: solid ? liftedStep(step) : null })), notes, { page, by, room: { y: HEAD, w: page.w, h: page.h - HEAD - least } }) : { steps: written.steps, from: written.steps.map((_, k) => k) }
   const deck = { ...written, steps: made.steps }, told = spoken ? made.from.map((k, i) => (made.from[i - 1] === k ? '' : spoken[k])) : null
   const lines = linesOf(deck.steps, told, notes), steps = deck.steps.map((step) => ({ ...step, lift: solid ? liftedStep(step) : null }))
-  const plan = timetable ? planOwn(timetable) : planOf({ steps, said: lines.map(({ said }) => said), score })
+  const plan = timetable ? planOwn(timetable) : planOf({ steps, said: lines.map(({ said }) => said), score, narrow })
   if (plan.problem) throw Object.assign(new Error(plan.problem), { said: plan.problem })
   let closing = ends
   const film = readFilm(plan.timetable), over = timetable?.captions?.map(({ text }) => text) ?? lines.filter(({ written }) => written).map(({ said }) => said)

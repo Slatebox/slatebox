@@ -74,6 +74,11 @@ test('a presentation with a timetable keeps it, and its closing picture comes af
   assert.ok(Math.abs(planOwn(timetable, { closing: false }).seconds - 20.5) < 1 / FPS)
 })
 
+test('while a step stands, the camera goes less far round it in a tall film, where the sides are near', () => {
+  const [wide, tall] = [false, true].map((narrow) => planOf({ steps: deck, said, narrow }).timetable.steps.map(({ drift = [0, 0, 0] }) => Math.abs(drift[0])))
+  wide.forEach((turn, k) => assert.ok(deck[k].lift ? tall[k] > 0 && tall[k] < turn / 2 : tall[k] === 0 && turn === 0, `${k}: ${tall[k]} of ${turn}`))
+})
+
 test('the three shapes are 1080 lines, the short way', () => {
   assert.deepEqual(Object.values(SHAPES).map(sizeOf), [{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }, { width: 1080, height: 1080 }])
 })
