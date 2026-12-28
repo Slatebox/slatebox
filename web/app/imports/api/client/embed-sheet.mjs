@@ -5,6 +5,9 @@ import { embedSheet, readableZoom } from '../common/embed-frame.mjs'
 /** The longest a slate with boards stays out of sight while its boards are drawn: the way out, should one never come. */
 export const BOARDS_WAIT_MS = 4000
 
+/** What the engine gives a stored note that names none (an agent's, an import's): its size and its words'. scripts/embed-stored-notes.test.mjs holds them to it. */
+const UNNAMED = Object.freeze({ width: 100, height: 60, fontSize: 14 })
+const asDrawn = (o = {}) => ({ ...o, ...Object.fromEntries(Object.entries(UNNAMED).filter(([key]) => !(Number(o[key]) > 0))) })
 const boxOf = (o) => ({ x: o.x ?? o.xPos, y: o.y ?? o.yPos, width: o.width ?? 0, height: o.height ?? 0 })
 
 /** The box round everything on the slate at `zoom`: its notes (their options), the words on its lines, its boards' titles; null for none. */
@@ -57,7 +60,7 @@ export function placeEmbed(engine, stored) {
     setTimeout(() => { if (!engine._destroyed) showEmbed(engine) }, BOARDS_WAIT_MS)
     return
   }
-  const sheet = sheetFor(engine, (stored?.nodes ?? []).map((node) => node.options ?? {}))
+  const sheet = sheetFor(engine, (stored?.nodes ?? []).map((node) => asDrawn(node.options)))
   if (sheet) laySheet(engine, sheet)
 }
 export const showEmbed = (engine) => { if (engine.element) engine.element.style.visibility = '' }

@@ -4,6 +4,7 @@
 //
 // Its own component, so the canvas is not rendered again while its notes are being drawn.
 import React, { useLayoutEffect, useState } from 'react'
+import { flushSync } from 'react-dom'
 import SlateLoading from './SlateLoading'
 import StartStalled from './StartStalled'
 
@@ -16,11 +17,13 @@ export default function EmbedOpening({ canvas, drawn, stalled = false }) {
   useLayoutEffect(() => {
     const element = canvas.current
     if (seen || !element) return undefined
-    const look = () => { if (shows(element, drawn)) setSeen(true) }
+    // At once, not in React's next turn: the notes are drawn in slices that the browser goes on with before any other task
+    // (boot-slices.mjs, scheduler.yield), so on a slow computer the line stood over a large slate until its last note.
+    const look = () => { if (shows(element, drawn)) flushSync(() => setSeen(true)) }
     const notes = new MutationObserver(look), shown = new MutationObserver(look)
     notes.observe(element, { childList: true, subtree: true })
     shown.observe(element, { attributes: true, attributeFilter: ['style'] })
-    look()
+    if (shows(element, drawn)) setSeen(true)
     return () => { notes.disconnect(); shown.disconnect() }
   }, [canvas, drawn, seen])
   if (seen) return null

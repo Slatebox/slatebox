@@ -39,6 +39,19 @@ test('the line stays until the first note is drawn, not until the last', async (
   assert.equal(says(), '')
 })
 
+test('the line goes with the first note, while the rest is still being drawn and React gets no turn of its own', async (t) => {
+  const { says } = await opening(t)
+  const element = document.body.lastElementChild
+  globalThis.IS_REACT_ACT_ENVIRONMENT = false
+  t.after(() => { globalThis.IS_REACT_ACT_ENVIRONMENT = true })
+  const g = document.createElement('g')
+  g.setAttribute('data-node-id', 'n1')
+  element.appendChild(document.createElement('svg')).appendChild(g)
+  // (only what is due before the browser's next task, as between two slices of the drawing)
+  for (let i = 0; i < 20; i += 1) await null
+  assert.equal(says(), '')
+})
+
 test('a slate with boards: until they are shown', async (t) => {
   const { render, change, note, says } = await opening(t)
   await change((element) => { element.style.visibility = 'hidden' })
