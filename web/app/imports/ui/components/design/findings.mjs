@@ -1,5 +1,20 @@
 // What is wrong with a page, as the person reads it: the engine's own check (the one designs.check answers with), measured with
 // the fonts this browser draws in, and what it could not look at said too, never left out.
+import { trulyFound } from '../../../api/common/design/letters-clear.mjs'
+
+let pen
+/** How far a line's letters reach up and down from its middle, as this browser draws them, or null when it cannot tell. */
+export function letterReach(line, { fontFamily, fontStyle, fontWeight }, size) {
+  pen ??= document.createElement('canvas').getContext('2d')
+  if (!pen) return null
+  // (a font it cannot read leaves the one before it)
+  const none = pen.font = '7px serif'
+  pen.font = `${fontStyle === 'italic' ? 'italic ' : ''}${fontWeight === 'bold' ? 700 : Number(fontWeight) || 400} ${size}px ${fontFamily || 'sans-serif'}`
+  if (pen.font === none) return null
+  const { actualBoundingBoxAscent: up, actualBoundingBoxDescent: down, fontBoundingBoxAscent: high, fontBoundingBoxDescent: deep } = pen.measureText(line)
+  return [up, down, high, deep].every(Number.isFinite) ? { up: up - (high - deep) / 2, down: down + (high - deep) / 2 } : null
+}
+
 const list = (words) => (words.length > 1 ? `${words.slice(0, -1).join(', ')} and ${words.at(-1)}` : words[0] ?? '')
 
 /** What was not looked at, in one or two plain sentences. names: noteId → what the part is called. */
@@ -25,7 +40,8 @@ export function inTheirWords({ message, noteIds = [] }, by, names) {
 
 /** → { ok, issues, unchecked: [sentences] } for a page as it is on the canvas now, or null when it is gone. */
 export async function findingsOn(engine, pageId) {
-  const [{ checkPage, loadContent }, { fontReady, measureWords }] = await Promise.all([import('slateboxjs/design'), import('slateboxjs/design/content')])
+  const [design, content] = await Promise.all([import('slateboxjs/design'), import('slateboxjs/design/content')])
+  const { checkPage, loadContent } = design, { fontReady, measureWords } = content
   await loadContent()
   const nodes = engine.getAllNodes().map(({ options }) => ({ options }))
   const page = nodes.find(({ options }) => options.id === pageId && options.page)
@@ -35,5 +51,5 @@ export async function findingsOn(engine, pageId) {
   await Promise.race([Promise.all(nodes.filter(({ options }) => options.pageId === pageId && options.text && !fontReady(options)).map(({ options }) => document.fonts?.load?.(`${options.fontWeight ?? 400} 16px ${options.fontFamily}`, options.text).catch(() => {}))), new Promise((done) => { setTimeout(done, 1500) })])
   const { ok, issues, unchecked } = checkPage({ nodes }, pageId, { measure: measureWords })
   const names = (id) => { const o = by.get(id), text = String(o?.text ?? '').replace(/\s+/g, ' ').trim(); return text ? `“${text.slice(0, 24).trim()}${text.length > 24 ? '…' : ''}”` : `the ${(o?.partName ?? 'picture').toLowerCase()}` }
-  return { ok, issues: issues.map((one) => ({ ...one, message: inTheirWords(one, by, names) })), unchecked: uncheckedWords(unchecked, names) }
+  return { ok, issues: trulyFound(issues, by, { design, content, measure: measureWords, reach: (line, options, size) => (fontReady(options) ? letterReach(line, options, size) : null) }).map((one) => ({ ...one, message: inTheirWords(one, by, names) })), unchecked: uncheckedWords(unchecked, names) }
 }

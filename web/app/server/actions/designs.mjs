@@ -7,10 +7,12 @@
 // agent's own waiting changes in it, and say so (includesWaiting; a page nobody has kept yet has waiting: true).
 // Everything else about a page (its size, its words, its colors, its order) is a note's own keys: slates.applyOperations.
 // While the design studio is off none of these answer (studio-gate.mjs). Their typed tools wait (scripts/held-tools.mjs).
-import { checkPage, loadContent } from 'slateboxjs/design'
+import * as design from 'slateboxjs/design'
+import * as content from 'slateboxjs/design/content'
 import { boxOf, SIZES } from '../../imports/api/common/design/sizes.mjs'
 import { slatePreview } from '../../imports/api/common/slate-preview.mjs'
-import { designMeasure } from '../design/words-width.mjs'
+import { designMeasure, designReach } from '../design/words-width.mjs'
+import { trulyFound } from '../../imports/api/common/design/letters-clear.mjs'
 import { defineAction } from './registry.mjs'
 import { problem } from './errors.mjs'
 import { loadSlateForCaller } from './slate-access.mjs'
@@ -19,6 +21,8 @@ import { canvasEdit, canvasEditRoute, refuseWhilePaused, showAgent } from './sla
 import { publicAction, shownTo, withOwnGhosts } from '../agents/suggestions.mjs'
 import { shareIdInput } from './slate-schemas.mjs'
 import { includesWaitingOut, sharedInput, slateSeenBy } from './solids/shared.mjs'
+
+const { checkPage, loadContent } = design
 
 // the ready-made designs, fetched when one is asked for: none of them is read as the server starts
 const picks = () => import('../../imports/api/common/make/starters.mjs')
@@ -290,7 +294,8 @@ export const designsCheck = defineAction({
   load: loadSlateForCaller(false),
   async handler(principal, input, ctx) {
     const { resource: slate } = ctx, { drawn, pages: asked, includesWaiting } = await pagesSeen(principal, input, ctx)
-    const pages = asked.map(({ id, ...page }) => { const { ok, size, issues, unchecked } = checkPage(drawn, id, { measure: designMeasure }); return { pageId: id, ...page, ok, size, issues, unchecked } })
+    const by = new Map(drawn.nodes.map(({ options }) => [options.id, options]))
+    const pages = asked.map(({ id, ...page }) => { const { ok, size, issues, unchecked } = checkPage(drawn, id, { measure: designMeasure }); return { pageId: id, ...page, ok, size, issues: trulyFound(issues, by, { design, content, measure: designMeasure, reach: designReach }), unchecked } })
     return { shareId: slate.shareId, revision: slate.revision ?? 0, ok: pages.every((page) => page.ok), pages, includesWaiting }
   },
 })

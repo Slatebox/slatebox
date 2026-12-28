@@ -183,10 +183,11 @@ function faceFor(family, weight, italic) {
         // The browser thickens or leans a face it has no bold or italic of; so does the export.
         bold: heavy && near[0].max < 600,
         slant: italic && !styled.length,
+        own: true,
       }
     }
     const slug = slugOf(name)
-    if (/^[a-z]/.test(slug) && existsSync(packaged(slug, 'latin', 400, false))) return bundled(slug, heavy, italic)
+    if (/^[a-z]/.test(slug) && existsSync(packaged(slug, 'latin', 400, false))) return { ...bundled(slug, heavy, italic), own: true }
   }
   const list = names.join(',')
   if (MONO.test(list)) return bundled('courier-prime', heavy, italic)
@@ -441,6 +442,21 @@ export function noteFont({ family = '', weight = 400, italic = false } = {}) {
       return box.right > box.left ? { left: more - box.left, right: box.right + more - pen, up: box.up + more - 1, down: more - box.down - 0.25 } : {}
     },
     lacks: (line) => line.split(' ').filter(Boolean).flatMap(partsOf).flatMap((word) => shape(word, false).missing).flatMap((gap) => lettersOf(gap.text)),
+    /** How far a line's letters reach up and down from its middle (em), or null when one of them is drawn in another font than the note's own. */
+    reach(line, loose = false) {
+      if (!face.own || [...line].some((ch) => !UNSEEN.test(ch) && ch !== ' ' && !face.at(ch.codePointAt(0)))) return null
+      let up = -Infinity, down = -Infinity
+      for (const word of line.split(' ').filter(Boolean).flatMap(partsOf).map((each) => shape(each, loose))) {
+        if (word.failed || word.missing.length) return null
+        for (const { path, scale, y } of word.letters) for (const { args } of path.commands) for (let i = 1; i < args.length; i += 2) {
+          up = Math.max(up, y + args[i] * scale)
+          down = Math.max(down, -y - args[i] * scale)
+        }
+      }
+      // (a face the browser thickens grows by a little on every side)
+      const middle = (made.ascent - made.descent) / 2, more = face.bold ? 0.02 : 0
+      return up > -Infinity ? { up: up - middle + more, down: down + middle + more } : null
+    },
     /** One line as path data, its first letter's left edge at x and its baseline at y. */
     draw(line, x, y, size, spacing = 0, shared = null) {
       const loose = Boolean(spacing)
