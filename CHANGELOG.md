@@ -162,6 +162,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Fixed
 
+- **Pick a web picture knowing whose it is.** Above the results of your own search stands that they belong to their owners, and to use
+  one only where its owner allows it, with a link to what you may use. It is there in a note's Picture and in a slate's background.
 - **A web picture the agent puts in a drawing is one in the public domain.** Before, it could be any picture from the web. Where there is
   none, the note is drawn without a picture, as before. Slates that have one keep it.
 - **A web picture in a presentation is one in the public domain.** Before, the search also gave pictures whose license asks to name the maker,

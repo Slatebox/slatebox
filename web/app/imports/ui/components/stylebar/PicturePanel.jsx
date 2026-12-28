@@ -6,7 +6,7 @@ import CONSTANTS from '../../../api/common/constants'
 import useOutsideSearch, { SEARCH_NOT_HERE, slateHere } from './useOutsideSearch'
 import { focusInto } from './parts'
 import { museumPicturesHere } from '../../../api/common/design/parts.mjs'
-import { NO_WEB_PICTURES, NOTE_CREDIT_LINE, guestPicturesHere, WEB_PICTURES_LINE, READ_OUT, foundLine, withMore, nothingFound, OPEN_PICTURES_LINE, PICTURES_OFF, SEARCH_COUNTS, SEARCH_FAILED } from '../../../api/common/picture-words.mjs'
+import { NO_WEB_PICTURES, NOTE_CREDIT_LINE, guestPicturesHere, WEB_PICTURES_LINE, WEB_PICTURES_MORE, READ_OUT, foundLine, withMore, nothingFound, OPEN_PICTURES_LINE, PICTURES_OFF, SEARCH_COUNTS, SEARCH_FAILED } from '../../../api/common/picture-words.mjs'
 
 /** The words that say what a note's photo shows, for a screen reader: saved when the box is left, or with Enter. */
 function PhotoWords({ held, onSave }) {
@@ -47,6 +47,8 @@ export default function PicturePanel({ hasPicture, credit = null, canAsk = false
   // whether this person may search from this slate (null: not known yet), and there is a search to show them
   const mayAsk = useOutsideSearch()
   const searchOffered = mayAsk && !off
+  // the museums' pictures, each with its credit; else the web's
+  const credited = results.items.some((item) => item.credit)
   // a guest reads what an account brings here before they type a word
   const who = Meteor.user()
   const guest = !who || who.isAnonymous === true
@@ -108,6 +110,8 @@ export default function PicturePanel({ hasPicture, credit = null, canAsk = false
       {none && <p className="sb-value" role="status" data-pictures-none="" style={{ overflowWrap: 'anywhere' }}>{none}</p>}
       {refused && <PayNotice plain refusal={refused} from="pictures" retry={() => search(refused.page)} />}
       <span role="status" data-pictures-count="" style={READ_OUT}>{results.items.length > 0 && !busy ? foundLine(results.items.length) : ''}</span>
+      {/* above them, so that it is read before one is picked, on a phone too */}
+      {results.items.length > 0 && !credited && <p className="sb-value" data-pictures-line="" style={{ margin: '8px 0 0', fontSize: 12 }}>{WEB_PICTURES_LINE} <a href={WEB_PICTURES_MORE.href} target="_blank" rel="noopener noreferrer" style={{ color: 'inherit' }}>{WEB_PICTURES_MORE.label}</a></p>}
       {results.items.length > 0 && (
         <div className="sb-results" role="group" aria-label="Pictures found">
           {results.items.map((item) => (
@@ -119,7 +123,7 @@ export default function PicturePanel({ hasPicture, credit = null, canAsk = false
         </div>
       )}
       {adding && <p className="sb-value" role="status" style={{ margin: '6px 0 0', fontSize: 12 }}>Adding the picture…</p>}
-      {museums && results.items.length > 0 && <p className="sb-value" data-pictures-line="" style={{ margin: '6px 0 0', fontSize: 12 }}>{results.items.some((item) => item.credit) ? `${OPEN_PICTURES_LINE} ${NOTE_CREDIT_LINE}${results.notice ? ` ${results.notice}` : ''}` : WEB_PICTURES_LINE}</p>}
+      {credited && <p className="sb-value" data-pictures-line="" style={{ margin: '6px 0 0', fontSize: 12 }}>{`${OPEN_PICTURES_LINE} ${NOTE_CREDIT_LINE}${results.notice ? ` ${results.notice}` : ''}`}</p>}
       {credit && <p className="sb-value" data-picture-credit="" style={{ margin: '8px 0 0', fontSize: 12 }}>This picture: {credit.line} <a href={credit.page} target="_blank" rel="noopener noreferrer">See where it is from</a></p>}
       {hasPicture && onWords && <PhotoWords held={words} onSave={onWords} />}
       <div className="sb-actions" style={{ marginTop: 8 }}>

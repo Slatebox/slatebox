@@ -12,6 +12,7 @@ import ButtonBase from '@mui/material/ButtonBase'
 import IconButton from '@mui/material/IconButton'
 import InputBase from '@mui/material/InputBase'
 import LinearProgress from '@mui/material/LinearProgress'
+import Link from '@mui/material/Link'
 import Slider from '@mui/material/Slider'
 import ToggleButton from '@mui/material/ToggleButton'
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
@@ -26,7 +27,7 @@ import ColorInput from '../../common/ColorInput'
 import uploadImage from '../../../api/client/uploadImage'
 import PayNotice from '../PayNotice'
 import { museumPicturesHere } from '../../../api/common/design/parts.mjs'
-import { nothingFound, NO_WEB_PICTURES, OPEN_PICTURES_LINE, WEB_PICTURES_LINE, READ_OUT, foundLine, withMore } from '../../../api/common/picture-words.mjs'
+import { nothingFound, NO_WEB_PICTURES, OPEN_PICTURES_LINE, WEB_PICTURES_LINE, WEB_PICTURES_MORE, READ_OUT, foundLine, withMore } from '../../../api/common/picture-words.mjs'
 import { creditLine } from '../../../api/common/picture-credit.mjs'
 import { textOn } from '../presentations/presentationStyles.mjs'
 import { DIM_DEFAULT, DIM_MAX, GRADIENT_PRESETS, cssUrl, gradientCss, isPictureUrl, pictureAddress, sameGradient } from '../presentations/presentationBackground.mjs'
@@ -142,6 +143,7 @@ export function PicturePicker({ current = null, color, tints, busy = false, onAp
   }, [])
   const [query, setQuery] = useState('')
   const [found, setFound] = useState({ items: [], more: false, page: 0, query: '' })
+  const fromMuseums = found.items.some((item) => item.credit)
   const [searching, setSearching] = useState(false)
   const [refused, setRefused] = useState(null)
 
@@ -236,6 +238,11 @@ export function PicturePicker({ current = null, color, tints, busy = false, onAp
           </Box>
           <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }}>Each search counts as agent use.</Typography>
           {refused && <PayNotice plain refusal={refused} from="pictures" retry={() => search(refused.page)} />}
+          {found.items.length > 0 && !fromMuseums && (
+            <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1 }} data-slate-pictures-line>
+              {WEB_PICTURES_LINE} <Link href={WEB_PICTURES_MORE.href} target="_blank" rel="noopener noreferrer">{WEB_PICTURES_MORE.label}</Link>
+            </Typography>
+          )}
           {found.items.length > 0 && (
             <Box role="group" aria-label="Pictures found" sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 0.5, mt: 1 }}>
               {found.items.map((item) => (
@@ -246,7 +253,7 @@ export function PicturePicker({ current = null, color, tints, busy = false, onAp
             </Box>
           )}
           {adding && <Typography variant="caption" component="p" role="status" sx={{ mt: 0.5 }}>Adding the picture…</Typography>}
-          {museums && found.items.length > 0 && <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }} data-slate-pictures-line>{found.items.some((item) => item.credit) ? `${OPEN_PICTURES_LINE}${found.notice ? ` ${found.notice}` : ''}` : WEB_PICTURES_LINE}</Typography>}
+          {fromMuseums && <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }} data-slate-pictures-line>{`${OPEN_PICTURES_LINE}${found.notice ? ` ${found.notice}` : ''}`}</Typography>}
           <Box component="span" role="status" sx={READ_OUT} data-slate-pictures-count>{found.items.length > 0 && !searching ? foundLine(found.items.length) : ''}</Box>
           {credited && credited.url === current?.url && <Typography variant="caption" component="p" sx={{ mt: 0.5 }} data-slate-picture-credit>{creditLine(credited.credit)}</Typography>}
           {found.more && <Button size="small" aria-disabled={searching || undefined} onClick={() => search(found.page + 1)} sx={{ mt: 0.5 }}>More pictures</Button>}
