@@ -10,11 +10,14 @@ meteor.mock('server/exec/meteor', { createMeteorExec: () => ({}), ensureExecColl
 const everyWord = (part) => (Array.isArray(part) ? part.map(everyWord)
   : part?.constructor === Object ? Object.fromEntries(Object.entries(part).filter(([key]) => key !== '$text').map(([key, value]) => [key, everyWord(value)])) : part)
 meteor.mock('server/common/rawMongoSearch', { default: async (collection, query, op, sort, skip, limit) => {
-  const rows = await collection.rawCollection().find(everyWord(query), { sort: typeof sort === 'string' ? { [sort]: -1 } : sort }).toArray()
+  const rows = await collection.rawCollection().find(query, { sort: typeof sort === 'string' ? { [sort]: -1 } : sort }).toArray()
   return op === 'count' ? rows.length : rows.slice(skip || 0, limit ? (skip || 0) + limit : undefined)
 } })
 await import('../web/app/server/methods/slates.js')
 const { db } = meteor
+// on every road a slate is looked for: the list's own, and the one that finds names beside it (search-by-name.mjs)
+const find = db.slates.find.bind(db.slates)
+db.slates.find = (query, ...more) => find(everyWord(query), ...more)
 
 test('the Slates page\'s list never carries the student mark or a held slate\'s owner', async () => {
   meteor.resetDb()
