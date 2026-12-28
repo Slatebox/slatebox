@@ -45,6 +45,8 @@ export function refit(page, to, parts, { split = true, paper = null, least = nul
   // a drawing with the headline inside it, a zipper open around its words, holds them in a wide shape too; hills run on from side to side
   held = Boolean(ways[0] && carries(model))
   const hills = ways[0] && to.width <= to.height * 2.2 && band(model)
+  // (words on a plate: the plate is as high as the new page, and what lay over and under it lies at its sides)
+  if (ways[0]) for (const high of [0.92, 0.86, 0.8]) if (take(tableOf(model, to, high))) return done(best.laid)
   if (held) for (const small of [1, 0.85, 0.7]) for (const from of [0, 0.12, 0.25, 0.4]) for (const single of model.words.some(({ print }) => print) ? [false, 'middle'] : [false]) if (take(heldBy(model, to, floor * small, from, single))) { inside = true; return done(best.laid) }
   // (where every picture runs from side to side a headline of short lines gets longer ones: as large as it can be, with the lines nearest to what they were)
   const tops = ways[0] && !held && !model.cover.length && model.pictures.length > 0 && model.pictures.every(({ longX }) => longX) ? model.words.filter(({ size }) => size === model.largest) : [], folds = tops.length === 1 ? tops[0].folds?.() ?? [] : []
@@ -411,6 +413,53 @@ function stacked(model, to, floor) {
   const left = W - scene.x - scene.width <= edge ? to.width - wide : scene.x <= edge ? 0 : (to.width - wide) / 2, top = over ? 0 : to.height - tall - at
   const laid = column(model, { x: pad, y: (over ? tall : 0) + pad, width: to.width - pad * 2, height: to.height - tall - at - pad * 2 }, floor, { middle: block.x >= W * 0.2 })
   return laid && { boxes: parts.map((one) => ({ id: one.id, ...(laid.boxes.get(one.id) ?? scaled(one, scene, left, top, by)) })), scale: laid.scale }
+}
+/**
+ * A cloth over the whole page, one thing on it with every word on it (a plate), and loose things around: in a wide shape that one thing
+ * stands in the middle, as high as the page, with what lies at its sides (a fork, a knife), and what was over and under it is laid left and
+ * right of it. Null for any other page.
+ */
+function tableOf(model, to, high) {
+  const { parts, cover, pictures, words } = model, things = pictures.flatMap(({ of }) => of), { width, height } = to
+  if (!cover.length || !words.length || parts.some((one) => !cover.includes(one) && !words.includes(one) && !things.includes(one))) return null
+  const main = things.find((one) => one.art && one.grid && words.every((word) => lies(word, { of: [one] }, 0.95)))
+  if (!main) return null
+  const middleOf = ({ y, height: tall }) => (y + tall / 2 - main.ink.y) / main.ink.height, groups = []
+  for (const one of things.filter((other) => other !== main)) {
+    const near = groups.filter((of) => of.some((other) => meets(one.box, other.box)))
+    groups.push([...near.flat(), one])
+    for (const was of near) groups.splice(groups.indexOf(was), 1)
+  }
+  const all = groups.map((of) => ({ of, ink: around(of.map(({ ink }) => ink)), held: of.some(({ box }) => meets(box, main.box, -0.5)) })), beside = all.filter(({ ink, held }) => held && Math.abs(middleOf(ink) - 0.5) < 0.25), rest = all.filter((one) => !beside.includes(one))
+  const set = around([main.ink, ...beside.map(({ ink }) => ink)]), by = Math.min((height * high) / set.height, (width * 0.7) / set.width), left = (width - main.ink.width * by) / 2, top = (height - main.ink.height * by) / 2, now = new Map()
+  for (const one of [main, ...beside.flatMap(({ of }) => of)]) now.set(one, scaled(one, main.ink, left, top, by))
+  for (const word of words) {
+    const scale = Math.max(by, (word.print ?? SMALLEST) / (word.size || 1)), at = setAt(word, scale), x = left + (word.ink.x + word.ink.width / 2 - main.ink.x) * by - at.width / 2, y = top + (word.ink.y + word.ink.height / 2 - main.ink.y) * by - at.height / 2
+    now.set(word, { ...at.at(x, y), scale, ink: { x, y, width: at.width, height: at.height } })
+  }
+  for (const one of cover) { const scale = Math.max(width / one.ink.width, height / one.ink.height); now.set(one, scaled(one, one.ink, (width - one.ink.width * scale) / 2, (height - one.ink.height * scale) / 2, scale)) }
+  // each thing goes to the side it was on; one that was in the middle to the side with less on it
+  const sides = [[], []], full = (side) => side.reduce((sum, { ink }) => sum + ink.height, 0), off = ({ ink }) => (ink.x + ink.width / 2 - main.ink.x - main.ink.width / 2) / main.ink.width
+  for (const one of [...rest].sort((a, b) => Math.abs(off(b)) - Math.abs(off(a)))) (Math.abs(off(one)) < 0.12 ? (full(sides[0]) <= full(sides[1]) ? sides[0] : sides[1]) : off(one) < 0 ? sides[0] : sides[1]).push(one)
+  const pad = Math.min(width, height) * 0.055, tall = height - pad * 2, outer = left + (set.x - main.ink.x) * by - pad * 2
+  if (rest.length && outer < height * 0.12) return null
+  for (const [i, side] of sides.entries()) {
+    if (!side.length) continue
+    // (what overlapped the plate's box keeps to its corner, clear of the fork beside it; the others lie further out)
+    const order = (one) => (one.held ? (middleOf(one.ink) < 0.5 ? -1 : 1) : 0), knives = beside.filter((one) => off(one) < 0 === (i === 0)).flatMap(({ of }) => of.map((part) => now.get(part).ink))
+    side.sort((a, b) => order(a) - order(b) || a.ink.y - b.ink.y)
+    const free = (over) => (knives.length ? (over ? Math.min(...knives.map(({ y }) => y)) : height - Math.max(...knives.map(({ y, height: long }) => y + long))) - pad * 1.5 : tall), corner = (one, over) => Math.min(by, (left - pad) / one.ink.width, free(over) / one.ink.height)
+    // (the last one may lie under the knife instead, in the corner of the page, where it is larger there)
+    const most = side.map((one, n) => (order(one) ? corner(one, order(one) < 0) : Math.max(Math.min(by, outer / one.ink.width, tall / one.ink.height), n && n === side.length - 1 ? corner(one, false) : 0))), sum = side.reduce((all, { ink }, n) => all + ink.height * most[n], 0), less = Math.min(1, (tall - pad * (side.length - 1)) / sum), air = (tall - sum * less) / (side.length > 1 ? side.length - 1 : 2)
+    if (!(less > 0) || most.some((one) => one <= 0)) return null
+    let y = pad + (side.length > 1 ? 0 : order(side[0]) < 0 ? 0 : order(side[0]) > 0 ? air * 2 : air)
+    side.forEach((one, n) => {
+      const scale = most[n] * less, wide = one.ink.width * scale, touch = pad * 0.2, x = order(one) ? (i ? width - left - touch : left + touch - wide) : wide > outer ? (i ? width - pad - wide : pad) : (i ? width - pad - outer / 2 : pad + outer / 2) - wide / 2
+      for (const part of one.of) now.set(part, scaled(part, one.ink, x, y, scale))
+      y += one.ink.height * scale + air
+    })
+  }
+  return { boxes: parts.map((one) => ({ id: one.id, ...now.get(one) })), scale: by }
 }
 /** The whole page as one card on the new one: for a shape so unlike it that nothing else is clean. */
 function asCard({ W, H, parts, words, cover }, to, spread = false) {

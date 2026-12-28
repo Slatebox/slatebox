@@ -170,3 +170,21 @@ test('over a band that runs from side to side a headline joins whole lines in a 
   }
   assert.equal(partOf(made.page, 'Title').text, said, 'the page it was made from is as it was')
 })
+
+test('words on a plate stay well inside its rim in every size, and on a small card made from a story the plate is as high as the card', async () => {
+  // how far out the corner of a line reaches, 1 being the rim
+  const reach = (page, o) => { const plate = boxOf(page.parts.find(({ partName }) => partName === 'Plate')), ink = inkOf(o); return Math.max(...[ink.x, ink.x + ink.width].flatMap((x) => [ink.y, ink.y + ink.height].map((y) => Math.hypot((x - plate.x - plate.width / 2) / (plate.width / 2), (y - plate.y - plate.height / 2) / (plate.height / 2))))) }
+  const worded = (page) => page.parts.filter((o) => String(o.text ?? '').trim())
+  for (const [kind, text] of [['story', ''], ['story', 'The new menu starts Monday'], ['post', '']]) {
+    const one = await designOn(kind, 'long-lunch', text)
+    for (const size of SIZES) {
+      const { page } = resized(one, one.pages[0], size)
+      if (!page) continue
+      for (const o of worded(page)) assert.ok(reach(page, o) < 0.87, `${kind} on ${size.id}: ${o.partName} reaches ${reach(page, o).toFixed(2)} of the way to the rim`)
+      if (kind !== 'story' || !['business-card-us', 'business-card-eu', 'ticket', 'label'].includes(size.id)) continue
+      const plate = boxOf(page.parts.find(({ partName }) => partName === 'Plate'))
+      assert.ok(plate.height > page.box.height * 0.78, `${size.id}: the plate is ${plate.height} of ${page.box.height}`)
+      assert.equal(worded(page).length, worded(one.pages[0]).length, `${size.id}: every line is on it`)
+    }
+  }
+})
