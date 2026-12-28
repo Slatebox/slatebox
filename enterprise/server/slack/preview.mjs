@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Slatebox LLC. Licensed under the Slatebox Enterprise License (enterprise/LICENSE).
+// Not MIT: see enterprise/README.md.
+//
 // What a link to this server says of itself in a Slack message (slack.mjs link_shared): what the page behind it tells whoever
 // opens it, and no more. Runs without Meteor (scripts/slack-preview.test.mjs).
 
