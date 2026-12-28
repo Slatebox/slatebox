@@ -325,6 +325,12 @@ test('the second look at a drawing refuses what reaches outside it by itself, wh
   const ways = [`url(${home})`, `url('${home}')`, `URL(${home})`, `u\\72l(${home})`, `ur/**/l(${home})`, `&#117;rl(${home})`, `&#x75;rl&lpar;${home}&rpar;`, `url(#g) url(${home})`, `image-set('${home}' 1x)`, `-webkit-image-set('${home}' 1x)`, `src('${home}')`, `image('${home}')`, `cross-fade(${home})`, 'element(#page)']
   for (const way of ways) for (const name of ['fill', 'filter', 'style', 'cursor', 'data-x']) assert.equal(staysInside(rect(`${name}="${way}"`)), false, `${name} ${way}`)
   for (const more of [`href="${home}"`, `xlink:href="${home}"`, 'href="javascript:0"', 'href="&#104;ttps://pics.example.com"', 'href="data:image/png;base64,AA"', 'src="x"', `xml:base="${home}"`, "href='//pics.example.com'"]) assert.equal(staysInside(rect(more)), false, more)
+  for (const long of ['.', 'a', 'a ', 'a:', '-', ' ']) {
+    const from = performance.now()
+    assert.equal(staysInside(rect(`${long.repeat(60000)} fill="#c00"`)), true)
+    assert.equal(staysInside(rect(`${long.repeat(60000)} src="x"`)), false)
+    assert.ok(performance.now() - from < 1000, `${long}: ${Math.round(performance.now() - from)} ms`)
+  }
   for (const tag of ['style', 'script', 'foreignObject', 'iframe', 'animate', 'animateTransform', 'set', 'svg:script', 'STYLE']) assert.equal(staysInside(`<svg><${tag}>x</${tag}></svg>`), false, tag)
   // and it is asked about every drawing the first one passed
   assert.match(readFileSync(new URL('../web/app/server/common/slate-picture.mjs', import.meta.url), 'utf8'), /made\?\.ok && staysInside\(made\.svg\) \?/)

@@ -67,6 +67,13 @@ function runner({ draws, count = 0, refuses = null, over = false }) {
 }
 const inTurn = [cone, tub, crop]
 
+test('a title however long is said by its first words, and soon', () => {
+  const from = performance.now(), title = `A glass of milk with ${'.'.repeat(60000)} foam`
+  assert.equal(swapBack(title), swapBack('A glass of milk'))
+  assert.equal(thingLabel(title), 'Glass of milk')
+  assert.ok(performance.now() - from < 1000, `${Math.round(performance.now() - from)} ms`)
+})
+
 test('three are drawn, each told how to differ, and shown as they come; seen is what it costs', async () => {
   const w = runner({ draws: ({ n }) => inTurn[n] })
   const { done } = await w.start()

@@ -7,7 +7,7 @@ export const SWAP_WORDS = 200
 export const SWAP_TAKES = 3
 export const SWAP_ABOUT = 'about a minute'
 
-const clean = (text) => String(text ?? '').replace(/\s+/g, ' ').trim()
+const clean = (text) => String(text ?? '').slice(0, 2000).replace(/\s+/g, ' ').trim()
 const upper = (text) => (text ? text[0].toUpperCase() + text.slice(1) : '')
 const lower = (text) => (/^[A-Z][a-z]|^[AI] /.test(text) ? text[0].toLowerCase() + text.slice(1) : text)
 const ARTICLE = /^(?:an?|the|one|two|three|some)\s+/i

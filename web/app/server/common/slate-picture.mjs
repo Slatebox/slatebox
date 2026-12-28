@@ -113,7 +113,7 @@ const OWN_PART = /url\(\s*["']?#[^)"']*["']?\s*\)/gi
 export function staysInside(svg) {
   for (const [tag, name] of svg.matchAll(/<([A-Za-z][\w:.-]*)[^>]*>/g)) {
     if (/^(?:style|script|foreignObject|iframe|animate\w*|set)$/i.test(name.replace(/^.*:/, ''))) return false
-    for (const [, key, double, single] of tag.matchAll(/([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+    for (const [, key, double, single] of tag.matchAll(/(?<![\w:.-])([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
       if (/^xmlns(?::|$)/i.test(key)) continue
       const value = readAs(double ?? single)
       if (/^(?:xml:base|src)$/i.test(key)) return false
