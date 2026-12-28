@@ -20,11 +20,20 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 ## [Unreleased]
 
-## [2.86.1] - 2026-12-28
+### Added
 
-### Highlights
+- **A teacher can end a class.** On the Classes page, under Students, End this class says what happens now, what is deleted in 30 days,
+  and which of your own slates go with it. Your other slates stay yours, and so does a course you made from the class. You type the class's
+  name to end it, and it can't be undone.
 
-#### Fixed
+### Changed
+
+- **Find a picture shows what you asked for first.** Pictures whose title or subject names it come before ones that only mention it
+  somewhere, and paintings, prints and photographs come before objects, unless you ask for an object. Where only a few show it, the
+  first page is short, and **More pictures** brings the rest. It counts as a search, and needs an allowance, only when a
+  collection has to be asked again. Where The Met has nothing for "dog", it is asked for "dogs".
+
+### Fixed
 
 - **Polls, ideas, questions from a phone, nicknames and captions keep < and > as you type them.** "If x < 3 and y > 5" lost its
   middle there, and in what was written of a note in votes, files and exports.
@@ -36,6 +45,34 @@ shipped early. The next release is 2.0.0, which is above both lines.
   library and courses, and for agents. Slates you already have are found by name at once, and by the words inside after their next save.
 - **Raised and lowered numbers, such as 3² and H₂O, stay as you write them in polls, courses and imports.**
 - **Whoever takes over a class can turn off its shared link.**
+- **Leaving a slate right after an undo no longer leaves an empty version in its history.** An empty version that is already in the
+  list says that it has no notes in it, and neither a click nor an agent puts it over a slate that has notes any more.
+- **What you type in a note is saved when you click straight onto another note.** Clicking the next note, a line or a handle left the
+  first note's text field open: its words stood on your own screen only, and neither your team nor an agent got them. They are kept now
+  the moment you press anywhere else on the slate, by mouse or by finger, and the press does what it says.
+- **Keeping an agent's suggestion never replaces words someone wrote in the note since.** They stay, the rest of the suggestion is kept, and
+  the page says so, with the agent's words one press away. The agent reads it too, so it can suggest again. A note or a design's page the
+  agent would have removed stays the same way.
+- A message on the slate stays its time when you press beside it, also when that press closes an agent's panel. So "Use the agent's words"
+  can still be pressed after Keep all.
+- **A picture you add from the chat is easy to see.** On an empty slate it stands in the middle, also on a phone. Beside your notes, the
+  view goes to it when it's out of sight.
+- **Presentations say when picture search is off.** Where you can't search for pictures, **Add images** is gone and a line says why; a
+  guest reads that signing in brings them. A picture's credit no longer goes under the player's buttons.
+- **When the picture collections don't answer, Ask Slatebox says only that.** It no longer asks you to press a picture that isn't there,
+  and on a phone you see why without scrolling.
+- **Photos has its icon in the + menu.**
+
+### Security
+
+- Security fixes: update as soon as you can.
+
+## [2.86.1] - 2026-12-28
+
+### Highlights
+
+#### Fixed
+
 - **A presentation keeps the steps you changed.** A step you deleted, moved, reworded or timed yourself stays that way when the presentation
   is opened and published again, and so does a copy from the library. Keeping one of Slatebox's suggestions changes only what it names.
 - **The presenter's settings show only switches that do something.** "Show Scene Boundaries" and "Show narratives in scenes" are gone where
@@ -88,23 +125,9 @@ shipped early. The next release is 2.0.0, which is above both lines.
   and lists a colleague also runs, stay.
 - **Before a student is deleted, Slatebox says that their slates go for everyone,** also the notes classmates added, and how many there are.
 - **self-host:** once no company directory is connected any more, an administrator can turn an account on again in Admin.
-- **Find a picture shows what you asked for first.** Pictures whose title or subject names it come before ones that only mention it
-  somewhere, and paintings, prints and photographs come before objects, unless you ask for an object. Where only a few show it, the
-  first page is short, and **More pictures** brings the rest. It counts as a search, and needs an allowance, only when a
-  collection has to be asked again. Where The Met has nothing for "dog", it is asked for "dogs".
 
 #### Fixed
 
-- **Leaving a slate right after an undo no longer leaves an empty version in its history.** An empty version that is already in the
-  list says that it has no notes in it, and neither a click nor an agent puts it over a slate that has notes any more.
-- **What you type in a note is saved when you click straight onto another note.** Clicking the next note, a line or a handle left the
-  first note's text field open: its words stood on your own screen only, and neither your team nor an agent got them. They are kept now
-  the moment you press anywhere else on the slate, by mouse or by finger, and the press does what it says.
-- **Keeping an agent's suggestion never replaces words someone wrote in the note since.** They stay, the rest of the suggestion is kept, and
-  the page says so, with the agent's words one press away. The agent reads it too, so it can suggest again. A note or a design's page the
-  agent would have removed stays the same way.
-- A message on the slate stays its time when you press beside it, also when that press closes an agent's panel. So "Use the agent's words"
-  can still be pressed after Keep all.
 - **A shared quiz can be taken.** Somebody who opens its link reads the questions, turns them, and answers after one press, without an
   account. Before, the page showed a server's message instead. On a class's slate it says "Sign in to answer."
 - **Presenting a quiz shows its questions,** one step each, with its own answers under it, also in a published presentation and in a PDF or
@@ -143,13 +166,6 @@ shipped early. The next release is 2.0.0, which is above both lines.
   it. They are white now, like the slate.
 - **In a quiz, two answers with the same words count the same.** When a question had two cards that read alike and belong in different
   columns, it could be graded wrong although each column had the right card.
-- **A picture you add from the chat is easy to see.** On an empty slate it stands in the middle, also on a phone. Beside your notes, the
-  view goes to it when it's out of sight.
-- **Presentations say when picture search is off.** Where you can't search for pictures, **Add images** is gone and a line says why; a
-  guest reads that signing in brings them. A picture's credit no longer goes under the player's buttons.
-- **When the picture collections don't answer, Ask Slatebox says only that.** It no longer asks you to press a picture that isn't there,
-  and on a phone you see why without scrolling.
-- **Photos has its icon in the + menu.**
 
 #### Security
 
