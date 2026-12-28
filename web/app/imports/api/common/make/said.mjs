@@ -168,7 +168,13 @@ function placeAtEnd(head, full) {
 const REPLY = /^(?:(?:please|kindly|to (?:help|join|come|enter|register|apply|book|sign up|order|volunteer)|questions?|for (?:tickets|info(?:rmation)?|details|more(?: info(?:rmation)?)?|questions|bookings|orders)|interested|and|or)(?: ?[,:?]| (?!\p{L}{0,9}ing))\s*){0,2}(?:rsvp|r\.s\.v\.p|reply|regrets (?:only|to|by)|respond|say yes|let (?:me|us) know|answer (?:to|by)|apply|sign up|signup|register|book (?:at|by|with|now|online|your|a)|contact|write to|respuesta|antwort|réponse|confirmar?|u\.a\.w\.g)(?!\p{L})/iu
 const CALL = re(`(?<!\\p{L})(?:please )?(?:call|text|email|e-mail|mail|ring|phone|whatsapp|contact|write|dm|message|visit|see|tel|tel\\.|order at|tickets at|tickets:?|info at|info:?|more at|send (?:\\p{L}+ ){1,4}to)(?: or (?:call|text|email|phone))?(?: \\p{L}[\\p{L}.'’]{0,20}){0,3}?(?: (?:at|on|to))?:? ?${CONTACT}`)
 const GOES_WITH_REPLY = re(`^(?:(?:by|before|no later than|or|to|at|call|text|email|on|with|until)(?!\\p{L})(?!\\p{L}{0,12}ing)|${CONTACT}|(?:\\p{Lu}\\p{L}+ )?${CONTACT}$)`)
-const CONTACT_ONLY = re(`^(?:(?:tel|phone|ph|cell|mobile|email|e-mail|web|website|site|contact|info|or|and|at|on|ig|insta|instagram|facebook)[.:]? ?)*${CONTACT}(?:(?:,| or| and| \\/)? ?(?:(?:tel|phone|email|or|and) )?${CONTACT})*$`)
+// ways to reach them and nothing else: what stands before the first, between two and behind the last is asked each by itself
+const EACH_CONTACT = re(CONTACT, 'u'), REACH_LEAD = re('^(?:(?:tel|phone|ph|cell|mobile|email|e-mail|web|site|contact|info|or|and|at|on|ig|insta|instagram|facebook)[.:]? ?)*$')
+const REACH_JOIN = re('^(?:,| or| and| \\/)? ?(?:(?:tel|phone|email|or|and) )?$')
+const contactOnly = (words) => {
+  const [lead, ...rest] = words.split(EACH_CONTACT)
+  return rest.pop() === '' && REACH_LEAD.test(lead) && rest.every((join) => REACH_JOIN.test(join))
+}
 // words a piece may hold beside a day or a time and be nothing else: what they say is said by the day and the time
 const LABEL = word("on|at|from|the|when|where|time|date|day|place|location|address|venue|it|it['’]s|its|is|will be|starts?|starting|start|begins?|beginning|in|and|hours|open|opens|we|are|we['’]re|every|each|happening|event|held|come|join us|party|am|um|le|el|la|los|der|den|dem|à|a las|uhr").source
 const FACTS_ONLY = (piece, kinds) => re(`^${kinds}$`, 'u').test(piece.replace(re(LABEL, 'giu'), ' ').replace(/[\s,.;:–&()-]+/gu, '')) && re(kinds, 'u').test(piece)
@@ -180,11 +186,18 @@ const LATER = /^(?:then|afterwards?|followed by|after that|later)(?!\p{L})/iu
 const RUN = `(?:(?:on|at|the|this|am|um|le|el) )*[${D.slice(1, -1)}${T.slice(1, -1)}](?:[ ,]*(?:(?:on|at|and|from) )?[${D.slice(1, -1)}${T.slice(1, -1)}])*`
 const AT_END = re(`^(.*?)(?:^|[\\s,]+)(${RUN})$`, 'iu'), AMID = re(`^(.+?)[\\s,]+(${RUN})[\\s,]+(.+)$`, 'iu'), IN_FRONT = re(`^(?:on )?(${D}(?:[ ,]*(?:at |from )?${T})?)[\\s,]+(.+)$`, 'iu')
 
-const COST = `${PRICE}|\\d{1,4}(?:[.,]\\d{1,2})?(?: ?\\/ ?\\d{1,4}(?:[.,]\\d{1,2})?)?`
-// (whether it ends in a price is asked first: a long text without one is read once, not again from each of its letters)
-const ENDS_PRICED = re(`\\s(?:${COST})$`, 'u'), PRICED = re(`^(?:[-•*]\\s*)?(.*\\p{L}.*?)\\s*[-–:.…]*\\s+(${COST})$`, 'u')
+// "Lentil soup ... 6.50": the price a line ends with, and what is before it without a bullet or the dots between them
+const LAST_PRICE = re(`\\s(${PRICE}|\\d{1,4}(?:[.,]\\d{1,2})?(?: ?\\/ ?\\d{1,4}(?:[.,]\\d{1,2})?)?)$`, 'u')
+function pricedIn(piece) {
+  const found = LAST_PRICE.exec(piece)
+  if (!found) return []
+  let name = piece.slice(0, found.index).trimEnd(), end = name.length
+  while (end && '-–:.…'.includes(name[end - 1])) end--
+  name = name.slice(0, end).trimEnd().replace(/^[-•*]\s*/u, '')
+  return /\p{L}/u.test(name) && !/[\n\r\u2028\u2029]/.test(name) ? [name, found[1]] : []
+}
 function dishOf(piece, full) {
-  const [, name, price] = (ENDS_PRICED.test(piece) && PRICED.exec(piece)) || []
+  const [name, price] = pricedIn(piece)
   if (!name || name.length > 80 || /(?:^|\s)(?:for|to|of|at|no|number|table|grade|room|ages?|and|x|or|than|from|until|by|serves|aged|since|est)$/iu.test(name) || re(`[${D.slice(1, -1)}${T.slice(1, -1)}]`, 'u').test(name)) return null
   // "coffee 3 tea 2.50": which number is whose is not for us to say
   if (/\p{L} \d+(?:[.,]\d+)? \p{L}/u.test(full(name))) return { name: capital(tidy(full(piece))), price: '' }
@@ -262,7 +275,12 @@ function honoredIn(texts, occasion) {
 const LABELED = /(^|[\n.,;!?•·|]\s*|\s[-–—]\s)(?:(what|event|title)|(when|date|day|(?:date|day) (?:and|&) time)|(time)|(where|place|location|venue|address)) ?:\s*(?=[^\s,.;:])/giu
 // ("WHO: the Lees WHAT: Housewarming WHEN: May 2": each on a line of its own, and what it is before who is behind it)
 const LABELS_ON = /\s+(?=(?:WHO|WHAT|WHEN|WHERE|DATE|TIME|PLACE|LOCATION|VENUE|ADDRESS|EVENT|RSVP|Who|What|When|Where|Date|Time|Place|Location|Venue|Address|Event) ?: ?\S)/gu
-const inLines = (words) => (words.match(LABELS_ON)?.length > 1 ? words.replace(LABELS_ON, '\n') : words).replace(/^\s*(who ?:[^\n.;]+)[\n.;]+\s*(?=[^]*?(?:what|event|title) ?: ?([^\n.;]+))([^]*)$/iu, (all, who, what, after) => `${after}\n${who}`)
+const WHO_FIRST = /^\s*(who ?:[^\n.;]+)[\n.;]+\s*/iu, SAYS_WHAT = /(?:what|event|title) ?: ?[^\n.;]/iu
+function inLines(words) {
+  const said = words.match(LABELS_ON)?.length > 1 ? words.replace(LABELS_ON, '\n') : words
+  const [first, who] = WHO_FIRST.exec(said) ?? [], after = said.slice(first?.length ?? 0)
+  return who && SAYS_WHAT.test(after) ? `${after}\n${who}` : said
+}
 const unlabeled = (words) => inLines(words).replace(LABELED, (all, before, what, when, time, where, at) => {
   const value = words.slice(at + all.length)
   return before + (time && /^\d{1,2}(?=\s*(?:$|[,.;\n]))/.test(value) || where && !/^(?:(?:[Aa]t|[Ii]n|[Oo]n|[Bb]y|[Nn]ear|[Bb]ehind|[Oo]utside|[Ii]nside|[Oo]nline|[Zz]oom)(?!\p{L})|\p{Lu}[\p{L} .'’-]+, \p{Lu}{2}(?!\p{L}))/u.test(value) ? 'at ' : '')
@@ -349,7 +367,7 @@ export function saidOf(text, now = new Date(), kind = null) {
   }).filter((piece) => !piece.gone).flatMap((piece) => {
     const at = CALL.exec(piece.t)?.index ?? 0, left = piece.t.slice(0, at).trim()
     const reach = trade ? re(`^(.*[^,:]) (${CONTACT})$`, 'u').exec(piece.t) : null
-    if (reach && !/^(?:fax|office|home|work|direct|main|whatsapp|signal|[a-z])[.:]?$/iu.test(reach[1]) && !CONTACT_ONLY.test(piece.t) && !CALL.test(piece.t)) return [{ ...piece, t: reach[1], stop: ',' }, { ...piece, t: reach[2] }]
+    if (reach && !/^(?:fax|office|home|work|direct|main|whatsapp|signal|[a-z])[.:]?$/iu.test(reach[1]) && !contactOnly(piece.t) && !CALL.test(piece.t)) return [{ ...piece, t: reach[1], stop: ',' }, { ...piece, t: reach[2] }]
     return at && left && !HANGS.test(left) && !REPLY.test(piece.t) && !trade ? [{ ...piece, t: left, stop: ',' }, { ...piece, t: piece.t.slice(at).trim() }] : [piece]
   }).map((piece, n) => ({ ...piece, n, t: piece.t.replace(/^(?:and|but|also|plus(?! ones?(?!\p{L})))\s+(?=\S)/iu, '').replace(re(signs('short', 'number', 'quote'), 'gu'), (sign) => full(sign)), is: null })).slice(0, 160)
   for (let i = pieces.length - 2; i > 0; i -= 1) if (pieces[i].stop === ':' && pieces[i].line === pieces[i + 1].line && OF_ITS_OWN.test(full(pieces[i].t))) { pieces[i].t = full(`${pieces[i].t}: ${pieces[i + 1].t}`); pieces[i].stop = pieces[i + 1].stop; pieces.splice(i + 1, 1) }
@@ -362,19 +380,19 @@ export function saidOf(text, now = new Date(), kind = null) {
   for (const [i, piece] of pieces.entries()) {
     if (piece.is || eats && dishOf(piece.t, full)) continue
     // ("call the Ortiz brothers, 555 0190")
-    const calls = /^(?:please )?(?:call|text|email|ring|phone|contact|ask for|see) \S/iu.test(piece.t) && pieces[i + 1]?.line === piece.line && CONTACT_ONLY.test(pieces[i + 1].t)
-    if (!calls && !REPLY.test(piece.t) && !CALL.test(piece.t) && !CONTACT_ONLY.test(piece.t)) continue
+    const calls = /^(?:please )?(?:call|text|email|ring|phone|contact|ask for|see) \S/iu.test(piece.t) && pieces[i + 1]?.line === piece.line && contactOnly(pieces[i + 1].t)
+    if (!calls && !REPLY.test(piece.t) && !CALL.test(piece.t) && !contactOnly(piece.t)) continue
     piece.is = 'reply'
     const said = [piece]
     const lead = pieces[i - 1]
-    if (lead && !lead.is && lead.stop === ':' && lead.line === piece.line && CALLS.test(full(lead.t)) && (CONTACT_ONLY.test(piece.t) || CALL.test(piece.t))) { lead.is = 'reply'; said.unshift(lead) }
+    if (lead && !lead.is && lead.stop === ':' && lead.line === piece.line && CALLS.test(full(lead.t)) && (contactOnly(piece.t) || CALL.test(piece.t))) { lead.is = 'reply'; said.unshift(lead) }
     else if (lead && !lead.is && (lead.line === piece.line || lead.stop === '?' && /^(?:any )?questions$/iu.test(lead.t)) && /^(?:to (?:help|join|come|enter|register|apply|book|sign up|order|volunteer|get)(?!\p{L})|for (?:tickets|info|information|details|more|questions|bookings|orders)|(?:any )?questions|if )/iu.test(lead.t)) { lead.is = 'reply'; said.unshift(lead) }
     for (let k = i + 1; k < pieces.length && !pieces[k].is; k += 1) {
       const next = pieces[k], place = re(`^${STREET}$`, 'u').test(next.t) && / at \S[^,]*$/iu.test(said.at(-1).t)
       if (next.line !== said.at(-1).line || !(k === i + 1 && (calls || piece.stop === ':') || GOES_WITH_REPLY.test(next.t) || place) || CALL.test(next.t) && REPLY.test(next.t)) break
       next.is = 'reply'; said.push(next)
     }
-    replies.push({ only: CONTACT_ONLY.test(piece.t) && said.length === 1, text: full(said.map(({ t, stop }, k) => (k < said.length - 1 ? `${t}${stop === ':' || stop === '?' ? stop : ','} ` : t)).join('')), said })
+    replies.push({ only: contactOnly(piece.t) && said.length === 1, text: full(said.map(({ t, stop }, k) => (k < said.length - 1 ? `${t}${stop === ':' || stop === '?' ? stop : ','} ` : t)).join('')), said })
   }
   // one line says how to reply; a phone or an address with no word beside it goes with it; any other is a line of its own
   const main = replies.find(({ only }) => !only) ?? replies[0] ?? null
@@ -645,7 +663,7 @@ function tradeOf({ what, pieces, full, of, occasion, done }) {
   const [first, ...more] = words, name = first ? capital(tidy(full(first.t))) : what ? headline(full(what)) : null
   const work = more[0] ? tidy(full(more[0].t)) : null
   // a phone goes where a phone goes; what else reaches them, and every other line, stands under where they work
-  const facts = reach.flatMap((piece) => of(piece.t).filter(({ kind: is }) => ['phone', 'email', 'site'].includes(is))), bare = reach.every((piece) => CONTACT_ONLY.test(piece.t))
+  const facts = reach.flatMap((piece) => of(piece.t).filter(({ kind: is }) => ['phone', 'email', 'site'].includes(is))), bare = reach.every((piece) => contactOnly(piece.t))
   const first_ = facts.find(({ kind: is }) => is === 'phone') ?? facts[0], phone = bare ? first_?.said ?? null : null
   const town = [...streets, ...more.slice(1)].sort((a, b) => a.n - b.n).map((piece) => tidy(full(piece.t)))
   const place = [...town, ...(bare ? facts.filter((fact) => fact !== first_).map(({ said }) => said) : reach.map((piece) => tidy(full(piece.t))))].filter(Boolean).join('\n')
