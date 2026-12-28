@@ -10,7 +10,7 @@
 // The deterministic patterns below are the floor: a model may make a verdict stricter, never looser. A topic the
 // patterns block stays blocked whatever the classifier says.
 
-import { keptText } from '../kept-text.mjs'
+import { keptText, keptWithin } from '../kept-text.mjs'
 export { COURSE_TOPICS, COURSE_TOPIC_SLUGS, MAX_COURSE_TAGS, cleanTags, checkTags, isCourseTopic, slugTag, topicTitle } from './course-topics.mjs'
 
 export const POLICY_VERDICTS = Object.freeze(['ok', 'off_task', 'blocked'])
@@ -191,12 +191,12 @@ export function normalizeText(value, max = 2000) {
 
 /** The same tidying for words that are kept or shown: x² stays x² (kept-text.mjs). Every check here folds what it reads by itself. */
 export function tidyWords(value, max = 2000) {
-  return keptText(value)
+  const written = keptText(value)
     .replace(/[\u200b-\u200f\u2060\ufeff]/g, '')
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, max)
+  return keptWithin(written, normalizeText(value, Infinity), max)
 }
 
 /**

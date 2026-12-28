@@ -13,7 +13,7 @@
 // administrator looked). course.catalog: { state: 'in_review'|'listed'|'link_only', requestedAt, notes[], rubric }
 // (owner 2026-12-05: the quality bar governs only the catalog listing; below-bar work goes to review, never refused).
 import { COURSE_TOPIC_SLUGS, cleanTags, isCourseTopic } from './course-topics.mjs'
-import { keptText } from '../kept-text.mjs'
+import { keptText, keptWithin } from '../kept-text.mjs'
 
 export const COURSE_VISIBILITY = Object.freeze(['public', 'unlisted'])
 export const REPORT_REASONS = Object.freeze(['wrong_facts', 'harmful', 'spam', 'copyright', 'other'])
@@ -131,7 +131,8 @@ export function reportsHide(reports = [], { now = Date.now(), config = DEFAULT_C
   return distinctReporters(reports.filter((report) => ms(report.at) >= since)) >= config.hideReporters
 }
 
-const plainText = (value, max) => keptText(value).replace(/[\u0000-\u001f\u007f​-‏⁠﻿]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
+const oneLine = (text) => text.replace(/[\u0000-\u001f\u007f​-‏⁠﻿]/g, ' ').replace(/\s+/g, ' ').trim()
+const plainText = (value, max) => keptWithin(oneLine(keptText(value)), oneLine(String(value ?? '').normalize('NFKC')), max)
 
 /** A report as sent: { reason, note } → { ok, reason, note } | { ok: false, field, message }. */
 export function readReport(input = {}) {

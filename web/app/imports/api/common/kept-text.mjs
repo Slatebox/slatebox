@@ -12,3 +12,9 @@ export function keptText(text) {
   const written = String(text ?? '').normalize('NFC')
   return FULL_BRACKET.test(written) ? written.replace(FULL_FORMS, (char) => char.normalize('NFKC')) : written
 }
+
+/**
+ * At most `max` characters of a text to keep. Its folded form can be many times as long (one sign becomes 18 letters), and that is
+ * the one every check reads, up to the same limit: where it fills the limit, it is what is kept, so nothing passes unread.
+ */
+export const keptWithin = (written, folded, max) => (folded.length >= max && folded.length > written.length ? folded : written).slice(0, max)

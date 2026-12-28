@@ -17,7 +17,7 @@
 //   - The model sees descriptions clamped to 1,000 characters, inside a data envelope that names
 //     who wrote them.
 import { createHash } from 'node:crypto'
-import { keptText } from '/imports/api/common/kept-text.mjs'
+import { keptText, keptWithin } from '/imports/api/common/kept-text.mjs'
 
 export const DESCRIPTION_CHARS = 1000
 export const SHOWN_DESCRIPTION_CHARS = 4000
@@ -35,7 +35,7 @@ const canonical = (value) => {
 const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯﻿]/gu
 export const plainText = (text, max) => String(text ?? '').normalize('NFKC').replace(CONTROL, ' ').replace(/[ \t]+/g, ' ').trim().slice(0, max)
 const SPACES = /[ \t\u00a0\u2000-\u200a\u202f\u205f\u3000]+/g
-export const writtenText = (text, max) => keptText(text).replace(CONTROL, ' ').replace(SPACES, ' ').trim().slice(0, max)
+export const writtenText = (text, max) => keptWithin(keptText(text).replace(CONTROL, ' ').replace(SPACES, ' ').trim(), plainText(text, Infinity), max)
 /** Whether two texts are the same words, also when one was stored in its folded form, as they all were once. */
 export const sameWords = (a, b) => plainText(a, Infinity) === plainText(b, Infinity)
 
