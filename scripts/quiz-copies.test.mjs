@@ -5,10 +5,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import 'slateboxjs/workshops/behaviour'
 import { applyWorkshopEdits } from 'slateboxjs/workshops/model'
+import { applyResponse } from '../web/app/imports/api/common/learn/component-taking.mjs'
 import { STATION_BUILDERS } from '../web/app/imports/api/common/learn/course-stations.mjs'
 import { buildQuizBoard } from '../web/app/imports/api/common/learn/quiz.mjs'
 import { startingBoard } from '../web/app/imports/api/common/learn/check-taking.mjs'
+import { askedSlate } from '../web/app/imports/api/common/learn/asked-boards.mjs'
 import { presentedSlateLayout } from '../web/app/imports/api/common/slate-layout.mjs'
+import { slatePreview } from '../web/app/imports/api/common/slate-preview.mjs'
 import { numbersIn, withDigits } from '../web/app/imports/api/common/number-words.mjs'
 import buildFallbackPresentation from '../web/app/imports/ui/components/presentations/buildFallbackPresentation.mjs'
 import { libraryPlayRow } from '../web/app/imports/ui/components/presentations/libraryPlay.mjs'
@@ -41,9 +44,14 @@ const plan = (slate, before) => {
   const scenes = workshopScenes(workshop), laid = presentedSlateLayout(seen)
   return { viewpoints: workshopDeck(buildFallbackPresentation(laid, 'Mill Street', { scenes }).viewpoints, laid, { name: 'Mill Street', scenes }).viewpoints, presentationData: laid }
 }
+/** The slate as Present draws it: each note a group that names it, placed where it lies, its words in the lines they were set in. */
+const drawing = (slate) => {
+  const { nodes } = slatePreview(slate), esc = (text) => String(text ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9000 9000">${(askedSlate(slate, nodes) ?? nodes).map(({ options }) => `<g data-node-id="${options.id}" transform="translate(${options.xPos} ${options.yPos})"><rect width="${options.width}" height="${options.height}"/><text>${esc(options.text).split(' ').map((word) => `<tspan x="0" dy="1.2em">${word}</tspan>`).join('')}</text></g>`).join('')}</svg>`
+}
 const presented = (board, before = false) => {
   const slate = onSlate(board)
-  return { slate, row: { _id: 'd', slateShareId: 'mill', name: 'Mill Street', description: '', showNarrative: true, isPublished: true, ...plan(slate, before), slateJSON: playerSlateCopy(drawnSlate(slate)), svg: '<svg xmlns="http://www.w3.org/2000/svg"/>' } }
+  return { slate, row: { _id: 'd', slateShareId: 'mill', name: 'Mill Street', description: '', showNarrative: true, isPublished: true, ...plan(slate, before), slateJSON: playerSlateCopy(drawnSlate(slate)), svg: drawing(slate) } }
 }
 const started = (slate) => ({ ...slate, creative: { ...slate.creative, model: { ...slate.creative.model, workshop: startingBoard(slate.creative.model.workshop) } } })
 const kept = ({ slate, row }) => ({ kind: 'presentation', slate: snapshotSlate(slate), deck: snapshotDeck(row) })
@@ -156,4 +164,25 @@ test('a presentation published before the quiz was put on its slate keeps its dr
     { direction: { steps: [{ caption: 'It is Sow' }] } }, { deck: { steps: [], slateJSON: JSON.stringify({ nodes: [{ options: { id: `card-${chip}` } }] }) } }, { slateJSON: JSON.stringify({ nodes: [...BESIDE, note(`card-${chip}`, '', 0, 0)] }) },
   ]) assert.equal(seen(over).svg, undefined, JSON.stringify(over))
   assert.equal(seen({ speakerNotes: [{ text: 'Sow comes first' }] }).speakerNotes, undefined)
+})
+
+const onLine = (kind, over) => STATION_BUILDERS[kind]({ prompt: 'x', title: 'Mill Street', kind, ...over }).model
+const LINES = {
+  'a timeline': [onLine('timeline', { range: [1900, 2000], chips: [{ id: 'a', label: 'Radio', at: 1920 }, { id: 'b', label: 'Web', at: 1990 }] }), { t: 'values', at: { a: 1920, b: 1990 } }],
+  'an estimate': [onLine('estimate', { range: [0, 100], answer: 40 }), { t: 'values', at: { guess: 40 } }],
+}
+const drawnAt = (svg) => [...(svg ?? '').matchAll(/data-node-id="(\S*?card-[^"]+)" transform="([^"]+)"/g)].map((one) => one.slice(1).join(' ')).sort()
+for (const [name, open, tried] of [...Object.entries(LINES).map(([name, [open, response]]) => [name, open, applyResponse(open, response)]), ['a top three', ranking(3).untouched, ranking(3).right]]) for (const what of ['its steps beside it', 'its steps over the whole slate']) test(`${name}, ${what}: the drawing goes with the steps it was made with`, () => {
+  const steps = what.endsWith('beside it') ? BESIDE.map(({ options }) => ({ nodeIds: [options.id], narrative: options.text, duration: 3000 })) : null
+  const now = presented(tried), first = presented(open), viewpoints = steps ?? [first.row.viewpoints[0], first.row.viewpoints.at(-1)], picture = { imageUrl: 'https://files.slatebox.test/files/present_d.png', imageWidth: 800, imageHeight: 600 }
+  const row = ({ svg, orientData = { left: 0, top: 0, width: 777, height: 888 } }) => { const { slateJSON: _copy, ...rest } = first.row; return { ...rest, viewpoints, svg, orientData, ...picture } }
+  assert.notDeepEqual(drawnAt(now.row.svg), drawnAt(first.row.svg))
+  // made anew over the slate as everybody finds it, its size too; and the untouched drawing stays, without a picture nobody can check
+  const seen = deckForReader(row(now.row), started(now.slate)), whole = deckForReader(row(first.row), started(first.slate))
+  assert.deepEqual([seen.svg, seen.imageUrl, typeof seen.slateJSON], [undefined, undefined, 'string'])
+  assert.notEqual(seen.orientData.height, 888); assert.ok(seen.orientData.width > 0 && seen.orientData.height > 0)
+  const { imageUrl: _url, imageWidth: _width, imageHeight: _height, ...kept } = row(first.row)
+  assert.deepEqual(whole, kept)
+  // one that cannot be read, or names a note and not its place, is taken for answered
+  for (const svg of [first.row.svg.replaceAll(/ transform="[^"]*"/g, ''), first.row.svg.replace('</svg>', ''), first.row.svg.replace(/<g data-node-id="\S*?card-[^]*?<\/g>/, '')]) assert.equal(deckForReader(row({ svg }), started(first.slate)).svg, undefined)
 })

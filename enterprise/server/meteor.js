@@ -21,7 +21,9 @@ import { Mongo } from 'meteor/mongo'
 import { Accounts } from 'meteor/accounts-base'
 import { createAppRegistry } from '/server/actions/index.mjs'
 import { deps, idempotency, limiter, quota } from '/server/actions/mount'
-import { PUBLISHED_ORDER } from '/server/methods/published-deck.mjs'
+import { deckGivenOut, publishedDeckOf } from '/server/methods/presentations'
+import { deckSlateFields } from '/server/oembed/meteor'
+import { checkCopies } from '/server/learn/check-copy-meteor'
 import { sessionAuthorization } from '/server/exec/conversation.mjs'
 // Imported before the registry is built: it puts the suggestion store on deps (deps.suggestions),
 // so the agent's saves become live suggestions like every other agent's.
@@ -33,8 +35,8 @@ import req from '/server/methods/ai/req'
 import { runAIAction } from '/server/metering/context.mjs'
 import { presence } from '/server/presence/meteor'
 import { firstNameOf, sanitizeClientName } from '/imports/api/common/agent-label.mjs'
-import { AIAgents, LibraryItems, SlatePresentations, Slates } from '/imports/api/common/models'
-import { slateShareImage, slateShareText } from '/server/common/share-image.mjs'
+import { AIAgents, LibraryItems, Slates } from '/imports/api/common/models'
+import { SHARE_IMAGE_FIELDS, slateShareImage, slateShareText } from '/server/common/share-image.mjs'
 import { setLibraryIntegrations } from '/server/library/integration-hooks.mjs'
 import { librarySync } from '/server/library/package-meteor'
 import { setProfileIntegrations } from '/server/profile/integration-hooks.mjs'
@@ -68,6 +70,7 @@ import { createGoogleService, googleConfiguration, googleSettings, GOOGLE_ADDRES
 import { createClassroomGrant } from './google/classroom-grant.mjs'
 import { ClassroomLinks, startClassroom } from '/server/classroom/meteor.js'
 import { createSlackService, slackOnlyFetch, slackSettings, SLACK_ADDRESS } from './slack/slack.mjs'
+import { createPublicPreview } from './slack/preview.mjs'
 import { setRecipeConnectors } from './recipes/vendors/connectors-hand-off.mjs'
 import { createLinearService, linearOnlyFetch } from './linear/linear.mjs'
 import { startSyncedCards } from './synced-cards/meteor.js'
@@ -423,18 +426,16 @@ async function editableSlates(userId, { query = '', limit = 100 } = {}) {
 }
 
 // A link's preview in Slack, by the slate's own visibility (the rule of its social preview, startup.js):
-// a public slate's name and picture, a published presentation's; anything else null ("Private slate").
-async function publicPreview(kind, id) {
-  if (kind === 'present') {
-    const deck = await SlatePresentations.findOneAsync({ slateShareId: id, isPublished: true }, { sort: PUBLISHED_ORDER, fields: { name: 1, description: 1, imageUrl: 1 } })
-    return deck?.name ? { title: deck.name, description: deck.description || '', imageUrl: deck.imageUrl || null } : null
-  }
-  const slate = await Slates.findOneAsync({ shareId: id, 'options.isPublic': true, 'options.isPrivate': { $ne: true }, 'options.isUnlisted': { $ne: true } },
-    { fields: { 'options.id': 1, 'options.name': 1, 'options.description': 1, 'options.isPublic': 1, 'options.isPrivate': 1, 'options.isUnlisted': 1, 'options.staticImage': 1 } })
-  if (!slate) return null
-  const text = slateShareText(slate)
-  return { title: text?.title || 'A slate on Slatebox', description: text?.description || '', imageUrl: slateShareImage(slate, storedFileBase()) }
-}
+// a public slate's name and picture, a published presentation's as its link gives them; anything else null ("Private slate").
+const publicPreview = createPublicPreview({
+  openSlate: (shareId) => Slates.findOneAsync({ shareId }, deckSlateFields),
+  async publicSlate(shareId) {
+    const slate = await Slates.findOneAsync({ shareId, 'options.isPublic': true, 'options.isPrivate': { $ne: true }, 'options.isUnlisted': { $ne: true } },
+      { fields: { 'options.id': 1, 'options.name': 1, 'options.description': 1, 'options.isPublic': 1, 'options.isPrivate': 1, 'options.isUnlisted': 1, 'options.staticImage': 1, ...SHARE_IMAGE_FIELDS } })
+    return slate ? checkCopies.start(slate) : null
+  },
+  publishedDeckOf, deckGivenOut, slateShareText, slateShareImage, storedFileBase,
+})
 
 const storeOf = (collection) => ({
   insert: (doc) => collection.insertAsync(doc),

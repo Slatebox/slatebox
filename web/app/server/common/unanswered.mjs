@@ -8,6 +8,8 @@ import { askedBoards, boardNotes } from '../../imports/api/common/learn/asked-bo
 import { checkQuestions, isGraded } from '../../imports/api/common/learn/check-taking.mjs'
 import { answersIn, isEverybodys, wordsOf } from '../../imports/api/common/answer-words.mjs'
 import { numbersIn, withDigits } from '../../imports/api/common/number-words.mjs'
+import { drawingTree } from '../../imports/api/common/drawing-parts.mjs'
+import { finish } from '../../imports/api/common/steps.mjs'
 import { withoutTags } from '../../imports/api/common/mermaid/text-scan.mjs'
 import { slateBoards } from '../../imports/api/common/slate-boards.mjs'
 import { presentedSlateLayout } from '../../imports/api/common/slate-layout.mjs'
@@ -174,11 +176,30 @@ function madeWithout(row, slate, quizzes, tells) {
 }
 
 const same = (one, other) => JSON.stringify(one) === JSON.stringify(other)
-/** Whether a presentation shows and says just what the untried quizzes do: it was made of them as they are now. */
+/**
+ * The notes of a drawing where they are drawn: [{ id, words, x, y }], or null when it cannot be read or one of them does not say
+ * where. A note is a group that names it, placed as the engine places it, with its words in the lines they were set in.
+ */
+function placedIn(svg) {
+  const found = [], root = finish(drawingTree(svg))
+  const go = (part) => {
+    const said = part.attrs ? Object.fromEntries(part.attrs) : {}
+    if (said['data-node-id'] !== undefined) {
+      const place = /^\s*translate\(\s*(-?[\d.]+(?:e-?\d+)?)(?:[\s,]+(-?[\d.]+(?:e-?\d+)?))?\s*\)/.exec(said.transform ?? '')
+      if (!place) return false
+      found.push({ id: said['data-node-id'], words: wordsIn(part), x: Number(place[1]), y: Number(place[2] ?? 0) })
+    }
+    return (part.children ?? []).every(go)
+  }
+  const wordsIn = (part) => part.text ?? part.textContent ?? part.children.map(wordsIn).join('')
+  return root && go(root) ? found : null
+}
+/** Whether a presentation shows and says just what the untried quizzes do, its drawing too: it was made of them as they are now. */
 function madeUntried(row, made, quizzes, { layout, copies }) {
   if (isBakedDeck(row.deck) || Array.isArray(row.direction?.steps) || row.name !== made.name || row.description !== made.description || (row.svg && !row.presentationData)) return false
   const asked = quizzes.flatMap(({ id, model: { workshop } }) => askedBoards(workshop, id)), listed = []
   const inQuiz = new Set([...quizzes.flatMap(({ id, model: { workshop } }) => boardNotes(workshop, id)), ...asked.flatMap((one) => [...one.nodeIds, ...boardNotes(one.board, one.scope)])])
+  const captions = new Set([...quizzes.map(({ id, model }) => [id, model.workshop]), ...asked.map((one) => [one.scope, one.board])].flatMap(([id, workshop]) => workshop.lanes.map((lane) => workshopNodeIds.of(id).caption(lane.id))))
   const go = (nodes, see) => (nodes || []).forEach((node) => { see(node); go(node.childrenNodes, see) })
   go(layout.nodes, ({ nodeId }) => listed.push(String(nodeId)))
   // (a plan lists the notes of a quiz as its questions do, or as they are drawn: either way in the order of the untried board)
@@ -187,11 +208,30 @@ function madeUntried(row, made, quizzes, { layout, copies }) {
   const alike = (step, now) => { const ids = idsOf(step?.nodeIds); return same([...ids].sort(), idsOf(now.nodeIds).sort()) && (same(ids, idsOf(now.nodeIds)) || inOrder(ids)) && same({ ...step, nodeIds: 0 }, { ...now, nodeIds: 0 }) }
   if (row.viewpoints?.length !== made.viewpoints.length || !made.viewpoints.every((now, i) => alike(row.viewpoints[i], now))) return false
   // (as they are read, column by column: a browser's own measures are a little different from this server's)
-  const across = (found) => found.sort((a, b) => a.x - b.x || a.y - b.y).map(({ id, words }) => [id, words.trim()])
+  const sorted = (found) => found.sort((a, b) => a.x - b.x || a.y - b.y), across = (found) => sorted(found).map(({ id, words }) => [id, words.trim()])
   const laid = (stored) => { const found = []; go(read(stored)?.nodes, ({ nodeId, description, metrics }) => { if (inQuiz.has(String(nodeId))) found.push({ id: String(nodeId), words: String(description ?? ''), x: metrics?.bbox?.x, y: metrics?.bbox?.y }) }); return across(found) }
   const drawn = (stored) => across((read(stored)?.nodes || []).filter((node) => inQuiz.has(String(node?.options?.id))).map(({ options }) => ({ id: String(options.id), words: String(options.text ?? ''), x: options.xPos, y: options.yPos })))
+  // (a drawing: the same notes in the same order, and under each column's name how many cards are in it, as it says there)
+  const seen = (notes) => notes && sorted(notes.filter(({ id }) => inQuiz.has(id))).map(({ id, words }) => (captions.has(id) ? [id, words.replace(/\s+/g, '')] : [id]))
+  const placed = (copy) => seen((read(copy)?.nodes || []).map(({ options }) => ({ id: String(options?.id), words: String(options?.text ?? ''), x: options?.xPos, y: options?.yPos })))
+  const drawing = row.svg ? seen(placedIn(String(row.svg))) : null
   return (!row.presentationData || same(laid(row.presentationData), laid(layout))) && (!row.slateJSON || copies.some((copy) => same(drawn(row.slateJSON), drawn(copy))))
+    && (!row.svg || (Boolean(drawing) && copies.some((copy) => same(drawing, placed(copy)))))
 }
+
+/** Without its picture: taken by itself, of the slate as it lay then, and nothing says how the quiz lay in it. */
+function withoutPicture(row) {
+  if (!row.imageUrl) return row
+  const { imageUrl: _url, imageWidth: _width, imageHeight: _height, ...rest } = row
+  return rest
+}
+/** The room a slate takes, as a presentation keeps it beside its drawing (how long the columns are says how many cards are in them). */
+function roomOf(slate) {
+  const boxes = (slatePreview(slate).nodes || []).map(({ options: { xPos = 0, yPos = 0, width = 0, height = 0 } }) => [xPos, yPos, xPos + width, yPos + height])
+  const [left, top, right, bottom] = [Math.min, Math.min, Math.max, Math.max].map((of, i) => of(...boxes.map((box) => box[i])))
+  return { left, top, width: right - left, height: bottom - top }
+}
+const withoutNotes = (row) => { if (!row.speakerNotes?.length) return row; const { speakerNotes: _notes, ...rest } = row; return rest }
 
 /**
  * A stored presentation (its row, or a library version's deck) as somebody gets it who comes to the slate's quizzes unanswered:
@@ -201,7 +241,7 @@ function madeUntried(row, made, quizzes, { layout, copies }) {
 export function rowUnanswered(row, slate) {
   if (!row || !holdsGraded(slate)) return row
   const untried = asStarted(slate), quizzes = gradedOn(untried), tells = telling(quizzes)
-  if (madeWithout(row, untried, quizzes, tells)) { const { speakerNotes, ...rest } = row; return speakerNotes?.length ? rest : row }
+  if (madeWithout(row, untried, quizzes, tells)) return withoutNotes(row)
   const { row: steps } = unansweredDeck(row, untried, quizzes)
   // (its questions each on a board of its own, where it is presented so; the slate itself draws them on one)
   const whole = playerSlateCopy(withoutWaitingNotes(slatePreview(untried), untried)), staged = slateOfDeck(untried, steps), copy = staged === untried ? whole : playerSlateCopy(staged)
@@ -210,8 +250,9 @@ export function rowUnanswered(row, slate) {
     ...Object.fromEntries(Object.entries(steps).filter(([key]) => !MADE_OF_IT.includes(key))),
     ...(row.description !== undefined && { description: tells(row.description) ? '' : row.description }),
     ...(row.presentationData && { presentationData: like(row.presentationData, layout) }),
+    ...(row.orientData && { orientData: like(row.orientData, roomOf(untried)) }),
     // (one that played as a drawing plays over the slate now)
     ...((row.slateJSON || row.svg) && { slateJSON: row.slateJSON && typeof row.slateJSON === 'object' ? read(copy) : copy }),
   }
-  return madeUntried(row, made, quizzes, { layout, copies: [copy, whole] }) ? row : made
+  return madeUntried(row, made, quizzes, { layout, copies: [copy, whole] }) ? withoutNotes(withoutPicture(row)) : made
 }
