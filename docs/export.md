@@ -84,7 +84,7 @@ The server draws the saved slate, not the engine's picture, so an agent's file i
 - drawings, or words, past what one picture carries are left out (`warnings` says so);
 - letters that no font shipped with the app holds (Chinese, Japanese, Korean, Arabic, Hebrew, Thai, Hindi and emoji among them) are drawn by the server's own fonts in a PNG or PDF, so they can be shaped a little differently than on the canvas, which uses the fonts of its person's device. `warnings` names only the letters the server has no font for (see below). In an SVG they stay text, drawn by the device that opens it, and `warnings` says so;
 - a slate that takes more than 20 seconds to draw (soft shadows on large notes, very many words) is drawn at a smaller size, then without its heaviest drawings (`warnings` says which); one that is still too slow is refused with `503 too_slow`, which says to export it as SVG or split it;
-- only the first 1,500 notes are drawn (the `show_slate` cap; `warnings` says so);
+- a PNG or a PDF shows the first 1,500 notes (the `show_slate` cap) and an SVG the first 4,000, or 1,500 when it would be larger than 12 MB or take too long with them (one saved to Canva, or behind a shared link, always shows the first 1,500); `warnings` says so;
 - a PNG is at most 36 million pixels, so a 2500 × 1490 slate asked at 4x comes back at 2x (the browser draws 4x up to 64 million).
 
 ### The server's fonts

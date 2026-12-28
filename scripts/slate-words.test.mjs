@@ -785,3 +785,11 @@ test('exports.slate: pages when no layout or paper was sent, though both have a 
     assert.equal(answer.warnings.some((line) => line.includes('1 other note')), pages === 2)
   }
 })
+test('exports.slate: an SVG of a very large slate is asked for with all its notes', async () => {
+  const slate = slateOf({ options: { name: 'Large' }, nodes: Array.from({ length: 1600 }, (_, i) => loose(`n${i}`, `Idea ${i}`, (i % 40) * 260, Math.floor(i / 40) * 160)) }), sent = []
+  const files = { room: async () => {}, put: async ({ bytes }) => { sent.push(bytes); return { ticket: 't', expiresAt: 1 } } }
+  const registry = createRegistry({ scopes: ['slates:read'], actions: [{ ...exportSlate, load: async () => slate }], deps: { exportFiles: files, appOrigin: () => 'https://slates.test' } })
+  const { body } = await registry.run({ kind: 'person', userId: 'u1', scopes: ['slates:read'] }, 'exports.slate', { shareId: 'W1', format: 'svg' })
+  assert.equal(new Set(Buffer.from(sent[0]).toString().match(/data-note="n\d+"/g)).size, 1600)
+  assert.deepEqual(body.warnings, [])
+})

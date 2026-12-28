@@ -177,6 +177,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A presentation's PDF holds its words,** the ones each step shows. A note that a step hides stays out of them, and so do your speaker
   notes. A step in 3D is still a picture alone when you download it from Slatebox yourself.
 - **Export › PDF of a slate holds its words too,** the same ones as the PDF you get from Ask Slatebox.
+- **An SVG from Ask Slatebox or an agent's export holds up to 4,000 notes of a large slate,** where it stopped at 1,500. When the file
+  would be too large or take too long with them, it is made with 1,500, as before. The file's notice says when notes are left out.
 
 ### Fixed
 

@@ -15,7 +15,7 @@ import { shareIdInput } from './slate-schemas.mjs'
 import { slateForFile } from './slate-view.mjs'
 import { waitingInText } from '../../imports/api/common/waiting-notes.mjs'
 import { audit } from '../audit/recorder.mjs'
-import { slatePicture } from '../common/slate-picture.mjs'
+import { PICTURE_LIMITS, slatePicture, SVG_LIMITS } from '../common/slate-picture.mjs'
 import { EXPORT_BUDGET_MS, ExportError, exportLane, exportSlateFile, exportTurns, FILE_FORMATS, FORMATS, waitingWarnings } from '../common/slate-export.mjs'
 import { EXPORT_FILE_TYPES, ExportRoomError, exportFileUrl } from './export-files.mjs'
 import { exportFileName, LAYOUTS, PAPER_IDS, PNG_SCALES } from '../../imports/api/common/export-layout.mjs'
@@ -120,9 +120,15 @@ export function addressOf(slate) {
  * infographic's preview): drawn from slatePicture, so its drawings and warnings are in all of them alike.
  * options: exportSlateFile's (format, scale, layout, paper, render). whole: somebody asked for a layout or a paper, so a design's PDF is
  * the whole slate; else it is the design's own pages (designSheets). deadline: when its time is up, the reading of the slate included.
+ * wide: an SVG may hold the notes of a very large slate, up to our own files' size (never for one that goes where less is taken: Canva, 3 MB).
  */
-export async function makeSlateFile(slate, { deadline = Date.now() + EXPORT_BUDGET_MS, whole = false, ...options } = {}) {
-  const picture = await slatePicture(slateForFile(slate), undefined, { pause: exportTurns({ deadline }) })
+export async function makeSlateFile(slate, { deadline = Date.now() + EXPORT_BUDGET_MS, whole = false, limits = PICTURE_LIMITS, wide = false, ...options } = {}) {
+  // An SVG is written, not painted, so it holds more notes; one that is then too large or takes too long is made as the other files are.
+  if (options.format === 'svg' && wide && (slate.nodes?.length ?? 0) > PICTURE_LIMITS.notes) {
+    const half = Date.now() + (deadline - Date.now()) / 2
+    try { return await makeSlateFile(slate, { ...options, deadline: half, whole, limits: SVG_LIMITS, wide: false }) } catch (error) { if (!['too_large', 'too_slow'].includes(error?.code)) throw error }
+  }
+  const picture = await slatePicture(slateForFile(slate), limits, { pause: exportTurns({ deadline }) })
   const design = options.format === 'pdf' && !whole && options.layout !== 'tiled' && designHere() ? designSheets(slateForFile(slate).nodes) : null
   const made = await exportSlateFile(picture, { name: slate.options?.name, shareId: slate.shareId, date: savedDate(slate), deadline, linkOf: addressOf(slate), ...(design?.sheets && { sheets: design.sheets }), ...options })
   return design ? { ...made, warnings: [design.says, ...made.warnings] } : made
@@ -236,6 +242,7 @@ export default defineAction({
         paper: input.paper ?? 'letter',
         whole: given.includes('layout') || given.includes('paper'),
         link: slateLink(deps, slate),
+        wide: true,
         deadline,
         ...(deps.renderSvgToPng && { render: deps.renderSvgToPng }),
       })

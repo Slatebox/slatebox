@@ -124,8 +124,8 @@ export function uiToolResult(tool, output) {
 // ---------------------------------------------------------------------------------------
 // The picture: what the view draws, from the slate as it is saved
 
-const MAX_NODES = 1500
-const MAX_LINES = 3000
+/** The most notes of a slate that is painted. */
+export const MOST_NOTES = 1500
 const MAX_TEXT = 600
 const SHAPES = new Set([
   'rectangle', 'roundedrectangle', 'ellipse', 'circle', 'star', 'triangle', 'pentagon', 'hexagon', 'octagon',
@@ -382,6 +382,7 @@ function* canvasLines(slate, first, own) {
  * fill settings are named only when it has them (ownStyle). Its drawing is not here: slatePicture
  * (server/common/slate-picture.mjs) adds the drawings, cleaned. maxText (or words): the most letters of a note.
  * measure: the most characters of outlines whose place for words is worked out here.
+ * most: the most notes, and twice as many lines.
  * outlines: the most characters of long outlines (pen strokes) it holds; a shape past it is left out (outlineLeft).
  * own: whether the notes carry those settings, and are read as the canvas reads them. The pages an agent shows in a
  * conversation do not, and are sent just what they always were.
@@ -395,7 +396,7 @@ export function slateViewModel(slate, options) {
 }
 
 /** slateViewModel's work in short steps, for a caller that lets other work in between them: the generator's return is the picture. */
-export function* viewModelSteps(slate, { maxText = MAX_TEXT, measure = MAX_MEASURED, part = 40, outlines = MAX_OUTLINES, own = true } = {}) {
+export function* viewModelSteps(slate, { maxText = MAX_TEXT, measure = MAX_MEASURED, part = 40, outlines = MAX_OUTLINES, own = true, most = MOST_NOTES } = {}) {
   const options = slate?.options || {}
   const nodes = []
   const lines = []
@@ -404,7 +405,7 @@ export function* viewModelSteps(slate, { maxText = MAX_TEXT, measure = MAX_MEASU
   const drawn = yield* canvasLines(slate, part, own)
   const left = { chars: measure, outlines }
   for (const node of Array.isArray(slate?.nodes) ? slate.nodes : []) {
-    if (nodes.length >= MAX_NODES) break
+    if (nodes.length >= most) break
     const o = node?.options
     if (!o || o.id === undefined || o.id === null) continue
     const id = text(o.id, 128)
@@ -455,7 +456,7 @@ export function* viewModelSteps(slate, { maxText = MAX_TEXT, measure = MAX_MEASU
   }
   for (const node of Array.isArray(slate?.nodes) ? slate.nodes : []) {
     for (const a of node?.relationships?.associations || []) {
-      if (lines.length >= MAX_LINES) break
+      if (lines.length >= 2 * most) break
       const from = text(a?.parentId, 128)
       const to = text(a?.childId, 128)
       if (!ids.has(from) || !ids.has(to)) continue

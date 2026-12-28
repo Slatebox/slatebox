@@ -280,6 +280,21 @@ test('a curve pinned to the far sides of its notes is inside the picture, which 
   assert.deepEqual(withLines(pictureBounds(drawn({})), drawn({})), pictureBounds(drawn({})), 'a line whose ends follow stays in the margin')
 })
 
+test('an SVG of a very large slate has all its notes up to 4,000; one too large with them is made as before', async () => {
+  const { makeSlateFile } = await import('../web/app/server/actions/slate-export.mjs')
+  const board = (count, words) => ({ shareId: 'Big', options: { name: 'Big' }, nodes: Array.from({ length: count }, (_, i) => ({ options: { id: `n${i}`, text: `${words} ${i}`, xPos: (i % 60) * 260, yPos: Math.floor(i / 60) * 130, width: 240, height: 110 } })) })
+  const has = async (slate) => { const { bytes, warnings } = await makeSlateFile(slate, { format: 'svg', wide: true }); return { notes: new Set(Buffer.from(bytes).toString().match(/data-note="n\d+"/g)).size, bytes: bytes.length, warnings } }
+  const all = await has(board(3000, 'Call the printer'))
+  assert.deepEqual([all.notes, all.warnings], [3000, []])
+  const most = await has(board(4200, 'Call'))
+  assert.deepEqual([most.notes, most.warnings], [4000, ['Only the first 4000 notes are drawn.']])
+  const large = board(4000, 'a b c d e f g h i j k l m n o p q r s t u v w x y z '.repeat(2).slice(0, 90))
+  const long = (k) => Array.from({ length: 9000 }, (_, i) => `L${(i * 7 + k) % 100} ${(i * 13) % 100}`).join('')
+  large.nodes.slice(0, 40).forEach(({ options }, k) => { options.svgContent = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M0 0${long(k)}" fill="#1a73e8"/></svg>` })
+  const heavy = await has(large)
+  assert.deepEqual([heavy.notes, heavy.warnings], [1500, ['Only the first 1500 notes are drawn.']])
+  assert.ok(heavy.bytes <= 12 * 1024 * 1024)
+})
 test('a line that bows far out is drawn on every page of a tiled PDF it runs over', async () => {
   const note = (id, yPos, associations = []) => ({ options: { id, xPos: 0, yPos, width: 160, height: 80, text: id }, relationships: { associations } })
   const left = { x: 0, y: 0.5 }

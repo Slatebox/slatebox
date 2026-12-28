@@ -12,7 +12,7 @@ import { MOST_PARTS, drawsTooMuchOf, roughParts } from '../../imports/api/common
 import { finish } from '../../imports/api/common/steps.mjs'
 import { MOST_WORK } from '../../imports/api/common/svg-parts.mjs'
 import { applyArtworkTokens } from '../../imports/ui/components/infographics/infographic-export.mjs'
-import { safeColor, viewModelSteps } from '../mcp/slate-view.mjs'
+import { MOST_NOTES, safeColor, viewModelSteps } from '../mcp/slate-view.mjs'
 import { addDesign } from './design-file.mjs'
 import { leaveOut } from './left-out.mjs'
 import { plainText } from './note-words.mjs'
@@ -20,7 +20,9 @@ import { labelLacks, layoutOf, lineSvg, noteSvg, wordSteps } from './slate-expor
 import { turns } from './turns.mjs'
 
 /** What one picture may carry: letters of a note and of all its notes together, letters of all its drawings together, ms of cleaning them, letters of the outlines whose place for words is worked out, letters of its long outlines (pen strokes), and what its drawings may come to together, in parts and in the work of counting them (as much as four at the most one may have). draw: its notes are drawn here too, in turns, so slateSvg only puts them together. */
-export const PICTURE_LIMITS = Object.freeze({ text: 10000, words: 150_000, drawings: 4_000_000, ms: 3000, measure: 2_000_000, outlines: 4_000_000, parts: 4 * MOST_PARTS, work: 4 * MOST_WORK, draw: true })
+export const PICTURE_LIMITS = Object.freeze({ notes: MOST_NOTES, text: 10000, words: 150_000, drawings: 4_000_000, ms: 3000, measure: 2_000_000, outlines: 4_000_000, parts: 4 * MOST_PARTS, work: 4 * MOST_WORK, draw: true })
+/** The same for a drawing that is written and not painted: an SVG file. */
+export const SVG_LIMITS = Object.freeze({ ...PICTURE_LIMITS, notes: 4000, words: 400_000 })
 /** The same for a view that rides in a tool's answer and is asked for again and again. */
 export const VIEW_LIMITS = Object.freeze({ text: 2000, words: 900_000, drawings: 300_000, ms: 1000, measure: 400_000, outlines: 150_000, parts: 4 * MOST_PARTS, work: 4 * MOST_WORK })
 
@@ -202,7 +204,7 @@ export async function slatePicture(slate, limits = PICTURE_LIMITS, { now = () =>
       await pause()
     }
   }
-  const picture = await viewOf(slate, { maxText: limits.text, measure: limits.measure, outlines: limits.outlines })
+  const picture = await viewOf(slate, { maxText: limits.text, measure: limits.measure, outlines: limits.outlines, most: limits.notes })
   const { lacks: behind, ...backdrop } = backdropOf(slate?.options?.containerStyle)
   if (limits.draw && (backdrop.gradient || backdrop.glows)) picture.backdrop = backdrop
   const optionsById = new Map()
@@ -282,7 +284,7 @@ export async function slatePicture(slate, limits = PICTURE_LIMITS, { now = () =>
   if (taller.size && picture.lines.length) {
     await pause(true)
     const grown = { ...slate, nodes: slate.nodes.map((node) => (taller.has(String(node?.options?.id)) ? { ...node, options: { ...node.options, height: taller.get(String(node.options.id)) } } : node)) }
-    const again = await viewOf(grown, { maxText: 1, measure: 0, outlines: 0 })
+    const again = await viewOf(grown, { maxText: 1, measure: 0, outlines: 0, most: limits.notes })
     const paths = new Map(again.lines.map((line) => [line.id, line.path]))
     for (const line of picture.lines) line.path = paths.get(line.id) ?? line.path
   }

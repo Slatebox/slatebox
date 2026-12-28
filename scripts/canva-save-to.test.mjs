@@ -12,7 +12,7 @@ import { GALLERY, INVITE_CARDS, NATIVE_CARDS } from '../enterprise/common/galler
 import { entriesFor, PLACE_FORMAT_SENDS, PLACES } from '../enterprise/common/places.mjs'
 import { checkPlaces } from '../enterprise/server/agent-plans.mjs'
 import { createCanvaHandoff } from '../enterprise/server/canva-handoff.mjs'
-import { CanvaRefused } from '../enterprise/server/canva/canva.mjs'
+import { CANVA_LIMITS, CanvaRefused } from '../enterprise/server/canva/canva.mjs'
 import { cardLines, firstStep, nextStep, placeEntries, readEntry, rowHint, rowLabel } from '../enterprise/client/places/place-model.mjs'
 import { createConnectorService, memoryStore } from '../enterprise/server/service.mjs'
 import { principalFromUser } from '../web/app/server/actions/principal.mjs'
@@ -276,4 +276,11 @@ test("a slate whose notes make a PowerPoint file past 12 MB is refused (413), an
   ] }
   await assert.rejects(canvaFileOf({ userId: "owner" }, { latestPresentation: async () => null }, slate, "design", Date.now() + 30000), (e) => e.status === 413 && e.code === "too_large" && /12 MB/.test(e.message))
   assert.deepEqual(notesBox({ nodes: [null, { options: null }, { options: { xPos: "x", yPos: 0, width: 10, height: 10 } }] }), null)
+})
+
+test('a large slate goes to Canva as a graphic with the notes that keep it under what Canva takes', async () => {
+  const nodes = Array.from({ length: 2000 }, (_, i) => ({ options: { id: `n${i}`, text: 'Call the printer about Monday', xPos: (i % 50) * 260, yPos: Math.floor(i / 50) * 130, width: 240, height: 110 } }))
+  const { made } = await canvaFileOf({ userId: 'owner' }, {}, { shareId: 's', options: { name: 'Large' }, nodes }, 'graphic', Date.now() + 60_000)
+  assert.ok(made.bytes.length < CANVA_LIMITS.svgBytes, `${made.bytes.length} bytes`)
+  assert.deepEqual(made.warnings, ['Only the first 1500 notes are drawn.'])
 })
