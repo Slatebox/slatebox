@@ -38,6 +38,8 @@ test('"change it to blue" is a color and "to bold" a style: letters inside words
   assert.deepEqual(texts(w.nodes()), before)
   assert.equal((await w.ask('change it to 3 pm', ['inv'])).reply, '2 pm is 3 pm now.')
   assert.deepEqual([wordAt('Everyone is invited', 'it'), wordAt('Is it on?', 'it'), wordAt('', 'it'), wordAt('a', '')], [-1, 3, -1, -1])
+  assert.deepEqual(['ana@hill.org', 'write to ana-maria@hill.org', 'ana.org', 'ana-hill.org', 'ana hill.org', 'ana-hill'].map((text) => wordAt(text, 'ana')), [-1, -1, -1, -1, 0, 0])
+  for (const end of ['a.b', '@', 'zq']) { const from = performance.now(); wordAt(`${'a-'.repeat(100000)}${end}`, 'a'); assert.ok(performance.now() - from < 1000, `${end}: ${Math.round(performance.now() - from)} ms`) }
 })
 
 test('words for words change whole words only', async () => {

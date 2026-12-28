@@ -70,8 +70,8 @@ export function sizesOf(pages, page) {
 
 /** Where these words stand in a text as whole words, from its start: "it" is not in "invited". -1 when they do not. */
 export function wordAt(text, said) {
-  // (never inside an e-mail or web address: a new name leaves those as they are)
-  const found = new RegExp(`(?<![\\p{L}\\p{N}@]|[\\p{L}\\p{N}]\\.)${String(said).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/['‘’]/g, "['‘’]").replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}]|[^\\s@]*@|[\\p{L}\\p{N}-]*\\.\\p{L})`, 'iu').exec(String(text ?? ''))
+  // (never inside an e-mail or web address, whose parts are no longer than this: a new name leaves those as they are)
+  const found = new RegExp(`(?<![\\p{L}\\p{N}@]|[\\p{L}\\p{N}]\\.)${String(said).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/['‘’]/g, "['‘’]").replace(/\s+/g, '\\s+')}(?![\\p{L}\\p{N}]|[^\\s@]{0,64}@|[\\p{L}\\p{N}-]{0,63}\\.\\p{L})`, 'iu').exec(String(text ?? ''))
   return found && String(said).trim() ? found.index : -1
 }
 
