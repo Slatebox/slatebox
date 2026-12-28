@@ -29,7 +29,7 @@ shipped early. The next release is 2.0.0, which is above both lines.
 - **A design takes a color set by its name** ("use the Pine colors"), and words like "at the bottom" are no longer printed on the page.
 - **Wide pages and small cards look designed.** A design made as a LinkedIn picture, a banner, a postcard or a business card stands on one
   ground, without a box in a second shade beside the words. A picture keeps the side it ran off, a headline inside a drawing stays inside
-  it, and one over an awning uses the whole width. Words on a plate stay
+  it, and one over an awning uses the whole width. A square keeps its picture as large as on the page it was made from. Words on a plate stay
   well inside its rim, with the plate as high as the card, and words
   alone fill the height, short headline lines joined. On paper no letters are smaller than 6 points,
   and every line you wrote stays on the page: a size too small for all of them is not made, and the reply names the line that has no room.

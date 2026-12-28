@@ -77,6 +77,11 @@ export function refit(page, to, parts, { split = true, paper = null, least = nul
   }
   if (best?.laid.boxes.some(({ text }) => text)) best = null
   if (held || hills) for (const small of [1, 0.85, 0.7]) for (const share of [1.9, 1.6, 1.35, 1.15, ...SHARES.slice(0, 6)]) for (const sink of held ? model.sinks : [...model.sinks, 0.5, 0.62]) for (const lean of model.leans) if (take(asRows(model, to, { by: by * share, floor: floor * small, sink, lean }))) return done(best.laid)
+  // (a square keeps the arrangement of its upright page where that has room: beside the words its picture would be small, in a corner)
+  if (ways[0] && !held && to.width < to.height * 1.2 && model.pictures.length + model.cover.length) for (const small of [1, 0.85, 0.7]) for (const share of SHARES.slice(0, 7)) for (const sink of model.sinks) for (const lean of model.leans) {
+    const laid = asRows(model, to, { by: by * share, floor: floor * small, sink, lean }), at = laid && inkAt(model, laid.boxes)
+    if (laid && model.words.every((word) => { const ink = at(word); return Math.min(ink.x, ink.y, to.width - ink.x - ink.width, to.height - ink.y - ink.height) >= Math.min(to.width, to.height) * 0.038 }) && take(laid)) return done(best.laid)
+  }
   for (const way of ways) if (way) for (const small of [1, 0.85, 0.7, 0.55]) for (const last of way === beside ? sidesOf(model) : [false]) for (const high of way === beside && slant ? [1, 0.75, 0.6, 0.48] : [1]) if (take(way(model, to, floor * small, { last, high }))) return done(best.laid)
   // (a small card has no room for two columns beside its picture: one list then)
   if (ways[0] && model.words.some(({ print }) => print)) for (const small of [1, 0.85, 0.75]) for (const last of sidesOf(model)) for (const high of slant ? [1, 0.75, 0.6, 0.48] : [1]) if (take(beside(model, to, floor * small, { last, high, single: true }))) return done(best.laid)

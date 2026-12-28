@@ -219,6 +219,15 @@ test('a wide size made from a square or tall page is filled: no group in the mid
   }
   assert.deepEqual(found, [])
 })
+test('a square keeps the arrangement of its upright page: the picture stays large, not small in a corner', async () => {
+  const found = []
+  for (const [kind, name] of [['invitation', 'reef-knot'], ['invitation', 'toasted'], ['invitation', 'full-bloom'], ['card', 'wont-forget'], ['flyer', 'gym-planets']]) for (const text of SAID[kind].slice(0, 2)) {
+    const one = await designOn(kind, name, text), was = one.pages[0], { page } = resized(one, was, sizeOf('square'))
+    const share = (of) => Math.max(...of.parts.filter((o) => kindOf(o) === 'drawing').map((o) => Math.min(boxOf(o).width, of.box.width) / of.box.width))
+    if (share(page) < share(was) * 0.75) found.push(`${kind} ${name} “${text.slice(0, 12)}”: its picture takes ${share(page).toFixed(2)} of the width, ${share(was).toFixed(2)} before`)
+  }
+  assert.deepEqual(found, [])
+})
 test('a bookmark is filled from its head to its foot, and picture and words are never a small block in the middle of it', async () => {
   const found = []
   for (const [kind, name] of [['invitation', 'reef-knot'], ['invitation', 'toasted'], ['invitation', 'one-more-peg'], ['flyer', 'gym-planets'], ['poster', 'gym-planets'], ['post', 'pistachio-bar'], ['story', 'pistachio-bar']]) for (const text of SAID[kind].slice(0, 2)) {
