@@ -17,6 +17,7 @@ import { renderExecTool } from "../web/app/server/actions/client-render.mjs";
 import { DIRECTORY_PATH } from "../web/app/server/mcp/directory.mjs";
 import { mountMcp } from "../web/app/server/mcp/endpoint.mjs";
 import { applyPlanToJSON, find, ids, letEditDirectly, lines, person, redo, sync, text, undo, without, world } from "./import-undo-world.mjs";
+import { REMOVES } from "./connector-tools.mjs";
 
 const sdk = {
   Server, StreamableHTTPServerTransport, ListToolsRequestSchema, CallToolRequestSchema, ListPromptsRequestSchema,
@@ -204,7 +205,7 @@ test("a sync that changes nothing leaves nothing to take back, and never asks", 
   assert.equal((await w.exec.gate.directCall(agent, "slates.importMermaid", { shareId: "demo", sync: true, base, mermaid: without(base, "second") })).status, 201, "no confirmation: the round trip syncs on every save");
 });
 
-// What these three take from a slate, undo_my_edit brings back.
+// What these three take from a slate, undo_my_edit brings back, and docs/connector-tools.md says so.
 test("what an agent takes comes back: after a sync, a new shape or an edit, undo leaves the slate as it was", async (t) => {
   const w = world(t);
   w.deps.shapes = { resolve: async (_who, shape) => ({ builtin: shape }), library: { used: async () => {} } };
@@ -223,6 +224,7 @@ test("what an agent takes comes back: after a sync, a new shape or an edit, undo
   };
   const inOrder = () => structuredClone(w.slate("demo").nodes).sort((a, b) => a.options.id.localeCompare(b.options.id));
   for (const [name, change] of Object.entries(tries)) {
+    assert.match(REMOVES[name].back, /`undo_my_edit`/);
     const before = inOrder();
     await change();
     assert.notDeepEqual(inOrder(), before, name);

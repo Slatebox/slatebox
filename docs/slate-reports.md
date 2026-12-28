@@ -103,10 +103,9 @@ looks one up has to look at the slate too. The places, all closed with it:
 
 | Place | How |
 | --- | --- |
-| `/present/<id>` and its page's title and picture, `/embed`, oEmbed, search engines' listing | Read the slate first |
+| `/present/<id>` and its page's title and picture, its preview in Slack, `/embed`, oEmbed, a shared link (`/s/<id>`) and its files, search engines' listing | Read the slate first |
 | The API, MCP, `exec`, exports of a presentation, the library, copies, LTI | Read the slate first |
-| The preview of a `/present` link in Slack | `slateIsGone` (`server/slate-reports/gone.js`) |
-| A person's own version of the presentation: played, listed or opened to edit | `slateIsGone` |
+| A person's own version of the presentation: played, listed or opened to edit | `slateIsGone` (`server/slate-reports/gone.js`) |
 
 Courses open by their own record. A course's slate can't be reported here; the course has its own report.
 
