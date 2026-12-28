@@ -18,6 +18,7 @@ import { useAtom } from 'jotai'
 import Beside from './Beside'
 import PartStopped from './PartStopped'
 import { readyPart } from './ready-part.mjs'
+import { afterTheBoard } from '../../api/client/after-the-board.mjs'
 import { authShellLost } from '../../api/common/auth-hand-off.mjs'
 import { newerRelease, unreached } from '../../api/common/unreached.mjs'
 
@@ -70,8 +71,9 @@ export const lazy = guardedLazy()
 export const lazyInside = guardedLazy({ inside: true })
 export const lazyQuiet = guardedLazy({ quiet: true })
 
-// What a page that did not load says (PageStopped.jsx). Fetched when a first page is drawn, so it is here before the
-// connection goes; the one line of PartStopped.jsx says it until then.
+// What a page that did not load says (PageStopped.jsx). Fetched when a first page is drawn, on a slate once its notes are
+// (after-the-board.mjs), so it is here before the connection goes; a page that stops sooner asks for it at once, and the one
+// line of PartStopped.jsx says it until then.
 let PageStopped = null
 let coming = null
 const bringPageStopped = () => (coming ??= import('./PageStopped').then((part) => { PageStopped = part.default }, (error) => { coming = null; throw error }))
@@ -110,7 +112,7 @@ export const lazyPage = (load) => {
   const part = readyPart(load, React.lazy)
   function Drawn(props) {
     const [Page] = React.useState(() => part.now() ?? part.lazy)
-    React.useEffect(() => { bringPageStopped().catch(() => {}) }, [])
+    React.useEffect(() => afterTheBoard(window, () => { bringPageStopped().catch(() => {}) }), [])
     return <Page {...props} />
   }
   return function GuardedPage(props) { return <PageGuard part={part}><Drawn {...props} /></PageGuard> }
