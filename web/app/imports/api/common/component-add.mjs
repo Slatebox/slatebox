@@ -1,7 +1,7 @@
 // Adding a library component to a slate (library final.md §2.8, phase 2): one door for the chat's
 // Keep (nativeCanvas.keep), exec and agents (slates.applyOperations add_component). Pure: what
 // the slate stores and where the board sits. The server saves it; the page draws it live.
-import { validateWorkshop } from 'slateboxjs/workshops/model'
+import { studioBoard, validateWorkshop } from 'slateboxjs/workshops/model'
 import { catalogEntry, catalogFits, catalogPreset, maxBoardsPerSlate } from 'slateboxjs/catalog'
 import { buildAxisComponent, buildLearnComponent } from 'slateboxjs/workshops/rules'
 import { besideExisting } from './conversation-preview.mjs'
@@ -138,17 +138,17 @@ export function componentAddition(slate, { component, topic, spec, workshop: res
     : catalogFits(component, { hasBoard: held > 0, many: true, boards: held })
   if (!fits.ok) return { refused: fits.reason }
   // A launch plan launches on the day its topic names (“launching in March”). A library item's board (resolved) is used as published.
-  const workshop = spec ? specBoard(component, spec)
-    : datedLaunchPlan(resolved ? validateWorkshop(namedBoard(resolved, topic)) : validateWorkshop(catalogPreset(component, topic, samples)), topic)
+  const workshop = studioBoard(spec ? specBoard(component, spec)
+    : datedLaunchPlan(resolved ? validateWorkshop(namedBoard(resolved, topic)) : validateWorkshop(catalogPreset(component, topic, samples)), topic))
   return { workshop, ...componentPlacing(slate, workshop, room) }
 }
 
-/** Where a board goes on `slate` as it stands, its id there, and the fields that store it. */
+/** Where a new board goes on `slate` as it stands, its id there, and the fields that store it. */
 export function componentPlacing(slate, workshop, room = boardRoom) {
   const origin = componentPlace(slate?.nodes, slate, room)
   if (!slateBoards(slate).length) return { origin, boardId: MAIN_BOARD, set: componentSet(workshop, origin) }
   const boardId = nextBoardId(slate)
-  return { origin, boardId, set: { nativeCanvasDrawing: true, ...mainOriginSet(slate), ...furtherBoardSet(slate, boardId, workshop, origin) } }
+  return { origin, boardId, set: { nativeCanvasDrawing: true, ...mainOriginSet(slate), ...furtherBoardSet(slate, boardId, studioBoard(workshop), origin) } }
 }
 
 /** Whether a slate's name is one nobody gave it: none, or the name a new slate starts with. */
@@ -164,11 +164,15 @@ export function boardNamesSlate(slate, workshop) {
   return title && untitledSlateName(slate?.options?.name) ? { 'options.name': title } : {}
 }
 
-/** The fields a slate gains with its first board at `origin` (its drawing keeps its notes beside it). */
+/**
+ * The fields a slate gains with its first board at `origin` (its drawing keeps its notes beside it). A new board is
+ * marked here as made in the studio look (the engine's Workshop.look), and keeps that mark for good: one made before
+ * carries none and is drawn as it always was.
+ */
 export function componentSet(workshop, origin) {
   return {
     nativeCanvasDrawing: true,
-    creative: { revision: 0, model: { version: 1, kind: 'workshop', workshop } },
+    creative: { revision: 0, model: { version: 1, kind: 'workshop', workshop: studioBoard(workshop) } },
     'options.workshopOrigin': { x: origin.x, y: origin.y },
   }
 }

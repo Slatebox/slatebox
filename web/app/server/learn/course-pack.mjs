@@ -31,7 +31,6 @@ import { compileCourse } from '../../imports/api/common/learn/course-compile.mjs
 import { GROUP_TYPES, scriptFromCourse, splitScript, validateScript } from '../../imports/api/common/learn/course-script.mjs'
 import { groupMembers } from '../../imports/api/common/learn/course-stations.mjs'
 import { DRAFT_NOTE, DRILL_NOTE_STYLE, drillNoteText } from '../../imports/api/common/learn/course-build.mjs'
-import { componentSet } from '../../imports/api/common/component-add.mjs'
 import { checkSize, contentHash } from '../library/snapshot.mjs'
 import { previewOf } from '../library/core.mjs'
 import { insertOnce, insertVersionOnce, versionToWrite } from '../library/seed-insert.mjs'
@@ -132,8 +131,8 @@ function overviewSlate(entry, step) {
 // A slate holding a board as its first board (as the library stores one), with optional notes above it.
 function boardSlate(title, workshop, nodes = [], at = BOARD_AT) {
   const board = validateWorkshop(structuredClone(workshop))
-  const set = componentSet(board, at)
-  return { options: { name: title, description: '', workshopOrigin: set['options.workshopOrigin'] }, nodes, nativeCanvasDrawing: true, creative: set.creative }
+  // (a lesson's board is drawn in the lesson's own look, never the studio look componentSet marks a new board with)
+  return { options: { name: title, description: '', workshopOrigin: { x: at.x, y: at.y } }, nodes, nativeCanvasDrawing: true, creative: { revision: 0, model: { version: 1, kind: 'workshop', workshop: board } } }
 }
 
 // The deck Present plays for the overview, made without an agent: the app's own composer over the slate's notes.

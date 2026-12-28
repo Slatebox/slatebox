@@ -7,7 +7,8 @@ export function previewSlateOf(content, { key = 'item', title = '' } = {}) {
   if (!content || content.kind === 'integration') return null
   const shareId = 'library_' + String(key).replace(/[^A-Za-z0-9_]/g, '').slice(0, 40)
   if (content.kind === 'component') {
-    const workshop = structuredClone(content.workshop)
+    // as a copy of it will be: a new board, in the studio look (component-add.mjs componentSet)
+    const workshop = { ...structuredClone(content.workshop), look: 'studio' }
     return {
       shareId,
       options: { name: title || workshop?.title || 'Board', description: '', containerStyle: { backgroundColor: BACKGROUND }, workshopOrigin: { x: 40, y: 40 } },

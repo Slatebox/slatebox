@@ -71,6 +71,11 @@ shipped early. The next release is 2.0.0, which is above both lines.
 
 #### Changed
 
+- **New boards look finished from the start.** On a new board the column headings are as wide as their columns, with the number of
+  cards beside the name. Cards sit on paper in their column's own color with an edge you see at a glance, all in one typeface. On a
+  launch plan a task too short for its name carries the name beside it. A full column's count
+  stands out dark, and a timeline, an estimate and a spectrum are larger to read. The first picture you see while a slate opens now has the same
+  round corners as the board itself. Boards you already have keep the look they had, and moving cards, limits and rules work as before.
 - **All the boards are in sight.** Under **Boards** on New slate stands every board a team can start from, in plain groups: plan, decide,
   meet, track, map and teach. Each has its picture, and the words in the box narrow them. The first page shows one of each group and
   how many there are in all. On a phone each group is a row to swipe.

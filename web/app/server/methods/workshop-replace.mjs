@@ -98,6 +98,9 @@ export function replaceWorkshop(stored, next, { undo = null, revision, current =
     const kept = checkWorkshopReplacement(stored, next)
     return { refused: { reason: kept ? (onlyTheRules(saved, next) ? rulesRefused(kept) : kept) : notTheBoards } }
   }
+  // The look a board was made in is its own for good (Workshop.look): a page's copy never adds it or loses it.
+  if (saved.look) board = { ...board, look: saved.look }
+  else if (board.look) { const { look: _look, ...rest } = board; board = rest }
   const rules = rulesKept(saved, board)
   if (said(rules) !== said(board.behaviour)) return changeRules(saved, board, actor, undoing ? { moves: undo?.moves, userId } : null)
   // No rule changed: the rules are the stored ones (a lane removed takes its own).

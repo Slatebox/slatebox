@@ -22,7 +22,7 @@ import { maxWorkshopFragmentLength } from '../../imports/api/common/portableWork
 import { slateSaveCore, fencedSlateSaveCore } from '../slate-save'
 import { playWorkshopChanges, readWorkshopChanges, drawingAfter, tradeKey, tradesAfter, isRuleChange } from './workshop-play.mjs'
 import { splitAnswerKeys } from '../../imports/api/common/learn/quiz.mjs'
-import { readQuizKey } from 'slateboxjs/workshops/model'
+import { readQuizKey, studioBoard } from 'slateboxjs/workshops/model'
 import { learn } from '../learn/meteor'
 import { storeTradePictures, storeWorkshopPictures } from './workshop-pictures.mjs'
 import { recordedUndo, replaceWorkshop } from './workshop-replace.mjs'
@@ -187,6 +187,8 @@ Meteor.methods({
       }
       if (model?.kind !== kind) throw unavailable()
       if (localWorkshop) model = { ...model, workshop: rulesSetBy(model.workshop, await nameOnBoard(user._id, { userId: user._id, orgId: user.orgId })) }
+      // a new board of the person's own (Workshop.look)
+      if (model.workshop) model = { ...model, workshop: studioBoard(model.workshop) }
       content = { options: namedFrom(config, model), nodes: [], creative: { model, revision: 0 } }
     }
     return createWorkshopSlate(user, content, 'creative-' + user._id + '-' + requestId)

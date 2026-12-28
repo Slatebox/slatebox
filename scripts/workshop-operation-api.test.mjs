@@ -713,7 +713,7 @@ test('private API slate creation shares the app starter, rejects ownership overr
   const { createPrivateSlateOperation } = await privateSlates()
   const { readTeamMapBrief } =
     await import('../web/app/imports/api/common/team-map-brief.mjs')
-  const { decodeWorkshopFragment } = requireModel('slateboxjs/workshops/model')
+  const { decodeWorkshopFragment, studioBoard } = requireModel('slateboxjs/workshops/model')
   const user = { _id: 'registered', orgId: 'team' },
     token = { _id: 'credential', userId: user._id }
   let row, receipt
@@ -775,7 +775,8 @@ test('private API slate creation shares the app starter, rejects ownership overr
   const fromApp = decodeWorkshopFragment(
     readTeamMapBrief('#' + new URLSearchParams({ brief })).fragment
   )
-  assert.deepEqual(row.creative.model.workshop, fromApp)
+  // the app marks the same board as it saves it (creative-slates.js): both ways store one and the same
+  assert.deepEqual(row.creative.model.workshop, studioBoard(fromApp))
   assert.deepEqual(
     row.creative.model.workshop.lanes.map((l) => l.label),
     ['Request', 'Review', 'Refund']

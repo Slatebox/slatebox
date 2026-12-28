@@ -127,9 +127,11 @@ export function firstRunReplace(slate, workshop) {
   const current = slate?.creative?.model?.kind === 'workshop' ? slate.creative.model.workshop : null
   if (!slate?.options?.firstRun || !current || slate.creative.revision !== 0 || !workshop?.kind || current.kind !== workshop.kind) return null
   if (slate.boards && Object.keys(slate.boards).length) return null
-  const kept = clearOfHolidays({ ...workshop, title: current.title,
+  // (the look the board was made in stays its own: Workshop.look)
+  const { look: _look, ...words } = workshop, look = current.look && { look: current.look }
+  const kept = clearOfHolidays({ ...words, ...look, title: current.title,
     ...(workshop.kind === 'launch-plan' && current.clock && { clock: current.clock, ...(current.behaviour && { behaviour: current.behaviour }) }) })
-  try { return validateWorkshop(kept) } catch { try { return validateWorkshop({ ...workshop, title: current.title }) } catch { return null } }
+  try { return validateWorkshop(kept) } catch { try { return validateWorkshop({ ...words, ...look, title: current.title }) } catch { return null } }
 }
 
 /**

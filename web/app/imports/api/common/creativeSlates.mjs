@@ -1,5 +1,5 @@
 import { nativeFlowchartFromBrief, readCreationBrief } from './native-diagram-brief.mjs'
-import { createBudgetWorkshop, listeningRoom, normalizeListeningRoom } from 'slateboxjs/workshops/model'
+import { createBudgetWorkshop, listeningRoom, normalizeListeningRoom, studioBoard } from 'slateboxjs/workshops/model'
 
 import { incidentTimeline, maxIncidentFragmentLength, readIncidentFragment } from './incident-timeline.mjs'
 import signInOutage from './sign-in-outage.mjs'
@@ -32,7 +32,7 @@ export const nativeSlateStarters = new Map([
     const {brief,source,play} = readCreationBrief(hash)
     if (play) throw new Error('Open this brief as an interactive slate.')
     if (source === 'pilot-budget') {
-      const model = portableWorkshopSlate.normalize({ kind: 'workshop', version: 1, workshop: createBudgetWorkshop() })
+      const model = portableWorkshopSlate.normalize({ kind: 'workshop', version: 1, workshop: studioBoard(createBudgetWorkshop()) })
       return {
         options: { name: model.workshop.title, description: portableWorkshopSlate.describe(model), creationBrief: brief, briefSource: source },
         nodes: [], creative: { model, revision: 0 },

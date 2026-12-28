@@ -184,6 +184,7 @@ export function reshapeWorkshop(input, asked) {
   }
   if (behaviour?.rules?.length) out.behaviour = behaviour
   if (board.appearance) out.appearance = board.appearance
+  if (board.look) out.look = board.look
   const keptIds = new Set(lanes.map(lane => lane.id))
   if (board.signals) {
     const signals = board.signals.filter(signal => keptIds.has(signal.laneId))

@@ -66,6 +66,9 @@ export function cardsPredateLook(slate) {
   return holdsBoard
 }
 
+// The note a slate's cards follow: its first with words on it (never a comment note or a picture).
+const followed = (nodes) => (nodes ?? []).map(node => node?.options ?? {}).find(o => String(o.text ?? '').trim() && !o.isComment && !o.image)
+
 // The shadows a card takes from the slate's note it follows.
 const CARD_EFFECTS = ['postItNote', 'dropShadow']
 
@@ -77,7 +80,7 @@ const CARD_EFFECTS = ['postItNote', 'dropShadow']
 // (`plainCards`, cardsPredateLook) draws them as it did then: the engine's plain note, no shadow.
 // Accepts stored notes (xPos, foregroundColor, vectorPath) and live ones (x, fontColor, shape).
 export function workshopCardLook(nodes, { plainCards = false } = {}) {
-  const note = (nodes ?? []).map(node => node?.options ?? {}).find(o => String(o.text ?? '').trim() && !o.isComment && !o.image)
+  const note = followed(nodes)
   if (!note) {
     // At the app's reading size, so a card on a phone stays readable at 100%.
     if (!plainCards) return { ...DEFAULT_CARD_LOOK, fontFamily: workshopNoteStyle.fontFamily, fontSize: workshopNoteStyle.fontSize }
@@ -97,8 +100,9 @@ export function workshopCardLook(nodes, { plainCards = false } = {}) {
 
 // The style a workshop is drawn in on a slate holding `nodes`: the lanes in the app's lane style,
 // the cards as the slate's own notes. `plainCards`: the slate was made before the card look, and
-// every board on it (a kit's too) draws its cards as it did then.
+// every board on it (a kit's too) draws its cards as it did then. `cardDefault`: no note to follow, so a board made in
+// the studio look (Workshop.look) gives its cards their column's own paper.
 export function workshopStyle(nodes, { plainCards = false } = {}) {
   const card = workshopCardLook(nodes, { plainCards })
-  return { ...workshopNoteStyle, ...(card && { card }), ...(plainCards && { plainCards: true }) }
+  return { ...workshopNoteStyle, ...(card && { card }), ...(!followed(nodes) && { cardDefault: true }), ...(plainCards && { plainCards: true }) }
 }

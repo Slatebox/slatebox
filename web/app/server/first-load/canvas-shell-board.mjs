@@ -58,7 +58,7 @@ export const SHELL_BOARD = Object.freeze({
 const NOTE_FIELDS = Object.freeze(['id', 'x', 'y', 'xPos', 'yPos', 'width', 'height', 'text', 'shape', 'shapeHint', 'vectorPath',
   'backgroundColor', 'borderColor', 'borderWidth', 'borderStyle', 'fontColor', 'foregroundColor', 'fontSize', 'fontFamily',
   'fontWeight', 'fontStyle', 'textXAlign', 'textYAlign', 'lineHeight', 'rotate', 'opacity', 'image', 'isComment', 'hidden',
-  'groupId', 'filters.vect', 'textTransform', 'borderOpacity', 'artwork.fit', 'styleRole'])
+  'groupId', 'filters.vect', 'textInset.left', 'textTransform', 'borderOpacity', 'artwork.fit', 'styleRole'])
 // A further board's id is 'b' and its number (slate-boards.mjs nextBoardId; numbers are never given out twice): its model
 // and its place, never its undo history or trades.
 const FURTHER_BOARDS = Array.from({ length: 63 }, (_, i) => `b${i + 2}`)
@@ -100,6 +100,14 @@ export function textInset(shape) {
   if (name.includes('star')) return 0.5
   if (name.includes('ellipse') || name.includes('circle')) return 0.82
   return 1
+}
+
+// The corner of a rounded box the engine draws for a board's columns, headings, counts and cards (model.ts roundedBox),
+// in slate units, or 0 for any other outline: the box is then drawn with the corners the canvas draws.
+const ROUND_BOX = /^M ([\d.]+) 0 H [\d.]+ Q [\d.]+ 0 [\d.]+ ([\d.]+) V [\d.]+ Q [\d. ]+ H [\d.]+ Q [\d. ]+ V [\d.]+ Q [\d. ]+ Z$/
+export function boxCorner(path) {
+  const found = typeof path === 'string' && path.length < 200 ? ROUND_BOX.exec(path) : null
+  return found && found[1] === found[2] ? Math.min(200, Number(found[1])) : 0
 }
 
 // The faces a note may be drawn in here: the app's own (public/fonts/fonts.css) and the usual system ones, by name.
@@ -196,6 +204,7 @@ export function drawnSlate(slate, limits, visible = () => true, hidden = waiting
       text: words,
       shape: note.shape,
       ...(note.sticky && { outline: note.path, shadow: note.shadow === true }),
+      ...(!note.sticky && boxCorner(o.vectorPath) > 0 && { corner: boxCorner(o.vectorPath) }),
       fill: fillOf(o.backgroundColor) ?? NOTE_DEFAULTS.fill,
       stroke: note.stroke ?? NOTE_DEFAULTS.stroke,
       strokeWidth: note.borderOpacity === 0 ? 0 : note.strokeWidth ?? 1,
@@ -207,6 +216,8 @@ export function drawnSlate(slate, limits, visible = () => true, hidden = waiting
       italic: note.italic,
       alignX: o.textXAlign === 'left' || o.textXAlign === 'right' ? o.textXAlign : 'center',
       alignY: note.alignY,
+      // words set from the left stand in from it as the canvas sets them (Node.ts placeArea)
+      ...(o.textXAlign === 'left' && Number(o.textInset?.left) > 0 && { inset: round(Math.min(0.5, Number(o.textInset.left)) * size.w) }),
       // the engine wraps the words to the shape's inscribed width, less 14 px (Node.ts wrapTextToWidth)
       wrap: round(Math.max(24, size.w * inset - 14) * limits.textBias),
       rotate: note.rotate || 0,
@@ -365,6 +376,7 @@ const ALIGN = { top: 'flex-start', middle: 'center', bottom: 'flex-end' }
 export function noteHtml(note) {
   const box = [`left:${note.x}px`, `top:${note.y}px`, `width:${note.w}px`, `min-height:${note.h}px`,
     `justify-content:${JUSTIFY[note.alignX]}`, `align-items:${ALIGN[note.alignY] || 'center'}`]
+  if (note.inset) box.push(`padding-left:${round(5 + note.inset)}px`)
   if (note.rotate) box.push(`transform:rotate(${round(note.rotate)}deg)`)
   const polygon = POLYGONS[note.shape]
   const bg = [`background:${note.fill}`]
@@ -375,6 +387,7 @@ export function noteHtml(note) {
   } else if (polygon) bg.push(`clip-path:polygon(${polygon.map(([x, y]) => `${x}% ${y}%`).join(',')})`)
   else {
     if (note.shape === 'ellipse' || note.shape === 'circle') bg.push('border-radius:50%')
+    else if (note.corner) bg.push(`border-radius:${note.corner}px`)
     else if (note.shape === 'roundedrectangle') bg.push(`border-radius:${round(Math.min(12, note.w / 4, note.h / 4))}px`)
     if (note.strokeWidth > 0 && note.stroke) bg.push(`border:${round(Math.min(note.strokeWidth, 20))}px ${note.dash || 'solid'} ${note.stroke}`)
   }

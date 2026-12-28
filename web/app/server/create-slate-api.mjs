@@ -2,6 +2,7 @@ import { nativeFlowchartFromBrief } from '../imports/api/common/native-diagram-b
 import { summarizeSlate } from 'slateboxjs/operations'
 import { withoutPictureCredits } from '../imports/api/common/picture-credit.mjs'
 import { createHash } from 'node:crypto'
+import { studioBoard } from 'slateboxjs/workshops/model'
 import { workshopFromTeamBrief } from '../imports/api/common/team-map-brief.mjs'
 import { portableWorkshopSlate } from '../imports/api/common/portableWorkshopSlate.mjs'
 import { privateSlateDocument } from './private-slate-document.mjs'
@@ -41,7 +42,7 @@ function readCreation(body) {
   let workshop
   try { workshop = workshopFromTeamBrief(brief) }
   catch { throw invalid('Use 1–160 characters of plain text for the map brief.') }
-  const model = {kind:'workshop', version:1, workshop}
+  const model = {kind:'workshop', version:1, workshop: studioBoard(workshop)}
   return {
     kind, fingerprintInput:brief.trim(),
     content:{

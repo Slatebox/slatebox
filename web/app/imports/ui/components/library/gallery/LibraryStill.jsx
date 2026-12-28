@@ -33,7 +33,8 @@ export const rememberContent = (itemId, content) => { if (itemId && content) con
 /** The slate the renderer draws for an item's content. */
 export function stillSlate(content, title) {
   if (!content) return null
-  if (content.kind === 'component') return content.workshop ? componentSlate(content.workshop, title) : null
+  // a component as a copy of it will be: a new board, in the studio look (component-add.mjs componentSet)
+  if (content.kind === 'component') return content.workshop ? componentSlate({ ...content.workshop, look: 'studio' }, title) : null
   // a presentation is shown by one step: its slate holds the words of every step at once
   return stepPicture(content)?.slate ?? content.slate ?? null
 }

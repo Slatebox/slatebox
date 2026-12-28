@@ -13,7 +13,7 @@ import {businessBoardFromBrief,businessBoardSaid} from '../../imports/api/common
 import {rememberInvitedEdit} from './joined-slates'
 import 'slateboxjs/workshops/behaviour'
 import '../../imports/api/common/library.mjs'
-import {rulebook} from 'slateboxjs/workshops/model'
+import {rulebook,studioBoard} from 'slateboxjs/workshops/model'
 import {catalogSamples as samples} from 'slateboxjs/workshops/samples'
 import {catalogFits} from 'slateboxjs/catalog'
 import {boardNamesSlate,componentPlacing} from '../../imports/api/common/component-add.mjs'
@@ -199,6 +199,8 @@ Meteor.methods({
     let draft
     try {draft=nativeCanvasDraft(board,message,id,generated,samples,freeform || fromFiles ? {kind:grid ? 'grid' : 'lanes'} : {})}
     catch(e){throw new Meteor.Error('invalid-turn',e.message)}
+    // A new board, marked as made in the studio look: its preview is the board Keep adds (Workshop.look).
+    if(draft.workshop) draft={...draft,workshop:studioBoard(draft.workshop)}
     // A library launch plan launches on the day the request names (“… launching in March”), not on the sample's third Friday.
     if(draft.component) draft={...draft,workshop:datedLaunchPlan(draft.workshop,message)}
     // Beside the slate's boards: shown where Keep puts it (Keep places it again on the slate as it stands then).

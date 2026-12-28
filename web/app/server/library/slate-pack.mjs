@@ -14,7 +14,7 @@ import { previewOf } from './core.mjs'
 import { insertOnce, insertVersionOnce, versionToWrite } from './seed-insert.mjs'
 // A slate may carry a smart component (entry.board()): its rules load before its board is checked.
 import 'slateboxjs/workshops/behaviour'
-import { validateWorkshop } from 'slateboxjs/workshops/model'
+import { studioBoard, validateWorkshop } from 'slateboxjs/workshops/model'
 
 const SYSTEM = { kind: 'system', userId: null, name: 'Slatebox' }
 export const SLATE_PACK_PREFIX = 'builtin-slatepack-'
@@ -46,7 +46,7 @@ export function librarySlateContent(entry, apply) {
   if (typeof entry.finish === 'function') slate = entry.finish(slate)
   const board = typeof entry.board === 'function' ? entry.board() : null
   if (!board) return { kind: 'slate', slate: { options: slate.options, nodes: slate.nodes } }
-  const workshop = validateWorkshop(board.workshop)
+  const workshop = studioBoard(validateWorkshop(board.workshop))
   const origin = { x: Math.round(board.origin.x), y: Math.round(board.origin.y) }
   return {
     kind: 'slate',
