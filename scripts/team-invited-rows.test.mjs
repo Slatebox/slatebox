@@ -10,7 +10,7 @@ import { createTeamsCore, INVITATION_DAYS, TAKEN_BACK } from '../web/app/server/
 import { EVEN_MS, ROW_GONE, createInvitedRows, invitedSelector } from '../web/app/server/teams/invited-rows.mjs'
 import { matches } from './fakes/mongo-memory.mjs'
 import { deliverTeamInvitations } from '../web/app/server/methods/team-invitations.mjs'
-import { displayName, invitationMember, memberStatus, withInvited } from '../web/app/imports/ui/components/teams/team-roles.mjs'
+import { displayName, invitationMember, memberStatus, teamCounts, withInvited } from '../web/app/imports/ui/components/teams/team-roles.mjs'
 import { TAKE_BACK_WORDS } from '../web/app/imports/ui/components/teams/remove-member-model.mjs'
 
 const app = new URL('../web/app/', import.meta.url).pathname
@@ -111,6 +111,10 @@ test('the two invited rows, field by field: the same fields, of the same kinds, 
     assert.deepEqual(memberStatus(member), { id: 'invited', label: 'Invited · not accepted yet' })
     assert.equal(member.invitationId, row._id)
   }
+  // the heading: Ana is in the team, the two invited are not; somebody in it without a confirmed address still is
+  const ana = { _id: 'ana', emails: [{ address: 'ana@work.invalid', verified: true }] }, eve = { _id: 'eve', emails: [{ address: 'eve@work.invalid', verified: false }] }
+  assert.deepEqual(teamCounts(withInvited([ana], [ben, dora].map(said))), { inTeam: 1, invited: 2 })
+  assert.equal(teamCounts(withInvited([ana, eve], [])).inTeam, 2)
   assert.deepEqual([displayName(invitationMember(said(ben))), displayName(invitationMember(said(dora)))], ['Ben Baker', 'Dora Diaz'])
 })
 

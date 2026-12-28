@@ -47,7 +47,7 @@ import PictureSearchCard from './PictureSearchCard'
 import { AppPageHeader, PAGE_SPACE } from '../../common/AppPage'
 import { AdvancedPermissionsDialog, ChangeEmailDialog, RemoveMemberDialog, TakeBackDialog } from './MemberDialogs'
 import {
-  ADMIN, SERVER_ADMIN, assignableRoles, claimWords, displayName, extraClaims, holds, initials, memberStatus, roleChanges, roleOf, withInvited,
+  ADMIN, SERVER_ADMIN, assignableRoles, claimWords, displayName, extraClaims, holds, initials, memberStatus, roleChanges, roleOf, teamCounts, withInvited,
 } from './team-roles.mjs'
 import { inviteSentWords, refusedIn } from './create-team-words.mjs'
 import { multiTeamHere } from './TeamSwitcher'
@@ -317,7 +317,7 @@ export default function ManageOrganization() {
     }
     return [...everyone].sort((a, b) => rank(a) - rank(b) || displayName(a).localeCompare(displayName(b)))
   }, [everyone, me])
-  const invitedCount = everyone.filter((m) => memberStatus(m).id === 'invited').length
+  const { inTeam, invited: invitedCount } = teamCounts(everyone)
 
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState('all')
@@ -400,8 +400,8 @@ export default function ManageOrganization() {
           <Box component="span" sx={{ color: 'text.secondary', fontWeight: 500 }}> · {org?.name}</Box>
         </>}
         subtitle={viewer.canView ? (
-          <Box component="span" data-team-count={count}>
-            {count} {count === 1 ? nouns.person : nouns.people}
+          <Box component="span" data-team-count={inTeam}>
+            {inTeam} {inTeam === 1 ? nouns.person : nouns.people}
             {invitedCount > 0 && ` · ${invitedCount} ${invitedCount === 1 ? 'invitation' : 'invitations'} not accepted yet`}
           </Box>
         ) : null}

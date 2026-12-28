@@ -37,6 +37,7 @@ for (const [button, call] of [['join', ['teams.accept', 'inv1', KEY]], ['decline
     t.after(async () => { await act(async () => root.unmount()) })
     const page = React.createElement(Routes, null, React.createElement(Route, { path: '/team/invitation/:key', element: React.createElement(TeamInvitation) }))
     await act(async () => root.render(React.createElement(MemoryRouter, { initialEntries: [`/team/invitation/${KEY}`] }, page)))
+    assert.equal(win.document.querySelector('[data-invitation-state]')?.getAttribute('data-invitation-state'), 'yours', 'the panel says which page this is')
     await act(async () => win.document.querySelector(`[data-invitation-${button}]`).click())
     assert.deepEqual(asked, [['teams.invitation', KEY], call])
   })

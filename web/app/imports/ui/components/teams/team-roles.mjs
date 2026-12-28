@@ -139,6 +139,12 @@ export function withInvited(people = [], rows = []) {
   return [...people.filter((person) => !ids.has(person._id)), ...shown.map(invitationMember)]
 }
 
+/** How many are in the team, and how many invitations are open: somebody invited is not counted as in it. */
+export const teamCounts = (everyone) => ({
+  inTeam: everyone.filter((person) => !person.invitationId).length,
+  invited: everyone.filter((person) => memberStatus(person).id === 'invited').length,
+})
+
 export const displayName = (member) => {
   const name = [member?.profile?.firstName, member?.profile?.lastName].map((s) => (s || '').trim()).filter(Boolean).join(' ')
   return name || member?.emails?.[0]?.address || 'Unnamed person'

@@ -68,7 +68,7 @@ export function AccountTabs({ children = null, ...props }) {
 // before the first section (an alert, an intro line) sits SPACE.block above it with no rule;
 // everything after the first section, section or not, starts with the rule, so an alert or a
 // line of copy between sections never breaks the rhythm.
-export function AccountPanel({ children = null, sx = NO_SX }) {
+export function AccountPanel({ children = null, sx = NO_SX, ...props }) {
   return (
     <Box
       sx={{
@@ -84,6 +84,8 @@ export function AccountPanel({ children = null, sx = NO_SX }) {
         },
         ...sx,
       }}
+      // eslint-disable-next-line react/jsx-props-no-spreading
+      {...props}
     >
       {children}
     </Box>

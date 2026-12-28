@@ -28,7 +28,8 @@ shipped early. The next release is 2.0.0, which is above both lines.
   That one and a file you pick yourself are placed where their colors are easy to see, or on a small plate where a page has no such place.
 - **Everyone you invited shows on the team page until they answer,** also someone who already has a Slatebox account. "Resend invite" sends the
   invitation again, and "Take back invitation" ends it. The team sees only the name and address you typed. Your agent can do the same once
-  you allow it, and asks you before it sends or takes back anything.
+  you allow it, and asks you before it sends or takes back anything. The number of people at the top of the
+  page no longer counts who is only invited.
 
 ### Changed
 
