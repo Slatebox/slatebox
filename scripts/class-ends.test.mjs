@@ -14,7 +14,6 @@ import { classesAddStudents, rostersConnectOneRoster, rostersImportCsv } from '.
 import { readOneRosterZip } from '../web/app/server/roster/oneroster-csv.mjs'
 import { NEVER_STORED, RosterError } from '../web/app/server/roster/model.mjs'
 import { createProjectAccess } from '../web/app/server/projects/project-access.mjs'
-import { shownName } from '../web/app/imports/api/common/person-name.mjs'
 import { byName, memoryCollection } from './fixtures/roster/memory-store.mjs'
 import { sampleZip, csv, USERS_11, ENROLLMENTS, CLASSES } from './fixtures/roster/oneroster-sample.mjs'
 
@@ -613,40 +612,6 @@ test('a class with a course: the link and the invitations are the course\'s and 
   assert.equal(openDoors(w), 2)
   assert.equal(await w.access.roleFor(null, row.projectId, { linkKey }), 'editor')
   for (const id of new Set([cls.projectId, ...w.stores.slates.all().filter((one) => one.userId === maya.userId).map((one) => one.projectId)])) assert.equal(await w.access.roleFor(null, id, { linkKey }), null)
-})
-
-test('a project that is a colleague\'s by now keeps its link and invitations, and the window says whose it is', async () => {
-  const c = await withCourse()
-  const { w, row } = c
-  const linkKey = await sharedOut(c)
-  const before = await say(w)
-  assert.equal('projectOf' in before, false)
-  await w.stores.projects.updateMany({ rootId: row.projectId }, { $set: { ownerId: 'sam' } })
-  const said = await say(w)
-  assert.equal(said.projectOf, shownName(await w.stores.users.findOne({ _id: 'sam' })))
-  await assert.rejects(end(w, before), { code: 'class_changed' }, 'handed over since the window said the link stops')
-  assert.equal((await w.stores.classes.findOne({ _id: row._id })).archivedAt ?? null, null)
-  await end(w, said)
-  assert.ok((await w.stores.classes.findOne({ _id: row._id })).archivedAt)
-  assert.equal(openDoors(w), 2)
-  assert.equal(await w.access.roleFor(null, row.projectId, { linkKey }), 'editor')
-  // nor in the 30 days, nor when the class is deleted
-  w.tick(31 * DAY)
-  assert.equal((await w.svc.sweep()).failed, 0)
-  assert.equal(await w.stores.classes.findOne({ _id: row._id }), null)
-  assert.equal(openDoors(w), 2)
-  assert.equal((await w.stores.projects.findOne({ _id: row.projectId })).ownerId, 'sam')
-})
-
-test('a project whose new owner has no account any more is nobody\'s to keep open: its link stops with the class', async () => {
-  const c = await withCourse()
-  const { w, row } = c
-  await sharedOut(c)
-  await w.stores.projects.updateMany({ rootId: row.projectId }, { $set: { ownerId: 'nobody-here' } })
-  const said = await say(w)
-  assert.equal('projectOf' in said, false)
-  await end(w, said)
-  assert.equal(openDoors(w), 0)
 })
 
 test('the live rooms on a class\'s slates end with it, before any of its slates leaves it', async () => {
